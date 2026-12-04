@@ -31,7 +31,7 @@ BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
 
 grep -q "^TERMINUS_KEYSTORE=" "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" 2>/dev/null || die "Android release key not configured (TERMINUS_KEYSTORE)"
 no_api_base
-export SIGN_IDENTITY=B0692598973AE875C270263F0403FE4495EEF562
+export SIGN_IDENTITY=7F3D253947DCB57BE2A97FA83D4D8778BFA6314E
 has_sign_identity
 export NOTARY_PROFILE=terminus-notary
 has_notary_profile
