@@ -149,9 +149,9 @@ export async function readUpstream(env: Env): Promise<UpstreamState | null> {
   return (await readKvJson(env, KEY)) as UpstreamState | null;
 }
 
-export async function patchyParts(env: Env, nowMs: number): Promise<Part[]> {
-  const trips = await tripMinutes(env, nowMs, CHECK_EVERY_MS);
-  return (['arrivals', 'buses'] as const).filter((part) => trips[part] + trips.feed >= PATCHY_MINUTES);
+export async function patchyParts(env: Env, fromMs: number, toMs: number): Promise<Part[]> {
+  const trips = await tripMinutes(env, fromMs, toMs);
+  return (['arrivals', 'buses'] as const).filter((part) => new Set([...trips[part], ...trips.feed]).size >= PATCHY_MINUTES);
 }
 
 export async function checkUpstream(
@@ -159,7 +159,7 @@ export async function checkUpstream(
   nowMs: number,
   probe: () => Promise<unknown> = () => fetchArrivals(env, PROBE_STOP, nowMs),
   fixVersion: (detail: string | null) => Promise<AutoResult> = (detail) => autoUpdateVersion(env, nowMs, detail, PROBE_STOP),
-  parts: () => Promise<Part[]> = () => patchyParts(env, nowMs),
+  parts: (fromMs: number) => Promise<Part[]> = (fromMs) => patchyParts(env, fromMs, nowMs),
 ): Promise<{ state: UpstreamState; changed: boolean }> {
   const prev = (await getKvJson(env, KEY)) as UpstreamState | null;
   const delivered = prev?.pending ? await env.KV.get(ALERTED_KEY).catch(() => null) : null;
@@ -213,7 +213,9 @@ export async function checkUpstream(
   if (pending && delivered === `${prev!.since} ${pending}`) pending = null;
   if (changed && (prev || !up)) pending = up ? 'up' : 'down';
   const since = !changed ? prev!.since : up && okSince ? okSince : nowMs;
-  const patchy = await parts().catch(() => prev?.patchy ?? []);
+  const base: UpstreamState = { up, since, reason, checkedAt: nowMs, oks, okSince };
+  const patchy =
+    ok && answering(base) ? await parts(Math.max(nowMs - CHECK_EVERY_MS, answeringSince(base))).catch(() => prev?.patchy ?? []) : [];
   const patchySince = patchy.length ? (prev?.patchy?.length && prev.patchySince ? prev.patchySince : nowMs) : null;
   const state: UpstreamState = {
     up,

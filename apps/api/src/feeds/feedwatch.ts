@@ -43,21 +43,21 @@ export async function noteBreakerOpen(env: Env, feed: Feed, err: unknown, nowMs:
   await Promise.all(writes.map((w) => w.catch(lost(env, 'breaker note'))));
 }
 
-export async function tripMinutes(env: Env, nowMs: number, windowMs: number): Promise<Record<Trip, number>> {
-  const counts: Record<Trip, number> = { feed: 0, arrivals: 0, buses: 0 };
-  const from = Math.floor((nowMs - windowMs) / MINUTE_MS);
-  const to = Math.floor(nowMs / MINUTE_MS);
+export async function tripMinutes(env: Env, fromMs: number, toMs: number): Promise<Record<Trip, number[]>> {
+  const minutes: Record<Trip, number[]> = { feed: [], arrivals: [], buses: [] };
+  const from = Math.floor(fromMs / MINUTE_MS);
+  const to = Math.floor(toMs / MINUTE_MS);
   let cursor: string | undefined;
   do {
     const page = await env.KV.list({ prefix: TRIP_PREFIX, cursor });
     for (const { name } of page.keys) {
       const [trip, minute] = name.slice(TRIP_PREFIX.length).split(':');
       const at = Number(minute);
-      if (trip in counts && at > from && at <= to) counts[trip as Trip]++;
+      if (trip in minutes && at >= from && at <= to) minutes[trip as Trip].push(at);
     }
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor);
-  return counts;
+  return minutes;
 }
 
 export async function lastBreakerOpen(env: Env, feed: Feed): Promise<Seen | null> {

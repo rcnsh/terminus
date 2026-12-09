@@ -469,7 +469,8 @@ export function opensBreaker(err: unknown): boolean {
 const notOutdated = (err: unknown): boolean => !(err instanceof UpstreamRejected && err.outdated) && !(err instanceof GateBusy);
 
 export function failureReason(err: unknown): string {
-  const msg = err instanceof Error ? (err.name && err.name !== 'Error' ? `${err.name}: ${err.message}` : err.message) : String(err);
+  const said = err instanceof UpstreamHttpError && err.detail ? `: ${err.detail}` : '';
+  const msg = err instanceof Error ? (err.name && err.name !== 'Error' ? `${err.name}: ${err.message}` : err.message) + said : String(err);
   return redactDetail(msg)
     .replace(/eyJ[\w.-]{8,}/g, '[redacted]')
     .slice(0, 160);

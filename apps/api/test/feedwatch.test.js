@@ -212,6 +212,7 @@ test('patchy: trips in 3 of the last 15 minutes, for the part that tripped; a fe
   const env = site(false);
   const t0 = FROZEN_NOW;
   const check = async (at) => (await checkUpstream(env, at, async () => {})).state;
+  await check(t0 - 2 * CHECK_EVERY_MS);
   await noteBreakerOpen(env, 'nus', new Error('active-bus HTTP 503'), t0 - 5 * 60_000, 'buses');
   await noteBreakerOpen(env, 'nus', new Error('active-bus HTTP 503'), t0 - 3 * 60_000, 'buses');
   let s = await check(t0);
@@ -234,4 +235,32 @@ test('patchy: trips in 3 of the last 15 minutes, for the part that tripped; a fe
   s = await check(t0 + 40 * 60_000);
   assert.deepEqual(s.patchy, [], 'nothing in the last 15 minutes');
   assert.equal(s.patchySince, null);
+});
+
+test('patchy counts distinct minutes: a feed-wide and an arrivals trip in one minute are one', async () => {
+  const env = site(false);
+  const t0 = FROZEN_NOW;
+  await checkUpstream(env, t0 - 2 * CHECK_EVERY_MS, async () => {});
+  await noteBreakerOpen(env, 'nus', new Error('bus-proxy timeout'), t0 - 5 * 60_000, 'feed');
+  await noteBreakerOpen(env, 'nus', new Error('shuttle-service HTTP 503'), t0 - 5 * 60_000, 'arrivals');
+  await noteBreakerOpen(env, 'nus', new Error('shuttle-service HTTP 503'), t0 - 4 * 60_000, 'arrivals');
+  assert.deepEqual((await checkUpstream(env, t0, async () => {})).state.patchy, []);
+});
+
+test('after an outage, its own trips do not make the feed patchy; nor does a feed that is down', async () => {
+  const env = site(false);
+  const t0 = Date.parse('2026-10-07T04:00:00Z');
+  const fail = async () => {
+    throw new Error('shuttle-service HTTP 503');
+  };
+  const ok = async () => {};
+  await checkUpstream(env, t0, ok);
+  for (let m = 1; m <= 40; m++) await noteBreakerOpen(env, 'nus', new Error('shuttle-service HTTP 503'), t0 + m * 60_000, 'arrivals');
+  let s = (await checkUpstream(env, t0 + CHECK_EVERY_MS, fail)).state;
+  assert.deepEqual(s.patchy, [], 'a failed check is not patchy');
+  s = (await checkUpstream(env, t0 + 2 * CHECK_EVERY_MS, fail)).state;
+  assert.equal(s.up, false);
+  assert.deepEqual(s.patchy, []);
+  s = (await checkUpstream(env, t0 + 3 * CHECK_EVERY_MS, ok)).state;
+  assert.deepEqual(s.patchy, [], 'answering again: the trips before it are the outage');
 });

@@ -2,9 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { installGlobals, makeAnalytics, makeCtx, makeEnv, makeFetch, makeKV, FROZEN_NOW, named } from './_stubs.mjs';
-import { breakerOpen, crowdFromLoad, fetchActiveBuses, fetchArrivals, getArrivals, getBuses, stampLagS } from '../src/feeds/fms.ts';
+import {
+  breakerOpen,
+  crowdFromLoad,
+  failureReason,
+  fetchActiveBuses,
+  fetchArrivals,
+  getArrivals,
+  getBuses,
+  stampLagS,
+} from '../src/feeds/fms.ts';
 import { UpstreamRejected, appVersion, deviceId, redactDetail } from '../src/feeds/auth.ts';
 import { flagged } from '../src/feeds/edgecache.ts';
+import { causeOf } from '../src/ops/monitor.ts';
 import { logBoard } from '../src/ops/analytics.ts';
 
 test('fetchArrivals and fetchActiveBuses retry a rejection once with a fresh token', async () => {
@@ -304,8 +314,24 @@ test('a refused call says what NUS sent back: the server and the start of the bo
       : base(input, init),
   );
   await assert.rejects(fetchArrivals(makeEnv(), 'COM3', FROZEN_NOW), (err) => {
-    assert.match(err.message, /^shuttle-service HTTP 503: server nginx\/1\.24, 503 Service Temporarily Unavailable/);
-    assert.ok(!err.message.includes('eyJhbGciOi'), err.message);
+    assert.equal(err.message, 'shuttle-service HTTP 503', 'the message stays bare: a body could hold a refusal code');
+    const said = failureReason(err);
+    assert.match(said, /^shuttle-service HTTP 503: server nginx\/1\.24, 503 Service Temporarily Unavailable/);
+    assert.ok(!said.includes('eyJhbGciOi'), said);
+    return true;
+  });
+});
+
+test('a 5xx body with a refusal code in it is still a feed failure, not a refused version', async () => {
+  const base = makeFetch({});
+  installGlobals(async (input, init) =>
+    String(typeof input === 'string' ? input : input.url).endsWith('/shuttle-service')
+      ? new Response('Service Unavailable. Request id 8f10009c', { status: 503 })
+      : base(input, init),
+  );
+  await assert.rejects(fetchArrivals(makeEnv(), 'COM3', FROZEN_NOW), (err) => {
+    assert.equal(causeOf(err.message), 'feed');
+    assert.match(failureReason(err), /8f10009c/);
     return true;
   });
 });
