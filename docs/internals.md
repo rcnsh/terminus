@@ -2243,7 +2243,13 @@ not answering at all (a timeout, a failed connection, the body included:
 for a refused connection or failed DNS lookup, not Node's `TypeError`, so any
 thrown error is no answer), or a refused version or key
 (10009, 10000), opens the feed's breaker for `breakerS`, every stop and
-service with it. A host that hangs is treated as down at once: left to each
+service with it. A 5xx from the arrivals or live-bus endpoint itself is the
+exception: it opens only that endpoint's breaker (`breaker/shuttle-service`,
+`breaker/active-bus`), since NUS can fail one while the other works. On
+9 December 2026 `active-bus` answered the stable site 503 all day; the
+timelapse recorder's polls kept the one shared breaker open most of each
+hour and took every stop's arrivals down with it, while the beta, with no
+poller, was fine. A 429, a refusal or no answer still quiets both. A host that hangs is treated as down at once: left to each
 key's `failMemoS`, every stop and service would hold a connection for the
 whole timeout, again and again. A failed token mint is memoised
 for `failMemoS`, so the next stops wait rather than each mint. Any other
@@ -3864,7 +3870,7 @@ LTA every 15 minutes, past the cache; the beta's cron asks neither) and each pus
   every 3.75 s rather than all at once. Arrivals are never polled.
 - **Path.** Through `getBuses()`, exactly as `/api/buses`
   asks: the 5 s edge cache, one fetch in flight per service, `failMemoS`
-  after a failure and the breaker after a refusal. When the map has just
+  after a failure and the feed's or live buses' breaker after a refusal or 5xx. When the map has just
   asked for a service, the poll is a cache hit and costs NUS nothing. With
   the breaker open the poll is skipped, not retried. A stale answer (the
   feed failing) is not recorded.

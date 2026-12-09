@@ -15,7 +15,7 @@ export interface CachedOptions<T> {
   failMemoS: number;
   raceMs?: number;
   memoes?: (err: unknown) => boolean;
-  breaker?: { key: string; opens: (err: unknown) => boolean; maxAgeS: number; onOpen?: (err: unknown) => Promise<void> };
+  breaker?: { keys: string[]; opens: (err: unknown) => string | null; maxAgeS: number; onOpen?: (err: unknown) => Promise<void> };
   inflight: Map<string, Promise<T>>;
   onFail?: (err: unknown) => void;
 }
@@ -50,6 +50,14 @@ export async function flag(env: Env, key: string, reason: string, maxAgeS: numbe
   }
 }
 
+async function firstMatch(cache: Cache, keys: string[]): Promise<Response | undefined> {
+  for (const k of keys) {
+    const hit = await cache.match(k);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
 const PENDING_S = Math.ceil((4 * TTL.upstreamTimeoutMs) / 1000) + 10;
 
 export async function cachedFetch<T extends { fetchedAt: number }>(o: CachedOptions<T>): Promise<T & FeedState> {
@@ -71,7 +79,7 @@ export async function cachedFetch<T extends { fetchedAt: number }>(o: CachedOpti
   }
   const stale: (T & FeedState) | null = cached ? { ...cached, stale: true, available: true } : null;
 
-  const quiet = (o.breaker ? await cache.match(o.breaker.key) : undefined) ?? (await cache.match(o.failKey));
+  const quiet = (await firstMatch(cache, o.breaker?.keys ?? [])) ?? (await cache.match(o.failKey));
   if (quiet) {
     if (stale) return stale;
     throw new Error(`upstream recently failed: ${(await quiet.text()).slice(0, 120)}`);
@@ -109,8 +117,9 @@ export async function cachedFetch<T extends { fetchedAt: number }>(o: CachedOpti
         }
         const memos: Promise<void>[] = [];
         if (o.memoes?.(err) ?? true) memos.push(cache.put(o.failKey, memo(reason, o.failMemoS)).catch(unwritten));
-        if (o.breaker?.opens(err)) {
-          memos.push(cache.put(o.breaker.key, memo(reason, o.breaker.maxAgeS)).catch(unwritten));
+        const tripped = o.breaker?.opens(err);
+        if (o.breaker && tripped) {
+          memos.push(cache.put(tripped, memo(reason, o.breaker.maxAgeS)).catch(unwritten));
           if (o.breaker.onOpen) o.ctx.waitUntil(o.breaker.onOpen(err).catch(lost(o.env, 'breaker note')));
         }
         writes = Promise.all(memos);

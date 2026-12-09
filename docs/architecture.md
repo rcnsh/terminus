@@ -75,7 +75,8 @@ A request goes through `src/index.ts` (the router), which hands off to:
   upstream call per window across all data centres.
 - On a failure the last answer is served, marked stale, for up to 5 minutes;
   a rejected version or key, a 429 or 5xx, or no answer at all (a timeout,
-  a failed connection) trips a breaker.
+  a failed connection) trips a breaker: for the whole feed, except a 5xx,
+  which quiets only the endpoint (arrivals or live buses) that sent it.
 - The only scheduled poller is the timelapse recorder
   (`src/map/timelapsedo.ts`, one Durable Object per Singapore day), every 30 s
   inside service hours, through the same cache. It's on for the stable site

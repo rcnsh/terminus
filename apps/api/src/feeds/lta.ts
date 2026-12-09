@@ -160,13 +160,15 @@ export async function getPublicArrivals(
     raceMs: TTL.staleRaceMs,
     memoes: (err) => !(err instanceof GateBusy),
     breaker: {
-      key: `${cacheBase()}/breaker-public`,
-      opens: (err) => err instanceof LtaRefused || err instanceof UpstreamUnreachable,
+      keys: [publicBreaker()],
+      opens: (err) => (err instanceof LtaRefused || err instanceof UpstreamUnreachable ? publicBreaker() : null),
       maxAgeS: TTL.breakerS,
       onOpen: (err) => noteBreakerOpen(env, 'lta', err, nowMs),
     },
     inflight,
   });
 }
+
+const publicBreaker = () => `${cacheBase()}/breaker-public`;
 
 const inflight = new Map<string, Promise<StopArrivals>>();

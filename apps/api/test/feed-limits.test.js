@@ -111,6 +111,61 @@ test('a tripped breaker keeps every stop off the feed for the whole 60 s, and on
   assert.equal(up.counts.shuttle, 1, 'exactly one call once it closes');
 });
 
+function failing(endpoint, status, base) {
+  const fn = async (input, init) => {
+    const url = String(typeof input === 'string' ? input : input.url);
+    if (!url.endsWith(`/${endpoint}`)) return base(input, init);
+    fn.calls++;
+    return Response.json({ code: '?', msg: 'busy' }, { status });
+  };
+  fn.calls = 0;
+  fn.counts = base.counts;
+  fn.requests = base.requests;
+  return fn;
+}
+
+const asked = (fetchImpl, endpoint) => fetchImpl.requests.filter((r) => r.url.endsWith(`/${endpoint}`)).length;
+
+test('a 5xx from live buses quiets live buses for 60 s, not arrivals', async () => {
+  const base = makeFetch({ byStop: { PGP: D2_IN_4 }, buses: { D1: [D1_BUS] } });
+  const fetchImpl = failing('active-bus', 503, base);
+  installGlobals(fetchImpl);
+  const env = makeEnv();
+  await at(FROZEN_NOW, '/api/buses?svc=D1', { fetchImpl, env });
+  assert.equal(fetchImpl.calls, 1);
+  const arrivals = await at(FROZEN_NOW + 1_000, '/api/arrivals?stop=PGP', { fetchImpl, env });
+  assert.equal((await arrivals.json()).available, true, 'arrivals still come from NUS');
+  assert.equal(asked(base, 'shuttle-service'), 1);
+  await at(FROZEN_NOW + 2_000, '/api/buses?svc=D2', { fetchImpl, env });
+  assert.equal(fetchImpl.calls, 1, 'another service waits out the live-bus breaker');
+  await at(FROZEN_NOW + 61_000, '/api/buses?svc=D2', { fetchImpl, env });
+  assert.equal(fetchImpl.calls, 2, 'asked again once it closes');
+});
+
+test('a 5xx from arrivals quiets arrivals for 60 s, not live buses', async () => {
+  const base = makeFetch({ buses: { D1: [D1_BUS] } });
+  const fetchImpl = failing('shuttle-service', 503, base);
+  installGlobals(fetchImpl);
+  const env = makeEnv();
+  await at(FROZEN_NOW, '/api/arrivals?stop=PGP', { fetchImpl, env });
+  const res = await at(FROZEN_NOW + 1_000, '/api/buses?svc=D1', { fetchImpl, env });
+  assert.equal(res.status, 200);
+  assert.equal(asked(base, 'active-bus'), 1, 'live buses still come from NUS');
+  await at(FROZEN_NOW + 2_000, '/api/arrivals?stop=COM3', { fetchImpl, env });
+  assert.equal(fetchImpl.calls, 1, 'another stop waits out the arrivals breaker');
+});
+
+test('a 429 from live buses still quiets the whole feed', async () => {
+  const base = makeFetch({ byStop: { PGP: D2_IN_4 }, buses: { D1: [D1_BUS] } });
+  const fetchImpl = failing('active-bus', 429, base);
+  installGlobals(fetchImpl);
+  const env = makeEnv();
+  await at(FROZEN_NOW, '/api/buses?svc=D1', { fetchImpl, env });
+  const arrivals = await at(FROZEN_NOW + 1_000, '/api/arrivals?stop=PGP', { fetchImpl, env });
+  assert.equal((await arrivals.json()).available, false);
+  assert.equal(asked(base, 'shuttle-service'), 0);
+});
+
 test('every 5xx trips the breaker, 500 and 599 as much as 503', async () => {
   for (const status of [500, 502, 599]) {
     const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4, COM3: D2_IN_4 }, proxyStatus: status });

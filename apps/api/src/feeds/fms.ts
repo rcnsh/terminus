@@ -443,7 +443,7 @@ export async function getArrivals(
     failMemoS: TTL.failMemoS,
     raceMs: TTL.staleRaceMs,
     memoes: notOutdated,
-    breaker: { ...breaker(), onOpen: (err) => noteBreakerOpen(env, 'nus', err, nowMs) },
+    breaker: { ...breaker('shuttle-service'), onOpen: (err) => noteBreakerOpen(env, 'nus', err, nowMs) },
     inflight,
     onFail: (err) => noteFailure(env, 'arrivals', code, err, nowMs),
   });
@@ -484,10 +484,23 @@ export async function renewToken(env: Env, nowMs: number): Promise<boolean> {
   });
 }
 
-const breaker = () => ({ key: `${cacheBase()}/breaker`, opens: opensBreaker, maxAgeS: TTL.breakerS });
+type Endpoint = 'shuttle-service' | 'active-bus';
 
-export async function breakerOpen(env: Env): Promise<boolean> {
-  return flagged(env, breaker().key);
+const feedBreaker = () => `${cacheBase()}/breaker`;
+const endpointBreaker = (endpoint: Endpoint) => `${cacheBase()}/breaker/${endpoint}`;
+
+function endpointOnly(err: unknown, endpoint: Endpoint): boolean {
+  return err instanceof UpstreamHttpError && err.what === endpoint && err.status >= 500;
+}
+
+const breaker = (endpoint: Endpoint) => ({
+  keys: [feedBreaker(), endpointBreaker(endpoint)],
+  opens: (err: unknown) => (!opensBreaker(err) ? null : endpointOnly(err, endpoint) ? endpointBreaker(endpoint) : feedBreaker()),
+  maxAgeS: TTL.breakerS,
+});
+
+export async function breakerOpen(env: Env, endpoint?: Endpoint): Promise<boolean> {
+  return (await flagged(env, feedBreaker())) || (endpoint !== undefined && (await flagged(env, endpointBreaker(endpoint))));
 }
 
 const inflight = new Map<string, Promise<StopArrivals>>();
@@ -561,7 +574,7 @@ export async function getBuses(
     staleMaxS: TTL.staleMaxS,
     failMemoS: TTL.failMemoS,
     memoes: notOutdated,
-    breaker: { ...breaker(), onOpen: (err) => noteBreakerOpen(env, 'nus', err, nowMs) },
+    breaker: { ...breaker('active-bus'), onOpen: (err) => noteBreakerOpen(env, 'nus', err, nowMs) },
     inflight: inflightBuses,
     onFail: (err) => noteFailure(env, 'buses', svc, err, nowMs),
   });

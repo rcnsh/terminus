@@ -294,9 +294,11 @@ export function redactDetail(detail: string): string {
 }
 
 export class UpstreamHttpError extends Error {
+  readonly what: string;
   readonly status: number;
   constructor(what: string, status: number) {
     super(`${what} HTTP ${status}`);
+    this.what = what;
     this.status = status;
   }
 }
