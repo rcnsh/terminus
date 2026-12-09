@@ -1125,6 +1125,7 @@ test('/api/status.json: the feed state and outages, public and cached', async ()
     feed: 'unknown',
     since: null,
     cause: null,
+    patchy: [],
     checkedAt: null,
     checking: false,
     incidents: [],
@@ -1156,6 +1157,28 @@ test('/api/status.json: the feed state and outages, public and cached', async ()
   assert.equal(s.since, new Date(now - 3_600_000).toISOString());
   assert.deepEqual(s.incidents, [{ start: new Date(now - 3_600_000).toISOString(), end: null, cause: 'version' }]);
   assert.ok(!JSON.stringify(s).includes('secret detail'), 'no error text');
+});
+
+test('/api/status.json: patchy, and which part, while the feed still answers', async () => {
+  const kv = makeKV();
+  const env = makeEnv(kv);
+  const now = Date.now();
+  await kv.put(
+    'monitor:upstream',
+    JSON.stringify({
+      up: true,
+      since: now - 7_200_000,
+      reason: null,
+      checkedAt: now - 60_000,
+      patchy: ['buses'],
+      patchySince: now - 1_800_000,
+    }),
+  );
+  const s = await (await call('/api/status.json', { fetchImpl: makeFetch({}), env })).res.json();
+  assert.equal(s.feed, 'patchy');
+  assert.deepEqual(s.patchy, ['buses']);
+  assert.equal(s.since, new Date(now - 1_800_000).toISOString());
+  assert.deepEqual(s.incidents, [], 'not an outage');
 });
 
 test('/api/health: no probe without the operator token, 503 when the feed is confirmed down', async () => {

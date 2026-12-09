@@ -289,3 +289,23 @@ test('requests arriving together on a cold isolate read the version from KV once
   await kv.put('config:appVersion', 'univus_android_2.61.0_142');
   assert.equal(await appVersion(env, FROZEN_NOW - 1000), 'univus_android_2.61.0_142', 'as every other KV memo does');
 });
+
+test('a refused call says what NUS sent back: the server and the start of the body, credentials blanked', async () => {
+  const base = makeFetch({});
+  installGlobals(async (input, init) =>
+    String(typeof input === 'string' ? input : input.url).endsWith('/shuttle-service')
+      ? new Response(
+          '<html><head><title>503 Service Temporarily Unavailable</title></head><body>{"token":"eyJhbGciOi.eyJzdWIiOi.c2lnbmF0"}</body></html>',
+          {
+            status: 503,
+            headers: { server: 'nginx/1.24' },
+          },
+        )
+      : base(input, init),
+  );
+  await assert.rejects(fetchArrivals(makeEnv(), 'COM3', FROZEN_NOW), (err) => {
+    assert.match(err.message, /^shuttle-service HTTP 503: server nginx\/1\.24, 503 Service Temporarily Unavailable/);
+    assert.ok(!err.message.includes('eyJhbGciOi'), err.message);
+    return true;
+  });
+});

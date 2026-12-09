@@ -3,7 +3,7 @@ import { MAX_ETA_S, TTL } from '../config.ts';
 import { UpstreamUnreachable, timedFetch } from '../http.ts';
 import { cacheBase, cachedFetch, flagged } from './edgecache.ts';
 import { GateBusy, throughGate } from './feedgate.ts';
-import { noteBreakerOpen } from './feedwatch.ts';
+import { type Trip, noteBreakerOpen } from './feedwatch.ts';
 import { writeRow } from '../analytics-rows.ts';
 import { onceEvery, perScope } from '../memo.ts';
 import {
@@ -323,13 +323,24 @@ async function proxyCall(env: Env, session: Session, endpoint: string, params: R
     headers: proxyHeaders(env, session.token),
     body: JSON.stringify({ ...(await proxyEnvelope(env, session)), ...params }),
   });
-  if (!res.ok) throw new UpstreamHttpError(endpoint, res.status);
+  if (!res.ok) throw new UpstreamHttpError(endpoint, res.status, await refusalDetail(res));
   const text = await res.text();
   try {
     return JSON.parse(text) as unknown;
   } catch {
     throw new Error(`${endpoint} non-JSON (${res.status}): ${text.slice(0, 80)}`);
   }
+}
+
+export async function refusalDetail(res: Response): Promise<string> {
+  const body = redactDetail(
+    (await res.text().catch(() => ''))
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  ).slice(0, 100);
+  const server = (res.headers.get('server') ?? '').slice(0, 40);
+  return [server && `server ${server}`, body].filter(Boolean).join(', ');
 }
 
 async function retryable(env: Env, nowMs: number, session: Session, body: unknown, onMint?: () => void): Promise<Session | null> {
@@ -443,7 +454,7 @@ export async function getArrivals(
     failMemoS: TTL.failMemoS,
     raceMs: TTL.staleRaceMs,
     memoes: notOutdated,
-    breaker: { ...breaker('shuttle-service'), onOpen: (err) => noteBreakerOpen(env, 'nus', err, nowMs) },
+    breaker: { ...breaker('shuttle-service'), onOpen: (err) => noteBreakerOpen(env, 'nus', err, nowMs, tripOf(err, 'shuttle-service')) },
     inflight,
     onFail: (err) => noteFailure(env, 'arrivals', code, err, nowMs),
   });
@@ -492,6 +503,9 @@ const endpointBreaker = (endpoint: Endpoint) => `${cacheBase()}/breaker/${endpoi
 function endpointOnly(err: unknown, endpoint: Endpoint): boolean {
   return err instanceof UpstreamHttpError && err.what === endpoint && err.status >= 500;
 }
+
+const tripOf = (err: unknown, endpoint: Endpoint): Trip =>
+  !endpointOnly(err, endpoint) ? 'feed' : endpoint === 'active-bus' ? 'buses' : 'arrivals';
 
 const breaker = (endpoint: Endpoint) => ({
   keys: [feedBreaker(), endpointBreaker(endpoint)],
@@ -574,7 +588,7 @@ export async function getBuses(
     staleMaxS: TTL.staleMaxS,
     failMemoS: TTL.failMemoS,
     memoes: notOutdated,
-    breaker: { ...breaker('active-bus'), onOpen: (err) => noteBreakerOpen(env, 'nus', err, nowMs) },
+    breaker: { ...breaker('active-bus'), onOpen: (err) => noteBreakerOpen(env, 'nus', err, nowMs, tripOf(err, 'active-bus')) },
     inflight: inflightBuses,
     onFail: (err) => noteFailure(env, 'buses', svc, err, nowMs),
   });

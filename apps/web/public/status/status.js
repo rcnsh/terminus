@@ -37,6 +37,30 @@ function now(s) {
       chip: t('Estimates only'),
       bus: { color: RED, far: 0.7, live: false },
     };
+  } else if (s.feed === 'patchy') {
+    const times = s.patchy?.includes('arrivals');
+    const map = s.patchy?.includes('buses');
+    state = {
+      kind: 'patchy',
+      headline: times ? t('Live bus times are patchy') : t('Live buses on the map are patchy'),
+      detail:
+        times && map
+          ? t(
+              "Since {0}. NUS's live feed is failing now and then, so for a minute at a time a stop may show estimated times and the map no buses.",
+              dateTime(s.since),
+            )
+          : times
+            ? t(
+                "Since {0}. NUS's live feed is failing now and then, so a stop may show estimated times for a minute at a time.",
+                dateTime(s.since),
+              )
+            : t(
+                "Since {0}. NUS's feed of where buses are is failing now and then, so the map may show no buses for a minute at a time. Times at stops are working.",
+                dateTime(s.since),
+              ),
+      chip: t('Patchy'),
+      bus: { color: RED, far: 0.55, live: true },
+    };
   } else if (s.feed === 'maintenance') {
     state = {
       kind: 'maintenance',

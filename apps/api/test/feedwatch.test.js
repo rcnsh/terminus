@@ -14,7 +14,7 @@ import {
 } from '../src/ops/monitor.ts';
 import { lastBreakerOpen, noteBreakerOpen } from '../src/feeds/feedwatch.ts';
 import { scopeCache } from '../src/feeds/edgecache.ts';
-import { getArrivals } from '../src/feeds/fms.ts';
+import { getArrivals, getBuses } from '../src/feeds/fms.ts';
 import { getPublicArrivals } from '../src/feeds/lta.ts';
 import { GRAPH_PUBLIC } from '../src/answer/graph.ts';
 import { UpstreamRejected } from '../src/feeds/auth.ts';
@@ -100,9 +100,9 @@ test('a note is written at most once a minute per isolate', async () => {
   await noteBreakerOpen(env, 'nus', new Error('HTTP 503'), 1_000_000);
   await noteBreakerOpen(env, 'nus', new Error('HTTP 503'), 1_030_000);
   await noteBreakerOpen(env, 'lta', new Error('HTTP 503'), 1_030_000);
-  assert.equal(writes, 2, 'each feed once');
+  assert.equal(writes, 3, 'each feed once: the NUS note and its minute, the LTA note');
   await noteBreakerOpen(env, 'nus', new Error('HTTP 502'), 1_060_000);
-  assert.equal(writes, 3);
+  assert.equal(writes, 5);
   assert.match((await lastBreakerOpen(env, 'nus')).reason, /502/);
 });
 
@@ -180,4 +180,58 @@ test('the beta records the public feed from its own trips too', async () => {
   await quietly(() => checkPublicFeed(env, FROZEN_NOW + 2000, sawTrip(env, 'lta', FROZEN_NOW + 2000)));
   assert.equal((await readPublicFeed(env)).up, false);
   assert.match((await readPublicFeed(env)).reason, /503/);
+});
+
+test('on the beta, a trip of the live-bus breaker alone does not take the feed for down', async () => {
+  const fetchImpl = makeFetch({ byStop: { COM3: [] } });
+  installGlobals(async (input, init) =>
+    String(typeof input === 'string' ? input : input.url).endsWith('/active-bus')
+      ? Response.json({ code: '?', msg: 'busy' }, { status: 503 })
+      : fetchImpl(input, init),
+  );
+  const env = site(true);
+  scopeCache(env);
+  const ctx = makeCtx();
+  await assert.rejects(getBuses(env, ctx, 'D1', FROZEN_NOW));
+  await ctx.settle();
+  assert.equal(await lastBreakerOpen(env, 'nus'), null, 'not noted as the feed tripping');
+  await quietly(async () => {
+    await runCron(env, FROZEN_NOW + 60_000);
+    await runCron(env, FROZEN_NOW + 60_000 + CHECK_EVERY_MS);
+  });
+  assert.equal((await readUpstream(env)).up, true);
+  installGlobals(makeFetch({ proxyStatus: 503 }));
+  const ctx2 = makeCtx();
+  await assert.rejects(getArrivals(env, ctx2, 'COM3', FROZEN_NOW + 2 * CHECK_EVERY_MS));
+  await ctx2.settle();
+  assert.match((await lastBreakerOpen(env, 'nus')).reason, /shuttle-service HTTP 503/, 'an arrivals trip still counts');
+  scopeCache(site(false));
+});
+
+test('patchy: trips in 3 of the last 15 minutes, for the part that tripped; a feed-wide trip counts for both', async () => {
+  const env = site(false);
+  const t0 = FROZEN_NOW;
+  const check = async (at) => (await checkUpstream(env, at, async () => {})).state;
+  await noteBreakerOpen(env, 'nus', new Error('active-bus HTTP 503'), t0 - 5 * 60_000, 'buses');
+  await noteBreakerOpen(env, 'nus', new Error('active-bus HTTP 503'), t0 - 3 * 60_000, 'buses');
+  let s = await check(t0);
+  assert.deepEqual(s.patchy, [], 'two minutes is not enough');
+  await noteBreakerOpen(env, 'nus', new Error('active-bus HTTP 503'), t0 - 60_000, 'buses');
+  s = await check(t0);
+  assert.deepEqual(s.patchy, ['buses']);
+  assert.equal(s.patchySince, t0);
+  assert.equal(s.up, true);
+  await noteBreakerOpen(env, 'nus', new Error('active-bus HTTP 503'), t0 + 2 * 60_000, 'buses');
+  await noteBreakerOpen(env, 'nus', new Error('active-bus HTTP 503'), t0 + 4 * 60_000, 'buses');
+  await noteBreakerOpen(env, 'nus', new Error('bus-proxy timeout'), t0 + 6 * 60_000, 'feed');
+  s = await check(t0 + 10 * 60_000);
+  assert.deepEqual(s.patchy, ['buses'], 'one feed-wide minute is not three');
+  assert.equal(s.patchySince, t0, 'still patchy since the first check that saw it');
+  await noteBreakerOpen(env, 'nus', new Error('bus-proxy timeout'), t0 + 7 * 60_000, 'feed');
+  await noteBreakerOpen(env, 'nus', new Error('bus-proxy timeout'), t0 + 8 * 60_000, 'feed');
+  s = await check(t0 + 10 * 60_000);
+  assert.deepEqual(s.patchy, ['arrivals', 'buses']);
+  s = await check(t0 + 40 * 60_000);
+  assert.deepEqual(s.patchy, [], 'nothing in the last 15 minutes');
+  assert.equal(s.patchySince, null);
 });

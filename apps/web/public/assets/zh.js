@@ -184,6 +184,15 @@ window.TERMINUS_ZH = {
   'Since {0}. NUS released a new version of uNivUS and stopped accepting the old one. The apps show estimated times until terminus switches to the new one.':
     '自 {0} 起。NUS 发布了新版 uNivUS，不再接受旧版。在 terminus 换用新版之前，应用会显示估计时间。',
   'Night-time maintenance': '夜间维护',
+  'Live bus times are patchy': '实时巴士时间不稳定',
+  'Live buses on the map are patchy': '地图上的实时巴士不稳定',
+  "Since {0}. NUS's live feed is failing now and then, so for a minute at a time a stop may show estimated times and the map no buses.":
+    '自 {0} 起。NUS 的实时数据时有中断，车站可能会有一分钟左右显示估计时间，地图也可能不显示巴士。',
+  "Since {0}. NUS's live feed is failing now and then, so a stop may show estimated times for a minute at a time.":
+    '自 {0} 起。NUS 的实时数据时有中断，车站可能会有一分钟左右显示估计时间。',
+  "Since {0}. NUS's feed of where buses are is failing now and then, so the map may show no buses for a minute at a time. Times at stops are working.":
+    '自 {0} 起。NUS 的巴士位置数据时有中断，地图可能会有一分钟左右不显示巴士。车站的时间正常。',
+  'Patchy': '不稳定',
   'Maintenance': '维护中',
   'uNivUS version update': 'uNivUS 版本更新',
   "NUS's live bus times weren't available": 'NUS 的实时巴士时间暂时不可用',

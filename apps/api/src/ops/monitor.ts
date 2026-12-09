@@ -22,7 +22,7 @@ import { recordActive } from './usage.ts';
 import { recordSettings } from './settings.ts';
 import { recordEta } from './eta.ts';
 import { shadowEta } from './etashadow.ts';
-import { type Feed, lastBreakerOpen, breakerError } from '../feeds/feedwatch.ts';
+import { type Feed, lastBreakerOpen, breakerError, tripMinutes } from '../feeds/feedwatch.ts';
 
 export interface UpstreamState {
   up: boolean;
@@ -36,7 +36,11 @@ export interface UpstreamState {
   oks?: number;
   okSince?: number | null;
   pending?: 'down' | 'up' | null;
+  patchy?: Part[];
+  patchySince?: number | null;
 }
+
+export type Part = 'arrivals' | 'buses';
 
 const KEY = 'monitor:upstream';
 const ALERTED_KEY = 'monitor:alerted';
@@ -57,6 +61,7 @@ export const PROBE_STOP = 'COM3';
 export const DEVICE_IDLE_MS = 90 * 86_400_000;
 export const FAILS_TO_ALERT = 2;
 export const OKS_TO_RECOVER = 2;
+export const PATCHY_MINUTES = 3;
 export const OUTAGE_HOURS = { start: 7 * 60, end: 23 * 60 + 30 };
 export const inOutageHours = (nowMs: number): boolean => {
   const { minutes } = sgt(nowMs);
@@ -69,9 +74,14 @@ export const answeringSince = (u: UpstreamState): number => (!u.up && answering(
 
 export const causeOf = (reason: string | null | undefined): Incident['cause'] => (/10009/.test(reason ?? '') ? 'version' : 'feed');
 
-export function feedStatus(u: UpstreamState): { feed: 'up' | 'down' | 'maintenance'; since: number; cause: Incident['cause'] | null } {
+export function feedStatus(u: UpstreamState): {
+  feed: 'up' | 'down' | 'maintenance' | 'patchy';
+  since: number;
+  cause: Incident['cause'] | null;
+} {
   if (!answering(u)) return { feed: 'down', since: answeringSince(u), cause: causeOf(u.reason) };
   if ((u.failures ?? 0) >= FAILS_TO_ALERT) return { feed: 'maintenance', since: u.failSince ?? u.checkedAt, cause: null };
+  if (u.patchy?.length) return { feed: 'patchy', since: u.patchySince ?? u.checkedAt, cause: null };
   return { feed: 'up', since: answeringSince(u), cause: null };
 }
 export const MAIL_TIMEOUT_MS = 15_000;
@@ -139,11 +149,17 @@ export async function readUpstream(env: Env): Promise<UpstreamState | null> {
   return (await readKvJson(env, KEY)) as UpstreamState | null;
 }
 
+export async function patchyParts(env: Env, nowMs: number): Promise<Part[]> {
+  const trips = await tripMinutes(env, nowMs, CHECK_EVERY_MS);
+  return (['arrivals', 'buses'] as const).filter((part) => trips[part] + trips.feed >= PATCHY_MINUTES);
+}
+
 export async function checkUpstream(
   env: Env,
   nowMs: number,
   probe: () => Promise<unknown> = () => fetchArrivals(env, PROBE_STOP, nowMs),
   fixVersion: (detail: string | null) => Promise<AutoResult> = (detail) => autoUpdateVersion(env, nowMs, detail, PROBE_STOP),
+  parts: () => Promise<Part[]> = () => patchyParts(env, nowMs),
 ): Promise<{ state: UpstreamState; changed: boolean }> {
   const prev = (await getKvJson(env, KEY)) as UpstreamState | null;
   const delivered = prev?.pending ? await env.KV.get(ALERTED_KEY).catch(() => null) : null;
@@ -197,7 +213,23 @@ export async function checkUpstream(
   if (pending && delivered === `${prev!.since} ${pending}`) pending = null;
   if (changed && (prev || !up)) pending = up ? 'up' : 'down';
   const since = !changed ? prev!.since : up && okSince ? okSince : nowMs;
-  const state: UpstreamState = { up, since, reason, detail, auto, checkedAt: nowMs, failures, failSince, oks, okSince, pending };
+  const patchy = await parts().catch(() => prev?.patchy ?? []);
+  const patchySince = patchy.length ? (prev?.patchy?.length && prev.patchySince ? prev.patchySince : nowMs) : null;
+  const state: UpstreamState = {
+    up,
+    since,
+    reason,
+    detail,
+    auto,
+    checkedAt: nowMs,
+    failures,
+    failSince,
+    oks,
+    okSince,
+    pending,
+    patchy,
+    patchySince,
+  };
 
   await env.KV.put(KEY, JSON.stringify(state));
   if (pending) {

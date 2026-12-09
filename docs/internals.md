@@ -191,7 +191,7 @@ anything else (a script with an API key, a page open since before) gets a
 | `GET /download/android`, `/download/mac` | The current app downloads from R2, as `latest.json` there names them. `?abi=` picks an Android APK by CPU type; `/download/appcast.xml` is the Mac app's Sparkle feed, `/download/latest.json` the version list, `/download/releases/<version>/<file>` a versioned file. `latest.json` and the appcast are read from R2 on every request, so a release is live the moment it's uploaded. |
 | `GET /api/stops/pairs` | Each stop with its opposite stop, and where the buses on each side go next. Cached hard. |
 | `GET /api/health` | Graph age, how long the calendar lasts, the feed as the cron last saw it (`upstream`) and which config is present, never values (`config.pushAndroid`, `config.pushWeb` and `config.pushIos`: push set up with a usable key, or for APNs all four settings). 503, with the same body, when the feed is confirmed down, the cron has stopped or the calendar has run out. With the operator's `x-health-token`, `?probe=1` mints a real token and says what came back, and `?versions=1` says what the version updater would find today in the app stores (see "The version string is a kill switch"); without it both are ignored. |
-| `GET /api/status.json` | Whether NUS's feed is up, as the 15-minute check saw it, and the last 20 outages, read from KV at most once a minute per isolate. Two failed checks in a row confirm an outage and two good ones end it, so a feed that answers every other time sends no emails by turns; the outage ends at the first of the two. Only a check between 07:00 and 23:30 Singapore time can confirm one (`OUTAGE_HOURS`): no bus runs outside it, and `feed` says `maintenance` instead, with no incident and no email. A refused uNivUS version (10009) is the exception: it confirms an outage at any hour, as it needs fixing before the buses run. `cause` says why the feed is down (`version` or `feed`), and the page says so. Failures at night still count, so a feed still failing at 07:00 is down from then, and an outage under way at 23:30 lasts until the feed answers. `feed` (like `/api/health` and the card's notice) follows the last check, though: one good check and it says `up` again, rather than "down" for 15 minutes with the feed back. The [status page](../apps/web/public/status) shows it. |
+| `GET /api/status.json` | Whether NUS's feed is up, as the 15-minute check saw it, and the last 20 outages, read from KV at most once a minute per isolate. Two failed checks in a row confirm an outage and two good ones end it, so a feed that answers every other time sends no emails by turns; the outage ends at the first of the two. Only a check between 07:00 and 23:30 Singapore time can confirm one (`OUTAGE_HOURS`): no bus runs outside it, and `feed` says `maintenance` instead, with no incident and no email. A refused uNivUS version (10009) is the exception: it confirms an outage at any hour, as it needs fixing before the buses run. `cause` says why the feed is down (`version` or `feed`), and the page says so. Failures at night still count, so a feed still failing at 07:00 is down from then, and an outage under way at 23:30 lasts until the feed answers. `feed` (like `/api/health` and the card's notice) follows the last check, though: one good check and it says `up` again, rather than "down" for 15 minutes with the feed back. A feed that answers the check but fails in between says `patchy`: each NUS breaker trip, on both sites, writes a `monitor:trip:<part>:<minute>` key to KV (an hour's TTL; `feed`, `arrivals` or `buses`, at most once a minute per isolate per part), and a check that counts trips in 3 or more of the last 15 minutes (`PATCHY_MINUTES`) names the parts, in `patchy`: `arrivals` for the times at stops, `buses` for the map, both for a feed-wide trip. Not an outage: no incident and no email. On 9 December 2026 NUS answered a quarter of live-bus calls 503 all day, spread evenly over every service and hour, while the 15-minute check kept passing. The [status page](../apps/web/public/status) shows it. |
 | `GET /api/admin/stats` | The operator dashboard's data (accounts, devices by app, sign-ups, reports, feed; answers and errors per day, and the timelapse recorder's polls by what they cost NUS, the daily active counts, the week's crash reports and the last day's `/api/me/next` times (`next`: median and 95th percentile, ms) and the requests made with each API key (`keys` by day, `keyRoutes` by route), from Analytics Engine when `ANALYTICS_TOKEN` and `CF_ACCOUNT_ID` are set; `collect`, the switches below; `eta`, arrival times scored; `model`, the arrival-time model's days in shadow, `eta/model/*.json` without their weight grids; `apiKeys.list`, every API key with its owner's email). Needs `x-health-token` (`HEALTH_TOKEN` or a passkey session); anything else gets a 404. |
 | `GET /api/admin/appversion` | `{version}`: the uNivUS version string the Worker sends NUS (`config:appVersion`, else the `NEXTBUS_APP_VERSION` secret), for the weekly scrape. Needs `x-health-token`: the operator's, or `SCRAPE_TOKEN`, which opens this route and nothing else. 404 without one; 503 when the Worker has no version. |
 | `POST /api/admin/collect` | `{name, on}`: turns one of the operator's statistics on or off (`active`, `eta`, `errors`, `legacy`, `settings`, `keys`; see Analytics). Operator only, like `/api/admin/stats`. |
@@ -2260,7 +2260,9 @@ one call per key per `failMemoS`.
 
 Each failed call for a stop or a service, other than the gate having
 nothing to share yet or a version already switched away from, is logged
-with its reason (`noteFailure` in `fms.ts`, credentials blanked) and
+with its reason (`noteFailure` in `fms.ts`, credentials blanked; for an
+HTTP error, NUS's `server` header and the first 100 characters of its
+body, tags stripped, from `refusalDetail`) and
 written to Analytics Engine as an `error` row: route `feed arrivals` or
 `feed buses`, the reason in `blob3`. A failure that doesn't open the
 breaker leaves no other trace, so this is where to look when a site says
@@ -2273,7 +2275,8 @@ and written as an `error` row too (`noteLost` in
 [src/besteffort.ts](../apps/api/src/besteffort.ts)), once per 10 minutes
 per route: `edge cache write` and `edge cache read` (the answer, the
 failure memos, the breaker, the pending marker), `feed failure note` (a
-failure note that threw), `breaker note` (the beta's `monitor:seen`),
+failure note that threw), `breaker note` (the beta's `monitor:seen`, or a
+`monitor:trip:` minute),
 `calendar load` and `calendar retry mark`. An Analytics Engine row the
 dataset refuses is only logged (`analytics row <kind> lost`), once per 10
 minutes per kind, since counting it would need another row.
@@ -3069,9 +3072,10 @@ values).
 **The beta's checks.** Only the stable Worker's cron asks NUS and LTA (one
 stop each, past the cache). Both Workers run the cron, and the beta asking
 too would double that scheduled load for a site few people use. Instead,
-whenever a request on the beta opens a feed's breaker, the failure (with
-NUS's code, response and the version string it refused) is noted in the
-beta's KV (`monitor:seen`, `monitor:seen-public`; at most once a minute per
+whenever a request on the beta opens a feed's breaker, other than the
+live-bus breaker alone (the map's buses failing says nothing of the times
+at stops), the failure (with NUS's code, response and the version string it
+refused) is noted in the beta's KV (`monitor:seen`, `monitor:seen-public`; at most once a minute per
 isolate; [`src/feeds/feedwatch.ts`](../apps/api/src/feeds/feedwatch.ts)). The beta's cron reads a
 note from the last 15 minutes as a failed check (`sawTrip`) and runs the same
 state machine on it, so its status page, the card's "down since" notice and

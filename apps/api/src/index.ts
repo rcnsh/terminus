@@ -289,6 +289,7 @@ async function handleStatus(env: Env, nowMs: number): Promise<Response> {
       feed: f?.feed ?? 'unknown',
       since: f ? iso(f.since) : null,
       cause: f?.cause ?? null,
+      patchy: f?.feed === 'patchy' ? (u?.patchy ?? []) : [],
       checkedAt: u ? iso(u.checkedAt) : null,
       checking: u ? nowMs - u.checkedAt <= CRON_STALE_MS : false,
       incidents: incidents.map((i) => ({ start: iso(i.start), end: iso(i.end), cause: i.cause })),

@@ -16,18 +16,48 @@ export interface Seen {
   version?: string;
 }
 
-const breakerNotes = perScope(() => onceEvery(60_000, 2));
+export type Trip = 'feed' | 'arrivals' | 'buses';
 
-export async function noteBreakerOpen(env: Env, feed: Feed, err: unknown, nowMs: number): Promise<void> {
-  if (!isBeta(env) || !env.KV) return;
-  if (!breakerNotes(env.KV).due(feed, nowMs)) return;
-  const seen: Seen = { at: nowMs, reason: String((err as Error)?.message ?? err).slice(0, 300) };
-  if (err instanceof UpstreamRejected) {
-    seen.code = err.code;
-    if (err.detail) seen.detail = err.detail;
-    if (err.version !== undefined) seen.version = err.version;
+const TRIP_PREFIX = 'monitor:trip:';
+const MINUTE_MS = 60_000;
+const TRIP_KEPT_S = 3_600;
+
+const breakerNotes = perScope(() => onceEvery(MINUTE_MS, 8));
+
+export async function noteBreakerOpen(env: Env, feed: Feed, err: unknown, nowMs: number, trip: Trip = 'feed'): Promise<void> {
+  if (!env.KV) return;
+  if (!breakerNotes(env.KV).due(`${feed} ${trip}`, nowMs)) return;
+  const writes: Promise<void>[] = [];
+  if (feed === 'nus') {
+    writes.push(env.KV.put(`${TRIP_PREFIX}${trip}:${Math.floor(nowMs / MINUTE_MS)}`, '1', { expirationTtl: TRIP_KEPT_S }));
   }
-  await env.KV.put(KEYS[feed], JSON.stringify(seen), { expirationTtl: 86_400 }).catch(lost(env, 'breaker note'));
+  if (isBeta(env) && trip !== 'buses') {
+    const seen: Seen = { at: nowMs, reason: String((err as Error)?.message ?? err).slice(0, 300) };
+    if (err instanceof UpstreamRejected) {
+      seen.code = err.code;
+      if (err.detail) seen.detail = err.detail;
+      if (err.version !== undefined) seen.version = err.version;
+    }
+    writes.push(env.KV.put(KEYS[feed], JSON.stringify(seen), { expirationTtl: 86_400 }));
+  }
+  await Promise.all(writes.map((w) => w.catch(lost(env, 'breaker note'))));
+}
+
+export async function tripMinutes(env: Env, nowMs: number, windowMs: number): Promise<Record<Trip, number>> {
+  const counts: Record<Trip, number> = { feed: 0, arrivals: 0, buses: 0 };
+  const from = Math.floor((nowMs - windowMs) / MINUTE_MS);
+  const to = Math.floor(nowMs / MINUTE_MS);
+  let cursor: string | undefined;
+  do {
+    const page = await env.KV.list({ prefix: TRIP_PREFIX, cursor });
+    for (const { name } of page.keys) {
+      const [trip, minute] = name.slice(TRIP_PREFIX.length).split(':');
+      const at = Number(minute);
+      if (trip in counts && at > from && at <= to) counts[trip as Trip]++;
+    }
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return counts;
 }
 
 export async function lastBreakerOpen(env: Env, feed: Feed): Promise<Seen | null> {

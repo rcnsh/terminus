@@ -550,9 +550,15 @@ export function paths(): Record<string, unknown> {
             properties: {
               feed: {
                 type: 'string',
-                enum: ['up', 'down', 'maintenance', 'unknown'],
+                enum: ['up', 'down', 'maintenance', 'patchy', 'unknown'],
                 description:
-                  "'maintenance': not answering between 23:30 and 07:00 Singapore time, when no shuttle runs. Not an outage, so it has no incident.",
+                  "'maintenance': not answering between 23:30 and 07:00 Singapore time, when no shuttle runs. Not an outage, so it has no incident. 'patchy': answering, but some calls failed in at least 3 of the last 15 minutes, so for a minute at a time stops or the map fall back to estimates. Not an outage either.",
+              },
+              patchy: {
+                type: 'array',
+                items: { type: 'string', enum: ['arrivals', 'buses'] },
+                description:
+                  "What is patchy when `feed` is 'patchy', empty otherwise: 'arrivals', the stops' times; 'buses', the buses on the map.",
               },
               since: { type: ['string', 'null'], format: 'date-time' },
               cause: {
