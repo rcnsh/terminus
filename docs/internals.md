@@ -2298,8 +2298,10 @@ operating hours change a few times a year. `pnpm scrape` rebuilds
 The proxy has no `ServiceDescription`, so the route codes to fetch come from
 the existing graph plus `KNOWN_ROUTES` in the script; a new service with an
 unlisted code needs adding there. The **scrape stop graph** workflow
-(`.github/workflows/scrape.yml`) runs the same scrape every Monday in three
-jobs: `scrape` holds the feed and DataMall secrets (and
+(`.github/workflows/scrape.yml`) runs the same scrape every Monday at 03:00
+UTC, started by a `workflow_dispatch` from the actions-cron Worker
+(rcnsh/actions-cron) because GitHub's own schedule starts runs hours late. It
+runs in three jobs: `scrape` holds the feed and DataMall secrets (and
 `TERMINUS_SCRAPE_TOKEN`, below) and runs only the repo's
 standard-library Python; `test` runs the test suite and `check_scraped.py`
 on the scraped files, with no secrets; `commit` is the only job that can
