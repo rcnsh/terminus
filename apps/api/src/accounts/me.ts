@@ -788,16 +788,14 @@ export async function handleMe(
 ): Promise<Response | null> {
   const path = url.pathname;
   const emailed = path === '/auth/verify' || path === '/auth/approve';
-  if (
-    !(
-      emailed ||
-      path.startsWith('/api/auth/') ||
-      path === '/api/pair' ||
-      path === '/api/pair/check' ||
-      path === '/api/me' ||
-      path.startsWith('/api/me/')
-    )
-  )
+  if (!(
+    emailed ||
+    path.startsWith('/api/auth/') ||
+    path === '/api/pair' ||
+    path === '/api/pair/check' ||
+    path === '/api/me' ||
+    path.startsWith('/api/me/')
+  ))
     return null;
   const db = env.DB;
   if (!db) return json({ error: 'accounts are not configured' }, 503);
