@@ -44,6 +44,18 @@ iPhone changes reach users only through a release
   - The unit tests declare the files they read at run time (`fixtures/`,
     the strings, the Kotlin sources' text) as inputs, so a change to one
     reruns them rather than taking a cached pass.
+  - Maven Central answers GitHub's runners with 429 Too Many Requests at
+    times, and an Android job that meets it fails in its first seconds
+    when Gradle gives up. Gradle retries a 429, but by default only three
+    times from a 1 s backoff, so
+    `gradle.properties` raises dependency resolution's retries
+    (`org.gradle.internal.repository.max.tentatives` and
+    `.initial.backoff`, internal properties read in
+    `ErrorHandlingModuleComponentRepository`) to six from 2 s: about 30 s
+    of backing off per file. The similar `org.gradle.internal.network.retry.*`
+    properties don't reach resolution, and these only take effect as
+    `systemProp.` lines or `-D` flags. A Gradle upgrade can rename them;
+    check against a server that answers 429 before trusting them again.
 - Mac (CI, macOS runner): `swift build && swift test`, then
   `swift build -c release --arch arm64` in `apps/macos`.
   `NearbyAccessibilityTests` reads the app's own accessibility tree, so
