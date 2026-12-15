@@ -221,7 +221,7 @@ function SignIn({ adding }) {
               autocapitalize="characters"
               spellcheck="false"
               maxlength="7"
-              placeholder="K7QX4M"
+              placeholder="472958"
               required
               aria-invalid=${codeError ? 'true' : undefined}
               aria-describedby="code-error sent-hint code-auto"
