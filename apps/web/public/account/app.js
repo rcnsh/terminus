@@ -218,7 +218,7 @@ function SignIn({ adding }) {
               ref=${codeBox}
               class="code-input"
               autocomplete="one-time-code"
-              autocapitalize="characters"
+              inputmode="numeric"
               spellcheck="false"
               maxlength="7"
               placeholder="472958"
@@ -227,12 +227,13 @@ function SignIn({ adding }) {
               aria-describedby="code-error sent-hint code-auto"
               value=${code}
               onInput=${(e) => {
-                const v = e.currentTarget.value;
+                const v = e.currentTarget.value.replace(/\D/g, '').slice(0, 6);
+                e.currentTarget.value = v;
                 setCode(v);
-                if (v.replace(/[^a-z0-9]/gi, '').length === 6 && !busy) verify(v);
+                if (v.length === 6 && !busy) verify(v);
               }}
             />
-            <p class="hint small" id="code-auto">${t('It signs you in as soon as the sixth character is typed.')}</p>
+            <p class="hint small" id="code-auto">${t('It signs you in as soon as the sixth digit is typed.')}</p>
             <button type="submit" class="btn accent wide" disabled=${busy}>${t('Sign in')}</button>
           </form>
           <p class="form-error" id="code-error" role="alert">${codeError}</p>

@@ -4,12 +4,15 @@ import Observation
 enum SignInCode {
     static let length = 6
     static let alphabet = Set("23456789ABCDEFGHJKMNPQRSTVWXYZ")
+    static let digits = Set("0123456789")
 
-    static func edit(old: String, new: String) -> String {
+    static func edit(old: String, new: String, alphabet: Set<Character> = SignInCode.alphabet) -> String {
+        let letters = alphabet.contains { ("A"..."Z").contains($0) }
+        let isCode = { (c: Character) in isCodeChar(c) && (letters || c.isNumber) }
         let up = new.uppercased()
-        let chars = up.filter(isCodeChar)
+        let chars = up.filter(isCode)
         if chars.count - old.count <= 1 { return String(chars.prefix(length)) }
-        let words = up.split(whereSeparator: { !isCodeChar($0) })
+        let words = up.split(whereSeparator: { !isCode($0) })
         if let w = words.last(where: { $0.count == length && $0.allSatisfy { alphabet.contains($0) } }) { return String(w) }
         return String(chars.suffix(length))
     }

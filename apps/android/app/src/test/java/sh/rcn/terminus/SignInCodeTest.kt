@@ -58,4 +58,13 @@ class SignInCodeTest {
         assertEquals("7KQ2XM", codeEdit("AB", "AB7KQ2XM"))
         assertEquals("7KQ2XM", codeEdit("ABCDEF", "ABCDEF7KQ2XM"))
     }
+
+    @Test
+    fun anEmailCodeTakesOnlyDigits() {
+        assertEquals("47", codeEdit("47", "47k", DIGITS))
+        assertEquals("472958", codeEdit("", "472958", DIGITS))
+        assertEquals("472958", codeEdit("", "Your sign-in code is 472958. It works for 15 minutes.", DIGITS))
+        assertEquals("472958", codeEdit("", "你的登录验证码是472958。", DIGITS))
+        assertEquals("472958", codeEdit("", "472 958", DIGITS))
+    }
 }

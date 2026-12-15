@@ -693,7 +693,7 @@ window.TERMINUS_ZH = {
   'Back tomorrow at {0}': '明天 {0} 恢复',
   'Back {0} at {1}': '{0} {1} 恢复',
   'Which stop': '哪个车站',
-  'It signs you in as soon as the sixth character is typed.': '输入第六个字符后会自动登录。',
+  'It signs you in as soon as the sixth digit is typed.': '输入第六位数字后会自动登录。',
   '1 result': '1 个结果',
   '{0} results': '{0} 个结果',
   '{0} · terminus': '{0} · terminus',

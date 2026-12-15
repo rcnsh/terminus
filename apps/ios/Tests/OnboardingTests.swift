@@ -20,6 +20,15 @@ final class SignInCodeTests: XCTestCase {
         XCTAssertEqual(SignInCode.edit(old: "", new: "7KQ2XM works within"), "7KQ2XM")
     }
 
+    func testAnEmailCodeTakesOnlyDigits() {
+        let d = SignInCode.digits
+        XCTAssertEqual(SignInCode.edit(old: "47", new: "47k", alphabet: d), "47")
+        XCTAssertEqual(SignInCode.edit(old: "", new: "472958", alphabet: d), "472958")
+        XCTAssertEqual(SignInCode.edit(old: "", new: "Your sign-in code is 472958. It works for 15 minutes.", alphabet: d), "472958")
+        XCTAssertEqual(SignInCode.edit(old: "", new: "你的登录验证码是472958。", alphabet: d), "472958")
+        XCTAssertEqual(SignInCode.edit(old: "", new: "472 958", alphabet: d), "472958")
+    }
+
     func testEmails() {
         XCTAssertTrue(SignInCode.looksLikeEmail("you@u.nus.edu"))
         XCTAssertTrue(SignInCode.looksLikeEmail("  you@u.nus.edu "))

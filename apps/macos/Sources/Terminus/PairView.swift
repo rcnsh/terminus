@@ -93,8 +93,10 @@ struct Pair: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-            CodeField(code: $emailCode, label: L("Code from the email"), onEdit: { model.signInError = nil }) { model.enterCode($0) }
-                .padding(.vertical, 4)
+            CodeField(code: $emailCode, label: L("Code from the email"), alphabet: CodeField.digits, onEdit: { model.signInError = nil }) {
+                model.enterCode($0)
+            }
+            .padding(.vertical, 4)
             Button {
                 model.enterCode(emailCode)
             } label: {
@@ -171,12 +173,12 @@ func looksLikeEmail(_ s: String) -> Bool {
     s.trimmingCharacters(in: .whitespaces).range(of: #"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$"#, options: .regularExpression) != nil
 }
 
-func codeEdit(old: String, new: String) -> String {
+func codeEdit(old: String, new: String, alphabet: Set<Character> = CodeField.pairing) -> String {
     let up = new.uppercased()
-    let isCode = { (c: Character) in ("A"..."Z").contains(c) || ("0"..."9").contains(c) }
+    let letters = alphabet.contains { ("A"..."Z").contains($0) }
+    let isCode = { (c: Character) in ("0"..."9").contains(c) || (letters && ("A"..."Z").contains(c)) }
     let chars = String(up.filter(isCode))
     if chars.count - old.count <= 1 { return String(chars.prefix(CodeField.length)) }
-    let alphabet = Set("23456789ABCDEFGHJKMNPQRSTVWXYZ")
     let words = up.split(whereSeparator: { !isCode($0) })
     if let w = words.last(where: { $0.count == CodeField.length && $0.allSatisfy(alphabet.contains) }) { return String(w) }
     return String(chars.suffix(CodeField.length))
@@ -184,9 +186,12 @@ func codeEdit(old: String, new: String) -> String {
 
 struct CodeField: View {
     nonisolated static let length = 6
+    nonisolated static let pairing = Set("23456789ABCDEFGHJKMNPQRSTVWXYZ")
+    nonisolated static let digits = Set("0123456789")
 
     @Binding var code: String
     let label: String
+    var alphabet = CodeField.pairing
     var onEdit: () -> Void = {}
     let onComplete: (String) -> Void
     @FocusState private var focused: Bool
@@ -203,7 +208,7 @@ struct CodeField: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityLabel(label)
                 .onChange(of: code) { old, v in
-                    let clean = codeEdit(old: old, new: v)
+                    let clean = codeEdit(old: old, new: v, alphabet: alphabet)
                     if clean != v {
                         code = clean
                         return

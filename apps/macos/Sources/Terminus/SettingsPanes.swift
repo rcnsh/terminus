@@ -697,8 +697,10 @@ struct AddEmail: View {
             } else if let w = app.signInWaiting {
                 Text(L("Sent to %@. Not there after a minute? Check your spam folder. The code works for 15 minutes.", w.email))
                     .fixedSize(horizontal: false, vertical: true)
-                CodeField(code: $code, label: L("Code from the email"), onEdit: { app.signInError = nil }) { app.enterCode($0) }
-                    .padding(.vertical, 4)
+                CodeField(code: $code, label: L("Code from the email"), alphabet: CodeField.digits, onEdit: { app.signInError = nil }) {
+                    app.enterCode($0)
+                }
+                .padding(.vertical, 4)
                 Hint(L("Or open the link in the email and choose %@.", "\(w.match)"))
                 Button(L("Use a different email")) {
                     code = ""

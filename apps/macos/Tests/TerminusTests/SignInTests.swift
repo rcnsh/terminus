@@ -31,6 +31,15 @@ private func type(_ s: String, from start: String = "") -> String {
     #expect(codeEdit(old: "ABCDEF", new: "ABCDEF7KQ2XM") == "7KQ2XM")
 }
 
+@Test func anEmailCodeTakesOnlyDigits() {
+    let d = CodeField.digits
+    #expect(codeEdit(old: "47", new: "47k", alphabet: d) == "47")
+    #expect(codeEdit(old: "", new: "472958", alphabet: d) == "472958")
+    #expect(codeEdit(old: "", new: "Your sign-in code is 472958. It works for 15 minutes.", alphabet: d) == "472958")
+    #expect(codeEdit(old: "", new: "你的登录验证码是472958。", alphabet: d) == "472958")
+    #expect(codeEdit(old: "", new: "472 958", alphabet: d) == "472958")
+}
+
 @Test func aFixSaysHowFarOutItMayBe() throws {
     #expect(fixUncertaintyM(accuracy: 30, ageS: 0) == 30)
     #expect(fixUncertaintyM(accuracy: 30, ageS: 100) == 160)

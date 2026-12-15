@@ -240,10 +240,9 @@ struct SignInCodeBoxes: View {
 
     var body: some View {
         ZStack {
-            TextField("", text: Binding(get: { code }, set: { code = SignInCode.edit(old: code, new: $0) }))
-                .keyboardType(.asciiCapable)
+            TextField("", text: Binding(get: { code }, set: { code = SignInCode.edit(old: code, new: $0, alphabet: SignInCode.digits) }))
+                .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
-                .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .submitLabel(.go)
                 .onSubmit(submit)

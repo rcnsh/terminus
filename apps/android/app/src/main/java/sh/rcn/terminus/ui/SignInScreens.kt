@@ -73,7 +73,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.intl.LocaleList
@@ -83,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.rcn.terminus.BuildConfig
 import sh.rcn.terminus.CODE_LENGTH
+import sh.rcn.terminus.DIGITS
 import sh.rcn.terminus.DeviceKind
 import sh.rcn.terminus.Lang
 import sh.rcn.terminus.R
@@ -357,7 +357,7 @@ private fun CodeBoxes(field: TextFieldValue, onChange: (TextFieldValue) -> Unit,
     BasicTextField(
         value = field,
         onValueChange = { v ->
-            val code = codeEdit(field.text, v.text)
+            val code = codeEdit(field.text, v.text, DIGITS)
             onChange(if (code == v.text) v.copy(selection = TextRange(code.length)) else TextFieldValue(code, TextRange(code.length)))
         },
         singleLine = true,
@@ -365,9 +365,8 @@ private fun CodeBoxes(field: TextFieldValue, onChange: (TextFieldValue) -> Unit,
         cursorBrush = SolidColor(Color.Transparent),
         keyboardOptions =
             KeyboardOptions(
-                capitalization = KeyboardCapitalization.Characters,
                 autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Ascii,
+                keyboardType = KeyboardType.NumberPassword,
                 imeAction = ImeAction.Done,
             ),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
