@@ -1,8 +1,6 @@
 name: scrape stop graph
 
 on:
-  # Mondays 03:00 UTC: dispatched by the actions-cron Worker (rcnsh/actions-cron), since GitHub's own
-  # schedule starts runs 10+ h late.
   workflow_dispatch:
 
 permissions:
