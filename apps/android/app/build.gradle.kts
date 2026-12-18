@@ -13,8 +13,8 @@ android {
         applicationId = "sh.rcn.terminus"
         minSdk = 31
         targetSdk = 37
-        versionCode = 74
-        versionName = "3.12.1"
+        versionCode = 75
+        versionName = "3.12.2"
     }
 
     flavorDimensions += "channel"
