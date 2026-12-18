@@ -2032,22 +2032,37 @@ of that headway, or by the close.
 **Headways are measured, by the hour.** The feed says nothing about a
 shuttle's headway, so `data/headways.json` holds the gaps the buses keep:
 the median between two buses at a stop on the recorder's days (one bus
-running alone counts by its lap), by period (term or vacation), kind of day
-(weekday, Saturday, Sunday and public holidays) and SGT hour.
+running alone counts by its lap), by period (term, exam weeks or vacation),
+kind of day (weekday, Saturday, Sunday and public holidays) and SGT hour.
+Term is the rest of a semester: the teaching weeks, recess and reading
+week (reading week ran like the teaching weeks, within half a minute). The
+exam weeks are their own period: in both of semester 1's (Nov to Dec 2026)
+the A and D lines ran 2 to 4 minutes sparser at 07:00, 09:00 and 13:00,
+denser at 16:00, and D2 every 15 minutes from 20:00 against term's 11; K, R1
+and R2 didn't change.
 `headwayFor(graph, svc, atMs)` reads the hour asked about, else the nearest hour
 measured that day (the quiet early and late hours run like their neighbours,
-not like the day's median), else the service's usual one. A period with no
+not like the day's median), else the service's usual one. In the exam weeks,
+a kind of day with none measured reads term time's. Any other period with no
 days measured, or a day past the calendar, is the longer of
 `DEFAULT_HEADWAY_S` and the usual one, so the vacation isn't guessed busier
-than term time. Costs with no time (riding on past a terminal, a change's
-half-wait in `transfer.ts`) use the usual one. In term the A and D lines run
-about every 7 minutes on a weekday, 10 to 15 in the late evening and 15 to
-30 at weekends; R1 and R2 every 20, K 40, P an hour. Refresh it with
+than term time. The usual one is term time's median, or every period's for
+a service term never measured.
+Costs with no time (riding on past a terminal, a change's half-wait in
+`transfer.ts`) use the usual one. In term the A and D lines run about every
+7 minutes on a weekday, 10 to 15 in the late evening and 15 to 30 at
+weekends; R1 and R2 every 20, K 40, P an hour. In the vacation the A and D
+lines run about every 10 minutes on a weekday (15 to 20 mid-morning and
+mid-afternoon, 30 from 20:00) and 20 on a Saturday, D2 every 30 on a Sunday;
+K, R1 and R2 as in term. Only days recorded on the line this deploy has
+count (`linesOf` in `eta.ts`), so a refreshed route drops its service's
+older days: P's redrawn line left it measured only from 2026-12-10, in the
+vacation. Refresh it with
 `scripts/data/measure_headways.mjs` over the recorder's day files from R2
 (`timelapse/YYYY-MM-DD.json.gz`); nothing in it calls NUS. A median is kept
 only from at least `MIN_GAPS` (20) gaps; a gap under 30 s is a bunch and one
 over 2 h a break in service, and neither counts. Hours are kept only under a
-day that has its own median, and the vacation is measured on its own days. Every guess
+day that has its own median, and the exam weeks and the vacation are each measured on their own days. Every guess
 comes from [`departures.ts`](../apps/api/src/answer/departures.ts), and each
 estimate counts the headway in force at the bus before it, stepping on
 from the last live bus: the card, the leave-by and Nearby guess the same

@@ -130,10 +130,12 @@ export function headwayFor(graph: Graph, svc: string, atMs?: number): number {
   const byTime = atMs === undefined ? undefined : graph.headwaysByTime?.[svc];
   if (!byTime || atMs === undefined) return usual;
   const { kind, holiday } = termDay(atMs);
-  const period = kind === 'unknown' ? undefined : byTime[kind === 'vacation' ? 'vacation' : 'term'];
+  const exam = kind === 'exam';
+  const period = kind === 'unknown' ? undefined : kind === 'vacation' ? byTime.vacation : exam ? (byTime.exam ?? byTime.term) : byTime.term;
   if (!period) return Math.max(DEFAULT_HEADWAY_S, usual);
   const { day, hour } = sgt(atMs);
-  const measured = period[kindOn(day, holiday)];
+  const dayKind = kindOn(day, holiday);
+  const measured = period[dayKind] ?? (exam ? byTime.term?.[dayKind] : undefined);
   return measured ? nearestHour(measured, hour) : usual;
 }
 

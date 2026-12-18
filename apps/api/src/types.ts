@@ -199,7 +199,9 @@ export interface ServiceHours {
 
 export type DayKind = 'weekday' | 'saturday' | 'sunday';
 
-export type HeadwaysByTime = Partial<Record<'term' | 'vacation', Partial<Record<DayKind, { all: number; hours: Record<string, number> }>>>>;
+export type HeadwaysByTime = Partial<
+  Record<'term' | 'exam' | 'vacation', Partial<Record<DayKind, { all: number; hours: Record<string, number> }>>>
+>;
 
 export interface Graph {
   generated: string;

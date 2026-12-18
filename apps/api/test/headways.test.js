@@ -18,6 +18,8 @@ const SAT = at('2026-08-29T12:00');
 const SUN = at('2026-08-30T12:00');
 const HOLIDAY = at('2026-11-09T12:00');
 const VACATION = at('2026-12-21T09:30');
+const EXAM = at('2026-11-25T09:30');
+const READING = at('2026-11-18T09:30');
 
 const graph = {
   stops: [],
@@ -59,10 +61,26 @@ test('the vacation uses its own headways; where none were measured, never shorte
   assert.equal(headwayAfter(graph, 'A1', THU_0930), DEFAULT_HEADWAY_S, 'a service never measured');
 });
 
+test('the exam weeks use their own headways; where none were measured, term time’s', () => {
+  const withExam = {
+    ...graph,
+    headwaysByTime: { ...graph.headwaysByTime, K: { ...graph.headwaysByTime.K, exam: { weekday: { all: 2700, hours: {} } } } },
+  };
+  assert.equal(headwayAfter(withExam, 'K', EXAM), 2700);
+  assert.equal(headwayAfter(withExam, 'K', READING), 2400, 'reading week runs as term time');
+  assert.equal(headwayAfter(graph, 'D2', EXAM), 340, 'no exam weeks measured: term time’s 09:00');
+  const examSunday = at('2026-11-29T12:00');
+  assert.equal(headwayAfter(withExam, 'K', examSunday), 2400, 'an exam Sunday not measured: not the usual');
+  const examWeekdays = { ...graph, headwaysByTime: { D2: { ...graph.headwaysByTime.D2, exam: { weekday: { all: 500, hours: {} } } } } };
+  assert.equal(headwayAfter(examWeekdays, 'D2', examSunday), 1200, 'an exam Sunday not measured: term time’s Sunday, not the usual');
+});
+
 test('the day kinds and periods are the ones the service hours use', () => {
   assert.deepEqual([THU_0930, SAT, SUN, HOLIDAY].map(dayKindOf), ['weekday', 'saturday', 'sunday', 'sunday']);
   assert.equal(periodOf(THU_0930), 'term');
   assert.equal(periodOf(VACATION), 'vacation');
+  assert.equal(periodOf(EXAM), 'exam');
+  assert.equal(periodOf(READING), 'term');
   assert.equal(periodOf(at('2035-01-01T09:00')), null, 'no calendar for it');
 });
 
@@ -77,14 +95,23 @@ test('headwaysOf: the median gap between buses, by hour and day, with enough of 
     { svc: 'D2', stop: 'PGP', t: at9 + 10_000, plate: 'B' },
     ...every('D2', 'PGP', at('2026-08-29T09:00'), 600, 5),
     ...every('D2', 'PGP', at('2026-12-21T09:00'), 900, 30),
+    ...every('D2', 'PGP', at('2026-11-25T09:00'), 540, 30),
   ];
   const { usualS, byTime } = headwaysOf(passings);
-  assert.equal(usualS.D2, 360, 'two stops, a bus every 6 min; the bunched pair and the vacation are not part of the usual');
+  assert.equal(usualS.D2, 360, 'two stops, a bus every 6 min; the bunched pair, the exam weeks and the vacation are not part of the usual');
   const weekday = byTime.D2.term.weekday;
   assert.equal(weekday.all, 360);
   assert.deepEqual(weekday.hours, { 9: 360, 10: 360 });
   assert.equal(byTime.D2.term.saturday, undefined, `fewer than ${MIN_GAPS} gaps`);
   assert.equal(byTime.D2.vacation.weekday.all, 900, 'the vacation measured on its own');
+  assert.equal(byTime.D2.exam.weekday.all, 540, 'the exam weeks measured on their own');
+});
+
+test('headwaysOf: a service with too few gaps in term time is usually what the other periods measured', () => {
+  const passings = every('P', 'PGP', at('2026-12-21T08:00'), 3600, 25, ['X']);
+  const { usualS, byTime } = headwaysOf(passings);
+  assert.equal(usualS.P, 3600, 'not the one guess for all');
+  assert.equal(byTime.P.term, undefined);
 });
 
 test('headwaysOf: one bus running alone comes round again a lap later, and that lap is the headway', () => {
@@ -109,7 +136,7 @@ test('data/headways.json is in the graph, for shuttles only, at minutes-scale', 
   for (const [svc, periods] of Object.entries(headways.byTime)) {
     assert.ok(shuttles.has(svc), `${svc} is a shuttle`);
     for (const [period, days] of Object.entries(periods)) {
-      assert.ok(['term', 'vacation'].includes(period), period);
+      assert.ok(['term', 'exam', 'vacation'].includes(period), period);
       for (const [day, { all, hours }] of Object.entries(days)) {
         assert.ok(['weekday', 'saturday', 'sunday'].includes(day), day);
         ok(all, `${svc} ${period} ${day}`);

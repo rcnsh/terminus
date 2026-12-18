@@ -32,8 +32,8 @@ const LAST = at('2026-08-27T19:55');
 test('an estimate counts the headway at the bus before it: past an hour, the card and the leave-by step alike', () => {
   const sa = board('PGP', NOW, 'D2', [LAST]);
   const [first, second] = departuresFrom(GRAPH, sa, 'D2', { now: NOW, from: LAST + 1 }).filter((d) => d.kind === 'estimate');
-  assert.equal(hhmmss(first.latest), '20:02:02', 'the 19:00 headway, from the 19:55 bus');
-  assert.equal(second.latest - first.latest, 654_000, 'the 20:00 headway, from the 20:02 bus');
+  assert.equal(hhmmss(first.latest), '20:02:04', 'the 19:00 headway, from the 19:55 bus');
+  assert.equal(second.latest - first.latest, 644_000, 'the 20:00 headway, from the 20:02 bus');
 
   const s = scoreLeg(GRAPH, { ...leg, rideS: 600 }, sa, NOW, (LAST - NOW) / 1000 + 60);
   const card = NOW + s.boardS * 1000;
@@ -51,7 +51,7 @@ test('an estimate counts the headway at the bus before it: past an hour, the car
     walkAllS: null,
     nowMs: NOW,
   });
-  assert.equal(hhmmss(Date.parse(l.arrive) - rideS * 1000), '20:02:02', 'a class whose latest bus is at 20:10: the 20:02:02, not 20:05:54');
+  assert.equal(hhmmss(Date.parse(l.arrive) - rideS * 1000), '20:02:04', 'a class whose latest bus is at 20:10: the 20:02:04, not 20:05:44');
 });
 
 test('with no live times, the card and the leave-by read one window: the card its middle, the leave-by its end, by the close', () => {
@@ -84,11 +84,11 @@ test('before the service starts, the first bus is due within a headway of the st
   const now = at('2026-08-27T06:30');
   const sa = board('PGP', now, 'D2', []);
   const chain = departuresFrom(GRAPH, sa, 'D2', { now, from: now + 80_000 });
-  assert.deepEqual([hhmmss(chain[0].earliest), hhmmss(chain[0].latest), chain[0].opens], ['07:15:00', '07:22:10', true]);
+  assert.deepEqual([hhmmss(chain[0].earliest), hhmmss(chain[0].latest), chain[0].opens], ['07:15:00', '07:22:11', true]);
 
   const late = at('2026-08-27T07:10');
   const s = scoreLeg(GRAPH, leg, board('PGP', late, 'D2', []), late, 600, { openBy: at('2026-08-27T08:00') });
-  assert.equal(hhmmss(late + s.boardS * 1000), '07:21:05', "what's left of the first window, not a headway from reaching the stop");
+  assert.equal(hhmmss(late + s.boardS * 1000), '07:21:06', "what's left of the first window, not a headway from reaching the stop");
 
   const rideS = 600;
   const latestBoard = at('2026-08-27T09:50');
@@ -473,7 +473,7 @@ function classSteps(svc, code, now, classAt, rideS = 600) {
 
 test('a class days ahead steps among the buses on its day, either side of its leave-by', () => {
   const { leave, steps } = classSteps('D2', 'PGP', at('2026-08-27T10:00'), at('2026-09-01T10:00'));
-  assert.equal(hhmmss(Date.parse(leave.board)), '09:41:19');
+  assert.equal(hhmmss(Date.parse(leave.board)), '09:41:21');
   const day = (iso) => new Date(Date.parse(iso) + 8 * 3600_000).toISOString().slice(0, 10);
   assert.equal(day(steps.earlier.board), '2026-09-01', 'Earlier: the bus before, not one the day after asking');
   assert.ok(Date.parse(steps.earlier.board) < Date.parse(leave.board));
