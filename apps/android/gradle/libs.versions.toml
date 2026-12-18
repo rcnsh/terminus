@@ -11,7 +11,7 @@ coreKtx = "1.19.1"
 junit = "4.13.2"
 orgJson = "20260814"
 zxing = "3.5.4"
-firebaseBom = "35.2.0"
+firebaseBom = "35.3.0"
 maplibreCompose = "0.21.0"
 ktfmt = "0.64"
 
