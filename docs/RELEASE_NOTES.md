@@ -1,6 +1,6 @@
-<!-- 3.11.0 -->
-### terminus 3.11.0
+<!-- 3.12.2 -->
+### terminus 3.12.2
 
-**New:** terminus is on Apple Watch. It shows the next bus and when to leave, the stops near you, and complications for your watch face, and you sign in from Settings › Devices on your iPhone. A trip you follow also shows in the watch's Smart Stack. On a tablet, an unfolded phone or a wide window, every app puts things side by side: the card beside Today, a stop beside the list, and a Settings page beside its menu. A phone held on its side shows the answer first. On the map, the line buttons sit together in one bar across the top. Devices shows a picture of each device: a phone, a Mac or a watch.
+**Better guesses:** past the buses NUS lists, terminus guesses when the next ones come. Those guesses now follow how often each bus really runs in the holidays and in exam weeks, not a flat 12 minutes. In the holidays the A and D buses come about every 10 minutes on a weekday and every 30 from 20:00. In exam weeks they come less often first thing and around 09:00 and 13:00. P is guessed at about an hour again.
 
-**Fixes:** on iPhone and iPad the map fills the whole screen. Stop names no longer cover the stop next to them. The pinned card is as tall as the stop it shows, without a gap under it.
+**Fixes:** sign-in code boxes take only digits and open a number pad on phones. When NUS's live-bus feed fails, times at stops keep working. Before, a stop could show "No live data" for most of an hour. The status page says when NUS's feed is patchy and which part is failing.
