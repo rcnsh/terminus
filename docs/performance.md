@@ -451,7 +451,7 @@ tick after the content was set: a frame that has it has been drawn.
 | P4.now | tapping Now | the card |
 | P5 | tapping Map, its files kept | MapLibre's first frame after the style loaded and the routes were added |
 | P5c | tapping Map, its files kept | `mapViewDidFinishRenderingMap(fullyRendered: true)` on a style that reads the street map |
-| P5.first, P5c.first | tapping Map with no map file on the phone | the same, the 3.4 MB street map downloaded in between |
+| P5.first, P5c.first | tapping Map as on a new phone: no street map, style, fonts, icons or compiled shaders kept | the same, all of it downloaded in between (3.4 MB) |
 | P5b | tapping a service's pill | its buses given to the map, and "3 buses on D2" |
 | P6 | tapping a walking pace | the PUT answered. Nothing on screen says so |
 | P6.shown | the same tap | the new pace shown: all the user sees of a save |
