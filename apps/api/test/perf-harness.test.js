@@ -10,7 +10,7 @@ import { countIn } from '../../../scripts/perf/mac.mjs';
 import { parseMark } from '../../../scripts/perf/mac-app.mjs';
 import { PROFILES, profileNamed } from '../../../scripts/perf/profiles.mjs';
 import { reportOf } from '../../../scripts/perf/report.mjs';
-import { makeResult, median, p90, problemsIn } from '../../../scripts/perf/results.mjs';
+import { SteadySpeed, makeResult, median, p90, problemsIn } from '../../../scripts/perf/results.mjs';
 import { Lane, LaneWriter, ShapedSocket, Turns } from '../../../scripts/perf/shape.mjs';
 
 function fakeClock() {
@@ -398,6 +398,24 @@ test('times under a millisecond keep their microseconds, in the result and in th
   const r = makeResult({ ...RESULT, runs: Array(10).fill(0.234_56) });
   assert.deepEqual([r.median, r.p90, r.runs[0]], [0.235, 0.235, 0.235]);
   assert.match(reportOf([r]), /0\.235 \/ 0\.235/);
+});
+
+test('a run taken while the processor was slowed is taken again, and a processor that stays slow is an error', async () => {
+  let yardstickNow = 1;
+  const speed = new SteadySpeed({ yardstick: () => yardstickNow, mostRetakes: 5 });
+  let takes = 0;
+  const measured = await speed.take(async () => {
+    takes++;
+    yardstickNow = takes <= 2 ? 1.9 : 1.02;
+    return takes;
+  });
+  assert.equal(measured, 4);
+  assert.ok(speed.yardstickMs >= 1 && speed.yardstickMs <= 1.02);
+  yardstickNow = 1.9;
+  await assert.rejects(
+    speed.take(async () => 0),
+    /full speed/,
+  );
 });
 
 test('the report has a table per profile and temperature, in path order, from the latest result', () => {

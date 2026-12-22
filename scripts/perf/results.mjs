@@ -54,6 +54,36 @@ export function makeResult({ runs, notes = '', date = new Date().toISOString(), 
   return result;
 }
 
+export class SteadySpeed {
+  constructor({ yardstick, slack = 1.1, mostRetakes = 20_000 }) {
+    Object.assign(this, { yardstick, slack, retakesLeft: mostRetakes, taken: [] });
+    this.fullSpeedMs = Math.min(...Array.from({ length: 1_000 }, yardstick));
+    this.wasFull = this.isFull();
+  }
+
+  isFull() {
+    const ms = this.yardstick();
+    this.fullSpeedMs = Math.min(this.fullSpeedMs, ms);
+    const full = ms <= this.fullSpeedMs * this.slack;
+    if (full) this.taken.push(ms);
+    return full;
+  }
+
+  async take(measure) {
+    for (;;) {
+      const startedFull = this.wasFull;
+      const measured = await measure();
+      this.wasFull = this.isFull();
+      if (startedFull && this.wasFull) return measured;
+      if (this.retakesLeft-- <= 0) throw new Error('the processor never stayed at full speed: close what else is running and try again');
+    }
+  }
+
+  get yardstickMs() {
+    return toMicroseconds(median(this.taken));
+  }
+}
+
 export function writeResults(dir, name, results) {
   mkdirSync(dir, { recursive: true });
   const file = join(dir, `${name}.json`);

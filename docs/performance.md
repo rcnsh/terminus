@@ -11,7 +11,8 @@ tests the link's maths with a fake clock.
 `pnpm install`, `pnpm exec playwright install chromium-headless-shell`, and
 the street map in `dev/map/` ([dev-stub.md](agents/dev-stub.md)). Each runner
 starts and stops its own stub and links on ports 8801 to 8809, so run one at
-a time, with nothing heavy beside it.
+a time, with nothing heavy beside it. `api.mjs --port N` moves its ports to
+N to N + 8.
 
 ```bash
 node scripts/perf/api.mjs                       # every API route, about a minute
@@ -24,7 +25,7 @@ node scripts/perf/report.mjs build/perf         # Markdown tables from result fi
 Results go to `build/perf/` (not in git; `--out` moves them), each link's log
 to `logs/` beside them. `--runs N` takes more runs than 10. `web.mjs` also takes `--group landing|firstRun|app|map` and
 `--temp cold|warm` for a part of it; `api.mjs --only <text>` takes the routes
-whose name has that text.
+whose name has that text, and `--profile none|wifi|slow4g` a part of its run.
 
 ## The link
 
@@ -60,6 +61,8 @@ node scripts/perf/link.mjs --profile slow4g --listen 8802 --target 127.0.0.1:880
   left of one frame: up to 82 ms on `slow4g` and 4.4 ms on `wifi`, half that
   on average. They share evenly: the browser's own priorities aren't
   followed, as Cloudflare's edge would.
+- The target must be this machine (`127.0.0.1`, `[::1]` or `localhost`), so
+  a typo can't measure a real server.
 - The stub writes its own address into `/map/style.json` and redirects; the
   link replaces it with the address the client used, so nothing goes round it.
 - With `--tls`, the first line printed has the certificate's `spki`. Pass it
@@ -155,9 +158,22 @@ connection.
 
 Each route's id is its method and path. `none` is the Worker's own time in
 process: `cold` with the edge cache and the feed gates emptied before each
-run, `warm` with them as the run before left them. Through the link, `cold`
+run, `warm` with them as the run before left them. These are fractions of a
+millisecond, less than what else the Mac is doing adds, so each of the 60
+runs is the quickest of 10 in a row, and the runs go round all the routes in
+turn. macOS can also move the runner to a slower core, where everything takes
+about twice as long: a fixed piece of work timed around each run shows it,
+and the run is taken again until the processor is at full speed, or the
+runner gives up and saves nothing. That work's time is in each result as
+`yardstickMs`: compare a pair only when theirs are within a few per cent.
+Even so, a route can differ by a fifth between two identical runs, so a
+change under a quarter shows nothing. Through the link, `cold`
 is a new connection for each run and `warm` one kept connection. The runner
 prints the routes in the spec that it has no case for.
+
+The stub's clock starts at 10:00 on Wednesday 7 October 2026, in term, so the
+answers don't depend on when it is run. It runs on from there, and each reset
+before a `cold` run puts it back.
 
 ### Android
 

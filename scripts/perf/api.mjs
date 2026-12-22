@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { PROFILES } from './profiles.mjs';
-import { makeResult, writeResults } from './results.mjs';
+import { SteadySpeed, TEMPS, makeResult, writeResults } from './results.mjs';
 import { OUT, PORTS, ask, askJson, commitNow, inTurns, startLink } from './stack.mjs';
 
 const { values: o } = parseArgs({
@@ -12,18 +12,25 @@ const { values: o } = parseArgs({
     out: { type: 'string', default: OUT },
     runs: { type: 'string', default: '10' },
     only: { type: 'string' },
-    profile: { type: 'string', multiple: true, default: Object.keys(PROFILES) },
+    profile: { type: 'string', multiple: true, default: ['none', ...Object.keys(PROFILES)] },
+    port: { type: 'string', default: String(PORTS.stub) },
   },
 });
 const RUNS = Number(o.runs);
-const WORKER_RUNS = Math.max(RUNS, 30);
+const STUB_PORT = Number(o.port);
+const LINK_PORTS = PORTS.links.map((port) => port - PORTS.stub + STUB_PORT);
+const WORKER_ROUNDS = Math.max(RUNS, 60);
+const TRIES_A_ROUND = 10;
+const WORKER_WARM_UPS = 30;
+const WEDNESDAY_10AM_IN_TERM = '2026-10-07T02:00:00Z';
 const WORKER_NOTE =
   'Worker time under Node with an in-memory D1 and a fake feed that answers at once: compare it only with itself, never with production.';
 const LINK_NOTE = 'New connection for each run when cold, one kept connection when warm. Accept-Encoding: gzip, as the apps send.';
 const AT_PGP = 'lat=1.2915&lon=103.7828&acc=10';
 const SHARE = 'https://nusmods.com/timetable/sem-1/share?CS1010=LAB:1';
 
-process.env.PORT = String(PORTS.stub);
+process.env.PORT = String(STUB_PORT);
+process.env.STUB_NOW = WEDNESDAY_10AM_IN_TERM;
 const { default: worker } = await import('../../apps/api/src/index.ts');
 const { openApiSpec } = await import('../../apps/api/src/openapi.ts');
 const workerFetch = worker.fetch;
@@ -39,7 +46,7 @@ worker.fetch = async (...args) => {
 await import('../../apps/api/scripts/dev/dev-stub.mjs');
 
 const direct = (method, path, { token, body } = {}) =>
-  askJson({ port: PORTS.stub, method, path, body, headers: token ? { authorization: `Bearer ${token}` } : {} });
+  askJson({ port: STUB_PORT, method, path, body, headers: token ? { authorization: `Bearer ${token}` } : {} });
 
 for (let up = false; !up;)
   up = await direct('GET', '/api/auth/config').then(
@@ -131,39 +138,59 @@ async function once(c, port, agent) {
 
 const pathOf = (c) => ({ id: c.key, name: c.key.split(' ')[1].split('?')[0] });
 
-async function workerTimes(temp) {
-  const results = [];
-  for (const c of CASES) {
-    const taken = [];
-    await once(c, PORTS.stub);
-    for (let i = 0; i < WORKER_RUNS; i++) {
-      if (temp === 'cold') await ask({ port: PORTS.stub, method: 'POST', path: '/__stub/reset' });
-      taken.push(await once(c, PORTS.stub));
-    }
-    const notes = `${WORKER_NOTE} ${temp === 'cold' ? 'Edge cache and feed gates emptied before each run.' : 'Edge cache as the run before left it.'}`;
-    const runs = taken.map((t) => t.workerMs);
-    results.push(
-      makeResult({
-        client: 'api',
-        path: pathOf(c),
-        profile: 'none',
-        temp,
-        runs,
-        requests: 1,
-        bytes: taken[0].bodyBytes,
-        commit,
-        where: 'stub, in process',
-        notes,
-      }),
-    );
+const YARDSTICK = Array.from({ length: 300 }, (_, id) => ({ id, name: `stop ${id}`, at: [1.29 + id / 10_000, 103.7 + id / 10_000] }));
+function yardstick() {
+  let quickest = Infinity;
+  for (let i = 0; i < 5; i++) {
+    const startedAt = performance.now();
+    JSON.parse(JSON.stringify(YARDSTICK));
+    quickest = Math.min(quickest, performance.now() - startedAt);
   }
-  return results;
+  return quickest;
+}
+
+async function workerRun(c, temp) {
+  if (temp === 'cold') await ask({ port: STUB_PORT, method: 'POST', path: '/__stub/reset' });
+  return once(c, STUB_PORT);
+}
+
+async function workerTimes(temp, speed) {
+  const taken = new Map(CASES.map((c) => [c, []]));
+  for (const c of CASES) for (let i = 0; i < WORKER_WARM_UPS; i++) await workerRun(c, temp);
+  for (let round = 0; round < WORKER_ROUNDS; round++) {
+    for (const [c, runs] of taken) {
+      await once(c, STUB_PORT);
+      const tries = await speed.take(async () => {
+        const batch = [];
+        for (let i = 0; i < TRIES_A_ROUND; i++) batch.push(await workerRun(c, temp));
+        return batch;
+      });
+      runs.push(tries.reduce((a, b) => (b.workerMs < a.workerMs ? b : a)));
+    }
+  }
+  const notes = `${WORKER_NOTE} ${temp === 'cold' ? 'Edge cache and feed gates emptied before each run.' : 'Edge cache as the run before left it.'} Each run is the quickest of ${TRIES_A_ROUND} in a row.`;
+  return [...taken].map(([c, runs]) =>
+    makeResult({
+      client: 'api',
+      path: pathOf(c),
+      profile: 'none',
+      temp,
+      runs: runs.map((t) => t.workerMs),
+      requests: 1,
+      bytes: runs[0].bodyBytes,
+      yardstickMs: speed.yardstickMs,
+      commit,
+      where: 'stub, in process',
+      notes,
+    }),
+  );
 }
 
 async function linkTimes({ profileName, temp, cases, shard }, listen) {
   const link = await startLink({
     profile: profileName,
     listen,
+    stub: STUB_PORT,
     log: join(o.out, 'logs', `api-${profileName}-${temp}-${shard}.jsonl`),
   });
   const agent = new http.Agent({ keepAlive: temp === 'warm', maxSockets: 1 });
@@ -199,14 +226,18 @@ async function linkTimes({ profileName, temp, cases, shard }, listen) {
 }
 
 const save = (name, results) => console.log(writeResults(o.out, `api-${name}`, results));
-for (const temp of ['cold', 'warm']) save(`worker-${temp}`, await workerTimes(temp));
+if (o.profile.includes('none')) {
+  const speed = new SteadySpeed({ yardstick });
+  for (const temp of TEMPS) save(`worker-${temp}`, await workerTimes(temp, speed));
+  console.log(`Yardstick: ${speed.yardstickMs} ms`);
+}
 const SHARDS = { wifi: 2, slow4g: 4 };
-for (const profileName of o.profile) {
+for (const profileName of o.profile.filter((name) => name !== 'none')) {
   const count = SHARDS[profileName];
   const jobs = ['cold', 'warm'].flatMap((temp) =>
     Array.from({ length: count }, (_, shard) => ({ profileName, temp, shard, cases: CASES.filter((_c, i) => i % count === shard) })),
   );
-  save(profileName, await inTurns(jobs, PORTS.links.slice(0, profileName === 'wifi' ? 2 : jobs.length), linkTimes));
+  save(profileName, await inTurns(jobs, LINK_PORTS.slice(0, profileName === 'wifi' ? 2 : jobs.length), linkTimes));
 }
 console.log(`Routes in the spec with no case here: ${unmeasured.join(', ')}`);
 process.exit(0);
