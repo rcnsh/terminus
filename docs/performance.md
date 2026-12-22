@@ -76,8 +76,8 @@ node scripts/perf/link.mjs --profile slow4g --listen 8802 --target 127.0.0.1:880
 - `--real-dates` gives each reply a client may keep the time of this Mac in
   `Date`, as Cloudflare's edge does, instead of the stub's. Without it, a
   client whose stub runs at a fixed date thinks what it kept is months old
-  and asks again. The Mac runner turns it on. Android reads the clock from
-  every reply, so there it would undo the fixed date.
+  and asks again. The Mac runner turns it on. Android and the web app read the
+  clock from every reply, so there it would undo the fixed date.
 
 Not modelled: DNS, packet loss, TCP slow start, HTTP/3, the phone's radio
 waking up.
@@ -144,7 +144,10 @@ canary.stop();
   connect. If connections stay stalled for two minutes the runner stops
   waiting, keeps what it has and says so.
 
-`api.mjs` (its runs through the link) and `mac.mjs` do this. So as not to
+A visit that finds a path can't be measured, and has the others, gives that
+path as `{ id, temp, why }`: it is given up there, and the rest go on.
+
+`api.mjs` (its runs through the link), `mac.mjs` and `web.mjs` do this. So as not to
 bring a burst on, a runner opens no local connection a real client wouldn't:
 the link keeps its connections to the stub, and the runner's own requests
 share one.
@@ -213,7 +216,9 @@ Playwright's own clock isn't used, because it replaces `performance.now()`,
 timers and animation frames too. The day has to be still to come: replies carry
 the stub's date, and a browser counts a file dated months ago as old and asks
 for it again. With no such day left, the runner stops and says to fetch the
-calendar.
+calendar. `--real-dates` with a past day gives the same times and requests, but
+it moves the app's own clock from that day to today after a few replies (seen on
+23 December 2026: from 7 October).
 
 The map paths run one browser at a time, after the rest: four at once made them
 10 to 23% slower on wifi.
@@ -259,18 +264,21 @@ connection.
 - P5 and P5c, cold: the service worker downloads the whole map file (3.4 MB)
   meanwhile, and `bytes` holds what had come by the end of the path. A faster
   run counts fewer: compare them by time and requests.
-- A path whose page throws, answers other than 200 or 304, paints nothing or
-  never reaches its end is printed as `NOT MEASURED` with the reason, left out
-  of the results in every shard, and the runner exits 1. So are the paths that
-  were to follow on the same page. The other paths' results are kept.
-- So is a path during which any of the site's own files or answers is 400 or
-  more, the service worker's requests included. Only 401 from `/api/me`
+- A path fails when its page throws, answers other than 200 or 304, paints
+  nothing or never reaches its end. What follows it on the same page isn't
+  tried. `NOT MEASURED` comes with the reason ("Stalls" above).
+- It fails too when any of the site's own files or answers is 400 or more
+  during it, the service worker's requests included. Only 401 from `/api/me`
   and `/api/me/*` in P1 and P2 is expected: nobody is signed in yet, and warm, the
   kept app asks for its card before it goes to the sign-in page. This is read from the
   link, as Playwright has no `response` event for a stylesheet that was refused
   (seen on 23 December 2026).
-- A browser or link that dies loses the paths of its group (the `--group` it was
-  running) for that profile and temperature.
+- A visit is one pass through a group's paths. One that fails is taken again in
+  a new browser, so a crash costs nothing but time. A path that fails three visits in a row is given up, with
+  those after it on its page. Warm, a new browser first makes its two visits
+  again.
+- A stall anywhere in a visit to the map takes all three of its paths again, so
+  that P5b keeps its mix of services.
 
 ### API
 

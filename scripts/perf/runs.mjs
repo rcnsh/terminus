@@ -49,6 +49,7 @@ export async function takeRuns({ runs, visit, canary, mostRetakes = Math.max(FEW
       const name = nameOf(item);
       if (!paths.has(name)) paths.set(name, { ...item, taken: [], stalled: 0 });
       const path = paths.get(name);
+      path.why ??= item.why;
       if (path.why || path.taken.length === runs) continue;
       const spans = item.spans ?? [item];
       const stalls = await Promise.all(spans.map((span) => canary.stalledIn(span)));

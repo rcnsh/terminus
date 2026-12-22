@@ -2,11 +2,13 @@
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, devices } from 'playwright';
+import { startCanary } from './canary.mjs';
 import { PROFILES } from './profiles.mjs';
 import { TEMPS, makeResult, median, p90, writeResults } from './results.mjs';
+import { takeRuns, wholePaths } from './runs.mjs';
 import { OUT, PORTS, ask, askJson, commitNow, inTurns, startLink, startStub } from './stack.mjs';
 import { installProbe, shiftClock } from './web-page.mjs';
-import { GROUP_PATHS, NO_FIX, Steps, answered, jobsFor, merged, painted, refused, serviceFor, teachingWednesday } from './web-runs.mjs';
+import { NO_FIX, Steps, answered, jobsFor, painted, refused, serviceFor, teachingWednesday } from './web-runs.mjs';
 
 const { values: o } = parseArgs({
   options: {
@@ -52,14 +54,30 @@ for (const id of ['P1', 'P3b', 'P4.nearby', 'P4.now']) NAMES[`${id}${NO_FIX}`] =
 const PAGE_LOADS = new Set(['P3', 'P3b', 'P10']);
 
 class Visits {
-  constructor({ temp, noFix, signedOut, clockShiftMs }) {
+  constructor({ link, temp, noFix, signedOut, clockShiftMs, cookie }) {
     const steps = new Steps({ noFix, onBroken: (id) => this.picture(id) });
-    Object.assign(this, { temp, noFix, signedOut, clockShiftMs, steps, run: 0, cookie: null, context: null, page: null });
+    Object.assign(this, { link, temp, noFix, signedOut, clockShiftMs, cookie, steps, run: 0, browser: null, context: null, page: null });
+  }
+
+  async launch() {
+    this.browser = await chromium.launch({
+      args: [
+        `--ignore-certificate-errors-spki-list=${this.link.spki}`,
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost',
+        '--enable-unsafe-swiftshader',
+      ],
+    });
+  }
+
+  async quit() {
+    await this.browser?.close().catch(() => {});
+    Object.assign(this, { browser: null, context: null, page: null });
   }
 
   async open() {
     this.context = await this.browser.newContext({
       ...devices['Pixel 7'],
+      baseURL: this.link.url,
       ...(this.noFix ? {} : { geolocation: AT_PGP }),
       permissions: ['geolocation'],
       timezoneId: 'Asia/Singapore',
@@ -110,7 +128,7 @@ class Visits {
 
   async close() {
     await this.context.close();
-    this.page = null;
+    Object.assign(this, { context: null, page: null });
     await this.link.drop();
   }
 
@@ -121,7 +139,7 @@ class Visits {
     const counts = await this.link.counts();
     const read = await this.page.evaluate(([n, s]) => window.__perf.read(n, s), [name, since]);
     const appMs = metric && (await this.appMeasure(metric, read.from));
-    return { ...read, ms: read.at - read.from, appMs, requests: counts.requests, bytes: counts.upBytes + counts.downBytes };
+    return { ...read, to: read.at, ms: read.at - read.from, appMs, requests: counts.requests, bytes: counts.upBytes + counts.downBytes };
   }
 
   async appMeasure(metric, from) {
@@ -158,9 +176,13 @@ async function landing(v) {
     await v.page.waitForTimeout(LCP_SETTLES_MS);
     await v.link.quiet();
     const { requests, upBytes, downBytes } = await v.link.counts();
-    const { lcp, cls } = await v.page.evaluate(() => ({ lcp: window.__perf.lcp, cls: window.__perf.cls }));
+    const { from, lcp, cls } = await v.page.evaluate(() => ({
+      from: performance.timeOrigin,
+      lcp: window.__perf.lcp,
+      cls: window.__perf.cls,
+    }));
     const blocked = await v.page.evaluate(() => window.__perf.long.reduce((sum, task) => sum + task.ms - 50, 0));
-    return { ms: painted(lcp), lcp, cls, blocked, requests, bytes: upBytes + downBytes };
+    return { from, to: from + lcp, ms: painted(lcp), lcp, cls, blocked, requests, bytes: upBytes + downBytes };
   });
 }
 
@@ -182,7 +204,15 @@ async function firstRun(v) {
     waits.pace = await v.tap(CONTINUE, ['step4']);
     waits.finish = await v.tap(CONTINUE, ['card'], 'onboarding_first_card');
     const sum = (field) => Object.values(waits).reduce((total, wait) => total + wait[field], 0);
-    return { ms: sum('ms'), requests: sum('requests'), bytes: sum('bytes'), blocked: sum('blocked'), cls: sum('cls'), waits };
+    return {
+      ms: sum('ms'),
+      requests: sum('requests'),
+      bytes: sum('bytes'),
+      blocked: sum('blocked'),
+      cls: sum('cls'),
+      waits,
+      spans: Object.values(waits),
+    };
   });
 }
 
@@ -191,7 +221,7 @@ async function app(v) {
   await v.freshPage();
   await v.take('P3', () => v.load('/app/', 'card'));
   await v.take('P3b', () => v.wait('freshCard', 'load', 'launch_fresh_card'));
-  const first = steps.taken.P3?.at(-1);
+  const first = steps.items.find(({ id }) => id === 'P3');
   if (first && !steps.stoppedAt) first.appMs = await v.appMeasure('launch_first_card', first.from);
   await v.take('P4.stops', () => v.tap(TAB('buses'), ['stops'], 'tab_switch'));
   await v.take('P4.settings', () => v.tap(TAB('settings'), ['settings'], 'tab_switch'));
@@ -235,45 +265,52 @@ async function returningAccount() {
   return { name, value };
 }
 
-async function measureGroup(job, clockShiftMs, listen) {
-  const { profile, group, temp, runs } = job;
-  const v = new Visits({ temp, noFix: group.endsWith(NO_FIX), signedOut: group.startsWith('firstRun'), clockShiftMs });
-  try {
-    await takeRuns(v, job, listen);
-    console.log(`${group} ${profile} ${temp}: ${runs} runs`);
-  } catch (err) {
-    v.steps.lose(GROUP_PATHS[group], err);
-  }
-  return [{ profile, temp, taken: v.steps.taken, broken: v.steps.broken }];
-}
-
-async function takeRuns(v, { profile, group, temp, runs, shard, firstRun }, listen) {
-  const link = await startLink({ profile, tls: true, listen, log: join(o.out, 'logs', `web-${group}-${profile}-${temp}-${shard}.jsonl`) });
-  const browser = await chromium.launch({
-    args: [
-      `--ignore-certificate-errors-spki-list=${link.spki}`,
-      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost',
-      '--enable-unsafe-swiftshader',
-    ],
-  });
-  Object.assign(v, { browser, link });
-  const context = browser.newContext.bind(browser);
-  browser.newContext = (options) => context({ ...options, baseURL: link.url });
-  if (/^(app|map)/.test(group)) v.cookie = await returningAccount();
-  try {
-    if (temp === 'warm') {
-      await v.open();
-      for (let i = 0; i < 2; i++) await GROUPS[group](v);
-      v.steps.taken = {};
-    }
-    for (v.run = firstRun; v.run < firstRun + runs; v.run++) {
-      if (temp === 'cold') await v.open();
-      await GROUPS[group](v);
+async function measureGroup({ profile, group, temp, runs, shard, firstRun }, { clockShiftMs, canary, lost }, listen) {
+  const job = `${group} ${profile} ${temp}`;
+  const began = performance.now();
+  let link;
+  let v;
+  const pass = async () => {
+    const from = canary.now();
+    await GROUPS[group](v);
+    const whole = { from, to: canary.now() };
+    const items = v.steps.finish({ stalled: v.steps.failed !== null && (await canary.stalledIn(whole)) });
+    return group === 'map' ? items.map((item) => ({ ...item, spans: [whole] })) : items;
+  };
+  const visit = async (missing) => {
+    v.run = firstRun + runs - missing;
+    v.steps.begin();
+    try {
+      if (!v.browser?.isConnected()) {
+        await v.quit();
+        await v.launch();
+      }
+      if (!v.context) {
+        await v.open();
+        if (temp === 'warm') for (let i = 0; i < 2; i++) await pass();
+      }
+      const items = await pass();
       if (temp === 'cold') await v.close();
+      return items.map((item) => ({ ...item, profile, temp }));
+    } catch (err) {
+      await v.quit();
+      throw err;
     }
+  };
+  try {
+    link = await startLink({ profile, tls: true, listen, log: join(o.out, 'logs', `web-${group}-${profile}-${temp}-${shard}.jsonl`) });
+    const cookie = /^(app|map)/.test(group) ? await returningAccount() : null;
+    v = new Visits({ link, temp, noFix: group.endsWith(NO_FIX), signedOut: group.startsWith('firstRun'), clockShiftMs, cookie });
+    const { parts, why } = await takeRuns({ runs, visit, canary, say: (text) => console.log(`${job}, ${text}`) });
+    if (why) lost.push(`${job}: ${why}`);
+    console.log(`${job}: ${runs} runs in ${Math.round((performance.now() - began) / 1_000)} s`);
+    return parts;
+  } catch (err) {
+    lost.push(`${job}: ${err.message}`);
+    return [];
   } finally {
-    await browser.close();
-    await link.stop();
+    await v?.quit();
+    await link?.stop();
   }
 }
 
@@ -286,7 +323,7 @@ const appMsOf = (taken) => {
 
 const middle = (taken, field) => Math.round(median(taken.map((t) => t[field] ?? 0)) * 1_000) / 1_000;
 
-function resultOf({ id, taken, profile, temp }) {
+function resultOf({ id, taken, profile, temp, retaken, retried }) {
   const waits = Object.keys(taken[0].waits ?? {}).map((name) => {
     const ms = taken.map((t) => t.waits[name].ms);
     return [
@@ -312,6 +349,8 @@ function resultOf({ id, taken, profile, temp }) {
     cls: middle(taken, 'cls'),
     totalBlockingMs: Math.round(middle(taken, 'blocked')),
     ...(waits.length ? { waits: Object.fromEntries(waits) } : {}),
+    retaken,
+    retried,
     commit,
     where: 'stub+link',
     clock: STARTS_AT,
@@ -327,20 +366,24 @@ async function startPinnedStub() {
 
 const AT_ONCE = { wifi: 4, slow4g: 8 };
 const commit = commitNow();
-const whole = o.group.length === Object.keys(GROUPS).length && o.temp.length === TEMPS.length;
-const part = whole ? '' : `-${[...o.group, ...o.temp].join('-')}`;
+const everything = o.group.length === Object.keys(GROUPS).length && o.temp.length === TEMPS.length;
+const part = everything ? '' : `-${[...o.group, ...o.temp].join('-')}`;
+const canary = await startCanary();
+const lost = [];
 for (const profile of o.profile) {
   const stub = await startPinnedStub();
-  const measure = (job, port) => measureGroup(job, stub.clockShiftMs, port);
+  const measure = (job, port) => measureGroup(job, { clockShiftMs: stub.clockShiftMs, canary, lost }, port);
   const { together, alone } = jobsFor({ profile, temps: o.temp, groups: o.group, runs: RUNS });
   const parts = [
     ...(await inTurns(together, PORTS.links.slice(0, Number(o.jobs ?? AT_ONCE[profile])), measure)),
     ...(await inTurns(alone, PORTS.links.slice(0, Number(o.jobs ?? 1)), measure)),
   ];
-  const { measured, broken } = merged(parts);
-  for (const { id, temp, why } of broken) console.log(`NOT MEASURED ${id} ${profile} ${temp}: ${why}`);
-  if (broken.length) process.exitCode = 1;
-  console.log(writeResults(o.out, `web-${profile}${part}`, measured.map(resultOf)));
+  const { whole, lost: short } = wholePaths(parts, RUNS);
+  lost.push(...short);
+  if (whole.length) console.log(writeResults(o.out, `web-${profile}${part}`, whole.map(resultOf)));
   await stub.stop();
 }
-process.exit();
+canary.stop();
+for (const why of lost) console.log(`NOT MEASURED ${why}`);
+console.log(`stalls: ${canary.stalls.length}`);
+process.exit(lost.length ? 1 : 0);

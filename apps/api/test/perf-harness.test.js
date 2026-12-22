@@ -818,3 +818,18 @@ test('a run is thrown away when 127.0.0.1 failed a connection during it, not one
   watch.pending.add(Date.now() - 60_000);
   assert.equal(watch.stalledSince(3_001), true);
 });
+
+test('a visit can give a path up with the reason, and the others are taken to the end', async () => {
+  let visits = 0;
+  const visit = async () =>
+    ++visits < 3 ? [{ id: 'P3' }, { id: 'P8' }] : [{ id: 'P3' }, { id: 'P8', why: 'it broke' }, { id: 'P9', why: 'P8 broke' }];
+  const canary = { now: () => 0, calm: async () => {}, stalledIn: async () => false };
+  const { parts } = await takeRuns({ runs: 5, visit, canary, say: quiet });
+  const { whole, lost } = wholePaths(parts, 5);
+  assert.deepEqual(
+    whole.map(({ id }) => id),
+    ['P3'],
+  );
+  assert.deepEqual(lost, ['P8: 2 of 5 runs, it broke', 'P9: 0 of 5 runs, P8 broke']);
+  assert.equal(visits, 5);
+});

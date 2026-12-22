@@ -2,19 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { termDay } from '../src/timetable/calendar.ts';
+import { takeRuns, wholePaths } from '../../../scripts/perf/runs.mjs';
 import { installProbe, shiftClock } from '../../../scripts/perf/web-page.mjs';
-import {
-  GROUP_PATHS,
-  SERVICES,
-  Steps,
-  answered,
-  jobsFor,
-  merged,
-  painted,
-  refused,
-  serviceFor,
-  teachingWednesday,
-} from '../../../scripts/perf/web-runs.mjs';
+import { SERVICES, Steps, answered, jobsFor, painted, refused, serviceFor, teachingWednesday } from '../../../scripts/perf/web-runs.mjs';
 
 const reply = (status) => ({ status: () => status });
 
@@ -26,7 +16,7 @@ test('only a page that answered and painted something is timed', () => {
   for (const lcp of [null, undefined, 0, NaN]) assert.throws(() => painted(lcp), /nothing was painted/);
 });
 
-test('a path whose end never came is left out, and so is what was to follow on that page', async () => {
+test('a path whose end never came fails its visit, and nothing after it on that page is tried', async () => {
   const seen = [];
   const steps = new Steps({ onBroken: async (id) => seen.push(id) });
   await steps.take('P3', async () => ({ ms: 1 }));
@@ -34,29 +24,78 @@ test('a path whose end never came is left out, and so is what was to follow on t
     throw new Error('Timeout 30000ms exceeded.\nCall log: …');
   });
   await steps.take('P4.now', async () => assert.fail('not tried on a page that is stuck'));
-  steps.newPage();
-  await steps.take('P3', async () => ({ ms: 2 }));
-  await steps.take('P4.stops', async () => assert.fail('not waited for again'));
-  assert.deepEqual(steps.taken, { P3: [{ ms: 1 }, { ms: 2 }] });
-  assert.deepEqual(
-    [...steps.broken],
-    [
-      ['P4.stops', 'Timeout 30000ms exceeded.'],
-      ['P4.now', 'P4.stops came first and was not measured'],
-    ],
-  );
+  assert.deepEqual(steps.items, [{ id: 'P3', ms: 1 }]);
+  assert.throws(() => steps.finish(), { message: 'P4.stops: Timeout 30000ms exceeded.' });
   assert.deepEqual(seen, ['P4.stops']);
+  steps.newPage();
+  await steps.take('P4.now', async () => ({ ms: 2 }));
+  assert.deepEqual(steps.finish(), [{ id: 'P4.now', ms: 2 }]);
 });
 
 test('an error on the page spoils the path even when its end is seen, and a new page starts clean', async () => {
   const steps = new Steps({ noFix: true });
   steps.crashed(new Error('mins is not defined'));
   await steps.take('P3b', async () => ({ ms: 1 }));
-  assert.deepEqual(steps.taken, {});
-  assert.deepEqual([...steps.broken], [['P3b.nofix', 'the page crashed (mins is not defined)']]);
+  assert.throws(() => steps.finish(), { message: 'P3b.nofix: the page crashed (mins is not defined)' });
   steps.newPage();
   await steps.take('P4.now', async () => ({ ms: 3 }));
-  assert.deepEqual(steps.taken, { 'P4.now.nofix': [{ ms: 3 }] });
+  assert.deepEqual(steps.finish(), [{ id: 'P4.now.nofix', ms: 3 }]);
+});
+
+const calm = { now: () => 0, calm: async () => {}, stalledIn: async () => false };
+
+async function runsOf(steps, measure, runs = 10) {
+  let visits = 0;
+  const visit = async () => {
+    visits++;
+    steps.newPage();
+    for (const id of ['P3', 'P8', 'P4.nearby']) await steps.take(id, async () => measure(id, visits));
+    return steps.finish();
+  };
+  const { parts } = await takeRuns({ runs, visit, canary: calm, say() {} });
+  return { ...wholePaths(parts, runs), visits };
+}
+
+test('a path that always fails is given up after three visits, with what follows it, and the others keep every run', async () => {
+  const { whole, lost, visits } = await runsOf(new Steps(), (id) => {
+    if (id === 'P8') throw new Error('Timeout');
+    return { ms: 1 };
+  });
+  assert.deepEqual(
+    whole.map(({ id, taken, retried }) => [id, taken.length, retried]),
+    [['P3', 10, 2]],
+  );
+  assert.deepEqual(lost, ['P8: 0 of 10 runs, Timeout', 'P4.nearby: 0 of 10 runs, P8 came first and was not measured']);
+  assert.equal(visits, 12);
+});
+
+test('a path that starts failing halfway is given up too, and one that fails now and then loses nothing', async () => {
+  const halfway = await runsOf(new Steps(), (id, visit) => {
+    if (id === 'P4.nearby' && visit > 5) throw new Error('Timeout');
+    return { ms: 1 };
+  });
+  assert.deepEqual(
+    halfway.whole.map(({ id }) => id),
+    ['P3', 'P8'],
+  );
+  assert.deepEqual(halfway.lost, ['P4.nearby: 5 of 10 runs, Timeout']);
+  const nowAndThen = await runsOf(new Steps(), (id, visit) => {
+    if (id === 'P8' && visit % 3) throw new Error('Target closed');
+    return { ms: 1 };
+  });
+  assert.equal(nowAndThen.whole.length, 3);
+  assert.deepEqual(nowAndThen.lost, []);
+});
+
+test('a visit that failed in a stall is not held against its path', async () => {
+  const steps = new Steps();
+  for (let i = 0; i < 5; i++) {
+    steps.newPage();
+    await steps.take('P3', async () => {
+      throw new Error('Timeout');
+    });
+    assert.throws(() => steps.finish({ stalled: true }), /P3: Timeout/);
+  }
 });
 
 test("a path fails when one of the site's own files does, but for the 401s that say nobody is signed in", async () => {
@@ -80,34 +119,8 @@ test("a path fails when one of the site's own files does, but for the 401s that 
     steps.spoiled('/landing.js answered 500');
     return { ms: 178 };
   });
-  assert.deepEqual(steps.taken, {});
-  assert.deepEqual([...steps.broken], [['P10', '/assets/site.css answered 500']]);
-});
-
-test('a browser that dies loses the paths of its own group, by name, and keeps the reason a path already had', async () => {
-  const steps = new Steps({ noFix: true });
-  await steps.take('P3b', async () => ({ ms: 1 }));
-  await steps.take('P4.nearby', async () => {
-    throw new Error('the page answered 500');
-  });
-  steps.lose(GROUP_PATHS['app.nofix'], new Error('Target closed\nCall log'));
-  assert.deepEqual(
-    [...steps.broken],
-    [
-      ['P4.nearby.nofix', 'the page answered 500'],
-      ['P3b.nofix', 'its browser or link stopped (Target closed)'],
-      ['P4.now.nofix', 'its browser or link stopped (Target closed)'],
-    ],
-  );
-  const { measured, broken } = merged([
-    { profile: 'wifi', temp: 'cold', taken: steps.taken, broken: steps.broken },
-    { profile: 'wifi', temp: 'cold', taken: { 'P3b.nofix': [{ ms: 1 }], P10: [{ ms: 2 }] }, broken: new Map() },
-  ]);
-  assert.deepEqual(
-    measured.map(({ id }) => id),
-    ['P10'],
-  );
-  assert.equal(broken.length, 3);
+  assert.deepEqual(steps.items, []);
+  assert.throws(() => steps.finish(), { message: 'P10: /assets/site.css answered 500' });
 });
 
 test('the day is the next teaching Wednesday still to come, at 10:00 in Singapore', () => {
@@ -127,24 +140,6 @@ test('the day is the next teaching Wednesday still to come, at 10:00 in Singapor
 
 test('with no teaching Wednesday left, the calendar is said to need fetching: special terms do not count', () => {
   assert.throws(() => teachingWednesday(Date.parse('2027-04-20T00:00:00Z')), /no teaching Wednesday after 2027-04-20.*fetch_calendar\.py/);
-});
-
-test('a path broken in one shard is dropped from every shard of that profile and temperature, and named', () => {
-  const runs = (n) => Array.from({ length: n }, (_, ms) => ({ ms }));
-  const shard = (temp, taken, broken = []) => ({ profile: 'slow4g', temp, taken, broken: new Map(broken) });
-  const { measured, broken } = merged([
-    shard('cold', { P3: runs(10), 'P4.nearby': runs(10) }),
-    shard('cold', { P3: runs(10), 'P4.nearby': runs(4) }, [['P4.nearby', 'the page crashed (x)']]),
-    shard('warm', { 'P4.nearby': runs(20) }),
-  ]);
-  assert.deepEqual(
-    measured.map(({ id, temp, taken }) => [id, temp, taken.length]),
-    [
-      ['P3', 'cold', 20],
-      ['P4.nearby', 'warm', 20],
-    ],
-  );
-  assert.deepEqual(broken, [{ id: 'P4.nearby', profile: 'slow4g', temp: 'cold', why: 'the page crashed (x)' }]);
 });
 
 test('every profile and temperature taps the same services as often, the map alone and last', () => {

@@ -4,15 +4,6 @@ export const NO_FIX = '.nofix';
 export const SERVICES = ['D2', 'A1', 'K', 'R1'];
 export const serviceFor = (run) => SERVICES[run % SERVICES.length];
 
-export const GROUP_PATHS = {
-  landing: ['P10'],
-  firstRun: ['P2', 'P1'],
-  app: ['P3', 'P3b', 'P4.stops', 'P4.settings', 'P6', 'P4.now', 'P8', 'P4.nearby'],
-  map: ['P5', 'P5c', 'P5b'],
-  'firstRun.nofix': ['P1'],
-  'app.nofix': ['P3b', 'P4.nearby', 'P4.now'],
-};
-
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -29,10 +20,17 @@ export function teachingWednesday(nowMs) {
 
 const firstLine = (err) => String(err?.message ?? err).split('\n')[0];
 
+const FAILS_IN_A_ROW = 3;
+
 export class Steps {
   constructor({ noFix = false, onBroken = async () => {} } = {}) {
-    Object.assign(this, { suffix: noFix ? NO_FIX : '', onBroken, taken: {}, broken: new Map() });
+    Object.assign(this, { suffix: noFix ? NO_FIX : '', onBroken, gaveUp: new Map(), fails: 0 });
+    this.begin();
     this.newPage();
+  }
+
+  begin() {
+    Object.assign(this, { items: [], skipped: [], failed: null });
   }
 
   newPage() {
@@ -48,29 +46,34 @@ export class Steps {
     this.spoiledBy ??= why;
   }
 
-  lose(ids, err) {
-    for (const id of ids) {
-      const name = `${id}${this.suffix}`;
-      if (!this.broken.has(name)) this.broken.set(name, `its browser or link stopped (${firstLine(err)})`);
-    }
-  }
-
   async take(id, measure) {
     const name = `${id}${this.suffix}`;
-    if (this.broken.has(name)) this.stoppedAt ??= name;
+    if (this.gaveUp.has(name)) this.stoppedAt ??= name;
     if (this.stoppedAt) {
-      if (!this.broken.has(name)) this.broken.set(name, `${this.stoppedAt} came first and was not measured`);
+      this.skipped.push(name);
       return;
     }
     try {
       const taken = await measure();
       if (this.spoiledBy) throw new Error(this.spoiledBy);
-      (this.taken[name] ??= []).push(taken);
+      this.items.push({ id: name, ...taken });
     } catch (err) {
       this.stoppedAt = name;
-      this.broken.set(name, this.spoiledBy ?? firstLine(err));
+      this.failed = { name, why: this.spoiledBy ?? firstLine(err) };
       await this.onBroken(name);
     }
+  }
+
+  finish({ stalled = false } = {}) {
+    const { items, skipped, failed } = this;
+    this.begin();
+    if (failed) {
+      if (stalled || ++this.fails < FAILS_IN_A_ROW) throw new Error(`${failed.name}: ${failed.why}`);
+      this.gaveUp.set(failed.name, failed.why);
+      skipped.unshift(failed.name);
+    }
+    this.fails = 0;
+    return [...items, ...skipped.map((id) => ({ id, why: this.gaveUp.get(id) ?? `${skipped[0]} came first and was not measured` }))];
   }
 }
 
@@ -87,20 +90,6 @@ export function refused(failed, { signedOut = false }) {
 export function painted(lcp) {
   if (!(lcp > 0)) throw new Error('nothing was painted');
   return lcp;
-}
-
-export function merged(parts) {
-  const whole = new Map();
-  const broken = new Map();
-  for (const { profile, temp, taken, broken: lost } of parts) {
-    for (const [id, why] of lost) broken.set([profile, temp, id].join(' '), { id, profile, temp, why });
-    for (const [id, runs] of Object.entries(taken)) {
-      const key = [profile, temp, id].join(' ');
-      if (!whole.has(key)) whole.set(key, { id, profile, temp, taken: [] });
-      whole.get(key).taken.push(...runs);
-    }
-  }
-  return { measured: [...whole].filter(([key]) => !broken.has(key)).map(([, path]) => path), broken: [...broken.values()] };
 }
 
 const COLD_SHARDS = {
