@@ -143,6 +143,10 @@ canary.stop();
   time counts as a stall, and the reason printed says the canary couldn't
   connect. If connections stay stalled for two minutes the runner stops
   waiting, keeps what it has and says so.
+- `takeRuns()` hands `save` what it has after every visit. Given back as
+  `kept`, a later call goes on from there: a run split over two device
+  leases. A visit that throws `StopTaking` ends it at once, with nothing
+  lost.
 
 A visit that finds a path can't be measured, and has the others, gives that
 path as `{ id, temp, why }`: it is given up there, and the rest go on.
@@ -157,7 +161,7 @@ can't tell what else was measured, so either way it stops them all. To lose only
 path, the runner counts too, and at the third failure returns it with `why`
 instead of throwing, as `Steps` in `web-runs.mjs` does.
 
-`api.mjs` (its runs through the link), `mac.mjs` and `web.mjs` do this. So as not to
+`api.mjs` (its runs through the link), `mac.mjs`, `web.mjs` and `android.mjs` do this. So as not to
 bring a burst on, a runner opens no local connection a real client wouldn't:
 the link keeps its connections to the stub, and the runner's own requests
 share one.
@@ -325,10 +329,16 @@ perf tab_switch 151 cold Nearby
 
 **The benchmark build** is the stable debug app made like a release: R8 and
 resource shrinking on, not debuggable (a debuggable app runs its code
-slower), signed with the debug key. It bakes in the stub's address and
-Gradle refuses to build it without one, so it can't reach terminus.run. A
-release build has no `perf` lines; a plain debug build has them, but its
-times mean little.
+slower), signed with the debug key. The stub's address is the only server it
+knows, the developer menu included, and Gradle refuses to build it for
+anything but `http://localhost:<port>`. A release build has no `perf` lines;
+a plain debug build has them, but its times mean little.
+
+It also holds the commit it was built from (`+edits` when the tree was
+dirty) and logs it as it starts: `perf build 5cf38910`. A result's `commit`
+is that one, whatever the checkout has moved to since, so build again after
+each commit. The runner refuses an APK without it before touching the
+device.
 
 ```bash
 cd apps/android
@@ -356,11 +366,13 @@ another runner is going: without it, it takes 8840 and 8841.
 
 A full run takes longer than a 60-minute lease. The runner stops by itself
 after `--minutes` (55) with exit code 3; run the same command on the next
-lease and it goes on from the run it had reached, as long as the commit is
-the same (commit first: an edited tree counts as another). `--unit` and
-`--profile`, repeatable, take a part of it, `--again` measures that part
-anew and `--out` moves the results. A unit reinstalls the app, so units
-don't affect each other:
+lease and it goes on from the runs it had, as long as the APK is the same
+file. Given another, even one built from the same commit with other edits,
+it refuses: `--again` measures anew, `--out` puts the results elsewhere.
+`--unit` and `--profile`, repeatable, take a part of it. A unit that can't be
+set up or a path that can't be finished is printed as `NOT MEASURED`, the
+rest go on, and the exit status is 1; the same command tries only those
+again. A unit reinstalls the app, so units don't affect each other:
 
 | Unit | Paths |
 | --- | --- |
@@ -388,7 +400,7 @@ frame showing the content has been drawn.
 | P4.nearby, P4.stops, P4.settings, P4.now | tapping the tab | its content, saved or fresh: the stops, a number of buses out, the rows, the card |
 | `P4.now.fresh`, `P4.nearby.nofix` | tapping the tab | an answer asked for since |
 | P5 | tapping Map | the first frame that draws more than the background: the route lines |
-| P5b | tapping a service's pill, streets drawn | its line saying how many buses are out |
+| P5b | tapping a service's pill, streets drawn | the first map frame with one of that service's buses in it |
 | P5c | tapping Map | the first whole frame with the street map in its style |
 | P6 | switching "Allow for packed buses" | the server's answer to the save, 400 ms of waiting for more changes included |
 | P7 | the refresh alarm reaching the app | the widget's new content handed to the home screen |
@@ -402,7 +414,8 @@ frame showing the content has been drawn.
 - **Warm** is the same process and its connections: the app opened again
   from the home screen, the tab's second visit, onboarding again after
   "Delete this account". The app says which one each wait was, and the
-  runner refuses a cold launch that came warm.
+  runner refuses a cold launch that came warm. P4.now and `P4.now.fresh`
+  are only ever warm: the launch has already shown that tab.
 - P5 and P5c have the map's files on the phone already. `P5.first` and
   `P5c.first` are the first map ever on it, and download them.
 - A tab's times include the 90 ms before its fade in starts, when nothing of
@@ -423,11 +436,16 @@ frame showing the content has been drawn.
 - `requests`, `connections` and `bytes` are read when the log line reaches
   the runner, up to about 100 ms after the frame, so a path that draws
   before its answer counts whatever had arrived by then.
-- The device reaches the link over the Mac's loopback, so a stalled one
-  spoils a run. Before each run the runner connects to the stub 40 times and
-  waits while any takes over 100 ms.
-- The app shows the hour's card: at night the test account's is "Done for
-  today". Take a before and an after at like hours.
+- The device reaches the link over the Mac's loopback, so a stalled
+  connection spoils a run: "Stalls" above. A wait is placed on the Mac's
+  clock by when its log line arrived, less its length.
+- A run in which the server refuses a request (400 or more), the app's own
+  `/api/timings` and `/api/errors` apart, is taken again.
+- Before each run the stub's clock goes back to 10:00 on Wednesday
+  7 October 2026 and the account's class to 10:50, so every run of a path
+  gets the same answers, at any hour. The app takes its clock from the
+  replies, so the device keeps the real date; only the colour of its sky
+  goes by the device's hour.
 
 **What an emulator can say.** Requests, connections and the time spent
 waiting for the network carry over. Time on the processor doesn't: this one

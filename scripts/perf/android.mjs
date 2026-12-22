@@ -1,14 +1,17 @@
 #!/usr/bin/env node
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { createConnection } from 'node:net';
+import http from 'node:http';
 import { loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
-import { Waits, dexoptStatus, sumOf } from './android-log.mjs';
+import { Waits, buildIn, dexoptStatus, refusedIn, sumOf } from './android-log.mjs';
+import { startCanary } from './canary.mjs';
 import { PROFILES } from './profiles.mjs';
-import { TEMPS, makeResult, median, p90, writeResults } from './results.mjs';
-import { OUT, ROOT, askJson, commitNow, pause, startLink, startStub } from './stack.mjs';
+import { FEWEST_RUNS, TEMPS, makeResult, median, p90, writeResults } from './results.mjs';
+import { StopTaking, takeRuns, wholePaths } from './runs.mjs';
+import { OUT, ROOT, WEDNESDAY_10AM_IN_TERM, ask, askJson, pause, startLink, startStub } from './stack.mjs';
 
 const run = promisify(execFile);
 const APP = 'sh.rcn.terminus';
@@ -19,9 +22,7 @@ const PROVIDERS = ['fused', 'gps', 'network'];
 const PERMISSIONS = ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS'];
 const LONGEST_WAIT_MS = 60_000;
 const SERVICES = ['D2', 'A1', 'K', 'R1'];
-const MOST_TRIES = 4;
-const CONNECTS = 40;
-const SLOW_CONNECT_MS = 100;
+const SET_UP_TRIES = 3;
 const ADB_TRIES = 10;
 const DEVICE_BACK_WITHIN_S = 120;
 const ALARM_WITHIN_S = [17, 24];
@@ -67,14 +68,26 @@ if (!o['agent-device'] || !o.serial) {
   );
   process.exit(1);
 }
+const refuse = (why) => {
+  console.error(why);
+  process.exit(1);
+};
 const RUNS = Number(o.runs);
+if (!Number.isInteger(RUNS) || RUNS < FEWEST_RUNS) refuse(`--runs ${o.runs}: a result needs ${FEWEST_RUNS} or more`);
+for (const unit of o.unit) if (!UNITS.includes(unit)) refuse(`--unit ${unit}: use ${UNITS.join(', ')}`);
+for (const profile of o.profile) if (!PROFILES[profile]) refuse(`--profile ${profile}: use ${Object.keys(PROFILES).join(', ')}`);
 const STUB = Number(o.port);
 const LINK = STUB + 1;
 const PARTS = join(o.out, 'parts');
 const stopAt = performance.now() + Number(o.minutes) * 60_000;
-const commit = commitNow();
+if (!existsSync(o.apk)) refuse(`no APK at ${o.apk}: build it first (docs/performance.md, Android)`);
+const commit = buildIn(execFileSync('unzip', ['-p', o.apk, 'classes*.dex'], { maxBuffer: 256e6 }).toString('latin1'));
+if (!commit)
+  refuse(`${o.apk} is not a benchmark build, so it may call terminus.run: build it with -Pbenchmark (docs/performance.md, Android)`);
+const apk = createHash('sha256').update(readFileSync(o.apk)).digest('hex');
 
-class OutOfTime extends Error {}
+class OutOfTime extends StopTaking {}
+class DeviceGone extends StopTaking {}
 
 async function adb(...args) {
   for (let tries = 1; ; tries++) {
@@ -140,6 +153,7 @@ async function prepareDevice() {
 
 async function installFresh() {
   await shell(`pm uninstall ${APP}; true`);
+  waits.build = null;
   await agent('install', APP, resolve(o.apk));
   await allow();
   await watchLog();
@@ -149,25 +163,18 @@ async function connect() {
   for (const port of [APP_PORT, STUB]) await adb('reverse', `tcp:${port}`, `tcp:${LINK}`);
 }
 
-function connectMs() {
-  const from = performance.now();
-  return new Promise((done) => {
-    const socket = createConnection({ host: '127.0.0.1', port: STUB });
-    const end = () => done(performance.now() - from);
-    socket.on('connect', () => socket.resetAndDestroy()).on('close', end);
-    socket.on('error', () => {});
-  });
+const oneConnection = new http.Agent({ keepAlive: true, maxSockets: 1 });
+const stubJson = (request) => askJson({ port: STUB, agent: oneConnection, ...request });
+
+async function tellStub(path) {
+  const { status, body } = await ask({ port: STUB, agent: oneConnection, method: 'POST', path });
+  if (status !== 200) throw new Error(`${path}: ${status} ${body}`);
+  return body.toString();
 }
 
-async function calm() {
-  for (let checks = 1; ; checks++) {
-    if (performance.now() > stopAt) throw new OutOfTime();
-    let slowest = 0;
-    for (let i = 0; i < CONNECTS && slowest < SLOW_CONNECT_MS; i++) slowest = Math.max(slowest, await connectMs());
-    if (slowest < SLOW_CONNECT_MS) return;
-    if (checks === 1) console.error(`this Mac took ${Math.round(slowest)} ms to connect to itself: waiting for that to pass`);
-    await pause(5_000);
-  }
+async function sameMoment() {
+  await tellStub('/__stub/reset');
+  await tellStub('/__stub/class?in=50');
 }
 
 async function reconnect() {
@@ -181,22 +188,22 @@ async function reconnect() {
       console.error(`waiting for the device: ${said(err)}`);
     }
   }
-  throw new Error('the device did not come back: open a new one and run the same command');
+  throw new DeviceGone('the device did not come back: open a new one and run the same command');
 }
 
 class Phone {
   constructor(link, profile, located) {
-    Object.assign(this, { link, profile, locate: located ? fix.known : fix.none, taken: {}, now: 0 });
+    Object.assign(this, { link, profile, locate: located ? fix.known : fix.none, taken: [], now: 0 });
   }
 
   keep(id, temp, taken) {
-    (this.taken[`${id} ${temp}`] ??= []).push(taken);
+    this.taken.push({ id, temp, ...taken });
   }
 
   async read(wanted) {
     const seen = await waits.next(wanted, LONGEST_WAIT_MS);
     const { requests, connections, upBytes, downBytes } = await this.link.counts();
-    return { ms: seen.ms, requests, connections, bytes: upBytes + downBytes };
+    return { ms: seen.ms, from: seen.from, to: seen.to, requests, connections, bytes: upBytes + downBytes };
   }
 
   async after(act, ...wanted) {
@@ -235,8 +242,8 @@ const tab = (name) => ({ wait: 'tab_switch', detail: name });
 const answered = (name) => ({ wait: 'tab_fresh_answer', detail: name });
 
 async function account() {
-  const { token } = await askJson({ port: STUB, method: 'POST', path: '/__stub/session' });
-  const { code } = await askJson({ port: STUB, method: 'POST', path: '/api/me/pair-code', headers: { authorization: `Bearer ${token}` } });
+  const { token } = await stubJson({ method: 'POST', path: '/__stub/session' });
+  const { code } = await stubJson({ method: 'POST', path: '/api/me/pair-code', headers: { authorization: `Bearer ${token}` } });
   return { token, code };
 }
 
@@ -268,6 +275,13 @@ async function start(phone, state) {
   phone.keep('P3b', 'warm', again);
 }
 
+async function backToNow(phone, round, suffix) {
+  const [now, fresh] = await phone.tap('Now', { ...tab('Now'), temp: 'warm' }, answered('Now'));
+  if (round !== 'warm') return;
+  phone.keep(`P4.now${suffix}`, 'warm', now);
+  phone.keep(`P4.now.fresh${suffix}`, 'warm', fresh);
+}
+
 async function app(phone) {
   await phone.launchCold(...card('cold'));
   for (const temp of TEMPS) {
@@ -279,9 +293,7 @@ async function app(phone) {
     await agent('wait', 'text', 'Allow for packed buses');
     phone.keep('P6', temp, (await phone.tap('Allow for packed buses', { wait: 'profile_save' }))[0]);
     await phone.press('Back');
-    const [now, fresh] = await phone.tap('Now', { ...tab('Now'), temp }, answered('Now'));
-    phone.keep('P4.now', temp, now);
-    phone.keep('P4.now.fresh', temp, fresh);
+    await backToNow(phone, temp, '');
     await one('P8', 'KR MRT', { wait: 'place_card' });
     await phone.press('Next');
   }
@@ -292,9 +304,7 @@ async function appWithNoFix(phone) {
   phone.keep('P3b.nofix', 'cold', fresh);
   for (const temp of TEMPS) {
     phone.keep('P4.nearby.nofix', temp, (await phone.tap('Nearby', { ...answered('Nearby'), temp }))[0]);
-    const [now, answer] = await phone.tap('Now', { ...tab('Now'), temp }, answered('Now'));
-    phone.keep('P4.now.nofix', temp, now);
-    phone.keep('P4.now.fresh.nofix', temp, answer);
+    await backToNow(phone, temp, '.nofix');
   }
   const [, , again] = await phone.launchWarm(...card('warm'));
   phone.keep('P3b.nofix', 'warm', again);
@@ -335,7 +345,8 @@ async function onboard(phone, open, suffix, temp) {
   [taken.pace] = await phone.tap('Continue', step(3));
   [taken.finish] = await phone.tap('Start using terminus', { wait: 'onboarding_first_card' });
   const sums = Object.fromEntries(['ms', 'requests', 'connections', 'bytes'].map((field) => [field, sumOf(taken, field)]));
-  phone.keep(`P1${suffix}`, temp, { ...sums, waits: taken });
+  const spans = Object.values(taken).map(({ from, to }) => ({ from, to }));
+  phone.keep(`P1${suffix}`, temp, { ...sums, waits: taken, spans });
 }
 
 async function firstRun(phone, suffix) {
@@ -391,27 +402,22 @@ async function refOf(start) {
 async function changeSoon(token) {
   const [soonest, latest] = ALARM_WITHIN_S;
   const headers = { authorization: `Bearer ${token}` };
+  const [lat, lon] = PGP.split(',');
   for (let i = 0; i < 12; i++) {
-    const [lat, lon] = PGP.split(',');
-    const res = await askJson({ port: STUB, path: `/api/me/next?lat=${lat}&lon=${lon}&acc=10`, headers });
-    const { now } = await stubClock();
+    const res = await stubJson({ path: `/api/me/next?lat=${lat}&lon=${lon}&acc=10`, headers });
+    const now = Date.parse((await tellStub('/__stub/skip?min=0')).replace('now ', '').trim());
     const moments = [res.card?.nextChangeAt, res.refreshAt].filter(Boolean).map((at) => (Date.parse(at) - now) / 1_000);
     const inS = Math.min(...moments.filter((s) => s > 0));
     if (inS >= soonest && inS <= latest) return;
     const skip = inS > latest ? inS - (soonest + latest) / 2 : inS + 2;
-    await fetch(`http://127.0.0.1:${STUB}/__stub/skip?min=${skip / 60}`, { method: 'POST' });
+    await tellStub(`/__stub/skip?min=${skip / 60}`);
   }
   throw new Error('no moment soon enough for the refresh alarm');
 }
 
-async function stubClock() {
-  const res = await fetch(`http://127.0.0.1:${STUB}/__stub/skip?min=0`, { method: 'POST' });
-  return { now: Date.parse((await res.text()).replace('now ', '').trim()) };
-}
-
 async function widget(phone, mine) {
   for (const temp of TEMPS) {
-    await fetch(`http://127.0.0.1:${STUB}/__stub/class?in=50`, { method: 'POST' });
+    await sameMoment();
     await changeSoon(mine.token);
     await phone.after(() => agent('open', APP, '--relaunch', '--no-snapshot'), { wait: 'launch_fresh_card' });
     await agent('home');
@@ -436,62 +442,113 @@ const WORK = {
   widget: { prepare: async (phone) => signIn(phone).then((mine) => placeWidget().then(() => mine)), take: widget },
 };
 
-async function measure(unit, profile) {
+const partFile = (unit, profile) => join(PARTS, `${unit}-${profile}.json`);
+const resultName = (unit, profile) => `android-${unit}-${profile}`;
+
+function partOf(unit, profile) {
+  const file = partFile(unit, profile);
+  const part = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { apk, commit, runs: RUNS, paths: [], loads: [] };
+  if (part.apk !== apk || part.runs !== RUNS)
+    throw new Error(
+      `${unit} ${profile} in ${o.out} is ${part.runs ?? part.done} runs of another build (${part.commit}), and this is ${RUNS} of ${commit}: --again measures it anew, --out keeps both`,
+    );
+  return part;
+}
+
+async function measure(unit, profile, canary) {
   const { compiled = 'verify', located = true, prepare, take } = WORK[unit];
-  const part = join(PARTS, `${unit}-${profile}.json`);
-  const kept = !o.again && existsSync(part) ? JSON.parse(readFileSync(part, 'utf8')) : null;
-  const before = kept?.commit === commit ? kept : { commit, done: 0, taken: {}, loads: [] };
-  if (before.done >= RUNS) return before;
+  const part = partOf(unit, profile);
+  const job = `${unit} ${profile}`;
+  const isWhole = () => part.paths.length > 0 && part.paths.every((path) => path.taken.length === RUNS);
+  if (isWhole()) return { part, lost: [] };
   const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-');
-  const link = await startLink({
-    profile,
-    listen: LINK,
-    stub: STUB,
-    log: join(o.out, 'logs', `android-${unit}-${profile}-${stamp}.jsonl`),
-  });
+  const log = join(o.out, 'logs', `android-${unit}-${profile}-${stamp}.jsonl`);
+  const link = await startLink({ profile, listen: LINK, stub: STUB, log });
   const startedAt = performance.now();
   const phone = new Phone(link, profile, located);
-  const persist = async (what, act) => {
-    for (let tries = 1; ; tries++) {
-      await calm();
-      phone.taken = {};
-      try {
-        return await act();
-      } catch (err) {
-        console.error(`${unit} ${profile} ${what}: ${said(err)}`);
-        await agent('screenshot', join(resolve(o.out), `failed-android-${unit}-${profile}.png`)).catch(() => {});
-        if (tries === MOST_TRIES) throw err;
-        await reconnect();
-      }
+
+  const checked = async (what, act) => {
+    if (performance.now() > stopAt) throw new OutOfTime();
+    const read = readFileSync(log, 'utf8').length;
+    try {
+      await sameMoment();
+      const got = await act();
+      await link.quiet();
+      const refused = refusedIn(
+        readFileSync(log, 'utf8')
+          .slice(read)
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => JSON.parse(line)),
+      );
+      if (refused.length) throw new Error(refused.join(', '));
+      if (waits.build !== commit) throw new Error(`the app on the phone says it is ${waits.build}, not ${commit}`);
+      return got;
+    } catch (err) {
+      console.error(`${job} ${what}: ${said(err)}`);
+      if (err instanceof StopTaking) throw err;
+      await agent('screenshot', join(resolve(o.out), `failed-android-${unit}-${profile}.png`)).catch(() => {});
+      await reconnect();
+      throw new Error(said(err), { cause: err });
     }
   };
+
+  const setUp = async () => {
+    await connect();
+    await installFresh();
+    await resetProviders();
+    part.compiled = await compile(compiled);
+    const signedIn = await (prepare ?? openOnce)(phone);
+    await resetProviders();
+    return signedIn;
+  };
+
   try {
-    const mine = await persist('set-up', async () => {
-      await connect();
-      await installFresh();
-      await resetProviders();
-      before.compiled = await compile(compiled);
-      const signedIn = await prepare?.(phone);
-      await resetProviders();
-      return signedIn;
-    });
-    while (before.done < RUNS) {
-      phone.now = before.done + 1;
-      await persist(`run ${phone.now}`, () => take(phone, mine));
-      for (const [key, taken] of Object.entries(phone.taken)) (before.taken[key] ??= []).push(...taken);
-      before.done++;
-      before.loads.push(loadavg()[0]);
-      before.date = new Date().toISOString();
-      writeFileSync(part, JSON.stringify(before));
+    let mine;
+    for (let tries = 1; ; tries++) {
+      try {
+        mine = await checked('set-up', setUp);
+        break;
+      } catch (err) {
+        if (err instanceof StopTaking || tries === SET_UP_TRIES) throw err;
+      }
     }
+    const visit = () =>
+      checked('run', async () => {
+        phone.now++;
+        phone.taken = [];
+        await take(phone, mine);
+        return phone.taken;
+      });
+    const save = (paths) => {
+      Object.assign(part, { paths, date: new Date().toISOString() });
+      part.loads.push(loadavg()[0]);
+      writeFileSync(partFile(unit, profile), JSON.stringify(part));
+    };
+    phone.now = Math.max(0, ...part.paths.map((path) => path.taken.length));
+    const { parts, why } = await takeRuns({
+      runs: RUNS,
+      visit,
+      canary,
+      kept: part.paths,
+      save,
+      say: (text) => console.log(`${job}, ${text}`),
+    });
+    part.paths = parts;
+    const { lost } = wholePaths(parts, RUNS);
+    console.log(`${job}: ${isWhole() ? 'done' : 'not whole'}, ${Math.round((performance.now() - startedAt) / 1_000)} s`);
+    return { part, lost: [...lost.map((path) => `${job} ${path}`), ...(why ? [`${job}: ${why}`] : [])] };
   } finally {
     await shell(`am force-stop ${APP}`).catch(() => {});
     for (const port of [APP_PORT, STUB]) await adb('reverse', '--remove', `tcp:${port}`).catch(() => {});
     link.stop();
     await pause(300);
   }
-  console.log(`${unit} ${profile}: ${before.done} runs, ${Math.round((performance.now() - startedAt) / 1_000)} s`);
-  return before;
+}
+
+async function openOnce() {
+  await agent('open', APP, '--no-snapshot');
+  await waits.next({ wait: 'launch_first_frame' }, LONGEST_WAIT_MS);
 }
 
 const said = (err) => (err.stderr ? `${err.cmd.slice(0, 160)}: ${err.stderr.trim().split('\n').at(-1)}` : err.message);
@@ -499,8 +556,7 @@ const said = (err) => (err.stderr ? `${err.cmd.slice(0, 160)}: ${err.stderr.trim
 const rounded = (runs) => ({ median: Math.round(median(runs)), p90: Math.round(p90(runs)) });
 const middle = (taken, field) => median(taken.map((t) => t[field]));
 
-function resultOf(key, taken, { compiled, loads, date }, profile) {
-  const [id, temp] = key.split(' ');
+function resultOf({ id, temp, taken, retaken, retried }, { compiled, loads, date }, profile) {
   const noFix = id.endsWith('.nofix');
   const plain = id.replace('.nofix', '');
   const [, startTemp, state] = /^start\.(cold|warm)\.(.+)$/.exec(plain) ?? [];
@@ -520,6 +576,8 @@ function resultOf(key, taken, { compiled, loads, date }, profile) {
     bytes: Math.round(middle(taken, 'bytes')),
     ...(startTemp ? { card: { ...rounded(taken.map((t) => t.card)), runs: taken.map((t) => t.card) } } : {}),
     ...(each.length ? { waits: Object.fromEntries(each) } : {}),
+    retaken,
+    retried,
     commit,
     date,
     where: 'emulator+stub+link',
@@ -527,7 +585,7 @@ function resultOf(key, taken, { compiled, loads, date }, profile) {
   });
 }
 
-function timingsSent() {
+function traffic() {
   const logs = join(o.out, 'logs');
   const lines = readdirSync(logs)
     .filter((name) => name.startsWith('android-'))
@@ -538,26 +596,57 @@ function timingsSent() {
         .map((line) => JSON.parse(line)),
     );
   const requests = lines.filter((entry) => entry.type === 'request');
-  return `${requests.filter((entry) => entry.path.startsWith('/api/timings')).length} of ${requests.length} requests went to /api/timings`;
+  const sent = requests.filter((entry) => entry.path.startsWith('/api/timings')).length;
+  const connections = lines.filter((entry) => entry.type === 'connect').length;
+  return `${sent} of ${requests.length} requests went to /api/timings, on ${connections} connections from the app`;
 }
 
 mkdirSync(PARTS, { recursive: true });
-if (o.again) for (const unit of o.unit) for (const profile of o.profile) rmSync(join(PARTS, `${unit}-${profile}.json`), { force: true });
-const stub = await startStub(STUB);
-let code = 0;
+const jobs = o.unit.flatMap((unit) => o.profile.map((profile) => ({ unit, profile })));
+if (o.again)
+  for (const { unit, profile } of jobs)
+    for (const file of [partFile(unit, profile), join(o.out, `${resultName(unit, profile)}.json`)]) rmSync(file, { force: true });
 try {
+  for (const { unit, profile } of jobs) partOf(unit, profile);
+} catch (err) {
+  refuse(err.message);
+}
+console.log(`benchmark build of ${commit}`);
+const lost = [];
+let stopped = null;
+let stub, canary;
+try {
+  stub = await startStub(STUB, { STUB_NOW: WEDNESDAY_10AM_IN_TERM });
+  canary = await startCanary();
   await prepareDevice();
-  for (const unit of o.unit) {
-    for (const profile of o.profile) {
-      const part = await measure(unit, profile);
-      const results = Object.entries(part.taken).map(([key, taken]) => resultOf(key, taken, part, profile));
-      console.log(writeResults(o.out, `android-${unit}-${profile}`, results));
+  for (const { unit, profile } of jobs) {
+    if (stopped) {
+      lost.push(`${unit} ${profile}: not reached`);
+      continue;
+    }
+    try {
+      const { part, lost: short } = await measure(unit, profile, canary);
+      lost.push(...short);
+      const { whole } = wholePaths(part.paths, RUNS);
+      if (whole.length)
+        console.log(
+          writeResults(
+            o.out,
+            resultName(unit, profile),
+            whole.map((path) => resultOf(path, part, profile)),
+          ),
+        );
+    } catch (err) {
+      if (err instanceof StopTaking) stopped = err;
+      lost.push(`${unit} ${profile}: ${err instanceof OutOfTime ? 'out of time' : said(err)}`);
     }
   }
 } catch (err) {
-  code = err instanceof OutOfTime ? 3 : 1;
-  console.error(code === 3 ? 'out of time: run the same command on a new lease to go on from here' : said(err));
+  lost.push(said(err));
 }
-console.log(timingsSent());
-stub.stop();
-process.exit(code);
+for (const why of lost) console.log(`NOT MEASURED ${why}`);
+console.log(`${traffic()}, ${canary?.stalls.length ?? 0} stalls`);
+if (stopped) console.error(`${stopped.message || 'out of time'}: run the same command on a new lease to go on from here`);
+canary?.stop();
+stub?.stop();
+process.exit(stopped instanceof OutOfTime ? 3 : lost.length ? 1 : 0);

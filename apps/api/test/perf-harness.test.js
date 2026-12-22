@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import tls from 'node:tls';
 import { gunzipSync } from 'node:zlib';
-import { Waits, dexoptStatus, readLine, sumOf } from '../../../scripts/perf/android-log.mjs';
+import { Waits, buildIn, dexoptStatus, readLine, refusedIn, sumOf } from '../../../scripts/perf/android-log.mjs';
 import { Canary } from '../../../scripts/perf/canary.mjs';
 import { atEdge, cacheControlFor, encodingFor, parseHeaderRules } from '../../../scripts/perf/edge.mjs';
 import { parseLogLine, parseMark, sumOfWaits, summaryOf, trafficBetween } from '../../../scripts/perf/ios-log.mjs';
@@ -20,7 +20,7 @@ import { parseMark as parseMacMark } from '../../../scripts/perf/mac-app.mjs';
 import { PROFILES, profileNamed } from '../../../scripts/perf/profiles.mjs';
 import { reportOf } from '../../../scripts/perf/report.mjs';
 import { SteadySpeed, makeResult, median, p90, problemsIn } from '../../../scripts/perf/results.mjs';
-import { takeRuns, wholePaths } from '../../../scripts/perf/runs.mjs';
+import { StopTaking, takeRuns, wholePaths } from '../../../scripts/perf/runs.mjs';
 import { Lane, LaneWriter, ShapedSocket, Turns } from '../../../scripts/perf/shape.mjs';
 
 function fakeClock() {
@@ -526,6 +526,39 @@ test('a wait split across two chunks of the log is still read, before or after i
   assert.equal((await waits.next({ wait: 'launch_first_card' }, 1_000)).ms, 267);
 });
 
+test('an Android wait is placed on the Mac’s clock: it ended when its line arrived, and began its own length before', async () => {
+  const waits = new Waits(() => 60_000);
+  waits.feed(cardLine(267, 'cold'));
+  const { from, to } = await waits.next({ wait: 'launch_first_card' }, 1_000);
+  assert.deepEqual([from, to], [59_733, 60_000]);
+});
+
+test('an Android result names the commit the app was built from, and an app that is no benchmark build has none', () => {
+  assert.equal(buildIn('\0perf build 5cf38910+edits\0'), '5cf38910+edits');
+  assert.equal(buildIn('\0perf build 5cf38910\0'), '5cf38910');
+  assert.equal(buildIn('\0perf build \0https://terminus.run\0'), null);
+  const waits = new Waits();
+  waits.feed('12-23 04:30:01.123  4321  4321 I perf    : perf build 5cf38910\n');
+  assert.equal(waits.build, '5cf38910');
+});
+
+test('a request the server refuses or breaks spoils an Android run; the app’s own reports do not', () => {
+  const asked = (path, status, more = {}) => ({ type: 'request', method: 'GET', path, status, ...more });
+  assert.deepEqual(
+    refusedIn([
+      { type: 'connect', connection: 1 },
+      asked('/api/me/next?lat=1', 401),
+      asked('/api/me', 200),
+      asked('/api/campus', 304),
+      asked('/api/timings', 429),
+      asked('/api/errors', 500),
+      asked('/api/buses', undefined, { aborted: true, error: 'closed early' }),
+      asked('/api/lines', undefined, { error: 'connect ECONNREFUSED' }),
+    ]),
+    ['GET /api/me/next answered 401', 'GET /api/lines answered connect ECONNREFUSED'],
+  );
+});
+
 test('a launch that was meant to be cold and came warm is refused, not counted', async () => {
   const waits = new Waits();
   waits.feed(cardLine(31, 'warm'));
@@ -700,6 +733,23 @@ test('a run that fails is taken again and counted, as a retake when connections 
   const stalled = (await take(4, stalledAt(0))).parts[0];
   assert.deepEqual([stalled.taken.length, stalled.retried, stalled.retaken], [2, 0, 4]);
   assert.deepEqual(await take(3, stalledAt()), { parts: [], why: 'the app stopped' });
+});
+
+test('runs go on from the ones kept on an earlier lease, and being told to stop loses none', async () => {
+  let ms = 0;
+  const visit = async () => {
+    if (++ms === 3) throw new StopTaking('out of time');
+    return [{ id: 'P3', temp: 'cold', from: ms * 10, to: ms * 10, ms }];
+  };
+  let kept = [];
+  const save = (parts) => (kept = JSON.parse(JSON.stringify(parts)));
+  await assert.rejects(takeRuns({ runs: 4, visit, canary: stalledAt(10), save, say: quiet }), /out of time/);
+  assert.deepEqual([kept[0].taken.map((t) => t.ms), kept[0].retaken], [[2], 1]);
+  const { parts } = await takeRuns({ runs: 4, visit, canary: stalledAt(50), kept, save, say: quiet });
+  assert.deepEqual([parts[0].taken.map((t) => t.ms), parts[0].retaken, parts[0].retried], [[2, 4, 6, 7], 2, 0]);
+  assert.deepEqual(kept, parts);
+  const again = await takeRuns({ runs: 4, visit: () => assert.fail('nothing is missing'), canary: stalledAt(), kept, say: quiet });
+  assert.deepEqual(again.parts, parts);
 });
 
 test('a path that later runs stop measuring is given up, and the rest finish', async () => {

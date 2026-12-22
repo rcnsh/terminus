@@ -5,14 +5,31 @@ const FEWEST_RETAKES = 10;
 
 const nameOf = ({ id, profile, temp }) => [id, profile, temp].filter(Boolean).join(' ');
 
-export async function takeRuns({ runs, visit, canary, mostRetakes = Math.max(FEWEST_RETAKES, RETAKES_PER_RUN * runs), say = console.log }) {
-  const paths = new Map();
+export class StopTaking extends Error {}
+
+export async function takeRuns({
+  runs,
+  visit,
+  canary,
+  mostRetakes = Math.max(FEWEST_RETAKES, RETAKES_PER_RUN * runs),
+  say = console.log,
+  kept = [],
+  save = () => {},
+}) {
+  const paths = new Map(kept.map((part) => [nameOf(part), { ...part, why: null, stalled: 0, retakenBefore: part.retaken }]));
   const missed = new Map();
   const crashes = new Map();
-  let [retried, stalledVisits] = [0, 0];
+  let [retried, stalledVisits] = [Math.max(0, ...kept.map((part) => part.retried)), 0];
   let why = null;
   const short = () => [...paths.values()].filter((path) => !path.why && path.taken.length < runs);
   const missing = () => (paths.size ? Math.max(...short().map((path) => runs - path.taken.length)) : runs);
+  const partsNow = () =>
+    [...paths.values()].map(({ stalled, retakenBefore = 0, ...path }) => ({
+      ...path,
+      why: path.why ?? (path.taken.length < runs ? why : null),
+      retaken: retakenBefore + stalled + stalledVisits,
+      retried,
+    }));
 
   while (!why && (!paths.size || short().length)) {
     try {
@@ -28,6 +45,7 @@ export async function takeRuns({ runs, visit, canary, mostRetakes = Math.max(FEW
       crashes.clear();
       if (!items.length) why = 'nothing was measured';
     } catch (err) {
+      if (err instanceof StopTaking) throw err;
       if (await canary.stalledIn({ from, to: canary.now() })) {
         say(`again after a stall: ${err.message}`);
         if (++stalledVisits > mostRetakes)
@@ -60,14 +78,9 @@ export async function takeRuns({ runs, visit, canary, mostRetakes = Math.max(FEW
       if (!stalls.includes(true)) path.taken.push(item);
       else if (++path.stalled > mostRetakes) path.why = `local connections stalled in ${path.stalled} runs${canary.why?.() ?? ''}`;
     }
+    save(partsNow());
   }
-  const parts = [...paths.values()].map(({ stalled, ...path }) => ({
-    ...path,
-    why: path.why ?? (path.taken.length < runs ? why : null),
-    retaken: stalled + stalledVisits,
-    retried,
-  }));
-  return { parts, why: paths.size ? null : why };
+  return { parts: partsNow(), why: paths.size ? null : why };
 }
 
 export function wholePaths(parts, runs) {

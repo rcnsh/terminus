@@ -1,6 +1,17 @@
 const WAIT = /\bperf +: perf (\w+) (\d+) (cold|warm)(?: (\S+))?\s*$/;
 const DISPLAYED = /ActivityTaskManager: Displayed (\S+?)\/\S+ for user \d+: \+(?:(\d+)s)?(\d+)ms/;
 
+const BUILD = /perf build ([0-9a-f]{7,40}(?:\+edits)?)(?![\w+])/;
+const OWN_REPORTS = /^\/api\/(timings|errors)\b/;
+
+export const buildIn = (text) => BUILD.exec(text)?.[1] ?? null;
+
+export const refusedIn = (entries) =>
+  entries
+    .filter((entry) => entry.type === 'request' && !OWN_REPORTS.test(entry.path))
+    .filter((entry) => entry.status >= 400 || (entry.error && !entry.aborted))
+    .map((entry) => `${entry.method} ${entry.path.split('?')[0]} answered ${entry.status ?? entry.error}`);
+
 export function readLine(line) {
   const wait = WAIT.exec(line);
   if (wait) return { wait: wait[1], ms: Number(wait[2]), temp: wait[3], detail: wait[4] ?? null };
@@ -15,7 +26,9 @@ export const matches = (seen, wanted) =>
   (wanted.detail === undefined || seen.detail === wanted.detail);
 
 export class Waits {
-  constructor() {
+  constructor(now = Date.now) {
+    this.now = now;
+    this.build = null;
     this.seen = [];
     this.watchers = new Set();
     this.rest = '';
@@ -25,9 +38,11 @@ export class Waits {
     const lines = (this.rest + chunk).split('\n');
     this.rest = lines.pop();
     for (const line of lines) {
+      this.build = buildIn(line) ?? this.build;
       const seen = readLine(line.trimEnd());
       if (!seen) continue;
-      this.seen.push(seen);
+      const to = this.now();
+      this.seen.push({ ...seen, from: to - seen.ms, to });
       for (const look of this.watchers) look();
     }
   }
