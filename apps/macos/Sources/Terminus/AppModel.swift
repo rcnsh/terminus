@@ -1005,7 +1005,7 @@ final class AppModel {
         }
         if !on && flag != .lock { locked = Self.screenLocked() }
         if paused {
-            Marks.leftOff()
+            Marks.paused()
             resumeTask?.cancel()
             LeaveNotifier.shared.unconfirmed(since: updated)
         } else if was {

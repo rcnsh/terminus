@@ -81,11 +81,12 @@ enum Timings {
 
     static func sampled(_ path: String, fromCache: Bool, roll: Int) -> Bool { path != Self.path && !fromCache && roll == 0 }
 
-    static func answered(_ path: String, _ response: HTTPURLResponse?, after seconds: TimeInterval, fromCache: Bool) {
+    static func answered(_ path: String, _ response: HTTPURLResponse?, began: TimeInterval, fromCache: Bool) {
         if says(path) { hear(response) }
         guard response != nil, sampled(path, fromCache: fromCache, roll: Int.random(in: 0..<oneRequestIn)) else { return }
         let wanted = wanted
-        Task { @MainActor in if wanted { Marks.took(.requestTotal, ms: seconds * 1000) } else { Marks.passed(.requestTotal) } }
+        let at = Marks.now
+        Task { @MainActor in if wanted { Marks.took(.requestTotal, begun: began, at: at) } else { Marks.passed(.requestTotal) } }
     }
 
     private static func hear(_ response: HTTPURLResponse?) {

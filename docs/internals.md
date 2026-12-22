@@ -4008,10 +4008,15 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   taken while timings are off counts as taken. A wait never outlives what
   began it: signing out, a sleeping or locked Mac, a closed popover or
   window and a sign-in that fails or is cancelled each drop the waits still
-  running, and a sign-in begins one only from the open popover of a Mac with
-  no account. The map's first frame is the first with a route line in it,
-  and its first bus the first frame with a bus of the chosen service, both
-  asked of MapLibre: it draws what it is given a few frames later. SwiftUI
+  running. `Stopwatch` refuses any time begun before the Mac last slept or
+  locked, so a save and a request, which their callers time (`took`), follow
+  the same rule. A sign-in begins a wait only from the open popover of a Mac
+  with no account. The map's first frame is the first with a route line in
+  it, and its first bus the first frame with a bus of the chosen service,
+  both asked of MapLibre: it draws what it is given a few frames later. The
+  wait for a bus is dropped when the user moves or zooms the map, by hand or
+  with its buttons, and on a frame that finds the camera still and none of
+  the service's buses in view: by then nobody is waiting for them. SwiftUI
   keeps a closed window's views, so a reopened map or Settings window is
   marked when it becomes visible. A debug build logs each wait (`perf <wait> <ms> <cold|warm> at=<ms>`, subsystem
   `sh.rcn.terminus.perf`, level info).

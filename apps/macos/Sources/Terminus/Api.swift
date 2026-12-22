@@ -1194,6 +1194,7 @@ struct Api {
                 method, path, base: Api.base, status: status, tookMs: Int(Date().timeIntervalSince(started) * 1000), failure: error)
         }
         let source = Timings.Source()
+        let began = Marks.now
         let data: Data
         let resp: URLResponse
         do {
@@ -1208,7 +1209,7 @@ struct Api {
         let status = http?.statusCode ?? 0
         logged(http?.statusCode, nil)
         if let http { ServerClock.observe(http) }
-        Timings.answered(path, http, after: Date().timeIntervalSince(started), fromCache: source.wasCache)
+        Timings.answered(path, http, began: began, fromCache: source.wasCache)
         let retryAfter = http?.value(forHTTPHeaderField: "retry-after")
         if status == 429 { Quiet.after(retryAfter, scope: scope) }
         if status == 503 { Quiet.later(retryAfter) }

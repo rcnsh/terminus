@@ -37,12 +37,18 @@ struct Stopwatch {
 
     private var running: [Wait: TimeInterval] = [:]
     private var taken: Set<Wait> = []
+    private var pausedAt = -TimeInterval.infinity
 
     func startOf(_ wait: Wait) -> TimeInterval? { running[wait] }
 
     mutating func begin(_ wait: Wait, at: TimeInterval) { running[wait] = at }
 
     mutating func giveUp(_ wait: Wait) { running[wait] = nil }
+
+    mutating func pause(at: TimeInterval) {
+        running = [:]
+        pausedAt = at
+    }
 
     mutating func pass(_ wait: Wait) {
         running[wait] = nil
@@ -52,11 +58,12 @@ struct Stopwatch {
     mutating func end(_ wait: Wait, begun: TimeInterval, at: TimeInterval) -> Lap? {
         guard running[wait] == begun else { return nil }
         running[wait] = nil
-        return lap(wait, ms: (at - begun) * 1000)
+        return lap(wait, begun: begun, at: at)
     }
 
-    mutating func lap(_ wait: Wait, ms: Double) -> Lap {
-        Lap(wait: wait, ms: max(ms, 0), cold: taken.insert(wait).inserted)
+    mutating func lap(_ wait: Wait, begun: TimeInterval, at: TimeInterval) -> Lap? {
+        guard begun > pausedAt else { return nil }
+        return Lap(wait: wait, ms: max((at - begun) * 1000, 0), cold: taken.insert(wait).inserted)
     }
 }
 
@@ -69,7 +76,7 @@ enum Marks {
         return w
     }()
 
-    private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    nonisolated static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     private static func processStart() -> TimeInterval {
         var info = kinfo_proc()
@@ -116,9 +123,13 @@ enum Marks {
         }
     }
 
-    static func took(_ wait: Wait, ms: Double) { note(watch.lap(wait, ms: ms)) }
+    static func took(_ wait: Wait, begun: TimeInterval, at: TimeInterval = now) {
+        if let lap = watch.lap(wait, begun: begun, at: at) { note(lap) }
+    }
 
     static func passed(_ wait: Wait) { watch.pass(wait) }
+
+    static func paused() { watch.pause(at: now) }
 
     private static func end(_ wait: Wait, begun: TimeInterval, at: TimeInterval) {
         if let lap = watch.end(wait, begun: begun, at: at) { note(lap) }

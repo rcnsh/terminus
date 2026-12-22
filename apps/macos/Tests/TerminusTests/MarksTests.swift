@@ -15,9 +15,21 @@ import Testing
 
     @Test func onlyTheFirstOfEachWaitIsCold() {
         var w = Stopwatch()
-        #expect(w.lap(.profileSave, ms: 5).cold)
-        #expect(!w.lap(.profileSave, ms: 5).cold)
-        #expect(w.lap(.mapFirstBus, ms: 5).cold)
+        #expect(w.lap(.profileSave, begun: 1, at: 2)?.cold == true)
+        #expect(w.lap(.profileSave, begun: 1, at: 2)?.cold == false)
+        #expect(w.lap(.mapFirstBus, begun: 1, at: 2)?.cold == true)
+    }
+
+    @Test func aPauseDropsEveryWaitBegunBeforeItHoweverItIsTimed() {
+        var w = Stopwatch()
+        for wait in Wait.allCases { w.begin(wait, at: 10) }
+        w.pause(at: 11)
+        for wait in Wait.allCases {
+            #expect(w.startOf(wait) == nil, "\(wait)")
+            #expect(w.end(wait, begun: 10, at: 12) == nil, "\(wait)")
+            #expect(w.lap(wait, begun: 10, at: 12) == nil, "\(wait)")
+            #expect(w.lap(wait, begun: 12, at: 12.25) == .init(wait: wait, ms: 250, cold: true), "\(wait)")
+        }
     }
 
     @Test func aWaitGivenUpNeverEndsAndLeavesTheNextCold() {

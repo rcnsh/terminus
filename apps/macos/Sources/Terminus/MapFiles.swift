@@ -210,7 +210,7 @@ enum MapFiles {
     static func get(_ path: String, token: String?) async throws -> Data {
         if token != nil, Outdated.gated("GET", path), Outdated.active { throw ApiError(status: 426, message: "HTTP 426") }
         if Date() < Quiet.until(.app) { throw ApiError(status: 429, message: "HTTP 429") }
-        let started = Date()
+        let began = Marks.now
         let source = Timings.Source()
         let (data, resp) = try await Servers.reach(method: "GET") { base in
             var req = URLRequest(url: URL(string: base + path)!, timeoutInterval: 10)
@@ -219,7 +219,7 @@ enum MapFiles {
             if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization") }
             return try await logged(req) { try await URLSession.shared.data(for: req, delegate: source) }
         }
-        Timings.answered(path, resp as? HTTPURLResponse, after: Date().timeIntervalSince(started), fromCache: source.wasCache)
+        Timings.answered(path, resp as? HTTPURLResponse, began: began, fromCache: source.wasCache)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         let retryAfter = (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "retry-after")
         if status == 429 { Quiet.after(retryAfter, scope: .app) }
