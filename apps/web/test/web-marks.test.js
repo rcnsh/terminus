@@ -229,8 +229,11 @@ test('the first script notes a page that was ever out of sight', () => {
   }
 });
 
-async function openApp({ hash = '', kept = null, carried = null } = {}) {
+let located = null;
+
+async function openApp({ hash = '', kept = null, carried = null, added = [], signal = null, nearby = null } = {}) {
   sessionStorage.clear();
+  localStorage.setItem('added-places', JSON.stringify(added));
   if (carried) sessionStorage.setItem('terminus.carried', JSON.stringify([carried, performance.timeOrigin + performance.now()]));
   const answers = [];
   const asked = [];
@@ -241,10 +244,17 @@ async function openApp({ hash = '', kept = null, carried = null } = {}) {
     if (String(path).startsWith('/api/me/next')) return new Promise((answer) => answers.push(answer));
     if (String(path).startsWith('/api/me/day')) return Promise.resolve(Response.json({ items: [] }));
     if (String(path).startsWith('/api/me/profile')) return Promise.resolve(Response.json(PROFILE));
+    if (nearby && String(path).startsWith('/api/me/nearby')) return Promise.resolve(Response.json(nearby));
+    if (signal && String(path).startsWith('/api/me/step')) return Promise.resolve(Response.json(signal));
     if (path === '/api/me') return Promise.resolve(Response.json({ email: 'a@u.nus.edu' }));
     return Promise.reject(new TypeError('offline'));
   };
   const { load } = visit(`https://terminus.run/app/${hash}`, '<div id="rail"></div><div id="root"></div>');
+  if (located) {
+    const { state, getCurrentPosition } = located;
+    Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
+    Object.defineProperty(navigator, 'permissions', { value: state ? { query: async () => ({ state }) } : undefined, configurable: true });
+  }
   Element.prototype.animate ??= () => ({ finished: Promise.resolve(), cancel() {} });
   globalThis.ResizeObserver ??= class {
     observe() {}
@@ -297,6 +307,9 @@ test('a launch whose answer fails times no card, however soon the next try bring
   await drawn();
   answers[0](Response.json({ error: 'x' }, { status: 500 }));
   await settle(20);
+  for (const metric of ['launch_first_card', 'launch_fresh_card', 'onboarding_first_card']) D.endTiming(metric);
+  await drawn();
+  assert.deepEqual(metrics(D), ['launch_first_frame cold'], 'dropped as it fails, not only at the next try');
   await again();
   assert.equal(answers.length, 2);
   answers[1](Response.json(LIVE));
@@ -310,11 +323,95 @@ test("the service worker's copy in place of the answer ends the wait for a fresh
   await drawn();
   answers[0](Response.json(LIVE, { headers: { 'x-terminus-cached': String(Date.now()) } }));
   await drawn();
+  for (const metric of ['launch_fresh_card', 'onboarding_first_card']) D.endTiming(metric);
+  await drawn();
   await again();
   answers[1](Response.json(LIVE));
   await drawn();
   assert.deepEqual(metrics(D), ['launch_first_frame cold', 'launch_first_card cold']);
 });
+
+const buttonSaying = (text) => [...document.querySelectorAll('#tab-now button')].find((b) => b.textContent.includes(text));
+const STEPPED = {
+  ...LIVE,
+  card: { ...LIVE.card, step: { trip: 't', later: 'x', laterLabel: 'Later bus', earlier: null, earlierLabel: 'Earlier bus' } },
+};
+
+for (const [name, kept, act] of [
+  ['another place chosen', null, () => buttonSaying('UTown stop').click()],
+  ['another place chosen over a kept card', LIVE, () => buttonSaying('UTown stop').click()],
+  ['a button on the kept card', STEPPED, () => buttonSaying('Later bus').click()],
+])
+  test(`a card that came of something done since is not the launch's: ${name}`, async () => {
+    const { D, answers } = await openApp({
+      kept,
+      carried: 'onboarding_first_card',
+      added: [{ to: 'UTOWN', label: 'UTown stop' }],
+      signal: STEPPED,
+    });
+    await drawn();
+    act();
+    await settle(20);
+    assert.equal(answers.length, 2, 'asked again');
+    answers[1](Response.json(LIVE));
+    await drawn();
+    answers[0](Response.json(LIVE));
+    await drawn();
+    assert.ok(document.querySelector('.app-card .widget'));
+    assert.deepEqual(metrics(D), ['launch_first_frame cold', ...(kept ? ['launch_first_card cold'] : [])]);
+  });
+
+test('back on Now with no card yet, another place chosen is no longer the wait for the tab', async () => {
+  const { D, answers } = await openApp({ hash: '#nearby', added: [{ to: 'UTOWN', label: 'UTown stop' }] });
+  location.hash = '#now';
+  dispatchEvent(new Event('hashchange'));
+  await new Promise((done) => realTimeout(done, 200));
+  assert.equal(document.getElementById('tab-now').hidden, false);
+  buttonSaying('UTown stop').click();
+  await settle(20);
+  answers.at(-1)(Response.json(LIVE));
+  await drawn();
+  assert.ok(document.querySelector('.app-card .widget'));
+  assert.deepEqual(metrics(D), ['launch_first_frame cold']);
+});
+
+test('a better location found during the launch asks again, and that is still the launch', async () => {
+  let found;
+  const at = (latitude) => ({ coords: { latitude, longitude: 103.78, accuracy: 10 }, timestamp: Date.now() });
+  located = { state: 'granted', getCurrentPosition: (ok) => (found ? ok(at(1.29)) : (found = ok)) };
+  const { D, answers } = await openApp({ carried: 'onboarding_first_card' });
+  await new Promise((done) => realTimeout(done, 1_600));
+  await settle(20);
+  assert.equal(answers.length, 1, 'asked with no location after the grace');
+  found(at(1.29));
+  await settle(20);
+  assert.equal(answers.length, 2);
+  answers[1](Response.json(LIVE));
+  await drawn();
+  located = null;
+  assert.deepEqual(metrics(D).slice(1).sort(), ['launch_first_card cold', 'launch_fresh_card cold', 'onboarding_first_card cold']);
+});
+
+for (const [state, kept] of [
+  ['granted', ['launch_first_frame cold', 'tab_switch cold']],
+  ['prompt', ['launch_first_frame cold']],
+  [null, ['launch_first_frame cold']],
+])
+  test(`Nearby is timed only when no prompt can be in the way: ${state ?? 'the browser does not say'}`, async () => {
+    const fix = { coords: { latitude: 1.29, longitude: 103.78, accuracy: 10 }, timestamp: Date.now() };
+    located = { state, getCurrentPosition: (ok) => realTimeout(ok, 20, fix) };
+    const { D, asked } = await openApp({ nearby: { stops: [{ stop: { code: 'PGP', name: 'PGP' }, board: [] }] } });
+    await drawn();
+    location.hash = '#nearby';
+    dispatchEvent(new Event('hashchange'));
+    await new Promise((done) => realTimeout(done, 100));
+    await settle(20);
+    await drawn();
+    located = null;
+    assert.ok(asked.some((path) => String(path).startsWith('/api/me/nearby')));
+    assert.ok(document.querySelector('.nb-updated'));
+    assert.deepEqual(metrics(D), kept);
+  });
 
 for (const [name, bad] of [
   ['counts', '/api/lines'],

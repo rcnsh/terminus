@@ -193,15 +193,17 @@ function query(params = {}) {
 
 let lastFix = null;
 
+async function locationState() {
+  const state = await navigator.permissions
+    ?.query({ name: 'geolocation' })
+    .then((p) => p.state)
+    .catch(() => null);
+  return state ?? null;
+}
+
 async function position({ ask = false } = {}) {
   if (!navigator.geolocation) return null;
-  if (!ask) {
-    const state = await navigator.permissions
-      ?.query({ name: 'geolocation' })
-      .then((p) => p.state)
-      .catch(() => null);
-    if (state !== 'granted') return null;
-  }
+  if (!ask && (await locationState()) !== 'granted') return null;
   return new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
       (p) => {
@@ -239,17 +241,18 @@ let pending = 0;
 
 let fetchedAt = 0;
 
-async function refresh({ timed = false, back = false } = {}) {
+async function refresh({ timed = false, back = false, launch = false } = {}) {
   if (timed && pending && !back) return;
+  if (!launch) for (const metric of CARD_WAITS) dropTiming(metric);
   pending++;
   try {
-    return await refreshNow(timed);
+    return await refreshNow(timed, launch);
   } finally {
     pending--;
   }
 }
 
-async function refreshNow(timed) {
+async function refreshNow(timed, launch) {
   const mine = ++generation;
   clearTimeout(markTimer);
   const to = target.get();
@@ -257,7 +260,7 @@ async function refreshNow(timed) {
     const { sent, fresh } = await hereSoon();
     if (mine !== generation) return;
     const sentAt = Date.now();
-    fresh.then((f) => mine === generation && refreshAgain(sent, f, sentAt) && refresh());
+    fresh.then((f) => mine === generation && refreshAgain(sent, f, sentAt) && refresh({ launch }));
     const at = sent && fixQuery(sent, sentAt);
     const params = { ...(to.kind === 'place' ? { place: to.key } : to.kind === 'stop' ? { to: to.to } : {}), ...at };
     const askDay = !timed || !lastPlan || Date.now() - planAt >= DAY_MS;
@@ -339,6 +342,7 @@ async function drawSeen() {
 }
 
 function choose(to) {
+  dropTiming('tab_switch', 'now');
   target.set(to);
   drawSeen();
   refresh();
@@ -380,6 +384,7 @@ async function refreshNearby({ timed = false } = {}) {
   };
   nearbyPending++;
   try {
+    locationState().then((state) => !['granted', 'denied'].includes(state) && dropTiming('tab_switch', 'nearby'));
     const at = await here({ ask: true });
     if (mine !== nearbyAsked) return;
     if (!at) return none(t('Allow location for this site to see the buses near you.'));
@@ -1376,7 +1381,7 @@ async function start() {
   endTiming('launch_first_frame');
   if (opening === 'settings') openSettings();
   await drawSeen();
-  const first = refresh();
+  const first = refresh({ launch: true });
   try {
     me.set(await askMe());
   } catch (err) {

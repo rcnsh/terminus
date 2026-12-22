@@ -1735,7 +1735,14 @@ map; and Settings. It uses the same routes as the account page, with the session
     `x-terminus-cached`. Any other must have a `transferSize` above 0 in its
     Resource Timing entry, and one with no entry is left out. `transferSize` alone
     won't do: through the service worker, Chromium gives 0 for a live reply too
-    (seen on 23 December 2026).
+    (seen on 23 December 2026). So live `/api/campus` replies, which are not
+    `no-store`, are never counted once the service worker controls the page.
+  - The waits for a card end only on an answer to the launch's own request, or to
+    the same one asked again when a better location comes. Asking again for any
+    other reason (another place, a button on the card, a pull) drops them.
+  - Nearby is timed only when location is already allowed or refused: until then
+    the wait would hold the browser's question. A browser that doesn't say which
+    (`navigator.permissions`) times none.
   - A launch on another tab times no card, and a link into a tab's own pages
     (`#buses/stop/…`) times no tab.
   - The day plan shown offline isn't a card here.
