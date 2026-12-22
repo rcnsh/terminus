@@ -681,6 +681,7 @@ export const ERRORS_ZH: Record<string, string> = {
   'not found': '找不到',
   'method not allowed': '不支持这个请求方法',
   'a report needs platform, version and type': '报告需要 platform、version 和 type',
+  'hint must be apac or apac-se': 'hint 必须是 apac 或 apac-se',
   'name must be active, eta, errors, legacy, settings, keys or timing, and on true or false':
     'name 必须是 active、eta、errors、legacy、settings、keys 或 timing，on 必须是 true 或 false',
   'timings need client, version and 1 to 20 samples, each with metric, ms and start as documented':

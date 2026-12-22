@@ -12,6 +12,7 @@ import { busesOnLine, lineStops, trackedBuses } from './map/buses.ts';
 import { stopPairs } from './map/pairs.ts';
 import { adminStats, canReadAppVersion, handleDeleteReport, handleDismissCrash, holdsHealthToken, isOperator } from './ops/admin.ts';
 import { handleCollect } from './ops/collect.ts';
+import { handleWhere } from './ops/where.ts';
 import { handleAppError } from './ops/apperrors.ts';
 import { handleClientTimings, sayWhetherTimed } from './ops/timings.ts';
 import { handlePasskey } from './accounts/passkey.ts';
@@ -426,6 +427,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
         url.pathname === '/api/admin/stats' ||
         url.pathname === '/api/admin/appversion' ||
         url.pathname === '/api/admin/collect' ||
+        url.pathname === '/api/admin/where' ||
         url.pathname === '/api/admin/crashes/dismiss' ||
         url.pathname === '/api/admin/reports/delete' ||
         url.pathname === '/api/errors' ||
@@ -526,6 +528,8 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       }
       case '/api/admin/collect':
         return await handleCollect(req, env, nowMs);
+      case '/api/admin/where':
+        return await handleWhere(req, url, env, nowMs);
       case '/api/admin/crashes/dismiss':
         return await handleDismissCrash(req, env, nowMs);
       case '/api/admin/reports/delete':

@@ -283,6 +283,7 @@ test('the OpenAPI spec documents exactly the routes that exist', async () => {
       '/api/status.json',
       '/api/admin/stats',
       '/api/admin/appversion',
+      '/api/admin/where',
       '/api/admin/passkey/challenge',
       '/docs',
       '/api/openapi.json',

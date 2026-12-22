@@ -47,6 +47,18 @@ const nearbyStop = (): Record<string, unknown> => ({
   },
 });
 
+const PROBED = {
+  type: ['object', 'null'],
+  description: 'Null when the object is missing or did not answer.',
+  required: ['colo', 'firstMs', 'pingsMs', 'meanMs'],
+  properties: {
+    colo: { type: ['string', 'null'], description: 'The data centre the object runs in.' },
+    firstMs: { type: 'number', description: 'The first round trip, the object’s start included.' },
+    pingsMs: { type: 'array', items: { type: 'number' }, description: 'The ten after it, one at a time.' },
+    meanMs: { type: 'number' },
+  },
+};
+
 export function paths(): Record<string, unknown> {
   return {
     '/api/next': {
@@ -2238,6 +2250,60 @@ export function paths(): Record<string, unknown> {
               },
             },
           }),
+          '404': errorResponse('No operator token, or the wrong one.'),
+        },
+      },
+    },
+    '/api/admin/where': {
+      get: {
+        tags: ['Service'],
+        summary: 'Where the Worker and its Durable Objects run',
+        description:
+          'For the operator, to choose a location hint by measuring it. Asks one probe object of each class (kept for this alone, one per hint, holding nothing) where it runs and how long a round trip to it takes, ten times in a row. `placement` says what the `cf-placement` response header does. Never asks NUS or LTA. Answers 404 without the operator token.',
+        operationId: 'adminWhere',
+        security: [{ operator: [] }],
+        parameters: [
+          {
+            name: 'hint',
+            in: 'query',
+            required: true,
+            description: 'The location hint the probe objects were first created with.',
+            schema: { type: 'string', enum: ['apac', 'apac-se'] },
+          },
+        ],
+        responses: {
+          '200': ok(
+            {
+              type: 'object',
+              required: ['hint', 'worker', 'objects'],
+              properties: {
+                hint: { type: 'string', enum: ['apac', 'apac-se'] },
+                worker: {
+                  type: 'object',
+                  required: ['colo', 'ingress', 'placement'],
+                  properties: {
+                    colo: { type: ['string', 'null'], description: 'The data centre this request ran in.' },
+                    ingress: { type: ['string', 'null'], description: 'The data centre it came in at.' },
+                    placement: { type: ['string', 'null'], enum: ['local', 'remote', null] },
+                  },
+                },
+                objects: {
+                  type: 'object',
+                  required: ['feedGate', 'trip'],
+                  properties: { feedGate: PROBED, trip: PROBED },
+                },
+              },
+            },
+            {
+              hint: 'apac-se',
+              worker: { colo: 'SIN', ingress: 'SIN', placement: 'local' },
+              objects: {
+                feedGate: { colo: 'SIN', firstMs: 48, pingsMs: [3, 2, 2, 3, 2, 2, 2, 3, 2, 2], meanMs: 2.3 },
+                trip: { colo: 'SIN', firstMs: 51, pingsMs: [2, 2, 3, 2, 2, 2, 2, 2, 3, 2], meanMs: 2.2 },
+              },
+            },
+          ),
+          '400': errorResponse('No hint, or not one of the two.', { error: 'hint must be apac or apac-se' }),
           '404': errorResponse('No operator token, or the wrong one.'),
         },
       },

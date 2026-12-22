@@ -195,6 +195,7 @@ anything else (a script with an API key, a page open since before) gets a
 | `GET /api/admin/stats` | The operator dashboard's data (accounts, devices by app, sign-ups, reports, feed; answers and errors per day, and the timelapse recorder's polls by what they cost NUS, the daily active counts, the week's crash reports and the last day's `/api/me/next` times (`next`: median and 95th percentile, ms) and the requests made with each API key (`keys` by day, `keyRoutes` by route), from Analytics Engine when `ANALYTICS_TOKEN` and `CF_ACCOUNT_ID` are set; `collect`, the switches below; `eta`, arrival times scored; `model`, the arrival-time model's days in shadow, `eta/model/*.json` without their weight grids; `apiKeys.list`, every API key with its owner's email). Needs `x-health-token` (`HEALTH_TOKEN` or a passkey session); anything else gets a 404. |
 | `GET /api/admin/appversion` | `{version}`: the uNivUS version string the Worker sends NUS (`config:appVersion`, else the `NEXTBUS_APP_VERSION` secret), for the weekly scrape. Needs `x-health-token`: the operator's, or `SCRAPE_TOKEN`, which opens this route and nothing else. 404 without one; 503 when the Worker has no version. |
 | `POST /api/admin/collect` | `{name, on}`: turns one of the operator's statistics on or off (`active`, `eta`, `errors`, `legacy`, `settings`, `keys`, `timing`; see Analytics). Operator only, like `/api/admin/stats`. |
+| `GET /api/admin/where?hint=` | Where the Worker and its Durable Objects run, for a location hint of `apac` or `apac-se`: see "Where the Durable Objects run". Operator only. |
 | `POST /api/admin/crashes/dismiss` | `{fingerprint}`: hides a crash report from the dashboard until it's reported again (Analytics Engine can't delete one). Operator only. |
 | `POST /api/admin/reports/delete` | `{id}`: deletes one user report ("This was wrong" or a stop suggestion) from D1 for good. Operator only. |
 | `POST /api/errors` | A crash or error report from an app or the website: platform, version, OS, type, message, stack, `fatal`. No account or device id; scrubbed, then kept in Analytics Engine while `errors` is on, dropped otherwise. Always 204 for a well-formed report. Limited per IP (`RL_PUBLIC`). |
@@ -3295,6 +3296,36 @@ or not. After `ctx.settle()`, `timingOf(res).statements` and
 `timingOf(res).calls` (`calls.kv`, `calls.trip`, `calls.feed`, …) count the
 background's too; `waitedCalls` leaves them out, as the header and the row
 do. `bindings.test.js` holds them against what the bindings saw.
+
+### Where the Durable Objects run
+
+Every object is asked for with `locationHint: 'apac'`, which may not mean
+Singapore, where the Worker is placed and D1 lives. Cloudflare has a
+narrower `apac-se`, for Singapore and Indonesia ([changelog, 19 June
+2026](https://developers.cloudflare.com/changelog/post/2026-06-19-apac-ne-apac-se-location-hints/),
+[the hints](https://developers.cloudflare.com/durable-objects/reference/data-location/#provide-a-location-hint)).
+A hint is a best effort, counts only when an object is first created, and an
+object doesn't move afterwards.
+
+`GET /api/admin/where?hint=apac` (or `apac-se`;
+[`src/ops/where.ts`](../apps/api/src/ops/where.ts)) measures it. It asks one
+FeedGate and one Trip object, named `placement probe <hint>`, which no stop,
+service or account can be: a gate's names have a `/`, a trip's is a UUID.
+
+- `worker.colo` is where the request ran, `worker.ingress` where it came in
+  (`request.cf.colo`). `placement` is `remote` when they differ, as the
+  answer's `cf-placement` header says too.
+- Each object's `colo` is where it runs. Neither it nor a placed Worker can
+  ask the runtime, so both read `colo=` from
+  `https://www.cloudflare.com/cdn-cgi/trace`
+  ([`src/whereabouts.ts`](../apps/api/src/whereabouts.ts)).
+- `firstMs` is the first round trip, with the object's start in it (on the
+  first run ever, its creation); `pingsMs` the ten after, one at a time, and
+  `meanMs` their mean. A deployed Worker's clock may move in whole ms.
+
+An object answers `/probe/ping` and `/probe/where` before it looks at its
+storage, so a probe claims no feed window, sets no alarm and keeps nothing.
+An object that is missing or doesn't answer in 8 s is `null`.
 
 ## Known weaknesses
 

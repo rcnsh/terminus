@@ -59,6 +59,7 @@ export const API_ROUTES: ReadonlyMap<string, Exposure> = new Map([
   ['/api/admin/stats', 'none'],
   ['/api/admin/appversion', 'none'],
   ['/api/admin/collect', 'none'],
+  ['/api/admin/where', 'none'],
   ['/api/admin/crashes/dismiss', 'none'],
   ['/api/admin/reports/delete', 'none'],
   ['/api/admin/passkey/challenge', 'none'],

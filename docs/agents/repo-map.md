@@ -13,6 +13,7 @@ apps/api/
     i18n.ts           Server strings, m(), ERRORS_ZH
     timing.ts         Where a request's time goes: phases, every binding call timed and counted (Server-Timing)
     timings-contract.ts  What a client timing may be: metrics, limits (route and spec read it)
+    whereabouts.ts    Which data centre code runs in, and what an object answers a probe
     routes.ts         Every API route's label, and what its Server-Timing may say
     openapi.ts        OpenAPI 3.1 spec (a test fails if routes drift from it); its paths,
                       schemas, shared parts and the /docs page are in openapi/
@@ -84,6 +85,7 @@ apps/api/
     legacy.ts, settings.ts  What still uses the old address and paths, by app version and
                       route; how many accounts have each setting, daily totals
     timings.ts        How long the apps and the website take (/api/timings), while switched on
+    where.ts          The operator's probe of where the Durable Objects run (/api/admin/where)
     keyuse.ts         Requests made with each API key, for the dashboard's API keys table
     etamodel.ts, etashadow.ts  An arrival-time model (segment medians, the feed's usual
                       error, a blend), pure; run in shadow by the cron with ETA_MODEL=shadow,

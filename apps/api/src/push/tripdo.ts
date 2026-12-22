@@ -11,6 +11,7 @@ import { scopeCache } from '../feeds/edgecache.ts';
 import { STEP } from '../config.ts';
 import { answerFor, collectArrivals } from '../answer/answer.ts';
 import { withTimedBindings } from '../timing.ts';
+import { probeAnswer } from '../whereabouts.ts';
 
 export const MAX_DAY_TRIPS = 64;
 
@@ -60,6 +61,8 @@ export class Trip {
   }
 
   async fetch(req: Request): Promise<Response> {
+    const probed = probeAnswer(req);
+    if (probed) return probed;
     if (req.method === 'POST') return this.state.blockConcurrencyWhile(() => this.handle(req));
     return this.handle(req);
   }
