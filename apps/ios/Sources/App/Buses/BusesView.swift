@@ -46,6 +46,7 @@ struct BusesView: View {
             openPicked()
         }
         .onChange(of: app.openBuses) { openPicked() }
+        .timed(.tab(.buses)) { model.timesShown }
     }
 
     private var pagesOver: Binding<[BusRoute]> {

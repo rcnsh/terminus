@@ -23,6 +23,7 @@ struct OnboardingFlow: View {
                 loading
             } else {
                 page
+                    .timed(model.step == 0 ? .setupQuestion : .setupStep(model.step))
                     .id(model.step)
                     .transition(
                         .asymmetric(

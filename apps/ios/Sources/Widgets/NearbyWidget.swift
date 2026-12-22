@@ -42,9 +42,12 @@ struct NearbyProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<NearbyEntry>) -> Void) {
         let family = context.family
+        let asked = Date()
         Task {
             await NearbyShared.refreshIfDue()
-            completion(Self.timeline(family: family))
+            let timeline = Self.timeline(family: family)
+            WidgetTiming.log(asked: asked, kind: "nearby", family: family)
+            completion(timeline)
         }
     }
 

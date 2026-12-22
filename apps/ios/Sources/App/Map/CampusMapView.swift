@@ -88,6 +88,8 @@ struct CampusMapView: UIViewRepresentable {
         if c.styleURL != style {
             c.styleURL = style
             c.loaded = false
+            map.routesDrawn = false
+            map.streetsDrawn = false
             view.styleURL = style
         }
         c.apply()
@@ -154,6 +156,18 @@ struct CampusMapView: UIViewRepresentable {
             drawnMe = nil
             apply()
             if let styleURL { MapFiles.styleLoaded(styleURL) }
+        }
+
+        func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
+            guard loaded, !map.routesDrawn else { return }
+            map.routesDrawn = true
+            Timings.reached(.mapFrame)
+        }
+
+        func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
+            guard loaded, fullyRendered, !map.streetsDrawn, let styleURL, MapFiles.readsTiles(styleURL) else { return }
+            map.streetsDrawn = true
+            Timings.reached(.mapStreets)
         }
 
         func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: any Error) {

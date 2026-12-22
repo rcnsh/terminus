@@ -14,6 +14,7 @@ struct RootView: View {
                 MainTabs()
             }
         }
+        .onAppear { Timings.opened(cardsToCome: app.paired && !app.needsSetup) }
         .readsWindowWidth()
         .environment(app)
         .environment(prefs)
@@ -44,6 +45,7 @@ struct MainTabs: View {
             get: { app.tab },
             set: { t in
                 if t == app.tab, t == .map { MapModel.shared.home() }
+                Timings.tapped(t, from: app.tab)
                 app.tab = t
             })
         TabView(selection: selection) {

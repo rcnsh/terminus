@@ -159,6 +159,7 @@ struct NowView: View {
         }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
+        .timedCard { app.answer?.asked }
         .sheet(
             isPresented: $reporting,
             onDismiss: {

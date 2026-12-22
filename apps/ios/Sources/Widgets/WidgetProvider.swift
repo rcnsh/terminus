@@ -30,9 +30,12 @@ struct BusProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<BusEntry>) -> Void) {
         let kind = kind
         let family = context.family
+        let asked = Date()
         Task {
             await Self.refreshIfDue(slot: Self.slotID(kind: kind, family: family))
-            completion(Self.timeline(kind: kind, family: family))
+            let timeline = Self.timeline(kind: kind, family: family)
+            WidgetTiming.log(asked: asked, kind: kind, family: family)
+            completion(timeline)
         }
     }
 

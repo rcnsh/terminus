@@ -1,11 +1,13 @@
 import SwiftUI
 import UIKit
+import WidgetKit
 
 @main
 struct TerminusApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     init() {
+        Timings.codeStarted()
         #if DEBUG
             DevLaunch.apply()
         #endif
@@ -22,6 +24,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        Timings.launched()
         CrashReporter.shared.start()
         WatchLink.shared.start()
         Push.launched(application)
@@ -75,6 +78,36 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             if let s = env["TERMINUS_CARD_STYLE"] { Shared.defaults.set(s, forKey: "cardStyle") }
             if let n = env["TERMINUS_NEW_TO_NUS"] { NewToNus.on = n == "1" }
             if env["TERMINUS_VIEW"] == "nearby" { AppModel.shared.tab = .nearby }
+            if env["TERMINUS_BENCH"] == "1" { DevBench.listen() }
+        }
+    }
+
+    @MainActor enum DevBench {
+        private static let signals: [String: @MainActor () -> Void] = [
+            "sign-out": { AppModel.shared.signOut() },
+            "reload-widgets": {
+                Shared.lastAnswer = nil
+                WidgetStore.answerAt = nil
+                NearbyShared.forget()
+                PerfLog.write("widgets_asked", ms: 0, start: .warm)
+                WidgetCenter.shared.reloadAllTimelines()
+            },
+        ]
+
+        static func listen() {
+            let centre = CFNotificationCenterGetDarwinNotifyCenter()
+            for name in signals.keys {
+                CFNotificationCenterAddObserver(
+                    centre, nil,
+                    { _, _, name, _, _ in
+                        guard let name = name?.rawValue as String? else { return }
+                        Task { @MainActor in DevBench.heard(name) }
+                    }, "sh.rcn.terminus.bench.\(name)" as CFString, nil, .deliverImmediately)
+            }
+        }
+
+        private static func heard(_ name: String) {
+            signals[String(name.dropFirst("sh.rcn.terminus.bench.".count))]?()
         }
     }
 #endif

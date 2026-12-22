@@ -190,7 +190,8 @@ struct Api: Sendable {
         case .place(let key): q.append(URLQueryItem(name: "place", value: key))
         case .code(let code, _): q.append(URLQueryItem(name: "to", value: code))
         }
-        return try NextAnswer.decode(try await send("GET", "/api/me/next", query: q + Self.h12, seen: seen))
+        let asked = Date()
+        return try NextAnswer.decode(try await send("GET", "/api/me/next", query: q + Self.h12, seen: seen), asked: asked)
     }
 
     func signal(_ action: CardAction) async throws -> NextAnswer {
@@ -200,8 +201,9 @@ struct Api: Sendable {
     func signal(kind: String, trip: String?) async throws -> NextAnswer {
         var body: [String: Any] = ["kind": kind]
         if let trip { body["trip"] = trip }
+        let asked = Date()
         return try NextAnswer.decode(
-            try await send("POST", "/api/me/signal", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body)))
+            try await send("POST", "/api/me/signal", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body)), asked: asked)
     }
 
     func step(trip: String, to: StepTarget?, dir: String?, lat: Double?, lon: Double?) async throws -> NextAnswer {
@@ -211,8 +213,9 @@ struct Api: Sendable {
             body["lat"] = lat
             body["lon"] = lon
         }
+        let asked = Date()
         return try NextAnswer.decode(
-            try await send("POST", "/api/me/step", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body)))
+            try await send("POST", "/api/me/step", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body)), asked: asked)
     }
 
     func choice(id: String, accept: Bool) async throws {
@@ -242,10 +245,11 @@ struct Api: Sendable {
             body["to"] = code
             body["label"] = label
         }
+        let asked = Date()
         return try NextAnswer.decode(
             try await send(
                 "POST", "/api/me/once", query: Self.coords(lat, lon, acc) + Self.h12, json: try JSONSerialization.data(withJSONObject: body)
-            ))
+            ), asked: asked)
     }
 
     func day(lat: Double? = nil, lon: Double? = nil, acc: Double? = nil) async throws -> (DayPlan, Data, lang: String) {

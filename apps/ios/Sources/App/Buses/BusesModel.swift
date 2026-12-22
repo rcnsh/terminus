@@ -226,6 +226,11 @@ final class BusesModel {
 
     var pinFocus: String? { BusPinned.focus(shownPins, selected: pinSelected) }
 
+    var timesShown: Bool {
+        guard pinsState == .ready else { return false }
+        return pinFocus.map { pinned[$0] != nil } ?? (campus != nil && !lineCounts.isEmpty)
+    }
+
     func refreshPinned(force: Bool = false) async {
         guard let token else { return }
         let now = Date()

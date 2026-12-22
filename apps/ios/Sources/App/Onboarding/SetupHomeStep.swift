@@ -12,6 +12,7 @@ struct SetupHomeStep: View {
         } content: {
             if let campus = model.campus {
                 SetupHomePicker(model: model, campus: campus)
+                    .timed(.getStarted)
             } else if model.message != nil {
                 Button(L("Try again")) { Task { await model.loadCampus() } }
                     .buttonStyle(ChipButtonStyle(filled: true))

@@ -32,6 +32,7 @@ struct NearbyView: View {
         }
         .overlay(alignment: .top) { PinNote() }
         .onChange(of: shown, initial: true) { _, shown in model.onScreen = shown }
+        .timed(.tab(.nearby)) { model.stops != nil }
         .task(id: shown) {
             guard shown else { return }
             if locator.undecided { locator.ask() }

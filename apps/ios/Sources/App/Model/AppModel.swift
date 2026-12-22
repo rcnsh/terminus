@@ -189,6 +189,7 @@ final class AppModel {
         }
         target = t
         error = nil
+        if t == .plan { Timings.drop(.placeCard) } else { Timings.begin(.placeCard, cards: .askedSince(Date())) }
         Task { await load(restart: true) }
     }
 

@@ -55,6 +55,13 @@ final class Locator: NSObject, CLLocationManagerDelegate {
     }
 
     func quickFix() async -> (fix: CLLocation?, later: Task<CLLocation?, Never>?) {
+        let asked = Date()
+        let got = await soonestFix()
+        PerfLog.write("location_wait", ms: Date().timeIntervalSince(asked) * 1000, start: .warm, [("fix", got.fix == nil ? "no" : "yes")])
+        return got
+    }
+
+    private func soonestFix() async -> (fix: CLLocation?, later: Task<CLLocation?, Never>?) {
         guard allowed else { return (nil, nil) }
         if let last = manager.location, Self.fresh(last.timestamp, maxAge: Self.freshS) { return (last, nil) }
         let later = Task { await self.fix() }

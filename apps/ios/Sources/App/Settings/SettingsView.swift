@@ -37,6 +37,7 @@ struct SettingsView: View {
         .overlay(alignment: .bottom) {
             SettingsToast(model: model).animation(.snappy, value: model.message)
         }
+        .timed(.tab(.settings)) { model.profile != nil }
         .task { await model.refresh() }
         .onChange(of: phase) { _, p in if p == .active { Task { await model.refresh() } } }
         .onChange(of: app.session) { _, _ in model.reset() }

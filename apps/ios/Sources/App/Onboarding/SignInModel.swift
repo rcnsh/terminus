@@ -239,6 +239,8 @@ final class WelcomeModel {
     func start() {
         guard !starting else { return }
         starting = true
+        Timings.begin(.setupQuestion)
+        Timings.begin(.getStarted)
         message = nil
         Task {
             defer { starting = false }
@@ -246,6 +248,7 @@ final class WelcomeModel {
                 let token = try await Api(token: nil).anon(name: deviceName())
                 AppModel.shared.signedIn(token: token, anonymous: true, needsSetup: true)
             } catch {
+                Timings.drop(.setupQuestion, .getStarted)
                 message = failureMessage(error)
             }
         }

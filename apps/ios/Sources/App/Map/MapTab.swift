@@ -91,7 +91,11 @@ struct MapTab: View {
             }
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: map.sheet == nil)
-        .onAppear { onScreen = true }
+        .onAppear {
+            onScreen = true
+            if map.routesDrawn { Timings.reached(.mapFrame) }
+            if map.streetsDrawn { Timings.reached(.mapStreets) }
+        }
         .onDisappear { onScreen = false }
         .onChange(of: "\(dark)|\(Lang.zh)|\(onScreen)", initial: true) {
             if onScreen { map.open(dark: dark, zh: Lang.zh) }

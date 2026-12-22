@@ -56,10 +56,15 @@ final class ProfileSaver {
 
     func edit(_ change: @escaping (inout ProfileDoc) -> Void) {
         guard var next = doc, token() != nil else { return }
-        if !saving { confirmed = doc }
+        if !saving {
+            confirmed = doc
+            Timings.begin(.profileSave)
+            Timings.begin(.profileShown)
+        }
         change(&next)
         pending.append(change)
         doc = next
+        Timings.reached(.profileShown)
         saveTask?.cancel()
         saveTask = Task {
             try? await Task.sleep(for: wait)
@@ -140,6 +145,7 @@ final class ProfileSaver {
                 var shown = saved
                 for change in pending { change(&shown) }
                 doc = shown
+                if pending.isEmpty { Timings.answered(.profileSave) }
                 onSaved(saved, before)
                 resume()
             } catch {
@@ -148,6 +154,7 @@ final class ProfileSaver {
                 saveTask?.cancel()
                 saveTask = nil
                 pending = []
+                Timings.drop(.profileSave)
                 if let e = error as? ApiError, e.status == 401 {
                     onRejected(token)
                     return

@@ -61,8 +61,10 @@ import UIKit
         let attributes = TripAttributes(trip: trip)
         do {
             _ = try Activity.request(attributes: attributes, content: content, pushType: .token)
+            Timings.answered(.liveTrip)
         } catch {
-            _ = try? Activity.request(attributes: attributes, content: unpushedContent, pushType: nil)
+            guard (try? Activity.request(attributes: attributes, content: unpushedContent, pushType: nil)) != nil else { return }
+            Timings.answered(.liveTrip)
         }
     }
 

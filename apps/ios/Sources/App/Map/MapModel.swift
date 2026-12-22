@@ -58,6 +58,9 @@ final class MapModel {
     private(set) var profile: [String: Any]?
     private(set) var saving = false
 
+    @ObservationIgnored var routesDrawn = false
+    @ObservationIgnored var streetsDrawn = false
+
     private var heardAt: Date?
     private var look: (dark: Bool, zh: Bool)?
     private var wanted: (dark: Bool, zh: Bool)?
@@ -119,6 +122,7 @@ final class MapModel {
         busesStale = false
         heardAt = nil
         busStatus = selected == nil ? nil : .finding
+        if selected == nil { Timings.drop(.mapBus) } else { Timings.begin(.mapBus) }
         if case .bus = sheet { sheet = nil }
         if case .stop(let code, _?) = sheet { sheet = .stop(code) }
     }
@@ -152,6 +156,7 @@ final class MapModel {
             heardAt = Date()
             busAnswers += 1
             busStatus = !list.available ? .unavailable : list.buses.isEmpty ? .noneRunning : .running(list.buses.count)
+            if buses.isEmpty { Timings.drop(.mapBus) } else { Timings.reached(.mapBus) }
             if case .bus(let b) = sheet, !buses.contains(where: { $0.id == b.id }) { sheet = nil }
             return false
         } catch let e as ApiError where e.status == 401 {

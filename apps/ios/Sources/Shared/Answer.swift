@@ -56,6 +56,7 @@ struct NextAnswer: Decodable, Sendable {
     let card: Card?
     let walkSpeedMs: Double?
     var raw: Data? = nil
+    var asked = Date.distantPast
 
     enum CodingKeys: String, CodingKey {
         case label, detail, alt, stop, quality, asOf, mode, dest, places, departsAt, refreshAt, timing, arrivals, arrived, leave, card,
@@ -83,9 +84,10 @@ struct NextAnswer: Decodable, Sendable {
         walkSpeedMs = (try? c.decodeIfPresent(Double.self, forKey: .walkSpeedMs)).flatMap { $0 }
     }
 
-    static func decode(_ data: Data) throws -> NextAnswer {
+    static func decode(_ data: Data, asked: Date = .distantPast) throws -> NextAnswer {
         var a = try JSONDecoder().decode(NextAnswer.self, from: data)
         a.raw = data
+        a.asked = asked
         return a
     }
 

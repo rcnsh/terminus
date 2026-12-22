@@ -34,3 +34,10 @@ struct PlacesWidget: Widget {
         .contentMarginsDisabled()
     }
 }
+
+extension WidgetTiming {
+    static func log(asked: Date, kind: String, family: WidgetFamily) {
+        PerfLog.write(
+            "widget_timeline", ms: Date().timeIntervalSince(asked) * 1000, start: .warm, [("kind", kind), ("family", "\(family)")])
+    }
+}

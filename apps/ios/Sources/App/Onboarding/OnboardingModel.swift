@@ -79,6 +79,8 @@ final class OnboardingModel {
         guard step + 1 < Self.steps else { return }
         forward = true
         step += 1
+        Timings.drop(.getStarted, .setupQuestion)
+        Timings.begin(.setupStep(step))
     }
 
     func back() {
@@ -88,6 +90,8 @@ final class OnboardingModel {
     }
 
     func finish() {
+        Timings.drop(.getStarted, .setupQuestion)
+        Timings.begin(.setupCard, cards: .notYet)
         if !(profile?["seen"] as? [String] ?? []).contains("onboarding") {
             edit {
                 var seen = $0["seen"] as? [String] ?? []
@@ -98,6 +102,7 @@ final class OnboardingModel {
         AppModel.shared.needsSetup = false
         Task {
             await flush()
+            Timings.counts(.askedSince(Date()), for: .setupCard)
             await AppModel.shared.load(restart: true)
         }
     }
