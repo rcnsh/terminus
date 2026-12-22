@@ -3828,25 +3828,36 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   `PathClock` pairs them and holds the rules, tested without a screen. An end
   is the second display-link tick after the content was set, since the first
   can come before SwiftUI has drawn it, and nothing runs for a path that
-  isn't open. The first time a path runs in a process is cold. Every
+  isn't open. The first time a path ends in a process is cold; one dropped
+  before it ended doesn't count as a time. Every
   `NextAnswer` carries when it was asked for (`asked`, `distantPast` for a
   kept one), and a card counts only if that is after the event that should
   have produced it: after setup, the last save (the card kept from sign-up
-  shows first, and is the wrong one); for a fresh card, the launch. Leaving
-  the app drops every open path, as does anything over two minutes. A launch
-  starts at the kernel's process start, or at the app's own code when iOS
-  prewarmed it; one in the background, opened more than 3 s after
-  `didFinishLaunching`, isn't counted. A debug build writes each path to the
+  shows first, and is the wrong one); for a fresh card, the launch. A path
+  never outlives what began it: a request it needs that fails drops it, and
+  so does leaving its tab. Clearing the session, leaving the app and anything
+  that covers it (iOS's own questions, Control Centre) drop every open path,
+  and one over two minutes isn't counted. A launch starts at the kernel's
+  process start. One iOS prewarmed isn't counted, since that start can be
+  long before the tap, nor is one in the background, opened more than 3 s
+  after `didFinishLaunching`. The map's first bus is the first frame in which
+  MapLibre reports a bus of the chosen service on screen: it draws what it is
+  given some frames later. Moving the map drops that path, as does a second
+  with the buses given and none in view. A save counts only if the user made
+  it (`ProfileSaver.edit(by:)`), not the ones the app makes itself. A debug build writes each path to the
   unified log for the benchmark runner (`PerfLog`,
   [performance.md](performance.md)); a release build has no such line.
 - **Sending timings** (`TimingSender`, the contract under "The operator's
   switches"). `Api.send` hands it each answer's `x-terminus-timings`, and it
   sends only while the last from `/api/me*` was `on`; nothing the app keeps
-  goes through there. Until a first header, up to 100 samples wait in memory.
-  It has no timer: the next sample or answer after the minute sends the next
-  batch. The connection is watched (`NWPathMonitor`) only once switched on,
+  goes through there. The reply to a batch is heard the same way. Until a
+  first header, up to 100 samples wait in memory. No batch goes while an
+  opening's frame and cards are still to come, two minutes at most, so a
+  short visit sends its card times and not only its first frame. It has no
+  timer: the next sample or answer after the minute sends the next batch. The connection is watched (`NWPathMonitor`) only once switched on,
   so samples from before that take the first one it reports. One answered
-  request in ten is a `request_total`, cold for the process's first. The crash
+  request in ten is a `request_total`, cold for the process's first, unless
+  the app was away for any of it. The crash
   report switch (Settings, Account) stops it, and widgets, the notification
   service and the watch have no sender.
 - **Links** (`Links`): `terminus://plan`, `place/<key>`,

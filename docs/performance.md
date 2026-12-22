@@ -161,7 +161,7 @@ can't tell what else was measured, so either way it stops them all. To lose only
 path, the runner counts too, and at the third failure returns it with `why`
 instead of throwing, as `Steps` in `web-runs.mjs` does.
 
-`api.mjs` (its runs through the link), `mac.mjs`, `web.mjs` and `android.mjs` do this. So as not to
+`api.mjs` (its runs through the link), `mac.mjs`, `web.mjs`, `android.mjs` and `ios.mjs` do this. So as not to
 bring a burst on, a runner opens no local connection a real client wouldn't:
 the link keeps its connections to the stub, and the runner's own requests
 share one.
@@ -467,7 +467,10 @@ device tools:
    `Debug`, since only a debug build obeys `TERMINUS_API_BASE`, compiled as a
    release is: `SWIFT_OPTIMIZATION_LEVEL=-O
    SWIFT_COMPILATION_MODE=wholemodule ENABLE_DEBUG_DYLIB=NO`. The runner
-   refuses a Release build, which would call terminus.run.
+   refuses any other build. This one exits as it starts unless
+   `TERMINUS_API_BASE` is a server on this Mac, so it can't reach
+   terminus.run (`BenchServer`; a release has none of it). Build it again
+   after each commit: the runner refuses one from another commit or edit.
 2. `device_open` on `simlock:ios:iPhone 17 Pro`. It answers with an
    `agent-device` command and the one folder it installs from: the repo's
    root, where the runner runs it.
@@ -480,27 +483,39 @@ device tools:
 The runner sets a wiped simulator up by itself: the server in its launchd
 before the app is installed, the app, the location permission, a widget on
 the home screen. It launches the app once without timing it, since the first
-launch after an install takes seconds more. `--stub-port` and `--link-port` move it from 8801 and 8802,
-`--udid` names the simulator, and `--group` and `--temp` take a part:
+launch after an install takes seconds more. It uninstalls the app when it
+ends. `--stub-port` and `--link-port` move it from 8801 and 8802,
+`--udid` names the simulator when more than one is running, and `--group` and `--temp` take a part:
 `setup`, `open`, `tabs` (P4, P6 and P8), `map`, `mapFirst`, `live`,
 `widgets`, and `setup.nofix`, `open.nofix`, `tabs.nofix`.
 
 A lease lasts 60 minutes and its end wipes the simulator, so each run is
-kept in `ios-runs/` as it ends. Run the same command with the next lease and
-it carries on; another build of the app starts again, as does `--again`.
-Results are written once every path asked for has its runs; `--report`
-writes them from the runs kept so far. Keep other builds off the Mac.
+kept in `ios-runs/<commit>-<build>/` as it ends. Run the same command with
+the next lease and it carries on. Another commit or build starts again, as
+does `--again`, since the commit is the server's too. A group that fails is
+printed as `NOT MEASURED` with its reason, the others are measured and
+written, and the exit status is 1. `--report` does the same from the runs
+kept so far. Keep other builds off the Mac.
 
-A busy Mac can start losing connections to its own `127.0.0.1` (seen
-2026-12-23 on macOS 27: seconds to connect, or a timeout), which a run would
-count as the app's time. The runner opens one to the stub every 100 ms,
-throws away a run during which one took over 180 ms, and starts the next
-after 15 quiet seconds. It gives up after 30 minutes without them.
+**Stalls** are watched for as in "Stalls" above. The simulator shares this
+Mac's clock, so the app's own times are checked as they are.
+
+**The clock.** Each group has a stub of its own, starting at 10:00 on
+Wednesday 7 October 2026 as the API's does, with its clock and the class
+50 minutes away (20 for `live`) put back before every run. `open` and
+`open.nofix` run on the real time instead: a relaunch reads its kept card by
+the phone's own clock until the first answer comes, takes one from October
+for an old one and doesn't show it. The class is still 50 minutes away, so
+from 00:00 to 23:00 in Singapore the card is the same, and the runner refuses
+to start those two groups in the last hour of the day. Take a before and an
+after of them in the same kind of week: term and vacation differ by a few
+hundred bytes.
 
 **Cold** is a new process with the link's connections dropped first; the
 app's files are kept, unless the path says otherwise. For a tab, the map, a
 save or a trip it's the first of that process, on whatever connections the
-launch left open. **Warm** is the same process, later. For a launch, warm is
+launch left open. **Warm** is the same process, later. The runner refuses a wait that came cold when warm was asked for, or
+the reverse. For a launch, warm is
 the app brought back from the home screen, timed from
 `willEnterForeground`. For P1 and P2, warm is someone signing out and
 starting again in the same process, so the list of homes is still in memory.
@@ -523,7 +538,7 @@ tick after the content was set: a frame that has it has been drawn.
 | P5 | tapping Map, its files kept | MapLibre's first frame after the style loaded and the routes were added |
 | P5c | tapping Map, its files kept | `mapViewDidFinishRenderingMap(fullyRendered: true)` on a style that reads the street map |
 | P5.first, P5c.first | tapping Map as on a new phone: no street map, style, fonts, icons or compiled shaders kept | the same, all of it downloaded in between (3.4 MB) |
-| P5b | tapping a service's pill | its buses given to the map, and "3 buses on D2" |
+| P5b | tapping a service's pill | the first frame with one of its buses in it |
 | P6 | tapping a walking pace | the PUT answered. Nothing on screen says so |
 | P6.shown | the same tap | the new pace shown: all the user sees of a save |
 | P7 | the app asking WidgetKit to reload, its kept answer thrown away | the small Next bus widget's timeline handed over |
@@ -535,13 +550,17 @@ tick after the content was set: a frame that has it has been drawn.
   the id: location allowed, and none to be had. The app waits up to 1.5 s for
   one. Everywhere else the last fix is seconds old, at PGP. Each run checks
   the app's own `location_wait` line, and is taken again if it was wrong.
-- **Two starts for a launch, never mixed.** `agent-device` turns
-  accessibility on, and iOS then loads its bundles before
-  `didFinishLaunching`: 1.4 s or more that users don't have. So `start`,
-  `P3` and `P3b` start at `didFinishLaunching`, and leave out the system's
-  own part of a launch. `start.process`, `P3.process` and `P3b.process`
-  start at the process's start as the kernel has it, that gap included.
-  Compare each only with itself.
+- **A cold launch without the automation.** `agent-device` turns
+  accessibility and automation on, and both stay on. iOS then loads their
+  bundles into each app that starts: a saved card came 0.80 s after `didFinishLaunching` instead of
+  0.42 s, and 1.05 s when `agent-device` did the launching (2026-12-23, load
+  25 to 38). So the runner turns the three settings off
+  (`com.apple.Accessibility`) and launches with `simctl` before every cold
+  launch, which gives the time from before it ever attached.
+- **Two starts for a launch, never mixed.** `start`, `P3` and `P3b` start at
+  `didFinishLaunching`, and leave out the system's own part of a launch.
+  `start.process`, `P3.process` and `P3b.process` start at the process's
+  start as the kernel has it. Compare each only with itself.
 - P6 includes the 0.4 s the app waits for more changes before it saves.
 - P7 is a real widget on the home screen, run by WidgetKit. The runner puts
   the app in the background, tells it to reload (a Darwin notification only a
