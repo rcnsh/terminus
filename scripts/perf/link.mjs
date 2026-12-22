@@ -15,6 +15,7 @@ import { Lane, ShapedSocket, realClock } from './shape.mjs';
 
 const TCP_AND_TLS_ROUND_TRIPS = 2;
 const TCP_ROUND_TRIPS = 1;
+const CHUNK_BYTES = 16_384;
 const HEADERS_FILE = new URL('../../apps/web/public/_headers', import.meta.url);
 const NOT_FORWARDED = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'http2-settings']);
 
@@ -50,6 +51,19 @@ function readAll(stream) {
     stream.on('error', fail);
     stream.on('close', () => fail(new Error('closed early')));
   });
+}
+
+async function sendInTurn(res, body) {
+  for (let at = 0; at < body.length && !res.destroyed; at += CHUNK_BYTES) {
+    await new Promise((sent) => {
+      res.once('close', sent);
+      res.write(body.subarray(at, at + CHUNK_BYTES), () => {
+        res.off('close', sent);
+        sent();
+      });
+    });
+  }
+  res.end();
 }
 
 export function createLink({ profile, target, tls = null, edge = true, log = () => {}, clock = realClock }) {
@@ -126,7 +140,7 @@ export function createLink({ profile, target, tls = null, edge = true, log = () 
       const headers = { ...out.headers };
       if (![204, 304].includes(out.status) && req.method !== 'HEAD') headers['content-length'] = out.body.length;
       res.writeHead(out.status, headers);
-      res.end(out.body);
+      await sendInTurn(res, out.body);
     } catch (err) {
       entry.error = err.message;
       if (res.destroyed || res.headersSent) return;

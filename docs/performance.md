@@ -51,6 +51,9 @@ node scripts/perf/link.mjs --profile slow4g --listen 8802 --target 127.0.0.1:880
   (zstd, else Brotli, else gzip, by `Accept-Encoding`), gives static files an
   `ETag`, the `Cache-Control` from `apps/web/public/_headers` or the default,
   and answers 304. `--raw` turns this off.
+- Big replies go out 16 kB at a time, so replies on one HTTP/2 connection
+  take turns. They share evenly: the browser's own priorities aren't
+  followed, as Cloudflare's edge would.
 - The stub writes its own address into `/map/style.json` and redirects; the
   link replaces it with the address the client used, so nothing goes round it.
 - With `--tls`, the first line printed has the certificate's `spki`. Pass it

@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
+import http from 'node:http';
+import http2 from 'node:http2';
 import { gunzipSync } from 'node:zlib';
 import { atEdge, cacheControlFor, encodingFor, parseHeaderRules } from '../../../scripts/perf/edge.mjs';
+import { createLink, makeCertificate } from '../../../scripts/perf/link.mjs';
 import { PROFILES, profileNamed } from '../../../scripts/perf/profiles.mjs';
 import { reportOf } from '../../../scripts/perf/report.mjs';
 import { makeResult, median, p90, problemsIn } from '../../../scripts/perf/results.mjs';
@@ -115,6 +118,39 @@ test('a new connection pays its handshake once, before the first byte', () => {
   assert.equal(raw.written.length, 0);
   clock.runUntil(528);
   assert.equal(Buffer.concat(raw.written).toString(), 'reply');
+});
+
+test('over HTTP/2, a small reply goes in between the parts of a big one asked for first', async (t) => {
+  const big = 4_000_000;
+  const target = http.createServer((req, res) => res.end(Buffer.alloc(req.url === '/big' ? big : 10))).listen(0, '127.0.0.1');
+  await once(target, 'listening');
+  const profile = { rttMs: 0, downBitsPerSecond: 80_000_000, upBitsPerSecond: 80_000_000 };
+  const log = [];
+  const link = createLink({ profile, target: `127.0.0.1:${target.address().port}`, tls: makeCertificate(), log: (e) => log.push(e) });
+  link.server.listen(0, '127.0.0.1');
+  await once(link.server, 'listening');
+  const client = http2.connect(`https://localhost:${link.server.address().port}`, {
+    rejectUnauthorized: false,
+    settings: { initialWindowSize: 6_000_000 },
+  });
+  t.after(async () => {
+    client.destroy();
+    await link.close();
+    target.close();
+  });
+  await once(client, 'connect');
+  client.setLocalWindowSize(16_000_000);
+  const got = { '/big': 0, '/small': 0 };
+  const ask = (path) => client.request({ ':path': path }).on('data', (chunk) => (got[path] += chunk.length));
+  const first = ask('/big');
+  await once(first, 'data');
+  await once(ask('/small'), 'end');
+  assert.equal(got['/small'], 10);
+  assert.ok(got['/big'] < big / 2, `${got['/big']} bytes of the big reply came first`);
+  await once(first, 'end');
+  assert.equal(got['/big'], big);
+  assert.equal(log.filter((e) => e.type === 'connect').length, 1);
+  assert.deepEqual(link.counts().requests, 2);
 });
 
 test('the two profiles are what docs/performance.md says, and a wrong name is refused', () => {
