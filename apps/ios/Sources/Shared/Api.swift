@@ -476,6 +476,10 @@ struct Api: Sendable {
         if let http {
             ServerClock.observe(http, sent: sent)
             seen?(http)
+            #if TERMINUS_APP
+                TimingSender.shared.answered(
+                    path, says: http.value(forHTTPHeaderField: TimingSender.header), tookS: Date().timeIntervalSince(started))
+            #endif
         }
         let retryAfter = http?.value(forHTTPHeaderField: "retry-after")
         if status == 429 { Quiet.after(retryAfter, scope: scope) }
@@ -497,7 +501,7 @@ struct Api: Sendable {
         return data
     }
 
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
         c.urlCache = nil

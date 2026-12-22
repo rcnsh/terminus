@@ -99,7 +99,7 @@ jobs:
       - id: keys
         run: |
           echo "mac=mac-passed-${{ hashFiles('apps/macos/**', '**/*.swift', '.swift-format', 'scripts/format-swift.sh', 'fixtures/**', 'apps/api/src/timings-contract.ts', '.github/workflows/ci.yml') }}" >> "$GITHUB_OUTPUT"
-          echo "ios=ios-passed-${{ hashFiles('apps/ios/**', 'apps/ios/Sources/Watch/**', 'apps/ios/WatchTests/**', 'fixtures/**', '.github/workflows/ci.yml') }}" >> "$GITHUB_OUTPUT"
+          echo "ios=ios-passed-${{ hashFiles('apps/ios/**', 'apps/api/src/timings-contract.ts', 'apps/ios/Sources/Watch/**', 'apps/ios/WatchTests/**', 'fixtures/**', '.github/workflows/ci.yml') }}" >> "$GITHUB_OUTPUT"
       - id: mac
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

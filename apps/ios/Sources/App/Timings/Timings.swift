@@ -107,6 +107,7 @@ import UIKit
     private static func finish(_ path: TimedPath, _ id: Int, _ at: TimeInterval) {
         guard let timing = clock.end(path, id: id, at: at) else { return }
         PerfLog.write(path.name, ms: timing.ms, start: timing.start, until: date(of: at), launchFacts(timing, at))
+        if let metric = path.metric { TimingSender.shared.add(metric, ms: timing.ms, start: timing.start) }
     }
 
     private static func launchFacts(_ timing: PathClock.Timing, _ at: TimeInterval) -> [(String, String)] {
