@@ -80,7 +80,7 @@ export function answered(response) {
 }
 
 export function refused(failed, { signedOut = false }) {
-  const bad = failed.find(({ status, path }) => !(signedOut && status === 401 && path === '/api/me'));
+  const bad = failed.find(({ status, path }) => !(signedOut && status === 401 && /^\/api\/me(\/|$)/.test(path)));
   return bad ? `${bad.path} answered ${bad.status}` : null;
 }
 

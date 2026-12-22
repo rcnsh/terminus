@@ -59,17 +59,18 @@ test('an error on the page spoils the path even when its end is seen, and a new 
   assert.deepEqual(steps.taken, { 'P4.now.nofix': [{ ms: 3 }] });
 });
 
-test("a path fails when one of the site's own files does, but for the 401 that says nobody is signed in", async () => {
+test("a path fails when one of the site's own files does, but for the 401s that say nobody is signed in", async () => {
   const css = { status: 500, path: '/assets/site.css' };
   const unknown = { status: 401, path: '/api/me' };
   assert.equal(refused([], {}), null);
   assert.equal(refused([css, unknown], {}), '/assets/site.css answered 500');
-  assert.equal(refused([unknown], { signedOut: true }), null);
+  for (const path of ['/api/me', '/api/me/next', '/api/me/day'])
+    assert.equal(refused([{ status: 401, path }], { signedOut: true }), null, path);
   assert.equal(refused([unknown], {}), '/api/me answered 401');
   assert.equal(refused([unknown, css], { signedOut: true }), '/assets/site.css answered 500');
   for (const bad of [
     { status: 500, path: '/api/me' },
-    { status: 401, path: '/api/me/next' },
+    { status: 401, path: '/api/menu' },
   ])
     assert.ok(refused([bad], { signedOut: true }));
 

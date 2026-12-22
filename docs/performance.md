@@ -264,8 +264,9 @@ connection.
   of the results in every shard, and the runner exits 1. So are the paths that
   were to follow on the same page. The other paths' results are kept.
 - So is a path during which any of the site's own files or answers is 400 or
-  more, the service worker's requests included. One is expected: `/api/me`
-  answers 401 in P1 and P2, where nobody is signed in yet. This is read from the
+  more, the service worker's requests included. Only 401 from `/api/me`
+  and `/api/me/*` in P1 and P2 is expected: nobody is signed in yet, and warm, the
+  kept app asks for its card before it goes to the sign-in page. This is read from the
   link, as Playwright has no `response` event for a stylesheet that was refused
   (seen on 23 December 2026).
 - A browser or link that dies loses the paths of its group (the `--group` it was
