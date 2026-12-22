@@ -22,6 +22,7 @@ import { loadCrowdRisk, recordCrowds } from './crowd.ts';
 import { planTransfers } from './transfer.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
 import { m } from '../i18n.ts';
+import { inBackground } from '../timing.ts';
 
 export interface MeDeps {
   answerFor: (env: Env, ctx: ExecutionContext, input: ResolveInput, label: string | null, nowMs: number) => Promise<Answer>;
@@ -114,7 +115,7 @@ export async function answerFor(
       : undefined;
   const byStop = await collect(env, ctx, [...cands.map((c) => c.stop.code), ...transfers.fetch], nowMs, graph);
 
-  if (env.DB) ctx.waitUntil(recordCrowds(env.DB, byStop, nowMs));
+  if (env.DB) ctx.waitUntil(inBackground(() => recordCrowds(env.DB!, byStop, nowMs)));
   const crowdRisk = await crowdLoad;
 
   const endWalk = (o: ScoredOption) => endWalkFromS(input, o.to?.code);

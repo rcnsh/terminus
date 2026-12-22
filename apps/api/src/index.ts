@@ -44,6 +44,8 @@ import { noteLegacy } from './ops/legacy.ts';
 import { noteKeyUse } from './ops/keyuse.ts';
 import { type MeDeps, answerFor, arrivedAnswer, collectArrivals, needsSetupAnswer } from './answer/answer.ts';
 import { lang, langOfRequest, m, withLang } from './i18n.ts';
+import { RequestTiming, keepTiming, timed, withTimedDb, withTiming } from './timing.ts';
+import { exposureOf, routeLabel, serverTiming } from './routes.ts';
 import type { Lang } from './i18n.ts';
 
 let stopPairsMemo: ReturnType<typeof stopPairs> | null = null;
@@ -368,14 +370,26 @@ export default {
 
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     scopeCache(env);
-    const [res, written] = await withLang(langOfRequest(req), async () => [await route(req, env, ctx), lang()] as const);
+    const timing = new RequestTiming();
+    const [res, written] = await withTiming(timing, () =>
+      withLang(langOfRequest(req), async () => [await route(req, withTimedDb(env), ctx), lang()] as const),
+    );
     noteLegacy(env, ctx, req, res.status);
     const path = new URL(req.url).pathname;
     const out = withSecurityHeaders(res, path);
-    if (path.startsWith('/api/')) out.headers.set('content-language', written === 'zh' ? 'zh-Hans' : 'en');
+    if (path.startsWith('/api/')) {
+      out.headers.set('content-language', written === 'zh' ? 'zh-Hans' : 'en');
+      if (req.method !== 'OPTIONS') noteTiming(req, path, out, timing);
+    }
     return out;
   },
 };
+
+function noteTiming(req: Request, path: string, res: Response, timing: RequestTiming): void {
+  const header = serverTiming(exposureOf(routeLabel(path), res.status), timing.took());
+  if (header) res.headers.set('server-timing', header);
+  keepTiming(res, timing);
+}
 
 async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
@@ -408,10 +422,11 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       if (!success) return json({ error: 'too many requests, slow down' }, 429, { 'retry-after': '60' });
     }
     if (keyed) {
-      const { caller, down } =
+      const { caller, down } = await timed('auth', async () =>
         url.pathname === '/api/buses'
           ? { caller: await recentCallerFor(env, req, nowMs, ctx), down: false }
-          : await callerOrDown(env, req, nowMs, ctx);
+          : callerOrDown(env, req, nowMs, ctx),
+      );
       if (down) {
         logError(env, url.pathname);
         return json({ error: ACCOUNTS_DOWN }, 503, { 'retry-after': '30' });

@@ -2,6 +2,7 @@ import type { Env, FeedState } from '../types.ts';
 import { isBeta } from '../origin.ts';
 import { TTL } from '../config.ts';
 import { lost, noteLost } from '../besteffort.ts';
+import { timed } from '../timing.ts';
 
 export interface CachedOptions<T> {
   env: Env;
@@ -60,7 +61,11 @@ async function firstMatch(cache: Cache, keys: string[]): Promise<Response | unde
 
 const PENDING_S = Math.ceil((4 * TTL.upstreamTimeoutMs) / 1000) + 10;
 
-export async function cachedFetch<T extends { fetchedAt: number }>(o: CachedOptions<T>): Promise<T & FeedState> {
+export function cachedFetch<T extends { fetchedAt: number }>(o: CachedOptions<T>): Promise<T & FeedState> {
+  return timed('gate', () => cachedOrFetched(o));
+}
+
+async function cachedOrFetched<T extends { fetchedAt: number }>(o: CachedOptions<T>): Promise<T & FeedState> {
   const cache = caches.default;
   const key = new Request(o.key);
 

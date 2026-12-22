@@ -3,6 +3,7 @@ import type { RouteShape } from './campus.ts';
 import type { RawBus } from '../feeds/fms.ts';
 import { haversineM } from '../geo.ts';
 import { cacheBase } from '../feeds/edgecache.ts';
+import { timed } from '../timing.ts';
 import type { Crowd, Graph, GraphIndex } from '../types.ts';
 
 const ON_ROUTE_M = 50;
@@ -384,8 +385,10 @@ export async function trackedBuses(
   const key = placedKey(svc);
   let kept: Placed | null = null;
   try {
-    const hit = await cache.match(key);
-    if (hit) kept = (await hit.json()) as Placed;
+    kept = await timed('gate', async () => {
+      const hit = await cache.match(key);
+      return hit ? ((await hit.json()) as Placed) : null;
+    });
   } catch {
     kept = null;
   }

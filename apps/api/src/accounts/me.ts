@@ -71,6 +71,7 @@ import { parseTarget } from '../answer/step.ts';
 import { linkOrigin } from '../origin.ts';
 import { type Lang, type LangPref, lang, m } from '../i18n.ts';
 import { ROUTE_COLORS } from '../map/campus.ts';
+import { timed } from '../timing.ts';
 
 const html = (body: string, status = 200, extra: Record<string, string> = {}) =>
   new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...extra } });
@@ -1044,7 +1045,7 @@ export async function handleMe(
   }
 
   const readsProfile = req.method === 'GET' && (path === '/api/me/next' || path === '/api/me/day');
-  const session = await authenticate(db, req, nowMs, ctx, readsProfile);
+  const session = await timed('auth', () => authenticate(db, req, nowMs, ctx, readsProfile));
 
   if (path === '/api/auth/logout' && req.method === 'POST') {
     if (session) await endSession(db, session.tokenHash);
@@ -1095,8 +1096,11 @@ async function dayCached<T>(ctx: ExecutionContext, nowMs: number, inputs: unknow
     `https://terminus.internal/day/${[...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')}`,
   );
   const cache = typeof caches === 'undefined' ? null : caches.default;
-  const hit = await cache?.match(key).catch(() => undefined);
-  if (hit) return (await hit.json()) as T;
+  const kept = await timed('gate', async () => {
+    const hit = await cache?.match(key).catch(() => undefined);
+    return hit ? { plan: (await hit.json()) as T } : null;
+  });
+  if (kept) return kept.plan;
   const fresh = await plan();
   if (cache)
     ctx.waitUntil(

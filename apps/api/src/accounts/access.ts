@@ -1,4 +1,5 @@
 import type { Env } from '../types.ts';
+import { inBackground } from '../timing.ts';
 import { authenticate, hashToken, newToken, tokenFrom } from './accounts.ts';
 
 export const KEY_PREFIX = 'tk_';
@@ -28,7 +29,8 @@ export async function callerFor(env: Env, req: Request, nowMs: number, ctx?: Exe
   if (found && !row && !found.bearer) return null;
   if (row) {
     if (row.last_used === null || nowMs - row.last_used > TOUCH_MS) {
-      const touch = db.prepare('UPDATE api_keys SET last_used = ? WHERE id = ?').bind(nowMs, row.id).run();
+      const touchKey = () => db.prepare('UPDATE api_keys SET last_used = ? WHERE id = ?').bind(nowMs, row.id).run();
+      const touch = ctx ? inBackground(touchKey) : touchKey();
       if (ctx)
         ctx.waitUntil(
           touch.catch((err) => console.error('api key last_used not updated:', err instanceof Error ? err.message : String(err))),

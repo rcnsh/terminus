@@ -6,6 +6,7 @@ import { isBeta, linkOrigin } from '../origin.ts';
 import { m } from '../i18n.ts';
 import { TTL } from '../config.ts';
 import { kvMemo } from '../memo.ts';
+import { inBackground } from '../timing.ts';
 
 export const ACCOUNT_TTL = {
   linkMs: 15 * 60_000,
@@ -595,14 +596,16 @@ export async function authenticate(
 
   const client = row.kind === 'device' ? clientFrom(req) : NO_CLIENT;
   if (nowMs - row.last_seen > ACCOUNT_TTL.touchMs || (client.client !== null && client.client !== row.client)) {
-    const touch = db.batch([
-      db
-        .prepare(
-          'UPDATE sessions SET last_seen = ?, platform = CASE WHEN ? IS NOT NULL THEN ? ELSE COALESCE(platform, ?) END, client = COALESCE(?, client) WHERE token_hash = ?',
-        )
-        .bind(nowMs, client.client, client.platform, client.platform, client.client, hash),
-      db.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(nowMs, row.id),
-    ]);
+    const touchBoth = () =>
+      db.batch([
+        db
+          .prepare(
+            'UPDATE sessions SET last_seen = ?, platform = CASE WHEN ? IS NOT NULL THEN ? ELSE COALESCE(platform, ?) END, client = COALESCE(?, client) WHERE token_hash = ?',
+          )
+          .bind(nowMs, client.client, client.platform, client.platform, client.client, hash),
+        db.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(nowMs, row.id),
+      ]);
+    const touch = ctx ? inBackground(touchBoth) : touchBoth();
     if (ctx) ctx.waitUntil(touch.catch((err) => console.error('last_seen not updated:', err instanceof Error ? err.message : String(err))));
     else await touch;
   }

@@ -9,6 +9,7 @@ import { GRAPH } from './graph.ts';
 import type { Card } from './card.ts';
 import { type AnswerIn, type Nudge, nudgeUser, pushEnabled } from '../push/push.ts';
 import { withLang } from '../i18n.ts';
+import { inBackground } from '../timing.ts';
 
 export type NextBody = MeAnswer & { card: Card; walkSpeedMs: number };
 
@@ -108,7 +109,7 @@ export async function answerRequest(
       clockChosen: rider.profile.clock !== 'auto',
       answerIn: reword(env, ctx, deps, rider, ask, nowMs),
     });
-    nudgeOthers(env, ctx, rider.userId, nudge, nowMs, nudgeFrom, shown);
+    inBackground(() => nudgeOthers(env, ctx, rider.userId, nudge, nowMs, nudgeFrom, shown));
   }
   return body;
 }
