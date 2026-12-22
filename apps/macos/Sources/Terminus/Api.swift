@@ -1205,6 +1205,7 @@ struct Api {
         let status = http?.statusCode ?? 0
         logged(http?.statusCode, nil)
         if let http { ServerClock.observe(http) }
+        Timings.answered(path, http, after: Date().timeIntervalSince(started))
         let retryAfter = http?.value(forHTTPHeaderField: "retry-after")
         if status == 429 { Quiet.after(retryAfter, scope: scope) }
         if status == 503 { Quiet.later(retryAfter) }

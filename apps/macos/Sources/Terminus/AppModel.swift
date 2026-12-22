@@ -1017,6 +1017,7 @@ final class AppModel {
     private func observeNetwork() {
         pathMonitor.pathUpdateHandler = { [weak self] path in
             let up = path.status == .satisfied
+            Timings.on(path)
             Task { @MainActor in
                 guard let self else { return }
                 if up && !self.online { self.kick() }

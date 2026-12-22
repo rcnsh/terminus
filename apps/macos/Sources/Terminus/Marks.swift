@@ -80,7 +80,7 @@ enum Marks {
         #if DEBUG
             return true
         #else
-            return false
+            return wait.sent && Timings.wanted
         #endif
     }
 
@@ -121,6 +121,7 @@ enum Marks {
         #if DEBUG
             log.info("\(line(lap, at: Date()), privacy: .public)")
         #endif
+        if lap.wait.sent { Timings.add(lap) }
     }
 
     #if DEBUG

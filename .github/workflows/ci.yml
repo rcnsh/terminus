@@ -98,7 +98,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: keys
         run: |
-          echo "mac=mac-passed-${{ hashFiles('apps/macos/**', '**/*.swift', '.swift-format', 'scripts/format-swift.sh', 'fixtures/**', '.github/workflows/ci.yml') }}" >> "$GITHUB_OUTPUT"
+          echo "mac=mac-passed-${{ hashFiles('apps/macos/**', '**/*.swift', '.swift-format', 'scripts/format-swift.sh', 'fixtures/**', 'apps/api/src/timings-contract.ts', '.github/workflows/ci.yml') }}" >> "$GITHUB_OUTPUT"
           echo "ios=ios-passed-${{ hashFiles('apps/ios/**', 'apps/ios/Sources/Watch/**', 'apps/ios/WatchTests/**', 'fixtures/**', '.github/workflows/ci.yml') }}" >> "$GITHUB_OUTPUT"
       - id: mac
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
