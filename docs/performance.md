@@ -420,6 +420,12 @@ it carries on; another build of the app starts again, as does `--again`.
 Results are written once every path asked for has its runs; `--report`
 writes them from the runs kept so far. Keep other builds off the Mac.
 
+A busy Mac can start losing connections to its own `127.0.0.1` (seen
+2026-12-23 on macOS 27: seconds to connect, or a timeout), which a run would
+count as the app's time. The runner opens one to the stub every 100 ms,
+throws away a run during which one took over 180 ms, and starts the next
+after 15 quiet seconds. It gives up after 30 minutes without them.
+
 **Cold** is a new process with the link's connections dropped first; the
 app's files are kept, unless the path says otherwise. For a tab, the map, a
 save or a trip it's the first of that process, on whatever connections the

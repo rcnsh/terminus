@@ -14,6 +14,7 @@ import { Canary } from '../../../scripts/perf/canary.mjs';
 import { atEdge, cacheControlFor, encodingFor, parseHeaderRules } from '../../../scripts/perf/edge.mjs';
 import { parseLogLine, parseMark, sumOfWaits, summaryOf, trafficBetween } from '../../../scripts/perf/ios-log.mjs';
 import { createLink, loopbackTarget, makeCertificate } from '../../../scripts/perf/link.mjs';
+import { Loopback } from '../../../scripts/perf/loopback.mjs';
 import { countIn } from '../../../scripts/perf/mac.mjs';
 import { parseMark as parseMacMark } from '../../../scripts/perf/mac-app.mjs';
 import { PROFILES, profileNamed } from '../../../scripts/perf/profiles.mjs';
@@ -711,4 +712,14 @@ test('a path of several waits is their sum, and a summary keeps each wait', () =
   assert.equal(summary.connections, 4);
   assert.deepEqual(summary.waits.open, { median: 60, p90: 70, requests: 0, connections: 0 });
   assert.equal('waits' in summaryOf([{ ms: 1, requests: 0, connections: 0, bytes: 0 }]), false);
+});
+
+test('a run is thrown away when 127.0.0.1 failed a connection during it, not one that ended before', () => {
+  const watch = new Loopback(1);
+  watch.stop();
+  watch.stalls.push({ from: 1_000, until: 3_000 });
+  assert.equal(watch.stalledSince(2_000), true);
+  assert.equal(watch.stalledSince(3_001), false);
+  watch.pending.add(Date.now() - 60_000);
+  assert.equal(watch.stalledSince(3_001), true);
 });

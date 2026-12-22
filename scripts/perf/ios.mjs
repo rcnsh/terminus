@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parseArgs, promisify } from 'node:util';
 import { parseLogLine, sumOfWaits, summaryOf, trafficBetween } from './ios-log.mjs';
+import { Loopback } from './loopback.mjs';
 import { PROFILES } from './profiles.mjs';
 import { TEMPS, makeResult, median, writeResults } from './results.mjs';
 import { OUT, PORTS, ROOT, askJson, ask, commitNow, pause, startLink, startStub } from './stack.mjs';
@@ -492,7 +493,7 @@ const keptFile = ({ profile, name, temp }) => join(o.out, 'ios-runs', `${profile
 function kept(job, build) {
   const file = keptFile(job);
   const saved = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
-  return saved?.build === build ? saved : { build, load: [], redone: 0, taken: [] };
+  return saved?.build === build ? saved : { build, load: [], redone: 0, stalled: 0, taken: [] };
 }
 
 function keep(job, saved) {
@@ -518,7 +519,7 @@ Phone.prototype.checkServer = async function checkServer() {
   if (server !== SERVER) throw new Error(`the simulator points the app at ${server || 'terminus.run'}, not ${SERVER}`);
 };
 
-async function runJob(phone, job, build) {
+async function runJob(phone, loopback, job, build) {
   const saved = kept(job, build);
   const label = `${job.profile} ${job.name} ${job.temp}`;
   if (saved.taken.length >= RUNS) return console.log(`${label}: ${saved.taken.length} runs kept`);
@@ -532,20 +533,26 @@ async function runJob(phone, job, build) {
   const b = new Bench({ phone, link, temp: job.temp, fix: job.fix });
   try {
     await b.place();
-    await job.group.before(b);
-    let tries = 0;
+    let [tries, ready] = [0, false];
     while (saved.taken.length < RUNS) {
       b.run = saved.taken.length;
+      if ((await loopback.quiet()) > 1_000) console.log(`${label}, run ${b.run + 1}: waited for 127.0.0.1 to stop stalling`);
+      const from = Date.now();
       try {
-        saved.taken.push(await job.group.once(b));
+        if (!ready) await job.group.before(b);
+        ready = true;
+        const run = await job.group.once(b);
+        if (loopback.stalledSince(from)) throw new Error('a connection to 127.0.0.1 stalled');
+        saved.taken.push(run);
         saved.load.push(loadavg()[0]);
         tries = 0;
         keep(job, saved);
       } catch (err) {
-        if (err instanceof LeaseGone || ++tries >= TRIES) throw err;
-        saved.redone++;
+        const stalled = loopback.stalledSince(from);
+        if (err instanceof LeaseGone || (!stalled && ++tries >= TRIES)) throw err;
+        saved[stalled ? 'stalled' : 'redone']++;
         console.log(`${label}, run ${b.run + 1}: ${err.message}; again`);
-        await job.group.before(b);
+        ready = false;
       }
     }
   } finally {
@@ -568,6 +575,7 @@ function notesOn(path, job, saved) {
   if (job.temp === 'warm' && LAUNCHES.test(path)) parts.push('From willEnterForeground, the app still running.');
   if (path.startsWith('P1')) parts.push('Sum of the waits between taps, with nothing chosen; waits holds each one.');
   if (saved.redone) parts.push(`${saved.redone} runs redone.`);
+  if (saved.stalled) parts.push(`${saved.stalled} runs thrown away because 127.0.0.1 stalled.`);
   return parts.join(' ');
 }
 
@@ -606,12 +614,15 @@ async function main() {
   const udid = o.udid || JSON.parse(await Phone.drive('open', 'com.apple.springboard', '--no-snapshot', '--json')).data.device_udid;
   const phone = new Phone(udid);
   const stub = await startStub(STUB);
+  const loopback = new Loopback(STUB);
   try {
+    await loopback.quiet();
     await prepare(phone, build);
     await phone.listen();
-    for (const job of jobsFor()) await runJob(phone, job, build);
+    for (const job of jobsFor()) await runJob(phone, loopback, job, build);
   } finally {
     phone.silence();
+    loopback.stop();
     stub.stop();
     for (const name of VARIABLES) await phone.launchctl('unsetenv', name).catch(() => {});
   }
