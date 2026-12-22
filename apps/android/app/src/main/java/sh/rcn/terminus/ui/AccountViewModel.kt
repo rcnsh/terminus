@@ -1,6 +1,7 @@
 package sh.rcn.terminus.ui
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlin.coroutines.EmptyCoroutineContext
@@ -34,6 +35,8 @@ import sh.rcn.terminus.R
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.SignInRequest
 import sh.rcn.terminus.Store
+import sh.rcn.terminus.Wait
+import sh.rcn.terminus.Waits
 import sh.rcn.terminus.deviceName
 import sh.rcn.terminus.saveChanges
 
@@ -114,8 +117,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     fun start(onDone: () -> Unit) {
         if (_state.value.busy) return
+        Waits.begin(Wait.StartTapFrame)
+        Waits.begin(Wait.StartTap)
         _state.update { it.copy(busy = true, message = null) }
-        attempt({ it.copy(busy = false) }, session = false) {
+        attempt({ it.copy(busy = false).also { Waits.forget(Wait.StartTapFrame, Wait.StartTap) } }, session = false) {
             val token = Api(null).anon(deviceName())
             withContext(Dispatchers.IO) {
                 store.token = token
@@ -204,6 +209,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private var confirmed: ProfileDoc? = null
     private var version: String? = null
     private val pending = mutableListOf<ProfileChange>()
+    private var changedAt = 0L
     private val saving: Boolean
         get() = saveJob != null || sending != null || pending.isNotEmpty()
 
@@ -212,6 +218,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         if (!saving) confirmed = current
         val next = current.copy().also(change)
         pending += change
+        changedAt = SystemClock.uptimeMillis()
         _state.update { it.copy(profile = next) }
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
@@ -229,10 +236,12 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val changes = pending.toList()
         pending.clear()
         val from = version
+        val since = changedAt
         sending = saves.launch {
             try {
                 val api = Api(token)
                 val r = saveChanges(base, from, changes, load = { api.profile() }, save = { json, tag -> api.saveProfile(json, tag) })
+                Waits.ended(Wait.ProfileSave, since)
                 sending = null
                 version = r.version
                 if (r.doc.lang != confirmed?.lang) _state.update { it.copy(langSaved = it.langSaved + 1) }

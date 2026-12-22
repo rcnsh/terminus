@@ -119,10 +119,12 @@ import sh.rcn.terminus.PullScene
 import sh.rcn.terminus.Quiet
 import sh.rcn.terminus.R
 import sh.rcn.terminus.SearchRank
+import sh.rcn.terminus.Seen
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.ServiceRoute
 import sh.rcn.terminus.Spoken
 import sh.rcn.terminus.Stopped
+import sh.rcn.terminus.Wait
 import sh.rcn.terminus.busesTabIndex
 import sh.rcn.terminus.hhmm
 import sh.rcn.terminus.hhmm12
@@ -260,6 +262,8 @@ private fun Home(
     }
     BackHandler(enabled = query.isNotEmpty(), onBack = clear)
     val pinned = Pins.shown(pins, vm.pinLimit)
+    if (state.campus != null && pinsKnown && state.out.values.any { it != null } && pinned.all { it in state.pinned })
+        WhenDrawn(Seen(Wait.TabSwitch, Tab.Buses.name))
     val pager = remember(pinned) { PagerState(vm.pinPage(pinned)) { pinned.size + 1 } }
     LaunchedEffect(pager) {
         if (pinned.isNotEmpty()) snapshotFlow { pager.currentPage }.collect { vm.pinShown = PinPages.at(pinned, it) }

@@ -3,6 +3,13 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val apiBase = providers.gradleProperty("apiBase").orNull
+val benchmark = providers.gradleProperty("benchmark").isPresent
+
+check(!benchmark || apiBase?.startsWith("http://localhost:") == true) {
+    "-Pbenchmark builds talk to a stub: add -PapiBase=http://localhost:8787"
+}
+
 android {
     namespace = "sh.rcn.terminus"
     compileSdk {
@@ -45,7 +52,17 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("boolean", "LOG_WAITS", "true")
+            if (benchmark) {
+                isDebuggable = false
+                isMinifyEnabled = true
+                isShrinkResources = true
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            }
+        }
         release {
+            buildConfigField("boolean", "LOG_WAITS", "false")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -77,8 +94,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
-
-val apiBase = providers.gradleProperty("apiBase").orNull
 
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->

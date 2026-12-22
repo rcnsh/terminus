@@ -85,8 +85,11 @@ import sh.rcn.terminus.Locator
 import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Residence
+import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Stop
 import sh.rcn.terminus.TimetableClass
+import sh.rcn.terminus.Wait
+import sh.rcn.terminus.Waits
 import sh.rcn.terminus.dayShort
 import sh.rcn.terminus.hour12
 
@@ -97,11 +100,14 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
     var step by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { account.refresh() }
     val finish = {
+        Waits.begin(Wait.OnboardingCard)
         account.finishSetup()
         onDone()
     }
     LaunchedEffect(state.sharedLink) { if (state.sharedLink != null && step == 0) step = 1 }
 
+    WhenDrawn(Seen(Wait.StartTapFrame))
+    WhenDrawn(Seen(Wait.OnboardingStep, detail = "$step"))
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             StepLine(step, Modifier.weight(1f))
@@ -128,7 +134,13 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
             if (state.message != null) Button(onClick = account::refresh) { Text(stringResource(R.string.try_again)) }
             return@Column
         }
-        val next: () -> Unit = { if (step + 1 >= STEPS) finish() else step++ }
+        val next: () -> Unit = {
+            if (step + 1 >= STEPS) finish()
+            else {
+                step++
+                Waits.begin(Wait.OnboardingStep, detail = "$step")
+            }
+        }
         val back: () -> Unit = { if (step > 0) step-- }
         when (step) {
             0 -> HomeStep(profile, state, account, next)
@@ -237,7 +249,11 @@ private fun ColumnScope.HomeStep(profile: ProfileDoc, state: AccountState, accou
     StepPage(state.message, { StepButtons(next = next, back = null, skip = if (home) null else stringResource(R.string.later)) }) {
         Title(stringResource(R.string.where_live), stringResource(R.string.where_live_sub))
         val campus = state.campus
-        if (campus == null) HomePickerSkeleton() else HomePicker(profile, campus, account)
+        if (campus == null) HomePickerSkeleton()
+        else {
+            HomePicker(profile, campus, account)
+            WhenDrawn(Seen(Wait.StartTap))
+        }
     }
 }
 

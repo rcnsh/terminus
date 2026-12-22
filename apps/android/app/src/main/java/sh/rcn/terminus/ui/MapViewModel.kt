@@ -26,6 +26,8 @@ import sh.rcn.terminus.MapGeoJson
 import sh.rcn.terminus.ParseError
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.Store
+import sh.rcn.terminus.Wait
+import sh.rcn.terminus.Waits
 
 sealed interface BusStatus {
     data object Finding : BusStatus
@@ -161,6 +163,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
 
     fun choose(svc: String?) {
         val next = if (svc == _state.value.selected) null else svc
+        if (next == null) Waits.forget(Wait.MapBus) else Waits.begin(Wait.MapBus)
         _state.update {
             it.copy(
                 selected = next,

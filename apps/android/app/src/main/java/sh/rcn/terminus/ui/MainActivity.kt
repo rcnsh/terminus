@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -87,9 +88,12 @@ import sh.rcn.terminus.L
 import sh.rcn.terminus.Lang
 import sh.rcn.terminus.R
 import sh.rcn.terminus.RemovedPlace
+import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Servers
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
+import sh.rcn.terminus.Wait
+import sh.rcn.terminus.Waits
 import sh.rcn.terminus.nusmodsLink
 
 class MainActivity : ComponentActivity() {
@@ -104,7 +108,12 @@ class MainActivity : ComponentActivity() {
 
     private var shown: Configuration? = null
 
+    private var createdAt: Long? = null
+    private var recreated = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        createdAt = SystemClock.uptimeMillis()
+        recreated = savedInstanceState != null
         super.onCreate(savedInstanceState)
         keepUpright(resources.configuration)
         enableEdgeToEdge()
@@ -133,6 +142,18 @@ class MainActivity : ComponentActivity() {
             vm.load(restart = true)
             vm.loadDay()
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Waits.launched(createdAt, recreated, hasCard = vm.state.value.paired && !Store(this).needsSetup)
+        createdAt = null
+        recreated = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Waits.left()
     }
 
     override fun onResume() {
@@ -279,6 +300,7 @@ private fun App(
     linkTab: Tab?,
     onLinkTab: () -> Unit,
 ) {
+    WhenDrawn(Seen(Wait.FirstFrame))
     val state by vm.state.collectAsStateWithLifecycle()
     val acct by account.state.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -462,6 +484,14 @@ private fun Tabs(
             Triple(Tab.Settings, R.string.settings, R.drawable.ic_tab_settings),
         )
     val choose = { t: Tab ->
+        if (t != tab) {
+            Waits.left()
+            if (t == Tab.Map) {
+                Waits.begin(Wait.MapFrame)
+                Waits.begin(Wait.MapStreets)
+            } else Waits.begin(Wait.TabSwitch, t.name)
+            if (t == Tab.Now || t == Tab.Nearby) Waits.begin(Wait.TabFresh, t.name)
+        }
         if (t == Tab.Now && tab != Tab.Now) vm.load(restart = true)
         if (t == Tab.Settings && tab == Tab.Settings) settingsAgain.tryEmit(Unit)
         if (t == Tab.Buses && tab == Tab.Buses) buses.home()
@@ -520,120 +550,125 @@ private fun Tabs(
                     )
             ) {
                 BackHandler(enabled = tab != Tab.Now) {
+                    Waits.left()
                     onTab(Tab.Now)
                     vm.load(restart = true)
                 }
                 val saved = rememberSaveableStateHolder()
                 AnimatedContent(targetState = tab, transitionSpec = { fadeThrough() }, label = "tab") { t ->
+                    val visible = fadedIn(FADE_DELAY_MS)
                     saved.SaveableStateProvider(t.name) {
-                        when (t) {
-                            Tab.Map ->
-                                Box(Modifier.fillMaxSize().padding(bottom = if (rail) 0.dp else inner.calculateBottomPadding())) {
-                                    LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
-                                    val publicBuses = acct.profile?.publicBuses == true
-                                    SideEffect { map.publicBuses = publicBuses }
-                                    MapScreen(
-                                        map,
-                                        onGoThere = { code, name ->
-                                            vm.select(Target.Code(code, name))
-                                            onTab(Tab.Now)
-                                        },
-                                        places =
-                                            PlacesForMap(
-                                                savedAs = { code -> acct.profile?.places?.firstOrNull { it.to == code }?.label },
-                                                full = {
-                                                    acct.profile.let { p ->
-                                                        (p?.places?.size ?: 0) >= (p?.limits ?: sh.rcn.terminus.Limits.DEFAULT).places
-                                                    }
-                                                },
-                                                save = { code, name -> account.edit { it.addPlace(name, code) } },
-                                                remove = { code ->
-                                                    var removed: RemovedPlace? = null
-                                                    account.edit { removed = it.removePlaceAt(code) }
-                                                    removed?.let { r ->
-                                                        scope.launch {
-                                                            val undo =
-                                                                snackbars.showSnackbar(
-                                                                    Notice(
-                                                                        L.s(R.string.favourite_removed, r.label),
-                                                                        actionLabel = L.s(R.string.undo),
-                                                                    )
-                                                                )
-                                                            if (undo == SnackbarResult.ActionPerformed) account.edit { it.restorePlace(r) }
-                                                        }
-                                                    }
-                                                },
-                                            ),
-                                        bottomInset = if (rail) inner.calculateBottomPadding() else 0.dp,
-                                        onShowList = { svc, stop ->
-                                            openStops(
-                                                when {
-                                                    stop != null -> BusRoute.Stop(stop)
-                                                    svc != null -> BusRoute.Line(svc, null)
-                                                    else -> null
-                                                }
-                                            )
-                                        },
-                                    )
-                                }
-                            Tab.Buses ->
-                                Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
-                                    LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
-                                    BusesScreen(
-                                        buses,
-                                        insets = inner,
-                                        pins = pins,
-                                        pinsKnown = pinsKnown,
-                                        publicBuses = acct.profile?.publicBuses == true,
-                                        pinLimit = pinLimit,
-                                        onPin = onPin,
-                                        onShowOnMap = { svc ->
-                                            map.show(svc)
-                                            onTab(Tab.Map)
-                                        },
-                                    )
-                                }
-                            Tab.Settings ->
-                                Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
-                                    CompositionLocalProvider(LocalNotices provides snackbars) {
-                                        SettingsScreen(
-                                            acct,
-                                            account,
-                                            vm,
-                                            inner,
-                                            toList = settingsAgain,
-                                            onAddEmail = onAddEmail,
-                                            onSignedOut = onSignedOut,
-                                            onClose = {
+                        CompositionLocalProvider(LocalFadedIn provides visible) {
+                            when (t) {
+                                Tab.Map ->
+                                    Box(Modifier.fillMaxSize().padding(bottom = if (rail) 0.dp else inner.calculateBottomPadding())) {
+                                        LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
+                                        val publicBuses = acct.profile?.publicBuses == true
+                                        SideEffect { map.publicBuses = publicBuses }
+                                        MapScreen(
+                                            map,
+                                            onGoThere = { code, name ->
+                                                vm.select(Target.Code(code, name))
                                                 onTab(Tab.Now)
-                                                vm.load(restart = true)
+                                            },
+                                            places =
+                                                PlacesForMap(
+                                                    savedAs = { code -> acct.profile?.places?.firstOrNull { it.to == code }?.label },
+                                                    full = {
+                                                        acct.profile.let { p ->
+                                                            (p?.places?.size ?: 0) >= (p?.limits ?: sh.rcn.terminus.Limits.DEFAULT).places
+                                                        }
+                                                    },
+                                                    save = { code, name -> account.edit { it.addPlace(name, code) } },
+                                                    remove = { code ->
+                                                        var removed: RemovedPlace? = null
+                                                        account.edit { removed = it.removePlaceAt(code) }
+                                                        removed?.let { r ->
+                                                            scope.launch {
+                                                                val undo =
+                                                                    snackbars.showSnackbar(
+                                                                        Notice(
+                                                                            L.s(R.string.favourite_removed, r.label),
+                                                                            actionLabel = L.s(R.string.undo),
+                                                                        )
+                                                                    )
+                                                                if (undo == SnackbarResult.ActionPerformed)
+                                                                    account.edit { it.restorePlace(r) }
+                                                            }
+                                                        }
+                                                    },
+                                                ),
+                                            bottomInset = if (rail) inner.calculateBottomPadding() else 0.dp,
+                                            onShowList = { svc, stop ->
+                                                openStops(
+                                                    when {
+                                                        stop != null -> BusRoute.Stop(stop)
+                                                        svc != null -> BusRoute.Line(svc, null)
+                                                        else -> null
+                                                    }
+                                                )
                                             },
                                         )
                                     }
-                                }
-                            Tab.Now ->
-                                Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
-                                    LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
-                                    MainScreen(state, vm, insets = inner, email = acct.email, onAddEmail = onAddEmail)
-                                }
-                            Tab.Nearby ->
-                                Box(Modifier.fillMaxSize().consumeWindowInsets(inner)) {
-                                    LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
-                                    NearbyScreen(
-                                        state,
-                                        vm,
-                                        insets = inner,
-                                        act =
-                                            NearbyActions(
-                                                pins,
-                                                pinsKnown,
-                                                pinLimit,
-                                                onPin,
-                                                openStop = { openStops(BusRoute.Stop(it)) },
-                                                openLine = { svc, stop -> openStops(BusRoute.Line(svc, stop)) },
-                                            ),
-                                    )
-                                }
+                                Tab.Buses ->
+                                    Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
+                                        LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
+                                        BusesScreen(
+                                            buses,
+                                            insets = inner,
+                                            pins = pins,
+                                            pinsKnown = pinsKnown,
+                                            publicBuses = acct.profile?.publicBuses == true,
+                                            pinLimit = pinLimit,
+                                            onPin = onPin,
+                                            onShowOnMap = { svc ->
+                                                map.show(svc)
+                                                onTab(Tab.Map)
+                                            },
+                                        )
+                                    }
+                                Tab.Settings ->
+                                    Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
+                                        CompositionLocalProvider(LocalNotices provides snackbars) {
+                                            SettingsScreen(
+                                                acct,
+                                                account,
+                                                vm,
+                                                inner,
+                                                toList = settingsAgain,
+                                                onAddEmail = onAddEmail,
+                                                onSignedOut = onSignedOut,
+                                                onClose = {
+                                                    onTab(Tab.Now)
+                                                    vm.load(restart = true)
+                                                },
+                                            )
+                                        }
+                                    }
+                                Tab.Now ->
+                                    Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
+                                        LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
+                                        MainScreen(state, vm, insets = inner, email = acct.email, onAddEmail = onAddEmail)
+                                    }
+                                Tab.Nearby ->
+                                    Box(Modifier.fillMaxSize().consumeWindowInsets(inner)) {
+                                        LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
+                                        NearbyScreen(
+                                            state,
+                                            vm,
+                                            insets = inner,
+                                            act =
+                                                NearbyActions(
+                                                    pins,
+                                                    pinsKnown,
+                                                    pinLimit,
+                                                    onPin,
+                                                    openStop = { openStops(BusRoute.Stop(it)) },
+                                                    openLine = { svc, stop -> openStops(BusRoute.Line(svc, stop)) },
+                                                ),
+                                        )
+                                    }
+                            }
                         }
                     }
                 }
@@ -642,9 +677,11 @@ private fun Tabs(
     }
 }
 
+private const val FADE_DELAY_MS = 90
+
 private fun fadeThrough(): ContentTransform =
-    (fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
-            scaleIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing), initialScale = 0.92f))
+    (fadeIn(tween(210, delayMillis = FADE_DELAY_MS, easing = LinearOutSlowInEasing)) +
+            scaleIn(tween(210, delayMillis = FADE_DELAY_MS, easing = LinearOutSlowInEasing), initialScale = 0.92f))
         .togetherWith(fadeOut(tween(90, easing = FastOutLinearInEasing)))
 
 private fun recreateOn12(ctx: Context) {

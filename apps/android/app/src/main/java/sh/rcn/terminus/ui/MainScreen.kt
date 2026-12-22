@@ -1,6 +1,7 @@
 package sh.rcn.terminus.ui
 
 import android.Manifest
+import androidx.activity.compose.ReportDrawn
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ScrollState
@@ -103,7 +104,9 @@ import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.Pull
 import sh.rcn.terminus.PullScene
 import sh.rcn.terminus.R
+import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Target
+import sh.rcn.terminus.Wait
 import sh.rcn.terminus.soonOnCampus
 import sh.rcn.terminus.widget.clock
 
@@ -132,6 +135,16 @@ internal fun MainScreen(
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val location = rememberLocationAsk { vm.load() }
+    if (state.answer != null) {
+        ReportDrawn()
+        WhenDrawn(Seen(Wait.FirstCard), Seen(Wait.TabSwitch, Tab.Now.name))
+        WhenDrawn(
+            Seen(Wait.FreshCard, askedAt = state.askedAt),
+            Seen(Wait.TabFresh, Tab.Now.name, state.askedAt),
+            Seen(Wait.OnboardingCard, askedAt = state.askedAt),
+            Seen(Wait.PlaceCard, askedAt = state.askedAt.takeIf { state.target != Target.Plan }),
+        )
+    }
 
     LaunchedEffect(Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {

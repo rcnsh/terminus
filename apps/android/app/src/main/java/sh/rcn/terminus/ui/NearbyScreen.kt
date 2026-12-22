@@ -37,6 +37,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import sh.rcn.terminus.Quiet
 import sh.rcn.terminus.R
+import sh.rcn.terminus.Seen
+import sh.rcn.terminus.Wait
 import sh.rcn.terminus.parseColor
 import sh.rcn.terminus.widget.clock
 
@@ -61,6 +63,7 @@ internal fun NearbyScreen(state: UiState, vm: MainViewModel, insets: PaddingValu
             }
         }
     }
+    if (state.nearby != null) WhenDrawn(Seen(Wait.TabSwitch, Tab.Nearby.name), Seen(Wait.TabFresh, Tab.Nearby.name, state.nearbyAskedAt))
     val phase = skyPhase()
     val top = insets.calculateTopPadding()
     val scroll = rememberScrollState()

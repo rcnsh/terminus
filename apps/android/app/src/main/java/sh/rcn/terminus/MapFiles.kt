@@ -164,6 +164,8 @@ object MapFiles {
         return json.toString()
     }
 
+    fun hasStreets(style: String): Boolean = "pmtiles:" in style
+
     fun localTiles(style: String, path: String): String {
         val json = JSONObject(style)
         val sources = json.optJSONObject("sources") ?: return style

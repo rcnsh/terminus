@@ -100,6 +100,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -146,7 +147,10 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -183,9 +187,12 @@ import org.maplibre.compose.layers.LineLayer
 import org.maplibre.compose.layers.SymbolLayer
 import org.maplibre.compose.map.AndroidRenderMode
 import org.maplibre.compose.map.CameraConstraints
+import org.maplibre.compose.map.MapEvent
 import org.maplibre.compose.map.MapState
 import org.maplibre.compose.map.MapUiOptions
 import org.maplibre.compose.map.MaplibreMap
+import org.maplibre.compose.map.RenderStats
+import org.maplibre.compose.map.StyleLoadState
 import org.maplibre.compose.map.rememberMapState
 import org.maplibre.compose.overlay.LocalViewportInsets
 import org.maplibre.compose.overlay.MapOverlay
@@ -203,12 +210,16 @@ import sh.rcn.terminus.Ink
 import sh.rcn.terminus.Lang
 import sh.rcn.terminus.LiveBus
 import sh.rcn.terminus.Locator
+import sh.rcn.terminus.MapFiles
 import sh.rcn.terminus.MapGeoJson
 import sh.rcn.terminus.MapStop
 import sh.rcn.terminus.PanLimit
 import sh.rcn.terminus.Quiet
 import sh.rcn.terminus.R
+import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Slides
+import sh.rcn.terminus.Wait
+import sh.rcn.terminus.Waits
 import sh.rcn.terminus.runningFirst
 
 private const val NEAR_CAMPUS_DEG = 0.027
@@ -616,6 +627,8 @@ private fun CampusMapView(ui: MapUi, campus: CampusMap, style: String, dark: Boo
             )
         }
 
+    MapDrawn(state)
+
     var framed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state) {
         try {
@@ -742,6 +755,30 @@ private fun CampusMapView(ui: MapUi, campus: CampusMap, style: String, dark: Boo
         },
     )
 }
+
+private const val BACKGROUND_DRAWS = 1L
+
+@Composable
+private fun MapDrawn(state: MapState) {
+    val view = LocalView.current
+    val visible = LocalFadedIn.current
+    LaunchedEffect(state) {
+        if (!Waits.waiting(Wait.MapFrame, Wait.MapStreets)) return@LaunchedEffect
+        state.events
+            .takeWhile { Waits.waiting(Wait.MapFrame, Wait.MapStreets) }
+            .filterIsInstance<MapEvent.FrameRendered>()
+            .mapNotNull { it.stats }
+            .collect { frame ->
+                if (state.style.loadState != StyleLoadState.Ready || frame.drawCallCount <= BACKGROUND_DRAWS) return@collect
+                snapshotFlow { visible.value }.first { it }
+                view.endWhenDrawn(Waits.due(listOf(Seen(Wait.MapFrame))))
+                val whole = frame.mode == RenderStats.Mode.Full
+                if (whole && hasStreets(state.style.baseStyle)) view.endWhenDrawn(Waits.due(listOf(Seen(Wait.MapStreets))))
+            }
+    }
+}
+
+private fun hasStreets(style: BaseStyle): Boolean = style is BaseStyle.Json && MapFiles.hasStreets(style.json)
 
 private suspend fun firstView(state: MapState, ui: MapUi, campus: CampusMap, ctx: Context, cover: MapCover) {
     if (ui.focus != null) {
@@ -884,6 +921,7 @@ private fun BusStatusLine(status: BusStatus, svc: String) {
             BusStatus.Unavailable -> stringResource(R.string.map_buses_unavailable)
         }
     StatusChip(text)
+    if (status is BusStatus.Running) WhenDrawn(Seen(Wait.MapBus))
 }
 
 @Composable

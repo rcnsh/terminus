@@ -134,6 +134,7 @@ class TerminusApp : Application() {
         val app = this
         Thread { Store(app).token }.start()
         nightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        Waits.processReady()
     }
 
     private var nightMode = 0

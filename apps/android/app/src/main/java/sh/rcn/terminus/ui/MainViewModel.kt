@@ -2,6 +2,7 @@ package sh.rcn.terminus.ui
 
 import android.app.Application
 import android.location.Location
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -46,6 +47,8 @@ import sh.rcn.terminus.StepTarget
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.UpdateRequired
+import sh.rcn.terminus.Wait
+import sh.rcn.terminus.Waits
 import sh.rcn.terminus.deviceName
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.isNewer
@@ -62,11 +65,13 @@ data class UiState(
     val nearbyLoading: Boolean = false,
     val nearbyError: String? = null,
     val nearbyFetchedAt: Long? = null,
+    val nearbyAskedAt: Long? = null,
     val places: List<Place> = emptyList(),
     val added: List<Destinations.Dest> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
     val fetchedAt: Long? = null,
+    val askedAt: Long? = null,
     val pairing: Boolean = false,
     val pairError: String? = null,
     val destinations: List<Destination> = emptyList(),
@@ -95,10 +100,12 @@ data class UiState(
             nearby = null,
             nearbyError = null,
             nearbyFetchedAt = null,
+            nearbyAskedAt = null,
             places = emptyList(),
             day = null,
             removed = null,
             fetchedAt = null,
+            askedAt = null,
         )
 }
 
@@ -518,6 +525,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 setAdded(Destinations.add(store.addedPlaces, Destinations.Dest(Destinations.stopId(target.code), target.label), places))
             Target.Plan -> {}
         }
+        Waits.left()
+        if (target != Target.Plan) Waits.begin(Wait.PlaceCard)
         _state.update { it.copy(target = target, error = null) }
         load(restart = true)
     }
@@ -587,6 +596,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val api = Api(token, hour12 = hour12(ctx))
                 val s = _state.value
                 try {
+                    val askedAt = SystemClock.uptimeMillis()
                     val json = api.nextJson(s.target, loc?.latitude, loc?.longitude, Locator.accOf(loc))
                     val now = System.currentTimeMillis()
                     val answer =
@@ -616,6 +626,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             loading = false,
                             error = null,
                             fetchedAt = now,
+                            askedAt = askedAt,
                             updateRequired = false,
                         )
                     }
@@ -655,11 +666,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (fresh != null && refix) nearbyRefixJob = refixLater(fresh, loc) { loadNearby(restart = true, refix = false) }
                 val failed = { why: String? -> _state.update { it.copy(nearbyLoading = false, nearbyError = why) } }
                 try {
+                    val askedAt = SystemClock.uptimeMillis()
                     val stops = Api(token, hour12 = hour12(ctx)).nearby(loc?.latitude, loc?.longitude, Locator.accOf(loc))
                     val now = System.currentTimeMillis()
                     nearbyAnsweredAt = now
                     _state.update {
-                        it.copy(nearby = stops, nearbyLoading = false, nearbyError = null, nearbyFetchedAt = now, updateRequired = false)
+                        it.copy(
+                            nearby = stops,
+                            nearbyLoading = false,
+                            nearbyError = null,
+                            nearbyFetchedAt = now,
+                            nearbyAskedAt = askedAt,
+                            updateRequired = false,
+                        )
                     }
                 } catch (e: CancellationException) {
                     throw e

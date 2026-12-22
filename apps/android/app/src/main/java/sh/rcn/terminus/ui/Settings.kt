@@ -104,11 +104,13 @@ import sh.rcn.terminus.NewToNus
 import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.R
 import sh.rcn.terminus.RemovedPlace
+import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Servers
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Theme
 import sh.rcn.terminus.TimetableClass
 import sh.rcn.terminus.WEEKDAYS
+import sh.rcn.terminus.Wait
 import sh.rcn.terminus.dayShort
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.id
@@ -229,6 +231,7 @@ private fun SettingsList(
 ) {
     val ui by main.state.collectAsStateWithLifecycle()
     val profile = state.profile
+    if (profile != null) WhenDrawn(Seen(Wait.TabSwitch, Tab.Settings.name))
     val phase = skyPhase()
     val scroll = rememberPaneScroll()
     Box(Modifier.fillMaxSize()) {

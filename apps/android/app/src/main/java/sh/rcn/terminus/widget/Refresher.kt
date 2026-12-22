@@ -49,6 +49,8 @@ import sh.rcn.terminus.Session
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.UpdateRequired
+import sh.rcn.terminus.Wait
+import sh.rcn.terminus.Waits
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.setWhileIdle
 
@@ -424,6 +426,7 @@ class RefreshReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
+                val woken = Waits.woken(Wait.WidgetRefresh)
                 val store = Store(context)
                 val alarm = intent.action == Refresher.ACTION_REFRESH
                 val trip = store.lastAnswer()?.first?.card?.phase in LiveService.TRIP_PHASES
@@ -437,6 +440,7 @@ class RefreshReceiver : BroadcastReceiver() {
                         alarm && Refresher.online(context) ->
                             finishAsync(context, Dispatchers.IO) {
                                 Refresher.refresh(context, fast = true, extras = false)
+                                Waits.ended(woken)
                             }
                         else -> {
                             Refresher.refreshSoon(context)
