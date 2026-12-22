@@ -1,0 +1,191 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { gunzipSync } from 'node:zlib';
+import { atEdge, cacheControlFor, encodingFor, parseHeaderRules } from '../../../scripts/perf/edge.mjs';
+import { PROFILES, profileNamed } from '../../../scripts/perf/profiles.mjs';
+import { reportOf } from '../../../scripts/perf/report.mjs';
+import { makeResult, median, p90, problemsIn } from '../../../scripts/perf/results.mjs';
+import { Lane, LaneWriter, ShapedSocket } from '../../../scripts/perf/shape.mjs';
+
+function fakeClock() {
+  let now = 0;
+  let serial = 0;
+  const due = new Map();
+  return {
+    now: () => now,
+    at(time, run) {
+      const id = ++serial;
+      due.set(id, { time, run, id });
+      return () => due.delete(id);
+    },
+    runUntil(end) {
+      for (;;) {
+        const next = [...due.values()].filter((d) => d.time <= end).sort((a, b) => a.time - b.time || a.id - b.id)[0];
+        if (!next) break;
+        due.delete(next.id);
+        now = Math.max(now, next.time);
+        next.run();
+      }
+      now = end;
+    },
+  };
+}
+
+const lane = (clock, over = {}) => new Lane({ bitsPerSecond: 8_000_000, delayMs: 50, clock, ...over });
+
+test('a lane sends one thing after another, and each arrives a delay later', () => {
+  const clock = fakeClock();
+  const l = lane(clock);
+  assert.deepEqual(l.reserve(1_000), { sentAt: 1, arrivesAt: 51 });
+  assert.deepEqual(l.reserve(2_000), { sentAt: 3, arrivesAt: 53 });
+  clock.runUntil(100);
+  assert.deepEqual(l.reserve(1_000), { sentAt: 101, arrivesAt: 151 });
+  assert.equal(l.bytes, 4_000);
+});
+
+test('slow4g carries 200 kB down in one second', () => {
+  const clock = fakeClock();
+  const down = new Lane({ bitsPerSecond: PROFILES.slow4g.downBitsPerSecond, delayMs: 75, clock });
+  const got = [];
+  new LaneWriter(down, { deliver: (chunk) => got.push(chunk.length) }).send(Buffer.alloc(200_000), () => {});
+  clock.runUntil(1_074);
+  assert.ok(got.reduce((a, b) => a + b, 0) < 200_000);
+  clock.runUntil(1_075.001);
+  assert.equal(
+    got.reduce((a, b) => a + b, 0),
+    200_000,
+  );
+});
+
+test('two connections share the bandwidth of one lane', () => {
+  const clock = fakeClock();
+  const shared = lane(clock);
+  const done = {};
+  for (const name of ['a', 'b']) {
+    new LaneWriter(shared, { deliver() {} }).send(Buffer.alloc(100_000), () => (done[name] = clock.now()));
+  }
+  clock.runUntil(1_000);
+  assert.ok(done.a > 190 && done.a <= 200.001, `a finished at ${done.a}`);
+  assert.ok(done.b > 190 && done.b <= 200.001, `b finished at ${done.b}`);
+});
+
+test('a timer that fires a little late does not slow the lane down', () => {
+  const clock = fakeClock();
+  const late = { now: clock.now, at: (time, run) => clock.at(time + 1, run) };
+  const l = lane(late);
+  let end = 0;
+  new LaneWriter(l, { deliver() {} }).send(Buffer.alloc(400_000), () => (end = clock.now()));
+  clock.runUntil(2_000);
+  assert.ok(end >= 400 && end <= 402, `sent by ${end}`);
+});
+
+class FakeSocket extends EventEmitter {
+  written = [];
+  ended = false;
+  pause() {}
+  resume() {}
+  write(chunk) {
+    this.written.push(chunk);
+  }
+  end() {
+    this.ended = true;
+  }
+  destroy() {}
+}
+
+test('a new connection pays its handshake once, before the first byte', () => {
+  const clock = fakeClock();
+  const raw = new FakeSocket();
+  const fast = { bitsPerSecond: 1e12, delayMs: 75, clock };
+  const socket = new ShapedSocket(raw, { up: new Lane(fast), down: new Lane(fast), handshakeMs: 300 });
+  const read = () => socket.read()?.toString() ?? null;
+  raw.emit('data', Buffer.from('hello'));
+  clock.runUntil(374);
+  assert.equal(read(), null);
+  clock.runUntil(376);
+  assert.equal(read(), 'hello');
+  raw.emit('data', Buffer.from('again'));
+  clock.runUntil(450);
+  assert.equal(read(), null);
+  clock.runUntil(452);
+  assert.equal(read(), 'again');
+  socket.write('reply');
+  clock.runUntil(526);
+  assert.equal(raw.written.length, 0);
+  clock.runUntil(528);
+  assert.equal(Buffer.concat(raw.written).toString(), 'reply');
+});
+
+test('the two profiles are what docs/performance.md says, and a wrong name is refused', () => {
+  assert.deepEqual(PROFILES, {
+    wifi: { rttMs: 20, downBitsPerSecond: 30_000_000, upBitsPerSecond: 15_000_000 },
+    slow4g: { rttMs: 150, downBitsPerSecond: 1_600_000, upBitsPerSecond: 750_000 },
+  });
+  assert.throws(() => profileNamed('5g'), /wifi or slow4g/);
+});
+
+const RULES = parseHeaderRules('# note\n/assets/*\n  X-A: b\n/vendor/*\n  Cache-Control: public, max-age=31536000, immutable\n');
+
+test('the edge answers for files as Cloudflare does: etag, cache rules, 304, compression', () => {
+  assert.equal(cacheControlFor('/vendor/x.mjs', RULES), 'public, max-age=31536000, immutable');
+  assert.equal(cacheControlFor('/assets/ui.js', RULES), 'public, max-age=0, must-revalidate');
+  const body = Buffer.from('const a = 1;\n'.repeat(50));
+  const file = { method: 'GET', path: '/assets/ui.js', status: 200, headers: { 'content-type': 'text/javascript' }, body, rules: RULES };
+  const first = atEdge({ ...file, requestHeaders: { 'accept-encoding': 'gzip' } });
+  assert.equal(first.headers['content-encoding'], 'gzip');
+  assert.deepEqual(gunzipSync(first.body), body);
+  const again = atEdge({ ...file, requestHeaders: { 'accept-encoding': 'gzip', 'if-none-match': first.headers.etag } });
+  assert.equal(again.status, 304);
+  assert.equal(again.body.length, 0);
+});
+
+test('the edge leaves API caching alone and compresses only what Cloudflare compresses', () => {
+  const answer = { method: 'GET', path: '/api/me', status: 200, requestHeaders: { 'accept-encoding': 'br' } };
+  const json = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
+  const long = atEdge({ ...answer, headers: json, body: Buffer.from(JSON.stringify({ a: 'x'.repeat(500) })) });
+  assert.equal(long.headers.etag, undefined);
+  assert.equal(long.headers['content-encoding'], 'br');
+  assert.equal(atEdge({ ...answer, headers: json, body: Buffer.from('{}') }).headers['content-encoding'], undefined);
+  const tiles = { 'content-type': 'application/vnd.pmtiles', 'cache-control': 'public, max-age=86400' };
+  assert.equal(atEdge({ ...answer, headers: tiles, body: Buffer.alloc(500) }).body.length, 500);
+  assert.equal(encodingFor('gzip, deflate, br, zstd'), 'zstd');
+  assert.equal(encodingFor('identity'), null);
+});
+
+const RUNS = [100, 90, 80, 70, 60, 50, 40, 30, 20, 1_000];
+const RESULT = {
+  client: 'web',
+  path: { id: 'P10', name: 'landing page' },
+  profile: 'slow4g',
+  temp: 'cold',
+  runs: RUNS,
+  requests: 12,
+  bytes: 34_567,
+  commit: '7282d908',
+  date: '2026-12-23T00:00:00.000Z',
+  where: 'stub+link',
+};
+
+test('median and p90 are of the sorted runs, and leave the runs in order', () => {
+  assert.equal(median([3, 1, 2]), 2);
+  assert.equal(median(RUNS), 65);
+  assert.equal(p90(RUNS), 100);
+  const r = makeResult(RESULT);
+  assert.deepEqual([r.median, r.p90, r.runs], [65, 100, RUNS]);
+  assert.deepEqual(problemsIn(r), []);
+});
+
+test('a result with too few runs or a field missing is refused', () => {
+  assert.throws(() => makeResult({ ...RESULT, runs: [1, 2, 3] }), /runs/);
+  assert.throws(() => makeResult({ ...RESULT, client: 'windows', commit: undefined }), /client, commit/);
+});
+
+test('the report has a table per profile and temperature, in path order, from the latest result', () => {
+  const older = makeResult({ ...RESULT, runs: RUNS.map((x) => x * 2), date: '2026-12-22T00:00:00.000Z' });
+  const other = makeResult({ ...RESULT, client: 'android', path: { id: 'P2', name: 'start' } });
+  const text = reportOf([makeResult(RESULT), older, other]);
+  assert.match(text, /### slow4g, cold\n\n\| Path \| web \| android \|/);
+  assert.match(text, /\| P10 landing page \| 65 \/ 100 \(12 req, 34\.6 kB\) \| {2}\|/);
+  assert.ok(text.indexOf('P2 start') < text.indexOf('P10 landing'));
+});

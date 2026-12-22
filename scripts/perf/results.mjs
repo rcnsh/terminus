@@ -1,0 +1,72 @@
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+export const CLIENTS = ['web', 'android', 'ios', 'mac', 'api'];
+export const LINK_PROFILES = ['wifi', 'slow4g', 'none'];
+export const TEMPS = ['cold', 'warm'];
+export const FEWEST_RUNS = 10;
+
+const ascending = (runs) => [...runs].sort((a, b) => a - b);
+
+export function median(runs) {
+  const sorted = ascending(runs);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+export function p90(runs) {
+  const sorted = ascending(runs);
+  return sorted[Math.ceil(sorted.length * 0.9) - 1];
+}
+
+const tenths = (ms) => Math.round(ms * 10) / 10;
+const isNumber = (x) => typeof x === 'number' && Number.isFinite(x);
+const isText = (x) => typeof x === 'string' && x !== '';
+
+const RULES = {
+  client: (x) => CLIENTS.includes(x),
+  path: (x) => isText(x?.id) && isText(x?.name),
+  profile: (x) => LINK_PROFILES.includes(x),
+  temp: (x) => TEMPS.includes(x),
+  runs: (x) => Array.isArray(x) && x.length >= FEWEST_RUNS && x.every((ms) => isNumber(ms) && ms >= 0),
+  median: isNumber,
+  p90: isNumber,
+  requests: isNumber,
+  bytes: isNumber,
+  commit: isText,
+  date: (x) => !Number.isNaN(Date.parse(x)),
+  where: isText,
+  notes: (x) => typeof x === 'string',
+};
+
+export const problemsIn = (result) => Object.keys(RULES).filter((field) => !RULES[field](result?.[field]));
+
+export function makeResult({ runs, notes = '', date = new Date().toISOString(), ...fields }) {
+  const result = { ...fields, runs: runs.map(tenths), median: tenths(median(runs)), p90: tenths(p90(runs)), date, notes };
+  const bad = problemsIn(result);
+  if (bad.length) throw new Error(`${fields.client} ${fields.path?.id}: bad or missing ${bad.join(', ')}`);
+  return result;
+}
+
+export function writeResults(dir, name, results) {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${name}.json`);
+  writeFileSync(file, `${JSON.stringify(results, null, 2)}\n`);
+  return file;
+}
+
+export function readResults(dirs) {
+  return dirs.flatMap((dir) =>
+    readdirSync(dir)
+      .filter((name) => name.endsWith('.json'))
+      .sort()
+      .flatMap((name) => {
+        const results = [JSON.parse(readFileSync(join(dir, name), 'utf8'))].flat();
+        for (const result of results) {
+          const bad = problemsIn(result);
+          if (bad.length) throw new Error(`${join(dir, name)}: bad or missing ${bad.join(', ')}`);
+        }
+        return results;
+      }),
+  );
+}
