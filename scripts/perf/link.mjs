@@ -165,7 +165,7 @@ export function createLink({
       sendInTurns(connection.turns, out, { ...reply, headers });
     } catch (err) {
       entry.error = err.message;
-      if (res.destroyed || res.headersSent) return;
+      if (req.aborted || out.destroyed || out.closed || res.headersSent) return;
       since.failed.push({ status: 502, path: req.url.split('?')[0] });
       res.writeHead(502);
       res.end();

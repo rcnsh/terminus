@@ -232,6 +232,18 @@ test('the counts name the replies that said no, until the next mark', async (t) 
   assert.deepEqual(link.counts().failed, []);
 });
 
+test('a request the client gave up on is no failed reply', async (t) => {
+  const { link, log, client } = await linkTo(t, (req, res) => res.end());
+  const logged = once(log, 'request');
+  const asked = client.request({ ':path': '/account/', ':method': 'POST' }).on('error', () => {});
+  asked.write('half of it');
+  await new Promise((done) => setTimeout(done, 50));
+  asked.close(http2.constants.NGHTTP2_CANCEL);
+  assert.equal((await logged)[0].aborted, true);
+  await new Promise((done) => setImmediate(done));
+  assert.deepEqual(link.counts().failed, []);
+});
+
 test('over HTTP/2, about one frame of a big reply arrives ahead of a small one, not the three Node would buffer', async (t) => {
   const FRAME = 16_384;
   const asked = new EventEmitter();
