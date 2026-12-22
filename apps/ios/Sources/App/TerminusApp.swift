@@ -8,6 +8,9 @@ struct TerminusApp: App {
 
     init() {
         Timings.codeStarted()
+        #if DEBUG && TERMINUS_BENCH
+            BenchServer.check(Api.devOverride("TERMINUS_API_BASE"))
+        #endif
         #if DEBUG
             DevLaunch.apply()
         #endif

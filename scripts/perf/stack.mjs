@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -114,8 +115,18 @@ export async function startLink({ profile, tls = false, realDates = false, liste
   };
 }
 
+const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 }).trim();
+
+export function treeNow() {
+  const commit = commitNow();
+  if (!commit.endsWith('+edits')) return commit;
+  const edits = createHash('sha256').update(git('diff', '--binary', 'HEAD'));
+  for (const file of git('ls-files', '--others', '--exclude-standard').split('\n').filter(Boolean))
+    edits.update(file).update(readFileSync(join(ROOT, file)));
+  return `${commit}.${edits.digest('hex').slice(0, 8)}`;
+}
+
 export function commitNow() {
-  const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim();
   return git('rev-parse', '--short=8', 'HEAD') + (git('status', '--porcelain') ? '+edits' : '');
 }
 

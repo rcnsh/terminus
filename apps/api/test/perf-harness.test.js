@@ -12,9 +12,17 @@ import { gunzipSync } from 'node:zlib';
 import { Waits, buildIn, dexoptStatus, readLine, refusedIn, sumOf } from '../../../scripts/perf/android-log.mjs';
 import { Canary } from '../../../scripts/perf/canary.mjs';
 import { atEdge, cacheControlFor, encodingFor, parseHeaderRules } from '../../../scripts/perf/edge.mjs';
-import { parseLogLine, parseMark, sumOfWaits, summaryOf, trafficBetween } from '../../../scripts/perf/ios-log.mjs';
+import {
+  parseLogLine,
+  parseMark,
+  sinceLaunched,
+  startedAs,
+  sumOfWaits,
+  summaryOf,
+  trafficBetween,
+} from '../../../scripts/perf/ios-log.mjs';
+import { KeptRuns, reportOfJobs, sameCardAt, takeJob } from '../../../scripts/perf/ios-runs.mjs';
 import { createLink, loopbackTarget, makeCertificate } from '../../../scripts/perf/link.mjs';
-import { Loopback } from '../../../scripts/perf/loopback.mjs';
 import { countIn } from '../../../scripts/perf/mac.mjs';
 import { parseMark as parseMacMark } from '../../../scripts/perf/mac-app.mjs';
 import { PROFILES, profileNamed } from '../../../scripts/perf/profiles.mjs';
@@ -871,14 +879,99 @@ test('a path of several waits is their sum, and a summary keeps each wait', () =
   assert.equal('waits' in summaryOf([{ ms: 1, requests: 0, connections: 0, bytes: 0 }]), false);
 });
 
-test('a run is thrown away when 127.0.0.1 failed a connection during it, not one that ended before', () => {
-  const watch = new Loopback(1);
-  watch.stop();
-  watch.stalls.push({ from: 1_000, until: 3_000 });
-  assert.equal(watch.stalledSince(2_000), true);
-  assert.equal(watch.stalledSince(3_001), false);
-  watch.pending.add(Date.now() - 60_000);
-  assert.equal(watch.stalledSince(3_001), true);
+test('an iPhone wait that came cold when warm was asked for, or the reverse, is refused', () => {
+  const mark = parseMark('perf launch_first_card 3486.0 cold from=1000 until=4486 since_launched=886');
+  assert.throws(() => startedAs(mark, 'warm'), /launch_first_card came cold, not warm/);
+  assert.throws(() => startedAs({ ...mark, start: 'warm' }, 'cold'), /came warm, not cold/);
+  const launched = sinceLaunched(startedAs(mark, 'cold'));
+  assert.deepEqual([launched.ms, launched.from, launched.until], [886, 3600, 4486]);
+});
+
+test('a sum of waits is checked for stalls in each wait, not in the pauses between them', () => {
+  const wait = (from, to) => ({ ms: to - from, from, to, requests: 0, connections: 0, bytes: 0 });
+  assert.deepEqual(sumOfWaits({ open: wait(1, 5), start: wait(100, 130) }).spans, [
+    { from: 1, to: 5 },
+    { from: 100, to: 130 },
+  ]);
+});
+
+const TABS = { profile: 'wifi', name: 'tabs', temp: 'cold' };
+const OPEN = { profile: 'wifi', name: 'open', temp: 'cold' };
+
+function keptIn(t, key = { commit: 'aaaa1111', build: 'b1' }) {
+  const dir = mkdtempSync(join(tmpdir(), 'perf-kept-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return { dir, kept: new KeptRuns(dir, key) };
+}
+
+function visits(outcome = () => null) {
+  let at = 0;
+  return async () => {
+    const visit = ++at;
+    const err = outcome(visit);
+    if (err) throw err;
+    return ['P3', 'P5'].map((id) => ({ id, temp: 'cold', from: visit, to: visit, ms: visit }));
+  };
+}
+
+test('iPhone runs carry on across leases, and a lease that ends stops the group at once', async (t) => {
+  const { dir, kept } = keptIn(t);
+  const gone = new Error('the lease is over');
+  const isOver = (err) => err === gone;
+  const first = { job: TABS, runs: 5, canary: stalledAt(), kept, say: quiet, isOver };
+  const { over } = await takeJob({ ...first, visit: visits((n) => (n === 2 ? new Error('a tap missed') : n > 4 ? gone : null)) });
+  assert.equal(over, gone);
+  assert.equal(kept.of(TABS)[0].taken.length, 3);
+  const next = new KeptRuns(dir, { commit: 'aaaa1111', build: 'b1' });
+  assert.equal((await takeJob({ ...first, kept: next, visit: visits() })).over, null);
+  assert.deepEqual(
+    next.of(TABS).map((path) => [path.id, path.taken.map((run) => run.ms), path.retaken, path.retried]),
+    [
+      ['P3', [1, 3, 4, 1, 2], 0, 1],
+      ['P5', [1, 3, 4, 1, 2], 0, 1],
+    ],
+  );
+});
+
+test('iPhone runs of another commit or build are not used again', async (t) => {
+  const { dir, kept } = keptIn(t);
+  await takeJob({ job: TABS, runs: 2, visit: visits(), canary: stalledAt(), kept, say: quiet });
+  for (const key of [
+    { commit: 'cccc2222', build: 'b1' },
+    { commit: 'aaaa1111', build: 'b2' },
+  ])
+    assert.deepEqual(new KeptRuns(dir, key).of(TABS), []);
+  assert.equal(new KeptRuns(dir, { commit: 'aaaa1111', build: 'b1' }).of(TABS).length, 2);
+});
+
+test('one iPhone group that fails is named with its reason, and the others are reported', async (t) => {
+  const { kept } = keptIn(t);
+  const take = { runs: 10, canary: stalledAt(), kept, say: quiet };
+  await takeJob({ ...take, job: OPEN, visit: visits() });
+  await takeJob({ ...take, job: TABS, visit: visits((n) => (n > 6 ? new Error('no tab_switch_now within 40 s') : null)) });
+  const { whole, lost } = reportOfJobs({ jobs: [OPEN, TABS], kept, runs: 10 });
+  assert.deepEqual(
+    whole.map((path) => [path.id, path.job.name, path.taken.length]),
+    [
+      ['P3', 'open', 10],
+      ['P5', 'open', 10],
+    ],
+  );
+  assert.deepEqual(lost, [
+    'wifi tabs cold: P3 cold: 6 of 10 runs, no tab_switch_now within 40 s',
+    'wifi tabs cold: P5 cold: 6 of 10 runs, no tab_switch_now within 40 s',
+  ]);
+  const nothing = { profile: 'wifi', name: 'map', temp: 'warm' };
+  assert.deepEqual(reportOfJobs({ jobs: [nothing], kept, runs: 10, whys: new Map([[nothing, 'the stub stopped']]) }).lost, [
+    'wifi map warm: 0 of 10 runs, the stub stopped',
+  ]);
+  assert.match(reportOfJobs({ jobs: [OPEN], kept, runs: 4 }).lost[0], /a result needs 10 runs, not 4/);
+});
+
+test('a relaunch is measured only while the test account has the same card', () => {
+  const at = (time) => Date.parse(`2026-12-23T${time}:00+08:00`);
+  assert.deepEqual(['00:00', '10:00', '23:00'].map(at).map(sameCardAt), [true, true, true]);
+  assert.deepEqual(['23:01', '23:20', '23:59'].map(at).map(sameCardAt), [false, false, false]);
 });
 
 test('a visit can give a path up with the reason, and the others are taken to the end', async () => {

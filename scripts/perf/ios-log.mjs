@@ -30,10 +30,24 @@ export function trafficBetween(entries, from, until) {
   return happened;
 }
 
+export function startedAs(mark, temp) {
+  if (mark.start !== temp) throw new Error(`${mark.metric} came ${mark.start}, not ${temp}`);
+  return mark;
+}
+
+export const sinceLaunched = (mark) => ({ ...mark, ms: Number(mark.since_launched), from: mark.until - Number(mark.since_launched) });
+
 export function sumOfWaits(waits) {
   const all = Object.values(waits);
   const sum = (field) => all.reduce((total, wait) => total + wait[field], 0);
-  return { ms: sum('ms'), requests: sum('requests'), connections: sum('connections'), bytes: sum('bytes'), waits };
+  return {
+    ms: sum('ms'),
+    requests: sum('requests'),
+    connections: sum('connections'),
+    bytes: sum('bytes'),
+    waits,
+    spans: all.map(({ from, to }) => ({ from, to })),
+  };
 }
 
 export function summaryOf(taken) {

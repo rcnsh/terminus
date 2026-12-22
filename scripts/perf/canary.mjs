@@ -9,6 +9,7 @@ const AHEAD_MS = 1_000;
 export class Canary {
   stalls = [];
   failure = null;
+  probes = 0;
   #open = new Set();
 
   constructor({ connect, now = Date.now, wait = (ms) => new Promise((done) => setTimeout(done, ms)), everyMs = EVERY_MS }) {
@@ -17,6 +18,7 @@ export class Canary {
 
   async probe() {
     const probe = { from: this.now() };
+    this.probes++;
     this.#open.add(probe);
     const failure = await this.connect().then(
       () => null,

@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { subscribe } from 'node:diagnostics_channel';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parseArgs, promisify } from 'node:util';
-import { parseLogLine, sumOfWaits, summaryOf, trafficBetween } from './ios-log.mjs';
-import { Loopback } from './loopback.mjs';
+import { startCanary } from './canary.mjs';
+import { parseLogLine, sinceLaunched, startedAs, sumOfWaits, summaryOf, trafficBetween } from './ios-log.mjs';
+import { KeptRuns, reportOfJobs, sameCardAt, takeJob } from './ios-runs.mjs';
 import { PROFILES } from './profiles.mjs';
 import { TEMPS, makeResult, median, writeResults } from './results.mjs';
-import { OUT, PORTS, ROOT, askJson, ask, commitNow, pause, startLink, startStub } from './stack.mjs';
+import { OUT, PORTS, ROOT, WEDNESDAY_10AM_IN_TERM, askJson, ask, pause, startLink, startStub, treeNow } from './stack.mjs';
 
 const BUILT = join(ROOT, 'apps/ios/build/bench');
 const { values: o } = parseArgs({
@@ -35,16 +37,17 @@ const RUNS = Number(o.runs);
 const APP = 'sh.rcn.terminus';
 const LOG = 'sh.rcn.terminus.perf';
 const BENCH = 'sh.rcn.terminus.bench';
+const REFUSES_OTHER_SERVERS = 'bench: TERMINUS_API_BASE must be a server on this Mac';
+const AUTOMATION = ['AccessibilityEnabled', 'ApplicationAccessibilityEnabled', 'AutomationEnabled'];
 const AT_PGP = '1.2915,103.7828';
 const [STUB, LINK] = [Number(o['stub-port']), Number(o['link-port'])];
 const SERVER = `http://127.0.0.1:${LINK}`;
 const LONGEST_WAIT_MS = 40_000;
-const TRIES = 3;
 const REACH_TRIES = 6;
 const REACH_AGAIN_MS = 5_000;
 const RECENT_FIX_MS = 500;
 const RECIPE = 'Debug, -O, whole module, no debug dylib';
-const VARIABLES = ['API_BASE', 'LANG', 'BENCH', 'RESET', 'TOKEN', 'EMAIL', 'BENCH_BUILD'].map((name) => `TERMINUS_${name}`);
+const VARIABLES = ['API_BASE', 'LANG', 'BENCH', 'RESET', 'TOKEN', 'EMAIL'].map((name) => `TERMINUS_${name}`);
 
 const NAMES = {
   start: 'launch to the first frame, from didFinishLaunching',
@@ -102,7 +105,10 @@ class Phone {
     }
   }
 
+  static asked = 0;
+
   static async ask(args) {
+    Phone.asked++;
     const { stdout } = await exec(o['agent-device'], args, { cwd: ROOT, timeout: 90_000 }).catch((err) => {
       const said = `${err.stdout ?? ''}${err.stderr ?? ''}` || err.message;
       if (/not reachable/.test(said)) throw new Unreachable(said);
@@ -113,7 +119,11 @@ class Phone {
   }
 
   async simctl(name, ...args) {
-    const { stdout } = await exec(simctlCommand, [...simctlArgs, name, this.udid, ...args], { timeout: 60_000 });
+    const { stdout } = await exec(simctlCommand, [...simctlArgs, name, this.udid, ...args], { timeout: 60_000 }).catch((err) => {
+      const said = `${err.stderr ?? ''}` || err.message;
+      if (/lease|Invalid device|Unable to lookup in current state|not booted/i.test(said)) throw new LeaseGone(said.trim());
+      throw new Error(`simctl ${name}: ${said.split('\n')[0]}`);
+    });
     return stdout.trim();
   }
 
@@ -125,6 +135,14 @@ class Phone {
     for (const [name, value] of Object.entries(values)) {
       await (value === null ? this.launchctl('unsetenv', `TERMINUS_${name}`) : this.launchctl('setenv', `TERMINUS_${name}`, value));
     }
+  }
+
+  async launch() {
+    await this.simctl('terminate', APP).catch(() => {});
+    for (const flag of AUTOMATION) await this.simctl('spawn', 'defaults', 'write', 'com.apple.Accessibility', flag, '-bool', 'false');
+    const since = Date.now();
+    await this.simctl('launch', APP);
+    return since;
   }
 
   signal(name) {
@@ -190,8 +208,23 @@ const id = (name) => `id="${name}"`;
 const SERVICES = ['D2', 'A1', 'A2', 'D1'];
 
 class Bench {
-  constructor({ phone, link, temp, fix }) {
-    Object.assign(this, { phone, link, temp, fix, run: 0, suffix: fix ? '' : '.nofix' });
+  constructor({ phone, link, canary, temp, fix, pinned }) {
+    Object.assign(this, { phone, link, canary, temp, fix, pinned, run: 0 });
+  }
+
+  as(temp) {
+    return Object.assign(Object.create(Bench.prototype), this, { temp });
+  }
+
+  async setClock(classInMin = 50) {
+    if (this.pinned) await ask({ port: STUB, method: 'POST', path: '/__stub/reset' });
+    const { status } = await ask({ port: STUB, method: 'POST', path: `/__stub/class?in=${classInMin}` });
+    if (status !== 200) throw new Error(`/__stub/class: ${status}`);
+  }
+
+  async settle() {
+    await this.canary.calm();
+    await this.link.quiet();
   }
 
   traffic(from, until) {
@@ -203,13 +236,17 @@ class Bench {
     );
   }
 
-  async took(mark, ms = mark.ms) {
+  async took(mark) {
+    return this.tookAnyStart(startedAs(mark, this.temp));
+  }
+
+  async tookAnyStart({ ms, from, until }) {
     await this.link.quiet();
-    return { ms, ...this.traffic(mark.from, mark.until) };
+    return { ms, from, to: until, ...this.traffic(from, until) };
   }
 
   async tap(target) {
-    await this.link.quiet();
+    await this.settle();
     const since = Date.now();
     await Phone.drive('press', ...[target].flat());
     return since;
@@ -236,11 +273,9 @@ class Bench {
   }
 
   async relaunch() {
-    await Promise.all([this.link.quiet(), this.phone.checkServer()]);
+    await Promise.all([this.settle(), this.phone.checkServer()]);
     await this.link.drop();
-    const since = Date.now();
-    await Phone.drive('open', APP, '--relaunch', '--no-snapshot');
-    return since;
+    return this.phone.launch();
   }
 
   async signIn() {
@@ -254,7 +289,7 @@ class Bench {
   }
 
   async openSignedIn(classInMin = 50) {
-    await ask({ port: STUB, method: 'POST', path: `/__stub/class?in=${classInMin}` });
+    await this.setClock(classInMin);
     await this.place();
     const since = await this.relaunch();
     await this.phone.mark('launch_fresh_card', since);
@@ -275,7 +310,7 @@ class Bench {
       ['P3b', fresh],
     ]) {
       if (cold) taken[`${path}.process`] = await this.took(mark);
-      taken[path] = await this.took(mark, cold ? Number(mark.since_launched) : mark.ms);
+      taken[path] = await this.took(cold ? sinceLaunched(mark) : mark);
     }
     if (this.fix) return taken;
     return Object.fromEntries(Object.entries(taken).filter(([path]) => path.startsWith('P3b')));
@@ -284,22 +319,24 @@ class Bench {
 
 const setup = {
   async before(b) {
-    if (b.temp === 'warm') await setup.fresh(b);
+    if (b.temp === 'warm') await setup.fresh(b.as('cold'));
   },
   async once(b) {
     await b.place();
     if (b.temp === 'cold') return setup.fresh(b);
-    await b.link.quiet();
+    await b.setClock();
+    await b.settle();
     await b.phone.signal('sign-out');
     await Phone.drive('wait', id('welcome.start'), '10000');
     return setup.walk(b, {});
   },
   async fresh(b) {
-    await b.link.quiet();
+    await b.setClock();
+    await b.settle();
     await Phone.drive('settings', 'clear-app-state', APP);
     await b.phone.env({ RESET: '1', TOKEN: null, EMAIL: null });
     const opened = await b.phone.mark('launch_first_frame', await b.relaunch());
-    return setup.walk(b, { open: await b.took(opened, Number(opened.since_launched)) });
+    return setup.walk(b, { open: await b.took(sinceLaunched(opened)) });
   },
   async walk(b, waits) {
     const began = await b.tap(id('welcome.start'));
@@ -316,12 +353,16 @@ const setup = {
 };
 
 const open = {
+  pinned: false,
   async before(b) {
     await b.signIn();
     if (b.temp === 'warm') await b.openSignedIn();
   },
   async once(b) {
+    if (!sameCardAt(Date.now()))
+      throw new WrongState('from 23:00 to midnight in Singapore the card is another one: run this earlier or later');
     if (b.temp === 'cold') return b.launchTimes(await b.openSignedIn());
+    await b.setClock();
     await b.place();
     await Phone.drive('home');
     await b.link.quiet();
@@ -336,12 +377,15 @@ const tabs = {
   async before(b) {
     await b.signIn();
     if (b.temp === 'cold') return;
-    await b.openSignedIn();
-    await tabs.once(b);
+    await tabs.once(b.as('cold'));
+    await b.tap(button('Next'));
   },
   async once(b) {
     if (b.temp === 'cold') await b.openSignedIn();
-    else await b.place();
+    else {
+      await b.setClock();
+      await b.place();
+    }
     const nearby = await b.tap(button('Nearby'));
     const taken = { 'P4.nearby': await b.took(await b.phone.mark('tab_switch_nearby', nearby)) };
     if (b.temp === 'cold') await b.checkFix(nearby);
@@ -379,11 +423,13 @@ const map = {
   async before(b) {
     await b.signIn();
     await b.openSignedIn();
-    await openMap(b);
+    await b.tapUntil(button('Map'), 'map_streets');
+    await b.tapUntil(id(`map.pill.${SERVICES.at(-1)}`), 'map_first_bus');
     await b.tapUntil(button('Now'), 'tab_switch_now');
   },
   async once(b) {
     if (b.temp === 'cold') await b.openSignedIn();
+    else await b.setClock();
     const taken = await openMap(b);
     taken.P5b = await b.tapped(id(`map.pill.${SERVICES[b.run % SERVICES.length]}`), 'map_first_bus');
     if (b.temp === 'warm') await b.tapUntil(button('Now'), 'tab_switch_now');
@@ -416,14 +462,20 @@ const live = {
   },
   async before(b) {
     await b.signIn();
-    if (b.temp === 'warm') await live.openPage(b);
+    if (b.temp === 'cold') return;
+    await live.openPage(b);
+    await live.toggle(b);
+  },
+  async toggle(b) {
+    const on = await b.phone.mark('live_trip', await b.tap(LIVE_SWITCH));
+    await b.tap(LIVE_SWITCH);
+    await b.link.quiet();
+    return on;
   },
   async once(b) {
     if (b.temp === 'cold') await live.openPage(b);
-    const taken = { 'P8.live': await b.took(await b.phone.mark('live_trip', await b.tap(LIVE_SWITCH))) };
-    await b.tap(LIVE_SWITCH);
-    await b.link.quiet();
-    return taken;
+    else await b.setClock(TRIP_DUE_MIN);
+    return { 'P8.live': await b.took(await live.toggle(b)) };
   },
 };
 
@@ -432,24 +484,27 @@ const widgets = {
   async before(b) {
     await b.signIn();
     await b.openSignedIn();
+    await Phone.drive('home');
     await Phone.drive('open', 'com.apple.springboard', '--no-snapshot');
     const shown = await Phone.drive('snapshot', '-i');
     if (!/Leave by|Leave now|Next bus/.test(shown)) await widgets.add();
     await b.openSignedIn();
+    await Phone.drive('open', APP, '--no-snapshot');
     await b.tapUntil(button('Settings'), 'tab_switch_settings');
   },
   async add() {
     await Phone.drive('longpress', '200', '560', '1500');
     await Phone.drive('press', button('Edit'), '--settle');
     await Phone.drive('press', 'role=cell label="Add Widget"', '--settle');
-    await Phone.drive('fill', 'label="Search Widgets" editable=true', 'terminus', '--settle');
+    await Phone.drive('fill', 'role=search editable=true', 'terminus', '--settle');
     await Phone.drive('press', ...WIDGET_FOUND_AT, '--settle');
     await Phone.drive('press', button('Add Widget'), '--settle');
     await Phone.drive('press', button('Done'), '--settle');
   },
   async once(b) {
+    await b.setClock();
     await Phone.drive('home');
-    await b.link.quiet();
+    await b.settle();
     if (b.temp === 'cold') {
       await exec('pkill', ['-f', `${b.phone.udid}.*TerminusWidgets`]).catch(() => {});
       await b.link.drop();
@@ -460,8 +515,8 @@ const widgets = {
     await Phone.drive('open', APP, '--no-snapshot');
     const asked = await b.phone.mark('widgets_asked', since);
     const ready = await b.phone.mark('widget_timeline', asked.from);
-    const whole = { from: asked.from, until: ready.until };
-    return { P7: await b.took(whole, whole.until - whole.from), 'P7.provider': await b.took(ready) };
+    const whole = { ms: ready.until - asked.from, from: asked.from, until: ready.until };
+    return { P7: await b.tookAnyStart(whole), 'P7.provider': await b.tookAnyStart(ready) };
   },
 };
 
@@ -484,35 +539,34 @@ function jobsFor() {
 
 function builtApp() {
   const file = readFileSync(join(o.app, 'Terminus'));
-  if (!file.includes(BENCH))
-    throw new Error(`${o.app} is not a Debug build: it would call terminus.run. Run apps/ios/scripts/bench-build.sh`);
-  return createHash('sha256').update(file).digest('hex').slice(0, 12);
+  if (!file.includes(REFUSES_OTHER_SERVERS))
+    throw new Error(`${o.app} is not a benchmark build: it could call terminus.run. Run apps/ios/scripts/bench-build.sh`);
+  const from = join(o.app, '../../../../commit');
+  const [builtAt, commit] = [existsSync(from) ? readFileSync(from, 'utf8').trim() : 'an unknown commit', treeNow()];
+  if (builtAt !== commit) throw new Error(`the app was built from ${builtAt} and this is ${commit}: run apps/ios/scripts/bench-build.sh`);
+  return { commit, build: createHash('sha256').update(file).digest('hex').slice(0, 12) };
 }
 
-const keptFile = ({ profile, name, temp }) => join(o.out, 'ios-runs', `${profile}-${name}-${temp}.json`);
-
-function kept(job, build) {
-  const file = keptFile(job);
-  const saved = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
-  return saved?.build === build ? saved : { build, load: [], redone: 0, stalled: 0, taken: [] };
+async function onlyBooted() {
+  const { stdout } = await exec(simctlCommand, [...simctlArgs, 'list', 'devices', 'booted', '--json']);
+  const booted = Object.values(JSON.parse(stdout).devices).flat();
+  if (booted.length !== 1) throw new Error(`${booted.length} simulators are running: say which one is yours with --udid`);
+  return booted[0].udid;
 }
 
-function keep(job, saved) {
-  mkdirSync(join(o.out, 'ios-runs'), { recursive: true });
-  writeFileSync(keptFile(job), JSON.stringify(saved));
-}
-
-async function prepare(phone, build) {
-  if ((await phone.launchctl('getenv', 'TERMINUS_BENCH_BUILD').catch(() => '')) !== build) {
-    await phone.env({ API_BASE: SERVER, LANG: 'en', BENCH: '1', RESET: '1', TOKEN: null, EMAIL: null });
-    await phone.checkServer();
-    await Phone.drive('install', APP, resolve(o.app));
-    await phone.simctl('privacy', 'grant', 'location', APP);
-    await Phone.drive('open', APP, '--relaunch', '--no-snapshot');
-    await phone.env({ BENCH_BUILD: build });
-  }
-  await phone.env({ API_BASE: SERVER, LANG: 'en', BENCH: '1' });
+async function prepare(phone) {
+  await phone.env({ API_BASE: SERVER, LANG: 'en', BENCH: '1', RESET: '1', TOKEN: null, EMAIL: null });
   await phone.checkServer();
+  await phone.simctl('install', resolve(o.app));
+  await phone.simctl('privacy', 'grant', 'location', APP);
+  await phone.launch();
+  await phone.env({ RESET: null });
+}
+
+async function clear(phone) {
+  await phone.simctl('terminate', APP).catch(() => {});
+  await phone.simctl('uninstall', APP).catch((err) => console.log(`the app may still be installed: ${err.message}`));
+  for (const name of VARIABLES) await phone.launchctl('unsetenv', name).catch(() => {});
 }
 
 Phone.prototype.checkServer = async function checkServer() {
@@ -520,122 +574,137 @@ Phone.prototype.checkServer = async function checkServer() {
   if (server !== SERVER) throw new Error(`the simulator points the app at ${server || 'terminus.run'}, not ${SERVER}`);
 };
 
-async function runJob(phone, loopback, job, build) {
-  const saved = kept(job, build);
+async function runJob(phone, canary, job, kept) {
   const label = `${job.profile} ${job.name} ${job.temp}`;
-  if (saved.taken.length >= RUNS) return console.log(`${label}: ${saved.taken.length} runs kept`);
   const began = Date.now();
-  const link = await startLink({
-    profile: job.profile,
-    listen: LINK,
-    stub: STUB,
-    log: join(o.out, 'logs', `ios-${job.profile}-${job.name}-${job.temp}-${began}.jsonl`),
-  });
-  const b = new Bench({ phone, link, temp: job.temp, fix: job.fix });
+  const pinned = job.group.pinned ?? true;
+  const log = join(o.out, 'logs', `ios-${job.profile}-${job.name}-${job.temp}-${began}.jsonl`);
+  const stub = await startStub(STUB, pinned ? { STUB_NOW: WEDNESDAY_10AM_IN_TERM } : {});
+  let link;
   try {
-    await b.place();
-    let [tries, ready] = [0, false];
-    while (saved.taken.length < RUNS) {
-      b.run = saved.taken.length;
-      if ((await loopback.quiet()) > 1_000) console.log(`${label}, run ${b.run + 1}: waited for 127.0.0.1 to stop stalling`);
-      const from = Date.now();
+    link = await startLink({ profile: job.profile, listen: LINK, stub: STUB, log, realDates: true });
+    const b = new Bench({ phone, link, canary, temp: job.temp, fix: job.fix, pinned });
+    let ready = false;
+    const visit = async (missing) => {
+      b.run = RUNS - missing;
       try {
-        if (!ready) await job.group.before(b);
+        if (!ready) {
+          await Phone.drive('open', APP, '--no-snapshot');
+          await b.place();
+          await job.group.before(b);
+        }
         ready = true;
         const run = await job.group.once(b);
-        if (loopback.stalledSince(from)) throw new Error('a connection to 127.0.0.1 stalled');
-        saved.taken.push(run);
-        saved.load.push(loadavg()[0]);
-        tries = 0;
-        keep(job, saved);
+        const load = loadavg()[0];
+        return Object.entries(run).map(([path, taken]) => ({ id: job.fix ? path : `${path}.nofix`, temp: job.temp, load, ...taken }));
       } catch (err) {
-        const stalled = loopback.stalledSince(from);
-        if (err instanceof LeaseGone || (!stalled && ++tries >= TRIES)) throw err;
-        saved[stalled ? 'stalled' : 'redone']++;
-        console.log(`${label}, run ${b.run + 1}: ${err.message}; again`);
         ready = false;
+        throw err;
       }
-    }
+    };
+    const say = (text) => console.log(`${label}, ${text}`);
+    const { over, why } = await takeJob({ job, runs: RUNS, visit, canary, kept, say, isOver: (err) => err instanceof LeaseGone });
+    const middles = kept.of(job).map((path) => `${path.id} ${Math.round(median(path.taken.map((run) => run.ms)))}`);
+    console.log(`${label}: ${Math.round((Date.now() - began) / 1_000)} s: ${middles.join(', ')}`);
+    return { over, why, connections: readFileSync(log, 'utf8').split('"type":"connect"').length - 1 };
   } finally {
-    link.stop();
-    await pause(200);
+    await link?.stop();
+    await stub.stop();
   }
-  const middles = Object.entries(summaryOfAll(saved.taken)).map(([path, s]) => `${path} ${Math.round(median(s.runs))}`);
-  console.log(`${label}: ${RUNS} runs in ${Math.round((Date.now() - began) / 1_000)} s: ${middles.join(', ')}`);
 }
-
-const summaryOfAll = (taken) => Object.fromEntries(Object.keys(taken[0]).map((path) => [path, summaryOf(taken.map((run) => run[path]))]));
 
 const LAUNCHES = /^(start|P3b?)(\.process)?(\.nofix)?$/;
 
-function notesOn(path, job, saved) {
-  const load = `${Math.min(...saved.load).toFixed(0)} to ${Math.max(...saved.load).toFixed(0)}`;
-  const launch = 'From process start includes 1.4 s or more that agent-device adds and users do not have.';
-  const parts = [`iPhone 17 Pro simulator. ${RECIPE}.`, `Load average ${load}.`];
-  if (path.includes('.process') && LAUNCHES.test(path)) parts.push(launch);
-  if (job.temp === 'warm' && LAUNCHES.test(path)) parts.push('From willEnterForeground, the app still running.');
+function notesOn({ id: path, temp, taken }) {
+  const loads = taken.map((run) => run.load);
+  const parts = [
+    `iPhone 17 Pro simulator. ${RECIPE}.`,
+    `Load average ${Math.min(...loads).toFixed(0)} to ${Math.max(...loads).toFixed(0)}.`,
+  ];
+  if (temp === 'warm' && LAUNCHES.test(path)) parts.push('From willEnterForeground, the app still running.');
   if (path.startsWith('P1')) parts.push('Sum of the waits between taps, with nothing chosen; waits holds each one.');
-  if (saved.redone) parts.push(`${saved.redone} runs redone.`);
-  if (saved.stalled) parts.push(`${saved.stalled} runs thrown away because 127.0.0.1 stalled.`);
   return parts.join(' ');
 }
 
-function report(build) {
-  const commit = existsSync(join(BUILT, 'commit')) ? readFileSync(join(BUILT, 'commit'), 'utf8').trim() : commitNow();
+function report(jobs, kept, commit, whys) {
+  const { whole, lost } = reportOfJobs({ jobs, kept, runs: RUNS, whys });
   for (const profile of o.profile) {
-    const results = [];
-    for (const job of jobsFor().filter((job) => job.profile === profile)) {
-      const saved = kept(job, build);
-      if (saved.taken.length < 10) continue;
-      for (const [path, summary] of Object.entries(summaryOfAll(saved.taken))) {
-        const pathId = job.fix ? path : `${path}.nofix`;
-        results.push(
-          makeResult({
-            client: 'ios',
-            path: { id: pathId, name: nameOf(pathId) },
-            profile,
-            temp: job.temp,
-            ...summary,
-            commit,
-            where: 'simulator+stub+link',
-            notes: notesOn(path, job, saved),
-          }),
-        );
-      }
-    }
+    const results = whole
+      .filter((path) => path.job.profile === profile)
+      .map((path) =>
+        makeResult({
+          client: 'ios',
+          path: { id: path.id, name: nameOf(path.id) },
+          profile,
+          temp: path.temp,
+          ...summaryOf(path.taken),
+          retaken: path.retaken,
+          retried: path.retried,
+          commit: commit.replace(/\+edits.*/, '+edits'),
+          where: 'simulator+stub+link',
+          notes: notesOn(path),
+        }),
+      );
     if (results.length) console.log(writeResults(o.out, `ios-${profile}`, results));
   }
+  for (const path of lost) console.log(`NOT MEASURED ${path}`);
+  return lost.length ? 1 : 0;
+}
+
+function countOwnConnections() {
+  const own = { count: 0 };
+  subscribe('net.client.socket', ({ socket }) => socket.once('connect', () => (own.count += socket.remoteAddress === '127.0.0.1' ? 1 : 0)));
+  return own;
 }
 
 async function main() {
+  const { commit, build } = builtApp();
+  const kept = new KeptRuns(o.out, { commit, build });
+  const jobs = jobsFor();
+  if (o.report) return report(jobs, kept, commit);
   if (!o['agent-device']) throw new Error('say which agent-device drives the leased simulator: --agent-device <path> or AGENT_DEVICE');
-  const build = builtApp();
-  if (o.report) return report(build);
-  if (o.again) for (const job of jobsFor()) rmSync(keptFile(job), { force: true });
-  const udid = o.udid || JSON.parse(await Phone.drive('open', 'com.apple.springboard', '--no-snapshot', '--json')).data.device_udid;
-  const phone = new Phone(udid);
-  const stub = await startStub(STUB);
-  const loopback = new Loopback(STUB);
+  if (jobs.some((job) => job.group.pinned === false) && !sameCardAt(Date.now()))
+    throw new Error('from 23:00 to midnight in Singapore the test account has another card, so open and open.nofix can’t be measured');
+  if (o.again) for (const job of jobs) rmSync(kept.file(job), { force: true });
+  const began = Date.now();
+  const own = countOwnConnections();
+  const canary = await startCanary();
+  const phone = new Phone(o.udid || (await onlyBooted()));
+  const whys = new Map();
+  let connections = 0;
   try {
-    await loopback.quiet();
-    await prepare(phone, build);
+    await canary.calm();
+    await prepare(phone);
     await phone.listen();
-    for (const job of jobsFor()) await runJob(phone, loopback, job, build);
+    for (const job of jobs) {
+      try {
+        const { over, why, connections: more } = await runJob(phone, canary, job, kept);
+        connections += more;
+        if (why) whys.set(job, why);
+        if (over) {
+          console.error(`${over.message}\nThe simulator is gone: open a new one and run the same command again.`);
+          break;
+        }
+      } catch (err) {
+        whys.set(job, err.message);
+      }
+    }
   } finally {
     phone.silence();
-    loopback.stop();
-    stub.stop();
-    for (const name of VARIABLES) await phone.launchctl('unsetenv', name).catch(() => {});
+    canary.stop();
+    await clear(phone);
   }
-  report(build);
+  const runner = own.count - canary.probes;
+  console.log(
+    `${Math.round((Date.now() - began) / 60_000)} min. New local connections: the app ${connections}, the canary ${canary.probes}, the runner ${runner}. Stalls: ${canary.stalls.length}. Commands to agent-device: ${Phone.asked}`,
+  );
+  return report(jobs, kept, commit, whys);
 }
 
 main().then(
-  () => process.exit(0),
+  (code) => process.exit(code),
   (err) => {
-    console.error(
-      err instanceof LeaseGone ? `${err.message}\nThe simulator is gone: open a new one and run the same command again.` : err.message,
-    );
+    console.error(err.message);
     process.exit(1);
   },
 );

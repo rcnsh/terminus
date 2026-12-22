@@ -107,7 +107,13 @@ struct Api: Sendable {
     static var siteHost: String { site.replacingOccurrences(of: "https://", with: "") }
     static let linkBase = site
     static var isBeta: Bool { site != stableSite }
-    static var base: String { devOverride("TERMINUS_API_BASE") ?? Servers.current }
+    static var base: String {
+        let dev = devOverride("TERMINUS_API_BASE")
+        #if DEBUG && TERMINUS_BENCH
+            BenchServer.check(dev)
+        #endif
+        return dev ?? Servers.current
+    }
 
     static func devOverride(_ name: String) -> String? {
         #if DEBUG
