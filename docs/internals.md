@@ -1697,8 +1697,8 @@ map; and Settings. It uses the same routes as the account page, with the session
   side is in [analytics.md](analytics.md#app-and-website-timings-switch-timing-rows-clienttiming)).
   `startTiming` notes when a wait begins, and `endTiming` ends it on the first
   animation frame after the state that shows the content. The wait is dropped
-  when the page is hidden, when it fails or when the user goes elsewhere, so a
-  number is always a wait someone sat through. Finished ones are kept in memory
+  when the page is hidden, when a request it needs fails or when the user goes
+  elsewhere, so a number is always a wait someone sat through. Finished ones are kept in memory
   (`timings`, 200 at most) and as `performance.measure` entries of the same
   name, which DevTools and `scripts/perf/web.mjs` read. They live in `dom.js`,
   not a module of their own, because a module is one more request on every
@@ -1718,7 +1718,24 @@ map; and Settings. It uses the same routes as the account page, with the session
   | `request_total` | asking the API | the reply's last byte; one request in ten, at random |
 
   - `start` is `cold` for the first of its kind since the page loaded, each tab
-    being a kind, and `warm` after.
+    being a kind, and `warm` after. It is decided as the wait starts, so one that
+    was dropped makes the next `warm`; one begun again before its end keeps its
+    own.
+  - Once a request has failed, the next try ends nothing: its time would be the
+    retry timer's. The service worker's copy in place of a live answer counts as a
+    failure for the waits for a fresh card, since the page can't tell a slow
+    network from a failed one. Live buses that are not available or out of date
+    count as one for `map_first_bus`.
+  - A page opened out of sight keeps no wait from before it was looked at.
+    Chromium says so itself (`visibility-state` performance entries); elsewhere
+    `assets/errors.js`, the first script of `/app/` and `/account/`, notes it
+    (`terminusOpenedHidden`). With neither, no such wait is kept.
+  - `request_total` counts only replies that crossed the network, and none during
+    which the page was hidden. A `no-store` reply did, unless it has
+    `x-terminus-cached`. Any other must have a `transferSize` above 0 in its
+    Resource Timing entry, and one with no entry is left out. `transferSize` alone
+    won't do: through the service worker, Chromium gives 0 for a live reply too
+    (seen on 23 December 2026).
   - A launch on another tab times no card, and a link into a tab's own pages
     (`#buses/stop/…`) times no tab.
   - The day plan shown offline isn't a card here.
@@ -1730,7 +1747,8 @@ map; and Settings. It uses the same routes as the account page, with the session
 
   **Sending.** Every live `/api/me` answer says whether timings are wanted
   (`x-terminus-timings`). `on` loads the sender with `import()`; until then
-  nobody downloads it, and it is not in `SHELL_FILES`. `off` drops what waits.
+  nobody downloads it, and it is not in `SHELL_FILES`. The reply to a batch says it
+  too. `off` from either stops the sending and drops what waits.
   An answer that doesn't say changes nothing. A batch goes on a timer or as the
   page is put away, at most one a minute for the whole browser
   (`terminus.timingsSent` in `localStorage` holds when), of a random 20 when

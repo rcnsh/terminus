@@ -93,8 +93,8 @@ about a round trip more.
 **Runs.** `--control <port or socket path>` opens an unshaped control
 server. `POST /mark?run=<name>` labels everything after it and answers with
 the counts since the last mark (`connections`, `requests`, `upBytes`,
-`downBytes`, on the wire and TLS included, and `open`, the requests in
-flight). `GET /counts` reads them without a mark, and `POST /drop` closes
+`downBytes`, on the wire and TLS included, `open`, the requests in flight, and
+`failed`, the `status` and `path` of each reply of 400 or more). `GET /counts` reads them without a mark, and `POST /drop` closes
 every connection, so that the next request pays a handshake again. Or start
 one link per run.
 
@@ -175,7 +175,8 @@ A runner may add its own fields. The web's: `lcp`, `cls`, `totalBlockingMs`
 (long tasks over 50 ms, in the last page of the path), P1's `waits` and
 `appMs`: `{ runs, median, p90 }`, what the app's own mark said for the same
 wait in the same runs, where it has one
-(Timing marks, under [The web app](internals.md#the-web-app)).
+(Timing marks, under [The web app](internals.md#the-web-app)), and `clock`, the
+time the stub and the page started at.
 
 ## The paths
 
@@ -190,14 +191,29 @@ animation frame in which the condition holds and the content can be read: at
 half its opacity or more, every fade around it included. Before each tap the
 link has been quiet for 300 ms, as if the user had read the screen first.
 
-It is always Wednesday 14 April 2027, 10:00 in Singapore, when a profile's runs
-start: a teaching week, with the stub's class at 10:50. So the card is the
-same at 03:00 and at 15:00. The stub starts there (`STUB_NOW`), and
+**The app's own marks end earlier where content fades in.** They end on the frame
+the content is put on the page, where its fade starts; the runner waits for half
+its opacity. So `appMs` is shorter than the path, always by about as much: 48 ms
+for Now (P4.now) and for setup's first screen (P2), 67 ms for "Saved" (P6), and 11
+to 14 ms for Settings and Nearby, warm on wifi (P4.settings, P4.nearby). For the
+launches, the map and Stops the two agree within about 2 ms. Timings sent by real
+visitors are the app's marks: add the difference before setting one beside a path
+here.
+
+It is always 10:00 in Singapore on a teaching Wednesday when a profile's runs
+start, with the stub's class at 10:50. So the card is the same at 03:00 and at
+15:00. The day is the next such Wednesday after today in
+`apps/api/data/calendar.json` (`teachingWednesday()`): weeks 1 to 13 of semester
+1 or 2, no public holiday. Its answers hardly depend on which one it is: on 13
+and 20 January and 14 April 2027 the card, the day, Nearby, the profile and the
+counts of buses were the same but for the date, and only where the fake buses
+stood differed (P5b's bytes). The stub starts there (`STUB_NOW`), and
 `shiftClock` moves the page's `Date` and its location fixes' times to match.
 Playwright's own clock isn't used, because it replaces `performance.now()`,
 timers and animation frames too. The day has to be still to come: replies carry
 the stub's date, and a browser counts a file dated months ago as old and asks
-for it again. Once it has passed the runner stops and says so.
+for it again. With no such day left, the runner stops and says to fetch the
+calendar.
 
 The map paths run one browser at a time, after the rest: four at once made them
 10 to 23% slower on wifi.
@@ -213,7 +229,7 @@ connection.
 | P1 | the sum of the waits of a first visit: opening `/app/`, P2, and the taps on Get started, Continue ×3 and Go to my account, with nothing typed or chosen | each next step's button drawn; the last until `.app-card` shows a card that isn't the skeleton |
 | P2 | tapping "Use terminus in this browser only" | `Welcome` and its button drawn |
 | P3 | opening `/app/`, signed in | a card, kept or fresh, not the skeleton |
-| P3b | opening `/app/`, signed in | that, and "Updated hh:mm" under it |
+| P3b | opening `/app/`, signed in | a card from a live answer: "Updated hh:mm" under it, and no line above it saying that an older update is shown |
 | P4.now | tapping Now, from another tab | the card |
 | P4.nearby | tapping Nearby | "Updated hh:mm" under the stops |
 | P4.stops | tapping Stops | a number of buses out beside a service |
@@ -222,7 +238,7 @@ connection.
 | P5b | tapping a service's pill, streets drawn | "3 buses on D2" |
 | P5c | tapping Map | the first frame drawing over 10,000 indices: the streets (about 65,000) |
 | P6 | switching "Allow for packed buses" | the "Saved" toast |
-| P8 | tapping the KR MRT favourite | its card, "Updated hh:mm" under it |
+| P8 | tapping the KR MRT favourite | its card, from a live answer as in P3b |
 | P10 | opening `/` | its largest paint |
 | P1.nofix | as P1 | as P1 |
 | P3b.nofix | as P3b | as P3b |
@@ -246,7 +262,14 @@ connection.
 - A path whose page throws, answers other than 200 or 304, paints nothing or
   never reaches its end is printed as `NOT MEASURED` with the reason, left out
   of the results in every shard, and the runner exits 1. So are the paths that
-  were to follow on the same page.
+  were to follow on the same page. The other paths' results are kept.
+- So is a path during which any of the site's own files or answers is 400 or
+  more, the service worker's requests included. One is expected: `/api/me`
+  answers 401 in P1 and P2, where nobody is signed in yet. This is read from the
+  link, as Playwright has no `response` event for a stylesheet that was refused
+  (seen on 23 December 2026).
+- A browser or link that dies loses the paths of its group (the `--group` it was
+  running) for that profile and temperature.
 
 ### API
 
