@@ -3527,6 +3527,25 @@ How `apps/android` behaves where the code alone doesn't say why
   60 s old at once, else waits 1.5 s for a fresh one before asking with
   what it has, and asks once more if the fresh fix is over 50 m from the
   one sent; a fix whose `acc` is over the API's 200 m counts as none.
+- **How long things take** (`Waits.kt`, `ui/Drawn.kt`). A `Wait` begins with
+  the tap or launch and ends when a frame with the content has been drawn:
+  `WhenDrawn` sits beside that content and asks for the frame's commit
+  callback. A tab's content counts once its fade in starts, and a fresh
+  card only if it was asked for after the wait began, so a card already on
+  its way when the user tapped ends nothing. Leaving the screen first drops
+  the wait. A launch is cold when the process was made for it (the activity
+  within 500 ms of the process being ready, timed from the process starting)
+  and warm when a widget or a push had started it, or the app was only
+  behind. Debug builds log each one (`perf …`), which the benchmark reads
+  ([performance.md](performance.md#android)).
+- **Sending them** (`Timings.kt`). Waits with a name on the server's list,
+  and one request's time in ten, wait in memory for the operator's `timing`
+  switch ("The operator's switches"): kept while no answer has said either
+  way, dropped on `off`, sent on `on`, at most 20 a minute, picked at random
+  when there are more. A batch goes out when a new time comes in, never on a
+  timer or a wake-up of its own, and a failed one is gone. The connection
+  is `wifi`, `cellular` or `unknown`. The crash report switch in Settings
+  turns this off as well.
 - **The phone's clock** (`ServerClock`). Every countdown compares the
   server's times with the server's now: the skew comes from the `Date`
   header of a reply fresh from the server (not a cached one), and under

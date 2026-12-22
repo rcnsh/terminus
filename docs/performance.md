@@ -19,6 +19,7 @@ node scripts/perf/api.mjs                       # every API route, about a minut
 node scripts/perf/web.mjs --profile wifi        # the web app, about 5 min
 node scripts/perf/web.mjs --profile slow4g      # about 8 min
 node scripts/perf/mac.mjs                       # the Mac app, both profiles
+node scripts/perf/android.mjs --agent-device <command> --serial <serial>   # the Android app, over an hour (Android, below)
 node scripts/perf/report.mjs build/perf         # Markdown tables from result files
 ```
 
@@ -211,7 +212,128 @@ before a `cold` run puts it back.
 
 ### Android
 
-<!-- The Android runner's section goes here. -->
+`scripts/perf/android.mjs` drives the real app on an emulator, with the stub
+and the link on the Mac. The app times itself (`Waits.kt`, how it works in
+[internals.md](internals.md#the-android-app)) and logs a line per wait, which
+the runner reads:
+
+```
+perf tab_switch 151 cold Nearby
+```
+
+**The benchmark build** is the stable debug app made like a release: R8 and
+resource shrinking on, not debuggable (a debuggable app runs its code
+slower), signed with the debug key. It bakes in the stub's address and
+Gradle refuses to build it without one, so it can't reach terminus.run. A
+release build has no `perf` lines; a plain debug build has them, but its
+times mean little.
+
+```bash
+cd apps/android
+./gradlew :app:assembleStableDebug -Pbenchmark -PapiBase=http://localhost:8787
+```
+
+**On a leased emulator**, from a wiped device:
+
+1. `pnpm install`, `apps/android/local.properties`, the street map in
+   `dev/map/`, and the build above.
+2. `device_open` a `Pixel 9` from the Simlock host (the `emulators` skill).
+   Note the `agent-device` command it returns and the serial
+   (`simlock adb devices`).
+3. From the root of the worktree:
+
+   ```bash
+   node scripts/perf/android.mjs --agent-device <command> --serial <emulator-NNNN> --port 8840
+   ```
+
+It uses `--port` for the stub and the one after it for the link, and does
+the rest itself: maps the device's 8787 and the stub's own port to the link
+before the app is installed, installs, grants permissions, sets the location
+providers, compiles, signs in and places the widget. Pass `--port` whenever
+another runner is going: without it, it takes 8840 and 8841.
+
+A full run takes longer than a 60-minute lease. The runner stops by itself
+after `--minutes` (55) with exit code 3; run the same command on the next
+lease and it goes on from the run it had reached, as long as the commit is
+the same (commit first: an edited tree counts as another). `--unit` and
+`--profile`, repeatable, take a part of it, `--again` measures that part
+anew and `--out` moves the results. A unit reinstalls the app, so units
+don't affect each other:
+
+| Unit | Paths |
+| --- | --- |
+| `start.verify` | `start.cold.verify`, `start.warm.verify`, P3, P3b |
+| `start.speed-profile` | `start.cold.speed-profile`, `start.warm.speed-profile` |
+| `app` | P4, P6, P8 |
+| `app.nofix` | `P3b.nofix`, `P4.nearby.nofix`, `P4.now.nofix`, `P4.now.fresh.nofix` |
+| `map` | P5, P5b, P5c |
+| `firstRun` | P1, P2, `P2.frame`, `P5.first`, `P5c.first` |
+| `firstRun.nofix` | `P1.nofix` |
+| `widget` | P7 |
+
+A wait starts at the tap reaching the app (or as below) and ends once the
+frame showing the content has been drawn.
+
+| Id | From | Until |
+| --- | --- | --- |
+| `start.cold.*` | Android starting the process | its own `Displayed` time: the app's first frame. `card` in the result is the saved card's frame, from the process starting |
+| `start.warm.*` | the activity starting again, after Home | the app's next frame (Android logs no `Displayed` for it) |
+| P1 | the sum of the waits of a first run: opening the app, P2, and the taps on I'll do this later ×2, Continue and Start using terminus | each next step drawn; the last until the first card asked for after that tap |
+| P2 | tapping Get started | the picker for where you live, with its places |
+| `P2.frame` | tapping Get started | the first frame of the next screen, skeleton or not |
+| P3 | opening the app, signed in | a card, saved or fresh |
+| P3b | opening the app, signed in | a card asked for since |
+| P4.nearby, P4.stops, P4.settings, P4.now | tapping the tab | its content, saved or fresh: the stops, a number of buses out, the rows, the card |
+| `P4.now.fresh`, `P4.nearby.nofix` | tapping the tab | an answer asked for since |
+| P5 | tapping Map | the first frame that draws more than the background: the route lines |
+| P5b | tapping a service's pill, streets drawn | its line saying how many buses are out |
+| P5c | tapping Map | the first whole frame with the street map in its style |
+| P6 | switching "Allow for packed buses" | the server's answer to the save, 400 ms of waiting for more changes included |
+| P7 | the refresh alarm reaching the app | the widget's new content handed to the home screen |
+| P8 | tapping the KR MRT favourite | its card, asked for since |
+
+- **Cold** is a process that has just been killed and no connection open:
+  the runner force-stops the app and drops the link's connections. For P4,
+  P5, P6 and P8 it is the first time in that process, for P1 and P2 an app
+  with its data cleared. For P7 the alarm itself starts the process
+  (`am stop-app` ends it but keeps its alarms), timed from that start.
+- **Warm** is the same process and its connections: the app opened again
+  from the home screen, the tab's second visit, onboarding again after
+  "Delete this account". The app says which one each wait was, and the
+  runner refuses a cold launch that came warm.
+- P5 and P5c have the map's files on the phone already. `P5.first` and
+  `P5c.first` are the first map ever on it, and download them.
+- A tab's times include the 90 ms before its fade in starts, when nothing of
+  it can be seen yet.
+- P8: there is no button that starts a trip; the server follows one by
+  itself. The live notification isn't measured.
+- **Location.** A path has a fix at PGP, set through Android's test
+  providers before every tap. With `.nofix` the providers are on and never
+  give one, so the app waits its 1.5 s and asks without.
+- **Compile state.** `verify` is an app just installed: none of its code
+  compiled ahead. `speed-profile` has the baseline profile in the APK
+  compiled, as Play's installs do and others get when the phone is next
+  idle. Only `start.*` has both; everything else is `verify`, the slower.
+- **Connections.** The app keeps an idle connection, and the link never
+  closes one (reused after 31 s idle in its log), so a warm path has no
+  handshake however long the last pause was. Cloudflare does close them
+  after a while, so some warm waits in production pay what a cold one does.
+- `requests`, `connections` and `bytes` are read when the log line reaches
+  the runner, up to about 100 ms after the frame, so a path that draws
+  before its answer counts whatever had arrived by then.
+- The device reaches the link over the Mac's loopback, so a stalled one
+  spoils a run. Before each run the runner connects to the stub 40 times and
+  waits while any takes over 100 ms.
+- The app shows the hour's card: at night the test account's is "Done for
+  today". Take a before and an after at like hours.
+
+**What an emulator can say.** Requests, connections and the time spent
+waiting for the network carry over. Time on the processor doesn't: this one
+borrows a fast Mac's, so a start-up that takes 0.3 s here takes several
+times that on a cheap phone, and `verify` against `speed-profile` shows
+which way it goes, not how far. The GPU is the Mac's too: P5 and P5c say
+what is asked for and in which order. Frames are 16.7 ms apart, so ignore a
+difference smaller than one.
 
 ### iPhone
 

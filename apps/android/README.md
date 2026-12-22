@@ -28,6 +28,7 @@ Android 12 or later.
 ./gradlew :app:installStableDebug                                   # against terminus.run
 ./gradlew :app:installBetaDebug                                     # against beta.terminus.run
 ./gradlew :app:installStableDebug -PapiBase=http://localhost:8787   # against the dev stub (debug builds only)
+./gradlew :app:assembleStableDebug -Pbenchmark -PapiBase=http://localhost:8787   # to time it (docs/performance.md)
 adb reverse tcp:8787 tcp:8787                                       # so the phone can reach it
 ./gradlew :app:ktfmtFormat                                          # format the Kotlin (ktfmt; ktfmtCheck in CI)
 ./gradlew :app:ktfmtCheck :app:lintStableDebug :app:testStableDebugUnitTest :app:compileBetaDebugKotlin   # what CI runs, with the
