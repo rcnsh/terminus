@@ -3835,9 +3835,11 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   have produced it: after setup, the last save (the card kept from sign-up
   shows first, and is the wrong one); for a fresh card, the launch. A path
   never outlives what began it: a request it needs that fails drops it, and
-  so does leaving its tab. Clearing the session, leaving the app and anything
-  that covers it (iOS's own questions, Control Centre) drop every open path,
-  and one over two minutes isn't counted. A launch starts at the kernel's
+  so does leaving its tab. Clearing the session, leaving the app, anything
+  that covers it and asking for a permission drop every open path. The last
+  has its own call because iOS 27 says the app is inactive only once its
+  location question is answered (simulator, 2026-12-23). One over two minutes
+  isn't counted. A launch starts at the kernel's
   process start. One iOS prewarmed isn't counted, since that start can be
   long before the tap, nor is one in the background, opened more than 3 s
   after `didFinishLaunching`. The map's first bus is the first frame in which
