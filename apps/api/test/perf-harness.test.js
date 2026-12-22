@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import tls from 'node:tls';
 import { gunzipSync } from 'node:zlib';
+import { Waits, dexoptStatus, readLine, sumOf } from '../../../scripts/perf/android-log.mjs';
 import { atEdge, cacheControlFor, encodingFor, parseHeaderRules } from '../../../scripts/perf/edge.mjs';
 import { createLink, loopbackTarget, makeCertificate } from '../../../scripts/perf/link.mjs';
 import { countIn } from '../../../scripts/perf/mac.mjs';
@@ -448,4 +449,54 @@ test('the Mac runner counts what reached the link within the wait', () => {
     request(55, 10),
   ];
   assert.deepEqual(countIn(events, { from: 1_000, to: 1_050 }), { requests: 3, aborted: 1, connections: 1, bytes: 130 });
+});
+
+const cardLine = (ms, temp) => `12-23 04:30:01.123  4321  4321 I perf    : perf launch_first_card ${ms} ${temp}\n`;
+
+test('the Android log gives the app’s own waits and the system’s Displayed time, and nothing else', () => {
+  assert.deepEqual(readLine('12-23 04:30:01.123  4321  4321 I perf    : perf tab_switch 151 cold nearby'), {
+    wait: 'tab_switch',
+    ms: 151,
+    temp: 'cold',
+    detail: 'nearby',
+  });
+  assert.equal(readLine(cardLine(267, 'warm').trimEnd()).detail, null);
+  const shown = (took) =>
+    readLine(`I ActivityTaskManager: Displayed sh.rcn.terminus.dev/sh.rcn.terminus.ui.MainActivity for user 0: +${took}`).ms;
+  assert.equal(shown('240ms'), 240);
+  assert.equal(shown('1s42ms'), 1_042);
+  assert.equal(readLine('I ActivityTaskManager: Fully drawn sh.rcn.terminus.dev/.ui.MainActivity: +303ms'), null);
+  assert.equal(readLine('I SomethingElse: perf is fine'), null);
+});
+
+test('a wait split across two chunks of the log is still read, before or after it is asked for', async () => {
+  const waits = new Waits();
+  const line = cardLine(267, 'cold');
+  waits.feed(line.slice(0, 50));
+  const asked = waits.next({ wait: 'launch_first_card', temp: 'cold' }, 1_000);
+  waits.feed(line.slice(50));
+  assert.equal((await asked).ms, 267);
+  assert.equal((await waits.next({ wait: 'launch_first_card' }, 1_000)).ms, 267);
+});
+
+test('a launch that was meant to be cold and came warm is refused, not counted', async () => {
+  const waits = new Waits();
+  waits.feed(cardLine(31, 'warm'));
+  await assert.rejects(waits.next({ wait: 'launch_first_card', temp: 'cold' }, 1_000), /came warm, not cold/);
+});
+
+test('waits forgotten before an action never answer for the next one, and a miss says what was seen', async () => {
+  const waits = new Waits();
+  waits.feed(cardLine(267, 'cold'));
+  waits.forget();
+  waits.feed('I perf    : perf tab_switch 90 warm now\n');
+  await assert.rejects(waits.next({ wait: 'launch_first_card' }, 1), /the app said: tab_switch 90 warm now/);
+});
+
+test('the compile state is the one of the package asked about', () => {
+  const dump =
+    '[sh.rcn.other]\n  arm64: [status=verify] [reason=install]\n[sh.rcn.terminus.dev]\n  arm64: [status=speed-profile] [reason=cmdline]\n';
+  assert.equal(dexoptStatus(dump, 'sh.rcn.terminus.dev'), 'speed-profile');
+  assert.equal(dexoptStatus(dump, 'sh.rcn.absent'), 'unknown');
+  assert.equal(sumOf({ open: { ms: 200 }, start: { ms: 111 } }, 'ms'), 311);
 });
