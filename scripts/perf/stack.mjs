@@ -10,6 +10,7 @@ export const OUT = join(ROOT, 'build/perf');
 const FIRST_PORT = Number(process.env.PERF_PORT ?? 8801);
 const LINKS = 8;
 export const PORTS = { stub: FIRST_PORT, links: Array.from({ length: LINKS }, (_, i) => FIRST_PORT + 1 + i) };
+export const WEDNESDAY_10AM_IN_TERM = '2026-10-07T02:00:00Z';
 const SOCKETS = mkdtempSync(join(tmpdir(), 'perf-'));
 
 const children = new Set();

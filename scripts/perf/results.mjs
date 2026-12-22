@@ -22,6 +22,7 @@ export function p90(runs) {
 const toMicroseconds = (ms) => Math.round(ms * 1_000) / 1_000;
 const isNumber = (x) => typeof x === 'number' && Number.isFinite(x);
 const isText = (x) => typeof x === 'string' && x !== '';
+const isCountOrLeftOut = (x) => x === undefined || (Number.isInteger(x) && x >= 0);
 
 const RULES = {
   client: (x) => CLIENTS.includes(x),
@@ -37,6 +38,8 @@ const RULES = {
   date: (x) => !Number.isNaN(Date.parse(x)),
   where: isText,
   notes: (x) => typeof x === 'string',
+  retaken: isCountOrLeftOut,
+  retried: isCountOrLeftOut,
 };
 
 export const problemsIn = (result) => Object.keys(RULES).filter((field) => !RULES[field](result?.[field]));

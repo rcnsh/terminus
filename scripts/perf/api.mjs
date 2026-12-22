@@ -3,9 +3,11 @@ import http from 'node:http';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
+import { startCanary } from './canary.mjs';
 import { PROFILES } from './profiles.mjs';
 import { SteadySpeed, TEMPS, makeResult, writeResults } from './results.mjs';
-import { OUT, PORTS, ask, askJson, commitNow, inTurns, startLink } from './stack.mjs';
+import { takeRuns, wholePaths } from './runs.mjs';
+import { OUT, PORTS, WEDNESDAY_10AM_IN_TERM, ask, askJson, commitNow, inTurns, startLink } from './stack.mjs';
 
 const { values: o } = parseArgs({
   options: {
@@ -22,7 +24,6 @@ const LINK_PORTS = PORTS.links.map((port) => port - PORTS.stub + STUB_PORT);
 const WORKER_ROUNDS = Math.max(RUNS, 60);
 const TRIES_A_ROUND = 10;
 const WORKER_WARM_UPS = 30;
-const WEDNESDAY_10AM_IN_TERM = '2026-10-07T02:00:00Z';
 const WORKER_NOTE =
   'Worker time under Node with an in-memory D1 and a fake feed that answers at once: compare it only with itself, never with production.';
 const LINK_NOTE = 'New connection for each run when cold, one kept connection when warm. Accept-Encoding: gzip, as the apps send.';
@@ -129,11 +130,12 @@ async function once(c, port, agent) {
   const { token = null, body } = { ...c, ...more };
   const headers = { 'accept-encoding': 'gzip', ...c.headers, ...(token ? { authorization: `Bearer ${token}` } : {}) };
   workerMs = null;
+  const from = Date.now();
   const startedAt = performance.now();
   const res = await ask({ port, method: c.method, path: c.path, headers, body, agent });
   const ms = performance.now() - startedAt;
   if (res.status >= 300) throw new Error(`${c.key}: ${res.status} ${decoded(res)}`);
-  return { ms, workerMs, bodyBytes: decoded(res).length, sentBytes: res.body.length };
+  return { from, to: from + ms, ms, workerMs, bodyBytes: decoded(res).length, sentBytes: res.body.length };
 }
 
 const pathOf = (c) => ({ id: c.key, name: c.key.split(' ')[1].split('?')[0] });
@@ -186,7 +188,9 @@ async function workerTimes(temp, speed) {
   );
 }
 
-async function linkTimes({ profileName, temp, cases, shard }, listen) {
+const lost = [];
+
+async function linkTimes({ profileName, temp, cases, shard, canary }, listen) {
   const link = await startLink({
     profile: profileName,
     listen,
@@ -195,30 +199,47 @@ async function linkTimes({ profileName, temp, cases, shard }, listen) {
   });
   const agent = new http.Agent({ keepAlive: temp === 'warm', maxSockets: 1 });
   const results = [];
-  if (temp === 'warm') await ask({ port: link.port, path: '/api/auth/config', agent });
   for (const c of cases) {
-    const taken = [];
-    await link.mark(c.key);
-    for (let i = 0; i < RUNS; i++) taken.push(await once(c, link.port, agent));
-    const { requests, connections, upBytes, downBytes } = await link.counts();
-    if (requests !== RUNS || connections !== (temp === 'cold' ? RUNS : 0))
-      throw new Error(`${c.key}, ${profileName} ${temp}: ${requests} requests on ${connections} new connections`);
-    results.push(
-      makeResult({
-        client: 'api',
-        path: pathOf(c),
-        profile: profileName,
-        temp,
-        runs: taken.map((t) => t.ms),
-        requests: 1,
-        bytes: Math.round((upBytes + downBytes) / RUNS),
-        bodyBytes: taken[0].bodyBytes,
-        compressedBodyBytes: taken[0].sentBytes,
-        commit,
-        where: 'stub+link',
-        notes: LINK_NOTE,
-      }),
-    );
+    const visit = async (missing) => {
+      const taken = [];
+      if (temp === 'warm') await ask({ port: link.port, path: '/api/auth/config', agent });
+      for (let i = 0; i < missing; i++) {
+        await link.mark(c.key);
+        const run = await once(c, link.port, agent);
+        const { requests, connections, upBytes, downBytes } = await link.counts();
+        if (requests !== 1 || connections !== (temp === 'cold' ? 1 : 0))
+          throw new Error(`${requests} requests on ${connections} new connections`);
+        taken.push({ ...run, id: c.key, profile: profileName, temp, linkBytes: upBytes + downBytes });
+      }
+      return taken;
+    };
+    const { parts, why } = await takeRuns({
+      runs: RUNS,
+      visit,
+      canary,
+      say: (text) => console.log(`${c.key} ${profileName} ${temp}, ${text}`),
+    });
+    const { whole, lost: short } = wholePaths(parts, RUNS);
+    lost.push(...short, ...(why ? [`${c.key} ${profileName} ${temp}: ${why}`] : []));
+    for (const { taken, retaken, retried } of whole)
+      results.push(
+        makeResult({
+          client: 'api',
+          path: pathOf(c),
+          profile: profileName,
+          temp,
+          runs: taken.map((t) => t.ms),
+          requests: 1,
+          bytes: Math.round(taken.reduce((sum, t) => sum + t.linkBytes, 0) / RUNS),
+          bodyBytes: taken[0].bodyBytes,
+          compressedBodyBytes: taken[0].sentBytes,
+          retaken,
+          retried,
+          commit,
+          where: 'stub+link',
+          notes: LINK_NOTE,
+        }),
+      );
   }
   agent.destroy();
   link.stop();
@@ -232,12 +253,22 @@ if (o.profile.includes('none')) {
   console.log(`Yardstick: ${speed.yardstickMs} ms`);
 }
 const SHARDS = { wifi: 2, slow4g: 4 };
-for (const profileName of o.profile.filter((name) => name !== 'none')) {
+const linkProfiles = o.profile.filter((name) => name !== 'none');
+const canary = linkProfiles.length ? await startCanary() : null;
+for (const profileName of linkProfiles) {
   const count = SHARDS[profileName];
   const jobs = ['cold', 'warm'].flatMap((temp) =>
-    Array.from({ length: count }, (_, shard) => ({ profileName, temp, shard, cases: CASES.filter((_c, i) => i % count === shard) })),
+    Array.from({ length: count }, (_, shard) => ({
+      profileName,
+      temp,
+      shard,
+      canary,
+      cases: CASES.filter((_c, i) => i % count === shard),
+    })),
   );
   save(profileName, await inTurns(jobs, LINK_PORTS.slice(0, profileName === 'wifi' ? 2 : jobs.length), linkTimes));
 }
+canary?.stop();
+for (const path of lost) console.log(`NOT MEASURED ${path}`);
 console.log(`Routes in the spec with no case here: ${unmeasured.join(', ')}`);
-process.exit(0);
+process.exit(lost.length ? 1 : 0);

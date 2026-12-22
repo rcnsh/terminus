@@ -1,0 +1,73 @@
+const CRASHES_IN_A_ROW = 3;
+const RETAKES_PER_RUN = 3;
+const FEWEST_RETAKES = 10;
+
+const nameOf = ({ id, profile, temp }) => [id, profile, temp].filter(Boolean).join(' ');
+
+export async function takeRuns({ runs, visit, canary, mostRetakes = Math.max(FEWEST_RETAKES, RETAKES_PER_RUN * runs), say = console.log }) {
+  const paths = new Map();
+  let [retried, crashes, stalledVisits] = [0, 0, 0];
+  let why = null;
+  const short = () => [...paths.values()].filter((path) => !path.why && path.taken.length < runs);
+  const missing = () => (paths.size ? Math.max(...short().map((path) => runs - path.taken.length)) : runs);
+
+  while (!why && (!paths.size || short().length)) {
+    await canary.calm();
+    const from = canary.now();
+    let items = [];
+    try {
+      items = await visit(missing());
+      crashes = 0;
+      if (!items.length) why = 'nothing was measured';
+    } catch (err) {
+      if (await canary.stalledIn({ from, to: canary.now() })) {
+        if (++stalledVisits > mostRetakes) why = `local connections stalled in ${stalledVisits} runs`;
+      } else if (++crashes >= CRASHES_IN_A_ROW) {
+        why = err.message;
+      } else {
+        retried++;
+        say(`again: ${err.message}`);
+      }
+      continue;
+    }
+    for (const item of items) {
+      const name = nameOf(item);
+      if (!paths.has(name)) paths.set(name, { ...item, taken: [], stalled: 0 });
+      const path = paths.get(name);
+      if (path.why || path.taken.length === runs) continue;
+      const spans = item.spans ?? [item];
+      const stalls = await Promise.all(spans.map((span) => canary.stalledIn(span)));
+      if (!stalls.includes(true)) path.taken.push(item);
+      else if (++path.stalled > mostRetakes) path.why = `local connections stalled in ${path.stalled} runs`;
+    }
+  }
+  const parts = [...paths.values()].map(({ stalled, ...path }) => ({
+    ...path,
+    why: path.why ?? (path.taken.length < runs ? why : null),
+    retaken: stalled + stalledVisits,
+    retried,
+  }));
+  return { parts, why: paths.size ? null : why };
+}
+
+export function wholePaths(parts, runs) {
+  const paths = new Map();
+  for (const part of parts) {
+    const path = paths.get(nameOf(part));
+    if (!path) {
+      paths.set(nameOf(part), { ...part });
+      continue;
+    }
+    path.taken = [...path.taken, ...part.taken];
+    path.why ??= part.why;
+    path.retaken += part.retaken;
+    path.retried += part.retried;
+  }
+  const isWhole = (path) => path.taken.length === runs;
+  return {
+    whole: [...paths.values()].filter(isWhole),
+    lost: [...paths.values()]
+      .filter((path) => !isWhole(path))
+      .map((path) => `${nameOf(path)}: ${path.taken.length} of ${runs} runs${path.why ? `, ${path.why}` : ''}`),
+  };
+}

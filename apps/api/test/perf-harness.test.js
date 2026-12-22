@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import tls from 'node:tls';
 import { gunzipSync } from 'node:zlib';
 import { Waits, dexoptStatus, readLine, sumOf } from '../../../scripts/perf/android-log.mjs';
+import { Canary } from '../../../scripts/perf/canary.mjs';
 import { atEdge, cacheControlFor, encodingFor, parseHeaderRules } from '../../../scripts/perf/edge.mjs';
 import { createLink, loopbackTarget, makeCertificate } from '../../../scripts/perf/link.mjs';
 import { countIn } from '../../../scripts/perf/mac.mjs';
@@ -17,6 +18,7 @@ import { parseMark } from '../../../scripts/perf/mac-app.mjs';
 import { PROFILES, profileNamed } from '../../../scripts/perf/profiles.mjs';
 import { reportOf } from '../../../scripts/perf/report.mjs';
 import { SteadySpeed, makeResult, median, p90, problemsIn } from '../../../scripts/perf/results.mjs';
+import { takeRuns, wholePaths } from '../../../scripts/perf/runs.mjs';
 import { Lane, LaneWriter, ShapedSocket, Turns } from '../../../scripts/perf/shape.mjs';
 
 function fakeClock() {
@@ -499,4 +501,156 @@ test('the compile state is the one of the package asked about', () => {
   assert.equal(dexoptStatus(dump, 'sh.rcn.terminus.dev'), 'speed-profile');
   assert.equal(dexoptStatus(dump, 'sh.rcn.absent'), 'unknown');
   assert.equal(sumOf({ open: { ms: 200 }, start: { ms: 111 } }, 'ms'), 311);
+});
+
+function fakeCanary() {
+  const clock = fakeClock();
+  const probes = [];
+  const connect = () => new Promise((done, fail) => probes.push({ done, fail }));
+  const wait = async (ms) => {
+    clock.runUntil(clock.now() + ms);
+    await new Promise((done) => setImmediate(done));
+  };
+  const canary = new Canary({ connect, now: clock.now, wait });
+  const probe = async (at, answeredAt = null, failure = null) => {
+    clock.runUntil(at);
+    const probed = canary.probe();
+    const { done, fail } = probes.at(-1);
+    if (answeredAt === null) return;
+    clock.runUntil(answeredAt);
+    if (failure) fail(failure);
+    else done();
+    await probed;
+  };
+  return { canary, clock, probe, wait, answer: () => probes.at(-1).done() };
+}
+
+test('a stall is the time a new connection waited, and one interval either side of it', async () => {
+  const { canary, probe } = fakeCanary();
+  await probe(1_000, 1_050);
+  await probe(5_000, 7_000);
+  await probe(9_000, 9_001);
+  assert.deepEqual(canary.stalls, [{ from: 5_000, to: 7_000 }]);
+  assert.equal(await canary.stalledIn({ from: 900, to: 4_700 }), false);
+  assert.equal(await canary.stalledIn({ from: 900, to: 4_800 }), true);
+  assert.equal(await canary.stalledIn({ from: 5_500, to: 5_600 }), true);
+  assert.equal(await canary.stalledIn({ from: 7_200, to: 8_000 }), true);
+  assert.equal(await canary.stalledIn({ from: 7_300, to: 8_000 }), false);
+});
+
+test('a connection still unanswered is a stall already, and a calm canary has none', async () => {
+  const { canary, clock, probe, wait, answer } = fakeCanary();
+  await probe(1_000);
+  assert.equal(await canary.stalledIn({ from: 0, to: 700 }), false);
+  assert.equal(await canary.stalledIn({ from: 0, to: 1_010 }), true, 'waits until the probe is known to be slow');
+  let calmAt = null;
+  const calm = canary.calm().then(() => (calmAt = clock.now()));
+  for (let i = 0; i < 20; i++) await wait(10);
+  assert.equal(calmAt, null);
+  const answeredAt = clock.now();
+  answer();
+  await calm;
+  assert.ok(calmAt > answeredAt + 250, `calm at ${calmAt}, answered at ${answeredAt}`);
+});
+
+test('a canary that cannot connect says so, and does not report calm', async () => {
+  const { canary, probe } = fakeCanary();
+  await probe(1_000, 1_001, new Error('refused'));
+  await assert.rejects(canary.stalledIn({ from: 0, to: 10 }), /can't connect: refused/);
+});
+
+const stalledAt = (...times) => ({
+  now: () => 0,
+  calm: async () => {},
+  stalledIn: async ({ from, to }) => times.some((at) => at >= from && at <= to),
+});
+const quiet = () => {};
+
+test('only the paths a stall overlapped are taken again, and each says how often', async () => {
+  let at = 0;
+  const visit = async () => {
+    at += 100;
+    return [
+      { id: 'P3', temp: 'cold', from: at, to: at + 10, ms: at },
+      {
+        id: 'P1',
+        temp: 'cold',
+        spans: [
+          { from: at + 20, to: at + 25 },
+          { from: at + 30, to: at + 40 },
+        ],
+        ms: at,
+      },
+    ];
+  };
+  const { parts } = await takeRuns({ runs: 3, visit, canary: stalledAt(235, 335), say: quiet });
+  const byId = Object.fromEntries(parts.map((p) => [p.id, p]));
+  assert.deepEqual([byId.P3.taken.map((t) => t.ms), byId.P3.retaken], [[100, 200, 300], 0]);
+  assert.deepEqual([byId.P1.taken.map((t) => t.ms), byId.P1.retaken], [[100, 400, 500], 2]);
+});
+
+test('a path that stalls past the limit is lost, and the others are kept', async () => {
+  let visits = 0;
+  const visit = async () => {
+    visits++;
+    return [
+      { id: 'P3', temp: 'cold', from: 0, to: 1, ms: 5 },
+      { id: 'P5', temp: 'cold', from: 9, to: 9, ms: 5 },
+    ];
+  };
+  const { parts } = await takeRuns({ runs: 2, visit, canary: stalledAt(9), mostRetakes: 4, say: quiet });
+  const { whole, lost } = wholePaths(parts, 2);
+  assert.equal(visits, 5);
+  assert.deepEqual(
+    whole.map((p) => p.id),
+    ['P3'],
+  );
+  assert.deepEqual(lost, ['P5 cold: 0 of 2 runs, local connections stalled in 5 runs']);
+});
+
+test('a run that fails is taken again and counted, as a retake when connections were stalling', async () => {
+  const failing = (times) => {
+    let left = times;
+    return async () => {
+      if (left-- > 0) throw new Error('the app stopped');
+      return [{ id: 'P3', temp: 'cold', from: 5, to: 6, ms: 5 }];
+    };
+  };
+  const take = (times, canary) => takeRuns({ runs: 2, visit: failing(times), canary, say: quiet });
+  const crashed = (await take(2, stalledAt())).parts[0];
+  assert.deepEqual([crashed.taken.length, crashed.retried, crashed.retaken], [2, 2, 0]);
+  const stalled = (await take(4, stalledAt(0))).parts[0];
+  assert.deepEqual([stalled.taken.length, stalled.retried, stalled.retaken], [2, 0, 4]);
+  assert.deepEqual(await take(3, stalledAt()), { parts: [], why: 'the app stopped' });
+});
+
+test('a sample one part of the job left short is refused, whatever the other parts took', async () => {
+  let left = 2;
+  const crashes = async () => {
+    if (left-- <= 0) throw new Error('the app stopped');
+    return [{ id: 'P5', profile: 'wifi', temp: 'cold', from: 0, to: 1, ms: 5 }];
+  };
+  const some = (await takeRuns({ runs: 5, visit: crashes, canary: stalledAt(), say: quiet })).parts;
+  const path = (id, taken, more = {}) => ({
+    id,
+    profile: 'wifi',
+    temp: 'cold',
+    taken: Array(taken).fill({}),
+    why: null,
+    retaken: 1,
+    retried: 0,
+    ...more,
+  });
+  const { whole, lost } = wholePaths([...some, path('P5', 5), path('P3', 5), path('P3', 5, { retaken: 2, retried: 1 })], 10);
+  assert.deepEqual(
+    whole.map((p) => [p.id, p.taken.length, p.retaken, p.retried]),
+    [['P3', 10, 3, 1]],
+  );
+  assert.deepEqual(lost, ['P5 wifi cold: 7 of 10 runs, the app stopped']);
+});
+
+test('a result may say how many runs were taken again, and one from before that still reads', () => {
+  assert.equal(makeResult({ ...RESULT, retaken: 2, retried: 0 }).retaken, 2);
+  assert.deepEqual(problemsIn(makeResult(RESULT)), []);
+  assert.throws(() => makeResult({ ...RESULT, retaken: -1, retried: 'one' }), /retaken, retried/);
 });

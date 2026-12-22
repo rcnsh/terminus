@@ -4,7 +4,8 @@
 fake feed: rule 2 holds, and nothing here ever calls NUS, LTA or
 terminus.run). Use it before and after a change meant to make something
 faster. Nothing in CI asserts on a time: `apps/api/test/perf-harness.test.js`
-tests the link's maths with a fake clock.
+tests the link's maths, the stall canary and the retaking of runs with fake
+clocks.
 
 ## Running it
 
@@ -91,6 +92,47 @@ flight). `GET /counts` reads them without a mark, and `POST /drop` closes
 every connection, so that the next request pays a handshake again. Or start
 one link per run.
 
+## Stalls
+
+Now and then this Mac holds up every new connection to `127.0.0.1` and
+`::1`, mostly for 2 to 8 s. The cause isn't known. It comes in bursts, and
+more of them the more new connections the Mac opens: up to one every 13 s
+with 25 or more a second, and none in 90 s with 5. A run that opens a
+connection in a burst gains those seconds, and they aren't the client's.
+
+`scripts/perf/canary.mjs` watches for them. While a runner works, it opens a
+connection of its own every 250 ms, and one not answered in 100 ms is a
+stall. That is often enough, as a burst lasts seconds, and rare enough not
+to bring one on. IPv4 alone will do: `::1` stalls at the same moments.
+
+`takeRuns()` in `scripts/perf/runs.mjs` takes a sample with it. The runner
+gives it a `visit`, which measures one or more paths once and returns
+`{ id, temp, from, to, … }` for each (`spans` for a sum of several waits),
+in `Date.now()` time:
+
+```js
+const canary = await startCanary();
+const { parts, why } = await takeRuns({ runs: 10, visit, canary });
+const { whole, lost } = wholePaths(parts, 10);
+canary.stop();
+```
+
+- A path whose time overlaps a stall, give or take 250 ms, is thrown away
+  and taken again; the other paths of that visit count. The next visit
+  starts once connections are answered again.
+- `retaken` in a result is how many of its runs were thrown away for a
+  stall, and `retried` how many visits failed (the app crashed, a wait never
+  ended) and were made again. Neither is among `runs`.
+- A path gives up after 3 stalled runs for each one asked for (at least 10),
+  or after 3 failed visits in a row. It is then printed as `NOT MEASURED`
+  with the reason, the exit status is 1, and the other paths are still
+  written. A path with fewer runs than asked for is never written.
+
+`api.mjs` does this for its runs through the link. So as not to
+bring a burst on, a runner opens no local connection a real client wouldn't:
+the link keeps its connections to the stub, and the runner's own requests
+share one.
+
 ## Results
 
 `scripts/perf/results.mjs` holds the schema and the maths. Make each result
@@ -111,6 +153,7 @@ list.
 | `requests`, `bytes` | per run, from the link, when the end condition was met |
 | `commit`, `date`, `where` | `+edits` after the commit when the tree was dirty; `where` is e.g. `stub+link` |
 | `notes` | free text |
+| `retaken`, `retried` | left out, or how many runs were taken again: "Stalls" above |
 
 A runner may add its own fields. The web's: `lcp`, `cls`, `totalBlockingMs`
 (long tasks over 50 ms, in the last page of the path), P1's `waits` and
@@ -206,8 +249,9 @@ change under a quarter shows nothing. Through the link, `cold`
 is a new connection for each run and `warm` one kept connection. The runner
 prints the routes in the spec that it has no case for.
 
-The stub's clock starts at 10:00 on Wednesday 7 October 2026, in term, so the
-answers don't depend on when it is run. It runs on from there, and each reset
+The stub's clock starts at 10:00 on Wednesday 7 October 2026, in term
+(`WEDNESDAY_10AM_IN_TERM` in `stack.mjs`), so the answers don't depend on
+when it is run. It runs on from there, and each reset
 before a `cold` run puts it back.
 
 ### Android
