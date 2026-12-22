@@ -11,11 +11,11 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { atEdge, parseHeaderRules } from './edge.mjs';
 import { profileNamed } from './profiles.mjs';
-import { Lane, ShapedSocket, realClock } from './shape.mjs';
+import { Lane, ShapedSocket, Turns, realClock } from './shape.mjs';
 
 const TCP_AND_TLS_ROUND_TRIPS = 2;
 const TCP_ROUND_TRIPS = 1;
-const CHUNK_BYTES = 16_384;
+const FRAME_BYTES = 16_384;
 const HEADERS_FILE = new URL('../../apps/web/public/_headers', import.meta.url);
 const NOT_FORWARDED = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'http2-settings']);
 
@@ -53,17 +53,18 @@ function readAll(stream) {
   });
 }
 
-async function sendInTurn(res, body) {
-  for (let at = 0; at < body.length && !res.destroyed; at += CHUNK_BYTES) {
-    await new Promise((sent) => {
-      res.once('close', sent);
-      res.write(body.subarray(at, at + CHUNK_BYTES), () => {
-        res.off('close', sent);
-        sent();
-      });
+function sendInTurns(turns, out, { status, headers, body }) {
+  const sendFrom = (at) =>
+    turns.take(() => {
+      if (out.destroyed || out.closed) return;
+      if (at === 0 && out.respond) out.respond({ ':status': status, ...headers });
+      else if (at === 0) out.writeHead(status, headers);
+      if (out.writableEnded) return;
+      const next = at + FRAME_BYTES;
+      if (next >= body.length) out.end(body.subarray(at));
+      else out.write(body.subarray(at, next), () => sendFrom(next));
     });
-  }
-  res.end();
+  sendFrom(0);
 }
 
 export function createLink({ profile, target, tls = null, edge = true, log = () => {}, clock = realClock }) {
@@ -110,6 +111,7 @@ export function createLink({ profile, target, tls = null, edge = true, log = () 
   };
 
   async function handle(connection, req, res) {
+    const out = req.method === 'HEAD' ? res : (res.stream ?? res);
     const startedAt = clock.now();
     const reused = connection.requests > 0;
     connection.requests++;
@@ -129,18 +131,17 @@ export function createLink({ profile, target, tls = null, edge = true, log = () 
       entry.requestBytes = headerBytes(req.headers) + sent.length;
       const answer = atThisAddress(req, await ask(req, sent));
       const facts = { method: req.method, path: req.url.split('?')[0], requestHeaders: req.headers, rules };
-      const out = edge ? atEdge({ ...facts, ...answer }) : answer;
+      const reply = edge ? atEdge({ ...facts, ...answer }) : answer;
       ttfbMs = clock.now() - startedAt;
       Object.assign(entry, {
-        status: out.status,
+        status: reply.status,
         bodyBytes: answer.body.length,
-        responseBytes: headerBytes(out.headers) + out.body.length,
+        responseBytes: headerBytes(reply.headers) + reply.body.length,
       });
       if (res.destroyed) return;
-      const headers = { ...out.headers };
-      if (![204, 304].includes(out.status) && req.method !== 'HEAD') headers['content-length'] = out.body.length;
-      res.writeHead(out.status, headers);
-      await sendInTurn(res, out.body);
+      const headers = { ...reply.headers };
+      if (![204, 304].includes(reply.status) && req.method !== 'HEAD') headers['content-length'] = reply.body.length;
+      sendInTurns(connection.turns, out, { ...reply, headers });
     } catch (err) {
       entry.error = err.message;
       if (res.destroyed || res.headersSent) return;
@@ -153,6 +154,7 @@ export function createLink({ profile, target, tls = null, edge = true, log = () 
     const connection = { id: ++connections, requests: 0 };
     since.connections++;
     const socket = new ShapedSocket(raw, { up, down, handshakeMs: rttMs * (tls ? TCP_ROUND_TRIPS : TCP_AND_TLS_ROUND_TRIPS) });
+    connection.turns = new Turns(socket);
     live.add(socket);
     write('connect', { connection: connection.id });
     socket.on('error', () => {});

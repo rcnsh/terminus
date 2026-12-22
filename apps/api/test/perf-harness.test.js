@@ -11,7 +11,7 @@ import { parseMark } from '../../../scripts/perf/mac-app.mjs';
 import { PROFILES, profileNamed } from '../../../scripts/perf/profiles.mjs';
 import { reportOf } from '../../../scripts/perf/report.mjs';
 import { makeResult, median, p90, problemsIn } from '../../../scripts/perf/results.mjs';
-import { Lane, LaneWriter, ShapedSocket } from '../../../scripts/perf/shape.mjs';
+import { Lane, LaneWriter, ShapedSocket, Turns } from '../../../scripts/perf/shape.mjs';
 
 function fakeClock() {
   let now = 0;
@@ -122,6 +122,39 @@ test('a new connection pays its handshake once, before the first byte', () => {
   assert.equal(Buffer.concat(raw.written).toString(), 'reply');
 });
 
+test('a small reply waits for the frame on the wire and nothing else of a big one', async () => {
+  const clock = fakeClock();
+  const slow = new Lane({ bitsPerSecond: PROFILES.slow4g.downBitsPerSecond, delayMs: 75, clock });
+  const socket = new ShapedSocket(new FakeSocket(), { up: lane(clock), down: slow, handshakeMs: 0 });
+  const turns = new Turns(socket, async () => {});
+  const settle = () => new Promise((done) => setImmediate(done));
+  const FRAME = 16_384;
+  let bigFrames = 0;
+  const nextOfBig = () =>
+    turns.take(() => {
+      bigFrames++;
+      socket.write(Buffer.alloc(FRAME), nextOfBig);
+    });
+  nextOfBig();
+  await settle();
+  clock.runUntil(40);
+  let smallWritten = false;
+  let smallSentAt = null;
+  turns.take(() => {
+    smallWritten = true;
+    socket.write(Buffer.alloc(1_000), () => (smallSentAt = clock.now()));
+  });
+  await settle();
+  assert.equal(smallWritten, false, 'its turn comes when the frame has gone');
+  for (let now = 41; now < 400; now++) {
+    clock.runUntil(now);
+    await settle();
+  }
+  const frameMs = (FRAME * 8_000) / 1_600_000;
+  assert.ok(smallSentAt >= frameMs && smallSentAt <= frameMs + 5 + 2, `sent at ${smallSentAt}, one frame is ${frameMs}`);
+  assert.ok(bigFrames >= 4, `the big one went on: ${bigFrames} frames`);
+});
+
 test('over HTTP/2, a small reply goes in between the parts of a big one asked for first', async (t) => {
   const big = 4_000_000;
   const target = http.createServer((req, res) => res.end(Buffer.alloc(req.url === '/big' ? big : 10))).listen(0, '127.0.0.1');
@@ -153,6 +186,70 @@ test('over HTTP/2, a small reply goes in between the parts of a big one asked fo
   assert.equal(got['/big'], big);
   assert.equal(log.filter((e) => e.type === 'connect').length, 1);
   assert.deepEqual(link.counts().requests, 2);
+});
+
+async function linkTo(t, answer, { tls = makeCertificate(), ...over } = {}) {
+  const target = http.createServer(answer).listen(0, '127.0.0.1');
+  await once(target, 'listening');
+  const log = new EventEmitter();
+  const profile = { rttMs: 0, downBitsPerSecond: 800_000, upBitsPerSecond: 80_000_000 };
+  const link = createLink({
+    profile,
+    target: `127.0.0.1:${target.address().port}`,
+    tls,
+    log: (e) => e.type === 'request' && log.emit('request', e),
+    ...over,
+  });
+  link.server.listen(0, '127.0.0.1');
+  await once(link.server, 'listening');
+  t.after(async () => {
+    await link.close();
+    target.closeAllConnections();
+    target.close();
+  });
+  return { link, log, target, port: link.server.address().port };
+}
+
+test('over HTTP/2, about one frame of a big reply arrives ahead of a small one, not the three Node would buffer', async (t) => {
+  const FRAME = 16_384;
+  const asked = new EventEmitter();
+  const profile = { rttMs: 0, downBitsPerSecond: 4_000_000, upBitsPerSecond: 80_000_000 };
+  const { port } = await linkTo(
+    t,
+    (req, res) => {
+      asked.emit(req.url);
+      res.end(Buffer.alloc(req.url === '/big' ? 2_000_000 : 1_000));
+    },
+    { profile },
+  );
+  const client = http2.connect(`https://localhost:${port}`, { rejectUnauthorized: false, settings: { initialWindowSize: 6_000_000 } });
+  t.after(() => client.destroy());
+  await once(client, 'connect');
+  client.setLocalWindowSize(16_000_000);
+  let big = 0;
+  const ask = (path) => client.request({ ':path': path }).on('error', () => {});
+  const first = ask('/big').on('data', (chunk) => (big += chunk.length));
+  await once(first, 'data');
+  const ahead = [];
+  for (let i = 0; i < 6; i++) {
+    const reached = once(asked, '/small').then(() => big);
+    const small = ask('/small').resume();
+    const before = await reached;
+    await once(small, 'end');
+    ahead.push(big - before);
+  }
+  assert.ok(median(ahead) < 2 * FRAME, `bytes ahead of each small reply: ${ahead}`);
+});
+
+test('a HEAD request over HTTP/2 is answered, and is then no longer open', async (t) => {
+  const { link, log, port } = await linkTo(t, (_req, res) => res.end());
+  const client = http2.connect(`https://localhost:${port}`, { rejectUnauthorized: false });
+  t.after(() => client.destroy());
+  const logged = once(log, 'request');
+  const [headers] = await once(client.request({ ':method': 'HEAD', ':path': '/' }).resume(), 'response');
+  assert.equal(headers[':status'], 200);
+  assert.equal((await logged)[0].aborted, false);
+  assert.equal(link.counts().open, 0);
 });
 
 test('the two profiles are what docs/performance.md says, and a wrong name is refused', () => {

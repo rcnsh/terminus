@@ -3,6 +3,7 @@ import { Duplex } from 'node:stream';
 const TIMER_LATENESS_MS = 5;
 const PACKET_BYTES = 1_460;
 const SEGMENT_MS = 4;
+const IMMEDIATES_TO_REACH_THE_SOCKET = 3;
 
 export const realClock = {
   now: () => performance.now(),
@@ -92,6 +93,7 @@ export class ShapedSocket extends Duplex {
     const openAt = up.clock.now() + handshakeMs;
     this.up = new LaneWriter(up, { openAt, deliver: (chunk) => this.push(chunk) });
     this.down = new LaneWriter(down, { openAt, deliver: (chunk) => (chunk === null ? raw.end() : raw.write(chunk)) });
+    this.sending = false;
     raw.on('data', (chunk) => {
       raw.pause();
       this.up.send(chunk, () => raw.resume());
@@ -104,7 +106,12 @@ export class ShapedSocket extends Duplex {
   _read() {}
 
   _write(chunk, _encoding, done) {
-    this.down.send(chunk, done);
+    this.sending = true;
+    this.down.send(chunk, () => {
+      this.sending = false;
+      done();
+      if (!this.sending) this.emit('idle');
+    });
   }
 
   _final(done) {
@@ -117,5 +124,34 @@ export class ShapedSocket extends Duplex {
     this.down.close();
     this.raw.destroy();
     done(err);
+  }
+}
+
+const reachesTheSocket = async () => {
+  for (let i = 0; i < IMMEDIATES_TO_REACH_THE_SOCKET; i++) await new Promise((done) => setImmediate(done));
+};
+
+export class Turns {
+  constructor(socket, settled = reachesTheSocket) {
+    this.socket = socket;
+    this.settled = settled;
+    this.waiting = [];
+    this.giving = false;
+    socket.on('idle', () => this.give());
+  }
+
+  take(write) {
+    this.waiting.push(write);
+    this.give();
+  }
+
+  async give() {
+    if (this.giving) return;
+    this.giving = true;
+    while (this.waiting.length && !this.socket.sending) {
+      this.waiting.shift()();
+      await this.settled();
+    }
+    this.giving = false;
   }
 }
