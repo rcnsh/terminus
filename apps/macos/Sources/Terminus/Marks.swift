@@ -210,6 +210,8 @@ extension Marks {
         ended(wait)
     }
 
+    static func mapMoved() { gaveUp(.mapFirstBus) }
+
     static func map(visible: Bool) {
         guard visible != mapShows else { return }
         mapShows = visible

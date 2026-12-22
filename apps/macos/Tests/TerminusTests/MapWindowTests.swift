@@ -83,3 +83,82 @@ import Testing
         #expect(off(view) < 1e-6)
     }
 }
+
+extension KeepOnMapTests {
+    private static let campus = """
+        {"stops":[{"code":"W","name":"W","lat":1.295,"lon":103.775},{"code":"E","name":"E","lat":1.305,"lon":103.785}],
+         "routes":{"D2":{"color":"#CC3300","line":[[103.775,1.295],[103.785,1.305]]},
+                   "A1":{"color":"#CC3300","line":[[103.776,1.294],[103.786,1.306]]}}}
+        """
+
+    private func picking(_ svc: String = "D2") async throws -> (NSWindow, MLNMapView, CampusMapView.Coordinator) {
+        let (w, view, c) = try await window(zoom: 15, lat: 1.30, lon: 103.78)
+        c.campus = try #require(CampusMap.parse(Data(Self.campus.utf8)))
+        c.still = true
+        c.mapView(view, didFinishLoading: try #require(view.style))
+        c.map.choose(svc)
+        c.apply()
+        #expect(Marks.waiting(.mapFirstBus))
+        return (w, view, c)
+    }
+
+    private func answer(_ c: CampusMapView.Coordinator, lat: Double, lon: Double) throws {
+        c.map.buses = [LiveBus(id: "1", lat: lat, lon: lon)]
+        c.map.busAnswers += 1
+        c.apply()
+        c.mapViewDidFinishRenderingFrame(try #require(c.view), fullyRendered: false)
+    }
+
+    @Test func movingTheMapByAButtonEndsTheWaitForABus() async throws {
+        let moves: [(MapModel) -> Void] = [
+            { $0.zoomSteps += 1 }, { $0.zoomSteps -= 1 }, { $0.recentre += 1 },
+            { $0.pick(stop: MapStop(code: "COM3", name: "COM3", lat: 1.3, lon: 103.78, services: [])) },
+        ]
+        let (w, view, c) = try await picking()
+        defer { close(w, view, c) }
+        for move in moves {
+            Marks.began(.mapFirstBus)
+            move(c.map)
+            #expect(!Marks.waiting(.mapFirstBus))
+        }
+    }
+
+    @Test func movingTheMapByHandEndsTheWaitForABus() async throws {
+        let (w, view, c) = try await picking()
+        defer { close(w, view, c) }
+        let from = view.camera
+        let to = view.camera
+        to.altitude = from.altitude / 4
+        #expect(c.mapView(view, shouldChangeFrom: from, to: to))
+        #expect(!Marks.waiting(.mapFirstBus))
+    }
+
+    @Test func busesShownOutOfViewEndTheWait() async throws {
+        let (w, view, c) = try await picking()
+        defer { close(w, view, c) }
+        try answer(c, lat: 1.40, lon: 103.90)
+        #expect(!Marks.waiting(.mapFirstBus))
+    }
+
+    @Test func busesInViewAreWaitedForUntilTheyAreDrawn() async throws {
+        let (w, view, c) = try await picking()
+        defer { close(w, view, c) }
+        try answer(c, lat: 1.30, lon: 103.78)
+        #expect(Marks.waiting(.mapFirstBus))
+        c.map.choose("A1")
+        c.apply()
+        c.mapViewDidFinishRenderingFrame(view, fullyRendered: false)
+        #expect(Marks.waiting(.mapFirstBus))
+    }
+
+    @Test func theAppsOwnMoveToALineKeepsTheWait() async throws {
+        let (w, view, c) = try await picking()
+        defer { close(w, view, c) }
+        c.still = false
+        view.zoomLevel = 18
+        view.setCenter(CLLocationCoordinate2D(latitude: 1.28, longitude: 103.80), animated: false)
+        c.map.choose("A1")
+        try answer(c, lat: 1.30, lon: 103.78)
+        #expect(Marks.waiting(.mapFirstBus))
+    }
+}

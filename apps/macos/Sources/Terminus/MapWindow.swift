@@ -39,10 +39,10 @@ final class MapModel {
     var me: Spot?
     var downloading = false
     var downloadFailed = false
-    var recentre = 0
-    var zoomSteps = 0
+    var recentre = 0 { didSet { Marks.mapMoved() } }
+    var zoomSteps = 0 { didSet { Marks.mapMoved() } }
     var focus: Spot?
-    var focusCount = 0
+    var focusCount = 0 { didSet { Marks.mapMoved() } }
 
     enum Refusal: Equatable { case signedOut, outdated }
     var refused: Refusal?
@@ -1066,6 +1066,7 @@ struct CampusMapView: NSViewRepresentable {
         private var framed = false
         private var streets = false
         private var busesDrawn = false
+        private var cameraMoves = false
 
         init(map: MapModel, campus: CampusMap) {
             self.map = map
@@ -1090,7 +1091,13 @@ struct CampusMapView: NSViewRepresentable {
         func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
             guard loaded else { return }
             if Marks.waiting(.mapFirstFrame), drawsRoutes(mapView) { Marks.mapDraws(.mapFirstFrame) }
-            if Marks.waiting(.mapFirstBus), busesDrawn, draws(map.selected, mapView) { Marks.ended(.mapFirstBus) }
+            if Marks.waiting(.mapFirstBus), busesDrawn {
+                if draws(map.selected, mapView) {
+                    Marks.ended(.mapFirstBus)
+                } else if !cameraMoves, !busesInView(mapView) {
+                    Marks.gaveUp(.mapFirstBus)
+                }
+            }
         }
 
         func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
@@ -1113,6 +1120,12 @@ struct CampusMapView: NSViewRepresentable {
         }
 
         func mapView(_ mapView: MLNMapView, shouldChangeFrom oldCamera: MLNMapCamera, to newCamera: MLNMapCamera) -> Bool {
+            let allowed = allows(mapView, from: oldCamera, to: newCamera)
+            if allowed { Marks.mapMoved() }
+            return allowed
+        }
+
+        private func allows(_ mapView: MLNMapView, from oldCamera: MLNMapCamera, to newCamera: MLNMapCamera) -> Bool {
             let zoom = mapView.zoomLevel + log2(oldCamera.altitude / newCamera.altitude)
             if abs(zoom - mapView.zoomLevel) > 0.001 { return true }
             let box = centreBox(mapView, zoom: zoom)
@@ -1120,7 +1133,20 @@ struct CampusMapView: NSViewRepresentable {
             return off == 0 || off < offBy(oldCamera.centerCoordinate, box)
         }
 
-        func mapView(_ mapView: MLNMapView, cameraDidChangeAnimated animated: Bool) { keepOnMap() }
+        func mapView(_ mapView: MLNMapView, cameraWillChangeAnimated animated: Bool) { cameraMoves = true }
+
+        func mapView(_ mapView: MLNMapView, cameraDidChangeAnimated animated: Bool) {
+            cameraMoves = false
+            keepOnMap()
+        }
+
+        private func busesInView(_ view: MLNMapView) -> Bool {
+            slides.at(Slides.clock).contains { bus in
+                let at = view.convert(CLLocationCoordinate2D(latitude: bus.lat, longitude: bus.lon), toPointTo: view)
+                let beside = hypot(bus.ox, bus.oy)
+                return view.bounds.insetBy(dx: beside, dy: beside).contains(at)
+            }
+        }
 
         private var adjusting = false
 
