@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { BenchApp, buildBench, bundleBench, signIn, watchMarks, wipe } from './mac-app.mjs';
+import { BenchApp, buildBench, bundleBench, remove, signIn, watchMarks, wipe } from './mac-app.mjs';
 import { PROFILES } from './profiles.mjs';
 import { makeResult, median, writeResults } from './results.mjs';
 import { OUT, PORTS, askJson, commitNow, inTurns, pause, startLink, startStub } from './stack.mjs';
@@ -253,7 +253,6 @@ async function main() {
       profile: { type: 'string', multiple: true, default: Object.keys(PROFILES) },
       group: { type: 'string', multiple: true, default: [...new Set(JOBS.map((job) => job.name))] },
       bin: { type: 'string' },
-      keep: { type: 'boolean', default: false },
     },
   });
   const [stubPort, ports, runs] = [Number(o.stub), o.links.split(',').map(Number), Number(o.runs)];
@@ -332,7 +331,7 @@ async function main() {
   marks.stop();
   awake.kill();
   stub.stop();
-  if (!o.keep) for (const bench of benches.values()) rmSync(bench.app, { recursive: true, force: true });
+  for (const bench of benches.values()) await remove(bench);
   process.exit(lost.length ? 1 : 0);
 }
 

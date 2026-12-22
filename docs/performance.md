@@ -179,7 +179,8 @@ app compiled with release optimisation and `DEBUG`, signed ad hoc, in a
 bundle of its own per port (`sh.rcn.terminus.bench.<port>`). Its token, map
 files and crash reports go in `build/perf/mac/state-<port>`. What macOS
 keeps by bundle id (preferences, the HTTP cache, MapLibre's cache) goes
-under that id in `~/Library`, and the runner deletes it after each job. It
+under that id in `~/Library`, and the runner deletes it after each job; the
+graphics driver's compiled shaders stay until the end of the run. It
 exits at once unless its server is on this Mac, and it never asks for a
 permission, starts Sparkle or adds a login item.
 

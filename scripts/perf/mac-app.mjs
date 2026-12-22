@@ -57,6 +57,12 @@ export async function wipe({ id, folder }) {
   for (const path of [folder, ...homeOf(id)]) rmSync(path, { recursive: true, force: true });
 }
 
+export async function remove(bench) {
+  await wipe(bench);
+  const { stdout } = await run('getconf', ['DARWIN_USER_CACHE_DIR']);
+  for (const path of [bench.app, join(stdout.trim(), bench.id)]) rmSync(path, { recursive: true, force: true });
+}
+
 export function signIn({ folder }, token) {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   writeFileSync(join(folder, 'device-token'), token, { mode: 0o600 });
