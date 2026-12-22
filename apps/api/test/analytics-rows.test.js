@@ -16,6 +16,7 @@ import {
   logLegacy,
   logNextTook,
   logPoll,
+  logRequest,
   logSetting,
   logSignal,
   logStep,
@@ -79,6 +80,7 @@ async function written() {
   });
   logSignal(env, 'onboard');
   logStep(env, 'later', 'home:2026-10-11');
+  logRequest(env, '/api/me/keys/{id}', 'DELETE', 404, { totalMs: 21, authMs: 8, d1Ms: 14, gateMs: 0, computeMs: 7, statements: 2 });
   return ae.events;
 }
 
@@ -116,6 +118,7 @@ const RAW = [
   },
   { blobs: ['signal', 'onboard'], doubles: [1], indexes: ['signal'] },
   { blobs: ['step', 'later', 'home'], doubles: [1], indexes: ['step'] },
+  { blobs: ['request', '/api/me/keys/{id}', 'DELETE', '4xx'], doubles: [21, 8, 14, 0, 7, 2], indexes: ['/api/me/keys/{id}'] },
 ];
 
 test('every kind is written at the positions it always was', async () => {

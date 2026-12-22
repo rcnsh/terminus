@@ -41,6 +41,11 @@ export const ROWS = {
   },
   signal: { index: 'kind', blobs: ['signal'], doubles: ['n'] },
   step: { index: 'kind', blobs: ['dir', 'trip'], doubles: ['n'] },
+  request: {
+    index: 'route',
+    blobs: ['route', 'method', 'status'],
+    doubles: ['totalMs', 'authMs', 'd1Ms', 'gateMs', 'computeMs', 'statements'],
+  },
 } as const satisfies Record<string, RowSpec>;
 
 export type RowKind = keyof typeof ROWS;

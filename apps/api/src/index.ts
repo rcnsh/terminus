@@ -14,7 +14,7 @@ import { adminStats, canReadAppVersion, handleDeleteReport, handleDismissCrash, 
 import { handleCollect } from './ops/collect.ts';
 import { handleAppError } from './ops/apperrors.ts';
 import { handlePasskey } from './accounts/passkey.ts';
-import { analyticsEnabled, logError } from './ops/analytics.ts';
+import { analyticsEnabled, logError, logRequest } from './ops/analytics.ts';
 import { docsPageFor, openApiJson } from './openapi.ts';
 import { phaseAt, sgtMinute } from './site/pagesky.ts';
 import { CORS, clientKey, coordsFrom, json, jsonCached, numParam, withSecurityHeaders } from './http.ts';
@@ -379,14 +379,17 @@ export default {
     const out = withSecurityHeaders(res, path);
     if (path.startsWith('/api/')) {
       out.headers.set('content-language', written === 'zh' ? 'zh-Hans' : 'en');
-      if (req.method !== 'OPTIONS') noteTiming(req, path, out, timing);
+      if (req.method !== 'OPTIONS') noteTiming(env, req, path, out, timing);
     }
     return out;
   },
 };
 
-function noteTiming(req: Request, path: string, res: Response, timing: RequestTiming): void {
-  const header = serverTiming(exposureOf(routeLabel(path), res.status), timing.took());
+function noteTiming(env: Env, req: Request, path: string, res: Response, timing: RequestTiming): void {
+  const route = routeLabel(path);
+  const took = timing.took();
+  logRequest(env, route, req.method, res.status, took);
+  const header = serverTiming(exposureOf(route, res.status), took);
   if (header) res.headers.set('server-timing', header);
   keepTiming(res, timing);
 }

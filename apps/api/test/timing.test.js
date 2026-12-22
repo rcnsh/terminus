@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { API_KEY, installGlobals, makeCtx, makeEnv, makeFetch, makeKV, withApiKey } from './_stubs.mjs';
+import { API_KEY, installGlobals, makeAnalytics, makeCtx, makeEnv, makeFetch, makeKV, withApiKey } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
 import { ME_ROUTES } from '../src/accounts/me.ts';
@@ -26,7 +26,12 @@ function slowed(db, ms) {
 
 async function setup() {
   installGlobals(makeFetch({ byStop: { PGP: [{ name: 'D2', arrivalTime: '4', nextArrivalTime: '14', passengers: 'low' }] } }));
-  const env = await withApiKey({ ...makeEnv(makeKV()), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test', HEALTH_TOKEN: 'op' });
+  const env = await withApiKey({
+    ...makeEnv(makeKV(), makeAnalytics()),
+    EMAIL: makeEmail(),
+    EMAIL_FROM: 'x@example.test',
+    HEALTH_TOKEN: 'op',
+  });
   const now = Date.now();
   env.DB._db.prepare("INSERT INTO users (id, email, created, last_seen) VALUES ('u', 'you@u.nus.edu', ?, ?)").run(now, now);
   const bearer = { authorization: `Bearer ${await openSession(env.DB, 'u', 'device', 'Phone', now)}` };
@@ -152,6 +157,30 @@ test('a refused token or key learns nothing from the header, and a failed reques
   assert.match(bad.headers.get('server-timing'), /^total;dur=\d+$/);
   assert.match((await call('/api/me/devices', { headers: bearer })).headers.get('server-timing'), /^total;dur=\d+$/);
   assert.equal((await call('/api/admin/stats', { headers: { 'x-health-token': 'op' } })).headers.get('server-timing'), null);
+});
+
+test('each API request writes one row: its route, method, status class, times and statements, and nothing of who or what', async () => {
+  const { env, bearer, call } = await setup();
+  await call('/api/me/profile?lat=1.2966', { headers: bearer });
+  await call('/api/me/devices/0b9f3c2e', { method: 'DELETE', headers: bearer });
+  await call('/api/auth/login', { method: 'POST', body: { email: 'you@u.nus.edu' } });
+  await call('/api/you@u.nus.edu', { method: 'BREW' });
+  await call('/robots.txt');
+  await call('/api/me', { method: 'OPTIONS' });
+  const rows = env.AE.named('request');
+  assert.deepEqual(
+    rows.map((r) => [r.route, r.method, r.status]),
+    [
+      ['/api/me/profile', 'GET', '2xx'],
+      ['/api/me/devices/{id}', 'DELETE', '4xx'],
+      ['/api/auth/login', 'POST', '2xx'],
+      ['other', 'other', '4xx'],
+    ],
+  );
+  assert.equal(rows[0].statements, 2);
+  for (const r of rows)
+    for (const f of ['totalMs', 'authMs', 'd1Ms', 'gateMs', 'computeMs']) assert.ok(Number.isInteger(r[f]) && r[f] >= 0, f);
+  assert.ok(!/0b9f3c2e|you@|1\.2966/.test(JSON.stringify(env.AE.rows('request'))));
 });
 
 test('every API route in the spec has decided what its header says', () => {

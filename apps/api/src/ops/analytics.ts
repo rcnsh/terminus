@@ -2,6 +2,7 @@ import type { Answer, Env, ScoredOption, StopArrivals } from '../types.ts';
 import { collectingMemo } from './collect.ts';
 import { analyticsEnabled, writeRow } from '../analytics-rows.ts';
 import type { RowFields } from '../analytics-rows.ts';
+import type { Took } from '../timing.ts';
 
 export { analyticsEnabled };
 
@@ -186,6 +187,17 @@ export function logSignal(env: Env, signal: string): void {
 export function logStep(env: Env, dir: 'earlier' | 'later' | 'best', trip: string): void {
   const kind = /^(gap-)?home:/.test(trip) ? 'home' : /^(place|to):/.test(trip) ? 'place' : 'class';
   writeRow(env, 'step', { dir, trip: kind, n: 1 });
+}
+
+const METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'POST', 'PUT', 'DELETE']);
+
+export function logRequest(env: Env, route: string, method: string, status: number, took: Took): void {
+  writeRow(env, 'request', {
+    route,
+    method: METHODS.has(method) ? method : 'other',
+    status: `${Math.floor(status / 100)}xx`,
+    ...took,
+  });
 }
 
 export async function aeSql(env: Env, q: string, fetchImpl: typeof fetch = fetch): Promise<Record<string, unknown>[]> {

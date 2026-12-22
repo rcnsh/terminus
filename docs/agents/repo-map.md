@@ -11,6 +11,8 @@ apps/api/
     types.ts          Env (the bindings) and the shared types
     http.ts           JSON helpers, CORS, security headers (CSP lives here)
     i18n.ts           Server strings, m(), ERRORS_ZH
+    timing.ts         Where a request's time goes: phases, D1 statements (Server-Timing)
+    routes.ts         Every API route's label, and what its Server-Timing may say
     openapi.ts        OpenAPI 3.1 spec (a test fails if routes drift from it); its paths,
                       schemas, shared parts and the /docs page are in openapi/
     origin.ts         Which Worker this is, stable or beta (isBeta); emailed links' origin

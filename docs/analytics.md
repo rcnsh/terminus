@@ -251,6 +251,38 @@ FROM terminus WHERE blob1 = 'next' AND timestamp > NOW() - INTERVAL '7' DAY
 GROUP BY day ORDER BY day
 ```
 
+## Where each route's time goes (`request`)
+
+Every request under `/api` (preflights aside) writes one `request` row
+(`logRequest` in `src/ops/analytics.ts`), as its answer leaves the Worker.
+
+- blobs: `route`, a label from `API_ROUTES` in `src/routes.ts`
+  (`/api/me/devices/{id}`, or `other` for a path that is no route), never
+  the path as sent; `method` (`other` for one the API doesn't use);
+  `status`, its class (`2xx`, `4xx`).
+- doubles: `totalMs`, `authMs`, `d1Ms`, `gateMs`, `computeMs` and
+  `statements`, the D1 statements the request had sent when it answered.
+  What each phase covers is under "Where a request's time goes" in
+  [internals.md](internals.md): `authMs` and `d1Ms` overlap, since looking
+  up a session is a D1 call.
+
+`index1` is the route, so when Analytics Engine samples, the map's polling
+doesn't thin out a route few people call; weight by `_sample_interval` as
+below. No row is left out by the Worker. The `next` row stays as it is
+beside it: it measures `/api/me/next` up to its answer built, and the
+dashboard reads it.
+
+```sql
+SELECT blob2 AS route, blob3 AS method, SUM(_sample_interval) AS n,
+  quantileExactWeighted(0.5)(double1, _sample_interval) AS p50_ms,
+  quantileExactWeighted(0.95)(double1, _sample_interval) AS p95_ms,
+  SUM(double3 * _sample_interval) / SUM(_sample_interval) AS d1_ms,
+  SUM(double4 * _sample_interval) / SUM(_sample_interval) AS gate_ms,
+  SUM(double6 * _sample_interval) / SUM(_sample_interval) AS statements
+FROM terminus WHERE blob1 = 'request' AND blob4 = '2xx' AND timestamp > NOW() - INTERVAL '1' DAY
+GROUP BY route, method ORDER BY n DESC
+```
+
 ## The operator's switches
 
 Six more kinds of statistics are collected only once switched on, on the
@@ -402,7 +434,8 @@ the caller when the app sent a location, `double6` is the walk to it, and
 time, that is a rough idea of where someone was and where they were
 going. The privacy policy says so; don't add anything finer.
 
-A `next` row is a time and nothing else. `active` and `settings` rows are totals only; nothing in them names or
+A `next` row is a time and nothing else, and a `request` row is a route's
+name, its method and status class, and times. `active` and `settings` rows are totals only; nothing in them names or
 follows an account, and no setting's value is a stop, place or class. A
 `legacy` row holds the app version and a route with ids taken out, never
 the query, address or account.

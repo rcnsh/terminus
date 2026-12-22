@@ -3173,6 +3173,60 @@ off when unset or unreadable):
   each key apart. The dashboard joins the id to `api_keys` for the name
   and the owner's email, so a revoked key's rows are only counted.
 
+### Where a request's time goes
+
+Every request gets a `RequestTiming` ([`src/timing.ts`](../apps/api/src/timing.ts)),
+kept in an `AsyncLocalStorage` as the request's language is, so requests an
+isolate answers at the same time never mix. Handlers don't pass it on:
+`withTimedDb` gives each request an `env` whose `DB` counts and times every
+statement, and `cachedFetch` times itself. The phases:
+
+- `auth`: looking up the session or the API key.
+- `d1`: waiting on D1, wherever it was called from, so a session's lookup is
+  in `auth` and `d1` both. A batch counts each of its statements.
+- `gate`: the edge cache, the feed gate and the feed behind it, and the
+  placed buses and the day plan kept in the edge cache.
+- `compute`: the total less any time in the three above. It isn't only CPU:
+  KV, the Trip object, the rate limits, NUSMods and email are in it.
+- `total`: from the request reaching the Worker to its answer.
+
+Calls made side by side count the time once, not each. Work the user doesn't
+wait for (`waitUntil`: a session's `last_seen`, the crowd tally, pushes to
+the other devices) runs in `inBackground`: its statements count, its time
+doesn't. A clock in a deployed Worker moves only when I/O ends, so pure CPU
+time shows as 0 until the next I/O; the dev stub's clock has no such gap.
+
+The header, `Server-Timing`, is in ms, with the statements as `d1`'s
+description:
+
+```
+auth;dur=9, d1;dur=17;desc="4", gate;dur=112, compute;dur=6, total;dur=135
+```
+
+What a route's header says is decided in `API_ROUTES`
+([`src/routes.ts`](../apps/api/src/routes.ts)); a test fails for a route in
+the spec without a decision.
+
+- Phases: the bus answers, the static data and most of `/api/me/*`, which
+  tell a signed-in caller about their own request.
+- The total only: the routes that handle a secret or an identifier for a
+  signed-in caller (API keys, devices, sessions, pairing codes, push
+  tokens), `/api/errors`, and any answer that isn't a success.
+- Nothing: signing in, codes, app sign-in, pairing, signing out, the
+  operator's and the timelapse's routes, `/api/health` (it takes the
+  operator's token), and every 401, 403 and 429. Those answers are worded
+  alike whether or not an address is blocked or has an account or a code is
+  live, but the work behind them differs, and the Worker's own clock would
+  show it without the network's noise.
+
+Each request also writes the same numbers to Analytics Engine as a
+`request` row, for every route, those with no header too: only the operator
+reads them ([analytics.md](analytics.md)).
+
+A test reads a request's numbers with `timingOf(res)`: after `ctx.settle()`,
+`timingOf(res).statements` counts the background's statements too
+(`timing.test.js`).
+
 ## Known weaknesses
 
 - **A room's other stops are used by the account's trips only** (`/api/me/next`,
