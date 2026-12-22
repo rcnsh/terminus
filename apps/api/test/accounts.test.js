@@ -1958,15 +1958,15 @@ test('a one-off trip added while another device saves is not lost, nor is the ot
         const b = st.bind(...p);
         return {
           ...b,
-          async first(col) {
-            const row = await b.first(col);
+          async all() {
+            const rows = await b.all();
             if (armed) {
               armed = false;
               db._db
                 .prepare("UPDATE profiles SET json = json_insert(json, '$.once[#]', json(?)), updated = updated + 1")
                 .run(JSON.stringify({ date: tomorrow, arriveByMin: 1000, to: 'KR-MRT', label: 'KR MRT' }));
             }
-            return row;
+            return rows;
           },
         };
       },

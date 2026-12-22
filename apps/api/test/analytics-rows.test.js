@@ -83,7 +83,7 @@ async function written() {
   logSignal(env, 'onboard');
   logStep(env, 'later', 'home:2026-10-11');
   logClientTiming(env, { metric: 'tab_switch', client: 'ios', version: '3.13.0', start: 'warm', connection: 'wifi', ms: 48 });
-  logRequest(env, '/api/me/keys/{id}', 'DELETE', 404, {
+  logRequest(env, '/api/me/keys/{id}', { method: 'DELETE', cf: { colo: 'SIN' } }, 404, {
     totalMs: 21,
     authMs: 8,
     d1Ms: 14,
@@ -92,6 +92,11 @@ async function written() {
     statements: 2,
     ms: Object.fromEntries(CALLS.map((c, i) => [c, 100 + i])),
     calls: Object.fromEntries(CALLS.map((c, i) => [c, i])),
+    sqlMs: 0.5049,
+    d1Region: 'APAC',
+    d1Colo: 'SIN',
+    nth: 12,
+    isolateS: 40,
   });
   return ae.events;
 }
@@ -132,8 +137,28 @@ const RAW = [
   { blobs: ['step', 'later', 'home'], doubles: [1], indexes: ['step'] },
   { blobs: ['clienttiming', 'tab_switch', 'ios', '3.13.0', 'warm', 'wifi'], doubles: [48], indexes: ['tab_switch'] },
   {
-    blobs: ['request', '/api/me/keys/{id}', 'DELETE', '4xx', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
-    doubles: [21, 8, 14, 0, 7, 2, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110],
+    blobs: [
+      'request',
+      '/api/me/keys/{id}',
+      'DELETE',
+      '4xx',
+      '0',
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+      '8',
+      '9',
+      '10',
+      '11-100',
+      'APAC',
+      'SIN',
+      'SIN',
+    ],
+    doubles: [21, 8, 14, 0, 7, 2, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 0.5, 0, 40],
     indexes: ['/api/me/keys/{id}'],
   },
 ];

@@ -285,6 +285,29 @@ website's files.
   | `assets`, the website's files | `double16` | `blob14` |
   | `other`, email, Turnstile, NUSMods and the rest | `double17` | `blob15` |
 
+- `double18` `sqlMs`: the time D1 says its SQL took, added up over the
+  statements waited for (`meta.timings.sql_duration_ms`), to the hundredth;
+  -1 when it said nothing (no statement, or the dev stub). `d1Ms` less this
+  is the way there and back, and any queue. Statements side by side add up
+  here but are timed once in `d1Ms`.
+- `double19` `cold`: 1 on the first request an isolate served, else 0.
+  `double20` `isolateS`: seconds since that request. `blob16` `isolateNth`:
+  which request of the isolate's this was, `1`, `2-10`, `11-100` or `101+`.
+  Pages count as requests; a cron run doesn't.
+- `blob17` `d1Region` (`APAC`) and `blob18` `d1Colo` (`SIN`): where the
+  database that answered is, from the same `meta`; '' when it didn't say,
+  `mixed` when statements were answered in different places.
+- `blob19` `ingress`: the Cloudflare data centre the request came in at
+  (`request.cf.colo`), '' when unknown. **Not where the Worker ran:** with a
+  placed Worker, Cloudflare gives [the ingress
+  there](https://developers.cloudflare.com/workers/configuration/placement/#cf-placement-header)
+  and the place it ran only in the answer's `cf-placement` header, which the
+  Worker never sees.
+
+The row is full: Analytics Engine keeps [20 doubles and 20
+blobs](https://developers.cloudflare.com/analytics/analytics-engine/limits/).
+Another number needs another kind of row.
+
 What each covers, and which overlap (`authMs` with `d1Ms`, `gateMs` with
 `cache`, `gatedo` and `feed`), is under "Where a request's time goes" in
 [internals.md](internals.md). `computeMs` in rows from before the kinds were
@@ -322,6 +345,31 @@ SELECT blob2 AS route, blob3 AS method, SUM(_sample_interval) AS n,
 FROM terminus WHERE blob1 = 'request' AND blob4 = '2xx' AND blob7 != '' AND blob7 != '0'
   AND timestamp > NOW() - INTERVAL '1' DAY
 GROUP BY route, method ORDER BY n DESC
+```
+
+How often a route meets a new isolate, and what that costs it:
+
+```sql
+SELECT blob2 AS route, SUM(_sample_interval) AS n,
+  SUM(double19 * _sample_interval) / SUM(_sample_interval) AS cold_share,
+  SUM(if(double19 = 1, double1 * _sample_interval, 0)) / SUM(double19 * _sample_interval) AS cold_ms,
+  SUM(if(double19 = 0, double1 * _sample_interval, 0)) / SUM((1 - double19) * _sample_interval) AS warm_ms
+FROM terminus WHERE blob1 = 'request' AND blob4 = '2xx' AND blob16 != '' AND timestamp > NOW() - INTERVAL '1' DAY
+GROUP BY route ORDER BY n DESC
+```
+
+D1's own time against the wait for it, by where the database is:
+
+```sql
+SELECT blob2 AS route, blob17 AS region, blob18 AS colo, SUM(_sample_interval) AS n,
+  SUM(double6 * _sample_interval) / SUM(_sample_interval) AS statements,
+  quantileExactWeighted(0.5)(double18, _sample_interval) AS sql_p50_ms,
+  quantileExactWeighted(0.5)(double3, _sample_interval) AS wait_p50_ms,
+  quantileExactWeighted(0.95)(double18, _sample_interval) AS sql_p95_ms,
+  quantileExactWeighted(0.95)(double3, _sample_interval) AS wait_p95_ms
+FROM terminus WHERE blob1 = 'request' AND blob4 = '2xx' AND blob5 != '' AND double18 >= 0
+  AND timestamp > NOW() - INTERVAL '1' DAY
+GROUP BY route, region, colo ORDER BY n DESC
 ```
 
 ## The operator's switches
@@ -495,7 +543,9 @@ time, that is a rough idea of where someone was and where they were
 going. The privacy policy says so; don't add anything finer.
 
 A `next` row is a time and nothing else, and a `request` row is a route's
-name, its method and status class, and times. `active` and `settings` rows are totals only; nothing in them names or
+name, its method and status class, times and counts, and the data centres
+the request came in at and D1 answered from (`SIN`): a city at the finest,
+with nothing beside it to say whose request it was. `active` and `settings` rows are totals only; nothing in them names or
 follows an account, and no setting's value is a stop, place or class. A
 `legacy` row holds the app version and a route with ids taken out, never
 the query, address or account.

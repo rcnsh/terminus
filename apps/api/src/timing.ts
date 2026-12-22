@@ -25,7 +25,23 @@ class Stopwatch {
 
 const perCall = <T>(value: (call: Call) => T): Record<Call, T> => Object.fromEntries(CALLS.map((c) => [c, value(c)])) as Record<Call, T>;
 
-export interface Took {
+let served = 0;
+let firstAt = 0;
+
+export interface Arrival {
+  nth: number;
+  isolateS: number;
+}
+
+export function arrive(): Arrival {
+  const now = performance.now();
+  if (served++ === 0) firstAt = now;
+  return { nth: served, isolateS: Math.round((now - firstAt) / 1000) };
+}
+
+const UNPLACED: Arrival = { nth: 0, isolateS: 0 };
+
+export interface Took extends Arrival {
   totalMs: number;
   authMs: number;
   d1Ms: number;
@@ -34,7 +50,14 @@ export interface Took {
   statements: number;
   ms: Record<Call, number>;
   calls: Record<Call, number>;
+  sqlMs: number | null;
+  d1Region: string;
+  d1Colo: string;
 }
+
+type Reported = { meta?: Partial<D1Meta> };
+
+const seenAt = (before: string, now: string | undefined): string => (!now || now === before ? before : before ? 'mixed' : now);
 
 export class RequestTiming {
   statements = 0;
@@ -48,6 +71,14 @@ export class RequestTiming {
     gate: new Stopwatch(),
   };
   readonly #waiting = new Stopwatch();
+  readonly #arrival: Arrival;
+  #sqlMs: number | null = null;
+  #d1Region = '';
+  #d1Colo = '';
+
+  constructor(arrival: Arrival = UNPLACED) {
+    this.#arrival = arrival;
+  }
 
   start(phase: Phase): void {
     const now = performance.now();
@@ -61,11 +92,19 @@ export class RequestTiming {
     if (phase !== 'auth') this.#waiting.stop(now);
   }
 
+  reported({ meta }: Reported): void {
+    const ms = meta?.timings?.sql_duration_ms ?? meta?.duration;
+    if (typeof ms === 'number') this.#sqlMs = (this.#sqlMs ?? 0) + ms;
+    this.#d1Region = seenAt(this.#d1Region, meta?.served_by_region);
+    this.#d1Colo = seenAt(this.#d1Colo, meta?.served_by_colo);
+  }
+
   took(): Took {
     const now = performance.now();
     const total = now - this.#startedAt;
     const read = (phase: Phase) => Math.round(this.#phases[phase].read(now));
     return {
+      ...this.#arrival,
       totalMs: Math.round(total),
       authMs: read('auth'),
       d1Ms: read('d1'),
@@ -74,6 +113,9 @@ export class RequestTiming {
       statements: this.statements,
       ms: perCall(read),
       calls: { ...this.waitedCalls },
+      sqlMs: this.#sqlMs,
+      d1Region: this.#d1Region,
+      d1Colo: this.#d1Colo,
     };
   }
 }
@@ -108,11 +150,15 @@ export function called<T>(call: Call, work: () => Promise<T>): Promise<T> {
   return timed(call, work);
 }
 
-function timedD1<T>(statements: number, work: () => Promise<T>): Promise<T> {
+function timedD1<T>(statements: number, work: () => Promise<T>, reports: (out: T) => Reported[] = () => []): Promise<T> {
   const at = current.getStore();
   if (!at) return work();
   at.timing.statements += statements;
-  return timed('d1', work);
+  return timed('d1', async () => {
+    const out = await work();
+    if (at.waitedFor) for (const r of reports(out)) at.timing.reported(r);
+    return out;
+  });
 }
 
 const kept = new WeakMap<object, RequestTiming>();
@@ -136,16 +182,25 @@ class TimedStatement {
     return new TimedStatement(this.inner.bind(...values));
   }
 
-  first(column?: string): Promise<unknown> {
-    return timedD1(1, () => (column === undefined ? this.inner.first() : this.inner.first(column)));
+  async first(column?: string): Promise<unknown> {
+    if (column !== undefined) return timedD1(1, () => this.inner.first(column));
+    return (await this.all()).results[0] ?? null;
   }
 
   all(): Promise<D1Result> {
-    return timedD1(1, () => this.inner.all());
+    return timedD1(
+      1,
+      () => this.inner.all(),
+      (r) => [r],
+    );
   }
 
   run(): Promise<D1Result> {
-    return timedD1(1, () => this.inner.run());
+    return timedD1(
+      1,
+      () => this.inner.run(),
+      (r) => [r],
+    );
   }
 
   raw(options?: { columnNames?: false }): Promise<unknown[]> {
@@ -167,7 +222,11 @@ class TimedD1 implements D1Database {
   }
 
   batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
-    return timedD1(statements.length, () => this.#db.batch<T>(statements.map(unwrap)));
+    return timedD1(
+      statements.length,
+      () => this.#db.batch<T>(statements.map(unwrap)),
+      (rs) => rs,
+    );
   }
 
   exec(sql: string): Promise<D1ExecResult> {

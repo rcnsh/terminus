@@ -186,6 +186,53 @@ test('working out a session is compute, but for the calls in it', async () => {
   assert.ok(authMs >= 25 && computeMs >= 25, `${authMs}, ${computeMs}`);
 });
 
+function reporting(db, meta) {
+  const said = (r) => ({ ...r, meta: { ...r.meta, ...meta } });
+  const statement = (s) => ({
+    ...s,
+    bind: (...p) => statement(s.bind(...p)),
+    all: async () => said(await s.all()),
+    run: async () => said(await s.run()),
+  });
+  return { ...db, prepare: (sql) => statement(db.prepare(sql)), batch: async (ss) => (await db.batch(ss)).map(said) };
+}
+
+test('the time and place D1 gives for each statement are kept, a single row’s too', async () => {
+  const meta = { duration: 9, timings: { sql_duration_ms: 0.25 }, served_by_region: 'APAC', served_by_colo: 'SIN' };
+  const env = withTimedBindings({ ...makeEnv(), DB: reporting(makeD1(), meta) });
+  const timing = new RequestTiming();
+  const one = () => env.DB.prepare('SELECT ? AS n').bind(7);
+  await withTiming(timing, async () => {
+    assert.deepEqual(await one().first(), { n: 7 });
+    assert.equal(await env.DB.prepare('SELECT 1 WHERE 0').first(), null);
+    await one().all();
+    await env.DB.batch([one(), one()]);
+    await inBackground(() => one().run());
+  });
+  const { sqlMs, d1Region, d1Colo, statements } = timing.took();
+  assert.deepEqual([sqlMs, d1Region, d1Colo, statements], [1.25, 'APAC', 'SIN', 6], 'five waited for, the sixth in the background');
+  const elsewhere = withTimedBindings({ DB: reporting(makeD1(), { duration: 1, served_by_region: 'WEUR' }) });
+  await withTiming(timing, () => elsewhere.DB.prepare('SELECT 1').first());
+  assert.deepEqual([timing.took().sqlMs, timing.took().d1Region], [2.25, 'mixed']);
+});
+
+test('a D1 that reports nothing leaves its columns unknown, and the row says where the request came in', async () => {
+  const { env, call } = await world();
+  await call('/api/me/profile');
+  const arrived = async (colo) => {
+    const req = new Request(`${BASE}/api/status.json`);
+    Object.defineProperty(req, 'cf', { value: { colo } });
+    const ctx = makeCtx();
+    await worker.fetch(req, env, ctx);
+    await ctx.settle();
+  };
+  await arrived('SIN');
+  await arrived('you@u.nus.edu');
+  const [profile, sin, odd] = env.AE.named('request');
+  assert.deepEqual([profile.sqlMs, profile.d1Region, profile.d1Colo, profile.ingress], [-1, '', '', '']);
+  assert.deepEqual([sin.ingress, odd.ingress], ['SIN', '']);
+});
+
 test('one wrapper stands for one binding, for the requests, the cron and the objects alike', async () => {
   const { env } = await world();
   const once = withTimedBindings(env);

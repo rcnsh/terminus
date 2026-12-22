@@ -59,6 +59,10 @@ export const ROWS = {
       'r2Calls',
       'assetsCalls',
       'otherCalls',
+      'isolateNth',
+      'd1Region',
+      'd1Colo',
+      'ingress',
     ],
     doubles: [
       'totalMs',
@@ -78,6 +82,9 @@ export const ROWS = {
       'r2Ms',
       'assetsMs',
       'otherMs',
+      'sqlMs',
+      'cold',
+      'isolateS',
     ],
   },
 } as const satisfies Record<string, RowSpec>;

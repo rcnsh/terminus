@@ -104,5 +104,6 @@ export function serverTiming(exposure: Exposure, t: Took): string | null {
     ...bindings,
     `compute;dur=${t.computeMs}`,
     total,
+    ...(t.nth === 1 ? ['cold'] : []),
   ].join(', ');
 }

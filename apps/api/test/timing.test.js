@@ -12,7 +12,7 @@ import { CALLS, RequestTiming, inBackground, timed, timingOf, withTimedBindings,
 
 const BASE = 'https://bus.example.test';
 const PHASES = new RegExp(
-  `^auth;dur=\\d+, d1;dur=\\d+;desc="(\\d+)", gate;dur=\\d+(?:, (?:${CALLS.join('|')});dur=\\d+;desc="[1-9]\\d*")*, compute;dur=\\d+, total;dur=\\d+$`,
+  `^auth;dur=\\d+, d1;dur=\\d+;desc="(\\d+)", gate;dur=\\d+(?:, (?:${CALLS.join('|')});dur=\\d+;desc="[1-9]\\d*")*, compute;dur=\\d+, total;dur=\\d+(?:, cold)?$`,
 );
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

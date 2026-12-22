@@ -45,7 +45,7 @@ import { noteLegacy } from './ops/legacy.ts';
 import { noteKeyUse } from './ops/keyuse.ts';
 import { type MeDeps, answerFor, arrivedAnswer, collectArrivals, needsSetupAnswer } from './answer/answer.ts';
 import { lang, langOfRequest, m, withLang } from './i18n.ts';
-import { RequestTiming, inBackground, keepTiming, timed, withTimedBindings, withTiming } from './timing.ts';
+import { RequestTiming, arrive, inBackground, keepTiming, timed, withTimedBindings, withTiming } from './timing.ts';
 import { exposureOf, routeLabel, serverTiming, siteLabel } from './routes.ts';
 import type { Lang } from './i18n.ts';
 
@@ -373,7 +373,7 @@ export default {
   async fetch(req: Request, bindings: Env, ctx: ExecutionContext): Promise<Response> {
     const env = withTimedBindings(bindings);
     scopeCache(env);
-    const timing = new RequestTiming();
+    const timing = new RequestTiming(arrive());
     const [res, written] = await withTiming(timing, () =>
       withLang(langOfRequest(req), async () => [await route(req, env, ctx), lang()] as const),
     );
@@ -395,14 +395,14 @@ export default {
 function noteTiming(env: Env, req: Request, path: string, res: Response, timing: RequestTiming): void {
   const route = routeLabel(path);
   const took = timing.took();
-  logRequest(env, route, req.method, res.status, took);
+  logRequest(env, route, req, res.status, took);
   const header = serverTiming(exposureOf(route, res.status), took);
   if (header) res.headers.set('server-timing', header);
   keepTiming(res, timing);
 }
 
 function noteSiteTiming(env: Env, req: Request, path: string, res: Response, timing: RequestTiming): void {
-  if (timing.calls.r2 || timing.calls.assets) logRequest(env, siteLabel(path), req.method, res.status, timing.took());
+  if (timing.calls.r2 || timing.calls.assets) logRequest(env, siteLabel(path), req, res.status, timing.took());
   keepTiming(res, timing);
 }
 

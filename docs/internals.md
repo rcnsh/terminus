@@ -3261,6 +3261,13 @@ many such calls:
 auth;dur=9, d1;dur=17;desc="4", gate;dur=112, trip;dur=8;desc="1", cache;dur=3;desc="5", gatedo;dur=9;desc="1", feed;dur=96;desc="1", limit;dur=1;desc="1", compute;dur=6, total;dur=152
 ```
 
+`cold` at the end marks the first request the isolate served, whose memos
+are all empty.
+
+`first()` in the wrapper reads its row through D1's `all()`: the two send
+the same query, and `first()` throws away the `meta` that says how long the
+SQL took and where. The request row keeps both.
+
 What a route's header says is decided in `API_ROUTES`
 ([`src/routes.ts`](../apps/api/src/routes.ts)); a test fails for a route in
 the spec without a decision.

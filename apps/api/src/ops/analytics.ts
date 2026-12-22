@@ -205,10 +205,19 @@ const callFields = ({ ms, calls }: Took) =>
   > &
     Record<`${Call}Calls`, string>;
 
-export function logRequest(env: Env, route: string, method: string, status: number, took: Took): void {
+const nthBand = (nth: number): string => (nth <= 1 ? '1' : nth <= 10 ? '2-10' : nth <= 100 ? '11-100' : '101+');
+
+const COLO = /^[A-Z]{3}$/;
+
+export function ingressOf(req: Request): string {
+  const colo = (req.cf as IncomingRequestCfProperties | undefined)?.colo;
+  return typeof colo === 'string' && COLO.test(colo) ? colo : '';
+}
+
+export function logRequest(env: Env, route: string, req: Request, status: number, took: Took): void {
   writeRow(env, 'request', {
     route,
-    method: METHODS.has(method) ? method : 'other',
+    method: METHODS.has(req.method) ? req.method : 'other',
     status: `${Math.floor(status / 100)}xx`,
     totalMs: took.totalMs,
     authMs: took.authMs,
@@ -217,6 +226,13 @@ export function logRequest(env: Env, route: string, method: string, status: numb
     computeMs: took.computeMs,
     statements: took.statements,
     ...callFields(took),
+    sqlMs: took.sqlMs === null ? -1 : Math.round(took.sqlMs * 100) / 100,
+    cold: took.nth === 1 ? 1 : 0,
+    isolateS: took.isolateS,
+    isolateNth: nthBand(took.nth),
+    d1Region: took.d1Region,
+    d1Colo: took.d1Colo,
+    ingress: ingressOf(req),
   });
 }
 
