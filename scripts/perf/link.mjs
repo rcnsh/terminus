@@ -97,7 +97,7 @@ export function createLink({
   let run = null;
   let connections = 0;
   let open = 0;
-  let since = { connections: 0, requests: 0, upBytes: 0, downBytes: 0 };
+  let since = { connections: 0, requests: 0, failed: [], upBytes: 0, downBytes: 0 };
 
   const write = (type, fields) => log({ type, time: new Date().toISOString(), run, ...fields });
 
@@ -159,12 +159,14 @@ export function createLink({
         responseBytes: headerBytes(reply.headers) + reply.body.length,
       });
       if (res.destroyed) return;
+      if (reply.status >= 400) since.failed.push({ status: reply.status, path: facts.path });
       const headers = { ...dated(reply.headers) };
       if (![204, 304].includes(reply.status) && req.method !== 'HEAD') headers['content-length'] = reply.body.length;
       sendInTurns(connection.turns, out, { ...reply, headers });
     } catch (err) {
       entry.error = err.message;
       if (res.destroyed || res.headersSent) return;
+      since.failed.push({ status: 502, path: req.url.split('?')[0] });
       res.writeHead(502);
       res.end();
     }
@@ -195,6 +197,7 @@ export function createLink({
     open,
     connections: since.connections,
     requests: since.requests,
+    failed: [...since.failed],
     upBytes: up.bytes - since.upBytes,
     downBytes: down.bytes - since.downBytes,
   });
@@ -202,7 +205,7 @@ export function createLink({
   const mark = (name) => {
     const ended = counts();
     write('mark', { next: name, ...ended });
-    since = { connections: 0, requests: 0, upBytes: up.bytes, downBytes: down.bytes };
+    since = { connections: 0, requests: 0, failed: [], upBytes: up.bytes, downBytes: down.bytes };
     run = name;
     return ended;
   };

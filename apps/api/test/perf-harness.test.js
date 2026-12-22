@@ -216,6 +216,22 @@ test('over HTTP/2, a small reply goes in between the parts of a big one asked fo
   assert.deepEqual([link.counts().requests, link.counts().connections], [2, 1]);
 });
 
+test('the counts name the replies that said no, until the next mark', async (t) => {
+  const { link, client } = await linkTo(t, (req, res) => {
+    if (req.url === '/cut') return req.socket.destroy();
+    res.writeHead(Number(req.url.slice(1, 4))).end();
+  });
+  for (const path of ['/200', '/304', '/404?x=1', '/500', '/cut']) await once(client.request({ ':path': path }).resume(), 'end');
+  const failed = [
+    { status: 404, path: '/404' },
+    { status: 500, path: '/500' },
+    { status: 502, path: '/cut' },
+  ];
+  assert.deepEqual(link.counts().failed, failed);
+  assert.deepEqual(link.mark('next').failed, failed);
+  assert.deepEqual(link.counts().failed, []);
+});
+
 test('over HTTP/2, about one frame of a big reply arrives ahead of a small one, not the three Node would buffer', async (t) => {
   const FRAME = 16_384;
   const asked = new EventEmitter();

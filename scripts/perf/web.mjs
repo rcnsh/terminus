@@ -6,7 +6,7 @@ import { PROFILES } from './profiles.mjs';
 import { TEMPS, makeResult, median, p90, writeResults } from './results.mjs';
 import { OUT, PORTS, ask, askJson, commitNow, inTurns, startLink, startStub } from './stack.mjs';
 import { installProbe, shiftClock } from './web-page.mjs';
-import { NO_FIX, Steps, answered, jobsFor, merged, painted, serviceFor } from './web-runs.mjs';
+import { GROUP_PATHS, NO_FIX, Steps, answered, jobsFor, merged, painted, refused, serviceFor, teachingWednesday } from './web-runs.mjs';
 
 const { values: o } = parseArgs({
   options: {
@@ -22,7 +22,7 @@ const RUNS = Number(o.runs);
 const LONGEST_WAIT_MS = 30_000;
 const LCP_SETTLES_MS = 500;
 const APP_MARK_WITHIN_MS = 1_000;
-const TEACHING_WEDNESDAY = '2027-04-14T02:00:00Z';
+const STARTS_AT = teachingWednesday(Date.now());
 const AT_PGP = { latitude: 1.2915, longitude: 103.7828, accuracy: 10 };
 const MAP_NOTE =
   'WebGL runs in software here, so drawing costs more than on a phone with a GPU. Cold, bytes hold what had come by then of the whole map file, which the service worker downloads meanwhile: a faster run counts fewer.';
@@ -52,9 +52,9 @@ for (const id of ['P1', 'P3b', 'P4.nearby', 'P4.now']) NAMES[`${id}${NO_FIX}`] =
 const PAGE_LOADS = new Set(['P3', 'P3b', 'P10']);
 
 class Visits {
-  constructor({ browser, link, temp, noFix, clockShiftMs }) {
+  constructor({ temp, noFix, signedOut, clockShiftMs }) {
     const steps = new Steps({ noFix, onBroken: (id) => this.picture(id) });
-    Object.assign(this, { browser, link, temp, noFix, clockShiftMs, steps, run: 0, cookie: null, context: null, page: null });
+    Object.assign(this, { temp, noFix, signedOut, clockShiftMs, steps, run: 0, cookie: null, context: null, page: null });
   }
 
   async open() {
@@ -69,11 +69,31 @@ class Visits {
     if (this.cookie) await this.context.addCookies([{ ...this.cookie, url: this.link.url }]);
   }
 
+  heed({ failed }) {
+    const why = refused(failed, { signedOut: this.signedOut });
+    if (why) this.steps.spoiled(why);
+  }
+
+  async mark(name) {
+    this.heed(await this.link.mark(`${name} ${this.run}`));
+  }
+
+  take(id, measure) {
+    return this.steps.take(id, async () => {
+      try {
+        return await measure();
+      } finally {
+        this.heed(await this.link.counts());
+      }
+    });
+  }
+
   async freshPage() {
     await this.page?.close();
     await this.link.quiet();
     await this.link.drop();
     this.page = await this.context.newPage();
+    await this.link.mark('new page');
     this.steps.newPage();
     this.crash = Promise.withResolvers();
     this.crash.promise.catch(() => {});
@@ -113,7 +133,7 @@ class Visits {
   }
 
   async load(path, name, metric) {
-    await this.link.mark(`${path} ${this.run}`);
+    await this.mark(path);
     answered(await this.page.goto(path));
     return this.wait(name, 'load', metric);
   }
@@ -121,7 +141,7 @@ class Visits {
   async tap(selector, names, metric) {
     await this.link.quiet();
     await this.page.evaluate((wanted) => window.__perf.want(wanted), names);
-    await this.link.mark(`${selector} ${this.run}`);
+    await this.mark(selector);
     await this.page.locator(selector).click();
     return this.wait(names[0], 'tap', metric);
   }
@@ -132,8 +152,8 @@ const CONTINUE = '.ob-actions .btn.accent';
 
 async function landing(v) {
   await v.freshPage();
-  await v.steps.take('P10', async () => {
-    await v.link.mark(`/ ${v.run}`);
+  await v.take('P10', async () => {
+    await v.mark('/');
     answered(await v.page.goto('/', { waitUntil: 'load' }));
     await v.page.waitForTimeout(LCP_SETTLES_MS);
     await v.link.quiet();
@@ -153,8 +173,8 @@ async function firstRun(v) {
     return waits.start;
   };
   await v.freshPage();
-  if (!v.noFix) await v.steps.take('P2', start);
-  await v.steps.take('P1', async () => {
+  if (!v.noFix) await v.take('P2', start);
+  await v.take('P1', async () => {
     if (v.noFix) await start();
     waits.welcome = await v.tap(CONTINUE, ['step1']);
     waits.timetable = await v.tap(CONTINUE, ['step2']);
@@ -169,39 +189,39 @@ async function firstRun(v) {
 async function app(v) {
   const { steps } = v;
   await v.freshPage();
-  await steps.take('P3', () => v.load('/app/', 'card'));
-  await steps.take('P3b', () => v.wait('freshCard', 'load', 'launch_fresh_card'));
+  await v.take('P3', () => v.load('/app/', 'card'));
+  await v.take('P3b', () => v.wait('freshCard', 'load', 'launch_fresh_card'));
   const first = steps.taken.P3?.at(-1);
   if (first && !steps.stoppedAt) first.appMs = await v.appMeasure('launch_first_card', first.from);
-  await steps.take('P4.stops', () => v.tap(TAB('buses'), ['stops'], 'tab_switch'));
-  await steps.take('P4.settings', () => v.tap(TAB('settings'), ['settings'], 'tab_switch'));
-  await steps.take('P6', async () => {
+  await v.take('P4.stops', () => v.tap(TAB('buses'), ['stops'], 'tab_switch'));
+  await v.take('P4.settings', () => v.tap(TAB('settings'), ['settings'], 'tab_switch'));
+  await v.take('P6', async () => {
     await v.page.locator('.set-item[data-page="trips"]').click();
     return v.tap('#full-bus', ['saved'], 'profile_save');
   });
-  await steps.take('P4.now', () => v.tap(TAB('now'), ['card'], 'tab_switch'));
-  await steps.take('P8', () => v.tap('.app-chips button:text-is("KR MRT")', ['placeCard']));
-  await steps.take('P4.nearby', () => v.tap(TAB('nearby'), ['nearby'], 'tab_switch'));
+  await v.take('P4.now', () => v.tap(TAB('now'), ['card'], 'tab_switch'));
+  await v.take('P8', () => v.tap('.app-chips button:text-is("KR MRT")', ['placeCard']));
+  await v.take('P4.nearby', () => v.tap(TAB('nearby'), ['nearby'], 'tab_switch'));
 }
 
 async function appNoFix(v) {
   await v.freshPage();
-  await v.steps.take('P3b', async () => {
+  await v.take('P3b', async () => {
     await v.load('/app/', 'card');
     return v.wait('freshCard', 'load', 'launch_fresh_card');
   });
-  await v.steps.take('P4.nearby', () => v.tap(TAB('nearby'), ['nearbyNone']));
-  await v.steps.take('P4.now', () => v.tap(TAB('now'), ['card'], 'tab_switch'));
+  await v.take('P4.nearby', () => v.tap(TAB('nearby'), ['nearbyNone']));
+  await v.take('P4.now', () => v.tap(TAB('now'), ['card'], 'tab_switch'));
 }
 
 async function map(v) {
   await v.freshPage();
-  await v.steps.take('P5', async () => {
+  await v.take('P5', async () => {
     await v.load('/app/', 'freshCard');
     return v.tap(TAB('map'), ['routeLines', 'streets'], 'map_first_frame');
   });
-  await v.steps.take('P5c', () => v.wait('streets', 'tap'));
-  await v.steps.take('P5b', () => v.tap(`.map-pills button:has-text("${serviceFor(v.run)}")`, ['buses'], 'map_first_bus'));
+  await v.take('P5c', () => v.wait('streets', 'tap'));
+  await v.take('P5b', () => v.tap(`.map-pills button:has-text("${serviceFor(v.run)}")`, ['buses'], 'map_first_bus'));
 }
 
 const GROUPS = { landing, firstRun, app, map, 'firstRun.nofix': firstRun, 'app.nofix': appNoFix };
@@ -215,7 +235,19 @@ async function returningAccount() {
   return { name, value };
 }
 
-async function measureGroup({ profile, group, temp, runs, shard, firstRun }, clockShiftMs, listen) {
+async function measureGroup(job, clockShiftMs, listen) {
+  const { profile, group, temp, runs } = job;
+  const v = new Visits({ temp, noFix: group.endsWith(NO_FIX), signedOut: group.startsWith('firstRun'), clockShiftMs });
+  try {
+    await takeRuns(v, job, listen);
+    console.log(`${group} ${profile} ${temp}: ${runs} runs`);
+  } catch (err) {
+    v.steps.lose(GROUP_PATHS[group], err);
+  }
+  return [{ profile, temp, taken: v.steps.taken, broken: v.steps.broken }];
+}
+
+async function takeRuns(v, { profile, group, temp, runs, shard, firstRun }, listen) {
   const link = await startLink({ profile, tls: true, listen, log: join(o.out, 'logs', `web-${group}-${profile}-${temp}-${shard}.jsonl`) });
   const browser = await chromium.launch({
     args: [
@@ -224,7 +256,7 @@ async function measureGroup({ profile, group, temp, runs, shard, firstRun }, clo
       '--enable-unsafe-swiftshader',
     ],
   });
-  const v = new Visits({ browser, link, temp, noFix: group.endsWith(NO_FIX), clockShiftMs });
+  Object.assign(v, { browser, link });
   const context = browser.newContext.bind(browser);
   browser.newContext = (options) => context({ ...options, baseURL: link.url });
   if (/^(app|map)/.test(group)) v.cookie = await returningAccount();
@@ -243,8 +275,6 @@ async function measureGroup({ profile, group, temp, runs, shard, firstRun }, clo
     await browser.close();
     await link.stop();
   }
-  console.log(`${group} ${profile} ${temp}: ${runs} runs`);
-  return [{ profile, temp, taken: v.steps.taken, broken: v.steps.broken }];
 }
 
 const appMsOf = (taken) => {
@@ -284,14 +314,13 @@ function resultOf({ id, taken, profile, temp }) {
     ...(waits.length ? { waits: Object.fromEntries(waits) } : {}),
     commit,
     where: 'stub+link',
+    clock: STARTS_AT,
     notes: NOTES[id] ?? NOTES[id.replace(NO_FIX, '')] ?? '',
   });
 }
 
 async function startPinnedStub() {
-  if (Date.parse(TEACHING_WEDNESDAY) < Date.now())
-    throw new Error(`${TEACHING_WEDNESDAY} has passed: a cache would count every file as old. Pin a later teaching Wednesday.`);
-  const stub = await startStub(PORTS.stub, { STUB_NOW: TEACHING_WEDNESDAY });
+  const stub = await startStub(PORTS.stub, { STUB_NOW: STARTS_AT });
   const { headers } = await ask({ port: PORTS.stub, path: '/api/auth/config' });
   return { ...stub, clockShiftMs: Date.parse(headers.date) - Date.now() };
 }
