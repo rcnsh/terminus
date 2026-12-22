@@ -17,6 +17,7 @@ a time, with nothing heavy beside it.
 node scripts/perf/api.mjs                       # every API route, about a minute
 node scripts/perf/web.mjs --profile wifi        # the web app, about 90 s
 node scripts/perf/web.mjs --profile slow4g      # about 2 min
+node scripts/perf/mac.mjs                       # the Mac app, both profiles
 node scripts/perf/report.mjs build/perf         # Markdown tables from result files
 ```
 
@@ -161,7 +162,80 @@ prints the routes in the spec that it has no case for.
 
 ### Mac
 
-<!-- The Mac runner's section goes here. -->
+```bash
+node scripts/perf/mac.mjs                                         # build, then every path on both profiles
+node scripts/perf/mac.mjs --stub 8860 --links 8861,8862,8863,8864 # on other ports, four apps at once
+node scripts/perf/mac.mjs --profile slow4g --group map            # a part: app, relaunch, map, mapFirst, firstRun, pair
+```
+
+`--bin <folder>` takes a bench build already made, `--links` sets how many
+apps run side by side (one per port, all eight unless given), and the exit
+status is 1 when a path is printed as `NOT MEASURED`. `--runs` is as for the
+others.
+
+**The bench build** runs beside an installed terminus without touching it
+(how: "Timing marks" under The Mac app in [internals.md](internals.md)). It is the
+app compiled with release optimisation and `DEBUG`, signed ad hoc, in a
+bundle of its own per port (`sh.rcn.terminus.bench.<port>`). Its token, map
+files and crash reports go in `build/perf/mac/state-<port>`. What macOS
+keeps by bundle id (preferences, the HTTP cache, MapLibre's cache) goes
+under that id in `~/Library`, and the runner deletes it after each job. It
+exits at once unless its server is on this Mac, and it never asks for a
+permission, starts Sparkle or adds a login item.
+
+**The screen.** The Mac must be awake and unlocked, as a hidden window draws
+nothing; the runner keeps it awake. It never takes the keyboard or the
+mouse: the app is driven over its standard input, and its windows are
+nearly transparent and let clicks through. A bus appears in the menu bar for
+each app running.
+
+**Cold** is the first time in a new process, with the link's connections
+dropped just before. **Warm** is the second time in that process. Files kept
+from an earlier launch (the map, the HTTP cache) are there in both, except
+in the `.first` paths. A path ends on the display's first refresh after the
+view with the content was committed; the map's paths end when MapLibre says
+the frame is rendered.
+
+| Id | From | Until |
+| --- | --- | --- |
+| start.cold | process start, popover closed | the menu bar item shows the answer's text |
+| P3 | process start, the popover opened as soon as the item exists | the popover shows a card |
+| P3b | the same | today's list is under it |
+| P3.popover | opening the popover, the app idle | a card, kept or fresh |
+| P3.popover.fresh | the same | an answer that came after opening |
+| P4.nearby, P4.now | choosing Nearby, or Next, in the popover | its stops, or its card, kept or fresh |
+| P4.settings | opening the Settings window | the rows have the profile |
+| P5 | opening the map window, its files on disk | the first frame with route lines in it |
+| P5c | the same | everything rendered, streets included |
+| P5.first, P5c.first | the same, with no map file or cache on disk | the same |
+| P5b | choosing a service's pill | the first frame after its buses are placed |
+| P6 | switching "Allow for packed buses" | the server's answer to the save |
+| P8 | choosing the KR MRT favourite | its card, kept or fresh |
+| P2 | "Use terminus without an email" | the popover's signed-in screen |
+| P1 | the sum of a first run's waits: process start to the sign-in screen, and that tap | a card |
+| P2.pair, P1.pair | the same with a pairing code, from the code's last character | the same |
+
+- **Location.** The first five rows are taken three times. Plain is macOS
+  not having asked yet, `.fix` is allowed with a location at once, and
+  `.nofix` is allowed with none coming, which the app waits 5 s for. The
+  bench build stands in for macOS's answer, so nothing is asked. A real fix
+  falls between the two.
+- `aborted` and `connections` are extra fields: the requests cut off, and
+  the connections opened, within the wait. `bytes` counts headers and
+  bodies.
+- P6 includes the 0.4 s the app waits for more changes.
+- The popover fades in over 0.18 s. The paths end on its first frame.
+- P5 and P5c warm show a window SwiftUI kept, so they are only the time to
+  put it back on screen.
+- P1 and P2 are cold only: a second first run needs signing out.
+- No Mac equivalent: P4.stops (no Stops tab) and P10. P8 is choosing a
+  place, as on the web: nothing on the Mac starts a trip.
+- Not measured: signing in by email, which waits for a person; the Dock icon
+  and focus a window brings; the click on the menu bar item itself, as the
+  bench shows the popover in a panel of its own.
+- This Mac is far faster than a student's, so processor time hardly shows
+  and round trips do. On wifi most of P3, P5 and the warm paths is the
+  processor, so those move with what else is running.
 
 ## What the numbers can say
 

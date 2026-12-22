@@ -160,7 +160,8 @@ apps/android/app/src/main/java/sh/rcn/terminus/
   LeaveAlerts.kt, LiveService.kt, Push.kt   Notifications and FCM
 apps/macos/
   Sources/Terminus/   Api.swift (with Servers, the server it calls), AppModel.swift (state/refresh/pairing), views, Updater.swift,
-                      MapWindow.swift + MapData.swift + MapFiles.swift (the map window)
+                      MapWindow.swift + MapData.swift + MapFiles.swift (the map window), Marks.swift + Timings.swift
+                      (how long the user waits), Bench.swift (the debug build scripts/perf/mac.mjs drives)
   Vendor/             MapLibre.xcframework.zip, from scripts/vendor/vendor-maplibre-mac.sh
   Support/            Info.plist (version, SUPublicEDKey), zh-Hans strings, app icons
   Tests/              swift test, on the API's answer fixtures
@@ -187,7 +188,8 @@ apps/ios/
 scripts/              map-tiles.sh (+ map-tiles.lock), android-deps.sh (+ android_deps.py),
                       format-swift.sh, loc.mjs (pnpm loc)
 scripts/perf/         The performance harness (docs/performance.md): link.mjs (the slow network, with
-                      shape.mjs and edge.mjs), api.mjs, web.mjs, results.mjs, report.mjs
+                      shape.mjs and edge.mjs), api.mjs, web.mjs, mac.mjs (+ mac-app.mjs), results.mjs,
+                      report.mjs
 scripts/release/      release.sh, release-beta.sh (+ release-lib.sh, their shared checks;
                       verify-sparkle.swift, release-check.py), github-release.sh, package-mac.sh,
                       appcast.py, release-notes.py

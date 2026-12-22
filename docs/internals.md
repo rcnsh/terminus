@@ -3902,6 +3902,39 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   notch); `TERMINUS_SNAPSHOT=<dir>` renders every screen to PNGs, swapping
   the native controls `ImageRenderer` can't draw for look-alikes, and
   drawing the buttons in a window where they must look real.
+- **Timing marks** (`Marks.swift`, `MarkViews.swift`). `Marks` notes when a
+  wait begins (`Wait` lists them) and when its screen is useful. `shown`
+  ends a wait on the first display refresh after Core Animation's commit
+  (`NextFrame`); a frame over a second late means a sleeping screen, and the
+  wait is dropped. Launch waits count from the process's start. A wait is
+  cold the first time it is taken in a process, warm after that. The map's
+  first frame is the first with a route line in it, asked of MapLibre: the
+  frames before it have none. SwiftUI keeps a closed window's views, so a
+  reopened map or Settings window is marked when it becomes visible. A debug
+  build logs each wait (`perf <wait> <ms> <cold|warm> at=<ms>`, subsystem
+  `sh.rcn.terminus.perf`, level info).
+- **Sent timings** (`Timings.swift`): `POST /api/timings`, only while the
+  last `/api/me` answer said `x-terminus-timings: on`. A batch goes a minute
+  after its first sample, at most 20, a random 20 of more, and never twice.
+  `off` empties the queue, and marks then do nothing in a release build.
+  Turning crash reports off turns these off too. On the Mac
+  `launch_first_frame` is the menu bar item, `launch_first_card` its text,
+  `launch_fresh_card` the first answer from the server (the same moment, as
+  no answer is kept between launches), `start_tap_next_screen` and
+  `onboarding_first_card` a start without an email or with a code,
+  `tab_switch` a tab in the popover, `map_first_frame`, `map_first_bus` and
+  `profile_save` as named, and `request_total` one request in ten. A wired
+  Mac's connection is `unknown`. The other waits stay in the log.
+- **The bench build** (`Bench.swift`, debug builds only) is on when the
+  bundle's Info.plist has `TerminusBench`, a folder. The token, the map files
+  and the crash reports go there, and the keychain service is the bundle id.
+  It exits with 78 unless that id is `sh.rcn.terminus.bench` or starts with
+  `sh.rcn.terminus.bench.`, and `TERMINUS_API_BASE` is on this Mac. It never
+  creates a `CLLocationManager` (`TERMINUS_BENCH_LOCATION=undecided|fix|nofix`
+  stands in), asks to notify, starts Sparkle, changes the login item or the
+  Dock icon. It takes commands on standard input (`popover`, `tab nearby`,
+  `map`, `save`, `quit`, …) and quits when that closes.
+  [performance.md](performance.md) has the runner.
 
 ### Live buses on the map
 
