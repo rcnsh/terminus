@@ -1,3 +1,4 @@
+import { CALLS } from './timing.ts';
 import type { Took } from './timing.ts';
 
 export type Exposure = 'phases' | 'total' | 'none';
@@ -80,6 +81,11 @@ export function routeLabel(path: string): string {
 
 const REFUSED: ReadonlySet<number> = new Set([401, 403, 429]);
 
+const SITE_ROUTES = ['/map/', '/download/'];
+
+export const siteLabel = (path: string): string =>
+  path === '/' ? path : `${SITE_ROUTES.find((prefix) => path.startsWith(prefix)) ?? '/page/'}*`;
+
 export function exposureOf(route: string, status: number): Exposure {
   const allowed = API_ROUTES.get(route) ?? 'none';
   if (allowed === 'none' || REFUSED.has(status)) return 'none';
@@ -90,5 +96,13 @@ export function serverTiming(exposure: Exposure, t: Took): string | null {
   if (exposure === 'none') return null;
   const total = `total;dur=${t.totalMs}`;
   if (exposure === 'total') return total;
-  return `auth;dur=${t.authMs}, d1;dur=${t.d1Ms};desc="${t.statements}", gate;dur=${t.gateMs}, compute;dur=${t.computeMs}, ${total}`;
+  const bindings = CALLS.filter((c) => t.calls[c] > 0).map((c) => `${c};dur=${t.ms[c]};desc="${t.calls[c]}"`);
+  return [
+    `auth;dur=${t.authMs}`,
+    `d1;dur=${t.d1Ms};desc="${t.statements}"`,
+    `gate;dur=${t.gateMs}`,
+    ...bindings,
+    `compute;dur=${t.computeMs}`,
+    total,
+  ].join(', ');
 }

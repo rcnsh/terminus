@@ -1,5 +1,6 @@
 import type { Env } from '../types.ts';
 import { json } from '../http.ts';
+import { timed } from '../timing.ts';
 
 export const PLAY_URL: string | null = null;
 
@@ -32,7 +33,7 @@ const TYPES: Record<string, string> = {
 
 async function releaseText(bucket: R2Bucket, key: string): Promise<string | null> {
   const obj = await bucket.get(key);
-  return obj ? obj.text() : null;
+  return obj ? timed('r2', () => obj.text()) : null;
 }
 
 export async function latestRelease(bucket: R2Bucket): Promise<Latest | null> {

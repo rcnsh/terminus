@@ -255,16 +255,41 @@ GROUP BY day ORDER BY day
 
 Every request under `/api` (preflights aside) writes one `request` row
 (`logRequest` in `src/ops/analytics.ts`), as its answer leaves the Worker.
+Outside `/api`, one is written only when the request read R2 or the
+website's files.
 
-- blobs: `route`, a label from `API_ROUTES` in `src/routes.ts`
-  (`/api/me/devices/{id}`, or `other` for a path that is no route), never
-  the path as sent; `method` (`other` for one the API doesn't use);
-  `status`, its class (`2xx`, `4xx`).
-- doubles: `totalMs`, `authMs`, `d1Ms`, `gateMs`, `computeMs` and
-  `statements`, the D1 statements the request had sent when it answered.
-  What each phase covers is under "Where a request's time goes" in
-  [internals.md](internals.md): `authMs` and `d1Ms` overlap, since looking
-  up a session is a D1 call.
+- `blob2` `route`, a label from `API_ROUTES` in `src/routes.ts`
+  (`/api/me/devices/{id}`, or `other` for a path that is no route), or
+  `/`, `/map/*`, `/download/*` or `/page/*` outside `/api`; never the path
+  as sent.
+- `blob3` `method` (`other` for one the API doesn't use), `blob4` `status`,
+  its class (`2xx`, `4xx`).
+- `double1` `totalMs`, `double2` `authMs`, `double3` `d1Ms`, `double4`
+  `gateMs`, `double5` `computeMs`, `double6` `statements`, the D1 statements
+  the request had sent when it answered, those in the background too.
+- For each kind of call, the ms waited and how many calls were waited for.
+  The count is a blob, since Analytics Engine keeps 20 doubles a row: use it
+  as a number with `toUInt32()`.
+
+  | Kind | ms | calls |
+  | --- | --- | --- |
+  | `kv`, KV reads | `double7` | `blob5` |
+  | `kvput`, KV writes | `double8` | `blob6` |
+  | `trip`, the Trip object | `double9` | `blob7` |
+  | `gatedo`, the FeedGate object | `double10` | `blob8` |
+  | `cache`, edge cache lookups | `double11` | `blob9` |
+  | `cacheput`, edge cache writes | `double12` | `blob10` |
+  | `feed`, NUS and LTA | `double13` | `blob11` |
+  | `limit`, the rate limiters | `double14` | `blob12` |
+  | `r2` | `double15` | `blob13` |
+  | `assets`, the website's files | `double16` | `blob14` |
+  | `other`, email, Turnstile, NUSMods and the rest | `double17` | `blob15` |
+
+What each covers, and which overlap (`authMs` with `d1Ms`, `gateMs` with
+`cache`, `gatedo` and `feed`), is under "Where a request's time goes" in
+[internals.md](internals.md). `computeMs` in rows from before the kinds were
+split out holds every wait but D1 and the gate, so compare it only within
+rows whose `blob5` isn't empty.
 
 `index1` is the route, so when Analytics Engine samples, the map's polling
 doesn't thin out a route few people call; weight by `_sample_interval` as
@@ -280,6 +305,22 @@ SELECT blob2 AS route, blob3 AS method, SUM(_sample_interval) AS n,
   SUM(double4 * _sample_interval) / SUM(_sample_interval) AS gate_ms,
   SUM(double6 * _sample_interval) / SUM(_sample_interval) AS statements
 FROM terminus WHERE blob1 = 'request' AND blob4 = '2xx' AND timestamp > NOW() - INTERVAL '1' DAY
+GROUP BY route, method ORDER BY n DESC
+```
+
+What one kind of call costs on each route, here the Trip object: change
+`double9` and `blob7` together for another kind, from the table above. Rows
+with no such call are left out, or their zeros would be the median. Calls
+side by side are timed once, so for the cost of a single call keep
+`blob7 = '1'`; without it the quantiles are what a request waits in all.
+
+```sql
+SELECT blob2 AS route, blob3 AS method, SUM(_sample_interval) AS n,
+  SUM(toUInt32(blob7) * _sample_interval) / SUM(_sample_interval) AS calls,
+  quantileExactWeighted(0.5)(double9, _sample_interval) AS p50_ms,
+  quantileExactWeighted(0.95)(double9, _sample_interval) AS p95_ms
+FROM terminus WHERE blob1 = 'request' AND blob4 = '2xx' AND blob7 != '' AND blob7 != '0'
+  AND timestamp > NOW() - INTERVAL '1' DAY
 GROUP BY route, method ORDER BY n DESC
 ```
 

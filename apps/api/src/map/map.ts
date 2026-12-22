@@ -2,6 +2,7 @@ import { layers, namedFlavor } from '@protomaps/basemaps';
 import type { Env } from '../types.ts';
 import { CORS, clientKey, json } from '../http.ts';
 import { cacheBase } from '../feeds/edgecache.ts';
+import { edgeCache, inBackground, timed } from '../timing.ts';
 
 const PREFIX = 'map/';
 const TILES = 'campus.pmtiles';
@@ -142,9 +143,9 @@ async function headOf(
   }
   const head = { etag: obj.etag, httpEtag: obj.httpEtag, size: obj.size, atMs: nowMs };
   heads.set(key, head);
-  const put = cache
-    .put(headId(key), Response.json(head, { headers: { 'cache-control': `public, max-age=${HEAD_KEPT_S}` } }))
-    .catch(() => {});
+  const put = inBackground(() =>
+    cache.put(headId(key), Response.json(head, { headers: { 'cache-control': `public, max-age=${HEAD_KEPT_S}` } })),
+  ).catch(() => {});
   if (ctx) ctx.waitUntil(put);
   else await put;
   return head;
@@ -197,7 +198,7 @@ async function edgePart(
   mayRead: () => Promise<boolean>,
   ctx?: ExecutionContext,
 ): Promise<Response> {
-  const cache = typeof caches === 'undefined' ? null : caches.default;
+  const cache = typeof caches === 'undefined' ? null : edgeCache();
   const fromR2 = async () => ((await mayRead()) ? servePart(req, bucket, key, type, maxAgeS) : slowDown());
   if (!cache) return fromR2();
   const head = await headOf(cache, bucket, key, Date.now(), mayRead, ctx);
@@ -231,10 +232,10 @@ async function edgePart(
       await forgetHead(cache, key);
       return fromR2();
     }
-    const bytes = await obj.arrayBuffer();
-    const put = cache
-      .put(id, new Response(bytes.slice(0), { headers: { 'content-type': type, 'cache-control': `public, max-age=${maxAgeS}` } }))
-      .catch(() => {});
+    const bytes = await timed('r2', () => obj.arrayBuffer());
+    const put = inBackground(() =>
+      cache.put(id, new Response(bytes.slice(0), { headers: { 'content-type': type, 'cache-control': `public, max-age=${maxAgeS}` } })),
+    ).catch(() => {});
     if (ctx) ctx.waitUntil(put);
     else await put;
     body = bytes;
@@ -255,7 +256,7 @@ async function edgeFile(
   mayRead: () => Promise<boolean>,
   ctx?: ExecutionContext,
 ): Promise<Response> {
-  const cache = typeof caches === 'undefined' ? null : caches.default;
+  const cache = typeof caches === 'undefined' ? null : edgeCache();
   const fromR2 = async () => ((await mayRead()) ? servePart(req, bucket, key, type, maxAgeS) : slowDown());
   if (!cache || req.headers.has('range') || otherConditions(req)) return fromR2();
   const id = new Request(`${cacheBase()}/map/file/${encodeURIComponent(cacheAs)}`);
@@ -287,14 +288,14 @@ async function edgeFile(
     headers.delete('content-length');
     return new Response(null, { status: 304, headers });
   }
-  const bytes = await obj.arrayBuffer();
+  const bytes = await timed('r2', () => obj.arrayBuffer());
   const kept = {
     'content-type': type,
     'cache-control': `public, max-age=${maxAgeS}`,
     etag: obj.httpEtag,
     'content-length': String(bytes.byteLength),
   };
-  const put = cache.put(id, new Response(bytes.slice(0), { headers: kept })).catch(() => {});
+  const put = inBackground(() => cache.put(id, new Response(bytes.slice(0), { headers: kept }))).catch(() => {});
   if (ctx) ctx.waitUntil(put);
   else await put;
   if (matchesEtag(req, obj.httpEtag)) {

@@ -7,11 +7,13 @@ import worker from '../src/index.ts';
 import { ME_ROUTES } from '../src/accounts/me.ts';
 import { openSession } from '../src/accounts/accounts.ts';
 import { openApiSpec } from '../src/openapi.ts';
-import { API_ROUTES, exposureOf, routeLabel } from '../src/routes.ts';
-import { RequestTiming, inBackground, timed, timingOf, withTimedDb, withTiming } from '../src/timing.ts';
+import { API_ROUTES, exposureOf, routeLabel, serverTiming } from '../src/routes.ts';
+import { CALLS, RequestTiming, inBackground, timed, timingOf, withTimedBindings, withTiming } from '../src/timing.ts';
 
 const BASE = 'https://bus.example.test';
-const PHASES = /^auth;dur=\d+, d1;dur=\d+;desc="(\d+)", gate;dur=\d+, compute;dur=\d+, total;dur=\d+$/;
+const PHASES = new RegExp(
+  `^auth;dur=\\d+, d1;dur=\\d+;desc="(\\d+)", gate;dur=\\d+(?:, (?:${CALLS.join('|')});dur=\\d+;desc="[1-9]\\d*")*, compute;dur=\\d+, total;dur=\\d+$`,
+);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function slowed(db, ms) {
@@ -72,7 +74,7 @@ test('the number of D1 statements is pinned for an account route and the card', 
 });
 
 test('a batch counts each of its statements, and still runs as one', async () => {
-  const env = withTimedDb({ ...makeEnv(), DB: makeD1() });
+  const env = withTimedBindings({ ...makeEnv(), DB: makeD1() });
   const timing = new RequestTiming();
   const insert = (id) => env.DB.prepare('INSERT INTO users (id, email, created, last_seen) VALUES (?, NULL, 1, 1)').bind(id);
   await withTiming(timing, () => env.DB.batch([insert('a'), insert('b'), insert('c')]));
@@ -83,7 +85,7 @@ test('a batch counts each of its statements, and still runs as one', async () =>
 });
 
 test('requests at the same time keep their own numbers', async () => {
-  const env = withTimedDb({ ...makeEnv(), DB: slowed(makeD1(), 5) });
+  const env = withTimedBindings({ ...makeEnv(), DB: slowed(makeD1(), 5) });
   const ask = (n) => {
     const timing = new RequestTiming();
     return withTiming(timing, async () => {
@@ -103,7 +105,7 @@ test('calls side by side count their time once, and work nobody waits for counts
   const { gateMs, totalMs } = timing.took();
   assert.ok(gateMs >= 35 && gateMs <= totalMs, `${gateMs} of ${totalMs}`);
 
-  const env = withTimedDb({ ...makeEnv(), DB: slowed(makeD1(), 30) });
+  const env = withTimedBindings({ ...makeEnv(), DB: slowed(makeD1(), 30) });
   const background = new RequestTiming();
   await withTiming(background, () => inBackground(() => env.DB.prepare('SELECT 1').first()));
   assert.deepEqual([background.statements, background.took().d1Ms], [1, 0]);
@@ -181,6 +183,33 @@ test('each API request writes one row: its route, method, status class, times an
   for (const r of rows)
     for (const f of ['totalMs', 'authMs', 'd1Ms', 'gateMs', 'computeMs']) assert.ok(Number.isInteger(r[f]) && r[f] >= 0, f);
   assert.ok(!/0b9f3c2e|you@|1\.2966/.test(JSON.stringify(env.AE.rows('request'))));
+});
+
+test('the routes that say only a total, or nothing, are the ones they were', () => {
+  const saying = (e) => [...API_ROUTES].filter(([, x]) => x === e).map(([r]) => r);
+  assert.deepEqual(saying('total'), [
+    '/api/errors',
+    '/api/timings',
+    '/api/me/push',
+    '/api/me/pair-code',
+    '/api/me/keys',
+    '/api/me/keys/{id}',
+    '/api/me/devices',
+    '/api/me/devices/{id}',
+    '/api/me/sessions',
+  ]);
+  assert.deepEqual(
+    saying('none').filter((r) => !r.startsWith('/api/admin/') && !r.startsWith('/api/timelapse/')),
+    SECRET_ROUTES.filter((r) => !r.startsWith('/api/admin/')).concat('/api/health'),
+  );
+  assert.ok(
+    [...API_ROUTES].every(([r, e]) => e === 'none' || !(r.startsWith('/api/admin/') || r.startsWith('/api/timelapse/'))),
+    'the operator’s say nothing',
+  );
+  const took = new RequestTiming();
+  took.calls.kv = took.waitedCalls.kv = 3;
+  assert.equal(serverTiming('total', took.took()), 'total;dur=0');
+  assert.equal(serverTiming('none', took.took()), null);
 });
 
 test('every API route in the spec has decided what its header says', () => {

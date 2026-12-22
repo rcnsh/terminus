@@ -3,6 +3,7 @@ import { PLAY_URL, RELEASE_VERSION, latestRelease } from './downloads.ts';
 import { authenticate } from '../accounts/accounts.ts';
 import { matchesEtag } from '../map/map.ts';
 import { isBeta } from '../origin.ts';
+import { timed } from '../timing.ts';
 
 const VERSION = new RegExp(`^${RELEASE_VERSION}$`);
 
@@ -78,6 +79,6 @@ export async function landingPage(req: Request, assets: Fetcher, env: Env, nowMs
       return new Response(null, { status: 304, headers });
     }
   }
-  const body = req.method === 'HEAD' ? null : fillLanding(await res.text(), { version, signedIn, play: PLAY_URL });
+  const body = req.method === 'HEAD' ? null : fillLanding(await timed('assets', () => res.text()), { version, signedIn, play: PLAY_URL });
   return new Response(body, { status: res.status, headers });
 }

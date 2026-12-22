@@ -1,6 +1,7 @@
 import type { Arrival, Crowd, Env, StopArrivals } from '../types.ts';
 import { MAX_ETA_S, TTL } from '../config.ts';
 import { UpstreamUnreachable, timedFetch } from '../http.ts';
+import { called } from '../timing.ts';
 import { cacheBase, cachedFetch, flagged } from './edgecache.ts';
 import { GateBusy, throughGate } from './feedgate.ts';
 import { type Trip, noteBreakerOpen } from './feedwatch.ts';
@@ -318,11 +319,10 @@ export function proxyOk(body: unknown): body is ProxyBody {
 }
 
 async function proxyCall(env: Env, session: Session, endpoint: string, params: Record<string, string>): Promise<unknown> {
-  const res = await timedFetch(endpoint, proxyUrl(env, endpoint), {
-    method: 'POST',
-    headers: proxyHeaders(env, session.token),
-    body: JSON.stringify({ ...(await proxyEnvelope(env, session)), ...params }),
-  });
+  const sent = JSON.stringify({ ...(await proxyEnvelope(env, session)), ...params });
+  const res = await called('feed', () =>
+    timedFetch(endpoint, proxyUrl(env, endpoint), { method: 'POST', headers: proxyHeaders(env, session.token), body: sent }),
+  );
   if (!res.ok) throw new UpstreamHttpError(endpoint, res.status, await refusalDetail(res));
   const text = await res.text();
   try {

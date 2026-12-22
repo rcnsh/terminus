@@ -1,6 +1,7 @@
 import type { Env } from '../types.ts';
 import { TTL } from '../config.ts';
 import { timedFetch } from '../http.ts';
+import { called } from '../timing.ts';
 import { kvMemo } from '../memo.ts';
 import { cacheBase, flag, flagged } from './edgecache.ts';
 
@@ -227,15 +228,12 @@ export async function renewSession(env: Env, nowMs: number, rejected: Session, o
 }
 
 async function mint(env: Env, nowMs: number, version: string): Promise<Session> {
-  const res = await timedFetch('auth', authUrl(env), {
-    method: 'POST',
-    headers: apiKeyHeaders(env),
-    body: JSON.stringify({
-      deviceid: await deviceId(env),
-      ipaddr: PLACEHOLDER_IP,
-      version,
-    }),
+  const sent = JSON.stringify({
+    deviceid: await deviceId(env),
+    ipaddr: PLACEHOLDER_IP,
+    version,
   });
+  const res = await called('feed', () => timedFetch('auth', authUrl(env), { method: 'POST', headers: apiKeyHeaders(env), body: sent }));
   if (!res.ok) throw new UpstreamHttpError('auth', res.status);
 
   const text = await res.text();

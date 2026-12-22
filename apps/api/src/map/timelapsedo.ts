@@ -6,6 +6,7 @@ import { breakerOpen, getBuses } from '../feeds/fms.ts';
 import { placeBuses, type Track } from './buses.ts';
 import { inService } from '../answer/hours.ts';
 import { logPoll } from '../ops/analytics.ts';
+import { withTimedBindings } from '../timing.ts';
 import { loadCalendar } from '../timetable/calendarsync.ts';
 import {
   buildDayFile,
@@ -54,7 +55,7 @@ export class TimelapseRecorder {
   constructor(state: DurableObjectState, env: Env) {
     this.state = state;
     this.storage = state.storage;
-    this.env = env;
+    this.env = withTimedBindings(env);
     scopeCache(env);
   }
 

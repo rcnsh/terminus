@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseSync } from 'node:sqlite';
 import { COL } from '../src/analytics-rows.ts';
 import { hashToken } from '../src/accounts/accounts.ts';
@@ -388,6 +389,8 @@ export function installGlobals(fetchImpl, nowMs = FROZEN_NOW) {
   return cache;
 }
 
+const inItsOwnContext = AsyncLocalStorage.snapshot();
+
 export function makeDurableObjects(Class, env = {}) {
   const pending = [];
   const instances = new Map();
@@ -472,7 +475,7 @@ export function makeDurableObjects(Class, env = {}) {
     instances,
     idFromName: (name) => name,
     get: (id) => ({
-      fetch: (input, init) => instance(id).fetch(input instanceof Request ? input : new Request(input, init)),
+      fetch: (input, init) => inItsOwnContext(() => instance(id).fetch(input instanceof Request ? input : new Request(input, init))),
     }),
     async fireDue(nowMs) {
       for (const [name, at] of Array.from(alarms.entries())) {

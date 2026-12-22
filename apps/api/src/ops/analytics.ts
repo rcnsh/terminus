@@ -2,7 +2,8 @@ import type { Answer, Env, ScoredOption, StopArrivals } from '../types.ts';
 import { collectingMemo } from './collect.ts';
 import { analyticsEnabled, writeRow } from '../analytics-rows.ts';
 import type { RowFields } from '../analytics-rows.ts';
-import type { Took } from '../timing.ts';
+import { CALLS, called } from '../timing.ts';
+import type { Call, Took } from '../timing.ts';
 
 export { analyticsEnabled };
 
@@ -197,21 +198,36 @@ export function logClientTiming(env: Env, r: ClientTimingRow): void {
 
 const METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'POST', 'PUT', 'DELETE']);
 
+const callFields = ({ ms, calls }: Took) =>
+  Object.fromEntries(CALLS.flatMap((c) => [[`${c}Ms`, ms[c]] as const, [`${c}Calls`, String(calls[c])] as const])) as Record<
+    `${Call}Ms`,
+    number
+  > &
+    Record<`${Call}Calls`, string>;
+
 export function logRequest(env: Env, route: string, method: string, status: number, took: Took): void {
   writeRow(env, 'request', {
     route,
     method: METHODS.has(method) ? method : 'other',
     status: `${Math.floor(status / 100)}xx`,
-    ...took,
+    totalMs: took.totalMs,
+    authMs: took.authMs,
+    d1Ms: took.d1Ms,
+    gateMs: took.gateMs,
+    computeMs: took.computeMs,
+    statements: took.statements,
+    ...callFields(took),
   });
 }
 
 export async function aeSql(env: Env, q: string, fetchImpl: typeof fetch = fetch): Promise<Record<string, unknown>[]> {
-  const res = await fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${env.ANALYTICS_TOKEN}` },
-    body: q,
-  });
+  const res = await called('other', () =>
+    fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.ANALYTICS_TOKEN}` },
+      body: q,
+    }),
+  );
   if (!res.ok) throw new Error(`Analytics Engine answered ${res.status}`);
   return ((await res.json()) as { data: Record<string, unknown>[] }).data;
 }

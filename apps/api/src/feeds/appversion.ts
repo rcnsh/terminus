@@ -2,6 +2,7 @@ import type { Env } from '../types.ts';
 import { KV_APP_VERSION, appVersion, forgetAppVersion } from './auth.ts';
 import { tryVersion } from './fms.ts';
 import { timedFetch } from '../http.ts';
+import { called } from '../timing.ts';
 
 export const PLAY_URL = 'https://play.google.com/store/apps/details?id=sg.edu.nus.univus&hl=en&gl=SG';
 const USER_AGENT = 'terminus (+https://terminus.run)';
@@ -52,7 +53,9 @@ export interface Findings {
 
 export async function lookUp(): Promise<Pick<Findings, 'play' | 'errors'>> {
   try {
-    const res = await timedFetch('Google Play', PLAY_URL, { headers: { 'user-agent': USER_AGENT, accept: 'text/html' } });
+    const res = await called('other', () =>
+      timedFetch('Google Play', PLAY_URL, { headers: { 'user-agent': USER_AGENT, accept: 'text/html' } }),
+    );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const play = versionFromPlay(await res.text());
     return { play, errors: play ? [] : ['Google Play: no version found on the page'] };

@@ -3192,29 +3192,73 @@ off when unset or unreadable):
 Every request gets a `RequestTiming` ([`src/timing.ts`](../apps/api/src/timing.ts)),
 kept in an `AsyncLocalStorage` as the request's language is, so requests an
 isolate answers at the same time never mix. Handlers don't pass it on:
-`withTimedDb` gives each request an `env` whose `DB` counts and times every
-statement, and `cachedFetch` times itself. The phases:
+`withTimedBindings` gives an `env` whose bindings count and time every call,
+and `edgeCache()` is `caches.default` doing the same. The phases:
 
 - `auth`: looking up the session or the API key.
-- `d1`: waiting on D1, wherever it was called from, so a session's lookup is
-  in `auth` and `d1` both. A batch counts each of its statements.
+- `d1`: waiting on D1, wherever it was called from. A batch counts each of
+  its statements.
 - `gate`: the edge cache, the feed gate and the feed behind it, and the
   placed buses and the day plan kept in the edge cache.
-- `compute`: the total less any time in the three above. It isn't only CPU:
-  KV, the Trip object, the rate limits, NUSMods and email are in it.
+- One for each other kind of call (`CALLS`):
+
+  | Name | What it waits for |
+  | --- | --- |
+  | `kv` | KV `get`, `getWithMetadata`, `list` |
+  | `kvput` | KV `put`, `delete` |
+  | `trip` | the Trip object, its answer read |
+  | `gatedo` | the FeedGate object |
+  | `cache` | the edge cache's `match` |
+  | `cacheput` | the edge cache's `put`, `delete` |
+  | `feed` | NUS (a token, arrivals, live buses) and LTA, the body read |
+  | `limit` | the rate limiters |
+  | `r2` | R2; its body too, when the Worker reads it rather than streams it |
+  | `assets` | the website's files |
+  | `other` | email, Turnstile, NUSMods, Google Play, the timelapse recorder, Analytics Engine's SQL |
+
+- `compute`: the total less any time waiting on `d1`, `gate` or a call above.
 - `total`: from the request reaching the Worker to its answer.
 
-Calls made side by side count the time once, not each. Work the user doesn't
-wait for (`waitUntil`: a session's `last_seen`, the crowd tally, pushes to
-the other devices) runs in `inBackground`: its statements count, its time
-doesn't. A clock in a deployed Worker moves only when I/O ends, so pure CPU
-time shows as 0 until the next I/O; the dev stub's clock has no such gap.
+What overlaps what:
 
-The header, `Server-Timing`, is in ms, with the statements as `d1`'s
-description:
+- `auth` holds the `d1` of the session's lookup. What it adds to that,
+  hashing the token, is in `compute`.
+- `gate` holds the `cache`, `gatedo` and `feed` of the shuttle and public
+  feeds, and on a new isolate the `kv` and `kvput` of the token NUS needs.
+  `cache` is also outside it for the map's files and a failed token mint,
+  and `gate` is longer than the calls in it by what it computes, and by
+  waiting on a call another request on the isolate had already started:
+  that call is counted by the request that started it.
+- Two kinds side by side each count their time, so the kinds can add up to
+  more than the total. Two calls of one kind side by side count it once.
+
+`compute` still holds a wait in one case: a KV read shared by two requests
+on a new isolate (the calendar, the switches) is counted by the first alone.
+And a call given up on (the Trip object after 3 s, a feed slower than
+`staleRaceMs` with an old answer to give) goes on being timed until the
+answer leaves.
+
+Work the user doesn't wait for (`waitUntil`: a session's `last_seen`, the
+crowd tally, an answer put in the edge cache or the gate, pushes to the
+other devices) runs in `inBackground`: it is counted, not timed. A clock in
+a deployed Worker moves only when I/O ends, so pure CPU time shows as 0
+until the next I/O; the dev stub's clock has no such gap.
+
+There is one wrapper for each binding, kept for as long as the isolate
+(`wrappedOnce`), because the memos (the NUS token, the version, the
+switches, `failureNotes`) are kept by the binding object itself. The cron,
+the Trip object and the timelapse recorder take their `env` through
+`withTimedBindings` too, though nothing of theirs is timed: with a raw `env`
+they would keep memos of their own, and a token renewed by one would be
+used stale by the other, one more call to NUS. A Durable Object's calls are
+its own, never the request's that asked it.
+
+The header, `Server-Timing`, is in ms. `d1`'s description is its statements;
+the other kinds are there only when called and waited for, and theirs is how
+many such calls:
 
 ```
-auth;dur=9, d1;dur=17;desc="4", gate;dur=112, compute;dur=6, total;dur=135
+auth;dur=9, d1;dur=17;desc="4", gate;dur=112, trip;dur=8;desc="1", cache;dur=3;desc="5", gatedo;dur=9;desc="1", feed;dur=96;desc="1", limit;dur=1;desc="1", compute;dur=6, total;dur=152
 ```
 
 What a route's header says is decided in `API_ROUTES`
@@ -3235,11 +3279,15 @@ the spec without a decision.
 
 Each request also writes the same numbers to Analytics Engine as a
 `request` row, for every route, those with no header too: only the operator
-reads them ([analytics.md](analytics.md)).
+reads them ([analytics.md](analytics.md)). So does a page, a download or a
+map file that read R2 or the website's files, under a label that names no
+path (`siteLabel`); those have no header.
 
-A test reads a request's numbers with `timingOf(res)`: after `ctx.settle()`,
-`timingOf(res).statements` counts the background's statements too
-(`timing.test.js`).
+A test reads a request's numbers with `timingOf(res)`, on any route, header
+or not. After `ctx.settle()`, `timingOf(res).statements` and
+`timingOf(res).calls` (`calls.kv`, `calls.trip`, `calls.feed`, …) count the
+background's too; `waitedCalls` leaves them out, as the header and the row
+do. `bindings.test.js` holds them against what the bindings saw.
 
 ## Known weaknesses
 

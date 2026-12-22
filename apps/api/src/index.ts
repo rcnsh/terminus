@@ -45,8 +45,8 @@ import { noteLegacy } from './ops/legacy.ts';
 import { noteKeyUse } from './ops/keyuse.ts';
 import { type MeDeps, answerFor, arrivedAnswer, collectArrivals, needsSetupAnswer } from './answer/answer.ts';
 import { lang, langOfRequest, m, withLang } from './i18n.ts';
-import { RequestTiming, keepTiming, timed, withTimedDb, withTiming } from './timing.ts';
-import { exposureOf, routeLabel, serverTiming } from './routes.ts';
+import { RequestTiming, inBackground, keepTiming, timed, withTimedBindings, withTiming } from './timing.ts';
+import { exposureOf, routeLabel, serverTiming, siteLabel } from './routes.ts';
 import type { Lang } from './i18n.ts';
 
 let stopPairsMemo: ReturnType<typeof stopPairs> | null = null;
@@ -364,27 +364,30 @@ async function versionLookup(env: Env, nowMs: number): Promise<Record<string, un
 const ME_DEPS: MeDeps = { answerFor, collectArrivals };
 
 export default {
-  async scheduled(_event: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
+  async scheduled(_event: ScheduledController, bindings: Env, _ctx: ExecutionContext): Promise<void> {
+    const env = withTimedBindings(bindings);
     scopeCache(env);
     await runCron(env, Date.now());
   },
 
-  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(req: Request, bindings: Env, ctx: ExecutionContext): Promise<Response> {
+    const env = withTimedBindings(bindings);
     scopeCache(env);
     const timing = new RequestTiming();
     const [res, written] = await withTiming(timing, () =>
-      withLang(langOfRequest(req), async () => [await route(req, withTimedDb(env), ctx), lang()] as const),
+      withLang(langOfRequest(req), async () => [await route(req, env, ctx), lang()] as const),
     );
-    noteLegacy(env, ctx, req, res.status);
+    const afterwards = (note: () => void) => withTiming(timing, () => inBackground(note));
+    afterwards(() => noteLegacy(env, ctx, req, res.status));
     const path = new URL(req.url).pathname;
     const out = withSecurityHeaders(res, path);
     if (path.startsWith('/api/')) {
       out.headers.set('content-language', written === 'zh' ? 'zh-Hans' : 'en');
       if (req.method !== 'OPTIONS') {
-        if (path === '/api/me' || path.startsWith('/api/me/')) sayWhetherTimed(env, ctx, out);
+        if (path === '/api/me' || path.startsWith('/api/me/')) afterwards(() => sayWhetherTimed(env, ctx, out));
         noteTiming(env, req, path, out, timing);
       }
-    }
+    } else noteSiteTiming(env, req, path, out, timing);
     return out;
   },
 };
@@ -395,6 +398,11 @@ function noteTiming(env: Env, req: Request, path: string, res: Response, timing:
   logRequest(env, route, req.method, res.status, took);
   const header = serverTiming(exposureOf(route, res.status), took);
   if (header) res.headers.set('server-timing', header);
+  keepTiming(res, timing);
+}
+
+function noteSiteTiming(env: Env, req: Request, path: string, res: Response, timing: RequestTiming): void {
+  if (timing.calls.r2 || timing.calls.assets) logRequest(env, siteLabel(path), req.method, res.status, timing.took());
   keepTiming(res, timing);
 }
 

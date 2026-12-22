@@ -1,5 +1,6 @@
 import type { Env } from '../types.ts';
 import { TTL } from '../config.ts';
+import { inBackground } from '../timing.ts';
 
 export class GateBusy extends Error {}
 
@@ -33,7 +34,7 @@ export async function throughGate<T>(env: Env, ctx: ExecutionContext, key: strin
   try {
     const value = await fetch();
     ctx.waitUntil(
-      ask('/put', { claimed, value }).then(
+      inBackground(() => ask('/put', { claimed, value })).then(
         () => {},
         () => {},
       ),
@@ -41,7 +42,7 @@ export async function throughGate<T>(env: Env, ctx: ExecutionContext, key: strin
     return value;
   } catch (err) {
     ctx.waitUntil(
-      ask('/put', { claimed, value: null }).then(
+      inBackground(() => ask('/put', { claimed, value: null })).then(
         () => {},
         () => {},
       ),

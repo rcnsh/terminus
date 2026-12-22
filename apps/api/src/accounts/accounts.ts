@@ -6,7 +6,7 @@ import { isBeta, linkOrigin } from '../origin.ts';
 import { m } from '../i18n.ts';
 import { TTL } from '../config.ts';
 import { kvMemo } from '../memo.ts';
-import { inBackground } from '../timing.ts';
+import { called, inBackground } from '../timing.ts';
 
 export const ACCOUNT_TTL = {
   linkMs: 15 * 60_000,
@@ -949,11 +949,9 @@ export async function checkTurnstile(
   body.set('response', token);
   if (ip) body.set('remoteip', ip);
   try {
-    const res = await fetchImpl('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST',
-      body,
-      signal: AbortSignal.timeout(5000),
-    });
+    const res = await called('other', () =>
+      fetchImpl('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body, signal: AbortSignal.timeout(5000) }),
+    );
     const out = (await res.json()) as { success?: boolean; action?: string; hostname?: string; 'error-codes'?: string[] };
     if (out.success === true) return out.action === TURNSTILE_ACTION && hostnames.has(out.hostname ?? '') ? 'ok' : 'failed';
     const codes = out['error-codes'] ?? [];

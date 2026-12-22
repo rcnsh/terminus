@@ -3,7 +3,7 @@ import type { RouteShape } from './campus.ts';
 import type { RawBus } from '../feeds/fms.ts';
 import { haversineM } from '../geo.ts';
 import { cacheBase } from '../feeds/edgecache.ts';
-import { timed } from '../timing.ts';
+import { edgeCache, inBackground, timed } from '../timing.ts';
 import type { Crowd, Graph, GraphIndex } from '../types.ts';
 
 const ON_ROUTE_M = 50;
@@ -381,7 +381,7 @@ export async function trackedBuses(
   live: { buses: RawBus[]; fetchedAt: number },
   ctx: { waitUntil(p: Promise<unknown>): void },
 ): Promise<LiveBus[]> {
-  const cache = caches.default;
+  const cache = edgeCache();
   const key = placedKey(svc);
   let kept: Placed | null = null;
   try {
@@ -396,14 +396,14 @@ export async function trackedBuses(
   const placed = await placeBuses(graph, svc, live.buses, live.fetchedAt, kept?.tracks ?? {});
   const body: Placed = { fetchedAt: live.fetchedAt, ...placed };
   ctx.waitUntil(
-    cache
-      .put(
+    inBackground(() =>
+      cache.put(
         key,
         new Response(JSON.stringify(body), {
           headers: { 'content-type': 'application/json', 'cache-control': `max-age=${TRACK_MS / 1000}` },
         }),
-      )
-      .catch(() => {}),
+      ),
+    ).catch(() => {}),
   );
   return body.buses;
 }

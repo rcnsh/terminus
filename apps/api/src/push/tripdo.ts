@@ -10,6 +10,7 @@ import { logTripWake } from '../ops/analytics.ts';
 import { scopeCache } from '../feeds/edgecache.ts';
 import { STEP } from '../config.ts';
 import { answerFor, collectArrivals } from '../answer/answer.ts';
+import { withTimedBindings } from '../timing.ts';
 
 export const MAX_DAY_TRIPS = 64;
 
@@ -54,7 +55,7 @@ export class Trip {
   constructor(state: DurableObjectState, env: unknown) {
     this.state = state;
     this.storage = state.storage;
-    this.env = env && typeof env === 'object' && 'DB' in env ? (env as Env) : null;
+    this.env = env && typeof env === 'object' && 'DB' in env ? withTimedBindings(env as Env) : null;
     if (this.env) scopeCache(this.env);
   }
 

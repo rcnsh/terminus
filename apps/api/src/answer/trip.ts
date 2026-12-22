@@ -8,6 +8,7 @@ import { indexGraph, rideSpan, rideStops } from './resolve.ts';
 import { routeColor, shapeFor } from '../map/campus.ts';
 import { alongNear } from '../map/buses.ts';
 import { isoSeconds, shortStop } from './format.ts';
+import { timed } from '../timing.ts';
 
 export type Phase = 'idle' | 'due' | 'heading' | 'waiting' | 'riding' | 'missed' | 'arrived';
 
@@ -275,7 +276,7 @@ export async function loadDay(env: Env, userId: string, nowMs: number): Promise<
   try {
     const res = await ask(s, `day?date=${sgtDate(nowMs)}`);
     if (!res.ok) return null;
-    const day = (await res.json()) as DayRecord | null;
+    const day = await timed('trip', () => res.json<DayRecord | null>());
     return day &&
       (Object.keys(day.trips).length ||
         Object.keys(day.plans ?? {}).length ||
@@ -300,7 +301,7 @@ export async function updateTrip(
   if (!s) return null;
   const res = await post(s, 'update', { ...u, date: sgtDate(nowMs), deleteAt: endOfDayMs(nowMs) } satisfies TripUpdate);
   if (!res.ok) throw new Error(`trip update failed: ${res.status}`);
-  return (await res.json()) as DayRecord;
+  return timed('trip', () => res.json<DayRecord>());
 }
 
 export async function saveSignals(

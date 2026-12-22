@@ -79,7 +79,7 @@ async function requestAnswer(
   const { body, update, trip } = await nextFor(env, ctx, deps, rider, ask, nowMs);
   if (update.items || update.plans || update.watch) {
     ctx.waitUntil(
-      updateTrip(env, rider.userId, update, nowMs).then(
+      inBackground(() => updateTrip(env, rider.userId, update, nowMs)).then(
         () => undefined,
         (err: unknown) => console.error('trip state not saved', err instanceof Error ? err.message : typeof err),
       ),

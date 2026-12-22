@@ -2,7 +2,7 @@ import type { Env, FeedState } from '../types.ts';
 import { isBeta } from '../origin.ts';
 import { TTL } from '../config.ts';
 import { lost, noteLost } from '../besteffort.ts';
-import { timed } from '../timing.ts';
+import { edgeCache, inBackground, timed } from '../timing.ts';
 
 export interface CachedOptions<T> {
   env: Env;
@@ -36,7 +36,7 @@ const memo = (reason: string, maxAgeS: number) =>
 
 export async function flagged(env: Env, key: string): Promise<boolean> {
   try {
-    return Boolean(await caches.default.match(new Request(key)));
+    return Boolean(await edgeCache().match(new Request(key)));
   } catch (err) {
     noteLost(env, 'edge cache read', err);
     return false;
@@ -45,7 +45,7 @@ export async function flagged(env: Env, key: string): Promise<boolean> {
 
 export async function flag(env: Env, key: string, reason: string, maxAgeS: number): Promise<void> {
   try {
-    await caches.default.put(new Request(key), memo(reason, maxAgeS));
+    await edgeCache().put(new Request(key), memo(reason, maxAgeS));
   } catch (err) {
     noteLost(env, 'edge cache write', err);
   }
@@ -66,7 +66,7 @@ export function cachedFetch<T extends { fetchedAt: number }>(o: CachedOptions<T>
 }
 
 async function cachedOrFetched<T extends { fetchedAt: number }>(o: CachedOptions<T>): Promise<T & FeedState> {
-  const cache = caches.default;
+  const cache = edgeCache();
   const key = new Request(o.key);
 
   let cached: T | null = null;
@@ -96,12 +96,12 @@ async function cachedOrFetched<T extends { fetchedAt: number }>(o: CachedOptions
   let job = o.inflight.get(o.key);
   if (!job) {
     const unwritten = lost(o.env, 'edge cache write');
-    const marked = cache.put(pendingKey, memo('fetching', PENDING_S)).catch(unwritten);
+    const marked = inBackground(() => cache.put(pendingKey, memo('fetching', PENDING_S))).catch(unwritten);
     let writes: Promise<unknown> = Promise.resolve();
     const mine: Promise<T> = (async () => o.fetch())().then(
       (fresh) => {
-        writes = cache
-          .put(
+        writes = inBackground(() =>
+          cache.put(
             key,
             new Response(JSON.stringify(fresh), {
               headers: {
@@ -109,8 +109,8 @@ async function cachedOrFetched<T extends { fetchedAt: number }>(o: CachedOptions
                 'cache-control': `max-age=${o.staleMaxS}`,
               },
             }),
-          )
-          .catch(unwritten);
+          ),
+        ).catch(unwritten);
         return fresh;
       },
       (err) => {
@@ -120,12 +120,14 @@ async function cachedOrFetched<T extends { fetchedAt: number }>(o: CachedOptions
         } catch (noteErr) {
           noteLost(o.env, 'feed failure note', noteErr);
         }
+        const remember = (k: string, maxAgeS: number) => inBackground(() => cache.put(k, memo(reason, maxAgeS))).catch(unwritten);
         const memos: Promise<void>[] = [];
-        if (o.memoes?.(err) ?? true) memos.push(cache.put(o.failKey, memo(reason, o.failMemoS)).catch(unwritten));
+        if (o.memoes?.(err) ?? true) memos.push(remember(o.failKey, o.failMemoS));
         const tripped = o.breaker?.opens(err);
         if (o.breaker && tripped) {
-          memos.push(cache.put(tripped, memo(reason, o.breaker.maxAgeS)).catch(unwritten));
-          if (o.breaker.onOpen) o.ctx.waitUntil(o.breaker.onOpen(err).catch(lost(o.env, 'breaker note')));
+          memos.push(remember(tripped, o.breaker.maxAgeS));
+          const { onOpen } = o.breaker;
+          if (onOpen) o.ctx.waitUntil(inBackground(() => onOpen(err)).catch(lost(o.env, 'breaker note')));
         }
         writes = Promise.all(memos);
         throw err;
@@ -139,7 +141,7 @@ async function cachedOrFetched<T extends { fetchedAt: number }>(o: CachedOptions
         .then(() => Promise.all([marked, writes]))
         .then(() => {
           if (o.inflight.get(o.key) === mine) o.inflight.delete(o.key);
-          return cache.delete(pendingKey).catch(unwritten);
+          return inBackground(() => cache.delete(pendingKey)).catch(unwritten);
         }),
     );
   }

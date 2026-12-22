@@ -1,7 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Env } from './types.ts';
 
-export type Phase = 'auth' | 'd1' | 'gate';
+export const CALLS = ['kv', 'kvput', 'trip', 'gatedo', 'cache', 'cacheput', 'feed', 'limit', 'r2', 'assets', 'other'] as const;
+export type Call = (typeof CALLS)[number];
+export type Phase = 'auth' | 'd1' | 'gate' | Call;
 
 class Stopwatch {
   #running = 0;
@@ -21,6 +23,8 @@ class Stopwatch {
   }
 }
 
+const perCall = <T>(value: (call: Call) => T): Record<Call, T> => Object.fromEntries(CALLS.map((c) => [c, value(c)])) as Record<Call, T>;
+
 export interface Took {
   totalMs: number;
   authMs: number;
@@ -28,36 +32,48 @@ export interface Took {
   gateMs: number;
   computeMs: number;
   statements: number;
+  ms: Record<Call, number>;
+  calls: Record<Call, number>;
 }
 
 export class RequestTiming {
   statements = 0;
+  readonly calls = perCall(() => 0);
+  readonly waitedCalls = perCall(() => 0);
   readonly #startedAt = performance.now();
-  readonly #phases = { auth: new Stopwatch(), d1: new Stopwatch(), gate: new Stopwatch() };
-  readonly #any = new Stopwatch();
+  readonly #phases: Record<Phase, Stopwatch> = {
+    ...perCall(() => new Stopwatch()),
+    auth: new Stopwatch(),
+    d1: new Stopwatch(),
+    gate: new Stopwatch(),
+  };
+  readonly #waiting = new Stopwatch();
 
   start(phase: Phase): void {
     const now = performance.now();
     this.#phases[phase].start(now);
-    this.#any.start(now);
+    if (phase !== 'auth') this.#waiting.start(now);
   }
 
   stop(phase: Phase): void {
     const now = performance.now();
     this.#phases[phase].stop(now);
-    this.#any.stop(now);
+    if (phase !== 'auth') this.#waiting.stop(now);
   }
 
   took(): Took {
     const now = performance.now();
     const total = now - this.#startedAt;
+    const read = (phase: Phase) => Math.round(this.#phases[phase].read(now));
     return {
       totalMs: Math.round(total),
-      authMs: Math.round(this.#phases.auth.read(now)),
-      d1Ms: Math.round(this.#phases.d1.read(now)),
-      gateMs: Math.round(this.#phases.gate.read(now)),
-      computeMs: Math.round(total - this.#any.read(now)),
+      authMs: read('auth'),
+      d1Ms: read('d1'),
+      gateMs: read('gate'),
+      computeMs: Math.round(total - this.#waiting.read(now)),
       statements: this.statements,
+      ms: perCall(read),
+      calls: { ...this.waitedCalls },
     };
   }
 }
@@ -84,9 +100,18 @@ export async function timed<T>(phase: Phase, work: () => Promise<T>): Promise<T>
   }
 }
 
+export function called<T>(call: Call, work: () => Promise<T>): Promise<T> {
+  const at = current.getStore();
+  if (!at) return work();
+  at.timing.calls[call]++;
+  if (at.waitedFor) at.timing.waitedCalls[call]++;
+  return timed(call, work);
+}
+
 function timedD1<T>(statements: number, work: () => Promise<T>): Promise<T> {
   const at = current.getStore();
-  if (at) at.timing.statements += statements;
+  if (!at) return work();
+  at.timing.statements += statements;
   return timed('d1', work);
 }
 
@@ -158,14 +183,79 @@ class TimedD1 implements D1Database {
   }
 }
 
-const timedDbs = new WeakMap<D1Database, TimedD1>();
+const wrappers = new WeakMap<object, object>();
 
-function timedDb(db: D1Database): TimedD1 {
-  let wrapped = timedDbs.get(db);
-  if (!wrapped) timedDbs.set(db, (wrapped = new TimedD1(db)));
+function wrappedOnce<T extends object>(binding: T, wrap: (binding: T) => T): T {
+  const known = wrappers.get(binding) as T | undefined;
+  if (known) return known;
+  const wrapped = wrap(binding);
+  wrappers.set(binding, wrapped);
+  wrappers.set(wrapped, wrapped);
   return wrapped;
 }
 
-export function withTimedDb(env: Env): Env {
-  return env.DB ? { ...env, DB: timedDb(env.DB) } : env;
+type Method = (...args: unknown[]) => unknown;
+
+function withMethods<T extends object>(binding: T, methods: Record<string, Method>): T {
+  return new Proxy(binding, {
+    get(target, name) {
+      if (typeof name === 'string' && Object.hasOwn(methods, name)) return methods[name];
+      const value: unknown = Reflect.get(target, name, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
 }
+
+const timedMethods =
+  (calls: Record<string, Call>) =>
+  <T extends object>(binding: T): T => {
+    const target = binding as Record<string, (...args: unknown[]) => Promise<unknown>>;
+    return withMethods(
+      binding,
+      Object.fromEntries(Object.entries(calls).map(([name, call]) => [name, (...args) => called(call, () => target[name](...args))])),
+    );
+  };
+
+const timedObjects =
+  (call: Call) =>
+  (ns: DurableObjectNamespace): DurableObjectNamespace =>
+    withMethods(ns, {
+      get: (...args) => {
+        const stub = ns.get(...(args as Parameters<DurableObjectNamespace['get']>));
+        return { fetch: (...sent: Parameters<DurableObjectStub['fetch']>) => called(call, () => stub.fetch(...sent)) };
+      },
+    });
+
+const timedLimit = timedMethods({ limit: 'limit' });
+const timedCache = timedMethods({ match: 'cache', put: 'cacheput', delete: 'cacheput' });
+
+const WRAPS: { [K in keyof Env]?: (binding: NonNullable<Env[K]>) => NonNullable<Env[K]> } = {
+  DB: (db) => new TimedD1(db),
+  KV: timedMethods({ get: 'kv', getWithMetadata: 'kv', list: 'kv', put: 'kvput', delete: 'kvput' }),
+  TRIPS: timedObjects('trip'),
+  FEED_GATE: timedObjects('gatedo'),
+  TIMELAPSE: timedObjects('other'),
+  FILES: timedMethods({ get: 'r2', head: 'r2', list: 'r2', put: 'r2', delete: 'r2' }),
+  ASSETS: timedMethods({ fetch: 'assets' }),
+  EMAIL: timedMethods({ send: 'other' }),
+  RL_AUTH: timedLimit,
+  RL_PUBLIC: timedLimit,
+  RL_ME: timedLimit,
+  RL_MAP: timedLimit,
+  RL_MAIL: timedLimit,
+  RL_ANON: timedLimit,
+  RL_PAIR: timedLimit,
+};
+
+const WRAPPED = Object.entries(WRAPS) as [keyof Env, (binding: object) => object][];
+
+export function withTimedBindings(env: Env): Env {
+  const out = { ...env } as Record<string, unknown>;
+  for (const [name, wrap] of WRAPPED) {
+    const binding = env[name];
+    if (binding) out[name] = wrappedOnce(binding as object, wrap);
+  }
+  return out as unknown as Env;
+}
+
+export const edgeCache = (): Cache => wrappedOnce(caches.default, timedCache);

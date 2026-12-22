@@ -71,7 +71,7 @@ import { parseTarget } from '../answer/step.ts';
 import { linkOrigin } from '../origin.ts';
 import { type Lang, type LangPref, lang, m } from '../i18n.ts';
 import { ROUTE_COLORS } from '../map/campus.ts';
-import { timed } from '../timing.ts';
+import { edgeCache, inBackground, timed } from '../timing.ts';
 
 const html = (body: string, status = 200, extra: Record<string, string> = {}) =>
   new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...extra } });
@@ -749,7 +749,7 @@ export const ME_ROUTES: MeRoute[] = [
       const id = await saveFeedback(db, session.user.id, parsed.value, nowMs);
       if (!id) return json({ error: "that's a lot of reports for one day; thanks, try again tomorrow" }, 429, retryAfter());
       ctx.waitUntil(
-        mailFeedback(env, id, parsed.value, nowMs).catch((e) =>
+        inBackground(() => mailFeedback(env, id, parsed.value, nowMs)).catch((e) =>
           console.error('feedback email failed', e instanceof Error ? e.name : typeof e),
         ),
       );
@@ -1040,7 +1040,7 @@ export async function handleMe(
     if (!code) return json({ error: 'enter the 6-character code from the account page' }, 400);
     const paired = await redeemPairCode(db, code, name, nowMs, clientWith(req, body));
     if (!paired) return json({ error: 'that code is wrong or has expired' }, 400);
-    ctx.waitUntil(mailDeviceAdded(env, paired.email, name, nowMs).catch(mailFailed));
+    ctx.waitUntil(inBackground(() => mailDeviceAdded(env, paired.email, name, nowMs)).catch(mailFailed));
     return json({ token: paired.token });
   }
 
@@ -1095,7 +1095,7 @@ async function dayCached<T>(ctx: ExecutionContext, nowMs: number, inputs: unknow
   const key = new Request(
     `https://terminus.internal/day/${[...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')}`,
   );
-  const cache = typeof caches === 'undefined' ? null : caches.default;
+  const cache = typeof caches === 'undefined' ? null : edgeCache();
   const kept = await timed('gate', async () => {
     const hit = await cache?.match(key).catch(() => undefined);
     return hit ? { plan: (await hit.json()) as T } : null;
@@ -1104,9 +1104,12 @@ async function dayCached<T>(ctx: ExecutionContext, nowMs: number, inputs: unknow
   const fresh = await plan();
   if (cache)
     ctx.waitUntil(
-      cache
-        .put(key, new Response(JSON.stringify(fresh), { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=60' } }))
-        .catch(() => {}),
+      inBackground(() =>
+        cache.put(
+          key,
+          new Response(JSON.stringify(fresh), { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=60' } }),
+        ),
+      ).catch(() => {}),
     );
   return fresh;
 }

@@ -46,7 +46,9 @@ export async function collectArrivals(
       const pub = publicCodeOf(stop);
       const shuttle = shuttleCalls(stop);
       const [s, p] = await Promise.all([
-        shuttle ? getArrivals(env, ctx, code, nowMs, (sa) => ctx.waitUntil(logBoard(env, sa))).catch(() => null) : undefined,
+        shuttle
+          ? getArrivals(env, ctx, code, nowMs, (sa) => ctx.waitUntil(inBackground(() => logBoard(env, sa)))).catch(() => null)
+          : undefined,
         pub ? getPublicArrivals(env, ctx, graph, code, pub, nowMs).catch(() => null) : undefined,
       ]);
       if (s === undefined) return p ?? unreached(code, nowMs);

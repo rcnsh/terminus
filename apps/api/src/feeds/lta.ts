@@ -1,6 +1,7 @@
 import type { Arrival, Crowd, Env, Graph, StopArrivals } from '../types.ts';
 import { MAX_ETA_S, TTL } from '../config.ts';
 import { UpstreamUnreachable, timedFetch } from '../http.ts';
+import { called } from '../timing.ts';
 import { cacheBase, cachedFetch } from './edgecache.ts';
 import { GateBusy, throughGate } from './feedgate.ts';
 import { noteBreakerOpen } from './feedwatch.ts';
@@ -121,9 +122,11 @@ export async function fetchPublicArrivals(
   nowMs: number = Date.now(),
 ): Promise<StopArrivals> {
   if (!ltaConfigured(env)) throw new Error('DataMall not configured');
-  const res = await timedFetch('DataMall', `${LTA_BASE}v3/BusArrival?BusStopCode=${encodeURIComponent(ltaCode)}`, {
-    headers: { AccountKey: env.LTA_ACCOUNT_KEY!, accept: 'application/json' },
-  });
+  const res = await called('feed', () =>
+    timedFetch('DataMall', `${LTA_BASE}v3/BusArrival?BusStopCode=${encodeURIComponent(ltaCode)}`, {
+      headers: { AccountKey: env.LTA_ACCOUNT_KEY!, accept: 'application/json' },
+    }),
+  );
   if (res.status === 401 || res.status === 429 || res.status >= 500) throw new LtaRefused(res.status);
   if (!res.ok) throw new Error(`DataMall answered HTTP ${res.status}`);
   const text = await res.text();

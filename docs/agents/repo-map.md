@@ -11,7 +11,7 @@ apps/api/
     types.ts          Env (the bindings) and the shared types
     http.ts           JSON helpers, CORS, security headers (CSP lives here)
     i18n.ts           Server strings, m(), ERRORS_ZH
-    timing.ts         Where a request's time goes: phases, D1 statements (Server-Timing)
+    timing.ts         Where a request's time goes: phases, every binding call timed and counted (Server-Timing)
     timings-contract.ts  What a client timing may be: metrics, limits (route and spec read it)
     routes.ts         Every API route's label, and what its Server-Timing may say
     openapi.ts        OpenAPI 3.1 spec (a test fails if routes drift from it); its paths,

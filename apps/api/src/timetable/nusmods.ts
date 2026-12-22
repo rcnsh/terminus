@@ -2,6 +2,7 @@ import venuesJson from '../../data/venues.json' with { type: 'json' };
 import roomsJson from '../../data/rooms.json' with { type: 'json' };
 import { type LessonWeeks, type Term, termsForImport } from './calendar.ts';
 import { m } from '../i18n.ts';
+import { called } from '../timing.ts';
 
 type VenueEntry = { stop: string; m: number; lat?: number; lon?: number; stops?: Record<string, number> };
 const VENUES = venuesJson as { venues: Record<string, VenueEntry> };
@@ -149,10 +150,12 @@ type ModuleFetch = { status: 'ok'; timetable: TimetableRow[] } | { status: 'miss
 
 async function fetchModule(fetchImpl: FetchLike, apiBase: string, ay: string, module: string, semester: number): Promise<ModuleFetch> {
   try {
-    const res = await fetchImpl(`${apiBase}/${ay}/modules/${encodeURIComponent(module)}.json`, {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      cf: { cacheTtl: 86_400, cacheEverything: true },
-    } as RequestInit);
+    const res = await called('other', () =>
+      fetchImpl(`${apiBase}/${ay}/modules/${encodeURIComponent(module)}.json`, {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        cf: { cacheTtl: 86_400, cacheEverything: true },
+      } as RequestInit),
+    );
     if (res.status === 404) return { status: 'missing' };
     if (!res.ok) return { status: 'failed' };
     const mod = (await res.json()) as { semesterData?: Array<{ semester: number; timetable: TimetableRow[] }> };
