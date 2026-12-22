@@ -225,13 +225,14 @@ final class AppModel {
     func pair(_ code: String) {
         guard !pairing else { return }
         pairing = true
-        Marks.began(.startTapNextScreen, .onboardingFirstCard)
+        Marks.starting(popoverOpen: popoverOpen, paired: paired)
         pairError = nil
         signedOutReason = nil
         Task {
             do {
                 let token = try await Api(token: nil).pair(code: code, name: deviceName)
                 guard TokenStore.write(token) else {
+                    Marks.startFailed()
                     pairing = false
                     pairError = L("Couldn't save the pairing on this Mac. Check that there's enough disk space, then pair again.")
                     return
@@ -242,7 +243,7 @@ final class AppModel {
                 if locator.undecided { locator.ask() }
                 kick()
             } catch {
-                Marks.gaveUp(.startTapNextScreen, .onboardingFirstCard)
+                Marks.startFailed()
                 pairing = false
                 pairError = failureMessage(error)
             }
@@ -396,7 +397,7 @@ final class AppModel {
     func startWithoutEmail() {
         guard !startingAnon else { return }
         startingAnon = true
-        Marks.began(.startTapNextScreen, .onboardingFirstCard)
+        Marks.starting(popoverOpen: popoverOpen, paired: paired)
         signInError = nil
         signedOutReason = nil
         Task {
@@ -404,6 +405,7 @@ final class AppModel {
             do {
                 let token = try await Api(token: nil).anon(name: deviceName)
                 guard TokenStore.write(token) else {
+                    Marks.startFailed()
                     signInError = L("Couldn't save the sign-in on this Mac. Check that there's enough disk space, then try again.")
                     return
                 }
@@ -414,7 +416,7 @@ final class AppModel {
                 if locator.undecided { locator.ask() }
                 kick()
             } catch {
-                Marks.gaveUp(.startTapNextScreen, .onboardingFirstCard)
+                Marks.startFailed()
                 signInError = failureMessage(error)
             }
         }
@@ -474,6 +476,7 @@ final class AppModel {
 
     func signIn(email: String) {
         signingIn = true
+        Marks.startFailed()
         signInError = nil
         signedOutReason = nil
         signInTask?.cancel()
@@ -498,7 +501,7 @@ final class AppModel {
     func enterCode(_ code: String) {
         guard let r = signInRequest, !signingIn else { return }
         signingIn = true
-        Marks.began(.startTapNextScreen, .onboardingFirstCard)
+        Marks.starting(popoverOpen: popoverOpen, paired: paired)
         signInError = nil
         Task {
             do {
@@ -508,9 +511,11 @@ final class AppModel {
                 if p.status == "approved" {
                     signInTask?.cancel()
                     signedIn(p)
+                } else {
+                    Marks.startFailed()
                 }
             } catch {
-                Marks.gaveUp(.startTapNextScreen, .onboardingFirstCard)
+                Marks.startFailed()
                 signingIn = false
                 guard signInRequest == r else { return }
                 signInError = failureMessage(error)
@@ -559,10 +564,12 @@ final class AppModel {
         anonToken = nil
         signInWaiting = nil
         guard let token = p.token else {
+            Marks.startFailed()
             signInError = L("That sign-in was already used. Send a new one.")
             return
         }
         guard TokenStore.write(token) else {
+            Marks.startFailed()
             signInError = L("Couldn't save the sign-in on this Mac. Check that there's enough disk space, then try again.")
             return
         }
@@ -575,6 +582,7 @@ final class AppModel {
     }
 
     func cancelSignIn() {
+        Marks.startFailed()
         signInRequest = nil
         signInTask?.cancel()
         signInWaiting = nil
@@ -627,6 +635,7 @@ final class AppModel {
 
     private func clearLocal() {
         session += 1
+        Marks.leftOff()
         signedOutReason = nil
         updateRequired = false
         signInTask?.cancel()
@@ -859,6 +868,7 @@ final class AppModel {
             if !TokenStore.exists {
                 log.notice("no token; showing pairing")
                 paired = false
+                Marks.leftOff()
             }
             return .skipped
         }
@@ -995,6 +1005,7 @@ final class AppModel {
         }
         if !on && flag != .lock { locked = Self.screenLocked() }
         if paused {
+            Marks.leftOff()
             resumeTask?.cancel()
             LeaveNotifier.shared.unconfirmed(since: updated)
         } else if was {

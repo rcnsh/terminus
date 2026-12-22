@@ -33,8 +33,14 @@ struct PopoverMarks: View {
         return out
     }
 
+    nonisolated static func over(_ now: Seen) -> [Wait] {
+        guard now.open else { return [] }
+        return now.paired ? [.popoverSignIn] : [.popoverCard, .popoverFreshCard, .popoverDay]
+    }
+
     var body: some View {
         Color.clear.onChange(of: seen, initial: true) { was, now in
+            for wait in Self.over(now) { Marks.gaveUp(wait) }
             for wait in Self.ended(was, now) { Marks.shown(wait) }
         }
     }
@@ -49,8 +55,9 @@ struct SettingsMarks: View {
             if rows { Marks.shown(.settingsRows) }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { n in
-            guard let w = n.object as? NSWindow, w === window, w.occlusionState.contains(.visible), setup.profile != nil else { return }
-            Marks.shown(.settingsRows)
+            guard let w = n.object as? NSWindow, w === window else { return }
+            guard w.occlusionState.contains(.visible) else { return Marks.gaveUp(.settingsRows) }
+            if setup.profile != nil { Marks.shown(.settingsRows) }
         }
     }
 }

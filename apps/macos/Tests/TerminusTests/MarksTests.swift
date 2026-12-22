@@ -29,6 +29,32 @@ import Testing
         #expect(w.end(.mapFirstFrame, begun: 3, at: 4)?.cold == true)
     }
 
+    @Test func aWaitTakenWhileNobodyListensIsNotColdLater() {
+        var w = Stopwatch()
+        w.begin(.tabSwitch, at: 1)
+        w.pass(.tabSwitch)
+        #expect(w.end(.tabSwitch, begun: 1, at: 2) == nil)
+        w.begin(.tabSwitch, at: 3)
+        #expect(w.end(.tabSwitch, begun: 3, at: 4)?.cold == false)
+    }
+
+    @MainActor @Test func onlyASignInFromTheOpenPopoverIsAStart() {
+        let start = [Wait.startTapNextScreen, .onboardingFirstCard]
+        Marks.starting(popoverOpen: false, paired: false)
+        Marks.starting(popoverOpen: true, paired: true)
+        #expect(!start.contains { Marks.waiting($0) })
+        Marks.starting(popoverOpen: true, paired: false)
+        #expect(start.allSatisfy { Marks.waiting($0) })
+        Marks.startFailed()
+        #expect(!start.contains { Marks.waiting($0) })
+    }
+
+    @MainActor @Test func signingOutLeavesNoWaitForTheNextAccount() {
+        Marks.began(.launchFirstCard, .launchFreshCard, .popoverCard, .tabSwitch, .mapFirstBus)
+        Marks.leftOff()
+        #expect(!Wait.allCases.contains { $0 != .launchFirstFrame && Marks.waiting($0) })
+    }
+
     @Test func theLogLineIsWhatTheRunnerReads() {
         let lap = Stopwatch.Lap(wait: .popoverCard, ms: 12.34, cold: false)
         #expect(Marks.line(lap, at: Date(timeIntervalSince1970: 1.5)) == "perf popover_card 12.3 warm at=1500.0")
@@ -47,6 +73,12 @@ import Testing
     @Test func theSignInScreenIsNotTheNextScreen() {
         #expect(PopoverMarks.ended(seen(open: false), seen(paired: false, filled: false)) == [.popoverSignIn])
         #expect(PopoverMarks.ended(seen(paired: false), seen(filled: false)) == [.startTapNextScreen])
+    }
+
+    @Test func theSignInScreenAndTheCardAreNeverTheSameWait() {
+        #expect(PopoverMarks.over(seen(paired: false)) == [.popoverCard, .popoverFreshCard, .popoverDay])
+        #expect(PopoverMarks.over(seen()) == [.popoverSignIn])
+        #expect(PopoverMarks.over(seen(open: false)) == [])
     }
 
     @Test func aCardIsFreshOnlyWhenAnAnswerCameWhileOpen() {

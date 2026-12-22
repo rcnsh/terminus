@@ -81,9 +81,32 @@ import Testing
     }
 
     @Test func theTimingsRequestIsNeverTimed() {
-        #expect(Timings.sampled("/api/me/next", roll: 0))
-        #expect(!Timings.sampled("/api/me/next", roll: 1))
-        #expect(!Timings.sampled("/api/timings", roll: 0))
+        #expect(Timings.sampled("/api/me/next", fromCache: false, roll: 0))
+        #expect(!Timings.sampled("/api/me/next", fromCache: false, roll: 1))
+        #expect(!Timings.sampled("/api/timings", fromCache: false, roll: 0))
+    }
+
+    @Test func anAnswerFromTheCacheIsNoRequest() async throws {
+        let url = try #require(URL(string: "http://localhost/map/style.json"))
+        let kept = try #require(
+            HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["cache-control": "max-age=3600"]))
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = URLCache(memoryCapacity: 1_000_000, diskCapacity: 0)
+        let req = URLRequest(url: url, cachePolicy: .returnCacheDataDontLoad)
+        config.urlCache?.storeCachedResponse(CachedURLResponse(response: kept, data: Data("{}".utf8)), for: req)
+        let source = Timings.Source()
+        let (data, _) = try await URLSession(configuration: config).data(for: req, delegate: source)
+        #expect(data == Data("{}".utf8))
+        #expect(source.wasCache)
+        #expect(!Timings.sampled("/map/style.json", fromCache: source.wasCache, roll: 0))
+    }
+
+    @Test func offInTheReplyToABatchIsHeard() async throws {
+        try #require(Timings.wanted)
+        let url = try #require(URL(string: "http://localhost/api/timings"))
+        let off = try #require(HTTPURLResponse(url: url, statusCode: 204, httpVersion: nil, headerFields: [Timings.header: "off"]))
+        await Timings.send([timing(1)], version: "3.12.2") { _ in (Data(), off) }
+        #expect(!Timings.wanted)
     }
 
     @Test func aWiredMacIsUnknown() {

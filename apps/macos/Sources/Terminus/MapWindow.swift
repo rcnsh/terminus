@@ -1090,7 +1090,7 @@ struct CampusMapView: NSViewRepresentable {
         func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
             guard loaded else { return }
             if Marks.waiting(.mapFirstFrame), drawsRoutes(mapView) { Marks.mapDraws(.mapFirstFrame) }
-            if busesDrawn { Marks.ended(.mapFirstBus) }
+            if Marks.waiting(.mapFirstBus), busesDrawn, draws(map.selected, mapView) { Marks.ended(.mapFirstBus) }
         }
 
         func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
@@ -1099,6 +1099,12 @@ struct CampusMapView: NSViewRepresentable {
 
         private func drawsRoutes(_ view: MLNMapView) -> Bool {
             !view.visibleFeatures(in: view.bounds, styleLayerIdentifiers: ["routes"], predicate: nil).isEmpty
+        }
+
+        private func draws(_ svc: String?, _ view: MLNMapView) -> Bool {
+            guard let svc else { return false }
+            let chosen = NSPredicate(format: "svc == %@", svc)
+            return !view.visibleFeatures(in: view.bounds, styleLayerIdentifiers: ["buses"], predicate: chosen).isEmpty
         }
 
         func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: any Error) {

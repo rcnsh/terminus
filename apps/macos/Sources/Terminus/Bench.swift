@@ -1,5 +1,6 @@
 import AppKit
 import CoreLocation
+import MapLibre
 import SwiftUI
 
 #if DEBUG
@@ -27,8 +28,31 @@ import SwiftUI
                 FileHandle.standardError.write(Data("bench: \(refused)\n".utf8))
                 exit(78)
             }
+            URLProtocol.registerClass(ThisMacOnly.self)
             return URL(fileURLWithPath: path, isDirectory: true)
         }()
+
+        final class ThisMacOnly: URLProtocol {
+            static func refuses(_ url: URL?) -> Bool {
+                guard let url, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) else { return false }
+                return !Servers.isLocal(url.absoluteString)
+            }
+
+            override class func canInit(with request: URLRequest) -> Bool { refuses(request.url) }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+            override func startLoading() {
+                FileHandle.standardError.write(Data("bench: refused \(request.url?.host ?? "a server") as it isn't this Mac\n".utf8))
+                client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            }
+
+            override func stopLoading() {}
+        }
+
+        static func guarded(_ c: URLSessionConfiguration) -> URLSessionConfiguration {
+            if on { c.protocolClasses = [ThisMacOnly.self] + (c.protocolClasses ?? []) }
+            return c
+        }
 
         static func refusal(bundle: String?, folder: String, base: String?) -> String? {
             guard let bundle, bundle == id || bundle.hasPrefix(id + ".") else { return "the bundle id must be \(id) or start with \(id)." }
@@ -54,6 +78,9 @@ import SwiftUI
         @MainActor static func listen(_ open: OpenWindowAction) {
             guard on, openWindow == nil else { return }
             openWindow = open
+            if let c = MLNNetworkConfiguration.sharedManager.sessionConfiguration {
+                MLNNetworkConfiguration.sharedManager.sessionConfiguration = guarded(c)
+            }
             veilNewWindows()
             Task.detached {
                 do {
@@ -142,6 +169,7 @@ import SwiftUI
         static let on = false
         static let keychainService: String? = nil
         static let place: Place? = nil
+        static func guarded(_ c: URLSessionConfiguration) -> URLSessionConfiguration { c }
         @MainActor static func saw(_ model: SetupModel) {}
         @MainActor static func saw(_ model: MapModel) {}
         @MainActor static func listen(_ open: OpenWindowAction) {}

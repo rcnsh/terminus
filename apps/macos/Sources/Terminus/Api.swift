@@ -1193,10 +1193,13 @@ struct Api {
             RequestLog.record(
                 method, path, base: Api.base, status: status, tookMs: Int(Date().timeIntervalSince(started) * 1000), failure: error)
         }
+        let source = Timings.Source()
         let data: Data
         let resp: URLResponse
         do {
-            (data, resp) = try await Servers.reach(method: method) { try await URLSession.shared.data(for: urlRequest($0)) }
+            (data, resp) = try await Servers.reach(method: method) {
+                try await URLSession.shared.data(for: urlRequest($0), delegate: source)
+            }
         } catch {
             logged(nil, error)
             throw error
@@ -1205,7 +1208,7 @@ struct Api {
         let status = http?.statusCode ?? 0
         logged(http?.statusCode, nil)
         if let http { ServerClock.observe(http) }
-        Timings.answered(path, http, after: Date().timeIntervalSince(started))
+        Timings.answered(path, http, after: Date().timeIntervalSince(started), fromCache: source.wasCache)
         let retryAfter = http?.value(forHTTPHeaderField: "retry-after")
         if status == 429 { Quiet.after(retryAfter, scope: scope) }
         if status == 503 { Quiet.later(retryAfter) }

@@ -44,6 +44,11 @@ struct Stopwatch {
 
     mutating func giveUp(_ wait: Wait) { running[wait] = nil }
 
+    mutating func pass(_ wait: Wait) {
+        running[wait] = nil
+        taken.insert(wait)
+    }
+
     mutating func end(_ wait: Wait, begun: TimeInterval, at: TimeInterval) -> Lap? {
         guard running[wait] == begun else { return nil }
         running[wait] = nil
@@ -85,7 +90,7 @@ enum Marks {
     }
 
     static func began(_ waits: Wait...) {
-        for wait in waits where listens(wait) { watch.begin(wait, at: now) }
+        for wait in waits { if listens(wait) { watch.begin(wait, at: now) } else { watch.pass(wait) } }
     }
 
     static func gaveUp(_ waits: Wait...) {
@@ -101,7 +106,7 @@ enum Marks {
 
     static func shown(_ wait: Wait) {
         guard let begun = watch.startOf(wait) else { return }
-        guard listens(wait) else { return watch.giveUp(wait) }
+        guard listens(wait) else { return watch.pass(wait) }
         NextFrame.after { drawn in
             if drawn {
                 end(wait, begun: begun, at: now)
@@ -112,6 +117,8 @@ enum Marks {
     }
 
     static func took(_ wait: Wait, ms: Double) { note(watch.lap(wait, ms: ms)) }
+
+    static func passed(_ wait: Wait) { watch.pass(wait) }
 
     private static func end(_ wait: Wait, begun: TimeInterval, at: TimeInterval) {
         if let lap = watch.end(wait, begun: begun, at: at) { note(lap) }
@@ -174,6 +181,16 @@ final class NextFrame: NSObject {
 }
 
 extension Marks {
+    static func starting(popoverOpen: Bool, paired: Bool) {
+        if popoverOpen, !paired { began(.startTapNextScreen, .onboardingFirstCard) }
+    }
+
+    static func startFailed() { gaveUp(.startTapNextScreen, .onboardingFirstCard) }
+
+    static func leftOff() {
+        for wait in Wait.allCases where wait != .launchFirstFrame { gaveUp(wait) }
+    }
+
     private static var mapShows = false
     private static var mapDrew: Set<Wait> = []
 

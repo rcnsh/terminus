@@ -211,14 +211,15 @@ enum MapFiles {
         if token != nil, Outdated.gated("GET", path), Outdated.active { throw ApiError(status: 426, message: "HTTP 426") }
         if Date() < Quiet.until(.app) { throw ApiError(status: 429, message: "HTTP 429") }
         let started = Date()
+        let source = Timings.Source()
         let (data, resp) = try await Servers.reach(method: "GET") { base in
             var req = URLRequest(url: URL(string: base + path)!, timeoutInterval: 10)
             req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
             req.setValue(Lang.header, forHTTPHeaderField: "accept-language")
             if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization") }
-            return try await logged(req) { try await URLSession.shared.data(for: req) }
+            return try await logged(req) { try await URLSession.shared.data(for: req, delegate: source) }
         }
-        Timings.answered(path, resp as? HTTPURLResponse, after: Date().timeIntervalSince(started))
+        Timings.answered(path, resp as? HTTPURLResponse, after: Date().timeIntervalSince(started), fromCache: source.wasCache)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         let retryAfter = (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "retry-after")
         if status == 429 { Quiet.after(retryAfter, scope: .app) }

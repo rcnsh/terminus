@@ -79,15 +79,19 @@ enum Timings {
 
     static func says(_ path: String) -> Bool { path == "/api/me" || path.hasPrefix("/api/me/") }
 
-    static func sampled(_ path: String, roll: Int) -> Bool { path != Self.path && roll == 0 }
+    static func sampled(_ path: String, fromCache: Bool, roll: Int) -> Bool { path != Self.path && !fromCache && roll == 0 }
 
-    static func answered(_ path: String, _ response: HTTPURLResponse?, after seconds: TimeInterval) {
-        if says(path), let said = response?.value(forHTTPHeaderField: header) {
-            lock.withLock { queue.hear(said) }
-            schedule()
-        }
-        guard response != nil, sampled(path, roll: Int.random(in: 0..<oneRequestIn)), wanted else { return }
-        Task { @MainActor in Marks.took(.requestTotal, ms: seconds * 1000) }
+    static func answered(_ path: String, _ response: HTTPURLResponse?, after seconds: TimeInterval, fromCache: Bool) {
+        if says(path) { hear(response) }
+        guard response != nil, sampled(path, fromCache: fromCache, roll: Int.random(in: 0..<oneRequestIn)) else { return }
+        let wanted = wanted
+        Task { @MainActor in if wanted { Marks.took(.requestTotal, ms: seconds * 1000) } else { Marks.passed(.requestTotal) } }
+    }
+
+    private static func hear(_ response: HTTPURLResponse?) {
+        guard let said = response?.value(forHTTPHeaderField: header) else { return }
+        lock.withLock { queue.hear(said) }
+        schedule()
     }
 
     static func add(_ lap: Stopwatch.Lap) {
@@ -118,6 +122,17 @@ enum Timings {
         }
     }
 
+    final class Source: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        private let lock = NSLock()
+        private var kinds: [URLSessionTaskMetrics.ResourceFetchType] = []
+
+        var wasCache: Bool { lock.withLock { kinds.contains(.localCache) && !kinds.contains(.networkLoad) } }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+            lock.withLock { kinds += metrics.transactionMetrics.map(\.resourceFetchType) }
+        }
+    }
+
     static func body(_ batch: [Timing], version: String?) -> Data? {
         struct Batch: Encodable {
             var client = "mac"
@@ -128,13 +143,16 @@ enum Timings {
         return try? JSONEncoder().encode(Batch(version: version, samples: batch))
     }
 
-    private static func send(_ batch: [Timing]) async {
-        guard let url = URL(string: Api.base + path), let body = body(batch, version: Api.version) else { return }
+    static func send(
+        _ batch: [Timing], version: String? = Api.version,
+        by fetch: (URLRequest) async throws -> (Data, URLResponse) = { try await session.data(for: $0) }
+    ) async {
+        guard let url = URL(string: Api.base + path), let body = body(batch, version: version) else { return }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "content-type")
         req.httpBody = body
-        _ = try? await session.data(for: req)
+        if let (_, response) = try? await fetch(req) { hear(response as? HTTPURLResponse) }
     }
 
     private static let session: URLSession = {
@@ -143,6 +161,6 @@ enum Timings {
         c.httpShouldSetCookies = false
         c.urlCache = nil
         c.timeoutIntervalForRequest = 20
-        return URLSession(configuration: c)
+        return URLSession(configuration: Bench.guarded(c))
     }()
 }

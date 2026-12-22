@@ -288,7 +288,7 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber, @unchecked Senda
         c.httpShouldSetCookies = false
         c.urlCache = nil
         c.timeoutIntervalForRequest = 20
-        return URLSession(configuration: c)
+        return URLSession(configuration: Bench.guarded(c))
     }()
 
     static func shouldDrop(status: Int?) -> Bool {
