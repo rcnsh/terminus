@@ -73,7 +73,8 @@ waking up.
 **The log** has a JSON line per event: `connect` and `disconnect` (with how
 many requests the connection carried), `request` (`connection`, `reused`,
 `method`, `path`, `status`, `requestBytes`, `responseBytes`, `bodyBytes`
-before compression, `ttfbMs`, `durationMs`, `aborted`), and `mark`. Times
+before compression, `ttfbMs`, `durationMs`, `aborted`: the
+client gave up before the whole reply was sent), and `mark`. Times
 start when the whole request has reached the link, so what the client sees is
 about a round trip more.
 

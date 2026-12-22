@@ -5,7 +5,7 @@ import http from 'node:http';
 import http2 from 'node:http2';
 import { gunzipSync } from 'node:zlib';
 import { atEdge, cacheControlFor, encodingFor, parseHeaderRules } from '../../../scripts/perf/edge.mjs';
-import { createLink, makeCertificate } from '../../../scripts/perf/link.mjs';
+import { createLink, loopbackTarget, makeCertificate } from '../../../scripts/perf/link.mjs';
 import { countIn } from '../../../scripts/perf/mac.mjs';
 import { parseMark } from '../../../scripts/perf/mac-app.mjs';
 import { PROFILES, profileNamed } from '../../../scripts/perf/profiles.mjs';
@@ -222,7 +222,7 @@ test('over HTTP/2, about one frame of a big reply arrives ahead of a small one, 
     },
     { profile },
   );
-  const client = http2.connect(`https://localhost:${port}`, { rejectUnauthorized: false, settings: { initialWindowSize: 6_000_000 } });
+  const client = http2.connect(`https://127.0.0.1:${port}`, { rejectUnauthorized: false, settings: { initialWindowSize: 6_000_000 } });
   t.after(() => client.destroy());
   await once(client, 'connect');
   client.setLocalWindowSize(16_000_000);
@@ -241,15 +241,51 @@ test('over HTTP/2, about one frame of a big reply arrives ahead of a small one, 
   assert.ok(median(ahead) < 2 * FRAME, `bytes ahead of each small reply: ${ahead}`);
 });
 
+test('a request the client cancels is logged as aborted, before its answer or in the middle of it', async (t) => {
+  const target = new EventEmitter();
+  const { log, port } = await linkTo(t, (req, res) => {
+    if (req.url === '/never') target.emit('asked');
+    else res.end(Buffer.alloc(req.url === '/big' ? 400_000 : 10));
+  });
+  const client = http2.connect(`https://127.0.0.1:${port}`, { rejectUnauthorized: false });
+  t.after(() => client.destroy());
+  const ask = (path) => client.request({ ':path': path }).on('error', () => {});
+  const logged = async () => (await once(log, 'request'))[0];
+
+  const whole = logged();
+  ask('/ok').resume();
+  assert.equal((await whole).aborted, false);
+
+  const unanswered = logged();
+  const never = ask('/never');
+  await once(target, 'asked');
+  never.close(http2.constants.NGHTTP2_CANCEL);
+  assert.equal((await unanswered).aborted, true);
+
+  const partial = logged();
+  const big = ask('/big');
+  await once(big, 'data');
+  big.close(http2.constants.NGHTTP2_CANCEL);
+  assert.equal((await partial).aborted, true);
+});
+
 test('a HEAD request over HTTP/2 is answered, and is then no longer open', async (t) => {
   const { link, log, port } = await linkTo(t, (_req, res) => res.end());
-  const client = http2.connect(`https://localhost:${port}`, { rejectUnauthorized: false });
+  const client = http2.connect(`https://127.0.0.1:${port}`, { rejectUnauthorized: false });
   t.after(() => client.destroy());
   const logged = once(log, 'request');
   const [headers] = await once(client.request({ ':method': 'HEAD', ':path': '/' }).resume(), 'response');
   assert.equal(headers[':status'], 200);
   assert.equal((await logged)[0].aborted, false);
   assert.equal(link.counts().open, 0);
+});
+
+test('the link takes no target but this machine', () => {
+  assert.deepEqual(loopbackTarget('127.0.0.1:8801'), { host: '127.0.0.1', port: '8801' });
+  assert.deepEqual(loopbackTarget('localhost:8801'), { host: 'localhost', port: '8801' });
+  assert.deepEqual(loopbackTarget('[::1]:8801'), { host: '::1', port: '8801' });
+  for (const target of ['terminus.run:443', '127.0.0.1.example.com:80', 'localhost@example.com:81', '0.0.0.0:8801', '127.0.0.1', ''])
+    assert.throws(() => createLink({ profile: PROFILES.wifi, target }), /use 127\.0\.0\.1/, target);
 });
 
 test('the two profiles are what docs/performance.md says, and a wrong name is refused', () => {

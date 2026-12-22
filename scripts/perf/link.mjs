@@ -16,6 +16,7 @@ import { Lane, ShapedSocket, Turns, realClock } from './shape.mjs';
 const TCP_AND_TLS_ROUND_TRIPS = 2;
 const TCP_ROUND_TRIPS = 1;
 const FRAME_BYTES = 16_384;
+const LOOPBACK = new Set(['127.0.0.1', '[::1]', 'localhost']);
 const HEADERS_FILE = new URL('../../apps/web/public/_headers', import.meta.url);
 const NOT_FORWARDED = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'http2-settings']);
 
@@ -67,9 +68,17 @@ function sendInTurns(turns, out, { status, headers, body }) {
   sendFrom(0);
 }
 
+const wasCutShort = (out) => !out.headersSent || !out.writableEnded || Boolean(out.rstCode);
+
+export function loopbackTarget(target) {
+  const url = URL.canParse(`http://${target}`) ? new URL(`http://${target}`) : null;
+  if (!url?.port || !LOOPBACK.has(url.hostname)) throw new Error(`target ${target}: use 127.0.0.1, [::1] or localhost, and a port`);
+  return { host: url.hostname.replace(/^\[|\]$/g, ''), port: url.port };
+}
+
 export function createLink({ profile, target, tls = null, edge = true, log = () => {}, clock = realClock }) {
   const { rttMs, downBitsPerSecond, upBitsPerSecond } = profile;
-  const [targetHost, targetPort] = target.split(':');
+  const { host: targetHost, port: targetPort } = loopbackTarget(target);
   const targetOrigin = `http://localhost:${targetPort}`;
   const up = new Lane({ bitsPerSecond: upBitsPerSecond, delayMs: rttMs / 2, clock });
   const down = new Lane({ bitsPerSecond: downBitsPerSecond, delayMs: rttMs / 2, clock });
@@ -124,7 +133,7 @@ export function createLink({ profile, target, tls = null, edge = true, log = () 
     res.on('close', () => {
       open--;
       const ended = durationMs ?? clock.now() - startedAt;
-      write('request', { ...entry, ttfbMs, durationMs: ended, aborted: durationMs === null });
+      write('request', { ...entry, ttfbMs, durationMs: ended, aborted: durationMs === null || wasCutShort(out) });
     });
     try {
       const sent = await readAll(req);
