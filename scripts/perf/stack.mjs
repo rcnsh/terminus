@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export const OUT = join(ROOT, 'build/perf');
-export const PORTS = { stub: 8801, links: [8802, 8803, 8804, 8805, 8806, 8807, 8808, 8809] };
+const FIRST_PORT = Number(process.env.PERF_PORT ?? 8801);
+const LINKS = 8;
+export const PORTS = { stub: FIRST_PORT, links: Array.from({ length: LINKS }, (_, i) => FIRST_PORT + 1 + i) };
 const SOCKETS = mkdtempSync(join(tmpdir(), 'perf-'));
 
 const children = new Set();

@@ -27,6 +27,7 @@ export function installProbe() {
     placeCard: () =>
       cardShown() && text('#tab-now .app-card .where').includes('KR MRT') && text('#tab-now .updated').startsWith('Updated '),
     nearby: () => shown('#tab-nearby .nb-updated') !== null,
+    nearbyNone: () => shown('#tab-nearby .nb-none') !== null,
     stops: () => /\d/.test(text('#tab-buses .bt-service .bt-out')),
     settings: () => shown('#tab-settings .settings:not(.skeleton) .set-item') !== null,
     saved: () => text('.toast.show p') === 'Saved',
@@ -57,6 +58,10 @@ export function installProbe() {
       const at = probe.seen[name];
       const blocked = probe.long.filter((task) => task.at >= from && task.at < at).reduce((sum, task) => sum + task.ms - 50, 0);
       return { from, at, blocked, lcp: probe.lcp, cls: probe.cls };
+    },
+    appMeasure(metric, from) {
+      const entry = performance.getEntriesByName(metric, 'measure').at(-1);
+      return entry && epoch(entry.startTime + entry.duration) >= from ? entry.detail.ms : null;
     },
   };
   window.__perf = probe;

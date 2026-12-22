@@ -14,12 +14,14 @@ const { values: o } = parseArgs({
     jobs: { type: 'string' },
     profile: { type: 'string', multiple: true, default: Object.keys(PROFILES) },
     temp: { type: 'string', multiple: true, default: TEMPS },
-    group: { type: 'string', multiple: true, default: ['landing', 'firstRun', 'app', 'map'] },
+    group: { type: 'string', multiple: true, default: ['landing', 'firstRun', 'app', 'map', 'firstRun.nofix', 'app.nofix'] },
   },
 });
 const RUNS = Number(o.runs);
 const LONGEST_WAIT_MS = 30_000;
 const LCP_SETTLES_MS = 500;
+const APP_MARK_WITHIN_MS = 1_000;
+const NO_FIX = '.nofix';
 const AT_PGP = { latitude: 1.2915, longitude: 103.7828, accuracy: 10 };
 const NOTES = {
   P2: 'The stub has no Turnstile keys, so the page loads no widget and waits for no check.',
@@ -43,17 +45,22 @@ const NAMES = {
   P8: 'plan a trip to a favourite',
   P10: 'landing page largest paint',
 };
+for (const id of ['P1', 'P3b', 'P4.nearby', 'P4.now']) NAMES[`${id}${NO_FIX}`] = `${NAMES[id]}, no location fix`;
 const PAGE_LOADS = new Set(['P3', 'P3b', 'P10']);
 
 class PageCrashed extends Error {}
 
 class Visits {
-  constructor({ browser, link, temp }) {
-    Object.assign(this, { browser, link, temp, taken: {}, broken: new Map(), run: 0, cookie: null, context: null, page: null });
+  constructor({ browser, link, temp, noFix }) {
+    Object.assign(this, { browser, link, temp, noFix, taken: {}, broken: new Map(), run: 0, cookie: null, context: null, page: null });
   }
 
   async open() {
-    this.context = await this.browser.newContext({ ...devices['Pixel 7'], geolocation: AT_PGP, permissions: ['geolocation'] });
+    this.context = await this.browser.newContext({
+      ...devices['Pixel 7'],
+      ...(this.noFix ? {} : { geolocation: AT_PGP }),
+      permissions: ['geolocation'],
+    });
     await this.context.addInitScript(installProbe);
     if (this.cookie) await this.context.addCookies([{ ...this.cookie, url: this.link.url }]);
   }
@@ -71,7 +78,7 @@ class Visits {
     await this.link.drop();
   }
 
-  async wait(name, since) {
+  async wait(name, since, metric = null) {
     const crash = Promise.withResolvers();
     const onCrash = (err) => crash.reject(new PageCrashed(err.message));
     this.page.on('pageerror', onCrash);
@@ -84,11 +91,20 @@ class Visits {
     }
     const counts = await this.link.counts();
     const read = await this.page.evaluate(([n, s]) => window.__perf.read(n, s), [name, since]);
-    return { ...read, ms: read.at - read.from, requests: counts.requests, bytes: counts.upBytes + counts.downBytes };
+    const appMs = metric && (await this.appMeasure(metric, read.from));
+    return { ...read, ms: read.at - read.from, appMs, requests: counts.requests, bytes: counts.upBytes + counts.downBytes };
+  }
+
+  async appMeasure(metric, from) {
+    const found = this.page.waitForFunction(([m, f]) => window.__perf.appMeasure(m, f), [metric, from], { timeout: APP_MARK_WITHIN_MS });
+    return found.then(
+      (handle) => handle.jsonValue(),
+      () => null,
+    );
   }
 
   keep(id, taken) {
-    (this.taken[id] ??= []).push(taken);
+    (this.taken[this.noFix ? `${id}${NO_FIX}` : id] ??= []).push(taken);
   }
 
   async keepUnlessCrashed(id, taking) {
@@ -96,23 +112,23 @@ class Visits {
       this.keep(id, await taking);
     } catch (err) {
       if (!(err instanceof PageCrashed)) throw err;
-      this.broken.set(id, err.message);
+      this.broken.set(this.noFix ? `${id}${NO_FIX}` : id, err.message);
     }
   }
 
-  async load(path, name) {
+  async load(path, name, metric) {
     await this.freshPage();
     await this.link.mark(`${path} ${this.run}`);
     await this.page.goto(path);
-    return this.wait(name, 'load');
+    return this.wait(name, 'load', metric);
   }
 
-  async tap(selector, names) {
+  async tap(selector, names, metric) {
     await this.link.quiet();
     await this.page.evaluate((wanted) => window.__perf.want(wanted), names);
     await this.link.mark(`${selector} ${this.run}`);
     await this.page.locator(selector).click();
-    return this.wait(names[0], 'tap');
+    return this.wait(names[0], 'tap', metric);
   }
 }
 
@@ -136,37 +152,45 @@ async function firstRun(v) {
   await v.context.clearCookies();
   const waits = {};
   waits.open = await v.load('/app/', 'signIn');
-  waits.start = await v.tap('.signin-alt .link-btn', ['welcome']);
-  v.keep('P2', waits.start);
+  waits.start = await v.tap('.signin-alt .link-btn', ['welcome'], 'start_tap_next_screen');
+  if (!v.noFix) v.keep('P2', waits.start);
   waits.welcome = await v.tap(CONTINUE, ['step1']);
   waits.timetable = await v.tap(CONTINUE, ['step2']);
   waits.home = await v.tap(CONTINUE, ['step3']);
   waits.pace = await v.tap(CONTINUE, ['step4']);
-  waits.finish = await v.tap(CONTINUE, ['card']);
+  waits.finish = await v.tap(CONTINUE, ['card'], 'onboarding_first_card');
   const sum = (field) => Object.values(waits).reduce((total, wait) => total + wait[field], 0);
   v.keep('P1', { ms: sum('ms'), requests: sum('requests'), bytes: sum('bytes'), blocked: sum('blocked'), cls: sum('cls'), waits });
 }
 
 async function app(v) {
-  v.keep('P3', await v.load('/app/', 'card'));
-  v.keep('P3b', await v.wait('freshCard', 'load'));
-  v.keep('P4.stops', await v.tap(TAB('buses'), ['stops']));
-  v.keep('P4.settings', await v.tap(TAB('settings'), ['settings']));
+  const first = await v.load('/app/', 'card');
+  v.keep('P3b', await v.wait('freshCard', 'load', 'launch_fresh_card'));
+  v.keep('P3', { ...first, appMs: await v.appMeasure('launch_first_card', first.from) });
+  v.keep('P4.stops', await v.tap(TAB('buses'), ['stops'], 'tab_switch'));
+  v.keep('P4.settings', await v.tap(TAB('settings'), ['settings'], 'tab_switch'));
   await v.page.locator('.set-item[data-page="trips"]').click();
-  v.keep('P6', await v.tap('#full-bus', ['saved']));
-  v.keep('P4.now', await v.tap(TAB('now'), ['card']));
+  v.keep('P6', await v.tap('#full-bus', ['saved'], 'profile_save'));
+  v.keep('P4.now', await v.tap(TAB('now'), ['card'], 'tab_switch'));
   v.keep('P8', await v.tap('.app-chips button:text-is("KR MRT")', ['placeCard']));
-  await v.keepUnlessCrashed('P4.nearby', v.tap(TAB('nearby'), ['nearby']));
+  await v.keepUnlessCrashed('P4.nearby', v.tap(TAB('nearby'), ['nearby'], 'tab_switch'));
+}
+
+async function appNoFix(v) {
+  await v.load('/app/', 'card');
+  v.keep('P3b', await v.wait('freshCard', 'load', 'launch_fresh_card'));
+  v.keep('P4.nearby', await v.tap(TAB('nearby'), ['nearbyNone']));
+  v.keep('P4.now', await v.tap(TAB('now'), ['card'], 'tab_switch'));
 }
 
 async function map(v) {
   await v.load('/app/', 'freshCard');
-  v.keep('P5', await v.tap(TAB('map'), ['routeLines', 'streets']));
+  v.keep('P5', await v.tap(TAB('map'), ['routeLines', 'streets'], 'map_first_frame'));
   v.keep('P5c', await v.wait('streets', 'tap'));
-  v.keep('P5b', await v.tap(`.map-pills button:has-text("${SERVICES[v.run % SERVICES.length]}")`, ['buses']));
+  v.keep('P5b', await v.tap(`.map-pills button:has-text("${SERVICES[v.run % SERVICES.length]}")`, ['buses'], 'map_first_bus'));
 }
 
-const GROUPS = { landing, firstRun, app, map };
+const GROUPS = { landing, firstRun, app, map, 'firstRun.nofix': firstRun, 'app.nofix': appNoFix };
 
 async function returningAccount() {
   const { token } = await askJson({ port: PORTS.stub, method: 'POST', path: '/__stub/session' });
@@ -186,10 +210,10 @@ async function measureGroup({ profile, group, temp, runs, shard }, listen) {
       '--enable-unsafe-swiftshader',
     ],
   });
-  const v = new Visits({ browser, link, temp });
+  const v = new Visits({ browser, link, temp, noFix: group.endsWith(NO_FIX) });
   const context = browser.newContext.bind(browser);
   browser.newContext = (options) => context({ ...options, baseURL: link.url });
-  if (group === 'app' || group === 'map') v.cookie = await returningAccount();
+  if (/^(app|map)/.test(group)) v.cookie = await returningAccount();
   try {
     if (temp === 'warm') {
       await v.open();
@@ -227,10 +251,10 @@ function merged(parts) {
 
 const AT_ONCE = { wifi: 4, slow4g: 8 };
 const COLD_SHARDS = {
-  wifi: { landing: 1, firstRun: 1, app: 1, map: 1 },
-  slow4g: { landing: 1, firstRun: 2, app: 2, map: 5 },
+  wifi: { landing: 1, firstRun: 1, app: 1, map: 1, 'firstRun.nofix': 1, 'app.nofix': 3 },
+  slow4g: { landing: 1, firstRun: 2, app: 2, map: 5, 'firstRun.nofix': 2, 'app.nofix': 3 },
 };
-const SLOWEST_FIRST = ['map', 'app', 'firstRun', 'landing'];
+const SLOWEST_FIRST = ['map', 'app.nofix', 'app', 'firstRun.nofix', 'firstRun', 'landing'];
 function jobsFor(profile) {
   const jobs = o.temp.flatMap((temp) =>
     o.group.flatMap((group) => {
@@ -244,12 +268,27 @@ function jobsFor(profile) {
   return jobs.sort((a, b) => SLOWEST_FIRST.indexOf(a.group) - SLOWEST_FIRST.indexOf(b.group));
 }
 
+const appMsOf = (taken) => {
+  const runs = taken.map((t) => t.appMs).filter((ms) => typeof ms === 'number');
+  if (!runs.length) return {};
+  const tenth = (ms) => Math.round(ms * 10) / 10;
+  return { appMs: { runs: runs.map(tenth), median: tenth(median(runs)), p90: tenth(p90(runs)) } };
+};
+
 const middle = (taken, field) => Math.round(median(taken.map((t) => t[field] ?? 0)) * 1_000) / 1_000;
 
 function resultOf({ id, taken, profile, temp }) {
   const waits = Object.keys(taken[0].waits ?? {}).map((name) => {
     const ms = taken.map((t) => t.waits[name].ms);
-    return [name, { median: Math.round(median(ms)), p90: Math.round(p90(ms)), requests: median(taken.map((t) => t.waits[name].requests)) }];
+    return [
+      name,
+      {
+        median: Math.round(median(ms)),
+        p90: Math.round(p90(ms)),
+        requests: median(taken.map((t) => t.waits[name].requests)),
+        ...appMsOf(taken.map((t) => t.waits[name])),
+      },
+    ];
   });
   return makeResult({
     client: 'web',
@@ -257,6 +296,7 @@ function resultOf({ id, taken, profile, temp }) {
     profile,
     temp,
     runs: taken.map((t) => t.ms),
+    ...appMsOf(taken),
     requests: middle(taken, 'requests'),
     bytes: Math.round(middle(taken, 'bytes')),
     ...(PAGE_LOADS.has(id) ? { lcp: Math.round(middle(taken, 'lcp')) } : {}),
@@ -265,7 +305,7 @@ function resultOf({ id, taken, profile, temp }) {
     ...(waits.length ? { waits: Object.fromEntries(waits) } : {}),
     commit,
     where: 'stub+link',
-    notes: NOTES[id] ?? '',
+    notes: NOTES[id] ?? NOTES[id.replace(NO_FIX, '')] ?? '',
   });
 }
 
