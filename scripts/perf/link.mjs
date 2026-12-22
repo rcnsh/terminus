@@ -64,6 +64,7 @@ export function createLink({ profile, target, tls = null, edge = true, log = () 
   const live = new Set();
   let run = null;
   let connections = 0;
+  let open = 0;
   let since = { connections: 0, requests: 0, upBytes: 0, downBytes: 0 };
 
   const write = (type, fields) => log({ type, time: new Date().toISOString(), run, ...fields });
@@ -98,12 +99,14 @@ export function createLink({ profile, target, tls = null, edge = true, log = () 
     const startedAt = clock.now();
     const reused = connection.requests > 0;
     connection.requests++;
+    open++;
     since.requests++;
     const entry = { connection: connection.id, reused, method: req.method, path: req.url, run };
     let ttfbMs = null;
     let durationMs = null;
     res.on('finish', () => (durationMs = clock.now() - startedAt));
     res.on('close', () => {
+      open--;
       const ended = durationMs ?? clock.now() - startedAt;
       write('request', { ...entry, ttfbMs, durationMs: ended, aborted: durationMs === null });
     });
@@ -153,6 +156,7 @@ export function createLink({ profile, target, tls = null, edge = true, log = () 
   });
 
   const counts = () => ({
+    open,
     connections: since.connections,
     requests: since.requests,
     upBytes: up.bytes - since.upBytes,
@@ -199,6 +203,8 @@ function controlServer(link, ready) {
   });
 }
 
+const controlAt = (where) => (/^\d+$/.test(where) ? { port: Number(where), host: '127.0.0.1' } : { path: where });
+
 function main() {
   const { values: o } = parseArgs({
     options: {
@@ -213,7 +219,7 @@ function main() {
   });
   if (!o.profile || !o.listen || !o.target || !o.log) {
     console.error(
-      'usage: link.mjs --profile <wifi|slow4g> --listen <port> --target 127.0.0.1:<port> --log <file.jsonl> [--tls] [--control <port>] [--raw]',
+      'usage: link.mjs --profile <wifi|slow4g> --listen <port> --target 127.0.0.1:<port> --log <file.jsonl> [--tls] [--control <port or socket path>] [--raw]',
     );
     process.exit(1);
   }
@@ -237,7 +243,7 @@ function main() {
   };
   const say = () => console.log(JSON.stringify(ready));
   const control = o.control ? controlServer(link, ready) : null;
-  link.server.listen(Number(o.listen), '127.0.0.1', () => (control ? control.listen(Number(o.control), '127.0.0.1', say) : say()));
+  link.server.listen(Number(o.listen), '127.0.0.1', () => (control ? control.listen(controlAt(o.control), say) : say()));
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0));
 }
 

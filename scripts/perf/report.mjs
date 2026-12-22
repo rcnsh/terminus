@@ -29,7 +29,7 @@ export function reportOf(results) {
           '',
           row(['Path', ...clients]),
           row(['---', ...clients.map(() => '---')]),
-          ...paths.map(([id, name]) => row([`${id} ${name}`, ...clients.map((client) => cell(id, client))])),
+          ...paths.map(([id, name]) => row([id.includes(name) ? id : `${id} ${name}`, ...clients.map((client) => cell(id, client))])),
         ].join('\n'),
       );
     }
