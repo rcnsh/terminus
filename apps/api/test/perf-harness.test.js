@@ -219,6 +219,17 @@ test('a result with too few runs or a field missing is refused', () => {
   assert.throws(() => makeResult({ ...RESULT, client: 'windows', commit: undefined }), /client, commit/);
 });
 
+test('a run that was not measured is refused, not rounded to 0', () => {
+  for (const bad of [null, undefined, NaN, Infinity, 0, -1, '5', false])
+    assert.throws(() => makeResult({ ...RESULT, runs: [...RUNS.slice(1), bad] }), /runs/, String(bad));
+});
+
+test('times under a millisecond keep their microseconds, in the result and in the report', () => {
+  const r = makeResult({ ...RESULT, runs: Array(10).fill(0.234_56) });
+  assert.deepEqual([r.median, r.p90, r.runs[0]], [0.235, 0.235, 0.235]);
+  assert.match(reportOf([r]), /0\.235 \/ 0\.235/);
+});
+
 test('the report has a table per profile and temperature, in path order, from the latest result', () => {
   const older = makeResult({ ...RESULT, runs: RUNS.map((x) => x * 2), date: '2026-12-22T00:00:00.000Z' });
   const other = makeResult({ ...RESULT, client: 'android', path: { id: 'P2', name: 'start' } });

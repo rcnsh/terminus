@@ -19,7 +19,7 @@ export function p90(runs) {
   return sorted[Math.ceil(sorted.length * 0.9) - 1];
 }
 
-const tenths = (ms) => Math.round(ms * 10) / 10;
+const toMicroseconds = (ms) => Math.round(ms * 1_000) / 1_000;
 const isNumber = (x) => typeof x === 'number' && Number.isFinite(x);
 const isText = (x) => typeof x === 'string' && x !== '';
 
@@ -28,7 +28,7 @@ const RULES = {
   path: (x) => isText(x?.id) && isText(x?.name),
   profile: (x) => LINK_PROFILES.includes(x),
   temp: (x) => TEMPS.includes(x),
-  runs: (x) => Array.isArray(x) && x.length >= FEWEST_RUNS && x.every((ms) => isNumber(ms) && ms >= 0),
+  runs: (x) => Array.isArray(x) && x.length >= FEWEST_RUNS && x.every((ms) => isNumber(ms) && ms > 0),
   median: isNumber,
   p90: isNumber,
   requests: isNumber,
@@ -42,8 +42,14 @@ const RULES = {
 export const problemsIn = (result) => Object.keys(RULES).filter((field) => !RULES[field](result?.[field]));
 
 export function makeResult({ runs, notes = '', date = new Date().toISOString(), ...fields }) {
-  const result = { ...fields, runs: runs.map(tenths), median: tenths(median(runs)), p90: tenths(p90(runs)), date, notes };
-  const bad = problemsIn(result);
+  const measured = { ...fields, runs, median: median(runs), p90: p90(runs), date, notes };
+  const result = {
+    ...measured,
+    runs: runs.map(toMicroseconds),
+    median: toMicroseconds(measured.median),
+    p90: toMicroseconds(measured.p90),
+  };
+  const bad = [...new Set([...problemsIn(measured), ...problemsIn(result)])];
   if (bad.length) throw new Error(`${fields.client} ${fields.path?.id}: bad or missing ${bad.join(', ')}`);
   return result;
 }

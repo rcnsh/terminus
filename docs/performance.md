@@ -84,7 +84,8 @@ one link per run.
 
 `scripts/perf/results.mjs` holds the schema and the maths. Make each result
 with `makeResult()`, which works out `median` and `p90` (nearest rank) and
-refuses one with a field missing or fewer than 10 runs, and save them with
+refuses one with a field missing, fewer than 10 runs, or a run that isn't a
+number above 0 (one that was never measured), and save them with
 `writeResults(dir, name, results)`: one file per run of a client, holding a
 list.
 
@@ -94,7 +95,7 @@ list.
 | `path` | `{ id, name }`, the ids below |
 | `profile` | `wifi`, `slow4g`, or `none` with no link |
 | `temp` | `cold` or `warm` |
-| `runs` | ms, in the order taken, 10 or more |
+| `runs` | ms to the microsecond, in the order taken, 10 or more, each above 0 |
 | `median`, `p90` | ms |
 | `requests`, `bytes` | per run, from the link, when the end condition was met |
 | `commit`, `date`, `where` | `+edits` after the commit when the tree was dirty; `where` is e.g. `stub+link` |

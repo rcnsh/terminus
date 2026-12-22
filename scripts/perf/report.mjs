@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { CLIENTS, LINK_PROFILES, TEMPS, readResults } from './results.mjs';
 
 const naturally = new Intl.Collator('en', { numeric: true }).compare;
-const ms = (x) => (x < 10 ? x.toFixed(1) : String(Math.round(x)));
+const ms = (x) => (x < 1 ? x.toFixed(3) : x < 10 ? x.toFixed(2) : String(Math.round(x)));
 const kB = (bytes) => (bytes / 1_000).toFixed(1);
 const row = (cells) => `| ${cells.join(' | ')} |`;
 
