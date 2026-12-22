@@ -570,10 +570,43 @@ test('a connection still unanswered is a stall already, and a calm canary has no
   assert.ok(calmAt > answeredAt + 250, `calm at ${calmAt}, answered at ${answeredAt}`);
 });
 
-test('a canary that cannot connect says so, and does not report calm', async () => {
+test('a canary that cannot connect counts that time as a stall, says why, and sees again once it connects', async () => {
   const { canary, probe } = fakeCanary();
   await probe(1_000, 1_001, new Error('refused'));
-  await assert.rejects(canary.stalledIn({ from: 0, to: 10 }), /can't connect: refused/);
+  assert.equal(canary.failure, 'refused');
+  assert.match(canary.why(), /can't connect: refused/);
+  assert.equal(await canary.stalledIn({ from: 800, to: 1_000 }), true);
+  await probe(2_000, 2_001);
+  assert.equal(canary.failure, null);
+  assert.equal(canary.why(), '');
+  assert.equal(await canary.stalledIn({ from: 1_600, to: 2_000 }), false);
+});
+
+test('a run timed on another clock, or with no times, is refused and not passed as clean', async () => {
+  const clock = fakeClock();
+  clock.runUntil(50_000);
+  const wait = async (ms) => clock.runUntil(clock.now() + ms);
+  const canary = new Canary({ connect: async () => {}, now: clock.now, wait });
+  canary.stalls.push({ from: 50_000, to: 58_000 });
+  clock.runUntil(60_000);
+  assert.equal(await canary.stalledIn({ from: 51_000, to: 52_000 }), true);
+  for (const span of [
+    { from: 10, to: 20 },
+    {},
+    { from: 52_000, to: 51_000 },
+    { from: 70_000, to: 80_000 },
+    { from: 51_000, to: Number.NaN },
+  ])
+    await assert.rejects(canary.stalledIn(span), RangeError, JSON.stringify(span));
+  const visit = async () => [{ id: 'P3', temp: 'cold', ms: 5 }];
+  await assert.rejects(takeRuns({ runs: 2, visit, canary, say: quiet }), RangeError);
+});
+
+test('a canary whose connections never answer stops waiting for calm, and says so', async () => {
+  const { canary, clock, probe } = fakeCanary();
+  await probe(1_000);
+  clock.runUntil(1_200);
+  await assert.rejects(canary.calm(), /still stalling after 120 s/);
 });
 
 const stalledAt = (...times) => ({
@@ -639,6 +672,52 @@ test('a run that fails is taken again and counted, as a retake when connections 
   const stalled = (await take(4, stalledAt(0))).parts[0];
   assert.deepEqual([stalled.taken.length, stalled.retried, stalled.retaken], [2, 0, 4]);
   assert.deepEqual(await take(3, stalledAt()), { parts: [], why: 'the app stopped' });
+});
+
+test('a path that later runs stop measuring is given up, and the rest finish', async () => {
+  let visits = 0;
+  const visit = async () => {
+    visits++;
+    const run = (id) => ({ id, temp: 'cold', from: 0, to: 1, ms: 5 });
+    return visits === 1 ? [run('P3'), run('P5')] : [run('P3')];
+  };
+  const { parts } = await takeRuns({ runs: 3, visit, canary: stalledAt(), say: quiet });
+  const { whole, lost } = wholePaths(parts, 3);
+  assert.equal(visits, 4);
+  assert.deepEqual(
+    whole.map((p) => p.id),
+    ['P3'],
+  );
+  assert.deepEqual(lost, ['P5 cold: 1 of 3 runs, no run measured it 3 times in a row']);
+});
+
+test('runs that keep failing while connections stall say how the last one failed', async () => {
+  const said = [];
+  const stalling = {
+    now: () => 0,
+    calm: async () => {},
+    stalledIn: async () => true,
+    why: () => ", and the stall canary can't connect: refused",
+  };
+  const visit = async () => {
+    throw new Error('no map_first_bus in 45 s');
+  };
+  const { why } = await takeRuns({ runs: 2, visit, canary: stalling, mostRetakes: 3, say: (text) => said.push(text) });
+  assert.match(why, /stalled in 4 runs, and the stall canary can't connect: refused, the last ending: no map_first_bus in 45 s/);
+  assert.equal(said.filter((text) => /again after a stall: no map_first_bus/.test(text)).length, 4);
+});
+
+test('when connections never calm down, the runs already taken are kept', async () => {
+  let calms = 0;
+  const canary = {
+    ...stalledAt(),
+    calm: async () => {
+      if (++calms > 2) throw new Error('local connections were still stalling after 120 s');
+    },
+  };
+  const visit = async () => [{ id: 'P3', temp: 'cold', from: 0, to: 1, ms: 5 }];
+  const { parts } = await takeRuns({ runs: 5, visit, canary, say: quiet });
+  assert.deepEqual([parts[0].taken.length, parts[0].why], [2, 'local connections were still stalling after 120 s']);
 });
 
 test('a sample one part of the job left short is refused, whatever the other parts took', async () => {

@@ -130,9 +130,19 @@ canary.stop();
   stall, and `retried` how many visits failed (the app crashed, a wait never
   ended) and were made again. Neither is among `runs`.
 - A path gives up after 3 stalled runs for each one asked for (at least 10),
-  or after 3 failed visits in a row. It is then printed as `NOT MEASURED`
-  with the reason, the exit status is 1, and the other paths are still
-  written. A path with fewer runs than asked for is never written.
+  after 3 failed visits in a row, or when 3 visits in a row come back
+  without it. It is then printed as `NOT MEASURED` with the reason, the
+  exit status is 1, and the other paths are still written. A path with
+  fewer runs than asked for is never written.
+- The times a visit returns must be `Date.now()` on this Mac, within the
+  canary's life. A span on another clock (a phone's, `performance.now()`)
+  or with no times can't be checked against a stall, so `takeRuns()` throws
+  a `RangeError` instead of passing it as clean: turn a device's time into
+  the Mac's before returning it.
+- A canary that can't connect at all can't vouch for a run either: that
+  time counts as a stall, and the reason printed says the canary couldn't
+  connect. If connections stay stalled for two minutes the runner stops
+  waiting, keeps what it has and says so.
 
 `api.mjs` (its runs through the link) and `mac.mjs` do this. So as not to
 bring a burst on, a runner opens no local connection a real client wouldn't:

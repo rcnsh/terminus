@@ -3,14 +3,16 @@ import net from 'node:net';
 const EVERY_MS = 250;
 const SLOW_MS = 100;
 const LOOK_AGAIN_MS = 20;
+const CALM_WITHIN_MS = 120_000;
+const AHEAD_MS = 1_000;
 
 export class Canary {
   stalls = [];
+  failure = null;
   #open = new Set();
-  #broken = null;
 
   constructor({ connect, now = Date.now, wait = (ms) => new Promise((done) => setTimeout(done, ms)), everyMs = EVERY_MS }) {
-    Object.assign(this, { connect, now, wait, everyMs });
+    Object.assign(this, { connect, now, wait, everyMs, since: now() });
   }
 
   async probe() {
@@ -22,8 +24,8 @@ export class Canary {
     );
     this.#open.delete(probe);
     const to = this.now();
-    if (to - probe.from > SLOW_MS) this.stalls.push({ from: probe.from, to });
-    else if (failure) this.#broken = failure;
+    this.failure = failure?.message ?? null;
+    if (failure || to - probe.from > SLOW_MS) this.stalls.push({ from: probe.from, to });
   }
 
   #waiting() {
@@ -32,13 +34,24 @@ export class Canary {
 
   async calm() {
     const stalling = () => this.#waiting().length > 0 || this.now() <= (this.stalls.at(-1)?.to ?? -Infinity) + this.everyMs;
-    while (stalling()) await this.wait(LOOK_AGAIN_MS);
+    for (let waited = 0; stalling(); waited += LOOK_AGAIN_MS) {
+      if (waited >= CALM_WITHIN_MS) throw new Error(`local connections were still stalling after ${CALM_WITHIN_MS / 1_000} s${this.why()}`);
+      await this.wait(LOOK_AGAIN_MS);
+    }
+  }
+
+  why() {
+    return this.failure ? `, and the stall canary can't connect: ${this.failure}` : '';
   }
 
   async stalledIn({ from, to }) {
+    const now = this.now();
+    if (!(Number.isFinite(from) && Number.isFinite(to) && from <= to && from >= this.since - this.everyMs && to <= now + AHEAD_MS))
+      throw new RangeError(
+        `a run's time must lie between the canary's start (${this.since}) and now (${now}) on the canary's clock: ${from} to ${to}`,
+      );
     const settled = to + this.everyMs + SLOW_MS;
     while (this.now() <= settled) await this.wait(LOOK_AGAIN_MS);
-    if (this.#broken) throw new Error(`the stall canary can't connect: ${this.#broken.message}`);
     const seen = [...this.stalls, ...this.#waiting().map((probe) => ({ from: probe.from, to: Infinity }))];
     return seen.some((stall) => stall.from - this.everyMs <= to && stall.to + this.everyMs >= from);
   }
