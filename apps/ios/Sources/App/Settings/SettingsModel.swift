@@ -94,11 +94,15 @@ final class SettingsModel {
         }
         do {
             let (data, tag) = try await api.profileData()
-            guard token == app.token, let p = ProfileDoc(data: data) else { return }
+            guard token == app.token else { return }
+            guard let p = ProfileDoc(data: data) else { return Timings.drop(.tab(.settings)) }
             if saver.loaded(p, tag: tag) { followAccount(p) }
         } catch {
             if rejected(error, token) { return }
-            if profile == nil { say(failureMessage(error)) }
+            if profile == nil {
+                Timings.drop(.tab(.settings))
+                say(failureMessage(error))
+            }
         }
         await loadCampus()
         await loadChoices()
@@ -184,13 +188,13 @@ final class SettingsModel {
         #if DEBUG
             if DevLaunch.langPinned, p.lang != local {
                 Shared.defaults.set(local, forKey: Self.langNoted)
-                edit { $0.lang = local }
+                saver.edit(by: .app) { $0.lang = local }
                 return
             }
         #endif
         if p.lang == "auto", local != "auto", noted == nil {
             Shared.defaults.set(local, forKey: Self.langNoted)
-            edit { $0.lang = local }
+            saver.edit(by: .app) { $0.lang = local }
         } else if p.lang != noted {
             Shared.defaults.set(p.lang, forKey: Self.langNoted)
             if p.lang != local { Prefs.shared.lang = p.lang }

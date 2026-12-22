@@ -102,7 +102,10 @@ final class TimingSenderTests: XCTestCase {
 
     func testAFailedBatchIsNotSentAgain() async throws {
         let posted = expectation(description: "posted once")
-        let sender = TimingSender(allowed: { true }) { _ in posted.fulfill() }
+        let sender = TimingSender(allowed: { true }) { _ in
+            posted.fulfill()
+            return nil
+        }
         sender.connected(.wifi)
         sender.answered("/api/me", says: "on", tookS: 0.1)
         sender.add(.tabSwitch, ms: 100, start: .warm)
@@ -114,10 +117,51 @@ final class TimingSenderTests: XCTestCase {
     func testTheCrashReportSwitchSilencesTimingsToo() async throws {
         let never = expectation(description: "posted")
         never.isInverted = true
-        let sender = TimingSender(allowed: { false }) { _ in never.fulfill() }
+        let sender = TimingSender(allowed: { false }) { _ in
+            never.fulfill()
+            return nil
+        }
         sender.connected(.wifi)
         sender.answered("/api/me", says: "on", tookS: 0.1)
         sender.add(.tabSwitch, ms: 100, start: .warm)
         await fulfillment(of: [never], timeout: 0.2)
+    }
+
+    func testTheFirstBatchWaitsForTheLaunchToEnd() {
+        let now = Date()
+        var q = queue(says: "on", samples: 1)
+        q.hold(until: now.addingTimeInterval(120))
+        XCTAssertEqual(q.take(now: now, using: &random), [])
+        q.add(.launchFirstCard, ms: 2, start: .cold)
+        q.hold(until: nil)
+        XCTAssertEqual(q.take(now: now, using: &random).count, 2)
+    }
+
+    func testAHoldDoesNotOutliveTheLongestWait() {
+        let now = Date()
+        var q = queue(says: "on", samples: 1)
+        q.hold(until: now.addingTimeInterval(120))
+        XCTAssertEqual(q.take(now: now.addingTimeInterval(120), using: &random).count, 1)
+    }
+
+    func testOffInTheReplyToABatchIsHeard() async throws {
+        let batches = Mutex(0)
+        let sender = TimingSender(allowed: { true }) { _ in
+            batches.withLock { $0 += 1 }
+            return "off"
+        }
+        sender.connected(.wifi)
+        sender.answered("/api/me", says: "on", tookS: 0.1)
+        sender.add(.tabSwitch, ms: 100, start: .warm)
+        for _ in 0..<100 where sender.on != false { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(sender.on, false)
+        XCTAssertEqual(batches.withLock { $0 }, 1)
+    }
+
+    func testARequestNobodyWatchedToTheEndIsNotASample() {
+        let now = Date()
+        XCTAssertTrue(TimingSender.watched(from: now, frontSince: .distantPast))
+        XCTAssertFalse(TimingSender.watched(from: now, frontSince: nil))
+        XCTAssertFalse(TimingSender.watched(from: now, frontSince: now.addingTimeInterval(1)))
     }
 }

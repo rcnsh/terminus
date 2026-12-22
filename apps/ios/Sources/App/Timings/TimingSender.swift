@@ -27,6 +27,9 @@ struct TimingQueue {
     private(set) var waiting: [TimingSample] = []
     private(set) var connection: TimingSample.Connection?
     private var triedAt: Date?
+    private var heldUntil = Date.distantPast
+
+    mutating func hold(until: Date?) { heldUntil = until ?? .distantPast }
 
     mutating func heard(_ says: String?) {
         switch says {
@@ -52,7 +55,7 @@ struct TimingQueue {
     mutating func clear() { waiting = [] }
 
     mutating func take(now: Date, using random: inout some RandomNumberGenerator) -> [TimingSample] {
-        guard on == true, connection != nil, !waiting.isEmpty else { return [] }
+        guard on == true, connection != nil, !waiting.isEmpty, now >= heldUntil else { return [] }
         if let triedAt, now.timeIntervalSince(triedAt) < Self.gapS { return [] }
         triedAt = now
         let batch = Array(waiting.shuffled(using: &random).prefix(Self.most))
@@ -71,15 +74,16 @@ final class TimingSender: Sendable {
         var queue = TimingQueue()
         var monitor: NWPathMonitor?
         var answers = 0
+        var frontSince: Date? = .distantPast
     }
 
     private let state = Mutex(State())
     private let allowed: @Sendable () -> Bool
-    private let post: @Sendable (Data) async -> Void
+    private let post: @Sendable (Data) async -> String?
 
     init(
         allowed: @escaping @Sendable () -> Bool = { CrashReporter.enabled },
-        post: @escaping @Sendable (Data) async -> Void = TimingSender.post
+        post: @escaping @Sendable (Data) async -> String? = TimingSender.post
     ) {
         self.allowed = allowed
         self.post = post
@@ -90,14 +94,26 @@ final class TimingSender: Sendable {
         sendIfDue()
     }
 
+    func hold(until: Date?) {
+        state.withLock { $0.queue.hold(until: until) }
+        if until == nil { sendIfDue() }
+    }
+
+    var on: Bool? { state.withLock { $0.queue.on } }
+
+    func inFront(since: Date?) { state.withLock { $0.frontSince = since } }
+
+    static func watched(from: Date, frontSince: Date?) -> Bool { frontSince.map { from >= $0 } ?? false }
+
     func answered(_ path: String, says: String?, tookS: TimeInterval) {
         guard path != Self.path else { return }
-        let first = state.withLock { s in
+        let from = Date().addingTimeInterval(-tookS)
+        let (first, watched) = state.withLock { s in
             if Self.saysWhether(path) { s.queue.heard(says) }
             s.answers += 1
-            return s.answers == 1
+            return (s.answers == 1, Self.watched(from: from, frontSince: s.frontSince))
         }
-        if Int.random(in: 0..<Self.oneRequestIn) == 0 {
+        if watched, Int.random(in: 0..<Self.oneRequestIn) == 0 {
             state.withLock { $0.queue.add(.requestTotal, ms: tookS * 1000, start: first ? .cold : .warm) }
         }
         sendIfDue()
@@ -119,8 +135,10 @@ final class TimingSender: Sendable {
         let batch = state.withLock { $0.queue.take(now: now, using: &random) }
         guard !batch.isEmpty, let body = Self.body(batch) else { return }
         let post = post
-        Task.detached(priority: .utility) { await post(body) }
+        Task.detached(priority: .utility) { [weak self] in self?.heard(await post(body)) }
     }
+
+    private func heard(_ says: String?) { state.withLock { $0.queue.heard(says) } }
 
     private func watchConnection() {
         let monitor: NWPathMonitor? = state.withLock { s in
@@ -145,13 +163,14 @@ final class TimingSender: Sendable {
         return try? JSONEncoder().encode(Batch(samples: samples))
     }
 
-    private static func post(_ body: Data) async {
-        guard let url = URL(string: Api.base + path) else { return }
+    private static func post(_ body: Data) async -> String? {
+        guard let url = URL(string: Api.base + path) else { return nil }
         var req = URLRequest(url: url, timeoutInterval: 15)
         req.httpMethod = "POST"
         req.httpShouldHandleCookies = false
         req.setValue("application/json", forHTTPHeaderField: "content-type")
         req.httpBody = body
-        _ = try? await Api.session.data(for: req)
+        let reply = try? await Api.session.data(for: req).1 as? HTTPURLResponse
+        return reply?.value(forHTTPHeaderField: header)
     }
 }

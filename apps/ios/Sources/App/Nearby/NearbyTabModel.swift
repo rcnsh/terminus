@@ -76,15 +76,22 @@ final class NearbyTabModel {
         } catch is CancellationError {
         } catch let e as ApiError {
             guard gen == app.session else { return }
+            if !Task.isCancelled { Timings.drop(.tab(.nearby)) }
             if e.status == 401 {
                 app.rejected(token, reason: signedOutHere)
             } else {
                 error = e.message
             }
         } catch is DecodingError {
-            if gen == app.session { error = L("Unexpected response from terminus") }
+            if gen == app.session {
+                Timings.drop(.tab(.nearby))
+                error = L("Unexpected response from terminus")
+            }
         } catch {
-            if gen == app.session, (error as? URLError)?.code != .cancelled { self.error = L("Offline") }
+            if gen == app.session, (error as? URLError)?.code != .cancelled {
+                Timings.drop(.tab(.nearby))
+                self.error = L("Offline")
+            }
         }
     }
 

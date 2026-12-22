@@ -135,6 +135,7 @@ struct CampusMapView: UIViewRepresentable {
         private var fittedSize = CGSize.zero
         private var keeping = false
         private var following: (spot: MapModel.Spot, until: Date)?
+        private var busesGivenAt: Date?
 
         init(map: MapModel, campus: CampusMap) {
             self.map = map
@@ -159,9 +160,31 @@ struct CampusMapView: UIViewRepresentable {
         }
 
         func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
-            guard loaded, !map.routesDrawn else { return }
+            guard loaded else { return }
+            lookForFirstBus()
+            guard !map.routesDrawn else { return }
             map.routesDrawn = true
             Timings.reached(.mapFrame)
+        }
+
+        private func lookForFirstBus() {
+            guard let view, let busesGivenAt, slidesFor == map.selected, Timings.waiting(.mapBus) else { return }
+            let seen = view.visibleFeatures(in: view.bounds, styleLayerIdentifiers: ["buses"])
+            let drawn = Set(seen.compactMap { $0.attribute(forKey: "svc") as? String })
+            switch FirstBus.of(drawn: drawn, chosen: map.selected, givenFor: Date().timeIntervalSince(busesGivenAt)) {
+            case .drawn: Timings.answered(.mapBus)
+            case .outOfView: Timings.drop(.mapBus)
+            case .notYet: break
+            }
+        }
+
+        private func gaveBuses() {
+            guard busesGivenAt == nil, !map.buses.isEmpty else { return }
+            busesGivenAt = Date()
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(FirstBus.longestOutOfViewS))
+                self?.lookForFirstBus()
+            }
         }
 
         func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
@@ -172,6 +195,7 @@ struct CampusMapView: UIViewRepresentable {
 
         func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: any Error) {
             guard let failed = mapView.styleURL, failed == styleURL else { return }
+            Timings.drop(.mapFrame, .mapStreets)
             Task { await map.tilesFailed(failed) }
         }
 
@@ -188,6 +212,7 @@ struct CampusMapView: UIViewRepresentable {
                 following = nil
                 campusOnly = false
                 lineOnly = false
+                Timings.drop(.mapBus)
             }
         }
 
@@ -379,11 +404,13 @@ struct CampusMapView: UIViewRepresentable {
             if slidesFor != selected {
                 slides = Slides()
                 slidesFor = selected
+                busesGivenAt = nil
                 lastAnswer = map.busAnswers - 1
             }
             if map.busAnswers != lastAnswer {
                 lastAnswer = map.busAnswers
                 slides.update(map.buses, path: path, now: Slides.clock, still: still || !shown)
+                gaveBuses()
                 animate()
             }
             drawBuses()
@@ -488,6 +515,7 @@ struct CampusMapView: UIViewRepresentable {
             if map.recentre != recentred {
                 recentred = map.recentre
                 following = nil
+                Timings.drop(.mapBus)
                 lineOnly = false
                 fitCampus(animated: !still)
             }
@@ -507,6 +535,7 @@ struct CampusMapView: UIViewRepresentable {
             if map.locateCount != located, let me = map.me {
                 located = map.locateCount
                 following = nil
+                Timings.drop(.mapBus)
                 centre(on: me)
             }
         }

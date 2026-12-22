@@ -15,11 +15,12 @@ import UIKit
     static func launched() {
         let now = CACurrentMediaTime()
         let launch = Launch(
-            process: processStart() ?? codeAt, code: codeAt, finished: now,
+            process: processStart() ?? codeAt, finished: now,
             prewarmed: ProcessInfo.processInfo.environment["ActivePrewarm"] == "1")
         self.launch = launch
         launchedAt = now
-        beginOpening(at: launch.began, start: .cold)
+        TimingSender.shared.inFront(since: nil)
+        if let began = launch.began { beginOpening(at: began, start: .cold) }
         let centre = NotificationCenter.default
         centre.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { cameToFront() }
@@ -27,12 +28,16 @@ import UIKit
         centre.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { wentAway() }
         }
+        centre.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { dropAll() }
+        }
     }
 
     private static func beginOpening(at: TimeInterval, start: TimingStart) {
         clock.begin(.firstFrame, at: at, start: start)
         clock.begin(.firstCard, at: at, start: start)
         clock.begin(.freshCard, at: at, start: start, cards: .askedSince(Date()))
+        TimingSender.shared.hold(until: Date().addingTimeInterval(PathClock.longestMs / 1000))
     }
 
     static func opened(cardsToCome: Bool) {
@@ -44,8 +49,12 @@ import UIKit
         let now = CACurrentMediaTime()
         if let first = launch {
             launch = nil
-            if first.opened(at: now) { return }
+            let opened = first.opened(at: now)
+            TimingSender.shared.inFront(since: opened ? .distantPast : Date())
+            if opened { return }
             clock.dropAll()
+        } else {
+            TimingSender.shared.inFront(since: Date())
         }
         beginOpening(at: now, start: .warm)
         let app = AppModel.shared
@@ -55,7 +64,17 @@ import UIKit
 
     private static func wentAway() {
         launch = nil
+        TimingSender.shared.inFront(since: nil)
+        dropAll()
+    }
+
+    static func dropAll() {
         clock.dropAll()
+        sendOnceOpened()
+    }
+
+    private static func sendOnceOpened() {
+        if !clock.opening { TimingSender.shared.hold(until: nil) }
     }
 
     static func begin(_ path: TimedPath, cards: PathClock.Cards = .any) {
@@ -63,13 +82,17 @@ import UIKit
         clock.begin(path, at: CACurrentMediaTime(), cards: cards)
     }
 
-    static func drop(_ paths: TimedPath...) {
+    static func drop(_ paths: TimedPath...) { drop(paths) }
+
+    static func drop(_ paths: [TimedPath]) {
         for path in paths { clock.drop(path) }
+        sendOnceOpened()
     }
+
+    static func waiting(_ path: TimedPath) -> Bool { clock.waiting(path) != nil }
 
     static func tapped(_ tab: MainTabs.Tab, from: MainTabs.Tab) {
         guard tab != from else { return }
-        drop(.firstCard, .freshCard, .setupCard, .placeCard, .tab(from), .mapFrame, .mapStreets, .mapBus)
         if tab == .map {
             begin(.mapFrame)
             begin(.mapStreets)
@@ -77,6 +100,8 @@ import UIKit
             begin(.tab(tab))
         }
     }
+
+    static func left(_ tab: MainTabs.Tab) { drop(TimedPath.on(tab)) }
 
     static func counts(_ cards: PathClock.Cards, for path: TimedPath) {
         clock.counts(cards, for: path)
@@ -91,7 +116,7 @@ import UIKit
 
     private static func cardsReached() {
         guard onNow, let shownCard else { return }
-        for path in [TimedPath.firstCard, .freshCard, .setupCard, .placeCard, .tab(.now)] { reached(path, asked: shownCard) }
+        for path in TimedPath.cards { reached(path, asked: shownCard) }
     }
 
     static func reached(_ path: TimedPath, asked: Date? = nil) {
@@ -108,6 +133,7 @@ import UIKit
         guard let timing = clock.end(path, id: id, at: at) else { return }
         PerfLog.write(path.name, ms: timing.ms, start: timing.start, until: date(of: at), launchFacts(timing, at))
         if let metric = path.metric { TimingSender.shared.add(metric, ms: timing.ms, start: timing.start) }
+        sendOnceOpened()
     }
 
     private static func launchFacts(_ timing: PathClock.Timing, _ at: TimeInterval) -> [(String, String)] {

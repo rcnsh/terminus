@@ -83,13 +83,12 @@ struct PathClock {
     static let longestMs = 120_000.0
 
     private var waits: [TimedPath: Wait] = [:]
-    private var begun: Set<TimedPath> = []
+    private var finished: Set<TimedPath> = []
     private var ids = 0
 
     mutating func begin(_ path: TimedPath, at: TimeInterval, start: TimingStart? = nil, cards: Cards = .any) {
         ids += 1
-        waits[path] = Wait(id: ids, at: at, start: start ?? (begun.contains(path) ? .warm : .cold), cards: cards)
-        begun.insert(path)
+        waits[path] = Wait(id: ids, at: at, start: start ?? (finished.contains(path) ? .warm : .cold), cards: cards)
     }
 
     mutating func counts(_ cards: Cards, for path: TimedPath) { waits[path]?.cards = cards }
@@ -101,6 +100,7 @@ struct PathClock {
     mutating func end(_ path: TimedPath, id: Int, at: TimeInterval) -> Timing? {
         guard let wait = waits[path], wait.id == id else { return nil }
         waits[path] = nil
+        finished.insert(path)
         let ms = (at - wait.at) * 1000
         guard ms >= 0, ms <= Self.longestMs else { return nil }
         return Timing(path: path, ms: ms, start: wait.start)
@@ -109,17 +109,41 @@ struct PathClock {
     mutating func drop(_ path: TimedPath) { waits[path] = nil }
 
     mutating func dropAll() { waits = [:] }
+
+    var opening: Bool { [TimedPath.firstFrame, .firstCard, .freshCard].contains { waits[$0] != nil } }
+}
+
+extension TimedPath {
+    static let cards: [TimedPath] = [.firstCard, .freshCard, .setupCard, .placeCard, .tab(.now)]
+
+    static func on(_ tab: MainTabs.Tab) -> [TimedPath] {
+        switch tab {
+        case .now: cards
+        case .map: [.mapFrame, .mapStreets, .mapBus]
+        default: [.tab(tab)]
+        }
+    }
+}
+
+enum FirstBus: Equatable {
+    static let longestOutOfViewS: TimeInterval = 1
+
+    case drawn, notYet, outOfView
+
+    static func of(drawn: Set<String>, chosen: String?, givenFor s: TimeInterval) -> FirstBus {
+        if let chosen, drawn.contains(chosen) { return .drawn }
+        return s < longestOutOfViewS ? .notYet : .outOfView
+    }
 }
 
 struct Launch: Equatable {
     static let longestToForegroundS: TimeInterval = 3
 
     let process: TimeInterval
-    let code: TimeInterval
     let finished: TimeInterval
     let prewarmed: Bool
 
-    var began: TimeInterval { prewarmed ? code : process }
+    var began: TimeInterval? { prewarmed ? nil : process }
 
     func opened(at: TimeInterval) -> Bool { at - finished <= Self.longestToForegroundS }
 }

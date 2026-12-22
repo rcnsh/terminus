@@ -55,7 +55,7 @@ final class AppModel {
     }
 
     var openBuses: [BusRoute]?
-    var tab: MainTabs.Tab = .now
+    var tab: MainTabs.Tab = .now { didSet { if tab != oldValue { Timings.left(oldValue) } } }
 
     var reportSending = false
     var reportResult: String?
@@ -134,6 +134,7 @@ final class AppModel {
     }
 
     func clearLocal() {
+        Timings.dropAll()
         TripSync.signedOut()
         TokenStore.clear()
         session += 1
@@ -170,6 +171,7 @@ final class AppModel {
             guard gen == session else { return }
             email = me.email
             anonymous = me.anonymous == true || me.email == nil
+            if me.onboarding != nil, !needsSetup { Timings.dropAll() }
             needsSetup = me.onboarding != nil
             setupUnknown = false
         } catch let e as ApiError where e.status == 401 {
@@ -269,6 +271,7 @@ final class AppModel {
         } catch is CancellationError {
         } catch let e as ApiError {
             guard gen == session else { return }
+            if !Task.isCancelled { Timings.drop(TimedPath.cards) }
             if e.updateRequired {
                 updateRequired = true
                 error = nil
@@ -278,9 +281,15 @@ final class AppModel {
                 error = e.message
             }
         } catch is DecodingError {
-            if gen == session { error = L("Unexpected response from terminus") }
+            if gen == session {
+                Timings.drop(TimedPath.cards)
+                error = L("Unexpected response from terminus")
+            }
         } catch {
-            if gen == session, (error as? URLError)?.code != .cancelled { self.error = L("Offline") }
+            if gen == session, (error as? URLError)?.code != .cancelled {
+                Timings.drop(TimedPath.cards)
+                self.error = L("Offline")
+            }
         }
     }
 

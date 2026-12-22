@@ -34,7 +34,12 @@ final class ProfileSaver {
         self.wait = wait
     }
 
+    enum Editor { case user, app }
+
     static let tries = 3
+
+    @ObservationIgnored private var pendingByUser = false
+    @ObservationIgnored private var sendingByUser = false
 
     var saving: Bool { saveTask != nil || sending != nil || !pending.isEmpty }
 
@@ -54,12 +59,15 @@ final class ProfileSaver {
         resume()
     }
 
-    func edit(_ change: @escaping (inout ProfileDoc) -> Void) {
+    func edit(by editor: Editor = .user, _ change: @escaping (inout ProfileDoc) -> Void) {
         guard var next = doc, token() != nil else { return }
-        if !saving {
-            confirmed = doc
-            Timings.begin(.profileSave)
-            Timings.begin(.profileShown)
+        if !saving { confirmed = doc }
+        if editor == .user {
+            if !pendingByUser, !sendingByUser {
+                Timings.begin(.profileSave)
+                Timings.begin(.profileShown)
+            }
+            pendingByUser = true
         }
         change(&next)
         pending.append(change)
@@ -100,6 +108,13 @@ final class ProfileSaver {
         confirmed = nil
         version = nil
         pending = []
+        doneSaving()
+    }
+
+    private func doneSaving() {
+        pendingByUser = false
+        sendingByUser = false
+        Timings.drop(.profileSave, .profileShown)
     }
 
     private func current(_ mine: Int, _ token: String) -> Bool { mine == epoch && self.token() == token }
@@ -112,6 +127,8 @@ final class ProfileSaver {
         guard sending == nil, !held(), !pending.isEmpty, let token = token(), let base = confirmed else { return }
         let changes = pending
         pending = []
+        sendingByUser = pendingByUser
+        pendingByUser = false
         var body = base
         for change in changes { change(&body) }
         let from = version
@@ -138,14 +155,15 @@ final class ProfileSaver {
                 }
                 guard current(mine, token) else { return dropped(mine) }
                 sending = nil
-                guard let saved = ProfileDoc(data: data) else { return }
+                sendingByUser = false
+                guard let saved = ProfileDoc(data: data) else { return Timings.drop(.profileSave) }
                 version = tag
                 let before = confirmed
                 confirmed = saved
                 var shown = saved
                 for change in pending { change(&shown) }
                 doc = shown
-                if pending.isEmpty { Timings.answered(.profileSave) }
+                if !pendingByUser { Timings.answered(.profileSave) }
                 onSaved(saved, before)
                 resume()
             } catch {
@@ -154,7 +172,7 @@ final class ProfileSaver {
                 saveTask?.cancel()
                 saveTask = nil
                 pending = []
-                Timings.drop(.profileSave)
+                doneSaving()
                 if let e = error as? ApiError, e.status == 401 {
                     onRejected(token)
                     return

@@ -18,12 +18,24 @@ final class PathClockTests: XCTestCase {
         var clock = PathClock()
         clock.begin(.tab(.nearby), at: 0)
         XCTAssertEqual(clock.waiting(.tab(.nearby))?.start, .cold)
+        _ = clock.end(.tab(.nearby), id: clock.waiting(.tab(.nearby))!.id, at: 0.5)
         clock.begin(.tab(.nearby), at: 1)
         XCTAssertEqual(clock.waiting(.tab(.nearby))?.start, .warm)
         clock.begin(.tab(.buses), at: 2)
         XCTAssertEqual(clock.waiting(.tab(.buses))?.start, .cold)
         clock.begin(.firstFrame, at: 3, start: .warm)
         XCTAssertEqual(clock.waiting(.firstFrame)?.start, .warm)
+    }
+
+    func testAVisitLeftBeforeItLoadedDoesNotMakeTheNextOneWarm() {
+        var clock = PathClock()
+        clock.begin(.tab(.nearby), at: 0)
+        clock.drop(.tab(.nearby))
+        clock.begin(.tab(.nearby), at: 1)
+        XCTAssertEqual(clock.waiting(.tab(.nearby))?.start, .cold)
+        clock.dropAll()
+        clock.begin(.tab(.nearby), at: 2)
+        XCTAssertEqual(clock.waiting(.tab(.nearby))?.start, .cold)
     }
 
     func testTheCardFromBeforeSetupIsNotTheFirstCard() {
@@ -71,16 +83,98 @@ final class PathClockTests: XCTestCase {
     }
 
     func testALaunchInTheBackgroundIsNotAWait() {
-        let launch = Launch(process: 100, code: 100.3, finished: 100.5, prewarmed: false)
+        let launch = Launch(process: 100, finished: 100.5, prewarmed: false)
         XCTAssertEqual(launch.began, 100)
         XCTAssertTrue(launch.opened(at: 100.6))
         XCTAssertFalse(launch.opened(at: 400))
-        XCTAssertEqual(Launch(process: 100, code: 190, finished: 190.2, prewarmed: true).began, 190)
+    }
+
+    func testAPrewarmedLaunchIsNotTimed() {
+        XCTAssertNil(Launch(process: 100, finished: 190.2, prewarmed: true).began)
+    }
+
+    func testTheFirstBusIsOneOfTheChosenService() {
+        XCTAssertEqual(FirstBus.of(drawn: ["A1"], chosen: "A1", givenFor: 0.1), .drawn)
+        XCTAssertEqual(FirstBus.of(drawn: ["D2"], chosen: "A1", givenFor: 0.1), .notYet)
+        XCTAssertEqual(FirstBus.of(drawn: [], chosen: "A1", givenFor: 0.9), .notYet)
+        XCTAssertEqual(FirstBus.of(drawn: ["D2"], chosen: "A1", givenFor: 1), .outOfView)
+        XCTAssertEqual(FirstBus.of(drawn: ["D2"], chosen: nil, givenFor: 1), .outOfView)
     }
 
     func testTheLogLineIsWhatTheRunnerReads() {
         let line = PerfLog.line(
             "tab_switch_nearby", ms: 123.44, start: .cold, until: Date(timeIntervalSince1970: 1_000), [("path", "x")])
         XCTAssertEqual(line, "perf tab_switch_nearby 123.4 cold from=999876.6 until=1000000.0 path=x")
+    }
+}
+
+@MainActor final class OpenWaitTests: XCTestCase {
+    private let waits: [TimedPath] = [
+        .firstFrame, .firstCard, .freshCard, .getStarted, .setupCard, .tab(.now), .tab(.nearby), .tab(.buses), .tab(.settings), .mapFrame,
+        .mapStreets, .mapBus, .profileSave, .placeCard,
+    ]
+
+    private func beginAll() { for path in waits { Timings.begin(path) } }
+
+    private func stillOpen() -> [TimedPath] { waits.filter(Timings.waiting) }
+
+    override func setUp() async throws { Timings.dropAll() }
+    override func tearDown() async throws { Timings.dropAll() }
+
+    func testAClearedSessionLeavesNoWaitOpen() {
+        beginAll()
+        AppModel.shared.clearLocal()
+        XCTAssertEqual(stillOpen(), [])
+    }
+
+    func testAQuestionOverTheAppOrLeavingItLeavesNoWaitOpen() {
+        for name in [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification] {
+            beginAll()
+            NotificationCenter.default.post(name: name, object: UIApplication.shared)
+            XCTAssertEqual(stillOpen(), [], name.rawValue)
+        }
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: UIApplication.shared)
+    }
+
+    func testLeavingATabDropsItsWaitsAlone() {
+        AppModel.shared.tab = .map
+        beginAll()
+        AppModel.shared.tab = .settings
+        XCTAssertEqual(stillOpen(), waits.filter { ![.mapFrame, .mapStreets, .mapBus].contains($0) })
+        AppModel.shared.tab = .now
+        XCTAssertFalse(Timings.waiting(.tab(.settings)))
+    }
+
+    private func saver(_ answer: @escaping @Sendable (Data) throws -> Data) -> ProfileSaver {
+        let wire = ProfileWire(fetch: { _ in (Data("{}".utf8), "1") }, save: { _, body, _ in (try answer(body), "2") })
+        let s = ProfileSaver(wire: wire, wait: .milliseconds(5))
+        s.token = { "t" }
+        s.loaded(ProfileDoc(["walkPace": "normal"]), tag: "1")
+        return s
+    }
+
+    func testOnlyASaveTheUserMadeIsTimed() async {
+        let s = saver { $0 }
+        s.edit(by: .app) { $0.lang = "zh" }
+        XCTAssertFalse(Timings.waiting(.profileSave))
+        s.edit { $0.walkPace = "fast" }
+        XCTAssertTrue(Timings.waiting(.profileSave), "a user's change on top of the app's own")
+        await s.flush()
+        XCTAssertFalse(Timings.waiting(.profileSave))
+    }
+
+    func testASaveThatFailsOrIsForgottenLeavesNoWaitOpen() async {
+        let refused = saver { _ in throw URLError(.timedOut) }
+        refused.edit { $0.walkPace = "fast" }
+        await refused.flush()
+        XCTAssertFalse(Timings.waiting(.profileSave))
+        let unreadable = saver { _ in Data("not json".utf8) }
+        unreadable.edit { $0.walkPace = "fast" }
+        await unreadable.flush()
+        XCTAssertFalse(Timings.waiting(.profileSave))
+        let reset = saver { $0 }
+        reset.edit { $0.walkPace = "fast" }
+        reset.reset()
+        XCTAssertFalse(Timings.waiting(.profileSave))
     }
 }

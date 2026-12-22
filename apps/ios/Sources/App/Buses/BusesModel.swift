@@ -103,6 +103,10 @@ final class BusesModel {
         return true
     }
 
+    private func gaveUp(_ e: Error) {
+        if !BusAsk.cancelled(e) { Timings.drop(.tab(.buses)) }
+    }
+
     private func fresh(_ key: String) -> Bool {
         guard let at = asked[key] else { return false }
         return Date().timeIntervalSince(at) < Self.minGapS
@@ -127,6 +131,7 @@ final class BusesModel {
             campus = c
             campusZh = zh
         } catch {
+            if campus == nil { gaveUp(error) }
             _ = refused(error, token)
         }
     }
@@ -140,7 +145,10 @@ final class BusesModel {
             apply(p)
         } catch {
             guard current(s) else { return }
-            if pinsState != .ready { pinsState = .failed }
+            if pinsState != .ready {
+                gaveUp(error)
+                pinsState = .failed
+            }
         }
     }
 
@@ -272,6 +280,7 @@ final class BusesModel {
             pinnedOwn[code] = (stop, got)
             answeredAt["pin:" + code] = at
         }
+        if let focus = pinFocus, (result.failed + result.missing).contains(focus) { Timings.drop(.tab(.buses)) }
         for code in result.askAgain { asked["pin:" + code] = nil }
         for code in result.missing {
             pinned[code] = nil
@@ -317,8 +326,10 @@ final class BusesModel {
             let (counts, asOf) = try await Api(token: token).lineCounts()
             guard current(s) else { return }
             outs = outs.listed(counts, asOf: asOf ?? ServerClock.now)
+            if pinFocus == nil, lineCounts.isEmpty { Timings.drop(.tab(.buses)) }
         } catch {
             guard current(s) else { return }
+            if pinFocus == nil { gaveUp(error) }
             if refused(error, token) { return }
             outs = outs.listed([:], asOf: .distantPast)
         }

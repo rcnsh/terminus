@@ -99,13 +99,14 @@ final class MapModel {
         }
         if changed || style == nil { style = await MapFiles.style(dark: dark, zh: zh) ?? style }
         failed = campus == nil || style == nil
-        guard !failed else { return }
+        guard !failed else { return Timings.drop(.mapFrame, .mapStreets) }
         downloading = !MapFiles.hasTiles
         do {
             if try await MapFiles.keepTiles(), let look { style = await MapFiles.style(dark: look.dark, zh: look.zh) ?? style }
             downloadFailed = false
         } catch {
             downloadFailed = !MapFiles.hasTiles
+            if downloadFailed { Timings.drop(.mapStreets) }
         }
         downloading = false
     }
@@ -122,7 +123,7 @@ final class MapModel {
         busesStale = false
         heardAt = nil
         busStatus = selected == nil ? nil : .finding
-        if selected == nil { Timings.drop(.mapBus) } else { Timings.begin(.mapBus) }
+        if selected == nil || app.tab != .map { Timings.drop(.mapBus) } else { Timings.begin(.mapBus) }
         if case .bus = sheet { sheet = nil }
         if case .stop(let code, _?) = sheet { sheet = .stop(code) }
     }
@@ -148,6 +149,7 @@ final class MapModel {
             let data = try await Api(token: token).buses(svc: svc)
             guard svc == selected else { return false }
             guard let list = BusList.parse(data) else {
+                Timings.drop(.mapBus)
                 busStatus = .unavailable
                 return true
             }
@@ -156,7 +158,7 @@ final class MapModel {
             heardAt = Date()
             busAnswers += 1
             busStatus = !list.available ? .unavailable : list.buses.isEmpty ? .noneRunning : .running(list.buses.count)
-            if buses.isEmpty { Timings.drop(.mapBus) } else { Timings.reached(.mapBus) }
+            if buses.isEmpty { Timings.drop(.mapBus) }
             if case .bus(let b) = sheet, !buses.contains(where: { $0.id == b.id }) { sheet = nil }
             return false
         } catch let e as ApiError where e.status == 401 {
@@ -164,6 +166,7 @@ final class MapModel {
             return false
         } catch {
             guard !Task.isCancelled, svc == selected else { return false }
+            Timings.drop(.mapBus)
             busStatus = .unavailable
             if let heardAt, Date().timeIntervalSince(heardAt) > 15, !buses.isEmpty { busesStale = true }
             return true

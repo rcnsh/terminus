@@ -49,6 +49,7 @@ final class OnboardingModel {
             AppModel.shared.rejected(token, reason: signedOutHere)
             return
         } catch {
+            Timings.drop(.getStarted, .setupQuestion)
             message = failureMessage(error)
             return
         }
@@ -65,6 +66,7 @@ final class OnboardingModel {
             guard let c = copy.campus else { throw CampusCopy.unreadable }
             campus = c
         } catch {
+            Timings.drop(.getStarted)
             message = failureMessage(error)
         }
     }
@@ -72,7 +74,7 @@ final class OnboardingModel {
     private func syncLang() {
         let pref = Lang.pref
         guard (profile?["lang"] as? String ?? "auto") == "auto", pref != "auto" else { return }
-        edit { $0["lang"] = pref }
+        edit(by: .app) { $0["lang"] = pref }
     }
 
     func next() {
@@ -93,7 +95,7 @@ final class OnboardingModel {
         Timings.drop(.getStarted, .setupQuestion)
         Timings.begin(.setupCard, cards: .notYet)
         if !(profile?["seen"] as? [String] ?? []).contains("onboarding") {
-            edit {
+            edit(by: .app) {
                 var seen = $0["seen"] as? [String] ?? []
                 if !seen.contains("onboarding") { seen.append("onboarding") }
                 $0["seen"] = seen
@@ -180,9 +182,9 @@ final class OnboardingModel {
         }
     }
 
-    func edit(_ change: @escaping (inout [String: Any]) -> Void) {
+    func edit(by editor: ProfileSaver.Editor = .user, _ change: @escaping (inout [String: Any]) -> Void) {
         guard !importing else { return }
-        saver.edit { change(&$0.json) }
+        saver.edit(by: editor) { change(&$0.json) }
     }
 
     private func flush() async { await saver.flush() }
