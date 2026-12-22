@@ -972,10 +972,12 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
                         var status: Int? = null
                         var failure: Throwable? = null
                         try {
-                            return@withTimeout blocking(conn) {
-                                exchange(conn, method, path, body, ifNoneMatch, ifMatch, seen) {
-                                    status = it
-                                    Servers.answered(base)
+                            return@withTimeout Timings.request {
+                                blocking(conn) {
+                                    exchange(conn, method, path, body, ifNoneMatch, ifMatch, seen) {
+                                        status = it
+                                        Servers.answered(base)
+                                    }
                                 }
                             }
                         } catch (e: IOException) {
@@ -983,9 +985,14 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
                             if (i == tries.lastIndex || !Servers.unreached(e, method)) throw e
                         } finally {
                             conn.disconnect()
-                            val tookMs = (System.nanoTime() - started) / 1_000_000
-                            RequestLog.record(method, path, base, status, tookMs, failure.takeIf { status == null })
-                            if (failure == null && status in 200..399) Timings.requested(tookMs)
+                            RequestLog.record(
+                                method,
+                                path,
+                                base,
+                                status,
+                                (System.nanoTime() - started) / 1_000_000,
+                                failure.takeIf { status == null },
+                            )
                         }
                     }
                     error("no server to try")

@@ -7,6 +7,7 @@ import android.os.SystemClock
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -95,6 +96,35 @@ internal class TimingQueue(
     }
 }
 
+internal class InFront {
+    private val stay = AtomicReference<Any?>(null)
+
+    fun entered() {
+        stay.compareAndSet(null, Any())
+    }
+
+    fun left() = stay.set(null)
+
+    fun now(): Any? = stay.get()
+}
+
+internal suspend fun <T> timedAnswer(
+    now: () -> Long,
+    inFront: InFront,
+    took: (ms: Long, stayedInFront: Boolean) -> Unit,
+    ask: suspend () -> T,
+): T {
+    val stay = inFront.now()
+    val from = now()
+    fun whole() = took(now() - from, stay != null && stay === inFront.now())
+    return try {
+        ask().also { whole() }
+    } catch (e: NotModified) {
+        whole()
+        throw e
+    }
+}
+
 internal object Timings {
     private const val PATH = "/api/timings"
     private const val HEADER = "x-terminus-timings"
@@ -123,8 +153,14 @@ internal object Timings {
         if (countsForSwitch(path, cached)) queue.heard(conn.getHeaderField(HEADER))
     }
 
-    fun requested(ms: Long) {
-        queue.addRequest(ms, warm = requested.getAndSet(true))
+    val inFront = InFront()
+
+    suspend fun <T> request(ask: suspend () -> T): T = timedAnswer(SystemClock::uptimeMillis, inFront, ::requested, ask)
+
+    private fun requested(ms: Long, stayedInFront: Boolean) {
+        val warm = requested.getAndSet(true)
+        if (!stayedInFront) return
+        queue.addRequest(ms, warm)
         send()
     }
 

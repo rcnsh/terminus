@@ -439,8 +439,7 @@ class RefreshReceiver : BroadcastReceiver() {
                         live -> finishAsync(context, Dispatchers.Default) { Refresher.redrawWhileWaiting(context) }
                         alarm && Refresher.online(context) ->
                             finishAsync(context, Dispatchers.IO) {
-                                Refresher.refresh(context, fast = true, extras = false)
-                                Waits.ended(woken)
+                                if (Refresher.refresh(context, fast = true, extras = false) != null) Waits.ended(woken)
                             }
                         else -> {
                             Refresher.refreshSoon(context)

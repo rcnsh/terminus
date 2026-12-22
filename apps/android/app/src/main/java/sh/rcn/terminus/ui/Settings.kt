@@ -191,6 +191,7 @@ internal fun SettingsScreen(
         }
         return
     }
+    if (open != null) NotShown(Seen(Wait.TabSwitch, Tab.Settings.name))
     Column(Modifier.fillMaxSize()) {
         PageStack(listOfNotNull(open), onBack = { open = null }, Modifier.weight(1f)) { shown ->
             if (shown == null) Keeps(scrolls, LIST) { SettingsList(state, main, top, bottom) { open = it } }

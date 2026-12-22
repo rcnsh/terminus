@@ -167,6 +167,7 @@ internal fun BusesScreen(
         }
     }
     if (!wide) {
+        if (state.stack.isNotEmpty()) NotShown(Seen(Wait.TabSwitch, Tab.Buses.name))
         PageStack(state.stack, onBack = vm::back, pane) { top ->
             if (top == null) Keeps(scrolls, HOME) { Home(state, vm, query, { query = it }, pins, pinsKnown, onPin, bar) } else route(top)
         }

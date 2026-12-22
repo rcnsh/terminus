@@ -65,12 +65,88 @@ class WaitsTest {
     }
 
     @Test
-    fun leavingTheAppEndsNothing() {
-        waits.begin(Wait.MapFrame)
+    fun aTabGivenUpBeforeItLoadedIsStillColdNextTime() {
+        waits.begin(Wait.TabSwitch, "Nearby")
         waits.left()
-        assertFalse(waits.waiting(Wait.MapFrame))
+        now += 5_000
+        waits.begin(Wait.TabSwitch, "Nearby")
+        now += 150
+        draw(Seen(Wait.TabSwitch, "Nearby"))
+        assertEquals(false, took.single().warm)
+    }
+
+    @Test
+    fun theNowTabShownAtLaunchIsNotColdWhenComeBackTo() {
+        waits.launched(createdAt = now, recreated = false, hasCard = true)
+        draw(Seen(Wait.FirstCard), Seen(Wait.TabSwitch, "Now"))
+        waits.begin(Wait.TabSwitch, "Now")
+        draw(Seen(Wait.TabSwitch, "Now"))
+        assertEquals(true, took.last().warm)
+    }
+
+    @Test
+    fun aRetriedStartIsStillTheFirst() {
+        waits.begin(Wait.StartTap)
+        waits.drop(Seen(Wait.StartTap))
+        waits.begin(Wait.StartTap)
+        draw(Seen(Wait.StartTap))
+        assertEquals(false, took.single().warm)
+    }
+
+    @Test
+    fun aSaveThatFailedLeavesTheNextOneCold() {
+        waits.begin(Wait.ProfileSave)
+        waits.drop(Seen(Wait.ProfileSave))
+        for (i in 1..2) waits.drawn(listOf(waits.begin(Wait.ProfileSave)))
+        assertEquals(listOf(false, true), took.map { it.warm })
+    }
+
+    @Test
+    fun leavingTheAppEndsNothing() {
+        for (wait in Wait.entries) waits.begin(wait)
+        waits.leftApp()
+        assertFalse(waits.waiting(*Wait.entries.toTypedArray()))
         draw(Seen(Wait.MapFrame))
         assertTrue(took.isEmpty())
+    }
+
+    @Test
+    fun leavingAScreenDropsItsWaitsButNotTheLaunchFrameOrASaveOnItsWay() {
+        for (wait in Wait.entries) waits.begin(wait)
+        waits.left()
+        assertEquals(listOf(Wait.FirstFrame, Wait.ProfileSave), Wait.entries.filter { waits.waiting(it) })
+    }
+
+    @Test
+    fun aFailedRequestDropsOnlyTheWaitsItWasFor() {
+        waits.begin(Wait.TabSwitch, "Nearby")
+        waits.begin(Wait.FreshCard)
+        waits.drop(Seen(Wait.TabSwitch, "Now"), Seen(Wait.FreshCard))
+        now += 22_000
+        draw(Seen(Wait.FreshCard, askedAt = now), Seen(Wait.TabSwitch, "Nearby"))
+        assertEquals(listOf(Wait.TabSwitch), took.map { it.wait })
+    }
+
+    @Test
+    fun anAnswerAskedForBeforeTheWaitLeavesNothingWaitingForTheNextPoll() {
+        val asked = now
+        now += 40
+        waits.begin(Wait.FreshCard)
+        now += 100
+        waits.answered(asked, Seen(Wait.FreshCard))
+        now += 30_000
+        draw(Seen(Wait.FreshCard, askedAt = now))
+        assertTrue(took.isEmpty())
+    }
+
+    @Test
+    fun anAnswerAskedForSinceIsLeftToBeDrawn() {
+        waits.begin(Wait.FreshCard)
+        val asked = now
+        now += 100
+        waits.answered(asked, Seen(Wait.FreshCard))
+        draw(Seen(Wait.FreshCard, askedAt = asked))
+        assertEquals(100L, took.single().ms)
     }
 
     @Test
@@ -100,7 +176,7 @@ class WaitsTest {
     fun comingBackIsWarmAndARedrawnActivityIsNoLaunch() {
         waits.processReady(startedAt = 900)
         waits.launched(createdAt = 1_010, recreated = false, hasCard = false)
-        waits.left()
+        waits.leftApp()
         now = 9_000
         waits.launched(createdAt = 9_000, recreated = true, hasCard = true)
         assertFalse(waits.waiting(Wait.FirstFrame))

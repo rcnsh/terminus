@@ -35,28 +35,23 @@ internal class Begun(val wait: Wait, val at: Long, val warm: Boolean, val detail
 
 internal open class WaitRecorder(private val now: () -> Long, private val took: (Took) -> Unit) {
     private val begun = EnumMap<Wait, Begun>(Wait::class.java)
-    private val before = mutableSetOf<String>()
+    private val before = mutableSetOf<Pair<Wait, String?>>()
     private var process: Pair<Long, Long>? = null
 
     @Synchronized
-    fun begin(wait: Wait, detail: String? = null) {
-        begun[wait] = Begun(wait, now(), happenedBefore(wait, detail), detail)
-    }
+    fun begin(wait: Wait, detail: String? = null): Begun =
+        Begun(wait, now(), warm = wait to detail in before, detail).also { begun[wait] = it }
 
     @Synchronized
-    fun due(seen: List<Seen>): List<Begun> = seen.mapNotNull { s ->
-        begun[s.wait]?.takeIf { it.detail == s.detail && s.askedAt != null && s.askedAt >= it.at }
+    fun due(seen: List<Seen>): List<Begun> {
+        for (s in seen) if (s.askedAt != null) before += s.wait to s.detail
+        return seen.mapNotNull { s -> begun[s.wait]?.takeIf { it.detail == s.detail && s.askedAt != null && s.askedAt >= it.at } }
     }
 
     fun drawn(due: List<Begun>) {
         val at = now()
-        val ended = synchronized(this) { due.filter { begun.remove(it.wait, it) } }
+        val ended = synchronized(this) { due.filter { begun.remove(it.wait, it) }.onEach { before += it.wait to it.detail } }
         for (b in ended) took(Took(b.wait, at - b.at, b.warm, b.detail))
-    }
-
-    fun ended(wait: Wait, since: Long, detail: String? = null) {
-        val warm = synchronized(this) { happenedBefore(wait, detail) }
-        took(Took(wait, now() - since, warm, detail))
     }
 
     fun ended(woken: Begun) = took(Took(woken.wait, now() - woken.at, woken.warm, woken.detail))
@@ -70,12 +65,23 @@ internal open class WaitRecorder(private val now: () -> Long, private val took: 
 
     @Synchronized fun waiting(vararg waits: Wait): Boolean = waits.any { it in begun }
 
+    @Synchronized fun begun(wait: Wait): Begun? = begun[wait]
+
+    fun drop(vararg seen: Seen) = drop(seen) { true }
+
+    fun answered(askedAt: Long, vararg seen: Seen) = drop(seen) { askedAt < it.at }
+
     @Synchronized
-    fun forget(vararg waits: Wait) {
-        waits.forEach(begun::remove)
+    private fun drop(seen: Array<out Seen>, which: (Begun) -> Boolean) {
+        for (s in seen) begun[s.wait]?.takeIf { it.detail == s.detail && which(it) }?.let { begun.remove(s.wait) }
     }
 
-    @Synchronized fun left() = begun.clear()
+    @Synchronized
+    fun left() {
+        begun.keys.retainAll(OUTLIVE_THE_SCREEN)
+    }
+
+    @Synchronized fun leftApp() = begun.clear()
 
     @Synchronized
     fun processReady(startedAt: Long) {
@@ -94,15 +100,17 @@ internal open class WaitRecorder(private val now: () -> Long, private val took: 
 
     private fun startedFor(at: Long): Long? = process?.takeIf { (_, readyAt) -> at - readyAt < LAUNCH_GAP_MS }?.first
 
-    private fun happenedBefore(wait: Wait, detail: String?) = !before.add("$wait $detail")
-
     private companion object {
+        val OUTLIVE_THE_SCREEN = setOf(Wait.FirstFrame, Wait.ProfileSave)
         const val LAUNCH_GAP_MS = 500L
     }
 }
 
 internal object Waits : WaitRecorder({ SystemClock.uptimeMillis() }, ::keep) {
-    fun processReady() = processReady(Process.getStartUptimeMillis())
+    fun processReady() {
+        if (BuildConfig.LOG_WAITS && BuildConfig.BENCHMARK_OF.isNotEmpty()) Log.i("perf", "perf build ${BuildConfig.BENCHMARK_OF}")
+        processReady(Process.getStartUptimeMillis())
+    }
 }
 
 internal fun waitLine(t: Took): String =

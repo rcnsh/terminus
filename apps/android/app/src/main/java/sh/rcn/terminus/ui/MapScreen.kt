@@ -119,6 +119,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -139,10 +141,12 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.math.tan
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
@@ -150,6 +154,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
@@ -628,6 +633,7 @@ private fun CampusMapView(ui: MapUi, campus: CampusMap, style: String, dark: Boo
         }
 
     MapDrawn(state)
+    BusesDrawn(state, ui.buses)
 
     var framed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state) {
@@ -763,9 +769,9 @@ private fun MapDrawn(state: MapState) {
     val view = LocalView.current
     val visible = LocalFadedIn.current
     LaunchedEffect(state) {
-        if (!Waits.waiting(Wait.MapFrame, Wait.MapStreets)) return@LaunchedEffect
+        var shown = false
         state.events
-            .takeWhile { Waits.waiting(Wait.MapFrame, Wait.MapStreets) }
+            .takeWhile { !shown || Waits.waiting(Wait.MapFrame, Wait.MapStreets) }
             .filterIsInstance<MapEvent.FrameRendered>()
             .mapNotNull { it.stats }
             .collect { frame ->
@@ -773,8 +779,39 @@ private fun MapDrawn(state: MapState) {
                 snapshotFlow { visible.value }.first { it }
                 view.endWhenDrawn(Waits.due(listOf(Seen(Wait.MapFrame))))
                 val whole = frame.mode == RenderStats.Mode.Full
-                if (whole && hasStreets(state.style.baseStyle)) view.endWhenDrawn(Waits.due(listOf(Seen(Wait.MapStreets))))
+                if (whole && hasStreets(state.style.baseStyle)) {
+                    shown = true
+                    view.endWhenDrawn(Waits.due(listOf(Seen(Wait.MapStreets))))
+                }
             }
+    }
+}
+
+private const val BUSES_LAYER = "buses"
+
+@Composable
+private fun BusesDrawn(state: MapState, buses: List<LiveBus>) {
+    val view = LocalView.current
+    val visible = LocalFadedIn.current
+    LaunchedEffect(state, buses) {
+        if (buses.isEmpty() || !Waits.waiting(Wait.MapBus)) return@LaunchedEffect
+        val ids = buses.mapTo(mutableSetOf()) { it.id }
+        state.events.filterIsInstance<MapEvent.FrameRendered>().conflate().firstOrNull { state.draws(ids) } ?: return@LaunchedEffect
+        snapshotFlow { visible.value }.first { it }
+        view.endWhenDrawn(Waits.due(listOf(Seen(Wait.MapBus))))
+    }
+}
+
+private suspend fun MapState.draws(ids: Set<String>): Boolean {
+    val size = viewport?.size ?: return false
+    return try {
+        queryRenderedFeatures(DpRect(DpOffset.Zero, size), setOf(BUSES_LAYER)).any {
+            it.properties?.get("id")?.toString()?.trim('"') in ids
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
     }
 }
 
@@ -848,7 +885,7 @@ private fun BusLayers(look: BusLook, slides: Slides, now: LongState, onOpen: (St
         iconIgnorePlacement = const(true),
     )
     SymbolLayer(
-        id = "buses",
+        id = BUSES_LAYER,
         source = busSource,
         iconOpacity = look.opacity,
         iconImage = image(look.icon, size = DpSize(27.dp, 27.dp)),
@@ -921,7 +958,6 @@ private fun BusStatusLine(status: BusStatus, svc: String) {
             BusStatus.Unavailable -> stringResource(R.string.map_buses_unavailable)
         }
     StatusChip(text)
-    if (status is BusStatus.Running) WhenDrawn(Seen(Wait.MapBus))
 }
 
 @Composable

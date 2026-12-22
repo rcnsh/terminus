@@ -3557,11 +3557,20 @@ How `apps/android` behaves where the code alone doesn't say why
   `WhenDrawn` sits beside that content and asks for the frame's commit
   callback. A tab's content counts once its fade in starts, and a fresh
   card only if it was asked for after the wait began, so a card already on
-  its way when the user tapped ends nothing. Leaving the screen first drops
-  the wait. A launch is cold when the process was made for it (the activity
-  within 500 ms of the process being ready, timed from the process starting)
-  and warm when a widget or a push had started it, or the app was only
-  behind. Debug builds log each one (`perf …`), which the benchmark reads
+  its way when the user tapped ends nothing. A map wait ends on a frame
+  MapLibre has drawn: `map_first_bus` on the first with one of the
+  chosen service's buses in it. A wait holds only the app's own time, so
+  it is dropped when a request it needs fails or its answer was asked
+  for too early (else the next poll would end it), when its screen is
+  left or shows something else (a Settings page, a stop), when the
+  session ends, and when the activity pauses: for a permission question
+  or Home. Only the first frame and a save on its way outlive a change
+  of screen. A wait is `cold` until its content has been on screen once
+  in that process; the launch counts as Now's first. A launch is cold
+  when the process was made for it (the activity within 500 ms of the
+  process being ready, timed from the process starting) and warm when a
+  widget or a push had started it, or the app was only behind. Debug
+  builds log each one (`perf …`), which the benchmark reads
   ([performance.md](performance.md#android)).
 - **Sending them** (`Timings.kt`). Waits with a name on the server's list,
   and one request's time in ten, wait in memory for the operator's `timing`
@@ -3570,7 +3579,8 @@ How `apps/android` behaves where the code alone doesn't say why
   when there are more. A batch goes out when a new time comes in, never on a
   timer or a wake-up of its own, and a failed one is gone. The connection
   is `wifi`, `cellular` or `unknown`. The crash report switch in Settings
-  turns this off as well.
+  turns this off as well. A request counts once its answer has come whole
+  (a 304 too), and only if the app was in front from start to end.
 - **The phone's clock** (`ServerClock`). Every countdown compares the
   server's times with the server's now: the skew comes from the `Date`
   header of a reply fresh from the server (not a cached one), and under

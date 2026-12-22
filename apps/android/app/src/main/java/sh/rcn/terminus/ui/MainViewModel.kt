@@ -40,6 +40,7 @@ import sh.rcn.terminus.Pull
 import sh.rcn.terminus.PullOutcome
 import sh.rcn.terminus.Push
 import sh.rcn.terminus.R
+import sh.rcn.terminus.Seen
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.Step
@@ -140,6 +141,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
         viewModelScope.launch {
             Session.signedOut.collect {
+                Waits.left()
                 endAccount()
                 _state.value = UiState(paired = false, pairError = Session.message(store.takeSignedOut()))
             }
@@ -158,6 +160,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var freshFix: Deferred<Location?>? = null
     private var lastFresh: Location? = null
+
+    private val cardWaits = arrayOf(Seen(Wait.FirstCard), Seen(Wait.TabSwitch, Tab.Now.name))
+    private val freshCardWaits =
+        arrayOf(Seen(Wait.FreshCard), Seen(Wait.TabFresh, Tab.Now.name), Seen(Wait.OnboardingCard), Seen(Wait.PlaceCard))
+
+    private fun noCard() {
+        Waits.drop(*freshCardWaits)
+        if (_state.value.answer == null) Waits.drop(*cardWaits)
+    }
+
+    private fun noStops() {
+        Waits.drop(Seen(Wait.TabFresh, Tab.Nearby.name))
+        if (_state.value.nearby == null) Waits.drop(Seen(Wait.TabSwitch, Tab.Nearby.name))
+    }
 
     private var refixJob: Job? = null
     private var nearbyRefixJob: Job? = null
@@ -285,12 +301,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun signedOut() {
+        Waits.left()
         endAccount()
         Session.clearLocal(getApplication())
         _state.value = UiState(paired = false)
     }
 
     fun unpair() {
+        Waits.left()
         endAccount()
         Session.signOut(getApplication())
         _state.value = UiState(paired = false)
@@ -578,6 +596,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun load(restart: Boolean = false, refix: Boolean = true) {
         val token = store.token
         if (token == null) {
+            Waits.left()
             if (_state.value.paired) _state.value = UiState(paired = false, pairError = Session.message(store.takeSignedOut()))
             return
         }
@@ -601,7 +620,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val now = System.currentTimeMillis()
                     val answer =
                         (if (s.target == Target.Plan) store.saveAnswer(json, now, sentWith = token) else NextAnswer.parse(json))
-                            ?: return@launch _state.update { it.copy(loading = false) }
+                            ?: run {
+                                noCard()
+                                return@launch _state.update { it.copy(loading = false) }
+                            }
+                    Waits.answered(askedAt, *freshCardWaits)
                     if (s.target == Target.Plan) {
                         val before = _state.value.answers[Target.Plan]
                         val dayAge = now - store.dayFetchedAt
@@ -633,11 +656,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: UpdateRequired) {
+                    noCard()
                     _state.update { it.copy(loading = false, error = null, updateRequired = true) }
                 } catch (e: ApiError) {
+                    noCard()
                     if (rejected(e, token) || e.status == 401) _state.update { it.copy(loading = false) }
                     else _state.update { it.copy(loading = false, error = e.message) }
                 } catch (e: ParseError) {
+                    noCard()
                     _state.update {
                         it.copy(
                             loading = false,
@@ -645,6 +671,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 } catch (e: Exception) {
+                    noCard()
                     _state.update { it.copy(loading = false, error = L.s(R.string.offline)) }
                 }
             }
@@ -664,12 +691,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val ctx = getApplication<Application>()
                 val (loc, fresh) = locate(ctx)
                 if (fresh != null && refix) nearbyRefixJob = refixLater(fresh, loc) { loadNearby(restart = true, refix = false) }
-                val failed = { why: String? -> _state.update { it.copy(nearbyLoading = false, nearbyError = why) } }
+                val failed = { why: String? ->
+                    noStops()
+                    _state.update { it.copy(nearbyLoading = false, nearbyError = why) }
+                }
                 try {
                     val askedAt = SystemClock.uptimeMillis()
                     val stops = Api(token, hour12 = hour12(ctx)).nearby(loc?.latitude, loc?.longitude, Locator.accOf(loc))
                     val now = System.currentTimeMillis()
                     nearbyAnsweredAt = now
+                    Waits.answered(askedAt, Seen(Wait.TabFresh, Tab.Nearby.name))
                     _state.update {
                         it.copy(
                             nearby = stops,
@@ -683,6 +714,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: UpdateRequired) {
+                    noStops()
                     _state.update { it.copy(nearbyLoading = false, nearbyError = L.s(R.string.update_to_continue), updateRequired = true) }
                 } catch (e: ApiError) {
                     failed(if (rejected(e, token) || e.status == 401) null else e.message)

@@ -1,7 +1,6 @@
 package sh.rcn.terminus.ui
 
 import android.app.Application
-import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlin.coroutines.EmptyCoroutineContext
@@ -32,6 +31,7 @@ import sh.rcn.terminus.ParseError
 import sh.rcn.terminus.ProfileChange
 import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.R
+import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.SignInRequest
 import sh.rcn.terminus.Store
@@ -120,7 +120,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         Waits.begin(Wait.StartTapFrame)
         Waits.begin(Wait.StartTap)
         _state.update { it.copy(busy = true, message = null) }
-        attempt({ it.copy(busy = false).also { Waits.forget(Wait.StartTapFrame, Wait.StartTap) } }, session = false) {
+        attempt({ it.copy(busy = false).also { Waits.drop(Seen(Wait.StartTapFrame), Seen(Wait.StartTap)) } }, session = false) {
             val token = Api(null).anon(deviceName())
             withContext(Dispatchers.IO) {
                 store.token = token
@@ -158,11 +158,21 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (e: Exception) {
                 val message = failure(e, token) ?: return@launch
-                if (_state.value.profile == null) _state.update { it.copy(message = message) }
+                if (_state.value.profile == null) {
+                    noAccount()
+                    _state.update { it.copy(message = message) }
+                }
             }
             loadCampus()
         }
     }
+
+    private fun noAccount() =
+        Waits.drop(
+            Seen(Wait.StartTap),
+            Seen(Wait.TabSwitch, Tab.Settings.name),
+            Seen(Wait.TabSwitch, Tab.Buses.name),
+        )
 
     private fun settle(me: Me) {
         if (!store.setupUnknown) return
@@ -192,14 +202,17 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.campus != null) return
         viewModelScope.launch {
             try {
-                val json = MapFiles.campus(getApplication(), Api(store.token)) ?: return@launch
+                val json = MapFiles.campus(getApplication(), Api(store.token)) ?: return@launch Waits.drop(Seen(Wait.StartTap))
                 val c = withContext(Dispatchers.Default) { Campus.parse(json) }
                 _state.update { it.copy(campus = c) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ParseError) {
+                Waits.drop(Seen(Wait.StartTap))
                 _state.update { it.copy(message = fail(e)) }
-            } catch (e: Exception) {}
+            } catch (e: Exception) {
+                Waits.drop(Seen(Wait.StartTap))
+            }
         }
     }
 
@@ -209,7 +222,6 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private var confirmed: ProfileDoc? = null
     private var version: String? = null
     private val pending = mutableListOf<ProfileChange>()
-    private var changedAt = 0L
     private val saving: Boolean
         get() = saveJob != null || sending != null || pending.isNotEmpty()
 
@@ -218,7 +230,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         if (!saving) confirmed = current
         val next = current.copy().also(change)
         pending += change
-        changedAt = SystemClock.uptimeMillis()
+        Waits.begin(Wait.ProfileSave)
         _state.update { it.copy(profile = next) }
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
@@ -229,6 +241,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun send() {
+        if (_state.value.importing) Waits.drop(Seen(Wait.ProfileSave))
         if (sending != null || _state.value.importing || pending.isEmpty()) return
         val token = store.token ?: return
         val base = confirmed ?: return
@@ -236,12 +249,12 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val changes = pending.toList()
         pending.clear()
         val from = version
-        val since = changedAt
+        val wait = Waits.begun(Wait.ProfileSave)
         sending = saves.launch {
             try {
                 val api = Api(token)
                 val r = saveChanges(base, from, changes, load = { api.profile() }, save = { json, tag -> api.saveProfile(json, tag) })
-                Waits.ended(Wait.ProfileSave, since)
+                Waits.drawn(listOfNotNull(wait))
                 sending = null
                 version = r.version
                 if (r.doc.lang != confirmed?.lang) _state.update { it.copy(langSaved = it.langSaved + 1) }
@@ -253,6 +266,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 sending = null
+                Waits.drop(Seen(Wait.ProfileSave))
                 val message = failure(e, token) ?: return@launch
                 val shown = (confirmed ?: base).copy().also { d -> pending.forEach { it(d) } }
                 _state.update { it.copy(profile = shown, message = L.s(R.string.not_saved, message)) }

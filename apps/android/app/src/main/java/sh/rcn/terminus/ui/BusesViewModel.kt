@@ -27,9 +27,12 @@ import sh.rcn.terminus.PinPages
 import sh.rcn.terminus.PinnedStop
 import sh.rcn.terminus.Pull
 import sh.rcn.terminus.PullOutcome
+import sh.rcn.terminus.Seen
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.Store
+import sh.rcn.terminus.Wait
+import sh.rcn.terminus.Waits
 
 sealed interface BusRoute {
     data class Stop(val code: String) : BusRoute
@@ -76,6 +79,8 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
             if (field != v) asked.clear()
             field = v
         }
+
+    private fun noList() = Waits.drop(Seen(Wait.TabSwitch, Tab.Buses.name))
 
     private fun fresh(key: String): Boolean = System.currentTimeMillis() - (asked[key] ?: 0) < MIN_GAP_MS
 
@@ -153,13 +158,14 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         val token = store.token ?: return
         campusJob = viewModelScope.launch {
             try {
-                val json = MapFiles.campus(getApplication(), api(token)) ?: return@launch
+                val json = MapFiles.campus(getApplication(), api(token)) ?: return@launch noList()
                 val c = withContext(Dispatchers.Default) { CampusMap.parse(json).first }
                 campusZh = zh
                 _state.update { it.copy(campus = c) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                noList()
                 refused(e, token)
             }
         }
@@ -228,11 +234,13 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
                         stops.firstOrNull { it.code.equals(code, ignoreCase = true) }?.let { code to PinnedStop(it, got) }
                     }
                     .toMap()
+            if (byCode.size < ask.size) noList()
             _state.update { s -> s.copy(pinned = s.pinned + byCode, pinFailed = s.pinFailed - byCode.keys + (ask - byCode.keys)) }
         } catch (e: CancellationException) {
             keys.forEach { asked.remove(it) }
             throw e
         } catch (e: Exception) {
+            noList()
             if (refused(e, token)) return
             _state.update { it.copy(pinFailed = it.pinFailed + ask) }
         } finally {
@@ -271,10 +279,12 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         linesAskedAt = System.currentTimeMillis()
         try {
             val (lines, asOfMs) = api(token).lines()
+            if (lines.values.none { it != null }) noList()
             _state.update { it.copy(outs = it.outs.listed(lines, asOfMs ?: ServerClock.now())) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            noList()
             if (refused(e, token)) return
             _state.update { it.copy(outs = it.outs.listed(emptyMap(), 0)) }
         }

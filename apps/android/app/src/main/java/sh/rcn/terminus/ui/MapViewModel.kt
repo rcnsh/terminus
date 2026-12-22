@@ -24,6 +24,7 @@ import sh.rcn.terminus.Locator
 import sh.rcn.terminus.MapFiles
 import sh.rcn.terminus.MapGeoJson
 import sh.rcn.terminus.ParseError
+import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Wait
@@ -106,6 +107,10 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun noMap() = Waits.drop(Seen(Wait.MapFrame), Seen(Wait.MapStreets), Seen(Wait.MapBus))
+
+    private fun noBuses() = Waits.drop(Seen(Wait.MapBus))
+
     private fun failed(s: MapUi) = (s.campus == null && campusFailed) || (s.style == null && styleFailed)
 
     fun open(dark: Boolean, zh: Boolean) {
@@ -117,6 +122,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
             styleJob = viewModelScope.launch {
                 val style = MapFiles.style(ctx, dark, zh)
                 styleFailed = style == null
+                if (style == null) noMap()
                 if (style == null && styleKey == key) styleKey = null
                 _state.update { s -> s.copy(style = style ?: s.style).let { it.copy(failed = failed(it)) } }
             }
@@ -128,6 +134,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
                     val json = MapFiles.campus(ctx, api(token))
                     campusFailed = json == null
                     if (json == null) {
+                        noMap()
                         _state.update { it.copy(failed = failed(it)) }
                     } else {
                         showCampus(withContext(Dispatchers.Default) { readCampus(json) })
@@ -137,6 +144,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
                 } catch (e: Exception) {
                     if (e is ApiError && e.status == 401) Session.rejected(ctx, token)
                     campusFailed = true
+                    noMap()
                     _state.update { it.copy(failed = failed(it)) }
                 }
             }
@@ -146,6 +154,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
                 val before = MapFiles.tilesPath(ctx)
                 if (before == null) _state.update { it.copy(downloading = true, downloadFailed = false) }
                 val after = MapFiles.keepTiles(ctx)
+                if (after == null) Waits.drop(Seen(Wait.MapStreets))
                 _state.update { it.copy(downloading = false, downloadFailed = after == null) }
                 val shown = styleKey
                 if (after != null && after != before && shown != null) {
@@ -163,7 +172,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
 
     fun choose(svc: String?) {
         val next = if (svc == _state.value.selected) null else svc
-        if (next == null) Waits.forget(Wait.MapBus) else Waits.begin(Wait.MapBus)
+        if (next == null) noBuses() else Waits.begin(Wait.MapBus)
         _state.update {
             it.copy(
                 selected = next,
@@ -178,6 +187,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun refreshBuses() {
         val svc = _state.value.selected ?: return
         val token = store.token ?: return
+        if (_state.value.busStatus is BusStatus.Running) noBuses()
         try {
             val list = api(token).buses(svc)
             if (svc != _state.value.selected) return
@@ -187,6 +197,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
                     list.buses.isEmpty() -> BusStatus.NoneRunning
                     else -> BusStatus.Running(list.buses.size)
                 }
+            if (status !is BusStatus.Running) noBuses()
             busesAt = SystemClock.elapsedRealtime()
             _state.update { s ->
                 val sheet = s.sheet.let { sh -> if (sh is MapSheet.Bus && list.buses.none { it.id == sh.id }) null else sh }
@@ -201,6 +212,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (svc == _state.value.selected) noBuses()
             if (e is ApiError && e.status == 401) {
                 Session.rejected(getApplication(), token)
                 return
@@ -235,6 +247,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
     val homeTaps: SharedFlow<Unit> = _home
 
     fun home() {
+        noBuses()
         _state.update {
             it.copy(
                 selected = null,

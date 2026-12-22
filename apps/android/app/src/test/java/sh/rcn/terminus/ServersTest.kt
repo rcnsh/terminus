@@ -25,6 +25,15 @@ class ServersTest {
     }
 
     @Test
+    fun aBenchmarkBuildKnowsTheStubAlone() {
+        val stub = "http://localhost:8787"
+        val only = Servers.all(stub, listOf(stub), debug = false)
+        assertEquals(listOf(stub), only)
+        assertEquals(stub, Servers.pick("https://terminus.run", only))
+        assertEquals(listOf(stub), Servers.order(stub, only, "https://terminus.run"))
+    }
+
+    @Test
     fun aSavedServerNoLongerBuiltInFallsBackToTheDefault() {
         assertEquals("https://terminus.rcn.sh", Servers.pick("https://terminus.rcn.sh", site))
         assertEquals("https://terminus.run", Servers.pick(null, site))

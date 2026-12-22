@@ -100,6 +100,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
     var step by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { account.refresh() }
     val finish = {
+        Waits.left()
         Waits.begin(Wait.OnboardingCard)
         account.finishSetup()
         onDone()
@@ -107,6 +108,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
     LaunchedEffect(state.sharedLink) { if (state.sharedLink != null && step == 0) step = 1 }
 
     WhenDrawn(Seen(Wait.StartTapFrame))
+    if (step != 0) NotShown(Seen(Wait.StartTap))
     WhenDrawn(Seen(Wait.OnboardingStep, detail = "$step"))
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

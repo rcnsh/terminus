@@ -6,9 +6,14 @@ plugins {
 val apiBase = providers.gradleProperty("apiBase").orNull
 val benchmark = providers.gradleProperty("benchmark").isPresent
 
-check(!benchmark || apiBase?.startsWith("http://localhost:") == true) {
+check(!benchmark || apiBase?.matches(Regex("http://localhost:\\d{1,5}")) == true) {
     "-Pbenchmark builds talk to a stub: add -PapiBase=http://localhost:8787"
 }
+
+fun git(vararg args: String): String = providers.exec { commandLine("git", "-C", rootDir.path, *args) }.standardOutput.asText.get().trim()
+
+val benchmarkOf =
+    if (benchmark) git("rev-parse", "--short=8", "HEAD") + (if (git("status", "--porcelain").isEmpty()) "" else "+edits") else ""
 
 android {
     namespace = "sh.rcn.terminus"
@@ -54,6 +59,7 @@ android {
     buildTypes {
         debug {
             buildConfigField("boolean", "LOG_WAITS", "true")
+            buildConfigField("String", "BENCHMARK_OF", "\"$benchmarkOf\"")
             if (benchmark) {
                 isDebuggable = false
                 isMinifyEnabled = true
@@ -63,6 +69,7 @@ android {
         }
         release {
             buildConfigField("boolean", "LOG_WAITS", "false")
+            buildConfigField("String", "BENCHMARK_OF", "\"\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -98,8 +105,8 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         if (apiBase != null) {
-            variant.buildConfigFields?.put(
-                "API_BASE",
+            for (field in if (benchmark) listOf("API_BASE", "SERVERS") else listOf("API_BASE")) variant.buildConfigFields?.put(
+                field,
                 com.android.build.api.variant.BuildConfigField("String", "\"$apiBase\"", "-PapiBase"),
             )
         }

@@ -1,7 +1,10 @@
 package sh.rcn.terminus
 
 import java.io.File
+import java.io.IOException
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -146,5 +149,58 @@ class TimingsTest {
         val list = contract.substringAfter("TIMING_METRICS = [").substringBefore("]")
         assertEquals(Regex("'([a-z_]+)'").findAll(list).map { it.groupValues[1] }.toList(), Metric.entries.map { it.wire })
         assertTrue("MAX_TIMING_SAMPLES = ${TimingQueue.MAX_SAMPLES};" in contract)
+    }
+
+    private val inFront = InFront()
+    private val asked = mutableListOf<Pair<Long, Boolean>>()
+
+    private fun ask(during: suspend () -> Unit = {}, answer: suspend () -> String = { "{}" }) = runBlocking {
+        runCatching {
+            timedAnswer({ now }, inFront, { ms, stayed -> asked += ms to stayed }) {
+                now += 50
+                during()
+                answer()
+            }
+        }
+    }
+
+    @Test
+    fun aRequestAnsweredInFrontOfTheUserIsTimed() {
+        inFront.entered()
+        assertEquals("{}", ask().getOrNull())
+        assertTrue(ask { throw NotModified() }.isFailure)
+        assertEquals(listOf(50L to true, 50L to true), asked)
+    }
+
+    @Test
+    fun aRequestThatNeverFinishedIsNotTimed() {
+        inFront.entered()
+        ask { throw IOException("cut off") }
+        ask { throw CancellationException("given up") }
+        ask { throw ApiError(500, "broken") }
+        ask { throw ParseError("not JSON") }
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test
+    fun aRequestTheAppWasNotInFrontForThroughoutIsMarkedSo() {
+        ask()
+        ask(during = { inFront.entered() })
+        ask(during = { inFront.left() })
+        inFront.entered()
+        ask(
+            during = {
+                inFront.left()
+                inFront.entered()
+            }
+        )
+        assertEquals(List(4) { false }, asked.map { it.second })
+    }
+
+    @Test
+    fun beingShownTwiceIsOneStayInFront() {
+        inFront.entered()
+        ask(during = { inFront.entered() })
+        assertEquals(listOf(true), asked.map { it.second })
     }
 }

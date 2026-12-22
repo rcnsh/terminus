@@ -92,6 +92,7 @@ import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Servers
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
+import sh.rcn.terminus.Timings
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
 import sh.rcn.terminus.nusmodsLink
@@ -112,6 +113,7 @@ class MainActivity : ComponentActivity() {
     private var recreated = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Timings.inFront.entered()
         createdAt = SystemClock.uptimeMillis()
         recreated = savedInstanceState != null
         super.onCreate(savedInstanceState)
@@ -146,18 +148,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Timings.inFront.entered()
         Waits.launched(createdAt, recreated, hasCard = vm.state.value.paired && !Store(this).needsSetup)
         createdAt = null
         recreated = false
     }
 
-    override fun onStop() {
-        super.onStop()
-        Waits.left()
+    override fun onPause() {
+        super.onPause()
+        Timings.inFront.left()
+        Waits.leftApp()
     }
 
     override fun onResume() {
         super.onResume()
+        Timings.inFront.entered()
         vm.recheckNotifications()
     }
 
@@ -307,9 +312,17 @@ private fun App(
     val store = remember { Store(ctx) }
     var screen by rememberSaveable { mutableStateOf(Screen.Main) }
     var tab by rememberSaveable { mutableStateOf(linkTab ?: Tab.Now) }
+    val go = { to: Tab ->
+        if (to != tab) Waits.left()
+        tab = to
+    }
+    val show = { to: Screen ->
+        Waits.left()
+        screen = to
+    }
     LaunchedEffect(linkTab) {
         if (linkTab != null) {
-            tab = linkTab
+            go(linkTab)
             onLinkTab()
         }
     }
@@ -341,10 +354,11 @@ private fun App(
             account.setupShown()
         }
     }
+    if (!state.paired || setup || screen != Screen.Main || tab != Tab.Now) NotShown(Seen(Wait.FirstCard), Seen(Wait.FreshCard))
     if (state.paired && !setup && screen == Screen.Main) {
         Tabs(
             tab,
-            { tab = it },
+            go,
             vm,
             account,
             map,
@@ -352,7 +366,7 @@ private fun App(
             acct,
             onAddEmail = {
                 account.beginSignIn()
-                screen = Screen.SignIn
+                show(Screen.SignIn)
             },
             onSignedOut = signedOut,
         )
@@ -363,9 +377,9 @@ private fun App(
             onStart = { account.start { signedIn() } },
             onSignIn = {
                 account.beginSignIn()
-                screen = Screen.SignIn
+                show(Screen.SignIn)
             },
-            onPair = { screen = Screen.Pair },
+            onPair = { show(Screen.Pair) },
             onLang = { pref ->
                 Lang.set(ctx, pref)
                 recreateOn12(ctx)
@@ -426,7 +440,7 @@ private fun App(
                     TextButton(
                         onClick = {
                             account.import(link)
-                            tab = Tab.Settings
+                            go(Tab.Settings)
                         }
                     ) {
                         Text(stringResource(R.string.import_action))
@@ -484,8 +498,8 @@ private fun Tabs(
             Triple(Tab.Settings, R.string.settings, R.drawable.ic_tab_settings),
         )
     val choose = { t: Tab ->
+        onTab(t)
         if (t != tab) {
-            Waits.left()
             if (t == Tab.Map) {
                 Waits.begin(Wait.MapFrame)
                 Waits.begin(Wait.MapStreets)
@@ -496,7 +510,6 @@ private fun Tabs(
         if (t == Tab.Settings && tab == Tab.Settings) settingsAgain.tryEmit(Unit)
         if (t == Tab.Buses && tab == Tab.Buses) buses.home()
         if (t == Tab.Map && tab == Tab.Map) map.home()
-        onTab(t)
     }
     val rail = windowWidth().rail
     Scaffold(
@@ -550,7 +563,6 @@ private fun Tabs(
                     )
             ) {
                 BackHandler(enabled = tab != Tab.Now) {
-                    Waits.left()
                     onTab(Tab.Now)
                     vm.load(restart = true)
                 }
@@ -568,8 +580,8 @@ private fun Tabs(
                                         MapScreen(
                                             map,
                                             onGoThere = { code, name ->
-                                                vm.select(Target.Code(code, name))
                                                 onTab(Tab.Now)
+                                                vm.select(Target.Code(code, name))
                                             },
                                             places =
                                                 PlacesForMap(
@@ -622,8 +634,8 @@ private fun Tabs(
                                             pinLimit = pinLimit,
                                             onPin = onPin,
                                             onShowOnMap = { svc ->
-                                                map.show(svc)
                                                 onTab(Tab.Map)
+                                                map.show(svc)
                                             },
                                         )
                                     }

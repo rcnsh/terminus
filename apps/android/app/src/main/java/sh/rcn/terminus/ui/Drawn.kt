@@ -27,6 +27,14 @@ internal fun WhenDrawn(vararg seen: Seen) {
     }
 }
 
+@Composable
+internal fun NotShown(vararg seen: Seen) {
+    LifecycleStartEffect(*seen) {
+        Waits.drop(*seen)
+        onStopOrDispose {}
+    }
+}
+
 internal fun View.endWhenDrawn(due: List<Begun>) {
     if (due.isEmpty()) return
     viewTreeObserver.registerFrameCommitCallback { Waits.drawn(due) }
