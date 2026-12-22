@@ -24,9 +24,19 @@ const timedBefore = new Set();
 export const timings = [];
 export const timingSwitch = { on: false };
 let sender = null;
+let lastHidden = openedHidden() ? performance.now() : -Infinity;
+
+function openedHidden() {
+  const states = performance.getEntriesByType('visibility-state');
+  return states.some(({ name }) => name === 'hidden') || (globalThis.terminusOpenedHidden ?? !states.length);
+}
+
+const hiddenSince = (at) => document.visibilityState === 'hidden' || lastHidden > at;
 
 export function startTiming(metric, kind = metric, at = performance.now()) {
-  if (document.visibilityState !== 'hidden') started.set(metric, { kind, at });
+  if (hiddenSince(at)) return;
+  const open = started.get(metric);
+  started.set(metric, { kind, at, start: open?.kind === kind ? open.start : coldOrWarm(kind) });
 }
 
 export function dropTiming(metric, kind = null) {
@@ -39,7 +49,7 @@ export function endTiming(metric, kind = metric) {
   requestAnimationFrame(() => {
     if (started.get(metric) !== start) return;
     started.delete(metric);
-    keepTiming(metric, coldOrWarm(kind), start.at);
+    keepTiming(metric, start.start, start.at);
   });
 }
 
@@ -75,14 +85,31 @@ function readTimingSwitch(path, res) {
   else sender ??= import('../assets/send-timings.js').then((m) => m.start()).catch(() => {});
 }
 
-function timeRequest(res, from) {
-  const start = coldOrWarm('request_total');
+function watchNetwork(path, res, from) {
+  if (/no-store/.test(res.headers.get('cache-control'))) return () => true;
+  if (!globalThis.PerformanceObserver) return () => false;
+  const { href } = new URL(path, location.href);
+  const seen = [];
+  const watch = new PerformanceObserver((list) => seen.push(...list.getEntries()));
+  watch.observe({ type: 'resource', buffered: true });
+  return () => {
+    seen.push(...watch.takeRecords());
+    watch.disconnect();
+    const mine = seen.filter(({ name, startTime }) => name === href && startTime >= from);
+    return mine.length > 0 && mine.every(({ transferSize }) => transferSize > 0);
+  };
+}
+
+function timeRequest(path, res, start, from) {
   if (!timingSwitch.on || !res.ok || isCopy(res) || Math.random() >= 0.1) return;
+  const crossedNetwork = watchNetwork(path, res, from);
   res
     .clone()
     .arrayBuffer()
-    .then(() => keepTiming('request_total', start, from))
-    .catch(() => {});
+    .then(
+      () => crossedNetwork() && !hiddenSince(from) && keepTiming('request_total', start, from),
+      () => crossedNetwork(),
+    );
 }
 
 const [carried, carriedAt] = perTab.json(CARRIED_KEY) ?? [];
@@ -90,7 +117,10 @@ if (carried) {
   perTab.remove(CARRIED_KEY);
   startTiming(carried, carried, carriedAt - performance.timeOrigin);
 }
-globalThis.document?.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && started.clear());
+globalThis.document?.addEventListener('visibilitychange', () => {
+  lastHidden = performance.now();
+  if (document.visibilityState === 'hidden') started.clear();
+});
 
 const SEND_TIMEOUT_MS = 20_000;
 
@@ -109,13 +139,14 @@ export async function send(path, { timeoutMs = SEND_TIMEOUT_MS, ...init } = {}) 
   const scope = scopeOf(String(path));
   if (Date.now() < quietUntil[scope]) throw Object.assign(new Error(t('terminus is busy. Try again in a minute.')), { status: 429 });
   const signal = init.signal && AbortSignal.any ? AbortSignal.any([init.signal, timeout(timeoutMs)]) : (init.signal ?? timeout(timeoutMs));
+  const start = coldOrWarm('request_total');
   const sentAt = performance.now();
   const res = await fetch(path, { ...init, signal }).catch((err) => {
     throw ['TimeoutError', 'AbortError', 'TypeError'].includes(err?.name) ? unreachable() : err;
   });
   noteServerDate(res);
   readTimingSwitch(String(path), res);
-  timeRequest(res, sentAt);
+  timeRequest(String(path), res, start, sentAt);
   if (res.status === 429 || (res.status === 503 && res.headers.has('retry-after'))) {
     const s = Number(res.headers.get('retry-after'));
     quietUntil[scope] = Date.now() + Math.min(Number.isFinite(s) && s > 0 ? s : 60, 300) * 1000;

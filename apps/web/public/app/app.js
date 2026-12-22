@@ -96,6 +96,13 @@ card.subscribe(({ a }) => {
   endTiming('launch_first_card');
   endTiming('tab_switch', 'now');
 });
+function dropCardWaits() {
+  dropTiming('launch_fresh_card');
+  dropTiming('onboarding_first_card');
+  if (card.get().a) return;
+  dropTiming('launch_first_card');
+  dropTiming('tab_switch', 'now');
+}
 nearbyUpdated.subscribe((when) => (when ? endTiming : dropTiming)('tab_switch', 'nearby'));
 settings.subscribe(({ status }) => {
   if (status === 'ready') endTiming('tab_switch', 'settings');
@@ -273,6 +280,7 @@ async function refreshNow(timed) {
     const fallback = offline && to.kind === 'plan' && (!next || isStale(next.data)) ? offlineNext(plan?.data, serverNow()) : null;
     if (fallback) {
       card.set({ offline: fallback });
+      dropCardWaits();
       stale(plan.cached ?? planAt, !next);
       updated.set('');
       return;
@@ -286,11 +294,12 @@ async function refreshNow(timed) {
       endTiming('onboarding_first_card');
       fetchedAt = Date.now();
       atMarks(next.data);
-    }
+    } else dropCardWaits();
     updated.set(t('Updated {0}', clock(new Date(next.cached === null ? serverNow() : onServerClock(next.cached)).toISOString())));
     if (JSON.stringify(next.data.places ?? []) !== JSON.stringify(places.get())) places.set(next.data.places ?? []);
   } catch (err) {
     if (err.message === 'signed out' || mine !== generation) return;
+    dropCardWaits();
     banner.set(
       navigator.onLine
         ? t("Couldn't update. Trying again soon.")

@@ -227,6 +227,10 @@ async function build(container) {
     'bottom-right',
   );
   map.on('style.load', addLayers);
+  map.on('error', ({ error }) => {
+    console.error(error);
+    if (!map.getSource('routes')) dropTiming('map_first_frame');
+  });
   const restyle = () => {
     if (styleUrl() === styled) return;
     styled = styleUrl();
@@ -691,14 +695,15 @@ async function pollOnce(svc) {
     else if (old) status.set(t('Bus positions may be out of date'));
     else if (!data.buses.length) status.set(t('No {0} buses running right now.', svc));
     else status.set(data.buses.length === 1 ? t('1 bus on {0}', svc) : t('{0} buses on {1}', data.buses.length, svc));
-    if (data.available && !data.buses.length) dropTiming('map_first_bus');
-    else if (data.available && !old) endTiming('map_first_bus');
+    if (data.available && !old && data.buses.length) endTiming('map_first_bus');
+    else dropTiming('map_first_bus');
     dim(old);
     moveTo(data.buses.map((b) => ({ ...b, svc, color: colorOf(svc) })));
     return 'ok';
   } catch (err) {
     if (err.message === 'signed out') return 'signed out';
     if (svc !== selected.get()) return 'moved on';
+    dropTiming('map_first_bus');
     status.set(navigator.onLine ? t('Live buses aren’t available right now.') : t('Live buses need a connection.'));
     if (Date.now() - lastAnswer > STALE_MS) dim(true);
     return 'failed';
@@ -1336,7 +1341,10 @@ export function MapTab({ visible: on, onGoTo, onSaved }) {
         setState('ready');
         if (visible) resume();
       })
-      .catch((err) => setState(err.message === 'signed out' ? 'idle' : 'failed'));
+      .catch((err) => {
+        dropTiming('map_first_frame');
+        setState(err.message === 'signed out' ? 'idle' : 'failed');
+      });
   }, [on]);
 
   useLayoutEffect(() => {

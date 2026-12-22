@@ -1,5 +1,5 @@
 import { html, reducedMotion, useEffect, useMemo, useRef, useState, useStore } from '../assets/ui.js';
-import { browserHour12, clock, inkOn, locationError, startTiming, t } from './dom.js';
+import { browserHour12, clock, dropTiming, inkOn, locationError, startTiming, t } from './dom.js';
 import {
   campus,
   importTimetable,
@@ -35,7 +35,10 @@ export function Onboarding({ onDone }) {
       () => true,
       (err) => (toast(t('Not saved. {0}', err.message)), false),
     );
-    if (!saved) await new Promise((done) => setTimeout(done, TOAST_MS));
+    if (!saved) {
+      dropTiming('onboarding_first_card');
+      await new Promise((done) => setTimeout(done, TOAST_MS));
+    }
     setLeaving(true);
     setTimeout(
       () => {

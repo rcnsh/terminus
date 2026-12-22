@@ -154,11 +154,13 @@ function freshenSigns() {
 }
 
 let linesAt = 0;
+let linesFailed = false;
 const pageOuts = new Map();
 let listAt = 0;
 export async function loadOuts() {
-  if (Date.now() - linesAt < LINES_MS) return;
+  if (Date.now() - linesAt < LINES_MS) return void (linesFailed && dropTiming('tab_switch', 'buses'));
   linesAt = Date.now();
+  linesFailed = false;
   try {
     const data = await getJSON('/api/lines');
     const lines = { ...data.lines };
@@ -166,6 +168,7 @@ export async function loadOuts() {
     for (const [svc, p] of pageOuts) if (p.at > listAt) lines[svc] = p.out;
     outs.set(lines);
   } catch {
+    linesFailed = true;
     outs.set(null);
     dropTiming('tab_switch', 'buses');
   }
@@ -1011,7 +1014,7 @@ export function BusesTab({ visible, locate: where = null }) {
     if (!visible) return;
     trail.length = 0;
     route.set(parse(location.hash));
-    loadCampus().catch(() => {});
+    loadCampus().catch(() => dropTiming('tab_switch', 'buses'));
     reloadProfile()
       .catch(() => {})
       .then(() => {

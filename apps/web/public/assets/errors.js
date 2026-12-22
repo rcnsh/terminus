@@ -3,6 +3,10 @@
   const MAX = 5;
   const sent = new Set();
 
+  const noteHidden = () => (globalThis.terminusOpenedHidden ||= document.visibilityState === 'hidden');
+  noteHidden();
+  document.addEventListener('visibilitychange', noteHidden);
+
   const off = () => {
     try {
       return localStorage.getItem(KEY) === 'off';

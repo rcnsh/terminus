@@ -48,7 +48,13 @@ export function flush() {
     credentials: 'omit',
     keepalive: true,
     body: JSON.stringify({ client: 'web', version: 'web', samples }),
-  }).catch(() => {});
+  })
+    .then((res) => {
+      if (res.headers.get('x-terminus-timings') !== 'off') return;
+      timingSwitch.on = false;
+      timings.length = 0;
+    })
+    .catch(() => {});
 }
 
 function tick() {

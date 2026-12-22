@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import vm from 'node:vm';
 import classBus from '../../../fixtures/answers/class-bus.json' with { type: 'json' };
 import { page, settle } from './_dom.mjs';
-import { memoryStorage, useLang } from './_web.mjs';
+import { memoryStorage, read, useLang } from './_web.mjs';
 
 const PROFILE = { version: 1, places: [], trips: [], pinnedStops: [], seen: [], clock: 'auto' };
 const LIVE = { ...classBus, card: { ...classBus.card, staleAt: null } };
@@ -17,8 +18,22 @@ globalThis.setTimeout = (f, ms, ...args) => {
   const timer = realTimeout(f, ms, ...args);
   return ms > 1_000 ? timer.unref() : timer;
 };
+const FAKE_MAP = `export class Map {
+  constructor({ container }) { this.getContainer = () => container; this.heard = {}; this.sources = {}; this.touchZoomRotate = this.keyboard = { disableRotation() {} }; globalThis.fakeMap = this; }
+  on(type, layer, f = layer) { (this.heard[type] ??= []).push(f); return this; }
+  off(type, f) { this.heard[type] = (this.heard[type] ?? []).filter((g) => g !== f); }
+  fire(type, event = {}) { for (const f of [...(this.heard[type] ?? [])]) f(event); }
+  getSource(id) { return id === 'routes' ? this.sources.routes : { setData() {} }; }
+  isSourceLoaded(id) { return id in this.sources; }
+  cameraForBounds() {} getLayer() {} hasImage() {} addImage() {} addControl() {} resize() {} getPadding() { return {}; } loaded() { return false; } once() {} setMaxBounds() {}
+}
+export class NavigationControl {}
+export class Protocol {}
+export const addProtocol = () => {};`;
 registerHooks({
   resolve(spec, ctx, next) {
+    if (/vendor\/(maplibre-gl|pmtiles)/.test(spec))
+      return { url: `data:text/javascript,${encodeURIComponent(FAKE_MAP)}`, shortCircuit: true };
     const copy = /[?&]copy=(\d+)/.exec(ctx.parentURL ?? '')?.[1];
     const found = next(spec, ctx);
     return copy && found.url.includes('/web/public/') && !found.url.includes('/vendor/')
@@ -37,6 +52,7 @@ function visit(url, html = '') {
   const w = page({ url, html });
   frames = [];
   globalThis.requestAnimationFrame = (f) => frames.push(f);
+  globalThis.terminusOpenedHidden = false;
   useLang('en');
   const copy = ++copies;
   return { w, load: (path) => import(new URL(`../public/${path}?copy=${copy}`, import.meta.url).href) };
@@ -96,6 +112,20 @@ test('each tab is cold the first time and warm after, and one tab never ends the
   assert.equal(D.timings.length, 4);
 });
 
+test('cold or warm is decided as the wait starts: one given up counts, one begun again before its end does not', async () => {
+  const D = await visit('https://terminus.run/app/').load('account/dom.js');
+  D.startTiming('tab_switch', 'buses');
+  D.dropTiming('tab_switch');
+  D.startTiming('tab_switch', 'buses');
+  D.endTiming('tab_switch', 'buses');
+  drawFrame();
+  D.startTiming('profile_save');
+  D.startTiming('profile_save');
+  D.endTiming('profile_save');
+  drawFrame();
+  assert.deepEqual(metrics(D), ['tab_switch warm', 'profile_save cold']);
+});
+
 test('a page put away forgets its waits, and one that is hidden starts none', async () => {
   const D = await visit('https://terminus.run/app/').load('account/dom.js');
   D.startTiming('launch_first_card');
@@ -149,6 +179,54 @@ test('developer tools read the same number as the app keeps', async () => {
   drawFrame();
   const [entry] = performance.getEntriesByName('map_first_frame', 'measure');
   assert.deepEqual(entry.detail, { ms: D.timings[0].ms, start: 'cold' });
+});
+
+const seenHidden = (t, states) => {
+  const real = performance.getEntriesByType.bind(performance);
+  t.mock.method(performance, 'getEntriesByType', (type) => (type === 'visibility-state' ? states.map((name) => ({ name })) : real(type)));
+};
+
+for (const [name, states, flag, kept] of [
+  ['the browser saw it hidden', ['hidden', 'visible'], false, []],
+  ['the browser saw it always on screen', ['visible'], undefined, ['launch_first_frame cold']],
+  ['the first script saw it hidden and the browser did not', ['visible'], true, []],
+  ['only the first script saw it hidden', [], true, []],
+  ['nothing can tell', [], undefined, []],
+  ['the first script saw it always on screen', [], false, ['launch_first_frame cold']],
+])
+  test(`a page opened out of sight keeps no wait from before it was looked at: ${name}`, async (t) => {
+    sessionStorage.setItem('terminus.carried', JSON.stringify(['onboarding_first_card', performance.timeOrigin + performance.now()]));
+    const { load } = visit('https://terminus.run/app/');
+    seenHidden(t, states);
+    globalThis.terminusOpenedHidden = flag;
+    const D = await load('account/dom.js');
+    D.startTiming('launch_first_frame', 'launch_first_frame', 0);
+    D.endTiming('launch_first_frame');
+    D.endTiming('onboarding_first_card');
+    drawFrame();
+    assert.deepEqual(metrics(D), kept.length ? [...kept, 'onboarding_first_card cold'] : []);
+    D.timings.length = 0;
+    await settle(2);
+    D.startTiming('profile_save');
+    D.endTiming('profile_save');
+    drawFrame();
+    assert.deepEqual(metrics(D), ['profile_save cold'], 'a wait begun since then counts');
+  });
+
+test('the first script notes a page that was ever out of sight', () => {
+  for (const [first, then, said] of [
+    ['visible', 'visible', false],
+    ['hidden', 'visible', true],
+    ['visible', 'hidden', true],
+  ]) {
+    const heard = {};
+    const doc = { visibilityState: first, addEventListener: (type, f) => (heard[type] = f) };
+    const box = vm.createContext({ document: doc, addEventListener() {} });
+    vm.runInContext(read('assets/errors.js'), box);
+    doc.visibilityState = then;
+    heard.visibilitychange();
+    assert.equal(box.terminusOpenedHidden, said, `${first}, ${then}`);
+  }
 });
 
 async function openApp({ hash = '', kept = null, carried = null } = {}) {
@@ -207,4 +285,160 @@ test('opened on another tab, the app times no card', async () => {
   answers[0]?.(Response.json(LIVE));
   await drawn();
   assert.deepEqual(metrics(D), ['launch_first_frame cold']);
+});
+
+const again = async () => {
+  dispatchEvent(new Event('online'));
+  await settle(20);
+};
+
+test('a launch whose answer fails times no card, however soon the next try brings one', async () => {
+  const { D, answers } = await openApp({ carried: 'onboarding_first_card' });
+  await drawn();
+  answers[0](Response.json({ error: 'x' }, { status: 500 }));
+  await settle(20);
+  await again();
+  assert.equal(answers.length, 2);
+  answers[1](Response.json(LIVE));
+  await drawn();
+  assert.ok(document.querySelector('.app-card .widget'));
+  assert.deepEqual(metrics(D), ['launch_first_frame cold']);
+});
+
+test("the service worker's copy in place of the answer ends the wait for a fresh card", async () => {
+  const { D, answers } = await openApp({ carried: 'onboarding_first_card' });
+  await drawn();
+  answers[0](Response.json(LIVE, { headers: { 'x-terminus-cached': String(Date.now()) } }));
+  await drawn();
+  await again();
+  answers[1](Response.json(LIVE));
+  await drawn();
+  assert.deepEqual(metrics(D), ['launch_first_frame cold', 'launch_first_card cold']);
+});
+
+for (const [name, bad] of [
+  ['counts', '/api/lines'],
+  ['stops', '/api/campus'],
+])
+  test(`Stops whose ${name} failed time nothing, nor when opened again before the next try`, async () => {
+    const { load } = visit('https://terminus.run/app/#buses', '<div id="root"></div>');
+    globalThis.matchMedia = window.matchMedia;
+    const good = { '/api/lines': { lines: { D2: 1 } }, '/api/campus': { stops: [], routes: {} }, '/api/me/profile': PROFILE };
+    globalThis.fetch = async (path) => Response.json(good[path] ?? {}, { status: path === bad ? 500 : 200 });
+    const D = await load('account/dom.js');
+    const B = await load('app/buses.js');
+    const P = await load('account/profile.js');
+    const { html, render } = await load('assets/ui.js');
+    const root = document.getElementById('root');
+    for (const time of ['first', 'again']) {
+      D.startTiming('tab_switch', 'buses');
+      render(html`<${B.BusesTab} visible=${true} />`, root);
+      for (let i = 0; i < 5; i++) await drawn();
+      P.campus.set(good['/api/campus']);
+      B.outs.set(good['/api/lines'].lines);
+      drawFrame();
+      assert.deepEqual(D.timings, [], time);
+      render(null, root);
+      (bad === '/api/lines' ? B.outs : P.campus).set(null);
+    }
+  });
+
+const CAMPUS = {
+  stops: [{ code: 'PGP', name: 'PGP', lat: 1.29, lon: 103.78, services: ['D2'] }],
+  routes: { D2: { color: '#123456', line: [] } },
+};
+
+async function openMap(answer) {
+  const { load } = visit('https://terminus.run/app/#map', '<div id="root"></div>');
+  globalThis.matchMedia = window.matchMedia;
+  globalThis.fetch = async (path) => answer(String(path));
+  const D = await load('account/dom.js');
+  const { MapTab } = await load('app/map.js');
+  const { html, render } = await load('assets/ui.js');
+  D.startTiming('map_first_frame');
+  globalThis.fakeMap = null;
+  const pen = new Proxy({}, { get: () => () => ({}) });
+  Object.getPrototypeOf(document.createElement('canvas')).getContext = () => pen;
+  render(html`<${MapTab} visible=${true} />`, document.getElementById('root'));
+  for (let i = 0; i < 200 && !globalThis.fakeMap && !document.querySelector('.map-empty'); i++) await settle();
+  await settle();
+  return { D, close: () => render(null, document.getElementById('root')) };
+}
+
+test('live buses that fail, are not available or are out of date time no first bus', async () => {
+  const buses = [{ id: 'a', lat: 1.29, lon: 103.78 }];
+  const good = { available: true, buses };
+  for (const [name, bad] of [
+    ['failed', () => Response.json({}, { status: 500 })],
+    ['not available', () => Response.json({ available: false, buses: [] })],
+    ['out of date', () => Response.json({ ...good, stale: true })],
+    ['none', null],
+  ]) {
+    let failing = Boolean(bad);
+    const { D, close } = await openMap((path) => (path === '/api/campus' ? Response.json(CAMPUS) : failing ? bad() : Response.json(good)));
+    const pill = document.querySelector('.map-pills button');
+    pill.click();
+    await settle(20);
+    failing = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle(20);
+    drawFrame();
+    assert.match(document.querySelector('.map-status')?.textContent ?? '', /1 bus on D2/, name);
+    assert.deepEqual(metrics(D), bad ? [] : ['map_first_bus cold'], name);
+    close();
+  }
+});
+
+test('a map that could not be built, or whose style failed, times no first frame', async (t) => {
+  const lines = async (D) => {
+    fakeMap.sources.routes = {};
+    fakeMap.fire('render');
+    drawFrame();
+    return metrics(D);
+  };
+  const whole = await openMap(() => Response.json(CAMPUS));
+  assert.deepEqual(await lines(whole.D), ['map_first_frame cold']);
+  whole.close();
+
+  const logged = t.mock.method(console, 'error', () => {});
+  const styleless = await openMap(() => Response.json(CAMPUS));
+  const err = new Error('style.json: 500');
+  fakeMap.fire('error', { error: err });
+  assert.deepEqual(await lines(styleless.D), []);
+  assert.deepEqual(logged.mock.calls.at(-1)?.arguments, [err], 'still in the console, as when nobody listens');
+  styleless.close();
+
+  const tileless = await openMap(() => Response.json(CAMPUS));
+  fakeMap.sources.routes = {};
+  fakeMap.fire('error', { error: new Error('a tile') });
+  assert.deepEqual(await lines(tileless.D), ['map_first_frame cold'], 'a tile is not the route lines');
+  tileless.close();
+
+  const { D, close } = await openMap(() => Response.json({}, { status: 500 }));
+  D.endTiming('map_first_frame');
+  drawFrame();
+  assert.deepEqual(D.timings, []);
+  close();
+});
+
+test('setup whose last save fails times no first card', async () => {
+  sessionStorage.clear();
+  const { load } = visit('https://terminus.run/account/?next=/app/', '<div id="root"></div>');
+  const D = await load('account/dom.js');
+  const { Onboarding } = await load('account/onboarding.js');
+  const P = await load('account/profile.js');
+  const { html, render } = await load('assets/ui.js');
+  P.campus.set(CAMPUS);
+  for (const status of [500, 200]) {
+    globalThis.fetch = async () => Response.json(PROFILE, { status });
+    P.profile.set(PROFILE);
+    render(html`<${Onboarding} onDone=${() => {}} />`, document.getElementById('root'));
+    await settle();
+    document.querySelector('.ob-top .link-btn').click();
+    await settle(20);
+    D.endTiming('onboarding_first_card');
+    drawFrame();
+    assert.equal(D.timings.length, status === 200 ? 1 : 0, String(status));
+    render(null, document.getElementById('root'));
+  }
 });
