@@ -22,6 +22,8 @@ const MOST_WAITING = 200;
 const started = new Map();
 const timedBefore = new Set();
 export const timings = [];
+export const timingSwitch = { on: false };
+let sender = null;
 
 export function startTiming(metric, kind = metric, at = performance.now()) {
   if (document.visibilityState !== 'hidden') started.set(metric, { kind, at });
@@ -37,7 +39,7 @@ export function endTiming(metric, kind = metric) {
   requestAnimationFrame(() => {
     if (started.get(metric) !== start) return;
     started.delete(metric);
-    keepTiming(metric, kind, start.at);
+    keepTiming(metric, coldOrWarm(kind), start.at);
   });
 }
 
@@ -46,17 +48,41 @@ export function carryTiming(metric) {
   if (start) perTab.set(CARRIED_KEY, JSON.stringify([metric, performance.timeOrigin + start.at]));
 }
 
-function keepTiming(metric, kind, from) {
+function coldOrWarm(kind) {
+  const start = timedBefore.has(kind) ? 'warm' : 'cold';
+  timedBefore.add(kind);
+  return start;
+}
+
+function keepTiming(metric, start, from) {
   const end = performance.now();
   const ms = end - from;
   if (!(ms >= 0 && ms <= LONGEST_MS)) return;
-  const start = timedBefore.has(kind) ? 'warm' : 'cold';
-  timedBefore.add(kind);
   timings.push({ metric, ms, start, network: navigator.connection?.type });
   if (timings.length > MOST_WAITING) timings.splice(Math.floor(Math.random() * timings.length), 1);
   try {
     performance.measure(metric, { start: Math.max(0, from), end, detail: { ms, start } });
   } catch {}
+}
+
+const isCopy = (res) => Boolean(res.headers?.get('x-terminus-cached'));
+
+function readTimingSwitch(path, res) {
+  const said = /^\/api\/me(\/|\?|$)/.test(path) && !isCopy(res) && res.headers?.get('x-terminus-timings');
+  if (!said) return;
+  timingSwitch.on = said === 'on' && globalThis.terminusErrorReports?.on === true;
+  if (!timingSwitch.on) timings.length = 0;
+  else sender ??= import('../assets/send-timings.js').then((m) => m.start()).catch(() => {});
+}
+
+function timeRequest(res, from) {
+  const start = coldOrWarm('request_total');
+  if (!timingSwitch.on || !res.ok || isCopy(res) || Math.random() >= 0.1) return;
+  res
+    .clone()
+    .arrayBuffer()
+    .then(() => keepTiming('request_total', start, from))
+    .catch(() => {});
 }
 
 const [carried, carriedAt] = perTab.json(CARRIED_KEY) ?? [];
@@ -83,10 +109,13 @@ export async function send(path, { timeoutMs = SEND_TIMEOUT_MS, ...init } = {}) 
   const scope = scopeOf(String(path));
   if (Date.now() < quietUntil[scope]) throw Object.assign(new Error(t('terminus is busy. Try again in a minute.')), { status: 429 });
   const signal = init.signal && AbortSignal.any ? AbortSignal.any([init.signal, timeout(timeoutMs)]) : (init.signal ?? timeout(timeoutMs));
+  const sentAt = performance.now();
   const res = await fetch(path, { ...init, signal }).catch((err) => {
     throw ['TimeoutError', 'AbortError', 'TypeError'].includes(err?.name) ? unreachable() : err;
   });
   noteServerDate(res);
+  readTimingSwitch(String(path), res);
+  timeRequest(res, sentAt);
   if (res.status === 429 || (res.status === 503 && res.headers.has('retry-after'))) {
     const s = Number(res.headers.get('retry-after'));
     quietUntil[scope] = Date.now() + Math.min(Number.isFinite(s) && s > 0 ? s : 60, 300) * 1000;

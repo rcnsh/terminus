@@ -286,6 +286,7 @@ async function networkFirst(req, event) {
       const body = await res.clone().arrayBuffer();
       const headers = new Headers(res.headers);
       headers.set('x-terminus-cached', String(Date.now()));
+      headers.delete('x-terminus-timings');
       if (generation === dataGeneration) await cache.put(key, new Response(body, { status: 200, headers }));
     }
     return res;

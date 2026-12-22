@@ -228,6 +228,20 @@ test('/api/me/next: kept with when it was fetched, and served after SLOW_MS when
   assert.equal((await (await w.dispatch('/api/me/next', zh).responded).json()).label, 'late');
 });
 
+test('/api/me/next: whether timings are on is told by the live reply alone, never by the kept copy', async () => {
+  let up = true;
+  const said = { 'content-type': 'application/json', 'x-terminus-timings': 'on' };
+  const w = worker({ fetch: () => (up ? Promise.resolve(json({ n: 1 }, { headers: said })) : Promise.reject(new TypeError('offline'))) });
+  const live = w.dispatch('/api/me/next');
+  assert.equal((await live.responded).headers.get('x-terminus-timings'), 'on');
+  await Promise.all(live.waits);
+  up = false;
+  const kept = await w.dispatch('/api/me/next').responded;
+  assert.ok(kept.headers.get('x-terminus-cached'));
+  assert.equal(kept.headers.get('x-terminus-timings'), null);
+  assert.equal(w.dispatch('/api/timings', { method: 'POST', body: '{}' }).responded, null, 'the worker leaves a batch alone');
+});
+
 test('/api/me/next: one copy per place, stop, clock and language, never one for another', async () => {
   let n = 0;
   let online = true;
