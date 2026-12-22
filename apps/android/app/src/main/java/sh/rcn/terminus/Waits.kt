@@ -5,21 +5,21 @@ import android.os.SystemClock
 import android.util.Log
 import java.util.EnumMap
 
-internal enum class Wait(val label: String) {
-    FirstFrame("launch_first_frame"),
-    FirstCard("launch_first_card"),
-    FreshCard("launch_fresh_card"),
+internal enum class Wait(val label: String, val metric: Metric? = null) {
+    FirstFrame("launch_first_frame", Metric.LaunchFirstFrame),
+    FirstCard("launch_first_card", Metric.LaunchFirstCard),
+    FreshCard("launch_fresh_card", Metric.LaunchFreshCard),
     StartTapFrame("start_tap_first_frame"),
-    StartTap("start_tap_next_screen"),
+    StartTap("start_tap_next_screen", Metric.StartTapNextScreen),
     OnboardingStep("onboarding_step"),
-    OnboardingCard("onboarding_first_card"),
-    TabSwitch("tab_switch"),
+    OnboardingCard("onboarding_first_card", Metric.OnboardingFirstCard),
+    TabSwitch("tab_switch", Metric.TabSwitch),
     TabFresh("tab_fresh_answer"),
-    MapFrame("map_first_frame"),
+    MapFrame("map_first_frame", Metric.MapFirstFrame),
     MapStreets("map_streets"),
-    MapBus("map_first_bus"),
+    MapBus("map_first_bus", Metric.MapFirstBus),
     PlaceCard("place_card"),
-    ProfileSave("profile_save"),
+    ProfileSave("profile_save", Metric.ProfileSave),
     WidgetRefresh("widget_refresh"),
 }
 
@@ -110,4 +110,5 @@ internal fun waitLine(t: Took): String =
 
 private fun keep(t: Took) {
     if (BuildConfig.LOG_WAITS) Log.i("perf", waitLine(t))
+    t.wait.metric?.let { Timings.add(it, t.ms, t.warm) }
 }

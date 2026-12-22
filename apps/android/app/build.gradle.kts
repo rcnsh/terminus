@@ -146,6 +146,10 @@ dependencyLocking {
 
 tasks.withType<Test>().configureEach {
     inputs.dir(rootDir.resolve("../../fixtures")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("sharedFixtures")
+    inputs
+        .file(rootDir.resolve("../api/src/timings-contract.ts"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("timingsContract")
     inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("resources")
     inputs.dir("src/main/java").withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("sources")
 }

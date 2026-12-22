@@ -983,14 +983,9 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
                             if (i == tries.lastIndex || !Servers.unreached(e, method)) throw e
                         } finally {
                             conn.disconnect()
-                            RequestLog.record(
-                                method,
-                                path,
-                                base,
-                                status,
-                                (System.nanoTime() - started) / 1_000_000,
-                                failure.takeIf { status == null },
-                            )
+                            val tookMs = (System.nanoTime() - started) / 1_000_000
+                            RequestLog.record(method, path, base, status, tookMs, failure.takeIf { status == null })
+                            if (failure == null && status in 200..399) Timings.requested(tookMs)
                         }
                     }
                     error("no server to try")
@@ -1030,6 +1025,7 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
             (conn.getHeaderField("age")?.trim()?.toLongOrNull() ?: 0) > 0 ||
                 conn.getHeaderField("cf-cache-status").equals("HIT", ignoreCase = true)
         ServerClock.observe(conn.getHeaderField("date"), System.currentTimeMillis(), cached)
+        Timings.answered(path, conn, cached)
         val retryAfter = conn.getHeaderField("retry-after")
         if (status == 429) Quiet.after(path, retryAfter)
         if (status == 503) Quiet.later(retryAfter)

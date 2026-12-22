@@ -31,6 +31,7 @@ internal object CrashReports {
 
     fun setEnabled(ctx: Context, on: Boolean) {
         terminusPrefs(ctx).edit { putBoolean(KEY_ENABLED, on) }
+        if (!on) Timings.drop()
         if (!on) runCatching { dir(ctx).listFiles()?.forEach { it.delete() } }
     }
 
