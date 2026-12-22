@@ -184,6 +184,8 @@ apps/ios/
                       and ExportOptions.plist for the upload
 scripts/              map-tiles.sh (+ map-tiles.lock), android-deps.sh (+ android_deps.py),
                       format-swift.sh, loc.mjs (pnpm loc)
+scripts/perf/         The performance harness (docs/performance.md): link.mjs (the slow network, with
+                      shape.mjs and edge.mjs), api.mjs, web.mjs, results.mjs, report.mjs
 scripts/release/      release.sh, release-beta.sh (+ release-lib.sh, their shared checks;
                       verify-sparkle.swift, release-check.py), github-release.sh, package-mac.sh,
                       appcast.py, release-notes.py
