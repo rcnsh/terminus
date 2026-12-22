@@ -21,7 +21,12 @@ final class Locator: NSObject, CLLocationManagerDelegate {
     var denied: Bool { status == .denied || status == .restricted }
     var allowed: Bool { status == .authorizedWhenInUse || status == .authorizedAlways }
 
-    func ask() { manager.requestWhenInUseAuthorization() }
+    func ask() {
+        #if TERMINUS_APP
+            Timings.dropAll()
+        #endif
+        manager.requestWhenInUseAuthorization()
+    }
 
     func decide() async {
         guard undecided else { return }

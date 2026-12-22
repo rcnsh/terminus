@@ -268,6 +268,7 @@ final class OnboardingModel {
             if let url = URL(string: UIApplication.openNotificationSettingsURLString) { await UIApplication.shared.open(url) }
             return
         }
+        Timings.dropAll()
         let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
         notificationsRefused = !granted
         guard granted else { return }

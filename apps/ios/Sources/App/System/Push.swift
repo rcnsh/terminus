@@ -122,6 +122,7 @@ import UserNotifications
     }
 
     static func askPermission() async -> Bool {
+        Timings.dropAll()
         let ok = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
         await checkPermission()
         return ok
