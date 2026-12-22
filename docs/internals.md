@@ -3986,9 +3986,8 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   no account. The map's first frame is the first with a route line in it,
   and its first bus the first frame with a bus of the chosen service, both
   asked of MapLibre: it draws what it is given a few frames later. SwiftUI
-  keeps a closed window's views, so a
-  reopened map or Settings window is marked when it becomes visible. A debug
-  build logs each wait (`perf <wait> <ms> <cold|warm> at=<ms>`, subsystem
+  keeps a closed window's views, so a reopened map or Settings window is
+  marked when it becomes visible. A debug build logs each wait (`perf <wait> <ms> <cold|warm> at=<ms>`, subsystem
   `sh.rcn.terminus.perf`, level info).
 - **Sent timings** (`Timings.swift`): `POST /api/timings`, only while the
   last `/api/me` answer, or the reply to a batch, said

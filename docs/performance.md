@@ -399,9 +399,9 @@ node scripts/perf/mac.mjs --profile slow4g --group map            # a part: app,
 ```
 
 `--bin <folder>` takes a bench build already made, and `--runs` is as for the
-others. One app runs at a time. `--links` runs one per port given, but six
-at once nearly double what is mostly processor time (P3 on wifi was 313 ms
-alone and 566 ms with six). The number is in each
+others. One app runs at a time, and both profiles take about half an hour.
+`--links` runs one per port given, but six at once nearly double what is
+mostly processor time (P3 on wifi was 313 ms alone and 566 ms with six). The number is in each
 result's `notes`: compare only results with the same one.
 
 The stub's clock starts where the API's does, and each run begins with a
@@ -459,6 +459,9 @@ the frame is rendered.
   the connections opened, before the wait ended. `bytes` counts headers and
   bodies.
 - P6 includes the 0.4 s the app waits for more changes.
+- On wifi, P4.nearby and P8 cold end at about 125 ms or about 525 ms, at
+  random, though the answer arrives as fast each time. Why isn't known. Their
+  median is whichever came more often: compare the runs.
 - The popover fades in over 0.18 s. The paths end on its first frame.
 - P5 and P5c warm show a window SwiftUI kept, so they are only the time to
   put it back on screen.
