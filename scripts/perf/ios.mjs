@@ -39,6 +39,8 @@ const [STUB, LINK] = [Number(o['stub-port']), Number(o['link-port'])];
 const SERVER = `http://127.0.0.1:${LINK}`;
 const LONGEST_WAIT_MS = 40_000;
 const TRIES = 3;
+const REACH_TRIES = 6;
+const REACH_AGAIN_MS = 5_000;
 const RECENT_FIX_MS = 500;
 const RECIPE = 'Debug, -O, whole module, no debug dylib';
 const VARIABLES = ['API_BASE', 'LANG', 'BENCH', 'RESET', 'TOKEN', 'EMAIL', 'BENCH_BUILD'].map((name) => `TERMINUS_${name}`);
@@ -73,6 +75,7 @@ const nameOf = (id) => (id.endsWith('.nofix') ? `${NAMES[id.slice(0, -6)]}, no l
 
 const exec = promisify(execFile);
 class LeaseGone extends Error {}
+class Unreachable extends LeaseGone {}
 class LogEnded extends LeaseGone {}
 class WrongState extends Error {}
 
@@ -88,8 +91,20 @@ class Phone {
   }
 
   static async drive(...args) {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await Phone.ask(args);
+      } catch (err) {
+        if (!(err instanceof Unreachable) || tries === REACH_TRIES) throw err;
+        await pause(REACH_AGAIN_MS);
+      }
+    }
+  }
+
+  static async ask(args) {
     const { stdout } = await exec(o['agent-device'], args, { cwd: ROOT, timeout: 90_000 }).catch((err) => {
       const said = `${err.stdout ?? ''}${err.stderr ?? ''}` || err.message;
+      if (/not reachable/.test(said)) throw new Unreachable(said);
       if (/lease|ENOENT|SESSION_NOT_FOUND|DEVICE_NOT_FOUND/.test(said)) throw new LeaseGone(said);
       throw new Error(`agent-device ${args.join(' ')}: ${said.split('\n')[0]}`);
     });
