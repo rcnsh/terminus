@@ -292,7 +292,10 @@ struct MapWindow: View {
         .frame(minWidth: 560, minHeight: 440)
         .background(WindowReader { if window !== $0 { window = $0 } })
         .onExitCommand { map.back() }
-        .onAppear { Marks.mapMade() }
+        .onAppear {
+            Bench.saw(map)
+            Marks.mapMade()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { n in
             guard let w = n.object as? NSWindow, w === window else { return }
             if visible { shown += 1 }

@@ -127,6 +127,7 @@ final class AppModel {
     var openAtLogin: Bool { loginItem == .enabled }
 
     func setOpenAtLogin(_ on: Bool) {
+        guard !Bench.on else { return }
         if on && misplaced {
             error = L("Move terminus to Applications first, then turn this on")
             return

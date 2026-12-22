@@ -124,6 +124,7 @@ struct SettingsWindow: View {
         }
         .background { WindowReader { if window !== $0 { window = $0 } } }
         .background { SettingsMarks(setup: setup, window: window) }
+        .onAppear { Bench.saw(setup) }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { n in
             guard loaded, let window, n.object as? NSWindow === window else { return }
             Task {

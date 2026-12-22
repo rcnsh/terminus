@@ -163,7 +163,8 @@ struct CrashReportStore: Sendable {
 
     static var standard: CrashReportStore {
         let base =
-            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+            Bench.folder ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
         return CrashReportStore(
             dir: base.appendingPathComponent(Bundle.main.bundleIdentifier ?? "terminus").appendingPathComponent("CrashReports"))
     }

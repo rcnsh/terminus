@@ -6,6 +6,8 @@ import http2 from 'node:http2';
 import { gunzipSync } from 'node:zlib';
 import { atEdge, cacheControlFor, encodingFor, parseHeaderRules } from '../../../scripts/perf/edge.mjs';
 import { createLink, makeCertificate } from '../../../scripts/perf/link.mjs';
+import { countIn } from '../../../scripts/perf/mac.mjs';
+import { parseMark } from '../../../scripts/perf/mac-app.mjs';
 import { PROFILES, profileNamed } from '../../../scripts/perf/profiles.mjs';
 import { reportOf } from '../../../scripts/perf/report.mjs';
 import { makeResult, median, p90, problemsIn } from '../../../scripts/perf/results.mjs';
@@ -224,4 +226,34 @@ test('the report has a table per profile and temperature, in path order, from th
   assert.match(text, /### slow4g, cold\n\n\| Path \| web \| android \|/);
   assert.match(text, /\| P10 landing page \| 65 \/ 100 \(12 req, 34\.6 kB\) \| {2}\|/);
   assert.ok(text.indexOf('P2 start') < text.indexOf('P10 landing'));
+});
+
+test('the Mac runner reads only whole marks from the log', () => {
+  assert.deepEqual(parseMark('perf popover_card 12.3 warm at=1500.0'), { wait: 'popover_card', ms: 12.3, temp: 'warm', at: 1500 });
+  assert.equal(parseMark('perf popover_card 12.3 tepid at=1500.0'), null);
+  assert.equal(parseMark(''), null);
+});
+
+test('the Mac runner counts what reached the link within the wait', () => {
+  const at = (ms) => new Date(1_000 + ms).toISOString();
+  const request = (began, durationMs, more = {}) => ({
+    type: 'request',
+    time: at(began + durationMs),
+    durationMs,
+    requestBytes: 10,
+    responseBytes: 100,
+    aborted: false,
+    ...more,
+  });
+  const events = [
+    { type: 'connect', time: at(0) },
+    { type: 'connect', time: at(60) },
+    { type: 'mark', time: at(0) },
+    request(-20, 30),
+    request(5, 20),
+    request(10, 20, { aborted: true, responseBytes: undefined }),
+    request(40, 30),
+    request(55, 10),
+  ];
+  assert.deepEqual(countIn(events, { from: 1_000, to: 1_050 }), { requests: 3, aborted: 1, connections: 1, bytes: 130 });
 });

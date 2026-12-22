@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             Appearance.apply()
             _ = AppModel.shared
-            DockIcon.start()
+            if !Bench.on { DockIcon.start() }
         }
     }
 }
@@ -82,6 +82,7 @@ private struct MenuBarLabel: View {
             if answered { Marks.shown(.launchFirstCard) }
         }
         .task {
+            Bench.listen(openWindow)
             guard let id = ProcessInfo.processInfo.environment["TERMINUS_OPEN"] else { return }
             Marks.opening(window: id)
             openWindow(id: id)

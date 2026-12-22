@@ -3,7 +3,7 @@ import Foundation
 import Security
 
 enum TokenStore {
-    nonisolated(unsafe) static var service = "sh.rcn.terminus" { didSet { keychainDone = false } }
+    nonisolated(unsafe) static var service = Bench.keychainService ?? "sh.rcn.terminus" { didSet { keychainDone = false } }
     private static let account = "device-token"
 
     private enum Lookup {
@@ -12,7 +12,7 @@ enum TokenStore {
         case failed
     }
 
-    nonisolated(unsafe) static var folder: URL? { didSet { keychainDone = false } }
+    nonisolated(unsafe) static var folder: URL? = Bench.folder { didSet { keychainDone = false } }
 
     nonisolated(unsafe) private static var keychainDone = false
 
@@ -127,26 +127,31 @@ func fixUncertaintyM(accuracy: Double, ageS: Double) -> Double? {
 
 @MainActor
 final class Locator: NSObject, CLLocationManagerDelegate {
-    private let manager = CLLocationManager()
+    private lazy var manager = CLLocationManager()
     private var waiting: [CheckedContinuation<CLLocation?, Never>] = []
     private var last: CLLocation?
     private var generation = 0
 
     override init() {
         super.init()
+        guard Bench.place == nil else { return }
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
 
-    var authorized: Bool {
-        let s = manager.authorizationStatus
-        return s == .authorizedAlways || s == .authorized
+    private var status: CLAuthorizationStatus { Bench.place?.status ?? manager.authorizationStatus }
+
+    var authorized: Bool { status == .authorizedAlways || status == .authorized }
+
+    var undecided: Bool { status == .notDetermined }
+    var denied: Bool { [.denied, .restricted].contains(status) }
+
+    func ask() { if !Bench.on { manager.requestWhenInUseAuthorization() } }
+
+    private func request() {
+        guard let place = Bench.place else { return manager.requestLocation() }
+        if let fix = place.fix { Task { finish(fix) } }
     }
-
-    var undecided: Bool { manager.authorizationStatus == .notDetermined }
-    var denied: Bool { [.denied, .restricted].contains(manager.authorizationStatus) }
-
-    func ask() { manager.requestWhenInUseAuthorization() }
 
     func current(maxAge: TimeInterval = 120) async -> CLLocation? {
         guard authorized else { return nil }
@@ -156,7 +161,7 @@ final class Locator: NSObject, CLLocationManagerDelegate {
             guard waiting.count == 1 else { return }
             generation += 1
             let gen = generation
-            manager.requestLocation()
+            request()
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(5))
                 if self.generation == gen { self.finish(nil) }

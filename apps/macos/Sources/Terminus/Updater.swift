@@ -20,7 +20,7 @@ final class Updater: NSObject, SPUUpdaterDelegate {
     var running: Bool { controller != nil }
 
     func start(misplaced: Bool) {
-        guard controller == nil, !misplaced, Bundle.main.bundleURL.pathExtension == "app" else { return }
+        guard controller == nil, !misplaced, !Bench.on, Bundle.main.bundleURL.pathExtension == "app" else { return }
         let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
         self.controller = controller
         checksAutomatically = controller.updater.automaticallyChecksForUpdates

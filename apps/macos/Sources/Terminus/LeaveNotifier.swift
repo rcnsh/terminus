@@ -23,13 +23,14 @@ final class LeaveNotifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func start() {
-        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        guard Bundle.main.bundleURL.pathExtension == "app", !Bench.on else { return }
         center.delegate = self
         center.setNotificationCategories([])
         if enabled { Task { _ = await requestPermission() } }
     }
 
     func requestPermission() async -> Bool {
+        guard !Bench.on else { return false }
         do {
             return try await center.requestAuthorization(options: [.alert, .sound])
         } catch {

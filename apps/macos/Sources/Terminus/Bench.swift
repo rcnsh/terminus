@@ -1,0 +1,149 @@
+import AppKit
+import CoreLocation
+import SwiftUI
+
+#if DEBUG
+    enum Bench {
+        static let id = "sh.rcn.terminus.bench"
+
+        enum Place: String {
+            case undecided, fix, nofix
+
+            var status: CLAuthorizationStatus { self == .undecided ? .notDetermined : .authorizedAlways }
+
+            var fix: CLLocation? {
+                guard self == .fix else { return nil }
+                return CLLocation(
+                    coordinate: CLLocationCoordinate2D(latitude: 1.2915, longitude: 103.7828), altitude: 0, horizontalAccuracy: 10,
+                    verticalAccuracy: 10, timestamp: Date())
+            }
+        }
+
+        static let folder: URL? = {
+            guard let path = Bundle.main.object(forInfoDictionaryKey: "TerminusBench") as? String else { return nil }
+            let refused = refusal(
+                bundle: Bundle.main.bundleIdentifier, folder: path, base: ProcessInfo.processInfo.environment["TERMINUS_API_BASE"])
+            if let refused {
+                FileHandle.standardError.write(Data("bench: \(refused)\n".utf8))
+                exit(78)
+            }
+            return URL(fileURLWithPath: path, isDirectory: true)
+        }()
+
+        static func refusal(bundle: String?, folder: String, base: String?) -> String? {
+            guard let bundle, bundle == id || bundle.hasPrefix(id + ".") else { return "the bundle id must be \(id) or start with \(id)." }
+            if !folder.hasPrefix("/") { return "TerminusBench must be an absolute folder" }
+            guard let base, Servers.isLocal(base) else { return "TERMINUS_API_BASE must be a server on this Mac" }
+            return nil
+        }
+
+        static var on: Bool { folder != nil }
+        static var keychainService: String? { on ? Bundle.main.bundleIdentifier : nil }
+
+        static let place: Place? =
+            on ? ProcessInfo.processInfo.environment["TERMINUS_BENCH_LOCATION"].flatMap(Place.init) ?? .undecided : nil
+
+        @MainActor private static var openWindow: OpenWindowAction?
+        @MainActor private static var popover: NSPanel?
+        @MainActor private static weak var setup: SetupModel?
+        @MainActor private static weak var map: MapModel?
+
+        @MainActor static func saw(_ model: SetupModel) { setup = model }
+        @MainActor static func saw(_ model: MapModel) { map = model }
+
+        @MainActor static func listen(_ open: OpenWindowAction) {
+            guard on, openWindow == nil else { return }
+            openWindow = open
+            veilNewWindows()
+            Task.detached {
+                do {
+                    for try await line in FileHandle.standardInput.bytes.lines { await run(line) }
+                } catch {}
+                await MainActor.run { NSApp.terminate(nil) }
+            }
+        }
+
+        @MainActor private static func run(_ line: String) {
+            let words = line.split(separator: " ").map(String.init)
+            let app = AppModel.shared
+            switch (words.first, words.dropFirst().first) {
+            case ("popover", nil): openPopover(app)
+            case ("popover", "close"): popover?.orderOut(nil)
+            case ("anon", nil): app.startWithoutEmail()
+            case ("pair", let code?): app.pair(code)
+            case ("tab", "plan"): app.select(.plan)
+            case ("tab", "nearby"): app.selectNearby()
+            case ("tab", let key?): app.select(.place(key: key))
+            case ("map", nil): open("map")
+            case ("map", "close"): close("map")
+            case ("buses", let svc?): map?.choose(svc)
+            case ("settings", nil): open("settings")
+            case ("settings", "close"): close("settings")
+            case ("save", nil): if let setup { setup.setFullBusMargin(!setup.fullBusMargin) }
+            case ("quit", nil): NSApp.terminate(nil)
+            default: FileHandle.standardError.write(Data("bench: don't know \(line)\n".utf8))
+            }
+        }
+
+        @MainActor private static func open(_ id: String) {
+            Marks.opening(window: id)
+            openWindow?(id: id)
+        }
+
+        @MainActor private static func close(_ id: String) {
+            NSApp.windows.first { $0.isVisible && $0.identifier?.rawValue.hasPrefix(id) == true }?.performClose(nil)
+        }
+
+        @MainActor private static func openPopover(_ app: AppModel) {
+            if let popover {
+                popover.orderFrontRegardless()
+                NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: popover)
+                return
+            }
+            let panel = NSPanel(
+                contentRect: NSRect(x: 40, y: 40, width: 360, height: 420), styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered,
+                defer: false)
+            panel.isReleasedWhenClosed = false
+            panel.contentView = NSHostingView(rootView: Popover(model: app))
+            popover = panel
+            veil(panel)
+            panel.orderFrontRegardless()
+        }
+
+        @MainActor private static func veil(_ window: NSWindow) {
+            window.alphaValue = 0.02
+            window.ignoresMouseEvents = true
+            window.level = .statusBar
+            window.hidesOnDeactivate = false
+            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        }
+
+        @MainActor private static func veilNewWindows() {
+            let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 0) { _, _ in
+                MainActor.assumeIsolated {
+                    for window in NSApp.windows where window.level == .normal && window.styleMask.contains(.titled) {
+                        veil(window)
+                        window.orderFrontRegardless()
+                    }
+                }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        }
+    }
+#else
+    enum Bench {
+        enum Place {
+            var status: CLAuthorizationStatus { .notDetermined }
+            var fix: CLLocation? { nil }
+        }
+
+        static let folder: URL? = nil
+        static let on = false
+        static let keychainService: String? = nil
+        static let place: Place? = nil
+        @MainActor static func saw(_ model: SetupModel) {}
+        @MainActor static func saw(_ model: MapModel) {}
+        @MainActor static func listen(_ open: OpenWindowAction) {}
+    }
+#endif
