@@ -20,11 +20,11 @@ export function teachingWednesday(nowMs) {
 
 const firstLine = (err) => String(err?.message ?? err).split('\n')[0];
 
-const FAILS_IN_A_ROW = 3;
+const FAILS_BEFORE_GIVING_UP = 3;
 
 export class Steps {
   constructor({ noFix = false, onBroken = async () => {} } = {}) {
-    Object.assign(this, { suffix: noFix ? NO_FIX : '', onBroken, gaveUp: new Map(), fails: 0 });
+    Object.assign(this, { suffix: noFix ? NO_FIX : '', onBroken, gaveUp: new Map(), fails: new Map() });
     this.begin();
     this.newPage();
   }
@@ -64,15 +64,18 @@ export class Steps {
     }
   }
 
-  finish({ stalled = false } = {}) {
+  finish({ stalled = false, warming = false } = {}) {
     const { items, skipped, failed } = this;
     this.begin();
     if (failed) {
-      if (stalled || ++this.fails < FAILS_IN_A_ROW) throw new Error(`${failed.name}: ${failed.why}`);
+      const fails = (this.fails.get(failed.name) ?? 0) + (stalled ? 0 : 1);
+      this.fails.set(failed.name, fails);
+      if (stalled || fails < FAILS_BEFORE_GIVING_UP)
+        throw Object.assign(new Error(`${failed.name}: ${failed.why}`), { failedPath: failed.name });
       this.gaveUp.set(failed.name, failed.why);
       skipped.unshift(failed.name);
     }
-    this.fails = 0;
+    if (!warming) this.fails.clear();
     return [...items, ...skipped.map((id) => ({ id, why: this.gaveUp.get(id) ?? `${skipped[0]} came first and was not measured` }))];
   }
 }

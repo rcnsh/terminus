@@ -8,7 +8,8 @@ const nameOf = ({ id, profile, temp }) => [id, profile, temp].filter(Boolean).jo
 export async function takeRuns({ runs, visit, canary, mostRetakes = Math.max(FEWEST_RETAKES, RETAKES_PER_RUN * runs), say = console.log }) {
   const paths = new Map();
   const missed = new Map();
-  let [retried, crashes, stalledVisits] = [0, 0, 0];
+  const crashes = new Map();
+  let [retried, stalledVisits] = [0, 0];
   let why = null;
   const short = () => [...paths.values()].filter((path) => !path.why && path.taken.length < runs);
   const missing = () => (paths.size ? Math.max(...short().map((path) => runs - path.taken.length)) : runs);
@@ -24,18 +25,21 @@ export async function takeRuns({ runs, visit, canary, mostRetakes = Math.max(FEW
     let items = [];
     try {
       items = await visit(missing());
-      crashes = 0;
+      crashes.clear();
       if (!items.length) why = 'nothing was measured';
     } catch (err) {
       if (await canary.stalledIn({ from, to: canary.now() })) {
         say(`again after a stall: ${err.message}`);
         if (++stalledVisits > mostRetakes)
           why = `local connections stalled in ${stalledVisits} runs${canary.why?.() ?? ''}, the last ending: ${err.message}`;
-      } else if (++crashes >= CRASHES_IN_A_ROW) {
-        why = err.message;
       } else {
-        retried++;
-        say(`again: ${err.message}`);
+        crashes.set(err.failedPath, (crashes.get(err.failedPath) ?? 0) + 1);
+        if (crashes.get(err.failedPath) >= CRASHES_IN_A_ROW) {
+          why = err.message;
+        } else {
+          retried++;
+          say(`again: ${err.message}`);
+        }
       }
       continue;
     }

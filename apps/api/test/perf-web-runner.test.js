@@ -87,6 +87,75 @@ test('a path that starts failing halfway is given up too, and one that fails now
   assert.deepEqual(nowAndThen.lost, []);
 });
 
+async function warmRunsOf(steps, measure) {
+  let open = false;
+  const pass = async (warming) => {
+    steps.newPage();
+    for (const id of ['P3', 'P8', 'P4.nearby']) await steps.take(id, async () => measure(id, warming));
+    return steps.finish({ warming });
+  };
+  const visit = async () => {
+    try {
+      if (!open) for (let i = 0; i < 2; i++) await pass(true);
+      open = true;
+      return await pass(false);
+    } catch (err) {
+      open = false;
+      throw err;
+    }
+  };
+  const { parts, why } = await takeRuns({ runs: 10, visit, canary: calm, say() {} });
+  return { ...wholePaths(parts, 10), why };
+}
+
+test('a path that fails only once warm is given up alone: the visits that warm the browser prove nothing', async () => {
+  const { whole, lost, why } = await warmRunsOf(new Steps(), (id, warming) => {
+    if (id === 'P8' && !warming) throw new Error('Timeout');
+    return { ms: 1 };
+  });
+  assert.equal(why, null);
+  assert.deepEqual(
+    whole.map(({ id, taken }) => [id, taken.length]),
+    [['P3', 10]],
+  );
+  assert.deepEqual(lost, ['P8: 0 of 10 runs, Timeout', 'P4.nearby: 0 of 10 runs, P8 came first and was not measured']);
+});
+
+test('three paths that each fail once are all measured in the end', async () => {
+  const { whole, lost } = await runsOf(new Steps(), (id, visit) => {
+    if (['P3', 'P8', 'P4.nearby'][visit - 1] === id) throw new Error('Timeout');
+    return { ms: 1 };
+  });
+  assert.deepEqual(lost, []);
+  assert.deepEqual(
+    whole.map(({ id, retried }) => [id, retried]),
+    [
+      ['P3', 3],
+      ['P8', 3],
+      ['P4.nearby', 3],
+    ],
+  );
+});
+
+test('failures with a path are counted apart from those with none, and a visit that comes back starts every count again', async () => {
+  const run = async (errors, runs = 1) => {
+    const left = [...errors];
+    const visit = async () => {
+      const path = left.shift();
+      if (path === undefined || path === 'back') return [{ id: 'P3', ms: 1 }];
+      throw Object.assign(new Error(`${path} failed`), path.startsWith('/') ? { path } : path ? { failedPath: path } : {});
+    };
+    const { parts, why } = await takeRuns({ runs, visit, canary: calm, say() {} });
+    return why ?? parts[0].why ?? parts[0].taken.length;
+  };
+  assert.equal(await run(['', '', '']), ' failed');
+  assert.equal(await run(['P8', 'P8', 'P8']), 'P8 failed');
+  assert.equal(await run(['/a.sock', '/b.sock', '/c.sock']), '/c.sock failed', "a system error's own path is no path of the benchmark");
+  assert.equal(await run(['P8', '', 'P9', '', 'P8', 'P9']), 1);
+  assert.equal(await run(['P8', '', 'P8', '', 'P9', '']), ' failed');
+  assert.equal(await run(['P8', 'P8', 'back', 'P8', 'P8'], 2), 2);
+});
+
 test('a visit that failed in a stall is not held against its path', async () => {
   const steps = new Steps();
   for (let i = 0; i < 5; i++) {

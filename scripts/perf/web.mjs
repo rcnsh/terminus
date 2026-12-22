@@ -270,11 +270,11 @@ async function measureGroup({ profile, group, temp, runs, shard, firstRun }, { c
   const began = performance.now();
   let link;
   let v;
-  const pass = async () => {
+  const pass = async ({ warming = false } = {}) => {
     const from = canary.now();
     await GROUPS[group](v);
     const whole = { from, to: canary.now() };
-    const items = v.steps.finish({ stalled: v.steps.failed !== null && (await canary.stalledIn(whole)) });
+    const items = v.steps.finish({ warming, stalled: v.steps.failed !== null && (await canary.stalledIn(whole)) });
     return group === 'map' ? items.map((item) => ({ ...item, spans: [whole] })) : items;
   };
   const visit = async (missing) => {
@@ -287,7 +287,7 @@ async function measureGroup({ profile, group, temp, runs, shard, firstRun }, { c
       }
       if (!v.context) {
         await v.open();
-        if (temp === 'warm') for (let i = 0; i < 2; i++) await pass();
+        if (temp === 'warm') for (let i = 0; i < 2; i++) await pass({ warming: true });
       }
       const items = await pass();
       if (temp === 'cold') await v.close();

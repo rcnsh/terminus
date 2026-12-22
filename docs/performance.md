@@ -147,6 +147,16 @@ canary.stop();
 A visit that finds a path can't be measured, and has the others, gives that
 path as `{ id, temp, why }`: it is given up there, and the rest go on.
 
+Failed visits are counted together unless the runner says which path failed. To
+have each path counted by itself, throw an error with `failedPath` set to its name
+(`Object.assign(new Error(why), { failedPath: 'P8 cold' })`), the same name each time.
+Then the visits stop at the third failure of one path, not at three failures of
+different ones. A visit that comes back sets every count to 0, and errors with no
+`failedPath` keep a count of their own: three in a row stop the visits. `takeRuns()`
+can't tell what else was measured, so either way it stops them all. To lose only the
+path, the runner counts too, and at the third failure returns it with `why`
+instead of throwing, as `Steps` in `web-runs.mjs` does.
+
 `api.mjs` (its runs through the link), `mac.mjs` and `web.mjs` do this. So as not to
 bring a burst on, a runner opens no local connection a real client wouldn't:
 the link keeps its connections to the stub, and the runner's own requests
@@ -274,9 +284,9 @@ connection.
   link, as Playwright has no `response` event for a stylesheet that was refused
   (seen on 23 December 2026).
 - A visit is one pass through a group's paths. One that fails is taken again in
-  a new browser, so a crash costs nothing but time. A path that fails three visits in a row is given up, with
-  those after it on its page. Warm, a new browser first makes its two visits
-  again.
+  a new browser, so a crash costs nothing but time. A path that fails three times with no visit finished in
+  between is given up, with those after it on its page. Warm, a new browser first
+  makes its two visits again; those finish no count, as a path may fail only warm.
 - A stall anywhere in a visit to the map takes all three of its paths again, so
   that P5b keeps its mix of services.
 
