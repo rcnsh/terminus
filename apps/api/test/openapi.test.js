@@ -241,6 +241,9 @@ const signedIn = async (w) => {
   w.assertion = await w.authenticator.get(await challengeOf(w));
 };
 
+const timingOn = (w) => w.call('/api/admin/collect', { method: 'POST', auth: 'operator', body: { name: 'timing', on: true } });
+const TIMINGS = { client: 'ios', version: '3.13.0', samples: [{ metric: 'tab_switch', ms: 48, start: 'warm' }] };
+
 const CASES = [
   ['GET /api/next', 200, { auth: 'cookie', why: 'nothing sent: set up' }],
   ['GET /api/next', 200, { auth: 'key', path: `/api/next?to=UTOWN&${DORM}`, why: 'with a key' }],
@@ -317,6 +320,10 @@ const CASES = [
   ],
   ['POST /api/errors', 400, { body: { platform: 'pager', version: '1', type: 'x' } }],
   ['POST /api/errors', 429, { block: ['RL_PUBLIC'], body: { platform: 'web', version: '3.1.0', type: 'TypeError' } }],
+  ['POST /api/timings', 204, { body: TIMINGS, why: 'off, as it starts' }],
+  ['POST /api/timings', 204, { before: timingOn, body: TIMINGS, why: 'on' }],
+  ['POST /api/timings', 400, { before: timingOn, body: { ...TIMINGS, samples: [] } }],
+  ['POST /api/timings', 429, { before: timingOn, block: ['RL_PUBLIC'], body: TIMINGS }],
   ['GET /api/admin/stats', 404, {}],
   ['GET /api/admin/stats', 429, { auth: 'operator', block: ['RL_PUBLIC'] }],
   ['GET /api/admin/passkey/challenge', 200, {}],

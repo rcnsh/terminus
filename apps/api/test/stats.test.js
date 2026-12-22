@@ -37,7 +37,7 @@ async function send(env, path, { method = 'GET', body, headers = {} } = {}) {
 
 test('every collector is off until the operator turns it on, and only the operator can', async () => {
   const env = { ...makeEnv(), HEALTH_TOKEN: 'op' };
-  for (const name of ['active', 'eta', 'errors', 'legacy', 'settings', 'keys'])
+  for (const name of ['active', 'eta', 'errors', 'legacy', 'settings', 'keys', 'timing'])
     assert.equal(await collecting(env, name), false, `${name} starts off`);
   assert.equal(
     (await send(env, '/api/admin/collect', { method: 'POST', body: { name: 'errors', on: true } })).status,
@@ -51,7 +51,15 @@ test('every collector is off until the operator turns it on, and only the operat
     headers: { 'x-health-token': 'op' },
   });
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { active: false, eta: false, errors: true, legacy: false, settings: false, keys: false });
+  assert.deepEqual(await res.json(), {
+    active: false,
+    eta: false,
+    errors: true,
+    legacy: false,
+    settings: false,
+    keys: false,
+    timing: false,
+  });
   assert.equal(await collecting(env, 'errors'), true);
   assert.equal(
     (await send(env, '/api/admin/collect', { method: 'POST', body: { name: 'errors', on: 'yes' }, headers: { 'x-health-token': 'op' } }))

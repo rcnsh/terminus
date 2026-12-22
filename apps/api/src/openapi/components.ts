@@ -1,4 +1,12 @@
 import { quality } from './parts.ts';
+import {
+  MAX_TIMING_MS,
+  MAX_TIMING_SAMPLES,
+  TIMING_CLIENTS,
+  TIMING_CONNECTIONS,
+  TIMING_METRICS,
+  TIMING_STARTS,
+} from '../timings-contract.ts';
 
 export function components(): Record<string, unknown> {
   return {
@@ -25,6 +33,45 @@ export function components(): Record<string, unknown> {
     },
     schemas: {
       Quality: quality,
+      ClientTimings: {
+        type: 'object',
+        required: ['client', 'version', 'samples'],
+        properties: {
+          client: { type: 'string', enum: [...TIMING_CLIENTS] },
+          version: {
+            type: 'string',
+            pattern: '^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}(-beta\\.\\d{1,3})?$',
+            description: 'The app’s version, e.g. `3.13.0` or `3.13.0-beta.1`. For `web` the server fills in its own.',
+          },
+          samples: {
+            type: 'array',
+            minItems: 1,
+            maxItems: MAX_TIMING_SAMPLES,
+            items: {
+              type: 'object',
+              required: ['metric', 'ms', 'start'],
+              properties: {
+                metric: { type: 'string', enum: [...TIMING_METRICS], description: 'What was timed.' },
+                ms: { type: 'number', minimum: 0, maximum: MAX_TIMING_MS, description: 'How long it took. Kept to the whole ms.' },
+                start: {
+                  type: 'string',
+                  enum: [...TIMING_STARTS],
+                  description: '`cold` when the app’s process (or the page) started for this, `warm` when it was already running.',
+                },
+                connection: { type: 'string', enum: [...TIMING_CONNECTIONS], description: '`unknown` when left out.' },
+              },
+            },
+          },
+        },
+        example: {
+          client: 'android',
+          version: '3.13.0',
+          samples: [
+            { metric: 'launch_first_frame', ms: 412, start: 'cold', connection: 'wifi' },
+            { metric: 'launch_first_card', ms: 690, start: 'cold', connection: 'wifi' },
+          ],
+        },
+      },
       Answer: {
         type: 'object',
         required: ['label', 'detail', 'alt', 'stop', 'quality', 'asOf', 'arrivals'],

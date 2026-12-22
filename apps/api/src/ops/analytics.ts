@@ -189,6 +189,12 @@ export function logStep(env: Env, dir: 'earlier' | 'later' | 'best', trip: strin
   writeRow(env, 'step', { dir, trip: kind, n: 1 });
 }
 
+export type ClientTimingRow = RowFields<'clienttiming'>;
+
+export function logClientTiming(env: Env, r: ClientTimingRow): void {
+  writeRow(env, 'clienttiming', r);
+}
+
 const METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'POST', 'PUT', 'DELETE']);
 
 export function logRequest(env: Env, route: string, method: string, status: number, took: Took): void {

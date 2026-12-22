@@ -285,7 +285,7 @@ GROUP BY route, method ORDER BY n DESC
 
 ## The operator's switches
 
-Six more kinds of statistics are collected only once switched on, on the
+Seven more kinds of statistics are collected only once switched on, on the
 dashboard (`POST /api/admin/collect`, KV `config:collect:<name>`, `src/ops/collect.ts`).
 All start off, and KV failing to answer reads as off.
 
@@ -418,6 +418,25 @@ FROM terminus WHERE blob1 = 'apikey' AND timestamp > NOW() - INTERVAL '7' DAY
 GROUP BY keyId, route, outcome ORDER BY n DESC
 ```
 
+### App and website timings (switch `timing`, rows `clienttiming`)
+
+`POST /api/timings` (`src/ops/timings.ts`), from the apps and the website:
+how long something the user waits for took. One row a sample: `blob2` the
+metric, from the closed list `TIMING_METRICS`
+(`src/timings-contract.ts`), `blob3` the client (`web`, `android`, `ios`,
+`mac`), `blob4` its version (the website's is the Worker's), `blob5` `cold`
+or `warm`, `blob6` the connection (`wifi`, `cellular`, `unknown`),
+`double1` the ms, at most 120,000. `index1` is the metric. While switched
+off, the apps are told not to send, and what still comes is dropped.
+
+```sql
+SELECT blob2 AS metric, blob3 AS client, blob5 AS start, blob6 AS connection, SUM(_sample_interval) AS n,
+  quantileExactWeighted(0.5)(double1, _sample_interval) AS p50_ms,
+  quantileExactWeighted(0.9)(double1, _sample_interval) AS p90_ms
+FROM terminus WHERE blob1 = 'clienttiming' AND timestamp > NOW() - INTERVAL '7' DAY
+GROUP BY metric, client, start, connection ORDER BY metric, client
+```
+
 The dashboard's app versions (Devices) are read from D1 on each load, not
 from these rows: each device's last version by when it was last used, over
 7, 30 and 90 days. A device unused for 90 days is signed out, so a version
@@ -439,6 +458,9 @@ name, its method and status class, and times. `active` and `settings` rows are t
 follows an account, and no setting's value is a stop, place or class. A
 `legacy` row holds the app version and a route with ids taken out, never
 the query, address or account.
+A `clienttiming` row holds only what its section above lists: no account,
+session, device or install id, no place, and no address (used for the rate
+limit alone).
 An `apperror` row holds no account, session, device or install id, and the
 address it came from is used only for the rate limit; its message and stack
 are scrubbed of URL queries, email addresses, home folder names, coordinates,

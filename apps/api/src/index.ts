@@ -13,6 +13,7 @@ import { stopPairs } from './map/pairs.ts';
 import { adminStats, canReadAppVersion, handleDeleteReport, handleDismissCrash, holdsHealthToken, isOperator } from './ops/admin.ts';
 import { handleCollect } from './ops/collect.ts';
 import { handleAppError } from './ops/apperrors.ts';
+import { handleClientTimings, sayWhetherTimed } from './ops/timings.ts';
 import { handlePasskey } from './accounts/passkey.ts';
 import { analyticsEnabled, logError, logRequest } from './ops/analytics.ts';
 import { docsPageFor, openApiJson } from './openapi.ts';
@@ -379,7 +380,10 @@ export default {
     const out = withSecurityHeaders(res, path);
     if (path.startsWith('/api/')) {
       out.headers.set('content-language', written === 'zh' ? 'zh-Hans' : 'en');
-      if (req.method !== 'OPTIONS') noteTiming(env, req, path, out, timing);
+      if (req.method !== 'OPTIONS') {
+        if (path === '/api/me' || path.startsWith('/api/me/')) sayWhetherTimed(env, ctx, out);
+        noteTiming(env, req, path, out, timing);
+      }
     }
     return out;
   },
@@ -520,6 +524,8 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
         return await handleDeleteReport(req, env, nowMs);
       case '/api/errors':
         return await handleAppError(req, env);
+      case '/api/timings':
+        return await handleClientTimings(req, env, nowMs);
       case '/api/campus':
         return await handleCampus(req);
       case '/api/stops/pairs':

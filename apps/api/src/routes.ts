@@ -15,6 +15,7 @@ export const API_ROUTES: ReadonlyMap<string, Exposure> = new Map([
   ['/api/openapi.json', 'phases'],
   ['/api/auth/config', 'phases'],
   ['/api/errors', 'total'],
+  ['/api/timings', 'total'],
 
   ['/api/me', 'phases'],
   ['/api/me/next', 'phases'],

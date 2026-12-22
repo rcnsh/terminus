@@ -3,7 +3,7 @@ import { isOperator } from './admin.ts';
 import { json } from '../http.ts';
 import { type KvMemo, kvMemo } from '../memo.ts';
 
-export const COLLECTORS = ['active', 'eta', 'errors', 'legacy', 'settings', 'keys'] as const;
+export const COLLECTORS = ['active', 'eta', 'errors', 'legacy', 'settings', 'keys', 'timing'] as const;
 export type Collector = (typeof COLLECTORS)[number];
 
 const keyOf = (name: Collector) => `config:collect:${name}`;
@@ -36,7 +36,7 @@ export async function handleCollect(req: Request, env: Env, nowMs: number): Prom
   const body = (await req.json().catch(() => null)) as { name?: unknown; on?: unknown } | null;
   const name = COLLECTORS.find((c) => c === body?.name);
   if (!name || typeof body?.on !== 'boolean')
-    return json({ error: 'name must be active, eta, errors, legacy, settings or keys, and on true or false' }, 400);
+    return json({ error: 'name must be active, eta, errors, legacy, settings, keys or timing, and on true or false' }, 400);
   await env.KV.put(keyOf(name), body.on ? 'on' : 'off');
   switches[name].clear(env);
   return json({ ...(await collectState(env)), [name]: body.on }, 200, { 'cache-control': 'no-store' });

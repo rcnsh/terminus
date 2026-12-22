@@ -9,6 +9,7 @@ import {
   logActive,
   logAnswer,
   logAppError,
+  logClientTiming,
   logBoard,
   logCronError,
   logError,
@@ -80,6 +81,7 @@ async function written() {
   });
   logSignal(env, 'onboard');
   logStep(env, 'later', 'home:2026-10-11');
+  logClientTiming(env, { metric: 'tab_switch', client: 'ios', version: '3.13.0', start: 'warm', connection: 'wifi', ms: 48 });
   logRequest(env, '/api/me/keys/{id}', 'DELETE', 404, { totalMs: 21, authMs: 8, d1Ms: 14, gateMs: 0, computeMs: 7, statements: 2 });
   return ae.events;
 }
@@ -118,6 +120,7 @@ const RAW = [
   },
   { blobs: ['signal', 'onboard'], doubles: [1], indexes: ['signal'] },
   { blobs: ['step', 'later', 'home'], doubles: [1], indexes: ['step'] },
+  { blobs: ['clienttiming', 'tab_switch', 'ios', '3.13.0', 'warm', 'wifi'], doubles: [48], indexes: ['tab_switch'] },
   { blobs: ['request', '/api/me/keys/{id}', 'DELETE', '4xx'], doubles: [21, 8, 14, 0, 7, 2], indexes: ['/api/me/keys/{id}'] },
 ];
 

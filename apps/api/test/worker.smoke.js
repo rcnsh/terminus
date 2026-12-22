@@ -310,6 +310,7 @@ test('the OpenAPI spec documents exactly the routes that exist', async () => {
       '/api/admin/crashes/dismiss',
       '/api/admin/reports/delete',
       '/api/errors',
+      '/api/timings',
     ].map((p) => `POST ${p}`),
     ...['/map/style.json', '/map/campus.pmtiles', '/map/fonts/*/*.pbf', '/map/sprites/v4/*'].map((p) => `GET ${p}`),
     ...['/download/latest.json', '/download/android', '/download/mac', '/download/appcast.xml', '/download/releases/*/*'].map(

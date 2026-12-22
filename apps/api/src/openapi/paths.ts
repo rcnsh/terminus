@@ -2223,6 +2223,7 @@ export function paths(): Record<string, unknown> {
                   legacy: { type: 'boolean' },
                   settings: { type: 'boolean' },
                   keys: { type: 'boolean' },
+                  timing: { type: 'boolean' },
                 },
               },
               eta: {
@@ -2246,14 +2247,14 @@ export function paths(): Record<string, unknown> {
         tags: ['Service'],
         summary: 'Turn one of the operator’s statistics on or off',
         description:
-          'The switches for what terminus collects beyond its answers: `active` (how many accounts used it each day, by app and version, counted from the sessions already kept), `eta` (the feed’s arrival times against when the timelapse recorder saw each bus arrive), `errors` (crash and error reports from the apps and the website, POST /api/errors), `legacy` (requests that still use the old address, the API’s old paths or too old an app, by app version and route), `settings` (how many active accounts have each setting, once a day) and `keys` (each request made with an API key, counted against that key by route and whether its rate limit turned it away). Each is off until turned on. Answers every switch. Answers 404 without the operator token.',
+          'The switches for what terminus collects beyond its answers: `active` (how many accounts used it each day, by app and version, counted from the sessions already kept), `eta` (the feed’s arrival times against when the timelapse recorder saw each bus arrive), `errors` (crash and error reports from the apps and the website, POST /api/errors), `legacy` (requests that still use the old address, the API’s old paths or too old an app, by app version and route), `settings` (how many active accounts have each setting, once a day), `keys` (each request made with an API key, counted against that key by route and whether its rate limit turned it away) and `timing` (how long the apps and the website take to open and respond, POST /api/timings). Each is off until turned on. Answers every switch. Answers 404 without the operator token.',
         operationId: 'adminCollect',
         security: [{ operator: [] }],
         requestBody: jsonBody({
           type: 'object',
           required: ['name', 'on'],
           properties: {
-            name: { type: 'string', enum: ['active', 'eta', 'errors', 'legacy', 'settings', 'keys'] },
+            name: { type: 'string', enum: ['active', 'eta', 'errors', 'legacy', 'settings', 'keys', 'timing'] },
             on: { type: 'boolean' },
           },
         }),
@@ -2267,6 +2268,7 @@ export function paths(): Record<string, unknown> {
               legacy: { type: 'boolean' },
               settings: { type: 'boolean' },
               keys: { type: 'boolean' },
+              timing: { type: 'boolean' },
             },
           }),
           '400': errorResponse('No such switch, or `on` is not true or false.'),
@@ -2346,6 +2348,32 @@ export function paths(): Record<string, unknown> {
         responses: {
           '204': { description: 'Received.' },
           '400': errorResponse('Not a report: platform, version or type missing or not allowed.'),
+          '429': { ...errorResponse('Too many requests from this address.'), headers: RETRY_AFTER },
+        },
+      },
+    },
+    '/api/timings': {
+      post: {
+        tags: ['Service'],
+        summary: 'Send how long an app or the website took',
+        description:
+          'For terminus’s own apps and website: a few times from one launch, such as how long until the first card. Never an account, session, device or install id, a stop, a place or free text; any other field is ignored. Send only while the last live `/api/me` or `/api/me/*` answer, or answer from here, carried `x-terminus-timings: on`; `off` means drop what is waiting. While the operator has `timing` off, answers 204 without reading the body. One sample outside the limits refuses the whole batch.',
+        operationId: 'sendTimings',
+        security: [],
+        requestBody: jsonBody({ $ref: '#/components/schemas/ClientTimings' }),
+        responses: {
+          '204': {
+            description: 'Received, or dropped because timings are off.',
+            headers: {
+              'x-terminus-timings': {
+                description: 'Whether timings are being collected: stop sending on `off`.',
+                schema: { type: 'string', enum: ['on', 'off'] },
+              },
+            },
+          },
+          '400': errorResponse(
+            'An unknown client, metric, start or connection, a version or time outside its limits, or no samples or over 20.',
+          ),
           '429': { ...errorResponse('Too many requests from this address.'), headers: RETRY_AFTER },
         },
       },

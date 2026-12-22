@@ -194,10 +194,11 @@ anything else (a script with an API key, a page open since before) gets a
 | `GET /api/status.json` | Whether NUS's feed is up, as the 15-minute check saw it, and the last 20 outages, read from KV at most once a minute per isolate. Two failed checks in a row confirm an outage and two good ones end it, so a feed that answers every other time sends no emails by turns; the outage ends at the first of the two. Only a check between 07:00 and 23:30 Singapore time can confirm one (`OUTAGE_HOURS`): no bus runs outside it, and `feed` says `maintenance` instead, with no incident and no email. A refused uNivUS version (10009) is the exception: it confirms an outage at any hour, as it needs fixing before the buses run. `cause` says why the feed is down (`version` or `feed`), and the page says so. Failures at night still count, so a feed still failing at 07:00 is down from then, and an outage under way at 23:30 lasts until the feed answers. `feed` (like `/api/health` and the card's notice) follows the last check, though: one good check and it says `up` again, rather than "down" for 15 minutes with the feed back. A feed that answers the check but fails in between says `patchy`: each NUS breaker trip, on both sites, writes a `monitor:trip:<part>:<minute>` key to KV (an hour's TTL; `feed`, `arrivals` or `buses`, at most once a minute per isolate per part), and a passing check that counts trips in 3 or more distinct minutes of the last 15 (`PATCHY_MINUTES`), since the feed last started answering so an outage's own trips don't count after it, names the parts, in `patchy`: `arrivals` for the times at stops, `buses` for the map, both for a feed-wide trip. Not an outage: no incident and no email. On 9 December 2026 NUS answered a quarter of live-bus calls 503 all day, spread evenly over every service and hour, while the 15-minute check kept passing. The 503s came from the Cloudflare edge in front of NUS's bus proxy (`server: cloudflare`, body `The service is unavailable.`), and `probe_buses.py` from outside Cloudflare saw the same share, so NUS was failing for every client, uNivUS included, not throttling terminus. The [status page](../apps/web/public/status) shows it. |
 | `GET /api/admin/stats` | The operator dashboard's data (accounts, devices by app, sign-ups, reports, feed; answers and errors per day, and the timelapse recorder's polls by what they cost NUS, the daily active counts, the week's crash reports and the last day's `/api/me/next` times (`next`: median and 95th percentile, ms) and the requests made with each API key (`keys` by day, `keyRoutes` by route), from Analytics Engine when `ANALYTICS_TOKEN` and `CF_ACCOUNT_ID` are set; `collect`, the switches below; `eta`, arrival times scored; `model`, the arrival-time model's days in shadow, `eta/model/*.json` without their weight grids; `apiKeys.list`, every API key with its owner's email). Needs `x-health-token` (`HEALTH_TOKEN` or a passkey session); anything else gets a 404. |
 | `GET /api/admin/appversion` | `{version}`: the uNivUS version string the Worker sends NUS (`config:appVersion`, else the `NEXTBUS_APP_VERSION` secret), for the weekly scrape. Needs `x-health-token`: the operator's, or `SCRAPE_TOKEN`, which opens this route and nothing else. 404 without one; 503 when the Worker has no version. |
-| `POST /api/admin/collect` | `{name, on}`: turns one of the operator's statistics on or off (`active`, `eta`, `errors`, `legacy`, `settings`, `keys`; see Analytics). Operator only, like `/api/admin/stats`. |
+| `POST /api/admin/collect` | `{name, on}`: turns one of the operator's statistics on or off (`active`, `eta`, `errors`, `legacy`, `settings`, `keys`, `timing`; see Analytics). Operator only, like `/api/admin/stats`. |
 | `POST /api/admin/crashes/dismiss` | `{fingerprint}`: hides a crash report from the dashboard until it's reported again (Analytics Engine can't delete one). Operator only. |
 | `POST /api/admin/reports/delete` | `{id}`: deletes one user report ("This was wrong" or a stop suggestion) from D1 for good. Operator only. |
 | `POST /api/errors` | A crash or error report from an app or the website: platform, version, OS, type, message, stack, `fatal`. No account or device id; scrubbed, then kept in Analytics Engine while `errors` is on, dropped otherwise. Always 204 for a well-formed report. Limited per IP (`RL_PUBLIC`). |
+| `POST /api/timings` | How long an app or the website took over something the user waits for: client, version and 1 to 20 samples (a metric from a closed list, ms, cold or warm, the connection). No identifier. Kept in Analytics Engine while `timing` is on; 204 unread otherwise. Limited per IP, on a key of its own (`RL_PUBLIC`, `timings:`). See "The operator's switches". |
 | `GET /api/admin/passkey/challenge` | A WebAuthn challenge for the operator's pages, signed with a key made from `HEALTH_TOKEN` (nothing stored), good for five minutes. With `?register=1` it needs `HEALTH_TOKEN` (checked before the browser makes a passkey) and lists the host's kept passkeys to exclude. See "Operator passkeys". |
 | `POST /api/admin/passkey/register` | Keeps a new passkey and signs in. Needs `HEALTH_TOKEN` itself in `x-health-token` (a session won't do); 404 without it. |
 | `POST /api/admin/passkey/signin` | Checks a passkey assertion and answers with an operator session (12 hours). |
@@ -3106,7 +3107,7 @@ the fix commands naming the beta's KV namespace (`KV_NAMESPACE_IDS`, kept in
 step with `cloudflare.config.ts` by a test), and each run while its feed is
 down is counted on its dashboard as the error `cron feed down`.
 
-**The operator's switches.** Six statistics are collected only once
+**The operator's switches.** Seven statistics are collected only once
 turned on, on the dashboard (`src/ops/collect.ts`, KV `config:collect:<name>`,
 off when unset or unreadable):
 
@@ -3172,6 +3173,19 @@ off when unset or unreadable):
   limit refused it), indexed by the key's id so Analytics Engine samples
   each key apart. The dashboard joins the id to `api_keys` for the name
   and the owner's email, so a revoked key's rows are only counted.
+
+- `timing` ([`src/ops/timings.ts`](../apps/api/src/ops/timings.ts)): `POST
+  /api/timings`. A client sends nothing until told to: every `/api/me` and
+  `/api/me/*` answer carries `x-terminus-timings: on` or `off`, which all
+  the clients already fetch, so finding out costs no request and changes no
+  body. The header is what the isolate last knew, refreshed in `waitUntil`
+  (KV at most once a minute), so no answer waits for it; the first from a
+  new isolate has none, which means "as before", and a client that has never
+  seen one doesn't send. Only a live answer counts, not one kept offline by
+  the service worker or an app. On `off` the client drops what it holds; the
+  reply to a batch carries the header too. A batch is 1 to 20 samples, one a
+  minute at most, sent once with no retry: a 400 or a 429 drops it. With more
+  than 20 waiting, a client keeps a random 20, not the first or the last.
 
 ### Where a request's time goes
 

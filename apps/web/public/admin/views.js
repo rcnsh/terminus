@@ -1294,6 +1294,11 @@ export const SWITCHES = [
     'API key requests',
     'Each request made with an API key, counted against that key by route, and whether its rate limit turned it away. The key and nothing else from the request.',
   ],
+  [
+    'timing',
+    'App timings',
+    'How long the apps and the website take to open, change tabs, draw the map and save, by app version and Wi-Fi or mobile data. No account, device or place. Nothing is sent while this is off.',
+  ],
 ];
 
 export function Collection({ s, flip }) {
