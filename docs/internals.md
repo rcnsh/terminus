@@ -3788,6 +3788,32 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   the same launch's crash can match, since the app loads at a new address
   each launch. A report is dropped on any answer from the server, kept on a
   5xx or none. The OS is sent as its major version only.
+- **Timings** (`Sources/App/Timings`). `Timings` marks the start and the end
+  of each path a user waits for. Views and models say `begin` and `reached`;
+  `PathClock` pairs them and holds the rules, tested without a screen. An end
+  is the second display-link tick after the content was set, since the first
+  can come before SwiftUI has drawn it, and nothing runs for a path that
+  isn't open. The first time a path runs in a process is cold. Every
+  `NextAnswer` carries when it was asked for (`asked`, `distantPast` for a
+  kept one), and a card counts only if that is after the event that should
+  have produced it: after setup, the last save (the card kept from sign-up
+  shows first, and is the wrong one); for a fresh card, the launch. Leaving
+  the app drops every open path, as does anything over two minutes. A launch
+  starts at the kernel's process start, or at the app's own code when iOS
+  prewarmed it; one in the background, opened more than 3 s after
+  `didFinishLaunching`, isn't counted. A debug build writes each path to the
+  unified log for the benchmark runner (`PerfLog`,
+  [performance.md](performance.md)); a release build has no such line.
+- **Sending timings** (`TimingSender`, the contract under "The operator's
+  switches"). `Api.send` hands it each answer's `x-terminus-timings`, and it
+  sends only while the last from `/api/me*` was `on`; nothing the app keeps
+  goes through there. Until a first header, up to 100 samples wait in memory.
+  It has no timer: the next sample or answer after the minute sends the next
+  batch. The connection is watched (`NWPathMonitor`) only once switched on,
+  so samples from before that take the first one it reports. One answered
+  request in ten is a `request_total`, cold for the process's first. The crash
+  report switch (Settings, Account) stops it, and widgets, the notification
+  service and the watch have no sender.
 - **Links** (`Links`): `terminus://plan`, `place/<key>`,
   `to/<code>?label=…` and the tabs, as Android's. `to` only from the
   app's own widgets, which carry `WidgetStore.linkKey`, so another app

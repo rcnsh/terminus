@@ -387,7 +387,105 @@ difference smaller than one.
 
 ### iPhone
 
-<!-- The iPhone runner's section goes here. -->
+An iPhone 17 Pro simulator, driven by `agent-device`, with the times read
+from the app's own log. On a Mac with [Simlock](agents/dev-stub.md) and T3's
+device tools:
+
+1. `pnpm install`, the street map in `dev/map/`, and
+   `apps/ios/scripts/bench-build.sh` (two minutes from nothing). It builds
+   `Debug`, since only a debug build obeys `TERMINUS_API_BASE`, compiled as a
+   release is: `SWIFT_OPTIMIZATION_LEVEL=-O
+   SWIFT_COMPILATION_MODE=wholemodule ENABLE_DEBUG_DYLIB=NO`. The runner
+   refuses a Release build, which would call terminus.run.
+2. `device_open` on `simlock:ios:iPhone 17 Pro`. It answers with an
+   `agent-device` command and the one folder it installs from: the repo's
+   root, where the runner runs it.
+3. ```bash
+   node scripts/perf/ios.mjs --agent-device <that command> --profile wifi
+   node scripts/perf/ios.mjs --agent-device <that command> --profile slow4g
+   ```
+4. `device_close` with `shutdown: true`.
+
+The runner sets a wiped simulator up by itself: the server in its launchd
+before the app is installed, the app, the location permission, a widget on
+the home screen. It launches the app once without timing it, since the first
+launch after an install takes seconds more. `--stub-port` and `--link-port` move it from 8801 and 8802,
+`--udid` names the simulator, and `--group` and `--temp` take a part:
+`setup`, `open`, `tabs` (P4, P6 and P8), `map`, `mapFirst`, `live`,
+`widgets`, and `setup.nofix`, `open.nofix`, `tabs.nofix`.
+
+A lease lasts 60 minutes and its end wipes the simulator, so each run is
+kept in `ios-runs/` as it ends. Run the same command with the next lease and
+it carries on; another build of the app starts again, as does `--again`.
+Results are written once every path asked for has its runs; `--report`
+writes them from the runs kept so far. Keep other builds off the Mac.
+
+**Cold** is a new process with the link's connections dropped first; the
+app's files are kept, unless the path says otherwise. For a tab, the map, a
+save or a trip it's the first of that process, on whatever connections the
+launch left open. **Warm** is the same process, later. For a launch, warm is
+the app brought back from the home screen, timed from
+`willEnterForeground`. For P1 and P2, warm is someone signing out and
+starting again in the same process, so the list of homes is still in memory.
+
+A tap's time is when the app hears it. An end is the second display-link
+tick after the content was set: a frame that has it has been drawn.
+
+| Id | From | Until |
+| --- | --- | --- |
+| start | `didFinishLaunching` | the first frame |
+| P1 | the sum of the waits of a first run, on a cleared app: the launch (cold only), Get started, I'll do this later ×2, Continue and Start using terminus, with nothing chosen | the welcome, the list of homes, each next step; the last until a card whose answer was asked for after setup's last save |
+| P2 | tapping Get started | "Where do you live?" with its list of homes |
+| P2.question | the same tap | "Where do you live?", its list still loading |
+| P3 | `didFinishLaunching`, signed in | a card, kept or fresh |
+| P3b | `didFinishLaunching`, signed in | a card whose answer was asked for since the launch |
+| P4.nearby | tapping Nearby | the stops |
+| P4.stops | tapping Stops, no stop pinned | a number of buses out beside a service |
+| P4.settings | tapping Settings | the profile's settings; the app fetches it at launch, so it's nearly always there |
+| P4.now | tapping Now | the card |
+| P5 | tapping Map, its files kept | MapLibre's first frame after the style loaded and the routes were added |
+| P5c | tapping Map, its files kept | `mapViewDidFinishRenderingMap(fullyRendered: true)` on a style that reads the street map |
+| P5.first, P5c.first | tapping Map with no map file on the phone | the same, the 3.4 MB street map downloaded in between |
+| P5b | tapping a service's pill | its buses given to the map, and "3 buses on D2" |
+| P6 | tapping a walking pace | the PUT answered. Nothing on screen says so |
+| P6.shown | the same tap | the new pace shown: all the user sees of a save |
+| P7 | the app asking WidgetKit to reload, its kept answer thrown away | the small Next bus widget's timeline handed over |
+| P7.provider | WidgetKit asking the widget for a timeline | the same |
+| P8 | tapping the KR MRT favourite | its card, asked for since the tap |
+| P8.live | switching Live Activity on, a class due | ActivityKit taking the activity |
+
+- `P1`, `P3b`, `P4.nearby` and `P4.now` are also taken with `.nofix` after
+  the id: location allowed, and none to be had. The app waits up to 1.5 s for
+  one. Everywhere else the last fix is seconds old, at PGP. Each run checks
+  the app's own `location_wait` line, and is taken again if it was wrong.
+- **Two starts for a launch, never mixed.** `agent-device` turns
+  accessibility on, and iOS then loads its bundles before
+  `didFinishLaunching`: 1.4 s or more that users don't have. So `start`,
+  `P3` and `P3b` start at `didFinishLaunching`, and leave out the system's
+  own part of a launch. `start.process`, `P3.process` and `P3b.process`
+  start at the process's start as the kernel has it, that gap included.
+  Compare each only with itself.
+- P6 includes the 0.4 s the app waits for more changes before it saves.
+- P7 is a real widget on the home screen, run by WidgetKit. The runner puts
+  the app in the background, tells it to reload (a Darwin notification only a
+  debug build started with `TERMINUS_BENCH=1` listens for) and brings it
+  forward, so the home screen is showing as it asks. Cold ends the widget's
+  process first. It leaves out the drawing, which iOS does in its own
+  process, and iOS's budget: with the app in front, a reload waits until the
+  home screen shows. Buses near you and the larger sizes aren't measured.
+- P8: as on the web, nothing on the iPhone starts a trip. The server follows
+  one by itself, and the Live Activity starts with any answer in a trip.
+- Requests, connections and bytes are those between a path's start and end.
+  A request counts once it has all reached the link, its bytes once answered.
+  `connections` is a field of its own: the app speaks plain HTTP/1.1 to the
+  link, which charges two round trips for each, and opens more of them than
+  it would over HTTP/2.
+- `waits` splits P1, and `notes` has the Mac's load while the runs were taken.
+
+A simulator runs the app on the Mac's processor and disk, far faster than a
+phone's, and draws the map with the Mac's GPU. So the round trips, requests
+and connections carry over to a phone and the milliseconds don't: on
+`slow4g` most of a path is round trips, on `wifi` most is the Mac.
 
 ### Mac
 

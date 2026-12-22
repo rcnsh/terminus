@@ -173,7 +173,8 @@ apps/ios/
   Sources/Shared/     Shared by the app and its extensions: Api.swift, Answer.swift (types), Account.swift,
                       JourneyText.swift, Spoken.swift (VoiceOver's sentences), OfflineDay.swift, SkyDraw.swift
   Sources/App/        Now/, Nearby/, Buses/, Map/, Settings/, Onboarding/, Model/ (AppModel), UI/ (Sky, theme),
-                      System/ (Push.swift: APNs and Live Activities, TripSync.swift, Links.swift: terminus://)
+                      System/ (Push.swift: APNs and Live Activities, TripSync.swift, Links.swift: terminus://),
+                      Timings/ (how long the user waited, and the sampled sender)
   Sources/Widgets/    WidgetKit widgets and the Live Activity
   Sources/NotificationService/  Rewords a push before it's shown
   Sources/Watch/      The Apple Watch app (ADR 0016): App/ (Now, Nearby, setup, PhoneLink), Widgets/
@@ -183,6 +184,7 @@ apps/ios/
   Tests/, UITests/    Unit tests on the API's fixtures; XCUITests against the dev stub
   WatchTests/, WatchUITests/  The same for the watch app
   scripts/            strings.py (fills and checks the Chinese), fetch-maplibre.sh, run.sh,
+                      bench-build.sh (the build docs/performance.md measures),
                       sideload.sh (a free Apple ID's build, on a plugged-in iPhone or as an .ipa; SIDELOAD.md)
   store/              App Store listing (listing.md, English and Chinese), the screenshots and
                       header, capture.sh + frame.mjs, which take and draw them (StoreShotsUITests),
@@ -192,7 +194,9 @@ scripts/              map-tiles.sh (+ map-tiles.lock), android-deps.sh (+ androi
 scripts/perf/         The performance harness (docs/performance.md): link.mjs (the slow network, with
                       shape.mjs and edge.mjs), api.mjs, web.mjs (with web-page.mjs, in the page,
                       and web-runs.mjs, its jobs and what counts), mac.mjs (+ mac-app.mjs),
-                      android.mjs (+ android-log.mjs), results.mjs, report.mjs
+                      android.mjs (+ android-log.mjs), ios.mjs (+ ios-log.mjs), canary.mjs and
+                      runs.mjs (runs a stalled connection spoiled are taken again), results.mjs,
+                      report.mjs
 scripts/release/      release.sh, release-beta.sh (+ release-lib.sh, their shared checks;
                       verify-sparkle.swift, release-check.py), github-release.sh, package-mac.sh,
                       appcast.py, release-notes.py

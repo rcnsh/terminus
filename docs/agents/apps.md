@@ -118,6 +118,8 @@ iPhone changes reach users only through a release
     sets the stub's clock and hours itself (`/__stub/reset`, `/__stub/at`,
     `/__stub/freeze`, `/__stub/class?in=N`); `UITestSupport.swift` has the
     helpers.
+  - `scripts/bench-build.sh` builds the app the benchmark runner measures
+    ([performance.md](../performance.md), iPhone) into `build/bench`.
   - `scripts/fetch-maplibre.sh` puts MapLibre's published iOS build (the
     release the Mac's is built from) in `Vendor/`, after checking the zip
     against the SHA-256 MapLibre publishes for SwiftPM.
