@@ -267,6 +267,20 @@ test('a request the client cancels is logged as aborted, before its answer or in
   assert.equal((await partial).aborted, true);
 });
 
+test('with real dates, a reply a client may keep is dated now, and one it may not keeps the clock of the target', async (t) => {
+  const date = 'Wed, 07 Oct 2026 02:00:00 GMT';
+  const answer = (req, res) => {
+    res.writeHead(200, { date, 'cache-control': req.url === '/kept' ? 'public, max-age=3600' : 'no-store' });
+    res.end();
+  };
+  const dateOf = async (client, path) => (await once(client.request({ ':path': path }).resume(), 'response'))[0].date;
+  const { client } = await linkTo(t, answer, { realDates: true });
+  assert.ok(Math.abs(Date.parse(await dateOf(client, '/kept')) - Date.now()) < 60_000);
+  assert.equal(await dateOf(client, '/live'), date);
+  const { client: plain } = await linkTo(t, answer);
+  assert.equal(await dateOf(plain, '/kept'), date);
+});
+
 test('a HEAD request over HTTP/2 is answered, and is then no longer open', async (t) => {
   const { link, log, client } = await linkTo(t, (_req, res) => res.end());
   const logged = once(log, 'request');
@@ -448,9 +462,10 @@ test('the Mac runner counts what reached the link within the wait', () => {
     request(5, 20),
     request(10, 20, { aborted: true, responseBytes: undefined }),
     request(40, 30),
+    request(45, 5_000, { aborted: true, responseBytes: undefined }),
     request(55, 10),
   ];
-  assert.deepEqual(countIn(events, { from: 1_000, to: 1_050 }), { requests: 3, aborted: 1, connections: 1, bytes: 130 });
+  assert.deepEqual(countIn(events, { from: 1_000, to: 1_050 }), { requests: 4, aborted: 1, connections: 1, bytes: 140 });
 });
 
 const cardLine = (ms, temp) => `12-23 04:30:01.123  4321  4321 I perf    : perf launch_first_card ${ms} ${temp}\n`;

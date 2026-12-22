@@ -81,6 +81,7 @@ export function createLink({
   target,
   tls = null,
   edge = true,
+  realDates = false,
   log = () => {},
   clock = realClock,
   agent = new http.Agent({ keepAlive: true }),
@@ -126,6 +127,9 @@ export function createLink({
     return { ...answer, headers, body: Buffer.from(answer.body.toString('utf8').replaceAll(targetOrigin, origin)) };
   };
 
+  const dated = (headers) =>
+    realDates && !/no-store/.test(headers['cache-control'] ?? '') ? { ...headers, date: new Date().toUTCString() } : headers;
+
   async function handle(connection, req, res) {
     const out = req.method === 'HEAD' ? res : (res.stream ?? res);
     const startedAt = clock.now();
@@ -155,7 +159,7 @@ export function createLink({
         responseBytes: headerBytes(reply.headers) + reply.body.length,
       });
       if (res.destroyed) return;
-      const headers = { ...reply.headers };
+      const headers = { ...dated(reply.headers) };
       if (![204, 304].includes(reply.status) && req.method !== 'HEAD') headers['content-length'] = reply.body.length;
       sendInTurns(connection.turns, out, { ...reply, headers });
     } catch (err) {
@@ -247,11 +251,12 @@ function main() {
       log: { type: 'string' },
       control: { type: 'string' },
       raw: { type: 'boolean', default: false },
+      'real-dates': { type: 'boolean', default: false },
     },
   });
   if (!o.profile || !o.listen || !o.target || !o.log) {
     console.error(
-      'usage: link.mjs --profile <wifi|slow4g> --listen <port> --target 127.0.0.1:<port> --log <file.jsonl> [--tls] [--control <port or socket path>] [--raw]',
+      'usage: link.mjs --profile <wifi|slow4g> --listen <port> --target 127.0.0.1:<port> --log <file.jsonl> [--tls] [--control <port or socket path>] [--raw] [--real-dates]',
     );
     process.exit(1);
   }
@@ -264,6 +269,7 @@ function main() {
     target: o.target,
     tls,
     edge: !o.raw,
+    realDates: o['real-dates'],
     log: (entry) => appendFileSync(file, `${JSON.stringify(entry)}\n`),
   });
   const ready = {

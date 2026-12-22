@@ -5,10 +5,12 @@ import { loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { startCanary } from './canary.mjs';
 import { BenchApp, buildBench, bundleBench, remove, signIn, watchMarks, wipe } from './mac-app.mjs';
 import { PROFILES } from './profiles.mjs';
 import { makeResult, median, writeResults } from './results.mjs';
-import { OUT, PORTS, askJson, commitNow, inTurns, pause, startLink, startStub } from './stack.mjs';
+import { takeRuns, wholePaths } from './runs.mjs';
+import { OUT, PORTS, WEDNESDAY_10AM_IN_TERM, ask, askJson, commitNow, inTurns, pause, startLink, startStub } from './stack.mjs';
 
 const NAMES = {
   'start.cold': 'process start to the menu bar text',
@@ -34,7 +36,6 @@ const NAMES = {
 const PLACES = { undecided: '', fix: '.fix', nofix: '.nofix' };
 const PLACE_NAMES = { undecided: '', fix: ', location at once', nofix: ', no location in 5 s' };
 const SETTLE_MS = 300;
-const TRIES = 3;
 
 export function countIn(events, { from, to }) {
   const at = (event) => Date.parse(event.time);
@@ -43,27 +44,26 @@ export function countIn(events, { from, to }) {
   const bytes = here.reduce((sum, r) => sum + (r.requestBytes ?? 0) + (r.ended <= to ? (r.responseBytes ?? 0) : 0), 0);
   return {
     requests: here.length,
-    aborted: here.filter((r) => r.aborted).length,
+    aborted: here.filter((r) => r.aborted && r.ended <= to).length,
     connections: events.filter((e) => e.type === 'connect' && at(e) >= from && at(e) <= to).length,
     bytes,
   };
 }
 
 class Visit {
-  constructor({ bench, link, marks, place, account, stub }) {
-    Object.assign(this, { bench, link, marks, place, account, stub, suffix: PLACES[place], taken: [] });
+  constructor({ bench, link, marks, place, stub, canary }) {
+    Object.assign(this, { bench, link, marks, place, stub, canary, suffix: PLACES[place], taken: [] });
   }
 
   async launch(...say) {
-    await this.link.quiet();
-    await this.link.drop();
-    await pause(SETTLE_MS);
+    await this.settle({ drop: true });
     this.app = new BenchApp(this.bench, this.marks, { place: this.place, say });
     const { at, ms } = await this.app.mark('launch_first_frame');
     this.launched = at - ms;
   }
 
   async settle({ drop = false } = {}) {
+    await this.canary.calm();
     await this.link.quiet();
     if (drop) await this.link.drop();
     await pause(SETTLE_MS);
@@ -132,7 +132,7 @@ async function map(v) {
 }
 
 async function mapFirst(v) {
-  await wipe(v.bench);
+  wipe(v.bench);
   signIn(v.bench, v.account.token);
   await v.launch();
   await v.app.mark('launch_first_card');
@@ -140,7 +140,7 @@ async function mapFirst(v) {
 }
 
 const firstRun = (how, suffix) => async (v) => {
-  await wipe(v.bench);
+  wipe(v.bench);
   const line = await how(v);
   await v.launch('popover');
   const opened = await v.app.mark('popover_sign_in');
@@ -185,12 +185,16 @@ const JOBS = [
 ];
 
 async function makeAccount(stub) {
-  await askText(stub, '/__stub/class?in=50');
-  const profile = await askJson({ port: stub, path: '/api/me/profile', headers: await seededAccount(stub) });
+  const seeded = await seededAccount(stub);
   const { token } = await askJson({ port: stub, method: 'POST', path: '/api/auth/anon', body: { name: 'bench' } });
-  const headers = { authorization: `Bearer ${token}` };
+  return { token, seeded, headers: { authorization: `Bearer ${token}` } };
+}
+
+async function classIn50Minutes(stub, { seeded, headers }) {
+  const { status } = await ask({ port: stub, method: 'POST', path: '/__stub/class?in=50' });
+  if (status !== 200) throw new Error(`/__stub/class: ${status}`);
+  const profile = await askJson({ port: stub, path: '/api/me/profile', headers: seeded });
   await askJson({ port: stub, method: 'PUT', path: '/api/me/profile', headers, body: profile });
-  return { token };
 }
 
 async function seededAccount(stub) {
@@ -198,13 +202,8 @@ async function seededAccount(stub) {
   return { authorization: `Bearer ${token}` };
 }
 
-async function askText(port, path) {
-  const res = await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST' });
-  if (!res.ok) throw new Error(`${path}: ${res.status}`);
-}
-
 async function prime(v, needsMap) {
-  await wipe(v.bench);
+  wipe(v.bench);
   signIn(v.bench, v.account.token);
   await v.launch(...(needsMap ? ['map'] : []));
   await v.app.mark('launch_first_card');
@@ -213,7 +212,7 @@ async function prime(v, needsMap) {
   await v.quit();
 }
 
-function resultOf({ id, name, place, temp, profile, taken }, { commit, notes }) {
+function resultOf({ id, name, place, temp, profile, taken, retaken, retried }, { commit, notes }) {
   const middle = (field) => median(taken.map((t) => t[field]));
   const waits = Object.keys(taken[0].waits ?? {}).map((wait) => [wait, Math.round(median(taken.map((t) => t.waits[wait])))]);
   return makeResult({
@@ -227,20 +226,12 @@ function resultOf({ id, name, place, temp, profile, taken }, { commit, notes }) 
     connections: middle('connections'),
     aborted: middle('aborted'),
     ...(waits.length ? { waits: Object.fromEntries(waits) } : {}),
+    retaken,
+    retried,
     commit,
     where: 'this Mac+stub+link',
     notes,
   });
-}
-
-function grouped(parts) {
-  const whole = new Map();
-  for (const t of parts) {
-    const key = `${t.id} ${t.profile} ${t.temp}`;
-    if (!whole.has(key)) whole.set(key, { ...t, taken: [] });
-    whole.get(key).taken.push(t);
-  }
-  return [...whole.values()];
 }
 
 async function main() {
@@ -249,7 +240,7 @@ async function main() {
       out: { type: 'string', default: OUT },
       runs: { type: 'string', default: '10' },
       stub: { type: 'string', default: String(PORTS.stub) },
-      links: { type: 'string', default: PORTS.links.join() },
+      links: { type: 'string', default: String(PORTS.links[0]) },
       profile: { type: 'string', multiple: true, default: Object.keys(PROFILES) },
       group: { type: 'string', multiple: true, default: [...new Set(JOBS.map((job) => job.name))] },
       bin: { type: 'string' },
@@ -261,77 +252,96 @@ async function main() {
   const commit = commitNow();
   const bin = o.bin ? resolve(o.bin) : buildBench(join(dir, 'build'));
   const awake = spawn('caffeinate', ['-dim', '-w', String(process.pid)], { stdio: 'ignore' });
-  const stub = await startStub(stubPort);
-  const marks = await watchMarks();
   const benches = new Map();
-  for (const port of ports) benches.set(port, await bundleBench({ bin, dir, name: String(port), base: `http://localhost:${port}` }));
   const lost = [];
-  let timingsSent = 0;
-  const loads = [];
+  let [timingsSent, connections, loads] = [0, 0, []];
+  let marks, stub, canary;
 
   async function measure({ name, take, profile, place = 'undecided', bare = false, needsMap = false, runs, shard }, port) {
     const bench = benches.get(port);
     const log = join(out, 'logs', `mac-${name}-${place}-${profile}-${shard}.jsonl`);
-    const link = await startLink({ profile, listen: port, stub: stubPort, log });
-    const v = new Visit({ bench, link, marks, place, stub: stubPort, account: await makeAccount(stubPort) });
+    const job = `${name} ${place} ${profile}`;
     const began = performance.now();
+    let link;
     try {
-      if (!bare) await prime(v, needsMap);
-      for (let i = 1, tries = 1; i <= runs; i++) {
-        const before = v.taken.length;
+      link = await startLink({ profile, listen: port, stub: stubPort, log, realDates: true });
+      const v = new Visit({ bench, link, marks, place, stub: stubPort, canary });
+      let primed = bare;
+      const visit = async () => {
+        v.taken = [];
         loads.push(loadavg()[0]);
         try {
-          await link.mark(`${name} ${place} ${i}`);
+          v.account ??= await makeAccount(stubPort);
+          await classIn50Minutes(stubPort, v.account);
+          if (!primed) await prime(v, needsMap);
+          primed = true;
+          await link.mark(job);
           await take(v);
           await v.settle();
-          tries = 1;
-        } catch (err) {
-          v.taken.length = before;
-          if (++tries > TRIES) throw err;
-          console.log(`${name} ${place} ${profile} run ${i}, again: ${err.message}`);
-          i--;
+          return v.taken;
         } finally {
           await v.quit();
         }
-      }
+      };
+      const { parts, why } = await takeRuns({ runs, visit, canary, say: (text) => console.log(`${job}, ${text}`) });
+      if (why) lost.push(`${job}: ${why}`);
+      const events = readFileSync(log, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      timingsSent += events.filter((e) => e.path?.startsWith('/api/timings')).length;
+      connections += events.filter((e) => e.type === 'connect').length;
+      console.log(`${job}: ${runs} runs in ${Math.round((performance.now() - began) / 1_000)} s`);
+      const counted = (t) => {
+        const counts = (t.spans ?? [t]).map((span) => countIn(events, span));
+        const sum = (field) => counts.reduce((total, c) => total + c[field], 0);
+        return { ...t, requests: sum('requests'), aborted: sum('aborted'), connections: sum('connections'), bytes: sum('bytes') };
+      };
+      return parts.map((part) => ({ ...part, profile, taken: part.taken.map(counted) }));
     } catch (err) {
-      lost.push(`${name} ${place} ${profile}: ${err.message}`);
+      lost.push(`${job}: ${err.message}`);
       return [];
     } finally {
-      await wipe(bench);
-      link.stop();
+      wipe(bench);
+      link?.stop();
     }
-    const events = readFileSync(log, 'utf8')
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line));
-    timingsSent += events.filter((e) => e.path?.startsWith('/api/timings')).length;
-    console.log(`${name} ${place} ${profile}: ${runs} runs in ${Math.round((performance.now() - began) / 1_000)} s`);
-    return v.taken.map((t) => {
-      const counts = (t.spans ?? [t]).map((span) => countIn(events, span));
-      const sum = (field) => counts.reduce((total, c) => total + c[field], 0);
-      return { ...t, profile, requests: sum('requests'), aborted: sum('aborted'), connections: sum('connections'), bytes: sum('bytes') };
-    });
   }
 
-  const jobs = JOBS.filter((job) => o.group.includes(job.name)).flatMap(({ shards = 1, ...job }) =>
-    Array.from({ length: shards }, (_, shard) => shard).flatMap((shard) =>
-      o.profile.map((profile) => ({ ...job, profile, shard, runs: Math.floor(runs / shards) + (shard < runs % shards ? 1 : 0) })),
-    ),
-  );
-  const taken = await inTurns(jobs, ports, measure);
-  const load = `load ${Math.min(...loads).toFixed(1)} to ${Math.max(...loads).toFixed(1)}`;
-  const notes = `Bench build: release optimisation with DEBUG, ad hoc signed, ${ports.length} at once, ${load}.`;
-  for (const profile of o.profile) {
-    const results = grouped(taken.filter((t) => t.profile === profile)).map((g) => resultOf(g, { commit, notes }));
-    if (results.length) console.log(writeResults(out, `mac-${profile}`, results));
+  try {
+    stub = await startStub(stubPort, { STUB_NOW: WEDNESDAY_10AM_IN_TERM });
+    canary = await startCanary();
+    marks = await watchMarks();
+    for (const port of ports) benches.set(port, await bundleBench({ bin, dir, name: String(port), base: `http://localhost:${port}` }));
+    for (const profile of o.profile) {
+      loads = [];
+      const jobs = JOBS.filter((job) => o.group.includes(job.name)).flatMap(({ shards = 1, ...job }) => {
+        const parts = Math.min(shards, ports.length, runs);
+        return Array.from({ length: parts }, (_, shard) => ({
+          ...job,
+          profile,
+          shard,
+          runs: Math.floor(runs / parts) + (shard < runs % parts ? 1 : 0),
+        }));
+      });
+      const { whole, lost: short } = wholePaths(await inTurns(jobs, ports, measure), runs);
+      lost.push(...short);
+      const load = `load ${Math.min(...loads).toFixed(1)} to ${Math.max(...loads).toFixed(1)}`;
+      const apps = ports.length === 1 ? 'one app at a time' : `${ports.length} apps at once`;
+      const notes = `Bench build: release optimisation with DEBUG, ad hoc signed, ${apps}, ${load}.`;
+      if (whole.length) {
+        const results = whole.map((path) => resultOf(path, { commit, notes }));
+        console.log(writeResults(out, `mac-${profile}`, results));
+      }
+    }
+    for (const why of lost) console.log(`NOT MEASURED ${why}`);
+    console.log(`requests to /api/timings: ${timingsSent}, connections from the apps: ${connections}, stalls: ${canary.stalls.length}`);
+  } finally {
+    canary?.stop();
+    marks?.stop();
+    awake.kill();
+    stub?.stop();
+    for (const bench of benches.values()) remove(bench);
   }
-  for (const why of lost) console.log(`NOT MEASURED ${why}`);
-  console.log(`requests to /api/timings: ${timingsSent}`);
-  marks.stop();
-  awake.kill();
-  stub.stop();
-  for (const bench of benches.values()) await remove(bench);
   process.exit(lost.length ? 1 : 0);
 }
 

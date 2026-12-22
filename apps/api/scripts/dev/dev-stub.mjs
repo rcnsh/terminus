@@ -402,7 +402,7 @@ const listen = (server, port, ready) => {
 };
 const where = process.env.STUB_HOST ? ` (listening on ${process.env.STUB_HOST}, open to the network)` : '';
 listen(
-  () => http.createServer(serve),
+  () => http.createServer({ keepAliveTimeout: 120_000 }, serve),
   PORT,
   () => console.log(`dev API with fake buses on http://localhost:${PORT}${where} (pairing codes TEST67, TEST78, TEST89)`),
 );

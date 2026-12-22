@@ -73,6 +73,12 @@ node scripts/perf/link.mjs --profile slow4g --listen 8802 --target 127.0.0.1:880
   Playwright's `ignoreHTTPSErrors` alone isn't enough: Chromium then neither
   registers a service worker nor caches as it would for a good certificate.
 
+- `--real-dates` gives each reply a client may keep the time of this Mac in
+  `Date`, as Cloudflare's edge does, instead of the stub's. Without it, a
+  client whose stub runs at a fixed date thinks what it kept is months old
+  and asks again. The Mac runner turns it on. Android reads the clock from
+  every reply, so there it would undo the fixed date.
+
 Not modelled: DNS, packet loss, TCP slow start, HTTP/3, the phone's radio
 waking up.
 
@@ -128,7 +134,7 @@ canary.stop();
   with the reason, the exit status is 1, and the other paths are still
   written. A path with fewer runs than asked for is never written.
 
-`api.mjs` does this for its runs through the link. So as not to
+`api.mjs` (its runs through the link) and `mac.mjs` do this. So as not to
 bring a burst on, a runner opens no local connection a real client wouldn't:
 the link keeps its connections to the stub, and the runner's own requests
 share one.
@@ -387,14 +393,19 @@ difference smaller than one.
 
 ```bash
 node scripts/perf/mac.mjs                                         # build, then every path on both profiles
-node scripts/perf/mac.mjs --stub 8860 --links 8861,8862,8863,8864 # on other ports, four apps at once
+node scripts/perf/mac.mjs --stub 8860 --links 8861                # on other ports
+node scripts/perf/mac.mjs --links 8802,8803,8804,8805             # four apps at once: quicker, and slower results
 node scripts/perf/mac.mjs --profile slow4g --group map            # a part: app, relaunch, map, mapFirst, firstRun, pair
 ```
 
-`--bin <folder>` takes a bench build already made, `--links` sets how many
-apps run side by side (one per port, all eight unless given), and the exit
-status is 1 when a path is printed as `NOT MEASURED`. `--runs` is as for the
-others.
+`--bin <folder>` takes a bench build already made, and `--runs` is as for the
+others. One app runs at a time. `--links` runs one per port given, but six
+at once nearly double what is mostly processor time (P3 on wifi was 313 ms
+alone and 566 ms with six). The number is in each
+result's `notes`: compare only results with the same one.
+
+The stub's clock starts where the API's does, and each run begins with a
+class 50 minutes away, so the card is the same one at any time of day.
 
 **The bench build** runs beside an installed terminus without touching it
 (how: "Timing marks" under The Mac app in [internals.md](internals.md)). It is the
@@ -404,8 +415,8 @@ files and crash reports go in `build/perf/mac/state-<port>`. What macOS
 keeps by bundle id (preferences, the HTTP cache, MapLibre's cache) goes
 under that id in `~/Library`, and the runner deletes it after each job; the
 graphics driver's compiled shaders stay until the end of the run. It
-exits at once unless its server is on this Mac, and it never asks for a
-permission, starts Sparkle or adds a login item.
+exits at once unless its server is on this Mac, refuses a redirect to any
+other, and never asks for a permission, starts Sparkle or adds a login item.
 
 **The screen.** The Mac must be awake and unlocked, as a hidden window draws
 nothing; the runner keeps it awake. It never takes the keyboard or the
@@ -432,7 +443,7 @@ the frame is rendered.
 | P5 | opening the map window, its files on disk | the first frame with route lines in it |
 | P5c | the same | everything rendered, streets included |
 | P5.first, P5c.first | the same, with no map file or cache on disk | the same |
-| P5b | choosing a service's pill | the first frame after its buses are placed |
+| P5b | choosing a service's pill | the first frame with one of its buses in it |
 | P6 | switching "Allow for packed buses" | the server's answer to the save |
 | P8 | choosing the KR MRT favourite | its card, kept or fresh |
 | P2 | "Use terminus without an email" | the popover's signed-in screen |
@@ -445,7 +456,7 @@ the frame is rendered.
   bench build stands in for macOS's answer, so nothing is asked. A real fix
   falls between the two.
 - `aborted` and `connections` are extra fields: the requests cut off, and
-  the connections opened, within the wait. `bytes` counts headers and
+  the connections opened, before the wait ended. `bytes` counts headers and
   bodies.
 - P6 includes the 0.4 s the app waits for more changes.
 - The popover fades in over 0.18 s. The paths end on its first frame.
