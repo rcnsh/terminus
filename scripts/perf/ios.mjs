@@ -220,7 +220,7 @@ class Bench {
   }
 
   async relaunch() {
-    await this.link.quiet();
+    await Promise.all([this.link.quiet(), this.phone.checkServer()]);
     await this.link.drop();
     const since = Date.now();
     await Phone.drive('open', APP, '--relaunch', '--no-snapshot');
@@ -300,7 +300,10 @@ const setup = {
 };
 
 const open = {
-  before: (b) => b.signIn().then(() => b.openSignedIn()),
+  async before(b) {
+    await b.signIn();
+    if (b.temp === 'warm') await b.openSignedIn();
+  },
   async once(b) {
     if (b.temp === 'cold') return b.launchTimes(await b.openSignedIn());
     await b.place();
@@ -316,8 +319,9 @@ const open = {
 const tabs = {
   async before(b) {
     await b.signIn();
+    if (b.temp === 'cold') return;
     await b.openSignedIn();
-    if (b.temp === 'warm') await tabs.once(b);
+    await tabs.once(b);
   },
   async once(b) {
     if (b.temp === 'cold') await b.openSignedIn();
@@ -328,11 +332,26 @@ const tabs = {
     if (b.fix) {
       taken['P4.stops'] = await b.tapped(button('Stops'), 'tab_switch_buses');
       taken['P4.settings'] = await b.tapped(button('Settings'), 'tab_switch_settings');
+      Object.assign(taken, await savePace(b));
     }
     taken['P4.now'] = await b.tapped(button('Now'), 'tab_switch_now');
+    if (!b.fix) return taken;
+    taken.P8 = await b.tapped(button('KR MRT'), 'place_card');
+    if (b.temp === 'warm') await b.tap(button('Next'));
     return taken;
   },
 };
+
+async function savePace(b) {
+  const { walkPace } = await askJson({ port: STUB, path: '/api/me/profile', headers: { authorization: `Bearer ${b.token}` } });
+  await b.tap(id('settings.tile.trips'));
+  await Phone.drive('wait', button('Fast'), '10000');
+  const since = await b.tap(button(walkPace === 'fast' ? 'Slow' : 'Fast'));
+  const saved = await b.phone.mark('profile_save', since);
+  const taken = { P6: await b.took(saved), 'P6.shown': await b.took(await b.phone.mark('profile_shown', since)) };
+  await b.tap(id('settings.back'));
+  return taken;
+}
 
 async function openMap(b) {
   const tapped = await b.tap(button('Map'));
@@ -366,41 +385,6 @@ const mapFirst = {
     await b.openSignedIn();
     const { P5, P5c } = await openMap(b);
     return { 'P5.first': P5, 'P5c.first': P5c };
-  },
-};
-
-const save = {
-  async openPage(b) {
-    await b.openSignedIn();
-    await b.tapUntil(button('Settings'), 'tab_switch_settings');
-    await b.tap(id('settings.tile.trips'));
-    await Phone.drive('wait', button('Fast'), '10000');
-  },
-  async before(b) {
-    await b.signIn();
-    if (b.temp === 'warm') await save.openPage(b);
-  },
-  async once(b) {
-    if (b.temp === 'cold') await save.openPage(b);
-    const { walkPace } = await askJson({ port: STUB, path: '/api/me/profile', headers: { authorization: `Bearer ${b.token}` } });
-    const since = await b.tap(button(walkPace === 'fast' ? 'Slow' : 'Fast'));
-    const saved = await b.phone.mark('profile_save', since);
-    return { P6: await b.took(saved), 'P6.shown': await b.took(await b.phone.mark('profile_shown', since)) };
-  },
-};
-
-const trip = {
-  async before(b) {
-    await b.signIn();
-    if (b.temp === 'warm') {
-      await b.openSignedIn();
-      await b.tapUntil(button('KR MRT'), 'place_card');
-    }
-  },
-  async once(b) {
-    if (b.temp === 'cold') await b.openSignedIn();
-    else await b.tap(button('Next'));
-    return { P8: await b.tapped(button('KR MRT'), 'place_card') };
   },
 };
 
@@ -464,7 +448,7 @@ const widgets = {
   },
 };
 
-const GROUPS = { setup, open, tabs, map, mapFirst, save, trip, live, widgets };
+const GROUPS = { setup, open, tabs, map, mapFirst, live, widgets };
 const NO_FIX = ['setup', 'open', 'tabs'];
 
 function jobsFor() {
@@ -507,6 +491,7 @@ async function prepare(phone, build) {
     await phone.checkServer();
     await Phone.drive('install', APP, resolve(o.app));
     await phone.simctl('privacy', 'grant', 'location', APP);
+    await Phone.drive('open', APP, '--relaunch', '--no-snapshot');
     await phone.env({ BENCH_BUILD: build });
   }
   await phone.env({ API_BASE: SERVER, LANG: 'en', BENCH: '1' });
