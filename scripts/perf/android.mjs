@@ -481,6 +481,7 @@ async function measure(unit, profile) {
       for (const [key, taken] of Object.entries(phone.taken)) (before.taken[key] ??= []).push(...taken);
       before.done++;
       before.loads.push(loadavg()[0]);
+      before.date = new Date().toISOString();
       writeFileSync(part, JSON.stringify(before));
     }
   } finally {
@@ -498,7 +499,7 @@ const said = (err) => (err.stderr ? `${err.cmd.slice(0, 160)}: ${err.stderr.trim
 const rounded = (runs) => ({ median: Math.round(median(runs)), p90: Math.round(p90(runs)) });
 const middle = (taken, field) => median(taken.map((t) => t[field]));
 
-function resultOf(key, taken, { compiled, loads }, profile) {
+function resultOf(key, taken, { compiled, loads, date }, profile) {
   const [id, temp] = key.split(' ');
   const noFix = id.endsWith('.nofix');
   const plain = id.replace('.nofix', '');
@@ -520,6 +521,7 @@ function resultOf(key, taken, { compiled, loads }, profile) {
     ...(startTemp ? { card: { ...rounded(taken.map((t) => t.card)), runs: taken.map((t) => t.card) } } : {}),
     ...(each.length ? { waits: Object.fromEntries(each) } : {}),
     commit,
+    date,
     where: 'emulator+stub+link',
     notes: `benchmark build (stable, arm64, R8, not debuggable); dexopt ${compiled}; ${noFix ? 'no location fix' : 'fix known at PGP'}; load ${Math.min(...loads).toFixed(0)} to ${Math.max(...loads).toFixed(0)}`,
   });
