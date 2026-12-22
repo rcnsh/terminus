@@ -1,0 +1,212 @@
+import AppKit
+import Foundation
+import os
+
+enum Wait: String, CaseIterable, Sendable {
+    case launchFirstFrame = "launch_first_frame"
+    case launchFirstCard = "launch_first_card"
+    case launchFreshCard = "launch_fresh_card"
+    case startTapNextScreen = "start_tap_next_screen"
+    case onboardingFirstCard = "onboarding_first_card"
+    case tabSwitch = "tab_switch"
+    case mapFirstFrame = "map_first_frame"
+    case mapFirstBus = "map_first_bus"
+    case profileSave = "profile_save"
+    case requestTotal = "request_total"
+    case popoverSignIn = "popover_sign_in"
+    case popoverCard = "popover_card"
+    case popoverFreshCard = "popover_fresh_card"
+    case popoverDay = "popover_day"
+    case mapStreets = "map_streets"
+    case settingsRows = "settings_rows"
+
+    var sent: Bool {
+        switch self {
+        case .popoverSignIn, .popoverCard, .popoverFreshCard, .popoverDay, .mapStreets, .settingsRows: false
+        default: true
+        }
+    }
+}
+
+struct Stopwatch {
+    struct Lap: Equatable {
+        let wait: Wait
+        let ms: Double
+        let cold: Bool
+    }
+
+    private var running: [Wait: TimeInterval] = [:]
+    private var taken: Set<Wait> = []
+
+    func startOf(_ wait: Wait) -> TimeInterval? { running[wait] }
+
+    mutating func begin(_ wait: Wait, at: TimeInterval) { running[wait] = at }
+
+    mutating func giveUp(_ wait: Wait) { running[wait] = nil }
+
+    mutating func end(_ wait: Wait, begun: TimeInterval, at: TimeInterval) -> Lap? {
+        guard running[wait] == begun else { return nil }
+        running[wait] = nil
+        return lap(wait, ms: (at - begun) * 1000)
+    }
+
+    mutating func lap(_ wait: Wait, ms: Double) -> Lap {
+        Lap(wait: wait, ms: max(ms, 0), cold: taken.insert(wait).inserted)
+    }
+}
+
+@MainActor
+enum Marks {
+    private static var watch: Stopwatch = {
+        var w = Stopwatch()
+        let start = processStart()
+        for wait in [Wait.launchFirstFrame, .launchFirstCard, .launchFreshCard] { w.begin(wait, at: start) }
+        return w
+    }()
+
+    private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    private static func processStart() -> TimeInterval {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0 else { return now }
+        let began = info.kp_proc.p_starttime
+        let age = Date().timeIntervalSince1970 - Double(began.tv_sec) - Double(began.tv_usec) / 1_000_000
+        return now - max(age, 0)
+    }
+
+    private static func listens(_ wait: Wait) -> Bool {
+        #if DEBUG
+            return true
+        #else
+            return false
+        #endif
+    }
+
+    static func began(_ waits: Wait...) {
+        for wait in waits where listens(wait) { watch.begin(wait, at: now) }
+    }
+
+    static func gaveUp(_ waits: Wait...) {
+        for wait in waits { watch.giveUp(wait) }
+    }
+
+    static func waiting(_ wait: Wait) -> Bool { watch.startOf(wait) != nil }
+
+    static func ended(_ wait: Wait) {
+        guard let begun = watch.startOf(wait) else { return }
+        end(wait, begun: begun, at: now)
+    }
+
+    static func shown(_ wait: Wait) {
+        guard let begun = watch.startOf(wait) else { return }
+        guard listens(wait) else { return watch.giveUp(wait) }
+        NextFrame.after { drawn in
+            if drawn {
+                end(wait, begun: begun, at: now)
+            } else if watch.startOf(wait) == begun {
+                watch.giveUp(wait)
+            }
+        }
+    }
+
+    static func took(_ wait: Wait, ms: Double) { note(watch.lap(wait, ms: ms)) }
+
+    private static func end(_ wait: Wait, begun: TimeInterval, at: TimeInterval) {
+        if let lap = watch.end(wait, begun: begun, at: at) { note(lap) }
+    }
+
+    private static func note(_ lap: Stopwatch.Lap) {
+        #if DEBUG
+            log.info("\(line(lap, at: Date()), privacy: .public)")
+        #endif
+    }
+
+    #if DEBUG
+        private static let log = Logger(subsystem: "sh.rcn.terminus.perf", category: "marks")
+
+        nonisolated static func line(_ lap: Stopwatch.Lap, at: Date) -> String {
+            String(
+                format: "perf %@ %.1f %@ at=%.1f", locale: Locale(identifier: "en_US_POSIX"), lap.wait.rawValue, lap.ms,
+                lap.cold ? "cold" : "warm", at.timeIntervalSince1970 * 1000)
+        }
+    #endif
+}
+
+@MainActor
+final class NextFrame: NSObject {
+    private static let shared = NextFrame()
+    private static let lateS: TimeInterval = 1
+    private var waiting: [@MainActor (Bool) -> Void] = []
+    private var link: CADisplayLink?
+    private var committedAt: TimeInterval = 0
+
+    static func after(_ done: @escaping @MainActor (Bool) -> Void) { shared.add(done) }
+
+    private func add(_ done: @escaping @MainActor (Bool) -> Void) {
+        waiting.append(done)
+        guard waiting.count == 1 else { return }
+        let afterCommit = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max) { _, _ in
+            MainActor.assumeIsolated { NextFrame.shared.committed() }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), afterCommit, .commonModes)
+    }
+
+    private func committed() {
+        committedAt = ProcessInfo.processInfo.systemUptime
+        guard let screen = NSScreen.main else { return finish(false) }
+        let l = screen.displayLink(target: self, selector: #selector(tick))
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+
+    @objc private func tick() { finish(ProcessInfo.processInfo.systemUptime - committedAt < Self.lateS) }
+
+    private func finish(_ drawn: Bool) {
+        link?.invalidate()
+        link = nil
+        let done = waiting
+        waiting = []
+        for d in done { d(drawn) }
+    }
+}
+
+extension Marks {
+    private static var mapShows = false
+    private static var mapDrew: Set<Wait> = []
+
+    static func opening(window id: String) {
+        if id == "map", !mapShows { began(.mapFirstFrame, .mapStreets) }
+        if id == "settings" { began(.settingsRows) }
+    }
+
+    static func mapMade() {
+        mapShows = true
+        mapDrew = []
+        if !waiting(.mapFirstFrame) { began(.mapFirstFrame, .mapStreets) }
+    }
+
+    static func mapDraws(_ wait: Wait) {
+        mapDrew.insert(wait)
+        ended(wait)
+    }
+
+    static func map(visible: Bool) {
+        guard visible != mapShows else { return }
+        mapShows = visible
+        if visible {
+            for wait in mapDrew { shown(wait) }
+        } else {
+            gaveUp(.mapFirstFrame, .mapStreets, .mapFirstBus)
+        }
+    }
+
+    static func popover(open: Bool) {
+        if open {
+            began(.popoverSignIn, .popoverCard, .popoverFreshCard, .popoverDay)
+        } else {
+            gaveUp(.popoverSignIn, .popoverCard, .popoverFreshCard, .popoverDay, .startTapNextScreen, .onboardingFirstCard, .tabSwitch)
+        }
+    }
+}

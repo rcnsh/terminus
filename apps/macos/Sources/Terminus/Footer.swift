@@ -6,6 +6,7 @@ struct Footer: View {
     @Environment(\.openWindow) private var openWindow
 
     private func open(_ id: String) {
+        Marks.opening(window: id)
         openWindow(id: id)
         NSApp.activate()
     }

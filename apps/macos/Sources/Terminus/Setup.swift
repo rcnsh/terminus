@@ -248,6 +248,7 @@ final class SetupModel {
     private var saveTask: Task<Void, Never>?
     private var sending: Task<Void, Never>?
     private var sends = 0
+    private var editedAt = Date()
     private var pending: [@Sendable (inout [String: Any]) -> Void] = []
     private var confirmed: [String: Any]?
     private var saving: Bool { saveTask != nil || sending != nil || !pending.isEmpty }
@@ -258,6 +259,7 @@ final class SetupModel {
         var next = current
         change(&next)
         profile = next
+        if pending.isEmpty { editedAt = Date() }
         pending.append(change)
         saveTask?.cancel()
         saveTask = Task {
@@ -276,6 +278,7 @@ final class SetupModel {
         }
         let changes = pending
         pending = []
+        let edited = editedAt
         let api = api
         sends += 1
         let id = sends
@@ -286,6 +289,7 @@ final class SetupModel {
                 }
                 if sends == id { sending = nil }
                 guard current(mine) else { return }
+                Marks.took(.profileSave, ms: Date().timeIntervalSince(edited) * 1000)
                 confirmed = saved
                 var shown = saved
                 for change in pending { change(&shown) }

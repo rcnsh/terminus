@@ -77,8 +77,13 @@ private struct MenuBarLabel: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title.map { L("terminus: %@", spokenTimes($0)) } ?? "terminus")
+        .onChange(of: model.plan != nil, initial: true) { _, answered in
+            Marks.shown(.launchFirstFrame)
+            if answered { Marks.shown(.launchFirstCard) }
+        }
         .task {
             guard let id = ProcessInfo.processInfo.environment["TERMINUS_OPEN"] else { return }
+            Marks.opening(window: id)
             openWindow(id: id)
             NSApp.activate()
         }
@@ -166,6 +171,7 @@ struct Popover: View {
                 }
             }
         }
+        .background { PopoverMarks(model: model) }
         .opacity(shown ? 1 : 0)
         .frame(maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()

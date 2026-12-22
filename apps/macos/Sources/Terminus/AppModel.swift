@@ -100,6 +100,7 @@ final class AppModel {
     var popoverOpen = false {
         didSet {
             guard popoverOpen != oldValue else { return }
+            Marks.popover(open: popoverOpen)
             if popoverOpen {
                 asleep = false
                 screensAsleep = false
@@ -177,6 +178,7 @@ final class AppModel {
         isSnapshot = snapshot
         if snapshot { return }
         paired = TokenStore.read() != nil
+        if !paired { Marks.gaveUp(.launchFirstCard, .launchFreshCard) }
         log.notice("start: paired=\(self.paired) base=\(Api.base, privacy: .public)")
         observeSleep()
         observeNetwork()
@@ -222,6 +224,7 @@ final class AppModel {
     func pair(_ code: String) {
         guard !pairing else { return }
         pairing = true
+        Marks.began(.startTapNextScreen, .onboardingFirstCard)
         pairError = nil
         signedOutReason = nil
         Task {
@@ -238,6 +241,7 @@ final class AppModel {
                 if locator.undecided { locator.ask() }
                 kick()
             } catch {
+                Marks.gaveUp(.startTapNextScreen, .onboardingFirstCard)
                 pairing = false
                 pairError = failureMessage(error)
             }
@@ -391,6 +395,7 @@ final class AppModel {
     func startWithoutEmail() {
         guard !startingAnon else { return }
         startingAnon = true
+        Marks.began(.startTapNextScreen, .onboardingFirstCard)
         signInError = nil
         signedOutReason = nil
         Task {
@@ -408,6 +413,7 @@ final class AppModel {
                 if locator.undecided { locator.ask() }
                 kick()
             } catch {
+                Marks.gaveUp(.startTapNextScreen, .onboardingFirstCard)
                 signInError = failureMessage(error)
             }
         }
@@ -491,6 +497,7 @@ final class AppModel {
     func enterCode(_ code: String) {
         guard let r = signInRequest, !signingIn else { return }
         signingIn = true
+        Marks.began(.startTapNextScreen, .onboardingFirstCard)
         signInError = nil
         Task {
             do {
@@ -502,6 +509,7 @@ final class AppModel {
                     signedIn(p)
                 }
             } catch {
+                Marks.gaveUp(.startTapNextScreen, .onboardingFirstCard)
                 signingIn = false
                 guard signInRequest == r else { return }
                 signInError = failureMessage(error)
@@ -722,6 +730,7 @@ final class AppModel {
 
     func select(_ t: Target) {
         if t != target { reportSent = false }
+        if popoverOpen, showNearby || t != target { Marks.began(.tabSwitch) }
         target = t
         showNearby = false
         kick()
@@ -737,6 +746,7 @@ final class AppModel {
     }
 
     func selectNearby() {
+        if popoverOpen, !showNearby { Marks.began(.tabSwitch) }
         showNearby = true
         kick()
     }
@@ -892,6 +902,7 @@ final class AppModel {
                 guard gen == session else { return .skipped }
                 plan = p
                 planFetched = Date()
+                Marks.shown(.launchFreshCard)
                 let newPlaces = p.places ?? []
                 if newPlaces != places { places = newPlaces }
                 if case .place(let key) = target, !places.contains(where: { $0.key == key }) { target = .plan }

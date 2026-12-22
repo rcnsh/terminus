@@ -105,6 +105,7 @@ final class MapModel {
 
     func choose(_ svc: String?) {
         selected = svc == selected ? nil : svc
+        if selected == nil { Marks.gaveUp(.mapFirstBus) } else { Marks.began(.mapFirstBus) }
         buses = []
         busesStale = false
         heardAt = nil
@@ -147,6 +148,7 @@ final class MapModel {
         busAnswers += 1
         busStatus = !list.available ? .unavailable : list.stale ? .stale : list.buses.isEmpty ? .noneRunning : .running(list.buses.count)
         if case .bus(let b) = sheet, !buses.contains(where: { $0.id == b.id }) { sheet = nil }
+        if buses.isEmpty { Marks.gaveUp(.mapFirstBus) }
         return false
     }
 
@@ -290,8 +292,11 @@ struct MapWindow: View {
         .frame(minWidth: 560, minHeight: 440)
         .background(WindowReader { if window !== $0 { window = $0 } })
         .onExitCommand { map.back() }
+        .onAppear { Marks.mapMade() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { n in
-            if let w = n.object as? NSWindow, w === window, visible { shown += 1 }
+            guard let w = n.object as? NSWindow, w === window else { return }
+            if visible { shown += 1 }
+            Marks.map(visible: visible)
         }
         .task(id: "\(scheme)|\(app.paired)") { await map.open(dark: scheme == .dark, zh: Lang.zh, app: app) }
         .task(id: "\(map.selected ?? "")|\(shown)") {
@@ -1056,6 +1061,8 @@ struct CampusMapView: NSViewRepresentable {
         private var framedLine: String?
         private var framedMe = false
         private var framed = false
+        private var streets = false
+        private var busesDrawn = false
 
         init(map: MapModel, campus: CampusMap) {
             self.map = map
@@ -1075,6 +1082,20 @@ struct CampusMapView: NSViewRepresentable {
             drawnMe = nil
             apply()
             if let styleURL { MapFiles.styleLoaded(styleURL) }
+        }
+
+        func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
+            guard loaded else { return }
+            if Marks.waiting(.mapFirstFrame), drawsRoutes(mapView) { Marks.mapDraws(.mapFirstFrame) }
+            if busesDrawn { Marks.ended(.mapFirstBus) }
+        }
+
+        func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
+            if loaded, streets, fullyRendered { Marks.mapDraws(.mapStreets) }
+        }
+
+        private func drawsRoutes(_ view: MLNMapView) -> Bool {
+            !view.visibleFeatures(in: view.bounds, styleLayerIdentifiers: ["routes"], predicate: nil).isEmpty
         }
 
         func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: any Error) {
@@ -1141,6 +1162,7 @@ struct CampusMapView: NSViewRepresentable {
         }
 
         private func build(_ style: MLNStyle) {
+            streets = style.source(withIdentifier: "protomaps") != nil
             if style.source(withIdentifier: "protomaps") != nil,
                 let bg = style.layer(withIdentifier: "background") as? MLNBackgroundStyleLayer
             {
@@ -1284,6 +1306,7 @@ struct CampusMapView: NSViewRepresentable {
                 return f
             }
             src.shape = MLNShapeCollectionFeature(shapes: features)
+            busesDrawn = !features.isEmpty
         }
 
         private func animate() {
