@@ -23,6 +23,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exi
 function start(args, env, isReady) {
   const child = spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
   children.add(child);
+  const gone = new Promise((left) => child.once('exit', left));
   return new Promise((done, fail) => {
     child.on('exit', (code) => {
       children.delete(child);
@@ -35,13 +36,19 @@ function start(args, env, isReady) {
       const line = said.split('\n').slice(0, -1).find(isReady);
       if (!line) return;
       said = null;
-      done({ line, stop: () => child.kill() });
+      done({
+        line,
+        stop() {
+          child.kill();
+          return gone;
+        },
+      });
     });
   });
 }
 
-export const startStub = (port = PORTS.stub) =>
-  start(['apps/api/scripts/dev/dev-stub.mjs'], { PORT: String(port) }, (line) => line.startsWith('dev API'));
+export const startStub = (port = PORTS.stub, env = {}) =>
+  start(['apps/api/scripts/dev/dev-stub.mjs'], { ...env, PORT: String(port) }, (line) => line.startsWith('dev API'));
 
 export function ask({ port, socketPath, method = 'GET', path, headers = {}, body, agent }) {
   const payload = body === undefined ? null : JSON.stringify(body);

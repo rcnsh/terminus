@@ -1,39 +1,66 @@
+export function shiftClock(shiftMs) {
+  const RealDate = Date;
+  const now = () => RealDate.now() + shiftMs;
+  function ShiftedDate(...args) {
+    if (!new.target) return new RealDate(now()).toString();
+    return Reflect.construct(RealDate, args.length ? args : [now()], new.target);
+  }
+  Object.setPrototypeOf(ShiftedDate, RealDate);
+  ShiftedDate.prototype = RealDate.prototype;
+  ShiftedDate.prototype.constructor = ShiftedDate;
+  ShiftedDate.now = now;
+  globalThis.Date = ShiftedDate;
+  const at = Object.getOwnPropertyDescriptor(globalThis.GeolocationPosition?.prototype ?? {}, 'timestamp');
+  if (!at) return;
+  const shifted = {
+    ...at,
+    get() {
+      return at.get.call(this) + shiftMs;
+    },
+  };
+  Object.defineProperty(GeolocationPosition.prototype, 'timestamp', shifted);
+}
+
 export function installProbe() {
+  if (location.origin === 'null') return;
   const WANT = 'perf-want';
   const TAP = 'perf-tap';
   const ON_LOAD = '["signIn","card","freshCard"]';
   const ROUTE_LINES_INDICES = 1_000;
   const STREETS_INDICES = 10_000;
+  const READABLE_OPACITY = 0.5;
   const epoch = (at = performance.now()) => performance.timeOrigin + at;
   const shown = (selector) => {
     const node = document.querySelector(selector);
     return node && node.getClientRects().length > 0 ? node : null;
   };
   const text = (selector) => shown(selector)?.textContent?.trim() ?? '';
-  const cardShown = () => shown('#tab-now .app-card:not(.loading) .widget:not([aria-busy])') !== null;
+  const opacityOf = (node) => (node ? Number(getComputedStyle(node).opacity) * opacityOf(node.parentElement) : 1);
+  const readable = (node) => Boolean(node) && opacityOf(node) >= READABLE_OPACITY;
+  const saying = (selector, says) => (says(text(selector)) ? shown(selector) : null);
+  const cardShown = () => shown('#tab-now .app-card:not(.loading) .widget:not([aria-busy])');
   const drawn = { inFrame: 0, last: 0 };
-  const step = (n) => () =>
-    text('.ob-count').startsWith(`Step ${n} `) && !shown('.ob-out-fwd') && shown('.ob-actions .btn.accent') !== null;
+  const step = (n) => () => text('.ob-count').startsWith(`Step ${n} `) && !shown('.ob-out-fwd') && shown('.ob-actions .btn.accent');
 
   const conditions = {
-    signIn: () => shown('.signin-alt .link-btn:not([disabled])') !== null,
-    welcome: () => text('.ob-count') === 'Welcome' && shown('.ob-actions .btn.accent') !== null,
+    signIn: () => shown('.signin-alt .link-btn:not([disabled])'),
+    welcome: () => text('.ob-count') === 'Welcome' && shown('.ob-actions .btn.accent'),
     step1: step(1),
     step2: step(2),
     step3: step(3),
     step4: step(4),
     card: cardShown,
-    freshCard: () => cardShown() && text('#tab-now .updated').startsWith('Updated '),
+    freshCard: () => text('#tab-now .updated').startsWith('Updated ') && cardShown(),
     placeCard: () =>
-      cardShown() && text('#tab-now .app-card .where').includes('KR MRT') && text('#tab-now .updated').startsWith('Updated '),
-    nearby: () => shown('#tab-nearby .nb-updated') !== null,
-    nearbyNone: () => shown('#tab-nearby .nb-none') !== null,
-    stops: () => /\d/.test(text('#tab-buses .bt-service .bt-out')),
-    settings: () => shown('#tab-settings .settings:not(.skeleton) .set-item') !== null,
-    saved: () => text('.toast.show p') === 'Saved',
-    routeLines: () => shown('#tab-map canvas') !== null && drawn.last >= ROUTE_LINES_INDICES,
-    streets: () => shown('#tab-map canvas') !== null && drawn.last >= STREETS_INDICES,
-    buses: () => /^\d+ bus/.test(text('.map-status')),
+      text('#tab-now .app-card .where').includes('KR MRT') && text('#tab-now .updated').startsWith('Updated ') && cardShown(),
+    nearby: () => shown('#tab-nearby .nb-updated'),
+    nearbyNone: () => shown('#tab-nearby .nb-none'),
+    stops: () => saying('#tab-buses .bt-service .bt-out', (said) => /\d/.test(said)),
+    settings: () => shown('#tab-settings .settings:not(.skeleton) .set-item'),
+    saved: () => saying('.toast.show p', (said) => said === 'Saved'),
+    routeLines: () => drawn.last >= ROUTE_LINES_INDICES && shown('#tab-map canvas'),
+    streets: () => drawn.last >= STREETS_INDICES && shown('#tab-map canvas'),
+    buses: () => saying('.map-status', (said) => /^\d+ bus/.test(said)),
   };
 
   const { drawElements } = WebGL2RenderingContext.prototype;
@@ -83,7 +110,7 @@ export function installProbe() {
       drawn.inFrame = 0;
     }
     for (const name of JSON.parse(sessionStorage.getItem(WANT) ?? ON_LOAD)) {
-      if (!(name in probe.seen) && conditions[name]()) probe.seen[name] = epoch();
+      if (!(name in probe.seen) && readable(conditions[name]())) probe.seen[name] = epoch();
     }
     requestAnimationFrame(look);
   };
