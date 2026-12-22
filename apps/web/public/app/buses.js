@@ -13,7 +13,7 @@ import {
   useStore,
   widthOf,
 } from '/assets/ui.js';
-import { clock, hour12, send, serverNow, signedOut, t } from '/account/dom.js';
+import { clock, dropTiming, endTiming, hour12, send, serverNow, signedOut, t } from '/account/dom.js';
 import { campus, loadCampus, profile, reloadProfile, togglePin } from '/account/profile.js';
 import { SearchBox } from '/account/search-box.js';
 import { Band, Celestial, Horizon } from '/account/sky.js';
@@ -167,8 +167,12 @@ export async function loadOuts() {
     outs.set(lines);
   } catch {
     outs.set(null);
+    dropTiming('tab_switch', 'buses');
   }
 }
+
+export const servicesShown = () => Boolean(outs.get() && campus.get());
+for (const part of [outs, campus]) part.subscribe(() => servicesShown() && endTiming('tab_switch', 'buses'));
 
 export async function loadLine(svc, stop) {
   const key = `${svc}/${stop ?? ''}`;

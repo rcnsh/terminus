@@ -1,5 +1,5 @@
 import { html, reducedMotion, useEffect, useMemo, useRef, useState, useStore } from '../assets/ui.js';
-import { browserHour12, clock, inkOn, locationError, t } from './dom.js';
+import { browserHour12, clock, inkOn, locationError, startTiming, t } from './dom.js';
 import {
   campus,
   importTimetable,
@@ -30,6 +30,7 @@ export function Onboarding({ onDone }) {
   const { n, dir, out } = step;
 
   const finish = async () => {
+    startTiming('onboarding_first_card');
     const saved = await saveNow((x) => (x.seen = [...new Set([...(x.seen ?? []), 'onboarding'])])).then(
       () => true,
       (err) => (toast(t('Not saved. {0}', err.message)), false),

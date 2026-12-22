@@ -1,5 +1,5 @@
 import { Fill, MARK, Rich, html, render, store, useEffect, useInterval, useRef, useState, useStore } from '../assets/ui.js';
-import { api, forgetAccountHere, hour12, t } from './dom.js';
+import { api, carryTiming, dropTiming, endTiming, forgetAccountHere, hour12, startTiming, t } from './dom.js';
 import { Card, Message, Report } from './preview.js';
 import { Toast, campusRefused, loadCampus, loadProfile, saves, walkSpeed } from './profile.js';
 import { Livery } from './livery.js';
@@ -126,12 +126,15 @@ function SignIn({ adding }) {
   };
 
   const noEmail = async () => {
+    startTiming('start_tap_next_screen');
     setError('');
     setBusy(true);
     try {
       await api('/api/auth/anon/web', { method: 'POST', body: { turnstile: turnstile.token.current } });
+      carryTiming('start_tap_next_screen');
       location.reload();
     } catch (err) {
+      dropTiming('start_tap_next_screen');
       setError(err.message);
       setBusy(false);
       turnstile.reset();
@@ -363,7 +366,10 @@ function AccountPage() {
 function afterSetup() {
   const { me } = page.get();
   if (ADD && me.anonymous === true) return set({ view: 'settings', adding: true });
-  if (NEXT) return location.replace(NEXT);
+  if (NEXT) {
+    carryTiming('onboarding_first_card');
+    return location.replace(NEXT);
+  }
   set({ view: 'settings' });
 }
 
@@ -384,7 +390,10 @@ async function start() {
   }
   await Promise.all([loadProfile(), loadCampus(), loadParts()]);
   set({ me });
-  if (me.onboarding === 'full') return set({ view: 'onboarding' });
+  if (me.onboarding === 'full') {
+    set({ view: 'onboarding' });
+    return endTiming('start_tap_next_screen');
+  }
   afterSetup();
 }
 

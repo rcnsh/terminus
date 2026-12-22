@@ -12,7 +12,7 @@ import {
   useState,
   useStore,
 } from '/assets/ui.js';
-import { inkOn, quietMs, send, signedOut, t } from '/account/dom.js';
+import { dropTiming, endTiming, inkOn, quietMs, send, signedOut, startTiming, t } from '/account/dom.js';
 import {
   campus as campusStore,
   haversineM,
@@ -309,13 +309,23 @@ async function followMe() {
 
 function hide() {
   visible = false;
+  dropTiming('map_first_frame');
+  dropTiming('map_first_bus');
   clearTimeout(busTimer);
   if (watchId !== null) navigator.geolocation.clearWatch(watchId);
   watchId = null;
 }
 
+function linesDrawn() {
+  if (visible && !(map.getSource('routes') && map.isSourceLoaded('routes'))) return;
+  map.off('render', linesDrawn);
+  endTiming('map_first_frame');
+}
+
 function resume() {
   visible = true;
+  map.off('render', linesDrawn);
+  map.on('render', linesDrawn);
   map.resize();
   if (selected.get()) pollBuses();
   followMe();
@@ -540,6 +550,8 @@ function highlight() {
 }
 
 function choose(svc) {
+  if (svc) startTiming('map_first_bus');
+  else dropTiming('map_first_bus');
   selected.set(svc);
   clearTimeout(busTimer);
   cancelAnimationFrame(glide);
@@ -679,6 +691,8 @@ async function pollOnce(svc) {
     else if (old) status.set(t('Bus positions may be out of date'));
     else if (!data.buses.length) status.set(t('No {0} buses running right now.', svc));
     else status.set(data.buses.length === 1 ? t('1 bus on {0}', svc) : t('{0} buses on {1}', data.buses.length, svc));
+    if (data.available && !data.buses.length) dropTiming('map_first_bus');
+    else if (data.available && !old) endTiming('map_first_bus');
     dim(old);
     moveTo(data.buses.map((b) => ({ ...b, svc, color: colorOf(svc) })));
     return 'ok';

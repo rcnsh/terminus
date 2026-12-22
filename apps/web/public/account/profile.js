@@ -1,5 +1,5 @@
 import { html, store, useStore } from '../assets/ui.js';
-import { api, apiTagged, setClockPref, t } from './dom.js';
+import { api, apiTagged, dropTiming, endTiming, setClockPref, startTiming, t } from './dom.js';
 
 export const profile = store(null);
 profile.subscribe((p) => p && setClockPref(p.clock));
@@ -79,6 +79,7 @@ export async function reloadProfile() {
 }
 
 export function edit(change) {
+  startTiming('profile_save');
   record(change);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
@@ -117,9 +118,11 @@ function sendSave() {
       }
       profile.set(withChanges(saved, pending));
       if (!batch.quiet) toast(t('Saved'));
+      if (!batch.quiet && !pending.length) endTiming('profile_save');
       saves.set((n) => n + 1);
       return saved;
     } catch (err) {
+      dropTiming('profile_save');
       if (confirmed) profile.set(withChanges(confirmed.doc, pending));
       if (!batch.quiet) toast(err.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'), { error: true });
       throw err;

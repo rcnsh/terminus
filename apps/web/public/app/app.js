@@ -17,7 +17,7 @@ import {
   useState,
   useStore,
 } from '/assets/ui.js';
-import { ADDED_PLACES_KEY, api, clock, hour12, send, serverNow, signedOut, t } from '/account/dom.js';
+import { ADDED_PLACES_KEY, api, clock, dropTiming, endTiming, hour12, send, serverNow, signedOut, startTiming, t } from '/account/dom.js';
 import { Card, InSky, Message, Report, Say, isStale, signal } from '/account/preview.js';
 import { Band, Celestial, Horizon, useNowSky, useSkyPhase } from '/account/sky.js';
 import {
@@ -83,6 +83,33 @@ const busesModule = store(null);
 const mapModule = store(null);
 const settings = store({ status: 'idle', mod: null });
 let shared = null;
+
+const CARD_WAITS = ['launch_first_card', 'launch_fresh_card', 'onboarding_first_card'];
+const tabDrawn = {
+  now: () => card.get().a,
+  nearby: () => nearbyUpdated.get(),
+  buses: () => busesModule.get()?.servicesShown?.(),
+  settings: () => settings.get().status === 'ready',
+};
+card.subscribe(({ a }) => {
+  if (!a) return;
+  endTiming('launch_first_card');
+  endTiming('tab_switch', 'now');
+});
+nearbyUpdated.subscribe((when) => (when ? endTiming : dropTiming)('tab_switch', 'nearby'));
+settings.subscribe(({ status }) => {
+  if (status === 'ready') endTiming('tab_switch', 'settings');
+  else if (status === 'failed') dropTiming('tab_switch', 'settings');
+});
+
+function timeTab(next, from, at) {
+  if (next !== 'now') for (const metric of CARD_WAITS) dropTiming(metric);
+  dropTiming('tab_switch');
+  if (from === null || location.hash !== `#${next}`) return;
+  if (next === 'map') return void startTiming('map_first_frame', 'map_first_frame', at);
+  startTiming('tab_switch', next, at);
+  if (tabDrawn[next]()) endTiming('tab_switch', next);
+}
 
 const ADDED_MAX = 5;
 const added = store(readAdded());
@@ -255,6 +282,8 @@ async function refreshNow(timed) {
     seen.set(seenKey(to), next.data);
     stale(next.cached);
     if (next.cached === null) {
+      endTiming('launch_fresh_card');
+      endTiming('onboarding_first_card');
       fetchedAt = Date.now();
       atMarks(next.data);
     }
@@ -478,7 +507,8 @@ function fadeIn(node) {
 const fadeOut = (node) =>
   node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
 
-async function showTab() {
+async function showTab(event) {
+  const at = event?.timeStamp ?? performance.now();
   const next = tabInAddress();
   const from = tab.get();
   if (next === from) return;
@@ -495,6 +525,7 @@ async function showTab() {
   }
   for (const n of TABS) views[n].hidden = n !== next;
   tab.set(next);
+  timeTab(next, from, at);
   markTab(next);
   window.scrollTo(0, scrolled[next] ?? 0);
   if (animate) fadeIn(views[next]);
@@ -523,6 +554,8 @@ async function loadTab(mod, path) {
     mod.set(await import(fails ? `${path}?retry=${fails}` : path));
   } catch {
     importFails.set(path, fails + 1);
+    if (path === '/app/map.js') dropTiming('map_first_frame');
+    else dropTiming('tab_switch', 'buses');
     mod.set({ failed: true });
   } finally {
     importing.delete(path);
@@ -1324,8 +1357,14 @@ async function start() {
   campusRefused.subscribe((refused) => refused && signedOut().catch(() => {}));
   const opening = tabInAddress();
   markTab(opening);
+  startTiming('launch_first_frame', 'launch_first_frame', 0);
+  if (opening === 'now') {
+    startTiming('launch_first_card', 'launch_first_card', 0);
+    startTiming('launch_fresh_card', 'launch_fresh_card', 0);
+  }
   render(html`<${App} />`, document.getElementById('root'));
   render(html`<${Rail} />`, railRoot());
+  endTiming('launch_first_frame');
   if (opening === 'settings') openSettings();
   await drawSeen();
   const first = refresh();

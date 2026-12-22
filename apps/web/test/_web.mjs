@@ -29,7 +29,7 @@ Object.defineProperty(globalThis, 'localStorage', { value: memoryStorage(), conf
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
 const browser = new Window({ url: 'https://terminus.run/' });
-for (const k of ['document', 'history', 'addEventListener', 'removeEventListener']) {
+for (const k of ['document', 'history', 'addEventListener', 'removeEventListener', 'requestAnimationFrame']) {
   const v = browser[k];
   Object.defineProperty(globalThis, k, { value: typeof v === 'function' ? v.bind(browser) : v, configurable: true, writable: true });
 }

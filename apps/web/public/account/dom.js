@@ -1,4 +1,4 @@
-import { local } from '../assets/storage.js';
+import { local, perTab } from '../assets/storage.js';
 
 export const t = (en, ...args) => (window.i18n ? window.i18n.t(en, ...args) : en.replace(/\{(\d+)\}/g, (_, i) => String(args[i] ?? '')));
 export const locale = () => window.i18n?.locale;
@@ -15,6 +15,56 @@ const quietUntil = { app: 0, auth: 0 };
 const scopeOf = (path) => (/^\/api\/(auth|pair)(\/|$|\?)/.test(path) ? 'auth' : 'app');
 
 export const quietMs = (path) => Math.max(0, quietUntil[scopeOf(String(path))] - Date.now());
+
+const CARRIED_KEY = 'terminus.carried';
+const LONGEST_MS = 120_000;
+const MOST_WAITING = 200;
+const started = new Map();
+const timedBefore = new Set();
+export const timings = [];
+
+export function startTiming(metric, kind = metric, at = performance.now()) {
+  if (document.visibilityState !== 'hidden') started.set(metric, { kind, at });
+}
+
+export function dropTiming(metric, kind = null) {
+  if (kind === null || started.get(metric)?.kind === kind) started.delete(metric);
+}
+
+export function endTiming(metric, kind = metric) {
+  const start = started.get(metric);
+  if (start?.kind !== kind) return;
+  requestAnimationFrame(() => {
+    if (started.get(metric) !== start) return;
+    started.delete(metric);
+    keepTiming(metric, kind, start.at);
+  });
+}
+
+export function carryTiming(metric) {
+  const start = started.get(metric);
+  if (start) perTab.set(CARRIED_KEY, JSON.stringify([metric, performance.timeOrigin + start.at]));
+}
+
+function keepTiming(metric, kind, from) {
+  const end = performance.now();
+  const ms = end - from;
+  if (!(ms >= 0 && ms <= LONGEST_MS)) return;
+  const start = timedBefore.has(kind) ? 'warm' : 'cold';
+  timedBefore.add(kind);
+  timings.push({ metric, ms, start, network: navigator.connection?.type });
+  if (timings.length > MOST_WAITING) timings.splice(Math.floor(Math.random() * timings.length), 1);
+  try {
+    performance.measure(metric, { start: Math.max(0, from), end, detail: { ms, start } });
+  } catch {}
+}
+
+const [carried, carriedAt] = perTab.json(CARRIED_KEY) ?? [];
+if (carried) {
+  perTab.remove(CARRIED_KEY);
+  startTiming(carried, carried, carriedAt - performance.timeOrigin);
+}
+globalThis.document?.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && started.clear());
 
 const SEND_TIMEOUT_MS = 20_000;
 
