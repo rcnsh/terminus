@@ -11,20 +11,21 @@ tests the link's maths with a fake clock.
 `pnpm install`, `pnpm exec playwright install chromium-headless-shell`, and
 the street map in `dev/map/` ([dev-stub.md](agents/dev-stub.md)). Each runner
 starts and stops its own stub and links on ports 8801 to 8809, so run one at
-a time, with nothing heavy beside it. `api.mjs --port N` moves its ports to
-N to N + 8.
+a time, with nothing heavy beside it. `PERF_PORT=8870` moves them to 8870 to
+8878, and `api.mjs --port N` moves its own to N to N + 8.
 
 ```bash
 node scripts/perf/api.mjs                       # every API route, about a minute
-node scripts/perf/web.mjs --profile wifi        # the web app, about 90 s
-node scripts/perf/web.mjs --profile slow4g      # about 2 min
+node scripts/perf/web.mjs --profile wifi        # the web app, about 5 min
+node scripts/perf/web.mjs --profile slow4g      # about 8 min
 node scripts/perf/mac.mjs                       # the Mac app, both profiles
 node scripts/perf/report.mjs build/perf         # Markdown tables from result files
 ```
 
 Results go to `build/perf/` (not in git; `--out` moves them), each link's log
-to `logs/` beside them. `--runs N` takes more runs than 10. `web.mjs` also takes `--group landing|firstRun|app|map` and
-`--temp cold|warm` for a part of it; `api.mjs --only <text>` takes the routes
+to `logs/` beside them. `--runs N` takes more runs than 10. `web.mjs` also takes `--group
+landing|firstRun|app|map|firstRun.nofix|app.nofix` and `--temp cold|warm` for a
+part of it; `api.mjs --only <text>` takes the routes
 whose name has that text, and `--profile none|wifi|slow4g` a part of its run.
 
 ## The link
@@ -111,7 +112,10 @@ list.
 | `notes` | free text |
 
 A runner may add its own fields. The web's: `lcp`, `cls`, `totalBlockingMs`
-(long tasks over 50 ms, in the last page of the path) and P1's `waits`.
+(long tasks over 50 ms, in the last page of the path), P1's `waits` and
+`appMs`: `{ runs, median, p90 }`, what the app's own mark said for the same
+wait in the same runs, where it has one
+(Timing marks, under [The web app](internals.md#the-web-app)).
 
 ## The paths
 
@@ -122,8 +126,21 @@ and end condition in its section below.
 
 A Pixel 7 screen in headless Chromium, location allowed and at PGP for the
 signed-in paths. A tap's time is its `click` event; the end is the first
-animation frame in which the condition holds. Before each tap the link has
-been quiet for 300 ms, as if the user had read the screen first.
+animation frame in which the condition holds and the content can be read: at
+half its opacity or more, every fade around it included. Before each tap the
+link has been quiet for 300 ms, as if the user had read the screen first.
+
+It is always Wednesday 14 April 2027, 10:00 in Singapore, when a profile's runs
+start: a teaching week, with the stub's class at 10:50. So the card is the
+same at 03:00 and at 15:00. The stub starts there (`STUB_NOW`), and
+`shiftClock` moves the page's `Date` and its location fixes' times to match.
+Playwright's own clock isn't used, because it replaces `performance.now()`,
+timers and animation frames too. The day has to be still to come: replies carry
+the stub's date, and a browser counts a file dated months ago as old and asks
+for it again. Once it has passed the runner stops and says so.
+
+The map paths run one browser at a time, after the rest: four at once made them
+10 to 23% slower on wifi.
 
 **Cold** is a new browser context: nothing cached, no service worker. Tabs
 and later taps are then the first of that visit, after the service worker has
@@ -147,12 +164,29 @@ connection.
 | P6 | switching "Allow for packed buses" | the "Saved" toast |
 | P8 | tapping the KR MRT favourite | its card, "Updated hh:mm" under it |
 | P10 | opening `/` | its largest paint |
+| P1.nofix | as P1 | as P1 |
+| P3b.nofix | as P3b | as P3b |
+| P4.nearby.nofix | tapping Nearby | the words that ask for location, in place of the stops |
+| P4.now.nofix | tapping Now, from Nearby | the card |
 
 - In P1 and P2, warm is someone signed out who has been here before.
 - P6 includes the 400 ms the app waits for more changes before it saves.
 - P8: the web has no button that starts a trip. The server follows one by
   itself, so planning a trip is the nearest a tap comes.
-- A path whose page crashes is printed as `NOT MEASURED` and left out.
+- `.nofix`: location is allowed, but no fix ever comes, as on a phone whose GPS
+  is cold. The runner grants the permission and sets no position, which leaves
+  `getCurrentPosition` pending until the app's own 8 s limit and
+  `watchPosition` for good. Setting no position through the browser's debugger
+  won't do: it fails at once.
+- P5b taps D2, A1, K and R1 in turn, by the run's number, so every profile and
+  temperature has the same mix.
+- P5 and P5c, cold: the service worker downloads the whole map file (3.4 MB)
+  meanwhile, and `bytes` holds what had come by the end of the path. A faster
+  run counts fewer: compare them by time and requests.
+- A path whose page throws, answers other than 200 or 304, paints nothing or
+  never reaches its end is printed as `NOT MEASURED` with the reason, left out
+  of the results in every shard, and the runner exits 1. So are the paths that
+  were to follow on the same page.
 
 ### API
 
@@ -275,7 +309,7 @@ same Mac. Never quote one as what a phone does.
 - The Mac's processor is far faster than a phone's, so time spent in
   JavaScript hardly shows. WebGL is the other way round: it runs in software
   here, so P5 and P5c cost more than on a phone.
-- Location comes at once; a real fix can take seconds.
+- Location comes at once or, in `.nofix`, never; a real fix is in between.
 - Network-bound paths repeat to within a few per cent. On wifi, what the
   processor does is most of P3, P5 and P5c, and those move by a fifth or
   more with what else the Mac is doing: compare medians taken back to back,

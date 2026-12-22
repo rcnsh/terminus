@@ -1693,6 +1693,58 @@ map; and Settings. It uses the same routes as the account page, with the session
   `#app` instead of the screen. Windows' contrast themes get the system's
   colours for what's on.
 
+- **Timing marks** (`account/dom.js`, `assets/send-timings.js`; the server's
+  side is in [analytics.md](analytics.md#app-and-website-timings-switch-timing-rows-clienttiming)).
+  `startTiming` notes when a wait begins, and `endTiming` ends it on the first
+  animation frame after the state that shows the content. The wait is dropped
+  when the page is hidden, when it fails or when the user goes elsewhere, so a
+  number is always a wait someone sat through. Finished ones are kept in memory
+  (`timings`, 200 at most) and as `performance.measure` entries of the same
+  name, which DevTools and `scripts/perf/web.mjs` read. They live in `dom.js`,
+  not a module of their own, because a module is one more request on every
+  launch.
+
+  | Metric | From | Until |
+  | --- | --- | --- |
+  | `launch_first_frame` | the navigation's start | the tabs and the first tab's skeleton drawn |
+  | `launch_first_card` | the navigation's start | a card on Now, kept or fresh |
+  | `launch_fresh_card` | the navigation's start | the card from this launch's own answer |
+  | `start_tap_next_screen` | "Use terminus in this browser only" | setup's first step |
+  | `onboarding_first_card` | setup's last tap, or Skip setup | the first card asked for after it |
+  | `tab_switch` | the address changing to the tab's | Now: a card. Nearby: "Updated hh:mm". Stops: the counts of buses. Settings: its rows |
+  | `map_first_frame` | the address changing to the map's | the first frame with the route lines |
+  | `map_first_bus` | choosing a service | "3 buses on D2" |
+  | `profile_save` | the last change made | "Saved" |
+  | `request_total` | asking the API | the reply's last byte; one request in ten, at random |
+
+  - `start` is `cold` for the first of its kind since the page loaded, each tab
+    being a kind, and `warm` after.
+  - A launch on another tab times no card, and a link into a tab's own pages
+    (`#buses/stop/…`) times no tab.
+  - The day plan shown offline isn't a card here.
+  - Two waits run across a page load. `carryTiming` leaves the metric's name and
+    its starting time in `sessionStorage`, and the next page takes them out as
+    it starts.
+  - A tab and the "Saved" toast are timed to the frame they are put on the page,
+    where their fade starts.
+
+  **Sending.** Every live `/api/me` answer says whether timings are wanted
+  (`x-terminus-timings`). `on` loads the sender with `import()`; until then
+  nobody downloads it, and it is not in `SHELL_FILES`. `off` drops what waits.
+  An answer that doesn't say changes nothing. A batch goes on a timer or as the
+  page is put away, at most one a minute for the whole browser
+  (`terminus.timingsSent` in `localStorage` holds when), of a random 20 when
+  more wait. It has no cookie and is never tried again. "Send crash reports"
+  turned off silences this too.
+
+  **The service worker** passes a live reply through as it came. In the copy it
+  keeps, it adds `x-terminus-cached` and takes `x-terminus-timings` out, so the
+  page can tell a copy by the first and could learn nothing from it by the
+  second. It leaves the `POST` alone. Going from a page it controls to another
+  address, Chromium often loses a request made on the way out, whether by
+  `fetch` with `keepalive` or `sendBeacon` (seen on 23 December 2026), so that
+  batch may be lost; hiding or closing the app sends it.
+
 - **Install.** `/manifest.webmanifest` has `start_url` `/app/`, the icons in
   `assets/icons` (drawn by `apps/android/store/render.swift`), and a share
   target that opens Settings with a shared NUSMods link ready to import. On an

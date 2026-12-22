@@ -128,7 +128,7 @@ apps/web/public/
                       settings-pages.js (Settings, shared with the app), preview.js (the
                       card), profile.js (the profile and /api/campus, shared), search.js
                       (ranking, tested) + search-box.js; journey.js (the card styles,
-                      as on Android); dom.js has t, api, clock; sky.js (Now's sky
+                      as on Android); dom.js has t, api, clock and the timing marks; sky.js (Now's sky
                       and horizon), daylight.js (its colours by the hour), livery.js
                       (the services' stripes)
   app/                Installed web app: app.js (Now, tabs), buses.js (Stops tab), map.js
@@ -144,6 +144,7 @@ apps/web/public/
                       API tests; Mediabunny encodes). index.html only forwards there
   assets/             ui.js (Preact, hooks, htm, stores), site.css (shared colours/type),
                       i18n.js, zh.js (Chinese), theme.js, landing.js, docs.js (/docs),
+                      send-timings.js (sends the marks, loaded only while they are wanted),
                       tabbar.css (the app's bar), fonts.css + fonts/ (self-hosted), shots/;
                       sky.css + sky-phase.js + sky-page.js: the app's sky on the site's pages
   vendor/             Preact + htm (scripts/vendor/vendor-preact.sh), MapLibre GL + PMTiles
@@ -188,8 +189,9 @@ apps/ios/
 scripts/              map-tiles.sh (+ map-tiles.lock), android-deps.sh (+ android_deps.py),
                       format-swift.sh, loc.mjs (pnpm loc)
 scripts/perf/         The performance harness (docs/performance.md): link.mjs (the slow network, with
-                      shape.mjs and edge.mjs), api.mjs, web.mjs, mac.mjs (+ mac-app.mjs), results.mjs,
-                      report.mjs
+                      shape.mjs and edge.mjs), api.mjs, web.mjs (with web-page.mjs, in the page,
+                      and web-runs.mjs, its jobs and what counts), mac.mjs (+ mac-app.mjs),
+                      results.mjs, report.mjs
 scripts/release/      release.sh, release-beta.sh (+ release-lib.sh, their shared checks;
                       verify-sparkle.swift, release-check.py), github-release.sh, package-mac.sh,
                       appcast.py, release-notes.py
