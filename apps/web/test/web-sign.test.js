@@ -35,11 +35,11 @@ const stopped = (svc) =>
     resumesAt: new Date(Date.now() + 8 * 3600_000).toISOString(),
     eta: null,
   });
-const sign = (board) => ({ stop: { code: 'PGP', name: 'PGP', longName: 'PGP' }, walkS: null, available: true, board });
+const sign = (board, walkS = null) => ({ stop: { code: 'PGP', name: 'PGP', longName: 'PGP' }, walkS, available: true, board });
 
-const draw = async (board, onLine = () => {}) => {
+const draw = async (board, onLine = () => {}, walkS = null) => {
   const root = document.getElementById('root');
-  render(html`<${S.StopSign} s=${sign(board)} pinned=${null} onStop=${() => {}} onLine=${onLine} />`, root);
+  render(html`<${S.StopSign} s=${sign(board, walkS)} pinned=${null} onStop=${() => {}} onLine=${onLine} />`, root);
   await settle();
   return root;
 };
@@ -87,5 +87,12 @@ test('no live data: says so, without the stopped services', async () => {
   await settle();
   assert.ok(root.textContent.includes('No times right now'));
   assert.equal(root.querySelectorAll('.bt-row.stopped').length, 0);
+  render(null, root);
+});
+
+test('a stop with a walking time says how many minutes away it is', async () => {
+  const root = await draw([row('A1')], () => {}, 200);
+  assert.equal(root.querySelector('.plate-walk').textContent, '3 min walk');
+  assert.ok(root.textContent.includes('A1'));
   render(null, root);
 });

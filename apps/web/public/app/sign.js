@@ -1,7 +1,7 @@
 import { Bar, Icon, Skeleton, html, store, useStore, widthOf } from '/assets/ui.js';
 import { PIN_COUNT_KEY, inkOn, t } from '/account/dom.js';
 import { togglePin } from '/account/profile.js';
-import { NEXT, Row, STAR, colorOf, etaText as minutesText, saidRow, svcVars } from '/app/board.js';
+import { NEXT, Row, STAR, colorOf, etaText as minutesText, mins, saidRow, svcVars } from '/app/board.js';
 import { local } from '/assets/storage.js';
 
 const BUS =

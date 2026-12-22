@@ -9,7 +9,7 @@ const SEAT = '<path d="M6 20v-5.5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2V20M8 12.5V6a2 2 
 const PEOPLE =
   '<circle cx="8.5" cy="7.5" r="2.8"/><circle cx="16" cy="7.5" r="2.8"/><path d="M3.5 20v-1.5a4 4 0 0 1 4-4h2a4 4 0 0 1 4 4V20M14 14.5h3a4 4 0 0 1 4 4V20"/>';
 
-const mins = (s) => Math.max(1, Math.round(s / 60));
+export const mins = (s) => Math.max(1, Math.round(s / 60));
 
 const approx = (quality) => quality === 'scheduled' || quality === 'stale';
 
