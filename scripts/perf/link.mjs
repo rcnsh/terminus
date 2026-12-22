@@ -16,7 +16,7 @@ import { Lane, ShapedSocket, Turns, realClock } from './shape.mjs';
 const TCP_AND_TLS_ROUND_TRIPS = 2;
 const TCP_ROUND_TRIPS = 1;
 const FRAME_BYTES = 16_384;
-const LOOPBACK = new Set(['127.0.0.1', '[::1]', 'localhost']);
+const LOOPBACK = /^(127\.0\.0\.1|\[::1\]|localhost):(\d+)$/;
 const HEADERS_FILE = new URL('../../apps/web/public/_headers', import.meta.url);
 const NOT_FORWARDED = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'http2-settings']);
 
@@ -71,18 +71,25 @@ function sendInTurns(turns, out, { status, headers, body }) {
 const wasCutShort = (out) => !out.headersSent || !out.writableEnded || Boolean(out.rstCode);
 
 export function loopbackTarget(target) {
-  const url = URL.canParse(`http://${target}`) ? new URL(`http://${target}`) : null;
-  if (!url?.port || !LOOPBACK.has(url.hostname)) throw new Error(`target ${target}: use 127.0.0.1, [::1] or localhost, and a port`);
-  return { host: url.hostname.replace(/^\[|\]$/g, ''), port: url.port };
+  const [, host, port] = LOOPBACK.exec(target) ?? [];
+  if (!port) throw new Error(`target ${target}: use 127.0.0.1, [::1] or localhost, and a port`);
+  return { host: host.replace(/^\[|\]$/g, ''), port };
 }
 
-export function createLink({ profile, target, tls = null, edge = true, log = () => {}, clock = realClock }) {
+export function createLink({
+  profile,
+  target,
+  tls = null,
+  edge = true,
+  log = () => {},
+  clock = realClock,
+  agent = new http.Agent({ keepAlive: true }),
+}) {
   const { rttMs, downBitsPerSecond, upBitsPerSecond } = profile;
   const { host: targetHost, port: targetPort } = loopbackTarget(target);
   const targetOrigin = `http://localhost:${targetPort}`;
   const up = new Lane({ bitsPerSecond: upBitsPerSecond, delayMs: rttMs / 2, clock });
   const down = new Lane({ bitsPerSecond: downBitsPerSecond, delayMs: rttMs / 2, clock });
-  const agent = new http.Agent({ keepAlive: true });
   const rules = parseHeaderRules(readFileSync(HEADERS_FILE, 'utf8'));
   const ticketKeys = randomBytes(48);
   const live = new Set();

@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
 import http from 'node:http';
 import http2 from 'node:http2';
+import { mkdtempSync, rmSync } from 'node:fs';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import tls from 'node:tls';
 import { gunzipSync } from 'node:zlib';
 import { atEdge, cacheControlFor, encodingFor, parseHeaderRules } from '../../../scripts/perf/edge.mjs';
 import { createLink, loopbackTarget, makeCertificate } from '../../../scripts/perf/link.mjs';
@@ -155,26 +160,45 @@ test('a small reply waits for the frame on the wire and nothing else of a big on
   assert.ok(bigFrames >= 4, `the big one went on: ${bigFrames} frames`);
 });
 
-test('over HTTP/2, a small reply goes in between the parts of a big one asked for first', async (t) => {
-  const big = 4_000_000;
-  const target = http.createServer((req, res) => res.end(Buffer.alloc(req.url === '/big' ? big : 10))).listen(0, '127.0.0.1');
+async function linkTo(t, answer, over = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'perf-test-'));
+  const [targetSocket, linkSocket] = [join(dir, 'target'), join(dir, 'link')];
+  const target = http.createServer(answer).listen(targetSocket);
   await once(target, 'listening');
-  const profile = { rttMs: 0, downBitsPerSecond: 80_000_000, upBitsPerSecond: 80_000_000 };
-  const log = [];
-  const link = createLink({ profile, target: `127.0.0.1:${target.address().port}`, tls: makeCertificate(), log: (e) => log.push(e) });
-  link.server.listen(0, '127.0.0.1');
+  const agent = new http.Agent({ keepAlive: true });
+  agent.createConnection = () => net.connect(targetSocket);
+  const log = new EventEmitter();
+  const profile = { rttMs: 0, downBitsPerSecond: 800_000, upBitsPerSecond: 80_000_000 };
+  const link = createLink({
+    profile,
+    target: 'localhost:80',
+    tls: makeCertificate(),
+    agent,
+    log: (e) => log.emit(e.type, e),
+    ...over,
+  });
+  link.server.listen(linkSocket);
   await once(link.server, 'listening');
-  const client = http2.connect(`https://localhost:${link.server.address().port}`, {
-    rejectUnauthorized: false,
+  const client = http2.connect('https://localhost', {
+    createConnection: () => tls.connect({ path: linkSocket, ALPNProtocols: ['h2'], rejectUnauthorized: false }),
     settings: { initialWindowSize: 6_000_000 },
   });
   t.after(async () => {
     client.destroy();
     await link.close();
+    target.closeAllConnections();
     target.close();
+    rmSync(dir, { recursive: true, force: true });
   });
   await once(client, 'connect');
   client.setLocalWindowSize(16_000_000);
+  return { link, log, client };
+}
+
+test('over HTTP/2, a small reply goes in between the parts of a big one asked for first', async (t) => {
+  const big = 4_000_000;
+  const profile = { rttMs: 0, downBitsPerSecond: 80_000_000, upBitsPerSecond: 80_000_000 };
+  const { link, client } = await linkTo(t, (req, res) => res.end(Buffer.alloc(req.url === '/big' ? big : 10)), { profile });
   const got = { '/big': 0, '/small': 0 };
   const ask = (path) => client.request({ ':path': path }).on('data', (chunk) => (got[path] += chunk.length));
   const first = ask('/big');
@@ -184,37 +208,14 @@ test('over HTTP/2, a small reply goes in between the parts of a big one asked fo
   assert.ok(got['/big'] < big / 2, `${got['/big']} bytes of the big reply came first`);
   await once(first, 'end');
   assert.equal(got['/big'], big);
-  assert.equal(log.filter((e) => e.type === 'connect').length, 1);
-  assert.deepEqual(link.counts().requests, 2);
+  assert.deepEqual([link.counts().requests, link.counts().connections], [2, 1]);
 });
-
-async function linkTo(t, answer, { tls = makeCertificate(), ...over } = {}) {
-  const target = http.createServer(answer).listen(0, '127.0.0.1');
-  await once(target, 'listening');
-  const log = new EventEmitter();
-  const profile = { rttMs: 0, downBitsPerSecond: 800_000, upBitsPerSecond: 80_000_000 };
-  const link = createLink({
-    profile,
-    target: `127.0.0.1:${target.address().port}`,
-    tls,
-    log: (e) => e.type === 'request' && log.emit('request', e),
-    ...over,
-  });
-  link.server.listen(0, '127.0.0.1');
-  await once(link.server, 'listening');
-  t.after(async () => {
-    await link.close();
-    target.closeAllConnections();
-    target.close();
-  });
-  return { link, log, target, port: link.server.address().port };
-}
 
 test('over HTTP/2, about one frame of a big reply arrives ahead of a small one, not the three Node would buffer', async (t) => {
   const FRAME = 16_384;
   const asked = new EventEmitter();
   const profile = { rttMs: 0, downBitsPerSecond: 4_000_000, upBitsPerSecond: 80_000_000 };
-  const { port } = await linkTo(
+  const { client } = await linkTo(
     t,
     (req, res) => {
       asked.emit(req.url);
@@ -222,10 +223,6 @@ test('over HTTP/2, about one frame of a big reply arrives ahead of a small one, 
     },
     { profile },
   );
-  const client = http2.connect(`https://127.0.0.1:${port}`, { rejectUnauthorized: false, settings: { initialWindowSize: 6_000_000 } });
-  t.after(() => client.destroy());
-  await once(client, 'connect');
-  client.setLocalWindowSize(16_000_000);
   let big = 0;
   const ask = (path) => client.request({ ':path': path }).on('error', () => {});
   const first = ask('/big').on('data', (chunk) => (big += chunk.length));
@@ -243,12 +240,10 @@ test('over HTTP/2, about one frame of a big reply arrives ahead of a small one, 
 
 test('a request the client cancels is logged as aborted, before its answer or in the middle of it', async (t) => {
   const target = new EventEmitter();
-  const { log, port } = await linkTo(t, (req, res) => {
+  const { log, client } = await linkTo(t, (req, res) => {
     if (req.url === '/never') target.emit('asked');
     else res.end(Buffer.alloc(req.url === '/big' ? 400_000 : 10));
   });
-  const client = http2.connect(`https://127.0.0.1:${port}`, { rejectUnauthorized: false });
-  t.after(() => client.destroy());
   const ask = (path) => client.request({ ':path': path }).on('error', () => {});
   const logged = async () => (await once(log, 'request'))[0];
 
@@ -270,9 +265,7 @@ test('a request the client cancels is logged as aborted, before its answer or in
 });
 
 test('a HEAD request over HTTP/2 is answered, and is then no longer open', async (t) => {
-  const { link, log, port } = await linkTo(t, (_req, res) => res.end());
-  const client = http2.connect(`https://127.0.0.1:${port}`, { rejectUnauthorized: false });
-  t.after(() => client.destroy());
+  const { link, log, client } = await linkTo(t, (_req, res) => res.end());
   const logged = once(log, 'request');
   const [headers] = await once(client.request({ ':method': 'HEAD', ':path': '/' }).resume(), 'response');
   assert.equal(headers[':status'], 200);
@@ -282,7 +275,7 @@ test('a HEAD request over HTTP/2 is answered, and is then no longer open', async
 
 test('the link takes no target but this machine', () => {
   assert.deepEqual(loopbackTarget('127.0.0.1:8801'), { host: '127.0.0.1', port: '8801' });
-  assert.deepEqual(loopbackTarget('localhost:8801'), { host: 'localhost', port: '8801' });
+  assert.deepEqual(loopbackTarget('localhost:80'), { host: 'localhost', port: '80' });
   assert.deepEqual(loopbackTarget('[::1]:8801'), { host: '::1', port: '8801' });
   for (const target of ['terminus.run:443', '127.0.0.1.example.com:80', 'localhost@example.com:81', '0.0.0.0:8801', '127.0.0.1', ''])
     assert.throws(() => createLink({ profile: PROFILES.wifi, target }), /use 127\.0\.0\.1/, target);
