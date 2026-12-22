@@ -178,6 +178,31 @@ test('the edge answers for files as Cloudflare does: etag, cache rules, 304, com
   assert.equal(again.body.length, 0);
 });
 
+test('a page has no etag and is sent whole every time, as in production', () => {
+  const body = Buffer.from('<p>terminus</p>'.repeat(50));
+  for (const headers of [
+    { 'content-type': 'text/html; charset=utf-8' },
+    { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-cache', etag: 'W/"landing"' },
+  ]) {
+    const page = { method: 'GET', path: '/', status: 200, headers, body };
+    assert.equal(atEdge({ ...page, requestHeaders: {} }).headers.etag, undefined);
+    const again = atEdge({ ...page, requestHeaders: { 'if-none-match': 'W/"landing", *' } });
+    assert.equal(again.status, 200);
+    assert.deepEqual(again.body, body);
+  }
+});
+
+test('the manifest is compressed and revalidated, and a woff2 font is not compressed', () => {
+  const file = { method: 'GET', status: 200, headers: { 'content-type': 'application/octet-stream' }, body: Buffer.alloc(500, 'a') };
+  const requestHeaders = { 'accept-encoding': 'gzip' };
+  const manifest = atEdge({ ...file, path: '/manifest.webmanifest', requestHeaders });
+  assert.equal(manifest.headers['content-type'], 'application/manifest+json');
+  assert.equal(manifest.headers['content-encoding'], 'gzip');
+  const again = { ...requestHeaders, 'if-none-match': manifest.headers.etag };
+  assert.equal(atEdge({ ...file, path: '/manifest.webmanifest', requestHeaders: again }).status, 304);
+  assert.equal(atEdge({ ...file, path: '/assets/inter.woff2', requestHeaders }).headers['content-encoding'], undefined);
+});
+
 test('the edge leaves API caching alone and compresses only what Cloudflare compresses', () => {
   const answer = { method: 'GET', path: '/api/me', status: 200, requestHeaders: { 'accept-encoding': 'br' } };
   const json = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
@@ -187,6 +212,18 @@ test('the edge leaves API caching alone and compresses only what Cloudflare comp
   assert.equal(atEdge({ ...answer, headers: json, body: Buffer.from('{}') }).headers['content-encoding'], undefined);
   const tiles = { 'content-type': 'application/vnd.pmtiles', 'cache-control': 'public, max-age=86400' };
   assert.equal(atEdge({ ...answer, headers: tiles, body: Buffer.alloc(500) }).body.length, 500);
+  const encodingOf = (status, bytes, accepts) => {
+    const reply = atEdge({
+      ...answer,
+      status,
+      headers: json,
+      body: Buffer.alloc(bytes, 'a'),
+      requestHeaders: { 'accept-encoding': accepts },
+    });
+    return reply.headers['content-encoding'];
+  };
+  assert.deepEqual([encodingOf(200, 48, 'gzip'), encodingOf(200, 47, 'gzip'), encodingOf(200, 49, 'br')], ['gzip', undefined, undefined]);
+  assert.deepEqual([encodingOf(404, 500, 'gzip'), encodingOf(403, 500, 'gzip'), encodingOf(500, 500, 'gzip')], ['gzip', 'gzip', undefined]);
   assert.equal(encodingFor('gzip, deflate, br, zstd'), 'zstd');
   assert.equal(encodingFor('identity'), null);
 });

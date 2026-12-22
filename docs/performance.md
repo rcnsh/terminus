@@ -51,9 +51,14 @@ node scripts/perf/link.mjs --profile slow4g --listen 8802 --target 127.0.0.1:880
   what [Cloudflare compresses](https://developers.cloudflare.com/speed/optimization/content/compression/)
   (zstd, else Brotli, else gzip, by `Accept-Encoding`), gives static files an
   `ETag`, the `Cache-Control` from `apps/web/public/_headers` or the default,
-  and answers 304. `--raw` turns this off.
-- Big replies go out 16 kB at a time, so replies on one HTTP/2 connection
-  take turns. They share evenly: the browser's own priorities aren't
+  and answers 304. HTML has no `ETag` and is sent whole every time: measured
+  in production, `/`, `/app/`, `/account/` and `/privacy/` arrive without
+  one. `--raw` turns all of this off.
+- Replies on one HTTP/2 connection take turns, one frame (16 kB, HTTP/2's
+  default) at a time, and nothing waits in a buffer behind the frame being
+  sent. So a small reply beside a big one costs its own time plus what is
+  left of one frame: up to 82 ms on `slow4g` and 4.4 ms on `wifi`, half that
+  on average. They share evenly: the browser's own priorities aren't
   followed, as Cloudflare's edge would.
 - The stub writes its own address into `/map/style.json` and redirects; the
   link replaces it with the address the client used, so nothing goes round it.

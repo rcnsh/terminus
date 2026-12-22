@@ -3,20 +3,61 @@ import { brotliCompressSync, constants, gzipSync, zstdCompressSync } from 'node:
 
 const COMPRESSED_TYPES = new Set([
   'text/html',
+  'text/richtext',
   'text/plain',
   'text/css',
-  'text/markdown',
-  'text/javascript',
+  'text/x-script',
+  'text/x-component',
+  'text/x-java-source',
+  'text/x-markdown',
   'application/javascript',
-  'application/json',
-  'application/manifest+json',
-  'application/xml',
-  'application/x-protobuf',
-  'application/wasm',
-  'image/svg+xml',
+  'application/x-javascript',
+  'text/javascript',
+  'text/js',
   'image/x-icon',
+  'image/vnd.microsoft.icon',
+  'application/x-perl',
+  'application/x-httpd-cgi',
+  'text/xml',
+  'application/xml',
+  'application/rss+xml',
+  'application/vnd.api+json',
+  'application/x-protobuf',
+  'application/json',
+  'multipart/bag',
+  'multipart/mixed',
+  'application/xhtml+xml',
+  'font/ttf',
+  'font/otf',
+  'font/x-woff',
+  'image/svg+xml',
+  'application/vnd.ms-fontobject',
+  'application/ttf',
+  'application/x-ttf',
+  'application/otf',
+  'application/x-otf',
+  'application/truetype',
+  'application/opentype',
+  'application/x-opentype',
+  'application/font-woff',
+  'application/eot',
+  'application/font',
+  'application/font-sfnt',
+  'application/wasm',
+  'application/javascript-binast',
+  'application/manifest+json',
+  'application/ld+json',
+  'application/graphql+json',
+  'application/geo+json',
 ]);
-const SMALLEST_COMPRESSED_BYTES = 50;
+const UNTYPED = 'application/octet-stream';
+const ASSET_TYPES = {
+  ico: 'image/vnd.microsoft.icon',
+  txt: 'text/plain; charset=utf-8',
+  webmanifest: 'application/manifest+json',
+};
+const SMALLEST_COMPRESSED_BYTES = { zstd: 50, br: 50, gzip: 48 };
+const COMPRESSED_STATUSES = new Set([200, 403, 404]);
 const ASSET_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 
 const ENCODERS = {
@@ -62,23 +103,28 @@ export function cacheControlFor(path, rules) {
 
 const sameEtag = (ifNoneMatch, etag) => (ifNoneMatch ?? '').split(',').some((tag) => tag.trim().replace(/^W\//, '') === etag);
 
+const typeOf = (headers) => (headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+
 function withAssetHeaders({ path, headers, body, rules }) {
   const cacheControl = headers['cache-control'];
   const fromAssets = !cacheControl || cacheControl === 'private, no-cache';
-  if (headers.etag || !fromAssets) return headers;
-  return { ...headers, etag: `"${digest(body)}"`, 'cache-control': cacheControl ?? cacheControlFor(path, rules) };
+  const { etag = fromAssets ? `"${digest(body)}"` : undefined, ...rest } = headers;
+  if (fromAssets) {
+    rest['cache-control'] = cacheControl ?? cacheControlFor(path, rules);
+    if (headers['content-type'] === UNTYPED) rest['content-type'] = ASSET_TYPES[path.split('.').pop()] ?? UNTYPED;
+  }
+  return etag && typeOf(headers) !== 'text/html' ? { ...rest, etag } : rest;
 }
 
 export function atEdge({ method, path, requestHeaders, status, headers, body, rules = [] }) {
-  if (status !== 200) return { status, headers, body };
-  const out = method === 'GET' ? withAssetHeaders({ path, headers, body, rules }) : { ...headers };
-  if (method === 'GET' && out.etag !== headers.etag && sameEtag(requestHeaders['if-none-match'], out.etag)) {
+  if (!COMPRESSED_STATUSES.has(status)) return { status, headers, body };
+  const out = method === 'GET' && status === 200 ? withAssetHeaders({ path, headers, body, rules }) : { ...headers };
+  if (method === 'GET' && out.etag && out.etag !== headers.etag && sameEtag(requestHeaders['if-none-match'], out.etag)) {
     const { 'content-type': _type, 'content-length': _length, ...kept } = out;
     return { status: 304, headers: kept, body: Buffer.alloc(0) };
   }
-  const type = (headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
   const encoding = encodingFor(requestHeaders['accept-encoding']);
-  if (!encoding || headers['content-encoding'] || !COMPRESSED_TYPES.has(type) || body.length < SMALLEST_COMPRESSED_BYTES)
+  if (!encoding || headers['content-encoding'] || !COMPRESSED_TYPES.has(typeOf(out)) || body.length < SMALLEST_COMPRESSED_BYTES[encoding])
     return { status, headers: out, body };
   if (out.etag && !out.etag.startsWith('W/')) out.etag = `W/${out.etag}`;
   const vary = [out.vary, 'accept-encoding'].filter(Boolean).join(', ');
