@@ -109,7 +109,8 @@ function timeRequest(path, res, start, from) {
     .then(
       () => crossedNetwork() && !hiddenSince(from) && keepTiming('request_total', start, from),
       () => crossedNetwork(),
-    );
+    )
+    .catch(() => {});
 }
 
 const [carried, carriedAt] = perTab.json(CARRIED_KEY) ?? [];
