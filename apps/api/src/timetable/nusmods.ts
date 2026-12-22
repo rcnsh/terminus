@@ -2,7 +2,7 @@ import venuesJson from '../../data/venues.json' with { type: 'json' };
 import roomsJson from '../../data/rooms.json' with { type: 'json' };
 import { type LessonWeeks, type Term, termsForImport } from './calendar.ts';
 import { m } from '../i18n.ts';
-import { called } from '../timing.ts';
+import { called, timed } from '../timing.ts';
 
 type VenueEntry = { stop: string; m: number; lat?: number; lon?: number; stops?: Record<string, number> };
 const VENUES = venuesJson as { venues: Record<string, VenueEntry> };
@@ -158,7 +158,7 @@ async function fetchModule(fetchImpl: FetchLike, apiBase: string, ay: string, mo
     );
     if (res.status === 404) return { status: 'missing' };
     if (!res.ok) return { status: 'failed' };
-    const mod = (await res.json()) as { semesterData?: Array<{ semester: number; timetable: TimetableRow[] }> };
+    const mod = (await timed('other', () => res.json())) as { semesterData?: Array<{ semester: number; timetable: TimetableRow[] }> };
     const sem = mod.semesterData?.find((x) => x.semester === semester);
     return sem ? { status: 'ok', timetable: sem.timetable } : { status: 'missing' };
   } catch {

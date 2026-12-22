@@ -2,7 +2,7 @@ import type { Answer, Env, ScoredOption, StopArrivals } from '../types.ts';
 import { collectingMemo } from './collect.ts';
 import { analyticsEnabled, writeRow } from '../analytics-rows.ts';
 import type { RowFields } from '../analytics-rows.ts';
-import { CALLS, called } from '../timing.ts';
+import { CALLS, called, timed } from '../timing.ts';
 import type { Call, Took } from '../timing.ts';
 
 export { analyticsEnabled };
@@ -245,5 +245,5 @@ export async function aeSql(env: Env, q: string, fetchImpl: typeof fetch = fetch
     }),
   );
   if (!res.ok) throw new Error(`Analytics Engine answered ${res.status}`);
-  return ((await res.json()) as { data: Record<string, unknown>[] }).data;
+  return ((await timed('other', () => res.json())) as { data: Record<string, unknown>[] }).data;
 }

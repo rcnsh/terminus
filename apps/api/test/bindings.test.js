@@ -19,6 +19,7 @@ import { getArrivals } from '../src/feeds/fms.ts';
 import { FeedGate } from '../src/feeds/feedgate.ts';
 import { Trip } from '../src/push/tripdo.ts';
 import { TTL } from '../src/config.ts';
+import { aeSql } from '../src/ops/analytics.ts';
 import { CALLS, RequestTiming, called, edgeCache, inBackground, timingOf, withTimedBindings, withTiming } from '../src/timing.ts';
 
 const BASE = 'https://bus.example.test';
@@ -166,6 +167,17 @@ test('calls side by side are timed once, in their own kind and out of compute', 
     assert.ok(ms[c] >= 35 && ms[c] <= totalMs, `${c} ${ms[c]} of ${totalMs}`);
     assert.equal(calls[c], 5);
   }
+  assert.ok(computeMs <= totalMs - 35, `compute ${computeMs} of ${totalMs}`);
+});
+
+test('reading a slow answer is a wait on its call, counted once, and not compute', async () => {
+  const timing = new RequestTiming();
+  const slowBody = async () => ({ ok: true, status: 200, json: () => sleep(40).then(() => ({ data: [{ n: 1 }] })) });
+  const rows = await withTiming(timing, () => aeSql({ CF_ACCOUNT_ID: 'a', ANALYTICS_TOKEN: 't' }, 'SELECT 1', slowBody));
+  assert.deepEqual(rows, [{ n: 1 }]);
+  const { ms, calls, totalMs, computeMs } = timing.took();
+  assert.equal(calls.other, 1);
+  assert.ok(ms.other >= 35, `other ${ms.other} of ${totalMs}`);
   assert.ok(computeMs <= totalMs - 35, `compute ${computeMs} of ${totalMs}`);
 });
 
