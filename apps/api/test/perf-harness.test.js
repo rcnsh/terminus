@@ -12,9 +12,10 @@ import { gunzipSync } from 'node:zlib';
 import { Waits, dexoptStatus, readLine, sumOf } from '../../../scripts/perf/android-log.mjs';
 import { Canary } from '../../../scripts/perf/canary.mjs';
 import { atEdge, cacheControlFor, encodingFor, parseHeaderRules } from '../../../scripts/perf/edge.mjs';
+import { parseLogLine, parseMark, sumOfWaits, summaryOf, trafficBetween } from '../../../scripts/perf/ios-log.mjs';
 import { createLink, loopbackTarget, makeCertificate } from '../../../scripts/perf/link.mjs';
 import { countIn } from '../../../scripts/perf/mac.mjs';
-import { parseMark } from '../../../scripts/perf/mac-app.mjs';
+import { parseMark as parseMacMark } from '../../../scripts/perf/mac-app.mjs';
 import { PROFILES, profileNamed } from '../../../scripts/perf/profiles.mjs';
 import { reportOf } from '../../../scripts/perf/report.mjs';
 import { SteadySpeed, makeResult, median, p90, problemsIn } from '../../../scripts/perf/results.mjs';
@@ -438,9 +439,9 @@ test('the report has a table per profile and temperature, in path order, from th
 });
 
 test('the Mac runner reads only whole marks from the log', () => {
-  assert.deepEqual(parseMark('perf popover_card 12.3 warm at=1500.0'), { wait: 'popover_card', ms: 12.3, temp: 'warm', at: 1500 });
-  assert.equal(parseMark('perf popover_card 12.3 tepid at=1500.0'), null);
-  assert.equal(parseMark(''), null);
+  assert.deepEqual(parseMacMark('perf popover_card 12.3 warm at=1500.0'), { wait: 'popover_card', ms: 12.3, temp: 'warm', at: 1500 });
+  assert.equal(parseMacMark('perf popover_card 12.3 tepid at=1500.0'), null);
+  assert.equal(parseMacMark(''), null);
 });
 
 test('the Mac runner counts what reached the link within the wait', () => {
@@ -668,4 +669,46 @@ test('a result may say how many runs were taken again, and one from before that 
   assert.equal(makeResult({ ...RESULT, retaken: 2, retried: 0 }).retaken, 2);
   assert.deepEqual(problemsIn(makeResult(RESULT)), []);
   assert.throws(() => makeResult({ ...RESULT, retaken: -1, retried: 'one' }), /retaken, retried/);
+});
+
+test('the iPhone runner reads the app’s own log lines and nothing else', () => {
+  const said = 'perf launch_first_frame 2793.0 cold from=1000.5 until=3793.5 since_launched=793';
+  assert.deepEqual(parseMark(said), {
+    metric: 'launch_first_frame',
+    ms: 2793,
+    start: 'cold',
+    from: 1000.5,
+    until: 3793.5,
+    since_launched: '793',
+  });
+  assert.equal(parseLogLine(JSON.stringify({ eventMessage: said })).ms, 2793);
+  assert.equal(parseLogLine('Filtering the log data using "subsystem"'), null);
+  assert.equal(parseLogLine('{"eventMessage":"something else"}'), null);
+  assert.equal(parseLogLine('{cut off'), null);
+});
+
+test('traffic counts what reached the link in the wait, and the bytes answered by its end', () => {
+  const at = (ms) => new Date(ms).toISOString();
+  const request = (ended, durationMs, bytes) => ({ type: 'request', time: at(ended), durationMs, requestBytes: 100, responseBytes: bytes });
+  const entries = [
+    { type: 'connect', time: at(900) },
+    { type: 'connect', time: at(1_010) },
+    request(1_005, 50, 1),
+    request(1_200, 100, 2_000),
+    request(1_900, 700, 5_000),
+    request(2_100, 20, 9_000),
+    { type: 'mark', time: at(1_100) },
+  ];
+  assert.deepEqual(trafficBetween(entries, 1_000, 1_500), { requests: 2, connections: 1, bytes: 2_100 });
+});
+
+test('a path of several waits is their sum, and a summary keeps each wait', () => {
+  const run = (ms) =>
+    sumOfWaits({ open: { ms, requests: 0, connections: 0, bytes: 0 }, start: { ms: 100, requests: 8, connections: 4, bytes: 900 } });
+  assert.equal(run(50).ms, 150);
+  const summary = summaryOf([run(50), run(70), run(60)]);
+  assert.deepEqual(summary.runs, [150, 170, 160]);
+  assert.equal(summary.connections, 4);
+  assert.deepEqual(summary.waits.open, { median: 60, p90: 70, requests: 0, connections: 0 });
+  assert.equal('waits' in summaryOf([{ ms: 1, requests: 0, connections: 0, bytes: 0 }]), false);
 });
