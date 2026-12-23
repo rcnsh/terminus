@@ -206,7 +206,7 @@ extension TokenStoreTests {
         "class-started": ("Next class · GEA1000 @ UTown", "Leave by 09:00"), "rest": ("Off hours", "Day starts 10:00"),
         "free": ("Today", "No classes today"), "last-bus-warning": ("Heading home", "D2 · 22:44"),
     ]
-    app.updated = parseISODate("2026-08-27T01:00:00Z")
+    app.updated = parseISODate("2026-08-27T15:29:00Z")
     let night = parseISODate("2026-08-27T15:30:00Z")!
     app.clock = night
     for (name, (head, title)) in expected {
@@ -216,7 +216,7 @@ extension TokenStoreTests {
         #expect(l.head == head, "\(name)")
         #expect(l.big == title, "\(name)")
         #expect(l.dimmed, "\(name)")
-        #expect(l.status?.text == "Updated \(campusTime(app.updated!))", "\(name)")
+        #expect(l.status?.text == "Updated \(name == "last-bus-warning" ? "22:40" : "09:00")", "\(name)")
     }
 }
 
@@ -239,4 +239,19 @@ extension TokenStoreTests {
     let a = try JSONDecoder().decode(NextAnswer.self, from: JSONSerialization.data(withJSONObject: o))
     #expect(AnswerDetail.alerts(a, old: false) == ("Live times are down", "Last D2 from PGP in 20 min"))
     #expect(AnswerDetail.alerts(a, old: true) == (nil, nil))
+}
+
+@MainActor @Test func anEarlierDaysFavouriteIsNotShownThoughThePlanIsTodays() throws {
+    let app = AppModel(snapshot: true)
+    let tomorrows = String(decoding: try golden("class-bus"), as: UTF8.self).replacingOccurrences(of: "2026-08-27", with: "2026-08-28")
+    let favourite = Target.place(key: "mrt")
+    app.answers = [
+        .plan: try JSONDecoder().decode(NextAnswer.self, from: Data(tomorrows.utf8)),
+        favourite: try JSONDecoder().decode(NextAnswer.self, from: golden("place")),
+    ]
+    app.target = favourite
+    app.forgetEarlierDays(now: try #require(parseISODate("2026-08-27T15:59:59Z")))
+    #expect(app.shown != nil)
+    app.forgetEarlierDays(now: try #require(parseISODate("2026-08-28T01:00:30Z")))
+    #expect(app.shown == nil && app.plan != nil)
 }

@@ -270,8 +270,9 @@ final class AppModel {
 
     func forgetEarlierDays(now: Date = ServerClock.now) {
         clock = now
+        otherAnswers = otherAnswers.filter { !$0.value.fromEarlierDay(at: now) }
         guard let plan, plan.fromEarlierDay(at: now) else { return }
-        answers = otherAnswers.filter { !$0.value.fromEarlierDay(at: now) }
+        self.plan = nil
         planFetched = nil
         planKept = false
     }

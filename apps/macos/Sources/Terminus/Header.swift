@@ -87,7 +87,7 @@ struct Header: View {
         let sure = { (s: String) in [s, model.showNearby ? nil : a?.card?.quality].compactMap { $0 }.joined(separator: " · ") }
         if old {
             let why = model.error ?? model.answerError
-            let from = model.updated.map { L("Updated %@", campusTime($0)) }
+            let from = (a?.asOf.flatMap(parseISODate) ?? model.updated).map { L("Updated %@", campusTime($0)) }
             let text = [from, why].compactMap { $0 }.joined(separator: " · ")
             out.status = (why == nil ? .gray : .red, text, text)
         } else if !model.showNearby, let a, a.isClassPlan, let at = a.countdownAt {
