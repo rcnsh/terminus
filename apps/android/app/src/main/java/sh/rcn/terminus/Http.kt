@@ -26,20 +26,24 @@ internal class NetworkChanged(cause: IOException) : SocketException(cause.messag
     }
 }
 
+internal class EngineClient(private val connect: (URL) -> HttpURLConnection) {
+    fun open(url: URL): HttpURLConnection = connect(url).apply { instanceFollowRedirects = false }
+}
+
 internal object Http {
     @Volatile private var app: Context? = null
 
-    private val opened: ((URL) -> HttpURLConnection)? by lazy {
+    private val client: EngineClient? by lazy {
         val ctx = app
-        if (ctx == null || !hasEngine()) null else runCatching { Engine(ctx)::open }.getOrNull()
+        if (ctx == null || !hasEngine()) null else runCatching { EngineClient(Engine(ctx)::open) }.getOrNull()
     }
 
     fun init(ctx: Context) {
         app = ctx.applicationContext
-        Thread { opened }.start()
+        Thread { client }.start()
     }
 
-    fun open(url: URL): HttpURLConnection = opened?.invoke(url) ?: url.openConnection() as HttpURLConnection
+    fun open(url: URL): HttpURLConnection = client?.open(url) ?: url.openConnection() as HttpURLConnection
 
     private val watch by lazy { ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true } }
 

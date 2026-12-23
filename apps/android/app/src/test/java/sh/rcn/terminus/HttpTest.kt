@@ -60,6 +60,20 @@ class HttpTest {
         }
     }
 
+    private open class Reply : HttpURLConnection(URL("https://terminus.run/api/me/next")) {
+        override fun connect() {}
+
+        override fun disconnect() {}
+
+        override fun usingProxy() = false
+    }
+
+    @Test
+    fun aRequestWithTheSessionTokenIsNeverSentOnToWhereARedirectPoints() {
+        val client = EngineClient { Reply().apply { instanceFollowRedirects = true } }
+        assertFalse(client.open(URL("https://terminus.run/api/me/next")).instanceFollowRedirects)
+    }
+
     private class Unanswered : HttpURLConnection(URL("http://localhost")) {
         private val left = CountDownLatch(1)
 
