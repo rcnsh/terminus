@@ -83,6 +83,20 @@ test('the global RL_ANON ceiling refuses a new anonymous web account', async () 
   assert.equal(env.DB._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0, 'no account made');
 });
 
+test('a new account is capped per IP on a limiter of its own, apart from the one that holds guessing', async () => {
+  for (const path of ['/api/auth/anon', '/api/auth/anon/web']) {
+    const own = refusing();
+    const held = setup({ RL_ANON_IP: own });
+    await assert429(await held.call(path, { method: 'POST', body: {} }), '60');
+    assert.deepEqual(own.keys, ['anon:unknown'], path);
+    assert.equal(held.env.DB._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0, path);
+    const guessing = refusing();
+    const free = setup({ RL_AUTH: guessing });
+    assert.equal((await free.call(path, { method: 'POST', body: {} })).status, 201, path);
+    assert.deepEqual(guessing.keys, [], path);
+  }
+});
+
 test('the app polling for its sign-in is capped per IP', async () => {
   const rl = refusing();
   const { call } = setup({ RL_PUBLIC: rl });

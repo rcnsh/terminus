@@ -114,7 +114,7 @@ const FILES = {
 };
 const downloads = (files = FILES) => makeBucket(async (key) => (key in files ? enc(files[key]) : null));
 
-const LIMITERS = ['RL_AUTH', 'RL_PUBLIC', 'RL_ME', 'RL_MAP', 'RL_ANON', 'RL_PAIR', 'RL_MAIL'];
+const LIMITERS = ['RL_AUTH', 'RL_PUBLIC', 'RL_ME', 'RL_MAP', 'RL_ANON', 'RL_ANON_IP', 'RL_PAIR', 'RL_MAIL'];
 function limiter() {
   return {
     block: false,
@@ -424,11 +424,11 @@ const CASES = [
   ['POST /auth/verify', 400, { form: { t: 'nope' } }],
   ['POST /auth/verify', 403, { headers: cross, form: { t: 'nope' } }],
   ['POST /api/auth/anon', 201, { body: { name: 'Pixel 8', platform: 'android' } }],
-  ['POST /api/auth/anon', 429, { block: ['RL_AUTH'], body: {} }],
+  ['POST /api/auth/anon', 429, { block: ['RL_ANON_IP'], body: {} }],
   ['POST /api/auth/anon', 429, { block: ['RL_ANON'], body: {}, why: 'too many for everyone' }],
   ['POST /api/auth/anon/web', 201, { body: {} }],
   ['POST /api/auth/anon/web', 403, { headers: cross, body: {} }],
-  ['POST /api/auth/anon/web', 429, { block: ['RL_AUTH'], body: {} }],
+  ['POST /api/auth/anon/web', 429, { block: ['RL_ANON_IP'], body: {} }],
   ['POST /api/auth/anon/web', 503, { before: accountsFail, body: {} }],
   ['POST /api/auth/app/start', 201, { body: { email: 'app@u.nus.edu', name: 'MacBook Air' } }],
   ['POST /api/auth/app/start', 201, { auth: 'anon', body: { email: 'app@u.nus.edu' }, why: 'keeping the app’s setup' }],

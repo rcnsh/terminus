@@ -175,7 +175,7 @@ Bindings:
 | `TRIPS`, `TIMELAPSE`, `FEED_GATE` | Durable Objects (`Trip`, `TimelapseRecorder`, `FeedGate`) |
 | `AE` | Analytics Engine dataset |
 | `EMAIL` | Email Sending |
-| `RL_AUTH`, `RL_PUBLIC`, `RL_ME`, `RL_MAIL`, `RL_ANON`, `RL_PAIR`, `RL_MAP` | Workers rate limiting |
+| `RL_AUTH`, `RL_PUBLIC`, `RL_ME`, `RL_MAIL`, `RL_ANON`, `RL_ANON_IP`, `RL_PAIR`, `RL_MAP` | Workers rate limiting |
 | `ASSETS` | The website, `apps/web/public` |
 
 Runtime switches in KV, changed without a deploy: `config:appVersion`,

@@ -322,7 +322,8 @@ test('every rate limiter is bound on both sites: with one missing, its limit hol
   for (const w of [STABLE, BETA])
     for (const [name, limit] of Object.entries({
       RL_AUTH: 10,
-      RL_ANON: 120,
+      RL_ANON: 300,
+      RL_ANON_IP: 60,
       RL_MAIL: 30,
       RL_PUBLIC: 60,
       RL_PAIR: 60,

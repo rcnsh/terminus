@@ -221,11 +221,13 @@ const LOCKED = 'too many wrong codes for this address today; use the link in the
 
 const retryAfter = (seconds = 60): Record<string, string> => ({ 'retry-after': String(seconds) });
 
-async function limited(env: Env, req: Request, scope: string): Promise<boolean> {
-  if (!env.RL_AUTH) return false;
-  const { success } = await env.RL_AUTH.limit({ key: `${scope}:${clientKey(req)}` });
-  return !success;
+async function refuses(limiter: RateLimit | undefined, key: string): Promise<boolean> {
+  return limiter ? !(await limiter.limit({ key })).success : false;
 }
+
+const limited = (env: Env, req: Request, scope: string) => refuses(env.RL_AUTH, `${scope}:${clientKey(req)}`);
+
+const startsLimited = (env: Env, req: Request) => refuses(env.RL_ANON_IP, `anon:${clientKey(req)}`);
 
 async function pairBusy(env: Env): Promise<boolean> {
   if (!env.RL_PAIR) return false;
@@ -971,7 +973,7 @@ export async function handleMe(
   }
 
   if (path === '/api/auth/anon' && req.method === 'POST') {
-    if (await limited(env, req, 'anon')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
+    if (await startsLimited(env, req)) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
     if (env.RL_ANON && !(await env.RL_ANON.limit({ key: 'anon:global' })).success) {
       return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
     }
@@ -981,7 +983,7 @@ export async function handleMe(
   }
 
   if (path === '/api/auth/anon/web' && req.method === 'POST') {
-    if (await limited(env, req, 'anon')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
+    if (await startsLimited(env, req)) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
     const body = await readJson(req);
     if (!body) return json({ error: 'that request came from another site' }, 403);
     if (env.RL_ANON && !(await env.RL_ANON.limit({ key: 'anon:global' })).success) {

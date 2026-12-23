@@ -40,6 +40,7 @@ export interface Env {
   APNS_TOPIC?: string;
   APPLE_TEAM_ID?: string;
   RL_ANON?: RateLimit;
+  RL_ANON_IP?: RateLimit;
   RL_PAIR?: RateLimit;
   PUBLIC_ORIGIN?: string;
   LINK_ORIGIN?: string;

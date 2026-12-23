@@ -329,7 +329,7 @@ test('anonymous accounts: a per-IP limit and one global ceiling', async () => {
   assert.equal((await call(e, '/api/auth/anon', { method: 'POST', body: {} })).status, 201);
   assert.equal((await call(e, '/api/auth/anon', { method: 'POST', body: {} })).status, 201);
   assert.equal((await call(e, '/api/auth/anon', { method: 'POST', body: {} })).status, 429);
-  const perIp = { ...env, RL_AUTH: { limit: async ({ key }) => ({ success: !key.startsWith('anon:') }) } };
+  const perIp = { ...env, RL_ANON_IP: { limit: async ({ key }) => ({ success: !key.startsWith('anon:') }) } };
   assert.equal((await call(perIp, '/api/auth/anon', { method: 'POST', body: {} })).status, 429);
 });
 

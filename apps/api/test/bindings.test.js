@@ -74,6 +74,7 @@ async function world(feed = {}) {
     HEALTH_TOKEN: 'op',
     RL_AUTH: limiter(),
     RL_ANON: limiter(),
+    RL_ANON_IP: limiter(),
     RL_ME: limiter(),
     RL_PUBLIC: limiter(),
   };

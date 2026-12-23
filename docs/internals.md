@@ -466,8 +466,10 @@ get one of three ways:
 
 - **`POST /api/auth/anon`** on first launch: an account with no email
   (`users.email` is NULL), so the app is useful before any sign-in. Limited
-  per IP (`RL_AUTH`) and globally (`RL_ANON`); the cron deletes anonymous
-  accounts unused for 60 days (`users.last_seen`). The reply also has what
+  per IP (`RL_ANON_IP`, 60 a minute) and globally (`RL_ANON`, 300 a minute);
+  the per-IP limit is its own, six times the one that holds guessing
+  (`RL_AUTH`, 10), so a lecture theatre behind one address can all start. The
+  cron deletes anonymous accounts unused for 60 days (`users.last_seen`). The reply also has what
   setup needs, so nothing more is asked for: `me` and `profile`, made by the
   functions behind `GET /api/me` and `GET /api/me/profile` (`meReply`,
   `profileReply`), and `profileVersion`, that route's `ETag` (`"0"`), for the
