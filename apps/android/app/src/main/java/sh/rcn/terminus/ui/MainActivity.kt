@@ -407,7 +407,7 @@ private fun App(
     } else
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().column().padding(horizontal = 16.dp)) {
             when {
-                !state.paired && screen == Screen.Pair -> {
+                screen == Screen.Pair -> {
                     BackHandler { screen = Screen.Main }
                     PairScreen(state, vm::pair, onBack = { screen = Screen.Main })
                 }
