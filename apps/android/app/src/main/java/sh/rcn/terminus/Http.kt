@@ -94,7 +94,9 @@ internal object Http {
 
     private val watch by lazy { ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true } }
 
-    fun status(conn: HttpURLConnection): Int {
+    fun status(conn: HttpURLConnection, body: ByteArray? = null): Int {
+        if (body != null) conn.doOutput = true
+        if (body != null && conn.requestMethod == "POST") conn.setFixedLengthStreamingMode(body.size)
         val late = AtomicBoolean()
         val giveUp = Runnable {
             late.set(true)
@@ -102,6 +104,7 @@ internal object Http {
         }
         val timer = watch.schedule(giveUp, conn.readTimeout.toLong(), TimeUnit.MILLISECONDS)
         try {
+            if (body != null) conn.outputStream.use { it.write(body) }
             return conn.responseCode
         } catch (e: IOException) {
             if (late.get()) client?.gaveUp(conn)

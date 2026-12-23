@@ -1047,12 +1047,8 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
         token?.let { conn.setRequestProperty("authorization", "Bearer $it") }
         ifNoneMatch?.let { conn.setRequestProperty("if-none-match", it) }
         ifMatch?.let { conn.setRequestProperty("if-match", it) }
-        if (body != null) {
-            conn.doOutput = true
-            conn.setRequestProperty("content-type", "application/json")
-            conn.outputStream.use { it.write(body.toString().toByteArray()) }
-        }
-        val status = Http.status(conn)
+        if (body != null) conn.setRequestProperty("content-type", "application/json")
+        val status = Http.status(conn, body?.toString()?.toByteArray())
         reached(status)
         val cached =
             (conn.getHeaderField("age")?.trim()?.toLongOrNull() ?: 0) > 0 ||

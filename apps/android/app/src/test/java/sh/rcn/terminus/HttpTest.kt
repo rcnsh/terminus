@@ -1,6 +1,8 @@
 package sh.rcn.terminus
 
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.SocketException
 import java.net.SocketTimeoutException
@@ -224,6 +226,62 @@ class HttpTest {
         override fun connect() {}
 
         override fun usingProxy() = false
+    }
+
+    private class Sent(method: String) : HttpURLConnection(URL("http://localhost")) {
+        val body = ByteArrayOutputStream()
+        val once
+            get() = fixedContentLength != -1
+
+        init {
+            requestMethod = method
+            readTimeout = 1_000
+        }
+
+        override fun getOutputStream() = body
+
+        override fun getResponseCode() = 201
+
+        override fun disconnect() {}
+
+        override fun connect() {}
+
+        override fun usingProxy() = false
+    }
+
+    @Test
+    fun aPostIsNeverSentTwiceByTheEngineAndASaveMayBe() {
+        for (method in listOf("POST", "PUT")) {
+            val conn = Sent(method)
+            assertEquals(201, Http.status(conn, "{}".toByteArray()))
+            assertEquals("{}", conn.body.toString())
+            assertEquals(method == "POST", conn.once)
+        }
+    }
+
+    private class Unconnected : HttpURLConnection(URL("http://localhost")) {
+        private val left = CountDownLatch(1)
+
+        init {
+            requestMethod = "POST"
+            readTimeout = 50
+        }
+
+        override fun getOutputStream(): OutputStream {
+            check(left.await(5, TimeUnit.SECONDS)) { "never given up on" }
+            throw IOException("disconnect() called")
+        }
+
+        override fun disconnect() = left.countDown()
+
+        override fun connect() {}
+
+        override fun usingProxy() = false
+    }
+
+    @Test
+    fun aPostThatNeverConnectsTimesOutToo() {
+        assertThrows(SocketTimeoutException::class.java) { Http.status(Unconnected(), "{}".toByteArray()) }
     }
 
     @Test

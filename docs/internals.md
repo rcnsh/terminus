@@ -3875,6 +3875,15 @@ How `apps/android` behaves where the code alone doesn't say why
   (~20 s) is left to the next refresh. The exchange runs in `blocking()`,
   which disconnects on cancellation, so a DNS lookup (no timeout of its
   own) can't outlive the deadline.
+- **What the engine sends again.** `HttpEngine` repeats a request by
+  itself when a connection it reused turns out to be cut before any reply,
+  whatever the method, so one tap could make two accounts. It must rewind
+  the body to do that, and a body in fixed-length mode can't be rewound
+  (`UploadDataProvider.rewind`), so `Http.status` sends every POST that
+  way: a cut one fails once and the person tries again. The write waits
+  for the connection, so it runs inside the same timer. A cut PUT may
+  still go two or three times, which is harmless: `If-Match` lets only the
+  first change anything, and the rest get 412.
 - **Holding back** (`Quiet`, `Outdated`). After a 429, every request on the
   phone (the app, its widgets, the live notification) waits out
   `Retry-After`, at most 5 minutes; sign-in, pairing and code routes have
