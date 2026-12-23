@@ -151,6 +151,10 @@ export class BenchApp {
     this.heard = this.heard.filter((mark) => !waits.includes(mark.wait));
   }
 
+  already(wait) {
+    return this.heard.find((mark) => mark.wait === wait);
+  }
+
   mark(wait) {
     const i = this.heard.findIndex((mark) => mark.wait === wait);
     if (i >= 0) return Promise.resolve(this.heard.splice(i, 1)[0]);

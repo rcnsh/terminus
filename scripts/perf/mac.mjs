@@ -137,8 +137,9 @@ async function relaunchOld(v) {
   const kept = ageKeptCard(v.bench, { fromMs: now - 20 * 60_000, staleMs: now - 10 * 60_000 });
   await v.launch('popover');
   const card = await v.app.mark('popover_card');
-  v.keep('P3.old', 'cold', kept ? await v.app.mark('launch_old_card') : card, v.launched);
-  v.keep('P3b.old', 'cold', later(card, await v.app.mark('launch_fresh_card')), v.launched);
+  const fresh = later(card, await v.app.mark('launch_fresh_card'));
+  v.keep('P3.old', 'cold', (kept && v.app.already('launch_old_card')) || card, v.launched);
+  v.keep('P3b.old', 'cold', fresh, v.launched);
 }
 
 const DRAWN = { map_first_frame: 'P5', map_streets: 'P5c' };
