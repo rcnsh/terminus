@@ -571,15 +571,17 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     #expect(short.card != nil && short.card?.ride == nil, "one stop is no ride")
 }
 
-@MainActor @Test func aSetupCardAsksForSetup() throws {
-    let m = AppModel(snapshot: true)
-    m.paired = true
-    m.answers[.plan] = try golden("setup")
-    #expect(m.plan?.card?.kind == "setup")
-    #expect(m.wantsSetup)
-    #expect(m.menuTitle(at: goldensFrom) == "Set up")
-    m.answers[.plan] = try golden("no-timetable")
-    #expect(!m.wantsSetup, "no timetable yet is a free day, not setup")
+extension TokenStoreTests {
+    @MainActor @Test func aSetupCardAsksForSetup() throws {
+        let m = AppModel(snapshot: true)
+        m.paired = true
+        m.answers[.plan] = try golden("setup")
+        #expect(m.plan?.card?.kind == "setup")
+        #expect(m.wantsSetup)
+        #expect(m.menuTitle(at: goldensFrom) == "Set up")
+        m.answers[.plan] = try golden("no-timetable")
+        #expect(!m.wantsSetup, "no timetable yet is a free day, not setup")
+    }
 }
 
 @Test func todaysLinesComeFromTheServer() throws {
