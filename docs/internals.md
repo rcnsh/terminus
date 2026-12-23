@@ -716,6 +716,20 @@ cron deleting an idle one. An emptied object keeps only a `gone` mark until
 midnight and refuses every write, so a `/api/me/next` already under way when
 the account went can't store its trip again.
 
+The object copies its record to a row in D1
+([src/answer/triprow.ts](../apps/api/src/answer/triprow.ts), `trip_days`, one
+an account; ADR 0032), as D1 is always awake and an idle object takes about
+250 ms to wake (seen on the beta, 23 December 2026). The object stays the only
+one that changes a day. It keeps the record and a rising `rev` in one storage
+write, marked `owed`, then sends the row: one write at a time, always the
+latest record, and the newest date, then the highest `rev`, wins, so a write
+that lands late never puts an older one back. A write that fails or takes over
+1 s is tried again after 1, 4 and 15 s while the object is in memory, and at its
+next contact or wake after that; it never sets an alarm. A wake sends the row
+before it pushes, as the phone it wakes asks for the card. The row goes with the
+record at midnight, with the account (`ON DELETE CASCADE`; nothing is written
+for an account that has gone), and any left behind at the cron's next run.
+
 A trip that changes buses goes `riding` (the first bus, its ride ending at
 the change), `waiting` (at the change stop, `phaseText` "Change buses",
 the second bus as the leave-by to catch), then `riding` again on the
@@ -4561,6 +4575,7 @@ src/answer/format.ts       label/detail strings, the degrade ladder
 src/answer/public.ts       Public buses in the graph (GRAPH_PUBLIC), route keys, ride metres
 src/answer/next.ts         /api/me/next's answer: the plan, free days, riding, the trip's phase
 src/answer/trip.ts         Trip plans, and the per-user Durable Object with today's signals
+src/answer/triprow.ts      The copy of today's trip record in D1
 src/answer/phase.ts        A trip's phase now, and when it next changes by itself
 src/answer/answer.ts       The answer engine: stops near you, their arrivals, the best bus
 src/answer/card.ts         The card every client shows, worded once

@@ -12,11 +12,14 @@ import { STEP } from '../config.ts';
 import { answerFor, collectArrivals } from '../answer/answer.ts';
 import { withTimedBindings } from '../timing.ts';
 import { probeAnswer } from '../whereabouts.ts';
+import { type Rowed, endDayRow, writeDayRow } from '../answer/triprow.ts';
 
 export const MAX_DAY_TRIPS = 64;
 
 const MIN_WAKE_GAP_MS = 30_000;
 const MAX_RETRY_GAP_MS = 8 * 60_000;
+const ROW_TIMEOUT_MS = 1_000;
+const ROW_RETRY_MS = [1_000, 4_000, 15_000];
 
 interface Pushed {
   key: string | null;
@@ -48,7 +51,24 @@ interface Woke {
   seen?: LastWake;
 }
 
+interface Row {
+  rev: number;
+  owed: boolean;
+}
+
+const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('trip row timed out')), ms);
+  });
+  return Promise.race([work, late]).finally(() => timer && clearTimeout(timer));
+}
+
 export class Trip {
+  private rowQueue: Promise<unknown> = Promise.resolve();
+  private rowRetrying = false;
   private readonly state: DurableObjectState;
   private readonly storage: DurableObjectStorage;
   private readonly env: Env | null;
@@ -63,8 +83,11 @@ export class Trip {
   async fetch(req: Request): Promise<Response> {
     const probed = probeAnswer(req);
     if (probed) return probed;
-    if (req.method === 'POST') return this.state.blockConcurrencyWhile(() => this.handle(req));
-    return this.handle(req);
+    if (req.method !== 'POST') return this.handle(req);
+    if (new URL(req.url).pathname === '/rowed') return Response.json(await this.rowed());
+    const res = await this.state.blockConcurrencyWhile(() => this.handle(req));
+    this.state.waitUntil(this.keepRow());
+    return res;
   }
 
   private async handle(req: Request): Promise<Response> {
@@ -100,6 +123,7 @@ export class Trip {
     const stored = await this.storedDay();
     const next = today(stored, u.date);
     let changed = next !== stored;
+    if (u.user && (await this.storage.get<string>('userId')) !== u.user) await this.storage.put('userId', u.user);
     const fresh = (key: string) => typeof u.basis?.[key] === 'number' && tripRev(next, key) === u.basis[key];
     const plansIn = Object.entries(u.plans ?? {}).filter(([key]) => fresh(key));
     for (const { key, rec } of u.items ?? []) {
@@ -154,7 +178,7 @@ export class Trip {
         await this.storage.put('pushed', now);
       }
     }
-    if (changed) await this.storage.put('day', next);
+    if (changed) await this.putDay(next);
     await this.arm(u.deleteAt);
     return next;
   }
@@ -164,8 +188,14 @@ export class Trip {
     await loadCalendar(this.env, nowMs);
     const deleteAt = await this.storage.get<number>('deleteAt');
     if (deleteAt === undefined || nowMs >= deleteAt - 1000) {
+      const userId = await this.storage.get<string>('userId');
+      const day = await this.storedDay();
       await this.storage.deleteAlarm();
       await this.storage.deleteAll();
+      if (userId && day) {
+        this.rowQueue = this.rowQueue.then(() => this.endRow(userId, day.date));
+        await this.rowQueue;
+      }
       return;
     }
     const owed = await this.storage.get<number>('waking');
@@ -196,17 +226,18 @@ export class Trip {
         if (woke.seen) await this.storage.put('lastWake', woke.seen);
         if (woke.next !== null && !woke.retry && next !== undefined) {
           const d = today(await this.storedDay(), sgtDate(nowMs));
-          await this.storage.put('day', { ...d, watch: next });
+          await this.putDay({ ...d, watch: next });
         } else if (next === undefined) {
           const d = await this.storedDay();
           if (d?.watch !== undefined) {
             const { watch: _gone, ...rest } = d;
-            await this.storage.put('day', rest);
+            await this.putDay(rest);
           }
         }
       }
       await this.arm();
     });
+    this.state.waitUntil(this.keepRow());
   }
 
   private async wake(nowMs: number, askedAt: number): Promise<Woke> {
@@ -244,6 +275,7 @@ export class Trip {
       answerWake(env, ctx, deps, rows, day, nowMs, { savePlan, h12: audience.iphoneH12, rewordDeps: { answerFor, collectArrivals } }),
     );
     await Promise.allSettled(plans);
+    if (plans.length) await this.writeRow();
     const keys = new Set([...revs.keys(), ...(card?.key ? [card.key] : [])]);
     let stale = false;
     if (keys.size && !(await this.cleared())) {
@@ -363,12 +395,74 @@ export class Trip {
     return (await this.storage.get<DayRecord>('day')) ?? null;
   }
 
+  private async putDay(day: DayRecord): Promise<void> {
+    const last = await this.storage.get<Row>('row');
+    const row: Row = { rev: Math.max((last?.rev ?? 0) + 1, Date.now()), owed: true };
+    await this.storage.put({ day, row });
+  }
+
+  private writeRow(): Promise<boolean> {
+    const run = this.rowQueue.then(() => this.sendRow());
+    this.rowQueue = run;
+    return run;
+  }
+
+  private async rowed(): Promise<Rowed> {
+    const written = await this.writeRow();
+    return { written, rev: (await this.storage.get<Row>('row'))?.rev ?? 0 };
+  }
+
+  private async sendRow(): Promise<boolean> {
+    const db = this.env?.DB;
+    const { row, day, userId } = await this.rowState();
+    if (!row?.owed) return true;
+    if (!db || !day || !userId) return false;
+    try {
+      await within(ROW_TIMEOUT_MS, writeDayRow(db, userId, day, row.rev));
+    } catch (err) {
+      console.error('trip row not written', err instanceof Error ? err.message : typeof err);
+      return false;
+    }
+    await this.state.blockConcurrencyWhile(async () => {
+      if ((await this.storage.get<Row>('row'))?.rev === row.rev) await this.storage.put('row', { rev: row.rev, owed: false });
+    });
+    return true;
+  }
+
+  private async rowState(): Promise<{ row?: Row; day?: DayRecord; userId?: string }> {
+    const kept = await this.storage.get<unknown>(['row', 'day', 'userId']);
+    return Object.fromEntries(kept) as { row?: Row; day?: DayRecord; userId?: string };
+  }
+
+  private async keepRow(): Promise<void> {
+    if (!this.env?.DB || (await this.writeRow()) || this.rowRetrying) return;
+    this.rowRetrying = true;
+    try {
+      for (const ms of ROW_RETRY_MS) {
+        await wait(ms);
+        if (await this.writeRow()) return;
+      }
+    } finally {
+      this.rowRetrying = false;
+    }
+  }
+
+  private async endRow(userId: string, date: string): Promise<void> {
+    const db = this.env?.DB;
+    if (!db) return;
+    try {
+      await within(ROW_TIMEOUT_MS, endDayRow(db, userId, date));
+    } catch (err) {
+      console.error('trip row not ended', err instanceof Error ? err.message : typeof err);
+    }
+  }
+
   private async putPlan(date: string, key: string, plan: Plan, rev: number): Promise<number | null> {
     const next = today(await this.storedDay(), date);
     if (tripRev(next, key) !== rev) return null;
     next.plans = { ...next.plans, [key]: plan };
     const r = bump(next, key);
-    await this.storage.put('day', next);
+    await this.putDay(next);
     return r;
   }
 

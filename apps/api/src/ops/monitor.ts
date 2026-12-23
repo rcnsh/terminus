@@ -15,6 +15,7 @@ import { ACCOUNT_TTL, mail } from '../accounts/accounts.ts';
 import { type Notice, pushEnabled, remindUser } from '../push/push.ts';
 import { m, withLang } from '../i18n.ts';
 import { clearTrip, sgtDate, watchTrip } from '../answer/trip.ts';
+import { pastDayRows } from '../answer/triprow.ts';
 import { isBeta, linkOrigin } from '../origin.ts';
 import { ensureRecorder } from '../map/timelapse.ts';
 import { logCronError } from './analytics.ts';
@@ -324,6 +325,7 @@ export async function housekeeping(db: D1Database, nowMs: number, daily = true, 
     db.prepare('DELETE FROM magic_links WHERE expires < ?').bind(nowMs),
     db.prepare('DELETE FROM login_requests WHERE expires < ?').bind(nowMs),
     db.prepare('DELETE FROM pair_codes WHERE expires < ?').bind(nowMs),
+    pastDayRows(db, sgtDate(nowMs)),
   ];
   let anonAt = -1;
   if (daily) {

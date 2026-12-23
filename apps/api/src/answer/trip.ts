@@ -189,6 +189,7 @@ export function needsWatch(day: DayRecord | null, atMs: number, nowMs: number): 
 }
 
 export interface TripUpdate {
+  user?: string;
   date: string;
   deleteAt: number;
   items?: Array<{ key: string; rec: TripRecord | null }>;
@@ -294,12 +295,12 @@ export async function loadDay(env: Env, userId: string, nowMs: number): Promise<
 export async function updateTrip(
   env: Env,
   userId: string,
-  u: Omit<TripUpdate, 'date' | 'deleteAt'>,
+  u: Omit<TripUpdate, 'user' | 'date' | 'deleteAt'>,
   nowMs: number,
 ): Promise<DayRecord | null> {
   const s = stub(env, userId);
   if (!s) return null;
-  const res = await post(s, 'update', { ...u, date: sgtDate(nowMs), deleteAt: endOfDayMs(nowMs) } satisfies TripUpdate);
+  const res = await post(s, 'update', { ...u, user: userId, date: sgtDate(nowMs), deleteAt: endOfDayMs(nowMs) } satisfies TripUpdate);
   if (!res.ok) throw new Error(`trip update failed: ${res.status}`);
   return timed('trip', () => res.json<DayRecord>());
 }

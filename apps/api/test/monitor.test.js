@@ -504,7 +504,7 @@ test('cron: the large tables are swept once a Singapore day, the short-lived cod
   console.error = orig;
   assert.deepEqual(
     swept.filter((n) => n >= 3),
-    [8, 3, 8],
+    [9, 4, 9],
   );
 });
 
@@ -516,7 +516,7 @@ test('cron: a failed daily sweep is tried again on the next run', async () => {
   let fail = true;
   db.batch = async (s) => {
     sizes.push(s.length);
-    if (fail && s.length === 8) {
+    if (fail && s.length === 9) {
       fail = false;
       throw new Error('D1 busy');
     }
@@ -531,7 +531,7 @@ test('cron: a failed daily sweep is tried again on the next run', async () => {
   console.error = orig;
   assert.deepEqual(
     sizes.filter((n) => n >= 3),
-    [8, 8, 3],
+    [9, 9, 4],
   );
 });
 
@@ -549,6 +549,7 @@ test('the hot and housekeeping lookups use an index, not a table scan', () => {
   );
   assert.match(plan("UPDATE sessions SET push_token = NULL WHERE push_token = 'x'"), /USING INDEX sessions_push/);
   assert.match(plan('DELETE FROM users INDEXED BY users_anon_idle WHERE email IS NULL AND last_seen < 5'), /USING INDEX users_anon_idle/);
+  assert.match(plan("DELETE FROM trip_days WHERE date < '2026-10-07'"), /USING COVERING INDEX trip_days_date/);
 });
 
 test('housekeeping: reports are kept a year', async () => {

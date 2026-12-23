@@ -416,10 +416,11 @@ export function makeDurableObjects(Class, env = {}) {
       _map: m,
       sql,
       async get(k) {
+        if (Array.isArray(k)) return new Map(k.filter((x) => m.has(x)).map((x) => [x, structuredClone(m.get(x))]));
         return m.has(k) ? structuredClone(m.get(k)) : undefined;
       },
       async put(k, v) {
-        m.set(k, structuredClone(v));
+        for (const [key, value] of typeof k === 'string' ? [[k, v]] : Object.entries(k)) m.set(key, structuredClone(value));
       },
       async delete(k) {
         return m.delete(k);
@@ -484,6 +485,9 @@ export function makeDurableObjects(Class, env = {}) {
         await instance(name).alarm();
       }
       await Promise.all(pending.splice(0));
+    },
+    async settle() {
+      while (pending.length) await Promise.all(pending.splice(0));
     },
     async fireAlarms() {
       for (const name of Array.from(alarms.keys())) {
