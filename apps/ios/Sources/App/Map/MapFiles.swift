@@ -156,7 +156,7 @@ enum MapFiles {
 
     @discardableResult
     static func keepTiles() async throws -> Bool {
-        try await keepTiles(in: dir, now: Date().timeIntervalSince1970) { try await URLSession.shared.download(for: $0) }
+        try await keepTiles(in: dir, now: Date().timeIntervalSince1970) { try await Api.session.download(for: $0) }
     }
 
     static func keepTiles(in dir: URL, now: TimeInterval, fetch: (URLRequest) async throws -> (URL, URLResponse)) async throws -> Bool {
@@ -204,7 +204,7 @@ enum MapFiles {
         let (data, resp) = try await Servers.reach(method: "GET") { base in
             var req = URLRequest(url: URL(string: base + path)!, timeoutInterval: 10)
             req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
-            return try await URLSession.shared.data(for: req)
+            return try await Api.session.data(for: req)
         }
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw ApiError(status: status, message: "HTTP \(status)") }

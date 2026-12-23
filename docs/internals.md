@@ -3949,7 +3949,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   watch that was signed in gets a fresh pairing code unasked
   (`WatchLink.accountChanged`); one signed out by its own Sign out doesn't.
 - **The map's files** (`MapFiles`, as the Mac's and Android's). One folder
-  per server, out of the backup. `/api/campus` is kept per language (the
+  per server, out of the backup, fetched on the API's session
+  (`Api.session`) and so on its open connection. `/api/campus` is kept per language (the
   server words it in the one asked in) and read once by `CampusStore` for
   every reader; a copy of any age shows at once, one over an hour old is
   checked in the background with its ETag. The style is fetched per theme
