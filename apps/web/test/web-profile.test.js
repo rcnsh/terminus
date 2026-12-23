@@ -387,6 +387,23 @@ test('"Saving…" after a second with no reply, until the reply', async () => {
   });
 });
 
+test('"Saving…" goes when the last save fails, though what failed says so itself', async () => {
+  await withServer({ walkPace: 'normal', places: [] }, async (server) => {
+    const real = globalThis.fetch;
+    const release = server.hold();
+    P.edit((p) => (p.walkPace = 'fast'));
+    tick(1_000);
+    assert.equal(P.toastText.get().text, 'Saving…');
+    const starred = P.saveNow((p) => P.withPlace(p, 'UTOWN', 'UTown')).catch((err) => err.message);
+    globalThis.fetch = async () => new Response('{"error":"something broke"}', { status: 500 });
+    release();
+    assert.equal(await starred, 'Something broke.');
+    assert.equal(P.toastText.get(), null);
+    assert.equal(server.doc.walkPace, 'fast');
+    globalThis.fetch = real;
+  });
+});
+
 test('a message with an Undo stays through "Saving…" and "Saved"', async () => {
   await withServer({ places: [{ key: 'a', label: 'A', to: 'A' }] }, async (server) => {
     const release = server.hold();

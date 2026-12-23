@@ -16,10 +16,12 @@ const RUN_MS = 400;
 
 let toastTimer = null;
 export function toast(text, { error = false, action = null, ms = action ? TOAST_MS * 1.5 : TOAST_MS } = {}) {
-  if (!error && !action && toastText.get()?.action) return;
-  toastText.set(action ? { text, error, action } : { text, error });
+  if (!error && !action && toastText.get()?.action) return null;
+  const shown = action ? { text, error, action } : { text, error };
+  toastText.set(shown);
   clearTimeout(toastTimer);
   if (!error && ms !== null) toastTimer = setTimeout(() => toastText.set(null), ms);
+  return shown;
 }
 
 export function Toast() {
@@ -58,6 +60,7 @@ const keeping = new WeakSet();
 const awaited = new WeakSet();
 const own = new WeakSet();
 let savingTimer = null;
+let savingToast = null;
 let savedOwed = false;
 let edits = 0;
 
@@ -121,12 +124,15 @@ globalThis.addEventListener?.('hashchange', sendWaiting);
 function sayingSaved(changes) {
   if (!changes.some((c) => !awaited.has(c) && !own.has(c))) return;
   savedOwed = true;
-  savingTimer ??= setTimeout(() => toast(t('Saving…'), { ms: null }), SAVING_SHOWS_MS);
+  savingTimer ??= setTimeout(() => {
+    savingToast = toast(t('Saving…'), { ms: null });
+  }, SAVING_SHOWS_MS);
 }
 
 function saidEnough() {
   clearTimeout(savingTimer);
-  savingTimer = null;
+  if (savingToast && toastText.get() === savingToast) toastText.set(null);
+  savingTimer = savingToast = null;
   savedOwed = false;
 }
 
