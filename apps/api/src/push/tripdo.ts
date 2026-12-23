@@ -2,8 +2,8 @@ import { loadCalendar } from '../timetable/calendarsync.ts';
 import type { Env } from '../types.ts';
 import { type Plan, type DayRecord, type TripUpdate, endOfDayMs, sgtDate, tripRev } from '../answer/trip.ts';
 import type { MeDeps } from '../answer/answer.ts';
-import { answerWake, nudgeOf } from '../answer/rider.ts';
-import { type Delivered, nudgeUser, pushAudience, retryLiveStart, updateLive } from './push.ts';
+import { answerWake, loadWake, nudgeOf } from '../answer/rider.ts';
+import { type Delivered, nudgeUser, pushEnabled, retryLiveStart, updateLive } from './push.ts';
 import { type LiveActivityState, apnsEnabled, liveActivityState } from './apns.ts';
 import { type Lang, withLang } from '../i18n.ts';
 import { logTripWake } from '../ops/analytics.ts';
@@ -213,8 +213,9 @@ export class Trip {
     const stop: Woke = { next: null };
     const env = this.env;
     const userId = await this.storage.get<string>('userId');
-    if (!env || !userId) return stop;
-    const audience = await pushAudience(env, userId);
+    if (!env?.DB || !userId || !pushEnabled(env)) return stop;
+    const rows = await loadWake(env, userId, nowMs);
+    const { audience } = rows;
     if (audience.devices === 0) return stop;
     const stored = await this.storedDay();
     const date = sgtDate(nowMs);
@@ -240,7 +241,7 @@ export class Trip {
     const deps: MeDeps = { collectArrivals: collect, answerFor: (e, c, i, l, n) => answerFor(e, c, i, l, n, collect) };
     const lang: Lang = audience.iphoneLang ?? 'en';
     const card = await withLang(lang, () =>
-      answerWake(env, ctx, deps, userId, day, nowMs, { savePlan, h12: audience.iphoneH12, rewordDeps: { answerFor, collectArrivals } }),
+      answerWake(env, ctx, deps, rows, day, nowMs, { savePlan, h12: audience.iphoneH12, rewordDeps: { answerFor, collectArrivals } }),
     );
     await Promise.allSettled(plans);
     const keys = new Set([...revs.keys(), ...(card?.key ? [card.key] : [])]);

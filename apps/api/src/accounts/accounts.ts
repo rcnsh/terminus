@@ -752,8 +752,14 @@ export async function mailDeviceAdded(env: Env, email: string | null, name: stri
   });
 }
 
+export interface ProfileRow {
+  json: string;
+}
+
+export const profileQuery = (db: D1Database, userId: string) => db.prepare('SELECT json FROM profiles WHERE user_id = ?').bind(userId);
+
 export async function loadProfileJson(db: D1Database, userId: string): Promise<unknown | null> {
-  const row = await db.prepare('SELECT json FROM profiles WHERE user_id = ?').bind(userId).first<{ json: string }>();
+  const row = await profileQuery(db, userId).first<ProfileRow>();
   return row ? JSON.parse(row.json) : null;
 }
 

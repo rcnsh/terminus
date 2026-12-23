@@ -879,7 +879,9 @@ change and once the second bus has gone (`changesAt`).
   - A phase counts as pushed once a device got it (or none could be sent
     to); when every send failed, the next wake tries again. It's saved as
     soon as the send is done, so an alarm the platform runs again after a
-    later failure doesn't push it twice. A wake that
+    later failure doesn't push it twice. A wake
+    reads its devices, the profile and the trip choices in one D1 batch
+    (`loadWake`), so a late alarm isn't made later by reading them in turn. One that
     throws (D1, the feed) is tried again after 30 s, doubling up to 8 min.
     The wake owed is kept as `waking` until the wake is done, so an alarm
     the platform runs again still wakes.
@@ -1088,7 +1090,7 @@ state and the server's. Re-record it with `UPDATE_GOLDEN=1 pnpm test`.
     as above. "Turn off" on the activity turns the setting off on the
     phone, which then registers with `live: false`.
   - With APNs off, an iPhone isn't counted as a device that takes push
-    (`pushAudience`), so a Trip object with nothing else to tell stops
+    (`audienceQuery`), so a Trip object with nothing else to tell stops
     waking; with APNs on, the read that counts devices also gives the
     latest iPhone's language and whether a Live Activity runs, so a user
     without an iPhone costs no further read.

@@ -1570,6 +1570,45 @@ test('a push no device got is tried again at the next wake', async () => {
   assert.ok(fcm.sent.length > 0, 'sent once Firebase is back');
 });
 
+test('a wake reads all it needs of the account in one trip to D1, and of that account alone', async () => {
+  const { env, call, phone, next, fcm, TRIPS, clock, alarm, wakeUntil } = await setup();
+  await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
+  await next(phone);
+  const other = (await (await call('/api/auth/anon', { method: 'POST', body: { name: 'Phone' } })).json()).token;
+  await call('/api/me/profile', { method: 'PUT', token: other, body: { ...PROFILE, home: { stops: ['UTOWN'] } } });
+  await call('/api/me/push', { method: 'POST', token: other, body: { token: 'fcm-other' } });
+  const { prepare, batch } = env.DB;
+  const trips = [];
+  const alone = (sql, st) => ({
+    ...st,
+    sql,
+    bind: (...p) => alone(sql, st.bind(...p)),
+    ...Object.fromEntries(['first', 'all', 'run'].map((m) => [m, (...a) => (trips.push([sql]), st[m](...a))])),
+    inBatch: st,
+  });
+  env.DB.prepare = (sql) => alone(sql, prepare(sql));
+  env.DB.batch = (list) => (trips.push(list.map((s) => s.sql)), batch(list.map((s) => s.inBatch)));
+  const reads = () =>
+    trips
+      .filter((sqls) => sqls.every((q) => q.startsWith('SELECT')))
+      .map((sqls) => sqls.map((q) => q.match(/\sFROM (\w+) WHERE (?!.*\sFROM )/)[1]));
+  clock(alarm());
+  await TRIPS.fireAlarms();
+  assert.deepEqual(reads().slice(0, 1), [['sessions', 'profiles', 'trip_outcomes', 'trip_prefs']]);
+  assert.deepEqual(
+    reads()
+      .slice(1)
+      .filter(([table]) => table !== 'sessions'),
+    [['crowd_stats']],
+    'beside the arrivals, once in five minutes; the sessions again to send',
+  );
+  await wakeUntil(() => fcm.sent.length > 0);
+  assert.deepEqual(
+    fcm.sent.map((m) => m.token),
+    ['fcm-phone'],
+  );
+});
+
 test('a wake that fails is tried again soon, and pushes then', async () => {
   const { env, call, phone, next, fcm, TRIPS, clock, alarm } = await setup();
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });

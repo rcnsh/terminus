@@ -530,11 +530,20 @@ export interface Audience {
   iphoneH12: boolean;
 }
 
-export async function pushAudience(env: Env, userId: string): Promise<Audience> {
-  const none: Audience = { devices: 0, lives: 0, liveSessions: [], iphoneLang: null, iphoneH12: false };
-  if (!pushEnabled(env) || !env.DB) return none;
-  const r = await env.DB.prepare(
-    `SELECT COUNT(*) AS n,
+interface AudienceRow {
+  n: number;
+  others: number | null;
+  lives: number | null;
+  lang: string | null;
+  iphones: number | null;
+  h12: number | null;
+  liveSessions: string | null;
+}
+
+export const audienceQuery = (db: D1Database, userId: string): D1PreparedStatement =>
+  db
+    .prepare(
+      `SELECT COUNT(*) AS n,
        SUM(push_token IS NOT NULL AND push_token NOT LIKE 'apns:%') AS others,
        SUM(live_token IS NOT NULL) AS lives,
        (SELECT push_lang FROM sessions WHERE user_id = ? AND push_token LIKE 'apns:%' ORDER BY last_seen DESC LIMIT 1) AS lang,
@@ -542,18 +551,13 @@ export async function pushAudience(env: Env, userId: string): Promise<Audience> 
        MAX(CASE WHEN push_token LIKE 'apns:%' THEN push_h12 END) AS h12,
        GROUP_CONCAT(CASE WHEN live_token IS NOT NULL THEN token_hash END) AS liveSessions
      FROM sessions WHERE user_id = ? AND (push_token IS NOT NULL OR live_token IS NOT NULL)`,
-  )
-    .bind(userId, userId)
-    .first<{
-      n: number;
-      others: number | null;
-      lives: number | null;
-      lang: string | null;
-      iphones: number | null;
-      h12: number | null;
-      liveSessions: string | null;
-    }>();
-  if (!r) return none;
+    )
+    .bind(userId, userId);
+
+export function audienceFrom(env: Env, { results }: D1Result): Audience {
+  const none: Audience = { devices: 0, lives: 0, liveSessions: [], iphoneLang: null, iphoneH12: false };
+  const [r] = results as AudienceRow[];
+  if (!r || !pushEnabled(env)) return none;
   if (!apnsEnabled(env)) return { ...none, devices: r.others ?? 0 };
   return {
     devices: r.n,
@@ -562,10 +566,6 @@ export async function pushAudience(env: Env, userId: string): Promise<Audience> 
     iphoneLang: r.iphones ? (r.lang === 'zh' ? 'zh' : 'en') : null,
     iphoneH12: r.h12 === 1,
   };
-}
-
-export async function pushDevices(env: Env, userId: string): Promise<number> {
-  return (await pushAudience(env, userId)).devices;
 }
 
 export async function setPushToken(

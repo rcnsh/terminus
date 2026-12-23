@@ -119,15 +119,18 @@ export async function tripPrefs(
   labelOf: (key: string) => string | null,
   first: D1PreparedStatement[] = [],
 ): Promise<TripPrefs> {
-  const since = nowMs - KEEP_DAYS * DAY_MS;
-  const read = await db.batch([
-    ...first,
-    db
-      .prepare('SELECT trip_key, day, outcome, at FROM trip_outcomes WHERE user_id = ? AND at >= ? ORDER BY at DESC LIMIT 200')
-      .bind(userId, since),
-    db.prepare('SELECT trip_key, pref, set_at FROM trip_prefs WHERE user_id = ?').bind(userId),
-  ]);
-  const [rows, prefs] = read.slice(first.length);
+  const read = await db.batch([...first, ...prefsQueries(db, userId, nowMs)]);
+  return prefsFrom(read.slice(first.length), nowMs, labelOf);
+}
+
+export const prefsQueries = (db: D1Database, userId: string, nowMs: number): D1PreparedStatement[] => [
+  db
+    .prepare('SELECT trip_key, day, outcome, at FROM trip_outcomes WHERE user_id = ? AND at >= ? ORDER BY at DESC LIMIT 200')
+    .bind(userId, nowMs - KEEP_DAYS * DAY_MS),
+  db.prepare('SELECT trip_key, pref, set_at FROM trip_prefs WHERE user_id = ?').bind(userId),
+];
+
+export function prefsFrom([rows, prefs]: D1Result[], nowMs: number, labelOf: (key: string) => string | null): TripPrefs {
   const outcomes = (rows.results ?? []) as OutcomeRow[];
   const chosen = (prefs.results ?? []) as Array<{ trip_key: string; pref: string; set_at: number }>;
 

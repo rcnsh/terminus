@@ -21,7 +21,8 @@ import {
   sendApns,
   signProviderJwt,
 } from '../src/push/apns.ts';
-import { nudgeUser, pushAudience, pushEnabled, remindUser, setPushToken, updateLive } from '../src/push/push.ts';
+import { loadWake } from '../src/answer/rider.ts';
+import { nudgeUser, pushEnabled, remindUser, setPushToken, updateLive } from '../src/push/push.ts';
 import { fromB64url } from '../src/push/webpush.ts';
 
 const NOW = Date.parse('2026-08-27T01:00:00Z');
@@ -828,12 +829,12 @@ test("setPushToken keeps an iPhone's clock; the Trip object's card takes 12-hour
   assert.deepEqual([clock('h0'), clock('h1')], [1, 0]);
   const seen = (h, at) => db._db.prepare('UPDATE sessions SET last_seen = ? WHERE token_hash = ?').run(at, h);
   seen('h0', 10);
-  assert.equal((await pushAudience(env, 'u1')).iphoneH12, true);
+  assert.equal((await loadWake(env, 'u1', 0)).audience.iphoneH12, true);
   seen('h1', 20);
-  assert.equal((await pushAudience(env, 'u1')).iphoneH12, true, 'two phones taking turns must not change the card each time');
+  assert.equal((await loadWake(env, 'u1', 0)).audience.iphoneH12, true, 'two phones taking turns must not change the card each time');
   await setPushToken(db, 'h0', `apns:${HEX}`, 'en');
   assert.equal(clock('h0'), null, 'not said: as before');
-  assert.equal((await pushAudience(env, 'u1')).iphoneH12, false);
+  assert.equal((await loadWake(env, 'u1', 0)).audience.iphoneH12, false);
   await setPushToken(db, 'h1', null);
   assert.equal(clock('h1'), null);
 });
