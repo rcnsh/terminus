@@ -688,6 +688,23 @@ class ParseError(message: String, cause: Throwable? = null) : Exception(message,
 
 class NotModified : Exception("not modified")
 
+private val POSTS_HARMLESS_TWICE =
+    setOf(
+        "/api/me/step",
+        "/api/me/choice",
+        "/api/me/once",
+        "/api/me/push",
+        "/api/me/pair-code",
+        "/api/pair/check",
+        "/api/auth/logout",
+    )
+
+internal fun harmlessTwice(method: String, path: String, body: JSONObject?): Boolean {
+    if (method != "POST") return true
+    val route = path.substringBefore('?')
+    return if (route == "/api/me/signal") body?.optString("kind") != "boarded" else route in POSTS_HARMLESS_TWICE
+}
+
 class Api(internal val token: String?, private val fast: Boolean = false, private val hour12: Boolean = false) {
 
     suspend fun pair(code: String, name: String): String {
@@ -1048,7 +1065,7 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
         ifNoneMatch?.let { conn.setRequestProperty("if-none-match", it) }
         ifMatch?.let { conn.setRequestProperty("if-match", it) }
         if (body != null) conn.setRequestProperty("content-type", "application/json")
-        val status = Http.status(conn, body?.toString()?.toByteArray())
+        val status = Http.status(conn, body?.toString()?.toByteArray(), once = !harmlessTwice(method, path, body))
         reached(status)
         val cached =
             (conn.getHeaderField("age")?.trim()?.toLongOrNull() ?: 0) > 0 ||

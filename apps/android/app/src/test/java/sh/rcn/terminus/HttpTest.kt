@@ -12,6 +12,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -250,16 +251,51 @@ class HttpTest {
     }
 
     @Test
-    fun aPostIsNeverSentTwiceByTheEngineAndASaveMayBe() {
-        for (method in listOf("POST", "PUT")) {
-            val conn = Sent(method)
-            assertEquals(201, Http.status(conn, "{}".toByteArray()))
+    fun onlyWhatMustGoOnceIsKeptFromBeingSentAgain() {
+        for (once in listOf(true, false)) {
+            val conn = Sent("POST")
+            assertEquals(201, Http.status(conn, "{}".toByteArray(), once))
             assertEquals("{}", conn.body.toString())
-            assertEquals(method == "POST", conn.once)
+            assertEquals(once, conn.once)
         }
     }
 
-    private class Unconnected : HttpURLConnection(URL("http://localhost")) {
+    @Test
+    fun aPostGoesOnceUnlessTheServerTreatsItTheSameTwice() {
+        fun twice(path: String, body: String = "{}") = harmlessTwice("POST", path, JSONObject(body))
+        val once =
+            listOf(
+                "/api/auth/anon",
+                "/api/pair",
+                "/api/auth/app/start",
+                "/api/auth/app/code",
+                "/api/auth/app/poll",
+                "/api/auth/app/merge",
+                "/api/me/import",
+                "/api/me/feedback",
+                "/api/me/something-new",
+            )
+        for (path in once) assertFalse(path, twice(path))
+        val again =
+            listOf(
+                "/api/me/step?h12=1",
+                "/api/me/choice",
+                "/api/me/once?lat=1.2949",
+                "/api/me/push",
+                "/api/me/pair-code",
+                "/api/pair/check",
+                "/api/auth/logout",
+            )
+        for (path in again) assertTrue(path, twice(path))
+        for (kind in listOf("skipped", "missed", "left", "arrived", "reset", "away", "back")) assertTrue(
+            kind,
+            twice("/api/me/signal?h12=1", """{"kind":"$kind"}"""),
+        )
+        assertFalse("a second \"on the bus\" loses the bus", twice("/api/me/signal", """{"kind":"boarded"}"""))
+        for (method in listOf("PUT", "DELETE", "GET")) assertTrue(harmlessTwice(method, "/api/me/profile", null))
+    }
+
+    private class Unconnected(private val connectsAtTheWrite: Boolean) : HttpURLConnection(URL("http://localhost")) {
         private val left = CountDownLatch(1)
 
         init {
@@ -267,10 +303,14 @@ class HttpTest {
             readTimeout = 50
         }
 
-        override fun getOutputStream(): OutputStream {
+        private fun connecting(): Nothing {
             check(left.await(5, TimeUnit.SECONDS)) { "never given up on" }
             throw IOException("disconnect() called")
         }
+
+        override fun getOutputStream(): OutputStream = if (connectsAtTheWrite) connecting() else ByteArrayOutputStream()
+
+        override fun getResponseCode() = connecting()
 
         override fun disconnect() = left.countDown()
 
@@ -281,7 +321,9 @@ class HttpTest {
 
     @Test
     fun aPostThatNeverConnectsTimesOutToo() {
-        assertThrows(SocketTimeoutException::class.java) { Http.status(Unconnected(), "{}".toByteArray()) }
+        for (once in listOf(true, false)) assertThrows(SocketTimeoutException::class.java) {
+            Http.status(Unconnected(connectsAtTheWrite = once), "{}".toByteArray(), once)
+        }
     }
 
     @Test

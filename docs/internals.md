@@ -3963,18 +3963,27 @@ How `apps/android` behaves where the code alone doesn't say why
   which disconnects on cancellation, so a DNS lookup (no timeout of its
   own) can't outlive the deadline.
 - **What the engine sends again.** `HttpEngine` repeats a request by
-  itself when a connection it reused turns out to be cut before any reply,
-  whatever the method, so one tap could make two accounts. It must rewind
-  the body to do that, and a body in fixed-length mode can't be rewound
-  (`UploadDataProvider.rewind`), so `Http.status` sends every POST that
-  way: a cut one fails once and the person tries again. The write waits
-  for the connection, so it runs inside the same timer. A cut PUT may
-  still go two or three times: `If-Match` lets only the first change
-  anything, and the rest get 412. After a 412, or a reply that never came,
-  `saveChanges` reads the profile: if it is what was sent, as the server
-  keeps it (`isSaved`: classes and usual times sorted, names on one line,
-  past one-off trips gone), the save counts as done, so nothing is applied twice and nobody is told "Not
-  saved" of a change that was. A lost save is never sent again.
+  itself when a connection it reused turns out to be cut before any
+  reply, whatever the method, so one tap could make two accounts. It
+  must rewind the body to do that, and a body in fixed-length mode can't
+  be rewound (`UploadDataProvider.rewind`), so a POST the server would
+  act on twice goes that way (`harmlessTwice`): a cut one fails once and
+  the person tries again. Those are making an account, pairing, signing
+  in, merging, importing, feedback, and "On the bus", whose repeat
+  replaces the ride with a "left" that has no bus. A new route goes once
+  until it is on the list. The other signals, a step, a choice, a
+  one-off trip, the push token, a pairing code, checking one and signing
+  out leave the server as one would, so the engine may repeat them.
+  Loading times and crash reports may be repeated too: at worst a sample
+  counts twice. The write waits for the connection when a request goes
+  once, so it runs inside the same timer. A cut PUT may still go two or
+  three times: `If-Match` lets only the first change anything, and the
+  rest get 412. After a 412, or a reply that never came, `saveChanges`
+  reads the profile: if it is what was sent, as the server keeps it
+  (`isSaved`: classes and usual times sorted, names on one line, past
+  one-off trips gone), the save counts as done, so nothing is applied
+  twice and nobody is told "Not saved" of a change that was. A lost save
+  is never sent again.
 - **Holding back** (`Quiet`, `Outdated`). After a 429, every request on the
   phone (the app, its widgets, the live notification) waits out
   `Retry-After`, at most 5 minutes; sign-in, pairing and code routes have
