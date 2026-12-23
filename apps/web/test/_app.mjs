@@ -2,6 +2,7 @@ import { registerHooks } from 'node:module';
 import vm from 'node:vm';
 import classBus from '../../../fixtures/answers/class-bus.json' with { type: 'json' };
 import dayPlan from '../../../fixtures/answers/day.json' with { type: 'json' };
+import { dropTimers, elapsed, pass, runTimers, timersOf } from './_clock.mjs';
 import { page, settle } from './_dom.mjs';
 import { memoryStorage, read, useLang } from './_web.mjs';
 
@@ -11,44 +12,14 @@ export const NINE = Date.parse('2026-08-27T01:00:00Z');
 export const PROFILE = { version: 1, places: [], trips: [], pinnedStops: [], seen: [], clock: '24' };
 export const minutes = (n) => n * 60_000;
 
-const realNow = Date.now.bind(Date);
-let shift = NINE - realNow();
-Date.now = () => realNow() + shift;
-export const setNow = (ms) => void (shift = ms - realNow());
+let shift = NINE;
+Date.now = () => elapsed() + shift;
+export const setNow = (ms) => void (shift = ms - elapsed());
 
-export const realTimeout = globalThis.setTimeout;
-const later = new Map();
-const waits = new Map();
-const realClear = globalThis.clearTimeout;
-globalThis.setTimeout = (f, ms, ...args) => {
-  const timer = realTimeout(f, ms, ...args);
-  if (ms >= 5_000 && ms < 8_000) later.set(timer, f);
-  if (ms === 10_000 || ms === 1_000) waits.set(timer, { f, ms });
-  return ms >= 1_000 ? timer.unref() : timer;
-};
-globalThis.clearTimeout = (timer) => {
-  later.delete(timer);
-  waits.delete(timer);
-  realClear(timer);
-};
-export const marksDue = () => later.size;
-export const passMarks = async () => {
-  for (const [timer, f] of later) {
-    clearTimeout(timer);
-    f();
-  }
-  await settle(20);
-};
-export const passWait = async (ms) => {
-  const due = [...waits].filter(([, x]) => x.ms === ms);
-  for (const [timer, { f }] of due) {
-    clearTimeout(timer);
-    f();
-  }
-  await settle(20);
-  return due.length;
-};
-export const wait = (ms) => new Promise((done) => realTimeout(done, ms));
+const isMark = (ms) => ms >= 5_000 && ms < 8_000;
+export const marksDue = () => timersOf(isMark).length;
+export const passMarks = () => runTimers(isMark);
+export const passWait = (ms) => runTimers((x) => x === ms);
 
 const intervals = [];
 globalThis.setInterval = (f, ms) => intervals.push({ f, ms });
@@ -85,15 +56,14 @@ export function visit(url, html = '') {
   const w = page({ url, html });
   frames = [];
   intervals.length = 0;
-  later.clear();
-  waits.clear();
+  dropTimers();
   performance.clearMeasures();
   globalThis.requestAnimationFrame = (f) => frames.push(f);
   globalThis.sessionStorage = memoryStorage();
   localStorage.clear();
   localStorage.setItem('terminus.clock', '24');
   globalThis.terminusOpenedHidden = false;
-  Element.prototype.animate ??= () => ({ finished: Promise.resolve(), cancel() {} });
+  Element.prototype.animate = (_, { duration }) => ({ finished: new Promise((done) => setTimeout(done, duration)), cancel() {} });
   globalThis.ResizeObserver ??= class {
     observe() {}
     disconnect() {}
@@ -115,7 +85,7 @@ export function fakePlace({ state = 'granted', kept = null } = {}) {
     if (place.state === 'denied') return void queueMicrotask(() => fail({ code: 1 }));
     if (place.state === 'granted' && place.kept && Date.now() - place.kept.timestamp < options.maximumAge)
       return void queueMicrotask(() => ok(place.kept));
-    if (options.timeout <= 100) return void realTimeout(fail, options.timeout, { code: 3 });
+    if (options.timeout <= 100) return void setTimeout(fail, options.timeout, { code: 3 });
     place.waiting.push({ ok, fail });
   };
   place.arrives = async (fix) => {
@@ -160,7 +130,7 @@ export async function openApp({
   const asked = [];
   globalThis.caches = {
     match: async (url) => {
-      if (keptAfterMs) await wait(keptAfterMs);
+      if (keptAfterMs) await new Promise((done) => setTimeout(done, keptAfterMs));
       return url === '/map/campus.pmtiles'
         ? keptMapAt && new Response('', { headers: { 'x-terminus-kept': String(keptMapAt) } })
         : ((/\/api\/me\/next\?/.test(url) ? kept(keptNext, keptAt) : kept(keptDay, keptAt)) ?? undefined);
@@ -203,7 +173,7 @@ export async function openApp({
   if (early) {
     vm.runInThisContext(read('app/early.js'));
     await settle(20);
-    await wait(place ? 130 : 0);
+    if (place) await pass(130);
   }
   const askedEarly = asked.length;
   const D = await load('account/dom.js');
@@ -215,7 +185,7 @@ export async function openApp({
   drawing.observe(root, { childList: true });
   await load('app/app.js');
   await settle(20);
-  if (keptAfterMs) await wait(keptAfterMs + 20);
+  if (keptAfterMs) await pass(keptAfterMs);
   const of = (path) => asked.filter((x) => x.path === `/api/me/${path}`);
   return {
     D,
@@ -230,7 +200,7 @@ export async function openApp({
     go: async (tab) => {
       location.hash = `#${tab}`;
       dispatchEvent(new Event('hashchange'));
-      await wait(150);
+      await pass(90);
       await drawn();
     },
   };

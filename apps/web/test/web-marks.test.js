@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import vm from 'node:vm';
 import classBus from '../../../fixtures/answers/class-bus.json' with { type: 'json' };
+import { dropTimers, pass } from './_clock.mjs';
 import { page, settle } from './_dom.mjs';
 import { memoryStorage, read, useLang } from './_web.mjs';
 
@@ -13,11 +14,6 @@ let frames = [];
 let copies = 0;
 globalThis.sessionStorage = memoryStorage();
 globalThis.setInterval = () => 0;
-const realTimeout = globalThis.setTimeout;
-globalThis.setTimeout = (f, ms, ...args) => {
-  const timer = realTimeout(f, ms, ...args);
-  return ms > 1_000 ? timer.unref() : timer;
-};
 const FAKE_MAP = `export class Map {
   constructor({ container }) { this.getContainer = () => container; this.heard = {}; this.sources = {}; this.touchZoomRotate = this.keyboard = { disableRotation() {} }; globalThis.fakeMap = this; }
   on(type, layer, f = layer) { (this.heard[type] ??= []).push(f); return this; }
@@ -51,6 +47,8 @@ function drawFrame() {
 function visit(url, html = '') {
   const w = page({ url, html });
   frames = [];
+  dropTimers();
+  Element.prototype.animate = (_, { duration }) => ({ finished: new Promise((done) => setTimeout(done, duration)), cancel() {} });
   globalThis.requestAnimationFrame = (f) => frames.push(f);
   globalThis.terminusOpenedHidden = false;
   useLang('en');
@@ -263,7 +261,6 @@ async function openApp({
     Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
     Object.defineProperty(navigator, 'permissions', { value: state ? { query: async () => ({ state }) } : undefined, configurable: true });
   }
-  Element.prototype.animate ??= () => ({ finished: Promise.resolve(), cancel() {} });
   globalThis.ResizeObserver ??= class {
     observe() {}
     disconnect() {}
@@ -373,7 +370,7 @@ test('back on Now with no card yet, another place chosen is no longer the wait f
   const { D, answers } = await openApp({ hash: '#nearby', added: [{ to: 'UTOWN', label: 'UTown stop' }] });
   location.hash = '#now';
   dispatchEvent(new Event('hashchange'));
-  await new Promise((done) => realTimeout(done, 200));
+  await pass(90);
   assert.equal(document.getElementById('tab-now').hidden, false);
   buttonSaying('UTown stop').click();
   await settle(20);
@@ -388,10 +385,10 @@ test('a better location found during the launch asks again, and that is still th
   const at = (latitude) => ({ coords: { latitude, longitude: 103.78, accuracy: 10 }, timestamp: Date.now() });
   located = {
     state: 'granted',
-    getCurrentPosition: (ok, fail, { timeout }) => (timeout > 100 ? (found = ok) : realTimeout(fail, timeout, { code: 3 })),
+    getCurrentPosition: (ok, fail, { timeout }) => (timeout > 100 ? (found = ok) : setTimeout(fail, timeout, { code: 3 })),
   };
   const { D, answers } = await openApp({ carried: 'onboarding_first_card' });
-  await new Promise((done) => realTimeout(done, 150));
+  await pass(100);
   await settle(20);
   assert.equal(answers.length, 1, 'asked with no location at once');
   found(at(1.29));
@@ -410,12 +407,12 @@ for (const [state, kept] of [
 ])
   test(`Nearby is timed only when no prompt can be in the way: ${state ?? 'the browser does not say'}`, async () => {
     const fix = { coords: { latitude: 1.29, longitude: 103.78, accuracy: 10 }, timestamp: Date.now() };
-    located = { state, getCurrentPosition: (ok) => realTimeout(ok, 20, fix) };
+    located = { state, getCurrentPosition: (ok) => setTimeout(ok, 20, fix) };
     const { D, asked } = await openApp({ nearby: { stops: [{ stop: { code: 'PGP', name: 'PGP' }, board: [] }] } });
     await drawn();
     location.hash = '#nearby';
     dispatchEvent(new Event('hashchange'));
-    await new Promise((done) => realTimeout(done, 100));
+    await pass(110);
     await settle(20);
     await drawn();
     located = null;
@@ -468,7 +465,7 @@ async function openMap(answer) {
   const pen = new Proxy({}, { get: () => () => ({}) });
   Object.getPrototypeOf(document.createElement('canvas')).getContext = () => pen;
   render(html`<${MapTab} visible=${true} />`, document.getElementById('root'));
-  for (let i = 0; i < 200 && !globalThis.fakeMap && !document.querySelector('.map-empty'); i++) await settle();
+  for (let i = 0; i < 200 && !globalThis.fakeMap && !document.querySelector('.map-empty'); i++) await drawn();
   await settle();
   return { D, close: () => render(null, document.getElementById('root')) };
 }
@@ -486,7 +483,7 @@ test('live buses that fail, are not available or are out of date time no first b
     const { D, close } = await openMap((path) => (path === '/api/campus' ? Response.json(CAMPUS) : failing ? bad() : Response.json(good)));
     const pill = document.querySelector('.map-pills button');
     pill.click();
-    await settle(20);
+    await drawn();
     failing = false;
     document.dispatchEvent(new Event('visibilitychange'));
     await settle(20);
@@ -575,7 +572,6 @@ async function endSetup() {
     left: () => left,
     said: () => said,
     leaving: () => Boolean(document.querySelector('.onboard.leaving')),
-    wait: (ms) => new Promise((ok) => realTimeout(ok, ms)),
     close: () => render(null, document.getElementById('root')),
   };
 }
@@ -584,10 +580,10 @@ test('setup leaves the screen while its last save is on its way, and goes on onc
   const s = await endSetup();
   assert.equal(s.leaving(), true);
   assert.equal(s.saves.length, 1, 'a second tap saves nothing more');
-  await s.wait(280);
+  await pass(240);
   assert.equal(s.left(), 0, 'not before the save has landed');
   s.saves[0](Response.json(PROFILE));
-  await s.wait(20);
+  await settle(20);
   assert.equal(s.left(), 1);
   s.close();
 });
@@ -595,16 +591,16 @@ test('setup leaves the screen while its last save is on its way, and goes on onc
 test('setup goes on when its last save fails, saying so, and comes back while one takes long enough to leave the page empty', async () => {
   const failed = await endSetup();
   failed.saves[0](Response.json({ error: 'x' }, { status: 500 }));
-  await failed.wait(280);
+  await pass(240);
   assert.deepEqual([failed.left(), failed.said()], [1, 'Not saved. X.']);
   failed.close();
   const slow = await endSetup();
-  await slow.wait(1_050);
+  await pass(1_000);
   assert.deepEqual([slow.leaving(), slow.left()], [false, 0]);
   slow.saves[0](Response.json(PROFILE));
-  await slow.wait(20);
+  await settle(20);
   assert.equal(slow.leaving(), true);
-  await slow.wait(260);
+  await pass(240);
   assert.equal(slow.left(), 1);
   slow.close();
 });

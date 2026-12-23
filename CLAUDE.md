@@ -178,6 +178,9 @@ node apps/api/scripts/dev/dev-stub.mjs # local Worker on :8787 with a fake feed 
   before its hook maps `/assets/…` to the files); component tests draw in
   happy-dom (`_dom.mjs`), whose asserts compare DOM nodes by identity,
   since printing a happy-dom node's getters never ends.
+- A website test never waits for an app timer in real time: import
+  `_clock.mjs`, which holds every timer over 0 ms, and move it with
+  `pass(ms)`. An effect runs on a drawn frame (`drawn()` in `_app.mjs`).
 - Add tests for API changes, and check each new test fails without your
   fix. Prefer tests on real data, such as the real `shapes.json` lines,
   over synthetic ones.

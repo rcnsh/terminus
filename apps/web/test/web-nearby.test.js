@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { $, CARD, DAY, NINE, drawn, everyHalfMinute, fakePlace, fixAt, minutes, openApp, setNow, wait } from './_app.mjs';
+import { $, CARD, DAY, NINE, drawn, everyHalfMinute, fakePlace, fixAt, minutes, openApp, setNow } from './_app.mjs';
+import { pass } from './_clock.mjs';
 import { useLang, web } from './_web.mjs';
 
 const { t } = await web('account/dom.js');
@@ -40,7 +41,7 @@ test('allowed, with a place known: asked for at once, and once more when the new
 
 test('allowed, with none known: the skeleton says the place is being found, and the fix is what is asked with', async () => {
   const { place, app } = await open();
-  await wait(150);
+  await pass(150);
   await drawn();
   assert.deepEqual(lats(app), []);
   assert.equal(skeleton(), true);
@@ -53,7 +54,7 @@ test('allowed, with none known: the skeleton says the place is being found, and 
 test('allowed, and no fix in 1.5 s: asked for with none; a later fix brings one more, and a failed one never asks for location', async () => {
   for (const later of [FAR, null]) {
     const { place, app } = await open();
-    await wait(1_700);
+    await pass(1_700);
     await drawn();
     assert.deepEqual(lats(app), [null]);
     await app.nearby()[0].answer(stopNamed('PGP'));
@@ -69,7 +70,7 @@ test('allowed, and no fix in 1.5 s: asked for with none; a later fix brings one 
 
 test('allowed, no fix and no home stop: the server’s own words, not a request for location', async () => {
   const { app } = await open();
-  await wait(1_700);
+  await pass(1_700);
   await drawn();
   await app.nearby()[0].answer({ error: 'turn on location, or add a home stop in Settings' }, { status: 400 });
   assert.match(text(), /Turn on location, or add a home stop in Settings\./);
@@ -133,7 +134,7 @@ test('a poll waits for the fix, sends one request, and says nothing about the pl
   await app.nearby()[0].answer(stopNamed('PGP'));
   setNow(NINE + minutes(2));
   const poll = everyHalfMinute();
-  await wait(60);
+  await pass(1_400);
   assert.equal(app.nearby().length, 1);
   assert.doesNotMatch(text(), /Finding/);
   await place.arrives(fixAt(FAR));
@@ -152,7 +153,7 @@ test('the wait for the tab ends on boards when the fix failed, and is dropped on
     const app = await openApp({ place });
     await app.go('nearby');
     if (state === 'prompt') await place.fails();
-    else await wait(1_700);
+    else await pass(1_700);
     await drawn();
     await app.nearby()[0].answer(stopNamed('PGP'));
     await drawn();

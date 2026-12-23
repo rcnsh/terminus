@@ -15,8 +15,8 @@ import {
   openApp,
   passMarks,
   setNow,
-  wait,
 } from './_app.mjs';
+import { pass } from './_clock.mjs';
 import { useLang, web } from './_web.mjs';
 
 const { t } = await web('account/dom.js');
@@ -52,7 +52,7 @@ for (const [name, kept, then, sent] of [
   test(`someone is waiting, and the place known is ${name}`, async () => {
     const place = fakePlace({ kept: kept && fixAt(kept.lat, kept) });
     const app = await openApp({ place });
-    await wait(130);
+    await pass(130);
     await drawn();
     assert.deepEqual(lats(app.next()), sent.slice(0, 1), 'the first goes without waiting for a new fix');
     if (then === 'fails') await place.fails();
@@ -84,7 +84,7 @@ for (const state of ['denied', 'prompt', null])
 test('the line under the card says the place is still being found, until the second answer', async () => {
   const place = fakePlace();
   const app = await openApp({ place });
-  await wait(130);
+  await pass(130);
   await settled(app);
   assert.equal(foot(), `Updated 09:00 · ${FINDING}`);
   assert.deepEqual(app.marks().sort(), ['launch_first_card', 'launch_first_frame', 'launch_fresh_card'], 'the first answer ends the waits');
@@ -100,7 +100,7 @@ test('the line under the card says the place is still being found, until the sec
 test('it goes when the fix fails, with no error', async () => {
   const place = fakePlace();
   const app = await openApp({ place });
-  await wait(130);
+  await pass(130);
   await settled(app);
   await place.fails();
   await drawn();
@@ -123,11 +123,11 @@ for (const [name, act, asks] of [
   test(`the second request is dropped once ${name}`, async () => {
     const place = fakePlace();
     const app = await openApp({ place });
-    await wait(130);
+    await pass(130);
     await app.day()[0].answer(DAY);
     await app.next()[0].answer({ ...CARD, places: elsewhere });
     await act(app);
-    await wait(130);
+    await pass(130);
     await drawn();
     assert.equal(app.next().length, 1 + asks);
     if (!asks) {
@@ -148,7 +148,7 @@ for (const [name, act, asks] of [
 test('a second answer that comes before the first is not replaced by it', async () => {
   const place = fakePlace();
   const app = await openApp({ place });
-  await wait(130);
+  await pass(130);
   await place.arrives(fixAt(FAR));
   const named = (title) => ({ ...CARD, card: { ...CARD.card, journey: null, kind: null, title } });
   await app.next()[1].answer(named('From where you are'));
@@ -161,7 +161,7 @@ test('a second answer that comes before the first is not replaced by it', async 
 test('a first request that fails after the second answered puts no warning up', async () => {
   const place = fakePlace();
   const app = await openApp({ place });
-  await wait(130);
+  await pass(130);
   await place.arrives(fixAt(FAR));
   await app.next()[1].answer(CARD);
   await app.day()[0].fails();
@@ -176,7 +176,7 @@ test('nobody is waiting: a poll waits for the fix, then sends one request, where
   await settled(app);
   setNow(NINE + minutes(2));
   const poll = everyHalfMinute();
-  await wait(50);
+  await pass(1_400);
   assert.equal(app.next().length, 1, 'held for the fix');
   await place.arrives(fixAt(FAR));
   await poll;
@@ -191,7 +191,7 @@ test('nobody is waiting: a poll waits for the fix, then sends one request, where
 test('a mark that fell due while a fix was awaited still brings the card again once the fix fails', async () => {
   const place = fakePlace();
   const app = await openApp({ place });
-  await wait(130);
+  await pass(130);
   await app.day()[0].answer(DAY);
   await app.next()[0].answer({ ...CARD, refreshAt: new Date(NINE + 1_000).toISOString() });
   await passMarks();
@@ -203,7 +203,7 @@ test('a mark that fell due while a fix was awaited still brings the card again o
 test('a poll while the second answer is awaited leaves it to come', async () => {
   const place = fakePlace();
   const app = await openApp({ place });
-  await wait(130);
+  await pass(130);
   await settled(app);
   await everyHalfMinute();
   await place.arrives(fixAt(FAR));

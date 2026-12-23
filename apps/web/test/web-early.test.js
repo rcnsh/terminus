@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { $, CARD, DAY, cardText, drawn, everyHalfMinute, fakePlace, fixAt, minutes, openApp, wait } from './_app.mjs';
+import { $, CARD, DAY, cardText, drawn, everyHalfMinute, fakePlace, fixAt, minutes, openApp } from './_app.mjs';
+import { pass } from './_clock.mjs';
 
 const HERE = 1.29;
 const FAR = 1.292;
@@ -18,9 +19,9 @@ for (const [name, open] of [
 ])
   test(`a first launch ${name} asks for the card and the day before the app loads, once, as the app would have`, async () => {
     const without = await openApp(open());
-    await wait(130);
+    await pass(130);
     const app = await openApp({ ...open(), early: true });
-    await wait(130);
+    await pass(130);
     assert.equal(app.askedEarly, 2, 'both went before the app');
     assert.equal(app.asked.length, 2, 'the app asked for neither again');
     assert.deepEqual(sent(app), sent(without));

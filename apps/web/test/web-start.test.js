@@ -4,7 +4,8 @@ import { registerHooks } from 'node:module';
 import { buildCampusMap, buildDestinations } from '../../api/src/map/campus.ts';
 import { GRAPH } from '../../api/src/answer/graph.ts';
 import { residenceList } from '../../api/src/answer/residences.ts';
-import { realTimeout, visit, wait } from './_app.mjs';
+import { visit } from './_app.mjs';
+import { pass } from './_clock.mjs';
 import { settle } from './_dom.mjs';
 
 const map = buildCampusMap(GRAPH);
@@ -17,6 +18,7 @@ const MADE = {
 };
 const KEY = { turnstileSiteKey: 'key' };
 
+const PARTS = ['settings', 'onboarding', 'settings-pages', 'search-box', 'search'];
 const parts = { fail: false, held: null };
 registerHooks({
   resolve(spec, ctx, next) {
@@ -45,7 +47,7 @@ function fakeCheck() {
   return check;
 }
 
-async function openAccount({ config = {}, search = '?next=/app/', impatient = false } = {}) {
+async function openAccount({ config = {}, search = '?next=/app/' } = {}) {
   sessionStorage?.clear?.();
   const { load } = visit(`https://terminus.run/account/${search}`, '<main id="root"></main><nav id="who"></nav>');
   sessionStorage.clear();
@@ -55,8 +57,6 @@ async function openAccount({ config = {}, search = '?next=/app/', impatient = fa
     value: { register: async (path) => registered.push(path), addEventListener() {} },
     configurable: true,
   });
-  const timers = globalThis.setTimeout;
-  if (impatient) globalThis.setTimeout = (f, ms, ...args) => (ms === 10_000 ? realTimeout(f, 5, ...args) : timers(f, ms, ...args));
   delete window.turnstile;
   delete globalThis.turnstile;
   const check = config.turnstileSiteKey ? fakeCheck() : null;
@@ -80,6 +80,7 @@ async function openAccount({ config = {}, search = '?next=/app/', impatient = fa
       if (url.pathname === '/api/auth/config') one.answer(config);
     });
   };
+  if (!parts.fail) await Promise.all(PARTS.map((name) => load(`account/${name}.js`)));
   await load('account/app.js');
   await settle(30);
   const of = (path) => asked.filter((x) => x.path === path);
@@ -87,8 +88,7 @@ async function openAccount({ config = {}, search = '?next=/app/', impatient = fa
   const click = async (el) => {
     el.click();
     await settle(20);
-    await wait(170);
-    await settle(20);
+    await pass(160);
   };
   let left = null;
   const replace = location.replace.bind(location);
@@ -114,10 +114,6 @@ async function openAccount({ config = {}, search = '?next=/app/', impatient = fa
     pickHome: () => click($('.ob-common .ob-tile')),
     pages: () => asked.map((x) => x.path),
     say: () => sessionStorage.getItem('terminus.say'),
-    done: () => {
-      globalThis.setTimeout = timers;
-      delete window.turnstile;
-    },
   };
 }
 const landed = async (s) => s.accounts().at(-1).answer(MADE, 201);
@@ -186,7 +182,7 @@ test('a step does not wait for its save, and the last tap saves with what is sti
   assert.equal(s.puts()[1].body.walkPace, 'normal');
   assert.equal(s.left(), null);
   await saved(s.puts()[1], 2);
-  await wait(260);
+  await pass(240);
   assert.equal(s.left(), '/app/');
 });
 
@@ -215,7 +211,7 @@ for (const [name, fail, reason] of [
     assert.equal(s.heading(), 'Your timetable');
     assert.equal(s.trouble(), `${reason}Try again`);
     assert.equal(s.check.resets, 1);
-    await wait(60);
+    await pass(60_000);
     assert.equal(s.accounts().length, 1, 'never by itself');
     await s.again();
     assert.equal(s.trouble(), null);
@@ -252,13 +248,13 @@ test('a tap before the token shows setup, and the account waits for the token', 
 });
 
 test('a token that never comes ends the wait after ten seconds, with no account asked for', async () => {
-  const s = await openAccount({ config: KEY, impatient: true });
+  const s = await openAccount({ config: KEY });
   await s.tapStart();
-  await wait(20);
-  await settle(20);
+  await pass(9_800);
+  assert.equal(s.trouble(), null);
+  await pass(200);
   assert.equal(s.trouble(), "Couldn't create your account. The human check is not answering, try again in a minute.Try again");
   assert.equal(s.accounts().length, 0);
-  s.done();
 });
 
 for (const when of ['before the tap', 'after it'])
@@ -314,7 +310,7 @@ test('Skip setup before the reply waits, busy, then saves and goes to the app', 
   assert.equal(s.puts().length, 1);
   assert.deepEqual(s.puts()[0].body.seen, ['onboarding']);
   await saved(s.puts()[0]);
-  await wait(260);
+  await pass(240);
   assert.equal(s.left(), '/app/');
   assert.equal(s.say(), null);
 });
@@ -345,7 +341,7 @@ test('an import before the reply says Importing… until there is an account to 
   await landed(s);
   assert.equal(s.imports().length, 1);
   await s.imports()[0].answer({ profile: { ...MADE.profile, trips: [{}] }, term: 'AY2026/27 Sem 1' }, 200, { etag: '"1"' });
-  await wait(170);
+  await pass(160);
   assert.equal(s.heading(), 'Where your day starts');
 });
 
@@ -355,7 +351,7 @@ test('a last save that fails says so on Now, and the app opens anyway', async ()
   await landed(s);
   await s.click(s.skipLink());
   await s.puts()[0].answer({ error: 'something broke' }, 500);
-  await wait(260);
+  await pass(240);
   assert.equal(s.left(), '/app/');
   assert.equal(s.say(), 'Not saved. Something broke.');
 });
