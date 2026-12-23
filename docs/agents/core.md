@@ -15,7 +15,8 @@ depth. Read the bullet for the part you're changing.
   and runs only curl, pinging healthchecks.io with the run's outcome.
   `check_scraped.py` compares with HEAD and fails on a stop moved
   over 100 m, a changed stop order, any item lost from a list under 20,
-  odd names, or a moved semester; such a change is committed by hand. A failed
+  odd names, or a moved semester; such a change is committed by hand, and so
+  is one that makes `fixtures/setup/` out of date (`scripts/data/setup_files.mjs`). A failed
   shapes, public-buses or calendar refresh keeps the committed file and
   shows as a warning on the run. The data is bundled into the
   Worker, so a data change needs a deploy. The calendar is the exception:

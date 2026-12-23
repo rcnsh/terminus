@@ -7,7 +7,7 @@ import { fmsConfigured, getBuses } from './feeds/fms.ts';
 import { shortStop } from './answer/format.ts';
 import { boardAsOf, boardAt, displayName, indexGraph, nearStopWalks } from './answer/resolve.ts';
 import { serviceEndsAt, serviceResumesAt, stoppedReason } from './answer/hours.ts';
-import { buildCampusMap, buildDestinations, ROUTE_COLORS } from './map/campus.ts';
+import { campusReply, ROUTE_COLORS } from './map/campus.ts';
 import { busesOnLine, lineStops, trackedBuses } from './map/buses.ts';
 import { stopPairs } from './map/pairs.ts';
 import { adminStats, canReadAppVersion, handleDeleteReport, handleDismissCrash, holdsHealthToken, isOperator } from './ops/admin.ts';
@@ -19,7 +19,7 @@ import { handlePasskey } from './accounts/passkey.ts';
 import { analyticsEnabled, logError, logRequest } from './ops/analytics.ts';
 import { docsPageFor, openApiTagged } from './openapi.ts';
 import { phaseAt, sgtMinute } from './site/pagesky.ts';
-import { CORS, type Tagged, clientKey, coordsFrom, json, jsonCached, numParam, sendTagged, tagged, withSecurityHeaders } from './http.ts';
+import { CORS, type Tagged, clientKey, coordsFrom, json, jsonCached, numParam, sendTagged, withSecurityHeaders } from './http.ts';
 import { handleMe } from './accounts/me.ts';
 import { KEYED, UPDATE_REQUIRED, accountsConfigured, clientOutdated, hasSessionCookie } from './accounts/accounts.ts';
 import { answering, answeringSince, feedDownSince, feedStatus, readUpstream, runCron, statusRecords } from './ops/monitor.ts';
@@ -31,7 +31,6 @@ import { handleDownload } from './site/downloads.ts';
 import { landingPage } from './site/landing.ts';
 import { handleMap } from './map/map.ts';
 import { landmark, targetStops } from './answer/landmarks.ts';
-import { residenceList } from './answer/residences.ts';
 import { ACCOUNTS_DOWN, callerOrDown, d1Unavailable, recentCallerFor } from './accounts/access.ts';
 import { fcmEnabled } from './push/push.ts';
 import { webPushEnabled } from './push/webpush.ts';
@@ -147,18 +146,7 @@ async function handleCampus(req: Request): Promise<Response> {
   const l = lang();
   let made = campusBodies.get(l);
   if (!made) {
-    made = (async () => {
-      const map = buildCampusMap(GRAPH);
-      return tagged(
-        JSON.stringify({
-          viewBox: map.viewBox,
-          stops: map.stops,
-          routes: map.routes,
-          destinations: buildDestinations(GRAPH),
-          residences: residenceList(),
-        }),
-      );
-    })();
+    made = campusReply(GRAPH);
     made.catch(() => campusBodies.delete(l));
     campusBodies.set(l, made);
   }

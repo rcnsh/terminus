@@ -2,8 +2,10 @@ import venuesJson from '../../data/venues.json' with { type: 'json' };
 import roomsJson from '../../data/rooms.json' with { type: 'json' };
 import shapesJson from '../../data/shapes.json' with { type: 'json' };
 import { allLandmarks } from '../answer/landmarks.ts';
+import { residenceList } from '../answer/residences.ts';
 import { indexGraph } from '../answer/resolve.ts';
 import { lineVia } from '../answer/via.ts';
+import { type Tagged, tagged } from '../http.ts';
 import { listOf, m } from '../i18n.ts';
 import type { Graph, Stop } from '../types.ts';
 
@@ -283,4 +285,9 @@ export function buildDestinations(graph: Graph): Destination[] {
     out.push({ code, label, stopCode: r.stop, kind: 'room', walkM: r.m });
   }
   return out;
+}
+
+export async function campusReply(graph: Graph): Promise<Tagged> {
+  const { viewBox, stops, routes } = buildCampusMap(graph);
+  return tagged(JSON.stringify({ viewBox, stops, routes, destinations: buildDestinations(graph), residences: residenceList() }));
 }

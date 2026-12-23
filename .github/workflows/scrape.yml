@@ -147,7 +147,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           if ! pnpm test; then
-            echo "::error title=Tests fail on the new data::If only golden.test.js fails, the answers moved with the stops. Run the scrape locally, then UPDATE_GOLDEN=1 pnpm test in apps/api, review the fixture diff and commit the data and the goldens together."
+            echo "::error title=Tests fail on the new data::If only golden.test.js fails, the answers moved with the stops. Run the scrape locally, then UPDATE_GOLDEN=1 pnpm test in apps/api, review the fixture diff and commit the data and the goldens together. If setup-files.test.js fails, the list the apps ship for setup is out of date: with the scraped data in place, run node apps/api/scripts/data/setup_files.mjs and commit fixtures/setup/ with the data."
             exit 1
           fi
 

@@ -46,6 +46,16 @@ release.
     from there.
   - Server-side changes, the website included, are live for everyone once
     deployed. Android, Mac and iPhone changes need an app release.
+- **Setup's list, shipped in the apps.** `fixtures/setup/` is a copy of what
+  the Worker sends: `/api/campus` in English and Chinese with its `ETag`s,
+  and a new account's profile. Run
+  `node apps/api/scripts/data/setup_files.mjs` and commit the result with
+  any change to what they are made from: the stops, route lines, landmarks,
+  venues, rooms or residences in `apps/api/data/`, their words in `i18n.ts`,
+  `src/map/campus.ts`, or the profile's defaults and limits.
+  `setup-files.test.js` fails until you do, the weekly scrape's run
+  included: a scrape that moves a stop or a route line is then committed by
+  hand, with these files.
 - **Releasing.**
   - **Which version.** Whenever a release, a beta or a version bump comes
     up, work the version out this way and say why, rather than guessing or

@@ -112,7 +112,8 @@ apps/api/
   scripts/deploy/     predeploy.mjs (first step of a deploy); smoke.mjs (checks a deployed Worker answers); vapid-key.mjs (makes the Web Push key, once)
   scripts/data/       The weekly scrapers (scrape_stops.py, scrape_lta.py, route_shapes.py,
                       fetch_calendar.py), walk_routes.py, check_scraped.py;
-                      measure_headways.mjs (data/headways.json from the recorder's days, by hand)
+                      measure_headways.mjs (data/headways.json from the recorder's days, by hand);
+                      setup_files.mjs (fixtures/setup/ from the Worker's own code, when its test says so)
   scripts/probes/     probe_buses.py (feed update-rate probe); probe_arrivals.py (how often
                       arrival times change, run by hand); record_buses.mjs (checks /api/buses on a live site);
                       record_eta.mjs + eta_backtest.mjs (the arrival-time model's data and backtest)
@@ -203,7 +204,8 @@ scripts/release/      release.sh, release-beta.sh (+ release-lib.sh, their share
 scripts/vendor/       vendor-map.sh, vendor-maplibre-mac.sh, vendor-preact.sh,
                       vendor-mediabunny.sh (+ vendor-lib.sh)
 fixtures/             What every client is held to: answers/ (golden answers, zh/ the Chinese),
-                      offline-day.json, search.json; read by the API's, website's and apps' tests
+                      offline-day.json, search.json; read by the API's, website's and apps' tests;
+                      setup/ (the campus list and a new account's profile, for the apps to ship)
 docs/                 internals.md (how everything works, in depth), architecture.md,
                       analytics.md, eta-model.md (+ eta-backtest.md, its results), adr/;
                       readme/ (the README's pictures and the scripts that render them)

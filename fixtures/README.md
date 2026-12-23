@@ -13,6 +13,10 @@ the iPhone's tests read them, so a change in one shows up in all.
   (`apns.test.js` writes it with `UPDATE_GOLDEN=1`).
 - `search.json`: the destination search's ranking rules and cases, which
   the website's `search.js` and the apps' searches are all held to.
+- `setup/`: what the apps ship so setup can draw before the server answers:
+  `/api/campus` in both languages, its `ETag`s, and a new account's profile.
+  Written by `node apps/api/scripts/data/setup_files.mjs`, never by hand;
+  `setup-files.test.js` fails when they are out of date.
 
 The API's own fixtures (feed captures, the migrations' hashes) are in
 [apps/api/test/fixtures](../apps/api/test/fixtures).
