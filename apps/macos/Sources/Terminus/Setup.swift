@@ -449,8 +449,8 @@ final class SetupModel {
             do {
                 let (data, tag) = try await server.save(JSONSerialization.data(withJSONObject: next), version)
                 guard current(mine) else { return }
-                confirmed = try object(data)
-                version = tag
+                guard let held = try? object(data) else { throw URLError(.networkConnectionLost) }
+                (confirmed, version) = (held, tag)
                 return
             } catch let e as ApiError where e.status == 412 && tries < 3 {
                 guard current(mine) else { return }

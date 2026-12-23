@@ -3,7 +3,7 @@ import Testing
 
 @testable import Terminus
 
-private enum Loss { case reply, request, read }
+private enum Loss { case reply, request, read, half, halfAndMissing }
 
 private actor Account {
     var profile: [String: Any] = ["walkPace": "normal", "homeWalkMin": 5, "fullBusMargin": false]
@@ -34,9 +34,11 @@ private actor Account {
         if refuse.contains(n) { throw ApiError(status: 500, message: "Broken.") }
         guard tag == "\"\(version)\"" else { throw ApiError(status: 412, message: "changed") }
         if losing == .request { throw URLError(.timedOut) }
+        if losing == .halfAndMissing { return (body.prefix(body.count / 2), nil) }
         profile = try JSONSerialization.jsonObject(with: body) as? [String: Any] ?? [:]
         tidyClasses()
         version += 1
+        if losing == .half { return (body.prefix(body.count / 2), "\"\(version)\"") }
         if losing != nil { throw URLError(.networkConnectionLost) }
         return (body, "\"\(version)\"")
     }
@@ -191,7 +193,20 @@ private actor Account {
         #expect(await account.gets == 1)
     }
 
-    @Test(arguments: [Loss.request, .read]) private func aSaveTheServerDoesNotShowIsNotSaved(_ loss: Loss) async throws {
+    @Test func aSaveWhoseReplyIsCutPartwayIsSavedOnce() async throws {
+        let account = Account()
+        await account.start("manual", [["day": 3, "arriveByMin": 650, "to": "UTOWN", "label": "GEA1000", "venue": ""]])
+        await account.lose(.half)
+        let setup = try settings(account, version: nil)
+        setup.addManual(day: 2, at: 600, end: nil, to: "UTOWN", label: "Lab")
+        await setup.flush()
+        #expect(setup.saveState == .saved)
+        #expect(setup.classes.map(\.label) == ["Lab", "GEA1000"])
+        #expect(await account.puts.count == 1)
+        #expect(await account.gets == 2)
+    }
+
+    @Test(arguments: [Loss.request, .read, .halfAndMissing]) private func aSaveTheServerDoesNotShowIsNotSaved(_ loss: Loss) async throws {
         let account = Account()
         await account.lose(loss)
         let setup = try settings(account)
