@@ -121,18 +121,22 @@ async function app(v) {
 
 async function relaunch(v) {
   await v.launch('popover');
-  v.keep('P3', 'cold', await v.app.mark('popover_card'), v.launched);
+  const card = await v.app.mark('popover_card');
+  v.keep('P3', 'cold', card, v.launched);
   v.keep('P3b', 'cold', await v.app.mark('popover_day'), v.launched);
-  v.keep('P3.fresh', 'cold', await v.app.mark('popover_fresh_card'), v.launched);
+  v.keep('P3.fresh', 'cold', later(card, await v.app.mark('launch_fresh_card')), v.launched);
 }
+
+const later = (a, b) => (a.at > b.at ? a : b);
 
 async function relaunchOld(v) {
   const { headers } = await ask({ port: v.stub, path: '/' });
   const now = Date.parse(headers.date);
   const kept = ageKeptCard(v.bench, { fromMs: now - 20 * 60_000, staleMs: now - 10 * 60_000 });
   await v.launch('popover');
-  v.keep('P3.old', 'cold', await v.app.mark(kept ? 'launch_old_card' : 'popover_card'), v.launched);
-  v.keep('P3b.old', 'cold', await v.app.mark('popover_fresh_card'), v.launched);
+  const card = await v.app.mark('popover_card');
+  v.keep('P3.old', 'cold', kept ? await v.app.mark('launch_old_card') : card, v.launched);
+  v.keep('P3b.old', 'cold', later(card, await v.app.mark('launch_fresh_card')), v.launched);
 }
 
 const DRAWN = { map_first_frame: 'P5', map_streets: 'P5c' };
