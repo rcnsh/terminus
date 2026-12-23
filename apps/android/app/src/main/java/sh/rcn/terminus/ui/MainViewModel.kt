@@ -261,9 +261,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val json = Api(token, hour12 = hour12(ctx)).once(target, atMin, loc?.latitude, loc?.longitude, Locator.accOf(loc))
                 val now = System.currentTimeMillis()
                 Refresher.scheduleNext(ctx, store.saveAnswer(json, now, sentWith = token) ?: return@launch, now)
-                redrawWidgets(ctx)
                 select(Target.Plan)
                 loadDay()
+                redrawLater(ctx)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
@@ -378,10 +378,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             _state.update { it.copy(signalling = false) }
                             return@launch
                         }
-                if (plan) {
-                    Refresher.scheduleNext(ctx, answer, now)
-                    redrawWidgets(ctx)
-                }
+                if (plan) Refresher.scheduleNext(ctx, answer, now)
                 answeredAt[target] = now
                 _state.update {
                     it.copy(
@@ -391,7 +388,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         fetchedAt = now,
                     )
                 }
-                if (plan) loadDay()
+                if (plan) {
+                    loadDay()
+                    redrawLater(ctx)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
@@ -638,7 +638,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             loadDay()
                         Refresher.scheduleNext(ctx, answer, now)
                         store.lastError = null
-                        redrawWidgets(ctx)
                     }
                     answeredAt[s.target] = now
                     _state.update {
@@ -653,6 +652,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             updateRequired = false,
                         )
                     }
+                    if (s.target == Target.Plan) redrawLater(ctx)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: UpdateRequired) {
