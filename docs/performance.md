@@ -695,6 +695,8 @@ the frame is rendered.
 | P3 | process start, the popover opened as soon as the item exists | the popover shows a card |
 | P3b | the same | today's list is under it |
 | P3.fresh | the same | an answer that came since |
+| P3.old | the same, the kept card made 20 minutes old | the old card (`launch_old_card`), or in a build that keeps none the first card |
+| P3b.old | the same | an answer that came since |
 | P3.popover | opening the popover, the app idle | a card, kept or fresh |
 | P3.popover.fresh | the same | an answer that came after opening |
 | P4.nearby, P4.now | choosing Nearby, or Next, in the popover | its stops, or its card, kept or fresh |

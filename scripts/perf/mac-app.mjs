@@ -1,5 +1,5 @@
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
-import { constants, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -75,6 +75,16 @@ export function remove(bench) {
 export function signIn({ folder }, token) {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   writeFileSync(join(folder, 'device-token'), token, { mode: 0o600 });
+}
+
+export function ageKeptCard({ folder }, { fromMs, staleMs }) {
+  const file = join(folder, 'next.json');
+  if (!existsSync(file)) return false;
+  const kept = JSON.parse(readFileSync(file, 'utf8'));
+  kept.body.asOf = new Date(fromMs).toISOString();
+  if (kept.body.card) kept.body.card.staleAt = new Date(staleMs).toISOString();
+  writeFileSync(file, JSON.stringify(kept), { mode: 0o600 });
+  return true;
 }
 
 export async function watchMarks() {

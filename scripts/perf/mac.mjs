@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { startCanary } from './canary.mjs';
-import { BenchApp, buildBench, bundleBench, remove, signIn, watchMarks, wipe } from './mac-app.mjs';
+import { BenchApp, ageKeptCard, buildBench, bundleBench, remove, signIn, watchMarks, wipe } from './mac-app.mjs';
 import { PROFILES } from './profiles.mjs';
 import { makeResult, median, writeResults } from './results.mjs';
 import { takeRuns, wholePaths } from './runs.mjs';
@@ -20,6 +20,8 @@ const NAMES = {
   'P2.pair': 'pairing code to the next screen',
   P3: 'relaunch to a card in the popover',
   P3b: "relaunch to today's list",
+  'P3.old': 'relaunch to the old card, 20 minutes old',
+  'P3b.old': 'relaunch to a fresh card, the kept one 20 minutes old',
   'P3.fresh': 'relaunch to a fresh card',
   'P3.popover': 'open the popover to a card',
   'P3.popover.fresh': 'open the popover to a fresh card',
@@ -124,6 +126,15 @@ async function relaunch(v) {
   v.keep('P3.fresh', 'cold', await v.app.mark('popover_fresh_card'), v.launched);
 }
 
+async function relaunchOld(v) {
+  const { headers } = await ask({ port: v.stub, path: '/' });
+  const now = Date.parse(headers.date);
+  const kept = ageKeptCard(v.bench, { fromMs: now - 20 * 60_000, staleMs: now - 10 * 60_000 });
+  await v.launch('popover');
+  v.keep('P3.old', 'cold', await v.app.mark(kept ? 'launch_old_card' : 'popover_card'), v.launched);
+  v.keep('P3b.old', 'cold', await v.app.mark('popover_fresh_card'), v.launched);
+}
+
 const DRAWN = { map_first_frame: 'P5', map_streets: 'P5c' };
 
 async function map(v) {
@@ -185,6 +196,7 @@ const JOBS = [
   { name: 'app', take: app, place: 'fix' },
   { name: 'relaunch', take: relaunch },
   { name: 'relaunch', take: relaunch, place: 'fix' },
+  { name: 'relaunchOld', take: relaunchOld, place: 'fix' },
   { name: 'firstRun', take: anon, bare: true },
   { name: 'pair', take: pair, bare: true },
 ];
