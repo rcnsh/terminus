@@ -298,7 +298,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     private val saves = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var saveWait: Begun? = null
-    private val notes = SaveNotes(viewModelScope, show = { note -> _state.update { it.copy(saveNote = note) } })
+    private val notes =
+        SaveNotes(viewModelScope, show = { note -> _state.update { it.copy(saveNote = note) } }, showing = { _state.value.saveNote })
 
     private inner class Server(val token: String) : ProfileServer {
         private val api = Api(token)
@@ -323,7 +324,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                     override fun shown(doc: ProfileDoc) = _state.update { it.copy(profile = doc) }
 
                     override fun saved(save: SavedProfile, before: ProfileDoc?, more: Boolean) {
-                        if (!notes.owed) Waits.drawn(listOfNotNull(saveWait))
+                        if (!notes.saysSaved) Waits.drawn(listOfNotNull(saveWait))
                         notes.saved(more)
                         _state.update {
                             it.copy(

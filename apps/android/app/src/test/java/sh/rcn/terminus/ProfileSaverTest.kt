@@ -23,7 +23,17 @@ class ProfileSaverTest {
         var shown = ProfileDoc(JSONObject("""{"walkPace":"normal","preferBus":true,"homeWalkMin":5}"""))
         private var kept = shown.json.toString()
         val said = mutableListOf<SaveNote>()
-        val notes = SaveNotes(scope, { said += it }, slowMs)
+        var onScreen: SaveNote? = null
+        val notes =
+            SaveNotes(
+                scope,
+                {
+                    said += it
+                    onScreen = it
+                },
+                { onScreen },
+                slowMs,
+            )
         private val events =
             object : ProfileSaver.Events {
                 override fun sent() = Unit
@@ -180,6 +190,45 @@ class ProfileSaverTest {
         assertEquals("fast", shown.walkPace)
         assertEquals("the failure stays on screen", listOf<SaveNote>(SaveNote.NotSaved("no")), said)
     }
+
+    @Test
+    fun aChangeWaitingAsAnotherFailsNeverReplacesNotSaved() =
+        on(slowMs = 30) {
+            gate = CompletableDeferred()
+            fails += true
+            tap { it.preferBus = false }
+            rest()
+            tap { it.walkPace = "fast" }
+            val first = gate
+            gate = CompletableDeferred()
+            first.complete(Unit)
+            delay(60)
+            assertEquals("no Saving… over it", SaveNote.NotSaved("no"), onScreen)
+            gate.complete(Unit)
+            rest()
+            assertEquals("fast" to false, shown.walkPace to saver.saving)
+            assertEquals("no Saved over it", SaveNote.NotSaved("no"), onScreen)
+        }
+
+    @Test
+    fun aChangeMadeWhileNotSavedShowsLeavesItThereAndALaterOneSaysSaved() =
+        on(slowMs = 30) {
+            fails += true
+            tap { it.preferBus = false }
+            rest()
+            gate = CompletableDeferred()
+            tap { it.walkPace = "fast" }
+            delay(60)
+            assertEquals("no Saving… over it", SaveNote.NotSaved("no"), onScreen)
+            gate.complete(Unit)
+            rest()
+            assertEquals("fast" to false, shown.walkPace to saver.saving)
+            assertEquals("no Saved over it", SaveNote.NotSaved("no"), onScreen)
+            onScreen = null
+            tap { it.homeWalkMin = 9 }
+            rest()
+            assertEquals(listOf(SaveNote.NotSaved("no"), SaveNote.Saved(1)), said)
+        }
 
     @Test
     fun aSlowSaveSaysSavingUntilItsReply() =

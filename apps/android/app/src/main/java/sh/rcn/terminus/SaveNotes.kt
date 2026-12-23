@@ -16,6 +16,7 @@ sealed interface SaveNote {
 internal class SaveNotes(
     private val scope: CoroutineScope,
     private val show: (SaveNote) -> Unit,
+    private val showing: () -> SaveNote?,
     private val slowMs: Long = 1_000,
 ) {
     private var slow: Job? = null
@@ -24,19 +25,26 @@ internal class SaveNotes(
     var owed = false
         private set
 
+    private val lostShows
+        get() = showing() is SaveNote.NotSaved
+
+    val saysSaved
+        get() = owed && !lostShows
+
     fun changed() {
         owed = true
         if (slow == null)
             slow = scope.launch {
                 delay(slowMs)
-                show(SaveNote.Saving)
+                if (!lostShows) show(SaveNote.Saving)
             }
     }
 
     fun saved(more: Boolean) {
         if (!owed || more) return
+        val says = saysSaved
         forget()
-        show(SaveNote.Saved(++times))
+        if (says) show(SaveNote.Saved(++times))
     }
 
     fun refused(why: String) {
