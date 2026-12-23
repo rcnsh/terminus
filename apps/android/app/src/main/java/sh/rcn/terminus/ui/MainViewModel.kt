@@ -244,7 +244,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
         )
 
-    private val day: DayAsk = DayAsk(fixComing = { cards.settling }, keptAt = { Store.dayAt }, send = ::loadDay)
+    private val day: DayAsk =
+        DayAsk(fixComing = { cards.settling }, keptAt = { Store.dayAt }, now = SystemClock::elapsedRealtime, send = ::loadDay)
 
     private val boards = PlacedAsk(asks, fixes, finding = { on -> _state.update { it.copy(nearbyFinding = on) } }, settled = {})
 
@@ -625,7 +626,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (store.needsSetup) return
         val lang = L.header()
         if (dayJob?.isActive == true) {
-            if (dayJobLang == lang && dayJobPlace?.lat == place?.lat && dayJobPlace?.lon == place?.lon) return
+            if (dayJobLang == lang && DayAsk.samePlace(dayJobPlace, place)) return
             dayJob?.cancel()
         }
         dayJobLang = lang
@@ -721,16 +722,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (cards.asking && !restart && !(waiting && cards.holding)) return
         dropSecondAsks()
         _state.update { it.copy(loading = true, liveUpdates = store.liveUpdates) }
-        cards.start(if (waiting) WaitForFix.Never else WaitForFix.Always) { place, again -> loadFrom(token, place, again) }
+        cards.start(if (waiting) WaitForFix.Never else WaitForFix.Always) { place, again -> loadFrom(token, place, again, waiting) }
     }
 
-    private suspend fun loadFrom(token: String, place: Fix?, again: Boolean): Boolean {
+    private suspend fun loadFrom(token: String, place: Fix?, again: Boolean, waiting: Boolean): Boolean {
         val ctx = getApplication<Application>()
         val api = Api(token, hour12 = hour12(ctx))
         val s = _state.value
         try {
             val askedAt = SystemClock.uptimeMillis()
-            if (s.target == Target.Plan) day.cardAsked(place, again, due = dayDue())
+            if (s.target == Target.Plan) day.cardAsked(place, again, due = dayDue(), waiting = waiting)
             val json = api.nextJson(s.target, place?.lat, place?.lon, place?.accM)
             val now = System.currentTimeMillis()
             val answer =

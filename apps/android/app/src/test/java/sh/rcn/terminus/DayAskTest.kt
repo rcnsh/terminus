@@ -7,6 +7,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DayAskTest {
@@ -22,9 +24,10 @@ class DayAskTest {
         var answers = true
         var keptAt: Fix? = known
         var dayFails = false
+        var clock = 0L
         private val cards: PlacedAsk = PlacedAsk(scope, this, finding = {}, settled = { day.cardSettled() })
         private val day: DayAsk =
-            DayAsk({ cards.settling }, { keptAt }) {
+            DayAsk({ cards.settling }, { keptAt }, { clock }) {
                 days += it
                 if (dayFails) return@DayAsk landed(false)
                 due = false
@@ -41,7 +44,7 @@ class DayAskTest {
         fun open() =
             cards.start(WaitForFix.Never) { place, again ->
                 nexts += place
-                day.cardAsked(place, again, due)
+                day.cardAsked(place, again, due, waiting = true)
                 delay(20)
                 if (answers) day.cardAnswered(place, due || changed)
                 answers
@@ -50,10 +53,11 @@ class DayAskTest {
         private fun landed(ok: Boolean) = day.landed(ok)
 
         suspend fun poll(at: Fix?) {
+            clock += 30_000
             known = at?.copy(ageMs = 0)
             cards.start(WaitForFix.Always) { place, again ->
                 nexts += place
-                day.cardAsked(place, again, due)
+                day.cardAsked(place, again, due, waiting = false)
                 day.cardAnswered(place, due)
                 true
             }
@@ -242,4 +246,50 @@ class DayAskTest {
             poll(home)
             assertEquals(1, days.size)
         }
+
+    @Test
+    fun aDayThatKeepsFailingIsAskedForLessAndLessByRefreshesNobodyWaitsFor() =
+        on(home.copy(ageMs = 0)) {
+            dayFails = true
+            open()
+            delay(60)
+            val asked =
+                (1..40).filter {
+                    val before = days.size
+                    poll(home)
+                    days.size > before
+                }
+            assertEquals(listOf(1, 3, 7, 14, 24, 34), asked)
+            val before = days.size
+            open()
+            delay(60)
+            assertEquals("someone waiting asks at once", before + 1, days.size)
+            dayFails = false
+            poll(home)
+            assertEquals("still resting", before + 1, days.size)
+            open()
+            delay(60)
+            due = true
+            poll(home)
+            assertEquals("a day that came ends the rest", before + 3, days.size)
+        }
+
+    @Test
+    fun aWalkAsksForTheDayOnceForEachFiftyMetresAtMost() =
+        on(home.copy(ageMs = 0)) {
+            open()
+            delay(60)
+            repeat(20) { poll(home.copy(lat = home.lat + (it + 1) * 20 / 111_195.0)) }
+            assertEquals(21, nexts.size)
+            assertEquals(1 + 6, days.size)
+        }
+
+    @Test
+    fun aSmallMovementIsTheSamePlaceForADayOnItsWay() {
+        assertTrue(DayAsk.samePlace(home, home.copy(lat = home.lat + 0.0004)))
+        assertFalse(DayAsk.samePlace(home, home.copy(lat = home.lat + 0.0005)))
+        assertTrue(DayAsk.samePlace(null, null))
+        assertFalse(DayAsk.samePlace(home, null))
+        assertFalse(DayAsk.samePlace(null, home))
+    }
 }
