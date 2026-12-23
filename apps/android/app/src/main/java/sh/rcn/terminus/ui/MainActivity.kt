@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
 
     private var createdAt: Long? = null
     private var recreated = false
+    private var onCard = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Timings.inFront.entered()
@@ -122,7 +123,15 @@ class MainActivity : ComponentActivity() {
         shown = Configuration(resources.configuration)
         if (savedInstanceState == null) handle(intent)
         vm.checkForUpdate(BuildConfig.VERSION_NAME)
-        setContent { TerminusTheme { ProvideWindowWidth { App(vm, account, map, buses, linkTab) { linkTab = null } } } }
+        vm.launch.launched(onCard = savedInstanceState?.getBoolean(ON_CARD) ?: ((linkTab ?: Tab.Now) == Tab.Now))
+        setContent {
+            TerminusTheme { ProvideWindowWidth { App(vm, account, map, buses, linkTab, onLinkTab = { linkTab = null }) { onCard = it } } }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(ON_CARD, onCard)
     }
 
     private fun keepUpright(c: Configuration) {
@@ -156,6 +165,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (!isChangingConfigurations) vm.launch.left()
         Timings.inFront.left()
         Waits.leftApp()
     }
@@ -207,6 +217,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val ON_CARD = "on_card"
         private const val EXTRA_KEY = "sh.rcn.terminus.KEY"
         private const val MAX_LABEL = 40
 
@@ -304,6 +315,7 @@ private fun App(
     buses: BusesViewModel,
     linkTab: Tab?,
     onLinkTab: () -> Unit,
+    onCard: (Boolean) -> Unit,
 ) {
     WhenDrawn(Seen(Wait.FirstFrame))
     val state by vm.state.collectAsStateWithLifecycle()
@@ -365,8 +377,9 @@ private fun App(
         }
     }
     val starting = acct.newAccount != null
-    if (!state.paired || setup || screen != Screen.Main || tab != Tab.Now)
-        NotShown(Seen(Wait.FirstCard), Seen(Wait.FreshCard), Seen(Wait.CardSettled), Seen(Wait.OldCard))
+    val cardShows = state.paired && !setup && screen == Screen.Main && tab == Tab.Now
+    SideEffect { onCard(cardShows) }
+    if (!cardShows) NotShown(Seen(Wait.FirstCard), Seen(Wait.FreshCard), Seen(Wait.CardSettled), Seen(Wait.OldCard))
     if (state.paired && !setup && screen == Screen.Main) {
         Tabs(
             tab,

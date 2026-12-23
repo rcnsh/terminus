@@ -156,7 +156,9 @@ internal fun MainScreen(
     LaunchedEffect(Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             location.recheck()
-            whileCardShows(load = { waiting -> vm.load(waiting = waiting) }) { maxOf(POLL_MS, sh.rcn.terminus.Quiet.waitMs()) }
+            whileCardShows(vm.launch.takeAskedAhead(), load = { waiting -> vm.load(waiting = waiting) }) {
+                maxOf(POLL_MS, sh.rcn.terminus.Quiet.waitMs())
+            }
         }
     }
 

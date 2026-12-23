@@ -33,6 +33,7 @@ import sh.rcn.terminus.Fix
 import sh.rcn.terminus.Fixes
 import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.L
+import sh.rcn.terminus.LaunchAsk
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.LiveService
 import sh.rcn.terminus.Locator
@@ -246,6 +247,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
         )
 
+    internal val launch = LaunchAsk(load = { load() }, asking = { cards.asking })
+
     private val day: DayAsk =
         DayAsk(fixComing = { cards.settling }, keptAt = { Store.dayAt }, now = SystemClock::elapsedRealtime, send = ::loadDay)
 
@@ -433,6 +436,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun endAccount() {
         account.cancelChildren()
+        launch.left()
         savesFirst = false
         doubted.clear()
         dropSecondAsks()

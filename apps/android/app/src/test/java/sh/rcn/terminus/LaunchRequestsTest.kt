@@ -28,7 +28,7 @@ class LaunchRequestsTest {
         private val scope: CoroutineScope,
         private val known: Fix?,
         private val allowed: Boolean = true,
-        private val paired: Boolean = true,
+        private var paired: Boolean = true,
         private val setup: Boolean = false,
     ) : Fixes, AccountPhone {
         val asked = mutableListOf<String>()
@@ -39,6 +39,7 @@ class LaunchRequestsTest {
         private var dayDue = true
         private var profileKnown = false
         private var screen: Job? = null
+        private val ask = LaunchAsk(load = { load() }, asking = { cards.asking })
         private val cards: PlacedAsk = PlacedAsk(scope, this, finding = {}, settled = { day.cardSettled() })
         private val day: DayAsk =
             DayAsk({ cards.settling }, { known }, { 0L }) {
@@ -84,11 +85,22 @@ class LaunchRequestsTest {
             }
         }
 
-        fun create(link: String? = null) {
+        fun create(link: String? = null, on: On = On.Now) {
             if (link != null) {
                 target = link
                 load(restart = true)
             }
+            ask.launched(onCard = on == On.Now)
+        }
+
+        fun pair() {
+            paired = true
+            load()
+        }
+
+        fun leaveApp() {
+            screen?.cancel()
+            ask.left()
         }
 
         fun draw(on: On = On.Now) {
@@ -96,7 +108,7 @@ class LaunchRequestsTest {
             screen = scope.launch {
                 if (!profileKnown) launch { readAccount(this@Phone) }
                 when (on) {
-                    On.Now -> whileCardShows(load = { waiting -> load(waiting = waiting) }) { 60_000L }
+                    On.Now -> whileCardShows(ask.takeAskedAhead(), load = { waiting -> load(waiting = waiting) }) { 60_000L }
                     On.Nearby -> asked += "nearby"
                     On.Settings -> Unit
                 }
@@ -105,6 +117,7 @@ class LaunchRequestsTest {
 
         suspend fun rotate(on: On = On.Now) {
             screen?.cancelAndJoin()
+            create(on = on)
             draw(on)
         }
 
@@ -151,7 +164,7 @@ class LaunchRequestsTest {
     @Test
     fun aLinkToNearbyAsksForNoCard() =
         on({ Phone(it, here) }) {
-            create()
+            create(on = On.Nearby)
             draw(On.Nearby)
             rest()
             assertEquals(listOf("me", "nearby", "profile"), sorted)
@@ -168,6 +181,20 @@ class LaunchRequestsTest {
     }
 
     @Test
+    fun aLaunchFromAPairingLinkAsksOnceItIsPaired() =
+        on({ Phone(it, here, paired = false) }) {
+            create()
+            draw()
+            rest()
+            assertEquals(emptyList<String>(), asked)
+            pair()
+            draw()
+            rest()
+            answer()
+            assertEquals(once, sorted)
+        }
+
+    @Test
     fun turningThePhoneWhileTheCardIsOnItsWayAsksForNoOther() =
         on({ Phone(it, here) }) {
             create()
@@ -181,9 +208,77 @@ class LaunchRequestsTest {
         }
 
     @Test
-    fun anAppRestoredOnAnotherTabAsksForNoCard() =
+    fun theCardIsAskedForBeforeThereIsAScreen() =
         on({ Phone(it, here) }) {
             create()
+            rest()
+            assertEquals(listOf("day", "next"), sorted)
+        }
+
+    @Test
+    fun anAnswerThatLandsBeforeTheScreenIsNotAskedForAgain() {
+        for (link in listOf(null, "place")) on({ Phone(it, here) }) {
+            create(link)
+            rest()
+            answer()
+            draw()
+            rest()
+            assertEquals(1, asked.count { it == (link ?: "next") })
+        }
+    }
+
+    @Test
+    fun aFixOnItsWayIsNotDroppedWhenTheScreenComes() =
+        on({ Phone(it, null) }) {
+            create()
+            rest()
+            answer()
+            draw()
+            rest()
+            fix.complete(here)
+            rest()
+            assertEquals(listOf(null, here), places)
+        }
+
+    @Test
+    fun turningThePhoneBeforeTheFirstScreenAsksOnce() =
+        on({ Phone(it, here) }) {
+            create()
+            rest()
+            answer()
+            rotate()
+            rest()
+            assertEquals(once, sorted)
+        }
+
+    @Test
+    fun turningThePhoneLaterAsksAsTheScreenAlwaysDid() =
+        on({ Phone(it, here) }) {
+            create()
+            draw()
+            rest()
+            answer()
+            rotate()
+            rest()
+            assertEquals(2, asked.count { it == "next" })
+        }
+
+    @Test
+    fun anAppLeftBeforeItsFirstScreenAsksWhenItIsBack() =
+        on({ Phone(it, here) }) {
+            create()
+            rest()
+            answer()
+            leaveApp()
+            draw()
+            rest()
+            assertEquals(2, asked.count { it == "next" })
+        }
+
+    @Test
+    fun anAppRestoredOnAnotherTabAsksForNoCard() =
+        on({ Phone(it, here) }) {
+            create(on = On.Settings)
             draw(On.Settings)
             rest()
             assertEquals(listOf("me", "profile"), sorted)
@@ -231,9 +326,17 @@ class LaunchRequestsTest {
     @Test
     fun theAppIsWiredAsThisPhoneIs() {
         val screen = source("ui/MainScreen").substringAfter("repeatOnLifecycle(").substringBefore("\n    }\n")
-        assertTrue(screen, "whileCardShows(load = " in screen)
+        assertTrue(screen, "whileCardShows(vm.launch.takeAskedAhead(), load = " in screen)
         val load = source("ui/MainViewModel").substringAfter("fun load(restart").substringBefore("cards.start(")
         assertTrue(load, "if (store.needsSetup || savesFirst) return" in load && "if (!cards.takes(restart, waiting)) return" in load)
+        val activity = source("ui/MainActivity")
+        val create = activity.substringAfter("fun onCreate(").substringBefore("\n    }\n")
+        assertTrue(create, create.indexOf("handle(intent)") < create.indexOf("vm.launch.launched("))
+        assertTrue(create, create.indexOf("vm.launch.launched(") in 0 until create.indexOf("setContent"))
+        assertTrue(
+            "if (!isChangingConfigurations) vm.launch.left()" in activity.substringAfter("fun onPause()").substringBefore("\n    }\n")
+        )
+        assertTrue("launch.left()" in source("ui/MainViewModel").substringAfter("private fun endAccount()").substringBefore("\n    }\n"))
         assertTrue("readAccount(Reading(token))" in source("ui/AccountViewModel").substringAfter("fun refresh()"))
     }
 }

@@ -3988,6 +3988,16 @@ How `apps/android` behaves where the code alone doesn't say why
   times are old" if the refresh fails: `KeptCard.aged` takes out
   everything that reads as now, whether it aged on screen or was kept. The kept answer, day and boards go when a token is
   written or removed (`Store`).
+- **A launch asks before it draws** (`LaunchAsk`). `MainActivity.onCreate`
+  asks for the card before the first screen is composed, and the Now tab's
+  own first ask is skipped when that one was made, so there is one request
+  however soon the reply lands. It asks only when the launch opens on Now:
+  a link to Nearby doesn't, and an app Android ended and restores does so
+  only if the card was on screen when it was left (`onSaveInstanceState`).
+  Nothing goes with no account or during setup. A re-created activity (a
+  new font size) keeps its view model and asks nothing ahead. Leaving the
+  app before the first screen forgets the early ask, so coming back asks
+  as any return does.
 - **The list's place** (`DayAsk`). `/api/me/day` is asked with the
   position its card was asked with, so the two never disagree. When it's
   due (none yet, over 2 minutes old, another language) it goes beside
