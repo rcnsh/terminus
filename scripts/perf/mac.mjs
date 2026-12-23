@@ -101,7 +101,10 @@ async function app(v) {
   await v.tap('cold', 'popover', OPENED);
   await closed(v, 'popover');
   await v.tap('warm', 'popover', OPENED);
-  if (v.place !== 'undecided') return;
+  if (v.place !== 'undecided') {
+    await v.tap('cold', 'tab nearby', { tab_switch: 'P4.nearby' });
+    return;
+  }
   for (const temp of ['cold', 'warm']) {
     await v.tap(temp, 'tab nearby', { tab_switch: 'P4.nearby' });
     await v.tap(temp, 'tab mrt', { tab_switch: 'P8' });

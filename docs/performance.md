@@ -709,7 +709,8 @@ the frame is rendered.
 | P1 | the sum of a first run's waits: process start to the sign-in screen, and that tap | a card |
 | P2.pair, P1.pair | the same with a pairing code, from the code's last character | the same |
 
-- **Location.** The first five rows are taken three times. Plain is macOS
+- **Location.** The rows down to P3.popover.fresh, and P4.nearby cold, are
+  taken three times. Plain is macOS
   not having asked yet, `.fix` is allowed with a location at once, and
   `.nofix` is allowed with none coming, which the app waits 5 s for. The
   bench build stands in for macOS's answer, so nothing is asked. A real fix
