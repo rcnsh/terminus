@@ -2324,7 +2324,10 @@ lasting past the slowest fetch (four timeouts and 10 s): other isolates serve th
 stale answer until it's done rather than fetch too. The marker is written as
 the fetch starts, not before it; an isolate that misses it in those few ms
 fetches too and meets this one at the feed gate, which lets one call the
-feed. The answer doesn't wait for the cache writes after the fetch (the
+feed. Once the answer itself is found missing or old, the breakers, the
+key's failure memo and the marker are looked up side by side, all of them
+before the gate is asked; the breakers' reason counts before the key's own.
+The answer doesn't wait for the cache writes after the fetch (the
 answer itself, a failure's memo, the breaker): they finish under
 `waitUntil`, and until they land the isolate keeps the settled fetch in its
 in-flight map and the marker stays up, so nobody fetches again for want of

@@ -101,3 +101,65 @@ test("a marker write slower than the fetch can't outlive it", async () => {
   await o.ctx.settle();
   assert.equal(await cache.match('https://terminus.internal/test/A/pending'), undefined, 'deleted after it was written, not before');
 });
+
+function cacheInRounds(cache) {
+  const rounds = [];
+  let waiting = [];
+  const match = cache.match.bind(cache);
+  cache.match = (req) =>
+    new Promise((resolve) => {
+      if (!waiting.length)
+        setTimeout(() => {
+          const now = waiting;
+          waiting = [];
+          rounds.push(now.map((w) => w.path));
+          for (const w of now) w.resolve(match(w.req));
+        }, 5);
+      waiting.push({ req, resolve, path: new URL(typeof req === 'string' ? req : req.url).pathname });
+    });
+  return rounds;
+}
+
+const BREAKERS = ['https://terminus.internal/breaker', 'https://terminus.internal/breaker/buses'];
+const tripped = { keys: BREAKERS, opens: () => null, maxAgeS: 60 };
+
+test('a miss looks up its breakers, its failure memo and the marker side by side, before it asks the feed', async () => {
+  const cache = installGlobals(null);
+  const rounds = cacheInRounds(cache);
+  const cold = options({ breaker: tripped });
+  await cachedFetch(cold);
+  await cold.ctx.settle();
+  assert.deepEqual(rounds, [['/test/A'], ['/breaker', '/breaker/buses', '/test-failed/A']]);
+  rounds.length = 0;
+  const later = options({ breaker: tripped, nowMs: FROZEN_NOW + 16_000 });
+  await cachedFetch(later);
+  await later.ctx.settle();
+  assert.deepEqual(rounds, [['/test/A'], ['/breaker', '/breaker/buses', '/test-failed/A', '/test/A/pending']]);
+});
+
+test('whichever memo is set quiets the feed, the breaker’s reason before the key’s own', async () => {
+  for (const [set, said] of [
+    [[BREAKERS[0], BREAKERS[1], 'https://terminus.internal/test-failed/A'], '/breaker'],
+    [[BREAKERS[1], 'https://terminus.internal/test-failed/A'], '/breaker/buses'],
+    [['https://terminus.internal/test-failed/A'], '/test-failed/A'],
+  ]) {
+    const cache = installGlobals(null);
+    for (const url of set) await cache.put(url, new Response(new URL(url).pathname, { headers: { 'cache-control': 'max-age=60' } }));
+    let calls = 0;
+    const o = options({ breaker: tripped, fetch: async () => calls++ });
+    await assert.rejects(cachedFetch(o), (err) => err.message === `upstream recently failed: ${said}`);
+    assert.equal(calls, 0);
+  }
+});
+
+test('requests of one isolate that miss together share one fetch', async () => {
+  cacheInRounds(installGlobals(null));
+  let calls = 0;
+  const o = options({ breaker: tripped, fetch: async () => ({ value: ++calls, fetchedAt: FROZEN_NOW }) });
+  await cachedFetch(o);
+  await o.ctx.settle();
+  const later = { ...o, nowMs: FROZEN_NOW + 16_000 };
+  const got = await Promise.all([cachedFetch(later), cachedFetch(later), cachedFetch(later)]);
+  await later.ctx.settle();
+  assert.deepEqual([calls, ...got.map((g) => g.value)], [2, 2, 2, 2]);
+});

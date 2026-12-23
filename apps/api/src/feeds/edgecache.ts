@@ -52,11 +52,7 @@ export async function flag(env: Env, key: string, reason: string, maxAgeS: numbe
 }
 
 async function firstMatch(cache: Cache, keys: string[]): Promise<Response | undefined> {
-  for (const k of keys) {
-    const hit = await cache.match(k);
-    if (hit) return hit;
-  }
-  return undefined;
+  return (await Promise.all(keys.map((k) => cache.match(k)))).find((hit) => hit !== undefined);
 }
 
 const PENDING_S = Math.ceil((4 * TTL.upstreamTimeoutMs) / 1000) + 10;
@@ -84,14 +80,17 @@ async function cachedOrFetched<T extends { fetchedAt: number }>(o: CachedOptions
   }
   const stale: (T & FeedState) | null = cached ? { ...cached, stale: true, available: true } : null;
 
-  const quiet = (await firstMatch(cache, o.breaker?.keys ?? [])) ?? (await cache.match(o.failKey));
+  const pendingKey = new Request(`${o.key}/pending`);
+  const [quiet, pending] = await Promise.all([
+    firstMatch(cache, [...(o.breaker?.keys ?? []), o.failKey]),
+    stale ? cache.match(pendingKey) : undefined,
+  ]);
   if (quiet) {
     if (stale) return stale;
     throw new Error(`upstream recently failed: ${(await quiet.text()).slice(0, 120)}`);
   }
 
-  const pendingKey = new Request(`${o.key}/pending`);
-  if (stale && !o.inflight.has(o.key) && (await cache.match(pendingKey))) return stale;
+  if (stale && !o.inflight.has(o.key) && pending) return stale;
 
   let job = o.inflight.get(o.key);
   if (!job) {
