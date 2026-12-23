@@ -211,6 +211,7 @@ final class SettingsModel {
             guard free else { return Timings.answered(.profileSave) }
             put(L("Saved"), for: 2, isProgress: true)
             Timings.reached(.profileSave)
+        case .failed(let text): put(text, for: 4, isProgress: true)
         }
     }
 

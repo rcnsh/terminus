@@ -37,7 +37,10 @@ final class ProfileSaver {
 
     enum Editor { case user, app }
     enum Change { case whole, partOfRun }
-    enum Progress { case slow, saved }
+    enum Progress: Equatable {
+        case slow, saved
+        case failed(String)
+    }
 
     @ObservationIgnored var progress: ((Progress) -> Void)?
     @ObservationIgnored private let slowAfter: Duration
@@ -53,6 +56,7 @@ final class ProfileSaver {
     static let tries = 3
 
     @ObservationIgnored private var pendingByUser = false
+    @ObservationIgnored private var changesFor: String?
     @ObservationIgnored private var sendingByUser = false
 
     var saving: Bool { saveTask != nil || sending != nil || !pending.isEmpty }
@@ -77,7 +81,10 @@ final class ProfileSaver {
 
     func edit(by editor: Editor = .user, as kind: Change = .partOfRun, _ change: @escaping (inout ProfileDoc) -> Void) {
         guard var next = doc, awaitsAccount || token() != nil else { return }
-        if !saving { confirmed = doc }
+        if !saving {
+            confirmed = doc
+            changesFor = awaitsAccount ? nil : token()
+        }
         if editor == .user {
             Timings.begin(.profileSave)
             Timings.begin(.profileShown)
@@ -142,6 +149,8 @@ final class ProfileSaver {
         Timings.drop(.profileSave, .profileShown)
     }
 
+    private static func replyLost(_ e: URLError) -> Bool { e.code == .networkConnectionLost || e.code == .timedOut }
+
     private func current(_ mine: Int, _ token: String) -> Bool { mine == epoch && self.token() == token }
 
     private func dropped(_ mine: Int) {
@@ -150,6 +159,11 @@ final class ProfileSaver {
 
     private func send() {
         guard sending == nil, !awaitsAccount, !held(), !pending.isEmpty, let token = token(), let base = confirmed else { return }
+        if let changesFor, changesFor != token {
+            pending = []
+            doc = base
+            return doneSaving()
+        }
         let changes = pending
         pending = []
         sendingByUser = pendingByUser
@@ -173,9 +187,19 @@ final class ProfileSaver {
                         let (fresh, freshTag) = try await wire.fetch(token)
                         guard current(mine, token) else { return dropped(mine) }
                         guard var latest = ProfileDoc(data: fresh) else { throw URLError(.cannotParseResponse) }
+                        if latest.holds(put) {
+                            (data, tag) = (fresh, freshTag)
+                            break
+                        }
                         for change in changes { change(&latest) }
                         if latest.missed { say(L("A class was changed on another device. Check it and try again.")) }
                         (put, match) = (latest, freshTag)
+                    } catch let e as URLError where Self.replyLost(e) {
+                        guard let (fresh, freshTag) = try? await wire.fetch(token), ProfileDoc(data: fresh)?.holds(put) == true else {
+                            throw e
+                        }
+                        (data, tag) = (fresh, freshTag)
+                        break
                     }
                 }
                 guard current(mine, token) else { return dropped(mine) }
@@ -213,7 +237,8 @@ final class ProfileSaver {
                     for change in pending { change(&shown) }
                     doc = shown
                 }
-                say(L("Not saved. %@", failureMessage(error)))
+                let failure = L("Not saved. %@", failureMessage(error))
+                if let progress { progress(.failed(failure)) } else { say(failure) }
                 resume()
             }
         }

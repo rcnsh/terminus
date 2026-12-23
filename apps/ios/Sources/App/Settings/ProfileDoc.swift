@@ -190,6 +190,27 @@ struct ProfileDoc: @unchecked Sendable {
         }
     }
 
+    func holds(_ sent: ProfileDoc) -> Bool {
+        sent.json.allSatisfy { key, value in key == "limits" || Self.tidied(value, key) == Self.tidied(json[key], key) }
+    }
+
+    private static let sortedByTheServer: Set<String> = ["trips", "manual", "usual", "once"]
+
+    private static func tidied(_ value: Any?, _ key: String = "") -> NSObject {
+        switch value {
+        case let text as String:
+            return text.split { $0.isWhitespace || $0.asciiValue.map { $0 < 32 || $0 == 127 } ?? false }.joined(separator: " ") as NSString
+        case let fields as [String: Any]:
+            return fields.mapValues { tidied($0) }.filter { $0.value != "" as NSString } as NSDictionary
+        case let items as [Any]:
+            let tidy = items.map { tidied($0) }
+            guard sortedByTheServer.contains(key) else { return tidy as NSArray }
+            return NSCountedSet(array: tidy)
+        case let number as NSNumber: return number
+        default: return "" as NSString
+        }
+    }
+
     private func list(_ key: String) -> [[String: Any]] { json[key] as? [[String: Any]] ?? [] }
 }
 
