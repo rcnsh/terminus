@@ -57,8 +57,8 @@ private struct HomeGroup: View {
                     less: L("One minute less"), more: L("One minute more"),
                     canLess: profile.homeWalkMin > profile.limits.homeWalkMin.lowerBound,
                     canMore: profile.homeWalkMin < profile.limits.homeWalkMin.upperBound,
-                    onLess: { model.edit { $0.homeWalkMin -= 1 } },
-                    onMore: { model.edit { $0.homeWalkMin += 1 } }
+                    onLess: { model.edit(as: .partOfRun) { $0.homeWalkMin -= 1 } },
+                    onMore: { model.edit(as: .partOfRun) { $0.homeWalkMin += 1 } }
                 )
             }
         }
@@ -192,11 +192,11 @@ private struct DayGroup: View {
                 Text(L("Show buses between")).foregroundStyle(Color.ink)
                 HStack(spacing: 8) {
                     SettingsTimeField(label: L("Show buses from"), minutes: profile.dayStartMin) { m in
-                        if m < profile.dayEndMin { model.edit { $0.dayStartMin = m } }
+                        if m < profile.dayEndMin { model.edit(as: .partOfRun) { $0.dayStartMin = m } }
                     }
                     Text(L("and")).foregroundStyle(Color.muted)
                     SettingsTimeField(label: L("Show buses until"), minutes: profile.dayEndMin) { m in
-                        if m > profile.dayStartMin { model.edit { $0.dayEndMin = m } }
+                        if m > profile.dayStartMin { model.edit(as: .partOfRun) { $0.dayEndMin = m } }
                     }
                     Spacer(minLength: 0)
                 }
@@ -209,8 +209,8 @@ private struct DayGroup: View {
                     text: h == 1 ? L("1 hour") : L("%@ hours", h.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(h))" : "\(h)"),
                     less: L("Half an hour shorter"), more: L("Half an hour longer"),
                     canLess: h > 0.5, canMore: h < 12,
-                    onLess: { model.edit { $0.gapHours -= 0.5 } },
-                    onMore: { model.edit { $0.gapHours += 0.5 } }
+                    onLess: { model.edit(as: .partOfRun) { $0.gapHours -= 0.5 } },
+                    onMore: { model.edit(as: .partOfRun) { $0.gapHours += 0.5 } }
                 )
             }
         }

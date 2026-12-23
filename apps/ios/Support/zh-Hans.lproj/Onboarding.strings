@@ -60,7 +60,7 @@
 "Most common" = "最常见";
 "No stop, building or room by that name" = "没有叫这个名字的车站、建筑或教室";
 "Normal" = "正常";
-"Not saved: %@" = "没有保存：%@";
+"Not saved. %@" = "没有保存。%@";
 "now" = "现在";
 "NUSMods share link" = "NUSMods 分享链接";
 "Off campus, or I'll pick a stop" = "校外，或我自己选车站";

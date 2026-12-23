@@ -4291,11 +4291,16 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   out, and `AppModel` looks again once it can. A 401 for this phone's own
   token signs it out; one for a token already replaced doesn't.
 - **Saving the profile.** Settings and setup share one `ProfileSaver`
-  each: an edit shows at once and saves 0.4 s later, so a run of taps is
-  one save; one save is in flight at a time and is never cancelled
+  each. An edit shows at once. In Settings one tap that says it all is sent at
+  once; the steppers and the time fields wait 0.4 s after the last, or until
+  the page is left, so a run of them is one save (`Change`). Setup's all wait,
+  or go when the step is left. Settings says "Saving…" after a second with no
+  answer and "Saved" for two when nothing is left to save, never over another
+  message (one may hold an "Undo"), and not for an edit the app makes itself;
+  one save is in flight at a time and is never cancelled
   (whether it saved is known only from its answer); changes made meanwhile
-  are replayed on what it saved, and a refusal puts back the last saved
-  profile with the reason. It sends the ETag as `If-Match` and on a 412
+  are replayed on what it saved. A failure takes back only the changes in that
+  save, says why, and sends the ones made since. It sends the ETag as `If-Match` and on a 412
   reads the profile again and makes its changes on that
   (`ProfileDoc.missed` says so when a class it changed was changed
   elsewhere). An answer after a sign-out or `reset()` is dropped. Before a
@@ -4446,7 +4451,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   MapLibre reports a bus of the chosen service on screen: it draws what it is
   given some frames later. Moving the map drops that path, as does a second
   with the buses given and none in view. A save counts only if the user made
-  it (`ProfileSaver.edit(by:)`), not the ones the app makes itself. A debug build writes each path to the
+  it (`ProfileSaver.edit(by:)`), not the ones the app makes itself, and runs from
+  the last change to "Saved" on screen, or to the answer where that isn't said. A debug build writes each path to the
   unified log for the benchmark runner (`PerfLog`,
   [performance.md](performance.md)); a release build has no such line.
 - **Sending timings** (`TimingSender`, the contract under "The operator's

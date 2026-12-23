@@ -299,9 +299,10 @@ struct SettingsToast: View {
             .padding(.bottom, 8)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .onTapGesture { model.dismissMessage() }
-            .task(id: text) {
-                try? await Task.sleep(for: .seconds(model.undo == nil ? 4 : 6))
-                if model.message == text { withAnimation { model.dismissMessage() } }
+            .task(id: model.messageID) {
+                guard let seconds = model.messageS else { return }
+                try? await Task.sleep(for: .seconds(seconds))
+                if !Task.isCancelled { withAnimation { model.dismissMessage() } }
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("settings.toast")

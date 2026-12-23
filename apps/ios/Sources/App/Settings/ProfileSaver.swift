@@ -29,12 +29,19 @@ final class ProfileSaver {
     @ObservationIgnored private var pending: [(inout ProfileDoc) -> Void] = []
     @ObservationIgnored private var epoch = 0
 
-    init(wire: ProfileWire = .api, wait: Duration = .milliseconds(400)) {
+    init(wire: ProfileWire = .api, wait: Duration = .milliseconds(400), slowAfter: Duration = .seconds(1)) {
         self.wire = wire
         self.wait = wait
+        self.slowAfter = slowAfter
     }
 
     enum Editor { case user, app }
+    enum Change { case whole, partOfRun }
+    enum Progress { case slow, saved }
+
+    @ObservationIgnored var progress: ((Progress) -> Void)?
+    @ObservationIgnored private let slowAfter: Duration
+    @ObservationIgnored private var slow: Task<Void, Never>?
 
     private(set) var awaitsAccount = false
 
@@ -68,21 +75,27 @@ final class ProfileSaver {
         resume()
     }
 
-    func edit(by editor: Editor = .user, _ change: @escaping (inout ProfileDoc) -> Void) {
+    func edit(by editor: Editor = .user, as kind: Change = .partOfRun, _ change: @escaping (inout ProfileDoc) -> Void) {
         guard var next = doc, awaitsAccount || token() != nil else { return }
         if !saving { confirmed = doc }
         if editor == .user {
-            if !pendingByUser, !sendingByUser {
-                Timings.begin(.profileSave)
-                Timings.begin(.profileShown)
-            }
+            Timings.begin(.profileSave)
+            Timings.begin(.profileShown)
             pendingByUser = true
+            if slow == nil, progress != nil {
+                slow = Task {
+                    try? await Task.sleep(for: slowAfter)
+                    if !Task.isCancelled { progress?(.slow) }
+                }
+            }
         }
         change(&next)
         pending.append(change)
         doc = next
         Timings.reached(.profileShown)
         saveTask?.cancel()
+        saveTask = nil
+        if kind == .whole { return send() }
         saveTask = Task {
             try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
@@ -122,6 +135,8 @@ final class ProfileSaver {
     }
 
     private func doneSaving() {
+        slow?.cancel()
+        slow = nil
         pendingByUser = false
         sendingByUser = false
         Timings.drop(.profileSave, .profileShown)
@@ -165,30 +180,41 @@ final class ProfileSaver {
                 }
                 guard current(mine, token) else { return dropped(mine) }
                 sending = nil
+                let byUser = sendingByUser
                 sendingByUser = false
-                guard let saved = ProfileDoc(data: data) else { return Timings.drop(.profileSave) }
+                guard let saved = ProfileDoc(data: data) else { throw URLError(.cannotParseResponse) }
                 version = tag
                 let before = confirmed
                 confirmed = saved
                 var shown = saved
                 for change in pending { change(&shown) }
                 doc = shown
-                if !pendingByUser { Timings.answered(.profileSave) }
+                if !pendingByUser {
+                    slow?.cancel()
+                    slow = nil
+                    if byUser, let progress { progress(.saved) } else { Timings.answered(.profileSave) }
+                }
                 onSaved(saved, before)
                 resume()
             } catch {
                 guard current(mine, token) else { return dropped(mine) }
                 sending = nil
-                saveTask?.cancel()
-                saveTask = nil
-                pending = []
-                doneSaving()
+                sendingByUser = false
                 if let e = error as? ApiError, e.status == 401 {
+                    saveTask?.cancel()
+                    saveTask = nil
+                    pending = []
+                    doneSaving()
                     onRejected(token)
                     return
                 }
-                if let confirmed { doc = confirmed }
-                say(L("Not saved: %@", failureMessage(error)))
+                if !pendingByUser { doneSaving() }
+                if var shown = confirmed {
+                    for change in pending { change(&shown) }
+                    doc = shown
+                }
+                say(L("Not saved. %@", failureMessage(error)))
+                resume()
             }
         }
     }

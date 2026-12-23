@@ -596,7 +596,7 @@ tick after the content was set: a frame that has it has been drawn.
 | P5c | tapping Map, its files kept | `mapViewDidFinishRenderingMap(fullyRendered: true)` on a style that reads the street map |
 | P5.first, P5c.first | tapping Map as on a new phone: no street map, style, fonts, icons or compiled shaders kept | the same, all of it downloaded in between (3.4 MB) |
 | P5b | tapping a service's pill | the first frame with one of its buses in it |
-| P6 | tapping a walking pace | the PUT answered. Nothing on screen says so |
+| P6 | tapping a walking pace | "Saved" drawn |
 | P6.shown | the same tap | the new pace shown: all the user sees of a save |
 | P7 | the app asking WidgetKit to reload, its kept answer thrown away | the small Next bus widget's timeline handed over |
 | P7.provider | WidgetKit asking the widget for a timeline | the same |

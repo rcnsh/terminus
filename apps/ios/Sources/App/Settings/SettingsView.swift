@@ -271,6 +271,7 @@ private struct SettingsPageView: View {
             case .licences: SettingsLicencesPane()
             }
         }
+        .onDisappear { model.leftPage() }
     }
 }
 

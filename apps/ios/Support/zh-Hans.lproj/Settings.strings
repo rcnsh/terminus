@@ -155,7 +155,7 @@
 "Normal" = "正常";
 "Not allowed" = "未允许";
 "Not asked yet" = "还没询问";
-"Not saved: %@" = "没有保存：%@";
+"Not saved. %@" = "没有保存。%@";
 "Not signed in" = "未登录";
 "Not working" = "未在工作";
 "Notifications" = "通知";
@@ -202,6 +202,8 @@
 "Route" = "路线";
 "Says where each bus goes, by places you'll know: the MRT, UTown, PGP." = "用你熟悉的地方说明每辆巴士去哪里：地铁站、UTown、PGP。";
 "Send" = "发送";
+"Saved" = "已保存";
+"Saving…" = "正在保存…";
 "Send crash reports" = "发送崩溃报告";
 "Send feedback" = "发送反馈";
 "Send the pairing code" = "发送配对代码";

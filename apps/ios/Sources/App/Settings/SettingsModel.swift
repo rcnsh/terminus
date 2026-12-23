@@ -49,6 +49,9 @@ final class SettingsModel {
     private(set) var choices: [TripChoice] = []
     private(set) var history = 0
     private(set) var message: String?
+    private(set) var messageID = 0
+    private(set) var messageS: Double? = 4
+    private var isProgress = false
     private(set) var undo: (() -> Void)?
     private(set) var busy = false
 
@@ -65,6 +68,7 @@ final class SettingsModel {
         let s = ProfileSaver()
         s.held = { [weak self] in self?.importing ?? false }
         s.say = { [weak self] in self?.say($0) }
+        s.progress = { [weak self] in self?.show($0) }
         s.onRejected = { [weak self] token in
             guard let self, token == self.app.token else { return }
             self.reset()
@@ -195,7 +199,20 @@ final class SettingsModel {
         busy = false
     }
 
-    func edit(_ change: @escaping (inout ProfileDoc) -> Void) { saver.edit(change) }
+    func edit(as kind: ProfileSaver.Change = .whole, _ change: @escaping (inout ProfileDoc) -> Void) { saver.edit(as: kind, change) }
+
+    func leftPage() { saver.sendNow() }
+
+    private func show(_ progress: ProfileSaver.Progress) {
+        let free = message == nil || isProgress
+        switch progress {
+        case .slow: if free { put(L("Saving…"), for: nil, isProgress: true) }
+        case .saved:
+            guard free else { return Timings.answered(.profileSave) }
+            put(L("Saved"), for: 2, isProgress: true)
+            Timings.reached(.profileSave)
+        }
+    }
 
     func setLang(_ pref: String) {
         guard pref != Prefs.shared.lang else { return }
@@ -399,8 +416,16 @@ final class SettingsModel {
     }
 
     func say(_ text: String, undo: (() -> Void)? = nil) {
-        message = text
+        put(text, for: undo == nil ? 4 : 6)
         self.undo = undo
+    }
+
+    private func put(_ text: String, for seconds: Double?, isProgress: Bool = false) {
+        message = text
+        messageS = seconds
+        messageID += 1
+        self.isProgress = isProgress
+        undo = nil
         announce(text)
     }
 

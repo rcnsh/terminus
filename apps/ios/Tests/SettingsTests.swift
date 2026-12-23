@@ -310,6 +310,147 @@ private final class FakeProfileServer: @unchecked Sendable {
         XCTAssertEqual(s.doc?.clock, "24")
         XCTAssertTrue(said.isEmpty)
     }
+
+    private func slowSaver(_ server: FakeProfileServer, _ gate: SaveGate, slowAfter: Duration = .seconds(1)) -> ProfileSaver {
+        let base = server.wire
+        let wire = ProfileWire(
+            fetch: base.fetch,
+            save: { t, d, m in
+                try await gate.pass()
+                return try await base.save(t, d, m)
+            })
+        let s = ProfileSaver(wire: wire, wait: .milliseconds(80), slowAfter: slowAfter)
+        s.token = { "t" }
+        s.loaded(ProfileDoc(["walkPace": "normal", "homeWalkMin": 5]), tag: "1")
+        return s
+    }
+
+    func testTenTapsMakeTwoSavesAndTheLastWins() async {
+        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let gate = SaveGate(open: false)
+        let s = slowSaver(server, gate)
+        var said: [ProfileSaver.Progress] = []
+        s.progress = { said.append($0) }
+        for i in 1...10 { s.edit(as: .whole) { $0.homeWalkMin = i } }
+        await gate.open()
+        await s.flush()
+        XCTAssertEqual(server.puts.compactMap { $0["homeWalkMin"] as? Int }, [1, 10])
+        XCTAssertEqual(said, [.saved], "once, after the last")
+    }
+
+    func testATapIsSentAtOnceAndAStepperWaits() async {
+        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let gate = SaveGate()
+        let s = slowSaver(server, gate)
+        s.edit(as: .partOfRun) { $0.homeWalkMin = 6 }
+        s.edit(as: .partOfRun) { $0.homeWalkMin = 7 }
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(server.puts.count, 0)
+        s.edit(as: .whole) { $0.walkPace = "fast" }
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(server.puts.count, 1, "and takes what was waiting")
+        XCTAssertEqual(server.puts.first?["homeWalkMin"] as? Int, 7)
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(server.puts.count, 1)
+    }
+
+    func testAFailurePutsBackOnlyWhatFailed() async {
+        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let gate = SaveGate(open: false, failFirst: true)
+        let s = slowSaver(server, gate)
+        var said: [String] = []
+        s.say = { said.append($0) }
+        s.edit(as: .whole) { $0.walkPace = "fast" }
+        s.edit(as: .whole) { $0.homeWalkMin = 9 }
+        await gate.open()
+        await s.flush()
+        XCTAssertEqual(said.count, 1)
+        XCTAssertEqual(s.doc?.walkPace, "normal")
+        XCTAssertEqual(s.doc?.homeWalkMin, 9)
+        XCTAssertEqual(server.puts.count, 1)
+        XCTAssertEqual(server.puts.last?["homeWalkMin"] as? Int, 9)
+    }
+
+    func testASlowSaveSaysSoAndTheAppsOwnEditsSayNothing() async {
+        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let gate = SaveGate(open: false)
+        let s = slowSaver(server, gate, slowAfter: .milliseconds(40))
+        var said: [ProfileSaver.Progress] = []
+        s.progress = { said.append($0) }
+        s.edit(as: .whole) { $0.walkPace = "fast" }
+        try? await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(said, [.slow])
+        await gate.open()
+        await s.flush()
+        XCTAssertEqual(said, [.slow, .saved])
+        s.edit(by: .app, as: .whole) { $0.walkPace = "slow" }
+        await s.flush()
+        XCTAssertEqual(said, [.slow, .saved])
+    }
+}
+
+private actor SaveGate {
+    private var isOpen: Bool
+    private var failFirst: Bool
+    private var held: [CheckedContinuation<Void, Never>] = []
+
+    init(open: Bool = true, failFirst: Bool = false) { (isOpen, self.failFirst) = (open, failFirst) }
+
+    func pass() async throws {
+        if !isOpen { await withCheckedContinuation { held.append($0) } }
+        if failFirst {
+            failFirst = false
+            throw URLError(.timedOut)
+        }
+    }
+
+    func open() {
+        isOpen = true
+        held.forEach { $0.resume() }
+        held = []
+    }
+}
+
+@MainActor final class SavedToastTests: XCTestCase {
+    private let model = SettingsModel.shared
+
+    override func setUp() async throws {
+        var replies = FakeServer.account
+        replies["PUT /api/me/profile"] = replies[FakeServer.profile]
+        await FakeServer.signIn(replies)
+        await model.refresh()
+        model.dismissMessage()
+    }
+
+    override func tearDown() async throws { await FakeServer.signOut() }
+
+    func testAChangeSaysSaved() async {
+        model.edit { $0.walkPace = "fast" }
+        await FakeServer.until("saved") { model.message != nil }
+        XCTAssertEqual(model.message, L("Saved"))
+        XCTAssertEqual(model.messageS, 2)
+    }
+
+    func testAMessageWithUndoStays() async {
+        model.edit { $0.addPlace(label: "Gym", to: "COM3") }
+        await FakeServer.until("saved") { model.message != nil }
+        model.dismissMessage()
+        model.say("Gym removed", undo: {})
+        FakeServer.forget()
+        model.edit { $0.walkPace = "fast" }
+        await FakeServer.until("sent") { FakeServer.asked.contains("PUT /api/me/profile") }
+        await FakeServer.quiet()
+        XCTAssertEqual(model.message, "Gym removed")
+        XCTAssertNotNil(model.undo)
+    }
+
+    func testAFailureStaysFourSeconds() async {
+        FakeServer.reply("PUT /api/me/profile", .init(status: 500, body: #"{"error":"no luck"}"#))
+        model.edit { $0.walkPace = "fast" }
+        await FakeServer.until("said") { model.message != nil }
+        XCTAssertTrue(model.message?.hasPrefix(L("Not saved. %@", "No luck")) == true, model.message ?? "")
+        XCTAssertEqual(model.messageS, 4)
+    }
 }
 
 private final class Conflicts: @unchecked Sendable {
