@@ -176,6 +176,27 @@ extension TokenStoreTests {
         #expect(app.plan == nil && app.day == nil)
     }
 
+    @MainActor @Test(arguments: [Target.plan, .place(key: "mrt")]) func aCardThatArrivesGoesOldOnTimeNotAtTheNextTick(_ target: Target)
+        async throws
+    {
+        let app = await launched()
+        defer { quit(app) }
+        app.startClock()
+        await until { app.plan != nil && app.day != nil && !app.loading }
+        try await Task.sleep(for: .milliseconds(100))
+        let card = { (s: Double) in
+            #"{"label":"D2","mode":"trip","places":[{"key":"mrt","label":"KR MRT"}],"card":{"title":"D2","glance":"D2 09:09","staleAt":"\#(ISO8601DateFormatter().string(from: ServerClock.now.addingTimeInterval(s)))"}}"#
+        }
+        FakeServer.answer("/api/me/next", to: token, with: card(2))
+        app.target = target
+        await app.refresh()
+        app.clock = ServerClock.now
+        #expect(!app.isOld(app.shown, at: app.clock))
+        #expect(target != .plan || app.menuTitle(at: app.clock) == "D2 09:09")
+        await until { app.isOld(app.shown, at: app.clock) }
+        #expect(app.isOld(app.shown, at: app.clock) && app.menuTitle(at: app.clock) == nil)
+    }
+
     @MainActor @Test func aFailedRefreshLeavesTheOldCardWithItsReason() async throws {
         #expect(TokenStore.write(token))
         Kept.save(.next, try golden("class-bus"), for: token, now: staleAt)

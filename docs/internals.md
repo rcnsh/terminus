@@ -4437,6 +4437,9 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   there is one). It is a clock time and never counts down, so it can name a
   minute that has gone: a bus's for up to 30 s after it leaves, a leave-by
   or "Off 09:55" until `staleAt`, 15 minutes after the answer at most.
+  One clock (`startClock`) turns the header, the card's box and the menu bar
+  old together, at the `staleAt` of the plan or the card on screen; it sets
+  its wait again whenever either changes.
 - **Another account's token** (`AppModel.forgetAccount`). Pairing, starting
   without an email, a sign-in by link or code and signing out all drop what
   the last account had in memory at that moment: its cards, list, boards,

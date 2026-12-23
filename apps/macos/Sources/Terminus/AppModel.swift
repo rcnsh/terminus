@@ -47,10 +47,10 @@ final class AppModel {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(added), forKey: "addedPlaces") }
     }
 
-    private(set) var plan: NextAnswer?
+    private(set) var plan: NextAnswer? { didSet { restartClock() } }
     private(set) var planKept = false
-    private var otherAnswers: [Target: NextAnswer] = [:]
-    var target: Target = .plan
+    private var otherAnswers: [Target: NextAnswer] = [:] { didSet { restartClock() } }
+    var target: Target = .plan { didSet { restartClock() } }
     var answers: [Target: NextAnswer] {
         get {
             var a = otherAnswers
@@ -196,6 +196,11 @@ final class AppModel {
         start(waiting: true)
         Updater.shared.start(misplaced: misplaced)
         checkForUpdate()
+        startClock()
+    }
+
+    func startClock() {
+        clockTask?.cancel()
         clockTask = Task { [weak self] in
             while !Task.isCancelled {
                 let wait = self?.untilOld(at: ServerClock.now) ?? 30
@@ -205,6 +210,8 @@ final class AppModel {
             }
         }
     }
+
+    private func restartClock() { if clockTask != nil { startClock() } }
 
     private func catchUpClock() {
         let now = ServerClock.now
