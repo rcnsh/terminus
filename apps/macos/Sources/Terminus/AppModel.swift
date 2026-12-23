@@ -106,7 +106,7 @@ final class AppModel {
                 screensAsleep = false
                 locked = false
                 refreshLoginItem()
-                kick()
+                if !answerOnItsWay { kick() }
             } else {
                 Updater.shared.popoverClosed()
             }
@@ -627,7 +627,7 @@ final class AppModel {
 
     func unpair() {
         let token = TokenStore.read()
-        loop?.cancel()
+        stop()
         TokenStore.write(nil)
         clearLocal()
         Task { try? await Api(token: token).logout() }
@@ -793,14 +793,14 @@ final class AppModel {
 
     enum Fetch { case done, failed, skipped }
 
-    private func start() {
+    func start() {
         loop?.cancel()
         loop = Task {
             while !Task.isCancelled {
                 var result = Fetch.skipped
                 if !paused && paired {
                     if online {
-                        result = await refresh()
+                        result = await refresh(looped: true)
                     } else if error == nil {
                         error = L("Offline")
                     }
@@ -840,6 +840,8 @@ final class AppModel {
         return max(d, lowPower ? 60 : 30, floor)
     }
 
+    func stop() { loop?.cancel() }
+
     private func kick() { start() }
 
     func mapRefused() {
@@ -862,8 +864,24 @@ final class AppModel {
         return marks.contains { $0 <= now }
     }
 
+    struct Flight {
+        static let longestS: TimeInterval = 10
+
+        let target: Target
+        let nearby: Bool
+        let popoverOpen: Bool
+        let looped: Bool
+        let at: Date
+
+        func answers(_ target: Target, nearby: Bool, now: Date) -> Bool {
+            looped && self.target == target && self.nearby == nearby && (0..<Self.longestS).contains(now.timeIntervalSince(at))
+        }
+    }
+
+    private var answerOnItsWay: Bool { flight?.answers(target, nearby: showNearby, now: Date()) ?? false }
+
     @discardableResult
-    func refresh() async -> Fetch {
+    func refresh(looped: Bool = false) async -> Fetch {
         guard let token = TokenStore.read() else {
             if !TokenStore.exists {
                 log.notice("no token; showing pairing")
@@ -872,13 +890,14 @@ final class AppModel {
             }
             return .skipped
         }
-        guard !refreshing else {
+        guard flight == nil else {
             rerun = true
             return .skipped
         }
-        refreshing = true
+        let mine = Flight(target: target, nearby: showNearby, popoverOpen: popoverOpen, looped: looped, at: Date())
+        flight = mine
         defer {
-            refreshing = false
+            flight = nil
             if rerun {
                 rerun = false
                 Task { await self.refresh() }
@@ -889,7 +908,7 @@ final class AppModel {
         let api = Api(token: token)
         if !langSynced { Task { await syncLang(api) } }
         let located = wantsFix(at: ServerClock.now)
-        let fix = located ? await locator.current(maxAge: popoverOpen ? 120 : 600) : nil
+        let fix = located ? await locator.current(maxAge: popoverOpen ? Self.popoverFixS : 600) : nil
         let acc = fix.flatMap { fixUncertaintyM(accuracy: $0.horizontalAccuracy, ageS: -$0.timestamp.timeIntervalSinceNow) }
         let loc = acc == nil ? nil : fix
         let lat = loc?.coordinate.latitude
@@ -918,7 +937,8 @@ final class AppModel {
                 if newPlaces != places { places = newPlaces }
                 if case .place(let key) = target, !places.contains(where: { $0.key == key }) { target = .plan }
                 LeaveNotifier.shared.update(p)
-                if !located && p.mode != "rest" { rerun = true }
+                let recent = fix.map { -$0.timestamp.timeIntervalSinceNow < Self.popoverFixS } ?? located
+                if (!located && p.mode != "rest") || (popoverOpen && !mine.popoverOpen && !recent) { rerun = true }
             }
             if error != nil { error = nil }
             if answerError != nil { answerError = nil }
@@ -973,7 +993,8 @@ final class AppModel {
         }
     }
 
-    private var refreshing = false
+    private var flight: Flight?
+    private static let popoverFixS: TimeInterval = 120
     private var rerun = false
 
     private func observeSleep() {

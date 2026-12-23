@@ -1,0 +1,123 @@
+import Foundation
+import Testing
+
+@testable import Terminus
+
+private let fakeToken = "a-token-only-tests-send"
+
+final class FakeServer: URLProtocol, @unchecked Sendable {
+    private struct State {
+        var asked: [String] = []
+        var held: Set<String> = []
+        var waiting: [FakeServer] = []
+    }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var state = State()
+
+    static let replies = [
+        "/api/me/next": #"{"label":"D2","mode":"trip","places":[]}"#,
+        "/api/me/day": #"{"date":"\(OfflineDay.sgtDate(ServerClock.now))","items":[]}"#,
+        "/api/me/profile": #"{"lang":"auto"}"#,
+    ]
+
+    static var asked: [String] { lock.withLock { state.asked } }
+
+    static func start(holding: Set<String> = []) {
+        lock.withLock { state = State(held: holding) }
+        URLProtocol.registerClass(FakeServer.self)
+    }
+
+    static func stop() { URLProtocol.unregisterClass(FakeServer.self) }
+
+    static func release(_ path: String) {
+        let ready = lock.withLock {
+            state.held.remove(path)
+            let ready = state.waiting.filter { $0.path == path }
+            state.waiting.removeAll { $0.path == path }
+            return ready
+        }
+        for r in ready { r.answer() }
+    }
+
+    private var path: String { request.url?.path ?? "" }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        request.value(forHTTPHeaderField: "authorization") == "Bearer \(fakeToken)"
+    }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let wait = Self.lock.withLock {
+            Self.state.asked.append(path)
+            guard Self.state.held.contains(path) else { return false }
+            Self.state.waiting.append(self)
+            return true
+        }
+        if !wait { answer() }
+    }
+
+    private func answer() {
+        let http = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:])!
+        client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data((Self.replies[path] ?? "{}").utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() { Self.lock.withLock { Self.state.waiting.removeAll { $0 === self } } }
+}
+
+@MainActor private func until(_ done: () -> Bool) async {
+    for _ in 0..<300 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
+}
+
+extension TokenStoreTests {
+    @MainActor private func launched(holding: Set<String> = []) async -> AppModel {
+        #expect(TokenStore.write(fakeToken))
+        FakeServer.start(holding: holding)
+        let app = AppModel(snapshot: true)
+        app.paired = true
+        app.start()
+        return app
+    }
+
+    @MainActor private func quit(_ app: AppModel) {
+        app.stop()
+        FakeServer.stop()
+        _ = TokenStore.write(nil)
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    @MainActor @Test func aLaunchAsksForTheCardTheDayAndTheProfileOnceEach() async {
+        let app = await launched()
+        defer { quit(app) }
+        await until { app.day != nil && FakeServer.asked.count >= 3 }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(FakeServer.asked.sorted() == ["/api/me/day", "/api/me/next", "/api/me/profile"])
+    }
+
+    @MainActor @Test func openingThePopoverJoinsTheRequestOnItsWay() async {
+        let app = await launched(holding: ["/api/me/next"])
+        defer { quit(app) }
+        await until { FakeServer.asked.contains("/api/me/next") }
+        app.popoverOpen = true
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(app.plan == nil)
+        FakeServer.release("/api/me/next")
+        await until { app.plan != nil }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(app.plan != nil)
+        #expect(FakeServer.asked.filter { $0 == "/api/me/next" }.count == 1)
+    }
+}
+
+@Test func onlyARecentRequestOfTheLoopsOwnForTheSameThingIsJoined() {
+    let now = Date()
+    let flight = AppModel.Flight(target: .plan, nearby: false, popoverOpen: false, looped: true, at: now)
+    #expect(flight.answers(.plan, nearby: false, now: now.addingTimeInterval(9)))
+    #expect(!flight.answers(.plan, nearby: false, now: now.addingTimeInterval(10)))
+    #expect(!flight.answers(.plan, nearby: true, now: now))
+    #expect(!flight.answers(.place(key: "mrt"), nearby: false, now: now))
+    let rerun = AppModel.Flight(target: .plan, nearby: false, popoverOpen: false, looped: false, at: now)
+    #expect(!rerun.answers(.plan, nearby: false, now: now))
+}

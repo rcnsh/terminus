@@ -4179,6 +4179,10 @@ Beyond what the other clients share (why it lives in the menu bar and
 refreshes as it does: [ADR 0027](adr/0027-mac-menu-bar-app.md); how it reads
 answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
 
+- **Opening the popover** asks for a new answer, unless the loop's own
+  request for the same thing is under 10 s old (`AppModel.Flight`): it is
+  joined, not cancelled and asked again. When the joined one went without a
+  location, or with one over two minutes old, another follows it.
 - **Waiting on the server** (`Quiet`, `Outdated` in `Api.swift`). A 429's
   `Retry-After` gates every request of its kind: sign-in and pairing
   (`/api/auth/…`, `/api/pair`, `/api/me/pair-code`) wait apart from
