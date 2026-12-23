@@ -1,0 +1,262 @@
+import XCTest
+
+@testable import Terminus
+
+private let anon = "POST /api/auth/anon"
+private let save = "PUT /api/me/profile"
+
+@MainActor final class SetupTests: XCTestCase {
+    private let app = AppModel.shared
+
+    override func setUp() async throws {
+        app.clearLocal()
+        await CampusStore.shared.readKept()
+        let profile = String(decoding: SetupFiles.profile!.data, as: UTF8.self)
+        var replies = FakeServer.account
+        replies[anon] = .init(
+            status: 201,
+            body:
+                #"{"token":"new-token","me":{"email":null,"anonymous":true,"onboarding":"full"},"profile":\#(profile),"profileVersion":"\"0\""}"#
+        )
+        replies[save] = .init(body: profile, headers: ["etag": "\"1\""])
+        FakeServer.start(replies)
+    }
+
+    override func tearDown() async throws {
+        app.clearLocal()
+        for line in [anon, save] { FakeServer.release(line) }
+        await FakeServer.signOut()
+    }
+
+    private var asked: [String] { FakeServer.asked.filter { $0 != FakeServer.push && $0 != "HEAD /favicon.svg" } }
+
+    private func start() -> OnboardingModel {
+        WelcomeModel.shared.start()
+        return app.starting!
+    }
+
+    private func sent(_ i: Int = 0) -> [String: Any] {
+        let all = FakeServer.asked(save)
+        guard i < all.count, let body = all[i].body else { return [:] }
+        return (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any] ?? [:]
+    }
+
+    func testTheAppCarriesTheServersOwnFiles() throws {
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../fixtures/setup")
+            .standardized
+        let names = try FileManager.default.contentsOfDirectory(atPath: fixtures.path).filter { !$0.hasPrefix(".") }
+        XCTAssertEqual(names.sorted(), ["campus-en.etag", "campus-en.json", "campus-zh.etag", "campus-zh.json", "profile.json"])
+        for name in names {
+            let carried = try Data(contentsOf: XCTUnwrap(Bundle.main.url(forResource: name, withExtension: nil, subdirectory: "setup")))
+            XCTAssertEqual(carried, try Data(contentsOf: fixtures.appendingPathComponent(name)), name)
+        }
+    }
+
+    func testTheFirstStepIsReadyAtTheTap() async {
+        FakeServer.hold(anon)
+        let setup = start()
+        XCTAssertTrue(app.inSetup)
+        XCTAssertFalse(app.paired)
+        XCTAssertFalse(setup.campus?.residences.isEmpty ?? true)
+        XCTAssertNotNil(setup.profile)
+        await FakeServer.until("the account is asked for") { asked == [anon] }
+    }
+
+    func testChoicesMadeBeforeTheAccountGoInOneSave() async throws {
+        FakeServer.hold(anon)
+        let setup = start()
+        let home = try XCTUnwrap(setup.campus?.residences.first)
+        setup.setResidence(home)
+        setup.next()
+        setup.next()
+        setup.setPace("fast")
+        XCTAssertEqual(setup.step, 2, "the account doesn't hold up a step")
+        await FakeServer.until("the account is asked for") { !asked.isEmpty }
+        await FakeServer.whileHeld()
+        XCTAssertEqual(asked, [anon], "nothing is sent before there is an account")
+        FakeServer.release(anon)
+        await FakeServer.quiet(for: 0.6)
+        XCTAssertEqual(FakeServer.asked(save).count, 1)
+        XCTAssertEqual(FakeServer.asked(save).first?.ifMatch, "\"0\"")
+        XCTAssertEqual((sent()["home"] as? [String: Any])?["stops"] as? [String], home.stops)
+        XCTAssertEqual(sent()["walkPace"] as? String, "fast")
+        for line in [FakeServer.me, FakeServer.next, FakeServer.day, FakeServer.profile] {
+            XCTAssertFalse(asked.contains(line), "\(line) during setup")
+        }
+        XCTAssertTrue(app.inSetup)
+        XCTAssertEqual(TokenStore.read(), "new-token")
+    }
+
+    func testAFailureKeepsTheStepAndTheChoices() async {
+        FakeServer.reply(anon, .init(status: 503, body: #"{"error":"terminus is busy"}"#))
+        let setup = start()
+        setup.setPace("slow")
+        setup.next()
+        await FakeServer.until("it says so") { setup.accountFailure != nil }
+        XCTAssertEqual(setup.accountFailure?.outdated, false)
+        XCTAssertTrue(setup.accountFailure!.text.contains("Terminus is busy") || setup.accountFailure!.text.contains("terminus is busy"))
+        XCTAssertEqual(setup.step, 1)
+        XCTAssertEqual(setup.walkPace, "slow")
+        XCTAssertTrue(app.inSetup)
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(anon).count, 1, "no retry of its own")
+        async let a = setup.haveAccount()
+        async let b = setup.haveAccount()
+        _ = await (a, b)
+        XCTAssertEqual(FakeServer.asked(anon).count, 2, "two taps make one call")
+    }
+
+    func testTooOldToMakeAnAccount() async {
+        FakeServer.reply(anon, .init(status: 426, body: "{}"))
+        let setup = start()
+        await FakeServer.until("it says so") { setup.accountFailure != nil }
+        XCTAssertEqual(setup.accountFailure, .init(text: L("Update terminus to keep using it."), outdated: true))
+        Outdated.served()
+    }
+
+    func testSkippingBeforeTheAccountWaitsForIt() async {
+        FakeServer.hold(anon)
+        let setup = start()
+        setup.finish()
+        XCTAssertTrue(setup.finishing)
+        await FakeServer.whileHeld()
+        XCTAssertTrue(app.inSetup)
+        FakeServer.release(anon)
+        await FakeServer.until("Now") { !app.inSetup }
+        await FakeServer.until("the card") { app.plan != nil }
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(FakeServer.next).count, 1)
+        XCTAssertEqual(FakeServer.asked(FakeServer.day).count, 1)
+        XCTAssertEqual(sent()["seen"] as? [String], ["onboarding"])
+    }
+
+    func testALeaveWaitingForTheAccountSaysSoAndLocksTheRest() async {
+        FakeServer.hold(anon)
+        let setup = start()
+        setup.slowAccount = .milliseconds(200)
+        setup.setPace("fast")
+        setup.next()
+        setup.finish(by: .skip)
+        XCTAssertEqual(setup.leaving, .skip)
+        XCTAssertFalse(setup.stillMakingAccount)
+        setup.next()
+        setup.back()
+        setup.setPace("slow")
+        setup.finish()
+        XCTAssertEqual(setup.step, 1)
+        XCTAssertEqual(setup.walkPace, "fast")
+        XCTAssertEqual(setup.leaving, .skip)
+        await FakeServer.until("it says what it waits for") { setup.stillMakingAccount }
+        FakeServer.release(anon)
+        await FakeServer.until("Now") { !app.inSetup }
+        await FakeServer.quiet()
+        XCTAssertFalse(setup.stillMakingAccount)
+        XCTAssertEqual(asked.filter { $0 == anon }.count, 1)
+        XCTAssertEqual(FakeServer.asked(FakeServer.next).count, 1, "setup ends once")
+    }
+
+    func testALeaveThatFailsGivesTheStepsBack() async {
+        FakeServer.hold(anon)
+        FakeServer.reply(anon, .init(status: 503, body: #"{"error":"terminus is busy"}"#))
+        let setup = start()
+        setup.slowAccount = .milliseconds(100)
+        setup.setPace("fast")
+        setup.next()
+        setup.finish()
+        await FakeServer.until("it says what it waits for") { setup.stillMakingAccount }
+        FakeServer.release(anon)
+        await FakeServer.until("it failed") { setup.accountFailure != nil && !setup.finishing }
+        XCTAssertFalse(setup.stillMakingAccount)
+        XCTAssertEqual(setup.walkPace, "fast")
+        XCTAssertTrue(app.inSetup)
+        setup.setPace("slow")
+        setup.next()
+        XCTAssertEqual(setup.walkPace, "slow")
+        XCTAssertEqual(setup.step, 2)
+    }
+
+    func testAnImportWaitingForTheAccountSaysWhatItWaitsFor() async {
+        FakeServer.hold(anon)
+        let setup = start()
+        setup.slowAccount = .milliseconds(100)
+        setup.link = "https://nusmods.com/timetable/sem-1/share?CS1010=LEC:1"
+        let done = Task { await setup.importTimetable() }
+        await FakeServer.until("it says what it waits for") { setup.stillMakingAccount }
+        XCTAssertNil(setup.leaving)
+        FakeServer.release(anon)
+        _ = await done.value
+        XCTAssertFalse(setup.stillMakingAccount)
+    }
+
+    func testWithNothingElseToSaveTheCardGoesWithTheMark() async {
+        let setup = start()
+        await FakeServer.quiet(for: 0.6)
+        FakeServer.hold(save)
+        FakeServer.forget()
+        setup.finish()
+        await FakeServer.until("the card while the save is held") { app.plan != nil }
+        XCTAssertEqual(Set(asked).intersection([save, FakeServer.next, FakeServer.day]), [save, FakeServer.next, FakeServer.day])
+        FakeServer.release(save)
+    }
+
+    func testAnUnsavedChoiceIsSavedBeforeTheCardIsAskedFor() async {
+        let setup = start()
+        await FakeServer.quiet(for: 0.6)
+        FakeServer.hold(save)
+        FakeServer.forget()
+        setup.setPace("fast")
+        setup.finish()
+        await FakeServer.until("Now shows at once") { !app.inSetup }
+        let poll = Task { await app.load() }
+        await FakeServer.whileHeld()
+        XCTAssertFalse(asked.contains(FakeServer.next))
+        guard case .checking = NowShows.of(app, now: ServerClock.now) else { return XCTFail("not the skeleton") }
+        FakeServer.release(save)
+        await poll.value
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(FakeServer.next).count, 1)
+    }
+
+    func testAFailedSaveIsSaidOnNowAndTheCardStillComes() async {
+        let setup = start()
+        await FakeServer.quiet(for: 0.6)
+        FakeServer.reply(save, .init(status: 500, body: #"{"error":"no"}"#))
+        setup.setPace("fast")
+        setup.finish()
+        await FakeServer.until("the card") { app.plan != nil }
+        XCTAssertNotNil(app.note)
+    }
+
+    func testImportingWaitsForTheAccount() async {
+        FakeServer.hold(anon)
+        let setup = start()
+        setup.link = "https://nusmods.com/timetable/sem-1/share?CS1010=LEC:1"
+        let done = Task { await setup.importTimetable() }
+        await FakeServer.until("importing") { setup.importing }
+        await FakeServer.whileHeld()
+        XCTAssertEqual(asked, [anon])
+        FakeServer.release(anon)
+        _ = await done.value
+        XCTAssertEqual(FakeServer.asked.filter { $0.contains("/import") || $0.contains("/timetable") }.count, 1)
+    }
+
+    func testAReplyForASetupThatIsOverSignsNobodyIn() async {
+        FakeServer.hold(anon)
+        _ = start()
+        await FakeServer.until("asked") { asked == [anon] }
+        app.clearLocal()
+        FakeServer.release(anon)
+        await FakeServer.quiet()
+        XCTAssertFalse(app.paired)
+        XCTAssertNil(TokenStore.read())
+    }
+
+    func testClosedBeforeTheReplyStartsOver() async {
+        FakeServer.hold(anon)
+        _ = start()
+        let reopened = AppModel()
+        XCTAssertFalse(reopened.inSetup)
+        XCTAssertFalse(reopened.paired)
+        XCTAssertNil(TokenStore.read())
+    }
+}

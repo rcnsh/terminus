@@ -26,6 +26,77 @@ final class OnboardingModel {
 
     private var api: Api { AppModel.shared.api }
 
+    struct AccountFailure: Equatable {
+        let text: String
+        let outdated: Bool
+    }
+
+    private(set) var accountFailure: AccountFailure?
+    enum Leave { case skip, last }
+    private(set) var leaving: Leave?
+    var finishing: Bool { leaving != nil }
+    private(set) var stillMakingAccount = false
+    @ObservationIgnored var slowAccount: Duration = .seconds(3)
+    @ObservationIgnored private var makingAccount: Task<Bool, Never>?
+
+    static func start() -> OnboardingModel {
+        let model = OnboardingModel()
+        if let profile = SetupFiles.profile { model.saver.open(on: profile) }
+        model.campus = CampusStore.shared.inMemory?.campus
+        model.syncLang()
+        Task { await model.haveAccount() }
+        if model.campus == nil { Task { await model.loadCampus() } }
+        Task { await model.refreshAlerts() }
+        return model
+    }
+
+    @discardableResult
+    func haveAccount() async -> Bool {
+        if AppModel.shared.token != nil, !saver.awaitsAccount { return true }
+        if let makingAccount { return await makingAccount.value }
+        let making = Task { await makeAccount() }
+        makingAccount = making
+        defer { makingAccount = nil }
+        return await making.value
+    }
+
+    private func waitForAccount() async -> Bool {
+        let slow = Task {
+            try? await Task.sleep(for: slowAccount)
+            if !Task.isCancelled { stillMakingAccount = true }
+        }
+        defer {
+            slow.cancel()
+            stillMakingAccount = false
+        }
+        return await haveAccount()
+    }
+
+    private func makeAccount() async -> Bool {
+        accountFailure = nil
+        do {
+            var (profile, version): (Data?, String?)
+            if AppModel.shared.token == nil {
+                let made = try await Api(token: nil).anon(name: deviceName())
+                guard AppModel.shared.starting === self else { return false }
+                Timings.answered(.accountReady)
+                AppModel.shared.signedIn(token: made.token, anonymous: true, needsSetup: true)
+                (profile, version) = (made.profile, made.version)
+            }
+            if profile == nil { (profile, version) = try await api.profileData() }
+            guard let saved = profile.flatMap(ProfileDoc.init(data:)) else { throw URLError(.cannotParseResponse) }
+            saver.adopt(saved, tag: version)
+            Task { await checkCampus() }
+            return true
+        } catch {
+            Timings.drop(.accountReady)
+            let outdated = (error as? ApiError)?.updateRequired == true
+            accountFailure = AccountFailure(
+                text: outdated ? failureMessage(error) : L("Couldn't create your account. %@", failureMessage(error)), outdated: outdated)
+            return false
+        }
+    }
+
     @ObservationIgnored private lazy var saver: ProfileSaver = {
         let s = ProfileSaver()
         s.say = { [weak self] in self?.message = $0 }
@@ -58,7 +129,10 @@ final class OnboardingModel {
     }
 
     func loadCampus() async {
-        guard campus == nil else { return }
+        if campus == nil { await checkCampus() }
+    }
+
+    private func checkCampus() async {
         do {
             let copy = try await CampusStore.shared.load(self, token: AppModel.shared.token) { [weak self] in
                 if let c = $0.campus { self?.campus = c }
@@ -66,6 +140,7 @@ final class OnboardingModel {
             guard let c = copy.campus else { throw CampusCopy.unreadable }
             campus = c
         } catch {
+            guard campus == nil else { return }
             Timings.drop(.getStarted)
             message = failureMessage(error)
         }
@@ -78,7 +153,8 @@ final class OnboardingModel {
     }
 
     func next() {
-        guard step + 1 < Self.steps else { return }
+        guard !finishing, step + 1 < Self.steps else { return }
+        saver.sendNow()
         forward = true
         step += 1
         Timings.drop(.getStarted, .setupQuestion)
@@ -86,26 +162,46 @@ final class OnboardingModel {
     }
 
     func back() {
-        guard step > 0 else { return }
+        guard !finishing, step > 0 else { return }
+        saver.sendNow()
         forward = false
         step -= 1
     }
 
-    func finish() {
+    func finish(by leave: Leave = .last) {
+        guard !finishing else { return }
+        leaving = leave
         Timings.drop(.getStarted, .setupQuestion)
         Timings.begin(.setupCard, cards: .notYet)
-        if !(profile?["seen"] as? [String] ?? []).contains("onboarding") {
-            edit(by: .app) {
-                var seen = $0["seen"] as? [String] ?? []
-                if !seen.contains("onboarding") { seen.append("onboarding") }
-                $0["seen"] = seen
-            }
-        }
-        AppModel.shared.needsSetup = false
         Task {
-            await flush()
+            defer { leaving = nil }
+            guard await waitForAccount() else { return Timings.drop(.setupCard) }
+            let app = AppModel.shared
+            saver.say = { app.say($0) }
+            let onlySeen = !saver.saving
+            markSeen()
+            let saves = Task { await flush() }
+            guard onlySeen else {
+                app.setupDone(
+                    saves: Task {
+                        await saves.value
+                        Timings.counts(.askedSince(Date()), for: .setupCard)
+                    })
+                return await app.load()
+            }
             Timings.counts(.askedSince(Date()), for: .setupCard)
-            await AppModel.shared.load(restart: true)
+            app.setupDone(saves: nil)
+            await app.load()
+            await saves.value
+        }
+    }
+
+    private func markSeen() {
+        guard !(profile?["seen"] as? [String] ?? []).contains("onboarding") else { return }
+        edit(by: .app) {
+            var seen = $0["seen"] as? [String] ?? []
+            if !seen.contains("onboarding") { seen.append("onboarding") }
+            $0["seen"] = seen
         }
     }
 
@@ -183,7 +279,7 @@ final class OnboardingModel {
     }
 
     func edit(by editor: ProfileSaver.Editor = .user, _ change: @escaping (inout [String: Any]) -> Void) {
-        guard !importing else { return }
+        guard !importing, editor == .app || !finishing else { return }
         saver.edit(by: editor) { change(&$0.json) }
     }
 
@@ -219,11 +315,12 @@ final class OnboardingModel {
     @discardableResult
     func importTimetable() async -> Bool {
         let share = link.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !share.isEmpty, !importing else { return false }
+        guard !share.isEmpty, !importing, !finishing else { return false }
         importing = true
         imported = nil
         message = nil
         defer { importing = false }
+        guard await waitForAccount() else { return false }
         await flush()
         let session = AppModel.shared.session
         do {

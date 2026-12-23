@@ -11,6 +11,7 @@
 "Buildings" = "建筑";
 "Bus never came" = "车一直没来";
 "Bus stop" = "车站";
+"Bus times come from NUS" = "巴士时间来自 NUS";
 "Cancel" = "取消";
 "Checking…" = "正在查询…";
 "Clear" = "清除";
@@ -19,6 +20,7 @@
 "Directions can start from your nearest stop, using your location. Without it, terminus assumes you're at your last class or at home." = "路线可以从离你最近的车站开始，这需要用到你的位置。否则，terminus 会假设你在上一节课的地点或在家。";
 "Directions to %@" = "到 %@ 的路线";
 "Done" = "完成";
+"Finding where you are…" = "正在确定你的位置…";
 "Food & places" = "餐饮和地点";
 "from %@" = "在 %@ 上车";
 "Go later today at…" = "今天晚些时候出发…";
@@ -55,6 +57,7 @@
 "Rooms" = "教室";
 "Route" = "路线";
 "Send" = "发送";
+"Send anyway" = "仍然发送";
 "Sending…" = "正在发送…";
 "Skip every trip left today" = "今天剩下的行程都不去";
 "Skip this class" = "这节课不去";
@@ -62,20 +65,17 @@
 "Stop, building or room" = "车站、建筑或教室";
 "Stops" = "车站";
 "Tap Nearby for buses around you." = "点按“附近”查看你周围的巴士。";
+"terminus shows the times NUS's shuttle system gives it. When a bus doesn't come or its time is off, that's usually on NUS's side, and we can't fix it from here." = "terminus 显示的是 NUS 校园巴士系统给出的时间。车没来或时间不准，通常是 NUS 那边的问题，我们这边修不了。";
 "Thanks, it's sent" = "谢谢，已发送";
 "The trip home" = "回家的行程";
 "Then" = "之后";
 "Time" = "时间";
 "Times were off" = "时间不准";
-"Bus times come from NUS" = "巴士时间来自 NUS";
-"Send anyway" = "仍然发送";
-"terminus shows the times NUS's shuttle system gives it. When a bus doesn't come or its time is off, that's usually on NUS's side, and we can't fix it from here." = "terminus 显示的是 NUS 校园巴士系统给出的时间。车没来或时间不准，通常是 NUS 那边的问题，我们这边修不了。";
 "Today" = "今天";
 "Undo" = "撤销";
 "Update" = "更新";
 "Updated %@" = "%@ 更新";
 "Updating times…" = "正在更新时间…";
-"Finding where you are…" = "正在确定你的位置…";
 "Walk is longer" = "步行更久";
 "We'll look at this answer, and reply to %@ if we need to know more." = "我们会查看这个答案，需要了解更多时会回复到 %@。";
 "We'll reply to %@. This answer is sent with your report." = "我们会回复到 %@。这个答案会随反馈一起发送。";

@@ -5,11 +5,13 @@ final class CampusStore {
     static let shared = CampusStore()
 
     typealias Fetch = @Sendable (_ token: String?, _ etag: String?) async throws -> (Data, String?)?
+    typealias Bundled = @Sendable (_ zh: Bool) -> (data: Data, etag: String?)?
     typealias Refused = @MainActor (ApiError, String?) -> Void
 
     private let dir: () -> URL
     private let zh: () -> Bool
     private let fetch: Fetch
+    private let bundled: Bundled
     private let refused: Refused
     private var kept: [String: Kept] = [:]
     private var reading: [String: Task<Kept?, Never>] = [:]
@@ -31,11 +33,12 @@ final class CampusStore {
     init(
         dir: @escaping () -> URL = { MapFiles.dir }, zh: @escaping () -> Bool = { Lang.zh },
         fetch: @escaping Fetch = { try await Api(token: $0).campusJSON(etag: $1) },
-        refused: @escaping Refused = CampusStore.signOut
+        bundled: @escaping Bundled = SetupFiles.campus, refused: @escaping Refused = CampusStore.signOut
     ) {
         self.dir = dir
         self.zh = zh
         self.fetch = fetch
+        self.bundled = bundled
         self.refused = refused
     }
 
@@ -47,7 +50,7 @@ final class CampusStore {
         let dir = dir()
         let key = "\(dir.path)|\(zh)"
         if let k = await keptCopy(key, zh: zh, in: dir) {
-            if MapFiles.CampusRead.of(age: k.savedAt.map { Date().timeIntervalSince($0) }) == .keptThenCheck {
+            if token != nil, MapFiles.CampusRead.of(age: k.savedAt.map { Date().timeIntervalSince($0) }) != .kept {
                 check(key, zh: zh, in: dir, token: token, etag: k.etag, refused: refused)
             }
             return k.copy
@@ -65,6 +68,8 @@ final class CampusStore {
         return k.copy
     }
 
+    var inMemory: CampusCopy? { kept["\(dir().path)|\(zh())"]?.copy }
+
     func readKept() async {
         let zh = zh()
         let dir = dir()
@@ -74,7 +79,7 @@ final class CampusStore {
     private func keptCopy(_ key: String, zh: Bool, in dir: URL) async -> Kept? {
         if let k = kept[key] { return k }
         if let r = reading[key] { return await r.value }
-        let r = Task { await Self.read(zh: zh, in: dir) }
+        let r = Task { await Self.read(zh: zh, in: dir, else: bundled) }
         reading[key] = r
         defer { reading[key] = nil }
         guard let k = await r.value else { return nil }
@@ -85,12 +90,12 @@ final class CampusStore {
     private func check(_ key: String, zh: Bool, in dir: URL, token: String?, etag: String?, refused: @escaping Refused) {
         guard !checking.contains(key) else { return }
         checking.insert(key)
-        let fetch = fetch
+        let (fetch, bundled) = (fetch, bundled)
         Task {
             defer { checking.remove(key) }
             do {
                 guard let (data, tag) = try await fetch(token, etag) else {
-                    await Self.touch(zh: zh, in: dir)
+                    await Self.touch(zh: zh, in: dir, else: bundled)
                     kept[key]?.savedAt = Date()
                     return
                 }
@@ -105,9 +110,12 @@ final class CampusStore {
         }
     }
 
-    @concurrent nonisolated private static func read(zh: Bool, in dir: URL) async -> Kept? {
-        guard let r = MapFiles.readCampus(zh: zh, in: dir), let copy = CampusCopy.parse(r.data) else { return nil }
-        return Kept(copy: copy, savedAt: r.savedAt, etag: r.etag)
+    @concurrent nonisolated private static func read(zh: Bool, in dir: URL, else bundled: Bundled) async -> Kept? {
+        if let r = MapFiles.readCampus(zh: zh, in: dir), let copy = CampusCopy.parse(r.data) {
+            return Kept(copy: copy, savedAt: r.savedAt, etag: r.etag)
+        }
+        guard let b = bundled(zh), let copy = CampusCopy.parse(b.data) else { return nil }
+        return Kept(copy: copy, savedAt: nil, etag: b.etag)
     }
 
     @concurrent nonisolated private static func keep(_ data: Data, etag: String?, zh: Bool, in dir: URL) async throws -> CampusCopy {
@@ -116,7 +124,13 @@ final class CampusStore {
         return copy
     }
 
-    @concurrent nonisolated private static func touch(zh: Bool, in dir: URL) async { MapFiles.touchCampus(zh: zh, in: dir) }
+    @concurrent nonisolated private static func touch(zh: Bool, in dir: URL, else bundled: Bundled) async {
+        if let r = MapFiles.readCampus(zh: zh, in: dir), CampusCopy.parse(r.data) != nil {
+            MapFiles.touchCampus(zh: zh, in: dir)
+        } else if let b = bundled(zh) {
+            MapFiles.saveCampus(b.data, etag: b.etag, zh: zh, in: dir)
+        }
+    }
 
     static func signOut(_ e: ApiError, token: String?) {
         guard e.status == 401, let token else { return }

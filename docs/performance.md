@@ -582,7 +582,7 @@ tick after the content was set: a frame that has it has been drawn.
 | start | `didFinishLaunching` | the first frame |
 | P1 | the sum of the waits of a first run, on a cleared app: the launch (cold only), Get started, I'll do this later ×2, Continue and Start using terminus, with nothing chosen | the welcome, the list of homes, each next step; the last until a card whose answer was asked for after setup's last save |
 | P2 | tapping Get started | "Where do you live?" with its list of homes |
-| P2.question | the same tap | "Where do you live?", its list still loading |
+| P2.question | the same tap | "Where do you live?", with or without its list |
 | P3 | `didFinishLaunching`, signed in | a card, kept or fresh |
 | P3b | `didFinishLaunching`, signed in | a card whose answer was asked for since the launch |
 | P3.old | as P3, the kept card 20 minutes old | the kept card marked old, or the fresh one if that comes first |

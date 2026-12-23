@@ -72,6 +72,8 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         XCTFail("never: \(what)")
     }
 
+    static func whileHeld() async { try? await Task.sleep(for: .milliseconds(300)) }
+
     @MainActor static func quiet(for s: TimeInterval = 0.4) async {
         var last = asked.count
         var since = Date()
@@ -152,7 +154,7 @@ extension FakeServer {
             devices: Reply(body: #"{"devices":[]}"#),
             lines: Reply(body: #"{"lines":{"D2":{"out":3,"outText":"3 buses out"}}}"#),
             stops: Reply(body: #"{"stops":[]}"#),
-            campus: Reply(body: #"{"stops":[{"code":"COM3","name":"COM 3","lat":1.29,"lon":103.77}],"routes":{"D2":{"seq":["COM3"]}}}"#),
+            campus: Reply(body: String(decoding: SetupFiles.campus(zh: false)!.data, as: UTF8.self)),
         ]
     }
 

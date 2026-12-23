@@ -230,28 +230,16 @@ final class SignInModel {
 final class WelcomeModel {
     static let shared = WelcomeModel()
 
-    private(set) var starting = false
     private(set) var pairing = false
-    var message: String?
     var pairError: String?
     var pendingPair: (code: String, account: String)?
 
     func start() {
-        guard !starting else { return }
-        starting = true
+        guard !AppModel.shared.paired, AppModel.shared.starting == nil else { return }
         Timings.begin(.setupQuestion)
         Timings.begin(.getStarted)
-        message = nil
-        Task {
-            defer { starting = false }
-            do {
-                let token = try await Api(token: nil).anon(name: deviceName())
-                AppModel.shared.signedIn(token: token, anonymous: true, needsSetup: true)
-            } catch {
-                Timings.drop(.setupQuestion, .getStarted)
-                message = failureMessage(error)
-            }
-        }
+        Timings.begin(.accountReady)
+        AppModel.shared.starting = OnboardingModel.start()
     }
 
     func pair(_ code: String) {
@@ -272,7 +260,7 @@ final class WelcomeModel {
     }
 
     func checkPairLink(_ code: String) {
-        guard !AppModel.shared.paired, !pairing else { return }
+        guard !AppModel.shared.paired, AppModel.shared.starting == nil, !pairing else { return }
         pairing = true
         pairError = nil
         Task {

@@ -147,10 +147,27 @@ struct Api: Sendable {
         #endif
     }
 
-    func anon(name: String) async throws -> String {
-        struct R: Decodable { let token: String }
-        let r: R = try await request("POST", "/api/auth/anon", body: ["name": name, "platform": "ios"])
-        return r.token
+    struct NewAccount: Sendable {
+        let token: String
+        let profile: Data?
+        let version: String?
+    }
+
+    func anon(name: String) async throws -> NewAccount {
+        let data = try await send(
+            "POST", "/api/auth/anon", json: JSONSerialization.data(withJSONObject: ["name": name, "platform": "ios"]))
+        let o = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard let token = o?["token"] as? String else { throw URLError(.cannotParseResponse) }
+        let profile = try (o?["profile"] as? [String: Any]).map { try JSONSerialization.data(withJSONObject: $0) }
+        return NewAccount(token: token, profile: profile, version: o?["profileVersion"] as? String)
+    }
+
+    static func openConnection() {
+        guard let url = URL(string: base + "/favicon.svg") else { return }
+        var req = URLRequest(url: url, timeoutInterval: 10)
+        req.httpMethod = "HEAD"
+        let asked = req
+        Task { _ = try? await session.data(for: asked) }
     }
 
     func pair(code: String, name: String) async throws -> String {

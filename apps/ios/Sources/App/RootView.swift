@@ -6,10 +6,10 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if !app.paired {
-                WelcomeFlow()
-            } else if app.needsSetup {
+            if app.inSetup {
                 OnboardingFlow()
+            } else if !app.paired {
+                WelcomeFlow()
             } else {
                 MainTabs()
             }

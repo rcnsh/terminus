@@ -48,6 +48,10 @@ struct WelcomeView: View {
             ScrollView { page(livery: 160...160) }
         }
         .background(Color.page.ignoresSafeArea())
+        .onAppear {
+            Api.openConnection()
+            Task { await CampusStore.shared.readKept() }
+        }
     }
 
     private func page(livery: ClosedRange<CGFloat>) -> some View {
@@ -84,7 +88,7 @@ struct WelcomeView: View {
         }
     }
 
-    private var busy: Bool { model.starting || model.pairing }
+    private var busy: Bool { model.pairing }
 
     @ViewBuilder private var actions: some View {
         VStack(spacing: 0) {
@@ -92,7 +96,7 @@ struct WelcomeView: View {
                 Banner(text: L("Update terminus to keep using it.")) {}
                     .padding(.bottom, 12)
             }
-            if let m = model.message ?? (model.pendingPair == nil ? model.pairError : nil) ?? app.signedOutReason {
+            if let m = (model.pendingPair == nil ? model.pairError : nil) ?? app.signedOutReason {
                 Text(m)
                     .font(.subheadline)
                     .foregroundStyle(Color.bad)
@@ -101,7 +105,7 @@ struct WelcomeView: View {
                     .padding(.bottom, 12)
                     .announced(m)
             }
-            Button(model.starting ? L("Starting…") : L("Get started")) { model.start() }
+            Button(L("Get started")) { model.start() }
                 .buttonStyle(.primary)
                 .disabled(busy)
                 .accessibilityIdentifier("welcome.start")

@@ -36,6 +36,13 @@ final class ProfileSaver {
 
     enum Editor { case user, app }
 
+    private(set) var awaitsAccount = false
+
+    func open(on doc: ProfileDoc) {
+        self.doc = doc
+        awaitsAccount = true
+    }
+
     static let tries = 3
 
     @ObservationIgnored private var pendingByUser = false
@@ -52,6 +59,7 @@ final class ProfileSaver {
     }
 
     func adopt(_ saved: ProfileDoc, tag: String?) {
+        awaitsAccount = false
         confirmed = saved
         if let tag { version = tag }
         var shown = saved
@@ -61,7 +69,7 @@ final class ProfileSaver {
     }
 
     func edit(by editor: Editor = .user, _ change: @escaping (inout ProfileDoc) -> Void) {
-        guard var next = doc, token() != nil else { return }
+        guard var next = doc, awaitsAccount || token() != nil else { return }
         if !saving { confirmed = doc }
         if editor == .user {
             if !pendingByUser, !sendingByUser {
@@ -105,6 +113,7 @@ final class ProfileSaver {
         saveTask = nil
         sending = nil
         epoch += 1
+        awaitsAccount = false
         doc = nil
         confirmed = nil
         version = nil
@@ -125,7 +134,7 @@ final class ProfileSaver {
     }
 
     private func send() {
-        guard sending == nil, !held(), !pending.isEmpty, let token = token(), let base = confirmed else { return }
+        guard sending == nil, !awaitsAccount, !held(), !pending.isEmpty, let token = token(), let base = confirmed else { return }
         let changes = pending
         pending = []
         sendingByUser = pendingByUser

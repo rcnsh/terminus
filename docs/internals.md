@@ -4325,6 +4325,27 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   same, but with no known place waits those 1.5 s before its first request.
   Stops sends the known place, and a new fix serves its next poll. Why: the
   location ADR.
+- **Setup** opens at the tap. The welcome screen opens the connection (one
+  `HEAD` for a static file) and reads the bundled campus; "Get started" draws
+  the first step from `fixtures/setup` (the campus in both languages and a new
+  account's profile, in the app target alone) and makes the account behind it
+  (`OnboardingModel.haveAccount`). Its reply carries the profile and its ETag;
+  what was chosen meanwhile is kept in the saver (`awaitsAccount`), applied to
+  it and sent in one save. A server that doesn't send the profile is asked for
+  it. Steps never wait; the import, the last button and "Skip setup" do. A
+  failure is said under the step with "Try again" and nothing retries by
+  itself, since a lost reply may have made an account. Nothing is stored before
+  the reply, so an app closed then starts at the welcome screen. During setup
+  the app asks for no card, day, account or map profile. At the end, a save of
+  nothing but the "seen" mark goes beside the card and the day; anything else
+  is saved first while Now shows its skeleton, and a failed save is said there.
+  The campus a phone has not kept is the bundled one, checked with its ETag as
+  soon as there is an account.
+  A leave ("Skip setup", the last button) that has to wait for the account
+  says "Starting…" on its own button, and the rest of setup is dimmed and
+  takes no tap until the account is there or has failed (`leaving`), so it
+  can't fire later behind a step the user walked on to. After 3 s, a leave or
+  an import says "Still making your account…" under the step line.
 - **Sign-in and pairing.** Codes are six characters from
   `23456789ABCDEFGHJKMNPQRSTVWXYZ` (no 0/O, 1/I/L), as `PAIR_ALPHABET`.
   A paste can bring words or land after typed text: the code is the last
@@ -4407,9 +4428,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   screen (a question covered it), which makes the next one warm. Every
   `NextAnswer` carries when it was asked for (`asked`, `distantPast` for a
   kept one), and a card counts only if that is after the event that should
-  have produced it: after setup, the last save (the card kept from sign-up
-  shows first, and is the wrong one); for a fresh card, the launch. An old
-  card ends `launch_first_card` no more than a skeleton does, since nobody can
+  have produced it: after setup, the last save; for a fresh card, the launch.
+  An old card ends `launch_first_card` no more than a skeleton does, since nobody can
   act on it; a debug build logs it as `launch_old_card`, which is never sent.
   Nor is `card_settled`, the end of the launch's search for a place: its second
   answer, or the fix's failure.

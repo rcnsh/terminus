@@ -10,7 +10,7 @@ struct SetupPaceStep: View {
     var body: some View {
         SetupPage(
             title: L("How you get around"), sub: L("Walks follow the paths on campus. Your pace sets how long they take."),
-            message: model.message
+            model: model
         ) {
             SetupButtons(back: model.back, next: model.next)
         } content: {

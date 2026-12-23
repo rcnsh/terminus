@@ -1,17 +1,27 @@
 import SwiftUI
 
 struct OnboardingFlow: View {
-    @State private var model = OnboardingModel()
+    @State private var model = AppModel.shared.starting ?? OnboardingModel()
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 4) {
                 SetupStepLine(step: model.step)
-                Button(L("Skip setup")) { model.finish() }
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44)
-                    .padding(.top, -8)
-                    .accessibilityIdentifier("setup.skipAll")
+                Button {
+                    model.finish(by: .skip)
+                } label: {
+                    let busy = model.leaving == .skip
+                    ZStack(alignment: .trailing) {
+                        Text(L("Skip setup")).opacity(busy ? 0 : 1)
+                        Text(L("Starting…")).opacity(busy ? 1 : 0)
+                    }
+                }
+                .accessibilityLabel(model.leaving == .skip ? L("Starting…") : L("Skip setup"))
+                .disabled(model.finishing)
+                .font(.subheadline.weight(.semibold))
+                .frame(minHeight: 44)
+                .padding(.top, -8)
+                .accessibilityIdentifier("setup.skipAll")
             }
             .padding(.leading, 8)
             .padding(.trailing, 16)
@@ -19,6 +29,17 @@ struct OnboardingFlow: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 12)
             .padding(.bottom, 4)
+            if model.stillMakingAccount {
+                let still = L("Still making your account…")
+                Text(still)
+                    .font(.footnote)
+                    .foregroundStyle(Color.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .column(gutter: 20)
+                    .padding(.vertical, 6)
+                    .announced(still)
+                    .accessibilityIdentifier("setup.stillMaking")
+            }
             if model.profile == nil {
                 loading
             } else {
@@ -129,7 +150,7 @@ private struct SetupStepLine: View {
 struct SetupPage<Content: View, Buttons: View>: View {
     let title: String
     let sub: String
-    let message: String?
+    let model: OnboardingModel
     @ViewBuilder var buttons: Buttons
     @ViewBuilder var content: Content
     @AccessibilityFocusState private var titleFocused: Bool
@@ -151,7 +172,7 @@ struct SetupPage<Content: View, Buttons: View>: View {
                         .padding(.top, 6)
                         .padding(.bottom, 20)
                     content
-                    if let message {
+                    if let message = model.message {
                         Text(message)
                             .font(.subheadline)
                             .foregroundStyle(Color.bad)
@@ -160,6 +181,7 @@ struct SetupPage<Content: View, Buttons: View>: View {
                             .announced(message)
                             .accessibilityIdentifier("setup.message")
                     }
+                    if let failure = model.accountFailure { SetupAccountFailed(model: model, failure: failure) }
                 }
                 .column(gutter: 20)
                 .padding(.top, 14)
@@ -167,9 +189,13 @@ struct SetupPage<Content: View, Buttons: View>: View {
             }
             .environment(\.setupScroll, proxy)
         }
+        .opacity(model.finishing ? 0.4 : 1)
+        .disabled(model.finishing)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             buttons
+                .opacity(model.leaving == .skip ? 0.4 : 1)
+                .disabled(model.leaving == .skip)
                 .column(gutter: 20)
                 .padding(.top, 10)
                 .padding(.bottom, 8)
@@ -179,12 +205,35 @@ struct SetupPage<Content: View, Buttons: View>: View {
     }
 }
 
+private struct SetupAccountFailed: View {
+    let model: OnboardingModel
+    let failure: OnboardingModel.AccountFailure
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(failure.text)
+                .font(.subheadline)
+                .foregroundStyle(Color.bad)
+                .fixedSize(horizontal: false, vertical: true)
+                .announced(failure.text)
+                .accessibilityIdentifier("setup.accountFailed")
+            if !failure.outdated {
+                Button(L("Try again")) { Task { await model.haveAccount() } }
+                    .buttonStyle(ChipButtonStyle(filled: true))
+                    .accessibilityIdentifier("setup.tryAgain")
+            }
+        }
+        .padding(.top, 14)
+    }
+}
+
 struct SetupButtons: View {
     var back: (() -> Void)?
     var nextLabel = L("Continue")
     var skip: String?
     var enabled = true
     var busy = false
+    var leaving = false
     let next: () -> Void
 
     var body: some View {
@@ -194,6 +243,7 @@ struct SetupButtons: View {
                     .font(.body.weight(.semibold))
                     .padding(.horizontal, 12)
                     .frame(minHeight: 52)
+                    .disabled(leaving)
                     .accessibilityIdentifier("setup.back")
             }
             if let skip {
@@ -203,12 +253,13 @@ struct SetupButtons: View {
             } else {
                 Button(action: next) {
                     HStack(spacing: 8) {
-                        if busy { ProgressView().tint(Color.onBrand) }
+                        if busy || leaving { ProgressView().tint(Color.onBrand) }
                         Text(nextLabel)
                     }
                 }
                 .buttonStyle(.primary)
                 .disabled(!enabled)
+                .allowsHitTesting(!leaving)
                 .accessibilityIdentifier("setup.next")
             }
         }

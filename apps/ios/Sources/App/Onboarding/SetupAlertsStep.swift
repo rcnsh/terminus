@@ -9,9 +9,12 @@ struct SetupAlertsStep: View {
     init(model: OnboardingModel) { self.model = model }
 
     var body: some View {
-        SetupPage(title: L("Two more things"), sub: L("Both are optional. You can change them later in Settings."), message: model.message)
-        {
-            SetupButtons(back: model.back, nextLabel: L("Start using terminus"), next: model.finish)
+        SetupPage(title: L("Two more things"), sub: L("Both are optional. You can change them later in Settings."), model: model) {
+            SetupButtons(
+                back: model.back, nextLabel: model.leaving == .last ? L("Starting…") : L("Start using terminus"),
+                leaving: model.leaving == .last,
+                next: { model.finish() }
+            )
         } content: {
             VStack(spacing: 12) {
                 SetupPermissionCard(

@@ -169,6 +169,7 @@ struct NowView: View {
         ) { ReportSheet(addEmail: $addEmail) }
         .sheet(isPresented: $signingIn) { SignInSheet().centredSheet() }
         .sheet(isPresented: $goingLater) { GoLaterSheet() }
+        .overlay(alignment: .top) { NoteView(text: app.note) }
     }
 
     private static let halvesGap: CGFloat = 32

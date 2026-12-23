@@ -32,6 +32,7 @@
 "Choose a stop" = "选择车站";
 "Classes" = "课";
 "Code from the email" = "邮件中的验证码";
+"Couldn't create your account. %@" = "没能创建账户。%@";
 "Continue" = "继续";
 "Couldn't get your location. Choose your stop instead." = "无法获取你的位置。请自己选择车站。";
 "Elsewhere" = "其他地方";
@@ -105,6 +106,7 @@
 "Start using terminus" = "开始使用 terminus";
 "Starting…" = "正在开始…";
 "Step %@ of %@" = "第 %1$@ 步，共 %2$@ 步";
+"Still making your account…" = "还在创建你的账户…";
 "Stop, building or room" = "车站、建筑或教室";
 "Sun" = "周日";
 "terminus can't use the camera. Allow it in Settings, or type the code instead." = "terminus 无法使用相机。请在“设置”中允许，或改为输入代码。";

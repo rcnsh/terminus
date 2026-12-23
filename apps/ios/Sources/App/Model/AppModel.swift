@@ -14,6 +14,10 @@ final class AppModel {
     private var askingMe = false
     var signedOutReason: String?
     private(set) var session = 0
+    var starting: OnboardingModel?
+    var inSetup: Bool { starting != nil || (paired && needsSetup) }
+    private(set) var note: String?
+    private var setupSaves: Task<Void, Never>?
 
     var token: String? { paired ? TokenStore.read() : nil }
     var api: Api { Api(token: token) }
@@ -126,9 +130,9 @@ final class AppModel {
         TokenStore.save(token)
         session += 1
         MapModel.shared.reset()
-        Task { await MapModel.shared.loadProfile() }
         SettingsModel.shared.reset()
         paired = true
+        starting = nil
         self.anonymous = anonymous
         self.email = email
         self.needsSetup = needsSetup ?? false
@@ -142,8 +146,23 @@ final class AppModel {
         target = .plan
         TripSync.signedIn()
         if addedEmail { WatchLink.shared.accountChanged(token: token) }
+        if self.needsSetup { return }
+        Task { await MapModel.shared.loadProfile() }
         Task { await load(restart: true) }
         Task { await refreshMe() }
+    }
+
+    func setupDone(saves: Task<Void, Never>?) {
+        setupSaves = saves
+        needsSetup = false
+    }
+
+    func say(_ text: String) {
+        note = text
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if note == text { note = nil }
+        }
     }
 
     func signOut() {
@@ -170,6 +189,9 @@ final class AppModel {
         TokenStore.clear()
         session += 1
         paired = false
+        starting = nil
+        setupSaves = nil
+        note = nil
         anonymous = false
         email = nil
         needsSetup = false
@@ -255,6 +277,7 @@ final class AppModel {
     private var newestDay = 0
 
     func load(restart: Bool = false, waiting: Bool = true) async {
+        await setupSaves?.value
         guard let token else { return }
         if loadTask != nil {
             if !restart, !(waiting && waitingForFix) {

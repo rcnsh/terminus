@@ -50,6 +50,9 @@ targets:
       - path: Support/Assets.xcassets
       - path: Support/PrivacyInfo.xcprivacy
         buildPhase: resources
+      - path: ../../fixtures/setup
+        type: folder
+        buildPhase: resources
       - path: Support
         includes: ["*.lproj/**"]
     dependencies:

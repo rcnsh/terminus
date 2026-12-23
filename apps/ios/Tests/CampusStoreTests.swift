@@ -54,8 +54,10 @@ private final class Reader {}
     }
 }
 
-@MainActor private func store(_ dir: URL, fetch: @escaping CampusStore.Fetch) -> CampusStore {
-    CampusStore(dir: { dir }, zh: { false }, fetch: fetch, refused: { _, _ in })
+@MainActor private func store(
+    _ dir: URL, bundled: @escaping CampusStore.Bundled = { _ in nil }, fetch: @escaping CampusStore.Fetch
+) -> CampusStore {
+    CampusStore(dir: { dir }, zh: { false }, fetch: fetch, bundled: bundled, refused: { _, _ in })
 }
 
 @Test func whatALookDoesByTheKeptCopysAge() {
@@ -205,4 +207,32 @@ private final class Reader {}
     await soon { !refused.isEmpty }
     #expect(refused.map(\.0) == [401])
     #expect(refused.map(\.1) == ["t"])
+}
+
+@MainActor @Test func theBundledCampusShowsAtOnceAndIsCheckedOnceThereIsAnAccount() async throws {
+    let dir = try scratch()
+    let server = Server()
+    let s = store(dir, bundled: { _ in (campus("bundled"), "\"b1\"") }) { _, etag in
+        await server.ask(etag)
+        return nil
+    }
+    #expect(name(try await s.load(Reader(), token: nil) { _ in }) == "bundled")
+    #expect(s.inMemory.flatMap(name) == "bundled")
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(await server.asked.isEmpty, "no account to ask with")
+    #expect(name(try await s.load(Reader(), token: "t") { _ in }) == "bundled")
+    await soon { MapFiles.readCampus(zh: false, in: dir) != nil }
+    #expect(await server.asked == ["\"b1\""])
+    #expect(MapFiles.readCampus(zh: false, in: dir)?.data == campus("bundled"), "unchanged: kept as it is")
+    #expect(MapFiles.readCampus(zh: false, in: dir)?.etag == "\"b1\"")
+    _ = try await s.load(Reader(), token: "t") { _ in }
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(await server.asked.count == 1)
+}
+
+@MainActor @Test func aCampusKeptFromTheServerIsUsedBeforeTheBundledOne() async throws {
+    let dir = try scratch()
+    try keep(campus("COM3"), in: dir, age: 60)
+    let s = store(dir, bundled: { _ in (campus("bundled"), "\"b1\"") }) { _, _ in nil }
+    #expect(name(try await s.load(Reader(), token: "t") { _ in }) == "COM3")
 }
