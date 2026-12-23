@@ -27,6 +27,7 @@ import Testing
         let w = NSWindow(
             contentRect: NSRect(x: 100, y: 100, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
         let view = MLNMapView(frame: NSRect(x: 0, y: 0, width: 600, height: 400), styleURL: style)
+        w.isReleasedWhenClosed = false
         w.contentView = view
         w.orderFront(nil)
         view.zoomLevel = zoom
@@ -42,7 +43,7 @@ import Testing
 
     private func close(_ w: NSWindow, _ view: MLNMapView, _ c: CampusMapView.Coordinator) {
         view.delegate = nil
-        w.orderOut(nil)
+        w.close()
         Self.closed.append((w, view, c))
     }
 
