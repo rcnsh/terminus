@@ -107,6 +107,11 @@ final class Locator: NSObject, CLLocationManagerDelegate {
         return new.distance(from: sent) > movedM
     }
 
+    nonisolated static func apart(_ a: CLLocation?, _ b: CLLocation?) -> Bool {
+        guard let a, let b else { return false }
+        return a.distance(from: b) > movedM
+    }
+
     nonisolated static func unplaced(_ sent: CLLocation?, at: Date) -> Bool { sent.map { ($0.accAt(at) ?? 0) > maxAccM } ?? true }
 
     nonisolated static func fresh(_ at: Date, maxAge: TimeInterval, now: Date = Date()) -> Bool {

@@ -53,11 +53,20 @@ final class AppModel {
     private var dayFetched: Date?
     private var dayLang: String?
     private var dayPlaced = false
-    private var dayAsking: (session: Int, lang: String, placed: Bool)?
+    private var dayAsking: (session: Int, lang: String, placed: Bool, from: CLLocation?)?
+    private var cardFrom: CLLocation?
+    private var dayFrom: CLLocation?
+    private var dayWaiting: DayAnswer?
     private(set) var removed: Removed?
     private(set) var signalling = false
     private(set) var updateRequired = Outdated.required
     private var answeredAt: [String: Date] = [:]
+
+    private struct DayAnswer {
+        let day: DayPlan
+        let data: Data
+        let from: CLLocation?
+    }
 
     struct Added: Codable, Hashable, Identifiable {
         let code: String
@@ -127,6 +136,7 @@ final class AppModel {
             dayPane = .of(kept: day, now: now)
             self.day = nil
         }
+        if let date = dayWaiting?.day.date, date < OfflineDay.sgtDate(now) { dayWaiting = nil }
     }
 
     var lastLoadFailed: Bool { error != nil || updateRequired }
@@ -183,6 +193,7 @@ final class AppModel {
         answers = [:]
         day = nil
         dayPane = .skeleton
+        (cardFrom, dayFrom, dayWaiting) = (nil, nil, nil)
         places = []
         error = nil
         fetchedAt = nil
@@ -389,9 +400,11 @@ final class AppModel {
                 let before = answers[.plan]
                 keep(a)
                 let changed = before.map { $0.dest?.label != a.dest?.label || $0.phase != a.phase } ?? false
+                cardCame(from: place)
                 if !dayAsked, changed || dayDue(from: place) {
                     askDay(from: place)
                 }
+                dropListFromElsewhere()
             }
             answers[t] = a
             places = a.places
@@ -418,10 +431,33 @@ final class AppModel {
         }
     }
 
+    private func cardCame(from place: CLLocation?) {
+        cardFrom = place
+        guard let list = dayWaiting else { return }
+        dayWaiting = nil
+        if !Locator.apart(list.from, place) { show(list) }
+    }
+
+    private func show(_ list: DayAnswer) {
+        day = list.day
+        dayFrom = list.from
+        dayPane.dayAnswered(rows: !list.day.items.isEmpty, cardToCome: fetchedAt == nil && error == nil)
+        Shared.lastDay = list.data
+    }
+
+    private func dropListFromElsewhere() {
+        guard dayAsking == nil, dayFetched == nil, Locator.apart(dayFrom, cardFrom) else { return }
+        (day, dayFrom) = (nil, nil)
+        dayPane = .blank
+    }
+
     private func dayDue(from place: CLLocation?) -> Bool {
         let placed = !Locator.unplaced(place, at: Date())
-        if let dayAsking, dayAsking.session == session, dayAsking.lang == Lang.header { return placed && !dayAsking.placed }
-        return (placed && !dayPlaced) || day == nil || (dayFetched.map { -$0.timeIntervalSinceNow > 120 } ?? true) || dayLang != Lang.header
+        if let dayAsking, dayAsking.session == session, dayAsking.lang == Lang.header {
+            return (placed && !dayAsking.placed) || Locator.apart(dayAsking.from, place)
+        }
+        return (placed && !dayPlaced) || Locator.apart(dayWaiting?.from ?? dayFrom, place) || day == nil
+            || (dayFetched.map { -$0.timeIntervalSinceNow > 120 } ?? true) || dayLang != Lang.header
     }
 
     private func key(_ t: Target) -> String {
@@ -446,7 +482,7 @@ final class AppModel {
         guard let token else { return nil }
         let gen = session
         let placed = !Locator.unplaced(loc, at: Date())
-        dayAsking = (gen, Lang.header, placed)
+        dayAsking = (gen, Lang.header, placed, loc)
         dayAsks += 1
         let mine = dayAsks
         return Task {
@@ -456,16 +492,21 @@ final class AppModel {
                     lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
                 guard gen == session, mine > newestDay else { return }
                 newestDay = mine
-                day = d
-                dayPane.dayAnswered(rows: !d.items.isEmpty, cardToCome: fetchedAt == nil && error == nil)
+                let list = DayAnswer(day: d, data: data, from: loc)
+                if Locator.apart(loc, cardFrom) {
+                    dayWaiting = list
+                } else {
+                    dayWaiting = nil
+                    show(list)
+                }
                 dayFetched = Date()
                 dayPlaced = placed
                 dayLang = lang
-                Shared.lastDay = data
             } catch {
                 guard gen == session, !Task.isCancelled else { return }
-                if mine == dayAsks { dayFetched = nil }
+                if mine == dayAsks { (dayFetched, dayAsking) = (nil, nil) }
                 dayPane.dayFailed()
+                dropListFromElsewhere()
             }
         }
     }
@@ -613,6 +654,7 @@ final class AppModel {
         answers[.plan] = a
         places = a.places
         keep(a)
+        (cardFrom, dayWaiting) = (nil, nil)
         fetchedAt = Date()
         answeredAt["plan"] = Date()
     }
@@ -644,7 +686,9 @@ final class AppModel {
 
     func reload() async {
         await load(restart: true)
-        if second == nil || target != .plan, dayDue(from: Locator.shared.known) { await loadDay() }
+        if second == nil || target != .plan, dayDue(from: Locator.shared.known) {
+            await askDay(from: cardFrom ?? Locator.shared.known)?.value
+        }
     }
 
     func loadDestinations() {

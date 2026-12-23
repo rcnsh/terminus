@@ -4225,7 +4225,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   screen and the app active. Now's answer every 30 s (`AppModel.pollS`),
   with today's list beside it, from the same place, when that is due (`dayDue`: none yet, two
   minutes old, in another language, failed last time, or last asked with no
-  usable place when the card now has one), or after it when the answer changed
+  usable place when the card now has one, or from over 50 m away), or after it
+  when the answer changed
   the trip; while the last answer failed, the answer alone.
   Nearby is asked at the same pace; the Stops tab's pinned stop showing and the one
   either side in one `/me/stops` request every 15 s (`BusPinned.window`,
@@ -4338,7 +4339,11 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   one, the foot says "Finding where you are…" until then. Today's list always
   goes with a place the card was asked from: beside the first request when it
   has one, and again beside the second; held for the fix when it has none, then
-  sent alone if the fix fails. There is never a third
+  sent alone if the fix fails. It is asked for again with any card asked from
+  over 50 m from where the list was (`dayDue`), so once per 50 m walked and
+  never more often than the card. One that comes before its own card waits for
+  it (`dayWaiting`), and one that fails takes the old place's list with it.
+  There is never a third
   request, and a chip, a button on the card, a new refresh, leaving the tab or
   signing out drops the second; an older answer never replaces a newer one. The
   30 s poll, which nobody waits for, waits up to 1.5 s for the fix and asks once
