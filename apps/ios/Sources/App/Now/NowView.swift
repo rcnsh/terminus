@@ -22,7 +22,7 @@ struct NowView: View {
     @State private var chipsWidth: CGFloat = 0
     @State private var chipsRoom: CGFloat = 0
 
-    private var beside: Bool { width.panes && hasDay }
+    private var beside: Bool { width.panes && (hasDay || app.dayPane.isPlaceholder) }
 
     private var hasDay: Bool { (app.day.map { !$0.items.isEmpty } ?? false) || app.removed != nil }
 
@@ -97,7 +97,11 @@ struct NowView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             VStack(alignment: .leading, spacing: 0) {
-                                if let day = app.day { DayTimeline(day: day, top: 0) }
+                                if hasDay, let day = app.day {
+                                    DayTimeline(day: day, top: 0)
+                                } else {
+                                    DaySkeleton(blank: app.dayPane == .blank)
+                                }
                                 footer
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

@@ -4245,6 +4245,14 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   the one it shows; a request
   cancelled because the session went counts as not asked
   (`BusAsk.cancelled`).
+- **The day beside the card.** At 800 points and over, Now's first frame
+  takes its columns from the last day plan kept (`DayPane`): two when it had
+  rows or there is none, one when it was empty. Today's rows are drawn; with an
+  earlier day's, or none, the "Today" heading stands over three skeleton rows,
+  so the card doesn't move when the day comes. An empty day becomes one column
+  with the card's own answer if that is still to come. A day request that fails
+  takes the skeleton away and leaves the columns. Narrower than that, today is
+  under the card and pushes nothing.
 - **Reopening.** The app keeps the plan's own answer and today's list, and
   opens on them. An answer is old once its `staleAt` has passed, when it has
   no card, or when its `asOf` is from an earlier day in Singapore

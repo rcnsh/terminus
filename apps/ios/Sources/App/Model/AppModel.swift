@@ -36,9 +36,10 @@ final class AppModel {
         }
     }
     var freshCardShown: Bool { onScreen && fetchedAt != nil }
-    private(set) var error: String?
+    private(set) var error: String? { didSet { if error != nil { dayPane.cardAnswered() } } }
     private(set) var fetchedAt: Date? {
         didSet {
+            if fetchedAt != nil { dayPane.cardAnswered() }
             MapAhead.shared.freshCard(shown: freshCardShown)
             if setupUnknown, fetchedAt != nil { Task { await refreshMe() } }
         }
@@ -47,6 +48,7 @@ final class AppModel {
     private(set) var added: [Added] = Added.load()
     private(set) var destinations: [Destination] = []
     private(set) var day: DayPlan?
+    private(set) var dayPane = DayPane.skeleton
     private var dayFetched: Date?
     private var dayLang: String?
     private var dayPlaced = false
@@ -94,7 +96,10 @@ final class AppModel {
                 answers[.plan] = a
                 places = a.places
             }
-            if let data = Shared.lastDay, let d = try? JSONDecoder().decode(DayPlan.self, from: data), d.isFor(now) { day = d }
+            if let data = Shared.lastDay, let d = try? JSONDecoder().decode(DayPlan.self, from: data) {
+                dayPane = .of(kept: d, now: now)
+                if d.isFor(now) { day = d }
+            }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) {
             [weak self] _ in
@@ -114,7 +119,10 @@ final class AppModel {
         if plan?.fromEarlierDay(at: now) == true { fetchedAt = nil }
         let kept = answers.filter { !$0.value.fromEarlierDay(at: now) }
         if kept.count != answers.count { answers = kept }
-        if let day, let date = day.date, date < OfflineDay.sgtDate(now) { self.day = nil }
+        if let day, let date = day.date, date < OfflineDay.sgtDate(now) {
+            dayPane = .of(kept: day, now: now)
+            self.day = nil
+        }
     }
 
     var lastLoadFailed: Bool { error != nil || updateRequired }
@@ -149,6 +157,7 @@ final class AppModel {
         signedOutReason = nil
         answers = [:]
         day = nil
+        dayPane = .skeleton
         KeptClock.forget()
         NearbyTabModel.shared.reset()
         error = nil
@@ -208,6 +217,7 @@ final class AppModel {
         answers = [:]
         NearbyTabModel.shared.reset()
         day = nil
+        dayPane = .skeleton
         removed = nil
         tab = .now
         places = []
@@ -436,12 +446,15 @@ final class AppModel {
                 guard gen == session, mine > newestDay else { return }
                 newestDay = mine
                 day = d
+                dayPane.dayAnswered(rows: !d.items.isEmpty, cardToCome: fetchedAt == nil && error == nil)
                 dayFetched = Date()
                 dayPlaced = placed
                 dayLang = lang
                 Shared.lastDay = data
             } catch {
-                if gen == session, mine == dayAsks { dayFetched = nil }
+                guard gen == session, !Task.isCancelled else { return }
+                if mine == dayAsks { dayFetched = nil }
+                dayPane.dayFailed()
             }
         }
     }
