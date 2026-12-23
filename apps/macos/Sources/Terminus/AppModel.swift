@@ -927,6 +927,8 @@ final class AppModel {
                 guard gen == session else { return .skipped }
                 otherAnswers[t] = a
             }
+            let dayToo = onPlan && error == nil && dayDue
+            if dayToo { askDay(api, lat: lat, lon: lon, acc: acc) }
             if onPlan || planDue(at: ServerClock.now) {
                 let p = try await api.next(.plan, lat: lat, lon: lon, acc: acc)
                 guard gen == session else { return .skipped }
@@ -946,14 +948,9 @@ final class AppModel {
             serverWait = nil
             updated = ServerClock.now
             catchUpClock()
-            let dayAge = dayFetched.map { Date().timeIntervalSince($0) } ?? .infinity
-            if (popoverOpen && dayAge > 120) || dayAge > 3600 || day?.date != OfflineDay.sgtDate(ServerClock.now) {
-                dayFetched = Date()
-                let d = try? await api.day(lat: lat, lon: lon, acc: acc)
-                guard gen == session else { return .skipped }
-                if let d { day = d }
-            }
-            return .done
+            if !dayToo, dayDue { askDay(api, lat: lat, lon: lon, acc: acc) }
+            await dayOnItsWay?.value
+            return gen == session ? .done : .skipped
         } catch  where gen != session {
             return .skipped
         } catch let e as ApiError where e.status == 401 && TokenStore.read() != token {
@@ -991,6 +988,29 @@ final class AppModel {
             answerError = self.error
             return .failed
         }
+    }
+
+    private var dayAsking: (session: Int, task: Task<Void, Never>)?
+    private var dayOnItsWay: Task<Void, Never>? { dayAsking.flatMap { $0.session == session ? $0.task : nil } }
+
+    private var dayDue: Bool {
+        guard dayOnItsWay == nil else { return false }
+        let age = dayFetched.map { Date().timeIntervalSince($0) } ?? .infinity
+        return (popoverOpen && age > 120) || age > 3600 || day?.date != OfflineDay.sgtDate(ServerClock.now)
+    }
+
+    private func askDay(_ api: Api, lat: Double?, lon: Double?, acc: Double?) {
+        let gen = session
+        dayFetched = Date()
+        dayAsking = (
+            gen,
+            Task {
+                let d = try? await api.day(lat: lat, lon: lon, acc: acc)
+                guard gen == session else { return }
+                if let d { day = d }
+                dayAsking = nil
+            }
+        )
     }
 
     private var flight: Flight?

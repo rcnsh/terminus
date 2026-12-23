@@ -4183,6 +4183,8 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   request for the same thing is under 10 s old (`AppModel.Flight`): it is
   joined, not cancelled and asked again. When the joined one went without a
   location, or with one over two minutes old, another follows it.
+- **Today's list** is asked for beside the card when it is due, and after it
+  when the last refresh failed, so an outage costs one request a round.
 - **Waiting on the server** (`Quiet`, `Outdated` in `Api.swift`). A 429's
   `Retry-After` gates every request of its kind: sign-in and pairing
   (`/api/auth/…`, `/api/pair`, `/api/me/pair-code`) wait apart from

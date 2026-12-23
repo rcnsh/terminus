@@ -96,6 +96,17 @@ extension TokenStoreTests {
         #expect(FakeServer.asked.sorted() == ["/api/me/day", "/api/me/next", "/api/me/profile"])
     }
 
+    @MainActor @Test func theDayComesWithTheCardNotAfterIt() async {
+        let app = await launched(holding: ["/api/me/next"])
+        defer { quit(app) }
+        await until { app.day != nil }
+        #expect(app.day != nil && app.plan == nil)
+        FakeServer.release("/api/me/next")
+        await until { app.plan != nil }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(FakeServer.asked.filter { $0 == "/api/me/day" }.count == 1)
+    }
+
     @MainActor @Test func openingThePopoverJoinsTheRequestOnItsWay() async {
         let app = await launched(holding: ["/api/me/next"])
         defer { quit(app) }
