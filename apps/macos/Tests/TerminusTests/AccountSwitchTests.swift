@@ -223,6 +223,25 @@ extension TokenStoreTests {
         #expect(next.anonymous == (how == "start") && next.needsSetup == (how == "start"))
     }
 
+    @MainActor @Test func aLaunchWithNoTokenLeavesNoMarksForTheNextOne() async throws {
+        let app = await signedInWithoutAnEmail()
+        app.addPlace(code: "COM3", label: "PLACE OF A")
+        UserDefaults.standard.set("trip-of-A", forKey: "soonTrip")
+        Clock.pref = "24"
+        defer { Clock.pref = "auto" }
+        app.stop()
+        try FileManager.default.removeItem(at: TokenStore.fileURL)
+        AppModel(snapshot: true).showKept()
+        #expect(names(dir) == [])
+        try replaceOnDisk(with: tokenB)
+        let next = AppModel(snapshot: true)
+        next.paired = true
+        defer { quit(next) }
+        next.showKept()
+        #expect(next.added.isEmpty && !next.anonymous && !next.needsSetup)
+        #expect(UserDefaults.standard.string(forKey: "soonTrip") == nil && Clock.pref == "auto")
+    }
+
     @MainActor @Test func aPlacePickedWhileTheAccountIsMadeStays() async {
         FakeServer.start(holding: ["/api/auth/anon"])
         let app = AppModel(snapshot: true)

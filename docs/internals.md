@@ -4724,14 +4724,14 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   that names another account says the same (`Kept.isAnotherAccounts`). Then the
   kept files go as well (`startOver`), with the places added on this Mac, a
   place picked, the setup still to do, the mark of having no email and the last
-  class a reminder was for. Pairing, starting or signing in from the start
-  screen clears those too, as the token can have gone while the app was closed.
-  A button pressed then, or once the file is gone, sends nothing and refreshes;
-  a refresh still waiting for a place when the account changes asks nothing,
-  and whatever noticed has the new account's card asked for at once. "Sign out
-  of this Mac?" left open in Settings closes. The street map and the campus
-  copy are nobody's, and the theme, the leave alerts switch and the clock's
-  skew are this Mac's.
+  class a reminder was for. A launch that finds no token clears those too, and
+  so does pairing, starting or signing in from the start screen. A button
+  pressed then, or once the file is gone, sends nothing and refreshes; a
+  refresh still waiting for a place when the account changes asks nothing, and
+  whatever noticed has the new account's card asked for at once. "Sign out of
+  this Mac?" left open in Settings closes. The street map and the campus copy
+  are nobody's, and the theme, the leave alerts switch and the clock's skew are
+  this Mac's.
 - **Today's place** (`AppModel.todayShows`): the first frame takes the last
   day kept. Today's rows show at once; with none kept, or an earlier day's
   that had rows, three skeleton rows hold the place; a day kept with none

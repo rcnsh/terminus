@@ -197,7 +197,7 @@ final class AppModel {
         if snapshot { return }
         let token = TokenStore.read()
         paired = token != nil
-        if paired { showKept(for: token) } else if !TokenStore.exists { Kept.clear() }
+        showKept(for: token)
         if !paired { Marks.gaveUp(.launchFirstCard, .launchFreshCard, .launchOldCard, .cardSettled) }
         log.notice("start: paired=\(self.paired) base=\(Api.base, privacy: .public)")
         observeSleep()
@@ -269,7 +269,10 @@ final class AppModel {
     }
 
     func showKept(for token: String? = TokenStore.read(), now: Date? = nil) {
-        guard let token else { return }
+        guard let token else {
+            if !TokenStore.exists { startOver() }
+            return
+        }
         if Kept.isAnotherAccounts(than: token) { startOver() }
         lastToken = token
         guard let next = Kept.read(.next, as: NextAnswer.self, for: token) else { return showKeptDay(for: token) }
