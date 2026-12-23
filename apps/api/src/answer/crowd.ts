@@ -1,7 +1,7 @@
 import type { StopArrivals } from '../types.ts';
 import { termDay, sgtDate } from '../timetable/calendar.ts';
 import { sgt } from '../config.ts';
-import { Lru, perScope } from '../memo.ts';
+import { Lru, perScope, within } from '../memo.ts';
 
 export type DayType = 'term' | 'exam' | 'break' | 'sat' | 'sun';
 
@@ -62,23 +62,37 @@ export async function recordCrowds(db: D1Database, byStop: Map<string, StopArriv
 
 export type CrowdRisk = (svc: string, stop: string, atMs: number) => number | null;
 
+type PackedShare = Map<string, number>;
+
+export const RISK_KEPT_MS = 5 * 60_000;
+const keptShares = perScope(() => new Lru<string, { atMs: number; shares: PackedShare }>(200));
+
 export async function loadCrowdRisk(db: D1Database, stops: string[], nowMs: number): Promise<CrowdRisk> {
-  const table = new Map<string, number>();
-  const unique = [...new Set(stops)].slice(0, 8);
-  if (unique.length) {
-    try {
-      const { results } = await db
-        .prepare(
-          `SELECT svc, stop, slot, n, packed FROM crowd_stats WHERE daytype = ? AND n >= ? AND stop IN (${unique.map(() => '?').join(', ')})`,
-        )
-        .bind(dayType(nowMs), MIN_SAMPLES, ...unique)
-        .all<{ svc: string; stop: string; slot: number; n: number; packed: number }>();
-      for (const r of results) table.set(`${r.svc}|${r.stop}|${r.slot}`, r.packed / r.n);
-    } catch (err) {
-      console.error('crowd lookup failed', err instanceof Error ? err.name : typeof err);
-    }
+  const shares = await packedShares(db, [...new Set(stops)].slice(0, 8).sort(), nowMs);
+  return (svc, stop, atMs) => shares?.get(`${svc}|${stop}|${slotOf(atMs)}`) ?? null;
+}
+
+async function packedShares(db: D1Database, stops: string[], nowMs: number): Promise<PackedShare | null> {
+  if (!stops.length) return null;
+  const daytype = dayType(nowMs);
+  const kept = keptShares(db);
+  const key = [daytype, ...stops].join('|');
+  const hit = kept.get(key);
+  if (hit && within(hit.atMs, nowMs, RISK_KEPT_MS)) return hit.shares;
+  try {
+    const { results } = await db
+      .prepare(
+        `SELECT svc, stop, slot, n, packed FROM crowd_stats WHERE daytype = ? AND n >= ? AND stop IN (${stops.map(() => '?').join(', ')})`,
+      )
+      .bind(daytype, MIN_SAMPLES, ...stops)
+      .all<{ svc: string; stop: string; slot: number; n: number; packed: number }>();
+    const shares = new Map(results.map((r) => [`${r.svc}|${r.stop}|${r.slot}`, r.packed / r.n]));
+    kept.set(key, { atMs: nowMs, shares });
+    return shares;
+  } catch (err) {
+    console.error('crowd lookup failed', err instanceof Error ? err.name : typeof err);
+    return null;
   }
-  return (svc, stop, atMs) => table.get(`${svc}|${stop}|${slotOf(atMs)}`) ?? null;
 }
 
 export async function pruneCrowdSeen(db: D1Database, nowMs: number): Promise<void> {

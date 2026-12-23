@@ -2720,7 +2720,10 @@ into `crowd_stats` by service, stop, kind of day and half hour. A group
 says nothing until it has `MIN_SAMPLES` (10) sightings; packed half the
 time or more (`OFTEN_PACKED`) is "often busy", and a class's leave-by
 takes the bus before unless `fullBusMargin` is off, when it only warns.
-The risk is read for up to 8 stops while the feeds are asked. A failed
+The risk is read for up to 8 stops while the feeds are asked, and an
+isolate keeps what it read for five minutes (`RISK_KEPT_MS`, by kind of
+day and stops, 200 at most): the counts are everyone's and move by one
+sighting at a time, so a class's answer needn't wait for D1 again. A failed
 tally or lookup is logged and the answer goes on without it.
 
 **Small rules in `src/answer`, by name.**

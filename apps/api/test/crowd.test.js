@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { makeD1 } from './_d1.mjs';
-import { MIN_SAMPLES, dayType, loadCrowdRisk, pruneCrowdSeen, recordCrowds } from '../src/answer/crowd.ts';
+import { MIN_SAMPLES, RISK_KEPT_MS, dayType, loadCrowdRisk, pruneCrowdSeen, recordCrowds } from '../src/answer/crowd.ts';
 import { leaveBy } from '../src/answer/leave.ts';
 import { RIDE, WALK } from '../src/config.ts';
 import { answerFor } from '../src/answer/answer.ts';
@@ -61,8 +61,34 @@ test('risk says nothing until a slot has enough sightings', async () => {
   for (let i = 0; i < MIN_SAMPLES - 1; i++) await recordCrowds(db, at('COM3', [sighting(`P${i}`, 'high')]), THU);
   assert.equal((await loadCrowdRisk(db, ['COM3'], THU))('D2', 'COM3', THU + MIN), null);
   await recordCrowds(db, at('COM3', [sighting('PLAST', 'low')]), THU);
-  const risk = (await loadCrowdRisk(db, ['COM3'], THU))('D2', 'COM3', THU + MIN);
+  const risk = (await loadCrowdRisk(db, ['COM3'], THU + RISK_KEPT_MS))('D2', 'COM3', THU + MIN);
   assert.equal(risk, (MIN_SAMPLES - 1) / MIN_SAMPLES);
+});
+
+test('an isolate reads the same stops’ crowds once in five minutes, and again after a read that failed', async () => {
+  const db = makeD1();
+  let reads = 0;
+  let down = true;
+  const prepare = db.prepare;
+  db.prepare = (sql) => {
+    if (!/^SELECT .* FROM crowd_stats/.test(sql)) return prepare(sql);
+    reads++;
+    if (down) throw new Error('D1_ERROR');
+    return prepare(sql);
+  };
+  for (let i = 0; i < MIN_SAMPLES; i++) await recordCrowds(db, at('COM3', [sighting(`P${i}`, 'high')]), THU);
+  const share = async (stops, nowMs) => (await loadCrowdRisk(db, stops, nowMs))('D2', 'COM3', THU + MIN);
+  assert.equal(await share(['COM3', 'PGP'], THU), null, 'D1 is down');
+  down = false;
+  assert.equal(await share(['COM3', 'PGP'], THU), 1, 'the failure was not kept');
+  assert.equal(await share(['PGP', 'COM3', 'COM3'], THU + RISK_KEPT_MS - 1), 1);
+  assert.equal(reads, 2, 'the same stops in any order');
+  await share(['PGP', 'COM3'], THU + RISK_KEPT_MS);
+  assert.equal(reads, 3, 'five minutes on');
+  await share(['COM3'], THU);
+  assert.equal(reads, 4, 'other stops');
+  assert.equal(await share(['PGP', 'COM3'], THU + 2 * 86_400_000), null, 'Saturday’s crowds are not Thursday’s');
+  assert.equal((await loadCrowdRisk(makeD1(), ['COM3', 'PGP'], THU))('D2', 'COM3', THU + MIN), null, 'nor another database’s');
 });
 
 test('old sightings are pruned; the counts stay', async () => {

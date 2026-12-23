@@ -50,7 +50,7 @@ const ROUTES = [
   { method: 'GET', path: '/api/me/stops?codes=PGP', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/me/day', trips: 3, statements: 4 },
   { method: 'GET', path: '/api/me/next', trips: 3, statements: 4 },
-  { method: 'POST', path: '/api/me/signal', body: { kind: 'left' }, trips: 5, statements: 6 },
+  { method: 'POST', path: '/api/me/signal', body: { kind: 'left' }, trips: 4, statements: 5 },
   { method: 'POST', path: '/api/me/signal', body: { kind: 'location', lat: 1.2915, lon: 103.7805 }, trips: 3, statements: 4 },
   { method: 'POST', path: '/api/me/step', body: { trip: TRIP, to: null }, trips: 3, statements: 4 },
   { method: 'GET', path: '/api/campus', trips: 1, statements: 1 },
@@ -66,3 +66,10 @@ for (const { method, path, as = 'device', body, trips, statements } of ROUTES) {
     assert.deepEqual(took, { d1Trips: trips, statements });
   });
 }
+
+test('GET /api/me/next again on the same isolate: the crowds are already known', async () => {
+  const { call, device } = await world();
+  await call('GET', '/api/me/next', device);
+  const { d1Trips, statements } = await call('GET', '/api/me/next', device);
+  assert.deepEqual({ d1Trips, statements }, { d1Trips: 2, statements: 3 });
+});
