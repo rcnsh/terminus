@@ -344,6 +344,21 @@ extension TokenStoreTests {
         #expect(FakeServer.changes(from: tokenB) == [])
     }
 
+    @MainActor @Test(arguments: [true, false]) func aLanguageIsSavedOnlyToTheAccountItWasChosenUnder(_ replaced: Bool) async throws {
+        let app = await signedInWithoutAnEmail()
+        let applied = UserDefaults.standard.string(forKey: "langApplied")
+        defer {
+            UserDefaults.standard.set(applied, forKey: "langApplied")
+            quit(app)
+        }
+        if replaced { try replaceOnDisk(with: tokenB) }
+        var restarts = 0
+        app.setLang("auto") { restarts += 1 }
+        await until { restarts == 1 }
+        #expect(FakeServer.changes(from: tokenA) == (replaced ? [] : ["PUT /api/me/profile"]))
+        #expect(FakeServer.changes(from: tokenB) == [])
+    }
+
     @MainActor @Test func signingOutOfTheLastAccountLeavesTheNewOneSignedIn() async throws {
         let (app, _) = try await settingsOfA()
         defer { quit(app) }

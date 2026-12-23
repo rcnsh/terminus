@@ -121,6 +121,15 @@ extension TokenStoreTests {
         #expect(names(dir) == [])
     }
 
+    @MainActor @Test func whatIsKeptIsReadOnlyForTheAccountItNames() throws {
+        defer { done() }
+        _ = try reopened(at: staleAt)
+        for (reader, kept) in [(token, true), ("someone-else", false)] {
+            #expect((Kept.read(.next, as: NextAnswer.self, for: reader) != nil) == kept)
+            #expect((Kept.read(.day, as: DayPlan.self, for: reader) != nil) == kept)
+        }
+    }
+
     @MainActor @Test func whatIsKeptInAnotherLanguageIsNotShown() throws {
         defer { done() }
         _ = try reopened(at: staleAt)
