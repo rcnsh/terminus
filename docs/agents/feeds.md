@@ -54,9 +54,13 @@ Why each `TTL` value is what it is:
 - `laterArrivalsMs` (120 s): how old a kept copy may be for a `later` row
   of Today's list (`dayPlan`), shuttles and public buses alike; the card and
   the list's `next` row keep the 15 s. The clients keep a list two minutes,
-  so a later row on a screen was that old already (ADR 0035). It only spares
-  calls: with no copy that young, the row goes through the same cache, gate,
-  back-off and breaker as any other, and the gate's own window stays 15 s.
+  so a later row on a screen was that old already (ADR 0035). While NUS
+  answers, it only spares calls: with no copy that young, the row goes
+  through the same cache, gate, back-off and breaker as any other, and the
+  gate's own window stays 15 s. When NUS is down, a row that took a copy
+  hasn't found that out, so the breaker opens on a later request instead:
+  counted on 23 December 2026, another account's four calls where there had
+  been the row's one.
 - `busesMs` (5 s): the feed moves a bus every 15 to 20 s
   (`scripts/probes/probe_buses.py`); asking every 5 s sees each move
   within 5 s, and the map glides between them.
