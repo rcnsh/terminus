@@ -193,7 +193,7 @@ extension TokenStoreTests {
         app.clock = ServerClock.now
         #expect(!app.isOld(app.shown, at: app.clock))
         #expect(target != .plan || app.menuTitle(at: app.clock) == "D2 09:09")
-        await until { app.isOld(app.shown, at: app.clock) }
+        await until(within: 10) { app.isOld(app.shown, at: app.clock) }
         #expect(app.isOld(app.shown, at: app.clock) && app.menuTitle(at: app.clock) == nil)
     }
 

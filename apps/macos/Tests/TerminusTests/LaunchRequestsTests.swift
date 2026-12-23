@@ -112,12 +112,13 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     override func stopLoading() { Self.lock.withLock { Self.state.waiting.removeAll { $0 === self } } }
 }
 
-@MainActor func until(at place: SourceLocation = #_sourceLocation, _ done: () -> Bool) async {
-    for _ in 0..<3_000 {
+@MainActor func until(within seconds: Int = 30, at place: SourceLocation = #_sourceLocation, _ done: () -> Bool) async {
+    let end = ContinuousClock.now + .seconds(seconds)
+    while ContinuousClock.now < end {
         if done() { return }
         try? await Task.sleep(for: .milliseconds(10))
     }
-    Issue.record("still waiting after 30 s", sourceLocation: place)
+    Issue.record("still waiting after \(seconds) s", sourceLocation: place)
 }
 
 extension TokenStoreTests {
@@ -134,6 +135,8 @@ extension TokenStoreTests {
         app.stop()
         app.paired = false
         app.forgetAccount()
+        app.needsSetup = false
+        app.anonymous = false
         _ = TokenStore.write(nil)
         try? FileManager.default.removeItem(at: dir)
     }
