@@ -40,7 +40,9 @@ Why each `TTL` value is what it is:
   a 429, a 5xx or no answer.
 - `remintGapS` (60 s): at most one fresh token per data centre after a
   refusal. `versionMemoMs` (60 s): a version written to
-  `config:appVersion` or `config:minClient` is live everywhere within it.
+  `config:appVersion` is live everywhere within it, one written to
+  `config:minClient` within about six minutes (internals.md, "Oldest app
+  still served").
 - `upstreamTimeoutMs` (5 s) per call, so a hung NUS can't hang a widget;
   `staleRaceMs` (2.5 s), how long to wait for a fresh answer when a stale
   one is ready.
