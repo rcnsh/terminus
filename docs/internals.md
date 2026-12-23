@@ -1435,6 +1435,22 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
   first (the largest real timetable, 18 classes, answered both ways is 36).
   Answering a suggestion either way starts its count again, so the
   same days can't suggest it twice.
+- What one account with no email can make D1 hold, at its worst, in bytes
+  (`test/account-size.test.js` drives every route to it):
+
+  | Table | Holds | What bounds it |
+  | --- | --- | --- |
+  | `trip_days` | 39,921 | trips, plans, steps and counts a day (see "Push") |
+  | `profiles` | 16,467 | `PROFILE_LIMITS.bytes` |
+  | `trip_prefs` | 15,744 | `MAX_PREFS` |
+  | `sessions` | 13,594 each | `MAX_PUSH_TOKEN` (2,048 characters), `KEY_LENGTH` of a web push key |
+  | `api_keys` | 2,122 | `MAX_KEYS`, web sessions only |
+  | `users`, `pair_codes` | 210 | one row each |
+
+  About 88 KB in all. Two stores have no bound on their count, only the
+  request limits: a row of about 210 bytes in `trip_outcomes` for each
+  different trip said "not going" to in a day, kept 35 days, and a session for
+  each watch paired. Feedback needs an email.
 - A place code longer than `PROFILE_LIMITS.placeCode` (24) is refused: a code
   padded with spaces is otherwise a known place, and it goes into every trip
   key. A push token is at most `MAX_PUSH_TOKEN` (2,048 characters) and a web
