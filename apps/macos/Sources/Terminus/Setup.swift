@@ -407,6 +407,15 @@ final class SetupModel {
             } catch let e as ApiError where e.status == 412 && tries < 3 {
                 guard current(mine) else { return }
                 version = nil
+            } catch let lost as URLError where [.timedOut, .networkConnectionLost].contains(lost.code) {
+                guard current(mine) else { return }
+                version = nil
+                let (data, tag) = try await server.read()
+                guard current(mine) else { return }
+                let held = try object(data)
+                (confirmed, version) = (held, tag)
+                guard (next as NSDictionary).isEqual(to: held) else { throw lost }
+                return
             }
         }
     }

@@ -3,12 +3,15 @@ import Testing
 
 @testable import Terminus
 
+private enum Loss { case reply, request, read }
+
 private actor Account {
     var profile: [String: Any] = ["walkPace": "normal", "homeWalkMin": 5, "fullBusMargin": false]
     var version = 1
     var puts: [String?] = []
     var gets = 0
     var refuse: Set<Int> = []
+    var losing: Loss?
     private var held: [CheckedContinuation<Void, Never>] = []
     private var holding = false
 
@@ -19,6 +22,7 @@ private actor Account {
 
     func read() throws -> (Data, String?) {
         gets += 1
+        if losing == .read, !puts.isEmpty { throw URLError(.timedOut) }
         return (try JSONSerialization.data(withJSONObject: profile), "\"\(version)\"")
     }
 
@@ -29,10 +33,14 @@ private actor Account {
         try? await Task.sleep(for: .milliseconds(20))
         if refuse.contains(n) { throw ApiError(status: 500, message: "Broken.") }
         guard tag == "\"\(version)\"" else { throw ApiError(status: 412, message: "changed") }
+        if losing == .request { throw URLError(.timedOut) }
         profile = try JSONSerialization.jsonObject(with: body) as? [String: Any] ?? [:]
         version += 1
+        if losing != nil { throw URLError(.networkConnectionLost) }
         return (body, "\"\(version)\"")
     }
+
+    func lose(_ what: Loss) { losing = what }
 
     func changedElsewhere() {
         profile["clock"] = "24"
@@ -158,6 +166,28 @@ private actor Account {
         #expect(await account.puts == ["\"1\"", "\"2\""])
         #expect(await account.gets == 1)
         #expect(setup.clock == "24" && setup.walkPace == "fast")
+    }
+
+    @Test func aSaveWhoseReplyWasLostIsSavedWhenTheServerHasIt() async throws {
+        let account = Account()
+        await account.lose(.reply)
+        let setup = try settings(account)
+        setup.setPace("fast")
+        await setup.flush()
+        #expect(setup.walkPace == "fast" && setup.saveState == .saved)
+        #expect(await account.puts.count == 1)
+        #expect(await account.gets == 1)
+    }
+
+    @Test(arguments: [Loss.request, .read]) private func aSaveTheServerDoesNotShowIsNotSaved(_ loss: Loss) async throws {
+        let account = Account()
+        await account.lose(loss)
+        let setup = try settings(account)
+        setup.setPace("fast")
+        await setup.flush()
+        #expect(setup.walkPace == "normal" && setup.saveState?.failed == true)
+        #expect(await account.puts.count == 1)
+        #expect(await account.gets == 1)
     }
 
     @Test func setupSaysNothingWhenItSaves() async throws {
