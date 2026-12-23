@@ -3992,7 +3992,9 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   phone slept is stale (`Slides.staleS`, 15 s) and every bus jumps.
 - **Push, the Live Activity, reminders and the background refresh.** Push
   tokens are sent again every 12 hours (`Push.resend`), since the server
-  drops one Apple stopped delivering to and nothing tells the phone; one
+  drops one Apple stopped delivering to and nothing tells the phone.
+  Between times each goes again only when it, or a setting sent with it, has
+  changed since it was last taken (`Push.Registration.key`); one
   send at a time, so an older one can't register a token after a newer one
   turned the setting off. A push is a nudge: the app fetches
   `/api/me/next` and `TripSync` brings the widgets (reloaded only when

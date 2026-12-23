@@ -24,9 +24,8 @@ import UserNotifications
 
     static func registered(_ token: Data) {
         let t = Api.apnsToken(token)
-        guard t != d.string(forKey: "push.apns") else { return sync() }
         d.set(t, forKey: "push.apns")
-        sync(force: true)
+        sync()
     }
 
     static func received(_ userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
@@ -59,45 +58,61 @@ import UserNotifications
         SHA256.hash(data: Data(session.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
-    static func sync(force: Bool = false) {
-        Task { await send(force: force) }
+    static func sync() {
+        Task { await send() }
     }
 
     private static var sending: Task<Void, Never>?
 
-    static func send(force: Bool = false) async {
+    static func send() async {
         let before = sending
         let task = Task {
             await before?.value
-            await sendNow(force: force)
+            await sendNow()
         }
         sending = task
         await task.value
     }
 
-    private static func sendNow(force: Bool) async {
+    struct Registration: Equatable {
+        let token: String
+        var alerts: Bool?
+        var live: Bool?
+        var activity: Bool?
+        var h12: Bool?
+
+        var key: String { ([token] + [alerts, live, activity, h12].map { $0.map(String.init) ?? "" }).joined(separator: "|") }
+    }
+
+    static func registrations(apns: String, liveToken: String?, startToken: String?, alerts: Bool, live: Bool, h12: Bool) -> [Registration]
+    {
+        [Registration(token: apns, alerts: alerts, live: live, activity: liveToken != nil, h12: h12)]
+            + [liveToken, live ? startToken : nil].compactMap { $0.map { Registration(token: $0) } }
+    }
+
+    static func resendDue(sentAt: Date?, now: Date) -> Bool { sentAt.map { now.timeIntervalSince($0) >= resend } ?? true }
+
+    private static func sendNow() async {
         guard let auth = TokenStore.read(), let apns = d.string(forKey: "push.apns") else { return }
-        let live = TripPrefs.liveActivity
-        let tokens = [apns] + [liveToken, live ? startToken : nil].compactMap { $0 }
-        let alerts = TripPrefs.leaveAlerts
-        let activity = liveToken != nil
-        let h12 = Clock.hour12
-        let sent = (tokens + [alerts ? "alerts" : "quiet", live ? "live" : "still", h12 ? "h12" : "h24"]).joined(separator: "|")
-        let fresh =
-            d.string(forKey: "push.sent") == sent && d.string(forKey: "push.for") == tag(auth)
-            && (d.object(forKey: "push.sentAt") as? Date).map { -$0.timeIntervalSinceNow < resend } == true
-        if fresh && !force { return }
-        do {
-            for t in tokens {
-                try await Api(token: auth).registerPush(
-                    apple: t, alerts: t == apns ? alerts : nil, live: t == apns ? live : nil, activity: t == apns ? activity : nil,
-                    h12: t == apns ? h12 : nil)
-            }
-            guard TokenStore.read() == auth else { return }
-            d.set(sent, forKey: "push.sent")
+        let all = registrations(
+            apns: apns, liveToken: liveToken, startToken: startToken, alerts: TripPrefs.leaveAlerts, live: TripPrefs.liveActivity,
+            h12: Clock.hour12)
+        if d.string(forKey: "push.for") != tag(auth) || resendDue(sentAt: d.object(forKey: "push.sentAt") as? Date, now: Date()) {
+            for k in ["push.sent", "push.sentAt"] { d.removeObject(forKey: k) }
             d.set(tag(auth), forKey: "push.for")
-            d.set(Date(), forKey: "push.sentAt")
-        } catch {}
+        }
+        let before = d.stringArray(forKey: "push.sent") ?? []
+        var sent = before.filter { key in all.contains { $0.key == key } }
+        if sent != before { d.set(sent, forKey: "push.sent") }
+        for r in all where !sent.contains(r.key) {
+            do {
+                try await Api(token: auth).registerPush(apple: r.token, alerts: r.alerts, live: r.live, activity: r.activity, h12: r.h12)
+            } catch { return }
+            guard TokenStore.read() == auth else { return }
+            sent.append(r.key)
+            d.set(sent, forKey: "push.sent")
+            if d.object(forKey: "push.sentAt") == nil { d.set(Date(), forKey: "push.sentAt") }
+        }
     }
 
     static func signedIn() {
@@ -106,7 +121,7 @@ import UserNotifications
     }
 
     static func signedOut() {
-        if let auth = TokenStore.read(), d.string(forKey: "push.sent") != nil {
+        if let auth = TokenStore.read(), d.object(forKey: "push.sent") != nil {
             Task { try? await Api(token: auth).unregisterPush() }
         }
         for k in ["push.sent", "push.for", "push.sentAt", "push.live", "live.tokenFor"] { d.removeObject(forKey: k) }

@@ -146,7 +146,7 @@ import UIKit
             for await token in activity.pushTokenUpdates {
                 Push.liveToken = Api.apnsToken(token, prefix: "apnsla")
                 tokenFor = activity.id
-                Push.sync(force: true)
+                Push.sync()
             }
         }
     }
@@ -160,7 +160,7 @@ import UIKit
             Task {
                 for await token in Activity<TripAttributes>.pushToStartTokenUpdates {
                     Push.startToken = Api.apnsToken(token, prefix: "apnsstart")
-                    Push.sync(force: true)
+                    Push.sync()
                 }
             }
         }

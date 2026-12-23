@@ -64,7 +64,7 @@ import WidgetKit
             Reminders.clear()
         }
         await LiveTrip.update(plan)
-        await Push.send(force: true)
+        await Push.send()
         Background.schedule()
     }
 
