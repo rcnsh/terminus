@@ -53,6 +53,8 @@ class LaunchRequestsTest {
 
         override fun fresh(): Deferred<Fix?>? = fix.takeIf { allowed }
 
+        override val current = true
+
         override suspend fun me(): Me {
             asked += "me"
             return Me(null, true, false)

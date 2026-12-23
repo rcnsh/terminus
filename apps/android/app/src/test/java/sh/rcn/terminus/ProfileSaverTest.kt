@@ -48,6 +48,8 @@ class ProfileSaverTest {
             }
         val saver = ProfileSaver(scope, scope, { token }, { this }, events, holdMs = 40).also { it.adopt(shown, "\"1\"", token) }
 
+        fun takes(askedAt: Int) = saver.takes(token, askedAt)
+
         fun tap(tell: Boolean = true, change: ProfileChange) {
             if (tell) notes.changed()
             saver.edit(shown, change = change)
@@ -108,6 +110,23 @@ class ProfileSaverTest {
         assertEquals(listOf<String?>("\"1\"", "\"2\""), versions)
         assertEquals(10, shown.homeWalkMin)
         assertEquals(listOf<SaveNote>(SaveNote.Saved(1)), said)
+    }
+
+    @Test
+    fun aProfileAskedForBeforeAChangeIsNotShownOverIt() = on {
+        val before = saver.revision
+        assertTrue(takes(before))
+        gate = CompletableDeferred()
+        tap { it.homeWalkMin = 9 }
+        rest()
+        assertFalse("while it is being saved", takes(before))
+        gate.complete(Unit)
+        rest()
+        assertFalse(saver.saving)
+        assertFalse("or once it has been", takes(before))
+        assertTrue(takes(saver.revision))
+        token = "another"
+        assertTrue("another account's is always taken", takes(before))
     }
 
     @Test

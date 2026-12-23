@@ -26,6 +26,13 @@ class WiringTest {
     }
 
     @Test
+    fun aReplyIsUsedOnlyWhileItsTokenIsTheOneKept() {
+        val reading = source("ui/AccountViewModel").substringAfter("inner class Reading(").substringBefore("private fun noAccount()")
+        assertTrue(reading, Regex("""val current\s+get\(\) = store\.token == token""").containsMatchIn(reading))
+        assertTrue(reading, "if (!saver.takes(token, askedAt)) return" in reading)
+    }
+
+    @Test
     fun workManagerDoesNotStartItself() {
         val config =
             Properties().apply { WiringTest::class.java.getResourceAsStream("/com/android/tools/test_config.properties").use(::load) }

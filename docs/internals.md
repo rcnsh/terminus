@@ -4166,6 +4166,12 @@ How `apps/android` behaves where the code alone doesn't say why
   that saves says nothing, so it can't hide the one that was lost. Pins,
   favourites kept from the map, setup and what the app saves by itself
   speak up only when they fail.
+  Reading the account (`readAccount`) asks for `/api/me` and the profile
+  together and uses `/api/me` first, whichever comes first: it says
+  whether setup is unfinished, and a 401 signs the phone out with nothing
+  of the profile used. Each reply is used only while the token it was
+  asked with is the one kept, and a profile asked for before a change on
+  the phone is not shown over it (`ProfileSaver.takes`).
 - **Setup before the account.** "Get started" shows "Where do you live?" in
   the next frame, drawn from the copy of `/api/campus` and the empty
   profile shipped in the APK (`fixtures/setup/`, bundled by the Gradle

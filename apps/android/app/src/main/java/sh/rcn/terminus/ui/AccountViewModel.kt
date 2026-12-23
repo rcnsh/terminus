@@ -226,6 +226,11 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private inner class Reading(private val token: String) : AccountPhone {
+        private val askedAt = saver.revision
+
+        override val current
+            get() = store.token == token
+
         override suspend fun me() = Api(token).me()
 
         override suspend fun profile() = Api(token).profile()
@@ -238,7 +243,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         override fun show(profile: Tagged) {
-            if (saver.saving && saver.owns(token)) return
+            if (!saver.takes(token, askedAt)) return
             val p = ProfileDoc(profile.json)
             saver.adopt(p, profile.version, token)
             _state.update { it.copy(profile = p) }

@@ -40,10 +40,14 @@ internal class ProfileSaver(
 
     var held = false
 
+    var revision = 0
+        private set
+
     val saving: Boolean
         get() = timer != null || sending != null || pending.isNotEmpty()
 
     fun edit(current: ProfileDoc, inARun: Boolean = false, change: ProfileChange) {
+        revision++
         if (!saving) confirmed = current
         val next = current.copy().also(change)
         pending += change
@@ -59,11 +63,14 @@ internal class ProfileSaver(
 
     fun owns(token: String) = owner == token
 
+    fun takes(token: String, askedAt: Int) = !owns(token) || (!saving && revision == askedAt)
+
     fun accountMade(token: String) {
         if (owner == null) owner = token
     }
 
     fun adopt(doc: ProfileDoc, version: String?, token: String): ProfileDoc {
+        revision++
         if (!owns(token)) clear()
         owner = token
         confirmed = doc
