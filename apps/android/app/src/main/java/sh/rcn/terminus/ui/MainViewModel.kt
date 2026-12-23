@@ -91,6 +91,8 @@ data class UiState(
     val reportResult: String? = null,
     val reportSent: Boolean = false,
     val day: DayPlan? = null,
+    val dayExpected: Boolean = false,
+    val dayFailed: Boolean = false,
     val removed: TodayNote? = null,
     val signalling: Boolean = false,
     val updateRequired: Boolean = false,
@@ -100,6 +102,17 @@ data class UiState(
 
     val hasDay: Boolean
         get() = day != null && (day.items.isNotEmpty() || removed != null)
+
+    val today: Today
+        get() {
+            val cardToCome = loading && askedAt == null
+            return when {
+                hasDay -> Today.Rows
+                !dayExpected || target != Target.Plan || (day != null && !cardToCome) -> Today.None
+                dayFailed -> Today.Blank
+                else -> Today.Waiting
+            }
+        }
 
     fun withoutAccount() =
         copy(
@@ -111,10 +124,19 @@ data class UiState(
             nearbyAskedAt = null,
             places = emptyList(),
             day = null,
+            dayExpected = true,
+            dayFailed = false,
             removed = null,
             fetchedAt = null,
             askedAt = null,
         )
+}
+
+enum class Today {
+    None,
+    Waiting,
+    Blank,
+    Rows,
 }
 
 data class TodayNote(val item: DayItem, val at: Int, val before: String?, val failed: Boolean = false)
@@ -133,6 +155,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!paired && store.hasLeftovers()) Session.clearLocal(app)
         val last = if (paired) store.lastAnswer() else null
         val now = ServerClock.now()
+        val keptDay = store.lastDay()?.first
         _state =
             MutableStateFlow(
                 UiState(
@@ -141,7 +164,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         added = store.addedPlaces,
                         leaveAlerts = store.leaveAlerts && LeaveAlerts.canNotify(app, LeaveAlerts.CHANNEL),
                         liveUpdates = store.liveUpdates && LeaveAlerts.canNotify(app, LiveService.CHANNEL),
-                        day = KeptCard.today(store.lastDay()?.first, now),
+                        day = KeptCard.today(keptDay, now),
+                        dayExpected = KeptCard.dayExpected(keptDay, now),
                         pairError = signedOut,
                         updateRequired = Outdated.required,
                     )
@@ -169,6 +193,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 fetchedAt = s.fetchedAt.takeIf { !gone },
                 askedAt = s.askedAt.takeIf { !gone },
                 day = KeptCard.today(s.day, now),
+                dayExpected = if (s.day == null) s.dayExpected else KeptCard.dayExpected(s.day, now),
                 error = s.error.takeIf { !gone },
             )
         }
@@ -586,12 +611,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val (json, written) =
                         Api(token, hour12 = hour12(getApplication())).dayJson(loc?.latitude, loc?.longitude, Locator.accOf(loc))
                     val day = store.saveDay(json, System.currentTimeMillis(), sentWith = token, lang = written) ?: return@launch
-                    _state.update { it.copy(day = day) }
+                    _state.update { it.copy(day = day, dayFailed = false) }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: Exception) {}
+                } catch (e: Exception) {
+                    noDay()
+                }
             }
     }
+
+    private fun noDay() = _state.update { it.copy(dayFailed = it.day == null) }
 
     fun checkForUpdate(current: String) {
         if (installedFromPlay(getApplication())) return
@@ -734,6 +763,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             noCard()
             _state.update { it.copy(loading = false, error = L.s(R.string.offline)) }
         }
+        noDay()
         return false
     }
 

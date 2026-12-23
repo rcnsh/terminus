@@ -3817,6 +3817,13 @@ How `apps/android` behaves where the code alone doesn't say why
   ends no launch time but its own, `launch_old_card` (logged only), since
   nobody can act on it. The kept answer, day and boards go when a token is
   written or removed (`Store`).
+- **Today beside the card** (`UiState.today`). At 800 dp and over the first
+  frame takes one column or two from the last day plan kept: today's own
+  rows, a skeleton of three when an earlier day had some or none is kept,
+  and one column when the kept day was empty. An empty answer gives the
+  pane up in the frame of the card's answer; a failed one leaves the pane
+  there with nothing in it. A place's card, which asks for no day, has no
+  pane to wait in.
 - **Deadlines.** A fast request (widgets, a push, an alarm's broadcast,
   the live notification: anything inside the ~10 s a broadcast or a push
   handler gets) has 2 s to connect, 7 s to read and 9 s in all

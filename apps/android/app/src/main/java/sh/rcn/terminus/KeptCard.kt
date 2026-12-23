@@ -23,4 +23,6 @@ object KeptCard {
     fun toShow(answer: NextAnswer?, now: Long): NextAnswer? = answer?.takeIf { !fromEarlierDay(it, now) }
 
     fun today(day: DayPlan?, now: Long): DayPlan? = day?.takeIf { it.date == OfflineDay.sgtDate(now) }
+
+    fun dayExpected(kept: DayPlan?, now: Long): Boolean = kept == null || (today(kept, now) == null && kept.items.isNotEmpty())
 }

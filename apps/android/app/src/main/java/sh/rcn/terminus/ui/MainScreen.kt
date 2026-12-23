@@ -173,7 +173,7 @@ internal fun MainScreen(
     val short = windowShort()
     val notices = Widths.notices(LocalWindowHeightDp.current)
     SideEffect { sky.short = short }
-    val hasDay = state.hasDay
+    val beside = state.today != Today.None
     NightStatusBar(shown && light, sky.palette.sky[0])
     val noticeCards: @Composable (Modifier) -> Unit = { place ->
         if (state.updateRequired) {
@@ -214,7 +214,7 @@ internal fun MainScreen(
                         .onGloballyPositioned { sky.contentTop = it.positionInRoot().y }
                         .skyBehind(sky, page, pull)
                         .padding(top = insets.calculateTopPadding(), bottom = insets.calculateBottomPadding())
-                        .column(Widths.nowColumn(LocalWindowDp.current, hasDay).dp)
+                        .column(Widths.nowColumn(LocalWindowDp.current, beside).dp)
                         .padding(horizontal = 16.dp)
                 ) {
                     SkyInk(shown, light) {
@@ -392,7 +392,13 @@ internal fun MainScreen(
                             if (state.target == Target.Plan) today()
                             footerRow()
                         }
-                        hasDay -> BesideToday(sky, card, today, footerRow)
+                        beside ->
+                            BesideToday(
+                                sky,
+                                card,
+                                { if (state.today == Today.Rows) today() else TodayToCome(blank = state.today == Today.Blank) },
+                                footerRow,
+                            )
                         else -> {
                             card()
                             footerRow()

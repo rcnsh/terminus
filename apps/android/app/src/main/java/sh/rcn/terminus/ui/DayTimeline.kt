@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.layout
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -62,12 +64,7 @@ internal fun DayTimeline(
         day.items.indexOfFirst { it.key == n.before }.takeIf { n.before != null && it >= 0 } ?: minOf(n.at, day.items.size)
     }
     Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-        Text(
-            stringResource(R.string.today_heading).uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 6.dp),
-        )
+        TodayHeading()
         for ((i, item) in day.items.withIndex()) {
             if (i == noteAt && removed != null) RemovedRow(removed, fmt, onUndo, onDismiss)
             key(item.key) {
@@ -75,6 +72,38 @@ internal fun DayTimeline(
             }
         }
         if (noteAt == day.items.size && removed != null) RemovedRow(removed, fmt, onUndo, onDismiss)
+    }
+}
+
+@Composable
+private fun TodayHeading() {
+    Text(
+        stringResource(R.string.today_heading).uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 6.dp),
+    )
+}
+
+private const val ROWS_TO_COME = 3
+
+@Composable
+internal fun TodayToCome(blank: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp).then(if (blank) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier)) {
+        TodayHeading()
+        Skeleton(stringResource(R.string.checking), Modifier.fillMaxWidth()) { repeat(ROWS_TO_COME) { DayRowToCome(it) } }
+    }
+}
+
+@Composable
+private fun DayRowToCome(row: Int) {
+    val type = MaterialTheme.typography
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
+        TextBar(type.bodyMedium, Modifier.widthIn(min = 72.dp), width = 48.dp)
+        Column(Modifier.weight(1f)) {
+            TextBar(fraction = barFraction(row))
+            TextBar(type.bodySmall, fraction = barFraction(row, 1))
+        }
     }
 }
 
