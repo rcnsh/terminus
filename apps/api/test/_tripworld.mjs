@@ -45,6 +45,7 @@ export async function tripWorld({ profile = PROFILE, extra = {} } = {}) {
   const call = async (...args) => {
     const out = await start(...args);
     await out.settle();
+    await env.TRIPS.settle();
     return { ...out, told: out.timing.calls.trip - out.waited };
   };
   const clock = (ms) => installGlobals(feed, ms);

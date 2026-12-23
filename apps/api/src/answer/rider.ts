@@ -4,7 +4,7 @@ import { type ProfileRow, profileQuery } from '../accounts/accounts.ts';
 import { NO_PREFS, type TripPrefs, prefsFrom, prefsQueries, tripPrefs } from '../accounts/outcomes.ts';
 import { type Profile, classKey, classesOn, isResting } from '../timetable/profile.ts';
 import { type Ask, DAY_ASK, type Rider, nextFor } from './next.ts';
-import { type DayRecord, type Plan, type TripUpdate, loadDay, updateTrip } from './trip.ts';
+import { type DayRecord, type Plan, type TripUpdate, knownDay, updateTrip } from './trip.ts';
 import { type MeDeps, unlogged } from './answer.ts';
 import { GRAPH } from './graph.ts';
 import type { Card } from './card.ts';
@@ -14,11 +14,19 @@ import { inBackground } from '../timing.ts';
 
 export type NextBody = MeAnswer & { card: Card; walkSpeedMs: number };
 
-export async function tripDay(env: Env, userId: string, profile: Profile, nowMs: number, asked?: Ask): Promise<DayRecord | null> {
+export async function tripDay(
+  env: Env,
+  ctx: ExecutionContext,
+  userId: string,
+  profile: Profile,
+  row: DayRecord | null | undefined,
+  nowMs: number,
+  asked?: Ask,
+): Promise<DayRecord | null> {
   const tracked =
     Boolean(asked?.place || asked?.to) || classesOn(profile, nowMs).length > 0 || (profile.home !== null && isResting(profile, nowMs));
   if (!env.TRIPS || !tracked) return null;
-  return loadDay(env, userId, nowMs);
+  return knownDay(env, ctx, userId, row, nowMs);
 }
 
 const outcomeFailed = (e: unknown) => console.error('trip outcome not saved', e instanceof Error ? e.message : typeof e);
@@ -57,13 +65,14 @@ export async function prefsAfter(
 
 export async function loadRider(
   env: Env,
+  ctx: ExecutionContext,
   userId: string,
   nowMs: number,
-  given: { profile?: Profile; day?: DayRecord | null | Promise<DayRecord | null>; asked?: Ask } = {},
+  given: { profile?: Profile; day?: DayRecord | null | Promise<DayRecord | null>; row?: DayRecord | null; asked?: Ask } = {},
 ): Promise<Rider> {
   const profile = given.profile ?? (await getProfile(env.DB!, userId, GRAPH));
   const [day, prefs] = await Promise.all([
-    given.day !== undefined ? given.day : tripDay(env, userId, profile, nowMs, given.asked),
+    given.day !== undefined ? given.day : tripDay(env, ctx, userId, profile, given.row, nowMs, given.asked),
     prefsFor(env.DB!, userId, profile, nowMs),
   ]);
   return { userId, profile, day, prefs };
@@ -122,8 +131,10 @@ export async function answerRequest(
   ask: Ask,
   nowMs: number,
   nudgeFrom?: string,
+  readable: Promise<boolean> = Promise.resolve(true),
 ): Promise<NextBody> {
   const { body, tripOver, shown } = await requestAnswer(env, ctx, deps, rider, ask, nowMs);
+  if (!(await readable)) throw new Error('trip change not readable yet');
   if (nudgeFrom !== undefined) {
     const nudge = nudgeOf({
       answer: body,

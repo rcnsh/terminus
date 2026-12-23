@@ -1,4 +1,7 @@
 import type { DayRecord } from './trip.ts';
+import type { Env } from '../types.ts';
+
+export const SEED_REV = 0;
 
 export interface Rowed {
   written: boolean;
@@ -15,6 +18,28 @@ export async function writeDayRow(db: D1Database, userId: string, day: DayRecord
               AND (excluded.rev > trip_days.rev OR (excluded.rev = trip_days.rev AND trip_days.day = 'null')))`,
     )
     .bind(day.date, rev, JSON.stringify(day), userId)
+    .run();
+}
+
+export const readsDayRows = (env: Env): boolean => env.TRIP_ROWS === 'on' && Boolean(env.TRIPS);
+
+export function dayFromRow(json: string | null | undefined): DayRecord | null {
+  if (!json) return null;
+  try {
+    return JSON.parse(json) as DayRecord;
+  } catch {
+    return null;
+  }
+}
+
+export async function distrustDayRow(db: D1Database, userId: string, date: string, rev: number): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO trip_days (user_id, date, rev, day)
+       SELECT id, ?, ?, 'null' FROM users WHERE id = ?
+       ON CONFLICT(user_id) DO UPDATE SET date = excluded.date, rev = MAX(excluded.rev, trip_days.rev), day = excluded.day`,
+    )
+    .bind(date, rev, userId)
     .run();
 }
 

@@ -8,7 +8,8 @@ import { indexGraph, rideSpan, rideStops } from './resolve.ts';
 import { routeColor, shapeFor } from '../map/campus.ts';
 import { alongNear } from '../map/buses.ts';
 import { isoSeconds, shortStop } from './format.ts';
-import { timed } from '../timing.ts';
+import { inBackground, timed } from '../timing.ts';
+import { type Rowed, SEED_REV, distrustDayRow, readsDayRows, writeDayRow } from './triprow.ts';
 
 export type Phase = 'idle' | 'due' | 'heading' | 'waiting' | 'riding' | 'missed' | 'arrived';
 
@@ -271,24 +272,72 @@ function post(s: DurableObjectStub, path: string, body: unknown): Promise<Respon
   });
 }
 
-export async function loadDay(env: Env, userId: string, nowMs: number): Promise<DayRecord | null> {
+const unlessEmpty = (day: DayRecord | null): DayRecord | null =>
+  day &&
+  (Object.keys(day.trips).length ||
+    Object.keys(day.plans ?? {}).length ||
+    Object.keys(day.steps ?? {}).length ||
+    Object.keys(day.revs ?? {}).length ||
+    day.watch)
+    ? day
+    : null;
+
+async function askDay(env: Env, userId: string, nowMs: number): Promise<{ day: DayRecord | null } | null> {
   const s = stub(env, userId);
   if (!s) return null;
   try {
     const res = await ask(s, `day?date=${sgtDate(nowMs)}`);
     if (!res.ok) return null;
-    const day = await timed('trip', () => res.json<DayRecord | null>());
-    return day &&
-      (Object.keys(day.trips).length ||
-        Object.keys(day.plans ?? {}).length ||
-        Object.keys(day.steps ?? {}).length ||
-        Object.keys(day.revs ?? {}).length ||
-        day.watch)
-      ? day
-      : null;
+    return { day: await timed('trip', () => res.json<DayRecord | null>()) };
   } catch (err) {
     console.error('trip state unavailable', err instanceof Error ? err.name : typeof err);
     return null;
+  }
+}
+
+export async function loadDay(env: Env, userId: string, nowMs: number): Promise<DayRecord | null> {
+  return unlessEmpty((await askDay(env, userId, nowMs))?.day ?? null);
+}
+
+export async function knownDay(
+  env: Env,
+  ctx: ExecutionContext,
+  userId: string,
+  row: DayRecord | null | undefined,
+  nowMs: number,
+): Promise<DayRecord | null> {
+  if (row) return unlessEmpty(row);
+  const asked = await askDay(env, userId, nowMs);
+  if (asked && readsDayRows(env)) {
+    const day = asked.day ?? { date: sgtDate(nowMs), trips: {} };
+    ctx.waitUntil(
+      inBackground(() => writeDayRow(env.DB!, userId, day, SEED_REV)).catch((err: unknown) =>
+        console.error('trip row not seeded', err instanceof Error ? err.message : typeof err),
+      ),
+    );
+  }
+  return unlessEmpty(asked?.day ?? null);
+}
+
+export async function dayRowCurrent(env: Env, userId: string, nowMs: number): Promise<boolean> {
+  const s = stub(env, userId);
+  if (!s || !readsDayRows(env)) return true;
+  let rev = Date.now();
+  try {
+    const res = await post(s, 'rowed', {});
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    const row = await timed('trip', () => res.json<Rowed>());
+    if (row.written) return true;
+    rev = row.rev;
+  } catch (err) {
+    console.error('trip row not confirmed', err instanceof Error ? err.message : typeof err);
+  }
+  try {
+    await distrustDayRow(env.DB!, userId, sgtDate(nowMs), rev);
+    return true;
+  } catch (err) {
+    console.error('trip row not distrusted', err instanceof Error ? err.message : typeof err);
+    return false;
   }
 }
 

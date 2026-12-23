@@ -46,7 +46,19 @@ import { answerRequest, loadRider, prefsAfter, prefsFor, tripDay } from '../answ
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
 import { getProfile, pinnable, readProfile } from './profiles.ts';
-import { PLATE_WINDOW_S, SIGNALS, type TripRecord, clearTrip, loadDay, saveSignals, sgtDate, updateTrip } from '../answer/trip.ts';
+import {
+  PLATE_WINDOW_S,
+  SIGNALS,
+  type TripRecord,
+  clearTrip,
+  dayRowCurrent,
+  knownDay,
+  loadDay,
+  saveSignals,
+  sgtDate,
+  updateTrip,
+} from '../answer/trip.ts';
+import { readsDayRows } from '../answer/triprow.ts';
 import { type PlateLookup, applySignal } from '../answer/signal.ts';
 import { setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
@@ -296,6 +308,7 @@ interface MeRoute {
   path: string;
   access?: 'web';
   readsProfile?: true;
+  readsDay?: true;
   run: (c: MeContext) => Promise<Response>;
 }
 
@@ -327,6 +340,12 @@ function newAccountSetup(kind: SessionInfo['kind'], nowMs: number) {
 
 const ownProfile = (db: D1Database, { user, profile }: SessionInfo): Promise<Profile> =>
   getProfile(db, user.id, GRAPH, profile && profile.json);
+
+const onceReadable = (env: Env, userId: string, changed: Promise<unknown>, nowMs: number): Promise<boolean> =>
+  changed.then(
+    () => dayRowCurrent(env, userId, nowMs),
+    () => false,
+  );
 
 async function plateAt(
   env: Env,
@@ -432,6 +451,7 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'POST',
     path: '/api/me/once',
+    readsDay: true,
     run: async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
       const body = await readJson(req);
       const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => {
@@ -457,7 +477,7 @@ export const ME_ROUTES: MeRoute[] = [
       });
       if (changed instanceof Response) return changed;
       const asked = askOf(url);
-      const rider = await loadRider(env, session.user.id, nowMs, { profile: changed.profile, asked });
+      const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile: changed.profile, row: session.day, asked });
       return json(await answerRequest(env, ctx, deps, rider, asked, nowMs));
     },
   },
@@ -573,10 +593,18 @@ export const ME_ROUTES: MeRoute[] = [
     method: 'GET',
     path: '/api/me/next',
     readsProfile: true,
+    readsDay: true,
     run: async ({ url, env, ctx, nowMs, deps, db, session }) => {
       const profile = await ownProfile(db, session);
       const asked = askOf(url);
-      const body = await answerRequest(env, ctx, deps, await loadRider(env, session.user.id, nowMs, { profile, asked }), asked, nowMs);
+      const body = await answerRequest(
+        env,
+        ctx,
+        deps,
+        await loadRider(env, ctx, session.user.id, nowMs, { profile, row: session.day, asked }),
+        asked,
+        nowMs,
+      );
       logNextTook(env, Date.now() - nowMs);
       return json(body);
     },
@@ -585,10 +613,11 @@ export const ME_ROUTES: MeRoute[] = [
     method: 'GET',
     path: '/api/me/day',
     readsProfile: true,
+    readsDay: true,
     run: async ({ url, env, ctx, nowMs, deps, db, session }) => {
       const profile = await ownProfile(db, session);
       const [day, prefs] = await Promise.all([
-        tripDay(env, session.user.id, profile, nowMs),
+        tripDay(env, ctx, session.user.id, profile, session.day, nowMs),
         prefsFor(db, session.user.id, profile, nowMs),
       ]);
       const { at: here, h12: clientH12 } = askOf(url);
@@ -601,6 +630,7 @@ export const ME_ROUTES: MeRoute[] = [
     method: 'POST',
     path: '/api/me/signal',
     readsProfile: true,
+    readsDay: true,
     run: async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
       if (!env.TRIPS) return json({ error: 'trip tracking is not available' }, 503);
       const body = await readJson(req);
@@ -610,7 +640,10 @@ export const ME_ROUTES: MeRoute[] = [
       const asked = askOf(url);
       const here = typeof body?.lat === 'number' && typeof body?.lon === 'number' ? { ...asked, at: coords(body.lat, body.lon) } : asked;
       if (kind === 'location') {
-        const rider = await loadRider(env, session.user.id, nowMs, { profile, day: loadDay(env, session.user.id, nowMs) });
+        const rider = await loadRider(env, ctx, session.user.id, nowMs, {
+          profile,
+          day: knownDay(env, ctx, session.user.id, session.day, nowMs),
+        });
         return json(await answerRequest(env, ctx, deps, rider, here, nowMs));
       }
       const day = await loadDay(env, session.user.id, nowMs);
@@ -623,12 +656,11 @@ export const ME_ROUTES: MeRoute[] = [
             : Object.entries(day?.trips ?? {})
                 .filter(([, r]) => r.away)
                 .map(([key]) => ({ key, rec: null }));
-        const rider = await loadRider(env, session.user.id, nowMs, {
-          profile,
-          day: items.length ? saveSignals(env, session.user.id, items, nowMs) : day,
-        });
+        const changed = items.length ? saveSignals(env, session.user.id, items, nowMs) : null;
+        const readable = changed ? onceReadable(env, session.user.id, changed, nowMs) : undefined;
+        const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed ?? day });
         logSignal(env, kind);
-        return json(await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash));
+        return json(await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable));
       }
       const now = await planned(env, ctx, unlogged(deps), { userId: session.user.id, profile, day, prefs: NO_PREFS }, here, nowMs);
       const key = typeof body?.trip === 'string' && body.trip ? body.trip.slice(0, 80) : now.trip.key;
@@ -636,13 +668,15 @@ export const ME_ROUTES: MeRoute[] = [
       if (key !== now.trip.key && !knownTrip(profile, key, nowMs)) return json({ error: 'no such trip today' }, 400);
       const plate: PlateLookup = (stopCode, svc, graph) => plateAt(env, ctx, deps, stopCode, svc, nowMs, graph);
       const { rec, outcome } = await applySignal(kind, key, now, day, profile, nowMs, plate);
-      const next = await updateTrip(env, session.user.id, { items: [{ key, rec }] }, nowMs);
+      const changed = updateTrip(env, session.user.id, { items: [{ key, rec }] }, nowMs);
+      const readable = onceReadable(env, session.user.id, changed, nowMs);
+      const next = await changed;
       logSignal(env, kind);
       const prefs = outcome
         ? await prefsAfter(db, session.user.id, profile, nowMs, outcomeWrite(db, session.user.id, key, outcome, nowMs))
         : await prefsFor(db, session.user.id, profile, nowMs);
       const rider = { userId: session.user.id, profile, day: next, prefs };
-      return json(await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash));
+      return json(await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable));
     },
   },
   {
@@ -668,12 +702,11 @@ export const ME_ROUTES: MeRoute[] = [
         : trip.startsWith('to:')
           ? { ...query, at, place: null, to: trip.slice(3) }
           : { ...query, at };
-      const rider = await loadRider(env, session.user.id, nowMs, {
-        profile,
-        day: updateTrip(env, session.user.id, { steps: { [trip]: to } }, nowMs),
-      });
+      const changed = updateTrip(env, session.user.id, { steps: { [trip]: to } }, nowMs);
+      const readable = onceReadable(env, session.user.id, changed, nowMs);
+      const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed });
       logStep(env, body?.to === null ? 'best' : body?.dir === 'earlier' ? 'earlier' : 'later', trip);
-      return json(await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash));
+      return json(await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable));
     },
   },
   {
@@ -1090,7 +1123,12 @@ export async function handleMe(
   }
 
   const route = ME_ROUTES.find((r) => r.method === req.method && (r.path.endsWith('/') ? path.startsWith(r.path) : path === r.path));
-  const session = await timed('auth', () => authenticate(db, req, nowMs, ctx, route?.readsProfile));
+  const session = await timed('auth', () =>
+    authenticate(db, req, nowMs, ctx, {
+      withProfile: route?.readsProfile,
+      dayOf: route?.readsDay && readsDayRows(env) ? sgtDate(nowMs) : null,
+    }),
+  );
   if (session) await loadCalendar(env, nowMs);
 
   if (path === '/api/auth/logout' && req.method === 'POST') {

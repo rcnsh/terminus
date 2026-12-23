@@ -146,10 +146,13 @@ buses), `ANALYTICS_TOKEN` (the dashboard's Analytics Engine charts, with
 `/api/timelapse/*` only), `SCRAPE_TOKEN` (opens `/api/admin/appversion`
 only, for the weekly scrape; stable site only) and `HEARTBEAT_URL` (a healthchecks.io ping URL
 the cron calls after every run, so a cron that stops is noticed; stable
-site only, so the beta never pings for it). One plain var, not a secret,
-is set in `cloudflare.config.ts`: `ETA_MODEL`, `shadow` on the stable site
+site only, so the beta never pings for it). Two plain vars, not secrets,
+are set in `cloudflare.config.ts`. One is `ETA_MODEL`, `shadow` on the stable site
 (the arrival-time model runs beside the feed's times, answering no one; see
-"The operator's switches") and `off` on the beta. Unset is off too.
+"The operator's switches") and `off` on the beta. Unset is off too. Another is
+`TRIP_ROWS`, `off` on both until the steps in
+[releasing.md](agents/releasing.md) have been followed: `on` reads today's trips
+from D1 (see "The trip engine").
 Everything in [src/types.ts](../apps/api/src/types.ts)'s `Env`
 but KV is optional at run time: `/api/health` says what's missing.
 The bindings not named above: `DB` (D1, the accounts; the public API runs
@@ -729,6 +732,26 @@ next contact or wake after that; it never sets an alarm. A wake sends the row
 before it pushes, as the phone it wakes asks for the card. The row goes with the
 record at midnight, with the account (`ON DELETE CASCADE`; nothing is written
 for an account that has gone), and any left behind at the cron's next run.
+
+With `TRIP_ROWS` on, `/api/me/next`, `/api/me/day`, `/api/me/once` and the
+`location` signal read that row in the session's query, joined on the session's
+own user and today's date, and don't ask the object (`knownDay`). The other
+signals change the object, so they still ask it first: its wake then overlaps
+the reads after it (waking it later made "I've left" 160 ms slower in a model
+with the beta's delays). With no row for today they
+ask it, then save what it said, "nothing" included, as `rev` 0, which any row
+of the object's own beats: so only the first card of a day waits. A tap (a
+signal, a step, "Not on campus") changes the object and, while the answer is
+worked out, asks it whether the row is written (`POST /rowed`,
+`dayRowCurrent`). It is answered, and other devices are told, only then, so the
+next card anywhere has it. When the object can't write the row, the Worker
+marks it unknown (`null`, at the `rev` the object couldn't write, so an older
+write that lands late can't undo it) and cards ask the object until it writes
+that `rev` or a later one; when that fails too the tap fails, as it does when the object can't be
+reached. What a card saves after its reply (the plan, a watch) reaches the row
+a little after it reaches the object: a card read in between works its plan out
+again, and the object refuses that copy by its revision. The export reads the
+object.
 
 A trip that changes buses goes `riding` (the first bus, its ride ending at
 the change), `waiting` (at the change stop, `phaseText` "Change buses",

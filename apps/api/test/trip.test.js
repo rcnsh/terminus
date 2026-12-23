@@ -46,7 +46,7 @@ async function setup(profile = PROFILE, { trips = true, feed = FEED } = {}) {
   const fetchImpl = makeFetch({ byStop: feed });
   installGlobals(fetchImpl);
   const clock = (ms) => installGlobals(fetchImpl, ms);
-  const TRIPS = makeDurableObjects(Trip);
+  const TRIPS = makeDurableObjects(Trip, () => env);
   const env = { ...makeEnv(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test', ...(trips ? { TRIPS } : {}) };
   const call = async (path, { method = 'GET', token, cookie, body, headers: extra = {} } = {}) => {
     const headers = { ...extra };
@@ -60,6 +60,7 @@ async function setup(profile = PROFILE, { trips = true, feed = FEED } = {}) {
       ctx,
     );
     await ctx.settle();
+    await env.TRIPS?.settle();
     return res;
   };
   await call('/api/auth/login', { method: 'POST', body: { email: 'you@u.nus.edu' } });
@@ -220,12 +221,13 @@ test('/api/me/next without any classes today never wakes a Durable Object', asyn
 });
 
 test("the day's signals are deleted at the end of the day, and yesterday's never count", async () => {
-  const { phone, next, signal, TRIPS, clock } = await setup();
+  const { env, phone, next, signal, TRIPS, clock } = await setup();
   await signal(phone, { kind: 'skipped', trip: FIRST });
   const [alarm] = [...TRIPS.alarms.values()];
   assert.equal(alarm, endOfDayMs(FROZEN_NOW));
   const inst = [...TRIPS.instances.values()][0];
   await inst.storage.put('day', { date: '2026-08-26', trips: { [FIRST]: { kind: 'skipped', at: 0 } } });
+  env.DB._db.exec("UPDATE trip_days SET date = '2026-08-26'");
   assert.equal((await next(phone)).dest.label, 'GEA1000 @ UTown', 'a signal stored for yesterday is ignored');
   clock(endOfDayMs(FROZEN_NOW));
   await TRIPS.fireAlarms();

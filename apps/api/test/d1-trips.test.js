@@ -37,6 +37,8 @@ async function world() {
   return { env, device, web, call };
 }
 
+const ROWS_ON = process.env.TRIP_ROWS === 'on';
+
 const ROUTES = [
   { method: 'POST', path: '/api/auth/anon', as: 'nobody', body: { name: 'Phone' }, trips: 1, statements: 2 },
   { method: 'POST', path: '/api/auth/anon/web', as: 'nobody', body: {}, trips: 1, statements: 2 },
@@ -48,22 +50,22 @@ const ROUTES = [
   { method: 'GET', path: '/api/me/choices', trips: 2, statements: 3 },
   { method: 'GET', path: '/api/me/nearby', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/me/stops?codes=PGP', trips: 1, statements: 1 },
-  { method: 'GET', path: '/api/me/day', trips: 3, statements: 4 },
-  { method: 'GET', path: '/api/me/next', trips: 3, statements: 4 },
+  { method: 'GET', path: '/api/me/day', trips: 3, statements: 4, copies: 1 },
+  { method: 'GET', path: '/api/me/next', trips: 3, statements: 4, copies: 1 },
   { method: 'POST', path: '/api/me/signal', body: { kind: 'left' }, trips: 3, statements: 5 },
-  { method: 'POST', path: '/api/me/signal', body: { kind: 'location', lat: 1.2915, lon: 103.7805 }, trips: 3, statements: 4 },
+  { method: 'POST', path: '/api/me/signal', body: { kind: 'location', lat: 1.2915, lon: 103.7805 }, trips: 3, statements: 4, copies: 1 },
   { method: 'POST', path: '/api/me/step', body: { trip: TRIP, to: null }, trips: 3, statements: 4 },
   { method: 'GET', path: '/api/campus', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/stops/pairs', trips: 1, statements: 1 },
   { method: 'DELETE', path: '/api/me', as: 'web', trips: 2, statements: 4 },
 ];
 
-for (const { method, path, as = 'device', body, trips, statements } of ROUTES) {
+for (const { method, path, as = 'device', body, trips, statements, copies = 0 } of ROUTES) {
   test(`${method} ${path}${body?.kind ? ` ${body.kind}` : ''} as ${as}: D1 trips waited for, and statements`, async () => {
     const { call, device, web } = await world();
     const { res, json, ...took } = await call(method, path, { nobody: {}, device, web }[as], body);
     assert.ok(res.ok, `${res.status} ${JSON.stringify(json).slice(0, 200)}`);
-    assert.deepEqual(took, { d1Trips: trips, statements });
+    assert.deepEqual(took, { d1Trips: trips, statements: statements + (ROWS_ON ? copies : 0) });
   });
 }
 

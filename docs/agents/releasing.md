@@ -52,6 +52,16 @@ release.
     from there.
   - Server-side changes, the website included, are live for everyone once
     deployed. Android, Mac and iPhone changes need an app release.
+- **Turning on `TRIP_ROWS`** (ADR 0032) takes a second deploy, on each site.
+  1. Deploy with it `off`. The Trip objects start writing `trip_days`.
+  2. Wait for a Singapore midnight at least 10 minutes after that deploy. On
+     the beta, to go sooner: 10 minutes after it, empty the table with
+     `pnpm exec cf d1 query <db-id> --sql "DELETE FROM trip_days"`. A card
+     with no row asks the object, so emptying it loses nothing.
+  3. Set `TRIP_ROWS` to `on` for that site in `cloudflare.config.ts`, deploy.
+  - Turning it off again is safe at any time. After rolling back to a version
+    from before the rows, start again at 1: that version changes trips without
+    writing them.
 - **Setup's list, shipped in the apps.** `fixtures/setup/` is a copy of what
   the Worker sends: `/api/campus` in English and Chinese with its `ETag`s,
   and a new account's profile. Run

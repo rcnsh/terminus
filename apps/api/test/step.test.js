@@ -33,7 +33,8 @@ async function setup(profile = PROFILE) {
   const fetchImpl = makeFetch({ byStop: FEED });
   installGlobals(fetchImpl);
   const clock = (ms) => installGlobals(fetchImpl, ms);
-  const env = { ...makeEnv(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test', TRIPS: makeDurableObjects(Trip) };
+  const env = { ...makeEnv(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test' };
+  env.TRIPS = makeDurableObjects(Trip, () => env);
   const call = async (path, { method = 'GET', token, cookie, body } = {}) => {
     const headers = {};
     if (token) headers.authorization = `Bearer ${token}`;
@@ -46,6 +47,7 @@ async function setup(profile = PROFILE) {
       ctx,
     );
     await ctx.settle();
+    await env.TRIPS?.settle();
     return res;
   };
   await call('/api/auth/login', { method: 'POST', body: { email: 'you@u.nus.edu' } });

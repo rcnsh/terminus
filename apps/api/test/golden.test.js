@@ -56,13 +56,14 @@ async function account(profile, { at = FROZEN_NOW, feed = FEED, upstream = {}, k
     DB: makeD1(),
     EMAIL: makeEmail(),
     EMAIL_FROM: 'x@example.test',
-    ...(trips ? { TRIPS: makeDurableObjects(Trip) } : {}),
     ...more,
   };
+  if (trips) env.TRIPS = makeDurableObjects(Trip, () => env);
   const call = async (path, init = {}) => {
     const ctx = makeCtx();
     const res = await worker.fetch(new Request(BASE + path, init), env, ctx);
     await ctx.settle();
+    await env.TRIPS?.settle();
     return res;
   };
   await call('/api/auth/login', {

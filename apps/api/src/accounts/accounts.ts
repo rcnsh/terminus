@@ -1,3 +1,5 @@
+import type { DayRecord } from '../answer/trip.ts';
+import { dayFromRow } from '../answer/triprow.ts';
 import { exportOutcomes } from './outcomes.ts';
 import type { Env } from '../types.ts';
 import { DEVICE_IDLE_MS } from '../ops/monitor.ts';
@@ -36,6 +38,7 @@ export interface SessionInfo {
   paired: boolean;
   expires: number | null;
   profile?: SavedProfile | null;
+  day?: DayRecord | null;
 }
 
 export interface SavedProfile {
@@ -575,22 +578,20 @@ export async function authenticate(
   req: Request,
   nowMs: number,
   ctx?: ExecutionContext,
-  withProfile = false,
+  { withProfile = false, dayOf = null }: { withProfile?: boolean; dayOf?: string | null } = {},
 ): Promise<SessionInfo | null> {
   const token = tokenFrom(req);
   if (!token) return null;
   const hash = await hashToken(token);
   const row = await db
     .prepare(
-      withProfile
-        ? `SELECT s.kind, s.created, s.last_seen, s.expires, s.client, u.id, u.email, s.paired, p.json AS profile, p.updated
-             FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN profiles p ON p.user_id = u.id
-            WHERE s.token_hash = ?`
-        : `SELECT s.kind, s.created, s.last_seen, s.expires, s.client, u.id, u.email, s.paired
-             FROM sessions s JOIN users u ON u.id = s.user_id
-            WHERE s.token_hash = ?`,
+      `SELECT s.kind, s.created, s.last_seen, s.expires, s.client, u.id, u.email, s.paired${withProfile ? ', p.json AS profile, p.updated' : ''}${dayOf ? ', t.day' : ''}
+         FROM sessions s JOIN users u ON u.id = s.user_id
+         ${withProfile ? 'LEFT JOIN profiles p ON p.user_id = u.id' : ''}
+         ${dayOf ? 'LEFT JOIN trip_days t ON t.user_id = u.id AND t.date = ?' : ''}
+        WHERE s.token_hash = ?`,
     )
-    .bind(hash)
+    .bind(...(dayOf ? [dayOf] : []), hash)
     .first<{
       kind: 'web' | 'device';
       created: number;
@@ -602,6 +603,7 @@ export async function authenticate(
       paired: number;
       profile?: string | null;
       updated?: number | null;
+      day?: string | null;
     }>();
   if (!row) return null;
   if (row.expires !== null && row.expires < nowMs) return null;
@@ -625,6 +627,7 @@ export async function authenticate(
   }
   const paired = row.email === null && row.paired === 1;
   const session: SessionInfo = { user: { id: row.id, email: row.email }, kind: row.kind, tokenHash: hash, paired, expires: row.expires };
+  if (dayOf) session.day = dayFromRow(row.day);
   if (withProfile) session.profile = row.profile ? { json: JSON.parse(row.profile), updated: row.updated! } : null;
   return session;
 }

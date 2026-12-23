@@ -85,6 +85,7 @@ export function makeEnv(kv = makeKV(), ae = undefined) {
   return {
     KV: kv,
     AE: ae,
+    ...(process.env.TRIP_ROWS ? { TRIP_ROWS: process.env.TRIP_ROWS } : {}),
     NEXTBUS_AUTH_BASE: 'https://auth.example.test',
     NEXTBUS_PROXY_BASE: 'https://proxy.example.test/univus/api/bus-proxy',
     NEXTBUS_PROXY_API_KEY: 'test-proxy-key',

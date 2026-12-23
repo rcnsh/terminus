@@ -24,6 +24,7 @@ function site(mode: string | undefined) {
 			env: {
 				TIMELAPSE_ENABLED: bindings.text("on"),
 				ETA_MODEL: bindings.text("shadow"),
+				TRIP_ROWS: bindings.text("off"),
 				APNS_TOPIC: bindings.text("sh.rcn.terminus"),
 				...moved(),
 			},
@@ -46,6 +47,7 @@ function site(mode: string | undefined) {
 			TIMELAPSE_ENABLED: bindings.text("off"),
 			APNS_TOPIC: bindings.text("sh.rcn.terminus.beta"),
 			ETA_MODEL: bindings.text("off"),
+			TRIP_ROWS: bindings.text("off"),
 			...moved(),
 		},
 	};

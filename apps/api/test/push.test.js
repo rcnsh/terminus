@@ -78,6 +78,7 @@ async function setup({ push = true, wrap = (f) => f, extra = {}, ae } = {}) {
       ctx,
     );
     await ctx.settle();
+    await env.TRIPS?.settle();
     return res;
   };
   await call('/api/auth/login', { method: 'POST', body: { email: 'you@u.nus.edu' } });
@@ -140,7 +141,7 @@ test("a request's answer nudges the rider's other devices, never the one that as
   const answer = async (nudgeFrom) => {
     fcm.sent.length = 0;
     const ctx = makeCtx();
-    const rider = await loadRider(env, userId, Date.now());
+    const rider = await loadRider(env, ctx, userId, Date.now());
     const body = await answerRequest(env, ctx, { answerFor, collectArrivals }, rider, DAY_ASK, Date.now(), nudgeFrom);
     await ctx.settle();
     assert.equal(body.card.phase, 'riding');

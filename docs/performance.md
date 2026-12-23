@@ -8,7 +8,8 @@ tests the link's maths, the stall canary and the retaking of runs with fake
 clocks.
 
 What CI does hold still, on the API's side: `apps/api/test/d1-trips.test.js`
-pins how often each account route waits for D1 and its statements, and
+pins how often each account route waits for D1 and its statements,
+`apps/api/test/trip-waits.test.js` how often it waits for the Trip object, and
 `apps/api/scripts/deploy/bundle-size.mjs`, after the dry run, fails when the
 Worker's bundle passes `MAX_KIB` (2,625 KiB on 23 December 2026, of which
 about 1,200 are react-dom, prettier and the HTML parsers behind the emails).
