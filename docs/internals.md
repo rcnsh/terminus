@@ -1668,7 +1668,9 @@ map; and Settings. It uses the same routes as the account page, with the session
     says "You’re signed out." with a button instead (`sessionEnded`).
   - *The human check* is the same widget and the same server check. Its box stays
     in the page behind setup (`.signin.behind`, drawn but see-through, as a
-    browser may stop a hidden frame), and the call waits for its token, 30 s at
+    browser may stop a hidden frame: at `opacity: 0` Chromium draws the box's
+    frame once a second, at 0.01, which `api.js` uses for its own hidden frames,
+    at full speed, measured on 23 December 2026), and the call waits for its token, 30 s at
     most. The widget's mode is set in Cloudflare's dashboard and the page can't
     read it: terminus.run's is managed (23 December 2026), which may show
     a box to tick (`before-interactive-callback`), and an invisible one would
