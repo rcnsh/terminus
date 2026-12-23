@@ -257,7 +257,10 @@ struct SettingsPaneView: View {
         Toggle(isOn: $sendCrashReports) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("Send crash reports"))
-                Hint(L("When terminus crashes, send what broke and the app version. Never who you are or where."))
+                Hint(
+                    L(
+                        "When terminus crashes, send what broke and the app version. Now and then, send how long a screen took to load. Never who you are or where."
+                    ))
             }
         }
         .padding(.top, 8)
