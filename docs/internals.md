@@ -3983,6 +3983,12 @@ How `apps/android` behaves where the code alone doesn't say why
   is still read. A download needs 16 MB spare, must match its
   Content-Length and start with a PMTiles v3 header (not a Wi-Fi login
   page), and isn't tried at the other address once its body has started.
+  The style and the map file are also fetched ahead of the first Map tap,
+  once a process (`MapAhead`): signed in with setup finished, this
+  launch's answer on the Now tab for 10 s, no API request on its way, no
+  map file kept or its week up, an unmetered network and Battery Saver
+  off. A tap meanwhile waits for the same download (`keepTilesOnce`,
+  `keptStyle`), and one that fails is left for the next launch or tap.
 - **The map** (`MapData.kt`). MapLibre Native limits only the camera's
   centre, so `PanLimit` keeps the centre half a screen inside the map
   file's extent (`MAP_BOUNDS` in map.ts) and zooms out only until the

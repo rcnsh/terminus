@@ -38,6 +38,7 @@ object MapFiles {
     private const val STALE_TEMP_MS = 10 * 60_000L
 
     private val tilesLock = Mutex()
+    private val styleLock = Mutex()
 
     private fun dir(ctx: Context) = File(ctx.filesDir, "map").apply { mkdirs() }
 
@@ -147,13 +148,8 @@ object MapFiles {
             val theme = if (dark) "dark" else "light"
             val lang = if (zh) "zh" else "en"
             val dir = dir(ctx)
-            val file = File(dir, "style-$theme-$lang.json")
-            val kept = runCatching { file.readText() }.getOrNull()?.takeIf(::isJson)
-            val text =
-                kept?.takeIf { fresh(file) }
-                    ?: fetchStyle("/map/style.json?theme=$theme&lang=$lang", file)
-                    ?: kept
-                    ?: return@withContext null
+            val text = keptStyle(File(dir, "style-$theme-$lang.json")) { get("/map/style.json?theme=$theme&lang=$lang") }
+            if (text == null) return@withContext null
             val tiles = current(dir, readMeta(dir))
             try {
                 if (tiles != null) localTiles(text, tiles.absolutePath) else withoutBaseMap(text)
@@ -162,9 +158,14 @@ object MapFiles {
             }
         }
 
-    private suspend fun fetchStyle(path: String, file: File): String? =
+    internal suspend fun keptStyle(file: File, get: suspend () -> String): String? = styleLock.withLock {
+        val kept = runCatching { file.readText() }.getOrNull()?.takeIf(::isJson)
+        kept?.takeIf { fresh(file) } ?: fetchStyle(file, get) ?: kept
+    }
+
+    private suspend fun fetchStyle(file: File, get: suspend () -> String): String? =
         try {
-            get(path).takeIf(::isJson)?.also { writeWhole(file, it) }
+            get().takeIf(::isJson)?.also { writeWhole(file, it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -203,11 +204,24 @@ object MapFiles {
     suspend fun keepTiles(ctx: Context): String? =
         withContext(Dispatchers.IO) {
             val job = currentCoroutineContext()[Job]
-            tilesLock.withLock {
-                val dir = dir(ctx)
-                keepTiles(dir, System.currentTimeMillis(), { metered(ctx) }) { etag, into -> fetchTiles(ctx, dir, job, etag, into) }
-            }
+            val dir = dir(ctx)
+            keepTilesOnce(dir, { metered(ctx) }) { etag, into -> fetchTiles(ctx, dir, job, etag, into) }
         }
+
+    internal suspend fun keepTilesOnce(dir: File, metered: () -> Boolean, fetch: (etag: String?, into: File) -> Fetched): String? =
+        tilesLock.withLock {
+            keepTiles(dir, System.currentTimeMillis(), metered, fetch)
+        }
+
+    suspend fun tilesDue(ctx: Context): Boolean = withContext(Dispatchers.IO) { tilesDue(dir(ctx), System.currentTimeMillis()) }
+
+    internal fun tilesDue(dir: File, now: Long): Boolean {
+        val meta = readMeta(dir)
+        return due(current(dir, meta), meta, now)
+    }
+
+    private fun due(tiles: File?, meta: JSONObject?, now: Long) =
+        tiles == null || meta == null || now - meta.optLong("checked") !in 0 until CHECK_MS
 
     data class Fetched(val code: Int, val etag: String?, val length: Long?)
 
@@ -215,8 +229,7 @@ object MapFiles {
         val tiles = checked(dir)
         tidy(dir, tiles)
         val meta = readMeta(dir)
-        val due = tiles == null || meta == null || now - meta.optLong("checked") !in 0 until CHECK_MS
-        if (due && !(tiles != null && metered())) {
+        if (due(tiles, meta, now) && !(tiles != null && metered())) {
             try {
                 download(dir, tiles, meta, now, fetch)
             } catch (e: CancellationException) {
@@ -374,8 +387,7 @@ object MapFiles {
             Long.MAX_VALUE
         }
 
-    private fun metered(ctx: Context): Boolean =
-        ctx.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true
+    fun metered(ctx: Context): Boolean = ctx.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true
 
     private fun get(path: String): String {
         val conn =

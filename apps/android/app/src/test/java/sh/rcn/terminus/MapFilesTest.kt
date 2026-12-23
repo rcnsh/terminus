@@ -2,6 +2,13 @@ package sh.rcn.terminus
 
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -138,6 +145,50 @@ class MapFilesKeepTest {
         val path = keep(Server(200, whole.copyOf(whole.size - 10), length = whole.size.toLong()))
         assertEquals("old map", keptLabel(path))
         assertEquals(now - 8 * day, JSONObject(meta.readText()).getLong("checked"))
+    }
+
+    @Test
+    fun aTapDuringADownloadWaitsForItAndMakesNoOther() = runBlocking {
+        val server = Server(200, map("new map"))
+        val started = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        val ahead =
+            async(Dispatchers.IO) {
+                MapFiles.keepTilesOnce(dir, { false }) { etag, into ->
+                    started.countDown()
+                    go.await(5, TimeUnit.SECONDS)
+                    server.fetch(etag, into)
+                }
+            }
+        started.await(5, TimeUnit.SECONDS)
+        val tap = async(Dispatchers.IO) { MapFiles.keepTilesOnce(dir, { false }, server::fetch) }
+        delay(50)
+        assertFalse(tap.isCompleted)
+        go.countDown()
+        assertEquals("new map", keptLabel(tap.await()))
+        assertEquals(ahead.await(), tap.await())
+        assertEquals(1, server.asked)
+    }
+
+    @Test
+    fun aStyleAskedForTwiceAtOnceIsFetchedOnce() = runBlocking {
+        val file = File(dir, "style-light-en.json")
+        var asked = 0
+        val get: suspend () -> String = {
+            asked++
+            delay(30)
+            "{}"
+        }
+        assertEquals(listOf("{}", "{}"), List(2) { async { MapFiles.keptStyle(file, get) } }.awaitAll())
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun theMapIsDueWithNoneKeptOrItsWeekUp() {
+        assertTrue(MapFiles.tilesDue(dir, now))
+        kept(checked = now - 6 * day)
+        assertFalse(MapFiles.tilesDue(dir, now))
+        assertTrue(MapFiles.tilesDue(dir, now + 2 * day))
     }
 
     @Test

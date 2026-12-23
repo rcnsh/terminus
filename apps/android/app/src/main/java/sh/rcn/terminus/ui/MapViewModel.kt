@@ -1,6 +1,7 @@
 package sh.rcn.terminus.ui
 
 import android.app.Application
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,12 +18,15 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import sh.rcn.terminus.Api
 import sh.rcn.terminus.ApiError
+import sh.rcn.terminus.Asking
 import sh.rcn.terminus.Board
 import sh.rcn.terminus.CampusMap
 import sh.rcn.terminus.LiveBus
 import sh.rcn.terminus.Locator
+import sh.rcn.terminus.MapAhead
 import sh.rcn.terminus.MapFiles
 import sh.rcn.terminus.MapGeoJson
+import sh.rcn.terminus.MapPhone
 import sh.rcn.terminus.ParseError
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Session
@@ -93,6 +97,42 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             MapFiles.onCampusChange({ _state.value.campus != null }, ::readCampus, ::showCampus)
         }
+    }
+
+    private var aheadIn = false to false
+
+    private val ahead =
+        MapAhead(
+            object : MapPhone {
+                private val ctx = getApplication<Application>()
+
+                override val ready
+                    get() = store.paired && !store.needsSetup
+
+                override val asking
+                    get() = Asking.now
+
+                override val metered
+                    get() = MapFiles.metered(ctx)
+
+                override val savingBattery
+                    get() = ctx.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+
+                override suspend fun mapDue() = MapFiles.tilesDue(ctx)
+
+                override fun fetch() {
+                    val (dark, zh) = aheadIn
+                    viewModelScope.launch {
+                        MapFiles.style(ctx, dark, zh)
+                        MapFiles.keepTiles(ctx)
+                    }
+                }
+            }
+        )
+
+    suspend fun whileCardShows(dark: Boolean, zh: Boolean) {
+        aheadIn = dark to zh
+        ahead.whileCardShows()
     }
 
     private fun readCampus(json: JSONObject): Triple<CampusMap, Set<String>, Pair<String, String>> {

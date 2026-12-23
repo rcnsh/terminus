@@ -676,6 +676,7 @@ private fun Tabs(
                                 Tab.Now ->
                                     Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
                                         LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
+                                        if (state.askedAt != null) MapAheadOfTime(map)
                                         MainScreen(state, vm, insets = inner, email = acct.email, onAddEmail = onAddEmail)
                                     }
                                 Tab.Nearby ->

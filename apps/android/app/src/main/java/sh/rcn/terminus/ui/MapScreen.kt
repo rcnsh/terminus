@@ -308,6 +308,20 @@ private val LocalSheetInset = compositionLocalOf { 0.dp }
 private val LocalSheetRoom = compositionLocalOf<Dp?> { null }
 
 @Composable
+private fun mapLook(): Pair<Boolean, Boolean> {
+    val ctx = LocalContext.current
+    val locales = LocalConfiguration.current.locales
+    return isSystemInDarkTheme() to remember(locales) { Lang.current(ctx) == Lang.ZH }
+}
+
+@Composable
+internal fun MapAheadOfTime(map: MapViewModel) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val (dark, zh) = mapLook()
+    LaunchedEffect(dark, zh) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { map.whileCardShows(dark, zh) } }
+}
+
+@Composable
 internal fun MapScreen(
     map: MapViewModel,
     onGoThere: (code: String, name: String) -> Unit,
@@ -317,9 +331,7 @@ internal fun MapScreen(
 ) {
     val ui by map.state.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
-    val dark = isSystemInDarkTheme()
-    val locales = LocalConfiguration.current.locales
-    val zh = remember(locales) { Lang.current(ctx) == Lang.ZH }
+    val (dark, zh) = mapLook()
     LaunchedEffect(dark, zh) { map.open(dark, zh) }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle

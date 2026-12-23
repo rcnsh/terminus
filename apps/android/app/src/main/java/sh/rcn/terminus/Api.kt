@@ -982,7 +982,9 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
                     val tries = Servers.tries()
                     for ((i, base) in tries.withIndex()) {
                         try {
-                            return@withTimeout Http.steady(method) { requestAt(base, method, path, body, ifNoneMatch, ifMatch, seen) }
+                            return@withTimeout Asking.during {
+                                Http.steady(method) { requestAt(base, method, path, body, ifNoneMatch, ifMatch, seen) }
+                            }
                         } catch (e: IOException) {
                             if (i == tries.lastIndex || !Servers.unreached(e, method)) throw e
                         }
