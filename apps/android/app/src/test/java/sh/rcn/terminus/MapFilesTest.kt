@@ -170,6 +170,35 @@ class MapFilesKeepTest {
         assertEquals(1, server.asked)
     }
 
+    private fun <T> withNoRoom(work: () -> T): T {
+        val before = dir.listFiles()!!.associate { it.name to it.readBytes().toList() }
+        dir.setWritable(false)
+        try {
+            return work()
+        } finally {
+            dir.setWritable(true)
+            assertEquals("nothing half-written is left", before, dir.listFiles()!!.associate { it.name to it.readBytes().toList() })
+        }
+    }
+
+    @Test
+    fun setupsListIsReadWhenItCannotBeKept() {
+        val campus = withNoRoom { MapFiles.keptOrBundledCampus(dir, "en") { File("../../../fixtures/setup/$it").readBytes() } }
+        assertTrue(campus.residences.isNotEmpty())
+    }
+
+    @Test
+    fun aStyleIsDrawnWhenItCannotBeKept() {
+        assertEquals("{}", withNoRoom { runBlocking { MapFiles.keptStyle(File(dir, "style-light-en.json")) { "{}" } } })
+    }
+
+    @Test
+    fun aDamagedMapThatCannotBeReplacedIsNoMap() {
+        kept(checked = now)
+        File(dir, "campus.pmtiles").writeBytes(ByteArray(100))
+        assertNull(withNoRoom { keep(Server(200, map("new map"))) })
+    }
+
     @Test
     fun aStyleAskedForTwiceAtOnceIsFetchedOnce() = runBlocking {
         val file = File(dir, "style-light-en.json")

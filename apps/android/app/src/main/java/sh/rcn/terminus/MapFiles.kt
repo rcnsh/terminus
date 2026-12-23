@@ -123,9 +123,8 @@ object MapFiles {
                 return it
             }
         val text = String(bundled("campus-$lang.json"))
-        writeWhole(File(dir, "campus-$lang.etag"), String(bundled("campus-$lang.etag")))
-        writeWhole(file, text)
-        file.setLastModified(BUNDLED_AT)
+        if (wrote(File(dir, "campus-$lang.etag"), String(bundled("campus-$lang.etag"))) && wrote(file, text))
+            file.setLastModified(BUNDLED_AT)
         return Campus.parse(JSONObject(text))
     }
 
@@ -138,8 +137,7 @@ object MapFiles {
             file.setLastModified(System.currentTimeMillis())
             return null
         }
-        writeWhole(file, got.first.toString())
-        if (got.second != null) writeWhole(tagFile, got.second!!) else tagFile.delete()
+        if (wrote(file, got.first.toString()) && got.second?.let { wrote(tagFile, it) } != true) tagFile.delete()
         return got.first
     }
 
@@ -165,7 +163,7 @@ object MapFiles {
 
     private suspend fun fetchStyle(file: File, get: suspend () -> String): String? =
         try {
-            get().takeIf(::isJson)?.also { writeWhole(file, it) }
+            get().takeIf(::isJson)?.also { wrote(file, it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -309,7 +307,7 @@ object MapFiles {
             return it
         }
         File(dir, meta?.optString("file")?.takeIf { it.isNotEmpty() } ?: TILES).delete()
-        if (meta != null && meta.has("etag")) writeMeta(dir, JSONObject().put("checked", 0))
+        if (meta != null && meta.has("etag")) wrote(File(dir, META), JSONObject().put("checked", 0).toString())
         return null
     }
 
@@ -368,6 +366,8 @@ object MapFiles {
         } catch (e: JSONException) {
             false
         }
+
+    private fun wrote(file: File, text: String) = runCatching { writeWhole(file, text) }.isSuccess
 
     private fun writeWhole(file: File, text: String) {
         val tmp = File.createTempFile(file.name, ".tmp", file.parentFile)
