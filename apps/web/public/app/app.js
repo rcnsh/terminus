@@ -344,22 +344,30 @@ async function askNext(to, fix, sentAt = Date.now(), asked = undefined) {
   return next;
 }
 
+const askDayAt = (fix, sentAt, asked = undefined) => get(`/api/me/day${query(fix ? fixQuery(fix, sentAt) : {})}`, asked).catch(() => null);
+
 const nowWanted = () => document.visibilityState === 'visible' && (tab.get() ?? tabInAddress()) === 'now';
 
-async function followFix({ mine, to, sent, sentAt, fresh, answers }) {
+async function followFix({ mine, to, sent, sentAt, fresh, answers, heldDay }) {
   following = mine;
   finding.set(!isUsable(sent, sentAt));
   pending++;
   try {
     const fix = await fresh;
-    if (following !== mine || !nowWanted() || !refreshAgain(sent, fix, sentAt)) return;
-    const next = await askNext(to, fix);
+    if (following !== mine || !nowWanted()) return;
+    if (!refreshAgain(sent, fix, sentAt)) return heldDay.send();
+    heldDay.drop();
+    const fixSentAt = Date.now();
+    const nextAsked = askNext(to, fix, fixSentAt);
+    drawDay({ mine, answers, planAsked: askDayAt(fix, fixSentAt), nextAsked, isSecond: true }).catch(() => {});
+    const next = await nextAsked;
     if (following !== mine || next.cached !== null) return;
     answers.second = true;
     showAnswer(to, next);
   } catch {
   } finally {
     pending--;
+    heldDay.drop();
     if (following === mine) {
       stopFollowing();
       if (!answers.second) atMarks(card.get().a);
@@ -375,11 +383,28 @@ function takeEarly() {
 
 const hasRows = (plan) => (plan?.items ?? []).length > 0;
 
-async function drawDay({ mine, planAsked, nextAsked }) {
+function holdDay(send) {
+  let isSettled = false;
+  let settle;
+  const asked = new Promise((resolve) => (settle = resolve));
+  const once = (answer) => () => {
+    if (isSettled) return;
+    isSettled = true;
+    settle(answer());
+  };
+  return { asked, send: once(send), drop: once(() => undefined) };
+}
+
+async function drawDay({ mine, answers, planAsked, nextAsked, isSecond = false }) {
   const plan = await planAsked;
+  if (plan === undefined) return;
   const usable = plan !== null && (plan.cached === null || isToday(plan.data));
-  if (!isWide() || !hasRows(plan?.data)) await nextAsked;
-  if (mine !== generation) return;
+  if (isSecond) {
+    await nextAsked;
+    if (!usable || !answers.second) return;
+    answers.secondDay = true;
+  } else if (!isWide() || !hasRows(plan?.data)) await nextAsked;
+  if (mine !== generation || (answers.secondDay && !isSecond)) return;
   if (plan) {
     lastPlan = plan;
     planAt = Date.now();
@@ -394,28 +419,32 @@ async function refreshNow({ timed, waiting, launch }) {
   stopFollowing();
   clearTimeout(markTimer);
   const to = target.get();
-  const answers = { second: false };
+  const answers = { second: false, secondDay: false };
   try {
     const early = launch ? await takeEarly() : null;
     const { sent, fresh } = waiting ? await placeNow(early) : { sent: await placeSoon(), fresh: null };
     if (mine !== generation) return;
     const sentAt = early?.sentAt ?? Date.now();
     const askDay = !timed || !lastPlan || Date.now() - planAt >= DAY_MS;
-    const planAsked = (
-      askDay ? get(`/api/me/day${query(sent ? fixQuery(sent, sentAt) : {})}`, early?.day) : Promise.resolve(lastPlan)
-    ).catch(() => null);
+    const heldDay = holdDay(() => askDayAt(sent, sentAt, early?.day));
+    const isDayHeld = askDay && !early?.day && fresh !== null && !isUsable(sent, sentAt);
+    if (!askDay) heldDay.drop();
+    else if (!isDayHeld) heldDay.send();
+    const planAsked = askDay ? heldDay.asked : Promise.resolve(lastPlan);
     const nextAsked = askNext(to, sent, sentAt, early?.next).then(
       (answer) => ({ next: answer }),
       (err) => ({ next: null, failure: err }),
     );
-    const dayDrawn = askDay ? drawDay({ mine, planAsked, nextAsked }) : Promise.resolve();
-    const followed = fresh ? followFix({ mine, to, sent, sentAt, fresh, answers }) : Promise.resolve();
+    const dayDrawn = askDay ? drawDay({ mine, answers, planAsked, nextAsked }) : Promise.resolve();
+    const followed = fresh ? followFix({ mine, to, sent, sentAt, fresh, answers, heldDay }) : Promise.resolve();
     const { next, failure } = await nextAsked;
     if (failure?.message === 'signed out') return stopFollowing();
     if (mine !== generation) return;
     const live = next?.cached === null;
     if (live && !answers.second) showAnswer(to, next);
     if (live) followed.then(() => mine === generation && endTiming('card_settled'));
+    if (live && isDayHeld) return;
+    heldDay.send();
     const plan = await planAsked;
     await dayDrawn;
     if (mine !== generation) return;

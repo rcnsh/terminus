@@ -1577,9 +1577,12 @@ map; and Settings. It uses the same routes as the account page, with the session
   - *Someone is.* It is asked for at once with the place known: the page's last
     fix, else the browser's own copy, under 10 minutes old, or with none
     (`placeNow`). When that is over a minute old, a new fix (8 s at most) is
-    asked for too, and one more `next`, never the day, goes with it when the
-    first went without a place (or with one the API drops, over 200 m) or it's
-    over 50 m away (`followFix`). Until then the line under a card asked for
+    asked for too, and one more `next` goes with it when the first went without
+    a place (or with one the API drops, over 200 m) or it's over 50 m away
+    (`followFix`). Today's list always has the place its card has: a second
+    `next` takes a second `day` with it, and a first one without a usable place
+    goes alone, its `day` held until the fix comes, fails or is given up
+    (`holdDay`), or until that `next` fails. Until then the line under a card asked for
     without a usable place says "Finding where you are…". Another request, a
     button on the card, or leaving the tab drops it.
   - *Nobody is* (the 30 s refresh, a mark). It waits up to 1.5 s for the fix and
@@ -1603,7 +1606,8 @@ map; and Settings. It uses the same routes as the account page, with the session
   control, the app's modules take a second or more to come on a slow
   connection. This small script, not a module, runs before them and sends the
   launch's own `next` and `day`: with the browser's copy of the place, the clock
-  and the language, as the app would. It leaves the replies on their way and the
+  and the language, as the app would. With no usable place but one on its way,
+  it sends `next` alone. It leaves the replies on their way and the
   place it used in `terminusAsked`, which the launch's refresh takes over once
   (`takeEarly`), so nothing is worked out twice and nothing can be sent twice.
   A page the service worker controls has its modules already, and the script

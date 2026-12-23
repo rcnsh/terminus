@@ -27,27 +27,28 @@ const FINDING = 'Finding where you are…';
 const latOf = (x) => Number(x.query.lat ?? NaN);
 const lats = (list) => list.map((x) => (x.query.lat ? latOf(x) : null));
 const settled = async (app) => {
-  await app.day()[0].answer(DAY);
+  await app.day()[0]?.answer(DAY);
   await app.next()[0].answer(CARD);
 };
 const elsewhere = [{ key: 'kr', label: 'KR MRT', to: 'KR-MRT' }];
 const button = (text) => [...document.querySelectorAll('#tab-now button')].find((b) => b.textContent.includes(text));
 
-for (const [name, kept, then, sent] of [
-  ['under a minute old: once, with it', { lat: HERE, ageMs: 40_000 }, null, [HERE]],
+for (const [name, kept, then, sent, days] of [
+  ['under a minute old: once, with it', { lat: HERE, ageMs: 40_000 }, null, [HERE], 1],
   [
     'five minutes old, the new fix where it was: again, as age alone made it too vague',
     { lat: HERE, ageMs: minutes(5) },
     NEAR,
     [HERE, NEAR],
+    1,
   ],
-  ['two minutes old, the new fix under 50 m away: once', { lat: HERE, ageMs: minutes(2) }, NEAR, [HERE]],
-  ['two minutes old, the new fix over 50 m away: twice', { lat: HERE, ageMs: minutes(2) }, FAR, [HERE, FAR]],
-  ['eleven minutes old: as if there were none', { lat: HERE, ageMs: minutes(11) }, FAR, [null, FAR]],
-  ['none: at once with none, again with the new fix', null, FAR, [null, FAR]],
-  ['none, and the new fix never comes: once', null, 'fails', [null]],
-  ['none, and the new fix is vague: once', null, { lat: FAR, accuracy: 500 }, [null]],
-  ['vague: again with a better one from the same spot', { lat: HERE, ageMs: minutes(2), accuracy: 190 }, HERE, [HERE, HERE]],
+  ['two minutes old, the new fix under 50 m away: once', { lat: HERE, ageMs: minutes(2) }, NEAR, [HERE], 1],
+  ['two minutes old, the new fix over 50 m away: twice', { lat: HERE, ageMs: minutes(2) }, FAR, [HERE, FAR], 2],
+  ['eleven minutes old: as if there were none', { lat: HERE, ageMs: minutes(11) }, FAR, [null, FAR], 1],
+  ['none: at once with none, again with the new fix', null, FAR, [null, FAR], 1],
+  ['none, and the new fix never comes: once', null, 'fails', [null], 1],
+  ['none, and the new fix is vague: once', null, { lat: FAR, accuracy: 500 }, [null], 1],
+  ['vague: again with a better one from the same spot', { lat: HERE, ageMs: minutes(2), accuracy: 190 }, HERE, [HERE, HERE], 1],
 ])
   test(`someone is waiting, and the place known is ${name}`, async () => {
     const place = fakePlace({ kept: kept && fixAt(kept.lat, kept) });
@@ -59,7 +60,8 @@ for (const [name, kept, then, sent] of [
     else if (then) await place.arrives(fixAt(then.lat ?? then, then.lat ? then : {}));
     await drawn();
     assert.deepEqual(lats(app.next()), sent);
-    assert.equal(app.day().length, 1, 'the day is not asked for again');
+    assert.deepEqual(app.day().at(-1).query, { ...app.next().at(-1).query }, 'the list is asked for with the place the card was');
+    assert.equal(app.day().length, days, 'and no more than it has to be');
     await place.arrives(fixAt(1.3));
     await drawn();
     assert.equal(app.next().length, sent.length, 'never a third');
@@ -124,7 +126,6 @@ for (const [name, act, asks] of [
     const place = fakePlace();
     const app = await openApp({ place });
     await pass(130);
-    await app.day()[0].answer(DAY);
     await app.next()[0].answer({ ...CARD, places: elsewhere });
     await act(app);
     await pass(130);
@@ -132,7 +133,7 @@ for (const [name, act, asks] of [
     assert.equal(app.next().length, 1 + asks);
     if (!asks) {
       await place.arrives(fixAt(FAR));
-      assert.equal(app.next().length, 1);
+      assert.deepEqual([app.next().length, app.day().length], [1, 0]);
       assert.doesNotMatch(foot(), /Finding/);
       return;
     }
@@ -155,7 +156,7 @@ test('a second answer that comes before the first is not replaced by it', async 
   await app.next()[0].answer(named('From your home'));
   assert.match($('#tab-now .app-card').textContent, /From where you are/);
   await app.day()[0].answer(DAY);
-  assert.match($('#tab-now .today').textContent, /GEA1000/, 'the day still comes from the first');
+  assert.match($('#tab-now .today').textContent, /GEA1000/);
 });
 
 test('a first request that fails after the second answered puts no warning up', async () => {
@@ -168,6 +169,98 @@ test('a first request that fails after the second answered puts no warning up', 
   await app.next()[0].fails();
   assert.equal($('#tab-now .offline'), null);
   assert.ok($('#tab-now .app-card .widget'));
+});
+
+const planOf = (title) => ({ ...DAY, items: [{ ...DAY.items[0], title, label: title }] });
+const today = () => $('#tab-now .today')?.textContent ?? '';
+
+test('a fix 0.3 s after the first request: the list waits for it, and goes once, with the place the card gets', async () => {
+  const place = fakePlace();
+  const app = await openApp({ place });
+  await pass(100);
+  assert.deepEqual([lats(app.next()), lats(app.day())], [[null], []]);
+  await pass(300);
+  await place.arrives(fixAt(FAR));
+  assert.deepEqual([lats(app.next()), lats(app.day())], [[null, FAR], [FAR]]);
+  await app.next()[0].answer(CARD);
+  assert.equal(today(), '');
+  await app.day()[0].answer(planOf('FAR101'));
+  assert.equal(today(), '', 'narrow, it comes with its card');
+  await app.next()[1].answer(CARD);
+  assert.match(today(), /FAR101/);
+});
+
+test('a fix over 50 m from the known place asks for both again, and the first list never lands on the second', async () => {
+  const place = fakePlace({ kept: fixAt(HERE, { ageMs: minutes(2) }) });
+  const app = await openApp({ place });
+  assert.deepEqual([lats(app.next()), lats(app.day())], [[HERE], [HERE]]);
+  await place.arrives(fixAt(FAR));
+  assert.deepEqual(
+    [lats(app.next()), lats(app.day())],
+    [
+      [HERE, FAR],
+      [HERE, FAR],
+    ],
+  );
+  await app.next()[1].answer(CARD);
+  await app.day()[1].answer(planOf('FAR101'));
+  assert.match(today(), /FAR101/);
+  await app.next()[0].answer(CARD);
+  await app.day()[0].answer(planOf('HERE101'));
+  assert.match(today(), /FAR101/);
+});
+
+test('the second list is not drawn over the first when its card does not come', async () => {
+  const place = fakePlace({ kept: fixAt(HERE, { ageMs: minutes(2) }) });
+  const app = await openApp({ place });
+  await app.day()[0].answer(planOf('HERE101'));
+  await app.next()[0].answer(CARD);
+  await place.arrives(fixAt(FAR));
+  await app.day()[1].answer(planOf('FAR101'));
+  await app.next()[1].fails();
+  assert.match(today(), /HERE101/);
+});
+
+test('coming back within two minutes asks for no list, unless the place moved', async () => {
+  const place = fakePlace({ kept: fixAt(HERE) });
+  const app = await openApp({ place });
+  await settled(app);
+  setNow(NINE + 90_000);
+  document.dispatchEvent(new Event('visibilitychange'));
+  await drawn();
+  assert.deepEqual([lats(app.next()), lats(app.day())], [[HERE, HERE], [HERE]]);
+  await place.arrives(fixAt(FAR));
+  assert.deepEqual(
+    [lats(app.next()), lats(app.day())],
+    [
+      [HERE, HERE, FAR],
+      [HERE, FAR],
+    ],
+  );
+  setNow(NINE);
+});
+
+test('coming back within two minutes, a fix that is no better asks for nothing', async () => {
+  const place = fakePlace({ kept: fixAt(HERE) });
+  const app = await openApp({ place });
+  await settled(app);
+  setNow(NINE + 90_000);
+  document.dispatchEvent(new Event('visibilitychange'));
+  await drawn();
+  await place.fails();
+  await app.next()[1].answer(CARD);
+  assert.deepEqual([app.next().length, app.day().length], [2, 1]);
+  setNow(NINE);
+});
+
+test('a first request that fails sends for the held list at once, so what is kept can answer', async () => {
+  const app = await openApp({ place: fakePlace() });
+  await pass(130);
+  assert.equal(app.day().length, 0);
+  await app.next()[0].fails();
+  assert.deepEqual(lats(app.day()), [null]);
+  await app.day()[0].answer(DAY, { headers: { 'x-terminus-cached': String(NINE) } });
+  assert.ok($('#tab-now .offline-plan'));
 });
 
 test('nobody is waiting: a poll waits for the fix, then sends one request, wherever it lands', async () => {
@@ -192,7 +285,6 @@ test('a mark that fell due while a fix was awaited still brings the card again o
   const place = fakePlace();
   const app = await openApp({ place });
   await pass(130);
-  await app.day()[0].answer(DAY);
   await app.next()[0].answer({ ...CARD, refreshAt: new Date(NINE + 1_000).toISOString() });
   await passMarks();
   assert.deepEqual([app.next().length, marksDue()], [1, 0], 'passed over while the second answer may still come');
