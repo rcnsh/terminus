@@ -141,6 +141,8 @@ test('a copy that is missing, too old, from the future or unreadable is not used
     ['from the future', (s) => s.db._db.exec(`UPDATE kv_copies SET checked = ${NOW + 1}`)],
     ['in a table that is not there', (s) => s.db._db.exec('DROP TABLE kv_copies')],
     ['not JSON', (s) => s.db._db.exec("UPDATE kv_copies SET value = '{'")],
+    ['not text', (s) => s.db._db.exec("UPDATE kv_copies SET value = x'00ff'")],
+    ['checked at no time', (s) => s.db._db.exec("UPDATE kv_copies SET checked = 'soon'")],
   ]) {
     const s = await site({ min: { android: '3.0.0' } });
     await s.copy(MINUTE);

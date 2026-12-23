@@ -23,7 +23,8 @@ export async function copyFromKv(env: CopyEnv, keys: string[], nowMs: number): P
   if (failed) throw failed.reason;
 }
 
-export const COPIES_COLUMN = '(SELECT json_group_object(key, json_array(checked, value)) FROM kv_copies) AS copies';
+export const COPIES_COLUMN =
+  '(SELECT json_group_object(key, json_array(CAST(checked AS INTEGER), CAST(value AS TEXT))) FROM kv_copies) AS copies';
 
 type Copies = Record<string, [checked: number, value: string | null]>;
 
