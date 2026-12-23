@@ -431,17 +431,20 @@ async function refreshNow({ timed, waiting, launch }) {
     if (!next) throw failure;
     if (fromEarlierDay(next.data)) {
       retrySoon();
-      throw new Error('the only answer is from an earlier day');
+      throw Object.assign(new Error('the only answer is from an earlier day'), { isEarlierDay: true });
     }
     showAnswer(to, next);
   } catch (err) {
     if (err.message === 'signed out' || mine !== generation) return;
     dropCardWaits();
-    card.set((c) => (c.a ? { ...c, failed: true } : c));
+    const onlyEarlier = !navigator.onLine && err.isEarlierDay;
+    card.set((c) => (c.a ? { ...c, failed: true } : onlyEarlier ? { text: t('The last update saved here is from another day.') } : c));
     banner.set(
       navigator.onLine
         ? t("Couldn't update. Trying again soon.")
-        : t("You're offline and nothing has been saved yet. This will update when you're back online."),
+        : onlyEarlier
+          ? t("You're offline. This will update when you're back online.")
+          : t("You're offline and nothing has been saved yet. This will update when you're back online."),
     );
   }
 }

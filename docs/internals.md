@@ -1618,7 +1618,7 @@ map; and Settings. It uses the same routes as the account page, with the session
   bars (`JourneySkeleton`), shaped like the kept trip or, with none, like the
   usual one, so the fresh card doesn't push Today down. One from an earlier
   day isn't shown, nor is that day's plan: a dimmed class that isn't today's
-  would still be read. If the fresh answer fails, today's kept plan answers when
+  would still be read. Offline with nothing newer, the page says so. If the fresh answer fails, today's kept plan answers when
   it has something left (`offlineNext`); otherwise the old card stays and says
   "These times are old" until an answer comes. How far this device's clock is
   out is worked out from the kept reply itself (its `Date` against

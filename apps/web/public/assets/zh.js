@@ -227,6 +227,8 @@ window.TERMINUS_ZH = {
     '我们已向 {0} 发送验证码。在这里输入，或在这台设备上打开同一封邮件里的链接。两者都只能用一次，有效 15 分钟。',
   "You're offline and nothing has been saved yet. This will update when you're back online.":
     '你已离线，且尚未保存任何内容。恢复联网后会自动更新。',
+  "You're offline. This will update when you're back online.": '你已离线。恢复联网后会自动更新。',
+  'The last update saved here is from another day.': '这里保存的上次更新不是今天的。',
   "You're offline. Showing the update from {0}.": '你已离线。显示的是 {0} 的更新内容。',
   'Slow connection. Showing the update from {0}.': '网络较慢。显示的是 {0} 的更新内容。',
   "Couldn't update. Showing the update from {0}.": '无法更新。显示的是 {0} 的更新内容。',

@@ -173,6 +173,36 @@ test('a kept answer from yesterday is never shown, even when nothing else comes'
   setNow(NINE);
 });
 
+test('offline with only another day’s answer kept, the page says so and stops looking busy, until one comes', async (t) => {
+  setNow(NINE + minutes(24 * 60));
+  const app = await openApp({ keptNext: CARD, keptDay: DAY, keptAt: NINE });
+  t.mock.getter(navigator, 'onLine', () => false);
+  const cached = { headers: { 'x-terminus-cached': String(NINE) } };
+  await app.day()[0].answer(DAY, cached);
+  await app.next()[0].answer(CARD, cached);
+  assert.equal(isSkeleton(), false);
+  assert.equal(cardText(), 'The last update saved here is from another day.');
+  assert.equal($('#tab-now .offline').textContent, "You're offline. This will update when you're back online.");
+  t.mock.reset();
+  dispatchEvent(new Event('online'));
+  await drawn();
+  await app
+    .next()
+    .at(-1)
+    .answer({ ...CARD, asOf: new Date(Date.now()).toISOString(), card: { ...CARD.card, staleAt: null } });
+  assert.match(cardText(), /GEA1000/);
+  assert.equal($('#tab-now .offline'), null);
+  setNow(NINE);
+});
+
+test('offline with nothing kept, it says nothing has been saved', async (t) => {
+  const app = await openApp();
+  t.mock.getter(navigator, 'onLine', () => false);
+  await app.day()[0].fails();
+  await app.next()[0].fails();
+  assert.match($('#tab-now .offline').textContent, /nothing has been saved yet/);
+});
+
 test('today’s kept plan is drawn at once, beside the card', async () => {
   await openApp({ keptNext: CARD, keptDay: DAY });
   assert.match($('#tab-now .today').textContent, /GEA1000/);
