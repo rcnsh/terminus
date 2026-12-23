@@ -144,6 +144,8 @@ data class TodayNote(val item: DayItem, val at: Int, val before: String?, val fa
 
 data class PendingPair(val code: String, val account: String)
 
+internal fun takesPairLink(paired: Boolean, setup: Boolean) = !paired || setup
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
 
@@ -291,7 +293,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun checkPairLink(code: String) {
-        if (_state.value.paired) return
+        if (!takesPairLink(_state.value.paired, setup = store.anonymous && store.needsSetup)) return
         _state.update { it.copy(pairing = true, pairError = null) }
         viewModelScope.launch {
             try {
@@ -360,10 +362,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun forgetPairError() = _state.update { it.copy(pairError = null) }
+
     fun dismissPairLink() = _state.update { it.copy(pendingPair = null) }
 
     fun accountMade() {
-        _state.update { it.copy(paired = true, pairError = null).withoutAccount() }
+        _state.update { it.copy(paired = true).withoutAccount() }
         Push.sync(getApplication())
     }
 

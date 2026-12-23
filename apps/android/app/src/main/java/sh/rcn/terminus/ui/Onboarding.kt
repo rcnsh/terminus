@@ -109,7 +109,7 @@ import sh.rcn.terminus.hour12
 private const val STEPS = 4
 
 @Composable
-internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, main: MainViewModel) {
+internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, main: MainViewModel, pairError: String?) {
     val c = MaterialTheme.colorScheme
     var step by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { if (state.profile == null) account.refresh() }
@@ -143,6 +143,12 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
                 color = c.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
+        if (pairError != null)
+            Text(
+                pairError,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Assertive },
+            )
         val profile = state.profile
         if (profile == null) {
             if (state.message == null && step == 0) {
@@ -165,6 +171,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
             return@Column
         }
         val next: () -> Unit = {
+            main.forgetPairError()
             account.saveNow()
             if (step + 1 >= STEPS) leave(Leaving.LAST_BUTTON)
             else {

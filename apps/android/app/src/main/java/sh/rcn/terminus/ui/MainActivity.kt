@@ -179,7 +179,7 @@ class MainActivity : ComponentActivity() {
         val data = intent?.data ?: return
         if (data.scheme == "https" && data.host in Servers.siteHosts && data.path?.startsWith("/pair") == true) {
             val code = data.getQueryParameter("code")?.filter { it.isLetterOrDigit() }?.uppercase()
-            if (code != null && code.length == 6 && !vm.state.value.paired && account.state.value.newAccount == null) vm.checkPairLink(code)
+            if (code != null && code.length == 6) vm.checkPairLink(code)
             return
         }
         if (data.scheme != "terminus") return
@@ -387,7 +387,10 @@ private fun App(
             busy = acct.busy,
             message = acct.message ?: state.pairError,
             onShown = account::welcomeShown,
-            onStart = { account.start(onStarted = { setup = true }, onMade = vm::accountMade) },
+            onStart = {
+                vm.forgetPairError()
+                account.start(onStarted = { setup = true }, onMade = vm::accountMade)
+            },
             onSignIn = {
                 account.beginSignIn()
                 show(Screen.SignIn)
@@ -424,7 +427,7 @@ private fun App(
                     BackHandler { screen = Screen.Main }
                     PairScreen(state, vm::pair, onBack = { screen = Screen.Main })
                 }
-                else -> OnboardingScreen(acct, account, vm)
+                else -> OnboardingScreen(acct, account, vm, state.pairError)
             }
         }
     LaunchedEffect(acct.langChanged) {
