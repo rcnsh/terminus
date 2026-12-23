@@ -2093,6 +2093,15 @@ map; and Settings. It uses the same routes as the account page, with the session
   sends it on (`signedOut()` in `dom.js`). Each start asks `/api/me`,
   which renews the session with the same token, so the installed app
   stays signed in.
+  *The tabs don't wait for `/api/me`.* The bar listens as soon as it is drawn, so
+  a tab tapped before the answer opens at once, with its requests; only Settings
+  asks for the profile once the answer is in. With no tap, a launch at
+  `#nearby`, `#buses` or `#map` still asks for that tab's content after the
+  answer, so a browser whose session has ended sends no more than it must. If the
+  answer is 401, `stopTabs()` in `app.js` turns the bar and the open tab off
+  before the account is forgotten: nothing more is asked for or drawn on the way
+  to the sign-in page. A shared NUSMods link opens on Settings from the first
+  frame.
 - **Opening and offline.** `/sw.js` opens the app from its kept shell without
   asking the network, and fetches an update behind it, for the next launch
   (ADR 0030). The shell is `SHELL_FILES`: the page, every module it starts

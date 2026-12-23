@@ -131,9 +131,11 @@ export async function openApp({
   connection,
   keptMapAt = null,
   keptAfterMs = 0,
+  search = '',
+  held = [],
   onFirstFrame = () => {},
 } = {}) {
-  const { load } = visit(`https://terminus.run/app/${hash}`, '<div id="rail"></div><div id="root"></div>');
+  const { load } = visit(`https://terminus.run/app/${search}${hash}`, '<div id="rail"></div><div id="root"></div>');
   globalThis.matchMedia = (q) => ({ matches: wide && /min-width/.test(q), addEventListener() {}, removeEventListener() {} });
   const asked = [];
   globalThis.caches = {
@@ -146,8 +148,9 @@ export async function openApp({
   };
   globalThis.fetch = (path, init = {}) => {
     const url = new URL(path, 'https://terminus.run');
-    if (url.pathname === '/api/me') return Promise.resolve(Response.json(me));
-    if (url.pathname === '/api/me/profile') return Promise.resolve(Response.json(profile));
+    const isHeld = held.includes(url.pathname);
+    if (url.pathname === '/api/me' && !isHeld) return Promise.resolve(Response.json(me));
+    if (url.pathname === '/api/me/profile' && !isHeld) return Promise.resolve(Response.json(profile));
     return new Promise((ok, fail) => {
       const one = {
         path: url.pathname,

@@ -88,11 +88,16 @@ const target = store({ kind: 'plan' });
 const places = store([]);
 profile.subscribe((p) => p && places.set(p.places.map(({ key, label }) => ({ key, label }))));
 const me = store(null);
-me.subscribe((m) => pinAccount.set(m?.email ?? null));
-profile.subscribe((p) => {
+const keepPins = () => {
+  const p = profile.get();
   const account = pinAccount.get();
   if (p && account) keepPinCount(account, (p.pinnedStops ?? []).length);
+};
+me.subscribe((m) => {
+  pinAccount.set(m?.email ?? null);
+  keepPins();
 });
+profile.subscribe(keepPins);
 const card = store({ text: t('Checking…'), loading: true });
 const updated = store('');
 const finding = store(false);
@@ -177,6 +182,7 @@ function removeAdded(x) {
 
 async function get(path, asked = undefined) {
   const res = await send(path, { asked, credentials: 'same-origin', headers: { 'accept-language': window.i18n?.header ?? 'en' } });
+  if (res.status === 401) stopTabs();
   if (res.status === 401) await signedOut();
   if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
   const cached = res.headers.get('x-terminus-cached');
@@ -321,6 +327,7 @@ function mapAheadSoon(ms = AHEAD_MS) {
 }
 
 tab.subscribe(() => mapAheadSoon());
+me.subscribe(() => mapAheadSoon());
 
 const updatedAt = (ms) => t('Updated {0}', clock(new Date(ms).toISOString()));
 const isWide = () => window.matchMedia('(min-width: 800px)').matches;
@@ -598,7 +605,10 @@ async function placeForNearby({ timed, opening, state, mine }) {
 
 const askNearby = (fix, sentAt = Date.now()) =>
   api(`/api/me/nearby${query(fix ? fixQuery(fix, sentAt) : {})}`).catch((err) => {
-    if (err.status === 401) return signedOut();
+    if (err.status === 401) {
+      stopTabs();
+      return signedOut();
+    }
     throw err;
   });
 
@@ -812,6 +822,16 @@ async function showTab(event) {
   }
 }
 
+let areStopped = false;
+function stopTabs() {
+  if (me.get() || areStopped) return;
+  areStopped = true;
+  window.removeEventListener('hashchange', showTab);
+  switches++;
+  nearbyAsked++;
+  tab.set(null);
+}
+
 const importFails = new Map();
 const importing = new Set();
 
@@ -821,7 +841,8 @@ async function loadTab(mod, path) {
   importing.add(path);
   mod.set(null);
   try {
-    mod.set(await import(fails ? `${path}?retry=${fails}` : path));
+    const found = await import(fails ? `${path}?retry=${fails}` : path);
+    if (!areStopped) mod.set(found);
   } catch {
     importFails.set(path, fails + 1);
     if (path === '/app/map.js') dropTiming('map_first_frame');
@@ -1636,6 +1657,8 @@ async function start() {
     if (e.data?.kind === 'refresh') refresh();
   });
   campusRefused.subscribe((refused) => refused && signedOut().catch(() => {}));
+  shared = sharedLink();
+  if (shared) history.replaceState(null, '', '/app/#settings');
   const opening = tabInAddress();
   markTab(opening);
   startTiming('launch_first_frame', 'launch_first_frame', 0);
@@ -1650,6 +1673,8 @@ async function start() {
   render(html`<${App} />`, document.getElementById('root'));
   render(html`<${Rail} />`, railRoot());
   endTiming('launch_first_frame');
+  window.addEventListener('hashchange', showTab);
+  if (opening === 'now') showTab();
   if (opening === 'settings') openSettings();
   const said = perTab.get(SAY_KEY);
   if (said) toast(said, { error: true });
@@ -1661,11 +1686,8 @@ async function start() {
   } catch (err) {
     if (err.message === 'signed out') return;
   }
-  shared = sharedLink();
-  if (shared) history.replaceState(null, '', '/app/#settings');
   setupPush();
-  window.addEventListener('hashchange', showTab);
-  showTab();
+  if (tab.get() === null) showTab();
   await first;
   document.addEventListener('visibilitychange', () => mapAheadSoon());
   setInterval(() => nowShown() && refresh({ timed: true }), REFRESH_MS);
