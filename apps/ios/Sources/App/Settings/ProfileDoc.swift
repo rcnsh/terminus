@@ -191,8 +191,10 @@ struct ProfileDoc: @unchecked Sendable {
     }
 
     func holds(_ sent: ProfileDoc) -> Bool {
-        sent.json.allSatisfy { key, value in key == "limits" || Self.tidied(value, key) == Self.tidied(json[key], key) }
+        sent.json.keys.allSatisfy { $0 == "limits" || same($0, as: sent) }
     }
+
+    func same(_ key: String, as other: ProfileDoc) -> Bool { Self.tidied(json[key], key) == Self.tidied(other.json[key], key) }
 
     private static let sortedByTheServer: Set<String> = ["trips", "manual", "usual", "once"]
 

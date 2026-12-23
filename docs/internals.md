@@ -4330,6 +4330,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   or go when the step is left. Settings says "Saving…" after a second with no
   answer and "Saved" for two when nothing is left to save, never over another
   message (one may hold an "Undo"), and not for an edit the app makes itself;
+  "Not saved" keeps its 4 s until the choice that failed is made again and
+  saved, whatever else saves meanwhile (`ProfileSaver.Lost`);
   one save is in flight at a time and is never cancelled
   (whether it saved is known only from its answer); changes made meanwhile
   are replayed on what it saved. A failure takes back only the changes in that

@@ -53,6 +53,29 @@ final class ProfileSaver {
         awaitsAccount = true
     }
 
+    private struct Lost {
+        var wanted: ProfileDoc
+        var keys: Set<String>
+
+        func after(_ changes: [(inout ProfileDoc) -> Void], held: ProfileDoc) -> Lost? {
+            var next = self
+            for change in changes { change(&next.wanted) }
+            next.keys = keys.filter { !held.same($0, as: next.wanted) }
+            return next.keys.isEmpty ? nil : next
+        }
+    }
+
+    @ObservationIgnored private var lost: Lost?
+    var hasLost: Bool { lost != nil }
+    func forgetLost() { lost = nil }
+
+    private func lose(_ changes: [(inout ProfileDoc) -> Void], held: ProfileDoc) {
+        var wanted = held
+        for change in changes { change(&wanted) }
+        let missing = wanted.json.keys.filter { !held.same($0, as: wanted) }
+        lost = Lost(wanted: lost?.wanted ?? held, keys: (lost?.keys ?? []).union(missing)).after(changes, held: held)
+    }
+
     static let tries = 3
 
     @ObservationIgnored private var pendingByUser = false
@@ -138,6 +161,7 @@ final class ProfileSaver {
         confirmed = nil
         version = nil
         pending = []
+        lost = nil
         doneSaving()
     }
 
@@ -211,6 +235,7 @@ final class ProfileSaver {
                 version = tag
                 let before = confirmed
                 confirmed = saved
+                lost = lost?.after(changes, held: saved)
                 var shown = saved
                 for change in pending { change(&shown) }
                 doc = shown
@@ -235,6 +260,7 @@ final class ProfileSaver {
                 }
                 if !pendingByUser { doneSaving() }
                 if var shown = confirmed {
+                    lose(changes, held: shown)
                     for change in pending { change(&shown) }
                     doc = shown
                 }

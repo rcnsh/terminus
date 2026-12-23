@@ -551,6 +551,53 @@ private actor SaveGate {
         XCTAssertEqual(model.messageS, 4)
     }
 
+    private func failThePace(meanwhile: () -> Void = {}) async {
+        let save = "PUT /api/me/profile"
+        FakeServer.reply(save, .init(status: 500, body: #"{"error":"no luck"}"#))
+        FakeServer.hold(save)
+        model.edit { $0.walkPace = "fast" }
+        await FakeServer.until("sent") { FakeServer.asked.contains(save) }
+        meanwhile()
+        FakeServer.release(save)
+        FakeServer.hold(save)
+        await FakeServer.until("said") { model.message != nil }
+        FakeServer.reply(save, .init(body: #"{"walkPace":"normal","preferBus":false}"#))
+    }
+
+    private func assertStillNotSaved(line: UInt = #line) async {
+        let save = "PUT /api/me/profile"
+        await FakeServer.until("the other is sent") { FakeServer.asked(save).count == 2 }
+        try? await Task.sleep(for: .milliseconds(1_200))
+        XCTAssertEqual(model.message?.hasPrefix(L("Not saved. %@", "No luck")), true, "while the other saves", line: line)
+        FakeServer.release(save)
+        await FakeServer.quiet()
+        XCTAssertEqual(model.profile?.preferBus, false, line: line)
+        XCTAssertEqual(model.message?.hasPrefix(L("Not saved. %@", "No luck")), true, "after the other is saved", line: line)
+        XCTAssertEqual(model.messageS, 4, line: line)
+    }
+
+    func testSavedDoesNotHideThatSomethingElseWasNot() async {
+        await failThePace { model.edit { $0.preferBus = false } }
+        await assertStillNotSaved()
+    }
+
+    func testAnotherChoiceMadeAfterTheFailureDoesNotHideIt() async {
+        await failThePace()
+        model.edit { $0.preferBus = false }
+        await assertStillNotSaved()
+    }
+
+    func testAnotherFavouriteSavedDoesNotHideTheOneThatWasNot() async {
+        let save = "PUT /api/me/profile"
+        FakeServer.reply(save, .init(status: 500, body: #"{"error":"no luck"}"#))
+        model.edit { $0.addPlace(label: "Gym", to: "COM3") }
+        await FakeServer.until("said") { model.message != nil }
+        FakeServer.reply(save, .init(body: #"{"places":[{"key":"pool","label":"Pool","to":"UTOWN"}]}"#))
+        model.edit { $0.addPlace(label: "Pool", to: "UTOWN") }
+        await FakeServer.quiet()
+        XCTAssertEqual(model.message?.hasPrefix(L("Not saved. %@", "No luck")), true, model.message ?? "")
+    }
+
     func testALaterSaveTakesTheFailuresPlace() async {
         FakeServer.reply("PUT /api/me/profile", .init(status: 500, body: #"{"error":"no luck"}"#))
         model.edit { $0.walkPace = "fast" }

@@ -51,7 +51,8 @@ final class SettingsModel {
     private(set) var message: String?
     private(set) var messageID = 0
     private(set) var messageS: Double? = 4
-    private var isProgress = false
+    private var kind = Kind.other
+    private enum Kind { case other, progress, failure }
     private(set) var undo: (() -> Void)?
     private(set) var busy = false
 
@@ -204,14 +205,14 @@ final class SettingsModel {
     func leftPage() { saver.sendNow() }
 
     private func show(_ progress: ProfileSaver.Progress) {
-        let free = message == nil || isProgress
+        let free = message == nil || kind == .progress || (kind == .failure && !saver.hasLost)
         switch progress {
-        case .slow: if free { put(L("Saving…"), for: nil, isProgress: true) }
+        case .slow: if free { put(L("Saving…"), for: nil, .progress) }
         case .saved:
             guard free else { return Timings.answered(.profileSave) }
-            put(L("Saved"), for: 2, isProgress: true)
+            put(L("Saved"), for: 2, .progress)
             Timings.reached(.profileSave)
-        case .failed(let text): put(text, for: 4, isProgress: true)
+        case .failed(let text): put(text, for: 4, .failure)
         }
     }
 
@@ -421,16 +422,18 @@ final class SettingsModel {
         self.undo = undo
     }
 
-    private func put(_ text: String, for seconds: Double?, isProgress: Bool = false) {
+    private func put(_ text: String, for seconds: Double?, _ kind: Kind = .other) {
+        if kind != .failure { saver.forgetLost() }
         message = text
         messageS = seconds
         messageID += 1
-        self.isProgress = isProgress
+        self.kind = kind
         undo = nil
         announce(text)
     }
 
     func dismissMessage() {
+        saver.forgetLost()
         message = nil
         undo = nil
     }
