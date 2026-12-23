@@ -34,7 +34,7 @@ async function world() {
     await ctx.settle();
     return { res, d1Trips, statements, json: await res.json() };
   };
-  return { device, web, call };
+  return { env, device, web, call };
 }
 
 const ROUTES = [
@@ -73,3 +73,28 @@ test('GET /api/me/next again on the same isolate: the crowds are already known',
   const { d1Trips, statements } = await call('GET', '/api/me/next', device);
   assert.deepEqual({ d1Trips, statements }, { d1Trips: 2, statements: 3 });
 });
+
+for (const [path, body, asks] of [
+  ['/api/me/signal', { kind: 'location', lat: 1.2915, lon: 103.7805 }, 1],
+  ['/api/me/signal', { kind: 'away' }, 2],
+  ['/api/me/step', { trip: TRIP, to: null }, 1],
+]) {
+  test(`POST ${path} ${body.kind ?? ''}: the trip choices are read while the Trip object answers`, async () => {
+    const { env, device, call } = await world();
+    const events = [];
+    const batch = env.DB.batch;
+    env.DB.batch = (list) => (events.push('choices'), batch(list));
+    const get = env.TRIPS.get;
+    env.TRIPS.get = (id) => ({
+      fetch: async (...args) => {
+        const res = await get(id).fetch(...args);
+        await new Promise((r) => setTimeout(r, 5));
+        events.push('trip');
+        return res;
+      },
+    });
+    const { res } = await call('POST', path, device, body);
+    assert.equal(res.status, 200);
+    assert.deepEqual(events.slice(0, asks + 1), [...Array(asks - 1).fill('trip'), 'choices', 'trip']);
+  });
+}

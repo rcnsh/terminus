@@ -52,7 +52,7 @@ export async function loadRider(
   env: Env,
   userId: string,
   nowMs: number,
-  given: { profile?: Profile; day?: DayRecord | null; asked?: Ask } = {},
+  given: { profile?: Profile; day?: DayRecord | null | Promise<DayRecord | null>; asked?: Ask } = {},
 ): Promise<Rider> {
   const profile = given.profile ?? (await getProfile(env.DB!, userId, GRAPH));
   const [day, prefs] = await Promise.all([

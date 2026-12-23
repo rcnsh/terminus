@@ -586,10 +586,11 @@ export const ME_ROUTES: MeRoute[] = [
       const profile = await ownProfile(db, session);
       const asked = askOf(url);
       const here = typeof body?.lat === 'number' && typeof body?.lon === 'number' ? { ...asked, at: coords(body.lat, body.lon) } : asked;
-      const day = await loadDay(env, session.user.id, nowMs);
       if (kind === 'location') {
-        return json(await answerRequest(env, ctx, deps, await loadRider(env, session.user.id, nowMs, { profile, day }), here, nowMs));
+        const rider = await loadRider(env, session.user.id, nowMs, { profile, day: loadDay(env, session.user.id, nowMs) });
+        return json(await answerRequest(env, ctx, deps, rider, here, nowMs));
       }
+      const day = await loadDay(env, session.user.id, nowMs);
       if (kind === 'away' || kind === 'back') {
         const items: { key: string; rec: TripRecord | null }[] =
           kind === 'away'
@@ -599,9 +600,11 @@ export const ME_ROUTES: MeRoute[] = [
             : Object.entries(day?.trips ?? {})
                 .filter(([, r]) => r.away)
                 .map(([key]) => ({ key, rec: null }));
-        const after = items.length ? await saveSignals(env, session.user.id, items, nowMs) : day;
+        const rider = await loadRider(env, session.user.id, nowMs, {
+          profile,
+          day: items.length ? saveSignals(env, session.user.id, items, nowMs) : day,
+        });
         logSignal(env, kind);
-        const rider = await loadRider(env, session.user.id, nowMs, { profile, day: after });
         return json(await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash));
       }
       const now = await planned(env, ctx, unlogged(deps), { userId: session.user.id, profile, day, prefs: NO_PREFS }, here, nowMs);
@@ -635,8 +638,6 @@ export const ME_ROUTES: MeRoute[] = [
         );
       const profile = await ownProfile(db, session);
       if (!stepTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
-      const next = await updateTrip(env, session.user.id, { steps: { [trip]: to } }, nowMs);
-      logStep(env, body?.to === null ? 'best' : body?.dir === 'earlier' ? 'earlier' : 'later', trip);
       const query = askOf(url);
       const at = typeof body?.lat === 'number' && typeof body?.lon === 'number' ? coords(body.lat, body.lon) : query.at;
       const asked = trip.startsWith('place:')
@@ -644,7 +645,11 @@ export const ME_ROUTES: MeRoute[] = [
         : trip.startsWith('to:')
           ? { ...query, at, place: null, to: trip.slice(3) }
           : { ...query, at };
-      const rider = await loadRider(env, session.user.id, nowMs, { profile, day: next });
+      const rider = await loadRider(env, session.user.id, nowMs, {
+        profile,
+        day: updateTrip(env, session.user.id, { steps: { [trip]: to } }, nowMs),
+      });
+      logStep(env, body?.to === null ? 'best' : body?.dir === 'earlier' ? 'earlier' : 'later', trip);
       return json(await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash));
     },
   },
