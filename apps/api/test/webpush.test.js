@@ -136,6 +136,13 @@ test('a subscription the push service has dropped is forgotten', async () => {
   assert.equal(await pushToken(), null);
 });
 
+test('an app token is taken up to 2,048 characters', async () => {
+  const { call, cookie, pushToken } = await setup();
+  assert.equal((await call('/api/me/push', { method: 'POST', cookie, body: { token: 'x'.repeat(2048) } })).status, 200);
+  assert.equal((await call('/api/me/push', { method: 'POST', cookie, body: { token: 'y'.repeat(2049) } })).status, 400);
+  assert.equal(await pushToken(), 'x'.repeat(2048));
+});
+
 test('a bad subscription is refused, and without a VAPID key web push says it is off', async () => {
   const { env, call, cookie } = await setup();
   const bad = [{ endpoint: 'http://push.example.test/x', keys: { p256dh: 'AA', auth: 'AA' } }, { endpoint: ENDPOINT }, 'nope'];
@@ -149,6 +156,8 @@ test('a bad subscription is refused, and without a VAPID key web push says it is
     bad.push({ ...real, endpoint });
   }
   bad.push({ ...real, keys: { ...real.keys, p256dh: b64url(new Uint8Array(65)) } });
+  bad.push({ ...real, keys: { ...real.keys, p256dh: ' '.repeat(28_000) + real.keys.p256dh } });
+  bad.push({ ...real, keys: { ...real.keys, auth: ' '.repeat(28_000) + real.keys.auth } });
   for (const subscription of bad)
     assert.equal((await call('/api/me/push', { method: 'POST', cookie, body: { subscription } })).status, 400);
   delete env.VAPID_PRIVATE_KEY;

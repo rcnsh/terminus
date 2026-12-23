@@ -16,6 +16,9 @@ import {
   upcomingClass,
 } from '../src/timetable/profile.ts';
 import { withLang } from '../src/i18n.ts';
+import { pinnable } from '../src/accounts/profiles.ts';
+import { GRAPH, GRAPH_PUBLIC } from '../src/answer/graph.ts';
+import { allLandmarks, landmark } from '../src/answer/landmarks.ts';
 
 const STOPS = new Set(['PGP', 'COM3', 'UTOWN', 'KR-MRT', 'LT27']);
 const isStop = (c) => STOPS.has(c);
@@ -316,4 +319,15 @@ test("clock and card text: campus time in the client's 12- or 24-hour style", as
     ['00:00', '12:00\u00a0AM', '12:34\u00a0PM', '6:30\u00a0PM', '18:30'],
   );
   assert.deepEqual([slackText(260), slackText(20), slackText(-200)], ['4 min early', 'just in time', '~3 min late']);
+});
+
+test('a place code padded with spaces is refused, and every real one is short enough', () => {
+  const known = (c) => pinnable(GRAPH)(c) || landmark(c) !== null;
+  const codes = [...GRAPH.stops, ...GRAPH_PUBLIC.stops].map((s) => s.code).concat(allLandmarks().map(([code]) => code));
+  for (const field of ['trips', 'manual', 'places', 'once']) {
+    const entry = { ...cls(10, 12, 'COM3'), key: 'food', date: '2026-08-27' };
+    const saved = (to) => parseProfile({ [field]: [{ ...entry, label: 'Food', to }] }, known).ok;
+    for (const code of codes) assert.ok(saved(code), `${field} ${code}`);
+    assert.equal(saved(`${'\u3000'.repeat(4_000)}FRONTIER-FOOD`), false, field);
+  }
 });

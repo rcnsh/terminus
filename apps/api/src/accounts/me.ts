@@ -128,6 +128,7 @@ const notice = (title: string, icon: keyof typeof NOTICE_ICONS, inner: string) =
   page(title, `<div class="sent-icon ${icon}" aria-hidden="true">${NOTICE_ICONS[icon]}</div>${inner}`);
 
 const MAX_BODY_BYTES = 64 * 1024;
+const MAX_PUSH_TOKEN = 2_048;
 
 function emailOrigin(url: URL, env: Env): string {
   const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname.endsWith('.test');
@@ -750,7 +751,7 @@ export const ME_ROUTES: MeRoute[] = [
           await setPushToken(db, session.tokenHash, formatApnsToken(t), await pushLang(db, session.user.id), alerts, live, activity, h12);
         return json({ ok: true });
       }
-      if (!token || token.length > 4096 || token.startsWith(WEB_PREFIX))
+      if (!token || token.length > MAX_PUSH_TOKEN || token.startsWith(WEB_PREFIX))
         return json({ error: 'send token (the FCM registration token) or subscription' }, 400);
       await setPushToken(db, session.tokenHash, token);
       return json({ ok: true });

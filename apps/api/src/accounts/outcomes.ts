@@ -43,7 +43,7 @@ export function outcomeWrite(
     .bind(userId, key, sgtDate(nowMs), outcome, endOfDayMs(nowMs) - DAY_MS);
 }
 
-export const MAX_PREFS = 200;
+export const MAX_PREFS = 48;
 
 export async function setPref(
   db: D1Database,

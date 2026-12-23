@@ -1292,7 +1292,7 @@ export function paths(): Record<string, unknown> {
             properties: {
               token: {
                 type: 'string',
-                maxLength: 4096,
+                maxLength: 2048,
                 description:
                   'An FCM registration token; or from an iPhone `apns:<hex>` (its device token), `apnsla:<hex>` (its Live Activity token) or `apnsstart:<hex>` (the token that starts its Live Activity), with `:sandbox` from a development build.',
               },

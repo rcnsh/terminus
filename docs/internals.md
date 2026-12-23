@@ -962,8 +962,9 @@ change and once the second bus has gone (`changesAt`).
   - A POST to the object runs under `blockConcurrencyWhile`: it reads the
     day, waits for its body and writes the day back, and two devices'
     changes at once would otherwise put back a copy from before the other.
-    A day keeps at most `MAX_DAY_TRIPS` (64) trips and `STEP.maxTrips`
-    steps, so the record stays far below a stored value's size limit.
+    A day keeps at most `MAX_DAY_TRIPS` (32) trips, `STEP.maxTrips` (20)
+    steps, and the newest `MAX_DAY_PLANS` (40) plans and `MAX_DAY_REVS` (64)
+    counts of changes, so the record and its row in D1 stay under 42 KB.
   - A Live Activity's end, or a trip's end, that didn't go (APNs paused)
     fails the wake, so it's tried again rather than leaving a finished trip
     on the Lock Screen.
@@ -1430,9 +1431,14 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
   limited per account (`import:` on `RL_AUTH`): each can fetch 15 modules.
 - Trip keys from a client become stored rows (signals, outcomes, choices),
   so only the profile's own trips and a trip home are taken, and an
-  account keeps at most `MAX_PREFS` (200) trip choices, the oldest going
-  first. Answering a suggestion either way starts its count again, so the
+  account keeps at most `MAX_PREFS` (48) trip choices, the oldest going
+  first (the largest real timetable, 18 classes, answered both ways is 36).
+  Answering a suggestion either way starts its count again, so the
   same days can't suggest it twice.
+- A place code longer than `PROFILE_LIMITS.placeCode` (24) is refused: a code
+  padded with spaces is otherwise a known place, and it goes into every trip
+  key. A push token is at most `MAX_PUSH_TOKEN` (2,048 characters) and a web
+  push key `KEY_LENGTH`, whose base64 may also hold spaces.
 - `/api/me/day`'s plan is kept up to a minute per user (`dayCached`), keyed
   by everything it's worked out from (profile, today's record, clock,
   language, rough location), since a phone, a Mac and a tab each ask every

@@ -67,6 +67,8 @@ const PUSH_HOSTS = [
   /^([a-z0-9-]+\.)*notify\.windows\.com$/,
 ];
 
+const KEY_LENGTH = { p256dh: 100, auth: 32 } as const;
+
 export function parseSubscription(v: unknown): WebSubscription | null {
   const s = v as Partial<WebSubscription> | null;
   if (!s || typeof s.endpoint !== 'string' || s.endpoint.length > 1024) return null;
@@ -81,6 +83,7 @@ export function parseSubscription(v: unknown): WebSubscription | null {
   const p256dh = s.keys?.p256dh;
   const auth = s.keys?.auth;
   if (typeof p256dh !== 'string' || typeof auth !== 'string') return null;
+  if (p256dh.length > KEY_LENGTH.p256dh || auth.length > KEY_LENGTH.auth) return null;
   try {
     const key = fromB64url(p256dh);
     if (key.length !== 65 || key[0] !== 4 || fromB64url(auth).length !== 16) return null;

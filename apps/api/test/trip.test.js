@@ -1473,6 +1473,23 @@ test('a day keeps at most so many trip records', async () => {
   assert.equal(after.trips[SECOND], undefined);
 });
 
+test('a day keeps the latest plans and counts of changes, and no more', async () => {
+  const { MAX_DAY_PLANS, MAX_DAY_REVS } = await import('../src/push/tripdo.ts');
+  const { updateTrip } = await import('../src/answer/trip.ts');
+  const { env, TRIPS } = await setup();
+  const plan = { svc: 'D2', stop: 'PGP', board: null, arrive: null };
+  for (let i = 0; i < MAX_DAY_REVS + 5; i++)
+    await updateTrip({ ...env, TRIPS }, 'someone', { plans: { [`home:${i}`]: plan }, basis: { [`home:${i}`]: 0 } }, Date.now());
+  const day = await TRIPS.instances.get('someone').storage.get('day');
+  const last = `home:${MAX_DAY_REVS + 4}`;
+  assert.equal(Object.keys(day.plans).length, MAX_DAY_PLANS);
+  assert.equal(Object.keys(day.revs).length, MAX_DAY_REVS);
+  assert.deepEqual([Object.keys(day.plans).at(-1), Object.keys(day.revs).at(-1)], [last, last]);
+  const again = await updateTrip({ ...env, TRIPS }, 'someone', { plans: { 'home:30': plan }, basis: { 'home:30': 1 } }, Date.now());
+  assert.equal(again.revs['home:30'], 2, 'a trip already counted keeps its count');
+  assert.equal(Object.keys(again.revs).length, MAX_DAY_REVS);
+});
+
 test('a Trip object that never answers costs the card its trip state, not the card', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const stuck = { idFromName: (n) => n, get: () => ({ fetch: () => new Promise(() => {}) }) };

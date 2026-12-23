@@ -14,7 +14,9 @@ import { withTimedBindings } from '../timing.ts';
 import { probeAnswer } from '../whereabouts.ts';
 import { type Rowed, endDayRow, readsDayRows, writeDayRow } from '../answer/triprow.ts';
 
-export const MAX_DAY_TRIPS = 64;
+export const MAX_DAY_TRIPS = 32;
+export const MAX_DAY_PLANS = 40;
+export const MAX_DAY_REVS = 64;
 
 const MIN_WAKE_GAP_MS = 30_000;
 const MAX_RETRY_GAP_MS = 8 * 60_000;
@@ -141,7 +143,7 @@ export class Trip {
         else delete plans[key];
         bump(next, key);
       }
-      next.plans = plans;
+      next.plans = newest(plans, MAX_DAY_PLANS);
       changed = true;
     }
     for (const [key, step] of Object.entries(u.steps ?? {})) {
@@ -472,7 +474,7 @@ export class Trip {
   private async putPlan(date: string, key: string, plan: Plan, rev: number): Promise<number | null> {
     const next = today(await this.storedDay(), date);
     if (tripRev(next, key) !== rev) return null;
-    next.plans = { ...next.plans, [key]: plan };
+    next.plans = newest({ ...next.plans, [key]: plan }, MAX_DAY_PLANS);
     const r = bump(next, key);
     await this.putDay(next);
     return r;
@@ -490,9 +492,11 @@ export class Trip {
   }
 }
 
+const newest = <T>(kept: Record<string, T>, most: number): Record<string, T> => Object.fromEntries(Object.entries(kept).slice(-most));
+
 function bump(day: DayRecord, key: string): number {
   const r = tripRev(day, key) + 1;
-  day.revs = { ...day.revs, [key]: r };
+  day.revs = newest({ ...day.revs, [key]: r }, MAX_DAY_REVS);
   return r;
 }
 

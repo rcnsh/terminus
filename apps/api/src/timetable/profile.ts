@@ -92,6 +92,7 @@ export const PROFILE_LIMITS = {
   homeStops: 3,
   label: 60,
   placeLabel: 24,
+  placeCode: 24,
   usual: 30,
   once: 10,
   pinnedStops: 8,
@@ -126,9 +127,10 @@ const oneLine = (v: string): string => v.replace(/[\s\x00-\x1f\x7f]+/g, ' ').tri
 export function parseProfile(
   raw: unknown,
   isStop: (code: string) => boolean,
-  isPlace: (code: string) => boolean = isStop,
+  isKnownPlace: (code: string) => boolean = isStop,
   isPinnable: (code: string) => boolean = isStop,
 ): Result {
+  const isPlace = (code: string) => code.length <= PROFILE_LIMITS.placeCode && isKnownPlace(code);
   if (!isObj(raw)) return { ok: false, error: 'profile must be an object' };
   const p: Profile = structuredClone(DEFAULT_PROFILE);
 
