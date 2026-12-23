@@ -47,7 +47,7 @@ test('an old kept card says so, counts nothing down, and gives way to the fresh 
   assert.match(cardText(), /Updating times…/);
   assert.doesNotMatch(cardText(), /Leave|catch|Later|Earlier/);
   assert.equal($('#tab-now .countdown'), null);
-  assert.deepEqual(app.marks(), ['launch_first_frame', 'launch_old_card'], 'nobody can act on it, so it is not the first card');
+  assert.deepEqual(app.marks(), ['launch_old_card', 'launch_first_frame'], 'nobody can act on it, so it is not the first card');
   assert.deepEqual(
     app.D.timings.map(({ metric }) => metric),
     ['launch_first_frame'],

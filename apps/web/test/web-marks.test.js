@@ -283,7 +283,7 @@ const drawn = async () => {
 test('a kept card is the first card and never the fresh one, nor the first after setup', async () => {
   const { D, answers } = await openApp({ kept: LIVE, carried: 'onboarding_first_card' });
   await drawn();
-  assert.deepEqual(metrics(D), ['launch_first_frame cold', 'launch_first_card cold']);
+  assert.deepEqual(metrics(D), ['launch_first_card cold', 'launch_first_frame cold']);
   answers[0](Response.json(LIVE, { headers: { 'x-terminus-cached': String(Date.now()) } }));
   await drawn();
   assert.equal(D.timings.length, 2, "the service worker's copy is not this launch's answer");
@@ -366,7 +366,7 @@ for (const [name, kept, act] of [
     answers[0](Response.json(LIVE));
     await drawn();
     assert.ok(document.querySelector('.app-card .widget'));
-    assert.deepEqual(metrics(D), ['launch_first_frame cold', ...(kept ? ['launch_first_card cold'] : [])]);
+    assert.deepEqual(metrics(D), [...(kept ? ['launch_first_card cold'] : []), 'launch_first_frame cold']);
   });
 
 test('back on Now with no card yet, another place chosen is no longer the wait for the tab', async () => {

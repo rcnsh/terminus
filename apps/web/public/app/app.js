@@ -11,6 +11,7 @@ import {
   render,
   store,
   useEffect,
+  useLayoutEffect,
   useMedia,
   useRef,
   useShort,
@@ -96,6 +97,7 @@ const updated = store('');
 const finding = store(false);
 const banner = store(null);
 const day = store(null);
+const side = store('awaited');
 const removed = store(new Map());
 const undo = store(null);
 const searching = store(false);
@@ -316,6 +318,7 @@ function mapAheadSoon(ms = AHEAD_MS) {
 tab.subscribe(() => mapAheadSoon());
 
 const updatedAt = (ms) => t('Updated {0}', clock(new Date(ms).toISOString()));
+const isWide = () => window.matchMedia('(min-width: 800px)').matches;
 const isToday = (plan) => plan?.date === sgtDate(serverNow());
 
 function showAnswer(to, { data, cached }) {
@@ -369,6 +372,22 @@ function takeEarly() {
   return early;
 }
 
+const hasRows = (plan) => (plan?.items ?? []).length > 0;
+
+async function drawDay({ mine, planAsked, nextAsked }) {
+  const plan = await planAsked;
+  const usable = plan !== null && (plan.cached === null || isToday(plan.data));
+  if (!isWide() || !hasRows(plan?.data)) await nextAsked;
+  if (mine !== generation) return;
+  if (plan) {
+    lastPlan = plan;
+    planAt = Date.now();
+    removed.set((m) => new Map([...m].filter(([, at]) => at >= mine)));
+  }
+  if (usable) day.set(plan.data);
+  side.set((s) => (usable ? null : s && 'failed'));
+}
+
 async function refreshNow({ timed, waiting, launch }) {
   const mine = ++generation;
   stopFollowing();
@@ -388,6 +407,7 @@ async function refreshNow({ timed, waiting, launch }) {
       (answer) => ({ next: answer }),
       (err) => ({ next: null, failure: err }),
     );
+    const dayDrawn = askDay ? drawDay({ mine, planAsked, nextAsked }) : Promise.resolve();
     const followed = fresh ? followFix({ mine, to, sent, sentAt, fresh, answers }) : Promise.resolve();
     const { next, failure } = await nextAsked;
     if (failure?.message === 'signed out') return stopFollowing();
@@ -396,13 +416,8 @@ async function refreshNow({ timed, waiting, launch }) {
     if (live && !answers.second) showAnswer(to, next);
     if (live) followed.then(() => mine === generation && endTiming('card_settled'));
     const plan = await planAsked;
+    await dayDrawn;
     if (mine !== generation) return;
-    if (plan && askDay) {
-      lastPlan = plan;
-      planAt = Date.now();
-      if (plan.cached === null || isToday(plan.data)) day.set(plan.data);
-      removed.set((m) => new Map([...m].filter(([, at]) => at >= mine)));
-    }
     if (live || answers.second) return;
     const fallback = to.kind === 'plan' && (!next || isStale(next.data)) ? offlineNext(plan?.data, serverNow()) : null;
     if (fallback) {
@@ -449,14 +464,25 @@ async function kept(path, place = null) {
 }
 const keptCard = async (to) => (to.kind === 'stop' ? null : kept('/api/me/next', to.kind === 'place' ? to.key : null));
 
-async function drawKeptDay() {
-  const plan = await kept('/api/me/day');
-  if (isToday(plan) && !day.get()) day.set(plan);
+function drawKeptDay(plan) {
+  if (day.get()) return;
+  if (isToday(plan)) day.set(plan);
+  side.set(isToday(plan) || (plan && !hasRows(plan)) ? null : 'awaited');
+}
+
+async function drawKept() {
+  const to = target.get();
+  const [known, plan] = await Promise.all([keptCard(to), kept('/api/me/day')]);
+  drawKnown(to, known);
+  drawKeptDay(plan);
 }
 
 async function drawSeen() {
   const to = target.get();
-  const known = seen.get(seenKey(to)) ?? (await keptCard(to));
+  drawKnown(to, seen.get(seenKey(to)) ?? (await keptCard(to)));
+}
+
+function drawKnown(to, known) {
   if (to !== target.get()) return;
   if (known?.card && !fromEarlierDay(known)) {
     card.set({ a: known });
@@ -1281,12 +1307,27 @@ function todayRows(plan, gone, bar) {
   return { items, rows };
 }
 
-function Today() {
+const TODAY_AWAITED = [
+  ['4.2em', '62%', '78%'],
+  ['4.2em', '48%', '66%'],
+  ['4.2em', '56%', '72%'],
+];
+
+const TodayAwaited = ({ failed }) => html`
+  <section class=${failed ? 'today today-failed' : 'today'} aria-busy=${failed ? undefined : 'true'} aria-hidden=${failed ? 'true' : undefined}>
+    <h2 class="label">${t('Today')}</h2>
+    <div class="today-list" aria-hidden="true">
+      ${TODAY_AWAITED.map(([at, title, sub], i) => html`<div class="today-item" key=${i}><span class="at"><${Bar} w=${at} /></span><span class="what"><span class="title"><${Bar} w=${title} /></span><span class="sub"><${Bar} w=${sub} /></span></span></div>`)}
+    </div>
+  </section>
+`;
+
+function Today({ awaited = null }) {
   const plan = useStore(day);
   const gone = useStore(removed);
   const bar = useStore(undo);
   const { items, rows } = todayRows(plan, gone, bar);
-  if (!rows.length) return null;
+  if (!rows.length) return awaited && html`<${TodayAwaited} failed=${awaited === 'failed'} />`;
   return html`
     <section class="today" aria-labelledby="today-title">
       <h2 class="label" id="today-title" tabindex="-1">${t('Today')}</h2>
@@ -1465,11 +1506,12 @@ function TabBar() {
 
 function useNowSplit() {
   const wide = useMedia('(min-width: 800px)');
+  const awaited = useStore(side);
   const plan = useStore(day);
   const gone = useStore(removed);
   const bar = useStore(undo);
-  const split = wide && todayRows(plan, gone, bar).rows.length > 0;
-  useEffect(() => {
+  const split = wide && (awaited !== null || todayRows(plan, gone, bar).rows.length > 0);
+  useLayoutEffect(() => {
     document.body.classList.toggle('now-split', split);
   }, [split]);
   return split;
@@ -1477,15 +1519,18 @@ function useNowSplit() {
 
 function NowSide() {
   const box = useRef(null);
-  useEffect(() => {
+  const awaited = useStore(side);
+  useLayoutEffect(() => {
     const el = box.current;
     const tab = el?.closest('main');
     const foot = tab?.querySelector('.app-card > .card-foot');
     if (!el || !tab) return;
-    const seen = new ResizeObserver(() => {
+    const place = () => {
       tab.style.setProperty('--side-h', `${el.offsetHeight}px`);
       tab.style.setProperty('--foot-h', `${foot?.offsetHeight ?? 0}px`);
-    });
+    };
+    place();
+    const seen = new ResizeObserver(place);
     seen.observe(el);
     if (foot) seen.observe(foot);
     return () => {
@@ -1494,7 +1539,7 @@ function NowSide() {
       tab.style.removeProperty('--foot-h');
     };
   }, []);
-  return html`<div class="now-side" ref=${box}><${Today} /></div>`;
+  return html`<div class="now-side" ref=${box}><${Today} awaited=${awaited} /></div>`;
 }
 
 function Rail() {
@@ -1538,6 +1583,8 @@ function App() {
   `;
 }
 
+const KEPT_WAIT_MS = 50;
+
 async function start() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   navigator.serviceWorker?.addEventListener('message', (e) => {
@@ -1553,6 +1600,8 @@ async function start() {
     startTiming('launch_old_card', 'launch_old_card', 0);
     startTiming('card_settled', 'card_settled', 0);
   }
+  const keptDrawn = drawKept();
+  if (opening === 'now') await Promise.race([keptDrawn, new Promise((resolve) => setTimeout(resolve, KEPT_WAIT_MS))]);
   render(html`<${App} />`, document.getElementById('root'));
   render(html`<${Rail} />`, railRoot());
   endTiming('launch_first_frame');
@@ -1560,7 +1609,7 @@ async function start() {
   const said = perTab.get(SAY_KEY);
   if (said) toast(said, { error: true });
   perTab.remove(SAY_KEY);
-  await Promise.all([drawSeen(), drawKeptDay()]);
+  await keptDrawn;
   const first = refresh({ launch: true });
   try {
     me.set(await askMe());

@@ -1590,6 +1590,15 @@ map; and Settings. It uses the same routes as the account page, with the session
   a timeout of 0 fires first (seen on 23 December 2026). `acc` is the
   accuracy plus a walk's worth of the fix's age. The Stops tab and "Go later"
   send the place known, and a new fix there waits for their next request.
+- **Now in a wide window keeps its two panes from the first frame.** At 800 and
+  over, the last day plan kept decides (`drawKeptDay`): today's with rows shows
+  them, an earlier day's with rows or none kept shows "Today" over three
+  skeleton rows, and one with nothing in it means one column. The two kept
+  copies are read before the first draw, for 50 ms at most. The day's answer is
+  drawn when it comes, before the card or after it. An empty one waits for the
+  card, so the page becomes one column once. One that fails hides the skeleton
+  but keeps its height, so the line under it stays put. Narrower, Today is under
+  the card, so it waits for it.
 - **The first launch asks early** (`app/early.js`). With no service worker in
   control, the app's modules take a second or more to come on a slow
   connection. This small script, not a module, runs before them and sends the
