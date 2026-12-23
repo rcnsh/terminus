@@ -37,6 +37,50 @@ extension TokenStoreTests {
         await until { app.session > before }
     }
 
+    @MainActor @Test func aTokenThatVanishesTakesItsAccountsCardWithIt() async {
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        app.addPlace(code: "COM3", label: "PLACE OF A")
+        app.popoverOpen = false
+        #expect(TokenStore.write(nil))
+        await app.refresh(waiting: false)
+        #expect(!app.paired && !app.anonymous && !app.needsSetup)
+        #expect(app.plan == nil && app.day == nil && app.nearby == nil && app.updated == nil && app.added.isEmpty)
+        FakeServer.hold("/api/auth/anon")
+        app.startWithoutEmail()
+        #expect(app.signedInOrStarting && app.plan == nil && app.day == nil)
+        FakeServer.release("/api/auth/anon")
+        await until { !app.startingAnon }
+    }
+
+    @MainActor @Test func aTokenReplacedOnDiskIsAnotherAccount() async {
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        app.addPlace(code: "COM3", label: "PLACE OF A")
+        FakeServer.hold("/api/me/next", "/api/me/day")
+        #expect(TokenStore.write(tokenB))
+        let refresh = Task { await app.refresh(waiting: false) }
+        await until { FakeServer.senders("/api/me/next").last == tokenB }
+        #expect(app.plan == nil && app.day == nil && app.nearby == nil && app.added.isEmpty)
+        #expect(app.paired && !app.anonymous && !app.needsSetup && app.takeNewAccount() == nil)
+        FakeServer.release("/api/me/next")
+        FakeServer.release("/api/me/day")
+        _ = await refresh.value
+        await until { app.day != nil }
+        #expect(app.plan?.label == "CARD OF B" && app.day?.note == "B")
+    }
+
+    @MainActor @Test(arguments: [true, false]) func aButtonOnTheLastAccountsCardIsNotSentWithTheNewToken(_ onTheList: Bool) async throws {
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        let rowOfA = try #require(app.day?.items.first)
+        #expect(TokenStore.write(tokenB))
+        if onTheList { app.removeFromToday(rowOfA) } else { app.signal(CardAction(id: "boarded", label: "", trip: "a-trip")) }
+        #expect(app.plan == nil && app.day == nil)
+        await until { app.plan?.label == "CARD OF B" && app.day?.note == "B" }
+        #expect(!FakeServer.asked.contains("/api/me/signal"))
+    }
+
     @MainActor @Test func signingInToAnotherAccountLeavesNothingOfTheFirst() async throws {
         let app = await signedInWithoutAnEmail()
         defer { quit(app) }

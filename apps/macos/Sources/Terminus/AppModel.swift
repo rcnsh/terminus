@@ -359,7 +359,7 @@ final class AppModel {
     var signalling = false
 
     func choose(_ s: Suggestion, accept: Bool) {
-        guard !signalling, let token = TokenStore.read() else { return }
+        guard !signalling, let token = sameToken() else { return }
         signalling = true
         let gen = session
         Task {
@@ -376,7 +376,7 @@ final class AppModel {
     }
 
     func removeFromToday(_ item: DayPlan.Item) {
-        guard day?.items.contains(where: { $0.key == item.key }) == true, let token = TokenStore.read() else { return }
+        guard day?.items.contains(where: { $0.key == item.key }) == true, let token = sameToken() else { return }
         removeFailed = nil
         removedAt = day?.items.firstIndex { $0.key == item.key } ?? 0
         removedBefore = day.flatMap { $0.items.indices.contains(removedAt + 1) ? $0.items[removedAt + 1].key : nil }
@@ -409,14 +409,14 @@ final class AppModel {
     }
 
     func undoRemove() {
-        guard let item = removed, let token = TokenStore.read() else { return }
+        guard let item = removed, let token = sameToken() else { return }
         removed = nil
         removedTask?.cancel()
         Task { await send(CardAction(id: "reset", label: "", trip: item.key), token: token) }
     }
 
     func step(_ step: NextAnswer.Step, to: StepTarget?, dir: StepDirection?) {
-        guard !signalling, let token = TokenStore.read() else { return }
+        guard !signalling, let token = sameToken() else { return }
         signalling = true
         dropSecond()
         let t = target
@@ -469,7 +469,7 @@ final class AppModel {
             removeFromToday(item)
             return
         }
-        guard !signalling, let token = TokenStore.read() else { return }
+        guard !signalling, let token = sameToken() else { return }
         signalling = true
         Task {
             defer { signalling = false }
@@ -525,7 +525,7 @@ final class AppModel {
     }
 
     func deleteAnonymousAccount() {
-        guard let token = TokenStore.read() else { return }
+        guard let token = sameToken() else { return }
         Task {
             do {
                 try await Api(token: token).deleteAccount()
@@ -551,7 +551,7 @@ final class AppModel {
     }
 
     func goLater(atMin: Int) async -> String? {
-        guard let token = TokenStore.read(), target != .plan else { return nil }
+        guard let token = sameToken(), target != .plan else { return nil }
         let gen = session
         dropSecond()
         let here = Here(locator.useKnown())
@@ -578,7 +578,8 @@ final class AppModel {
         signInTask?.cancel()
         signInTask = Task {
             do {
-                anonToken = anonymous ? TokenStore.read() : nil
+                let token = heldToken()
+                anonToken = anonymous ? token : nil
                 let r = try await Api(token: anonToken).signInStart(email: email, name: deviceName)
                 if Task.isCancelled { return }
                 signingIn = false
@@ -729,6 +730,31 @@ final class AppModel {
         Task { try? await Api(token: token).logout() }
     }
 
+    private var lastToken: String?
+
+    private func heldToken() -> String? {
+        guard let token = TokenStore.read() else { return nil }
+        if let lastToken, lastToken != token {
+            log.notice("another account's token; starting over")
+            forgetAccount()
+            needsSetup = false
+            anonymous = false
+            added = []
+        }
+        lastToken = token
+        return token
+    }
+
+    private func sameToken() -> String? {
+        let before = session
+        let token = heldToken()
+        guard session == before else {
+            kick()
+            return nil
+        }
+        return token
+    }
+
     private func clearLocal() {
         forgetAccount()
         Marks.leftOff()
@@ -750,6 +776,7 @@ final class AppModel {
 
     func forgetAccount() {
         session += 1
+        lastToken = nil
         rerun = nil
         dropSecond()
         langSynced = false
@@ -833,13 +860,13 @@ final class AppModel {
 
     func sendReport() {
         let note = reportNote.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard reportReason != nil || !note.isEmpty else { return }
+        guard reportReason != nil || !note.isEmpty, let token = sameToken() else { return }
         let reason = reportReason
         reportSending = true
         Task {
             defer { reportSending = false }
             do {
-                try await Api(token: TokenStore.read()).report(reason: reason, note: note, answer: reported)
+                try await Api(token: token).report(reason: reason, note: note, answer: reported)
                 reporting = false
                 reportSent = true
                 reportClear?.cancel()
@@ -1037,12 +1064,11 @@ final class AppModel {
 
     @discardableResult
     func refresh(looped: Bool = false, waiting: Bool = true) async -> Fetch {
-        guard let token = TokenStore.read() else {
+        guard let token = heldToken() else {
             if !TokenStore.exists, !startingAnon {
                 log.notice("no token; showing pairing")
                 Kept.clear()
-                paired = false
-                Marks.leftOff()
+                if paired { clearLocal() } else { Marks.leftOff() }
             }
             return .skipped
         }

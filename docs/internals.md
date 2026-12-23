@@ -4555,7 +4555,10 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   the last account had in memory at that moment: its cards, list, boards,
   places, an undo or report half made, its reminder and the profile held for
   setup; the language is looked up again. Only the places added on this Mac
-  stay when someone who began without an email signs in.
+  stay when someone who began without an email signs in. A token file
+  removed or replaced by something other than the app counts too: each
+  refresh, and each button that sends something about what is on screen,
+  compares the token it has just read with the last one used (`heldToken`).
 - **Today's place** (`AppModel.todayShows`): the first frame takes the last
   day kept. Today's rows show at once; with none kept, or an earlier day's
   that had rows, three skeleton rows hold the place; a day kept with none
