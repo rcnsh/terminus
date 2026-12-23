@@ -1,0 +1,100 @@
+package sh.rcn.terminus
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+data class Fix(val lat: Double, val lon: Double, val accM: Double?, val ageMs: Long = 0) {
+    val usable: Boolean
+        get() = (accM ?: 0.0) <= FirstFix.MAX_ACC_M
+}
+
+internal interface Fixes {
+    fun known(): Fix?
+
+    fun fresh(): Deferred<Fix?>?
+}
+
+internal enum class WaitForFix {
+    Never,
+    WithNoPlace,
+    Always,
+}
+
+internal class PlacedAsk(
+    private val scope: CoroutineScope,
+    private val fixes: Fixes,
+    private val finding: (Boolean) -> Unit,
+    private val settled: () -> Unit,
+    private val graceMs: Long = FirstFix.FIX_GRACE_MS,
+) {
+    private var first: Job? = null
+    private var second: Job? = null
+
+    val asking: Boolean
+        get() = first?.isActive == true
+
+    var holding = false
+        private set
+
+    val settling: Boolean
+        get() = second?.isActive == true
+
+    fun start(wait: WaitForFix, ask: suspend (Fix?) -> Boolean) {
+        drop()
+        first = scope.launch {
+            val known = fixes.known()
+            val fresh = if (known != null && known.ageMs < FirstFix.RECENT_MS) null else fixes.fresh()
+            if (fresh == null) {
+                ask(known)
+                return@launch
+            }
+            val waits = wait == WaitForFix.Always || (wait == WaitForFix.WithNoPlace && known == null)
+            if (!waits) {
+                askAgainFrom(fresh, known, ask)
+                ask(known)
+                return@launch
+            }
+            if (wait == WaitForFix.WithNoPlace) finding(true)
+            holding = true
+            val got = withTimeoutOrNull(graceMs) { fresh.await() }
+            holding = false
+            finding(false)
+            val sent = got ?: fixes.known()
+            if (got == null && wait == WaitForFix.WithNoPlace && fresh.isActive) askAgainFrom(fresh, sent, ask, quietly = true)
+            ask(sent)
+        }
+    }
+
+    private fun askAgainFrom(fresh: Deferred<Fix?>, sent: Fix?, ask: suspend (Fix?) -> Boolean, quietly: Boolean = false) {
+        second = scope.launch {
+            if (!quietly && sent?.usable != true) finding(true)
+            val got = fresh.await()
+            if (FirstFix.reload(sent?.lat, sent?.lon, got?.lat, got?.lon, sent?.accM, got?.accM) && ask(got)) first?.cancel()
+            finding(false)
+            settled()
+        }
+    }
+
+    fun dropSecond() {
+        second?.cancel()
+        second = null
+        finding(false)
+    }
+
+    fun drop() {
+        first?.cancel()
+        holding = false
+        dropSecond()
+    }
+
+    suspend fun answered() {
+        while (true) {
+            val job = first ?: return
+            job.join()
+            if (first === job) return
+        }
+    }
+}

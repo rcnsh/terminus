@@ -222,7 +222,6 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         val token = store.token ?: return
         val keys = ask.map(::pinKey)
         keys.forEach(::mark)
-        lastPinned = ask
         asking.update { it + keys }
         try {
             val loc = location()
@@ -250,8 +249,6 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun pinKey(code: String) = "pin:$code"
 
-    private var lastPinned: List<String> = emptyList()
-
     private var fixing: kotlinx.coroutines.Job? = null
 
     private fun location(): android.location.Location? {
@@ -260,9 +257,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
             return it
         }
         if (fixing == null && Locator.hasForeground(ctx)) {
-            fixing = viewModelScope.launch {
-                if (Locator.fresh(ctx) != null && lastPinned.isNotEmpty()) refreshPinned(lastPinned, force = true)
-            }
+            fixing = viewModelScope.launch { Locator.fresh(ctx) }
         }
         return null
     }

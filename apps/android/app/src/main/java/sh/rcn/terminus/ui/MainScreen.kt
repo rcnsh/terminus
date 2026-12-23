@@ -144,13 +144,16 @@ internal fun MainScreen(
             Seen(Wait.OnboardingCard, askedAt = state.askedAt),
             Seen(Wait.PlaceCard, askedAt = state.askedAt.takeIf { state.target != Target.Plan }),
         )
+        WhenDrawn(Seen(Wait.CardSettled, askedAt = state.settledAt))
     }
 
     LaunchedEffect(Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             location.recheck()
+            var waiting = true
             while (true) {
-                vm.load()
+                vm.load(waiting = waiting)
+                waiting = false
                 delay(maxOf(POLL_MS, sh.rcn.terminus.Quiet.waitMs()))
             }
         }
@@ -306,6 +309,7 @@ internal fun MainScreen(
                             listOfNotNull(
                                     state.error,
                                     state.fetchedAt?.let { stringResource(R.string.updated_at, clock(ctx, it)) },
+                                    if (state.finding) stringResource(R.string.finding_you) else null,
                                 )
                                 .joinToString(" · ")
                         val refreshing = stringResource(R.string.refreshing)
@@ -315,7 +319,7 @@ internal fun MainScreen(
                             Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 20.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (state.loading) {
+                            if (state.loading || state.finding) {
                                 CircularProgressIndicator(
                                     Modifier.size(12.dp).semantics { contentDescription = refreshing },
                                     strokeWidth = 2.dp,

@@ -3830,14 +3830,24 @@ How `apps/android` behaves where the code alone doesn't say why
   the fused, network and GPS providers that could be least wrong now, its
   accuracy plus 1.3 m/s of walking since it was taken (`acc`); a fix that
   gives no accuracy counts as 1 km, so it never beats one that does.
-  `FirstFix` (the same on the iPhone and the web) asks with a fix under
-  60 s old at once, else waits 1.5 s for a fresh one before asking with
-  what it has, and asks once more if the fresh fix is over 50 m from the
-  one sent; a fix whose `acc` is over the API's 200 m counts as none.
+  `PlacedAsk` decides when a request goes (the location ADR): with someone
+  waiting, at once with the newest place under 10 minutes old, or with
+  none; when that place is over a minute old or missing a new fix is asked
+  for at the same time, and `FirstFix.reload` says whether it is worth one
+  more request (usable, and over 50 m from the one sent, or the one sent
+  was none or worse than the API's 200 m). There is never a third, and a
+  chip, a button on the card, a pull or leaving the tab drops the second.
+  A pull while the fix is awaited asks again rather than saying "up to
+  date". A poll still waits up to 1.5 s for the fix and sends one request,
+  so walking doesn't double them. Nearby with no place at all holds its
+  first request for those 1.5 s, since it has nothing to show without one.
+  While the location question is open Nearby asks for nothing.
 - **How long things take** (`Waits.kt`, `ui/Drawn.kt`). A `Wait` begins with
   the tap or launch and ends when a frame with the content has been drawn:
   `WhenDrawn` sits beside that content and asks for the frame's commit
-  callback. A tab's content counts once its fade in starts, and a fresh
+  callback. `card_settled` (logged only) runs from the same start to the
+  second answer, or to the fix that needed none; a card asked for once has
+  none. A tab's content counts once its fade in starts, and a fresh
   card only if it was asked for after the wait began, so a card already on
   its way when the user tapped ends nothing. A map wait ends on a frame
   MapLibre has drawn: `map_first_bus` on the first with one of the

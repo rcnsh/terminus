@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity() {
         val night = Configuration.UI_MODE_NIGHT_MASK
         if (before.uiMode and night != newConfig.uiMode and night) enableEdgeToEdge()
         if (before.locales != newConfig.locales) {
-            vm.load(restart = true)
+            vm.load(restart = true, waiting = false)
             vm.loadDay()
         }
     }
@@ -313,11 +313,15 @@ private fun App(
     var screen by rememberSaveable { mutableStateOf(Screen.Main) }
     var tab by rememberSaveable { mutableStateOf(linkTab ?: Tab.Now) }
     val go = { to: Tab ->
-        if (to != tab) Waits.left()
+        if (to != tab) {
+            Waits.left()
+            vm.leftTab()
+        }
         tab = to
     }
     val show = { to: Screen ->
         Waits.left()
+        vm.leftTab()
         screen = to
     }
     LaunchedEffect(linkTab) {
@@ -354,7 +358,8 @@ private fun App(
             account.setupShown()
         }
     }
-    if (!state.paired || setup || screen != Screen.Main || tab != Tab.Now) NotShown(Seen(Wait.FirstCard), Seen(Wait.FreshCard))
+    if (!state.paired || setup || screen != Screen.Main || tab != Tab.Now)
+        NotShown(Seen(Wait.FirstCard), Seen(Wait.FreshCard), Seen(Wait.CardSettled))
     if (state.paired && !setup && screen == Screen.Main) {
         Tabs(
             tab,
@@ -426,7 +431,7 @@ private fun App(
     }
     LaunchedEffect(acct.langSaved) {
         if (acct.langSaved > 0) {
-            vm.load(restart = true)
+            vm.load(restart = true, waiting = false)
             vm.loadDay(restart = true)
         }
     }
@@ -505,6 +510,7 @@ private fun Tabs(
                 Waits.begin(Wait.MapStreets)
             } else Waits.begin(Wait.TabSwitch, t.name)
             if (t == Tab.Now || t == Tab.Nearby) Waits.begin(Wait.TabFresh, t.name)
+            if (t == Tab.Now) Waits.begin(Wait.CardSettled)
         }
         if (t == Tab.Now && tab != Tab.Now) vm.load(restart = true)
         if (t == Tab.Settings && tab == Tab.Settings) settingsAgain.tryEmit(Unit)

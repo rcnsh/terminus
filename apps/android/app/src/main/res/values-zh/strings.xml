@@ -285,6 +285,7 @@
     <string name="off_at">在 %1$s 下车</string>
     <string name="off_at_time">%2$s 在 %1$s 下车</string>
     <string name="off_campus">校外，或我自己选车站</string>
+    <string name="finding_you">正在确定你的位置…</string>
     <string name="offline">离线</string>
     <string name="ok">确定</string>
     <string name="old_times">时间可能已过时 · 点按 ↻ 刷新</string>

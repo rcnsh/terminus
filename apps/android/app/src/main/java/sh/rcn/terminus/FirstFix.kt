@@ -5,13 +5,11 @@ object FirstFix {
 
     const val FIX_GRACE_MS = 1_500L
 
-    const val FALLBACK_MS = 10 * 60_000L
+    const val KNOWN_MS = 10 * 60_000L
 
     const val MAX_ACC_M = 200.0
 
     const val MOVED_M = 50.0
-
-    fun <T> toSend(fresh: T?, fallback: T?): T? = fresh ?: fallback
 
     fun reload(
         sentLat: Double?,

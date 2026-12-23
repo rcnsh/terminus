@@ -288,6 +288,7 @@
     <string name="off_at">off at %1$s</string>
     <string name="off_at_time">Off at %1$s %2$s</string>
     <string name="off_campus">Off campus, or I\'ll pick a stop</string>
+    <string name="finding_you">Finding where you are…</string>
     <string name="offline">Offline</string>
     <string name="ok">OK</string>
     <string name="old_times">Times may be out of date · tap ↻ to refresh</string>

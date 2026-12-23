@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,7 +18,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import sh.rcn.terminus.Api
 import sh.rcn.terminus.ApiError
 import sh.rcn.terminus.CardAction
@@ -27,6 +27,8 @@ import sh.rcn.terminus.DayPlan
 import sh.rcn.terminus.Destination
 import sh.rcn.terminus.Destinations
 import sh.rcn.terminus.FirstFix
+import sh.rcn.terminus.Fix
+import sh.rcn.terminus.Fixes
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.LiveService
@@ -36,6 +38,7 @@ import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.Outdated
 import sh.rcn.terminus.ParseError
 import sh.rcn.terminus.Place
+import sh.rcn.terminus.PlacedAsk
 import sh.rcn.terminus.Pull
 import sh.rcn.terminus.PullOutcome
 import sh.rcn.terminus.Push
@@ -49,6 +52,7 @@ import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.UpdateRequired
 import sh.rcn.terminus.Wait
+import sh.rcn.terminus.WaitForFix
 import sh.rcn.terminus.Waits
 import sh.rcn.terminus.deviceName
 import sh.rcn.terminus.hour12
@@ -64,12 +68,15 @@ data class UiState(
     val rawAnswers: Map<Target, String> = emptyMap(),
     val nearby: List<NearbyStop>? = null,
     val nearbyLoading: Boolean = false,
+    val nearbyFinding: Boolean = false,
     val nearbyError: String? = null,
     val nearbyFetchedAt: Long? = null,
     val nearbyAskedAt: Long? = null,
     val places: List<Place> = emptyList(),
     val added: List<Destinations.Dest> = emptyList(),
     val loading: Boolean = false,
+    val finding: Boolean = false,
+    val settledAt: Long? = null,
     val error: String? = null,
     val fetchedAt: Long? = null,
     val askedAt: Long? = null,
@@ -154,19 +161,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val state: StateFlow<UiState> = _state
-    private var loadJob: Job? = null
 
-    private var nearbyJob: Job? = null
+    private val fixes =
+        object : Fixes {
+            private var running: Deferred<Fix?>? = null
+            private var last: Location? = null
 
-    private var freshFix: Deferred<Location?>? = null
-    private var lastFresh: Location? = null
+            override fun known(): Fix? {
+                val ctx = getApplication<Application>()
+                if (!Locator.hasForeground(ctx)) return null
+                return listOfNotNull(last, Locator.lastKnown(ctx))
+                    .maxByOrNull { it.time }
+                    ?.let(Locator::fixOf)
+                    ?.takeIf { it.ageMs < FirstFix.KNOWN_MS }
+            }
+
+            override fun fresh(): Deferred<Fix?>? {
+                val ctx = getApplication<Application>()
+                if (!Locator.hasForeground(ctx)) return null
+                return running?.takeIf { it.isActive }
+                    ?: viewModelScope.async { Locator.fresh(ctx)?.also { last = it }?.let(Locator::fixOf) }.also { running = it }
+            }
+        }
+
+    private val asks = CoroutineScope(viewModelScope.coroutineContext + account)
+
+    private val cards =
+        PlacedAsk(
+            asks,
+            fixes,
+            finding = { on -> _state.update { it.copy(finding = on) } },
+            settled = { _state.update { it.copy(settledAt = SystemClock.uptimeMillis()) } },
+        )
+
+    private val boards = PlacedAsk(asks, fixes, finding = { on -> _state.update { it.copy(nearbyFinding = on) } }, settled = {})
 
     private val cardWaits = arrayOf(Seen(Wait.FirstCard), Seen(Wait.TabSwitch, Tab.Now.name))
     private val freshCardWaits =
         arrayOf(Seen(Wait.FreshCard), Seen(Wait.TabFresh, Tab.Now.name), Seen(Wait.OnboardingCard), Seen(Wait.PlaceCard))
 
     private fun noCard() {
-        Waits.drop(*freshCardWaits)
+        Waits.drop(*freshCardWaits, Seen(Wait.CardSettled))
         if (_state.value.answer == null) Waits.drop(*cardWaits)
     }
 
@@ -175,8 +210,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.nearby == null) Waits.drop(Seen(Wait.TabSwitch, Tab.Nearby.name))
     }
 
-    private var refixJob: Job? = null
-    private var nearbyRefixJob: Job? = null
+    private fun dropSecondAsks() {
+        cards.dropSecond()
+        boards.dropSecond()
+        Waits.drop(Seen(Wait.CardSettled))
+    }
+
+    fun leftTab() = dropSecondAsks()
 
     private val answeredAt = mutableMapOf<Target, Long>()
 
@@ -227,7 +267,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (on) {
             Refresher.schedule(ctx)
             store.lastAnswer()?.let { (a, at) -> Refresher.scheduleNext(ctx, a, at) }
-            load(restart = true)
+            load(restart = true, waiting = false)
         } else {
             LeaveAlerts.cancel(ctx)
             if (!Refresher.active(ctx)) Refresher.cancel(ctx)
@@ -254,11 +294,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val token = store.token ?: return
         val target = _state.value.target
         if (target == Target.Plan) return
+        dropSecondAsks()
         viewModelScope.launch(account) {
             val ctx = getApplication<Application>()
             try {
-                val (loc, _) = locate(ctx)
-                val json = Api(token, hour12 = hour12(ctx)).once(target, atMin, loc?.latitude, loc?.longitude, Locator.accOf(loc))
+                val at = fixes.known()
+                val json = Api(token, hour12 = hour12(ctx)).once(target, atMin, at?.lat, at?.lon, at?.accM)
                 val now = System.currentTimeMillis()
                 Refresher.scheduleNext(ctx, store.saveAnswer(json, now, sentWith = token) ?: return@launch, now)
                 select(Target.Plan)
@@ -316,6 +357,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun endAccount() {
         account.cancelChildren()
+        dropSecondAsks()
         _state.update { it.copy(loading = false, nearbyLoading = false, signalling = false, reportSending = false) }
     }
 
@@ -365,6 +407,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun send(token: String, target: Target, call: suspend (Api, Application) -> org.json.JSONObject) {
         if (_state.value.signalling) return
+        dropSecondAsks()
         _state.update { it.copy(signalling = true, error = null) }
         viewModelScope.launch(account) {
             val ctx = getApplication<Application>()
@@ -407,6 +450,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun choose(s: sh.rcn.terminus.Suggestion, accept: Boolean) {
         val token = store.token ?: return
         if (_state.value.signalling) return
+        dropSecondAsks()
         _state.update { it.copy(signalling = true, error = null) }
         viewModelScope.launch(account) {
             try {
@@ -426,6 +470,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val token = store.token ?: return
         val items = _state.value.day?.items.orEmpty()
         val at = items.indexOfFirst { it.key == item.key }.takeIf { it >= 0 } ?: return
+        dropSecondAsks()
         _state.update { s ->
             s.copy(
                 day = s.day?.let { d -> d.copy(items = d.items.filter { it.key != item.key }) },
@@ -457,6 +502,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun undoRemove() {
         val item = _state.value.removed?.takeIf { !it.failed }?.item ?: return
         val token = store.token ?: return
+        dropSecondAsks()
         _state.update { it.copy(removed = null) }
         viewModelScope.launch(account) {
             val ctx = getApplication<Application>()
@@ -574,179 +620,148 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun locate(ctx: Application): Pair<Location?, Deferred<Location?>?> {
-        val now = System.currentTimeMillis()
-        val recent = lastFresh?.takeIf { now - it.time < FirstFix.RECENT_MS } ?: Locator.lastKnown(ctx, maxAgeMs = FirstFix.RECENT_MS)
-        if (recent != null) return recent to null
-        val fresh =
-            freshFix?.takeIf { it.isActive } ?: viewModelScope.async { Locator.fresh(ctx)?.also { lastFresh = it } }.also { freshFix = it }
-        val got = withTimeoutOrNull(FirstFix.FIX_GRACE_MS) { fresh.await() }
-        val loc = FirstFix.toSend(got, Locator.lastKnown(ctx, maxAgeMs = FirstFix.FALLBACK_MS))
-        return loc to (if (got == null) fresh else null)
-    }
-
-    private fun refixLater(fresh: Deferred<Location?>, sent: Location?, again: () -> Unit): Job {
-        val sentAccM = Locator.accOf(sent)
-        return viewModelScope.launch(account) {
-            val got = fresh.await()
-            if (FirstFix.reload(sent?.latitude, sent?.longitude, got?.latitude, got?.longitude, sentAccM, Locator.accOf(got))) again()
-        }
-    }
-
-    fun load(restart: Boolean = false, refix: Boolean = true) {
+    fun load(restart: Boolean = false, waiting: Boolean = true) {
         val token = store.token
         if (token == null) {
             Waits.left()
             if (_state.value.paired) _state.value = UiState(paired = false, pairError = Session.message(store.takeSignedOut()))
             return
         }
-        if (loadJob?.isActive == true) {
-            if (!restart) return
-            loadJob?.cancel()
-        }
-        refixJob?.cancel()
-        nearbyRefixJob?.cancel()
-        loadJob =
-            viewModelScope.launch(account) {
-                _state.update { it.copy(loading = true, liveUpdates = store.liveUpdates) }
-                val ctx = getApplication<Application>()
-                val (loc, fresh) = locate(ctx)
-                if (fresh != null && refix) refixJob = refixLater(fresh, loc) { load(restart = true, refix = false) }
-                val api = Api(token, hour12 = hour12(ctx))
-                val s = _state.value
-                try {
-                    val askedAt = SystemClock.uptimeMillis()
-                    val json = api.nextJson(s.target, loc?.latitude, loc?.longitude, Locator.accOf(loc))
-                    val now = System.currentTimeMillis()
-                    val answer =
-                        (if (s.target == Target.Plan) store.saveAnswer(json, now, sentWith = token) else NextAnswer.parse(json))
-                            ?: run {
-                                noCard()
-                                return@launch _state.update { it.copy(loading = false) }
-                            }
-                    Waits.answered(askedAt, *freshCardWaits)
-                    if (s.target == Target.Plan) {
-                        val before = _state.value.answers[Target.Plan]
-                        val dayAge = now - store.dayFetchedAt
-                        if (
-                            _state.value.day == null ||
-                                dayAge > DAY_MAX_AGE_MS ||
-                                store.dayLang != L.header() ||
-                                before?.destLabel != answer.destLabel ||
-                                before?.card?.phase != answer.card?.phase
-                        )
-                            loadDay()
-                        Refresher.scheduleNext(ctx, answer, now)
-                        store.lastError = null
-                    }
-                    answeredAt[s.target] = now
-                    _state.update {
-                        it.copy(
-                            answers = it.answers + (s.target to answer),
-                            rawAnswers = it.rawAnswers + (s.target to json.toString()),
-                            places = answer.places,
-                            loading = false,
-                            error = null,
-                            fetchedAt = now,
-                            askedAt = askedAt,
-                            updateRequired = false,
-                        )
-                    }
-                    if (s.target == Target.Plan) redrawLater(ctx)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: UpdateRequired) {
-                    noCard()
-                    _state.update { it.copy(loading = false, error = null, updateRequired = true) }
-                } catch (e: ApiError) {
-                    noCard()
-                    if (rejected(e, token) || e.status == 401) _state.update { it.copy(loading = false) }
-                    else _state.update { it.copy(loading = false, error = e.message) }
-                } catch (e: ParseError) {
-                    noCard()
-                    _state.update {
-                        it.copy(
-                            loading = false,
-                            error = if (it.update != null) L.s(R.string.update_to_continue) else L.s(R.string.unexpected_answer),
-                        )
-                    }
-                } catch (e: Exception) {
-                    noCard()
-                    _state.update { it.copy(loading = false, error = L.s(R.string.offline)) }
-                }
-            }
+        if (cards.asking && !restart && !(waiting && cards.holding)) return
+        dropSecondAsks()
+        _state.update { it.copy(loading = true, liveUpdates = store.liveUpdates) }
+        cards.start(if (waiting) WaitForFix.Never else WaitForFix.Always) { place -> loadFrom(token, place) }
     }
 
-    fun loadNearby(restart: Boolean = false, refix: Boolean = true) {
-        val token = store.token ?: return load()
-        if (nearbyJob?.isActive == true) {
-            if (!restart) return
-            nearbyJob?.cancel()
-        }
-        nearbyRefixJob?.cancel()
-        refixJob?.cancel()
-        nearbyJob =
-            viewModelScope.launch(account) {
-                _state.update { it.copy(nearbyLoading = true) }
-                val ctx = getApplication<Application>()
-                val (loc, fresh) = locate(ctx)
-                if (fresh != null && refix) nearbyRefixJob = refixLater(fresh, loc) { loadNearby(restart = true, refix = false) }
-                val failed = { why: String? ->
-                    noStops()
-                    _state.update { it.copy(nearbyLoading = false, nearbyError = why) }
-                }
-                try {
-                    val askedAt = SystemClock.uptimeMillis()
-                    val stops = Api(token, hour12 = hour12(ctx)).nearby(loc?.latitude, loc?.longitude, Locator.accOf(loc))
-                    val now = System.currentTimeMillis()
-                    nearbyAnsweredAt = now
-                    Waits.answered(askedAt, Seen(Wait.TabFresh, Tab.Nearby.name))
-                    _state.update {
-                        it.copy(
-                            nearby = stops,
-                            nearbyLoading = false,
-                            nearbyError = null,
-                            nearbyFetchedAt = now,
-                            nearbyAskedAt = askedAt,
-                            updateRequired = false,
-                        )
+    private suspend fun loadFrom(token: String, place: Fix?): Boolean {
+        val ctx = getApplication<Application>()
+        val api = Api(token, hour12 = hour12(ctx))
+        val s = _state.value
+        try {
+            val askedAt = SystemClock.uptimeMillis()
+            val json = api.nextJson(s.target, place?.lat, place?.lon, place?.accM)
+            val now = System.currentTimeMillis()
+            val answer =
+                (if (s.target == Target.Plan) store.saveAnswer(json, now, sentWith = token) else NextAnswer.parse(json))
+                    ?: run {
+                        noCard()
+                        _state.update { it.copy(loading = false) }
+                        return false
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: UpdateRequired) {
-                    noStops()
-                    _state.update { it.copy(nearbyLoading = false, nearbyError = L.s(R.string.update_to_continue), updateRequired = true) }
-                } catch (e: ApiError) {
-                    failed(if (rejected(e, token) || e.status == 401) null else e.message)
-                } catch (e: ParseError) {
-                    failed(if (_state.value.update != null) L.s(R.string.update_to_continue) else L.s(R.string.unexpected_answer))
-                } catch (e: Exception) {
-                    failed(L.s(R.string.offline))
-                }
+            Waits.answered(askedAt, *freshCardWaits)
+            if (!cards.settling) Waits.drop(Seen(Wait.CardSettled))
+            if (s.target == Target.Plan) {
+                val before = _state.value.answers[Target.Plan]
+                val dayAge = now - store.dayFetchedAt
+                if (
+                    _state.value.day == null ||
+                        dayAge > DAY_MAX_AGE_MS ||
+                        store.dayLang != L.header() ||
+                        before?.destLabel != answer.destLabel ||
+                        before?.card?.phase != answer.card?.phase
+                )
+                    loadDay()
+                Refresher.scheduleNext(ctx, answer, now)
+                store.lastError = null
             }
+            answeredAt[s.target] = now
+            _state.update {
+                it.copy(
+                    answers = it.answers + (s.target to answer),
+                    rawAnswers = it.rawAnswers + (s.target to json.toString()),
+                    places = answer.places,
+                    loading = false,
+                    error = null,
+                    fetchedAt = now,
+                    askedAt = askedAt,
+                    updateRequired = false,
+                )
+            }
+            if (s.target == Target.Plan) redrawLater(ctx)
+            return true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: UpdateRequired) {
+            noCard()
+            _state.update { it.copy(loading = false, error = null, updateRequired = true) }
+        } catch (e: ApiError) {
+            noCard()
+            if (rejected(e, token) || e.status == 401) _state.update { it.copy(loading = false) }
+            else _state.update { it.copy(loading = false, error = e.message) }
+        } catch (e: ParseError) {
+            noCard()
+            _state.update {
+                it.copy(
+                    loading = false,
+                    error = if (it.update != null) L.s(R.string.update_to_continue) else L.s(R.string.unexpected_answer),
+                )
+            }
+        } catch (e: Exception) {
+            noCard()
+            _state.update { it.copy(loading = false, error = L.s(R.string.offline)) }
+        }
+        return false
+    }
+
+    fun loadNearby(restart: Boolean = false, waiting: Boolean = true) {
+        val token = store.token ?: return load()
+        if (boards.asking && !restart && !(waiting && boards.holding && _state.value.nearby != null)) return
+        dropSecondAsks()
+        _state.update { it.copy(nearbyLoading = true) }
+        boards.start(if (waiting) WaitForFix.WithNoPlace else WaitForFix.Always) { place -> loadNearbyFrom(token, place) }
+    }
+
+    private suspend fun loadNearbyFrom(token: String, place: Fix?): Boolean {
+        val ctx = getApplication<Application>()
+        val failed = { why: String? ->
+            noStops()
+            _state.update { it.copy(nearbyLoading = false, nearbyError = why) }
+        }
+        try {
+            val askedAt = SystemClock.uptimeMillis()
+            val stops = Api(token, hour12 = hour12(ctx)).nearby(place?.lat, place?.lon, place?.accM)
+            val now = System.currentTimeMillis()
+            nearbyAnsweredAt = now
+            Waits.answered(askedAt, Seen(Wait.TabFresh, Tab.Nearby.name))
+            _state.update {
+                it.copy(
+                    nearby = stops,
+                    nearbyLoading = false,
+                    nearbyError = null,
+                    nearbyFetchedAt = now,
+                    nearbyAskedAt = askedAt,
+                    updateRequired = false,
+                )
+            }
+            return true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: UpdateRequired) {
+            noStops()
+            _state.update { it.copy(nearbyLoading = false, nearbyError = L.s(R.string.update_to_continue), updateRequired = true) }
+        } catch (e: ApiError) {
+            failed(if (rejected(e, token) || e.status == 401) null else e.message)
+        } catch (e: ParseError) {
+            failed(if (_state.value.update != null) L.s(R.string.update_to_continue) else L.s(R.string.unexpected_answer))
+        } catch (e: Exception) {
+            failed(L.s(R.string.offline))
+        }
+        return false
     }
 
     suspend fun pull(): PullOutcome {
         val start = System.currentTimeMillis()
-        if (loadJob?.isActive != true && !Pull.shouldFetch(answeredAt[_state.value.target], start)) return PullOutcome.UpToDate
+        if (!cards.asking && !cards.settling && !Pull.shouldFetch(answeredAt[_state.value.target], start)) return PullOutcome.UpToDate
         load()
-        while (true) {
-            val job = loadJob ?: break
-            job.join()
-            if (loadJob === job) break
-        }
+        cards.answered()
         return Pull.outcome(fetched = true, ok = (answeredAt[_state.value.target] ?: 0) >= start)
     }
 
     suspend fun pullNearby(): PullOutcome {
         val start = System.currentTimeMillis()
-        if (nearbyJob?.isActive != true && !Pull.shouldFetch(nearbyAnsweredAt, start)) return PullOutcome.UpToDate
+        if (!boards.asking && !boards.settling && !Pull.shouldFetch(nearbyAnsweredAt, start)) return PullOutcome.UpToDate
         loadNearby()
-        while (true) {
-            val job = nearbyJob ?: break
-            job.join()
-            if (nearbyJob === job) break
-        }
+        boards.answered()
         return Pull.outcome(fetched = true, ok = (nearbyAnsweredAt ?: 0) >= start)
     }
 

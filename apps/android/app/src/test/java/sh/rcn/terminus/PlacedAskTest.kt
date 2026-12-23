@@ -1,0 +1,285 @@
+package sh.rcn.terminus
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlacedAskTest {
+    private val here = Fix(1.2949, 103.7749, 10.0)
+    private val near = here.copy(lat = here.lat + 0.00036)
+    private val far = here.copy(lat = here.lat + 0.0018)
+    private val vague = far.copy(accM = 500.0)
+
+    private fun Fix.aged(ms: Long) = copy(ageMs = ms)
+
+    private class Phone(private val scope: CoroutineScope, var known: Fix?, val allowed: Boolean = true) : Fixes {
+        val fix = CompletableDeferred<Fix?>()
+        var searches = 0
+        val sent = mutableListOf<Fix?>()
+        val finding = mutableListOf<Boolean>()
+        var settled = 0
+        var reply: suspend (Fix?) -> Boolean = { true }
+        val ask = PlacedAsk(scope, this, { if (finding.lastOrNull() ?: false != it) finding += it }, { settled++ }, graceMs = 60)
+
+        override fun known(): Fix? = known.takeIf { allowed }
+
+        override fun fresh(): Deferred<Fix?>? = if (allowed) fix.also { searches++ } else null
+
+        fun start(wait: WaitForFix) =
+            ask.start(wait) {
+                sent += it
+                reply(it)
+            }
+    }
+
+    private fun on(known: Fix?, allowed: Boolean = true, test: suspend Phone.() -> Unit): Unit = runBlocking {
+        val job = Job(coroutineContext[Job])
+        Phone(CoroutineScope(coroutineContext + job), known, allowed).test()
+
+        job.cancel()
+    }
+
+    private suspend fun rest() = repeat(10) { yield() }
+
+    @Test
+    fun aPlaceUnderAMinuteOldIsSentAloneWithNoNewFix() =
+        on(here.aged(59_000)) {
+            start(WaitForFix.Never)
+            rest()
+            assertEquals(listOf(here.aged(59_000)), sent)
+            assertEquals(0, searches)
+            assertFalse(ask.settling)
+        }
+
+    @Test
+    fun anOlderPlaceGoesAtOnceAndAFixFarFromItAsksOnceMore() =
+        on(here.aged(5 * 60_000L)) {
+            start(WaitForFix.Never)
+            rest()
+            assertEquals(listOf(here.aged(5 * 60_000L)), sent)
+            assertTrue(ask.settling)
+            fix.complete(far)
+            rest()
+            assertEquals(listOf(here.aged(5 * 60_000L), far), sent)
+            assertTrue(finding.isEmpty())
+            assertEquals(1, settled)
+        }
+
+    @Test
+    fun aFixCloseToThePlaceSentAsksNothing() =
+        on(here.aged(5 * 60_000L)) {
+            start(WaitForFix.Never)
+            rest()
+            fix.complete(near)
+            rest()
+            assertEquals(1, sent.size)
+            assertEquals(1, settled)
+        }
+
+    @Test
+    fun aPlaceTheServerWouldDropIsAskedAgainFromAnyUsableFixAndSaysSo() =
+        on(here.copy(accM = 390.0, ageMs = 4 * 60_000L)) {
+            start(WaitForFix.Never)
+            rest()
+            assertEquals(listOf(true), finding)
+            fix.complete(here)
+            rest()
+            assertEquals(2, sent.size)
+            assertEquals(listOf(true, false), finding)
+        }
+
+    @Test
+    fun withNoPlaceTheCardIsAskedForAtOnceAndAgainFromTheFix() =
+        on(null) {
+            start(WaitForFix.Never)
+            rest()
+            assertEquals(listOf<Fix?>(null), sent)
+            assertEquals(listOf(true), finding)
+            fix.complete(here)
+            rest()
+            assertEquals(listOf(null, here), sent)
+            assertEquals(listOf(true, false), finding)
+        }
+
+    @Test
+    fun aFixThatFailsOrIsTooVagueSendsNothingAndTheNoteGoes() {
+        for (got in listOf(null, vague)) on(null) {
+            start(WaitForFix.Never)
+            rest()
+            fix.complete(got)
+            rest()
+            assertEquals(listOf<Fix?>(null), sent)
+            assertEquals(listOf(true, false), finding)
+            assertEquals(1, settled)
+        }
+    }
+
+    @Test
+    fun withoutPermissionThereIsNoPlaceNoFixAndNoNote() {
+        for (wait in WaitForFix.entries) on(here, allowed = false) {
+            start(wait)
+            rest()
+            assertEquals(listOf<Fix?>(null), sent)
+            assertEquals(0, searches)
+            assertTrue(finding.isEmpty())
+        }
+    }
+
+    @Test
+    fun aSecondRequestNeverLeadsToAThird() =
+        on(null) {
+            start(WaitForFix.Never)
+            rest()
+            known = far.aged(2 * 60_000L)
+            fix.complete(here)
+            rest()
+            delay(100)
+            assertEquals(listOf(null, here), sent)
+            assertEquals(1, searches)
+            assertFalse(ask.settling)
+        }
+
+    @Test
+    fun aDroppedSecondRequestIsNeverSent() =
+        on(null) {
+            start(WaitForFix.Never)
+            rest()
+            ask.dropSecond()
+            fix.complete(here)
+            rest()
+            assertEquals(listOf<Fix?>(null), sent)
+            assertEquals(listOf(true, false), finding)
+            assertEquals(0, settled)
+        }
+
+    @Test
+    fun aFirstAnswerSlowerThanTheSecondIsDropped() =
+        on(null) {
+            var firstLanded = false
+            reply = { place ->
+                if (place == null) {
+                    delay(80)
+                    firstLanded = true
+                }
+                true
+            }
+            start(WaitForFix.Never)
+            rest()
+            fix.complete(here)
+            rest()
+            delay(120)
+            assertEquals(listOf(null, here), sent)
+            assertFalse(firstLanded)
+        }
+
+    @Test
+    fun aSecondRequestThatFailsLeavesTheFirstToAnswer() =
+        on(null) {
+            var firstLanded = false
+            reply = { place ->
+                if (place == null) {
+                    delay(80)
+                    firstLanded = true
+                }
+                place == null
+            }
+            start(WaitForFix.Never)
+            rest()
+            fix.complete(here)
+            ask.answered()
+            assertTrue(firstLanded)
+        }
+
+    @Test
+    fun aPollWaitsForTheFixAndSendsOneRequest() =
+        on(here.aged(5 * 60_000L)) {
+            start(WaitForFix.Always)
+            rest()
+            assertTrue(sent.isEmpty())
+            assertTrue(ask.holding)
+            fix.complete(far)
+            rest()
+            assertEquals(listOf(far), sent)
+            assertFalse(ask.settling)
+            assertTrue(finding.isEmpty())
+        }
+
+    @Test
+    fun aPollWhoseFixIsLateSendsTheOlderPlaceAndNothingAfter() =
+        on(here.aged(5 * 60_000L)) {
+            start(WaitForFix.Always)
+            delay(100)
+            assertEquals(listOf(here.aged(5 * 60_000L)), sent)
+            fix.complete(far)
+            rest()
+            assertEquals(1, sent.size)
+            assertFalse(ask.holding)
+        }
+
+    @Test
+    fun nearbyWithAKnownPlaceAsksAtOnce() =
+        on(here.aged(5 * 60_000L)) {
+            start(WaitForFix.WithNoPlace)
+            rest()
+            assertEquals(1, sent.size)
+            fix.complete(far)
+            rest()
+            assertEquals(2, sent.size)
+        }
+
+    @Test
+    fun nearbyWithNoPlaceHoldsForTheFixAndSaysSo() =
+        on(null) {
+            start(WaitForFix.WithNoPlace)
+            rest()
+            assertTrue(sent.isEmpty())
+            assertEquals(listOf(true), finding)
+            fix.complete(here)
+            rest()
+            assertEquals(listOf(here), sent)
+            assertEquals(listOf(true, false), finding)
+        }
+
+    @Test
+    fun nearbyGivesUpHoldingThenAsksOnceMoreIfTheFixComesLate() =
+        on(null) {
+            start(WaitForFix.WithNoPlace)
+            delay(100)
+            assertEquals(listOf<Fix?>(null), sent)
+            assertEquals(listOf(true, false), finding)
+            fix.complete(here)
+            rest()
+            assertEquals(listOf(null, here), sent)
+        }
+
+    @Test
+    fun nearbyWhoseFixFailsAsksWithNoPlaceAtOnceAndOnlyOnce() =
+        on(null) {
+            fix.complete(null)
+            start(WaitForFix.WithNoPlace)
+            rest()
+            assertEquals(listOf<Fix?>(null), sent)
+            assertFalse(ask.settling)
+        }
+
+    @Test
+    fun startingAgainDropsBothRequestsOfTheLastTime() =
+        on(null) {
+            start(WaitForFix.Never)
+            rest()
+            known = here
+            start(WaitForFix.Never)
+            rest()
+            fix.complete(far)
+            rest()
+            assertEquals(listOf(null, here), sent)
+        }
+}

@@ -1,21 +1,12 @@
 package sh.rcn.terminus
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FirstFixTest {
     private val lat = 1.2949
     private val lon = 103.7749
-
-    @Test
-    fun theFreshFixIsSentWhenItCameInTimeElseTheOlderOneElseNone() {
-        assertEquals("fresh", FirstFix.toSend("fresh", "older"))
-        assertEquals("older", FirstFix.toSend(null, "older"))
-        assertNull(FirstFix.toSend<String>(null, null))
-    }
 
     @Test
     fun anAnswerSentWithoutAFixIsAskedAgainOnceOneComes() {

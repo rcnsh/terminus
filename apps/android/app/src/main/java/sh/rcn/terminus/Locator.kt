@@ -26,6 +26,9 @@ object Locator {
 
     fun accOf(loc: Location?): Double? = loc?.let { Math.round(uncertaintyM(it)).toDouble() }
 
+    fun fixOf(loc: Location): Fix =
+        Fix(loc.latitude, loc.longitude, accOf(loc), ageMs = (System.currentTimeMillis() - loc.time).coerceAtLeast(0))
+
     fun hasForeground(ctx: Context) = granted(ctx, Manifest.permission.ACCESS_COARSE_LOCATION)
 
     fun lastKnown(ctx: Context, maxAgeMs: Long = MAX_AGE_MS): Location? {

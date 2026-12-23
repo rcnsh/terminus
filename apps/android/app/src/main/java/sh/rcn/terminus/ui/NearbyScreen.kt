@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +36,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import sh.rcn.terminus.Locator
 import sh.rcn.terminus.Quiet
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Seen
@@ -46,19 +48,26 @@ import sh.rcn.terminus.widget.clock
 internal fun NearbyScreen(state: UiState, vm: MainViewModel, insets: PaddingValues, act: NearbyActions) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val location = rememberLocationAsk { allowed -> if (allowed) vm.loadNearby(restart = true) }
     var asked by rememberSaveable { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(!asked && !Locator.hasForeground(ctx)) }
+    val location = rememberLocationAsk {
+        asking = false
+        vm.loadNearby(restart = true)
+    }
     LaunchedEffect(Unit) {
-        if (!asked && !location.allowed) {
+        if (asking) {
             asked = true
             location.ask()
         }
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(asking) {
+        if (asking) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             location.recheck()
+            var waiting = true
             while (true) {
-                vm.loadNearby()
+                vm.loadNearby(waiting = waiting)
+                waiting = false
                 delay(maxOf(POLL_MS, Quiet.waitMs()))
             }
         }
@@ -81,9 +90,13 @@ internal fun NearbyScreen(state: UiState, vm: MainViewModel, insets: PaddingValu
                         LocationCard(stringResource(R.string.nearby_location_ask), location, Modifier.padding(bottom = 12.dp))
                     if (state.nearby?.isEmpty() == true)
                         Text(stringResource(R.string.no_stops_near), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else NearbyList(state.nearby, state.nearbyLoading, act)
+                    else NearbyList(state.nearby, state.nearbyLoading || asking, act)
                     val footer =
-                        listOfNotNull(state.nearbyError, state.nearbyFetchedAt?.let { stringResource(R.string.updated_at, clock(ctx, it)) })
+                        listOfNotNull(
+                                state.nearbyError,
+                                state.nearbyFetchedAt?.let { stringResource(R.string.updated_at, clock(ctx, it)) },
+                                if (state.nearbyFinding) stringResource(R.string.finding_you) else null,
+                            )
                             .joinToString(" · ")
                     val refreshing = stringResource(R.string.refreshing)
                     Row(
