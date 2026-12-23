@@ -15,6 +15,13 @@ const SAVING_SHOWS_MS = 1_000;
 const RUN_MS = 400;
 
 let toastTimer = null;
+let lostTimer = null;
+const lostShows = () => Boolean(lostTimer && toastText.get()?.error);
+function sayLost(text) {
+  toast(text, { error: true });
+  clearTimeout(lostTimer);
+  lostTimer = setTimeout(() => (lostTimer = null), TOAST_MS);
+}
 export function toast(text, { error = false, action = null, ms = action ? TOAST_MS * 1.5 : TOAST_MS } = {}) {
   if (!error && !action && toastText.get()?.action) return null;
   const shown = action ? { text, error, action } : { text, error };
@@ -125,7 +132,7 @@ function sayingSaved(changes) {
   if (!changes.some((c) => !awaited.has(c) && !own.has(c))) return;
   savedOwed = true;
   savingTimer ??= setTimeout(() => {
-    savingToast = toast(t('Saving…'), { ms: null });
+    savingToast = lostShows() ? null : toast(t('Saving…'), { ms: null });
   }, SAVING_SHOWS_MS);
 }
 
@@ -168,7 +175,7 @@ function sendSave() {
       }
       profile.set(withChanges(saved, pending));
       if (!pending.length) {
-        if (savedOwed) toast(t('Saved'), { ms: SAVED_MS });
+        if (savedOwed && !lostShows()) toast(t('Saved'), { ms: SAVED_MS });
         saidEnough();
         endTiming('profile_save');
       }
@@ -182,7 +189,7 @@ function sendSave() {
       pending = [...again, ...pending];
       if (confirmed) profile.set(withChanges(confirmed.doc, pending));
       if (!waiting && changes.some((c) => !awaited.has(c) || keeping.has(c)))
-        toast(err.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'), { error: true });
+        sayLost(err.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'));
       throw err;
     } finally {
       sending = null;

@@ -1745,7 +1745,8 @@ map; and Settings. It uses the same routes as the account page, with the session
   or goes when its field is left, the page changes or the browser hides it. One
   `PUT` is in flight at a time, so ten quick taps make two. The toast says
   "Saving…" after a second with no reply and "Saved" once nothing is left to
-  send, never over a message with an "Undo". The app's own edits (the language
+  send, never over a message with an "Undo", nor for 4 s over a "Not saved"
+  (`lostShows`): another change saving does not hide that one was lost. The app's own edits (the language
   it follows) and pins, whose star says it, are saved without a word; a failure
   is always said, and takes back only what was in that save.
 - **Starting without an email** (`account/app.js`, `onboarding.js`). The tap on

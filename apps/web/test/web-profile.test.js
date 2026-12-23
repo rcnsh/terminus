@@ -428,13 +428,40 @@ test('a failed save takes back only its own change, says so, and the later one i
         : real(url, init);
     const said = [];
     const stop = P.toastText.subscribe((x) => x && said.push(x.text));
+    const saved = P.saves.get();
     P.edit((p) => (p.walkPace = 'fast'));
     P.edit((p) => (p.clock = '12'));
     fail();
-    await until(() => server.doc.clock === '12' && said.includes('Saved'));
+    await until(() => server.doc.clock === '12' && P.saves.get() > saved);
     assert.deepEqual(P.profile.get(), { walkPace: 'normal', clock: '12' });
-    assert.equal(said[0], 'Not saved. Something broke.');
+    assert.deepEqual(said, ['Not saved. Something broke.'], 'the later save does not hide that the first was lost');
+    tick(4_000);
+    P.edit((p) => (p.walkPace = 'slow'));
+    await until(() => server.doc.walkPace === 'slow' && said.includes('Saved'));
+    assert.equal(P.toastText.get().text, 'Saved', 'four seconds on, a save says so again');
     stop?.();
+  });
+});
+
+test('"Saving…" does not hide a "Not saved" either', async () => {
+  await withServer({ walkPace: 'normal', clock: '24' }, async (server) => {
+    const real = globalThis.fetch;
+    let fail = null;
+    globalThis.fetch = (url, init) =>
+      init?.method === 'PUT' && !fail
+        ? new Promise((ok) => (fail = () => ok(new Response('{"error":"something broke"}', { status: 500 }))))
+        : real(url, init);
+    const saved = P.saves.get();
+    P.edit((p) => (p.walkPace = 'fast'));
+    P.edit((p) => (p.clock = '12'));
+    const release = server.hold();
+    fail();
+    await until(() => server.puts.length === 1);
+    tick(1_000);
+    assert.equal(P.toastText.get().text, 'Not saved. Something broke.');
+    release();
+    await until(() => server.doc.clock === '12' && P.saves.get() > saved);
+    assert.equal(P.toastText.get().text, 'Not saved. Something broke.');
   });
 });
 
