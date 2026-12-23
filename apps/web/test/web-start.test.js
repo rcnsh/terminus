@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import NEW_PROFILE from '../../../fixtures/setup/profile.json' with { type: 'json' };
 import { buildCampusMap, buildDestinations } from '../../api/src/map/campus.ts';
 import { GRAPH } from '../../api/src/answer/graph.ts';
 import { residenceList } from '../../api/src/answer/residences.ts';
-import { visit } from './_app.mjs';
+import { CARD, drawn, visit } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { settle } from './_dom.mjs';
 
@@ -13,7 +14,7 @@ const CAMPUS = { stops: map.stops, routes: map.routes, destinations: buildDestin
 const MADE = {
   ok: true,
   me: { email: null, anonymous: true, onboarding: 'full' },
-  profile: { version: 1, clock: 'auto', places: [], trips: [], pinnedStops: [], seen: [], limits: { homeStops: 3 } },
+  profile: { version: 1, ...NEW_PROFILE },
   profileVersion: '"0"',
 };
 const KEY = { turnstileSiteKey: 'key' };
@@ -47,14 +48,18 @@ function fakeCheck() {
   return check;
 }
 
-async function openAccount({ config = {}, search = '?next=/app/' } = {}) {
+async function openAccount({ config = {}, search = '?next=/app/', me = null } = {}) {
   sessionStorage?.clear?.();
   const { load } = visit(`https://terminus.run/account/${search}`, '<main id="root"></main><nav id="who"></nav>');
   sessionStorage.clear();
   Object.defineProperty(document, 'readyState', { value: 'complete', configurable: true });
   const registered = [];
+  const heard = [];
   Object.defineProperty(navigator, 'serviceWorker', {
-    value: { register: async (path) => registered.push(path), addEventListener() {} },
+    value: {
+      register: async (path) => registered.push(path),
+      addEventListener: (type, f) => type === 'message' && heard.push(f),
+    },
     configurable: true,
   });
   delete window.turnstile;
@@ -64,7 +69,9 @@ async function openAccount({ config = {}, search = '?next=/app/' } = {}) {
   globalThis.fetch = (path, init = {}) => {
     const url = new URL(path, 'https://terminus.run');
     if (url.pathname === '/api/me')
-      return (asked.push({ path: '/api/me' }), Promise.resolve(Response.json({ error: 'Sign in' }, { status: 401 })));
+      return (
+        asked.push({ path: '/api/me' }), Promise.resolve(me ? Response.json(me) : Response.json({ error: 'Sign in' }, { status: 401 }))
+      );
     return new Promise((ok, fail) => {
       const body = init.body ? JSON.parse(init.body) : undefined;
       const one = { path: url.pathname, method: init.method ?? 'GET', body, ifMatch: init.headers?.['if-match'] };
@@ -91,6 +98,8 @@ async function openAccount({ config = {}, search = '?next=/app/' } = {}) {
     await pass(160);
   };
   let left = null;
+  let reloads = 0;
+  Object.defineProperty(location, 'reload', { value: () => reloads++, configurable: true });
   const replace = location.replace.bind(location);
   Object.defineProperty(location, 'replace', { value: (to) => (left = to), configurable: true });
   return {
@@ -104,6 +113,12 @@ async function openAccount({ config = {}, search = '?next=/app/' } = {}) {
     campus: () => of('/api/campus'),
     imports: () => of('/api/me/import'),
     left: () => left,
+    of,
+    reloads: () => reloads,
+    endedElsewhere: async () => {
+      for (const f of heard) f({ data: { kind: 'campus', status: 401 } });
+      await settle(20);
+    },
     replace,
     tapStart: () => click($('.signin-alt .link-btn')),
     next: () => click($('.ob-actions .btn.accent')),
@@ -399,4 +414,81 @@ test('the marks: the first step ends its wait before the account, which has its 
   await landed(s);
   drawFrame();
   assert.deepEqual(marks(), ['start_tap_next_screen', 'start_account_ready']);
+});
+
+const EMAIL = { email: 'a@u.nus.edu', anonymous: false, onboarding: null };
+const A_HOME = { ...MADE.profile, version: 4, home: { stops: ['PGPR', 'PGP'] }, walkPace: 'fast' };
+const chosenHome = () => document.querySelectorAll('.ob-tile[aria-checked="true"]').length;
+const previewText = () => document.querySelector('.side-preview')?.textContent ?? '';
+
+async function throughSetup(s) {
+  await s.tapStart();
+  assert.equal(s.puts().length, 0, 'nothing is saved before there is an account');
+  await landed(s);
+  await s.next();
+  await s.next();
+  await s.campus()[0]?.answer(CAMPUS);
+  assert.equal(chosenHome(), 0, 'no home stop chosen');
+  while (s.puts().some((x) => !x.done)) {
+    const put = s.puts().find((x) => !x.done);
+    put.done = true;
+    await saved(put);
+  }
+  await s.click(s.skipLink());
+  await saved(s.puts().at(-1), 2);
+  await pass(240);
+  return s;
+}
+const afterReload = (s, options) => (s.reloads() ? openAccount(options) : s);
+
+for (const [name, open] of [
+  [
+    'made in this page',
+    async () => {
+      const s = await openAccount({ search: '' });
+      await s.tapStart();
+      await landed(s);
+      await s.next();
+      await s.next();
+      await s.campus()[0].answer(CAMPUS);
+      await s.pickHome();
+      assert.equal(chosenHome(), 1);
+      return s;
+    },
+  ],
+  [
+    'signed in by email',
+    async () => {
+      const s = await openAccount({ search: '', me: EMAIL });
+      await s.of('/api/me/profile')[0].answer(A_HOME, 200, { etag: '"4"' });
+      await s.campus()[0].answer(CAMPUS);
+      await drawn();
+      await s.of('/api/me/next')[0].answer(CARD);
+      for (const put of s.puts()) await saved(put, 5);
+      assert.match(previewText(), /GEA1000/);
+      return s;
+    },
+  ],
+])
+  test(`an account ${name}, ended elsewhere, leaves nothing for the next one made in the tab: no home stop, save or card`, async () => {
+    const first = await open();
+    const before = first.asked.length;
+    await first.endedElsewhere();
+    const second = await afterReload(first, { search: '' });
+    if (second === first) first.asked.splice(0, before);
+    await throughSetup(second);
+    for (const { body } of second.puts()) assert.deepEqual([body.home, body.walkPace], [null, 'normal']);
+    assert.ok(document.querySelector('.side-preview'));
+    assert.doesNotMatch(previewText(), /GEA1000/);
+    assert.equal(first.reloads(), 1);
+  });
+
+test('word that a session ended leaves the form and setup alone while this page has had no account', async () => {
+  const s = await openAccount();
+  await s.endedElsewhere();
+  assert.equal(s.reloads(), 0);
+  await s.tapStart();
+  await s.endedElsewhere();
+  assert.equal(s.reloads(), 0);
+  assert.equal(s.heading(), 'Welcome to terminus');
 });

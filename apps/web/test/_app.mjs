@@ -4,7 +4,9 @@ import classBus from '../../../fixtures/answers/class-bus.json' with { type: 'js
 import dayPlan from '../../../fixtures/answers/day.json' with { type: 'json' };
 import { dropTimers, elapsed, pass, runTimers, timersOf } from './_clock.mjs';
 import { page, settle } from './_dom.mjs';
-import { memoryStorage, read, useLang } from './_web.mjs';
+import { memoryStorage, read, useLang, web } from './_web.mjs';
+
+const { render } = await web('assets/ui.js');
 
 export const CARD = classBus;
 export const DAY = dayPlan;
@@ -52,7 +54,13 @@ export const drawn = async () => {
   await settle(10);
 };
 
+function leavePage() {
+  for (const el of globalThis.document?.querySelectorAll?.('[id]') ?? []) if ('__k' in el) render(null, el);
+  drawFrame();
+}
+
 export function visit(url, html = '') {
+  leavePage();
   const w = page({ url, html });
   frames = [];
   intervals.length = 0;

@@ -182,6 +182,11 @@ export async function forgetAccountHere() {
   await Promise.race([unsubscribe, new Promise((r) => setTimeout(r, 2000))]);
 }
 
+export async function leaveAccount() {
+  await forgetAccountHere();
+  location.reload();
+}
+
 export async function signedOut() {
   await forgetAccountHere();
   globalThis.location?.replace('/account/?next=/app/');

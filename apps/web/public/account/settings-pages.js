@@ -13,7 +13,7 @@ import {
   useState,
   useStore,
 } from '../assets/ui.js';
-import { api, clock, clockOpts, forgetAccountHere, locale, locationError, serverNow, spaced, t } from './dom.js';
+import { api, clock, clockOpts, forgetAccountHere, leaveAccount, locale, locationError, serverNow, spaced, t } from './dom.js';
 import { Journey, STYLES, cardStyle, setCardStyle, styleHint, styleName } from './journey.js';
 import {
   campus,
@@ -1116,8 +1116,7 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
     } catch (err) {
       return toast(err.message, { error: true });
     }
-    await forgetAccountHere();
-    location.reload();
+    await leaveAccount();
   };
   const remove = async () => {
     const typed = prompt(t('This deletes your account, timetable, favourites and paired devices immediately. Type DELETE to confirm.'));

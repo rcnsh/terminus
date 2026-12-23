@@ -11,7 +11,7 @@ import {
   useState,
   useStore,
 } from '../assets/ui.js';
-import { api, forgetAccountHere, t } from './dom.js';
+import { api, leaveAccount, t } from './dom.js';
 import { edit, lists, profile, reloadProfile, stopName } from './profile.js';
 import {
   About,
@@ -61,8 +61,7 @@ const TITLES = {
 
 async function signOut() {
   await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
-  await forgetAccountHere();
-  location.reload();
+  await leaveAccount();
 }
 
 const addEmailFromApp = () => location.assign('/account/?add=1&next=/app/');

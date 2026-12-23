@@ -1,5 +1,5 @@
 import { Fill, MARK, Rich, html, render, store, useEffect, useInterval, useRef, useState, useStore } from '../assets/ui.js';
-import { SAY_KEY, api, carryTiming, dropTiming, endTiming, forgetAccountHere, hour12, startTiming, t } from './dom.js';
+import { SAY_KEY, api, carryTiming, dropTiming, endTiming, forgetAccountHere, hour12, leaveAccount, startTiming, t } from './dom.js';
 import { Card, Message, Report } from './preview.js';
 import { Toast, campusRefused, loadCampus, loadProfile, saves, startDraft, startProfile, toast, walkSpeed } from './profile.js';
 import { Livery } from './livery.js';
@@ -27,12 +27,12 @@ const ADD = params.get('add') === '1';
 
 const page = store({ view: 'loading', me: null, adding: false, error: null });
 const account = store({ status: 'ready' });
+let hasHeldAccount = false;
 const set = (patch) => page.set((s) => ({ ...s, ...patch }));
 
 async function signOut() {
   await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
-  await forgetAccountHere();
-  location.reload();
+  await leaveAccount();
 }
 
 const startAdding = () => {
@@ -130,6 +130,7 @@ async function createAccount(turnstile) {
   try {
     const made = await api('/api/auth/anon/web', { method: 'POST', body: { turnstile: await turnstile.passed() } });
     endTiming('start_account_ready');
+    hasHeldAccount = true;
     set({ me: made.me });
     account.set({ status: 'ready' });
     startProfile(made.profile, made.profileVersion);
@@ -472,6 +473,7 @@ async function start() {
     }
     throw err;
   }
+  hasHeldAccount = true;
   await Promise.all([loadProfile(), loadCampus(), loadParts()]);
   set({ me });
   if (me.onboarding === 'full') {
@@ -483,10 +485,6 @@ async function start() {
 
 render(html`<${AccountPage} />`, document.getElementById('root'));
 render(html`<${Who} />`, document.getElementById('who'));
-campusRefused.subscribe((refused) => {
-  if (!refused) return;
-  forgetAccountHere();
-  set({ view: 'signin' });
-});
+campusRefused.subscribe((refused) => refused && hasHeldAccount && leaveAccount());
 
 start().catch((err) => set({ view: 'error', error: err.message }));
