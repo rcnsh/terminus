@@ -3953,8 +3953,9 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   (`Api.session`) and so on its open connection. `/api/campus` is kept per language (the
   server words it in the one asked in) and read once by `CampusStore` for
   every reader; a copy of any age shows at once, one over an hour old is
-  checked in the background with its ETag. The style is fetched per theme
-  and language and kept only once it parses (a Wi-Fi sign-in page answers
+  checked in the background with its ETag. So is the style, kept per theme
+  and language (it has no ETag): a restyle shows one open later. It is kept
+  only once it parses (a Wi-Fi sign-in page answers
   200 too), and written to a new file name each time, since MapLibre
   doesn't reload a style URL it already shows. The street map is
   downloaded whole, checked weekly by ETag, and kept only if it starts a

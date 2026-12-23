@@ -61,19 +61,37 @@ enum MapFiles {
         return age >= 0 && age < freshS
     }
 
-    static func style(dark: Bool, zh: Bool) async -> URL? {
+    typealias FetchStyle = @Sendable (_ path: String) async throws -> Data
+
+    private static func fetchStyle(_ path: String, to kept: URL, _ fetch: FetchStyle) async -> [String: Any]? {
+        guard let data = try? await fetch(path), let json = styleJSON(data) else { return nil }
+        try? data.write(to: kept, options: .atomic)
+        return json
+    }
+
+    private static let checking = Mutex(Set<String>())
+
+    private static func checkStyle(_ path: String, _ kept: URL, _ fetch: @escaping FetchStyle) {
+        guard checking.withLock({ $0.insert(kept.path).inserted }) else { return }
+        Task.detached(priority: .utility) {
+            _ = await fetchStyle(path, to: kept, fetch)
+            _ = checking.withLock { $0.remove(kept.path) }
+        }
+    }
+
+    static func style(dark: Bool, zh: Bool, in dir: URL = MapFiles.dir, fetch: @escaping FetchStyle = { try await get($0) }) async -> URL? {
         let theme = dark ? "dark" : "light"
         let lang = zh ? "zh" : "en"
         let kept = dir.appendingPathComponent("style-\(theme)-\(lang).json")
-        var json = fresh(kept) ? (try? Data(contentsOf: kept)).flatMap(styleJSON) : nil
+        let path = "/map/style.json?theme=\(theme)&lang=\(lang)"
+        var json = (try? Data(contentsOf: kept)).flatMap(styleJSON)
         if json == nil {
-            let fetched = try? await get("/map/style.json?theme=\(theme)&lang=\(lang)")
-            json = fetched.flatMap(styleJSON)
-            if let fetched, json != nil { try? fetched.write(to: kept, options: .atomic) }
+            json = await fetchStyle(path, to: kept, fetch)
+        } else if !fresh(kept) {
+            checkStyle(path, kept, fetch)
         }
-        if json == nil { json = (try? Data(contentsOf: kept)).flatMap(styleJSON) }
         guard var json else { return nil }
-        json = current.map { localTiles(json, path: $0.path) } ?? withoutBaseMap(json)
+        json = currentTiles(in: dir).map { localTiles(json, path: $0.path) } ?? withoutBaseMap(json)
         let out = dir.appendingPathComponent("shown-\(theme)-\(lang)-\(UUID().uuidString).json")
         for old in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where old.hasPrefix("shown-") {
             try? FileManager.default.removeItem(at: dir.appendingPathComponent(old))
