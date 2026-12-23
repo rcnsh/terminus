@@ -1668,13 +1668,18 @@ map; and Settings. It uses the same routes as the account page, with the session
     in the page behind setup (`.signin.behind`, drawn but see-through, as a
     browser may stop a hidden frame), and the call waits for its token, 30 s at
     most. The widget's mode is set in Cloudflare's dashboard and the page can't
-    read it: a managed one may show a box to tick
-    (`before-interactive-callback`), an invisible one (terminus.run's, on 23
-    December 2026) shows nothing and just fails in a browser Cloudflare doubts.
-    So only that callback brings "Complete the check above"; a code from
+    read it: terminus.run's is managed (23 December 2026), which may show
+    a box to tick (`before-interactive-callback`), and an invisible one would
+    just fail in a browser Cloudflare doubts. The box shows only when the person
+    is needed (`appearance: 'interaction-only'`), between the email and the
+    first button, as wide as both, in the page's theme and language. Its slot
+    (`.person-check`) has no height until then: its margins collapse into the
+    one gap the field and the button have anyway. Only that callback brings
+    "Complete the check above", under the box, which takes the focus; a code from
     `error-callback`, a script that can't load or an unsupported browser is
-    said at once, in words for the code's family (`checkFailed`) and with the
-    code. Each brings the form back, and the next tap goes on where setup was.
+    said at once under the button, in words for the code's family
+    (`checkFailed`) and with the code. Each brings the form back from setup, and
+    the next tap goes on where setup was.
     A token that comes later takes the message away and waits for that tap.
     A challenge still running is never started over, or one slower than the
     wait could never finish: the page restarts it once its token is spent, or

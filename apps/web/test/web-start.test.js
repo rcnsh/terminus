@@ -8,6 +8,7 @@ import { residenceList } from '../../api/src/answer/residences.ts';
 import { CARD, drawn, visit } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { settle } from './_dom.mjs';
+import { useLang } from './_web.mjs';
 
 const map = buildCampusMap(GRAPH);
 const CAMPUS = { stops: map.stops, routes: map.routes, destinations: buildDestinations(GRAPH), residences: residenceList() };
@@ -41,7 +42,10 @@ function fakeCheck() {
       if (!check.isFrameBlocked) queueMicrotask(frameSpeaks);
       return 'widget';
     },
-    reset: () => check.resets++,
+    reset: () => {
+      check.resets++;
+      if (!check.isFrameBlocked) queueMicrotask(frameSpeaks);
+    },
   };
   check.says = async (name, ...args) => {
     const answer = check.options[name](...args);
@@ -52,7 +56,15 @@ function fakeCheck() {
   return check;
 }
 
-async function openAccount({ config = {}, search = '?next=/app/', me = null, tab = {}, prepare = () => {} } = {}) {
+async function openAccount({
+  config = {},
+  search = '?next=/app/',
+  me = null,
+  tab = {},
+  lang = 'en',
+  dark = false,
+  prepare = () => {},
+} = {}) {
   sessionStorage?.clear?.();
   const { load } = visit(`https://terminus.run/account/${search}`, '<main id="root"></main><nav id="who"></nav>');
   sessionStorage.clear();
@@ -70,6 +82,8 @@ async function openAccount({ config = {}, search = '?next=/app/', me = null, tab
   delete window.turnstile;
   delete globalThis.turnstile;
   const check = config.turnstileSiteKey ? fakeCheck() : null;
+  useLang(lang);
+  globalThis.matchMedia = window.matchMedia = (q) => ({ matches: dark && /dark/.test(q), addEventListener() {}, removeEventListener() {} });
   prepare();
   const asked = [];
   globalThis.fetch = (path, init = {}) => {
@@ -272,6 +286,7 @@ const NOT_LOADED =
   "Couldn't reach the check that you're a person. Check your connection, or turn off ad or tracker blocking for this page, then try again.";
 const UNFINISHED = "The check that you're a person hasn't finished yet. Try again in a moment.";
 const said = (s) => s.$('#login-error').textContent;
+const note = (s) => s.$('.check-note')?.textContent ?? null;
 const onForm = (s) => s.heading() === null && s.$('.signin').getAttribute('class') === 'signin';
 
 test('a check with no answer in thirty seconds brings the form back, still running, and the next tap goes on where setup was', async () => {
@@ -454,6 +469,17 @@ test('a check whose frame says nothing in ten seconds has not loaded; Turnstile 
   assert.equal(s.accounts()[0].body.turnstile, 'unblocked');
 });
 
+test('a frame blocked after a first check that worked is noticed as soon', async () => {
+  const s = await openAccount({ config: KEY });
+  await s.check.passes('one');
+  s.check.isFrameBlocked = true;
+  await sendCode(s);
+  await emails(s)[0].answer({ error: 'something broke' }, 500);
+  await sendCode(s);
+  await pass(10_000);
+  assert.equal(said(s), NOT_LOADED);
+});
+
 test('an email waits for the check, then goes with its token, each token once', async () => {
   const s = await openAccount({ config: KEY });
   await sendCode(s);
@@ -496,14 +522,74 @@ for (const when of ['before the tap', 'after it'])
     }
     assert.equal(s.heading(), null, 'setup is out of sight');
     assert.equal(s.$('.signin').getAttribute('class'), 'signin');
-    assert.equal(s.$('#login-error').textContent, 'Complete the check above, then try again.');
+    assert.equal(said(s), '');
+    assert.equal(note(s), 'Complete the check above, then try again.');
+    await drawn();
+    assert.equal(document.activeElement, s.check.box, 'and the check has the focus');
     assert.equal(s.accounts().length, 0);
     await s.check.passes('by hand');
+    assert.equal(note(s), 'Check complete. Now try again.');
     assert.equal(s.accounts().length, 0, 'only a tap makes an account');
     await s.tapStart();
     assert.equal(s.heading(), when === 'after it' ? 'Your timetable' : 'Welcome to terminus');
     assert.equal(s.accounts().length, 1);
     assert.equal(s.accounts()[0].body.turnstile, 'by hand');
+  });
+
+test('the email form sends the person to the box the same way, and a box nobody was sent to says nothing', async () => {
+  const s = await openAccount({ config: KEY });
+  await s.check.says('before-interactive-callback');
+  assert.equal(note(s), null);
+  await sendCode(s);
+  assert.equal(note(s), 'Complete the check above, then try again.');
+  await drawn();
+  assert.equal(document.activeElement, s.check.box);
+  await s.check.passes('ticked');
+  assert.equal(note(s), 'Check complete. Now try again.');
+  await s.check.says('expired-callback');
+  assert.equal(note(s), null, 'no longer true');
+  await s.check.passes('again');
+  await sendCode(s);
+  assert.equal(emails(s)[0].body.turnstile, 'again');
+});
+
+test('a check that asks or fails while adding an email leaves the page and the address as they were', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const me = { email: null, anonymous: true, onboarding: null };
+  const s = await openSettings({ config: KEY, search: '?add=1', me });
+  assert.equal(s.$('.signin h1').textContent, 'Add an email');
+  await s.check.says('before-interactive-callback');
+  await sendCode(s);
+  assert.equal(note(s), 'Complete the check above, then try again.');
+  await s.check.says('error-callback', '600010');
+  await sendCode(s);
+  assert.equal(said(s), `${FAILED} (600010)`);
+  assert.equal(s.$('.signin h1').textContent, 'Add an email');
+  assert.equal(s.$('#login-email').value, 'a@u.nus.edu');
+});
+
+for (const [name, options, forced, theme, language] of [
+  ['light', {}, null, 'light', 'en'],
+  ['dark', { dark: true }, null, 'dark', 'en'],
+  ['light though the system is dark', { dark: true }, 'light', 'light', 'en'],
+  ['dark though the system is light', {}, 'dark', 'dark', 'en'],
+  ['Chinese', { lang: 'zh' }, null, 'light', 'zh-CN'],
+])
+  test(`the check is part of a page that is ${name}, and stays out of sight until the person is needed`, async () => {
+    const prepare = () => forced && document.documentElement.setAttribute('data-theme', forced);
+    const s = await openAccount({ config: KEY, ...options, prepare });
+    const { appearance, size, theme: drawn, language: spoken } = s.check.options;
+    assert.deepEqual(
+      { appearance, size, theme: drawn, language: spoken },
+      { appearance: 'interaction-only', size: 'flexible', theme, language },
+    );
+    const order = [...document.querySelectorAll('.signin-form input, .turnstile, .signin-form button')];
+    assert.deepEqual(
+      order.slice(0, 3).map((el) => el.id || el.className),
+      ['login-email', 'turnstile', 'btn accent wide'],
+      'after the email, before either way on',
+    );
+    useLang('en');
   });
 
 test('the list of halls: a skeleton while it comes, gone after a failure, and asked for again when it fails itself', async () => {

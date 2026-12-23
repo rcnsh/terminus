@@ -25,7 +25,7 @@ const params = new URLSearchParams(location.search);
 const NEXT = params.get('next') === '/app/' ? '/app/' : null;
 const ADD = params.get('add') === '1';
 
-const page = store({ view: 'loading', me: null, adding: false, error: null });
+const page = store({ view: 'loading', me: null, adding: false, error: null, checkNote: null, refusals: 0 });
 const account = store({ status: 'ready' });
 let hasHeldAccount = false;
 let hasEnded = false;
@@ -76,7 +76,7 @@ const loadTurnstile = () =>
   });
 
 const checkError = (message) => Object.assign(new Error(message), { isCheck: true });
-const needsPerson = () => checkError(t('Complete the check above, then try again.'));
+const needsPerson = () => Object.assign(checkError(t('Complete the check above, then try again.')), { isAsking: true });
 const unfinished = () => checkError(t("The check that you're a person hasn't finished yet. Try again in a moment."));
 const unsupported = () => checkError(t("This browser can't run the check that you're a person. Update it, or use another one."));
 const unreachedText = () =>
@@ -100,7 +100,10 @@ function checkFailed(code, hasFrame) {
   return checkError(`${said} (${code})`);
 }
 
-function useTurnstile(box, onPassed) {
+const themeShown = () =>
+  document.documentElement.dataset.theme ?? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+
+function useTurnstile(box, onPassed, onExpired) {
   const token = useRef(null);
   const widget = useRef(null);
   const asksPerson = useRef(false);
@@ -111,7 +114,6 @@ function useTurnstile(box, onPassed) {
   const lastCode = useRef(null);
   const drawing = useRef(null);
   const waiting = useRef(null);
-  const [present, setPresent] = useState(false);
 
   const forgetFailure = () => {
     clearTimeout(retryTimer.current);
@@ -126,6 +128,10 @@ function useTurnstile(box, onPassed) {
     widget.current ??= window.turnstile.render(box.current, {
       sitekey: turnstileSiteKey,
       action: 'signin',
+      appearance: 'interaction-only',
+      size: 'flexible',
+      theme: themeShown(),
+      language: window.i18n?.lang === 'zh' ? 'zh-CN' : 'en',
       'retry-interval': CHECK_RETRY_MS,
       callback: (v) => {
         token.current = v;
@@ -134,7 +140,10 @@ function useTurnstile(box, onPassed) {
         waiting.current?.resolve();
         onPassed();
       },
-      'expired-callback': () => (token.current = null),
+      'expired-callback': () => {
+        token.current = null;
+        onExpired();
+      },
       'before-interactive-callback': () => {
         asksPerson.current = true;
         waiting.current?.reject(needsPerson());
@@ -159,7 +168,6 @@ function useTurnstile(box, onPassed) {
         return true;
       },
     });
-    setPresent(true);
   };
   const drawOnce = () =>
     (drawing.current ??= draw().catch((err) => {
@@ -176,6 +184,7 @@ function useTurnstile(box, onPassed) {
 
   const restart = () => {
     forgetFailure();
+    hasFrame.current = false;
     if (widget.current != null) window.turnstile?.reset(widget.current);
   };
   const take = () => {
@@ -205,8 +214,10 @@ function useTurnstile(box, onPassed) {
     });
     return take();
   };
-  return { restart, present, passed };
+  return { restart, passed };
 }
+
+const refuse = (err) => set({ error: err.message, checkNote: err.isAsking ? 'asking' : null, refusals: page.get().refusals + 1 });
 
 let making = null;
 const haveAccount = () =>
@@ -231,33 +242,48 @@ async function createAccount(turnstile) {
     dropTiming('start_account_ready');
     if (token) turnstile.restart();
     account.set({ status: 'failed', reason: err.message });
-    if (err.isCheck) set({ view: 'signin', error: err.message });
+    if (err.isCheck) {
+      set({ view: 'signin' });
+      refuse(err);
+    }
     throw err;
   }
 }
 
 function SignIn({ adding, behind = false }) {
   const box = useRef(null);
-  const turnstile = useTurnstile(box, () => set({ error: null }));
+  const turnstile = useTurnstile(
+    box,
+    () => set({ error: null, checkNote: page.get().checkNote && 'done' }),
+    () => set({ checkNote: null }),
+  );
   const [step, setStep] = useState('login');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
-  const { error: refused } = useStore(page);
+  const { error: refused, checkNote, refusals } = useStore(page);
   const [codeError, setCodeError] = useState('');
   const [busy, setBusy] = useState(false);
   const codeBox = useRef(null);
   const emailBox = useRef(null);
+  const errorBox = useRef(null);
   const sendLabel = adding ? t('Email me a code') : t('Email me a sign-in code');
 
   useEffect(() => {
     (step === 'sent' ? codeBox : emailBox).current?.focus();
   }, [step]);
 
+  useEffect(() => {
+    if (!refusals) return;
+    const said = checkNote === 'asking' ? box.current : errorBox.current;
+    said?.scrollIntoView({ block: 'center' });
+    said?.focus({ preventScroll: true });
+  }, [refusals]);
+
   const send = async (e) => {
     e.preventDefault();
     setError('');
-    set({ error: null });
+    set({ error: null, checkNote: null });
     setBusy(true);
     let token = null;
     try {
@@ -270,7 +296,7 @@ function SignIn({ adding, behind = false }) {
       setCodeError('');
       setStep('sent');
     } catch (err) {
-      if (err.isCheck) set({ error: err.message });
+      if (err.isCheck) refuse(err);
       else setError(err.message);
     } finally {
       setBusy(false);
@@ -294,7 +320,7 @@ function SignIn({ adding, behind = false }) {
   const noEmail = async () => {
     startTiming('start_tap_next_screen');
     setError('');
-    set({ error: null });
+    set({ error: null, checkNote: null });
     setBusy(true);
     try {
       await loadParts();
@@ -341,10 +367,14 @@ function SignIn({ adding, behind = false }) {
               value=${email}
               onInput=${(e) => setEmail(e.currentTarget.value)}
             />
-            <div class="turnstile" ref=${box}></div>
+            <div class="person-check">
+              <div class="turnstile" ref=${box} tabindex="-1" role="group" aria-label=${t("Check that you're a person")}></div>
+              ${checkNote === 'asking' && html`<p class="form-error check-note" role="alert">${refused}</p>`}
+              ${checkNote === 'done' && html`<p class="hint check-note" role="status">${t('Check complete. Now try again.')}</p>`}
+            </div>
             <button type="submit" class="btn accent wide" disabled=${busy}>${busy ? t('Sending…') : sendLabel}</button>
           </form>
-          <p class="form-error" id="login-error" role="alert">${error || refused}</p>
+          <p class="form-error" id="login-error" role="alert" ref=${errorBox} tabindex="-1">${error || (checkNote ? '' : refused)}</p>
           ${
             !adding &&
             html`<p class="signin-alt">
@@ -420,7 +450,7 @@ function SignIn({ adding, behind = false }) {
                   class="link-btn"
                   onClick=${() => {
                     setStep('login');
-                    setError(turnstile.present ? t('Complete the check above, then send again.') : '');
+                    setError('');
                   }}
                 >${t('send another')}</button>`,
               ]}
