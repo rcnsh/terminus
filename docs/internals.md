@@ -3987,6 +3987,9 @@ How `apps/android` behaves where the code alone doesn't say why
   one-off trips gone), the save counts as done, so nothing is applied
   twice and nobody is told "Not saved" of a change that was. A lost save
   is never sent again.
+  A "Not going" whose reply is cut partway is not sent again either: when
+  the list fetched after the failure no longer has the class
+  (`DoubtedSkip`), "Couldn't remove it" goes and the card is asked for once.
 - **A phone with no space left.** WorkManager cannot open its database
   then, and by default it ends the app a moment after launch. `TerminusApp`
   gives it a handler that reports the failure instead (so its own startup

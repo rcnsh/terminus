@@ -27,6 +27,7 @@ import sh.rcn.terminus.DayItem
 import sh.rcn.terminus.DayPlan
 import sh.rcn.terminus.Destination
 import sh.rcn.terminus.Destinations
+import sh.rcn.terminus.DoubtedSkip
 import sh.rcn.terminus.FirstFix
 import sh.rcn.terminus.Fix
 import sh.rcn.terminus.Fixes
@@ -433,6 +434,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun endAccount() {
         account.cancelChildren()
         savesFirst = false
+        doubted.clear()
         dropSecondAsks()
         _state.update { it.copy(loading = false, nearbyLoading = false, signalling = false, reportSending = false) }
     }
@@ -547,6 +549,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val items = _state.value.day?.items.orEmpty()
         val at = items.indexOfFirst { it.key == item.key }.takeIf { it >= 0 } ?: return
         dropSecondAsks()
+        doubted.clear()
         _state.update { s ->
             s.copy(
                 day = s.day?.let { d -> d.copy(items = d.items.filter { it.key != item.key }) },
@@ -569,6 +572,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     s.copy(day = back, removed = TodayNote(item, at, before = item.key, failed = true))
                 }
+                doubted.failed(item.key)
             }
             dayJob?.cancel()
             loadDay()
@@ -613,6 +617,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var dayJob: Job? = null
     private var dayJobLang: String? = null
     private var dayJobPlace: Fix? = null
+    private val doubted = DoubtedSkip()
 
     fun languageChanged() {
         load(restart = true, waiting = false)
@@ -642,6 +647,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val plan = store.saveDay(json, now, sentWith = token, lang = written, place = place) ?: return@launch
                     day.landed(ok = true)
                     _state.update { it.copy(day = plan, dayFailed = false) }
+                    if (doubted.taken(plan)) skipWasTaken(token)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -649,6 +655,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     noDay()
                 }
             }
+    }
+
+    private fun skipWasTaken(token: String) {
+        _state.update { if (it.removed?.failed == true) it.copy(removed = null) else it }
+        viewModelScope.launch(account) {
+            val ctx = getApplication<Application>()
+            val at = fixes.known()
+            try {
+                applyPlan(ctx, Api(token, hour12 = hour12(ctx)).nextJson(Target.Plan, at?.lat, at?.lon, at?.accM), token)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is ApiError) rejected(e, token)
+            }
+        }
     }
 
     private fun noDay() = _state.update { it.copy(dayFailed = it.day == null) }
