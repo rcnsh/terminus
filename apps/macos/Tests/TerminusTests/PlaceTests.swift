@@ -272,6 +272,39 @@ extension TokenStoreTests {
         #expect(app.finding)
     }
 
+    @MainActor private func pollWaitingForAFix(_ fake: FakePlace) async -> AppModel {
+        #expect(TokenStore.write(FakeServer.token))
+        FakeServer.start()
+        let app = AppModel(snapshot: true, locator: Locator(standIn: fake, longestS: 600))
+        app.paired = true
+        app.start(waiting: false)
+        await until { fake.asked == 1 }
+        #expect(FakeServer.latitudes("/api/me/next") == [])
+        return app
+    }
+
+    @MainActor @Test func openingThePopoverDuringAPollGoesWithThePlaceMacOSHolds() async {
+        let app = await pollWaitingForAFix(FakePlace(held: place(300, age: 5)))
+        defer { quit(app) }
+        app.popoverOpen = true
+        await until { app.plan != nil }
+        #expect(FakeServer.latitudes("/api/me/next") == [sent(300)])
+    }
+
+    @MainActor @Test func aPollCutShortWithThePopoverClosedLeavesThatPlaceAlone() async {
+        let fake = FakePlace(held: place(300, age: 5))
+        #expect(TokenStore.write(FakeServer.token))
+        FakeServer.start()
+        let app = AppModel(snapshot: true, locator: Locator(standIn: fake, longestS: 600))
+        app.paired = true
+        defer { quit(app) }
+        let save = Task { await app.refresh(waiting: false) }
+        await until { fake.asked == 1 }
+        app.start(waiting: false)
+        _ = await save.value
+        #expect(FakeServer.latitudes("/api/me/next") == [nil])
+    }
+
     @MainActor @Test func choosingAChipDropsTheSecondRequest() async {
         let fake = FakePlace(comes: place(), after: .milliseconds(300))
         let app = await launched(from: Locator(standIn: fake, longestS: 2))

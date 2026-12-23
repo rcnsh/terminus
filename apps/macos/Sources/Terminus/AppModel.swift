@@ -1113,7 +1113,8 @@ final class AppModel {
             let wait = Task { await locator.current(maxAge: popoverOpen ? Self.popoverFixS : Here.knownS) }
             unhurried = wait
             defer { unhurried = nil }
-            return Here(await wait.value)
+            let fix = await wait.value
+            return Here(wait.isCancelled && popoverOpen ? locator.useKnown() : fix)
         }
         let known = locator.useKnown()
         seekNewFix(from: known)
