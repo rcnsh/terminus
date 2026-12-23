@@ -38,6 +38,14 @@ landing|firstRun|app|map|firstRun.nofix|app.nofix` and `--temp cold|warm` for a
 part of it; `api.mjs --only <text>` takes the routes
 whose name has that text, and `--profile none|wifi|slow4g` a part of its run.
 
+`pnpm test` holds what a page asks for, counted from its files and its import
+graph with no browser: `apps/web/test/web-weight.test.js` pins the files and the
+kB of JS and CSS of a first visit to `/app/`, `/account/` and the landing page,
+and of the shell kept for later, and that a returning visit to `/app/` needs
+none. A change that moves one sets the new number there, so it's seen in review.
+`web-sw-worker.test.js` holds that a returning launch's files come from the kept
+shell with no network wait.
+
 ## The link
 
 `scripts/perf/link.mjs` stands between a client and the stub, and every
