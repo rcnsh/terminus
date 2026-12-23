@@ -150,9 +150,9 @@ site only, so the beta never pings for it). Two plain vars, not secrets,
 are set in `cloudflare.config.ts`. One is `ETA_MODEL`, `shadow` on the stable site
 (the arrival-time model runs beside the feed's times, answering no one; see
 "The operator's switches") and `off` on the beta. Unset is off too. Another is
-`TRIP_ROWS`, `off` on both until the steps in
-[releasing.md](agents/releasing.md) have been followed: `on` reads today's trips
-from D1 (see "The trip engine").
+`TRIP_ROWS`, `on` on the beta and `off` on the stable site until the steps in
+[releasing.md](agents/releasing.md) have been followed there: `on` reads today's
+trips from D1 (see "The trip engine").
 Everything in [src/types.ts](../apps/api/src/types.ts)'s `Env`
 but KV is optional at run time: `/api/health` says what's missing.
 The bindings not named above: `DB` (D1, the accounts; the public API runs
