@@ -82,6 +82,7 @@ export function createLink({
   tls = null,
   edge = true,
   realDates = false,
+  workerClockMs = 0,
   log = () => {},
   clock = realClock,
   agent = new http.Agent({ keepAlive: true }),
@@ -127,6 +128,12 @@ export function createLink({
     return { ...answer, headers, body: Buffer.from(answer.body.toString('utf8').replaceAll(targetOrigin, origin)) };
   };
 
+  const workerClock = Buffer.from(`{ const real = Date.now.bind(Date); Date.now = () => real() + ${workerClockMs}; }\n`);
+  const onWorkerClock = (req, answer) =>
+    workerClockMs && req.url === '/sw.js' && answer.status === 200
+      ? { ...answer, body: Buffer.concat([workerClock, answer.body]) }
+      : answer;
+
   const dated = (headers) =>
     realDates && !/no-store/.test(headers['cache-control'] ?? '') ? { ...headers, date: new Date().toUTCString() } : headers;
 
@@ -149,7 +156,7 @@ export function createLink({
     try {
       const sent = await readAll(req);
       entry.requestBytes = headerBytes(req.headers) + sent.length;
-      const answer = atThisAddress(req, await ask(req, sent));
+      const answer = onWorkerClock(req, atThisAddress(req, await ask(req, sent)));
       const facts = { method: req.method, path: req.url.split('?')[0], requestHeaders: req.headers, rules };
       const reply = edge ? atEdge({ ...facts, ...answer }) : answer;
       ttfbMs = clock.now() - startedAt;
@@ -255,11 +262,12 @@ function main() {
       control: { type: 'string' },
       raw: { type: 'boolean', default: false },
       'real-dates': { type: 'boolean', default: false },
+      'worker-clock': { type: 'string', default: '0' },
     },
   });
   if (!o.profile || !o.listen || !o.target || !o.log) {
     console.error(
-      'usage: link.mjs --profile <wifi|slow4g> --listen <port> --target 127.0.0.1:<port> --log <file.jsonl> [--tls] [--control <port or socket path>] [--raw] [--real-dates]',
+      'usage: link.mjs --profile <wifi|slow4g> --listen <port> --target 127.0.0.1:<port> --log <file.jsonl> [--tls] [--control <port or socket path>] [--raw] [--real-dates] [--worker-clock <ms>]',
     );
     process.exit(1);
   }
@@ -273,6 +281,7 @@ function main() {
     tls,
     edge: !o.raw,
     realDates: o['real-dates'],
+    workerClockMs: Number(o['worker-clock']),
     log: (entry) => appendFileSync(file, `${JSON.stringify(entry)}\n`),
   });
   const ready = {

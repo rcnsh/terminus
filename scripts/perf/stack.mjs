@@ -82,12 +82,19 @@ export const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const QUIET_MS = 300;
 const QUIET_WITHIN_MS = 60_000;
 
-export async function startLink({ profile, tls = false, realDates = false, listen, stub = PORTS.stub, log }) {
+export async function startLink({ profile, tls = false, realDates = false, workerClockMs = 0, listen, stub = PORTS.stub, log }) {
   const control = join(SOCKETS, `${listen}.sock`);
   rmSync(control, { force: true });
   const args = ['scripts/perf/link.mjs', '--profile', profile, '--listen', listen, '--control', control, '--target', `127.0.0.1:${stub}`];
   const { line, stop } = await start(
-    [...args, '--log', resolve(log), ...(tls ? ['--tls'] : []), ...(realDates ? ['--real-dates'] : [])].map(String),
+    [
+      ...args,
+      '--log',
+      resolve(log),
+      ...(tls ? ['--tls'] : []),
+      ...(realDates ? ['--real-dates'] : []),
+      `--worker-clock=${Math.round(workerClockMs)}`,
+    ].map(String),
     {},
     (l) => l.startsWith('{'),
   );

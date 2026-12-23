@@ -327,7 +327,13 @@ async function measureGroup({ profile, group, temp, runs, shard, firstRun }, { c
     }
   };
   try {
-    link = await startLink({ profile, tls: true, listen, log: join(o.out, 'logs', `web-${group}-${profile}-${temp}-${shard}.jsonl`) });
+    link = await startLink({
+      profile,
+      tls: true,
+      workerClockMs: clockShiftMs,
+      listen,
+      log: join(o.out, 'logs', `web-${group}-${profile}-${temp}-${shard}.jsonl`),
+    });
     const cookie = /^(app|map)/.test(group) ? await returningAccount() : null;
     v = new Visits({ link, temp, noFix: group.endsWith(NO_FIX), signedOut: group.startsWith('firstRun'), clockShiftMs, cookie });
     const { parts, why } = await takeRuns({ runs, visit, canary, say: (text) => console.log(`${job}, ${text}`) });

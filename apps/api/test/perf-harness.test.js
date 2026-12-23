@@ -8,6 +8,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import tls from 'node:tls';
+import vm from 'node:vm';
 import { gunzipSync } from 'node:zlib';
 import { Waits, buildIn, dexoptStatus, readLine, refusedIn, sumOf } from '../../../scripts/perf/android-log.mjs';
 import { Canary } from '../../../scripts/perf/canary.mjs';
@@ -317,6 +318,15 @@ test('with real dates, a reply a client may keep is dated now, and one it may no
   assert.equal(await dateOf(client, '/live'), date);
   const { client: plain } = await linkTo(t, answer);
   assert.equal(await dateOf(plain, '/kept'), date);
+});
+
+test('the service worker is given the clock of the page, and no other file is touched', async (t) => {
+  const answer = (_req, res) => res.end('globalThis.at = Date.now();');
+  const { client } = await linkTo(t, answer, { workerClockMs: 3_600_000 });
+  const bodyOf = async (path) => (await client.request({ ':path': path }).setEncoding('utf8').toArray()).join('');
+  const at = (code) => vm.runInNewContext(`${code}; at`);
+  assert.ok(Math.abs(at(await bodyOf('/sw.js')) - Date.now() - 3_600_000) < 60_000);
+  assert.ok(Math.abs(at(await bodyOf('/app/app.js')) - Date.now()) < 60_000);
 });
 
 test('a HEAD request over HTTP/2 is answered, and is then no longer open', async (t) => {

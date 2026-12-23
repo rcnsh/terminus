@@ -250,7 +250,9 @@ start, with the stub's class at 10:50. So the card is the same at 03:00 and at
 and 20 January and 14 April 2027 the card, the day, Nearby, the profile and the
 counts of buses were the same but for the date, and only where the fake buses
 stood differed (P5b's bytes). The stub starts there (`STUB_NOW`), and
-`shiftClock` moves the page's `Date` and its location fixes' times to match.
+`shiftClock` moves the page's `Date` and its location fixes' times to match,
+and the link moves the service worker's (`--worker-clock`), which no page script
+reaches: the app compares when a reply was kept with the date on it.
 Playwright's own clock isn't used, because it replaces `performance.now()`,
 timers and animation frames too. The day has to be still to come: replies carry
 the stub's date, and a browser counts a file dated months ago as old and asks
