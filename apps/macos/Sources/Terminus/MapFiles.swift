@@ -90,8 +90,7 @@ enum MapFiles {
     ) async -> URL? {
         let theme = dark ? "dark" : "light"
         let lang = zh ? "zh" : "en"
-        let kept = dir.appendingPathComponent("style-\(theme)-\(lang).json")
-        let path = "/map/style.json?theme=\(theme)&lang=\(lang)"
+        let (kept, path) = styleFile(dark: dark, zh: zh, in: dir)
         var json = (try? Data(contentsOf: kept)).flatMap(styleJSON)
         if json == nil {
             json = await fetchStyle(path, to: kept, fetch)
@@ -180,22 +179,55 @@ enum MapFiles {
         return s
     }
 
-    @discardableResult
-    static func keepTiles() async throws -> Bool {
-        try await keepTiles(in: dir, now: Date().timeIntervalSince1970) { req in
-            try await logged(req) { try await URLSession.shared.download(for: req) }
+    @MainActor private static let shared = TilesKeeper(due: { tilesDue(in: dir) }, fetch: download)
+
+    private static func download(ahead: Bool, task: Unhurried?) async throws -> Bool {
+        try await keepTiles(in: dir, now: Date().timeIntervalSince1970, ahead: ahead) { req in
+            try await logged(req) { try await URLSession.shared.download(for: req, delegate: task) }
         }
     }
 
-    static func keepTiles(in dir: URL, now: TimeInterval, fetch: (URLRequest) async throws -> (URL, URLResponse)) async throws -> Bool {
+    @MainActor @discardableResult
+    static func keepTiles() async throws -> Bool { try await shared.keep() }
+
+    @MainActor static func keepAhead(dark: Bool, zh: Bool) async {
+        guard shared.due() else { return }
+        await keepStyle(dark: dark, zh: zh, in: dir) { try await get($0, token: nil, ahead: true) }
+        await shared.keepAhead()
+    }
+
+    static func tilesDue(in dir: URL, now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
+        guard currentTiles(in: dir) != nil, let checked = readMeta(in: dir)?["checked"] as? Double else { return true }
+        return now - checked >= checkS
+    }
+
+    static func keepStyle(dark: Bool, zh: Bool, in dir: URL, fetch: @escaping FetchStyle) async {
+        let (kept, path) = styleFile(dark: dark, zh: zh, in: dir)
+        if (try? Data(contentsOf: kept)).flatMap(styleJSON) == nil { _ = await fetchStyle(path, to: kept, fetch) }
+    }
+
+    private static func styleFile(dark: Bool, zh: Bool, in dir: URL) -> (kept: URL, path: String) {
+        let (theme, lang) = (dark ? "dark" : "light", zh ? "zh" : "en")
+        return (dir.appendingPathComponent("style-\(theme)-\(lang).json"), "/map/style.json?theme=\(theme)&lang=\(lang)")
+    }
+
+    static func onlyUnmetered(_ req: inout URLRequest) {
+        req.allowsExpensiveNetworkAccess = false
+        req.allowsConstrainedNetworkAccess = false
+    }
+
+    static func keepTiles(
+        in dir: URL, now: TimeInterval, ahead: Bool = false, fetch: (URLRequest) async throws -> (URL, URLResponse)
+    ) async throws -> Bool {
         let fm = FileManager.default
         let kept = readMeta(in: dir)
         let file = currentTiles(in: dir)
-        if file != nil, let checked = kept?["checked"] as? Double, now - checked < checkS { return false }
+        guard tilesDue(in: dir, now: now) else { return false }
         let etag = kept?["etag"] as? String ?? ""
         let (tmp, resp) = try await Servers.reach(method: "GET") { base in
             var req = URLRequest(url: URL(string: "\(base)/map/\(tiles)")!, timeoutInterval: 30)
             req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
+            if ahead || file != nil { onlyUnmetered(&req) }
             if file != nil, !etag.isEmpty { req.setValue(etag, forHTTPHeaderField: "if-none-match") }
             return try await fetch(req)
         }
@@ -249,7 +281,7 @@ enum MapFiles {
         }
     }
 
-    static func get(_ path: String, token: String?) async throws -> Data {
+    static func get(_ path: String, token: String?, ahead: Bool = false) async throws -> Data {
         if token != nil, Outdated.gated("GET", path), Outdated.active { throw ApiError(status: 426, message: "HTTP 426") }
         if Date() < Quiet.until(.app) { throw ApiError(status: 429, message: "HTTP 429") }
         let began = Marks.now
@@ -258,10 +290,11 @@ enum MapFiles {
             var req = URLRequest(url: URL(string: base + path)!, timeoutInterval: 10)
             req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
             req.setValue(Lang.header, forHTTPHeaderField: "accept-language")
+            if ahead { onlyUnmetered(&req) }
             if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization") }
             return try await logged(req) { try await URLSession.shared.data(for: req, delegate: source) }
         }
-        Timings.answered(path, resp as? HTTPURLResponse, began: began, fromCache: source.wasCache)
+        if !ahead { Timings.answered(path, resp as? HTTPURLResponse, began: began, fromCache: source.wasCache) }
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         let retryAfter = (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "retry-after")
         if status == 429 { Quiet.after(retryAfter, scope: .app) }
@@ -269,5 +302,65 @@ enum MapFiles {
         if status == 426 { Outdated.mark() }
         guard status == 200 else { throw ApiError(status: status, message: "HTTP \(status)") }
         return data
+    }
+}
+
+final class Unhurried: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: URLSessionTask?
+    private var priority = URLSessionTask.lowPriority
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        lock.withLock {
+            self.task = task
+            task.priority = priority
+        }
+    }
+
+    func hurry() {
+        lock.withLock {
+            priority = URLSessionTask.highPriority
+            task?.priority = priority
+        }
+    }
+}
+
+@MainActor
+final class TilesKeeper {
+    typealias Fetch = @Sendable (_ ahead: Bool, _ task: Unhurried?) async throws -> Bool
+
+    let due: () -> Bool
+    private let fetch: Fetch
+    private var running: (task: Task<Bool, Error>, pace: Unhurried?)?
+
+    init(due: @escaping () -> Bool, fetch: @escaping Fetch) {
+        self.due = due
+        self.fetch = fetch
+    }
+
+    func keepAhead() async {
+        guard running == nil, due() else { return }
+        _ = try? await run(Unhurried())
+    }
+
+    func keep() async throws -> Bool {
+        guard let running else { return try await run(nil) }
+        running.pace?.hurry()
+        do { return try await running.task.value } catch {
+            guard running.pace != nil else { throw error }
+            forget(running.task)
+            return try await keep()
+        }
+    }
+
+    private func run(_ pace: Unhurried?) async throws -> Bool {
+        let task = Task { try await fetch(pace != nil, pace) }
+        running = (task, pace)
+        defer { forget(task) }
+        return try await task.value
+    }
+
+    private func forget(_ task: Task<Bool, Error>) {
+        if running?.task == task { running = nil }
     }
 }

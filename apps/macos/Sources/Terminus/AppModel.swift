@@ -256,6 +256,7 @@ final class AppModel {
         planFetched = Date()
         Kept.save(.next, a.raw, for: token)
         LeaveNotifier.shared.update(a)
+        fetchMapSoon()
     }
 
     private func took(_ d: DayPlan, token: String) {
@@ -883,6 +884,31 @@ final class AppModel {
                 try? await Task.sleep(for: .seconds(nextDelay(failed: result == .failed)))
             }
         }
+    }
+
+    static let mapAheadS: TimeInterval = 10
+    @ObservationIgnored private var mapAhead: Task<Void, Never>?
+    @ObservationIgnored private var mapAsked = false
+
+    private func fetchMapSoon() {
+        guard !isSnapshot, !Bench.on, !mapAsked, mapAhead == nil else { return }
+        mapAhead = Task {
+            try? await Task.sleep(for: .seconds(Self.mapAheadS))
+            mapAhead = nil
+            guard mayFetchMap(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled) else { return }
+            await fetchMapAhead()
+        }
+    }
+
+    func mayFetchMap(lowPower: Bool) -> Bool {
+        paired && !needsSetup && !planKept && plan != nil && error == nil && !paused && online && !lowPower && flight == nil
+            && dayOnItsWay == nil
+    }
+
+    func fetchMapAhead() async {
+        mapAsked = true
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        await MapFiles.keepAhead(dark: dark, zh: Lang.zh)
     }
 
     private var lastChecked: Date? { planKept ? nil : updated }

@@ -131,6 +131,12 @@ import SwiftUI
             case ("tab", "nearby"): app.selectNearby()
             case ("tab", let key?): app.select(.place(key: key))
             case ("map", nil): open("map")
+            case ("map", "ahead"):
+                Task {
+                    Marks.began(.mapAhead)
+                    await app.fetchMapAhead()
+                    Marks.ended(.mapAhead)
+                }
             case ("map", "close"): close("map")
             case ("buses", let svc?): map?.choose(svc)
             case ("settings", nil): open("settings")

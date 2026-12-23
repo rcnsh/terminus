@@ -33,6 +33,8 @@ const NAMES = {
   P5c: 'map streets drawn',
   'P5.first': 'first map ever, first frame',
   'P5c.first': 'first map ever, streets drawn',
+  'P5.ahead': 'first map ever, its files fetched ahead, first frame',
+  'P5c.ahead': 'first map ever, its files fetched ahead, streets drawn',
   P6: 'save a profile change',
   P8: 'plan a trip to a favourite',
 };
@@ -159,6 +161,16 @@ async function mapFirst(v) {
   await v.tap('cold', 'map', { map_first_frame: 'P5.first', map_streets: 'P5c.first' });
 }
 
+async function mapAhead(v) {
+  wipe(v.bench);
+  signIn(v.bench, v.account.token);
+  await v.launch();
+  await v.app.mark('launch_first_card');
+  v.app.say('map ahead');
+  await v.app.mark('map_ahead');
+  await v.tap('cold', 'map', { map_first_frame: 'P5.ahead', map_streets: 'P5c.ahead' });
+}
+
 const firstRun = (how, suffix) => async (v) => {
   wipe(v.bench);
   const line = await how(v);
@@ -193,6 +205,7 @@ function pair(v) {
 
 const JOBS = [
   { name: 'mapFirst', take: mapFirst, bare: true, shards: 3 },
+  { name: 'mapAhead', take: mapAhead, bare: true },
   { name: 'app', take: app, place: 'nofix', shards: 3 },
   { name: 'app', take: app, shards: 3 },
   { name: 'relaunch', take: relaunch, place: 'nofix', shards: 2 },

@@ -704,6 +704,7 @@ the frame is rendered.
 | P5 | opening the map window, its files on disk | the first frame with route lines in it |
 | P5c | the same | everything rendered, streets included |
 | P5.first, P5c.first | the same, with no map file or cache on disk | the same |
+| P5.ahead, P5c.ahead | the same, the file and style fetched ahead on command (`map ahead`) | the same |
 | P5b | choosing a service's pill | the first frame with one of its buses in it |
 | P6 | switching "Allow for packed buses" | "Saved" at the window's foot (before it was there, the server's answer) |
 | P8 | choosing the KR MRT favourite | its card, kept or fresh |

@@ -4371,6 +4371,16 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   later), and shown under a new file name each time,
   since MapLibre doesn't reload a URL it shows. The folder sits beside the
   token's, so the beta and a local build keep their own.
+- **The street map ahead of time** (`AppModel.fetchMapSoon`,
+  `TilesKeeper`): 10 s after a fresh answer, once per launch, the map file
+  and the style of the current theme and language are fetched if no file is
+  kept or its weekly check is due. Only signed in with setup finished, online,
+  awake and unlocked, with no answer on its way and Low Power Mode off, and
+  only over an unmetered connection: the requests refuse expensive and
+  constrained networks, as the weekly check of a kept file always does.
+  Wired counts as unmetered. It has the lowest priority; opening the map
+  joins it and raises that. The bench build does it only when told
+  (`map ahead`).
 - **The map window** (`MapModel`, `PanLimit`, `Slides` in `MapData.swift`,
   as the phone's `MapData.kt`) polls only while it's on screen: buses every
   5 s, the open stop every 15 s, your dot every 20 s (never asking for

@@ -22,11 +22,12 @@ enum Wait: String, CaseIterable, Sendable {
     case cardSettled = "card_settled"
     case launchOldCard = "launch_old_card"
     case startAccountReady = "start_account_ready"
+    case mapAhead = "map_ahead"
 
     var sent: Bool {
         switch self {
         case .popoverSignIn, .popoverCard, .popoverFreshCard, .popoverDay, .mapStreets, .settingsRows, .cardSettled, .launchOldCard,
-            .startAccountReady:
+            .startAccountReady, .mapAhead:
             false
         default: true
         }
