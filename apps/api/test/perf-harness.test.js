@@ -241,7 +241,7 @@ test('the counts name the replies that said no, until the next mark', async (t) 
 });
 
 test('a request the client gave up on is no failed reply', async (t) => {
-  const { link, log, client } = await linkTo(t, (req, res) => res.end());
+  const { link, log, client } = await linkTo(t, (req, res) => setTimeout(() => res.end(), 300));
   const logged = once(log, 'request');
   const asked = client.request({ ':path': '/account/', ':method': 'POST' }).on('error', () => {});
   asked.write('half of it');
