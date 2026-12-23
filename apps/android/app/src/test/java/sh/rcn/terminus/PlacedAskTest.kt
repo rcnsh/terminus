@@ -29,7 +29,11 @@ class PlacedAskTest {
         var reply: suspend (Fix?) -> Boolean = { true }
         val ask = PlacedAsk(scope, this, { if (finding.lastOrNull() ?: false != it) finding += it }, { settled++ }, graceMs = 60)
 
+        var recent: Fix? = null
+
         override fun known(): Fix? = known.takeIf { allowed }
+
+        override fun recent(): Fix? = recent.takeIf { allowed }
 
         override fun fresh(): Deferred<Fix?>? = if (allowed) fix.also { searches++ } else null
 
@@ -48,6 +52,26 @@ class PlacedAskTest {
     }
 
     private suspend fun rest() = repeat(10) { yield() }
+
+    @Test
+    fun aRefreshNobodyWaitsForSendsTheAppsOwnPlaceOverABetterOneFromTheSystem() =
+        on(here.aged(1_000)) {
+            recent = vague.aged(30_000)
+            start(WaitForFix.Always)
+            rest()
+            assertEquals(listOf(vague.aged(30_000)), sent)
+            assertEquals(0, searches)
+        }
+
+    @Test
+    fun openingTheAppStillSendsTheBestPlaceKnown() {
+        for (wait in listOf(WaitForFix.Never, WaitForFix.WithNoPlace)) on(here.aged(1_000)) {
+            recent = vague.aged(30_000)
+            start(wait)
+            rest()
+            assertEquals(listOf(here.aged(1_000)), sent)
+        }
+    }
 
     @Test
     fun aPlaceUnderAMinuteOldIsSentAloneWithNoNewFix() =

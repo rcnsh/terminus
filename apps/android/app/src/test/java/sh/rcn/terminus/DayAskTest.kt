@@ -34,6 +34,8 @@ class DayAskTest {
 
         override fun known() = known
 
+        override fun recent(): Fix? = null
+
         override fun fresh(): Deferred<Fix?> = fix
 
         fun open() =

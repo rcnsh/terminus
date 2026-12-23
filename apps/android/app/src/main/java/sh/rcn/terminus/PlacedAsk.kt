@@ -14,6 +14,8 @@ data class Fix(val lat: Double, val lon: Double, val accM: Double?, val ageMs: L
 internal interface Fixes {
     fun known(): Fix?
 
+    fun recent(): Fix?
+
     fun fresh(): Deferred<Fix?>?
 }
 
@@ -45,7 +47,7 @@ internal class PlacedAsk(
     fun start(wait: WaitForFix, ask: suspend (Fix?, Boolean) -> Boolean) {
         drop()
         first = scope.launch {
-            val known = fixes.known()
+            val known = (if (wait == WaitForFix.Always) fixes.recent() else null) ?: fixes.known()
             val fresh = if (known != null && known.ageMs < FirstFix.RECENT_MS) null else fixes.fresh()
             if (fresh == null) {
                 ask(known, false)

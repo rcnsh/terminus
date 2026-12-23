@@ -218,6 +218,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ?.takeIf { it.ageMs < FirstFix.KNOWN_MS }
             }
 
+            override fun recent(): Fix? {
+                val own = last?.let(Locator::fixOf)?.takeIf { it.ageMs < FirstFix.RECENT_MS }
+                return own ?: Locator.lastKnown(getApplication(), maxAgeMs = FirstFix.RECENT_MS)?.let(Locator::fixOf)
+            }
+
             override fun fresh(): Deferred<Fix?>? {
                 val ctx = getApplication<Application>()
                 if (!Locator.hasForeground(ctx)) return null
