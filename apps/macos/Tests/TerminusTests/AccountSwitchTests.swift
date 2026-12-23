@@ -164,6 +164,28 @@ extension TokenStoreTests {
         }
     }
 
+    @MainActor @Test func aPickedPlaceIsNotAskedForWithTheNewToken() async throws {
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        app.goSomewhere(code: "COM3", label: "PLACE OF A")
+        await until { !app.loading && app.answers[app.target] != nil }
+        try replaceOnDisk(with: tokenB)
+        await app.refresh(waiting: false)
+        #expect(app.target == .plan && app.plan?.label == "CARD OF B")
+    }
+
+    @MainActor @Test func aButtonAfterTheTokenVanishedTakesTheCardAway() async throws {
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        try await Task.sleep(for: .milliseconds(200))
+        try FileManager.default.removeItem(at: TokenStore.fileURL)
+        let before = FakeServer.asked.count
+        app.signal(CardAction(id: "boarded", label: "", trip: "a-trip"))
+        await until(within: 3) { !app.paired }
+        #expect(!app.paired && app.plan == nil && app.day == nil)
+        #expect(FakeServer.asked.count == before)
+    }
+
     @MainActor @Test func signingInToAnotherAccountLeavesNothingOfTheFirst() async throws {
         let app = await signedInWithoutAnEmail()
         defer { quit(app) }

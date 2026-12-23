@@ -300,6 +300,24 @@ extension TokenStoreTests {
         #expect(FakeServer.latitudes("/api/me/day") == [sent(0)])
     }
 
+    @MainActor @Test func aRefreshWaitingForAPlaceDrawsNothingForTheNextAccount() async throws {
+        let slow = FakePlace(comes: place(), after: .milliseconds(300))
+        #expect(TokenStore.write(FakeServer.token))
+        FakeServer.start()
+        let app = AppModel(snapshot: true, locator: Locator(standIn: slow, longestS: 2))
+        app.paired = true
+        defer { quit(app) }
+        let waiting = Task { await app.refresh(waiting: false) }
+        await until { slow.asked == 1 }
+        try Data((FakeServer.token + "-b").utf8).write(to: TokenStore.fileURL, options: .atomic)
+        app.signal(CardAction(id: "boarded", label: "", trip: "t"))
+        #expect(app.session == 1)
+        _ = await waiting.value
+        await until { app.plan != nil && app.day != nil }
+        #expect(FakeServer.senders("/api/me/next").allSatisfy { $0 == FakeServer.token + "-b" })
+        #expect(FakeServer.senders("/api/me/day").allSatisfy { $0 == FakeServer.token + "-b" })
+    }
+
     @MainActor @Test func aListThatKeepsFailingIsAskedForLessAndLessOften() async {
         let app = moving()
         defer { quit(app) }

@@ -4594,8 +4594,11 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   compares the token it has just read with the last one used (`heldToken`).
   At launch, a kept file that names another account says the same
   (`Kept.isAnotherAccounts`). Then the kept files go as well (`startOver`),
-  with the places added on this Mac, the setup still to do, the mark of
-  having no email and the last class a reminder was for. The street map and
+  with the places added on this Mac, a place picked, the setup still to do,
+  the mark of having no email and the last class a reminder was for. A button
+  pressed then, or once the file is gone, sends nothing and refreshes; a
+  refresh still waiting for a place when the account changes asks nothing.
+  The street map and
   the campus copy are nobody's, and the theme, the leave alerts switch and
   the clock's skew are this Mac's.
 - **Today's place** (`AppModel.todayShows`): the first frame takes the last

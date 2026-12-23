@@ -770,12 +770,13 @@ final class AppModel {
         needsSetup = false
         anonymous = false
         added = []
+        target = .plan
     }
 
     private func sameToken() -> String? {
         let before = session
         let token = heldToken()
-        guard session == before else {
+        guard session == before, token != nil else {
             kick()
             return nil
         }
@@ -1116,8 +1117,9 @@ final class AppModel {
         let api = Api(token: token)
         if !langSynced { Task { await syncLang(api) } }
         let located = waiting || wantsFix(at: ServerClock.now)
+        let gen = session
         let here = await whereToAskFrom(waiting: waiting, located: located, nearby: mine.nearby)
-        guard !Task.isCancelled else { return .skipped }
+        guard !Task.isCancelled, gen == session else { return .skipped }
         mine.here = here
         flight?.here = here
         if finding { finding = here.rough }
