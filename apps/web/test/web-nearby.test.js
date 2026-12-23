@@ -5,6 +5,8 @@ import { pass } from './_clock.mjs';
 import { useLang, web } from './_web.mjs';
 
 const { t } = await web('account/dom.js');
+test.beforeEach(() => setNow(NINE));
+
 const HERE = 1.29;
 const FAR = 1.292;
 const ASK = 'Allow location for this site to see the buses near you.';
@@ -18,6 +20,17 @@ const open = async (options) => {
   const place = fakePlace(options);
   const app = await openApp({ place, hash: '#nearby' });
   return { place, app };
+};
+
+const quietFor = async (app) => {
+  for (let i = 0; i < 3; i++) {
+    await drawn();
+    assert.deepEqual(lats(app), []);
+    assert.equal($('#tab-nearby .nb-none').textContent, ASK);
+    assert.deepEqual(signs(), []);
+    await everyHalfMinute();
+    await pass(30_000);
+  }
 };
 
 const startPolls = async (app) => {
@@ -91,41 +104,54 @@ for (const state of ['prompt', null]) {
     const no = await open({ state });
     if (state) no.place.state = 'denied';
     await no.place.fails(1);
-    assert.deepEqual(lats(no.app), [null]);
-    await no.app.nearby()[0].answer(stopNamed('PGP'));
-    assert.match(text(), new RegExp(ASK));
-    assert.match(signs().join(), /PGP/);
+    await quietFor(no.app);
   });
 
-  test(`the question put aside (${state ?? 'not reported'}): no poll asks again, and opening the tab does`, async () => {
+  test(`the question put aside (${state ?? 'not reported'}): nothing is sent, no poll asks again, and opening the tab does`, async () => {
     const { place, app } = await open({ state });
     await startPolls(app);
     await place.fails(3);
-    await app.nearby()[0].answer(stopNamed('PGP'));
     const asked = place.asked.length;
-    for (let i = 1; i < 4; i++) {
-      await everyHalfMinute();
-      assert.equal(app.nearby().length, i + 1);
-      await app.nearby()[i].answer(stopNamed('PGP'));
-    }
+    await quietFor(app);
     assert.equal(place.asked.length, asked);
-    assert.deepEqual(lats(app), [null, null, null, null]);
     await app.go('now');
     await app.go('nearby');
     assert.equal(place.waiting.length, 1);
   });
+
+  test(`the question left unanswered (${state ?? 'not reported'}): nothing is sent while it is up`, async () => {
+    const { app } = await open({ state });
+    await startPolls(app);
+    for (let i = 0; i < 3; i++) {
+      await everyHalfMinute();
+      await pass(30_000);
+    }
+    assert.deepEqual([lats(app), skeleton()], [[], true]);
+  });
 }
 
-test('refused: the boards with none, under the words that ask; with no home stop, those words alone', async () => {
+test('refused: only the words that ask, and nothing is sent, on opening, on a refresh or on coming back', async () => {
   const { place, app } = await open({ state: 'denied' });
-  assert.deepEqual(lats(app), [null]);
+  await startPolls(app);
+  await quietFor(app);
   assert.equal(place.asked.length, 0);
+  document.dispatchEvent(new Event('visibilitychange'));
+  dispatchEvent(new Event('online'));
+  await drawn();
+  await quietFor(app);
+});
+
+test('allowed after all, in the browser’s own settings: the next refresh brings the boards', async () => {
+  const { place, app } = await open({ state: 'denied' });
+  await startPolls(app);
+  place.state = 'granted';
+  place.kept = fixAt(HERE);
+  await everyHalfMinute();
+  await pass(1_500);
+  assert.deepEqual(lats(app), [HERE]);
   await app.nearby()[0].answer(stopNamed('PGP'));
-  const order = [...$('#tab-nearby .nb-tab').querySelectorAll('.nb-ask, .stop-sign')].map((n) => n.className);
-  assert.equal(order[0], 'hint nb-ask');
-  const none = await open({ state: 'denied' });
-  await none.app.nearby()[0].answer({ error: 'turn on location, or add a home stop in Settings' }, { status: 400 });
-  assert.equal($('#tab-nearby .nb-none').textContent, ASK);
+  assert.match(signs().join(), /PGP/);
+  assert.doesNotMatch(text(), /Allow location/);
 });
 
 test('a poll waits for the fix, sends one request, and says nothing about the place', async () => {
@@ -141,24 +167,16 @@ test('a poll waits for the fix, sends one request, and says nothing about the pl
   await poll;
   await drawn();
   assert.deepEqual(lats(app), [HERE, FAR]);
-  setNow(NINE);
 });
 
-test('the wait for the tab ends on boards when the fix failed, and is dropped only while the question may be up', async () => {
-  for (const [state, timed] of [
-    ['granted', true],
-    ['prompt', false],
-  ]) {
-    const place = fakePlace({ state });
-    const app = await openApp({ place });
-    await app.go('nearby');
-    if (state === 'prompt') await place.fails();
-    else await pass(1_700);
-    await drawn();
-    await app.nearby()[0].answer(stopNamed('PGP'));
-    await drawn();
-    assert.equal(app.marks().includes('tab_switch'), timed, state);
-  }
+test('the wait for the tab ends on the boards when the fix failed', async () => {
+  const app = await openApp({ place: fakePlace() });
+  await app.go('nearby');
+  await pass(1_700);
+  await drawn();
+  await app.nearby()[0].answer(stopNamed('PGP'));
+  await drawn();
+  assert.ok(app.marks().includes('tab_switch'));
 });
 
 test('the words are in Chinese', () => {

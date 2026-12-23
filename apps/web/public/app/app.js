@@ -552,12 +552,10 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
     nearbyUpdated.set('');
     nearbyAt = 0;
   };
-  const show = async ({ stops }) => {
-    const ask = !(await mayLocate());
-    if (mine !== nearbyAsked) return;
-    if (!stops?.length) return none(ask ? allowLocation() : t('No campus bus stops near you.'));
+  const show = ({ stops }) => {
+    if (!stops?.length) return none(t('No campus bus stops near you.'));
     nearbyAt = Date.now();
-    nearby.set({ stops, ask });
+    nearby.set({ stops });
     nearbyUpdated.set(updatedAt(serverNow()));
   };
   nearbyPending++;
@@ -568,14 +566,16 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
     const { sent, fresh } = await placeForNearby({ timed, opening, state, mine });
     if (mine !== nearbyAsked) return;
     nearbyFinding.set(false);
+    const mayAsk = sent !== null || (await mayLocate());
+    if (mine !== nearbyAsked) return;
+    if (!mayAsk) return none(t('Allow location for this site to see the buses near you.'));
     const sentAt = Date.now();
     if (fresh) followNearby({ mine, sent, sentAt, fresh, show });
     const first = await askNearby(sent, sentAt);
-    if (mine === nearbyAsked && nearbySecond !== mine) await show(first);
+    if (mine === nearbyAsked && nearbySecond !== mine) show(first);
   } catch (err) {
     if (err.message === 'signed out' || mine !== nearbyAsked || nearbySecond === mine) return;
-    if (err.status !== 400) return none(t('Nearby needs a connection.'));
-    none((await mayLocate()) ? err.message : allowLocation());
+    none(err.status === 400 ? err.message : t('Nearby needs a connection.'));
   } finally {
     nearbyPending--;
   }
@@ -590,13 +590,12 @@ async function followNearby({ mine, sent, sentAt, fresh, show }) {
     const second = await askNearby(fix);
     if (mine !== nearbyAsked) return;
     nearbySecond = mine;
-    await show(second);
+    show(second);
   } catch {
   } finally {
     nearbyPending--;
   }
 }
-const allowLocation = () => t('Allow location for this site to see the buses near you.');
 
 async function pullNow() {
   if (Date.now() - fetchedAt < PULL_FRESH_MS) return 'fresh';
@@ -1088,7 +1087,7 @@ function NearbyArea() {
   const when = useStore(nearbyUpdated);
   const looking = useStore(nearbyFinding);
   let body;
-  if (n.stops) body = html`${n.ask && html`<p class="hint nb-ask">${allowLocation()}</p>`}<${NearbySigns} stops=${n.stops} />`;
+  if (n.stops) body = html`<${NearbySigns} stops=${n.stops} />`;
   else if (n.loading) body = html`<${Skeleton} said=${t('Checking…')} inner="nearby"><${SignSkeleton} /><${SignSkeleton} /><//>`;
   else body = html`<p class="hint nb-none" role="status">${n.text}</p>`;
   return html`

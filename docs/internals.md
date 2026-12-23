@@ -1740,8 +1740,9 @@ map; and Settings. It uses the same routes as the account page, with the session
   it. With none known it waits for a fix, 1.5 s at most, under "Finding where
   you are…", then asks with none: the server answers with the home stop, or
   says what is missing. Opening the tab asks for location when that isn't
-  decided, a poll never does, and only without the permission does it say
-  "Allow location…", above the boards. A browser that doesn't report
+  decided; a poll never does. Without the permission it says "Allow
+  location…" and sends nothing, on opening or on a refresh: people who
+  refuse it cost NUS no calls here (rule 2). The phones do ask then. A browser that doesn't report
   permissions counts as not decided until its first fix or refusal. A stop's
   name opens its board in the Stops tab, a row its service's line there,
   and the star on its sign pins it. Any other stop is on the Stops tab,
