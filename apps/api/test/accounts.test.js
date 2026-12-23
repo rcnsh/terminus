@@ -2249,3 +2249,14 @@ test('deleting an account, or signing out everywhere, reads no whole table', asy
     );
   }
 });
+
+test('a form on another site cannot start an account, from a browser that sends no Sec-Fetch-Site', async () => {
+  const { env, db } = setup();
+  for (const type of ['text/plain', 'application/x-www-form-urlencoded']) {
+    const headers = { 'content-type': type, origin: 'https://evil.example' };
+    const res = await worker.fetch(new Request(`${BASE}/api/auth/anon/web`, { method: 'POST', headers, body: 'a=b' }), env, makeCtx());
+    assert.equal(res.status, 403);
+    assert.equal(res.headers.get('set-cookie'), null);
+  }
+  assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0);
+});

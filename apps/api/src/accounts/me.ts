@@ -985,6 +985,7 @@ export async function handleMe(
   if (path === '/api/auth/anon/web' && req.method === 'POST') {
     if (await limited(env, req, 'anon')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
     const body = await readJson(req);
+    if (!body) return json({ error: 'that request came from another site' }, 403);
     const human = await checkTurnstile(env, body?.turnstile, req.headers.get('cf-connecting-ip'));
     if (human === 'unavailable')
       return json({ error: 'the human check is not answering, try again in a minute' }, 503, { 'retry-after': '60' });
