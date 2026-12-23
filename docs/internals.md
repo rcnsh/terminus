@@ -3875,7 +3875,10 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
 
 - **Refreshing (rule 2).** Every loop runs only while its screen is on
   screen and the app active. Now's answer every 30 s (`AppModel.pollS`),
-  Nearby at the same pace; the Stops tab's pinned stop showing and the one
+  with today's list beside it when that is due (`dayDue`: none yet, two
+  minutes old, or in another language), or after it when the answer changed
+  the trip; while the last answer failed, the answer alone.
+  Nearby is asked at the same pace; the Stops tab's pinned stop showing and the one
   either side in one `/me/stops` request every 15 s (`BusPinned.window`,
   not again within `BusesModel.minGapS`, 10 s), an open page's board or
   line every 15 s, the lines' buses out (`/api/lines`, which reads every

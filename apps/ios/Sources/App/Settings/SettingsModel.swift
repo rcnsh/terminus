@@ -72,10 +72,7 @@ final class SettingsModel {
         }
         s.onSaved = { [weak self] saved, before in
             guard let self, saved.lang != before?.lang else { return }
-            Task {
-                await self.app.load(restart: true)
-                await self.app.loadDay()
-            }
+            Task { await self.app.reload() }
         }
         return s
     }()

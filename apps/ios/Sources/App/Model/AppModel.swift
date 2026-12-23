@@ -32,6 +32,7 @@ final class AppModel {
     private(set) var day: DayPlan?
     private var dayFetched: Date?
     private var dayLang: String?
+    private var dayAsking: (session: Int, lang: String)?
     private(set) var removed: Removed?
     private(set) var signalling = false
     private(set) var updateRequired = Outdated.required
@@ -249,6 +250,8 @@ final class AppModel {
         }
         let api = Api(token: token)
         let t = target
+        let dayToo = t == .plan && error == nil && dayDue
+        if dayToo { askDay() }
         do {
             let a = try await api.next(t, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
             guard gen == session, !Task.isCancelled else { return }
@@ -256,10 +259,9 @@ final class AppModel {
                 let before = answers[.plan]
                 Shared.lastAnswer = a.raw
                 TripSync.answered(a)
-                if day == nil || (dayFetched.map { -$0.timeIntervalSinceNow > 120 } ?? true) || dayLang != Lang.header
-                    || before?.dest?.label != a.dest?.label || before?.phase != a.phase
-                {
-                    Task { await loadDay() }
+                let changed = before.map { $0.dest?.label != a.dest?.label || $0.phase != a.phase } ?? false
+                if !dayToo, dayDue || changed {
+                    askDay()
                 }
             }
             answers[t] = a
@@ -293,6 +295,11 @@ final class AppModel {
         }
     }
 
+    private var dayDue: Bool {
+        if let dayAsking, dayAsking == (session, Lang.header) { return false }
+        return day == nil || (dayFetched.map { -$0.timeIntervalSinceNow > 120 } ?? true) || dayLang != Lang.header
+    }
+
     private func key(_ t: Target) -> String {
         switch t {
         case .plan: "plan"
@@ -309,19 +316,26 @@ final class AppModel {
         return (answeredAt[k] ?? .distantPast) >= start ? .updated : .failed
     }
 
-    func loadDay() async {
-        guard let token else { return }
+    func loadDay() async { await askDay()?.value }
+
+    @discardableResult private func askDay() -> Task<Void, Never>? {
+        guard let token else { return nil }
         let gen = session
         let loc = Locator.shared.last
-        do {
-            let (d, data, lang) = try await Api(token: token).day(
-                lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
-            guard gen == session else { return }
-            day = d
-            dayFetched = Date()
-            dayLang = lang
-            Shared.lastDay = data
-        } catch {}
+        let asking = (gen, Lang.header)
+        dayAsking = asking
+        return Task {
+            defer { if let now = dayAsking, now == asking { dayAsking = nil } }
+            do {
+                let (d, data, lang) = try await Api(token: token).day(
+                    lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
+                guard gen == session else { return }
+                day = d
+                dayFetched = Date()
+                dayLang = lang
+                Shared.lastDay = data
+            } catch {}
+        }
     }
 
     func signal(_ action: CardAction) {
@@ -476,10 +490,12 @@ final class AppModel {
         BusesModel.shared.languageChanged()
         NearbyTabModel.shared.languageChanged()
         guard paired else { return }
-        Task {
-            await load(restart: true)
-            await loadDay()
-        }
+        Task { await reload() }
+    }
+
+    func reload() async {
+        await load(restart: true)
+        if dayDue { await loadDay() }
     }
 
     func loadDestinations() {
