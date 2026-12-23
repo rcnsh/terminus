@@ -246,6 +246,34 @@ internal fun sameJson(a: Any?, b: Any?, except: String? = null): Boolean =
         else -> a == b
     }
 
+private val BLANKS = Regex("[\\s\\p{Z}\\uFEFF\\u0000-\\u001F\\u007F]+")
+
+private fun oneLine(text: String) = text.replace(BLANKS, " ").trim(' ')
+
+private fun asServerKeeps(profile: JSONObject, today: String): JSONObject {
+    val out = JSONObject(profile.toString())
+    fun tidy(field: String, minute: String? = null, change: (JSONObject) -> Unit = {}) {
+        val rows = out.optJSONArray(field) ?: return
+        val all = (0 until rows.length()).map { rows.getJSONObject(it).also(change) }.filter { it.optString("date", today) >= today }
+        val order = compareBy<JSONObject>({ it.optString("date") }, { it.optInt("day") }, { it.optInt(minute.orEmpty()) })
+        out.put(field, JSONArray(if (minute == null) all else all.sortedWith(order)))
+    }
+    fun label(row: JSONObject) = row.put("label", oneLine(row.optString("label")))
+    for (field in listOf("trips", "manual")) tidy(field, "arriveByMin") {
+        label(it).put("venue", oneLine(it.optString("venue").take(40)))
+    }
+    tidy("places") { label(it) }
+    tidy("once", "arriveByMin") { label(it) }
+    tidy("usual", "atMin")
+    return out
+}
+
+internal fun isSaved(sent: JSONObject, kept: JSONObject, today: String): Boolean {
+    val a = asServerKeeps(sent, today)
+    val b = asServerKeeps(kept, today)
+    return a.keys().asSequence().all { it == "limits" || sameJson(a.opt(it), b.opt(it)) }
+}
+
 class Tagged(val json: JSONObject, val version: String?)
 
 typealias ProfileChange = (ProfileDoc) -> Unit
@@ -266,6 +294,7 @@ suspend fun saveChanges(
     load: suspend () -> Tagged,
     save: suspend (JSONObject, String?) -> Tagged,
     tries: Int = 3,
+    today: String = OfflineDay.sgtDate(ServerClock.now()),
 ): SavedProfile {
     var missed = false
     fun on(json: JSONObject) = ProfileDoc(json).also { d -> changes.forEach { it(d) } }
@@ -294,7 +323,7 @@ suspend fun saveChanges(
         if (!lostReply && ((failed as? ApiError)?.status != 412 || attempt >= tries)) throw failed
         attempt++
         val fresh = if (lostReply) loadOrNull(load) ?: throw failed else load()
-        if (sameJson(doc.json, fresh.json)) return SavedProfile(ProfileDoc(fresh.json), fresh.version, missed)
+        if (isSaved(doc.json, fresh.json, today)) return SavedProfile(ProfileDoc(fresh.json), fresh.version, missed)
         if (lostReply) throw failed
         doc = on(fresh.json)
         missed = missed || doc.missed

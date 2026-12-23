@@ -277,4 +277,86 @@ class ProfileSaveTest {
         assertTrue(p.missed)
         assertNull(p.manual.firstOrNull { it.label == "Gym" })
     }
+
+    private val wednesday = """[{"day":3,"arriveByMin":650,"to":"UTOWN","label":"GEA1000","venue":""}]"""
+    private val gym: ProfileChange = { it.addManual(TimetableClass(1, 600, null, "COM3", " Gym  with\u3000Mei ", "MPSH  1 ")) }
+
+    private fun kept(sent: JSONObject): JSONObject {
+        fun row(o: JSONObject, vararg fields: Pair<String, String>) =
+            JSONObject(o.toString()).also { fields.forEach { (k, v) -> if (it.optString(k) != "") it.put(k, v) } }
+        fun rows(field: String) = sent.optJSONArray(field)?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+        return JSONObject(sent.toString())
+            .put("clock", sent.optString("clock", "auto"))
+            .put(
+                "manual",
+                org.json.JSONArray(
+                    rows("manual")
+                        .map { if (it.getInt("day") == 1) row(it, "label" to "Gym with Mei", "venue" to "MPSH 1") else it }
+                        .sortedBy { it.getInt("day") }
+                ),
+            )
+            .put("usual", org.json.JSONArray(rows("usual").sortedBy { it.getInt("day") }))
+            .put("once", org.json.JSONArray(rows("once").filter { it.getString("date") >= "2026-10-07" }))
+            .put("places", org.json.JSONArray(rows("places").map { row(it, "label" to it.getString("label").trim()) }))
+    }
+
+    private val everything =
+        """{"manual":$wednesday,"places":[],"usual":[{"place":"com3","day":4,"atMin":600}],
+            "once":[{"date":"2026-10-06","arriveByMin":600,"to":"COM3","label":"Quiz"},{"date":"2026-10-08","arriveByMin":600,"to":"COM3","label":"Quiz"}],
+            "limits":{"places":12}}"""
+
+    private val changes =
+        listOf(
+            gym,
+            {
+                it.addPlace("The very long name here and more", "PGP")
+                it.restorePlace(
+                    RemovedPlace(
+                        0,
+                        JSONObject("""{"key":"com3","label":"COM3","to":"COM3"}"""),
+                        listOf(JSONObject("""{"place":"com3","day":1,"atMin":540}""")),
+                    )
+                )
+            },
+        )
+
+    private fun saveKept(change: ProfileChange, reply: (Server) -> Tagged): Pair<Server, SavedProfile> {
+        val server = Server(everything)
+        val r = runBlocking {
+            saveChanges(
+                ProfileDoc(server.load().json),
+                "\"1\"",
+                listOf(change),
+                { server.load() },
+                { json, tag ->
+                    server.save(json, tag)
+                    server.profile = kept(server.profile)
+                    reply(server)
+                },
+                today = "2026-10-07",
+            )
+        }
+        return server to r
+    }
+
+    @Test
+    fun `whatever the server tidies as it saves, a save whose reply is lost or sent twice is known as this phone's own`() {
+        for (change in changes) for (failure in listOf(SocketException("cut"), ApiError(412, "the profile was changed elsewhere"))) {
+            val (server, r) = saveKept(change) { throw failure }
+            assertEquals("sent once", 1, server.saves.size)
+            assertEquals(server.profile.toString(), r.doc.json.toString())
+        }
+    }
+
+    @Test
+    fun `a class someone else added is still not taken for this phone's own`() {
+        val server = Server("""{"manual":$wednesday}""")
+        val base = ProfileDoc(server.load().json)
+        server.elsewhere {
+            it.getJSONArray("manual").put(JSONObject("""{"day":1,"arriveByMin":600,"to":"COM3","label":"Choir","venue":""}"""))
+        }
+        val r = save(server, base, "\"1\"", listOf(gym))
+        assertEquals(2, server.saves.size)
+        assertEquals(3, r.doc.manual.size)
+    }
 }

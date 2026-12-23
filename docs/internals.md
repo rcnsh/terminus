@@ -3971,8 +3971,9 @@ How `apps/android` behaves where the code alone doesn't say why
   for the connection, so it runs inside the same timer. A cut PUT may
   still go two or three times: `If-Match` lets only the first change
   anything, and the rest get 412. After a 412, or a reply that never came,
-  `saveChanges` reads the profile: if it is what was sent, the save
-  counts as done, so nothing is applied twice and nobody is told "Not
+  `saveChanges` reads the profile: if it is what was sent, as the server
+  keeps it (`isSaved`: classes and usual times sorted, names on one line,
+  past one-off trips gone), the save counts as done, so nothing is applied twice and nobody is told "Not
   saved" of a change that was. A lost save is never sent again.
 - **Holding back** (`Quiet`, `Outdated`). After a 429, every request on the
   phone (the app, its widgets, the live notification) waits out
