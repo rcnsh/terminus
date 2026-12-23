@@ -119,6 +119,7 @@ private let (first, second) = ("first-token", "second-token")
 
     func testASecondRequestWaitingForAFixSendsNothingAsTheFirst() async {
         gps.held = nil
+        Locator.shared = Locator(manager: gps, grace: .milliseconds(400), longest: .seconds(30))
         await FakeServer.untilNowIsUp { app.signedIn(token: first, anonymous: true) }
         await FakeServer.until("looking") { app.finding && app.plan != nil }
         await FakeServer.quiet(for: 0.3)
