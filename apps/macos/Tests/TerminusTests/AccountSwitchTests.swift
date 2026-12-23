@@ -420,15 +420,54 @@ extension TokenStoreTests {
         #expect(app.plan == nil && app.day == nil && app.session == 2)
     }
 
+    @MainActor @Test func aPressIsOnlyForTheAccountItWasAskedAbout() async throws {
+        let (app, _) = try await settingsOfA()
+        defer { quit(app) }
+        let asked = app.session
+        _ = app.currentToken()
+        #expect(app.session != asked)
+        app.unpair(askedIn: asked)
+        app.deleteAnonymousAccount(askedIn: asked)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.paired && TokenStore.read() == tokenB && FakeServer.changes(from: tokenB) == [])
+    }
+
     @MainActor @Test(.enabled(if: AXIsProcessTrusted()))
     func aQuestionAboutOneAccountClosesWhenAnotherTakesOver() async throws {
-        let app = await signedInWithoutAnEmail()
+        let (app, settings, window) = try await asked("Sign out of this Mac")
         defer { quit(app) }
-        app.anonymous = false
+        defer { window.close() }
+        try replaceOnDisk(with: tokenB)
+        await app.refresh(waiting: false)
+        settings.reset()
+        await settings.load()
+        #expect(settings.me?.email == "b@example.com")
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(window.attachedSheet == nil)
+    }
+
+    @MainActor @Test(.enabled(if: AXIsProcessTrusted()), arguments: [("Sign out of this Mac", "Sign out"), ("Delete account", "Delete")])
+    func aPressBeforeTheQuestionHasClosedDoesNothingToTheNextAccount(_ question: String, _ yes: String) async throws {
+        let (app, _, window) = try await asked(question)
+        defer { quit(app) }
+        defer { window.close() }
+        let sheet = try #require(window.attachedSheet)
+        await readOut()
+        try replaceOnDisk(with: tokenB)
+        _ = app.currentToken()
+        press(yes, in: sheet)
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(window.attachedSheet == nil)
+        #expect(app.paired && TokenStore.read() == tokenB && FakeServer.changes(from: tokenB) == [])
+    }
+
+    @MainActor private func asked(_ question: String) async throws -> (AppModel, SetupModel, NSWindow) {
+        let app = await signedInWithoutAnEmail()
+        app.anonymous = question == "Delete account"
         _ = app.takeNewAccount()
-        for token in [tokenA, tokenB] {
+        for (token, name) in [(tokenA, "a"), (tokenB, "b")] {
             FakeServer.answer("/api/campus", to: token, with: try campusReply())
-            FakeServer.answer("/api/me", to: token, with: #"{"email":"\#(token == tokenA ? "a" : "b")@example.com","anonymous":false}"#)
+            FakeServer.answer("/api/me", to: token, with: #"{"email":"\#(name)@example.com","anonymous":\#(app.anonymous)}"#)
         }
         let settings = SetupModel(app: app)
         NSApplication.shared.setActivationPolicy(.accessory)
@@ -439,20 +478,14 @@ extension TokenStoreTests {
         await settings.load()
         window.contentView = NSHostingView(rootView: SettingsPaneView(pane: .account, app: app, setup: settings))
         window.orderFrontRegardless()
-        defer { window.close() }
         #expect(settings.me?.email == "a@example.com")
-        await press("Sign out of this Mac", in: window)
+        await readOut()
+        #expect(press(question, in: window))
         await until(within: 5) { window.attachedSheet != nil }
-        try replaceOnDisk(with: tokenB)
-        await app.refresh(waiting: false)
-        settings.reset()
-        await settings.load()
-        #expect(settings.me?.email == "b@example.com")
-        try await Task.sleep(for: .milliseconds(700))
-        #expect(window.attachedSheet == nil)
+        return (app, settings, window)
     }
 
-    @MainActor private func press(_ button: String, in window: NSWindow) async {
+    private func readOut() async {
         let pid = getpid()
         await withCheckedContinuation { read in
             Thread.detachNewThread {
@@ -465,6 +498,10 @@ extension TokenStoreTests {
                 read.resume()
             }
         }
+    }
+
+    @discardableResult
+    @MainActor private func press(_ button: String, in window: NSWindow) -> Bool {
         func get(_ o: NSObject, _ name: String) -> Any? {
             let ask = NSSelectorFromString(name)
             return o.responds(to: ask) ? o.perform(ask)?.takeUnretainedValue() : nil
@@ -479,10 +516,10 @@ extension TokenStoreTests {
         let press = NSSelectorFromString("accessibilityPerformPress")
         guard let hit = find(window), hit.responds(to: press) else {
             Issue.record("no button \(button)")
-            return
+            return false
         }
         typealias Press = @convention(c) (NSObject, Selector) -> Bool
-        #expect(unsafeBitCast(hit.method(for: press), to: Press.self)(hit, press))
+        return unsafeBitCast(hit.method(for: press), to: Press.self)(hit, press)
     }
 
     private func campusReply() throws -> String {

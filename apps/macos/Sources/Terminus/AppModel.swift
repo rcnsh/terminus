@@ -554,8 +554,8 @@ final class AppModel {
         showNearby = false
     }
 
-    func deleteAnonymousAccount() {
-        guard let token = sameToken() else { return }
+    func deleteAnonymousAccount(askedIn asked: Int? = nil) {
+        guard asked == nil || asked == session, let token = sameToken() else { return }
         Task {
             do {
                 try await Api(token: token).deleteAccount()
@@ -756,8 +756,8 @@ final class AppModel {
         signInError = L("That request expired. Send a new one.")
     }
 
-    func unpair() {
-        let before = session
+    func unpair(askedIn asked: Int? = nil) {
+        let before = asked ?? session
         let token = currentToken()
         guard session == before else { return }
         stop()

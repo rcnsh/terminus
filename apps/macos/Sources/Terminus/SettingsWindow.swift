@@ -174,6 +174,7 @@ struct SettingsPaneView: View {
     @AppStorage(CrashReporter.key) private var sendCrashReports = true
     @State private var confirmDelete = false
     @State private var confirmSignOut = false
+    @State private var askedIn = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -271,11 +272,11 @@ struct SettingsPaneView: View {
             AddEmail(app: app)
             HStack {
                 Button(L("Download my data")) { Task { await setup.export() } }
-                Button(L("Delete account"), role: .destructive) { confirmDelete = true }
+                Button(L("Delete account"), role: .destructive) { (askedIn, confirmDelete) = (app.session, true) }
             }
             .padding(.top, 8)
             .confirmationDialog(L("Delete this account?"), isPresented: $confirmDelete) {
-                Button(L("Delete"), role: .destructive) { app.deleteAnonymousAccount() }
+                Button(L("Delete"), role: .destructive) { app.deleteAnonymousAccount(askedIn: askedIn) }
             } message: {
                 Text(
                     L(
@@ -286,10 +287,10 @@ struct SettingsPaneView: View {
             if let email = setup.me?.email { Text(L("Signed in as %@", email)).fontWeight(.medium) }
             HStack {
                 Button(L("Download my data")) { Task { await setup.export() } }
-                Button(L("Sign out of this Mac")) { confirmSignOut = true }
+                Button(L("Sign out of this Mac")) { (askedIn, confirmSignOut) = (app.session, true) }
             }
             .confirmationDialog(L("Sign out of this Mac?"), isPresented: $confirmSignOut) {
-                Button(L("Sign out"), role: .destructive) { app.unpair() }
+                Button(L("Sign out"), role: .destructive) { app.unpair(askedIn: askedIn) }
             }
             Divider().padding(.vertical, 8)
             VStack(alignment: .leading, spacing: 2) {
