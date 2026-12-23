@@ -299,6 +299,71 @@ extension TokenStoreTests {
         #expect(app.plan == nil && app.day == nil)
     }
 
+    @MainActor @Test(.enabled(if: AXIsProcessTrusted()))
+    func aQuestionAboutOneAccountClosesWhenAnotherTakesOver() async throws {
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        app.anonymous = false
+        _ = app.takeNewAccount()
+        for token in [tokenA, tokenB] {
+            FakeServer.answer("/api/campus", to: token, with: try campusReply())
+            FakeServer.answer("/api/me", to: token, with: #"{"email":"\#(token == tokenA ? "a" : "b")@example.com","anonymous":false}"#)
+        }
+        let settings = SetupModel(app: app)
+        NSApplication.shared.setActivationPolicy(.accessory)
+        NSApplication.shared.finishLaunching()
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 700, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        await settings.load()
+        window.contentView = NSHostingView(rootView: SettingsPaneView(pane: .account, app: app, setup: settings))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        #expect(settings.me?.email == "a@example.com")
+        await press("Sign out of this Mac", in: window)
+        await until(within: 5) { window.attachedSheet != nil }
+        try replaceOnDisk(with: tokenB)
+        await app.refresh(waiting: false)
+        settings.reset()
+        await settings.load()
+        #expect(settings.me?.email == "b@example.com")
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(window.attachedSheet == nil)
+    }
+
+    @MainActor private func press(_ button: String, in window: NSWindow) async {
+        let pid = getpid()
+        await withCheckedContinuation { read in
+            Thread.detachNewThread {
+                func children(_ e: AXUIElement, _ name: String) -> [AXUIElement] {
+                    var v: AnyObject?
+                    return AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success ? v as? [AXUIElement] ?? [] : []
+                }
+                func walk(_ e: AXUIElement) { children(e, kAXChildrenAttribute).forEach(walk) }
+                children(AXUIElementCreateApplication(pid), kAXWindowsAttribute).forEach(walk)
+                read.resume()
+            }
+        }
+        func get(_ o: NSObject, _ name: String) -> Any? {
+            let ask = NSSelectorFromString(name)
+            return o.responds(to: ask) ? o.perform(ask)?.takeUnretainedValue() : nil
+        }
+        func find(_ e: Any) -> NSObject? {
+            guard let e = e as? NSObject else { return nil }
+            let names = ["accessibilityLabel", "accessibilityTitle"].map { get(e, $0) as? String }
+            if get(e, "accessibilityRole") as? String == "AXButton", names.contains(button) { return e }
+            for child in get(e, "accessibilityChildren") as? [Any] ?? [] { if let hit = find(child) { return hit } }
+            return nil
+        }
+        let press = NSSelectorFromString("accessibilityPerformPress")
+        guard let hit = find(window), hit.responds(to: press) else {
+            Issue.record("no button \(button)")
+            return
+        }
+        typealias Press = @convention(c) (NSObject, Selector) -> Bool
+        #expect(unsafeBitCast(hit.method(for: press), to: Press.self)(hit, press))
+    }
+
     private func campusReply() throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../fixtures/setup")
             .standardized

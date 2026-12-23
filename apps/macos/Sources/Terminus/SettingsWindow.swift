@@ -231,6 +231,7 @@ struct SettingsPaneView: View {
             }
         }
         .disabled(setup.importing)
+        .onChange(of: app.session) { (confirmDelete, confirmSignOut) = (false, false) }
     }
 
     @ViewBuilder private var account: some View {

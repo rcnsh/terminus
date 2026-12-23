@@ -4611,7 +4611,8 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   place picked, the setup still to do, the mark of having no email and the last
   class a reminder was for. A button pressed then, or once the file is gone,
   sends nothing and refreshes; a refresh still waiting for a place when the
-  account changes asks nothing. The street map and the campus copy are
+  account changes asks nothing, and "Sign out of this Mac?" left open in
+  Settings closes. The street map and the campus copy are
   nobody's, and the theme, the leave alerts switch and the clock's skew are
   this Mac's.
 - **Today's place** (`AppModel.todayShows`): the first frame takes the last
