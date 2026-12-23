@@ -4519,29 +4519,30 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
 - **Opening the popover** asks for a new answer, unless the loop's own
   request for the same thing is under 10 s old (`AppModel.Flight`): it is
   joined, not cancelled and asked again.
-- **Where you are** (`Here`, `Locator`; the rule is the location ADR's).
-  When someone is waiting (a launch, opening the popover, a tab, the refresh
+- **Where you are** (`Here`, `Locator`; the rule is the location ADR's). When
+  someone is waiting (a launch, opening the popover, a tab, the refresh
   button), the request goes at once with the newest place the app or macOS
   holds, under 10 minutes old, or with none. A place over a minute old, or
-  none, also asks macOS for a new fix, given 5 s; one within 200 m and over
-  50 m away, or the first usable one, asks for the same card or boards once
-  more, and for today's list with it, so the two never start from different
-  places. With no place, or one worse than 200 m, the list waits for the
-  fix: it goes with the second request, or alone once the fix has failed;
-  then the first card asked for from a known place, a poll's included,
-  brings the list along once more. A list asked for from an older place is
-  dropped. A list goes on screen only with a plan's card from its own place
-  (both within 50 m, or both with none): one that comes before its card, or
-  whose card fails, waits for the next card from there, and while there is
-  no list for today the one from the card's own place is asked for once. The
-  list from one place never stays under a card from another that failed on
-  the way or has its own list coming (`listIsForElsewhere`): it goes, and
-  the card's own is asked for with the next refresh. Walking on without a
-  failure keeps the last list for its two minutes. On a favourite or Nearby
-  the list is asked for from the place the plan's card had. A chip, a button
-  on the card, a refresh or signing out drops that second request. The
-  header says "Finding where you are…" meanwhile, when the first request had
-  no place or a rough one.
+  none, also asks macOS for a new fix, given 5 s; one within 200 m and over 50
+  m away, or the first usable one, asks for the same card or boards once more,
+  and for today's list with it, so the two never start from different places.
+  With no place, or one worse than 200 m, the list waits for the fix: it goes
+  with the second request, or alone once the fix has failed; then the first
+  card asked for from a known place, a poll's included, brings the list along
+  once more. A list asked for from an older place is dropped. A list goes on
+  screen only with a plan's card from its own place (both within 50 m, or both
+  with none): one that comes before its card, or whose card fails, waits for
+  the next card from there, and while there is no list for today the one from
+  the card's own place is asked for once. The list from one place never stays
+  under a card from another that failed on the way or has its own list coming
+  (`listIsForElsewhere`): it goes, and the card's own is asked for with the
+  next refresh. Walking on without a failure keeps the last list for its two
+  minutes, and so does the reply to a button on the card, which has no place,
+  when the list asked for after it fails. On a favourite or Nearby the list is
+  asked for from the place the plan's card had. A chip, a button on the card, a
+  refresh or signing out drops that second request. The header says "Finding
+  where you are…" meanwhile, when the first request had no place or a rough
+  one.
   Nearby with no place waits up to 1.5 s for the fix before asking. A poll,
   waking up and a save in Settings, which nobody waits for, send one
   request, with the place the app last used while it is recent (10 minutes,

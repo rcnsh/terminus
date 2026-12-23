@@ -318,6 +318,33 @@ extension TokenStoreTests {
         #expect(FakeServer.senders("/api/me/day").allSatisfy { $0 == FakeServer.token + "-b" })
     }
 
+    @MainActor @Test(arguments: [true, false]) func aButtonWhoseListFailsLeavesTheListAndUndo(_ removes: Bool) async throws {
+        #expect(TokenStore.write(FakeServer.token))
+        FakeServer.start()
+        cardsAndLists()
+        let row = #"{"kind":"class","key":"k","label":"L","title":"L","status":"next","startsAt":"2026-08-27T02:00:00Z","removable":true}"#
+        FakeServer.answer(
+            "/api/me/day", from: sent(0), with: #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[\#(row)],"note":"L"}"#)
+        FakeServer.answer("/api/me/day", from: nil, status: 503, with: "{}")
+        let app = AppModel(snapshot: true, locator: Locator(standIn: FakePlace(held: place()), longestS: 0.2))
+        app.paired = true
+        defer { quit(app) }
+        await app.refresh()
+        await until { app.today != nil }
+        for _ in 0..<2 {
+            let before = FakeServer.latitudes("/api/me/day").count
+            if removes, let item = app.day?.items.first {
+                app.removeFromToday(item)
+            } else {
+                app.signal(CardAction(id: "boarded", label: "", trip: "t"))
+            }
+            await until { FakeServer.latitudes("/api/me/day").count > before && !app.signalling }
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(app.today?.note == "L")
+            #expect((app.removed != nil) == removes)
+        }
+    }
+
     @MainActor @Test func aListThatKeepsFailingIsAskedForLessAndLessOften() async {
         let app = moving()
         defer { quit(app) }

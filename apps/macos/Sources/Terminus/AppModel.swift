@@ -314,6 +314,7 @@ final class AppModel {
     }
 
     private func isListForElsewhere(cardFrom here: Here) -> Bool {
+        guard !here.rough else { return listIsForElsewhere }
         guard let dayPlace else { return listIsForElsewhere || (answerError != nil && day != nil) }
         if dayPlace.isNear(here) { return false }
         let itsOwnIsComing = dayOnItsWay != nil && dayFrom?.isNear(here) == true
@@ -1307,7 +1308,7 @@ final class AppModel {
             guard let d, let token = api.token else {
                 dayFailed = true
                 dayFailures += 1
-                if let dayPlace, let planFrom, !dayPlace.isNear(planFrom) { listIsForElsewhere = true }
+                if let dayPlace, let planFrom, !planFrom.rough, !dayPlace.isNear(planFrom) { listIsForElsewhere = true }
                 return
             }
             dayWaiting = (d, here, token)
