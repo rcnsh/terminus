@@ -44,7 +44,13 @@ export async function prefsAfter(
   nowMs: number,
   write: D1PreparedStatement,
 ): Promise<TripPrefs> {
-  if (hasTrips(profile)) return tripPrefs(db, userId, nowMs, labelIn(profile), [write]);
+  if (hasTrips(profile)) {
+    try {
+      return await tripPrefs(db, userId, nowMs, labelIn(profile), [write]);
+    } catch (err) {
+      outcomeFailed(err);
+    }
+  }
   await write.run();
   return NO_PREFS;
 }

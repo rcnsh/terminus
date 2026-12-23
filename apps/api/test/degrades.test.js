@@ -65,3 +65,11 @@ test('a device id read that never ends holds up nobody once its five seconds are
   const later = await Promise.race([call('GET', '/api/arrivals?stop=UTOWN'), wait(1_000, null)]);
   assert.equal(later?.res.status, 200);
 });
+
+test('a missed trip is kept and answered when the trip choices cannot be read', async () => {
+  const { env, call } = await world();
+  env.DB._db.exec('ALTER TABLE trip_prefs RENAME TO unreadable');
+  const { res } = await call('POST', '/api/me/signal', { kind: 'missed' });
+  const { n } = env.DB._db.prepare('SELECT count(*) AS n FROM trip_outcomes').get();
+  assert.deepEqual([res.status, n], [200, 1]);
+});
