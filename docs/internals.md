@@ -4320,6 +4320,11 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   icon; the phase, warnings, notices and "Leave now" go. A kept answer
   never counts as asked for (`planFetched` stays nil), puts no text in the
   menu bar and never reaches `LeaveNotifier`.
+- **Today's place** (`AppModel.todayShows`): the first frame takes the last
+  day kept. Today's rows show at once; with none kept, or an earlier day's
+  that had rows, three skeleton rows hold the place; a day kept with none
+  leaves none. A day that turns out empty lets go in the same frame as the
+  card.
 - **Waiting on the server** (`Quiet`, `Outdated` in `Api.swift`). A 429's
   `Retry-After` gates every request of its kind: sign-in and pairing
   (`/api/auth/…`, `/api/pair`, `/api/me/pair-code`) wait apart from

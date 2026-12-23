@@ -19,7 +19,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     static let replies = [
         "/api/me/next": #"{"label":"D2","mode":"trip","places":[{"key":"mrt","label":"KR MRT"}]}"#,
-        "/api/me/day": #"{"date":"\(OfflineDay.sgtDate(ServerClock.now))","items":[]}"#,
+        "/api/me/day": #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[]}"#,
         "/api/me/profile": #"{"lang":"auto"}"#,
         "/api/auth/anon":
             #"{"token":"\#(fakeToken)","me":{"email":null,"anonymous":true},"profile":{"lang":"auto","home":null},"profileVersion":"\"0\""}"#,

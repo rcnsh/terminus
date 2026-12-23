@@ -73,11 +73,16 @@ struct Main: View {
                 GoLater(model: model)
             }
 
-            if !model.showNearby, model.target == .plan, let day = model.today, !day.items.isEmpty || model.removed != nil {
-                TodayList(
-                    day: day, removed: model.removed, removedAt: model.removedAt, removedBefore: model.removedBefore,
-                    failed: model.removeFailed, onRemove: model.removeFromToday, onUndo: model.undoRemove
-                ).padding(.horizontal, 4)
+            if !model.showNearby, model.target == .plan {
+                switch model.todayShows {
+                case .rows(let day):
+                    TodayList(
+                        day: day, removed: model.removed, removedAt: model.removedAt, removedBefore: model.removedBefore,
+                        failed: model.removeFailed, onRemove: model.removeFromToday, onUndo: model.undoRemove
+                    ).padding(.horizontal, 4)
+                case .skeleton: TodaySkeleton().padding(.horizontal, 4)
+                case .nothing: EmptyView()
+                }
             }
 
             if model.reporting {

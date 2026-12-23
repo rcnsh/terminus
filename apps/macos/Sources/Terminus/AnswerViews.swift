@@ -735,6 +735,30 @@ struct TodayList: View {
     }
 }
 
+struct TodaySkeleton: View {
+    static let rows = 3
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SectionLabel(text: L("Today"))
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(0..<Self.rows, id: \.self) { i in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        SkeletonLine(font: .callout.monospacedDigit(), points: 38).frame(width: 58, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 1) {
+                            SkeletonLine(font: .callout, fraction: SkeletonWidths.name(i))
+                            SkeletonLine(font: .caption, fraction: SkeletonWidths.sub(i))
+                        }
+                    }
+                }
+            }
+            .shimmering()
+            .skeletonSpoken()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 private struct RemovedRow: View {
     let item: DayPlan.Item
     let onUndo: () -> Void

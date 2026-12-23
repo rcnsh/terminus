@@ -36,6 +36,7 @@
                 let m = AppModel(snapshot: true)
                 m.paired = paired
                 m.answers = [.plan: resting ? rest : answer]
+                m.day = noDay(Date())
                 m.places = answer.places ?? []
                 m.nearby = nearby
                 m.showNearby = nearbyTab
@@ -71,6 +72,7 @@
                     {
                         let m = model(nearbyTab: false)
                         m.answers = [:]
+                        m.day = nil
                         m.updated = nil
                         return m
                     }()
@@ -148,6 +150,10 @@
             renderReopening(to: dir)
         }
 
+        private static func noDay(_ now: Date) -> DayPlan? {
+            try? JSONDecoder().decode(DayPlan.self, from: Data(#"{"date":"\#(OfflineDay.sgtDate(now))","items":[]}"#.utf8))
+        }
+
         private static func chinese() -> [String: String]? {
             let strings = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent().appendingPathComponent("Support/zh-Hans.lproj/Localizable.strings")
@@ -196,7 +202,8 @@
                     ("old-free", model("free.json", at: evening), evening),
                     ("old-last-bus", model("last-bus-warning.json", at: evening), evening),
                     ("old-finding", with(model()) { $0.finding = true }, later),
-                    ("old-failed", with(model(day: nil)) { $0.error = L("Offline") }, later),
+                    ("old-failed", with(model(day: noDay(later))) { $0.error = L("Offline") }, later),
+                    ("no-day", model(at: fresh, day: nil), fresh),
                     ("finding", with(model(at: fresh)) { $0.finding = true }, fresh),
                     ("finding-empty", with(model(nil, day: nil)) { $0.finding = true }, fresh),
                     (
@@ -227,6 +234,7 @@
                 let m = AppModel(snapshot: true)
                 m.paired = true
                 m.answers = [.plan: answer]
+                m.day = noDay(now)
                 m.places = answer.places ?? []
                 m.nearby = nearbySample(at: now, zh: inZh)
                 m.showNearby = true
@@ -304,6 +312,7 @@
                 let m = AppModel(snapshot: true)
                 m.paired = true
                 m.answers = [.plan: a]
+                m.day = noDay(now)
                 m.places = a.places ?? []
                 m.updated = now
                 m.clock = now
@@ -491,6 +500,7 @@
             let m = AppModel(snapshot: true)
             m.paired = true
             m.answers = [.plan: answer]
+            m.day = noDay(now)
             m.places = answer.places ?? []
             m.updated = now
             m.clock = now

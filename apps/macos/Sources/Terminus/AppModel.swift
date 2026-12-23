@@ -75,6 +75,8 @@ final class AppModel {
 
     var day: DayPlan?
     private var dayFetched: Date?
+    private var dayFailed = false
+    private var dayKept = false
     var removed: DayPlan.Item?
     var removedAt = 0
     var removedBefore: String?
@@ -215,6 +217,19 @@ final class AppModel {
 
     var today: DayPlan? { day.flatMap { $0.date == OfflineDay.sgtDate(clock) ? $0 : nil } }
 
+    enum TodayShows {
+        case rows(DayPlan)
+        case skeleton, nothing
+    }
+
+    var todayShows: TodayShows {
+        let failed = dayFailed || error != nil || answerError != nil
+        guard let day else { return failed ? .nothing : .skeleton }
+        guard let today else { return failed || day.items.isEmpty ? .nothing : .skeleton }
+        guard today.items.isEmpty, removed == nil else { return .rows(today) }
+        return plan == nil && !failed && !dayKept ? .skeleton : .nothing
+    }
+
     var resting: Bool { plan?.mode == "rest" }
 
     func offlinePick(at now: Date) -> OfflineDay.Pick? {
@@ -233,17 +248,23 @@ final class AppModel {
     }
 
     func showKept(now: Date? = nil) {
-        guard let next = Kept.read(.next, as: NextAnswer.self) else { return }
+        guard let next = Kept.read(.next, as: NextAnswer.self) else { return showKeptDay() }
         ServerClock.start(skew: next.skew)
         let now = now ?? ServerClock.now
         clock = now
-        if let kept = Kept.read(.day, as: DayPlan.self) { day = kept.body }
+        showKeptDay()
         guard !next.body.fromEarlierDay(at: now) else { return }
         plan = next.body
         plan?.raw = Kept.rawBody(.next)
         planKept = true
         places = next.body.places ?? []
         updated = next.at
+    }
+
+    private func showKeptDay() {
+        guard let kept = Kept.read(.day, as: DayPlan.self) else { return }
+        day = kept.body
+        dayKept = true
     }
 
     func forgetEarlierDays(now: Date = ServerClock.now) {
@@ -265,6 +286,8 @@ final class AppModel {
 
     private func took(_ d: DayPlan, token: String) {
         day = d
+        dayFailed = false
+        dayKept = false
         Kept.save(.day, d.raw, for: token)
     }
 
@@ -415,7 +438,7 @@ final class AppModel {
             dayFetched = Date()
             let d = try? await api.day()
             guard gen == session else { return nil }
-            if let d { took(d, token: token) } else { dayFetched = nil }
+            if let d { took(d, token: token) } else { (dayFetched, dayFailed) = (nil, true) }
             return nil
         } catch {
             guard gen == session else { return nil }
@@ -525,7 +548,7 @@ final class AppModel {
             dayFetched = Date()
             let d = try? await Api(token: token).day()
             guard gen == session else { return nil }
-            if let d { took(d, token: token) } else { dayFetched = nil }
+            if let d { took(d, token: token) } else { (dayFetched, dayFailed) = (nil, true) }
             return nil
         } catch {
             guard gen == session else { return nil }
@@ -716,6 +739,8 @@ final class AppModel {
         planKept = false
         updated = nil
         day = nil
+        dayFailed = false
+        dayKept = false
         dayFetched = nil
         LeaveNotifier.shared.clearLeave()
         nearby = nil
@@ -1173,7 +1198,7 @@ final class AppModel {
             Task {
                 let d = try? await api.day(lat: lat, lon: lon, acc: acc)
                 guard gen == session else { return }
-                if let d, let token = api.token { took(d, token: token) }
+                if let d, let token = api.token { took(d, token: token) } else { dayFailed = true }
                 dayAsking = nil
             }
         )
