@@ -49,6 +49,7 @@ import sh.rcn.terminus.SetupLeave
 import sh.rcn.terminus.SetupList
 import sh.rcn.terminus.SignInRequest
 import sh.rcn.terminus.Store
+import sh.rcn.terminus.TokenNotKept
 import sh.rcn.terminus.UpdateRequired
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
@@ -112,6 +113,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         when (e) {
             is ApiError -> e.message ?: L.s(R.string.something_wrong)
             is ParseError -> L.s(R.string.unexpected_answer)
+            is TokenNotKept -> e.said()
             else -> L.s(R.string.cant_reach)
         }
 
@@ -190,7 +192,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun makeAccount(): Boolean {
-        val made = Api(null).anon(deviceName())
+        val made = store.tokenRoom.before { Api(null).anon(deviceName()) }
         saver.accountMade(made.token)
         if (!withContext(Dispatchers.IO) { store.startWith(made.token) }) return false
         Waits.drawn(listOfNotNull(Waits.begun(Wait.AccountReady)))
@@ -478,7 +480,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.busy) return
         _state.update { it.copy(busy = true, message = null) }
         attempt({ it.copy(busy = false) }, session = false) {
-            val p = Api(null).signInCode(r, code)
+            val p = store.tokenRoom.before { Api(null).signInCode(r, code) }
             if (p.status == "approved" && p.token != null && p.email != null) {
                 pollJob?.cancel()
                 approved(p.token, p.email, p.outcome, onSignedIn)
@@ -503,7 +505,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(busy = true, message = null) }
         attempt({ it.copy(busy = false) }) {
             anonToken = store.token
-            val r = api().signInStart(email.trim(), deviceName())
+            val r = store.tokenRoom.before { api().signInStart(email.trim(), deviceName()) }
             request = r
             _state.update { it.copy(busy = false, signIn = SignIn.Waiting(email.trim(), r.match)) }
             poll(onSignedIn)
@@ -515,16 +517,23 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         pollJob = viewModelScope.launch {
             val r = request ?: return@launch
             val until = System.currentTimeMillis() + 15 * 60_000L
+            var full: String? = null
             while (System.currentTimeMillis() < until) {
                 delay(3_000)
                 val p =
                     try {
-                        Api(null).signInPoll(r)
+                        store.tokenRoom.before { Api(null).signInPoll(r) }
                     } catch (e: CancellationException) {
                         throw e
+                    } catch (e: TokenNotKept) {
+                        full = fail(e)
+                        _state.update { it.copy(message = full) }
+                        continue
                     } catch (e: Exception) {
                         continue
                     }
+                if (full != null) _state.update { if (it.message == full) it.copy(message = null) else it }
+                full = null
                 when (p.status) {
                     "pending" -> continue
                     "approved" -> {
@@ -557,7 +566,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val email = (state.value.signIn as? SignIn.Choose)?.email ?: return
         _state.update { it.copy(busy = true) }
         attempt({ it.copy(busy = false) }, session = false) {
-            if (anon != null) Api(token).merge(anon, keepPhone)
+            if (anon != null) store.tokenRoom.before { Api(token).merge(anon, keepPhone) }
             signedIn(token, email, onSignedIn)
         }
     }

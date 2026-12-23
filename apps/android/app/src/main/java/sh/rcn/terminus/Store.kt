@@ -54,6 +54,8 @@ class Store(context: Context) {
     val paired: Boolean
         get() = token != null
 
+    val tokenRoom = TokenRoom(freeBytes = { app.dataDir.usableSpace }, makeKey = { key() })
+
     fun startWith(made: String): Boolean =
         synchronized(Store) {
             if (token != null) return@synchronized false

@@ -52,6 +52,7 @@ import sh.rcn.terminus.Step
 import sh.rcn.terminus.StepTarget
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
+import sh.rcn.terminus.TokenNotKept
 import sh.rcn.terminus.UpdateRequired
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.WaitForFix
@@ -281,7 +282,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(pairing = true, pairError = null, pendingPair = null) }
         viewModelScope.launch {
             try {
-                val token = Api(null).pair(code.trim(), deviceName())
+                val token = store.tokenRoom.before { Api(null).pair(code.trim(), deviceName()) }
                 withContext(Dispatchers.IO) { store.pairWith(token) }
                 endAccount()
                 Session.signedIn(getApplication())
@@ -292,6 +293,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 load()
             } catch (e: ApiError) {
                 _state.update { it.copy(pairing = false, pairError = e.message) }
+            } catch (e: TokenNotKept) {
+                _state.update { it.copy(pairing = false, pairError = e.said()) }
             } catch (e: Exception) {
                 _state.update { it.copy(pairing = false, pairError = L.s(R.string.cant_reach)) }
             }

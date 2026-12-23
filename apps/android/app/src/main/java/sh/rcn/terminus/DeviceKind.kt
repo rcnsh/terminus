@@ -39,6 +39,7 @@ object DeviceKind {
             R.string.which_setup_text to R.string.which_setup_text_tablet,
             R.string.diagnostics_hint to R.string.diagnostics_hint_tablet,
             R.string.diag_push_unavailable to R.string.diag_push_unavailable_tablet,
+            R.string.no_space_left to R.string.no_space_left_tablet,
             R.string.no_browser to R.string.no_browser_tablet,
             R.string.card_style_hint to R.string.card_style_hint_tablet,
             R.string.new_to_nus_hint to R.string.new_to_nus_hint_tablet,

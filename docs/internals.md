@@ -3994,6 +3994,11 @@ How `apps/android` behaves where the code alone doesn't say why
   usual, and only background work waits for the next start with space.
   Map files and lists that can't be kept are used from memory
   (`MapFiles.wrote`).
+  Everything that ends in a token (making an account, pairing, signing in
+  by code or link, choosing which setup to keep) goes through
+  `TokenRoom.before`: with under 256 kB free, or when the Keystore key
+  can't be made, nothing is asked, so no account is made and no code or
+  approval is used up, and the app says there is no space left.
 - **Holding back** (`Quiet`, `Outdated`). After a 429, every request on the
   phone (the app, its widgets, the live notification) waits out
   `Retry-After`, at most 5 minutes; sign-in, pairing and code routes have
