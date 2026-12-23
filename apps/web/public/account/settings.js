@@ -136,7 +136,7 @@ export function Settings({
 
   useEffect(() => {
     const mine = window.i18n?.followAccount(profile.get().lang ?? 'auto');
-    if (mine) edit((x) => (x.lang = mine));
+    if (mine) edit((x) => (x.lang = mine), { quiet: true });
   }, []);
 
   const named = hash.startsWith(pageHash) ? hash.slice(pageHash.length) : '';

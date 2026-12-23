@@ -200,7 +200,7 @@ export function Trips() {
       e.currentTarget.value = hhmm(p[field]);
       return;
     }
-    edit((x) => (x[field] = v));
+    edit((x) => (x[field] = v), { run: true });
   };
 
   const pace = PACES().find((x) => x.value === (p.walkPace ?? 'normal')) ?? PACES()[1];
@@ -252,7 +252,7 @@ export function Trips() {
             step=${1}
             less=${t('One minute less')}
             more=${t('One minute more')}
-            onChange=${(v) => edit((x) => (x.homeWalkMin = v))}
+            onChange=${(v) => edit((x) => (x.homeWalkMin = v), { run: true })}
           />
         </div>
       <//>
@@ -276,7 +276,7 @@ export function Trips() {
             step=${0.5}
             less=${t('Half an hour shorter')}
             more=${t('Half an hour longer')}
-            onChange=${(v) => edit((x) => (x.gapHours = v))}
+            onChange=${(v) => edit((x) => (x.gapHours = v), { run: true })}
           />
         </div>
       <//>
@@ -979,7 +979,6 @@ export const CLOCKS = () => [
 export function Language() {
   const p = useStore(profile);
   const [langTry, setLangTry] = useState(0);
-  const [clockTry, setClockTry] = useState(0);
   return html`
     <div class="trips">
       <${Group} title=${t('Language')} id="lang-label" hint=${t('Also used for emails and on your other devices. Place and bus names stay in English, as on the signs.')}>
@@ -1012,17 +1011,12 @@ export function Language() {
       <${Group} title=${t('Time format')} id="clock-label" hint=${t('For every time terminus shows, here and on your other devices. Auto follows this browser.')}>
         <div class="field">
           <${Pills}
-            key=${clockTry}
             name="clock"
             value=${p?.clock ?? 'auto'}
             options=${[['auto', t('Auto')], ...CLOCKS().map((c) => [c.value, c.label])]}
             labelledBy="clock-label"
             full
-            onChange=${(v) =>
-              saveNow((x) => (x.clock = v)).catch((err) => {
-                toast(err.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'), { error: true });
-                setClockTry((n) => n + 1);
-              })}
+            onChange=${(v) => edit((x) => (x.clock = v))}
           />
         </div>
       <//>

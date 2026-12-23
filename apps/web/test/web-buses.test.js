@@ -228,10 +228,9 @@ test('up to 8 stops pinned (or as many as the profile allows), then a message an
     await P.togglePin('UHC');
     assert.deepEqual(P.profile.get().pinnedStops, eight);
     assert.equal(P.toastText.get(), null);
-    mock.timers.tick(400);
-    for (let i = 0; i < 50 && P.toastText.get()?.text !== 'Saved'; i++) await new Promise((ok) => setImmediate(ok));
+    for (let i = 0; i < 50; i++) await new Promise((ok) => setImmediate(ok));
     assert.deepEqual(saved.at(-1).pinnedStops, eight);
-    assert.deepEqual(P.toastText.get(), { text: 'Saved', error: false });
+    assert.equal(P.toastText.get(), null, 'the star says it');
 
     await P.togglePin('PGP');
     assert.deepEqual(P.profile.get().pinnedStops, eight);

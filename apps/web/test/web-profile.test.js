@@ -1,4 +1,4 @@
-import test, { mock } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { useLang, web } from './_web.mjs';
 import { buildCampusMap, buildDestinations } from '../../api/src/map/campus.ts';
@@ -25,6 +25,39 @@ const CAMPUS = JSON.parse(
 );
 P.campus.set(CAMPUS);
 useLang('en');
+
+function fakeTimers() {
+  const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  let now = 0;
+  let due = [];
+  return {
+    enable() {
+      globalThis.setTimeout = (f, ms = 0, ...args) => {
+        const timer = { at: now + ms, f: () => f(...args) };
+        due.push(timer);
+        return timer;
+      };
+      globalThis.clearTimeout = (timer) => {
+        due = due.filter((x) => x !== timer);
+      };
+    },
+    tick(ms) {
+      const end = now + ms;
+      for (;;) {
+        const [next] = due.filter((x) => x.at <= end).sort((a, b) => a.at - b.at);
+        if (!next) break;
+        now = next.at;
+        clearTimeout(next);
+        next.f();
+      }
+      now = end;
+    },
+    reset() {
+      Object.assign(globalThis, real);
+    },
+  };
+}
+const timers = fakeTimers();
 
 const iso = (ms) => new Date(ms).toISOString();
 
@@ -116,12 +149,12 @@ test("a reload while a save is on its way keeps the change, not the server's cop
       return new Promise((ok) => (answerSave = () => ok(new Response(init.body, { headers: { 'content-type': 'application/json' } }))));
     return new Response(JSON.stringify({ walkPace: 'normal' }), { headers: { 'content-type': 'application/json' } });
   };
-  mock.timers.enable({ apis: ['setTimeout'] });
+  timers.enable();
   try {
     P.profile.set({ walkPace: 'normal' });
     P.toastText.set(null);
     P.edit((p) => (p.walkPace = 'fast'));
-    mock.timers.tick(400);
+    timers.tick(400);
     for (let i = 0; i < 50 && !answerSave; i++) await new Promise((ok) => setImmediate(ok));
     await P.reloadProfile();
     assert.equal(P.profile.get().walkPace, 'fast');
@@ -131,7 +164,7 @@ test("a reload while a save is on its way keeps the change, not the server's cop
     await P.reloadProfile();
     assert.equal(P.profile.get().walkPace, 'normal', 'once it has landed, a reload reads the server again');
   } finally {
-    mock.timers.reset();
+    timers.reset();
     globalThis.fetch = realFetch;
   }
 });
@@ -147,7 +180,7 @@ test('an edit made while a saveNow is on its way is kept, with the saved change 
       return new Promise((ok) => (answerSave = () => ok(new Response(init.body, { headers: { 'content-type': 'application/json' } }))));
     return new Response(init.body, { headers: { 'content-type': 'application/json' } });
   };
-  mock.timers.enable({ apis: ['setTimeout'] });
+  timers.enable();
   try {
     await P.loadProfile();
     P.toastText.set(null);
@@ -157,11 +190,11 @@ test('an edit made while a saveNow is on its way is kept, with the saved change 
     answerSave();
     await saving;
     assert.deepEqual(P.profile.get(), { walkPace: 'fast', clock: '12' }, 'the newer edit, not the reply from before it');
-    mock.timers.tick(400);
+    timers.tick(400);
     for (let i = 0; i < 50 && bodies.length < 2; i++) await new Promise((ok) => setImmediate(ok));
     assert.deepEqual(bodies[1], { walkPace: 'fast', clock: '12' });
   } finally {
-    mock.timers.reset();
+    timers.reset();
     globalThis.fetch = realFetch;
   }
 });
@@ -211,22 +244,22 @@ async function withServer(doc, body) {
   const realFetch = globalThis.fetch;
   const server = fakeServer(doc);
   globalThis.fetch = server.fetch;
-  mock.timers.enable({ apis: ['setTimeout'] });
+  timers.enable();
   try {
     await P.loadProfile();
     P.toastText.set(null);
     await body(server);
   } finally {
-    mock.timers.reset();
+    timers.tick(60_000);
+    timers.reset();
     globalThis.fetch = realFetch;
   }
 }
 
 test('a save sends the version it was made on, and keeps what another device saved meanwhile (412, read again, the change made again)', async () => {
   await withServer({ walkPace: 'normal', clock: '24', places: [] }, async (server) => {
-    P.edit((p) => (p.walkPace = 'fast'));
     server.elsewhere((p) => (p.clock = '12'));
-    mock.timers.tick(400);
+    P.edit((p) => (p.walkPace = 'fast'));
     await until(() => server.puts.length === 2 && P.toastText.get()?.text === 'Saved');
     assert.equal(server.puts[0].ifMatch, '"1"');
     assert.deepEqual(server.puts[0].body.clock, '24', 'the first try is on the copy this page had');
@@ -240,10 +273,10 @@ test('one save at a time: a change made while one is on its way goes next, on th
   await withServer({ walkPace: 'normal', clock: '24' }, async (server) => {
     const release = server.hold();
     P.edit((p) => (p.walkPace = 'fast'));
-    mock.timers.tick(400);
+    timers.tick(400);
     await until(() => server.puts.length === 1);
     P.edit((p) => (p.clock = '12'));
-    mock.timers.tick(400);
+    timers.tick(400);
     for (let i = 0; i < 20; i++) await new Promise((ok) => setImmediate(ok));
     assert.equal(server.puts.length, 1, 'not sent while the first is on its way');
     assert.deepEqual(P.profile.get(), { walkPace: 'fast', clock: '12' });
@@ -305,8 +338,7 @@ test('a favourite added and taken off before the save is gone once it saves (its
     const added = P.profile.get().places[1].key;
     assert.match(added, /^kr-mrt-\d\d$/);
     P.edit((p) => P.withoutPlace(p, added));
-    mock.timers.tick(400);
-    await until(() => server.puts.length === 1 && P.toastText.get()?.text === 'Saved');
+    await until(() => server.puts.length === 2 && P.toastText.get()?.text === 'Saved');
     assert.deepEqual(server.doc.places, [{ key: 'kr-mrt', label: 'KR MRT', to: 'KR-MRT' }]);
   });
   const keep = {};
@@ -317,6 +349,126 @@ test('a favourite added and taken off before the save is gone once it saves (its
     P.withPlace(b, 'B', 'X', keep);
     assert.equal(b.places[1].key, a.places[1].key);
   }
+});
+
+const later = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((ok) => setImmediate(ok));
+};
+
+test('ten quick taps make two saves, the last value wins, and "Saved" is said once, for 2 s', async () => {
+  await withServer({ walkPace: 'normal', n: 0 }, async (server) => {
+    const said = [];
+    const stop = P.toastText.subscribe((x) => x && said.push(x.text));
+    const release = server.hold();
+    for (let n = 1; n <= 10; n++) {
+      P.edit((p) => (p.n = n));
+      timers.tick(30);
+    }
+    assert.equal(server.puts.length, 1, 'the first tap goes at once');
+    release();
+    await until(() => server.puts.length === 2 && P.toastText.get());
+    await later();
+    assert.deepEqual([server.puts.length, server.doc.n, P.profile.get().n], [2, 10, 10]);
+    assert.deepEqual(said, ['Saved']);
+    timers.tick(1_900);
+    assert.equal(P.toastText.get().text, 'Saved');
+    timers.tick(200);
+    assert.equal(P.toastText.get(), null);
+    stop?.();
+  });
+});
+
+test('typing or stepping makes one save, 400 ms after the last change', async () => {
+  await withServer({ gapHours: 2 }, async (server) => {
+    for (const v of [2.5, 3, 3.5]) {
+      P.edit((p) => (p.gapHours = v), { run: true });
+      timers.tick(300);
+    }
+    assert.equal(server.puts.length, 0);
+    timers.tick(100);
+    await until(() => server.doc.gapHours === 3.5);
+    assert.equal(server.puts.length, 1);
+  });
+});
+
+for (const [how, leave] of [
+  ['its field is left', () => document.dispatchEvent(new document.defaultView.Event('focusout'))],
+  ['the page is hidden', () => document.dispatchEvent(new document.defaultView.Event('visibilitychange'))],
+])
+  test(`a run is saved at once when ${how}`, async (t) => {
+    if (how === 'the page is hidden') t.mock.getter(document, 'visibilityState', () => 'hidden');
+    await withServer({ gapHours: 2 }, async (server) => {
+      P.edit((p) => (p.gapHours = 3), { run: true });
+      leave();
+      await until(() => server.doc.gapHours === 3);
+      timers.tick(400);
+      await later();
+      assert.equal(server.puts.length, 1, 'and not again');
+    });
+  });
+
+test('"Saving…" after a second with no reply, until the reply', async () => {
+  await withServer({ walkPace: 'normal' }, async (server) => {
+    const release = server.hold();
+    P.edit((p) => (p.walkPace = 'fast'));
+    timers.tick(999);
+    assert.equal(P.toastText.get(), null);
+    timers.tick(1);
+    assert.equal(P.toastText.get().text, 'Saving…');
+    timers.tick(30_000);
+    assert.equal(P.toastText.get().text, 'Saving…');
+    release();
+    await until(() => P.toastText.get()?.text === 'Saved');
+  });
+});
+
+test('a message with an Undo stays through "Saving…" and "Saved"', async () => {
+  await withServer({ places: [{ key: 'a', label: 'A', to: 'A' }] }, async (server) => {
+    const release = server.hold();
+    P.edit((p) => P.withoutPlace(p, 'a'));
+    P.toast('A removed', { action: { label: 'Undo', run() {} } });
+    timers.tick(1_000);
+    assert.equal(P.toastText.get().text, 'A removed');
+    release();
+    await until(() => !server.doc.places.length);
+    await later();
+    assert.equal(P.toastText.get().text, 'A removed');
+  });
+});
+
+test('a failed save takes back only its own change, says so, and the later one is still sent', async () => {
+  await withServer({ walkPace: 'normal', clock: '24' }, async (server) => {
+    const real = globalThis.fetch;
+    let fail = null;
+    globalThis.fetch = (url, init) =>
+      init?.method === 'PUT' && !fail
+        ? new Promise((ok) => (fail = () => ok(new Response('{"error":"something broke"}', { status: 500 }))))
+        : real(url, init);
+    const said = [];
+    const stop = P.toastText.subscribe((x) => x && said.push(x.text));
+    P.edit((p) => (p.walkPace = 'fast'));
+    P.edit((p) => (p.clock = '12'));
+    fail();
+    await until(() => server.doc.clock === '12' && said.includes('Saved'));
+    assert.deepEqual(P.profile.get(), { walkPace: 'normal', clock: '12' });
+    assert.equal(said[0], 'Not saved. Something broke.');
+    stop?.();
+  });
+});
+
+test("the app's own edits and pins say nothing when saved, and say so when not", async () => {
+  await withServer({ lang: 'auto', pinnedStops: [] }, async (server) => {
+    P.edit((p) => (p.lang = 'en'), { quiet: true });
+    await until(() => server.doc.lang === 'en');
+    await P.togglePin('COM3');
+    await until(() => server.doc.pinnedStops.length === 1);
+    await later();
+    assert.equal(P.toastText.get(), null);
+    globalThis.fetch = async () => new Response('{"error":"something broke"}', { status: 500 });
+    await P.togglePin('COM3');
+    await until(() => P.toastText.get()?.error);
+    assert.deepEqual(P.profile.get().pinnedStops, ['COM3'], 'the star goes back');
+  });
 });
 
 function importRoute(server, trips, gate = null) {
@@ -340,7 +492,7 @@ test('an import saves a change still waiting first, so the change is not lost un
     assert.equal(server.doc.walkPace, 'fast');
     assert.equal(server.doc.trips.length, 1);
     assert.deepEqual(P.profile.get(), server.doc);
-    mock.timers.tick(400);
+    timers.tick(400);
     for (let i = 0; i < 20; i++) await new Promise((ok) => setImmediate(ok));
     assert.equal(server.puts.length, 1, 'nothing more to save');
   });
@@ -353,7 +505,7 @@ test("a change made while an import runs stays, on top of the import's answer, a
     const importing = P.importTimetable('https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1');
     await until(() => server.imports === 1);
     P.edit((p) => (p.walkPace = 'fast'));
-    mock.timers.tick(400);
+    timers.tick(400);
     for (let i = 0; i < 20; i++) await new Promise((ok) => setImmediate(ok));
     assert.equal(server.puts.length, 0, 'held until the import answers');
     answer();
@@ -379,7 +531,7 @@ test('a failed import keeps the changes made while it ran, and saves them', asyn
     const importing = P.importTimetable('nope');
     await until(() => server.imports === 1);
     P.edit((p) => (p.walkPace = 'fast'));
-    mock.timers.tick(400);
+    timers.tick(400);
     answer();
     await assert.rejects(importing, { status: 400 });
     await until(() => server.puts.length === 1 && server.doc.walkPace === 'fast');

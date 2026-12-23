@@ -9,14 +9,17 @@ export const saves = store(0);
 export const lists = store(0);
 export const toastText = store(null);
 
-export const TOAST_MS = 4_000;
+const TOAST_MS = 4_000;
+const SAVED_MS = 2_000;
+const SAVING_SHOWS_MS = 1_000;
+const RUN_MS = 400;
 
 let toastTimer = null;
-export function toast(text, { error = false, action = null } = {}) {
+export function toast(text, { error = false, action = null, ms = action ? TOAST_MS * 1.5 : TOAST_MS } = {}) {
   if (!error && !action && toastText.get()?.action) return;
   toastText.set(action ? { text, error, action } : { text, error });
   clearTimeout(toastTimer);
-  if (!error) toastTimer = setTimeout(() => toastText.set(null), action ? TOAST_MS * 1.5 : TOAST_MS);
+  if (!error && ms !== null) toastTimer = setTimeout(() => toastText.set(null), ms);
 }
 
 export function Toast() {
@@ -53,6 +56,9 @@ let importing = null;
 let noAccount = false;
 const keeping = new WeakSet();
 const awaited = new WeakSet();
+const own = new WeakSet();
+let savingTimer = null;
+let savedOwed = false;
 let edits = 0;
 
 const loaded = ({ data, etag }) => {
@@ -93,14 +99,35 @@ export async function reloadProfile() {
   if (!busy() && mine === edits) profile.set(loaded(r));
 }
 
-export function edit(change) {
+export function edit(change, { run = false, quiet = false } = {}) {
   startTiming('profile_save');
+  if (quiet) own.add(change);
   record(change);
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    sendSave().catch(() => {});
-  }, 400);
+  saveTimer = setTimeout(sendWaiting, RUN_MS);
+  if (!run) sendWaiting();
+}
+
+function sendWaiting() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  sendSave().catch(() => {});
+}
+globalThis.document?.addEventListener('focusout', sendWaiting);
+globalThis.document?.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && sendWaiting());
+globalThis.addEventListener?.('hashchange', sendWaiting);
+
+function sayingSaved(changes) {
+  if (!changes.some((c) => !awaited.has(c) && !own.has(c))) return;
+  savedOwed = true;
+  savingTimer ??= setTimeout(() => toast(t('Saving…'), { ms: null }), SAVING_SHOWS_MS);
+}
+
+function saidEnough() {
+  clearTimeout(savingTimer);
+  savingTimer = null;
+  savedOwed = false;
 }
 
 function record(change) {
@@ -116,7 +143,8 @@ function sendSave() {
   const changes = pending;
   pending = [];
   let waiting = false;
-  const batch = { changes, quiet: changes.some((c) => awaited.has(c)) };
+  const batch = { changes };
+  sayingSaved(changes);
   batch.done = (async () => {
     try {
       let saved = null;
@@ -133,17 +161,21 @@ function sendSave() {
         }
       }
       profile.set(withChanges(saved, pending));
-      if (!batch.quiet) toast(t('Saved'));
-      if (!batch.quiet && !pending.length) endTiming('profile_save');
+      if (!pending.length) {
+        if (savedOwed) toast(t('Saved'), { ms: SAVED_MS });
+        saidEnough();
+        endTiming('profile_save');
+      }
       saves.set((n) => n + 1);
       return saved;
     } catch (err) {
       dropTiming('profile_save');
+      saidEnough();
       const again = mayWork(err) ? changes.filter((c) => keeping.has(c)) : [];
       waiting = again.length > 0;
       pending = [...again, ...pending];
       if (confirmed) profile.set(withChanges(confirmed.doc, pending));
-      if (!batch.quiet || (!waiting && changes.some((c) => keeping.has(c))))
+      if (!waiting && changes.some((c) => !awaited.has(c) || keeping.has(c)))
         toast(err.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'), { error: true });
       throw err;
     } finally {
@@ -266,15 +298,21 @@ export async function togglePin(code) {
   if (!profile.get()) return toast(t("Couldn't pin that. Check your connection."), { error: true });
   const pins = profile.get().pinnedStops ?? [];
   if (pins.includes(code)) {
-    edit((p) => {
-      p.pinnedStops = (p.pinnedStops ?? []).filter((c) => c !== code);
-    });
+    edit(
+      (p) => {
+        p.pinnedStops = (p.pinnedStops ?? []).filter((c) => c !== code);
+      },
+      { quiet: true },
+    );
   } else if (pins.length >= pinMax()) {
     toast(t('You can pin up to {0} stops.', pinMax()), { error: true });
   } else {
-    edit((p) => {
-      p.pinnedStops = [...(p.pinnedStops ?? []), code];
-    });
+    edit(
+      (p) => {
+        p.pinnedStops = [...(p.pinnedStops ?? []), code];
+      },
+      { quiet: true },
+    );
   }
 }
 

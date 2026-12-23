@@ -1620,6 +1620,14 @@ map; and Settings. It uses the same routes as the account page, with the session
   times. The Android app does the same by the same numbers. The page has
   `overscroll-behavior-y: none`: Chrome's own pull reloads the page and
   Safari's bounce fights this one.
+- **Saving a change** (`edit` in `account/profile.js`). A tap that says it all
+  is sent at once. One of a run (a stepper, a time) waits 400 ms for the next,
+  or goes when its field is left, the page changes or the browser hides it. One
+  `PUT` is in flight at a time, so ten quick taps make two. The toast says
+  "Saving…" after a second with no reply and "Saved" once nothing is left to
+  send, never over a message with an "Undo". The app's own edits (the language
+  it follows) and pins, whose star says it, are saved without a word; a failure
+  is always said, and takes back only what was in that save.
 - **Starting without an email** (`account/app.js`, `onboarding.js`). The tap on
   "Use terminus in this browser only" shows setup's first step at once and makes
   the account behind it; the page doesn't reload. No account is made before the
@@ -1855,7 +1863,7 @@ map; and Settings. It uses the same routes as the account page, with the session
   | `tab_switch` | the address changing to the tab's | Now: a card. Nearby: "Updated hh:mm". Stops: the counts of buses. Settings: its rows |
   | `map_first_frame` | the address changing to the map's | the first frame with the route lines |
   | `map_first_bus` | choosing a service | "3 buses on D2" |
-  | `profile_save` | the last change made | "Saved" |
+  | `profile_save` | the last change made | "Saved", or the reply for a pin, which has none |
   | `request_total` | asking the API | the reply's last byte; one request in ten, at random |
 
   - `start` is `cold` for the first of its kind since the page loaded, each tab
