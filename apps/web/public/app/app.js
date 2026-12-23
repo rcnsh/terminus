@@ -100,6 +100,7 @@ const searching = store(false);
 const tab = store(null);
 const nearby = store({ loading: true });
 const nearbyUpdated = store('');
+const nearbyFinding = store(false);
 const busesModule = store(null);
 const mapModule = store(null);
 const settings = store({ status: 'idle', mod: null });
@@ -221,23 +222,28 @@ function query(params = {}) {
 }
 
 let lastFix = null;
+let unreported = null;
 
 async function locationState() {
   const state = await navigator.permissions
     ?.query({ name: 'geolocation' })
     .then((p) => p.state)
     .catch(() => null);
-  return state ?? null;
+  return state ?? unreported;
 }
 
 const locate = (options) =>
   new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
       (p) => {
+        unreported = 'granted';
         lastFix = { lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy, at: p.timestamp };
         resolve(lastFix);
       },
-      () => resolve(null),
+      (err) => {
+        if (err?.code === 1) unreported = 'denied';
+        resolve(null);
+      },
       options,
     );
   });
@@ -461,34 +467,78 @@ let nearbyPending = 0;
 let nearbyAt = 0;
 const NEARBY_KEEP_MS = 120_000;
 
-async function refreshNearby({ timed = false } = {}) {
+async function placeForNearby({ timed, opening, state, mine }) {
+  if (!navigator.geolocation) return { sent: null, fresh: null };
+  if (state !== 'granted') return { sent: opening && state !== 'denied' ? await newFix() : null, fresh: null };
+  if (timed) return { sent: await placeSoon(), fresh: null };
+  const { sent, fresh } = await placeNow();
+  if (sent || !fresh || mine !== nearbyAsked) return { sent, fresh };
+  nearbyFinding.set(true);
+  const soon = await Promise.race([fresh, new Promise((resolve) => setTimeout(resolve, FIX_GRACE_MS, null))]);
+  return { sent: soon, fresh: soon ? null : fresh };
+}
+
+const askNearby = (fix, sentAt = Date.now()) =>
+  api(`/api/me/nearby${query(fix ? fixQuery(fix, sentAt) : {})}`).catch((err) => {
+    if (err.status === 401) return signedOut();
+    throw err;
+  });
+
+async function refreshNearby({ timed = false, opening = false } = {}) {
   if (timed && nearbyPending) return;
   const mine = ++nearbyAsked;
+  nearbyFinding.set(false);
   const none = (text) => {
     if (timed && nearby.get().stops && Date.now() - nearbyAt < NEARBY_KEEP_MS) return;
     nearby.set({ text });
     nearbyUpdated.set('');
     nearbyAt = 0;
   };
+  const show = async ({ stops }) => {
+    const ask = !(await mayLocate());
+    if (mine !== nearbyAsked) return;
+    if (!stops?.length) return none(ask ? allowLocation() : t('No campus bus stops near you.'));
+    nearbyAt = Date.now();
+    nearby.set({ stops, ask });
+    nearbyUpdated.set(updatedAt(serverNow()));
+  };
   nearbyPending++;
   try {
-    locationState().then((state) => !['granted', 'denied'].includes(state) && dropTiming('tab_switch', 'nearby'));
-    const fix = navigator.geolocation ? await newFix() : null;
-    const at = fix && fixQuery(fix, Date.now());
+    const state = await locationState();
     if (mine !== nearbyAsked) return;
-    if (!at) return none(t('Allow location for this site to see the buses near you.'));
-    const { data } = await get(`/api/me/nearby${query(at)}`);
+    if (!['granted', 'denied'].includes(state)) dropTiming('tab_switch', 'nearby');
+    const { sent, fresh } = await placeForNearby({ timed, opening, state, mine });
     if (mine !== nearbyAsked) return;
-    if (!data.stops?.length) return none(t('No campus bus stops near you.'));
-    nearbyAt = Date.now();
-    nearby.set({ stops: data.stops });
-    nearbyUpdated.set(t('Updated {0}', clock(new Date(serverNow()).toISOString())));
+    nearbyFinding.set(false);
+    const sentAt = Date.now();
+    if (fresh) followNearby({ mine, sent, sentAt, fresh, show });
+    const first = await askNearby(sent, sentAt);
+    if (mine === nearbyAsked && nearbySecond !== mine) await show(first);
   } catch (err) {
-    if (err.message !== 'signed out' && mine === nearbyAsked) none(t('Nearby needs a connection.'));
+    if (err.message === 'signed out' || mine !== nearbyAsked || nearbySecond === mine) return;
+    if (err.status !== 400) return none(t('Nearby needs a connection.'));
+    none((await mayLocate()) ? err.message : allowLocation());
   } finally {
     nearbyPending--;
   }
 }
+
+let nearbySecond = 0;
+async function followNearby({ mine, sent, sentAt, fresh, show }) {
+  nearbyPending++;
+  try {
+    const fix = await fresh;
+    if (mine !== nearbyAsked || !nearbyShown() || !refreshAgain(sent, fix, sentAt)) return;
+    const second = await askNearby(fix);
+    if (mine !== nearbyAsked) return;
+    nearbySecond = mine;
+    await show(second);
+  } catch {
+  } finally {
+    nearbyPending--;
+  }
+}
+const allowLocation = () => t('Allow location for this site to see the buses near you.');
 
 async function pullNow() {
   if (Date.now() - fetchedAt < PULL_FRESH_MS) return 'fresh';
@@ -639,7 +689,7 @@ async function showTab(event) {
   } else if (next === 'settings') {
     openSettings();
   } else if (next === 'nearby') {
-    refreshNearby();
+    refreshNearby({ opening: true });
   } else if (from !== null) {
     refresh();
   }
@@ -978,13 +1028,14 @@ function NearbySigns({ stops }) {
 function NearbyArea() {
   const n = useStore(nearby);
   const when = useStore(nearbyUpdated);
+  const looking = useStore(nearbyFinding);
   let body;
-  if (n.stops) body = html`<${NearbySigns} stops=${n.stops} />`;
+  if (n.stops) body = html`${n.ask && html`<p class="hint nb-ask">${allowLocation()}</p>`}<${NearbySigns} stops=${n.stops} />`;
   else if (n.loading) body = html`<${Skeleton} said=${t('Checking…')} inner="nearby"><${SignSkeleton} /><${SignSkeleton} /><//>`;
   else body = html`<p class="hint nb-none" role="status">${n.text}</p>`;
   return html`
     <${Band}><h2 class="tab-title">${t('Nearby')}</h2><//>
-    <div class="nb-tab">${body}${when && html`<p class="hint nb-updated">${when}</p>`}</div>
+    <div class="nb-tab">${body}${when && html`<p class="hint nb-updated">${when}${looking && html`<${Finding} after />`}</p>`}${!when && looking && html`<p class="hint nb-finding"><${Finding} /></p>`}</div>
   `;
 }
 
@@ -1042,7 +1093,7 @@ function CardArea() {
   `;
 }
 
-const Finding = ({ after }) => html`${after && ' · '}<span class="finding">${t('Finding where you are…')}</span>`;
+const Finding = ({ after = false }) => html`${after && ' · '}<span class="finding">${t('Finding where you are…')}</span>`;
 
 function CardFoot() {
   const c = useStore(card);

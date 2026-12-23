@@ -1683,7 +1683,14 @@ map; and Settings. It uses the same routes as the account page, with the session
   adds a note that those times are NUS's, and Send reads "Send anyway".
 - **Nearby** (app/app.js `NearbyArea`, ADR 0017). A tab of its own: the
   stops around you as their signs (`/api/me/nearby`), asked for when the
-  tab opens and every 30 s while it's on screen, never otherwise. A stop's
+  tab opens and every 30 s while it's on screen, never otherwise. It is asked
+  for with the place known, as Now is, and once more when a new fix is far from
+  it. With none known it waits for a fix, 1.5 s at most, under "Finding where
+  you are…", then asks with none: the server answers with the home stop, or
+  says what is missing. Opening the tab asks for location when that isn't
+  decided, a poll never does, and only without the permission does it say
+  "Allow location…", above the boards. A browser that doesn't report
+  permissions counts as not decided until its first fix or refusal. A stop's
   name opens its board in the Stops tab, a row its service's line there,
   and the star on its sign pins it. Any other stop is on the Stops tab,
   from the tab bar. Which tab an address opens is `app/tabs.js`. A sign
@@ -1842,8 +1849,9 @@ map; and Settings. It uses the same routes as the account page, with the session
   - The waits for a card end only on an answer to the launch's own request, or to
     the same one asked again when a better location comes. Asking again for any
     other reason (another place, a button on the card, a pull) drops them.
-  - Nearby is timed only when location is already allowed or refused: until then
-    the wait would hold the browser's question. A browser that doesn't say which
+  - Nearby's wait ends on its first boards, wherever they are for. It is timed
+    only when location is already allowed or refused: until then the wait would
+    hold the browser's question. A browser that doesn't say which
     (`navigator.permissions`) times none.
   - A launch on another tab times no card, and a link into a tab's own pages
     (`#buses/stop/…`) times no tab.
