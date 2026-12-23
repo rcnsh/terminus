@@ -325,7 +325,6 @@
 "Or open the link in the email and choose %@." = "或者打开邮件里的链接，选择 %@。";
 "Add an email to use terminus on your other devices too, and to keep your setup if this Mac is lost." = "添加邮箱后，你可以在其他设备上使用 terminus，这台 Mac 丢失时也能保留你的设置。";
 "Couldn't add it. Check your connection." = "无法添加。请检查网络连接。";
-"Starting…" = "正在开始…";
 "Use terminus without an email" = "不用邮箱使用 terminus";
 "Your setup stays on this Mac. Add an email any time in Settings to use it on your other devices, or to keep it if this Mac is lost." = "你的设置保存在这台 Mac 上。随时可以在设置里添加邮箱，以便在其他设备上使用，或在这台 Mac 丢失时保留设置。";
 "Go later today at…" = "今天晚些时候出发…";

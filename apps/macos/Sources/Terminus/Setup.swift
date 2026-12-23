@@ -67,10 +67,17 @@ final class SetupModel {
         choices = nil
     }
 
-    func load() async {
+    func load(new: NewAccount? = nil) async {
         let s = session()
         if owner != s { reset() }
         message = nil
+        if let new, let base = new.profile {
+            profile = base
+            me = new.me
+            owner = s
+            await loadCampus(s)
+            return
+        }
         do {
             async let p = api.profile()
             let changes = campusChanges
@@ -92,6 +99,20 @@ final class SetupModel {
             if campusChanges == changes { campus = cam }
             me = who
             choices = chosen
+        } catch {
+            guard current(s) else { return }
+            message = failureMessage(error)
+        }
+    }
+
+    private func loadCampus(_ s: Int) async {
+        do {
+            let copy = try await CampusStore.shared.load(self, token: TokenStore.read()) { [weak self] in
+                if let c = $0.campus { self?.campus = c }
+            }
+            guard current(s) else { return }
+            guard let c = copy.campus else { throw CampusCopy.unreadable }
+            if campus == nil { campus = c }
         } catch {
             guard current(s) else { return }
             message = failureMessage(error)
@@ -251,7 +272,7 @@ final class SetupModel {
     private var editedAt = Marks.now
     private var pending: [@Sendable (inout [String: Any]) -> Void] = []
     private var confirmed: [String: Any]?
-    private var saving: Bool { saveTask != nil || sending != nil || !pending.isEmpty }
+    var saving: Bool { saveTask != nil || sending != nil || !pending.isEmpty }
 
     func edit(_ change: @escaping @Sendable (inout [String: Any]) -> Void) {
         guard let current = profile, !importing, owner == session() else { return }
@@ -655,15 +676,21 @@ struct SetupView: View {
         }
         .padding(20)
         .frame(width: 460, height: 540)
-        .task(id: app.session) { if setup.profile == nil || setup.stale { await setup.load() } }
+        .task(id: app.session) { if setup.profile == nil || setup.stale { await setup.load(new: app.takeNewAccount()) } }
         .onChange(of: app.session) { step = 0 }
     }
 
     private func finish() {
         app.needsSetup = false
         Task {
-            await setup.finish()
-            await app.refresh()
+            if setup.saving {
+                await setup.finish()
+                await app.setupDone()
+            } else {
+                async let marked: Void = setup.finish()
+                await app.setupDone()
+                await marked
+            }
         }
         dismissWindow(id: "setup")
     }

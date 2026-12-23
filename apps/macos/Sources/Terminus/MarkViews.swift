@@ -17,7 +17,7 @@ struct PopoverMarks: View {
 
     private var seen: Seen {
         Seen(
-            open: model.popoverOpen, paired: model.paired, tab: model.showNearby ? nil : model.target,
+            open: model.popoverOpen, paired: model.signedInOrStarting, tab: model.showNearby ? nil : model.target,
             filled: model.showNearby ? model.nearby != nil : model.shown?.card != nil && !old, updated: model.updated,
             day: model.today != nil, old: old)
     }

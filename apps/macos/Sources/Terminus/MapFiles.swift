@@ -24,12 +24,25 @@ enum MapFiles {
     static func campusFile(zh: Bool, in dir: URL) -> URL { dir.appendingPathComponent("campus-\(zh ? "zh" : "en").json") }
     private static func campusTag(zh: Bool, in dir: URL) -> URL { dir.appendingPathComponent("campus-\(zh ? "zh" : "en").etag") }
 
-    static func readCampus(zh: Bool, in dir: URL) -> (data: Data, savedAt: Date?, etag: String?)? {
+    static var shipped: URL? { Bundle.main.resourceURL?.appendingPathComponent("setup") }
+
+    static func shippedCampus(zh: Bool, in shipped: URL?) -> (data: Data, etag: String)? {
+        guard let shipped, let data = try? Data(contentsOf: campusFile(zh: zh, in: shipped)),
+            let etag = try? String(contentsOf: campusTag(zh: zh, in: shipped), encoding: .utf8)
+        else { return nil }
+        return (data, etag)
+    }
+
+    static func readCampus(zh: Bool, in dir: URL, shipped: URL? = MapFiles.shipped) -> (data: Data, savedAt: Date?, etag: String?)? {
         let file = campusFile(zh: zh, in: dir)
         let old = dir.appendingPathComponent("campus.json")
         if !FileManager.default.fileExists(atPath: file.path), FileManager.default.fileExists(atPath: old.path) {
             try? FileManager.default.moveItem(at: old, to: file)
             try? FileManager.default.moveItem(at: dir.appendingPathComponent("campus.etag"), to: campusTag(zh: zh, in: dir))
+            try? FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: file.path)
+        }
+        if !FileManager.default.fileExists(atPath: file.path), let shipped = shippedCampus(zh: zh, in: shipped) {
+            saveCampus(shipped.data, etag: shipped.etag, zh: zh, in: dir)
             try? FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: file.path)
         }
         guard let data = try? Data(contentsOf: file) else { return nil }

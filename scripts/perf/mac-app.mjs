@@ -39,6 +39,7 @@ export async function bundleBench({ bin, dir, name, base }) {
     await run('ditto', [join(bin, `${framework}.framework`), join(contents, `Frameworks/${framework}.framework`)]);
   await run('install_name_tool', ['-add_rpath', '@executable_path/../Frameworks', bench.binary]);
   cpSync(join(MAC, 'Support/zh-Hans.lproj'), join(contents, 'Resources/zh-Hans.lproj'), { recursive: true });
+  await run(join(MAC, 'Support/setup-files.sh'), [join(contents, 'Resources')]);
   const plist = join(contents, 'Info.plist');
   cpSync(join(MAC, 'Support/Info.plist'), plist);
   const values = { CFBundleIdentifier: id, CFBundleName: `terminus bench ${name}`, CFBundleDisplayName: `terminus bench ${name}` };

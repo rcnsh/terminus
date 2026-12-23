@@ -21,10 +21,12 @@ enum Wait: String, CaseIterable, Sendable {
     case settingsRows = "settings_rows"
     case cardSettled = "card_settled"
     case launchOldCard = "launch_old_card"
+    case startAccountReady = "start_account_ready"
 
     var sent: Bool {
         switch self {
-        case .popoverSignIn, .popoverCard, .popoverFreshCard, .popoverDay, .mapStreets, .settingsRows, .cardSettled, .launchOldCard:
+        case .popoverSignIn, .popoverCard, .popoverFreshCard, .popoverDay, .mapStreets, .settingsRows, .cardSettled, .launchOldCard,
+            .startAccountReady:
             false
         default: true
         }

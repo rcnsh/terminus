@@ -21,6 +21,8 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         "/api/me/next": #"{"label":"D2","mode":"trip","places":[{"key":"mrt","label":"KR MRT"}]}"#,
         "/api/me/day": #"{"date":"\(OfflineDay.sgtDate(ServerClock.now))","items":[]}"#,
         "/api/me/profile": #"{"lang":"auto"}"#,
+        "/api/auth/anon":
+            #"{"token":"\#(fakeToken)","me":{"email":null,"anonymous":true},"profile":{"lang":"auto","home":null},"profileVersion":"\"0\""}"#,
         "/api/me/nearby": #"{"stops":[]}"#,
     ]
 
@@ -53,6 +55,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     override class func canInit(with request: URLRequest) -> Bool {
         request.value(forHTTPHeaderField: "authorization") == "Bearer \(fakeToken)"
+            || ["/api/auth/anon", "/favicon.svg"].contains(request.url?.path)
     }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 

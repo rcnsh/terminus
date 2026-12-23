@@ -136,7 +136,7 @@ struct Popover: View {
     var body: some View {
         VStack(spacing: 0) {
             let content = Group {
-                if model.paired { Main(model: model) } else { Pair(model: model) }
+                if model.signedInOrStarting { Main(model: model) } else { Pair(model: model) }
             }
             .padding(14)
             if model.isSnapshot {

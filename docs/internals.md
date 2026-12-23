@@ -4335,6 +4335,14 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   click, one save at a time, putting them back if the save fails. An import
   replaces the profile, so edits are refused while one runs and waiting
   saves go first.
+- **Starting without an email**: the popover shows its main screen at the tap
+  and makes the account behind it; if that fails the start screen comes back
+  with the reason. The reply's profile and `me` are what the setup window
+  opens on, and its language is followed, so neither is asked for. Opening
+  the popover on the start screen sends one `HEAD /favicon.svg` to open the
+  connection. `build.sh` ships the campus list from `fixtures/setup/`
+  (`Support/setup-files.sh`); with none kept it is used at once and checked
+  with its ETag like any old copy.
 - **Signing in by email**: the request is polled every 3 s for its 15
   minutes; a code typed meanwhile ends it. While an anonymous Mac adds an
   email, a 401 isn't taken as signed out, as the merge can remove the
@@ -4431,7 +4439,8 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   out answers that came from the URL cache. A wired
   Mac's connection is `unknown`. The other waits stay in the log, among them
   `launch_old_card` (an old kept card on screen) and `card_settled` (the
-  second answer by location, or the end of looking for one).
+  second answer by location, or the end of looking for one) and
+  `start_account_ready` (the tap to the account's reply).
 - **The bench build** (`Bench.swift`, debug builds only) is on when the
   bundle's Info.plist has `TerminusBench`, a folder. The token, the map files
   and the crash reports go there, and the keychain service is the bundle id.

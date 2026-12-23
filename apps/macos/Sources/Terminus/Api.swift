@@ -634,6 +634,33 @@ struct Me: Decodable {
     let term: String?
 }
 
+struct NewAccount {
+    let token: String
+    let me: Me?
+    let profile: [String: Any]?
+    let version: String?
+
+    init(_ data: Data) throws {
+        struct R: Decodable {
+            let token: String
+            let me: Me?
+            let profileVersion: String?
+            enum CodingKeys: String, CodingKey { case token, me, profileVersion }
+            init(from d: Decoder) throws {
+                let c = try d.container(keyedBy: CodingKeys.self)
+                token = try c.decode(String.self, forKey: .token)
+                me = try? c.decodeIfPresent(Me.self, forKey: .me)
+                profileVersion = try? c.decodeIfPresent(String.self, forKey: .profileVersion)
+            }
+        }
+        let r = try JSONDecoder().decode(R.self, from: data)
+        token = r.token
+        me = r.me
+        version = r.profileVersion
+        profile = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["profile"] as? [String: Any]
+    }
+}
+
 struct TripChoice: Decodable, Hashable {
     let trip: String
     let pref: String
@@ -1070,10 +1097,16 @@ struct Api {
         return r.stops
     }
 
-    func anon(name: String) async throws -> String {
-        struct R: Decodable { let token: String }
-        let r: R = try await request("POST", "/api/auth/anon", body: ["name": name, "platform": "mac"])
-        return r.token
+    func anon(name: String) async throws -> NewAccount {
+        try NewAccount(
+            await send("POST", "/api/auth/anon", json: JSONSerialization.data(withJSONObject: ["name": name, "platform": "mac"])))
+    }
+
+    static func warmUp() async {
+        guard let url = URL(string: base + "/favicon.svg") else { return }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        req.httpMethod = "HEAD"
+        _ = try? await URLSession.shared.data(for: req)
     }
 
     func merge(anon: String, keepDevice: Bool) async throws {

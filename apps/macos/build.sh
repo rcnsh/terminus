@@ -35,6 +35,7 @@ fi
 mkdir -p "$APP/Contents/Resources"
 cp "$ICON" "$APP/Contents/Resources/AppIcon.icns"
 cp -R Support/zh-Hans.lproj "$APP/Contents/Resources/"
+Support/setup-files.sh "$APP/Contents/Resources"
 DEVELOPER_ID_APPLICATION_SHA1=7F3D253947DCB57BE2A97FA83D4D8778BFA6314E
 if [ -z "${SIGN_IDENTITY:-}" ] && security find-identity -p codesigning | grep -q "$DEVELOPER_ID_APPLICATION_SHA1"; then
   SIGN_IDENTITY=$DEVELOPER_ID_APPLICATION_SHA1

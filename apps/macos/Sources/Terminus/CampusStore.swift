@@ -9,6 +9,7 @@ final class CampusStore {
 
     private let dir: () -> URL
     private let zh: () -> Bool
+    private let shipped: URL?
     private let fetch: Fetch
     private let refused: Refused
     private var kept: [String: Kept] = [:]
@@ -29,12 +30,13 @@ final class CampusStore {
     }
 
     init(
-        dir: @escaping () -> URL = { MapFiles.dir }, zh: @escaping () -> Bool = { Lang.zh },
+        dir: @escaping () -> URL = { MapFiles.dir }, zh: @escaping () -> Bool = { Lang.zh }, shipped: URL? = MapFiles.shipped,
         fetch: @escaping Fetch = { try await Api(token: $0).campusJSON(etag: $1) },
         refused: @escaping Refused = { _, _ in AppModel.shared.mapRefused() }
     ) {
         self.dir = dir
         self.zh = zh
+        self.shipped = shipped
         self.fetch = fetch
         self.refused = refused
     }
@@ -49,7 +51,7 @@ final class CampusStore {
         let dir = dir()
         let key = "\(dir.path)|\(zh)"
         if let k = await keptCopy(key, zh: zh, in: dir) {
-            if MapFiles.CampusRead.of(age: k.savedAt.map { Date().timeIntervalSince($0) }) == .keptThenCheck {
+            if token != nil, MapFiles.CampusRead.of(age: k.savedAt.map { Date().timeIntervalSince($0) }) == .keptThenCheck {
                 check(key, zh: zh, in: dir, token: token, etag: k.etag, refused: refused)
             }
             return k.copy
@@ -70,7 +72,8 @@ final class CampusStore {
     private func keptCopy(_ key: String, zh: Bool, in dir: URL) async -> Kept? {
         if let k = kept[key] { return k }
         if let r = reading[key] { return await r.value }
-        let r = Task { await Self.read(zh: zh, in: dir) }
+        let shipped = shipped
+        let r = Task { await Self.read(zh: zh, in: dir, shipped: shipped) }
         reading[key] = r
         defer { reading[key] = nil }
         guard let k = await r.value else { return nil }
@@ -101,8 +104,8 @@ final class CampusStore {
         }
     }
 
-    @concurrent nonisolated private static func read(zh: Bool, in dir: URL) async -> Kept? {
-        guard let r = MapFiles.readCampus(zh: zh, in: dir), let copy = CampusCopy.parse(r.data) else { return nil }
+    @concurrent nonisolated private static func read(zh: Bool, in dir: URL, shipped: URL?) async -> Kept? {
+        guard let r = MapFiles.readCampus(zh: zh, in: dir, shipped: shipped), let copy = CampusCopy.parse(r.data) else { return nil }
         return Kept(copy: copy, savedAt: r.savedAt, etag: r.etag)
     }
 

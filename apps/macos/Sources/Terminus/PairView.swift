@@ -69,10 +69,9 @@ struct Pair: View {
             Button {
                 model.startWithoutEmail()
             } label: {
-                Text(model.startingAnon ? L("Starting…") : L("Use terminus without an email")).frame(maxWidth: .infinity)
+                Text(L("Use terminus without an email")).frame(maxWidth: .infinity)
             }
             .controlSize(.large)
-            .disabled(model.startingAnon)
             Text(
                 L(
                     "Your setup stays on this Mac. Add an email any time in Settings to use it on your other devices, or to keep it if this Mac is lost."

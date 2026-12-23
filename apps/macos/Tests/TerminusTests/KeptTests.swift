@@ -152,6 +152,7 @@ extension TokenStoreTests {
         await until { app.plan != nil && app.day != nil }
         FakeServer.answer("/api/me/next", status: 401)
         await app.refresh()
+        await until { !app.paired }
         #expect(!app.paired && app.signedOutReason != nil)
         #expect(names(dir) == [])
         #expect(app.shown == nil && app.day == nil)

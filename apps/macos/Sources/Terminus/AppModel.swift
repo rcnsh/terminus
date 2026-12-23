@@ -109,12 +109,13 @@ final class AppModel {
                 refreshLoginItem()
                 forgetEarlierDays()
                 if answerOnItsWay { hurry() } else { kick() }
+                if !paired { Task { await Api.warmUp() } }
             } else {
                 Updater.shared.popoverClosed()
             }
         }
     }
-    var needsLocation: Bool { !isSnapshot && locator.undecided }
+    var needsLocation: Bool { !isSnapshot && paired && locator.undecided }
     let isSnapshot: Bool
     var locationDenied: Bool { locator.denied }
     var update: String?
@@ -432,34 +433,51 @@ final class AppModel {
         }
     }
 
-    var startingAnon = false
+    private(set) var startingAnon = false
+    var signedInOrStarting: Bool { paired || startingAnon }
+    private(set) var newAccount: NewAccount?
+
+    func takeNewAccount() -> NewAccount? {
+        defer { newAccount = nil }
+        return newAccount
+    }
 
     func startWithoutEmail() {
         guard !startingAnon else { return }
-        startingAnon = true
         Marks.starting(popoverOpen: popoverOpen, paired: paired)
+        Marks.began(.startAccountReady)
+        startingAnon = true
         signInError = nil
         signedOutReason = nil
         Task {
             defer { startingAnon = false }
             do {
-                let token = try await Api(token: nil).anon(name: deviceName)
-                guard TokenStore.write(token) else {
-                    Marks.startFailed()
+                let made = try await Api(token: nil).anon(name: deviceName)
+                guard TokenStore.write(made.token) else {
+                    notStarted()
                     signInError = L("Couldn't save the sign-in on this Mac. Check that there's enough disk space, then try again.")
                     return
                 }
+                Marks.ended(.startAccountReady)
                 session += 1
+                newAccount = made
+                if let profile = made.profile { followLang(profile, Api(token: made.token)) }
                 anonymous = true
                 needsSetup = true
                 paired = true
                 if locator.undecided { locator.ask() }
                 kick()
             } catch {
-                Marks.startFailed()
+                notStarted()
                 signInError = failureMessage(error)
             }
         }
+    }
+
+    private func notStarted() {
+        Marks.gaveUp(.onboardingFirstCard, .startAccountReady)
+        target = .plan
+        showNearby = false
     }
 
     func deleteAnonymousAccount() {
@@ -682,6 +700,7 @@ final class AppModel {
         chooseSetup = nil
         anonToken = nil
         langSynced = false
+        newAccount = nil
         Clock.pref = "auto"
         paired = false
         needsSetup = false
@@ -814,9 +833,18 @@ final class AppModel {
         guard !langSynced, let data = try? await api.profile(), gen == session,
             let p = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         else { return }
+        followLang(p, api)
+    }
+
+    private func followLang(_ profile: [String: Any], _ api: Api) {
         langSynced = true
-        guard let mine = Lang.followAccount(p["lang"] as? String ?? "auto") else { return }
-        _ = try? await api.changeProfile { $0["lang"] = mine }
+        guard let mine = Lang.followAccount(profile["lang"] as? String ?? "auto") else { return }
+        Task { _ = try? await api.changeProfile { $0["lang"] = mine } }
+    }
+
+    func setupDone() async {
+        dayFetched = nil
+        await refresh()
     }
 
     func setLang(_ pref: String) {
@@ -926,7 +954,7 @@ final class AppModel {
     @discardableResult
     func refresh(looped: Bool = false, waiting: Bool = true) async -> Fetch {
         guard let token = TokenStore.read() else {
-            if !TokenStore.exists {
+            if !TokenStore.exists, !startingAnon {
                 log.notice("no token; showing pairing")
                 Kept.clear()
                 paired = false
