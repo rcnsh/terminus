@@ -4284,6 +4284,16 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   keychain that is only locked changes nothing. A token refused in the
   background signs the phone out as one refused on screen does; refused in a
   widget, which can't, it takes the kept answer, list and place with it.
+  What is on the phone says whose it is, by a SHA-256 of the token, never the
+  token (`Owner`): one mark for what the widgets share (the answer, the list,
+  Nearby, each widget's choice, the place), one for what the app itself holds.
+  With another token in the keychain the kept files read as empty and the next
+  write deletes them first (`Kept`); an app opened on another account's mark,
+  or on none in the keychain, starts over (`openAccount`) and drops the search
+  chips too. Unmarked files are an older version's and still open once. A
+  button pressed under a replaced token sends nothing (`AppModel.token`), nor
+  does "Not going" on an alert from before the account changed
+  (`accountSince`). The watch marks its own files the same way.
 - **Pinned cards.** Stops opens on the pins in the profile Settings has read,
   if it has, and asks for their times at once, beside reading the profile
   again. A pinned stop's card is its own `/me/stops` answer

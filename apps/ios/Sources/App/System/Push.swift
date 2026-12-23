@@ -120,8 +120,8 @@ import UserNotifications
         UIApplication.shared.registerForRemoteNotifications()
     }
 
-    static func signedOut() {
-        if let auth = TokenStore.read(), d.object(forKey: "push.sent") != nil {
+    static func signedOut(_ token: String?) {
+        if let auth = token, d.object(forKey: "push.sent") != nil {
             Task { try? await Api(token: auth).unregisterPush() }
         }
         for k in ["push.sent", "push.for", "push.sentAt", "push.live", "live.tokenFor"] { d.removeObject(forKey: k) }
@@ -172,7 +172,7 @@ import UserNotifications
         let trip = info["trip"] as? String
         let action = response.actionIdentifier
         if action == TripReminders.skipAction, let trip {
-            await TripSync.skip(trip: trip)
+            await TripSync.skip(trip: trip, shownAt: response.notification.date)
         } else if action == UNNotificationDismissActionIdentifier {
             guard response.notification.request.identifier == TripReminders.soonID, let key = info["soonKey"] as? String else { return }
             Reminders.dismissed(key)

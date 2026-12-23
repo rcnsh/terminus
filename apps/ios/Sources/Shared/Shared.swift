@@ -28,23 +28,28 @@ enum Shared {
     }
 
     static var lastAnswer: Data? {
-        get { try? Data(contentsOf: folder.appendingPathComponent("next.json")) }
+        get { read("next.json") }
         set { write(newValue, to: "next.json") }
     }
 
     static var lastNearby: Data? {
-        get { try? Data(contentsOf: folder.appendingPathComponent("nearby.json")) }
+        get { read("nearby.json") }
         set { write(newValue, to: "nearby.json") }
     }
 
     static var lastDay: Data? {
-        get { try? Data(contentsOf: folder.appendingPathComponent("day.json")) }
+        get { read("day.json") }
         set { write(newValue, to: "day.json") }
+    }
+
+    private static func read(_ name: String) -> Data? {
+        Kept.isMine ? try? Data(contentsOf: folder.appendingPathComponent(name)) : nil
     }
 
     private static func write(_ data: Data?, to name: String) {
         let url = folder.appendingPathComponent(name)
         if let data {
+            Kept.claim()
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         } else {

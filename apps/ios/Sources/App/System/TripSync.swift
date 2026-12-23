@@ -31,22 +31,24 @@ import WidgetKit
     }
 
     static func signedIn() {
-        Shared.lastAnswer = nil
-        Shared.lastDay = nil
-        WidgetStore.forget()
+        Kept.forget()
         shown = nil
         Push.signedIn()
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    static func signedOut() {
-        Push.signedOut()
+    static func signedOut(_ token: String?) {
+        Push.signedOut(token)
+        startOver()
+        Background.schedule()
+    }
+
+    static func startOver() {
         Reminders.forget()
-        WidgetStore.forget()
+        Kept.forget()
         shown = nil
         Task { await LiveTrip.endAll() }
         WidgetCenter.shared.reloadAllTimelines()
-        Background.schedule()
     }
 
     static func prefsChanged() {
@@ -102,8 +104,8 @@ import WidgetKit
         }
     }
 
-    static func skip(trip: String) async {
-        guard let token = TokenStore.read() else { return }
+    static func skip(trip: String, shownAt: Date) async {
+        guard let token = AppModel.shared.token, AppModel.shared.accountSince.map({ $0 <= shownAt }) ?? true else { return }
         do {
             let a = try await Api(token: token, fast: true).signal(kind: "skipped", trip: trip)
             guard TokenStore.read() == token else { return }

@@ -274,4 +274,106 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertNil(WidgetStore.location)
         XCTAssertEqual(WidgetStore.error, signedOutHere)
     }
+
+    func testWhatIsKeptIsRefusedForAnotherToken() async {
+        await signInAsFirst()
+        XCTAssertNotNil(WidgetStore.plan())
+        NearbyShared.keep(Data(#"{"stops":[]}"#.utf8), sentWith: first)
+        WidgetStore.save(.init(mode: "place:home", label: "Home of A"), "next.large")
+        TokenStore.save(second)
+        XCTAssertNil(WidgetStore.plan())
+        XCTAssertNil(WidgetStore.day())
+        XCTAssertNil(NearbyShared.stops())
+        XCTAssertNil(WidgetStore.location)
+        XCTAssertNil(WidgetStore.slot("next.large").label)
+        let reopened = AppModel()
+        XCTAssertNil(reopened.plan)
+        XCTAssertNil(reopened.day)
+        XCTAssertNil(reopened.email)
+        XCTAssertTrue(reopened.places.isEmpty)
+    }
+
+    func testWhatIsKeptGoesWhenTheTokenDid() async {
+        await signInAsFirst()
+        let files = ["next.json", "day.json"].map { Shared.folder.appendingPathComponent($0).path }
+        XCTAssertTrue(files.allSatisfy(FileManager.default.fileExists))
+        TokenStore.clear()
+        XCTAssertFalse(AppModel().paired)
+        XCTAssertFalse(files.contains(where: FileManager.default.fileExists))
+    }
+
+    func testTheKeptMarkIsNotTheToken() async {
+        await signInAsFirst()
+        XCTAssertFalse("\(Shared.defaults.dictionaryRepresentation())".contains(first))
+    }
+
+    func testAButtonOnTheFirstsCardIsNotSentAsTheSecond() async throws {
+        await signInAsFirst()
+        let item = try XCTUnwrap(app.day?.items.first)
+        TokenStore.save(second)
+        FakeServer.forget()
+        app.removeFromToday(item)
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(signal).count, 0)
+        XCTAssertNil(app.removed)
+    }
+
+    func testTheListAndItsUndoStayWhenAButtonsListFails() async throws {
+        await signInAsFirst()
+        FakeServer.reply(signal, .init(body: #"{"label":"Home of A","mode":"trip","places":[]}"#))
+        FakeServer.reply(FakeServer.day, .init(status: 503, body: "{}"))
+        gps.held = fix(metresAway: 300)
+        app.removeFromToday(try XCTUnwrap(app.day?.items.first))
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(signal).count, 1)
+        XCTAssertNotNil(app.day)
+        XCTAssertNotNil(app.removed)
+        XCTAssertEqual(app.removed?.failed, false)
+    }
+
+    func testAReplacedTokenStopsTheFirstAccountsAlerts() async {
+        await signInAsFirst()
+        Shared.defaults.set(["sent"], forKey: "push.sent")
+        FakeServer.forget()
+        TokenStore.save(second)
+        app.checkToken()
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(unregister).map(\.token), [first])
+    }
+
+    func testAnAlertFromBeforeTheSwitchSkipsNothing() async throws {
+        await signInAsFirst()
+        let shown = Date()
+        await TripSync.skip(trip: "trip-of-a", shownAt: shown)
+        XCTAssertEqual(FakeServer.asked(signal).map(\.token), [first])
+        signInAsSecond()
+        FakeServer.forget()
+        await TripSync.skip(trip: "trip-of-a", shownAt: shown)
+        XCTAssertEqual(FakeServer.asked(signal).count, 0)
+        TokenStore.save(first)
+        await TripSync.skip(trip: "trip-of-b", shownAt: Date())
+        XCTAssertEqual(FakeServer.asked(signal).count, 0)
+    }
+
+    func testAWidgetTakingTheNewTokenFirstLeavesNothingInTheApp() async throws {
+        await signInAsFirst()
+        app.select(.code("COM3", label: "COM3"))
+        await FakeServer.quiet()
+        XCTAssertEqual(app.added.count, 1)
+        TokenStore.save(second)
+        WidgetStore.keep(try NextAnswer.decode(Data(#"{"label":"Home of B","mode":"trip","places":[]}"#.utf8)))
+        XCTAssertNil(WidgetStore.day())
+        XCTAssertTrue(WidgetStore.added.isEmpty)
+        let reopened = AppModel()
+        XCTAssertNil(reopened.email)
+        XCTAssertTrue(reopened.added.isEmpty)
+    }
+
+    func testAnAnswerKeptByAnOlderVersionStillOpens() async {
+        await signInAsFirst()
+        for k in ["kept.for", "account.for"] { Shared.defaults.removeObject(forKey: k) }
+        XCTAssertEqual(AppModel().plan?.label, "Home of A")
+        TokenStore.save(second)
+        XCTAssertNil(AppModel().plan)
+    }
 }

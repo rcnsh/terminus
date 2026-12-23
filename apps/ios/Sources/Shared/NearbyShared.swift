@@ -7,7 +7,7 @@ enum NearbyShared {
     static let keep: TimeInterval = 30 * 60
 
     static var fetchedAt: Date? {
-        get { d.object(forKey: "nearby.at") as? Date }
+        get { Kept.isMine ? d.object(forKey: "nearby.at") as? Date : nil }
         set { d.set(newValue, forKey: "nearby.at") }
     }
 

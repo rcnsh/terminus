@@ -63,7 +63,7 @@ enum WidgetStore {
     }
 
     static var location: (lat: Double, lon: Double, acc: Double?)? {
-        guard let at = d.object(forKey: "widget.loc.at") as? Date else { return nil }
+        guard Kept.isMine, let at = d.object(forKey: "widget.loc.at") as? Date else { return nil }
         guard -at.timeIntervalSinceNow < 2 * 3600 else {
             forgetLocation()
             return nil
@@ -73,6 +73,7 @@ enum WidgetStore {
     }
 
     static func saveLocation(lat: Double, lon: Double, acc: Double?, at: Date) {
+        Kept.claim()
         d.set((lat * 10_000).rounded() / 10_000, forKey: "widget.loc.lat")
         d.set((lon * 10_000).rounded() / 10_000, forKey: "widget.loc.lon")
         d.set(acc, forKey: "widget.loc.acc")
@@ -106,10 +107,12 @@ enum WidgetStore {
     private static func file(_ slot: String) -> URL { Shared.folder.appendingPathComponent("widget-\(slot).json") }
 
     static func slot(_ id: String) -> Slot {
-        (try? Data(contentsOf: file(id))).flatMap { try? JSONDecoder().decode(Slot.self, from: $0) } ?? Slot()
+        guard Kept.isMine, let data = try? Data(contentsOf: file(id)) else { return Slot() }
+        return (try? JSONDecoder().decode(Slot.self, from: data)) ?? Slot()
     }
 
     static func save(_ s: Slot, _ id: String) {
+        Kept.claim()
         try? FileManager.default.createDirectory(at: Shared.folder, withIntermediateDirectories: true)
         try? JSONEncoder().encode(s).write(to: file(id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
@@ -191,9 +194,7 @@ enum WidgetStore {
 
     static func refused(_ token: String) {
         guard TokenStore.read() == token else { return }
-        Shared.lastAnswer = nil
-        Shared.lastDay = nil
-        forget()
+        Kept.forget()
         error = signedOutHere
         NearbyShared.error = signedOutHere
     }
@@ -201,6 +202,7 @@ enum WidgetStore {
     static func forget() {
         for id in slots + nearbySlots { try? FileManager.default.removeItem(at: file(id)) }
         NearbyShared.forget()
+        Owner.files.forget()
         answerAt = nil
         error = nil
         forgetLocation()
@@ -215,6 +217,7 @@ enum WidgetStore {
             let code: String
             let label: String
         }
+        guard Owner.account.isHere else { return [] }
         let list = d.data(forKey: "added").flatMap { try? JSONDecoder().decode([A].self, from: $0) } ?? []
         return list.map { ($0.code, $0.label) }
     }

@@ -20,8 +20,17 @@ final class AppModel {
     private(set) var note: String?
     private var setupSaves: Task<Void, Never>?
 
-    var token: String? { paired ? TokenStore.read() : nil }
+    var token: String? {
+        guard paired else { return nil }
+        let token = TokenStore.read()
+        if token == tokenHeld { return token }
+        Task { checkToken() }
+        return nil
+    }
     private var tokenHeld: String?
+    private(set) var accountSince = Shared.defaults.object(forKey: "account.since") as? Date {
+        didSet { Shared.defaults.set(accountSince, forKey: "account.since") }
+    }
     var api: Api { Api(token: token) }
 
     var target: Target = .plan
@@ -107,6 +116,7 @@ final class AppModel {
         email = Shared.defaults.string(forKey: "email")
         needsSetup = Shared.defaults.bool(forKey: "needsSetup")
         setupUnknown = Shared.defaults.bool(forKey: "setupUnknown")
+        openAccount(token)
         if paired {
             KeptClock.open()
             let now = ServerClock.now
@@ -157,6 +167,32 @@ final class AppModel {
         return answer.flatMap { $0.isPast(at: ServerClock.now) ? $0.saidAt : nil }
     }
 
+    private func openAccount(_ token: String?) {
+        let left = Owner.account.isNamed || Owner.files.isNamed || Shared.lastAnswer != nil || Shared.lastDay != nil
+        guard token == nil ? left && TokenStore.gone : !Owner.account.isHere else {
+            if let token { Owner.account.set(token) }
+            return
+        }
+        TripSync.startOver()
+        setAdded([])
+        email = nil
+        needsSetup = false
+        anonymous = token != nil
+        setupUnknown = token != nil
+        hold(token)
+    }
+
+    private func hold(_ token: String?) {
+        tokenHeld = token
+        guard let token else {
+            Owner.account.forget()
+            accountSince = nil
+            return
+        }
+        if !Owner.account.isNamed || !Owner.account.isHere { accountSince = Date() }
+        Owner.account.set(token)
+    }
+
     private func keychainOpened() {
         guard !paired, let token = TokenStore.read() else { return }
         session += 1
@@ -166,13 +202,14 @@ final class AppModel {
         email = Shared.defaults.string(forKey: "email")
         needsSetup = Shared.defaults.bool(forKey: "needsSetup")
         setupUnknown = Shared.defaults.bool(forKey: "setupUnknown")
+        openAccount(token)
     }
 
     func signedIn(token: String, anonymous: Bool, email: String? = nil, needsSetup: Bool? = false, bySetup: Bool = false) {
         let addedEmail = paired && self.anonymous && !anonymous
-        if paired, tokenHeld != token { TripSync.signedOut() }
+        if paired, let tokenHeld, tokenHeld != token { TripSync.signedOut(tokenHeld) }
         TokenStore.save(token)
-        tokenHeld = token
+        hold(token)
         if !bySetup { setupID += 1 }
         forgetAccount()
         paired = true
@@ -193,6 +230,8 @@ final class AppModel {
         guard paired else { return }
         if TokenStore.gone { return clearLocal() }
         guard let token = TokenStore.read(), let tokenHeld, token != tokenHeld else { return }
+        setAdded([])
+        destinations = []
         signedIn(token: token, anonymous: true, needsSetup: nil)
     }
 
@@ -258,9 +297,9 @@ final class AppModel {
     func clearLocal() {
         dropSecond()
         Timings.dropAll()
-        TripSync.signedOut()
+        TripSync.signedOut(tokenHeld)
         TokenStore.clear()
-        tokenHeld = nil
+        hold(nil)
         forgetAccount()
         paired = false
         anonymous = false
@@ -270,9 +309,6 @@ final class AppModel {
         tab = .now
         setAdded([])
         destinations = []
-        Shared.lastAnswer = nil
-        Shared.lastDay = nil
-        NearbyShared.forget()
     }
 
     func refreshMe() async {
@@ -464,7 +500,7 @@ final class AppModel {
         day = list.day
         dayFrom = list.from
         dayPane.dayAnswered(rows: !list.day.items.isEmpty, cardToCome: fetchedAt == nil && error == nil)
-        Shared.lastDay = list.data
+        if token != nil { Shared.lastDay = list.data }
     }
 
     private func dropListFromElsewhere() {
@@ -661,6 +697,7 @@ final class AppModel {
     }
 
     private func keep(_ a: NextAnswer) {
+        guard token != nil else { return }
         Shared.lastAnswer = a.raw
         KeptClock.keep()
         TripSync.answered(a)
