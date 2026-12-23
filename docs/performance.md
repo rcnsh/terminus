@@ -7,6 +7,14 @@ faster. Nothing in CI asserts on a time: `apps/api/test/perf-harness.test.js`
 tests the link's maths, the stall canary and the retaking of runs with fake
 clocks.
 
+What CI does hold still, on the API's side: `apps/api/test/d1-trips.test.js`
+pins how often each account route waits for D1 and its statements, and
+`apps/api/scripts/deploy/bundle-size.mjs`, after the dry run, fails when the
+Worker's bundle passes `MAX_KIB` (2,625 KiB on 23 December 2026, of which
+about 1,200 are react-dom, prettier and the HTML parsers behind the emails).
+A trip or a megabyte costs what the network and the isolate make of it, so a
+change to either is a reason to measure, not a time.
+
 ## Running it
 
 `pnpm install`, `pnpm exec playwright install chromium-headless-shell`, and

@@ -113,7 +113,8 @@ node apps/api/scripts/dev/dev-stub.mjs # local Worker on :8787 with a fake feed 
 - Your last step, after your **last** edit, is `pnpm lint` **and**
   `pnpm check`. Inside a single-quoted string, write `does not` or `’`.
 - CI also runs `pnpm exec cf deploy --dry-run` in `apps/api` (modules
-  workerd won't load) and `node --check` on every file in
+  workerd won't load), then `node scripts/deploy/bundle-size.mjs` there (the
+  bundle past its limit), and `node --check` on every file in
   `apps/web/public`.
 - Formatting is Oxfmt (`pnpm format`), swift-format (`pnpm format:swift`)
   and ktfmt (`pnpm format:kotlin`) at 140 columns, `pnpm format:all` for

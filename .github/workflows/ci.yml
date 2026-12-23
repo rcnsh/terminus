@@ -27,6 +27,8 @@ jobs:
       - run: pnpm check
       - run: pnpm exec cf deploy --dry-run
         working-directory: apps/api
+      - run: node scripts/deploy/bundle-size.mjs
+        working-directory: apps/api
 
   lint:
     runs-on: ubuntu-latest

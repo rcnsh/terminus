@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import defineSite from '../cloudflare.config.ts';
+import { MAX_KIB, bundleKib, verdict } from '../scripts/deploy/bundle-size.mjs';
 import { conflictMarkers, problems } from '../scripts/deploy/predeploy.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -291,4 +292,24 @@ test('the deploy guard spots conflict markers, not markdown headings', () => {
   assert.match(found[0], /unmerged files:\n {2}apps\/api\/src\/a\.ts/);
   assert.match(found[1], /not committed[\s\S]*b\.ts[\s\S]*c\.ts/);
   assert.match(found[2], /conflict markers in apps\/api\/src\/d\.ts/);
+});
+
+test('a Worker bundle over its limit, or none, fails the size check; its source map does not count', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'bundle-'));
+  try {
+    assert.equal(verdict(bundleKib(folder)).ok, false);
+    writeFileSync(join(folder, 'index.js.map'), 'x'.repeat(5_000_000));
+    writeFileSync(join(folder, 'index.js'), 'x'.repeat(MAX_KIB * 1024));
+    assert.deepEqual([bundleKib(folder), verdict(bundleKib(folder)).ok], [MAX_KIB, true]);
+    writeFileSync(join(folder, 'more.wasm'), 'x');
+    assert.equal(verdict(bundleKib(folder)).ok, false);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+  const ci = readFileSync(new URL('../../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  assert.match(
+    ci,
+    /cf deploy --dry-run\n.*apps\/api\n\s+- run: node scripts\/deploy\/bundle-size\.mjs/,
+    'CI measures what it has just built',
+  );
 });
