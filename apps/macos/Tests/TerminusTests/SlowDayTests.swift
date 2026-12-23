@@ -35,4 +35,28 @@ extension TokenStoreTests {
         await until { app.day != nil }
         #expect(app.day?.date != "2000-01-01")
     }
+
+    @MainActor @Test func aKeptDayIsAskedForAgainOnceTheServerIsBack() async throws {
+        let token = "a-token-only-tests-send"
+        #expect(TokenStore.write(token))
+        let kept = #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[]}"#
+        Kept.save(.day, Data(kept.utf8), for: token)
+        FakeServer.start()
+        FakeServer.answer("/api/me/next", status: 500)
+        FakeServer.answer("/api/me/day", status: 500)
+        let app = AppModel(snapshot: true)
+        defer { quit(app) }
+        app.paired = true
+        app.showKept()
+        #expect(app.day != nil)
+        let asked = { FakeServer.asked.filter { $0 == "/api/me/day" }.count }
+        await app.refresh()
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(app.error != nil && asked() == 1)
+        FakeServer.answer("/api/me/next", status: 200)
+        FakeServer.answer("/api/me/day", status: 200)
+        await app.refresh()
+        await until { asked() == 2 }
+        #expect(app.error == nil && asked() == 2)
+    }
 }

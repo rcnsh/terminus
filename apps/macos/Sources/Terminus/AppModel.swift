@@ -1197,7 +1197,7 @@ final class AppModel {
             Task {
                 let d = try? await api.day(lat: lat, lon: lon, acc: acc)
                 guard gen == session else { return }
-                if let d, let token = api.token { took(d, token: token) } else { dayFailed = true }
+                if let d, let token = api.token { took(d, token: token) } else { (dayFetched, dayFailed) = (nil, true) }
                 dayAsking = nil
             }
         )
