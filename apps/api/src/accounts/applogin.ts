@@ -15,6 +15,7 @@ import {
   takeMailBudget,
   takeGlobalMail,
   loadProfileJson,
+  profileFits,
   codesLeft,
   countWrongCode,
   newEmailCode,
@@ -280,7 +281,7 @@ export async function pollAppLogin(db: D1Database, id: string, poll: string, cli
       const mine = await loadProfileJson(db, anon.id);
       if (!hasSetup(mine)) {
         work.push(...anonymousGone(db, anon.id, existing.id, live));
-      } else if (!hasSetup(await loadProfileJson(db, existing.id))) {
+      } else if (profileFits(mine) && !hasSetup(await loadProfileJson(db, existing.id))) {
         work.push(profileFor(db, existing.id, mine, nowMs, live), ...anonymousGone(db, anon.id, existing.id, live));
         outcome = 'moved-setup';
       } else {

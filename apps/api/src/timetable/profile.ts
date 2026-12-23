@@ -86,6 +86,7 @@ export const DEFAULT_PROFILE: Profile = {
 };
 
 export const PROFILE_LIMITS = {
+  bytes: 16_384,
   trips: 100,
   places: 12,
   homeStops: 3,

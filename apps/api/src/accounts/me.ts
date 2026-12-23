@@ -39,6 +39,7 @@ import {
   sendFailure,
   sessionCookie,
   PLATFORMS,
+  ProfileTooBig,
 } from './accounts.ts';
 import { PROFILE_LIMITS, type Profile, profileReply, classKey, classesOn, parseProfile, reimportReason } from '../timetable/profile.ts';
 import { askOf, hour12, planned, resolveTo } from '../answer/next.ts';
@@ -266,6 +267,11 @@ async function refreshPushLang(db: D1Database, userId: string, tokenHash: string
 
 const PROFILE_TRIES = 3;
 const PROFILE_CHANGED = 'your settings were changed on another device; try again';
+
+function refuseTooBig(err: unknown): Response {
+  if (!(err instanceof ProfileTooBig)) throw err;
+  return json({ error: 'that is too much to save: remove some classes or favourites, or shorten their names, then try again' }, 413);
+}
 
 async function changeProfile(
   db: D1Database,
@@ -1140,7 +1146,8 @@ export async function handleMe(
     const keep = body?.keep === 'device' ? 'device' : body?.keep === 'account' ? 'account' : null;
     if (!keep || typeof body?.anon !== 'string')
       return json({ error: "send anon (the device's old token) and keep: 'account' or 'device'" }, 400);
-    const r = await mergeAnonymous(db, session.user.id, body.anon, keep, nowMs);
+    const r = await mergeAnonymous(db, session.user.id, body.anon, keep, nowMs).catch(refuseTooBig);
+    if (r instanceof Response) return r;
     if (r === 'not-anonymous') return json({ error: 'that token is not an anonymous account' }, 400);
     await clearTrip(env, r.removed);
     return json({ ok: true, profile: profileReply(await getProfile(db, session.user.id, GRAPH)) });
@@ -1160,7 +1167,8 @@ export async function handleMe(
   }
   if (!route) return json({ error: 'not found' }, 404);
   if (route.access === 'web' && session.kind !== 'web') return json({ error: 'do this from the account page' }, 403);
-  return route.run({ req, url, env, ctx, nowMs, deps, db, session, rest: route.path.endsWith('/') ? path.slice(route.path.length) : '' });
+  const rest = route.path.endsWith('/') ? path.slice(route.path.length) : '';
+  return route.run({ req, url, env, ctx, nowMs, deps, db, session, rest }).catch(refuseTooBig);
 }
 
 async function dayCached<T>(ctx: ExecutionContext, nowMs: number, inputs: unknown[], plan: () => Promise<T>): Promise<T> {

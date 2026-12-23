@@ -692,6 +692,8 @@ export const ERRORS_ZH: Record<string, string> = {
   'delete the account from the account page': '请在账户页面删除账户',
   'only the device that started this account can do that': '只有创建这个账户的设备才能这样做',
   'send the profile as JSON': '请以 JSON 发送资料',
+  'that is too much to save: remove some classes or favourites, or shorten their names, then try again':
+    '内容太多，无法保存：请删除一些课或收藏，或缩短名称，然后再试',
   "send place (a favourite's key) or to (a stop, place or room code)": '请发送 place（收藏的键）或 to（车站、地点或教室代码）',
   'atMin must be minutes past midnight, Singapore time': 'atMin 必须是新加坡时间午夜后的分钟数',
   'date must be today or within the next week (YYYY-MM-DD)': '日期必须是今天或接下来一周内（YYYY-MM-DD）',

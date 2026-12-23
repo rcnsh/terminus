@@ -9,6 +9,7 @@ import { m } from '../i18n.ts';
 import { TTL } from '../config.ts';
 import { kvMemo } from '../memo.ts';
 import { inBackground } from '../timing.ts';
+import { PROFILE_LIMITS } from '../timetable/profile.ts';
 
 export const ACCOUNT_TTL = {
   linkMs: 15 * 60_000,
@@ -306,11 +307,23 @@ export function addEmailTo(db: D1Database, anonId: string, email: string, nowMs:
   ];
 }
 
+export class ProfileTooBig extends Error {}
+
+const inLimit = (json: string) => new TextEncoder().encode(json).length <= PROFILE_LIMITS.bytes;
+
+export const profileFits = (profile: unknown): boolean => inLimit(JSON.stringify(profile));
+
+function profileText(profile: unknown): string {
+  const json = JSON.stringify(profile);
+  if (!inLimit(json)) throw new ProfileTooBig(`a profile is over ${PROFILE_LIMITS.bytes} bytes`);
+  return json;
+}
+
 export function profileFor(db: D1Database, userId: string, profile: unknown, nowMs: number, live: Live): D1PreparedStatement {
   return whileLive(
     db,
     'INSERT INTO profiles (user_id, json, updated) SELECT ?, ?, ? WHERE {live} ON CONFLICT(user_id) DO UPDATE SET json = excluded.json, updated = MAX(excluded.updated, profiles.updated + 1)',
-    [userId, JSON.stringify(profile), nowMs],
+    [userId, profileText(profile), nowMs],
     live,
   );
 }
@@ -328,7 +341,10 @@ export async function claimEmail(
   if (!existing) return { statements: addEmailTo(db, anon.id, email, nowMs, live) };
   const statements: D1PreparedStatement[] = [];
   const mine = await loadProfileJson(db, anon.id);
-  if (hasSetup(mine) && !hasSetup(await loadProfileJson(db, existing.id))) statements.push(profileFor(db, existing.id, mine, nowMs, live));
+  if (hasSetup(mine) && !hasSetup(await loadProfileJson(db, existing.id))) {
+    if (!profileFits(mine)) return { statements };
+    statements.push(profileFor(db, existing.id, mine, nowMs, live));
+  }
   statements.push(...anonymousGone(db, anon.id, existing.id, live));
   return { statements, removed: anon.id };
 }
@@ -799,7 +815,7 @@ export function profileUpsert(db: D1Database, userId: string, profile: unknown, 
     .prepare(
       'INSERT INTO profiles (user_id, json, updated) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET json = excluded.json, updated = MAX(excluded.updated, profiles.updated + 1) RETURNING updated',
     )
-    .bind(userId, JSON.stringify(profile), nowMs);
+    .bind(userId, profileText(profile), nowMs);
 }
 
 export async function saveProfileIf(
@@ -809,7 +825,7 @@ export async function saveProfileIf(
   nowMs: number,
   from: number | null,
 ): Promise<number | null> {
-  const json = JSON.stringify(profile);
+  const json = profileText(profile);
   const row =
     from === null
       ? await db

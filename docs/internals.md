@@ -407,6 +407,20 @@ each change made in Settings or setup is kept apart until it's saved, one
 save at a time, and on a 412 the client reads the profile again and makes
 only its own changes on that (three tries).
 
+A stored profile is at most 16 KB (`PROFILE_LIMITS.bytes`, 16,384 bytes of
+the JSON as it is written, for every account). Every write goes through one
+check (`profileText` in accounts.ts), in the Worker, so it costs no database
+statement. Past it nothing is written and the reply is 413, with words that say
+what to do: `PUT /api/me/profile`, `/api/me/once`, `/api/me/import` and
+`/api/auth/app/merge`. 413 because the clients act on no code but 412 (read
+again and redo), 401, and 429 or 5xx (try later): any other says "Not saved",
+with the server's words, and the screen goes back to what is stored. Not 400:
+the Mac app takes a 400 from the merge as done. A sign-in is never refused for
+it: a device's setup too big to move stays on its own account, and an app
+asks which to keep. 100 imported classes with 13 teaching weeks
+each and a link of 15 modules come to 14.4 KB; the largest real profile was
+2,807 bytes (65 profiles, December 2026).
+
 The calendar keeps itself up to date without a deploy
 ([src/timetable/calendarsync.ts](../apps/api/src/timetable/calendarsync.ts)). `data/calendar.json` is
 bundled at deploy time, and the scrape workflow refreshes it weekly, but a

@@ -16,6 +16,11 @@ import {
 } from './parts.ts';
 import { DEFAULT_PROFILE, profileReply } from '../timetable/profile.ts';
 
+const TOO_BIG = errorResponse(
+  'The profile would be over 16 KB (16,384 bytes) as it is stored. Nothing was saved: the profile is as it was.',
+  { error: 'that is too much to save: remove some classes or favourites, or shorten their names, then try again' },
+);
+
 const newAccount = (first: Record<string, unknown>, kind: 'web' | 'device', example: Record<string, unknown>) =>
   created(
     {
@@ -906,6 +911,7 @@ export function paths(): Record<string, unknown> {
         responses: {
           '200': ok({ type: 'object', properties: { ok: { type: 'boolean' }, profile: { $ref: '#/components/schemas/Profile' } } }),
           '400': errorResponse('No `anon` or `keep`, or `anon` is not an anonymous account.'),
+          '413': TOO_BIG,
         },
       },
     },
@@ -1613,6 +1619,7 @@ export function paths(): Record<string, unknown> {
           '400': errorResponse('Invalid field; the message names it.'),
           '401': errorResponse('No valid session.'),
           '412': errorResponse('Sent with If-Match, and another device saved the profile since.'),
+          '413': TOO_BIG,
         },
       },
     },
@@ -1646,6 +1653,7 @@ export function paths(): Record<string, unknown> {
           '200': ok({ $ref: '#/components/schemas/MeAnswer' }),
           '400': errorResponse('Unknown place, a time already past, a date that is not today or in the next week, or too many.'),
           '409': errorResponse('Other devices kept saving the profile meanwhile; try again.'),
+          '413': TOO_BIG,
         },
       },
     },
@@ -1696,6 +1704,7 @@ export function paths(): Record<string, unknown> {
           },
           '400': errorResponse('Not a NUSMods share link, no modules in it, more than 15, or a code that is not a module.'),
           '409': errorResponse('Other devices kept saving the profile meanwhile; try again.'),
+          '413': TOO_BIG,
           '422': errorResponse(
             'Nothing to import: no classes in the link for that semester. `missing` lists the modules NUSMods has none for.',
             {
