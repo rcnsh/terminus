@@ -4,6 +4,15 @@ import Observation
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum ProfileLists {
+    static func same(_ key: String, _ a: Any?, _ b: Any?) -> Bool {
+        guard ["trips", "manual", "usual", "places"].contains(key), let a = a as? [NSObject], let b = b as? [NSObject] else {
+            return a as? NSObject == b as? NSObject
+        }
+        return Set(a) == Set(b)
+    }
+}
+
 @MainActor
 @Observable
 final class SetupModel {
@@ -72,6 +81,7 @@ final class SetupModel {
         sending = nil
         pending = []
         confirmed = nil
+        lost = nil
         version = nil
         slow?.cancel()
         slow = nil
@@ -332,6 +342,7 @@ final class SetupModel {
     private var editedAt = Marks.now
     private var pending: [@Sendable (inout [String: Any]) -> Void] = []
     private var confirmed: [String: Any]?
+    private var lost: Lost?
     private var version: String?
     var saving: Bool { saveTask != nil || sending != nil || !pending.isEmpty }
 
@@ -371,6 +382,7 @@ final class SetupModel {
                 try await save(changes, to: server, for: mine)
                 if sends == id { sending = nil }
                 guard current(mine) else { return }
+                lost = lost.flatMap { $0.after(changes, server: confirmed ?? [:]) }
                 showPending()
                 message = nil
                 onSaved()
@@ -378,6 +390,8 @@ final class SetupModel {
             } catch {
                 if sends == id { sending = nil }
                 guard current(mine) else { return }
+                let before = saveState?.failed == true ? lost : nil
+                lost = (before ?? Lost(wanted: confirmed ?? [:])).failed(changes, server: confirmed ?? [:])
                 showPending()
                 Clock.pref = clock
                 say(.failed(failureMessage(error)), for: failureShows)
@@ -420,6 +434,25 @@ final class SetupModel {
         }
     }
 
+    private struct Lost {
+        var wanted: [String: Any]
+        var keys: Set<String> = []
+
+        func failed(_ changes: [@Sendable (inout [String: Any]) -> Void], server: [String: Any]) -> Lost? {
+            var next = server
+            for change in changes { change(&next) }
+            let missing = next.keys.filter { !ProfileLists.same($0, next[$0], server[$0]) }
+            return Lost(wanted: wanted, keys: keys.union(missing)).after(changes, server: server)
+        }
+
+        func after(_ changes: [@Sendable (inout [String: Any]) -> Void], server: [String: Any]) -> Lost? {
+            var wanted = wanted
+            for change in changes { change(&wanted) }
+            let missing = keys.filter { !ProfileLists.same($0, wanted[$0], server[$0]) }
+            return missing.isEmpty ? nil : Lost(wanted: wanted, keys: missing)
+        }
+    }
+
     private func showPending() {
         guard var shown = confirmed else { return }
         for change in pending { change(&shown) }
@@ -437,7 +470,10 @@ final class SetupModel {
 
     private func saved() {
         let edited = editedAt
-        guard announces else { return Marks.took(.profileSave, begun: edited) }
+        guard announces else {
+            if lost == nil, saveState?.failed == true { saveState = nil }
+            return Marks.took(.profileSave, begun: edited)
+        }
         say(.saved, for: .seconds(2))
         Marks.tookOnceDrawn(.profileSave, begun: edited)
     }
@@ -647,7 +683,7 @@ final class SetupModel {
         var notSaved = saveState?.failure
         while let s = sending, current(mine) {
             await s.value
-            notSaved = saveState?.failure ?? notSaved
+            notSaved = lost == nil ? nil : saveState?.failure ?? notSaved
         }
         guard current(mine) else { return }
         app.notSaved = notSaved

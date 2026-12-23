@@ -199,3 +199,46 @@ private actor Account {
         #expect(await account.value("walkPace") == "fast")
     }
 }
+
+extension TokenStoreTests {
+    @MainActor private func finished(_ setup: SetupModel) async -> String? {
+        let app = AppModel(snapshot: true)
+        await setup.finish(with: app)
+        return app.notSaved
+    }
+
+    @MainActor @Test func aChoiceThatSavesTheSecondTimeIsNotSaidToHaveFailed() async throws {
+        let setup = try settings(Account(refusing: [1]), announces: false)
+        setup.setPace("fast")
+        await setup.flush()
+        #expect(setup.saveState?.failed == true)
+        setup.setPace("fast")
+        await setup.flush()
+        #expect(setup.saveState == nil)
+        #expect(await finished(setup) == nil)
+    }
+
+    @MainActor @Test func aChoiceMadeAgainWhileTheFirstIsFailingIsNotSaidToHaveFailed() async throws {
+        let account = Account(refusing: [1], holding: true)
+        let setup = try settings(account, announces: false)
+        setup.addManual(day: 1, at: 600, end: nil, to: "UTOWN", label: "Lab")
+        try await Task.sleep(for: .milliseconds(50))
+        setup.addManual(day: 1, at: 600, end: nil, to: "UTOWN", label: "Lab")
+        let said = Task { await finished(setup) }
+        await account.release()
+        #expect(await said.value == nil)
+        #expect(setup.classes.count == 1)
+    }
+
+    @MainActor @Test func aLostChoiceIsStillSaidWhenAnotherSaves() async throws {
+        let account = Account(refusing: [1], holding: true)
+        let setup = try settings(account, announces: false)
+        setup.setPace("fast")
+        try await Task.sleep(for: .milliseconds(50))
+        setup.setFullBusMargin(true)
+        let said = Task { await finished(setup) }
+        await account.release()
+        #expect(await said.value == "Not saved. Broken.")
+        #expect(setup.walkPace == "normal" && setup.fullBusMargin)
+    }
+}
