@@ -229,6 +229,25 @@ private let farM = 200.0
         }
     }
 
+    func testTheWidgetsKeepTheNewPlaceEvenWhenTheCardDoesNotMove() async throws {
+        await open(known: fix(acc: 50, ago: 100), then: fix(metresAway: 30, acc: 10), finding: false, "still there")
+        let kept = try XCTUnwrap(WidgetStore.location)
+        XCTAssertEqual((kept.lat - pgp.lat) * 111_195, 30, accuracy: 12)
+        XCTAssertLessThan(kept.acc ?? 999, 20)
+    }
+
+    func testABackgroundRefreshAsksOnceFromThePlaceLastKept() async {
+        let today = OfflineDay.sgtDate(ServerClock.now)
+        FakeServer.reply(FakeServer.day, .init(body: #"{"date":"\#(today)","items":[]}"#))
+        await open(known: fix(), then: nil, finding: false, "opened")
+        FakeServer.reply(FakeServer.day, .init(body: #"{"date":"\#(today)","items":[]}"#))
+        gps.held = fix(metresAway: farM)
+        FakeServer.forget()
+        for _ in 1...3 { _ = await TripSync.refresh(force: true) }
+        assertSent([0, farM, farM], "the place each answer before it left")
+        XCTAssertLessThanOrEqual(sent(FakeServer.day).count, 1, "the hourly one")
+    }
+
     func testAPollWaitsAndAsksOnce() async {
         gps.held = fix(ago: 100)
         let poll = Task { await app.load(waiting: false) }

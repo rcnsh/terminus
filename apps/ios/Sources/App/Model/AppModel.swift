@@ -359,8 +359,9 @@ final class AppModel {
                 await ask(t, from: fix, token: token, dayAsked: true, isSecond: true)
                 inFlight -= 1
                 guard !Task.isCancelled else { return }
-            } else if dayWaits, dayDue(from: place) {
-                askDay(from: place)
+            } else {
+                if fix != nil, Date().timeIntervalSince(sentAt) < Locator.graceS { TripSync.keepPlace() }
+                if dayWaits, dayDue(from: place) { askDay(from: place) }
             }
             finding = false
             second = nil

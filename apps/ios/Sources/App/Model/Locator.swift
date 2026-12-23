@@ -16,7 +16,7 @@ final class Locator: NSObject, CLLocationManagerDelegate {
     private var waiting: [UUID: CheckedContinuation<CLLocation?, Never>] = [:]
     private var deciding: [CheckedContinuation<Void, Never>] = []
 
-    init(manager: CLLocationManager = CLLocationManager(), grace: Duration = .milliseconds(1_500), longest: Duration = .seconds(6)) {
+    init(manager: CLLocationManager = CLLocationManager(), grace: Duration = .seconds(Locator.graceS), longest: Duration = .seconds(6)) {
         self.manager = manager
         self.grace = grace
         self.longest = longest
@@ -91,6 +91,7 @@ final class Locator: NSObject, CLLocationManagerDelegate {
         return got
     }
 
+    nonisolated static let graceS: TimeInterval = 1.5
     nonisolated static let freshS: TimeInterval = 60
     nonisolated static let lastMaxAgeS: TimeInterval = 10 * 60
     nonisolated static let maxAccM: Double = 200

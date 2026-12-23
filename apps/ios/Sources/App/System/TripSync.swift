@@ -7,9 +7,7 @@ import WidgetKit
     static func answered(_ answer: NextAnswer) {
         WidgetStore.answerAt = Date()
         WidgetStore.error = nil
-        if let loc = Locator.shared.last {
-            WidgetStore.saveLocation(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude, acc: loc.acc, at: loc.timestamp)
-        }
+        keepPlace()
         let key = shownKey(answer)
         if key != shown {
             shown = key
@@ -20,6 +18,11 @@ import WidgetKit
         Background.schedule()
         Push.sync()
         countWidgets()
+    }
+
+    static func keepPlace() {
+        guard let loc = Locator.shared.last else { return }
+        WidgetStore.saveLocation(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude, acc: loc.acc, at: loc.timestamp)
     }
 
     static func restyled() {
