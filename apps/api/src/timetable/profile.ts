@@ -93,6 +93,7 @@ export const PROFILE_LIMITS = {
   label: 60,
   placeLabel: 24,
   placeCode: 24,
+  venue: 40,
   usual: 30,
   once: 10,
   pinnedStops: 8,
@@ -130,7 +131,7 @@ export function parseProfile(
   isKnownPlace: (code: string) => boolean = isStop,
   isPinnable: (code: string) => boolean = isStop,
 ): Result {
-  const isPlace = (code: string) => code.length <= PROFILE_LIMITS.placeCode && isKnownPlace(code);
+  const isPlace = (code: string) => code.length <= PROFILE_LIMITS.placeCode && code === code.trim() && isKnownPlace(code);
   if (!isObj(raw)) return { ok: false, error: 'profile must be an object' };
   const p: Profile = structuredClone(DEFAULT_PROFILE);
 
@@ -230,7 +231,7 @@ export function parseProfile(
       if (t.endMin !== undefined && !isInt(t.endMin, t.arriveByMin + 1, 1440)) return bad('endMin must be after arriveByMin');
       if (typeof t.to !== 'string' || !isPlace(t.to)) return bad('to must be a known stop or place code');
       if (!str(t.label, PROFILE_LIMITS.label)) return bad(`label must be 1-${PROFILE_LIMITS.label} characters`);
-      const venue = typeof t.venue === 'string' ? oneLine(t.venue.slice(0, 40)) : '';
+      const venue = typeof t.venue === 'string' ? oneLine(t.venue.slice(0, PROFILE_LIMITS.venue)) : '';
       const weeks = parseWeeks(t.weeks);
       if (weeks === false) return bad('weeks must be a list of week numbers or a date range');
       out.push({

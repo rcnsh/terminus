@@ -6,6 +6,7 @@ import { makeD1 } from './_d1.mjs';
 import worker from '../src/index.ts';
 import { MAX_DAY_TRIPS, Trip } from '../src/push/tripdo.ts';
 import { MAX_WATCHES } from '../src/accounts/accounts.ts';
+import { MAX_DAY_OUTCOMES } from '../src/accounts/outcomes.ts';
 
 const HELD = {
   profiles: 17_000,
@@ -195,4 +196,23 @@ test('an account with no email pairs only so many watches', async () => {
   for (let i = 0; i < MAX_WATCHES; i++) assert.equal(await pair(), 200, `watch ${i + 1}`);
   assert.notEqual(await pair(), 200, 'one too many');
   assert.equal(w.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE paired = 1').get().n, MAX_WATCHES);
+});
+
+test('a room code longer than any real one is no room, and the longest allowed names a trip with a short label', async () => {
+  const w = await world();
+  const atMin = 1200;
+  assert.equal(await w.call('POST', '/api/me/once', { to: `CC${'9'.repeat(15_000)}`, atMin }), 400);
+  assert.equal(await w.call('POST', '/api/me/once', { to: `CC${'9'.repeat(39)}`, atMin }), 400);
+  assert.deepEqual((await w.must('GET', '/api/me/profile')).once, []);
+  await w.must('POST', '/api/me/once', { to: `CC${'9'.repeat(38)}`, atMin });
+  const { once } = await w.must('GET', '/api/me/profile');
+  assert.equal(once[0].label.length, 40);
+  await w.must('POST', '/api/me/choice', { trip: `${TODAY}:${atMin}:${once[0].to}`, pref: 'quiet', choice: 'accept' });
+  assert.ok(w.held().trip_prefs < 500, `${w.held().trip_prefs} bytes`);
+});
+
+test('the limits an account is held by are the numbers the docs give', () => {
+  assert.equal(MAX_WATCHES, 5);
+  assert.equal(MAX_DAY_TRIPS, 32);
+  assert.equal(MAX_DAY_OUTCOMES, MAX_DAY_TRIPS);
 });

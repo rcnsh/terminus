@@ -9,6 +9,7 @@ import {
   classesOn,
   endOf,
   isResting,
+  PROFILE_LIMITS,
   nextClass,
   nextTripFor,
   planChangesAt,
@@ -122,6 +123,7 @@ export interface Planned {
 
 export function resolveTo(graph: Graph, raw: string): { to: string; label: string; venue?: string } | null {
   const code = raw.trim().toUpperCase();
+  if (code.length > PROFILE_LIMITS.venue) return null;
   const stop = indexGraph(graph).byCode.get(code);
   if (stop) return { to: stop.code, label: shortStop(stop.name, 14) };
   const lm = landmark(code);

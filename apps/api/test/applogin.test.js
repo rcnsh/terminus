@@ -145,6 +145,14 @@ async function pairWatch(env, phone) {
   return (await paired.json()).token;
 }
 
+test('an account with an email pairs as many watches as it likes', async () => {
+  const { env, email } = setup();
+  const { token: phone } = await signInApp(env, email);
+  for (let i = 0; i < 7; i++) await pairWatch(env, phone);
+  const { devices } = await (await call(env, '/api/me/devices', { token: phone })).json();
+  assert.equal(devices.filter((d) => d.watch).length, 7);
+});
+
 test('an anonymous account pairs another device: same account, no email to send', async () => {
   const { env, db, email } = setup();
   const phone = await anon(env);

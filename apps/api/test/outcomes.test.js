@@ -147,3 +147,20 @@ test('what a tap said counts in the answer to it, is kept with no trips set up, 
   db._db.exec("CREATE TRIGGER refuse BEFORE INSERT ON trip_outcomes BEGIN SELECT RAISE(ABORT, 'full'); END");
   await assert.rejects(say('boarded'), /full/);
 });
+
+test('an account keeps at most a day of trips said not going to, however the requests arrive', async () => {
+  const db = setup([]);
+  const count = () => db._db.prepare('SELECT COUNT(*) AS n FROM trip_outcomes WHERE user_id = ?').get(USER).n;
+  const outcomeOf = (key) => db._db.prepare('SELECT outcome FROM trip_outcomes WHERE user_id = ? AND trip_key = ?').get(USER, key)?.outcome;
+  for (let i = 0; i < 40; i++) await outcomeWrite(db, USER, `4:${i}:UTOWN`, 'skipped', NOW).run();
+  assert.equal(count(), 32);
+  assert.equal(outcomeOf('4:39:UTOWN'), undefined);
+  await outcomeWrite(db, USER, '4:0:UTOWN', 'missed', NOW).run();
+  assert.equal(outcomeOf('4:0:UTOWN'), 'missed', 'one already kept can still change');
+  assert.equal(count(), 32);
+  await outcomeWrite(db, USER, '4:0:UTOWN', 'clear', NOW).run();
+  await outcomeWrite(db, USER, '4:39:UTOWN', 'skipped', NOW).run();
+  assert.equal(outcomeOf('4:39:UTOWN'), 'skipped', 'a place freed is a place to use');
+  await outcomeWrite(db, USER, '4:1:UTOWN', 'skipped', NOW + DAY).run();
+  assert.equal(count(), 33, 'the next day has its own');
+});

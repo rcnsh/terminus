@@ -329,5 +329,8 @@ test('a place code padded with spaces is refused, and every real one is short en
     const saved = (to) => parseProfile({ [field]: [{ ...entry, label: 'Food', to }] }, known).ok;
     for (const code of codes) assert.ok(saved(code), `${field} ${code}`);
     assert.equal(saved(`${'\u3000'.repeat(4_000)}FRONTIER-FOOD`), false, field);
+    for (const padded of [' COM3', 'COM3 ', 'COM3\u3000', '\u3000FRONTIER-FOOD', 'COM3\n'])
+      assert.equal(saved(padded), false, `${field} ${JSON.stringify(padded)}`);
   }
+  assert.equal(PROFILE_LIMITS.placeCode, 24);
 });

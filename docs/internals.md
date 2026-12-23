@@ -1449,14 +1449,23 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
 
   About 88 KB in all. Two more grow by count and are held by it: a row of
   about 210 bytes in `trip_outcomes` for each trip said "not going" to in a
-  day, written only for a trip the day's record kept (`MAX_DAY_TRIPS`, 32)
-  and kept 35 days, about 240 KB; and a session for each watch paired, at
-  most `MAX_WATCHES` (5) on an account with no email, counted inside the
-  statement that pairs it, so a sixth is told its code is wrong or has
-  expired. Feedback needs an email.
-- A place code longer than `PROFILE_LIMITS.placeCode` (24) is refused: a code
-  padded with spaces is otherwise a known place, and it goes into every trip
-  key. A push token is at most `MAX_PUSH_TOKEN` (2,048 characters) and a web
+  day, at most `MAX_DAY_OUTCOMES` (32, the same as `MAX_DAY_TRIPS`) a day,
+  counted inside the statement that writes one so requests arriving together
+  cannot pass it, and kept 35 days, about 240 KB; and a session for each
+  watch paired, at most `MAX_WATCHES` (5) on an account with no email,
+  counted inside the statement that pairs it, so a sixth is told its code is
+  wrong or has expired. An account with an email pairs as many as it likes.
+  Feedback needs an email. A sign-in request an account with no email starts
+  (`login_requests`, about 860 bytes) is gone after 15 minutes and is held by
+  the 30 emails a minute.
+- A place code longer than `PROFILE_LIMITS.placeCode` (24), or with a space
+  at either end, is refused: a code padded with spaces is otherwise a known
+  place, and it goes into every trip key. A room code longer than
+  `PROFILE_LIMITS.venue` (40) is no room (`resolveTo`): any building code
+  followed by any number of digits used to pass, and the whole of it became a
+  one-off trip's label, copied into every trip choice and the day's record
+  (1.6 MB for one account). The label worked out for a one-off trip is cut to
+  `PROFILE_LIMITS.label` as a sent one is. A push token is at most `MAX_PUSH_TOKEN` (2,048 characters) and a web
   push key `KEY_LENGTH`, whose base64 may also hold spaces.
 - `/api/me/day`'s plan is kept up to a minute per user (`dayCached`), keyed
   by everything it's worked out from (profile, today's record, clock,

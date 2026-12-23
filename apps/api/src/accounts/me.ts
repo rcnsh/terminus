@@ -477,7 +477,8 @@ export const ME_ROUTES: MeRoute[] = [
         if (!real || date < today || date > sgtDate(nowMs + 7 * 86_400_000))
           return json({ error: 'date must be today or within the next week (YYYY-MM-DD)' }, 400);
         if (date === today && atMin <= sgt(nowMs).minutes) return json({ error: 'that time has passed today' }, 400);
-        const label = typeof body?.label === 'string' && body.label.trim() ? body.label.trim().slice(0, PROFILE_LIMITS.label) : dest.label;
+        const named = typeof body?.label === 'string' ? body.label.trim() : '';
+        const label = (named || dest.label).slice(0, PROFILE_LIMITS.label);
         const once = profile.once.filter((o) => o.date >= today && !(o.date === date && o.arriveByMin === atMin && o.to === dest.to));
         if (once.length >= PROFILE_LIMITS.once) return json({ error: m().tooManyOnce(PROFILE_LIMITS.once) }, 400);
         once.push({ date, arriveByMin: atMin, to: dest.to, label });

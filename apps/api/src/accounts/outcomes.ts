@@ -27,6 +27,8 @@ export interface TripPrefs {
 
 export const NO_PREFS: TripPrefs = { earlier: new Set(), quiet: new Set(), suggestion: null };
 
+export const MAX_DAY_OUTCOMES = 32;
+
 export function outcomeWrite(
   db: D1Database,
   userId: string,
@@ -36,11 +38,16 @@ export function outcomeWrite(
 ): D1PreparedStatement {
   if (outcome === 'clear')
     return db.prepare('DELETE FROM trip_outcomes WHERE user_id = ? AND trip_key = ? AND day = ?').bind(userId, key, sgtDate(nowMs));
+  const day = sgtDate(nowMs);
   return db
     .prepare(
-      'INSERT INTO trip_outcomes (user_id, trip_key, day, outcome, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, trip_key, day) DO UPDATE SET outcome = excluded.outcome, at = excluded.at',
+      `INSERT INTO trip_outcomes (user_id, trip_key, day, outcome, at)
+       SELECT ?, ?, ?, ?, ?
+        WHERE (SELECT COUNT(*) FROM trip_outcomes WHERE user_id = ? AND day = ?) < ?
+           OR EXISTS (SELECT 1 FROM trip_outcomes WHERE user_id = ? AND trip_key = ? AND day = ?)
+       ON CONFLICT (user_id, trip_key, day) DO UPDATE SET outcome = excluded.outcome, at = excluded.at`,
     )
-    .bind(userId, key, sgtDate(nowMs), outcome, endOfDayMs(nowMs) - DAY_MS);
+    .bind(userId, key, day, outcome, endOfDayMs(nowMs) - DAY_MS, userId, day, MAX_DAY_OUTCOMES, userId, key, day);
 }
 
 export const MAX_PREFS = 48;
