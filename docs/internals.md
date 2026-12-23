@@ -1925,7 +1925,8 @@ map; and Settings. It uses the same routes as the account page, with the session
   | `launch_old_card` | the navigation's start | the kept card, marked old. Never sent (`NEVER_SENT`) |
   | `launch_fresh_card` | the navigation's start | the card from this launch's own answer |
   | `start_tap_next_screen` | "Use terminus in this browser only" | setup's first step |
-  | `start_account_ready` | the same tap | the new account's reply. Never sent |
+  | `start_account_ready` | the same tap | the new account's reply. Never sent: the apps only log theirs |
+  | `check_passed` | the human check drawn on the form | its token, a retry of its own included. Dropped once it asks for the person. The website's alone |
   | `onboarding_first_card` | setup's last tap, or Skip setup | the first card asked for after it |
   | `tab_switch` | the address changing to the tab's | Now: a card. Nearby: "Updated hh:mm". Stops: the counts of buses. Settings: its rows |
   | `map_first_frame` | the address changing to the map's | the first frame with the route lines |

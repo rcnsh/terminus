@@ -134,3 +134,15 @@ test('the account routes tell an app whether to send, once the Worker knows, and
   assert.equal(await said('/api/me/next'), 'on');
   assert.equal(await said('/api/status.json'), null);
 });
+
+test('how long the human check took is the website’s alone to send', async () => {
+  const { env, flip, post } = setup();
+  await flip(true);
+  const samples = [{ ...SAMPLE, metric: 'check_passed', ms: 25_000 }];
+  assert.equal((await post({ ...BATCH, samples })).status, 400);
+  assert.equal((await post({ ...BATCH, client: 'web', samples })).status, 204);
+  assert.deepEqual(
+    env.AE.named('clienttiming').map(({ metric, client, ms }) => [metric, client, ms]),
+    [['check_passed', 'web', 25_000]],
+  );
+});

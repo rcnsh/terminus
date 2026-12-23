@@ -512,7 +512,9 @@ GROUP BY keyId, route, outcome ORDER BY n DESC
 `POST /api/timings` (`src/ops/timings.ts`), from the apps and the website:
 how long something the user waits for took. One row a sample: `blob2` the
 metric, from the closed list `TIMING_METRICS`
-(`src/timings-contract.ts`), `blob3` the client (`web`, `android`, `ios`,
+(`src/timings-contract.ts`) or, from the website alone, `WEB_ONLY_METRICS`
+(`check_passed`, how long the human check took to pass someone it asked for
+nothing), `blob3` the client (`web`, `android`, `ios`,
 `mac`), `blob4` its version (the website's is the Worker's), `blob5` `cold`
 or `warm`, `blob6` the connection (`wifi`, `cellular`, `unknown`),
 `double1` the ms, at most 120,000. `index1` is the metric. While switched

@@ -138,6 +138,7 @@ function useTurnstile(box, follow) {
     if (!turnstileSiteKey) return;
     await loadTurnstile();
     if (!window.turnstile || !box.current) throw unreached();
+    if (widget.current == null) startTiming('check_passed');
     widget.current ??= window.turnstile.render(box.current, {
       sitekey: turnstileSiteKey,
       action: 'signin',
@@ -148,6 +149,7 @@ function useTurnstile(box, follow) {
       'retry-interval': CHECK_RETRY_MS,
       callback: (v) => {
         token.current = v;
+        endTiming('check_passed');
         asksPerson.current = false;
         forgetFailure();
         waiting.current?.resolve();
@@ -160,6 +162,7 @@ function useTurnstile(box, follow) {
       'before-interactive-callback': () => {
         asksPerson.current = true;
         hasBox.current = true;
+        dropTiming('check_passed');
         fails(needsPerson());
       },
       'after-interactive-callback': () => {

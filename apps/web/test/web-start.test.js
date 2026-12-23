@@ -940,6 +940,26 @@ test('setup that has not loaded at the tap leaves the form, and says why', async
   assert.deepEqual(unhandled, []);
 });
 
+test('the human check is timed from its box to its first token, its own retry included, and not once it asks for the person', async () => {
+  const { drawFrame } = await import('./_app.mjs');
+  const checks = () => {
+    drawFrame();
+    return performance.getEntriesByType('measure').filter(({ name }) => name === 'check_passed').length;
+  };
+  const quiet = await openAccount({ config: KEY });
+  await quiet.check.says('error-callback', '300030');
+  assert.equal(checks(), 0);
+  await quiet.check.passes('one');
+  assert.equal(checks(), 1);
+  await quiet.check.passes('two');
+  assert.equal(checks(), 1);
+  performance.clearMeasures();
+  const asked = await openAccount({ config: KEY });
+  await asked.check.says('before-interactive-callback');
+  await asked.check.passes('by hand');
+  assert.equal(checks(), 0);
+});
+
 test('the marks: the first step ends its wait before the account, which has its own', async () => {
   const s = await openAccount();
   await s.tapStart();

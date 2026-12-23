@@ -6,6 +6,7 @@ import {
   TIMING_CONNECTIONS,
   TIMING_METRICS,
   TIMING_STARTS,
+  WEB_ONLY_METRICS,
 } from '../timings-contract.ts';
 
 export function components(): Record<string, unknown> {
@@ -51,7 +52,11 @@ export function components(): Record<string, unknown> {
               type: 'object',
               required: ['metric', 'ms', 'start'],
               properties: {
-                metric: { type: 'string', enum: [...TIMING_METRICS], description: 'What was timed.' },
+                metric: {
+                  type: 'string',
+                  enum: [...TIMING_METRICS, ...WEB_ONLY_METRICS],
+                  description: 'What was timed. `check_passed` is taken from `web` only.',
+                },
                 ms: { type: 'number', minimum: 0, maximum: MAX_TIMING_MS, description: 'How long it took. Kept to the whole ms.' },
                 start: {
                   type: 'string',

@@ -11,6 +11,7 @@ export const TIMING_METRICS = [
   'profile_save',
   'request_total',
 ] as const;
+export const WEB_ONLY_METRICS = ['check_passed'] as const;
 export const TIMING_STARTS = ['cold', 'warm'] as const;
 export const TIMING_CONNECTIONS = ['wifi', 'cellular', 'unknown'] as const;
 export const MAX_TIMING_SAMPLES = 20;

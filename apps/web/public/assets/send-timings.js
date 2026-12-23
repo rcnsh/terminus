@@ -14,6 +14,7 @@ export const METRICS = new Set([
   'map_first_bus',
   'profile_save',
   'request_total',
+  'check_passed',
 ]);
 const SENT_KEY = 'terminus.timingsSent';
 let lastSent = 0;
