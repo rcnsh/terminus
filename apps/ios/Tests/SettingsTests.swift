@@ -355,6 +355,21 @@ private final class FakeProfileServer: @unchecked Sendable {
         XCTAssertEqual(server.puts.count, 1)
     }
 
+    func testASaveWhoseReplyIsCutPartwayIsSaved() async {
+        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let base = server.wire
+        let s = ProfileSaver(
+            wire: ProfileWire(fetch: base.fetch, save: { (try await base.save($0, $1, $2).0.prefix(5), nil) }), wait: .milliseconds(20))
+        s.token = { "t" }
+        s.loaded(ProfileDoc(["walkPace": "normal", "homeWalkMin": 5]), tag: "1")
+        var said: [ProfileSaver.Progress] = []
+        s.progress = { said.append($0) }
+        s.edit { $0.homeWalkMin += 1 }
+        await s.flush()
+        XCTAssertEqual(said, [.saved])
+        XCTAssertEqual(s.doc?.homeWalkMin, 6)
+    }
+
     func testATapAfterALostReplyCountsOnce() async {
         let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
         let s = losingReplies(server, Conflicts(1), fetches: Conflicts(1))

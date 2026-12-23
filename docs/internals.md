@@ -4336,7 +4336,7 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   save, says why, and sends the ones made since. It sends the ETag as `If-Match` and on a 412
   reads the profile again and makes its changes on that
   (`ProfileDoc.missed` says so when a class it changed was changed
-  elsewhere). When the reply is lost, or on the 412, the profile read may
+  elsewhere). When the reply is lost or cut partway, or on the 412, the profile read may
   already hold what was sent (`ProfileDoc.holds`, which allows for the server
   sorting classes and trimming names): then it was saved, and a tap on a
   stepper is not counted twice. Changes belong to the token they were made

@@ -149,7 +149,7 @@ final class ProfileSaver {
         Timings.drop(.profileSave, .profileShown)
     }
 
-    private static func replyLost(_ e: URLError) -> Bool { e.code == .networkConnectionLost || e.code == .timedOut }
+    private static func replyLost(_ e: URLError) -> Bool { [.networkConnectionLost, .timedOut, .cannotParseResponse].contains(e.code) }
 
     private func current(_ mine: Int, _ token: String) -> Bool { mine == epoch && self.token() == token }
 
@@ -182,6 +182,7 @@ final class ProfileSaver {
                     tries += 1
                     do {
                         (data, tag) = try await wire.save(token, put.data, match)
+                        guard ProfileDoc(data: data) != nil else { throw URLError(.cannotParseResponse) }
                         break
                     } catch let e as ApiError where e.status == 412 && tries < Self.tries {
                         let (fresh, freshTag) = try await wire.fetch(token)
