@@ -131,7 +131,10 @@ The second cron trigger, every 2 minutes, is not a poller of the feed: it
 never calls NUS or LTA, or makes any `fetch`. It copies one setting,
 `config:minClient`, from KV to D1, so that the first request after a quiet
 spell needn't wait for KV (ADR 0036). `kv-copies.test.js` holds it to that.
-Don't add anything to it.
+Don't add anything to it. A site has it only while `KV_COPIES` is on there,
+because a Worker from before it would run the whole 15-minute cron every 2
+minutes: 30 more health checks of NUS and of LTA an hour. Rolling back past
+it is in [releasing.md](releasing.md).
 
 ## The probes, by hand only
 

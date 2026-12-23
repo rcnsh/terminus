@@ -10,6 +10,7 @@ So both settings are copied to a D1 table, `kv_copies`, and an isolate that does
 - **The calendar's copy is good for 45 minutes** (`TTL.calendarCopyMs`), under the hour its nearby copy could already be old, and long enough to miss two cron runs.
 - **The minimum has a cron trigger of its own, every 2 minutes.** The 15-minute cron alone would leave its copy too old for 11 minutes of every 15. At every 2 the copy is recent day and night, on the beta as on the stable site, and one late or failed run costs a few seconds of waiting at most.
 - **That trigger is not a poller of the feed.** It reads one KV key and writes one D1 row, and calls nothing else: no NUS, no LTA, none of the 15-minute cron's work. ADR 0004 stands as it is. The two are told apart by the event's schedule, and a schedule the code doesn't know does nothing.
+- **A site has the trigger only while its switch is on.** A Worker from before this change runs its whole 15-minute cron on any trigger, so one put back by a version rollback while the trigger stayed would check NUS and LTA every 2 minutes. With the switch off the stable site has no such trigger to leave behind; once it is on, rolling back means deploying the older commit, which sets the triggers too.
 
 Rejected:
 

@@ -55,6 +55,15 @@ function site(mode: string | undefined) {
 	};
 }
 
+const copyTriggers = (copies: string) =>
+	copies === "on"
+		? [
+				triggers.scheduled({
+					schedule: "*/2 * * * *",
+				}),
+			]
+		: [];
+
 export default defineConfig(({ mode }) => {
 	const s = site(mode);
 	return {
@@ -95,9 +104,7 @@ export default defineConfig(({ mode }) => {
 				triggers.scheduled({
 					schedule: "*/15 * * * *",
 				}),
-				triggers.scheduled({
-					schedule: "*/2 * * * *",
-				}),
+				...copyTriggers(s.env.KV_COPIES.value),
 			],
 			env: {
 				EMAIL_FROM: bindings.text("login@terminus.run"),

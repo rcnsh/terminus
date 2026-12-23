@@ -79,8 +79,18 @@ release.
   is applied (the deploy scripts do that first). The 2-minute cron trigger
   copies the minimum and the 15-minute one the calendar, so the table is full
   within 15 minutes; until then, and whenever a copy is too old, the Worker
-  waits for KV. Turning it off, or rolling back, is safe at any time and
-  nothing needs emptying: rows left behind grow too old to be used.
+  waits for KV. Turning it off is safe at any time and nothing needs
+  emptying: rows left behind grow too old to be used. The 2-minute trigger
+  comes and goes with the switch, in the same deploy.
+- **Rolling back past the 2-minute cron trigger** (ADR 0036), on a site where
+  `KV_COPIES` is on: check out the older commit and run its `pnpm run deploy`
+  (`deploy:beta`), which sets the triggers too. Never pick an older version
+  in the dashboard or with a version rollback: the trigger stays, and a
+  Worker from before it runs the whole 15-minute cron on every trigger, 30
+  more health checks of NUS and of LTA an hour. If it has been done, run
+  `pnpm exec cf workers triggers deploy` from the older commit's `apps/api`
+  at once (`--mode beta` for the beta); it can take 15 minutes to reach
+  everywhere. A site with the switch off has no such trigger.
 - **Setup's list, shipped in the apps.** `fixtures/setup/` is a copy of what
   the Worker sends: `/api/campus` in English and Chinese with its `ETag`s,
   and a new account's profile. Run

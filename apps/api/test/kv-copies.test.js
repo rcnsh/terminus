@@ -101,12 +101,15 @@ async function scheduled(cron, change = {}) {
   return { did, env };
 }
 
-test('both sites run the two schedules the Worker knows, and no other', () => {
-  for (const mode of [undefined, 'beta'])
+test('a site has the 2-minute schedule only while its copies are on, so a Worker from before it never runs on it', () => {
+  for (const mode of [undefined, 'beta']) {
+    const { triggers, env } = defineSite({ mode }).worker;
+    const on = env.KV_COPIES.value === 'on';
     assert.deepEqual(
-      defineSite({ mode }).worker.triggers.map((t) => t.schedule),
-      Object.values(CRONS),
+      triggers.map((t) => t.schedule),
+      on ? Object.values(CRONS) : [CRONS.checks],
     );
+  }
 });
 
 test('the 2-minute run reads the minimum from KV, writes its copy, and does nothing else: no fetch, no cron step', async () => {

@@ -2669,7 +2669,10 @@ The Worker has two cron triggers, told apart by the event's own schedule
 (`CRONS`, `runScheduled` in [src/ops/monitor.ts](../apps/api/src/ops/monitor.ts)).
 The one every 15 minutes does all the work called "the cron" in these docs. The one
 every 2 minutes only copies `config:minClient` from KV to D1 (ADR 0036): it calls
-nothing but KV and D1, and does nothing with `KV_COPIES` off. A schedule the code
+nothing but KV and D1, and does nothing with `KV_COPIES` off. A site has that
+trigger only while its `KV_COPIES` is on (`copyTriggers` in
+`cloudflare.config.ts`): a Worker from before it runs the whole cron on any
+trigger, so it must never be left running on this one. A schedule the code
 doesn't know does nothing.
 
 The cron handler awaits its run rather than leaving it to `waitUntil`: a
