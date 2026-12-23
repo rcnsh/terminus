@@ -2602,6 +2602,12 @@ at `NOTO_CJK_TAG`), turned into glyphs by Stadia Maps' `build_pbf_glyphs`
 in the script. They go into the same three fonts, so the style names no
 other. A client downloads only the ranges its labels use.
 
+On the English map a name starting with a Chinese character isn't taken as
+English: the label is the place's own name instead (`withLatinNames` in
+`src/map/map.ts`). OpenStreetMap had 联邦西道 as the English name of
+Commonwealth Avenue West in December 2026, and that one road made Android
+download three Chinese ranges (0.28 MB compressed) for an English reader.
+
 A range is kept for 30 days by its URL, at the edge, in the apps' map
 caches and in the web app's service worker, so changed fonts need a new
 URL: the style's glyphs URL ends `?v=` and `GLYPHS` in `src/map/map.ts`, bumped

@@ -1497,6 +1497,21 @@ test('/map/style.json is a quiet light or dark map with every URL on our own dom
   assert.match(JSON.stringify(dark.layers), /name:zh-Hans/, 'Chinese labels where OpenStreetMap has them');
 });
 
+test('the English map names a road by its own name when OpenStreetMap has Chinese for its English one', async () => {
+  const get = async (lang) => (await (await call(`/map/style.json?lang=${lang}`, { fetchImpl: makeFetch({}) })).res.json()).layers;
+  const own = ['get', 'name'];
+  const english = ['get', 'name:en'];
+  const checked = ['case', ['<', ['to-string', english], '\u2e80'], english, own];
+  const uses = (part, wanted) =>
+    JSON.stringify(part) === JSON.stringify(wanted) ? 1 : Array.isArray(part) ? part.reduce((n, p) => n + uses(p, wanted), 0) : 0;
+  const labels = (await get('en')).filter((l) => l.layout?.['text-field']);
+  const roads = labels.find((l) => l.id === 'roads_labels_major').layout['text-field'];
+  assert.ok(uses(roads, checked) > 0);
+  for (const { id, layout } of labels)
+    assert.equal(uses(layout['text-field'], english), 2 * uses(layout['text-field'], checked), `${id}: every English name is checked`);
+  assert.doesNotMatch(JSON.stringify(await get('zh')), /to-string/, 'the Chinese map draws what it is given');
+});
+
 test('files served without the Worker get the same headers from _headers', async () => {
   const { readFile, readdir } = await import('node:fs/promises');
   const { withSecurityHeaders } = await import('../src/http.ts');

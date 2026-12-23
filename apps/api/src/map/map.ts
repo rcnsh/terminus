@@ -18,6 +18,20 @@ const HIDDEN_LAYERS = new Set(['pois']);
 
 export type Theme = 'light' | 'dark';
 
+const ENGLISH_NAME = ['get', 'name:en'];
+const FIRST_CJK = '\u2e80';
+const ENGLISH_NAME_IN_LATIN = ['case', ['<', ['to-string', ENGLISH_NAME], FIRST_CJK], ENGLISH_NAME, ['get', 'name']];
+
+const isEnglishName = (value: unknown): boolean =>
+  Array.isArray(value) && value.length === 2 && value[0] === 'get' && value[1] === 'name:en';
+
+function withLatinNames<T>(value: T): T {
+  if (isEnglishName(value)) return ENGLISH_NAME_IN_LATIN as T;
+  if (Array.isArray(value)) return value.map(withLatinNames) as T;
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, part]) => [key, withLatinNames(part)])) as T;
+}
+
 export function mapStyle(origin: string, theme: Theme, lang: 'en' | 'zh'): Record<string, unknown> {
   const flavor = namedFlavor(theme);
   const base = layers('protomaps', flavor, { lang: lang === 'zh' ? 'zh-Hans' : 'en' }).filter((layer) => !HIDDEN_LAYERS.has(layer.id));
@@ -33,7 +47,7 @@ export function mapStyle(origin: string, theme: Theme, lang: 'en' | 'zh'): Recor
         attribution: ATTRIBUTION,
       },
     },
-    layers: base,
+    layers: lang === 'en' ? withLatinNames(base) : base,
   };
 }
 
