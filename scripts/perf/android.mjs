@@ -53,6 +53,7 @@ const { values: o } = parseArgs({
     'agent-device': { type: 'string', default: process.env.AGENT_DEVICE },
     serial: { type: 'string', default: process.env.ANDROID_SERIAL },
     apk: { type: 'string', default: APK },
+    'install-from': { type: 'string', default: ROOT },
     out: { type: 'string', default: OUT },
     port: { type: 'string', default: '8840' },
     runs: { type: 'string', default: '10' },
@@ -103,7 +104,7 @@ async function adb(...args) {
   }
 }
 const shell = (command) => adb('shell', command);
-const agent = async (...args) => (await run(o['agent-device'], args, { cwd: ROOT, maxBuffer: 64e6 })).stdout;
+const agent = async (...args) => (await run(o['agent-device'], args, { cwd: o['install-from'], maxBuffer: 64e6 })).stdout;
 const labelled = (label) => `label=${JSON.stringify(label)}`;
 
 const waits = new Waits();
