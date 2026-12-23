@@ -12,10 +12,12 @@ ADR 0021 refused this for two reasons: an update would show one load late, and a
 
 - **A shell is one set.** A deploy hashes every file of the shell (`SHELL_HASHES`, from `scripts/deploy/shell.mjs`), and the Worker writes the hashes and an id made from them into `/sw.js`. So changing any file changes `/sw.js`, which is what makes a browser install an update. Nobody bumps a version by hand.
 - **It installs whole or not at all.** The service worker checks each file against its hash before it keeps any, taking unchanged ones from the shell it has. Cloudflare rewrites pages on their way (the analytics tag, the beta's mark), so `/app/` is checked by the id the Worker puts in `x-terminus-shell` instead. One file that is missing, wrong or from another deploy fails the install: the old shell stays, and the browser tries again at the next launch.
-- **A page keeps the shell it opened with.** The worker notes which shell each launch got, and gives that page's later requests, its lazy tabs included, from the same one. The note is written inside the launch's own event, which a browser waits for before a new worker takes over. An old shell is deleted once no page uses it.
+- **A page keeps the shell it opened with.** The worker notes which shell each launch got, and gives that page's later requests, its lazy tabs included, from the same one. The note is written inside the launch's own event, which a browser waits for before a new worker takes over. An old shell is deleted once no page uses it. Two pages have no note and are treated as the current shell's: one opened by 3.12's worker, which asked the network and so already runs this deploy's files when its `/app/app.js` is this deploy's; and someone's very first visit, where a deploy landing between the page and `/sw.js` gives that one page the newer lazy tabs, as the network would with no worker at all.
 - **A broken deploy strands nobody.** The browser fetches `/sw.js` itself on every navigation, whatever the page's scripts do, so the next deploy replaces a shell that installs but doesn't work.
 
 `/sw.js` therefore goes through the Worker, one small request per launch (a 304 unless something was deployed).
+
+The loading-times sender (`/assets/send-timings.js`) stays outside the shell, so nobody downloads it while the operator's switch is off. A kept page therefore runs the newest sender; if the two ever disagree the page catches it and that launch sends nothing.
 
 Signed out, the Worker's redirect from `/app/` to the sign-in page has to come first, or the app would flash up. Signing out, or a 401, leaves a mark; while it's there a launch asks the server, for at most a second.
 

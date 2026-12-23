@@ -124,10 +124,16 @@ async function noteOpened(id) {
   await saveOpened(state, await self.clients.matchAll({ type: 'window' }));
 }
 
+async function shellBefore(names) {
+  const name = names.find((n) => isShell(n) && n !== SHELL);
+  const app = name && (await keptIn(name, '/app/app.js'));
+  return app && (await isOfThisShell('/app/app.js', app)) ? SHELL : name;
+}
+
 async function takeOver() {
   const names = await caches.keys();
   const state = await readOpened();
-  const before = state.shell ?? names.find((name) => isShell(name) && name !== SHELL);
+  const before = state.shell ?? (await shellBefore(names));
   const windows = await self.clients.matchAll({ type: 'window' });
   if (before) for (const { id, url } of windows) if (isApp(url)) state.pages[id] ??= { shell: before, at: Date.now() };
   state.shell = SHELL;

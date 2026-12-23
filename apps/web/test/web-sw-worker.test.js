@@ -447,6 +447,16 @@ test('the shell 3.12 kept serves the pages it opened, and goes once they close',
   assert.equal(await (await open(w, 'b', windows)).text(), 'one /app/');
 });
 
+test('a page 3.12 opened from this deploy gets its lazy tabs from this deploy too', async () => {
+  const stores = new Map();
+  const kept = memoryCache();
+  await kept.put('/app/app.js', new Response('one /app/app.js'));
+  await kept.put('/app/buses.js', new Response('v26 buses'));
+  stores.set('shell-v26', kept);
+  const { w } = await launched('one', { stores, windows: [{ id: 'a', url: `${ORIGIN}/app/` }] });
+  assert.equal(await textOf(w, '/app/buses.js', 'a'), 'one /app/buses.js');
+});
+
 test('an update with one wrong or missing file is not installed, and the shell before it still opens', async () => {
   const wrong = {
     'a file from another deploy': () => new Response('one /app/app.js'),
