@@ -52,6 +52,9 @@ enum NearbyShared {
         do {
             let (_, data) = try await Api(token: token, fast: true).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc, stopped: true)
             keep(data, sentWith: token)
+        } catch let e as ApiError where e.status == 401 {
+            WidgetStore.refused(token)
+            return signedOutHere
         } catch let e as ApiError {
             problem = e.status == 400 ? L("Turn on location, or set a home") : e.message
         } catch is DecodingError {

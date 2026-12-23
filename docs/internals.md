@@ -4277,7 +4277,13 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   the Live Activity, and the old token gives up its push registration. Setup
   is tied to its own account (`OnboardingModel.stillIn`): once another is in,
   its choices are never sent, and `setupID` gives the new account a setup of
-  its own.
+  its own. The app also looks, before a card or Nearby is asked for, on a
+  change of tab, on coming back and before a background refresh, whether the
+  token it holds is still the one in the keychain (`checkToken`). One that is
+  gone signs the phone out, one that has changed brings its own account, and a
+  keychain that is only locked changes nothing. A token refused in the
+  background signs the phone out as one refused on screen does; refused in a
+  widget, which can't, it takes the kept answer, list and place with it.
 - **Pinned cards.** Stops opens on the pins in the profile Settings has read,
   if it has, and asks for their times at once, beside reading the profile
   again. A pinned stop's card is its own `/me/stops` answer

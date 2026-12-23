@@ -21,6 +21,7 @@ final class AppModel {
     private var setupSaves: Task<Void, Never>?
 
     var token: String? { paired ? TokenStore.read() : nil }
+    private var tokenHeld: String?
     var api: Api { Api(token: token) }
 
     var target: Target = .plan
@@ -86,7 +87,13 @@ final class AppModel {
     }
 
     var openBuses: [BusRoute]?
-    var tab: MainTabs.Tab = .now { didSet { if tab != oldValue { Timings.left(oldValue) } } }
+    var tab: MainTabs.Tab = .now {
+        didSet {
+            guard tab != oldValue else { return }
+            Timings.left(oldValue)
+            checkToken()
+        }
+    }
 
     var reportSending = false
     var reportResult: String?
@@ -95,6 +102,7 @@ final class AppModel {
     init() {
         let token = TokenStore.read()
         paired = token != nil
+        tokenHeld = token
         anonymous = Shared.defaults.bool(forKey: "anonymous")
         email = Shared.defaults.string(forKey: "email")
         needsSetup = Shared.defaults.bool(forKey: "needsSetup")
@@ -113,7 +121,10 @@ final class AppModel {
         }
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) {
             [weak self] _ in
-            MainActor.assumeIsolated { self?.dropEarlierDays() }
+            MainActor.assumeIsolated {
+                self?.checkToken()
+                self?.dropEarlierDays()
+            }
         }
         if !paired {
             NotificationCenter.default.addObserver(
@@ -147,9 +158,10 @@ final class AppModel {
     }
 
     private func keychainOpened() {
-        guard !paired, TokenStore.read() != nil else { return }
+        guard !paired, let token = TokenStore.read() else { return }
         session += 1
         paired = true
+        tokenHeld = token
         anonymous = Shared.defaults.bool(forKey: "anonymous")
         email = Shared.defaults.string(forKey: "email")
         needsSetup = Shared.defaults.bool(forKey: "needsSetup")
@@ -158,8 +170,9 @@ final class AppModel {
 
     func signedIn(token: String, anonymous: Bool, email: String? = nil, needsSetup: Bool? = false, bySetup: Bool = false) {
         let addedEmail = paired && self.anonymous && !anonymous
-        if paired, TokenStore.read() != token { TripSync.signedOut() }
+        if paired, tokenHeld != token { TripSync.signedOut() }
         TokenStore.save(token)
+        tokenHeld = token
         if !bySetup { setupID += 1 }
         forgetAccount()
         paired = true
@@ -174,6 +187,13 @@ final class AppModel {
         Task { await MapModel.shared.loadProfile() }
         Task { await load(restart: true) }
         Task { await refreshMe() }
+    }
+
+    func checkToken() {
+        guard paired else { return }
+        if TokenStore.gone { return clearLocal() }
+        guard let token = TokenStore.read(), let tokenHeld, token != tokenHeld else { return }
+        signedIn(token: token, anonymous: true, needsSetup: nil)
     }
 
     private func forgetAccount() {
@@ -240,6 +260,7 @@ final class AppModel {
         Timings.dropAll()
         TripSync.signedOut()
         TokenStore.clear()
+        tokenHeld = nil
         forgetAccount()
         paired = false
         anonymous = false
@@ -318,6 +339,7 @@ final class AppModel {
 
     func load(restart: Bool = false, waiting: Bool = true) async {
         await setupSaves?.value
+        checkToken()
         guard let token else { return }
         if loadTask != nil {
             if !restart, !(waiting && waitingForFix) {

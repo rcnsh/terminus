@@ -214,4 +214,64 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.quiet()
         XCTAssertEqual(FakeServer.asked(unregister).map(\.token), [first])
     }
+
+    private func assertNothingOfTheFirstIsLeft(_ why: String, line: UInt = #line) {
+        XCTAssertNotEqual(app.plan?.label, "Home of A", why, line: line)
+        XCTAssertNotEqual(app.day?.items.first?.key, "trip-of-a", why, line: line)
+        XCTAssertFalse(app.places.map(\.label).contains("Home of A"), why, line: line)
+        XCTAssertNotEqual(WidgetStore.plan()?.0.label, "Home of A", why, line: line)
+        XCTAssertNotEqual(WidgetStore.day()?.items.first?.key, "trip-of-a", why, line: line)
+        XCTAssertNil(NearbyTabModel.shared.stops, why, line: line)
+    }
+
+    func testATokenThatVanishesTakesItsAccountWithIt() async {
+        await signInAsFirst()
+        TokenStore.clear()
+        await app.load(restart: true)
+        XCTAssertFalse(app.paired)
+        assertNothingOfTheFirstIsLeft("found by a request")
+        XCTAssertNil(WidgetStore.location)
+    }
+
+    func testAVanishedTokenIsFoundWhenThePushComes() async {
+        await signInAsFirst()
+        TokenStore.clear()
+        _ = await TripSync.refresh(force: true)
+        XCTAssertFalse(app.paired)
+        assertNothingOfTheFirstIsLeft("found in the background")
+    }
+
+    func testAReplacedTokenTakesTheFirstAccountWithIt() async {
+        await signInAsFirst()
+        TokenStore.save(second)
+        FakeServer.forget()
+        FakeServer.hold(FakeServer.next)
+        FakeServer.hold(FakeServer.day)
+        let load = Task { await app.load(restart: true) }
+        await FakeServer.until("asked") { !FakeServer.asked(FakeServer.next).isEmpty }
+        assertNothingOfTheFirstIsLeft("before the second account's card")
+        assertNothingSentAsFirstOrFromIt("nor asked for")
+        FakeServer.release(FakeServer.next)
+        FakeServer.release(FakeServer.day)
+        await load.value
+    }
+
+    func testATokenRefusedInTheBackgroundForgetsItsAccount() async {
+        await signInAsFirst()
+        FakeServer.reply(FakeServer.next, .init(status: 401, body: #"{"error":"unauthorized"}"#))
+        _ = await TripSync.refresh(force: true)
+        XCTAssertFalse(app.paired)
+        XCTAssertNotNil(app.signedOutReason)
+        assertNothingOfTheFirstIsLeft("refused")
+    }
+
+    func testATokenRefusedInAWidgetForgetsWhatIsKept() async {
+        await signInAsFirst()
+        FakeServer.reply(FakeServer.next, .init(status: 401, body: #"{"error":"unauthorized"}"#))
+        _ = await WidgetStore.refreshPlan(force: true)
+        XCTAssertNil(Shared.lastAnswer)
+        XCTAssertNil(Shared.lastDay)
+        XCTAssertNil(WidgetStore.location)
+        XCTAssertEqual(WidgetStore.error, signedOutHere)
+    }
 }

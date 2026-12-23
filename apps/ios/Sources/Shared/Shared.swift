@@ -101,6 +101,8 @@ enum TokenStore {
         case locked
     }
 
+    static var gone: Bool { SecItemCopyMatching(query() as CFDictionary, nil) == errSecItemNotFound }
+
     static func lookup() -> Lookup {
         var out: CFTypeRef?
         let status = SecItemCopyMatching(query([kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne]) as CFDictionary, &out)

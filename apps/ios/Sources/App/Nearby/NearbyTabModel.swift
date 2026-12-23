@@ -37,6 +37,7 @@ final class NearbyTabModel {
     func locationChanged() { answeredAt = nil }
 
     func load(restart: Bool = false, waiting: Bool = true) async {
+        AppModel.shared.checkToken()
         guard let token = AppModel.shared.token else { return }
         if loadTask != nil {
             if !restart, !(waiting && waitingForFix) {

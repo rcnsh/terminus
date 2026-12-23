@@ -77,9 +77,12 @@ import WidgetKit
 
     @discardableResult
     static func refresh(force: Bool) async -> Bool {
+        AppModel.shared.checkToken()
         guard followed || force else { return true }
         let before = WidgetStore.plan()?.0
+        let token = TokenStore.read()
         guard let a = await WidgetStore.refreshPlan(force: force) else {
+            if let token, WidgetStore.error == signedOutHere { AppModel.shared.rejected(token, reason: signedOutHere) }
             WidgetCenter.shared.reloadAllTimelines()
             return false
         }

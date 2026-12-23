@@ -46,7 +46,7 @@ enum WidgetStore {
             keep(a)
             return a
         } catch let e as ApiError {
-            error = e.status == 401 ? signedOutHere : e.message
+            if e.status == 401 { refused(token) } else { error = e.message }
         } catch is DecodingError {
             error = L("Unexpected response from terminus")
         } catch {
@@ -162,6 +162,8 @@ enum WidgetStore {
             s.json = data
             s.fetchedAt = Date()
             s.error = nil
+        } catch let e as ApiError where e.status == 401 {
+            return refused(token)
         } catch let e as ApiError {
             s = slot(id)
             s.error = e.message
@@ -185,6 +187,15 @@ enum WidgetStore {
         var s = slot(id)
         if s.swap?.from == from && s.swap?.to == to { s.swap = nil } else { s.swap = WidgetSwap.Swap(from: from, to: to, at: Date()) }
         save(s, id)
+    }
+
+    static func refused(_ token: String) {
+        guard TokenStore.read() == token else { return }
+        Shared.lastAnswer = nil
+        Shared.lastDay = nil
+        forget()
+        error = signedOutHere
+        NearbyShared.error = signedOutHere
     }
 
     static func forget() {
