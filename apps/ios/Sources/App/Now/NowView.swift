@@ -99,8 +99,8 @@ struct NowView: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 if hasDay, let day = app.day {
                                     DayTimeline(day: day, top: 0)
-                                } else {
-                                    DaySkeleton(blank: app.dayPane == .blank)
+                                } else if app.dayPane != .blank {
+                                    DaySkeleton()
                                 }
                                 footer
                             }

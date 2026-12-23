@@ -22,7 +22,6 @@ enum DayPane: Equatable {
 }
 
 struct DaySkeleton: View {
-    let blank: Bool
     @ScaledMetric(relativeTo: .subheadline) private var timeWidth: CGFloat = 72
 
     var body: some View {
@@ -41,11 +40,9 @@ struct DaySkeleton: View {
                     .frame(minHeight: 48)
                 }
             }
-            .shimmering(!blank)
+            .shimmering()
             .skeletonSpoken()
         }
-        .opacity(blank ? 0 : 1)
-        .accessibilityHidden(blank)
         .accessibilityIdentifier("day.skeleton")
     }
 }

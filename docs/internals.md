@@ -4310,7 +4310,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   earlier day's, or none, the "Today" heading stands over three skeleton rows,
   so the card doesn't move when the day comes. An empty day becomes one column
   with the card's own answer if that is still to come. A day request that fails
-  takes the skeleton away and leaves the columns. Narrower than that, today is
+  takes the skeleton away and leaves the columns, with the line about the
+  answer ("Updated…") at the top of the empty one. Narrower than that, today is
   under the card and pushes nothing.
 - **Reopening.** The app keeps the plan's own answer and today's list, and
   opens on them. An answer is old once its `staleAt` has passed, when it has
