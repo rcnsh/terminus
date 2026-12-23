@@ -9,6 +9,9 @@ import { m } from '../i18n.ts';
 import { TTL } from '../config.ts';
 import { kvMemo } from '../memo.ts';
 import { inBackground } from '../timing.ts';
+import { outliveRequest } from '../afterwards.ts';
+import { COPIES_COLUMN, carryCopies, copied, copiesOn } from '../kvcopies.ts';
+import { holdsCalendar } from '../timetable/calendarsync.ts';
 import { PROFILE_LIMITS } from '../timetable/profile.ts';
 
 export const ACCOUNT_TTL = {
@@ -551,27 +554,41 @@ export function versionBelow(version: string, min: string): boolean {
   return compareNums(v.pre, lo.pre) < 0;
 }
 
+type Minimums = Record<string, string>;
+
+const minimumsIn = (parsed: unknown): Minimums =>
+  parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? Object.fromEntries(Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === 'string'))
+    : {};
+
 const minClients = kvMemo(
   TTL.versionMemoMs,
-  async (env: Env): Promise<Record<string, string>> => {
-    let value: Record<string, string> = {};
+  async (env: Env): Promise<Minimums> => {
     try {
-      const parsed: unknown = await env.KV.get(KV_MIN_CLIENT, { type: 'json', cacheTtl: TTL.minClientNearS });
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        value = Object.fromEntries(Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === 'string'));
-      }
+      return minimumsIn(await env.KV.get(KV_MIN_CLIENT, { type: 'json', cacheTtl: TTL.minClientNearS }));
     } catch (err) {
       console.error(`ignoring ${KV_MIN_CLIENT}:`, err instanceof Error ? err.message : String(err));
+      return {};
     }
-    return value;
   },
   TTL.minClientHeldMs,
 );
 
+async function minimums(env: Env, nowMs: number): Promise<Minimums> {
+  const read = minClients.get(env, nowMs);
+  const copy = minClients.holds(env, nowMs) ? undefined : copied(env, KV_MIN_CLIENT, nowMs, TTL.minClientCopyMs, minimumsIn);
+  if (!copy) return read;
+  outliveRequest(read);
+  return copy;
+}
+
+const wantsCopies = (env: Env, req: Request, nowMs: number): boolean =>
+  copiesOn(env) && !(holdsCalendar(env, nowMs) && (clientFrom(req).client === null || minClients.holds(env, nowMs)));
+
 export async function clientOutdated(env: Env, req: Request, nowMs: number): Promise<boolean> {
   const { platform, client } = clientFrom(req);
   if (!platform || !client) return false;
-  const min = (await minClients.get(env, nowMs))[platform];
+  const min = (await minimums(env, nowMs))[platform];
   return min !== undefined && versionBelow(client.slice(client.indexOf('/') + 1), min);
 }
 
@@ -610,39 +627,51 @@ export function hasSessionCookie(req: Request): boolean {
   return cookieToken(req) !== null;
 }
 
+function withoutCopies<T>(err: unknown, lookUp: () => Promise<T>): Promise<T> {
+  const reason = err instanceof Error ? err.message : String(err);
+  if (!reason.includes('kv_copies')) throw err;
+  console.error('kv_copies not read:', reason);
+  return lookUp();
+}
+
 export async function authenticate(
   db: D1Database,
   req: Request,
   nowMs: number,
   ctx?: ExecutionContext,
-  { withProfile = false, dayOf = null }: { withProfile?: boolean; dayOf?: string | null } = {},
+  { withProfile = false, dayOf = null, copiesFor }: { withProfile?: boolean; dayOf?: string | null; copiesFor?: Env } = {},
 ): Promise<SessionInfo | null> {
   const token = tokenFrom(req);
   if (!token) return null;
   const hash = await hashToken(token);
-  const row = await db
-    .prepare(
-      `SELECT s.kind, s.created, s.last_seen, s.expires, s.client, u.id, u.email, s.paired${withProfile ? ', p.json AS profile, p.updated' : ''}${dayOf ? ', t.day' : ''}
+  const copiesEnv = copiesFor && wantsCopies(copiesFor, req, nowMs) ? copiesFor : null;
+  const lookUp = (columns: string) =>
+    db
+      .prepare(
+        `SELECT s.kind, s.created, s.last_seen, s.expires, s.client, u.id, u.email, s.paired${withProfile ? ', p.json AS profile, p.updated' : ''}${dayOf ? ', t.day' : ''}${columns}
          FROM sessions s JOIN users u ON u.id = s.user_id
          ${withProfile ? 'LEFT JOIN profiles p ON p.user_id = u.id' : ''}
          ${dayOf ? 'LEFT JOIN trip_days t ON t.user_id = u.id AND t.date = ?' : ''}
         WHERE s.token_hash = ?`,
-    )
-    .bind(...(dayOf ? [dayOf] : []), hash)
-    .first<{
-      kind: 'web' | 'device';
-      created: number;
-      last_seen: number;
-      expires: number | null;
-      client: string | null;
-      id: string;
-      email: string | null;
-      paired: number;
-      profile?: string | null;
-      updated?: number | null;
-      day?: string | null;
-    }>();
+      )
+      .bind(...(dayOf ? [dayOf] : []), hash)
+      .first<{
+        kind: 'web' | 'device';
+        created: number;
+        last_seen: number;
+        expires: number | null;
+        client: string | null;
+        id: string;
+        email: string | null;
+        paired: number;
+        profile?: string | null;
+        updated?: number | null;
+        day?: string | null;
+        copies?: string;
+      }>();
+  const row = await (copiesEnv ? lookUp(`, ${COPIES_COLUMN}`).catch((err) => withoutCopies(err, () => lookUp(''))) : lookUp(''));
   if (!row) return null;
+  if (copiesEnv) carryCopies(copiesEnv, row.copies);
   if (row.expires !== null && row.expires < nowMs) return null;
   if (row.kind === 'web' && row.email !== null && nowMs - row.created > ACCOUNT_TTL.webSessionMaxMs) return null;
   if (row.kind === 'device' && nowMs - row.last_seen > DEVICE_IDLE_MS) return null;

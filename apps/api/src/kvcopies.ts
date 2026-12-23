@@ -1,4 +1,5 @@
 import type { Env } from './types.ts';
+import { within } from './memo.ts';
 
 export type CopyEnv = Pick<Env, 'KV' | 'DB' | 'KV_COPIES'>;
 
@@ -20,4 +21,30 @@ export async function copyFromKv(env: CopyEnv, keys: string[], nowMs: number): P
   const done = await Promise.allSettled(keys.map(async (key) => writeCopy(env, key, await env.KV.get(key), nowMs)));
   const failed = done.find((d) => d.status === 'rejected');
   if (failed) throw failed.reason;
+}
+
+export const COPIES_COLUMN = '(SELECT json_group_object(key, json_array(checked, value)) FROM kv_copies) AS copies';
+
+type Copies = Record<string, [checked: number, value: string | null]>;
+
+const carried = new WeakMap<object, Copies>();
+
+export function carryCopies(env: CopyEnv, json: string | null | undefined): void {
+  if (json) carried.set(env.KV, JSON.parse(json) as Copies);
+}
+
+export function copied<T>(
+  env: CopyEnv,
+  key: string,
+  nowMs: number,
+  maxAgeMs: number,
+  read: (value: unknown) => T | undefined,
+): T | undefined {
+  const copy = copiesOn(env) ? carried.get(env.KV)?.[key] : undefined;
+  if (!copy || !within(copy[0], nowMs, maxAgeMs)) return undefined;
+  try {
+    return read(copy[1] === null ? null : JSON.parse(copy[1]));
+  } catch {
+    return undefined;
+  }
 }

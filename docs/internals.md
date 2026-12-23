@@ -450,7 +450,8 @@ kept would drop the years merged before.
 
 Every request, and each wake of the Trip object, reads that copy at most every 10 minutes
 per instance (a request behind its answer, once the instance has a copy under
-6 hours old) and merges it with the bundled one; the newer wins where they
+6 hours old; on a new one, by the copy in D1 when that is on and under 45 minutes old)
+and merges it with the bundled one; the newer wins where they
 differ. A year a source drops is kept from the copy before, and a broken reply is
 not merged.
 
@@ -596,7 +597,12 @@ isolate in use reads it once a minute (`TTL.versionMemoMs`), so a change is
 live there within about six (KV's nearby copy lasts 5 minutes,
 `TTL.minClientNearS`), with no deploy. An isolate that has been quiet for up to an hour
 (`TTL.minClientHeldMs`) answers one request by the minimum it holds and
-reads the new one behind it, so an old app may be served once more. On the routes an
+reads the new one behind it, so an old app may be served once more. With
+`KV_COPIES` on, a new isolate goes by the copy in D1 until its own read of KV
+is back, if that copy was checked under 4 minutes ago (`TTL.minClientCopyMs`):
+at most 5 minutes behind KV with the minute the copier's read can be old, as
+far as KV's nearby copy can be. Older, missing or unreadable, and it waits for
+KV. On the routes an
 app reaches with its token (the bus answers, and `/api/me/*` once signed in), a
 request whose `x-terminus-client` names that platform with an older version
 gets HTTP 426 and `{"error": "Update terminus to keep using it.", "update":
@@ -2624,7 +2630,15 @@ down (the card's notice) for up to 10 minutes, and the calendar for up to 6
 hours. KV keeps its nearby copy of the first for 5 minutes and of the calendar
 for an hour (`cacheTtl`), a minute for everything else: longer for the feed's
 token would also keep "there is none", and mint another. A new isolate, or one quiet for longer than that, waits for the real
-value; so does code outside a request (the cron, a Durable Object).
+value; so does code outside a request (the cron, a Durable Object). With
+`KV_COPIES` on, a new isolate answers an account's request by the copies in D1
+of `config:minClient` (under 4 minutes old) and the calendar (under 45)
+instead, and the KV read finishes behind the answer. They come in the
+session's own statement (`COPIES_COLUMN`; asked again without them if the table
+can't be read), so no route makes another D1 trip,
+and only while the isolate holds no value for them. A request with an API key
+or no session, and the feed's own keys, still wait for KV.
+`kv-copies-read.test.js` leaves KV hanging and sees the answers arrive.
 An API request starts the reads it will need as it arrives (`readEarly` in
 [src/index.ts](../apps/api/src/index.ts)), so they run beside each other and the session lookup, and
 each is waited for only where its value is used: signing up reads nothing

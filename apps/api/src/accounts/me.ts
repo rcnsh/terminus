@@ -1133,6 +1133,7 @@ export async function handleMe(
     authenticate(db, req, nowMs, ctx, {
       withProfile: route?.readsProfile,
       dayOf: route?.readsDay && readsDayRows(env) ? sgtDate(nowMs) : null,
+      copiesFor: env,
     }),
   );
   if (session) await loadCalendar(env, nowMs);

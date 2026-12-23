@@ -76,6 +76,7 @@ export function perScope<T>(make: () => T): (scope?: object | null) => T {
 
 export interface KvMemo<E, T> {
   get(env: E, nowMs: number): Promise<T>;
+  holds(env: E, nowMs: number): boolean;
   clear(env: E): void;
 }
 
@@ -112,6 +113,10 @@ export function kvMemo<E extends { KV?: KVNamespace }, T>(
     outliveRequest(value.then(() => kept.get(kv) === held && kept.set(kv, { atMs: nowMs, value, settled: true })));
   };
   return {
+    holds(env, nowMs) {
+      const hit = env.KV && kept.get(env.KV);
+      return Boolean(hit?.settled && (within(hit.atMs, nowMs, ttlMs) || (within(hit.atMs, nowMs, heldMs) && canOutliveRequest())));
+    },
     get(env, nowMs) {
       const kv = env.KV;
       if (!kv) return read(env, nowMs);

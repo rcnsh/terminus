@@ -68,6 +68,19 @@ release.
     from before the rows, start again at 1: that version changes trips without
     writing them. It never deletes them either, so empty the table 10 minutes
     after the rollback.
+- **Raising the oldest app served** (`config:minClient`) takes the one
+  `cf kv keys put` in [internals.md](../internals.md), "Oldest app still
+  served", with `KV_COPIES` on or off, and no deploy. Isolates in use refuse
+  older apps within about 6 minutes. A new isolate does usually within 3, and
+  never later than 5, as without the copy. One that has been quiet for up to
+  an hour serves one more request first. Never write the minimum to
+  `kv_copies`: the next copy from KV replaces it, and nothing else reads it.
+- **Turning on `KV_COPIES`** (ADR 0036) takes one deploy, once migration 0021
+  is applied (the deploy scripts do that first). The 2-minute cron trigger
+  copies the minimum and the 15-minute one the calendar, so the table is full
+  within 15 minutes; until then, and whenever a copy is too old, the Worker
+  waits for KV. Turning it off, or rolling back, is safe at any time and
+  nothing needs emptying: rows left behind grow too old to be used.
 - **Setup's list, shipped in the apps.** `fixtures/setup/` is a copy of what
   the Worker sends: `/api/campus` in English and Chinese with its `ETag`s,
   and a new account's profile. Run

@@ -3,7 +3,8 @@ import type { Env } from '../types.ts';
 import { TTL } from '../config.ts';
 import { kvMemo } from '../memo.ts';
 import { lost, noteLost } from '../besteffort.ts';
-import { type CopyEnv, writeCopy } from '../kvcopies.ts';
+import { type CopyEnv, copied, writeCopy } from '../kvcopies.ts';
+import { outliveRequest } from '../afterwards.ts';
 
 export const NUSMODS_CALENDAR =
   'https://raw.githubusercontent.com/nusmodifications/nusmods/master/packages/nusmods-academic-calendar/academic-calendar.json';
@@ -36,8 +37,21 @@ export function withBundled(kept: CalendarData | null, nowMs: number = Date.now(
   return (kept.generated ?? '') >= (BUNDLED.generated ?? '') ? mergeCalendars(BUNDLED, kept, nowMs) : mergeCalendars(kept, BUNDLED, nowMs);
 }
 
-export async function loadCalendar(env: Pick<Env, 'KV'> | null, nowMs: number = Date.now()): Promise<void> {
-  if (env?.KV) await calendarLoads.get(env, nowMs);
+export const holdsCalendar = (env: Pick<Env, 'KV'>, nowMs: number): boolean => calendarLoads.holds(env, nowMs);
+
+function useCopiedCalendar(env: CopyEnv, nowMs: number): boolean {
+  const copy = copied(env, CALENDAR_DATA_KEY, nowMs, TTL.calendarCopyMs, (value) =>
+    value === null || valid(value as CalendarData) ? { kept: value as CalendarData | null } : undefined,
+  );
+  if (copy?.kept) useCalendar(withBundled(copy.kept, nowMs));
+  return copy !== undefined;
+}
+
+export async function loadCalendar(env: CopyEnv | null, nowMs: number = Date.now()): Promise<void> {
+  if (!env?.KV) return;
+  const loaded = calendarLoads.get(env, nowMs);
+  if (!holdsCalendar(env, nowMs) && useCopiedCalendar(env, nowMs)) outliveRequest(loaded);
+  else await loaded;
 }
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;

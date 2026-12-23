@@ -39,7 +39,7 @@ export async function callerFor(env: Env, req: Request, nowMs: number, ctx?: Exe
     }
     return { kind: 'key', keyId: row.id, userId: row.user_id };
   }
-  const session = await authenticate(db, req, nowMs, ctx);
+  const session = await authenticate(db, req, nowMs, ctx, { copiesFor: env });
   return session ? { kind: 'account', userId: session.user.id } : null;
 }
 
