@@ -5,6 +5,26 @@ limits on each: the detail behind rule 2 in CLAUDE.md.
 `test/feed-limits.test.js` holds the floors, and ADR 0003 and ADR 0004 the
 reasons.
 
+## What is prohibited
+
+Excessive calls to NUS and LTA (ADR 0003). A call is excessive when it:
+
+- goes round or lowers a limit on this page;
+- comes from a new scheduled or background poller, or a wider timelapse
+  recorder (ADR 0004);
+- repeats with no person and no change behind it: a loop, a retry that
+  does not back off, a refresh faster than its screen's own, a request for
+  every small movement;
+- asks in bulk or ahead: boards, stops or days nobody opened, or a scan
+  for endpoints.
+
+A request for what is on someone's screen may cost a few more calls than
+the version before it. That is fine while something the person did, or a
+place that changed, bounds it. Count it against the dev stub and write the
+count where the behaviour is described. Count anything that asks for
+Today's list on a day with three classes left: the list asks NUS about the
+stop each later class starts from, so a one-class day hides its cost.
+
 ## On request
 
 Arrivals are cached 15 s per stop

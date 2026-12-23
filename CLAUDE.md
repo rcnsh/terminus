@@ -61,14 +61,16 @@ Code and docs cite these by number.
    card (labels, times, which bus); clients only count down the clock. Put
    every decision in the Worker, so the four clients stay identical
    (ADR 0001).
-2. **Don't add unnecessary load on NUS.** Every feed call goes through the
+2. **Excessive calls to NUS are prohibited.** Every feed call goes through the
    edge cache and the feed gate (`src/feeds/feedgate.ts`): arrivals once
    per stop per 15 s, live buses once per service per 5 s, LTA once per
    stop per 15 s (`TTL` in `src/config.ts`). Failures back off through
    `failMemoS` and the breaker. These limits only ever rise: never lower
    them, poll in bulk, or scan for endpoints. The timelapse recorder is the
    one scheduled poller (ADR 0004): don't add another poller or widen this
-   one. The crons' few calls stay as small as they are. Exact limits:
+   one. The crons' few calls stay as small as they are. A request for what
+   is on someone's screen may cost a few more calls than before. Exact
+   limits, and what counts as excessive:
    [docs/agents/feeds.md](docs/agents/feeds.md).
 3. **`src/feeds/fms.ts` is the only file that touches the raw feed shape.**
    The feed is undocumented and changes, so its readers (`normalize()`,
