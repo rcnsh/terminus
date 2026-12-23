@@ -3896,7 +3896,9 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   the one it shows; a request
   cancelled because the session went counts as not asked
   (`BusAsk.cancelled`).
-- **Pinned cards.** A pinned stop's card is its own `/me/stops` answer
+- **Pinned cards.** Stops opens on the pins in the profile Settings has read,
+  if it has, and asks for their times at once, beside reading the profile
+  again. A pinned stop's card is its own `/me/stops` answer
   with its page's board merged in (`BusPinned.filled`, as Android's
   `PinnedStop.withBoard` and the web's `withBoard`): each card row takes
   the board's row for the same service and way (`towards`), else the

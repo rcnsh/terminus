@@ -90,6 +90,7 @@ final class SettingsModel {
         async let campus: Void = CampusStore.shared.readKept()
         await loadProfile(quietly: true)
         await campus
+        BusesModel.shared.openOnKeptPins()
     }
 
     func cameBack() async {

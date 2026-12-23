@@ -137,7 +137,13 @@ final class BusesModel {
         }
     }
 
+    func openOnKeptPins() {
+        sync()
+        if token != nil, pinsState == .loading, let kept = SettingsModel.shared.profile { apply(kept.json) }
+    }
+
     func loadProfile() async {
+        openOnKeptPins()
         guard let token else { return }
         let s = AppModel.shared.session
         do {

@@ -38,3 +38,32 @@ import XCTest
         XCTAssertFalse(Timings.waiting(.tab(.buses)), "none come until the minute is up")
     }
 }
+
+@MainActor final class PinnedStopsTests: XCTestCase {
+    override func setUp() async throws {
+        var account = FakeServer.account
+        account[FakeServer.profile] = .init(
+            body: #"{"lang":"\#(Prefs.shared.lang)","clock":"\#(Prefs.shared.clock)","pinnedStops":["COM3"]}"#, headers: ["etag": "\"p1\""])
+        await FakeServer.signIn(account)
+    }
+
+    override func tearDown() async throws { await FakeServer.signOut() }
+
+    func testThePinsAreInPlaceBeforeStopsFirstOpens() async {
+        XCTAssertEqual(BusesModel.shared.pinsState, .ready)
+        XCTAssertEqual(BusesModel.shared.shownPins, ["COM3"])
+    }
+
+    func testStopsHasItsPinsFromTheProfileTheAppAlreadyRead() async {
+        let model = BusesModel.shared
+        FakeServer.hold(FakeServer.profile)
+        let visit = Task { await model.loadProfile() }
+        await FakeServer.until("asked") { !FakeServer.asked(FakeServer.profile).isEmpty }
+        XCTAssertEqual(model.pinsState, .ready)
+        XCTAssertEqual(model.shownPins, ["COM3"])
+        FakeServer.reply(FakeServer.profile, .init(body: #"{"pinnedStops":["COM3","PGP"]}"#))
+        FakeServer.release(FakeServer.profile)
+        await visit.value
+        XCTAssertEqual(model.shownPins, ["COM3", "PGP"], "changed on another device")
+    }
+}
