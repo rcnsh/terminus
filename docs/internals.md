@@ -1648,6 +1648,34 @@ map; and Settings. It uses the same routes as the account page, with the session
     (`listFailures`): a server that is down is asked for the list six times in ten
     minutes. A kept copy doesn't say what place it was made for, so none counts as
     fresh, and a second `day` answered from one never replaces a list already there.
+  - *What the list costs.* A `day` asks NUS for arrivals at the stop every later
+    class today starts from (`dayPlan`), which a `next` doesn't. With three
+    classes left that is two calls more, each time one goes outside the 15 s
+    the feed gate holds a stop for. Counted on the fake feed on 23 December 2026, three
+    classes left, 3.12.2 against this rule (`next` / `day` / arrivals calls; LTA
+    none in every row):
+
+    | | 3.12.2 | Now | The extra calls |
+    | --- | --- | --- | --- |
+    | Opened, place fresh or under 50 m off | 1/1/4 | 1/1/4 | |
+    | Opened, no place or one too vague, a fix in 0.3 s | 1/1/4 | 2/1/4 | |
+    | The same, a fix in 6 s | 2/2/4 | 2/1/4 | |
+    | Opened, place 100 s old and 400 m off, a fix in 0.3 s | 1/1/4 | 2/2/6 | the stops by the old place |
+    | The same, a fix in 6 s | 2/2/4 | 2/2/6 | the stops by the old place |
+    | Opened, a fix only after 9 s, then one refresh | 2/1/5 | 2/2/7 | the later classes again |
+    | Back after 60 s, 400 m on, a fix in 0.3 s | 2/0/3 | 3/1/6 | the stop by the old place, and the later classes |
+    | The same, a fix in 3 s | 3/1/6 | 3/1/6 | |
+    | Opened ten times in two minutes, 60 m on each time | 12/1/14 | 14/2/17 | the old place's stops, and the later classes once |
+    | Walking for 150 s with the page open | 6/2/19 | 6/2/19 | |
+    | Open for ten minutes | 21/5/52 | 21/5/52 | |
+    | The same, every `day` from a kept copy | 21/5/52 | 21/6/54 | the later classes once |
+    | The same, every `day` failing | 21/21/42 | 21/6/42 | |
+
+    What bounds it: a new fix is asked for only when the place known is over a
+    minute old, so the second pair goes at most once a minute, and only for someone who
+    opened the page or tapped, over 50 m on.
+    `web-feed-calls.test.js` replays the page's requests through the Worker with
+    three classes left and pins the counts.
 
   The browser's copy is asked for with `timeout: 100`, not 0: on a new page
   Chromium asks its browser process for the position it holds, 0.2 ms away, and

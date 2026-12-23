@@ -154,6 +154,7 @@ export async function openApp({
         query: Object.fromEntries(url.searchParams),
         headers: init.headers,
         method: init.method ?? 'GET',
+        at: Date.now(),
         done: false,
       };
       const finish = async (f, x) => {

@@ -8,7 +8,7 @@ So when someone is waiting, the request goes straight away with the newest posit
 - **Today's list is asked with the position its card was asked with.** With no position yet, the list waits for the fix and goes once, with the second request for the card, or alone when the fix fails. With a position, it goes with the card, and again when the card is asked again. A list sent ahead with no position, under a card asked again with the fix, showed a bus from the home stop beneath a card for the stop the person was standing at. A list that went with no position goes again, once, with the first later request for the card that has one, a timed refresh included. One that failed or came from a kept copy, which may be another position's, goes again with the next request.
 - **Nearby waits 1.5 s at most in every client**, behind its skeleton, then asks with no position, as the phones did. On the web, location refused sends nothing, as before: there it asked on every refresh, 42 calls to NUS in ten minutes where there had been one.
 
-The cost is that a card can change once after it appears, and that an opening with no recent position can ask NUS about one more set of stops. Both go through the feed gate (ADR 0003).
+The cost is that a card can change once after it appears, and that an opening can ask NUS about more stops than waiting would have: those by the old position, and, when the list goes again, the stop each later class today starts from. With three classes left that was two or three calls more. They follow someone opening the app and having moved, and go through the feed gate (ADR 0003).
 
 Rejected:
 
