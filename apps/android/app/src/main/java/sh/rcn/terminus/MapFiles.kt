@@ -25,6 +25,8 @@ import org.json.JSONObject
 
 class CampusChange(val lang: String, val json: JSONObject)
 
+internal typealias GetCampus = suspend (etag: String?) -> Pair<JSONObject, String?>?
+
 class SetupList(val campus: Campus, val profile: JSONObject)
 
 object MapFiles {
@@ -84,29 +86,34 @@ object MapFiles {
 
     suspend fun campus(ctx: Context, api: Api): JSONObject? =
         withContext(Dispatchers.IO) {
-            val lang = campusLang()
-            val file = File(dir(ctx), "campus-$lang.json")
-            val kept = runCatching { JSONObject(file.readText()) }.getOrNull()
-            when (campusStep(kept != null, System.currentTimeMillis() - file.lastModified())) {
-                CampusStep.KEPT -> kept
-                CampusStep.KEPT_THEN_CHECK -> {
-                    if (checking.add(lang))
-                        background.launch {
-                            try {
-                                fetchCampus(ctx, api, lang, withTag = true)?.let { changed.tryEmit(CampusChange(lang, it)) }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                if (e is ApiError && e.status == 401) Session.rejected(ctx, api.token)
-                            } finally {
-                                checking.remove(lang)
-                            }
-                        }
-                    kept
-                }
-                CampusStep.FETCH -> fetchCampus(ctx, api, lang, withTag = false)
-            }
+            keptCampus(dir(ctx), campusLang(), refused = { Session.rejected(ctx, api.token) }, get = api::campusJson)
         }
+
+    internal suspend fun keptCampus(dir: File, lang: String, refused: suspend () -> Unit, get: GetCampus): JSONObject? {
+        val file = File(dir, "campus-$lang.json")
+        val kept = runCatching { JSONObject(file.readText()) }.getOrNull()
+        return when (campusStep(kept != null, System.currentTimeMillis() - file.lastModified())) {
+            CampusStep.KEPT -> kept
+            CampusStep.KEPT_THEN_CHECK -> {
+                if (checking.add(file.path))
+                    background.launch {
+                        try {
+                            fetchCampus(dir, lang, withTag = true, get)?.let { changed.tryEmit(CampusChange(lang, it)) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            if (e is ApiError && e.status == 401) refused()
+                        } finally {
+                            checking.remove(file.path)
+                        }
+                    }
+                kept
+            }
+            CampusStep.FETCH -> fetchCampus(dir, lang, withTag = false, get)
+        }
+    }
+
+    suspend fun destinations(campus: JSONObject): List<Destination> = withContext(Dispatchers.Default) { Campus.parse(campus).destinations }
 
     suspend fun setupList(ctx: Context, lang: String): SetupList =
         withContext(Dispatchers.IO) {
@@ -128,11 +135,11 @@ object MapFiles {
         return Campus.parse(JSONObject(text))
     }
 
-    private suspend fun fetchCampus(ctx: Context, api: Api, lang: String, withTag: Boolean): JSONObject? {
-        val file = File(dir(ctx), "campus-$lang.json")
-        val tagFile = File(dir(ctx), "campus-$lang.etag")
+    private suspend fun fetchCampus(dir: File, lang: String, withTag: Boolean, get: GetCampus): JSONObject? {
+        val file = File(dir, "campus-$lang.json")
+        val tagFile = File(dir, "campus-$lang.etag")
         val etag = if (withTag) runCatching { tagFile.readText() }.getOrNull()?.takeIf { it.isNotEmpty() } else null
-        val got = api.campusJson(etag)
+        val got = get(etag)
         if (got == null) {
             file.setLastModified(System.currentTimeMillis())
             return null

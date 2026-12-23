@@ -4235,7 +4235,8 @@ How `apps/android` behaves where the code alone doesn't say why
 - **The map's files** (`MapFiles.kt`). `/api/campus` and the style are
   used from the kept copy at once, whatever its age, and checked in the
   background once over an hour old (their `max-age`), one check of each at
-  a time. The campus is checked by its ETag and a changed one shows at once;
+  a time. The campus, which the map, Stops, Settings and "Elsewhere" search
+  all read, is checked by its ETag and a changed one shows at once;
   the style has no ETag, and a restyle shows one open later. A check that
   fails leaves the kept copy, and the next open checks again. The map file
   is checked weekly by ETag;

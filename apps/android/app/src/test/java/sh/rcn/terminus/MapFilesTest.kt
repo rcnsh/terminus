@@ -342,6 +342,58 @@ class MapFilesKeepTest {
         assertTrue(File(path).exists())
     }
 
+    private val shipped = File("../../../fixtures/setup/campus-en.json").readText()
+
+    private fun keptCampus(ageMs: Long) =
+        File(dir, "campus-en.json").apply {
+            writeText(shipped)
+            setLastModified(System.currentTimeMillis() - ageMs)
+        }
+
+    @Test
+    fun searchHasTheKeptListWithNoConnectionAndAsksNothingForAnHour() = runBlocking {
+        val asked = AtomicInteger()
+        val offline: GetCampus = {
+            asked.incrementAndGet()
+            throw IOException("offline")
+        }
+        keptCampus(ageMs = 0)
+        val listed = MapFiles.destinations(MapFiles.keptCampus(dir, "en", {}, offline)!!)
+        assertEquals(0, asked.get())
+        assertEquals(JSONObject(shipped).getJSONArray("destinations").length(), listed.size)
+        assertEquals("COM3", rankDestinations(listed, "com3").first().stopCode)
+        keptCampus(ageMs = 30 * day)
+        assertEquals(listed, MapFiles.destinations(MapFiles.keptCampus(dir, "en", {}, offline)!!))
+        until { asked.get() == 1 }
+    }
+
+    @Test
+    fun anOldCampusIsUsedWhileItsCheckIsOnItsWayAndThePhoneSignsOutOnlyOnA401(): Unit = runBlocking {
+        for (status in listOf(401, 500)) {
+            keptCampus(ageMs = 2 * 3_600_000L)
+            val answer = CompletableDeferred<Pair<JSONObject, String?>?>()
+            val asked = AtomicInteger()
+            val signedOut = AtomicInteger()
+            val refused: suspend () -> Unit = { signedOut.incrementAndGet() }
+            repeat(2) {
+                withTimeout(5_000) {
+                    MapFiles.keptCampus(dir, "en", refused) {
+                        asked.incrementAndGet()
+                        answer.await()
+                    }
+                }
+            }
+            until { asked.get() == 1 }
+            answer.completeExceptionally(ApiError(status, "no"))
+            if (status == 401) until { signedOut.get() == 1 }
+            else {
+                delay(50)
+                assertEquals(0, signedOut.get())
+            }
+            assertEquals("one check at a time", 1, asked.get())
+        }
+    }
+
     @Test
     fun aKeptCampusIsUsedAtOnceWhateverItsAge() {
         val hour = 3_600_000L

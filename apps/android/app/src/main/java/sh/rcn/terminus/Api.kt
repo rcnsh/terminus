@@ -862,14 +862,6 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
         request("GET", "/api/lines").let { LineOut.parse(it) to it.optStringOrNull("asOf")?.let(::parseInstant) }
     }
 
-    suspend fun destinations(): List<Destination> {
-        val o = request("GET", "/api/campus")
-        return parsing {
-            val list = o.getJSONArray("destinations")
-            (0 until list.length()).map { parseDestination(list.getJSONObject(it)) }
-        }
-    }
-
     suspend fun signal(kind: String, trip: String?): JSONObject {
         val body = JSONObject().put("kind", kind)
         trip?.let { body.put("trip", it) }

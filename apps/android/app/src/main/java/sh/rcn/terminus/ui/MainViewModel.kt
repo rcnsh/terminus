@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.rcn.terminus.Api
 import sh.rcn.terminus.ApiError
+import sh.rcn.terminus.Campus
 import sh.rcn.terminus.CardAction
 import sh.rcn.terminus.CrashReports
 import sh.rcn.terminus.DayAsk
@@ -37,6 +38,7 @@ import sh.rcn.terminus.LaunchAsk
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.LiveService
 import sh.rcn.terminus.Locator
+import sh.rcn.terminus.MapFiles
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.Outdated
@@ -184,6 +186,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 Waits.left()
                 endAccount()
                 _state.value = UiState(paired = false, pairError = Session.message(store.takeSignedOut()))
+            }
+        }
+    }
+
+    init {
+        viewModelScope.launch {
+            MapFiles.onCampusChange({ _state.value.destinations.isNotEmpty() }, { Campus.parse(it).destinations }) { d ->
+                _state.update { it.copy(destinations = d) }
             }
         }
     }
@@ -886,7 +896,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.destinations.isNotEmpty() || destinationsJob?.isActive == true) return
         destinationsJob =
             viewModelScope.launch(account) {
-                runCatching { Api(store.token).destinations() }.onSuccess { d -> _state.update { it.copy(destinations = d) } }
+                runCatching { MapFiles.campus(getApplication(), Api(store.token))?.let { MapFiles.destinations(it) } }
+                    .onSuccess { d -> if (d != null) _state.update { it.copy(destinations = d) } }
             }
     }
 }

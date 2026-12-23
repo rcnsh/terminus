@@ -33,6 +33,14 @@ class WiringTest {
     }
 
     @Test
+    fun searchReadsTheCampusListThePhoneKeeps() {
+        val model = source("ui/MainViewModel")
+        assertTrue("MapFiles.campus(" in model.substringAfter("fun loadDestinations()"))
+        assertTrue("and takes up a changed one", "MapFiles.onCampusChange({ _state.value.destinations.isNotEmpty() }" in model)
+        assertTrue("fun destinations()" !in source("Api"))
+    }
+
+    @Test
     fun workManagerDoesNotStartItself() {
         val config =
             Properties().apply { WiringTest::class.java.getResourceAsStream("/com/android/tools/test_config.properties").use(::load) }
