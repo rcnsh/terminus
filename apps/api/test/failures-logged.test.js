@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { makeD1 } from './_d1.mjs';
-import { checkTurnstile, exportAccount } from '../src/accounts/accounts.ts';
+import { checkTurnstile, exportAccount, takeGlobalMail } from '../src/accounts/accounts.ts';
 import { logAnswer, logCronError, logError, logPoll } from '../src/ops/analytics.ts';
 import { loadDay } from '../src/answer/trip.ts';
 
@@ -42,6 +42,23 @@ test("a wrong secret is ours, so 'unavailable' and logged; hostnames unset refus
   const unset = await logged(() => checkTurnstile({ ...env, TURNSTILE_HOSTNAMES: '' }, 'visitor-token-7', null, pass));
   assert.equal(unset.value, 'failed');
   assert.match(unset.lines[0], /TURNSTILE_HOSTNAMES is not/);
+});
+
+test('sign-in emails at their overall limit are logged, since only switching the human check on holds a flood of them', async () => {
+  const keys = [];
+  const RL_MAIL = {
+    limit: async ({ key }) => {
+      keys.push(key);
+      return { success: key !== 'mail:global' };
+    },
+  };
+  const web = await logged(() => takeGlobalMail({ RL_MAIL }));
+  assert.equal(web.value, false);
+  assert.deepEqual(web.lines, ['sign-in emails are at their overall limit: mail:global']);
+  const app = await logged(() => takeGlobalMail({ RL_MAIL }, 'app'));
+  assert.equal(app.value, true);
+  assert.deepEqual(app.lines, []);
+  assert.deepEqual(keys, ['mail:global', 'mail:app']);
 });
 
 test('the export shows a web push address it cannot parse as it is, rather than failing', async () => {

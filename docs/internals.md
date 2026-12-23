@@ -1424,7 +1424,9 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
 - With `TURNSTILE` `off`, as on both sites (ADR 0034), the check is skipped
   whole: `/api/auth/config` gives no site key, the page loads nothing from
   Cloudflare, and neither route calls siteverify, whatever key and secret are
-  set. The rest of this is the check switched on.
+  set. The rest of this is the check switched on. Off, the sign of a flood
+  of sign-in emails is the logged line `sign-in emails are at their overall
+  limit: mail:global`.
 - A Turnstile site key without its secret is a broken rotation, and refuses
   sign-in rather than quietly opening it. Turnstile not answering, or
   refusing our secret, is logged and told to the visitor as "try again",

@@ -6,7 +6,9 @@ It cost real people more than that was worth. As an invisible widget it gave a b
 
 So `TURNSTILE` is `off` on both sites (`cloudflare.config.ts`). Off, `/api/auth/config` gives no site key, the page loads nothing from Cloudflare, and `checkTurnstile` passes without calling siteverify. The site key, the hostnames, the secret, the page's handling of the box and the CSP's allowance for challenges.cloudflare.com all stay. `on` and a deploy bring the check back within minutes if the web form is ever abused in a way the limits do not hold. One word does it in either direction, with no moment where sign-in is refused; unsetting the key and the secret would take two steps, and between them the Worker refuses every sign-in.
 
-What gets weaker: a script driving the web form from many addresses now meets only the overall limits, as one calling the apps' routes always has.
+What gets weaker: a script driving the web form from many addresses now meets only the overall limits, as one calling the apps' routes always has. The one that matters is the website's emailed sign-in. Three addresses asking for codes to made-up mailboxes use up its 30 emails a minute, and for as long as they keep at it a real person is told sign-in is busy, while 30 emails a minute go out to mailboxes the script chose. No limit in the code holds that against many addresses; the check does. So the Worker logs each time the overall mail limit refuses (`sign-in emails are at their overall limit`), and that line going on is the sign to set `TURNSTILE` to `on`. The apps' sign-in has its own share of the limit and has always been open to the same thing. Starting without an email is not affected: it sends no mail, and its overall limit is the one the apps share.
+
+With the token gone, `/api/auth/anon/web` takes a JSON body only. A form on another site cannot send one, which is what stops such a form giving a visitor a fresh empty account in a browser too old to send `Sec-Fetch-Site`.
 
 We considered:
 

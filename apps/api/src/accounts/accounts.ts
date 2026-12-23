@@ -108,7 +108,11 @@ export function normalizePairCode(raw: unknown): string | null {
 export type LinkOutcome = 'sent' | 'blocked' | 'cooldown' | 'busy';
 
 export async function takeGlobalMail(env: Env, scope: 'web' | 'app' = 'web'): Promise<boolean> {
-  return !env.RL_MAIL || (await env.RL_MAIL.limit({ key: scope === 'app' ? 'mail:app' : 'mail:global' })).success;
+  if (!env.RL_MAIL) return true;
+  const key = scope === 'app' ? 'mail:app' : 'mail:global';
+  const { success } = await env.RL_MAIL.limit({ key });
+  if (!success) console.error(`sign-in emails are at their overall limit: ${key}`);
+  return success;
 }
 
 export async function requestLink(
