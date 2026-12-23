@@ -40,12 +40,12 @@ import {
   sessionCookie,
   PLATFORMS,
 } from './accounts.ts';
-import { PROFILE_LIMITS, type Profile, profileLimits, classKey, classesOn, parseProfile, reimportReason } from '../timetable/profile.ts';
+import { PROFILE_LIMITS, type Profile, profileReply, classKey, classesOn, parseProfile, reimportReason } from '../timetable/profile.ts';
 import { askOf, hour12, planned, resolveTo } from '../answer/next.ts';
 import { answerRequest, loadRider, prefsAfter, prefsFor, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
-import { getProfile, pinnable } from './profiles.ts';
+import { getProfile, pinnable, readProfile } from './profiles.ts';
 import { PLATE_WINDOW_S, SIGNALS, type TripRecord, clearTrip, loadDay, saveSignals, sgtDate, updateTrip } from '../answer/trip.ts';
 import { type PlateLookup, applySignal } from '../answer/signal.ts';
 import { setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
@@ -293,6 +293,32 @@ interface MeRoute {
   run: (c: MeContext) => Promise<Response>;
 }
 
+function meReply(
+  { email, kind, saved }: { email: string | null; kind: SessionInfo['kind']; saved: boolean },
+  profile: Profile,
+  nowMs: number,
+) {
+  const reason = reimportReason(profile, nowMs);
+  return {
+    email,
+    anonymous: email === null,
+    kind,
+    needsReimport: reason !== null,
+    reimportReason: reason,
+    term: profile.term ? termName(profile.term) : null,
+    onboarding: onboardingFor(saved, profile.seen),
+  };
+}
+
+function newAccountSetup(kind: SessionInfo['kind'], nowMs: number) {
+  const profile = readProfile(null, GRAPH);
+  return {
+    me: meReply({ email: null, kind, saved: false }, profile, nowMs),
+    profile: profileReply(profile),
+    profileVersion: versionTag(null),
+  };
+}
+
 const ownProfile = (db: D1Database, { user, profile }: SessionInfo): Promise<Profile> =>
   getProfile(db, user.id, GRAPH, profile && profile.json);
 
@@ -356,17 +382,8 @@ export const ME_ROUTES: MeRoute[] = [
       const renewed = await renewWebSession(db, session, nowMs);
       const token = renewed ? tokenFrom(req) : null;
       const profile = await ownProfile(db, session);
-      const reason = reimportReason(profile, nowMs);
       return json(
-        {
-          email: session.user.email,
-          anonymous: session.user.email === null,
-          kind: session.kind,
-          needsReimport: reason !== null,
-          reimportReason: reason,
-          term: profile.term ? termName(profile.term) : null,
-          onboarding: onboardingFor(Boolean(session.profile), profile.seen),
-        },
+        meReply({ email: session.user.email, kind: session.kind, saved: Boolean(session.profile) }, profile, nowMs),
         200,
         token ? { 'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000) } : {},
       );
@@ -378,7 +395,7 @@ export const ME_ROUTES: MeRoute[] = [
     readsProfile: true,
     run: async ({ db, session }) => {
       const profile = await ownProfile(db, session);
-      return json({ ...profile, limits: profileLimits() }, 200, { etag: versionTag(session.profile?.updated) });
+      return json(profileReply(profile), 200, { etag: versionTag(session.profile?.updated) });
     },
   },
   {
@@ -403,7 +420,7 @@ export const ME_ROUTES: MeRoute[] = [
           : await saveProfileIf(db, session.user.id, r.profile, nowMs, from);
       if (version === null) return json({ error: PROFILE_CHANGED }, 412);
       ctx.waitUntil(inBackground(() => refreshPushLang(db, session.user.id, session.tokenHash, r.profile.lang)));
-      return json({ ...r.profile, limits: profileLimits() }, 200, { etag: versionTag(version) });
+      return json(profileReply(r.profile), 200, { etag: versionTag(version) });
     },
   },
   {
@@ -480,7 +497,7 @@ export const ME_ROUTES: MeRoute[] = [
       const dropped = Math.max(0, r.trips.length - PROFILE_LIMITS.trips);
       return json(
         {
-          profile: { ...profile, limits: profileLimits() },
+          profile: profileReply(profile),
           unresolved: r.unresolved,
           missing: r.missing,
           online: r.online,
@@ -922,7 +939,7 @@ export async function handleMe(
     }
     const body = await readJson(req);
     const token = await createAnonymous(db, deviceName(body), clientWith(req, body), nowMs);
-    return json({ token }, 201);
+    return json({ token, ...newAccountSetup('device', nowMs) }, 201);
   }
 
   if (path === '/api/auth/anon/web' && req.method === 'POST') {
@@ -936,7 +953,10 @@ export async function handleMe(
       return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
     }
     const token = await createAnonymousWeb(db, nowMs);
-    return json({ ok: true }, 201, { 'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000), 'cache-control': 'no-store' });
+    return json({ ok: true, ...newAccountSetup('web', nowMs) }, 201, {
+      'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000),
+      'cache-control': 'no-store',
+    });
   }
 
   if (path === '/api/auth/app/start' && req.method === 'POST') {
@@ -1082,7 +1102,7 @@ export async function handleMe(
     const r = await mergeAnonymous(db, session.user.id, body.anon, keep, nowMs);
     if (r === 'not-anonymous') return json({ error: 'that token is not an anonymous account' }, 400);
     await clearTrip(env, r.removed);
-    return json({ ok: true, profile: { ...(await getProfile(db, session.user.id, GRAPH)), limits: profileLimits() } });
+    return json({ ok: true, profile: profileReply(await getProfile(db, session.user.id, GRAPH)) });
   }
 
   if (!session) {

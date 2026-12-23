@@ -7,7 +7,10 @@ import { GRAPH_PUBLIC } from '../answer/graph.ts';
 import { LANG_PREFS, useProfileLang } from '../i18n.ts';
 
 export async function getProfile(db: D1Database, userId: string, graph: Graph, raw?: unknown): Promise<Profile> {
-  if (raw === undefined) raw = await loadProfileJson(db, userId);
+  return readProfile(raw === undefined ? await loadProfileJson(db, userId) : raw, graph);
+}
+
+export function readProfile(raw: unknown, graph: Graph): Profile {
   if (!raw) return structuredClone(DEFAULT_PROFILE);
   const idx = indexGraph(graph);
   const r = parseProfile(

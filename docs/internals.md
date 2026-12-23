@@ -397,7 +397,8 @@ change part of it: they save only if the version is still the one they read,
 and otherwise read it again and redo the change (three tries, then 409), so
 a one-off trip added on one phone isn't lost to a save from another.
 `PUT /api/me/profile` replaces the whole document; the version is its `ETag`
-(`GET /api/me/profile` sends it, `"0"` before the first save). A client that
+(`GET /api/me/profile` sends it, `"0"` before the first save; a new account's
+reply has it as `profileVersion`). A client that
 sends it back as `If-Match` is refused with 412 if another device saved
 since; without it the last save wins. The website and the apps send it:
 each change made in Settings or setup is kept apart until it's saved, one
@@ -464,7 +465,13 @@ get one of three ways:
 - **`POST /api/auth/anon`** on first launch: an account with no email
   (`users.email` is NULL), so the app is useful before any sign-in. Limited
   per IP (`RL_AUTH`) and globally (`RL_ANON`); the cron deletes anonymous
-  accounts unused for 60 days (`users.last_seen`). That sweep, with expired
+  accounts unused for 60 days (`users.last_seen`). The reply also has what
+  setup needs, so nothing more is asked for: `me` and `profile`, made by the
+  functions behind `GET /api/me` and `GET /api/me/profile` (`meReply`,
+  `profileReply`), and `profileVersion`, that route's `ETag` (`"0"`), for the
+  first save's `If-Match`. A new account has nothing saved, so this costs no
+  database trip. `POST /api/auth/anon/web` sends the same beside its cookie.
+  The sweep of unused accounts, with expired
   sessions, idle devices, old trip outcomes, crowd sightings and feedback
   older than `FEEDBACK_KEEP_DAYS` (365), runs once a
   Singapore day (KV `housekeeping:day`), since each reads a whole table;

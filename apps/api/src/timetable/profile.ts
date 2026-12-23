@@ -112,6 +112,8 @@ export function profileLimits() {
   };
 }
 
+export const profileReply = (profile: Profile) => ({ ...profile, limits: profileLimits() });
+
 type Result = { ok: true; profile: Profile } | { ok: false; error: string };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

@@ -14,6 +14,30 @@ import {
   DOWNLOADS_OFF,
   answerExample,
 } from './parts.ts';
+import { DEFAULT_PROFILE, profileReply } from '../timetable/profile.ts';
+
+const newAccount = (first: Record<string, unknown>, kind: 'web' | 'device', example: Record<string, unknown>) =>
+  created(
+    {
+      type: 'object',
+      required: [...Object.keys(first), 'me', 'profile', 'profileVersion'],
+      properties: {
+        ...first,
+        me: { $ref: '#/components/schemas/Me' },
+        profile: { $ref: '#/components/schemas/Profile' },
+        profileVersion: {
+          type: 'string',
+          description: 'The `ETag` GET /api/me/profile sends for this profile. Send it as `If-Match` on the first PUT /api/me/profile.',
+        },
+      },
+    },
+    {
+      ...example,
+      me: { email: null, anonymous: true, kind, needsReimport: false, reimportReason: null, term: null, onboarding: 'full' },
+      profile: profileReply(DEFAULT_PROFILE),
+      profileVersion: '"0"',
+    },
+  );
 
 const nearbyStop = (): Record<string, unknown> => ({
   type: 'object',
@@ -717,7 +741,8 @@ export function paths(): Record<string, unknown> {
         summary: 'Start without an account',
         description:
           "An app's first launch: creates an account with no email and returns a device token for it, so every `/api/me` route works " +
-          'straight away. Add an email later with `/api/auth/app/start`. Deleted after 60 days unused.',
+          'straight away. `me` and `profile` are what `GET /api/me` and `GET /api/me/profile` say for it, so setup needs neither. ' +
+          'Add an email later with `/api/auth/app/start`. Deleted after 60 days unused.',
         operationId: 'anon',
         security: [],
         requestBody: jsonBody(
@@ -728,7 +753,7 @@ export function paths(): Record<string, unknown> {
           { name: 'Pixel 8', platform: 'android' },
         ),
         responses: {
-          '201': created({ type: 'object', required: ['token'], properties: { token: { type: 'string' } } }),
+          '201': newAccount({ token: { type: 'string' } }, 'device', { token: 'k3Jx…' }),
           '429': { ...errorResponse('Too many new accounts, from this IP or overall.'), headers: RETRY_AFTER },
         },
       },
@@ -738,13 +763,13 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Start without an account, in a browser',
         description:
-          'The website\'s "Use terminus without an email": the same account as `/api/auth/anon`, as a web session cookie. Needs the Turnstile token when ' +
+          'The website\'s "Use terminus without an email": the same account as `/api/auth/anon`, as a web session cookie, with the same `me`, `profile` and `profileVersion`. Needs the Turnstile token when ' +
           "Turnstile is on. Signing in with an email from that browser (`/api/auth/code` or the link) adds the email to it, or switches to the email's account if it has one.",
         operationId: 'anonWeb',
         security: [],
         requestBody: jsonBody({ type: 'object', properties: { turnstile: { type: 'string' } } }, {}),
         responses: {
-          '201': created({ type: 'object', properties: { ok: { type: 'boolean' } } }),
+          '201': newAccount({ ok: { type: 'boolean' } }, 'web', { ok: true }),
           '400': errorResponse('The human check failed.'),
           '403': errorResponse('The request came from another site.'),
           '429': { ...errorResponse('Too many new accounts, from this IP or overall.'), headers: RETRY_AFTER },
@@ -1709,18 +1734,7 @@ export function paths(): Record<string, unknown> {
         operationId: 'me',
         security: [{ bearer: [] }, { cookie: [] }],
         responses: {
-          '200': ok({
-            type: 'object',
-            properties: {
-              email: { type: ['string', 'null'] },
-              anonymous: { type: 'boolean', description: 'No email yet: an app’s first launch, or "Use terminus without an email".' },
-              kind: { type: 'string', enum: ['web', 'device'] },
-              needsReimport: { type: 'boolean' },
-              reimportReason: { type: ['string', 'null'] },
-              term: { type: ['string', 'null'], example: 'Sem 1 2026/27' },
-              onboarding: { type: ['string', 'null'] },
-            },
-          }),
+          '200': ok({ $ref: '#/components/schemas/Me' }),
           '401': errorResponse('No valid session.'),
         },
       },

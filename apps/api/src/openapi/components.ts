@@ -1116,7 +1116,7 @@ export function components(): Record<string, unknown> {
             type: 'object',
             readOnly: true,
             description:
-              'Sent with the profile (GET and PUT /api/me/profile, the import, the merge): the limits the server enforces, so an app’s fields and pickers stop where it does. Ignored when sent back.',
+              'Sent with the profile (GET and PUT /api/me/profile, a new account, the import, the merge): the limits the server enforces, so an app’s fields and pickers stop where it does. Ignored when sent back.',
             required: ['pinnedStops', 'label', 'places', 'placeLabel', 'homeStops', 'homeWalkMin', 'trips', 'usual', 'once'],
             properties: {
               pinnedStops: { type: 'integer', example: 8, description: 'Most stops in `pinnedStops`.' },
@@ -1134,6 +1134,19 @@ export function components(): Record<string, unknown> {
               once: { type: 'integer', example: 10, description: 'Most one-off trips.' },
             },
           },
+        },
+      },
+      Me: {
+        type: 'object',
+        required: ['email', 'anonymous', 'kind', 'needsReimport', 'reimportReason', 'term', 'onboarding'],
+        properties: {
+          email: { type: ['string', 'null'] },
+          anonymous: { type: 'boolean', description: 'No email yet: an app’s first launch, or "Use terminus without an email".' },
+          kind: { type: 'string', enum: ['web', 'device'] },
+          needsReimport: { type: 'boolean' },
+          reimportReason: { type: ['string', 'null'] },
+          term: { type: ['string', 'null'], example: 'Sem 1 2026/27' },
+          onboarding: { type: ['string', 'null'] },
         },
       },
       MeAnswer: {
