@@ -33,7 +33,7 @@ import { landmark, targetStops } from './landmarks.ts';
 import { atHome } from './residences.ts';
 import { footM, paceSpeed } from './walk.ts';
 import { type Coords, coordsFrom } from '../http.ts';
-import { type TripView, cardFor } from './card.ts';
+import { type TripView, cardFor, saysQuality } from './card.ts';
 import type { TripPrefs } from '../accounts/outcomes.ts';
 import {
   type Plan,
@@ -544,7 +544,8 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
   const isPlan = !ask.place && !ask.to;
   const planMoves = isPlan ? planChangesAt(profile, nowMs) : null;
   const full: MeAnswer = planMoves !== null ? { ...answer, refreshAt: isoSeconds(planMoves) } : answer;
-  const card = cardFor(full, hour12(ask.h12, profile), trip, await feedDownSince(env, nowMs), nowMs);
+  const downSince = saysQuality(full) ? await feedDownSince(env, nowMs) : null;
+  const card = cardFor(full, hour12(ask.h12, profile), trip, downSince, nowMs);
   const fromHere = !trip.seenOn && trip.key !== null && update.plans?.[trip.key]?.located === true;
   const phaseWake = fromHere ? nowMs : (trip.wakesAt?.at ?? null);
   const wakeAt = phaseWake ?? (trip.key !== null ? planMoves : null);

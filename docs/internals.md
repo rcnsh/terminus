@@ -1283,7 +1283,8 @@ fields are unchanged. `notice` is a line above the answer while the monitor
 has NUS's feed down ("NUS's live bus times have been down since 9:14 AM"),
 on an answer that is an estimate or has no time (the feed may be back
 before the next check, and a day with no bus needs no notice). Each isolate reads the monitor's state from KV at most once a
-minute (`feedDownSince`).
+minute (`feedDownSince`), and a card waits for that read only when it is one
+that could carry the notice: a live or resting card is sent without it.
 
 `journey` is the trip as steps, for the card styles on Android and the
 web (`account/journey.js`): the steps as a line down the card, as on a

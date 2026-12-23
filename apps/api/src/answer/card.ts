@@ -158,6 +158,8 @@ const QUALITY: Partial<Record<Quality, () => string>> = {
   unknown: () => m().qualityUnknown,
 };
 
+export const saysQuality = (a: Pick<MeAnswer, 'quality'>): boolean => QUALITY[a.quality] !== undefined;
+
 function kindOf(a: MeAnswer): CardKind {
   if (a.mode === 'rest') return 'rest';
   if (a.mode === 'free') return 'free';
