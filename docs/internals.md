@@ -1702,7 +1702,12 @@ map; and Settings. It uses the same routes as the account page, with the session
     account." with "Try again" on whichever step is open. It never tries by
     itself: a lost reply may have made an account. The token is spent, so the
     next try waits for a new one. Import, the last button and "Skip setup" need
-    the account, so they wait for it, or try again after a failure.
+    the account, so they wait for it, or try again after a failure. The last two
+    leave setup, so while they wait the button tapped says "Starting…" and the
+    rest is dimmed and inert: the reply never ends setup under someone still
+    using it. Any of the three still waiting after 3 s says for what under the
+    step line (`.ob-wait`). An import that ends after its step was left moves
+    nothing.
   - *Steps don't wait for their saves* (`saveSoon`). One the network lost goes
     again with the next; one the server refused is said. If the last save fails,
     the app opens anyway and says "Not saved." there (`SAY_KEY` in

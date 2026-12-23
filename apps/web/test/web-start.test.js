@@ -151,6 +151,8 @@ async function openAccount({
     say: () => sessionStorage.getItem('terminus.say'),
   };
 }
+const CHECKING = "Still checking that you're a person. This can take a little while on some phones.";
+const waitLine = (s) => s.$('.ob-wait').textContent;
 const landed = async (s) => s.accounts().at(-1).answer(MADE, 201);
 const saved = (put, version = 1) => put.answer({ ...put.body }, 200, { etag: `"${version}"` });
 const OFFLINE = "Couldn't create your account. Couldn't reach terminus. Check your connection.";
@@ -664,6 +666,19 @@ for (const [name, options, forced, theme, language] of [
     useLang('en');
   });
 
+test('the list of halls says what it waits for after 3 s, until the step is left', async () => {
+  const s = await openAccount({ config: KEY });
+  await s.tapStart();
+  await s.next();
+  await s.next();
+  await drawn();
+  await pass(3_000);
+  assert.equal(waitLine(s), CHECKING);
+  await s.next();
+  await drawn();
+  assert.equal(waitLine(s), '');
+});
+
 test('the list of halls: a skeleton while it comes, gone after a failure, and asked for again when it fails itself', async () => {
   const s = await openAccount();
   await s.tapStart();
@@ -698,6 +713,113 @@ test('Skip setup before the reply waits, busy, then saves and goes to the app', 
   await pass(240);
   assert.equal(s.left(), '/app/');
   assert.equal(s.say(), null);
+});
+
+const stepsInert = (s) => s.$('.ob-card').hasAttribute('inert');
+const clock24 = () => document.querySelector('input[name="ob-clock"][value="24"]');
+const lastButton = () => document.querySelector('.ob-actions .btn.accent');
+const toLastStep = async (s) => {
+  for (let i = 0; i < 4; i++) await s.next();
+  assert.equal(s.heading(), "You're set");
+};
+
+for (const [name, reach, button, saves] of [
+  ['Skip setup', async () => {}, (s) => s.skipLink(), [['onboarding']]],
+  ['the last button', toLastStep, lastButton, [[], ['onboarding']]],
+])
+  test(`${name}, with the account held 20 s: it says so at once, setup stops, and the reply ends it once`, async () => {
+    const s = await openAccount({ config: KEY });
+    await s.tapStart();
+    await reach(s);
+    const step = s.heading();
+    const before = button(s).textContent;
+    button(s).click();
+    await settle(20);
+    await drawn();
+    assert.notEqual(before, 'Starting…');
+    assert.equal(button(s).textContent, 'Starting…');
+    assert.equal(button(s).disabled, true);
+    assert.ok(stepsInert(s));
+    assert.equal(s.$('.onboard').getAttribute('aria-busy'), 'true');
+    assert.equal(document.querySelectorAll('.is-starting').length, 1, 'only the button that was tapped');
+    await pass(2_900);
+    assert.equal(waitLine(s), '');
+    await pass(100);
+    assert.equal(waitLine(s), CHECKING);
+    await s.check.passes('token');
+    assert.equal(waitLine(s), 'Still making your account…');
+    await pass(17_000);
+    assert.equal(s.heading(), step);
+    assert.equal(s.accounts().length, 1);
+    await landed(s);
+    assert.equal(waitLine(s), '');
+    assert.equal(s.puts().length, 1);
+    await pass(1_500);
+    assert.ok(stepsInert(s), 'not to be used while the last save is out either');
+    assert.equal(button(s).textContent, 'Starting…');
+    for (let i = 0; i < s.puts().length; i++) await saved(s.puts()[i], i + 1);
+    await pass(500);
+    assert.equal(s.left(), '/app/');
+    assert.equal(s.accounts().length, 1);
+    assert.deepEqual(
+      s.puts().map((put) => put.body.seen),
+      saves,
+    );
+  });
+
+test('Skip setup held, then failed: the steps are back as they were, with the choices made before', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  clock24().click();
+  await s.click(s.skipLink());
+  await drawn();
+  await pass(3_000);
+  assert.ok(stepsInert(s));
+  await s.accounts()[0].fails();
+  assert.equal(s.skipLink().textContent, 'Skip setup');
+  assert.equal(stepsInert(s), false);
+  assert.equal(waitLine(s), '');
+  assert.equal(s.trouble(), `${OFFLINE}Try again`);
+  assert.equal(clock24().checked, true);
+  await s.next();
+  assert.equal(s.heading(), 'Your timetable');
+  await pass(20_000);
+  assert.deepEqual([s.accounts().length, s.left()], [1, null], 'no leave left waiting');
+});
+
+test('Skip setup held, then the check asks for the person: back on the form, and setup is usable after the next tap', async () => {
+  const s = await openAccount({ config: KEY });
+  await s.tapStart();
+  await s.click(s.skipLink());
+  await s.check.says('before-interactive-callback');
+  assert.equal(note(s), COMPLETE);
+  await s.check.passes('by hand');
+  await s.tapStart();
+  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(stepsInert(s), false);
+  assert.equal(s.skipLink().textContent, 'Skip setup');
+});
+
+test('an import waiting for the account gets the same line, and does not move a step that was left', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await s.next();
+  const box = s.$('#ob-share');
+  box.value = 'https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1';
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+  await s.next();
+  assert.equal(stepsInert(s), false);
+  await drawn();
+  await pass(3_000);
+  assert.equal(waitLine(s), 'Still making your account…');
+  assert.match(s.$('.onboard').textContent, /Importing…/);
+  await s.click(s.$('.ob-actions .btn.ghost'));
+  assert.equal(s.heading(), 'Welcome to terminus');
+  await landed(s);
+  await s.imports()[0].answer({ profile: { ...MADE.profile, trips: [{}] }, term: 'AY2026/27 Sem 1' }, 200, { etag: '"1"' });
+  await pass(500);
+  assert.equal(s.heading(), 'Welcome to terminus');
 });
 
 test('Skip setup after a failure tries again, once', async () => {

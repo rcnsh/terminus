@@ -24,6 +24,7 @@ const PACES = [
 
 const EXIT_MS = 240;
 const SAVE_SHOWS_MS = 1_000;
+const WAIT_SHOWS_MS = 3_000;
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const STEPS = [Welcome, TimetableStep, Home, Travel, Apps];
@@ -34,10 +35,14 @@ const quietly = (work) => work.catch((err) => err.shown || toast(err.message, { 
 export function Onboarding({ onDone, account = { status: 'ready' }, ready = async () => {} }) {
   const [step, setStep] = useState({ n: 0, dir: 1, out: null });
   const [leaving, setLeaving] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [startedBy, setStartedBy] = useState(null);
+  const [needing, setNeeding] = useState(0);
+  const [isLong, setLong] = useState(false);
   const ending = useRef(false);
   const card = useRef(null);
   const { n, dir, out } = step;
+  const shownStep = useRef(n);
+  shownStep.current = n;
 
   const leave = () => {
     setLeaving(true);
@@ -45,18 +50,23 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   };
 
   const haveAccount = () => ready().catch((err) => Promise.reject(shown(err)));
+  const saysWait = () => {
+    setNeeding((k) => k + 1);
+    return () => setNeeding((k) => k - 1);
+  };
+  const waitForAccount = () => haveAccount().finally(saysWait());
 
-  const finish = async () => {
+  const finish = async (button) => {
     if (ending.current) return;
     ending.current = true;
     startTiming('onboarding_first_card');
-    setBusy(true);
+    setStartedBy(button);
     try {
-      await haveAccount();
+      await waitForAccount();
     } catch (err) {
       dropTiming('onboarding_first_card');
       ending.current = false;
-      setBusy(false);
+      setStartedBy(null);
       throw err;
     }
     const save = saveNow((x) => (x.seen = [...new Set([...(x.seen ?? []), 'onboarding'])])).then(
@@ -88,14 +98,18 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   const nav = {
     next: async (work) => {
       if (work) await work();
-      if (n + 1 >= STEPS.length) return finish();
+      if (ending.current || shownStep.current !== n) return;
+      if (n + 1 >= STEPS.length) return finish('last');
       go(n + 1, 1);
     },
     back: n > 0 ? () => go(n - 1, -1) : null,
     haveAccount,
+    waitForAccount,
+    saysWait,
+    isStarting: startedBy === 'last',
     trouble:
       account.status === 'failed' &&
-      html`<div class="ob-trouble" role="alert"><p class="form-error">${t("Couldn't create your account. {0}", account.reason)}</p><button type="button" class="btn small ghost" onClick=${() => quietly(haveAccount())}>${t('Try again')}</button></div>`,
+      html`<div class="ob-trouble" role="alert"><p class="form-error">${t("Couldn't create your account. {0}", account.reason)}</p><button type="button" class="btn small ghost" onClick=${() => quietly(waitForAccount())}>${t('Try again')}</button></div>`,
   };
 
   useEffect(() => {
@@ -103,19 +117,32 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
     window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
   }, [n]);
 
+  const isWaiting = needing > 0 && account.status === 'making';
+  const saysWhy = isWaiting && isLong;
+  useEffect(() => {
+    if (!isWaiting) return;
+    const timer = setTimeout(setLong, WAIT_SHOWS_MS, true);
+    return () => {
+      clearTimeout(timer);
+      setLong(false);
+    };
+  }, [isWaiting]);
+
   const Step = STEPS[n];
   const cls = out ? `ob-card ob-out-${out}` : `ob-card ob-in-${dir > 0 ? 'fwd' : 'back'}`;
   return html`
-    <section class=${leaving ? 'onboard leaving' : 'onboard'}>
+    <section class=${`onboard${leaving ? ' leaving' : ''}${startedBy ? ' starting' : ''}`} aria-busy=${startedBy ? 'true' : undefined}>
       <div class="ob-top">
         <span class="ob-count">${n ? t('Step {0} of {1}', n, STEPS.length - 1) : t('Welcome')}</span>
-        <button type="button" class="link-btn" disabled=${busy} onClick=${() => quietly(finish())}>${t('Skip setup')}</button>
+        <button type="button" class=${startedBy === 'skip' ? 'link-btn is-starting' : 'link-btn'} disabled=${Boolean(startedBy)} onClick=${() => quietly(finish('skip'))}>${startedBy === 'skip' ? t('Starting…') : t('Skip setup')}</button>
       </div>
       <${StepLine} n=${n} />
+      <p class="ob-wait hint" role="status" hidden=${!saysWhy}>${saysWhy ? (account.isChecking ? t("Still checking that you're a person. This can take a little while on some phones.") : t('Still making your account…')) : ''}</p>
       <div
         class=${cls}
         key=${n}
         ref=${card}
+        inert=${Boolean(startedBy)}
         onAnimationEnd=${(e) => !out && e.currentTarget.classList.remove('ob-in-fwd', 'ob-in-back')}
       >
         <${Step} nav=${nav} />
@@ -149,7 +176,7 @@ function Actions({ nav, next = t('Continue'), skip, onNext }) {
       ${skip && html`<button type="button" class="link-btn" onClick=${() => quietly(nav.next())}>${skip}</button>`}
       <button
         type="button"
-        class="btn accent"
+        class=${nav.isStarting ? 'btn accent is-starting' : 'btn accent'}
         disabled=${busy}
         onClick=${async () => {
           setBusy(true);
@@ -160,7 +187,7 @@ function Actions({ nav, next = t('Continue'), skip, onNext }) {
             if (!err.shown) toast(err.message, { error: true });
           }
         }}
-      >${next}</button>
+      >${nav.isStarting ? t('Starting…') : next}</button>
     </div>
   `;
 }
@@ -199,7 +226,7 @@ function TimetableStep({ nav }) {
   const [msg, setMsg] = useState(trips ? (trips === 1 ? t('1 class already imported.') : t('{0} classes already imported.', trips)) : '');
   const doImport = async () => {
     setMsg(t('Importing…'));
-    await nav.haveAccount();
+    await nav.waitForAccount();
     const r = await importTimetable(share.trim());
     setImported(true);
     const n = r.profile.trips.length;
@@ -246,6 +273,7 @@ function ListAwaited({ nav }) {
     }
   };
   const failed = Boolean(nav.trouble);
+  useEffect(nav.saysWait, []);
   useEffect(() => {
     if (!failed) load();
   }, [failed]);

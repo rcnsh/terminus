@@ -337,6 +337,11 @@ body.app .add-form { scroll-margin-bottom: calc(var(--tabbar-h) + env(safe-area-
 .onboard { max-width: 528px; margin: 5vh auto 0; }
 .onboard.leaving { opacity: 0; transform: translateY(-6px); transition: opacity 0.24s ease-in, transform 0.24s ease-in; }
 .ob-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+@media (prefers-reduced-motion: no-preference) { .ob-card > *, .ob-actions > * { transition: opacity 0.16s ease-out; } }
+.onboard.starting .ob-card > :not(.ob-actions), .onboard.starting .ob-actions > :not(.is-starting), .onboard.starting .ob-line { opacity: 0.4; }
+.ob-top .link-btn:disabled { color: var(--muted); cursor: default; }
+.onboard .btn.is-starting:disabled { opacity: 1; }
+.ob-wait { margin: 0 0 14px; line-height: 1.45; }
 .ob-count { font: 600 0.75rem/1 var(--font); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 
 .ob-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 28px; }

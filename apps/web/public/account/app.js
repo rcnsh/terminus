@@ -243,11 +243,12 @@ const haveAccount = () =>
 let makeAccount = async () => {};
 
 async function createAccount(turnstile) {
-  account.set({ status: 'making' });
+  account.set({ status: 'making', isChecking: true });
   startTiming('start_account_ready');
   let token = null;
   try {
     token = await turnstile.passed();
+    account.set({ status: 'making' });
     const made = await api('/api/auth/anon/web', { method: 'POST', body: { turnstile: token } });
     endTiming('start_account_ready');
     hasHeldAccount = true;
