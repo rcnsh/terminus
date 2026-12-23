@@ -2331,8 +2331,13 @@ The answer doesn't wait for the cache writes after the fetch (the
 answer itself, a failure's memo, the breaker): they finish under
 `waitUntil`, and until they land the isolate keeps the settled fetch in its
 in-flight map and the marker stays up, so nobody fetches again for want of
-a write. The marker is cleared after its own write has landed, so a slow
-write can't leave it behind. A cold key with nothing stale is fetched by
+a write. The marker is ended after its own write has landed, so a slow
+write can't leave it behind, and by writing `done` over it for a second:
+`cache.delete` can throw "Unable to delete cached response" on Cloudflare
+([workerd #2575](https://github.com/cloudflare/workerd/issues/2575); 669
+times on the stable site in the week to 23 December 2026), and a marker
+left up made other isolates serve an old answer for up to 30 s after the
+fetch was over. A cold key with nothing stale is fetched by
 whoever asks. The beta's keys live on their own host
 (`beta.terminus.internal`, `scopeCache()`), since the cache may be the
 zone's and both sites share one: the beta's breaker never quiets the

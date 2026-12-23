@@ -55,6 +55,9 @@ async function firstMatch(cache: Cache, keys: string[]): Promise<Response | unde
   return (await Promise.all(keys.map((k) => cache.match(k)))).find((hit) => hit !== undefined);
 }
 
+const FETCHING = 'fetching';
+const FETCHED = 'done';
+const FETCHED_S = 1;
 const PENDING_S = Math.ceil((4 * TTL.upstreamTimeoutMs) / 1000) + 10;
 
 export function cachedFetch<T extends { fetchedAt: number }>(o: CachedOptions<T>): Promise<T & FeedState> {
@@ -83,19 +86,19 @@ async function cachedOrFetched<T extends { fetchedAt: number }>(o: CachedOptions
   const pendingKey = new Request(`${o.key}/pending`);
   const [quiet, pending] = await Promise.all([
     firstMatch(cache, [...(o.breaker?.keys ?? []), o.failKey]),
-    stale ? cache.match(pendingKey) : undefined,
+    stale ? cache.match(pendingKey).then((marker) => marker?.text()) : undefined,
   ]);
   if (quiet) {
     if (stale) return stale;
     throw new Error(`upstream recently failed: ${(await quiet.text()).slice(0, 120)}`);
   }
 
-  if (stale && !o.inflight.has(o.key) && pending) return stale;
+  if (stale && !o.inflight.has(o.key) && pending !== undefined && pending !== FETCHED) return stale;
 
   let job = o.inflight.get(o.key);
   if (!job) {
     const unwritten = lost(o.env, 'edge cache write');
-    const marked = inBackground(() => cache.put(pendingKey, memo('fetching', PENDING_S))).catch(unwritten);
+    const marked = inBackground(() => cache.put(pendingKey, memo(FETCHING, PENDING_S))).catch(unwritten);
     let writes: Promise<unknown> = Promise.resolve();
     const mine: Promise<T> = (async () => o.fetch())().then(
       (fresh) => {
@@ -140,7 +143,7 @@ async function cachedOrFetched<T extends { fetchedAt: number }>(o: CachedOptions
         .then(() => Promise.all([marked, writes]))
         .then(() => {
           if (o.inflight.get(o.key) === mine) o.inflight.delete(o.key);
-          return inBackground(() => cache.delete(pendingKey)).catch(unwritten);
+          return inBackground(() => cache.put(pendingKey, memo(FETCHED, FETCHED_S))).catch(unwritten);
         }),
     );
   }

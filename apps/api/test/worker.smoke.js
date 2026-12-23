@@ -901,7 +901,7 @@ test('while another isolate fetches a stale stop, the stale answer is served wit
   await cache.delete(`${ARRIVALS_KEY('PGP')}/pending`);
   await call('/api/arrivals?stop=PGP', { fetchImpl, cache });
   assert.equal(fetchImpl.counts.shuttle, 1);
-  assert.equal(await cache.match(`${ARRIVALS_KEY('PGP')}/pending`), undefined, 'the next fetch clears its own marker');
+  assert.equal(await (await cache.match(`${ARRIVALS_KEY('PGP')}/pending`)).text(), 'done', 'the next fetch ends its own marker');
 });
 
 test('a code that is not a stop (a food court) is never sent to either feed', async () => {
