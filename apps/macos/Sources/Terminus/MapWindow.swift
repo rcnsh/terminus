@@ -1365,9 +1365,11 @@ struct CampusMapView: NSViewRepresentable {
         func frameCampus() {
             guard !framed, let view, view.bounds.width > 100, view.bounds.height > 100 else { return }
             framed = true
-            view.setVisibleCoordinateBounds(
-                bounds(campus.coreBounds), edgePadding: NSEdgeInsets(top: 90, left: 24, bottom: 24, right: 24), animated: false,
-                completionHandler: nil)
+            fit(view, campus.coreBounds, NSEdgeInsets(top: 90, left: 24, bottom: 24, right: 24), animated: false)
+        }
+
+        private func fit(_ view: MLNMapView, _ b: [Double], _ pad: NSEdgeInsets, animated: Bool) {
+            view.setVisibleCoordinateBounds(bounds(b), edgePadding: pad, animated: animated, completionHandler: {})
         }
 
         private func bounds(_ b: [Double]) -> MLNCoordinateBounds {
@@ -1386,7 +1388,7 @@ struct CampusMapView: NSViewRepresentable {
             let pad = NSEdgeInsets(top: 100, left: 40, bottom: 40, right: 40)
             if map.recentre != recentred {
                 recentred = map.recentre
-                view.setVisibleCoordinateBounds(bounds(campus.coreBounds), edgePadding: pad, animated: !still, completionHandler: nil)
+                fit(view, campus.coreBounds, pad, animated: !still)
             }
             if map.zoomSteps != zoomedSteps {
                 let to = view.zoomLevel + Double(map.zoomSteps - zoomedSteps)
@@ -1396,13 +1398,12 @@ struct CampusMapView: NSViewRepresentable {
             if map.focusCount != focused, let f = map.focus {
                 focused = map.focusCount
                 let d = 0.0015
-                view.setVisibleCoordinateBounds(
-                    bounds([f.lon - d, f.lat - d, f.lon + d, f.lat + d]), edgePadding: pad, animated: !still, completionHandler: nil)
+                fit(view, [f.lon - d, f.lat - d, f.lon + d, f.lat + d], pad, animated: !still)
             }
             if map.selected != framedLine {
                 framedLine = map.selected
                 if let r = map.selected.flatMap({ campus.routes[$0] }) {
-                    view.setVisibleCoordinateBounds(bounds(r.bounds), edgePadding: pad, animated: !still, completionHandler: nil)
+                    fit(view, r.bounds, pad, animated: !still)
                 }
             }
             if !framedMe, let me = map.me {

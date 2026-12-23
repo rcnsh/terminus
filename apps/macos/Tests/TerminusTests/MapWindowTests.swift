@@ -151,6 +151,19 @@ extension KeepOnMapTests {
         #expect(Marks.waiting(.mapFirstBus))
     }
 
+    @Test func aLineChosenAgainWithTheMapWhereItLeftItMovesNothing() async throws {
+        let (w, view, c) = try await picking()
+        defer { close(w, view, c) }
+        try await spin(0.2)
+        let zoom = view.zoomLevel
+        for _ in 0..<2 {
+            c.map.choose("D2")
+            c.apply()
+        }
+        #expect(c.map.selected == "D2")
+        #expect(view.zoomLevel == zoom)
+    }
+
     @Test func theAppsOwnMoveToALineKeepsTheWait() async throws {
         let (w, view, c) = try await picking()
         defer { close(w, view, c) }
