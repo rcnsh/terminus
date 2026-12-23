@@ -4631,13 +4631,14 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   classes in and with labels tidied as it tidies them (`ProfileLists.landed`).
   A failure puts back what failed and still sends what waited. The foot of the
   Settings window says "Saving…" after a second, "Saved" for two, and "Not
-  saved." with the reason for four; setup says only the last. One that fails
-  after Done is said in the popover (`notSaved`) until it has been open once,
-  with a button to Settings. A choice made again and saved is no longer a
-  failure (`Lost`), but another choice saving does not clear it. An import
-  replaces the profile, so edits are refused while one runs and waiting saves
-  go first. The language, set outside these windows, still reads before it
-  saves (`Api.changeProfile`).
+  saved." with the reason for four, which "Saving…" and another choice's
+  "Saved" do not cut short; setup says only the last. One that fails after Done
+  is said in the popover (`notSaved`) until it has been open once, with a
+  button to Settings. A choice made again and saved is no longer a failure
+  (`Lost`), but another choice saving does not clear it. An import replaces the
+  profile, so edits are refused while one runs and waiting saves go first. The
+  language, set outside these windows, still reads before it saves
+  (`Api.changeProfile`).
 - **Starting without an email**: the popover shows its main screen at the tap
   and makes the account behind it; if that fails the start screen comes back
   with the reason. The reply's profile and `me` are what the first window to

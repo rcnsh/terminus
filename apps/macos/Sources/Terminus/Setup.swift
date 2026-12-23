@@ -497,6 +497,7 @@ final class SetupModel {
         guard announces, slow == nil else { return }
         slow = Task {
             try? await Task.sleep(for: .seconds(1))
+            if saveState?.failed == true { await stateTask?.value }
             guard !Task.isCancelled else { return }
             say(.saving)
         }
@@ -506,6 +507,11 @@ final class SetupModel {
         let edited = editedAt
         guard announces else {
             if lost == nil, saveState?.failed == true { saveState = nil }
+            return Marks.took(.profileSave, begun: edited)
+        }
+        if lost != nil, saveState?.failed == true {
+            slow?.cancel()
+            slow = nil
             return Marks.took(.profileSave, begun: edited)
         }
         say(.saved, for: .seconds(2))

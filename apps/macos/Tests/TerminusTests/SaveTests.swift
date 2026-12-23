@@ -67,6 +67,8 @@ private actor Account {
         held = []
     }
 
+    func releaseFirst() { held.removeFirst().resume() }
+
     func value(_ key: String) -> String { "\(profile[key] ?? "nothing")" }
 }
 
@@ -156,6 +158,26 @@ private actor Account {
         await setup.flush()
         #expect(await account.value("fullBusMargin") == "1")
         #expect(await account.value("walkPace") == "normal")
+    }
+
+    @Test(arguments: [false, true]) func notSavedStaysWhenSomethingElseSaves(_ slowly: Bool) async throws {
+        let account = Account(refusing: [1], holding: true)
+        let setup = try settings(account)
+        setup.setPace("fast")
+        try await Task.sleep(for: .milliseconds(50))
+        setup.setFullBusMargin(true)
+        await account.releaseFirst()
+        await until { setup.saveState?.failed == true }
+        if slowly { try await Task.sleep(for: .milliseconds(1_200)) }
+        #expect(setup.saveState == .failed("Broken."))
+        await account.release()
+        await setup.flush()
+        #expect(await account.value("fullBusMargin") == "1")
+        #expect(setup.saveState == .failed("Broken."))
+        setup.setPace("fast")
+        await setup.flush()
+        #expect(setup.saveState == .saved)
+        #expect(await account.value("walkPace") == "fast")
     }
 
     @Test func aSlowSaveSaysSo() async throws {
