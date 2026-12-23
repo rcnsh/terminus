@@ -1573,7 +1573,7 @@ map; and Settings. It uses the same routes as the account page, with the session
   isn't helped by more. Back online, only the tabs on screen ask. The card
   goes with where the phone is only when location is already allowed, and how
   depends on whether someone is waiting (a launch, a return to the app, a tab,
-  a chip, a pull; the location ADR says why):
+  a chip, a pull; ADR 0033 says why):
   - *Someone is.* It is asked for at once with the place known: the page's last
     fix, else the browser's own copy, under 10 minutes old, or with none
     (`placeNow`). When that is over a minute old, a new fix (8 s at most) is

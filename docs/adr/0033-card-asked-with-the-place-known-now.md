@@ -1,0 +1,16 @@
+# The card is asked for with the place known now, and once more if a new fix moves it
+
+Every client used to hold the request for a location fix: 1.5 s on the phones and the web, 5 s on the Mac, 8 s for the web's Nearby. The wait was there so the first card would name the right stop. But a phone indoors often gets no fix in that time, so the person at a bus stop paid the whole wait and got the answer they could have had at once.
+
+So when someone is waiting, the request goes straight away with the newest position the system holds, if it is under 10 minutes old, or with none. Its age is added to its accuracy, so the server trusts it less. When a new fix lands over 50 m away, the client asks once more and the card changes in place. If the first request had no usable position, the card's foot says "Finding where you are…", because the stop may change.
+
+- **Refreshes nobody is waiting for still wait for the fix.** Otherwise someone walking would send two requests a poll, for the same answer.
+- **Today's list is asked with the position its card was asked with.** With no position yet, the list waits for the fix and goes once, with the second request for the card, or alone when the fix fails. With a position, it goes with the card, and again when the card is asked again. A list sent ahead with no position, under a card asked again with the fix, showed a bus from the home stop beneath a card for the stop the person was standing at.
+- **Nearby waits 1.5 s at most in every client**, behind its skeleton, then asks with no position, as the phones did. On the web, location refused sends nothing, as before: there it asked on every refresh, 42 calls to NUS in ten minutes where there had been one.
+
+The cost is that a card can change once after it appears, and that an opening with no recent position can ask NUS about one more set of stops. Both go through the feed gate (ADR 0003).
+
+Rejected:
+
+- A short wait of 300 ms: it delays every such opening and still misses most indoor fixes.
+- Keeping a position on the device for the web: the browser holds its own recent one.
