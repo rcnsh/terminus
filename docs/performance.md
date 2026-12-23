@@ -572,7 +572,7 @@ tick after the content was set: a frame that has it has been drawn.
 | P3b | `didFinishLaunching`, signed in | a card whose answer was asked for since the launch |
 | P4.nearby | tapping Nearby | the stops |
 | P4.stops | tapping Stops, no stop pinned | a number of buses out beside a service |
-| P4.settings | tapping Settings | the profile's settings; the app fetches it at launch, so it's nearly always there |
+| P4.settings | tapping Settings | the profile's settings; the app reads it behind the launch's card, so it's nearly always there |
 | P4.now | tapping Now | the card |
 | P5 | tapping Map, its files kept | MapLibre's first frame after the style loaded and the routes were added |
 | P5c | tapping Map, its files kept | `mapViewDidFinishRenderingMap(fullyRendered: true)` on a style that reads the street map |
@@ -609,7 +609,11 @@ tick after the content was set: a frame that has it has been drawn.
   paths are tapped with it attached and weren't compared this way.
 - P5b taps D2, A1, A2 and D1 in turn, by the run's number. D1's first bus is
   the slowest every time (468 ms on Wi-Fi where the others take 189 to 222),
-  so P5b's p90 is D1, not a slow run.
+  so P5b's p90 is D1, not a slow run. It's where the phone is, not the
+  service: the map opens at the nearest stop (PGP here), D1 doesn't pass it,
+  and its buses come into view only as the camera moves to its line. From
+  COM3, which it passes, D1 takes 229 ms and D2 273 (slow 4G, medians of
+  five; from PGP 434 and 259).
 - **Two starts for a launch, never mixed.** `start`, `P3` and `P3b` start at
   `didFinishLaunching`, and leave out the system's own part of a launch.
   `start.process`, `P3.process` and `P3b.process` start at the process's
