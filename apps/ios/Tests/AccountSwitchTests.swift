@@ -377,4 +377,31 @@ private let (first, second) = ("first-token", "second-token")
         TokenStore.save(second)
         XCTAssertNil(AppModel().plan)
     }
+
+    func testAChangeAfterSwitchingDuringAnImportIsSent() async {
+        let line = "POST /api/me/import"
+        await signInAsFirst()
+        let settings = SettingsModel.shared
+        settings.sharedLink = "https://nusmods.com/timetable/sem-1/share?A=1"
+        FakeServer.hold(line)
+        settings.importTimetable("https://nusmods.com/timetable/sem-1/share?A=1")
+        await FakeServer.until("importing") { FakeServer.asked(line).count == 1 }
+        signInAsSecond()
+        XCTAssertFalse(settings.importing)
+        XCTAssertNil(settings.sharedLink)
+        await settings.refresh()
+        await FakeServer.whileHeld()
+        FakeServer.forget()
+        settings.edit { $0.walkPace = "fast" }
+        await FakeServer.until("the change is sent") { FakeServer.asked(save).count == 1 }
+        XCTAssertEqual(FakeServer.asked(save).map(\.token), [second])
+        FakeServer.hold(line)
+        settings.importTimetable("https://nusmods.com/timetable/sem-1/share?B=1")
+        await FakeServer.until("the second imports") { FakeServer.asked(line).count == 1 }
+        XCTAssertTrue(settings.importing)
+        FakeServer.release(line)
+        await FakeServer.quiet()
+        XCTAssertFalse(settings.importing)
+        XCTAssertEqual(FakeServer.asked(line).map(\.token), [second])
+    }
 }

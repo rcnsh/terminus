@@ -192,7 +192,9 @@ final class SettingsModel {
         devices = nil
         choices = []
         history = 0
+        importing = false
         imported = nil
+        sharedLink = nil
         unplaced = []
         pairCode = nil
         message = nil
@@ -263,8 +265,8 @@ final class SettingsModel {
             await saver.flush()
             do {
                 let (r, tag) = try await Api(token: token).importTimetable(share)
-                importing = false
                 guard app.session == session else { return }
+                importing = false
                 imported = r
                 unplaced = r.unplaced
                 saver.adopt(ProfileDoc(r.profile), tag: tag)
@@ -274,8 +276,8 @@ final class SettingsModel {
                 }
                 announce(r.summary)
             } catch {
-                importing = false
                 guard app.session == session else { return }
+                importing = false
                 if rejected(error, token) { return }
                 saver.resume()
                 say(failureMessage(error))
