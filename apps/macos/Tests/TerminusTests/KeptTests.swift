@@ -75,8 +75,12 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test func theClocksSkewIsKeptWithTheAnswer() throws {
-        defer { done() }
+        defer {
+            ServerClock.start(skew: 0)
+            done()
+        }
         _ = try reopened(at: staleAt, skew: -600)
+        #expect(ServerClock.skew == -600)
         #expect(Kept.read(.next, as: NextAnswer.self)?.skew == -600)
         let macTenMinutesFast = staleAt.addingTimeInterval(-60 + 600)
         let a = try #require(Kept.read(.next, as: NextAnswer.self)?.body)
