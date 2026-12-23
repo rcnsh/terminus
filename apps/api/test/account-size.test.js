@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
 import worker from '../src/index.ts';
-import { Trip } from '../src/push/tripdo.ts';
+import { MAX_DAY_TRIPS, Trip } from '../src/push/tripdo.ts';
+import { MAX_WATCHES } from '../src/accounts/accounts.ts';
 
 const HELD = {
   profiles: 17_000,
@@ -172,4 +173,26 @@ test('a paired watch adds one session of bounded size', async () => {
   for (const kind of ['apnsla:', 'apnsstart:'])
     assert.equal((await w.send('POST', '/api/me/push', { token: `${kind}${'ab'.repeat(255)}:sandbox` }, as)).status, 200);
   assert.ok(w.held().sessions - before <= A_WATCH_PAIRED, `${w.held().sessions - before} bytes`);
+});
+
+test('trips said "not going" to in a day are kept only for the trips the day keeps', async () => {
+  const w = await world();
+  const classes = Array.from({ length: 60 }, (_, i) => cls(i));
+  assert.equal(await save(w, classes), 200);
+  for (const c of classes) await w.must('POST', '/api/me/signal', { kind: 'skipped', trip: keyOf(c) });
+  assert.equal(w.db.prepare('SELECT COUNT(*) AS n FROM trip_outcomes').get().n, MAX_DAY_TRIPS);
+  await w.must('POST', '/api/me/signal', { kind: 'reset', trip: keyOf(classes[3]) });
+  assert.equal(w.db.prepare('SELECT COUNT(*) AS n FROM trip_outcomes').get().n, MAX_DAY_TRIPS - 1);
+});
+
+test('an account with no email pairs only so many watches', async () => {
+  const w = await world();
+  const watch = { 'x-terminus-client': 'ios-watch/3.12.2-beta.12345678' };
+  const pair = async () => {
+    const { code } = await w.must('POST', '/api/me/pair-code', {});
+    return (await w.send('POST', '/api/pair', { code, name: 'Apple Watch' }, watch)).status;
+  };
+  for (let i = 0; i < MAX_WATCHES; i++) assert.equal(await pair(), 200, `watch ${i + 1}`);
+  assert.notEqual(await pair(), 200, 'one too many');
+  assert.equal(w.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE paired = 1').get().n, MAX_WATCHES);
 });

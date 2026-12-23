@@ -681,9 +681,10 @@ export const ME_ROUTES: MeRoute[] = [
       const readable = onceReadable(env, session.user.id, changed, nowMs);
       const next = await changed;
       logSignal(env, kind);
-      const prefs = outcome
-        ? await prefsAfter(db, session.user.id, profile, nowMs, outcomeWrite(db, session.user.id, key, outcome, nowMs))
-        : await prefsFor(db, session.user.id, profile, nowMs);
+      const prefs =
+        outcome && (rec === null || next?.trips[key])
+          ? await prefsAfter(db, session.user.id, profile, nowMs, outcomeWrite(db, session.user.id, key, outcome, nowMs))
+          : await prefsFor(db, session.user.id, profile, nowMs);
       const rider = { userId: session.user.id, profile, day: next, prefs };
       return json(await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable));
     },

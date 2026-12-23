@@ -1447,10 +1447,13 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
   | `api_keys` | 2,122 | `MAX_KEYS`, web sessions only |
   | `users`, `pair_codes` | 210 | one row each |
 
-  About 88 KB in all. Two stores have no bound on their count, only the
-  request limits: a row of about 210 bytes in `trip_outcomes` for each
-  different trip said "not going" to in a day, kept 35 days, and a session for
-  each watch paired. Feedback needs an email.
+  About 88 KB in all. Two more grow by count and are held by it: a row of
+  about 210 bytes in `trip_outcomes` for each trip said "not going" to in a
+  day, written only for a trip the day's record kept (`MAX_DAY_TRIPS`, 32)
+  and kept 35 days, about 240 KB; and a session for each watch paired, at
+  most `MAX_WATCHES` (5) on an account with no email, counted inside the
+  statement that pairs it, so a sixth is told its code is wrong or has
+  expired. Feedback needs an email.
 - A place code longer than `PROFILE_LIMITS.placeCode` (24) is refused: a code
   padded with spaces is otherwise a known place, and it goes into every trip
   key. A push token is at most `MAX_PUSH_TOKEN` (2,048 characters) and a web

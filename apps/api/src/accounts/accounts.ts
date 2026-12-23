@@ -709,6 +709,8 @@ export function maskEmail(email: string): string {
   return `${local.slice(0, 1)}•••@${domain}`;
 }
 
+export const MAX_WATCHES = 5;
+
 export async function redeemPairCode(
   db: D1Database,
   code: string,
@@ -723,9 +725,10 @@ export async function redeemPairCode(
       .prepare(
         `INSERT INTO sessions (token_hash, user_id, kind, name, created, last_seen, expires, platform, client, paired)
          SELECT ?, p.user_id, 'device', ?, ?, ?, NULL, ?, ?, 1 FROM pair_codes p JOIN users u ON u.id = p.user_id
-          WHERE p.code = ? AND p.expires >= ? AND (u.email IS NOT NULL OR ?) RETURNING user_id`,
+          WHERE p.code = ? AND p.expires >= ? AND (u.email IS NOT NULL OR ?)
+            AND (u.email IS NOT NULL OR (SELECT COUNT(*) FROM sessions s WHERE s.user_id = p.user_id AND s.paired = 1) < ?) RETURNING user_id`,
       )
-      .bind(tokenHash, name, nowMs, nowMs, client.platform, client.client, code, nowMs, isWatch(client) ? 1 : 0),
+      .bind(tokenHash, name, nowMs, nowMs, client.platform, client.client, code, nowMs, isWatch(client) ? 1 : 0, MAX_WATCHES),
     db.prepare('DELETE FROM pair_codes WHERE code = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)').bind(code, tokenHash),
   ]);
   const userId = (made?.results?.[0] as { user_id: string } | undefined)?.user_id;
