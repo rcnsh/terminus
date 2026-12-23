@@ -44,9 +44,9 @@ export function readFeedAuthEarly(env: Env, nowMs: number): void {
 
 const keptSession = (env: Env): Promise<Session | null> => (env.KV.get(KV_TOKEN, 'json') as Promise<Session | null>).catch(() => null);
 
-async function sessionReadEarly(env: Env, nowMs: number): Promise<Session | null> {
+function readEarly(env: Env, nowMs: number) {
   const asked = early.get(env.KV);
-  return asked && within(asked.atMs, nowMs, EARLY_MS) ? asked.session : null;
+  return asked && within(asked.atMs, nowMs, EARLY_MS) ? asked : null;
 }
 
 const versionMemo = kvMemo(TTL.versionMemoMs, async (env: Env) => {
@@ -143,7 +143,7 @@ export async function deviceId(env: Env): Promise<string> {
   if (env.NEXTBUS_DEVICE_ID) return env.NEXTBUS_DEVICE_ID;
   const known = deviceIds.get(env.KV);
   if (known) return known;
-  const stored = (await early.get(env.KV)?.device) ?? (await env.KV.get(KV_DEVICE));
+  const stored = (await readEarly(env, Date.now())?.device) ?? (await env.KV.get(KV_DEVICE));
   if (stored) {
     deviceIds.set(env.KV, stored);
     return stored;
@@ -173,7 +173,7 @@ export async function getSession(
   if (!force && memo && memo.expMs > nowMs && memo.version === version) return memo;
 
   if (!force) {
-    for (const read of [() => sessionReadEarly(env, nowMs), () => keptSession(env)]) {
+    for (const read of [() => readEarly(env, nowMs)?.session, () => keptSession(env)]) {
       const cached = await read();
       if (!cached || cached.expMs <= nowMs || cached.version !== version) continue;
       memos.set(env.KV, cached);
