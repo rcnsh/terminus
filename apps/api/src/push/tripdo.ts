@@ -403,7 +403,7 @@ export class Trip {
 
   private writeRow(): Promise<boolean> {
     const run = this.rowQueue.then(() => this.sendRow());
-    this.rowQueue = run;
+    this.rowQueue = run.catch(() => false);
     return run;
   }
 

@@ -183,3 +183,23 @@ test('a Worker from before the rows still has its change kept, and copied once t
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(Object.keys(rowOf(env).day.trips).sort(), [TRIP, 'b'].sort());
 });
+
+test('one failed read of its own storage does not stop an object writing its row afterwards', async (t) => {
+  quiet(t);
+  const { env } = await tripWorld();
+  await saveSignals(env, 'u', skipped(), FROZEN_NOW);
+  await env.TRIPS.settle();
+  const { storage } = env.TRIPS.instances.get('u');
+  const get = storage.get;
+  let broken = true;
+  storage.get = async (key) => {
+    if (Array.isArray(key) && broken) {
+      broken = false;
+      throw new Error('storage');
+    }
+    return get(key);
+  };
+  const rowed = () => env.TRIPS.get('u').fetch('https://trip/rowed', { method: 'POST', body: '{}' });
+  await assert.rejects(rowed());
+  assert.equal((await (await rowed()).json()).written, true);
+});
