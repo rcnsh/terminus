@@ -294,8 +294,7 @@ async function tiles(req, event) {
   const cache = await caches.open(MAP);
   const kept = await cache.match(TILES);
   if (!kept) return fetch(req);
-  const age = Date.now() - Number(kept.headers.get('x-terminus-kept') ?? 0);
-  if (age > TILES_CHECK_MS && navigator.onLine) event.waitUntil(keepTiles(cache, kept.headers.get('etag')));
+  if (isDue(kept) && navigator.onLine && !isMetered()) event.waitUntil(keepTiles(cache, kept.headers.get('etag')));
   tilesBlob ??= { etag: kept.headers.get('etag'), blob: await kept.blob() };
   const { blob, etag } = tilesBlob;
   const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get('range') ?? '');
@@ -314,9 +313,14 @@ self.addEventListener('message', (event) => {
   if (event.data?.kind === 'keep-map') event.waitUntil(keepMap());
 });
 
+const isMetered = () => self.navigator.connection?.saveData === true || self.navigator.connection?.type === 'cellular';
+const isDue = (kept) => Date.now() - Number(kept.headers.get('x-terminus-kept') ?? 0) > TILES_CHECK_MS;
+
 async function keepMap() {
   const cache = await caches.open(MAP);
-  if (!self.navigator.connection?.saveData && !(await cache.match(TILES))) await keepTiles(cache, null);
+  const kept = await cache.match(TILES);
+  if (!kept && !self.navigator.connection?.saveData) await keepTiles(cache, null);
+  if (kept && isDue(kept) && !isMetered()) await keepTiles(cache, kept.headers.get('etag'));
 }
 
 function keepTiles(cache, etag) {

@@ -25,7 +25,7 @@ import {
   withPlace,
   withoutPlace,
 } from '/account/profile.js';
-import { MAPLIBRE, PMTILES } from '/app/map-files.js';
+import { MAPLIBRE, PMTILES, isDark, styleUrl } from '/app/map-files.js';
 import { Row, WaitingRows } from '/app/board.js';
 
 const BUSES_MS = 5_000;
@@ -134,12 +134,9 @@ let styled = null;
 let protocolAdded = false;
 let fit = null;
 
-const dark = () => window.theme?.dark() ?? window.matchMedia('(prefers-color-scheme: dark)').matches;
-const lang = () => (window.i18n?.lang === 'zh' ? 'zh' : 'en');
-const styleUrl = () => `/map/style.json?theme=${dark() ? 'dark' : 'light'}&lang=${lang()}`;
-const pageInk = () => (dark() ? '#f2efeb' : '#1c1917');
-const pagePaper = () => (dark() ? '#1a1816' : '#ffffff');
-const edgeOf = () => (dark() ? pagePaper() : '#57534e');
+const pageInk = () => (isDark() ? '#f2efeb' : '#1c1917');
+const pagePaper = () => (isDark() ? '#1a1816' : '#ffffff');
+const edgeOf = () => (isDark() ? pagePaper() : '#57534e');
 const colorOf = (svc) => campusData.get()?.routes[svc]?.color ?? '#8a939c';
 const svcVars = (svc) => `--svc:${colorOf(svc)};--svc-ink:${inkOn(colorOf(svc))}`;
 
@@ -497,7 +494,7 @@ function paintBus() {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
-  for (const [r, fill] of [...(dark() ? [] : [[29.5, edgeOf()]]), [27, paper], [22, color]]) {
+  for (const [r, fill] of [...(isDark() ? [] : [[29.5, edgeOf()]]), [27, paper], [22, color]]) {
     g.fillStyle = fill;
     g.beginPath();
     g.arc(size / 2, size / 2, r, 0, Math.PI * 2);

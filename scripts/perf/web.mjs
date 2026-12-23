@@ -22,6 +22,7 @@ const { values: o } = parseArgs({
 });
 const RUNS = Number(o.runs);
 const LONGEST_WAIT_MS = 30_000;
+const AHEAD_AFTER_MS = 11_000;
 const LCP_SETTLES_MS = 500;
 const APP_MARK_WITHIN_MS = 1_000;
 const STARTS_AT = teachingWednesday(Date.now());
@@ -33,6 +34,8 @@ const NOTES = {
   P1: 'Sum of the waits between taps, with nothing typed or chosen; waits holds each one.',
   P5: MAP_NOTE,
   P5c: MAP_NOTE,
+  'P5.ahead': MAP_NOTE,
+  'P5c.ahead': MAP_NOTE,
 };
 const NAMES = {
   P1: 'fresh visit to first card',
@@ -48,6 +51,8 @@ const NAMES = {
   P5: 'map first frame (route lines)',
   P5b: 'pick a service to its live buses',
   P5c: 'map streets drawn',
+  'P5.ahead': 'first map visit on Wi-Fi, ten seconds after a launch',
+  'P5c.ahead': 'the same, to the streets',
   P6: 'save a profile change',
   P8: 'plan a trip to a favourite',
   P10: 'landing page largest paint',
@@ -283,7 +288,21 @@ async function map(v) {
   await v.take('P5b', () => v.tap(`.map-pills button:has-text("${serviceFor(v.run)}")`, ['buses'], 'map_first_bus'));
 }
 
-const GROUPS = { landing, firstRun, app, 'app.old': appOld, map, 'firstRun.nofix': firstRun, 'app.nofix': appNoFix };
+async function mapAhead(v) {
+  await v.context.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { type: 'wifi', saveData: false } }));
+  await v.freshPage();
+  await v.load('/app/', 'freshCard');
+  await v.page.evaluate(() => navigator.serviceWorker.ready);
+  await v.link.quiet();
+  await v.freshPage();
+  await v.load('/app/', 'freshCard');
+  await v.page.waitForTimeout(AHEAD_AFTER_MS);
+  await v.link.quiet();
+  await v.take('P5.ahead', () => v.tap(TAB('map'), ['routeLines', 'streets'], 'map_first_frame'));
+  await v.take('P5c.ahead', () => v.wait('streets', 'tap'));
+}
+
+const GROUPS = { 'map.ahead': mapAhead, landing, firstRun, app, 'app.old': appOld, map, 'firstRun.nofix': firstRun, 'app.nofix': appNoFix };
 
 async function returningAccount() {
   const { token } = await askJson({ port: PORTS.stub, method: 'POST', path: '/__stub/session' });

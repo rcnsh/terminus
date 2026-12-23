@@ -137,7 +137,19 @@ export function timeout(ms) {
 
 const unreachable = () => new Error(t("Couldn't reach terminus. Check your connection."));
 
-export async function send(path, { timeoutMs = SEND_TIMEOUT_MS, asked = null, ...init } = {}) {
+let inFlight = 0;
+export const isAsking = () => inFlight > 0;
+
+export async function send(path, options) {
+  inFlight++;
+  try {
+    return await sendNow(path, options);
+  } finally {
+    inFlight--;
+  }
+}
+
+async function sendNow(path, { timeoutMs = SEND_TIMEOUT_MS, asked = null, ...init } = {}) {
   const scope = scopeOf(String(path));
   if (Date.now() < quietUntil[scope]) throw Object.assign(new Error(t('terminus is busy. Try again in a minute.')), { status: 429 });
   const signal = init.signal && AbortSignal.any ? AbortSignal.any([init.signal, timeout(timeoutMs)]) : (init.signal ?? timeout(timeoutMs));

@@ -35,7 +35,7 @@ node scripts/perf/report.mjs build/perf         # Markdown tables from result fi
 
 Results go to `build/perf/` (not in git; `--out` moves them), each link's log
 to `logs/` beside them. `--runs N` takes more runs than 10. `web.mjs` also takes `--group
-landing|firstRun|app|app.old|map|firstRun.nofix|app.nofix` and `--temp cold|warm` for a
+landing|firstRun|app|app.old|map|map.ahead|firstRun.nofix|app.nofix` and `--temp cold|warm` for a
 part of it; `api.mjs --only <text>` takes the routes
 whose name has that text, and `--profile none|wifi|slow4g` a part of its run.
 
@@ -285,6 +285,7 @@ connection.
 | P5 | tapping Map | the first frame drawing over 1,000 indices: the route lines (the bare background draws 24) |
 | P5b | tapping a service's pill, streets drawn | "3 buses on D2" |
 | P5c | tapping Map | the first frame drawing over 10,000 indices: the streets (about 65,000) |
+| P5.ahead, P5c.ahead | tapping Map for the first time, 11 s after a launch, the browser saying it is on Wi-Fi (`map.ahead`) | as P5 and P5c |
 | P6 | switching "Allow for packed buses" | the "Saved" toast |
 | P8 | tapping the KR MRT favourite | its card, from a live answer as in P3b |
 | P10 | opening `/` | its largest paint |
@@ -294,7 +295,9 @@ connection.
 | P4.now.nofix | tapping Now, from Nearby | the card |
 
 - In P1 and P2, warm is someone signed out who has been here before.
-- P6 includes the 400 ms the app waits for more changes before it saves.
+- P6 is a switch, which the web saves at the tap. The apps wait 400 ms for more
+  changes first, and P6 includes it.
+- `map.ahead` isn't in a run unless asked for: it waits 11 s before each tap.
 - P8: the web has no button that starts a trip. The server follows one by
   itself, so planning a trip is the nearest a tap comes.
 - `.nofix`: location is allowed, but no fix ever comes, as on a phone whose GPS

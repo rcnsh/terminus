@@ -1980,7 +1980,17 @@ map; and Settings. It uses the same routes as the account page, with the session
   says so with `keep-map`), with `no-store`: Chromium holds a range request
   back while a cacheable download of the same address is on its way (seen on
   23 December 2026). With Data Saver on it isn't fetched, so there is no
-  map offline. Mediabunny is the dashboard's and never kept.
+  map offline. The weekly check waits while the browser says it is on mobile
+  data; one that doesn't say checks as before.
+  *Ahead of the first visit* (`mapAhead` in `app/map-files.js`): once a launch's
+  own card has been in front for 10 s with no API request on its way, the page
+  asks for the whole file, the style and the map's code, at low priority and
+  once per page load. Only where `navigator.connection.type` is `wifi` or
+  `ethernet`, Data Saver is off, setup is done and there is no copy checked this
+  week. Safari, Firefox and Chrome on a computer don't say what they are on, so
+  they fetch nothing ahead. A visit to the map meanwhile takes its own pieces
+  from the network and waits for no one; the whole file is still fetched once.
+  Mediabunny is the dashboard's and never kept.
 - **Offline, all day.** Once the kept answer has gone stale (its bus has
   left, or 15 minutes have passed) and the network is still down, every app
   falls back to the day plan it kept from `/api/me/day`: the next class's

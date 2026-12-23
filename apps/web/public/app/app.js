@@ -25,6 +25,7 @@ import {
   dropTiming,
   endTiming,
   hour12,
+  isAsking,
   noteKeptDate,
   send,
   serverNow,
@@ -51,7 +52,7 @@ import { SearchBox } from '/account/search-box.js';
 import { ServicesSkeleton } from '/app/board.js';
 import { PinnedSkeleton, SignSkeleton, StopSign, anyGuess, keepPinCount, pinAccount } from '/app/sign.js';
 import { offlineNext } from '/app/offline.js';
-import { preloadMap } from '/app/map-files.js';
+import { mapAhead, preloadMap } from '/app/map-files.js';
 import {
   FIX_FRESH_MS,
   FIX_GRACE_MS,
@@ -296,6 +297,24 @@ async function refresh({ timed = false, back = false, launch = false } = {}) {
   }
 }
 
+const AHEAD_MS = 10_000;
+let aheadTimer = null;
+let isAhead = false;
+function mapAheadSoon(ms = AHEAD_MS) {
+  clearTimeout(aheadTimer);
+  aheadTimer = null;
+  if (isAhead || !fetchedAt || !nowShown()) return;
+  aheadTimer = setTimeout(() => {
+    aheadTimer = null;
+    if (me.get()?.onboarding !== null) return;
+    if (isAsking()) return mapAheadSoon(1_000);
+    isAhead = true;
+    mapAhead();
+  }, ms);
+}
+
+tab.subscribe(() => mapAheadSoon());
+
 const updatedAt = (ms) => t('Updated {0}', clock(new Date(ms).toISOString()));
 const isToday = (plan) => plan?.date === sgtDate(serverNow());
 
@@ -308,6 +327,7 @@ function showAnswer(to, { data, cached }) {
     endTiming('onboarding_first_card');
     fetchedAt = Date.now();
     atMarks(data);
+    if (!aheadTimer) mapAheadSoon();
   } else dropCardWaits();
   updated.set(updatedAt(cached === null ? serverNow() : onServerClock(cached)));
   if (JSON.stringify(data.places ?? []) !== JSON.stringify(places.get())) places.set(data.places ?? []);
@@ -1553,6 +1573,7 @@ async function start() {
   window.addEventListener('hashchange', showTab);
   showTab();
   await first;
+  document.addEventListener('visibilitychange', () => mapAheadSoon());
   setInterval(() => nowShown() && refresh({ timed: true }), REFRESH_MS);
   document.addEventListener('visibilitychange', () => nowShown() && refresh({ timed: true, back: true }));
   setInterval(() => nearbyShown() && refreshNearby({ timed: true }), REFRESH_MS);

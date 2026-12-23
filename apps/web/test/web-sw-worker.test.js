@@ -603,6 +603,53 @@ test('with Data Saver on, the offline copy of the map is not fetched', async () 
   assert.deepEqual(asked, []);
 });
 
+const DAY = 86_400_000;
+for (const [name, connection, age, whole] of [
+  ['on Wi-Fi, a week old: checked', { type: 'wifi' }, 8, 1],
+  ['in a browser that does not say, a week old: checked', undefined, 8, 1],
+  ['on Wi-Fi, checked this week: left alone', { type: 'wifi' }, 6, 0],
+  ['on mobile data, a week old: left for Wi-Fi', { type: 'cellular' }, 8, 0],
+  ['with Data Saver on, a week old: left', { type: 'wifi', saveData: true }, 8, 0],
+])
+  test(`the kept map file, ${name}, whether the map is opened or the page asks ahead`, async () => {
+    for (const how of ['map', 'ahead']) {
+      const asked = [];
+      const w = worker({
+        fetch: async (req, init) => (asked.push([req, init?.headers?.['if-none-match']]), new Response(null, { status: 304 })),
+      });
+      w.ctx.self.navigator.connection = connection;
+      const cache = await w.caches.open(w.get('MAP'));
+      const headers = { etag: '"t"', 'x-terminus-kept': String(Date.now() - age * DAY) };
+      await cache.put('/map/campus.pmtiles', new Response('0123456789', { headers }));
+      if (how === 'ahead') await w.run('message', { data: { kind: 'keep-map' } });
+      else {
+        const { responded, waits } = w.dispatch('/map/campus.pmtiles', { headers: { range: 'bytes=2-4' } });
+        assert.equal(await (await responded).text(), '234');
+        await Promise.all(waits);
+      }
+      assert.deepEqual(asked, whole ? [['/map/campus.pmtiles', '"t"']] : [], how);
+    }
+  });
+
+test('the map opened while its file is being fetched ahead: its pieces come, and the file is fetched once', async () => {
+  const asked = [];
+  const net = held();
+  const w = worker({
+    fetch: async (req) => {
+      asked.push(typeof req === 'string' ? 'whole' : 'piece');
+      return typeof req === 'string' ? net.promise : new Response('234', { status: 206 });
+    },
+  });
+  const ahead = w.run('message', { data: { kind: 'keep-map' } });
+  await new Promise((ok) => setImmediate(ok));
+  assert.equal(await (await within(w.dispatch('/map/campus.pmtiles', { headers: { range: 'bytes=2-4' } }).responded)).text(), '234');
+  const drawn = w.run('message', { data: { kind: 'keep-map' } });
+  await new Promise((ok) => setImmediate(ok));
+  net.release(new Response('0123456789', { headers: { etag: '"t"' } }));
+  await Promise.all([ahead, drawn]);
+  assert.deepEqual(asked, ['whole', 'piece']);
+});
+
 test('offline, the campus kept in the other language is used rather than no map', async () => {
   let online = true;
   const w = worker({

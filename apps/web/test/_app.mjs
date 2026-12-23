@@ -18,14 +18,17 @@ export const setNow = (ms) => void (shift = ms - realNow());
 
 export const realTimeout = globalThis.setTimeout;
 const later = new Map();
+const waits = new Map();
 const realClear = globalThis.clearTimeout;
 globalThis.setTimeout = (f, ms, ...args) => {
   const timer = realTimeout(f, ms, ...args);
   if (ms >= 5_000 && ms < 8_000) later.set(timer, f);
-  return ms > 1_000 ? timer.unref() : timer;
+  if (ms === 10_000 || ms === 1_000) waits.set(timer, { f, ms });
+  return ms >= 1_000 ? timer.unref() : timer;
 };
 globalThis.clearTimeout = (timer) => {
   later.delete(timer);
+  waits.delete(timer);
   realClear(timer);
 };
 export const marksDue = () => later.size;
@@ -35,6 +38,15 @@ export const passMarks = async () => {
     f();
   }
   await settle(20);
+};
+export const passWait = async (ms) => {
+  const due = [...waits].filter(([, x]) => x.ms === ms);
+  for (const [timer, { f }] of due) {
+    clearTimeout(timer);
+    f();
+  }
+  await settle(20);
+  return due.length;
 };
 export const wait = (ms) => new Promise((done) => realTimeout(done, ms));
 
@@ -74,6 +86,7 @@ export function visit(url, html = '') {
   frames = [];
   intervals.length = 0;
   later.clear();
+  waits.clear();
   performance.clearMeasures();
   globalThis.requestAnimationFrame = (f) => frames.push(f);
   globalThis.sessionStorage = memoryStorage();
@@ -136,16 +149,26 @@ export async function openApp({
   controlled = false,
   lang = 'en',
   clock = '24',
+  me = { email: 'a@u.nus.edu', onboarding: null },
+  connection,
+  keptMapAt = null,
+  keptAfterMs = 0,
+  onFirstFrame = () => {},
 } = {}) {
   const { load } = visit(`https://terminus.run/app/${hash}`, '<div id="rail"></div><div id="root"></div>');
   globalThis.matchMedia = (q) => ({ matches: wide && /min-width/.test(q), addEventListener() {}, removeEventListener() {} });
   const asked = [];
   globalThis.caches = {
-    match: async (url) => (/\/api\/me\/next\?/.test(url) ? kept(keptNext, keptAt) : kept(keptDay, keptAt)) ?? undefined,
+    match: async (url) => {
+      if (keptAfterMs) await wait(keptAfterMs);
+      return url === '/map/campus.pmtiles'
+        ? keptMapAt && new Response('', { headers: { 'x-terminus-kept': String(keptMapAt) } })
+        : ((/\/api\/me\/next\?/.test(url) ? kept(keptNext, keptAt) : kept(keptDay, keptAt)) ?? undefined);
+    },
   };
   globalThis.fetch = (path, init = {}) => {
     const url = new URL(path, 'https://terminus.run');
-    if (url.pathname === '/api/me') return Promise.resolve(Response.json({ email: 'a@u.nus.edu' }));
+    if (url.pathname === '/api/me') return Promise.resolve(Response.json(me));
     if (url.pathname === '/api/me/profile') return Promise.resolve(Response.json(profile));
     return new Promise((ok, fail) => {
       const one = {
@@ -168,7 +191,13 @@ export async function openApp({
   place?.install();
   useLang(lang);
   localStorage.setItem('terminus.clock', clock);
-  const worker = { controller: controlled ? {} : null, register: async () => {}, addEventListener() {} };
+  Object.defineProperty(navigator, 'connection', { value: connection, configurable: true });
+  const told = [];
+  const worker = {
+    controller: controlled ? { postMessage: (x) => told.push(x.kind) } : null,
+    register: async () => {},
+    addEventListener() {},
+  };
   Object.defineProperty(navigator, 'serviceWorker', { value: worker, configurable: true });
   globalThis.terminusAsked = undefined;
   if (early) {
@@ -178,13 +207,21 @@ export async function openApp({
   }
   const askedEarly = asked.length;
   const D = await load('account/dom.js');
+  const root = document.getElementById('root');
+  const drawing = new MutationObserver(() => {
+    drawing.disconnect();
+    onFirstFrame();
+  });
+  drawing.observe(root, { childList: true });
   await load('app/app.js');
   await settle(20);
+  if (keptAfterMs) await wait(keptAfterMs + 20);
   const of = (path) => asked.filter((x) => x.path === `/api/me/${path}`);
   return {
     D,
     load,
     asked,
+    told,
     askedEarly,
     next: () => of('next'),
     day: () => of('day'),
