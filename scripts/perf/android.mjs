@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -81,10 +81,13 @@ const LINK = STUB + 1;
 const PARTS = join(o.out, 'parts');
 const stopAt = performance.now() + Number(o.minutes) * 60_000;
 if (!existsSync(o.apk)) refuse(`no APK at ${o.apk}: build it first (docs/performance.md, Android)`);
-const commit = buildIn(execFileSync('unzip', ['-p', o.apk, 'classes*.dex'], { maxBuffer: 256e6 }).toString('latin1'));
+mkdirSync(PARTS, { recursive: true });
+const MEASURED_APK = join(resolve(o.out), 'measured.apk');
+copyFileSync(o.apk, MEASURED_APK);
+const commit = buildIn(execFileSync('unzip', ['-p', MEASURED_APK, 'classes*.dex'], { maxBuffer: 256e6 }).toString('latin1'));
 if (!commit)
   refuse(`${o.apk} is not a benchmark build, so it may call terminus.run: build it with -Pbenchmark (docs/performance.md, Android)`);
-const apk = createHash('sha256').update(readFileSync(o.apk)).digest('hex');
+const apk = createHash('sha256').update(readFileSync(MEASURED_APK)).digest('hex');
 
 class OutOfTime extends StopTaking {}
 class DeviceGone extends StopTaking {}
@@ -154,7 +157,7 @@ async function prepareDevice() {
 async function installFresh() {
   await shell(`pm uninstall ${APP}; true`);
   waits.build = null;
-  await agent('install', APP, resolve(o.apk));
+  await agent('install', APP, MEASURED_APK);
   await allow();
   await watchLog();
 }
@@ -601,7 +604,6 @@ function traffic() {
   return `${sent} of ${requests.length} requests went to /api/timings, on ${connections} connections from the app`;
 }
 
-mkdirSync(PARTS, { recursive: true });
 const jobs = o.unit.flatMap((unit) => o.profile.map((profile) => ({ unit, profile })));
 if (o.again)
   for (const { unit, profile } of jobs)

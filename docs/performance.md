@@ -378,6 +378,9 @@ the same command on the next lease and it goes on from the runs it had,
 as long as the APK is the same file. Given another, even one built from
 the same commit with other edits, it refuses: `--again` measures anew,
 `--out` puts the results elsewhere.
+The runner copies the APK to `measured.apk` in `--out` as it starts, and
+installs and names that copy, so a build made during a run changes nothing
+until the next one.
 `--unit` and `--profile`, repeatable, take a part of it. A unit that can't be
 set up or a path that can't be finished is printed as `NOT MEASURED`, the
 rest go on, and the exit status is 1; the same command tries only those
