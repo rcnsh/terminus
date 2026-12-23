@@ -119,7 +119,10 @@ final class AppModel {
         let now = ServerClock.now
         if plan?.fromEarlierDay(at: now) == true { fetchedAt = nil }
         let kept = answers.filter { !$0.value.fromEarlierDay(at: now) }
-        if kept.count != answers.count { answers = kept }
+        if kept.count != answers.count {
+            for t in answers.keys where kept[t] == nil { answeredAt[key(t)] = nil }
+            answers = kept
+        }
         if let day, let date = day.date, date < OfflineDay.sgtDate(now) {
             dayPane = .of(kept: day, now: now)
             self.day = nil
@@ -129,7 +132,7 @@ final class AppModel {
     var lastLoadFailed: Bool { error != nil || updateRequired }
 
     var updatedAt: Date? {
-        if let fetchedAt { return fetchedAt.addingTimeInterval(ServerClock.skew) }
+        if let at = answeredAt[key(target)] { return at.addingTimeInterval(ServerClock.skew) }
         return answer.flatMap { $0.isPast(at: ServerClock.now) ? $0.saidAt : nil }
     }
 
@@ -268,6 +271,7 @@ final class AppModel {
         {
             setAdded(Array(([Added(code: code, label: label)] + added).prefix(Added.max)))
         }
+        dropEarlierDays()
         target = t
         error = nil
         if t == .plan { Timings.drop(.placeCard) } else { Timings.begin(.placeCard, cards: .askedSince(Date())) }

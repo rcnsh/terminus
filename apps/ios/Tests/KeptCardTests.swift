@@ -145,6 +145,40 @@ final class OldAnswerTests: XCTestCase {
         XCTAssertNil(shared.updatedAt)
     }
 
+    func testAnOldFavouriteSaysWhenItIsFrom() async {
+        FakeServer.reply(FakeServer.next, .init(body: String(decoding: said(0, staleIn: 600), as: UTF8.self)))
+        shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        await FakeServer.until("the card") { shared.plan != nil }
+        await FakeServer.quiet()
+        shared.select(.place(key: "home"))
+        await FakeServer.quiet()
+        let favourite = shared.updatedAt
+        XCTAssertNotNil(favourite)
+        try? await Task.sleep(for: .milliseconds(1_200))
+        shared.select(.plan)
+        await FakeServer.quiet()
+        XCTAssertGreaterThan(shared.updatedAt!.timeIntervalSince(favourite!), 1)
+        FakeServer.hold(FakeServer.next)
+        shared.select(.place(key: "home"))
+        XCTAssertEqual(shared.updatedAt, favourite, "the time of the card shown, not of the last refresh")
+        shared.select(.code("COM3", label: "COM3"))
+        XCTAssertNil(shared.updatedAt, "nothing shown yet")
+        FakeServer.release(FakeServer.next)
+    }
+
+    func testYesterdaysFavouriteIsNotShown() async {
+        FakeServer.reply(FakeServer.next, .init(body: String(decoding: said(24 * 3600, staleIn: nil), as: UTF8.self)))
+        shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        shared.select(.place(key: "home"))
+        await FakeServer.quiet()
+        XCTAssertNotNil(shared.answer)
+        shared.target = .plan
+        FakeServer.hold(FakeServer.next)
+        shared.select(.place(key: "home"))
+        XCTAssertNil(shared.answer)
+        FakeServer.release(FakeServer.next)
+    }
+
     func testAFailedRefreshKeepsTheOldCardOrTodaysPlan() async {
         FakeServer.reply(FakeServer.next, .init(body: String(decoding: said(0, staleIn: -1), as: UTF8.self)))
         FakeServer.reply(FakeServer.day, .init(status: 503))
