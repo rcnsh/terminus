@@ -866,7 +866,14 @@ async function openSettings() {
   settings.set({ status: 'loading', mod: null });
   try {
     if (!me.get()) me.set(await askMe());
-    const [mod] = await Promise.all([import('/account/settings.js'), import('/account/settings-pages.js'), loadProfile(), loadCampus()]);
+    const isHeld = profile.get() !== null;
+    if (isHeld) reloadProfile().catch(() => {});
+    const [mod] = await Promise.all([
+      import('/account/settings.js'),
+      import('/account/settings-pages.js'),
+      isHeld ? null : loadProfile(),
+      loadCampus(),
+    ]);
     settings.set({ status: 'ready', mod });
     if (shared) mod.offerImport(shared);
     shared = null;

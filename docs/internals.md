@@ -1804,9 +1804,11 @@ map; and Settings. It uses the same routes as the account page, with the session
   app draws it the first time Settings opens, without the preview (Now has the
   card) and with Sign out or Add an email in Account. Both read and change one
   copy of the profile (`account/profile.js`), which the map's "Save as place"
-  changes too, so a place saved on the map is in Settings at once. It's
-  fetched afresh each time Settings opens again (it may have changed on
-  another device), unless a change here is still waiting to be saved.
+  changes too, so a place saved on the map is in Settings at once. A copy
+  Nearby, Stops or the map has loaded is shown at once, the first time Settings
+  opens too; with none, Settings waits for it. It's fetched afresh behind each
+  opening (it may have changed on another device), unless a change here is still
+  waiting to be saved.
 - **Settings' pages.** A list in three short cards with headings: Your day
   (Your trips, Timetable, Favourites, Notifications in the app), Account
   (Account, Devices) and Display (Language and time, and Appearance, whose
