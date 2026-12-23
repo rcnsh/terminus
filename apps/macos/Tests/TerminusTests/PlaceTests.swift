@@ -182,6 +182,67 @@ extension TokenStoreTests {
         #expect(app.day != nil && app.day?.date != "2000-01-01")
     }
 
+    private func list(_ note: String) -> String {
+        #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[],"note":"\#(note)"}"#
+    }
+
+    @MainActor private func listsPerPlace(cardFailsAt lat: String) {
+        FakeServer.answer("/api/me/next", from: lat, status: 503, with: #"{"error":"x"}"#)
+        FakeServer.answer("/api/me/day", from: lat, with: list("there"))
+        for before in [nil, sent(0)] { FakeServer.answer("/api/me/day", from: before, with: list("here")) }
+    }
+
+    @MainActor @Test(arguments: [nil, place(age: 90)]) func aListWhoseCardFailsIsNotShownUnderTheOldCard(_ held: CLLocation?) async {
+        let app = await launched(
+            holding: ["/api/me/next"], from: Locator(standIn: FakePlace(held: held, comes: place(300)), longestS: 2))
+        defer { quit(app) }
+        listsPerPlace(cardFailsAt: sent(300))
+        FakeServer.release("/api/me/next")
+        await until { FakeServer.latitudes("/api/me/next").count == 2 && !app.finding }
+        await until { app.day != nil }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(app.plan != nil && app.day?.note == "here")
+        FakeServer.answer("/api/me/next", from: sent(300), with: FakeServer.replies["/api/me/next"]!)
+        await app.refresh()
+        await until { app.day?.note == "there" }
+        #expect(app.day?.note == "there")
+    }
+
+    @MainActor @Test func aPollsListWaitsForTheCardOfItsPlaceAndIsNotAskedForTwice() async {
+        let fake = FakePlace(held: place(age: 130))
+        let (app, _) = await nexts(fake)
+        defer { quit(app) }
+        app.popoverOpen = true
+        await until { !app.loading }
+        listsPerPlace(cardFailsAt: sent(300))
+        app.stop()
+        app.dayFetched = nil
+        fake.comes = place(300)
+        await app.refresh(waiting: false)
+        await until { FakeServer.latitudes("/api/me/day").last == sent(300) }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(app.error != nil && app.day != nil && app.day?.note != "there")
+        FakeServer.answer("/api/me/next", from: sent(300), with: FakeServer.replies["/api/me/next"]!)
+        await app.refresh(waiting: false)
+        await until { app.day?.note == "there" }
+        #expect(app.day?.note == "there")
+        #expect(FakeServer.latitudes("/api/me/day").filter { $0 == sent(300) }.count == 1)
+    }
+
+    @MainActor @Test func aFavouritesNewPlaceLeavesTheListWithThePlansCard() async {
+        let fake = FakePlace(held: place(age: 90))
+        let (app, _) = await nexts(fake)
+        defer { quit(app) }
+        app.popoverOpen = true
+        await until { !app.loading }
+        fake.comes = place(300)
+        app.dayFetched = nil
+        app.select(.place(key: "mrt"))
+        await until { FakeServer.latitudes("/api/me/next").last == sent(300) && !app.finding }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(Set(FakeServer.latitudes("/api/me/day")) == [sent(0)])
+    }
+
     @MainActor @Test func aPollWaitsForTheFixAndSendsOneRequest() async {
         let fake = FakePlace(held: place(age: 130))
         let (app, _) = await nexts(fake)

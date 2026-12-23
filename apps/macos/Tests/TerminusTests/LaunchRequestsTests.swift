@@ -14,6 +14,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         var statuses: [String: Int] = [:]
         var bodies: [String: String] = [:]
         var senders: [String: [String]] = [:]
+        var perPlace: [String: (status: Int, body: String)] = [:]
     }
 
     private static let lock = NSLock()
@@ -43,6 +44,9 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     static func hold(_ paths: String...) { lock.withLock { state.held.formUnion(paths) } }
     static func answer(_ path: String, to token: String, with body: String) {
         lock.withLock { state.bodies["\(path) \(token)"] = body }
+    }
+    static func answer(_ path: String, from lat: String?, status: Int = 200, with body: String) {
+        lock.withLock { state.perPlace["\(path) \(lat ?? "-")"] = (status, body) }
     }
     static func senders(_ path: String) -> [String] { lock.withLock { state.senders[path] ?? [] } }
     static func answer(_ path: String, status: Int) { lock.withLock { state.statuses[path] = status } }
@@ -89,7 +93,10 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     }
 
     private func answer(_ body: String? = nil) {
-        let (status, own) = Self.lock.withLock { (Self.state.statuses[path] ?? 200, Self.state.bodies["\(path) \(token)"]) }
+        let (status, own) = Self.lock.withLock {
+            let here = Self.state.perPlace["\(path) \(lat ?? "-")"]
+            return (here?.status ?? Self.state.statuses[path] ?? 200, here?.body ?? Self.state.bodies["\(path) \(token)"])
+        }
         let http = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])!
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data((body ?? own ?? Self.replies[path] ?? "{}").utf8))

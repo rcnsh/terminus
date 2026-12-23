@@ -156,6 +156,11 @@ struct Here {
         known.map { now.timeIntervalSince($0.timestamp) > freshS } ?? true
     }
 
+    func isNear(_ other: Here) -> Bool {
+        guard !rough, !other.rough, let fix, let there = other.fix else { return rough == other.rough }
+        return there.distance(from: fix) <= Self.movedM
+    }
+
     func isMoved(by new: CLLocation?) -> Bool {
         guard let new, new.horizontalAccuracy >= 0, new.horizontalAccuracy <= Self.roughM else { return false }
         guard let fix, !rough else { return true }

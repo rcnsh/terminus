@@ -4401,9 +4401,14 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   it goes with the second request, or alone once the fix has failed; then
   the first card asked for from a known place, a poll's included, brings the
   list along once more. A list asked for from an older place is dropped. A
-  chip, a button on the card, a refresh or signing out drops that second
-  request. The header says "Finding where you are…" meanwhile, when the
-  first request had no place or a rough one.
+  list goes on screen only with a plan's card from its own place (both
+  within 50 m, or both with none): one that comes before its card, or whose
+  card fails, waits for the next card from there, and while there is no list
+  for today the one from the card's own place is asked for once. On a
+  favourite or Nearby the list is asked for from the place the plan's card
+  had. A chip, a button on the card, a refresh or signing out drops that
+  second request. The header says "Finding where you are…" meanwhile, when
+  the first request had no place or a rough one.
   Nearby with no place waits up to 1.5 s for the fix before asking. A poll,
   waking up and a save in Settings, which nobody waits for, send one request,
   with the place the app last used while it is recent (10 minutes, 2 with the
@@ -4423,20 +4428,20 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   kept. At launch the skew is taken up first; then today's card shows at
   once, as an old card (muted, no times, "Updating times…", "These times are
   old" once a refresh fails) when it is past its `staleAt`. One from an
-  earlier day isn't shown, nor is one opened on after midnight, a favourite's
-  included. An old card
-  looks the same whatever it was for (a ride, arrived, in class, off hours)
-  and however it got old: its title and what it is for stay, with the bus
-  icon; the phase, warnings, notices and "Leave now" go, and "Updated" gives
-  the card's own `asOf`, not the last refresh's time. A kept answer
-  never counts as asked for (`planFetched` stays nil) and never reaches
-  `LeaveNotifier`. The menu bar's text goes by the same rule: a card's
-  `glance` shows from the first frame while the card isn't old, kept or not,
-  and the bus icon stands alone from its `staleAt` until a newer answer,
-  whether or not a refresh has failed (then the timetable's next class, if
-  there is one). It is a clock time and never counts down, so it can name a
-  minute that has gone: a bus's for up to 30 s after it leaves, a leave-by
-  or "Off 09:55" until `staleAt`, 15 minutes after the answer at most.
+  earlier day isn't shown, nor is one opened on after midnight, a
+  favourite's included. An old card looks the same whatever it was for (a
+  ride, arrived, in class, off hours) and however it got old: its title and
+  what it is for stay, with the bus icon; the phase, warnings, notices and
+  "Leave now" go, and "Updated" gives the card's own `asOf`, not the last
+  refresh's time. A kept answer never counts as asked for (`planFetched`
+  stays nil) and never reaches `LeaveNotifier`. The menu bar's text goes by
+  the same rule: a card's `glance` shows from the first frame while the card
+  isn't old, kept or not, and the bus icon stands alone from its `staleAt`
+  until a newer answer, whether or not a refresh has failed (then the
+  timetable's next class, if there is one). It is a clock time and never
+  counts down, so it can name a minute that has gone: a bus's for up to 30 s
+  after it leaves, a leave-by or "Off 09:55" until `staleAt`, 15 minutes
+  after the answer at most.
   One clock (`startClock`) turns the header, the card's box and the menu bar
   old together, at the `staleAt` of the plan or the card on screen; it sets
   its wait again whenever either changes.
