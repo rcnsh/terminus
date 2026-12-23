@@ -1,9 +1,7 @@
+import { sgtDate } from '../account/dom.js';
+
 export const CLASS_GRACE_MS = 15 * 60_000;
 export const HOME_FOR_MS = 60 * 60_000;
-
-export function sgtDate(nowMs) {
-  return new Date(nowMs + 8 * 3_600_000).toISOString().slice(0, 10);
-}
 
 export function offlineNext(day, nowMs) {
   if (!day || day.date !== sgtDate(nowMs)) return null;

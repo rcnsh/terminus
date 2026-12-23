@@ -1577,6 +1577,17 @@ map; and Settings. It uses the same routes as the account page, with the session
   comes later brings the card again when the first went without (or with
   one the API drops, over 200 m) or it's over 50 m away. `acc` is the
   accuracy plus a walk's worth of the fix's age.
+- **The last card, on reopening.** The service worker's copy of the card is
+  drawn at once. Once old (`isStale` in `account/preview.js`: past its
+  `staleAt`, from an earlier day in Singapore by its `asOf`, or with no card),
+  it is marked so: the heading and title in the muted ink, "Updating times…"
+  for the rest, no countdown, and under it when it is from. One from an earlier
+  day isn't shown, nor is that day's plan: a dimmed class that isn't today's
+  would still be read. If the fresh answer fails, today's kept plan answers when
+  it has something left (`offlineNext`); otherwise the old card stays and says
+  "These times are old" until an answer comes. How far this device's clock is
+  out is worked out from the kept reply itself (its `Date` against
+  `x-terminus-cached`, `noteKeptDate`), until this visit's first live reply.
 - **Pull to refresh** (`app/pull.js`, numbers tested by web-pull.test.js).
   On Now, Nearby and the Stops tab, by touch only: the sky stretches, and
   the horizon's own bus (or one in the tab's first service's colour)
@@ -1783,7 +1794,8 @@ map; and Settings. It uses the same routes as the account page, with the session
   | Metric | From | Until |
   | --- | --- | --- |
   | `launch_first_frame` | the navigation's start | the tabs and the first tab's skeleton drawn |
-  | `launch_first_card` | the navigation's start | a card on Now, kept or fresh |
+  | `launch_first_card` | the navigation's start | a card on Now that isn't old, kept or fresh |
+  | `launch_old_card` | the navigation's start | the kept card, marked old. Never sent (`NEVER_SENT`) |
   | `launch_fresh_card` | the navigation's start | the card from this launch's own answer |
   | `start_tap_next_screen` | "Use terminus in this browser only" | setup's first step |
   | `onboarding_first_card` | setup's last tap, or Skip setup | the first card asked for after it |

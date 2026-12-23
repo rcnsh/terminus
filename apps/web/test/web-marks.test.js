@@ -7,7 +7,7 @@ import { page, settle } from './_dom.mjs';
 import { memoryStorage, read, useLang } from './_web.mjs';
 
 const PROFILE = { version: 1, places: [], trips: [], pinnedStops: [], seen: [], clock: 'auto' };
-const LIVE = { ...classBus, card: { ...classBus.card, staleAt: null } };
+const LIVE = { ...classBus, asOf: new Date().toISOString(), card: { ...classBus.card, staleAt: null } };
 
 let frames = [];
 let copies = 0;

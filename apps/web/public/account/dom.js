@@ -22,6 +22,7 @@ const MOST_WAITING = 200;
 const started = new Map();
 const timedBefore = new Set();
 export const timings = [];
+const NEVER_SENT = new Set(['launch_old_card']);
 export const timingSwitch = { on: false };
 let sender = null;
 let lastHidden = openedHidden() ? performance.now() : -Infinity;
@@ -68,7 +69,7 @@ function keepTiming(metric, start, from) {
   const end = performance.now();
   const ms = end - from;
   if (!(ms >= 0 && ms <= LONGEST_MS)) return;
-  timings.push({ metric, ms, start, network: navigator.connection?.type });
+  if (!NEVER_SENT.has(metric)) timings.push({ metric, ms, start, network: navigator.connection?.type });
   if (timings.length > MOST_WAITING) timings.splice(Math.floor(Math.random() * timings.length), 1);
   try {
     performance.measure(metric, { start: Math.max(0, from), end, detail: { ms, start } });
@@ -256,7 +257,15 @@ export function noteServerDate(res, localMs = Date.now()) {
   skewMs = skewOf(skewSamples);
 }
 
+export function noteKeptDate(res) {
+  const keptAt = Number(res.headers.get('x-terminus-cached'));
+  const s = keptAt ? skewSample(res.headers.get('date'), keptAt) : null;
+  if (s !== null && !skewSamples.length) skewMs = skewOf([s]);
+}
+
 export const serverNow = () => Date.now() + skewMs;
+
+export const sgtDate = (ms) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
 
 export function inkOn(hex) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? '');

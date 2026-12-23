@@ -17,8 +17,22 @@ import {
   useState,
   useStore,
 } from '/assets/ui.js';
-import { ADDED_PLACES_KEY, api, clock, dropTiming, endTiming, hour12, send, serverNow, signedOut, startTiming, t } from '/account/dom.js';
-import { Card, InSky, Message, Report, Say, isStale, signal } from '/account/preview.js';
+import {
+  ADDED_PLACES_KEY,
+  api,
+  clock,
+  dropTiming,
+  endTiming,
+  hour12,
+  noteKeptDate,
+  send,
+  serverNow,
+  sgtDate,
+  signedOut,
+  startTiming,
+  t,
+} from '/account/dom.js';
+import { Card, InSky, Message, Report, Say, fromEarlierDay, isStale, signal } from '/account/preview.js';
 import { Band, Celestial, Horizon, useNowSky, useSkyPhase } from '/account/sky.js';
 import {
   Toast,
@@ -84,22 +98,26 @@ const mapModule = store(null);
 const settings = store({ status: 'idle', mod: null });
 let shared = null;
 
-const CARD_WAITS = ['launch_first_card', 'launch_fresh_card', 'onboarding_first_card'];
+const CARD_WAITS = ['launch_old_card', 'launch_first_card', 'launch_fresh_card', 'onboarding_first_card'];
+const hasCard = () => !isStale(card.get().a);
 const tabDrawn = {
-  now: () => card.get().a,
+  now: hasCard,
   nearby: () => nearbyUpdated.get(),
   buses: () => busesModule.get()?.servicesShown?.(),
   settings: () => settings.get().status === 'ready',
 };
 card.subscribe(({ a }) => {
   if (!a) return;
+  if (isStale(a)) return void endTiming('launch_old_card');
+  dropTiming('launch_old_card');
   endTiming('launch_first_card');
   endTiming('tab_switch', 'now');
 });
 function dropCardWaits() {
+  dropTiming('launch_old_card');
   dropTiming('launch_fresh_card');
   dropTiming('onboarding_first_card');
-  if (card.get().a) return;
+  if (hasCard()) return;
   dropTiming('launch_first_card');
   dropTiming('tab_switch', 'now');
 }
@@ -161,10 +179,13 @@ function stale(cachedAt, failed = false) {
   const at = clock(new Date(onServerClock(cachedAt)).toISOString());
   if (navigator.onLine) {
     banner.set(staleText(at, { online: true, failed }));
-    clearTimeout(slowRetry);
-    const wait = slowRetryMs(slowTries++);
-    if (wait !== null) slowRetry = setTimeout(() => nowShown() && refresh({ timed: true }), wait);
+    retrySoon();
   } else banner.set(staleText(at, { online: false }));
+}
+function retrySoon() {
+  clearTimeout(slowRetry);
+  const wait = slowRetryMs(slowTries++);
+  if (wait !== null) slowRetry = setTimeout(() => nowShown() && refresh({ timed: true }), wait);
 }
 let slowRetry = null;
 let slowTries = 0;
@@ -252,8 +273,11 @@ async function refresh({ timed = false, back = false, launch = false } = {}) {
   }
 }
 
+const updatedAt = (ms) => t('Updated {0}', clock(new Date(ms).toISOString()));
+const isToday = (plan) => plan?.date === sgtDate(serverNow());
+
 function showAnswer(to, { data, cached }) {
-  card.set({ a: data });
+  card.set({ a: data, failed: cached !== null });
   seen.set(seenKey(to), data);
   stale(cached);
   if (cached === null) {
@@ -262,7 +286,7 @@ function showAnswer(to, { data, cached }) {
     fetchedAt = Date.now();
     atMarks(data);
   } else dropCardWaits();
-  updated.set(t('Updated {0}', clock(new Date(cached === null ? serverNow() : onServerClock(cached)).toISOString())));
+  updated.set(updatedAt(cached === null ? serverNow() : onServerClock(cached)));
   if (JSON.stringify(data.places ?? []) !== JSON.stringify(places.get())) places.set(data.places ?? []);
 }
 
@@ -292,7 +316,7 @@ async function refreshNow(timed, launch) {
     if (plan && askDay) {
       lastPlan = plan;
       planAt = Date.now();
-      day.set(plan.data);
+      if (plan.cached === null || isToday(plan.data)) day.set(plan.data);
       removed.set((m) => new Map([...m].filter(([, at]) => at >= mine)));
     }
     if (live) return;
@@ -305,10 +329,15 @@ async function refreshNow(timed, launch) {
       return;
     }
     if (!next) throw failure;
+    if (fromEarlierDay(next.data)) {
+      retrySoon();
+      throw new Error('the only answer is from an earlier day');
+    }
     showAnswer(to, next);
   } catch (err) {
     if (err.message === 'signed out' || mine !== generation) return;
     dropCardWaits();
+    card.set((c) => (c.a ? { ...c, failed: true } : c));
     banner.set(
       navigator.onLine
         ? t("Couldn't update. Trying again soon.")
@@ -320,27 +349,34 @@ async function refreshNow(timed, launch) {
 const seen = new Map();
 const seenKey = (to) => JSON.stringify(to);
 
-async function keptCard(to) {
-  if (!('caches' in window) || (to.kind !== 'plan' && to.kind !== 'place')) return null;
-  const q = new URLSearchParams();
-  if (to.kind === 'place') q.set('place', to.key);
+async function kept(path, place = null) {
+  if (!('caches' in window)) return null;
+  const q = new URLSearchParams(place ? { place } : {});
   if (hour12()) q.set('h12', '1');
   q.set('lang', window.i18n?.header ?? 'en');
   try {
-    const res = await caches.match(`${location.origin}/api/me/next?${q}`);
-    return res ? await res.json() : null;
+    const res = await caches.match(`${location.origin}${path}?${q}`);
+    if (!res) return null;
+    noteKeptDate(res);
+    return await res.json();
   } catch {
     return null;
   }
+}
+const keptCard = async (to) => (to.kind === 'stop' ? null : kept('/api/me/next', to.kind === 'place' ? to.key : null));
+
+async function drawKeptDay() {
+  const plan = await kept('/api/me/day');
+  if (isToday(plan) && !day.get()) day.set(plan);
 }
 
 async function drawSeen() {
   const to = target.get();
   const known = seen.get(seenKey(to)) ?? (await keptCard(to));
   if (to !== target.get()) return;
-  if (known && !isStale(known)) {
+  if (known?.card && !fromEarlierDay(known)) {
     card.set({ a: known });
-    updated.set(t('Updating…'));
+    updated.set(isStale(known) ? updatedAt(Date.parse(known.asOf)) : t('Updating…'));
   } else {
     card.set({ text: t('Checking…'), loading: true });
     updated.set('');
@@ -945,7 +981,7 @@ function CardArea() {
       : c.a;
   useNowSky(useSkyPhase());
   const body = a
-    ? html`<${Card} a=${a} sky onAnswer=${answered} onChoice=${refresh} onPlace=${(key) => choose({ kind: 'place', key })} />`
+    ? html`<${Card} a=${a} failed=${c.failed} sky onAnswer=${answered} onChoice=${refresh} onPlace=${(key) => choose({ kind: 'place', key })} />`
     : c.offline
       ? html`<${InSky} sky><${OfflineCard} ...${c.offline} /><//>`
       : c.loading
@@ -1382,12 +1418,13 @@ async function start() {
   if (opening === 'now') {
     startTiming('launch_first_card', 'launch_first_card', 0);
     startTiming('launch_fresh_card', 'launch_fresh_card', 0);
+    startTiming('launch_old_card', 'launch_old_card', 0);
   }
   render(html`<${App} />`, document.getElementById('root'));
   render(html`<${Rail} />`, railRoot());
   endTiming('launch_first_frame');
   if (opening === 'settings') openSettings();
-  await drawSeen();
+  await Promise.all([drawSeen(), drawKeptDay()]);
   const first = refresh({ launch: true });
   try {
     me.set(await askMe());

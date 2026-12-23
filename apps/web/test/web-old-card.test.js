@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { $, CARD, DAY, NINE, cardText, drawn, foot, minutes, openApp, setNow } from './_app.mjs';
+import { useLang, web } from './_web.mjs';
+
+const { isStale } = await web('account/preview.js');
+const { t } = await web('account/dom.js');
+
+const STALE_AT = Date.parse(CARD.card.staleAt);
+const isOldCard = () => Boolean($('#tab-now .widget.old'));
+const isSkeleton = () => Boolean($('#tab-now .app-card.loading'));
+
+test('an answer is old from its staleAt, from the day after its own, and with no card', () => {
+  const never = { ...CARD, card: { ...CARD.card, staleAt: null } };
+  const cases = [
+    ['a second before staleAt', CARD, STALE_AT - 1_000, false],
+    ['a second after', CARD, STALE_AT + 1_000, true],
+    ['no staleAt, the same day', never, Date.parse('2026-08-27T15:59:00Z'), false],
+    ['no staleAt, past midnight in Singapore', never, Date.parse('2026-08-27T16:00:01Z'), true],
+    ['no card', { ...CARD, card: null }, NINE, true],
+  ];
+  for (const [name, a, at, old] of cases) {
+    setNow(at);
+    assert.equal(isStale(a), old, name);
+  }
+  setNow(NINE);
+});
+
+for (const [name, at, kept, shows] of [
+  ['not old: as it was', NINE + minutes(1), CARD, { old: false, skeleton: false, foot: 'Updating…' }],
+  ['old, from today: marked old', NINE + minutes(20), CARD, { old: true, skeleton: false, foot: 'Updated 09:00' }],
+  ['from yesterday: the skeleton', NINE + minutes(24 * 60), CARD, { old: false, skeleton: true, foot: '' }],
+  ['none: the skeleton', NINE, null, { old: false, skeleton: true, foot: '' }],
+])
+  test(`reopened with a kept card ${name}`, async () => {
+    setNow(at);
+    await openApp({ keptNext: kept, keptAt: NINE });
+    assert.deepEqual({ old: isOldCard(), skeleton: isSkeleton(), foot: foot() }, shows);
+    setNow(NINE);
+  });
+
+test('an old kept card says so, counts nothing down, and gives way to the fresh one', async () => {
+  setNow(NINE + minutes(20));
+  const app = await openApp({ keptNext: CARD, keptAt: NINE });
+  await drawn();
+  assert.match(cardText(), /R2 · 09:06/);
+  assert.match(cardText(), /Updating times…/);
+  assert.doesNotMatch(cardText(), /Leave|catch|Later|Earlier/);
+  assert.equal($('#tab-now .countdown'), null);
+  assert.deepEqual(app.marks(), ['launch_first_frame', 'launch_old_card'], 'nobody can act on it, so it is not the first card');
+  assert.deepEqual(
+    app.D.timings.map(({ metric }) => metric),
+    ['launch_first_frame'],
+    'the wait for the old card is never sent',
+  );
+  const asOf = new Date(Date.now()).toISOString();
+  await app.next()[0].answer({ ...CARD, asOf, card: { ...CARD.card, staleAt: new Date(Date.now() + 60_000).toISOString() } });
+  assert.equal(isOldCard(), false);
+  assert.deepEqual(app.marks().sort(), ['launch_first_card', 'launch_first_frame', 'launch_fresh_card', 'launch_old_card']);
+  setNow(NINE);
+});
+
+test('the kept card is judged by the clock it was kept with: a phone ten minutes fast shows it as it is', async () => {
+  setNow(NINE + minutes(11));
+  const { load } = await openApp({ keptNext: null });
+  const D = await load('account/dom.js');
+  const keptThen = { 'x-terminus-cached': String(Date.now() - 60_000), date: new Date(NINE).toUTCString() };
+  D.noteKeptDate({ headers: new Headers(keptThen) });
+  assert.ok(Math.abs(D.serverNow() - (NINE + 60_000)) < 1_500);
+  D.noteServerDate({ headers: new Headers({ date: new Date(Date.now()).toUTCString() }) });
+  assert.ok(Math.abs(D.serverNow() - Date.now()) < 1_500, 'this visit’s own answers replace it');
+  D.noteKeptDate({ headers: new Headers(keptThen) });
+  assert.ok(Math.abs(D.serverNow() - Date.now()) < 1_500, 'and it never comes back');
+  setNow(NINE);
+});
+
+test('when the fresh answer fails, the old card stays and says its times are old, until one comes', async () => {
+  setNow(NINE + minutes(20));
+  const app = await openApp({ keptNext: CARD, keptAt: NINE });
+  await app.day()[0].fails();
+  await app.next()[0].fails();
+  assert.equal(isOldCard(), true);
+  assert.match(cardText(), /These times are old/);
+  assert.doesNotMatch(cardText(), /Updating times/);
+  assert.match($('#tab-now .offline').textContent, /Couldn't update/);
+  dispatchEvent(new Event('online'));
+  await drawn();
+  const fresh = { ...CARD, asOf: new Date(Date.now()).toISOString(), card: { ...CARD.card, staleAt: null } };
+  await app.next().at(-1).answer(fresh);
+  assert.equal(isOldCard(), false);
+  assert.equal($('#tab-now .offline'), null);
+  setNow(NINE);
+});
+
+test('when it fails with something left in today’s kept plan, that plan answers instead', async () => {
+  setNow(NINE + minutes(20));
+  const app = await openApp({ keptNext: CARD, keptDay: DAY, keptAt: NINE });
+  const cached = { headers: { 'x-terminus-cached': String(NINE) } };
+  await app.day()[0].answer(DAY, cached);
+  await app.next()[0].answer(CARD, cached);
+  assert.ok($('#tab-now .offline-plan'));
+  assert.equal(isOldCard(), false);
+  setNow(NINE);
+});
+
+test('a kept answer from yesterday is never shown, even when nothing else comes', async () => {
+  setNow(NINE + minutes(24 * 60));
+  const app = await openApp({ keptNext: CARD, keptDay: DAY, keptAt: NINE });
+  assert.equal($('#tab-now .today'), null, 'nor yesterday’s plan');
+  const cached = { headers: { 'x-terminus-cached': String(NINE) } };
+  await app.day()[0].answer(DAY, cached);
+  await app.next()[0].answer(CARD, cached);
+  assert.equal(isSkeleton(), true);
+  assert.equal($('#tab-now .today'), null);
+  assert.ok($('#tab-now .offline'));
+  setNow(NINE);
+});
+
+test('today’s kept plan is drawn at once, beside the card', async () => {
+  await openApp({ keptNext: CARD, keptDay: DAY });
+  assert.match($('#tab-now .today').textContent, /GEA1000/);
+});
+
+test('the words for a card whose times are old are in Chinese too', () => {
+  useLang('zh');
+  assert.equal(t('These times are old'), '这些时间已过时');
+  useLang('en');
+});

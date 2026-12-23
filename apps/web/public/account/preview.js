@@ -1,5 +1,5 @@
 import { Fill, MARK, announce, focusSoon, html, useEffect, useRef, useState, useStore } from '../assets/ui.js';
-import { api, hour12, sentences, serverNow, t } from './dom.js';
+import { api, hour12, sentences, serverNow, sgtDate, t } from './dom.js';
 import { lists } from './profile.js';
 import { Journey, cardStyle, spokenJourney, startsAt } from './journey.js';
 import { Celestial, Horizon, NightSky } from './sky.js';
@@ -7,7 +7,9 @@ import { Celestial, Horizon, NightSky } from './sky.js';
 export const showsTiming = (a) =>
   Boolean(a.timing?.text) && !a.card?.ride && !a.detail?.toLowerCase().includes(a.timing.text.toLowerCase());
 
-export const isStale = (a) => (!a?.card ? true : a.card.staleAt ? serverNow() >= Date.parse(a.card.staleAt) : false);
+export const fromEarlierDay = (a) => Boolean(a?.asOf) && sgtDate(Date.parse(a.asOf)) < sgtDate(serverNow());
+
+export const isStale = (a) => !a?.card || fromEarlierDay(a) || (a.card.staleAt ? serverNow() >= Date.parse(a.card.staleAt) : false);
 
 export const leaveHead = (a) => (a.card.phase !== 'waiting' && serverNow() >= Date.parse(a.leave.at) ? t('Leave now') : a.card.leaveBy);
 
@@ -251,7 +253,7 @@ const Chips = ({ a }) => html`
   <div class="chips">${[t('Timetable'), t('Nearby'), ...(a.places ?? []).slice(0, 2).map((p) => p.label)].map((x) => html`<span>${x}</span>`)}</div>
 `;
 
-export function Card({ a, onAnswer, onChoice, onPlace = null, chips = false, sky = false }) {
+export function Card({ a, onAnswer, onChoice, onPlace = null, chips = false, sky = false, failed = false }) {
   const style = useStore(cardStyle);
   const [, restale] = useState(0);
   const staleAt = a.card?.staleAt ? Date.parse(a.card.staleAt) : null;
@@ -285,7 +287,7 @@ export function Card({ a, onAnswer, onChoice, onPlace = null, chips = false, sky
         <div class="where">${where}</div>
         <h2 class="big">${big}</h2>
         ${timed && !old && html`<${Countdown} at=${a.departsAt} />`}
-        <div class="detail">${old ? t('Updating times…') : a.detail}</div>
+        <div class="detail">${!old ? a.detail : failed ? t('These times are old') : t('Updating times…')}</div>
         ${a.leave && a.card && !old && html`<div class="leave">${leaveText(a)}</div>`}
         ${!old && showsTiming(a) && html`<span class=${`ontime ${a.timing.status}`}>${a.timing.text}</span>`}
       <//>
