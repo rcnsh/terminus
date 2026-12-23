@@ -38,8 +38,8 @@ async function world() {
 }
 
 const ROUTES = [
-  { method: 'POST', path: '/api/auth/anon', as: 'nobody', body: { name: 'Phone' }, trips: 2, statements: 2 },
-  { method: 'POST', path: '/api/auth/anon/web', as: 'nobody', body: {}, trips: 2, statements: 2 },
+  { method: 'POST', path: '/api/auth/anon', as: 'nobody', body: { name: 'Phone' }, trips: 1, statements: 2 },
+  { method: 'POST', path: '/api/auth/anon/web', as: 'nobody', body: {}, trips: 1, statements: 2 },
   { method: 'GET', path: '/api/me', trips: 2, statements: 2 },
   { method: 'GET', path: '/api/me', as: 'web', trips: 3, statements: 3 },
   { method: 'GET', path: '/api/me/profile', trips: 2, statements: 2 },

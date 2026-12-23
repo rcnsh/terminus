@@ -549,6 +549,28 @@ test('/api/me/next goes to a favourite by key and returns the chips', async () =
   assert.equal(body.stop.code, 'PGP', 'no coordinates: starts from home');
 });
 
+test('an anonymous account and its session are saved together or not at all', async () => {
+  const { env } = setup();
+  const users = () => env.DB._db.prepare('SELECT count(*) AS n FROM users').get().n;
+  const before = users();
+  const start = () => call(env, '/api/auth/anon', { method: 'POST', body: { name: 'Phone' } });
+  env.DB._db.exec("CREATE TRIGGER refuse BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT, 'no room'); END");
+  assert.equal((await start()).status, 500);
+  assert.equal(users(), before, 'no account nobody can sign in to');
+  env.DB._db.exec('DROP TRIGGER refuse');
+  const { token } = await (await start()).json();
+  const session = env.DB._db
+    .prepare(
+      'SELECT s.kind, s.expires, s.token_hash, u.email, u.via FROM sessions s JOIN users u ON u.id = s.user_id ORDER BY s.rowid DESC',
+    )
+    .get();
+  assert.deepEqual(
+    { ...session },
+    { kind: 'device', expires: null, token_hash: await hashToken(token), email: null, via: 'app' },
+    'only the hash of the token is kept',
+  );
+});
+
 test('/api/me/next reads the profile with the session, in one D1 round trip, and logs how long it took', async () => {
   const { env, email } = setup();
   const cookie = await signIn(env, email);

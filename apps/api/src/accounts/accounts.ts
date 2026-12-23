@@ -420,9 +420,10 @@ export async function openSession(
   name: string | null,
   nowMs: number,
   client: Client = NO_CLIENT,
+  newUser: D1PreparedStatement | null = null,
 ): Promise<string> {
   const token = newToken();
-  await db
+  const session = db
     .prepare(
       'INSERT INTO sessions (token_hash, user_id, kind, name, created, last_seen, expires, platform, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
@@ -436,8 +437,8 @@ export async function openSession(
       kind === 'web' ? nowMs + ACCOUNT_TTL.webSessionMs : null,
       client.platform,
       client.client,
-    )
-    .run();
+    );
+  await db.batch(newUser ? [newUser, session] : [session]);
   return token;
 }
 
@@ -529,17 +530,19 @@ export async function clientOutdated(env: Env, req: Request, nowMs: number): Pro
 }
 
 export async function createAnonymous(db: D1Database, name: string, client: Client, nowMs: number): Promise<string> {
-  return openSession(db, await newAnonymousUser(db, 'app', nowMs), 'device', name, nowMs, client);
+  const { id, insert } = newAnonymousUser(db, 'app', nowMs);
+  return openSession(db, id, 'device', name, nowMs, client, insert);
 }
 
 export async function createAnonymousWeb(db: D1Database, nowMs: number): Promise<string> {
-  return openSession(db, await newAnonymousUser(db, 'web', nowMs), 'web', null, nowMs);
+  const { id, insert } = newAnonymousUser(db, 'web', nowMs);
+  return openSession(db, id, 'web', null, nowMs, NO_CLIENT, insert);
 }
 
-async function newAnonymousUser(db: D1Database, via: 'app' | 'web', nowMs: number): Promise<string> {
+function newAnonymousUser(db: D1Database, via: 'app' | 'web', nowMs: number): { id: string; insert: D1PreparedStatement } {
   const id = crypto.randomUUID();
-  await db.prepare('INSERT INTO users (id, email, created, last_seen, via) VALUES (?, NULL, ?, ?, ?)').bind(id, nowMs, nowMs, via).run();
-  return id;
+  const insert = db.prepare('INSERT INTO users (id, email, created, last_seen, via) VALUES (?, NULL, ?, ?, ?)').bind(id, nowMs, nowMs, via);
+  return { id, insert };
 }
 
 export function tokenFrom(req: Request): string | null {
