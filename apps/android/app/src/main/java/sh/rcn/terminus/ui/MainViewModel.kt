@@ -331,6 +331,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissPairLink() = _state.update { it.copy(pendingPair = null) }
 
+    fun accountMade() {
+        _state.update { it.copy(paired = true, pairError = null).withoutAccount() }
+        Push.sync(getApplication())
+    }
+
+    private var savesFirst = false
+
+    fun afterSetup(saves: (suspend () -> Unit)?) {
+        Refresher.schedule(getApplication())
+        savesFirst = saves != null
+        viewModelScope.launch(account) {
+            saves?.invoke()
+            savesFirst = false
+            load(restart = true)
+            loadDay()
+        }
+    }
+
     fun signedIn() {
         endAccount()
         _state.update { it.copy(paired = true, pairError = null).withoutAccount() }
@@ -371,6 +389,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun endAccount() {
         account.cancelChildren()
+        savesFirst = false
         dropSecondAsks()
         _state.update { it.copy(loading = false, nearbyLoading = false, signalling = false, reportSending = false) }
     }
@@ -553,6 +572,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadDay(restart: Boolean = false) {
         val token = store.token ?: return
+        if (store.needsSetup) return
         val lang = L.header()
         if (dayJob?.isActive == true) {
             if (!restart && dayJobLang == lang) return
@@ -641,6 +661,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (_state.value.paired) _state.value = UiState(paired = false, pairError = Session.message(store.takeSignedOut()))
             return
         }
+        if (store.needsSetup || savesFirst) return
         if (cards.asking && !restart && !(waiting && cards.holding)) return
         dropSecondAsks()
         _state.update { it.copy(loading = true, liveUpdates = store.liveUpdates) }
@@ -671,8 +692,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _state.value.day == null ||
                         dayAge > DAY_MAX_AGE_MS ||
                         store.dayLang != L.header() ||
-                        before?.destLabel != answer.destLabel ||
-                        before?.card?.phase != answer.card?.phase
+                        (before != null && (before.destLabel != answer.destLabel || before.card?.phase != answer.card?.phase))
                 )
                     loadDay()
                 Refresher.scheduleNext(ctx, answer, now)

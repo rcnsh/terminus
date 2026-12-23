@@ -3859,7 +3859,8 @@ How `apps/android` behaves where the code alone doesn't say why
   `WhenDrawn` sits beside that content and asks for the frame's commit
   callback. `card_settled` (logged only) runs from the same start to the
   second answer, or to the fix that needed none; a card asked for once has
-  none. A tab's content counts once its fade in starts, and a fresh
+  none. `start_account_ready` (logged only) is the tap on Get started to
+  the account's reply; the tap's own wait ends on the first step drawn. A tab's content counts once its fade in starts, and a fresh
   card only if it was asked for after the wait began, so a card already on
   its way when the user tapped ends nothing. A map wait ends on a frame
   MapLibre has drawn: `map_first_bus` on the first with one of the
@@ -3912,6 +3913,21 @@ How `apps/android` behaves where the code alone doesn't say why
   only this phone's changes are made again on the server's profile
   (`saveChanges`), and a change to a class that has gone meanwhile is
   dropped (`missed`) rather than landing on a neighbour.
+- **Setup before the account.** "Get started" shows "Where do you live?" in
+  the next frame, drawn from the copy of `/api/campus` and the empty
+  profile shipped in the APK (`fixtures/setup/`, bundled by the Gradle
+  build), and makes the account behind it (`AccountMaker`): only at the
+  tap, one call at a time, never retried by itself. While the welcome
+  screen shows, one `HEAD /favicon.svg` opens the connection. What is
+  chosen before the reply waits in `ProfileSaver` and goes in one save on
+  the profile the reply carries, with its `profileVersion`; an older
+  server's reply has none, so it is asked for. The last button, Skip setup
+  and an import wait for the account, and try again after a failure, which
+  leaves the step and its choices as they are. The list is then checked by
+  its ETag like any kept copy. Until setup ends nothing asks for the plan,
+  the day or `/api/me` (`needsSetup` holds back the widgets' refresh too).
+  The last tap sends what's unsaved: `next` and `day` go beside it when
+  that is only the "onboarding seen" mark, and after it otherwise.
 - **Leave alerts** (`LeaveAlerts.kt`). The server says when (`remindAt`).
   An exact alarm two minutes before fetches a fresh answer, and that
   answer decides: with exact alarms allowed the heads-up posts at

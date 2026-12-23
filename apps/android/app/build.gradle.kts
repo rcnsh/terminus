@@ -78,6 +78,8 @@ android {
             signingConfig = signingConfigs.findByName("release")
         }
     }
+    sourceSets.getByName("main").assets.directories.add(rootDir.resolve("../../fixtures/setup").path)
+    testOptions { unitTests { isIncludeAndroidResources = true } }
     bundle {
         language { enableSplit = false }
     }

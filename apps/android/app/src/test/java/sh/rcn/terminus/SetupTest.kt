@@ -1,0 +1,232 @@
+package sh.rcn.terminus
+
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.util.Properties
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SetupTest {
+    private val fixtures = File("../../../fixtures/setup")
+
+    private val made =
+        JSONObject("""{"token": "t", "me": {"email": null, "anonymous": true, "onboarding": "full"}, "profileVersion": "\"0\""}""")
+            .put("profile", JSONObject(File(fixtures, "profile.json").readText()))
+
+    private inner class Phone(scope: CoroutineScope) : ProfileServer {
+        var token: String? = null
+        var reply = CompletableDeferred<JSONObject>()
+        var calls = 0
+        val puts = mutableListOf<Pair<JSONObject, String?>>()
+        var gets = 0
+        var putFails = false
+        var shown = ProfileDoc(JSONObject(File(fixtures, "profile.json").readText()))
+        var account: NewAccount? = null
+        var refused = 0
+
+        private val events =
+            object : ProfileSaver.Events {
+                override fun sent() = Unit
+
+                override fun shown(doc: ProfileDoc) {
+                    shown = doc
+                }
+
+                override fun saved(save: SavedProfile, before: ProfileDoc?) = Unit
+
+                override suspend fun refused(e: Exception, by: ProfileServer) {
+                    refused++
+                }
+            }
+        val saver = ProfileSaver(scope, scope, { takeIf { token != null } }, events, holdMs = 20)
+        val maker =
+            AccountMaker(
+                scope,
+                make = {
+                    calls++
+                    val got = MadeAccount.parse(reply.await())
+                    token = got.token
+                    shown = saver.adopt(ProfileDoc(got.profile!!.json), got.profile!!.version)
+                    saver.flush()
+                },
+                why = { NewAccount.Failed("no") },
+                show = { account = it },
+            )
+
+        fun choose(change: ProfileChange) = saver.edit(shown, change)
+
+        override suspend fun load(): Tagged {
+            gets++
+            return Tagged(JSONObject(shown.json.toString()), "\"9\"")
+        }
+
+        override suspend fun save(json: JSONObject, version: String?): Tagged {
+            puts += JSONObject(json.toString()) to version
+            delay(5)
+            if (putFails) throw IOException("offline")
+            return Tagged(json, "\"${puts.size}\"")
+        }
+    }
+
+    private fun on(test: suspend Phone.() -> Unit): Unit = runBlocking {
+        val job = Job(coroutineContext[Job])
+        Phone(CoroutineScope(coroutineContext + job)).test()
+        job.cancel()
+    }
+
+    private suspend fun rest() = repeat(10) { yield() }
+
+    private val home: ProfileChange = {
+        it.setHomeStops(listOf("PGP"))
+        it.homeWalkMin = 3
+    }
+
+    @Test
+    fun choicesMadeBeforeTheAccountExistsShowAtOnceAndGoInOneSaveOnItsProfile() = on {
+        maker.start()
+        choose(home)
+        choose { it.walkPace = "fast" }
+        delay(60)
+        assertEquals(NewAccount.Making, account)
+        assertEquals(listOf("PGP"), shown.homeStops)
+        assertTrue(puts.isEmpty())
+        reply.complete(made)
+        rest()
+        assertEquals("the choice stays on screen as the account's profile lands", listOf("PGP"), shown.homeStops)
+        saver.settled()
+        assertNull(account)
+        val (sent, version) = puts.single()
+        assertEquals("\"0\"", version)
+        assertEquals(listOf("PGP"), ProfileDoc(sent).homeStops)
+        assertEquals("fast", ProfileDoc(sent).walkPace)
+        assertEquals(0, gets)
+        assertFalse(saver.saving)
+    }
+
+    @Test
+    fun withNothingChosenNothingIsSaved() = on {
+        maker.start()
+        reply.complete(made)
+        rest()
+        delay(30)
+        assertTrue(puts.isEmpty())
+        assertFalse(saver.saving)
+    }
+
+    @Test
+    fun aFailedAccountKeepsTheChoicesAndTryAgainMakesOneCall() = on {
+        maker.start()
+        choose(home)
+        reply.completeExceptionally(IOException("offline"))
+        rest()
+        assertEquals(NewAccount.Failed("no"), account)
+        assertNull(token)
+        assertEquals(listOf("PGP"), shown.homeStops)
+        reply = CompletableDeferred()
+        maker.start()
+        maker.start()
+        rest()
+        assertEquals(2, calls)
+        reply.complete(made)
+        rest()
+        saver.settled()
+        assertEquals(listOf("PGP"), ProfileDoc(puts.single().first).homeStops)
+    }
+
+    @Test
+    fun theLastButtonWaitsForTheCallOnItsWayAndTriesAgainAfterAFailure() = on {
+        maker.start()
+        rest()
+        val first = maker.start()
+        assertEquals(1, calls)
+        reply.completeExceptionally(IOException("offline"))
+        assertFalse(first.await())
+        reply = CompletableDeferred(made)
+        assertTrue(maker.start().await())
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun whileATimetableImportsNothingElseIsSaved() = on {
+        maker.start()
+        saver.held = true
+        choose(home)
+        reply.complete(made)
+        rest()
+        delay(40)
+        assertTrue(puts.isEmpty())
+        shown = saver.adopt(ProfileDoc(made.getJSONObject("profile")).copy().also { it.walkPace = "slow" }, "\"1\"")
+        saver.held = false
+        saver.flush()
+        saver.settled()
+        val (sent, version) = puts.single()
+        assertEquals("\"1\"", version)
+        assertEquals("slow" to listOf("PGP"), ProfileDoc(sent).walkPace to ProfileDoc(sent).homeStops)
+    }
+
+    @Test
+    fun aRefusedSaveGoesBackToTheProfileTheAccountCameWith() = on {
+        reply.complete(made)
+        maker.start().await()
+        putFails = true
+        choose(home)
+        saver.flush()
+        saver.settled()
+        assertEquals(1, refused)
+        assertEquals(emptyList<String>(), shown.homeStops)
+    }
+
+    @Test
+    fun anOlderServersReplyHasNoProfile() {
+        val old = MadeAccount.parse(JSONObject("""{"token": "t"}"""))
+        assertEquals("t", old.token)
+        assertNull(old.profile)
+        assertNull(old.me)
+    }
+
+    @Test
+    fun theListInTheAppIsTheOneInTheRepo() {
+        val config =
+            Properties().apply { SetupTest::class.java.getResourceAsStream("/com/android/tools/test_config.properties").use(::load) }
+        val assets = File(config.getProperty("android_merged_assets"))
+        for (file in fixtures.listFiles()!!) assertArrayEquals(file.name, file.readBytes(), File(assets, file.name).readBytes())
+        assertEquals(5, fixtures.listFiles()!!.size)
+    }
+
+    @Test
+    fun theBundledListIsKeptDueForACheckAndAKeptOneIsNotReplaced() {
+        val dir = Files.createTempDirectory("campus").toFile()
+        val asked = mutableListOf<String>()
+        val bundled = { name: String ->
+            asked += name
+            File(fixtures, name).readBytes()
+        }
+        for (lang in listOf("en", "zh")) assertTrue(MapFiles.keptOrBundledCampus(dir, lang, bundled).residences.isNotEmpty())
+        val kept = File(dir, "campus-en.json")
+        assertEquals(File(fixtures, "campus-en.json").readText(), kept.readText())
+        assertEquals(File(fixtures, "campus-en.etag").readText(), File(dir, "campus-en.etag").readText())
+        assertEquals(
+            MapFiles.CampusStep.KEPT_THEN_CHECK,
+            MapFiles.campusStep(kept = true, System.currentTimeMillis() - kept.lastModified()),
+        )
+        asked.clear()
+        MapFiles.keptOrBundledCampus(dir, "en", bundled)
+        assertTrue(asked.isEmpty())
+        kept.writeText("<html>")
+        MapFiles.keptOrBundledCampus(dir, "en", bundled)
+        assertEquals(2, asked.size)
+        dir.deleteRecursively()
+    }
+}

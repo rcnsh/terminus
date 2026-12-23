@@ -82,6 +82,7 @@ import sh.rcn.terminus.Clock
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.Locator
+import sh.rcn.terminus.NewAccount
 import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Residence
@@ -96,14 +97,13 @@ import sh.rcn.terminus.hour12
 private const val STEPS = 4
 
 @Composable
-internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, main: MainViewModel, onDone: () -> Unit) {
+internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, main: MainViewModel) {
     var step by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { account.refresh() }
+    LaunchedEffect(Unit) { if (state.profile == null) account.refresh() }
     val finish = {
         Waits.left()
         Waits.begin(Wait.OnboardingCard)
-        account.finishSetup()
-        onDone()
+        account.finishSetup(main::afterSetup)
     }
     LaunchedEffect(state.sharedLink) { if (state.sharedLink != null && step == 0) step = 1 }
 
@@ -113,7 +113,9 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             StepLine(step, Modifier.weight(1f))
-            TextButton(onClick = finish) { Text(stringResource(R.string.skip_setup)) }
+            TextButton(onClick = finish, enabled = !state.finishing) {
+                Text(stringResource(if (state.finishing) R.string.starting else R.string.skip_setup))
+            }
         }
         val profile = state.profile
         if (profile == null) {
@@ -137,18 +139,22 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
             return@Column
         }
         val next: () -> Unit = {
+            account.saveNow()
             if (step + 1 >= STEPS) finish()
             else {
                 step++
                 Waits.begin(Wait.OnboardingStep, detail = "$step")
             }
         }
-        val back: () -> Unit = { if (step > 0) step-- }
+        val back: () -> Unit = {
+            account.saveNow()
+            if (step > 0) step--
+        }
         when (step) {
             0 -> HomeStep(profile, state, account, next)
             1 -> TimetableStep(state, account, next, back)
             2 -> PaceStep(profile, state, account, next, back)
-            else -> PermissionsStep(state, main, next, back)
+            else -> PermissionsStep(state, account, main, next, back)
         }
     }
 }
@@ -197,15 +203,25 @@ private fun StepLine(step: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ColumnScope.StepPage(message: String?, buttons: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun ColumnScope.StepPage(
+    state: AccountState,
+    account: AccountViewModel,
+    buttons: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
         content()
-        message?.let {
-            Text(
-                it,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Assertive },
-            )
+        val failed = state.newAccount as? NewAccount.Failed
+        for (said in listOfNotNull(state.message, state.notSaved, failed?.why)) Text(
+            said,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Assertive },
+        )
+        if (failed != null) {
+            val ctx = LocalContext.current
+            Button(onClick = { if (failed.outdated) ctx.openUpdate() else account.tryAgain() }, modifier = Modifier.padding(top = 8.dp)) {
+                Text(stringResource(if (failed.outdated) R.string.update else R.string.try_again))
+            }
         }
         Spacer(Modifier.height(20.dp))
     }
@@ -248,7 +264,7 @@ private fun Title(text: String, sub: String) {
 @Composable
 private fun ColumnScope.HomeStep(profile: ProfileDoc, state: AccountState, account: AccountViewModel, next: () -> Unit) {
     val home = profile.homeStops.isNotEmpty()
-    StepPage(state.message, { StepButtons(next = next, back = null, skip = if (home) null else stringResource(R.string.later)) }) {
+    StepPage(state, account, { StepButtons(next = next, back = null, skip = if (home) null else stringResource(R.string.later)) }) {
         Title(stringResource(R.string.where_live), stringResource(R.string.where_live_sub))
         val campus = state.campus
         if (campus == null) HomePickerSkeleton()
@@ -436,7 +452,8 @@ private fun ColumnScope.TimetableStep(state: AccountState, account: AccountViewM
     val pending = link.isNotBlank() && link.trim() != state.profile?.share
     val classes = state.profile?.let { it.trips + it.manual }.orEmpty()
     StepPage(
-        state.message,
+        state,
+        account,
         {
             StepButtons(
                 next = {
@@ -609,7 +626,7 @@ internal fun TimetableImport(
 
 @Composable
 private fun ColumnScope.PaceStep(profile: ProfileDoc, state: AccountState, account: AccountViewModel, next: () -> Unit, back: () -> Unit) {
-    StepPage(state.message, { StepButtons(next = next, back = back) }) {
+    StepPage(state, account, { StepButtons(next = next, back = back) }) {
         Title(stringResource(R.string.get_around), stringResource(R.string.get_around_sub))
         PacePicker(profile, account)
         Spacer(Modifier.height(20.dp))
@@ -789,7 +806,13 @@ private fun ClockSwitch(profile: ProfileDoc, account: AccountViewModel) {
 }
 
 @Composable
-private fun ColumnScope.PermissionsStep(state: AccountState, main: MainViewModel, next: () -> Unit, back: () -> Unit) {
+private fun ColumnScope.PermissionsStep(
+    state: AccountState,
+    account: AccountViewModel,
+    main: MainViewModel,
+    next: () -> Unit,
+    back: () -> Unit,
+) {
     val ctx = LocalContext.current
     val mainState by main.state.collectAsStateWithLifecycle()
     var hasLocation by remember { mutableStateOf(Locator.hasForeground(ctx)) }
@@ -815,7 +838,18 @@ private fun ColumnScope.PermissionsStep(state: AccountState, main: MainViewModel
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted && LeaveAlerts.canNotify(ctx, LeaveAlerts.CHANNEL)) main.setLeaveAlerts(true)
         }
-    StepPage(state.message, { StepButtons(next = next, back = back, nextLabel = stringResource(R.string.start_using)) }) {
+    StepPage(
+        state,
+        account,
+        {
+            StepButtons(
+                next = next,
+                back = back,
+                nextLabel = stringResource(if (state.finishing) R.string.starting else R.string.start_using),
+                enabled = !state.finishing,
+            )
+        },
+    ) {
         Title(stringResource(R.string.last_things), stringResource(R.string.last_things_sub))
         PermissionCard(
             preview = { AlertPreview() },

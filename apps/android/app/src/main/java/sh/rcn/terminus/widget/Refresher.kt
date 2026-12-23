@@ -250,7 +250,7 @@ object Refresher {
 
     fun active(ctx: Context): Boolean =
         Store(ctx).let {
-            it.paired && (widgetCount(ctx) > 0 || notifying(ctx, it))
+            it.paired && !it.needsSetup && (widgetCount(ctx) > 0 || notifying(ctx, it))
         }
 
     private fun notifying(ctx: Context, store: Store): Boolean =
@@ -302,6 +302,7 @@ object Refresher {
     }
 
     fun refreshSoon(ctx: Context) {
+        if (Store(ctx).needsSetup) return
         val work =
             OneTimeWorkRequestBuilder<RefreshWorker>()
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)

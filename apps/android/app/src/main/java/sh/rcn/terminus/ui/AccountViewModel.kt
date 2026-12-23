@@ -6,9 +6,11 @@ import androidx.lifecycle.viewModelScope
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,8 +18,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import sh.rcn.terminus.AccountMaker
 import sh.rcn.terminus.Api
 import sh.rcn.terminus.ApiError
+import sh.rcn.terminus.Begun
 import sh.rcn.terminus.BuildConfig
 import sh.rcn.terminus.Campus
 import sh.rcn.terminus.Clock
@@ -27,18 +32,23 @@ import sh.rcn.terminus.L
 import sh.rcn.terminus.Lang
 import sh.rcn.terminus.MapFiles
 import sh.rcn.terminus.Me
+import sh.rcn.terminus.NewAccount
 import sh.rcn.terminus.ParseError
 import sh.rcn.terminus.ProfileChange
 import sh.rcn.terminus.ProfileDoc
+import sh.rcn.terminus.ProfileSaver
+import sh.rcn.terminus.ProfileServer
 import sh.rcn.terminus.R
+import sh.rcn.terminus.SavedProfile
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Session
+import sh.rcn.terminus.SetupList
 import sh.rcn.terminus.SignInRequest
 import sh.rcn.terminus.Store
+import sh.rcn.terminus.UpdateRequired
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
 import sh.rcn.terminus.deviceName
-import sh.rcn.terminus.saveChanges
 
 sealed interface SignIn {
     data object Email : SignIn
@@ -68,6 +78,10 @@ data class AccountState(
     val term: String? = null,
     val unplaced: List<sh.rcn.terminus.Unplaced> = emptyList(),
     val setupDue: Boolean = false,
+    val newAccount: NewAccount? = null,
+    val finishing: Boolean = false,
+    val setupDone: Boolean = false,
+    val notSaved: String? = null,
 )
 
 class AccountViewModel(app: Application) : AndroidViewModel(app) {
@@ -115,23 +129,82 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearMessage() = _state.update { it.copy(message = null) }
 
-    fun start(onDone: () -> Unit) {
-        if (_state.value.busy) return
+    private var setupList: Pair<String, Deferred<SetupList>>? = null
+
+    fun welcomeShown() {
+        setupListNow()
+        viewModelScope.launch { Api(null).warmUp() }
+    }
+
+    private fun setupListNow(): Deferred<SetupList> {
+        val lang = MapFiles.campusLang()
+        setupList
+            ?.takeIf { it.first == lang }
+            ?.let {
+                return it.second
+            }
+        return viewModelScope.async(Dispatchers.IO) { MapFiles.setupList(getApplication(), lang) }.also { setupList = lang to it }
+    }
+
+    private var onAccount: (() -> Unit)? = null
+
+    private val maker =
+        AccountMaker(
+            viewModelScope,
+            make = { makeAccount() },
+            why = { e ->
+                Waits.drop(Seen(Wait.AccountReady))
+                if (e is UpdateRequired) NewAccount.Failed(fail(e), outdated = true)
+                else NewAccount.Failed(L.s(R.string.account_not_made, fail(e)))
+            },
+            show = { made -> _state.update { it.copy(newAccount = made) } },
+        )
+
+    fun start(onStarted: () -> Unit, onMade: () -> Unit) {
+        if (_state.value.busy || _state.value.newAccount != null) return
         Waits.begin(Wait.StartTapFrame)
         Waits.begin(Wait.StartTap)
+        Waits.begin(Wait.AccountReady)
         _state.update { it.copy(busy = true, message = null) }
-        attempt({ it.copy(busy = false).also { Waits.drop(Seen(Wait.StartTapFrame), Seen(Wait.StartTap)) } }, session = false) {
-            val token = Api(null).anon(deviceName())
-            withContext(Dispatchers.IO) {
-                store.token = token
-                store.email = null
-                store.anonymous = true
-                store.needsSetup = true
-            }
-            _state.update { it.copy(busy = false, email = null) }
-            onDone()
+        viewModelScope.launch {
+            val list = setupListNow().await()
+            onAccount = onMade
+            _state.update { it.copy(busy = false, campus = list.campus, profile = ProfileDoc(list.profile)) }
+            maker.start()
+            onStarted()
         }
     }
+
+    fun tryAgain() {
+        Waits.begin(Wait.AccountReady)
+        maker.start()
+    }
+
+    private suspend fun makeAccount() {
+        val made = Api(null).anon(deviceName())
+        if (store.token != null) return
+        withContext(Dispatchers.IO) {
+            store.token = made.token
+            store.email = null
+            store.anonymous = true
+            store.needsSetup = true
+        }
+        Waits.drawn(listOfNotNull(Waits.begun(Wait.AccountReady)))
+        onAccount?.invoke()
+        onAccount = null
+        val got =
+            made.profile ?: runCatching { Api(made.token).profile() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+        if (got != null) {
+            val doc = ProfileDoc(got.json)
+            val shown = saver.adopt(doc, got.version)
+            _state.update { it.copy(email = null, profile = shown, term = made.me?.term) }
+            syncLang(doc)
+        }
+        saver.flush()
+        loadCampus(again = true)
+    }
+
+    private suspend fun haveAccount(): Boolean = store.token != null || maker.start().await()
 
     fun refresh() {
         val token = store.token ?: return
@@ -149,9 +222,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val tagged = Api(token).profile()
                 val p = ProfileDoc(tagged.json)
-                if (!saving) {
-                    confirmed = p
-                    version = tagged.version
+                if (!saver.saving) {
+                    saver.adopt(p, tagged.version)
                     _state.update { it.copy(profile = p) }
                     syncLang(p)
                     Clock.keep(getApplication(), p.clock)
@@ -198,8 +270,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             }
     }
 
-    fun loadCampus() {
-        if (_state.value.campus != null) return
+    fun loadCampus(again: Boolean = false) {
+        if (_state.value.campus != null && !again) return
         viewModelScope.launch {
             try {
                 val json = MapFiles.campus(getApplication(), Api(store.token)) ?: return@launch Waits.drop(Seen(Wait.StartTap))
@@ -216,72 +288,64 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private var saveJob: Job? = null
-    private var sending: Job? = null
     private val saves = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var confirmed: ProfileDoc? = null
-    private var version: String? = null
-    private val pending = mutableListOf<ProfileChange>()
-    private val saving: Boolean
-        get() = saveJob != null || sending != null || pending.isNotEmpty()
+    private var saveWait: Begun? = null
+
+    private inner class Server(val token: String) : ProfileServer {
+        private val api = Api(token)
+
+        override suspend fun load() = api.profile()
+
+        override suspend fun save(json: JSONObject, version: String?) = api.saveProfile(json, version)
+    }
+
+    private val saver =
+        ProfileSaver(
+            viewModelScope,
+            saves,
+            server = { store.token?.takeIf { leftWith == null || it == leftWith }?.let(::Server) },
+            events =
+                object : ProfileSaver.Events {
+                    override fun sent() {
+                        saveWait = Waits.begun(Wait.ProfileSave)
+                    }
+
+                    override fun shown(doc: ProfileDoc) = _state.update { it.copy(profile = doc) }
+
+                    override fun saved(save: SavedProfile, before: ProfileDoc?) {
+                        Waits.drawn(listOfNotNull(saveWait))
+                        _state.update {
+                            it.copy(
+                                notSaved = null,
+                                langSaved = if (save.doc.lang != before?.lang) it.langSaved + 1 else it.langSaved,
+                                message = if (save.missed) L.s(R.string.class_changed_elsewhere) else it.message,
+                            )
+                        }
+                    }
+
+                    override suspend fun refused(e: Exception, by: ProfileServer) {
+                        Waits.drop(Seen(Wait.ProfileSave))
+                        val why = failure(e, (by as Server).token) ?: return
+                        _state.update { it.copy(notSaved = L.s(R.string.not_saved, why)) }
+                    }
+                },
+        )
+
+    fun notSavedShown() = _state.update { it.copy(notSaved = null) }
 
     fun edit(change: ProfileChange) {
         val current = _state.value.profile ?: return
-        if (!saving) confirmed = current
-        val next = current.copy().also(change)
-        pending += change
-        Waits.begin(Wait.ProfileSave)
-        _state.update { it.copy(profile = next) }
-        saveJob?.cancel()
-        saveJob = viewModelScope.launch {
-            delay(400)
-            saveJob = null
-            send()
-        }
+        if (store.token != null && !_state.value.importing) Waits.begin(Wait.ProfileSave)
+        saver.edit(current, change)
     }
 
-    private fun send() {
-        if (_state.value.importing) Waits.drop(Seen(Wait.ProfileSave))
-        if (sending != null || _state.value.importing || pending.isEmpty()) return
-        val token = store.token ?: return
-        val base = confirmed ?: return
-        if (leftWith != null && token != leftWith) return pending.clear()
-        val changes = pending.toList()
-        pending.clear()
-        val from = version
-        val wait = Waits.begun(Wait.ProfileSave)
-        sending = saves.launch {
-            try {
-                val api = Api(token)
-                val r = saveChanges(base, from, changes, load = { api.profile() }, save = { json, tag -> api.saveProfile(json, tag) })
-                Waits.drawn(listOfNotNull(wait))
-                sending = null
-                version = r.version
-                if (r.doc.lang != confirmed?.lang) _state.update { it.copy(langSaved = it.langSaved + 1) }
-                confirmed = r.doc
-                val shown = r.doc.copy().also { d -> pending.forEach { it(d) } }
-                _state.update { it.copy(profile = shown, message = if (r.missed) L.s(R.string.class_changed_elsewhere) else it.message) }
-                if (saveJob == null) send()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                sending = null
-                Waits.drop(Seen(Wait.ProfileSave))
-                val message = failure(e, token) ?: return@launch
-                val shown = (confirmed ?: base).copy().also { d -> pending.forEach { it(d) } }
-                _state.update { it.copy(profile = shown, message = L.s(R.string.not_saved, message)) }
-                if (saveJob == null) send()
-            }
-        }
-    }
+    fun saveNow() = saver.flush()
 
     private var leftWith: String? = null
 
     override fun onCleared() {
         leftWith = store.token
-        saveJob?.cancel()
-        saveJob = null
-        send()
+        saver.flush()
     }
 
     private var importJob: Job? = null
@@ -289,21 +353,19 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     fun import(share: String) {
         val link = share.trim()
         if (link.isEmpty() || _state.value.importing) return
-        val token = store.token ?: return
-        if (saveJob != null) {
-            saveJob?.cancel()
-            saveJob = null
-            send()
-        }
+        saver.flush()
+        saver.held = true
         _state.update { it.copy(importing = true, imported = null, message = null) }
         importJob = saves.launch {
+            if (!haveAccount()) {
+                importDone()
+                return@launch _state.update { it.copy(importing = false) }
+            }
+            val token = store.token ?: return@launch
             try {
-                while (true) (sending ?: break).join()
+                saver.settled()
                 val r = Api(token).import(link)
-                val saved = ProfileDoc(r.result.profile)
-                confirmed = saved
-                version = r.version
-                val shown = saved.copy().also { d -> pending.forEach { it(d) } }
+                val shown = saver.adopt(ProfileDoc(r.result.profile), r.version)
                 _state.update {
                     it.copy(
                         importing = false,
@@ -315,16 +377,21 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                         unplaced = r.result.unplaced,
                     )
                 }
-                if (saveJob == null) send()
+                importDone()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(importing = false) }
                 val message = failure(e, token) ?: return@launch
-                if (saveJob == null) send()
+                importDone()
                 _state.update { it.copy(message = message) }
             }
         }
+    }
+
+    private fun importDone() {
+        saver.held = false
+        saver.flush()
     }
 
     fun place(u: sh.rcn.terminus.Unplaced, to: String) {
@@ -370,11 +437,25 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         sh.rcn.terminus.widget.Refresher.refreshSoon(app)
     }
 
-    fun finishSetup() {
-        store.needsSetup = false
-        val p = _state.value.profile
-        if (p != null && "onboarding" !in p.seen) edit { it.markSeen("onboarding") }
+    fun finishSetup(onDone: (saves: (suspend () -> Unit)?) -> Unit) {
+        if (_state.value.finishing) return
+        _state.update { it.copy(finishing = true) }
+        viewModelScope.launch {
+            if (!haveAccount()) {
+                Waits.drop(Seen(Wait.OnboardingCard))
+                return@launch _state.update { it.copy(finishing = false) }
+            }
+            store.needsSetup = false
+            val choicesFirst = saver.saving
+            val p = _state.value.profile
+            if (p != null && "onboarding" !in p.seen) saver.edit(p) { it.markSeen("onboarding") }
+            saver.flush()
+            onDone(if (choicesFirst) saver::settled else null)
+            _state.update { it.copy(finishing = false, setupDone = true) }
+        }
     }
+
+    fun setupLeft() = _state.update { it.copy(setupDone = false) }
 
     private var pollJob: Job? = null
     private var request: SignInRequest? = null
@@ -593,12 +674,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         account.cancelChildren()
         importJob?.cancel()
         importJob = null
-        saveJob?.cancel()
-        saveJob = null
-        sending?.cancel()
-        sending = null
-        pending.clear()
-        confirmed = null
-        version = null
+        maker.forget()
+        onAccount = null
+        saver.clear()
     }
 }

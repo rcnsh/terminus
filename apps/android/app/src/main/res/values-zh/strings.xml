@@ -268,6 +268,7 @@
     <string name="no_stops_near">附近没有车站</string>
     <string name="none_yet">暂无</string>
     <string name="not_going_today">不去了</string>
+    <string name="account_not_made">没能创建账户。%1$s</string>
     <string name="not_saved">没有保存：%1$s</string>
     <string name="class_changed_elsewhere">有一节课在另一台设备上改过了。请检查后再试一次。</string>
     <string name="not_signed_in">未登录</string>

@@ -25,11 +25,14 @@ import org.json.JSONObject
 
 class CampusChange(val lang: String, val json: JSONObject)
 
+class SetupList(val campus: Campus, val profile: JSONObject)
+
 object MapFiles {
     private const val TILES = "campus.pmtiles"
     private const val META = "$TILES.json"
     private const val CHECK_MS = 7 * 24 * 3_600_000L
     private const val FRESH_MS = 3_600_000L
+    private const val BUNDLED_AT = 1_000L
     internal const val MIN_TILES_BYTES = 64 * 1024L
     private const val SPARE_BYTES = 16 * 1024 * 1024L
     private const val STALE_TEMP_MS = 10 * 60_000L
@@ -103,6 +106,27 @@ object MapFiles {
                 CampusStep.FETCH -> fetchCampus(ctx, api, lang, withTag = false)
             }
         }
+
+    suspend fun setupList(ctx: Context, lang: String): SetupList =
+        withContext(Dispatchers.IO) {
+            val dir = dir(ctx)
+            val campus = keptOrBundledCampus(dir, lang) { name -> ctx.assets.open(name).use { it.readBytes() } }
+            SetupList(campus, ctx.assets.open("profile.json").use { JSONObject(it.reader().readText()) })
+        }
+
+    internal fun keptOrBundledCampus(dir: File, lang: String, bundled: (String) -> ByteArray): Campus {
+        val file = File(dir, "campus-$lang.json")
+        runCatching { Campus.parse(JSONObject(file.readText())) }
+            .getOrNull()
+            ?.let {
+                return it
+            }
+        val text = String(bundled("campus-$lang.json"))
+        writeWhole(File(dir, "campus-$lang.etag"), String(bundled("campus-$lang.etag")))
+        writeWhole(file, text)
+        file.setLastModified(BUNDLED_AT)
+        return Campus.parse(JSONObject(text))
+    }
 
     private suspend fun fetchCampus(ctx: Context, api: Api, lang: String, withTag: Boolean): JSONObject? {
         val file = File(dir(ctx), "campus-$lang.json")

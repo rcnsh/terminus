@@ -271,6 +271,7 @@
     <string name="no_stops_near">No stops near you</string>
     <string name="none_yet">None yet</string>
     <string name="not_going_today">Not going</string>
+    <string name="account_not_made">Couldn\'t create your account. %1$s</string>
     <string name="not_saved">Not saved: %1$s</string>
     <string name="class_changed_elsewhere">A class was changed on another device. Check it and try again.</string>
     <string name="not_signed_in">Not signed in</string>

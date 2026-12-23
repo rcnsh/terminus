@@ -111,10 +111,10 @@ class WaitsTest {
     }
 
     @Test
-    fun leavingAScreenDropsItsWaitsButNotTheLaunchFrameOrASaveOnItsWay() {
+    fun leavingAScreenDropsItsWaitsButNotTheLaunchFrameNorARequestOnItsWay() {
         for (wait in Wait.entries) waits.begin(wait)
         waits.left()
-        assertEquals(listOf(Wait.FirstFrame, Wait.ProfileSave), Wait.entries.filter { waits.waiting(it) })
+        assertEquals(listOf(Wait.FirstFrame, Wait.AccountReady, Wait.ProfileSave), Wait.entries.filter { waits.waiting(it) })
     }
 
     @Test

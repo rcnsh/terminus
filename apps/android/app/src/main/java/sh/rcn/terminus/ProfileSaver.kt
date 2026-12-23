@@ -1,0 +1,114 @@
+package sh.rcn.terminus
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+internal interface ProfileServer {
+    suspend fun load(): Tagged
+
+    suspend fun save(json: JSONObject, version: String?): Tagged
+}
+
+internal class ProfileSaver(
+    private val timers: CoroutineScope,
+    private val saves: CoroutineScope,
+    private val server: () -> ProfileServer?,
+    private val events: Events,
+    private val holdMs: Long = 400,
+) {
+    interface Events {
+        fun sent()
+
+        fun shown(doc: ProfileDoc)
+
+        fun saved(save: SavedProfile, before: ProfileDoc?)
+
+        suspend fun refused(e: Exception, by: ProfileServer)
+    }
+
+    private var timer: Job? = null
+    private var sending: Job? = null
+    private var confirmed: ProfileDoc? = null
+    private var version: String? = null
+    private val pending = mutableListOf<ProfileChange>()
+
+    var held = false
+
+    val saving: Boolean
+        get() = timer != null || sending != null || pending.isNotEmpty()
+
+    fun edit(current: ProfileDoc, change: ProfileChange) {
+        if (!saving) confirmed = current
+        val next = current.copy().also(change)
+        pending += change
+        events.shown(next)
+        timer?.cancel()
+        timer = timers.launch {
+            delay(holdMs)
+            timer = null
+            send()
+        }
+    }
+
+    fun adopt(doc: ProfileDoc, version: String?): ProfileDoc {
+        confirmed = doc
+        this.version = version
+        return withPending(doc)
+    }
+
+    fun flush() {
+        timer?.cancel()
+        timer = null
+        send()
+    }
+
+    suspend fun settled() {
+        while (true) (sending ?: return).join()
+    }
+
+    fun clear() {
+        timer?.cancel()
+        timer = null
+        sending?.cancel()
+        sending = null
+        pending.clear()
+        confirmed = null
+        version = null
+        held = false
+    }
+
+    private fun withPending(doc: ProfileDoc) = doc.copy().also { d -> pending.forEach { it(d) } }
+
+    private fun send() {
+        if (sending != null || held || pending.isEmpty()) return
+        val to = server() ?: return
+        val base = confirmed ?: return
+        val changes = pending.toList()
+        pending.clear()
+        val from = version
+        events.sent()
+        sending = saves.launch {
+            try {
+                val saved = saveChanges(base, from, changes, load = to::load, save = to::save)
+                sending = null
+                version = saved.version
+                val before = confirmed
+                confirmed = saved.doc
+                events.shown(withPending(saved.doc))
+                events.saved(saved, before)
+                if (timer == null) send()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                sending = null
+                events.refused(e, to)
+                events.shown(withPending(confirmed ?: return@launch))
+                if (timer == null) send()
+            }
+        }
+    }
+}

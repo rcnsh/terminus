@@ -695,8 +695,22 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
         return parsing { request("POST", "/api/pair", body).getString("token") }
     }
 
-    suspend fun anon(name: String): String = parsing {
-        request("POST", "/api/auth/anon", JSONObject().put("name", name).put("platform", "android")).getString("token")
+    suspend fun anon(name: String): MadeAccount = parsing {
+        MadeAccount.parse(request("POST", "/api/auth/anon", JSONObject().put("name", name).put("platform", "android")))
+    }
+
+    suspend fun warmUp() {
+        withContext(Dispatchers.IO) {
+            val conn = Http.open(URL(Servers.tries().first() + "/favicon.svg"))
+            try {
+                conn.requestMethod = "HEAD"
+                conn.connectTimeout = 8_000
+                conn.readTimeout = 10_000
+                blocking(conn) { Http.status(conn) }
+            } catch (_: IOException) {} finally {
+                conn.disconnect()
+            }
+        }
     }
 
     suspend fun me(): Me = Me.parse(request("GET", "/api/me"))
@@ -1186,6 +1200,17 @@ data class Me(
                 needsSetup = o.optStringOrNull("onboarding") != null,
                 needsReimport = o.optBoolean("needsReimport", false),
                 term = o.optStringOrNull("term"),
+            )
+    }
+}
+
+class MadeAccount(val token: String, val me: Me?, val profile: Tagged?) {
+    companion object {
+        fun parse(o: JSONObject) =
+            MadeAccount(
+                o.getString("token"),
+                o.optJSONObject("me")?.let(Me::parse),
+                o.optJSONObject("profile")?.let { Tagged(it, o.optStringOrNull("profileVersion")) },
             )
     }
 }

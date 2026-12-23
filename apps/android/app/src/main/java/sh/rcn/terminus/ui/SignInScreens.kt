@@ -80,6 +80,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import sh.rcn.terminus.BuildConfig
 import sh.rcn.terminus.CODE_LENGTH
 import sh.rcn.terminus.DIGITS
@@ -92,6 +93,7 @@ import sh.rcn.terminus.codeEdit
 internal fun WelcomeScreen(
     busy: Boolean,
     message: String?,
+    onShown: () -> Unit,
     onStart: () -> Unit,
     onSignIn: () -> Unit,
     onPair: () -> Unit,
@@ -99,6 +101,10 @@ internal fun WelcomeScreen(
 ) {
     val ctx = LocalContext.current
     val bg = MaterialTheme.colorScheme.background
+    LifecycleStartEffect(Unit) {
+        onShown()
+        onStopOrDispose {}
+    }
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val livery = (maxHeight * 0.4f).coerceIn(240.dp, 360.dp)
         Column(

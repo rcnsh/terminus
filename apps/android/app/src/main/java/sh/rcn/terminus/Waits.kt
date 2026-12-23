@@ -13,6 +13,7 @@ internal enum class Wait(val label: String, val metric: Metric? = null) {
     OldCard("launch_old_card"),
     StartTapFrame("start_tap_first_frame"),
     StartTap("start_tap_next_screen", Metric.StartTapNextScreen),
+    AccountReady("start_account_ready"),
     OnboardingStep("onboarding_step"),
     OnboardingCard("onboarding_first_card", Metric.OnboardingFirstCard),
     TabSwitch("tab_switch", Metric.TabSwitch),
@@ -105,7 +106,7 @@ internal open class WaitRecorder(private val now: () -> Long, private val took: 
     private fun startedFor(at: Long): Long? = process?.takeIf { (_, readyAt) -> at - readyAt < LAUNCH_GAP_MS }?.first
 
     private companion object {
-        val OUTLIVE_THE_SCREEN = setOf(Wait.FirstFrame, Wait.ProfileSave)
+        val OUTLIVE_THE_SCREEN = setOf(Wait.FirstFrame, Wait.ProfileSave, Wait.AccountReady)
         const val LAUNCH_GAP_MS = 500L
     }
 }
