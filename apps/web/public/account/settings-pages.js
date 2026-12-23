@@ -1283,7 +1283,7 @@ function ErrorReports() {
   const [on, setOn] = useState(reports?.on ?? true);
   if (!reports) return null;
   return html`
-      <${Field} id="error-reports" label=${t('Send crash reports')} sub=${t('When terminus crashes, send what broke and the app version. Never who you are or where. Only in this browser.')}>
+      <${Field} id="error-reports" label=${t('Send crash reports')} sub=${t('When terminus crashes, send what broke and the app version. Now and then, send how long a screen took to load. Never who you are or where. Only in this browser.')}>
         <input
           id="error-reports"
           class="switch"

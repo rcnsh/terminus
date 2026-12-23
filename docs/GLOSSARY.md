@@ -385,6 +385,10 @@ _Avoid_: bug report, complaint
 An app's report of its own failure, kept with no account on it.
 _Avoid_: error report
 
+**Loading time**:
+How long a screen took to show what was asked for, sent with no account on it.
+_Avoid_: timing (in copy), performance data
+
 ## In Chinese
 
 Every client and the server word things the same way in Simplified
@@ -400,7 +404,8 @@ sign-in code 验证码, pairing code 配对代码, expired (a code, link or requ
 setting) 定位 (where you are 位置), a bus that's often packed 很挤, crowding
 拥挤程度 (low 低, medium 中, high 高; on the Buses tab Seats 有座位, Busy 有点挤,
 Packed 很挤), estimate 估计, live 实时, change (buses) 换乘, an email address
-邮箱 ("添加邮箱"), an email sent 邮件.
+邮箱 ("添加邮箱"), an email sent 邮件, a crash report 崩溃报告, a loading time
+加载时间.
 
 A space between Chinese and Latin letters or digits ("9:41 的 D2"), none
 between two Chinese words ("搭约 9:41 的 D2"), full-width punctuation. In
