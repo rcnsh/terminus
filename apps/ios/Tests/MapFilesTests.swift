@@ -187,7 +187,8 @@ private func keepStyle(_ paper: String, age: TimeInterval, in dir: URL) throws -
 private actor Download {
     private(set) var asked: [URLRequest] = []
     private var priority: MapFiles.Priority?
-    private var held: CheckedContinuation<Void, Never>?
+    private var held: [CheckedContinuation<Void, Never>] = []
+    private var open = false
     private let refuses: Bool
 
     init(refuses: Bool = false) { self.refuses = refuses }
@@ -195,14 +196,19 @@ private actor Download {
     func fetch(_ req: URLRequest, _ priority: MapFiles.Priority?) async throws -> (URL, URLResponse) {
         asked.append(req)
         self.priority = priority
-        await withCheckedContinuation { held = $0 }
+        if !open { await withCheckedContinuation { held.append($0) } }
         if refuses, asked.count == 1 { throw URLError(.networkConnectionLost) }
         return try Server(200, map("new map")).fetch(req)
     }
 
     func finish() {
-        held?.resume()
-        held = nil
+        for h in held { h.resume() }
+        held = []
+    }
+
+    func finishAll() {
+        open = true
+        finish()
     }
 }
 
@@ -215,14 +221,14 @@ private actor Download {
 }
 
 @Suite(.serialized) @MainActor struct MapAheadTests {
-    @Test func aTapDuringTheDownloadJoinsIt() async throws {
+    @Test(.timeLimit(.minutes(1))) func aTapDuringTheDownloadJoinsIt() async throws {
         let dir = try scratch()
         let download = Download()
         let ahead = Task { try await MapFiles.keepTiles(ahead: true, in: dir) { try await download.fetch($0, $1) } }
         await until { await download.asked.count == 1 }
         let tap = Task { try await MapFiles.keepTiles(in: dir) { try await download.fetch($0, $1) } }
         try await Task.sleep(for: .milliseconds(50))
-        await download.finish()
+        await download.finishAll()
         #expect(try await ahead.value)
         #expect(try await tap.value, "the map is told there is a new file")
         #expect(await download.asked.count == 1)
