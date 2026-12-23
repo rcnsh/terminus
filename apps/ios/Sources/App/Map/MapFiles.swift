@@ -46,7 +46,7 @@ enum MapFiles {
     }
 
     static func saveCampus(_ data: Data, etag: String?, zh: Bool, in dir: URL) {
-        try? data.write(to: campusFile(zh: zh, in: dir), options: .atomic)
+        guard (try? data.write(to: campusFile(zh: zh, in: dir), options: .atomic)) != nil else { return }
         let tagFile = campusTag(zh: zh, in: dir)
         if let etag { try? Data(etag.utf8).write(to: tagFile, options: .atomic) } else { try? FileManager.default.removeItem(at: tagFile) }
     }

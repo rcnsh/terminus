@@ -236,3 +236,31 @@ private final class Reader {}
     let s = store(dir, bundled: { _ in (campus("bundled"), "\"b1\"") }) { _, _ in nil }
     #expect(name(try await s.load(Reader(), token: "t") { _ in }) == "COM3")
 }
+
+@Test func aListThatCannotBeWrittenKeepsTheOldOneAndItsTag() throws {
+    let dir = try scratch()
+    try keep(campus("COM3"), in: dir, age: 0)
+    let file = MapFiles.campusFile(zh: false, in: dir).path
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file)
+    defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file) }
+    MapFiles.saveCampus(campus("COM 3"), etag: "\"v2\"", zh: false, in: dir)
+    let kept = MapFiles.readCampus(zh: false, in: dir)
+    #expect(kept?.data == campus("COM3"))
+    #expect(kept?.etag == "\"v1\"", "the new tag would hide the new list until the next change")
+}
+
+@MainActor @Test func aFullPhoneStillOpensOnTheBundledList() async throws {
+    let dir = try scratch()
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path) }
+    let server = Server()
+    let s = store(dir, bundled: { _ in (campus("COM3"), "\"v1\"") }) { _, etag in
+        await server.ask(etag)
+        return nil
+    }
+    let copy = try await s.load(Reader(), token: "t") { _ in }
+    #expect(name(copy) == "COM3")
+    await soon { await !server.asked.isEmpty }
+    try? await Task.sleep(for: .milliseconds(100))
+    #expect(MapFiles.readCampus(zh: false, in: dir) == nil)
+}
