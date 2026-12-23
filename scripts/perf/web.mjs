@@ -27,7 +27,7 @@ const APP_MARK_WITHIN_MS = 1_000;
 const STARTS_AT = teachingWednesday(Date.now());
 const AT_PGP = { latitude: 1.2915, longitude: 103.7828, accuracy: 10 };
 const MAP_NOTE =
-  'WebGL runs in software here, so drawing costs more than on a phone with a GPU. Cold, bytes hold what had come by then of the whole map file, which the service worker downloads meanwhile: a faster run counts fewer.';
+  'WebGL runs in software here, so drawing costs more than on a phone with a GPU. The whole map file, for offline, is downloaded after the map has drawn.';
 const NOTES = {
   P2: 'The stub has no Turnstile keys, so the page loads no widget and waits for no check.',
   P1: 'Sum of the waits between taps, with nothing typed or chosen; waits holds each one.',

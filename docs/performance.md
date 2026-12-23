@@ -291,9 +291,9 @@ connection.
   won't do: it fails at once.
 - P5b taps D2, A1, K and R1 in turn, by the run's number, so every profile and
   temperature has the same mix.
-- P5 and P5c, cold: the service worker downloads the whole map file (3.4 MB)
-  meanwhile, and `bytes` holds what had come by the end of the path. A faster
-  run counts fewer: compare them by time and requests.
+- P5 and P5c, cold: `bytes` holds what had come by the end of the path. The
+  service worker downloads the whole map file (3.4 MB) after the map has drawn,
+  so P5b, cold, can share the link with it.
 - A path fails when its page throws, answers other than 200 or 304, paints
   nothing or never reaches its end. What follows it on the same page isn't
   tried. `NOT MEASURED` comes with the reason ("Stalls" above).

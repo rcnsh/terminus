@@ -286,10 +286,7 @@ let tilesFetching = null;
 async function tiles(req, event) {
   const cache = await caches.open(MAP);
   const kept = await cache.match(TILES);
-  if (!kept) {
-    event.waitUntil(keepTiles(cache, null));
-    return fetch(req);
-  }
+  if (!kept) return fetch(req);
   const age = Date.now() - Number(kept.headers.get('x-terminus-kept') ?? 0);
   if (age > TILES_CHECK_MS && navigator.onLine) event.waitUntil(keepTiles(cache, kept.headers.get('etag')));
   tilesBlob ??= { etag: kept.headers.get('etag'), blob: await kept.blob() };
@@ -306,10 +303,19 @@ async function tiles(req, event) {
   });
 }
 
+self.addEventListener('message', (event) => {
+  if (event.data?.kind === 'keep-map') event.waitUntil(keepMap());
+});
+
+async function keepMap() {
+  const cache = await caches.open(MAP);
+  if (!self.navigator.connection?.saveData && !(await cache.match(TILES))) await keepTiles(cache, null);
+}
+
 function keepTiles(cache, etag) {
   tilesFetching ??= (async () => {
     try {
-      const res = await fetch(TILES, { headers: etag ? { 'if-none-match': etag } : {} });
+      const res = await fetch(TILES, { cache: 'no-store', priority: 'low', headers: etag ? { 'if-none-match': etag } : {} });
       const kept = await cache.match(TILES);
       if (res.status === 304 && kept) {
         const headers = new Headers(kept.headers);

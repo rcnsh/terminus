@@ -134,9 +134,9 @@ function worker({
     });
     return { responded, waits };
   };
-  const run = async (type) => {
+  const run = async (type, more = {}) => {
     const waits = [];
-    listeners[type]({ waitUntil: (p) => waits.push(p) });
+    listeners[type]({ ...more, waitUntil: (p) => waits.push(p) });
     await Promise.all(waits);
   };
   return { ctx, caches, stores, listeners, dispatch, run, get: (name) => vm.runInContext(name, ctx) };
@@ -561,6 +561,36 @@ test("the map's versioned files: kept per version, and a retry is the same file"
   await w.dispatch(lib).responded;
   await w.dispatch(`${lib}?retry=1`).responded;
   assert.equal(asked.filter((p) => p.startsWith(lib)).length, 1);
+});
+
+test("the map's pieces are not held up by the offline copy, fetched once the map says it has drawn", async () => {
+  const asked = [];
+  const fetch = async (req, init) => {
+    asked.push([typeof req === 'string' ? 'whole' : req.headers.get('range'), init?.cache]);
+    return new Response('0123456789', { headers: { etag: '"t"' } });
+  };
+  const w = worker({ fetch });
+  const tiles = '/map/campus.pmtiles';
+  const piece = () => w.dispatch(tiles, { headers: { range: 'bytes=2-4' } });
+  const first = piece();
+  await Promise.all([first.responded, ...first.waits]);
+  assert.deepEqual(asked, [['bytes=2-4', undefined]]);
+  const tell = () => w.run('message', { data: { kind: 'keep-map' } });
+  await tell();
+  await tell();
+  assert.deepEqual(asked.slice(1), [['whole', 'no-store']]);
+  const res = await piece().responded;
+  assert.equal(res.status, 206);
+  assert.equal(await res.text(), '234');
+  assert.equal(asked.length, 2);
+});
+
+test('with Data Saver on, the offline copy of the map is not fetched', async () => {
+  const asked = [];
+  const w = worker({ fetch: async (req) => (asked.push(req), new Response('x')) });
+  w.ctx.self.navigator.connection = { saveData: true };
+  await w.run('message', { data: { kind: 'keep-map' } });
+  assert.deepEqual(asked, []);
 });
 
 test('offline, the campus kept in the other language is used rather than no map', async () => {

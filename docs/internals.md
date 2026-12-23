@@ -1841,7 +1841,12 @@ map; and Settings. It uses the same routes as the account page, with the session
   200 would break the map for an hour), and offline a copy in the other
   language beats none. The campus map file is kept whole, since the Cache
   API can't keep a 206, then served in the ranges MapLibre asks for and
-  checked weekly. Mediabunny is the dashboard's and never kept.
+  checked weekly. Until then the map's own range requests go straight to the
+  network, and the whole file is fetched once the map has drawn (the page
+  says so with `keep-map`), with `no-store`: Chromium holds a range request
+  back while a cacheable download of the same address is on its way (seen on
+  23 December 2026). With Data Saver on it isn't fetched, so there is no
+  map offline. Mediabunny is the dashboard's and never kept.
 - **Offline, all day.** Once the kept answer has gone stale (its bus has
   left, or 15 minutes have passed) and the network is still down, every app
   falls back to the day plan it kept from `/api/me/day`: the next class's

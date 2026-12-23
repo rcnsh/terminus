@@ -227,6 +227,7 @@ async function build(container) {
     'bottom-right',
   );
   map.on('style.load', addLayers);
+  map.once('idle', () => navigator.serviceWorker?.controller?.postMessage({ kind: 'keep-map' }));
   map.on('error', ({ error }) => {
     console.error(error);
     if (!map.getSource('routes')) dropTiming('map_first_frame');
