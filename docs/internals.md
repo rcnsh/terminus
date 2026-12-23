@@ -3882,8 +3882,11 @@ How `apps/android` behaves where the code alone doesn't say why
   (`UploadDataProvider.rewind`), so `Http.status` sends every POST that
   way: a cut one fails once and the person tries again. The write waits
   for the connection, so it runs inside the same timer. A cut PUT may
-  still go two or three times, which is harmless: `If-Match` lets only the
-  first change anything, and the rest get 412.
+  still go two or three times: `If-Match` lets only the first change
+  anything, and the rest get 412. After a 412, or a reply that never came,
+  `saveChanges` reads the profile: if it is what was sent, the save
+  counts as done, so nothing is applied twice and nobody is told "Not
+  saved" of a change that was. A lost save is never sent again.
 - **Holding back** (`Quiet`, `Outdated`). After a 429, every request on the
   phone (the app, its widgets, the live notification) waits out
   `Retry-After`, at most 5 minutes; sign-in, pairing and code routes have

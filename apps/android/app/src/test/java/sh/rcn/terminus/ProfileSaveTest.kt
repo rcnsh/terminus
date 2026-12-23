@@ -1,10 +1,15 @@
 package sh.rcn.terminus
 
+import java.io.IOException
+import java.net.SocketException
+import java.net.UnknownHostException
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,6 +22,7 @@ class ProfileSaveTest {
         var profile = JSONObject(json)
         val saves = mutableListOf<String?>()
         var loads = 0
+        var lose: (() -> Unit)? = null
 
         fun load(): Tagged {
             loads++
@@ -28,6 +34,7 @@ class ProfileSaveTest {
             if (ifMatch != null && ifMatch != "\"$version\"") throw ApiError(412, "the profile was changed elsewhere")
             profile = JSONObject(json.toString())
             version++
+            lose?.also { lose = null }?.invoke()
             return Tagged(JSONObject(profile.toString()), "\"$version\"")
         }
 
@@ -50,6 +57,54 @@ class ProfileSaveTest {
         assertEquals("fast", r.doc.walkPace)
         assertEquals("\"2\"", r.version)
         assertFalse(r.missed)
+    }
+
+    private val oneMoreMinute: ProfileChange = { it.homeWalkMin += 1 }
+
+    @Test
+    fun `a save whose reply is lost is read back, and is saved if it's there`() {
+        val server = Server("""{"homeWalkMin":5,"walkPace":"normal"}""")
+        server.lose = { throw SocketException("reset") }
+        val r = save(server, ProfileDoc(server.load().json), "\"1\"", listOf(oneMoreMinute))
+        assertEquals("never sent again", 1, server.saves.size)
+        assertEquals(6 to "\"2\"", r.doc.homeWalkMin to r.version)
+    }
+
+    @Test
+    fun `a lost save that isn't there, or can't be read back, fails as it did`() {
+        val server = Server("""{"homeWalkMin":5}""")
+        val base = ProfileDoc(server.load().json)
+        val lost = SocketException("reset")
+        assertSame(
+            lost,
+            assertThrows(IOException::class.java) {
+                runBlocking { saveChanges(base, "\"1\"", listOf(oneMoreMinute), { server.load() }, { _, _ -> throw lost }) }
+            },
+        )
+        assertSame(
+            lost,
+            assertThrows(IOException::class.java) {
+                runBlocking { saveChanges(base, "\"1\"", listOf(oneMoreMinute), { throw IOException("offline") }, { _, _ -> throw lost }) }
+            },
+        )
+        val before = server.loads
+        val offline = UnknownHostException("no network")
+        assertSame(
+            offline,
+            assertThrows(IOException::class.java) {
+                runBlocking { saveChanges(base, "\"1\"", listOf(oneMoreMinute), { server.load() }, { _, _ -> throw offline }) }
+            },
+        )
+        assertEquals("a save that never left is not looked for", before, server.loads)
+    }
+
+    @Test
+    fun `a change the engine sent twice is made once`() {
+        val server = Server("""{"homeWalkMin":5}""")
+        server.lose = { throw ApiError(412, "the profile was changed elsewhere") }
+        val r = save(server, ProfileDoc(server.load().json), "\"1\"", listOf(oneMoreMinute))
+        assertEquals(6, r.doc.homeWalkMin)
+        assertEquals(1, server.saves.size)
     }
 
     @Test
@@ -160,7 +215,7 @@ class ProfileSaveTest {
     }
 
     @Test
-    fun `a class removed elsewhere is missed, and nothing else changes`() {
+    fun `a class removed here and elsewhere is gone, with nothing left to save or say`() {
         val trips =
             """[{"day":1,"arriveByMin":600,"to":"COM3","label":"CS2030","venue":"COM1-0204"},{"day":3,"arriveByMin":540,"to":"UTOWN","label":"GEA1000","venue":"UT-AUD1"}]"""
         val server = Server("""{"trips":$trips}""")
@@ -169,7 +224,8 @@ class ProfileSaveTest {
         server.elsewhere { it.getJSONArray("trips").remove(0) }
         val r = save(server, base, "\"1\"", listOf { it.removeClass(imported = true, 0, cs) })
         assertEquals(listOf("GEA1000"), r.doc.trips.map { it.label })
-        assertTrue(r.missed)
+        assertEquals(1, server.saves.size)
+        assertFalse(r.missed)
     }
 
     @Test

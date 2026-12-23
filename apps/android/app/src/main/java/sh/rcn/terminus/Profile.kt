@@ -1,5 +1,6 @@
 package sh.rcn.terminus
 
+import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -251,6 +252,13 @@ typealias ProfileChange = (ProfileDoc) -> Unit
 
 class SavedProfile(val doc: ProfileDoc, val version: String?, val missed: Boolean)
 
+private suspend fun loadOrNull(load: suspend () -> Tagged): Tagged? =
+    try {
+        load()
+    } catch (e: IOException) {
+        null
+    }
+
 suspend fun saveChanges(
     base: ProfileDoc,
     version: String?,
@@ -275,14 +283,19 @@ suspend fun saveChanges(
     }
     var attempt = 1
     while (true) {
-        try {
-            val saved = save(doc.json, from)
-            return SavedProfile(ProfileDoc(saved.json), saved.version, missed)
-        } catch (e: ApiError) {
-            if (e.status != 412 || attempt >= tries) throw e
-        }
+        val failed =
+            try {
+                val saved = save(doc.json, from)
+                return SavedProfile(ProfileDoc(saved.json), saved.version, missed)
+            } catch (e: IOException) {
+                e
+            }
+        val lostReply = failed !is ApiError && !Servers.unreached(failed, "PUT")
+        if (!lostReply && ((failed as? ApiError)?.status != 412 || attempt >= tries)) throw failed
         attempt++
-        val fresh = load()
+        val fresh = if (lostReply) loadOrNull(load) ?: throw failed else load()
+        if (sameJson(doc.json, fresh.json)) return SavedProfile(ProfileDoc(fresh.json), fresh.version, missed)
+        if (lostReply) throw failed
         doc = on(fresh.json)
         missed = missed || doc.missed
         from = fresh.version

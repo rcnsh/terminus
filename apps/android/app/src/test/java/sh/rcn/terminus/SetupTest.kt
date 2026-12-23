@@ -31,6 +31,7 @@ class SetupTest {
         var calls = 0
         val puts = mutableListOf<Pair<JSONObject, String?>>()
         var gets = 0
+        private var kept = made.getJSONObject("profile").toString()
         var putFails = false
         var shown = ProfileDoc(JSONObject(File(fixtures, "profile.json").readText()))
         var account: NewAccount? = null
@@ -83,13 +84,14 @@ class SetupTest {
 
         override suspend fun load(): Tagged {
             gets++
-            return Tagged(JSONObject(shown.json.toString()), "\"9\"")
+            return Tagged(JSONObject(kept), "\"9\"")
         }
 
         override suspend fun save(json: JSONObject, version: String?): Tagged {
             puts += JSONObject(json.toString()) to version
             delay(5)
             if (putFails) throw IOException("offline")
+            kept = json.toString()
             return Tagged(json, "\"${puts.size}\"")
         }
     }

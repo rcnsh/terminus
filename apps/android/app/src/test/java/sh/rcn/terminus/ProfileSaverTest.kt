@@ -21,6 +21,7 @@ class ProfileSaverTest {
         var gate = CompletableDeferred(Unit)
         val fails = ArrayDeque<Boolean>()
         var shown = ProfileDoc(JSONObject("""{"walkPace":"normal","preferBus":true,"homeWalkMin":5}"""))
+        private var kept = shown.json.toString()
         val said = mutableListOf<SaveNote>()
         val notes = SaveNotes(scope, { said += it }, slowMs)
         private val events =
@@ -47,7 +48,7 @@ class ProfileSaverTest {
             saver.edit(shown, inARun = true, change)
         }
 
-        override suspend fun load() = Tagged(JSONObject(shown.json.toString()), "\"1\"")
+        override suspend fun load() = Tagged(JSONObject(kept), "\"1\"")
 
         override suspend fun save(json: JSONObject, version: String?): Tagged {
             puts += JSONObject(json.toString())
@@ -55,6 +56,7 @@ class ProfileSaverTest {
             val fail = fails.removeFirstOrNull() == true
             gate.await()
             if (fail) throw IOException("offline")
+            kept = json.toString()
             return Tagged(json, "\"${puts.size + 1}\"")
         }
     }
