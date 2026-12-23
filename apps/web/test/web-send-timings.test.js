@@ -255,6 +255,11 @@ test('one request in ten is timed, to the end of its body, and only while it is 
   assert.deepEqual(D.timings, []);
 });
 
+test('no page reaches for the human check before the server says it is on', () => {
+  for (const f of ['app/index.html', 'account/index.html', 'index.html', 'pair/index.html'])
+    assert.ok(!read(f).includes('challenges.cloudflare.com'), f);
+});
+
 test('no page starts with the sender or keeps it for offline', () => {
   assert.ok(!read('sw.js').includes('send-timings'));
   for (const f of ['app/index.html', 'account/index.html', 'index.html']) assert.ok(!read(f).includes('send-timings'), f);
