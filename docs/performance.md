@@ -556,7 +556,10 @@ tick after the content was set: a frame that has it has been drawn.
   0.42 s, and 1.05 s when `agent-device` did the launching (2026-12-23, load
   25 to 38). So the runner turns the three settings off
   (`com.apple.Accessibility`) and launches with `simctl` before every cold
-  launch, which gives the time from before it ever attached.
+  launch, which gives the time from before it ever attached. Where taps
+  follow, `agent-device` attaches again and reads the screen once before the
+  first of them: otherwise its bundles load during that tap, which made P5
+  343 ms instead of 130.
 - **Two starts for a launch, never mixed.** `start`, `P3` and `P3b` start at
   `didFinishLaunching`, and leave out the system's own part of a launch.
   `start.process`, `P3.process` and `P3b.process` start at the process's

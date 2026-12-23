@@ -297,6 +297,17 @@ class Bench {
     return since;
   }
 
+  async handOver(shown) {
+    await Phone.drive('open', APP, '--no-snapshot');
+    await Phone.drive('wait', shown, '10000');
+    await this.settle();
+  }
+
+  async openToTap(classInMin) {
+    await this.openSignedIn(classInMin);
+    await this.handOver(button('Nearby'));
+  }
+
   async launchTimes(since) {
     const [frame, card, fresh] = await Promise.all(
       ['launch_first_frame', 'launch_first_card', 'launch_fresh_card'].map((metric) => this.phone.mark(metric, since)),
@@ -336,7 +347,9 @@ const setup = {
     await Phone.drive('settings', 'clear-app-state', APP);
     await b.phone.env({ RESET: '1', TOKEN: null, EMAIL: null });
     const opened = await b.phone.mark('launch_first_frame', await b.relaunch());
-    return setup.walk(b, { open: await b.took(sinceLaunched(opened)) });
+    const launch = await b.took(sinceLaunched(opened));
+    await b.handOver(id('welcome.start'));
+    return setup.walk(b, { open: launch });
   },
   async walk(b, waits) {
     const began = await b.tap(id('welcome.start'));
@@ -381,7 +394,7 @@ const tabs = {
     await b.tap(button('Next'));
   },
   async once(b) {
-    if (b.temp === 'cold') await b.openSignedIn();
+    if (b.temp === 'cold') await b.openToTap();
     else {
       await b.setClock();
       await b.place();
@@ -422,13 +435,13 @@ async function openMap(b) {
 const map = {
   async before(b) {
     await b.signIn();
-    await b.openSignedIn();
+    await b.openToTap();
     await b.tapUntil(button('Map'), 'map_streets');
     await b.tapUntil(id(`map.pill.${SERVICES.at(-1)}`), 'map_first_bus');
     await b.tapUntil(button('Now'), 'tab_switch_now');
   },
   async once(b) {
-    if (b.temp === 'cold') await b.openSignedIn();
+    if (b.temp === 'cold') await b.openToTap();
     else await b.setClock();
     const taken = await openMap(b);
     taken.P5b = await b.tapped(id(`map.pill.${SERVICES[b.run % SERVICES.length]}`), 'map_first_bus');
@@ -445,7 +458,7 @@ const mapFirst = {
     const data = await b.phone.simctl('get_app_container', APP, 'data');
     await b.phone.simctl('terminate', APP).catch(() => {});
     for (const kept of MAP_FILES) rmSync(join(data, 'Library', kept), { recursive: true, force: true });
-    await b.openSignedIn();
+    await b.openToTap();
     const { P5, P5c } = await openMap(b);
     return { 'P5.first': P5, 'P5c.first': P5c };
   },
@@ -455,7 +468,7 @@ const TRIP_DUE_MIN = 20;
 const LIVE_SWITCH = ['340', '404'];
 const live = {
   async openPage(b) {
-    await b.openSignedIn(TRIP_DUE_MIN);
+    await b.openToTap(TRIP_DUE_MIN);
     await b.tapUntil(button('Settings'), 'tab_switch_settings');
     await b.tap(id('settings.tile.notifications'));
     await Phone.drive('wait', id('settings.liveActivity'), '10000');
@@ -483,13 +496,12 @@ const WIDGET_FOUND_AT = ['125', '255'];
 const widgets = {
   async before(b) {
     await b.signIn();
-    await b.openSignedIn();
+    await b.openToTap();
     await Phone.drive('home');
     await Phone.drive('open', 'com.apple.springboard', '--no-snapshot');
     const shown = await Phone.drive('snapshot', '-i');
     if (!/Leave by|Leave now|Next bus/.test(shown)) await widgets.add();
-    await b.openSignedIn();
-    await Phone.drive('open', APP, '--no-snapshot');
+    await b.openToTap();
     await b.tapUntil(button('Settings'), 'tab_switch_settings');
   },
   async add() {
