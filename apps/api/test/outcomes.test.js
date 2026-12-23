@@ -163,4 +163,11 @@ test('an account keeps at most a day of trips said not going to, however the req
   assert.equal(outcomeOf('4:39:UTOWN'), 'skipped', 'a place freed is a place to use');
   await outcomeWrite(db, USER, '4:1:UTOWN', 'skipped', NOW + DAY).run();
   assert.equal(count(), 33, 'the next day has its own');
+  db._db.exec("INSERT INTO users (id, email, created, last_seen) VALUES ('another', NULL, 0, 0)");
+  await outcomeWrite(db, 'another', '4:0:UTOWN', 'skipped', NOW).run();
+  assert.equal(
+    db._db.prepare("SELECT COUNT(*) AS n FROM trip_outcomes WHERE user_id = 'another'").get().n,
+    1,
+    'another account has its own',
+  );
 });
