@@ -171,6 +171,12 @@ export async function requestLink(
   return 'sent';
 }
 
+export function sendFailure(err: unknown): string {
+  if (!(err instanceof Error)) return typeof err;
+  const code = (err as { code?: unknown }).code;
+  return typeof code === 'string' && /^E_[A-Z_]+$/.test(code) ? `${err.name} ${code}` : err.name;
+}
+
 export const mail = () => import('../site/mail.ts');
 
 export const MAIL_TIMEOUT_MS = 20_000;

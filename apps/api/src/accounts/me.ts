@@ -36,6 +36,7 @@ import {
   revokeDevice,
   saveProfileJson,
   saveProfileIf,
+  sendFailure,
   sessionCookie,
   PLATFORMS,
 } from './accounts.ts';
@@ -134,7 +135,7 @@ function emailOrigin(url: URL, env: Env): string {
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const mailFailed = (e: unknown) => console.error('device email failed', e instanceof Error ? e.name : typeof e);
+const mailFailed = (e: unknown) => console.error('device email failed', sendFailure(e));
 
 function stepTrip(profile: Profile, key: string, nowMs: number): boolean {
   if (key.startsWith('place:')) return profile.places.some((p) => `place:${p.key}` === key);
@@ -823,9 +824,7 @@ export const ME_ROUTES: MeRoute[] = [
       const id = await saveFeedback(db, session.user.id, parsed.value, nowMs);
       if (!id) return json({ error: "that's a lot of reports for one day; thanks, try again tomorrow" }, 429, retryAfter());
       ctx.waitUntil(
-        inBackground(() => mailFeedback(env, id, parsed.value, nowMs)).catch((e) =>
-          console.error('feedback email failed', e instanceof Error ? e.name : typeof e),
-        ),
+        inBackground(() => mailFeedback(env, id, parsed.value, nowMs)).catch((e) => console.error('feedback email failed', sendFailure(e))),
       );
       return json({ ok: true, id }, 201);
     },
@@ -917,7 +916,7 @@ export async function handleMe(
     try {
       outcome = await requestLink(env, db, email, emailOrigin(url, env), nowMs, body?.next === '/app/');
     } catch (err) {
-      console.error('sign-in email failed', err instanceof Error ? err.name : typeof err);
+      console.error('sign-in email failed', sendFailure(err));
       return json({ error: 'could not send the email, try again later' }, 502);
     }
     if (outcome === 'busy') return json({ error: 'sign-in is busy, try again in a minute' }, 429, retryAfter());
@@ -1014,7 +1013,7 @@ export async function handleMe(
         nowMs,
       );
     } catch (err) {
-      console.error('sign-in email failed', err instanceof Error ? err.name : typeof err);
+      console.error('sign-in email failed', sendFailure(err));
       return json({ error: 'could not send the email, try again later' }, 502);
     }
     if (started === 'cooldown')

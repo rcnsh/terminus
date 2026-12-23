@@ -1329,7 +1329,12 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
   cooldown is checked again in the statement that stores the link or the
   request, so requests arriving together send one email. The emailed code's
   wrong guesses are counted on the link's row (`magic_links.code_tries`,
-  migration 0009), five at most.
+  migration 0009), five at most. Over all of these sits Cloudflare's own
+  quota for the account, a number of emails a day
+  (`cf email-sending limits get`): once it is spent every send fails, the
+  route answers 502, and the log line names Cloudflare's code
+  (`sign-in email failed Error E_DAILY_LIMIT_EXCEEDED`, from `sendFailure`,
+  which never logs the error's message).
 - Every email (sign-in, a device added, feedback, the operator's alerts) is
   plain text with an HTML version from `src/site/mail.ts`, built with react-email
   (written with htm, as the sources have no JSX build step). Mail clients

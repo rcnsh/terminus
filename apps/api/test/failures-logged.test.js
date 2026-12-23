@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { makeD1 } from './_d1.mjs';
-import { exportAccount, takeGlobalMail } from '../src/accounts/accounts.ts';
+import { exportAccount, sendFailure, takeGlobalMail } from '../src/accounts/accounts.ts';
 import { logAnswer, logCronError, logError, logPoll } from '../src/ops/analytics.ts';
 import { loadDay } from '../src/answer/trip.ts';
 
@@ -34,6 +34,13 @@ test('sign-in emails at their overall limit are logged, the sign of a flood no o
   assert.equal(app.value, true);
   assert.deepEqual(app.lines, []);
   assert.deepEqual(keys, ['mail:global', 'mail:app']);
+});
+
+test('a failed send is named by its error and Cloudflare’s code, never by its message', () => {
+  assert.equal(sendFailure(Object.assign(new Error('to a@u.nus.edu'), { code: 'E_DAILY_LIMIT_EXCEEDED' })), 'Error E_DAILY_LIMIT_EXCEEDED');
+  assert.equal(sendFailure(Object.assign(new TypeError('x'), { code: 'a@u.nus.edu' })), 'TypeError');
+  assert.equal(sendFailure(new Error('email send timed out')), 'Error');
+  assert.equal(sendFailure('a@u.nus.edu'), 'string');
 });
 
 test('the export shows a web push address it cannot parse as it is, rather than failing', async () => {
