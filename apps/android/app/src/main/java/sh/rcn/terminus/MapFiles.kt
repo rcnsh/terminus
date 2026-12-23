@@ -285,7 +285,7 @@ object MapFiles {
             val length = conn.getHeaderField("content-length")?.toLongOrNull()?.takeIf { conn.getHeaderField("content-encoding") == null }
             if (code == 200) {
                 if (room(ctx, dir) < (length ?: 0) + SPARE_BYTES) error("no room for the map file")
-                conn.inputStream.use { input -> into.outputStream().use { copy(input, it, job) } }
+                Http.reading(conn) { conn.inputStream.use { input -> into.outputStream().use { copy(input, it, job) } } }
             }
             return Fetched(code, conn.getHeaderField("etag"), length)
         } finally {
@@ -399,7 +399,7 @@ object MapFiles {
         try {
             val code = conn.responseCode
             if (code != 200) error("HTTP $code")
-            return conn.inputStream.bufferedReader().use { it.readText() }
+            return Http.reading(conn) { conn.inputStream.bufferedReader().use { it.readText() } }
         } finally {
             conn.disconnect()
         }

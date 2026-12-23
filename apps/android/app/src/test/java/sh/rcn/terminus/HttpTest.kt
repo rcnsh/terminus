@@ -136,6 +136,45 @@ class HttpTest {
     }
 
     @Test
+    fun aReplyThatGoesSilentPartwayStartsAFreshEngineTheFirstTime() {
+        val engines = Engines()
+        val (cut, alongside) = List(2) { engines.open() }
+        for (conn in listOf(cut, alongside)) assertThrows(SocketTimeoutException::class.java) {
+            engines.client.reading(conn) { throw SocketTimeoutException() }
+        }
+        assertEquals(2, engines.made.size)
+        assertEquals("{}", engines.client.reading(engines.open()) { "{}" })
+        assertEquals(2, engines.made.size)
+    }
+
+    @Test
+    fun aReplyCutOffForAnotherReasonKeepsTheEngine() {
+        val engines = Engines()
+        for (e in listOf(plain("ERR_CONNECTION_RESET"), plain("ERR_NETWORK_CHANGED"), ApiError(500, "no"))) assertSame(
+            e,
+            assertThrows(e.javaClass) { engines.client.reading(engines.open()) { throw e } },
+        )
+        assertEquals(1, engines.made.size)
+    }
+
+    @Test
+    fun aReplyThatTimedOutIsNeverAskedAgain() {
+        for (method in listOf("GET", "PUT", "POST", "DELETE")) {
+            var asked = 0
+            assertThrows(SocketTimeoutException::class.java) {
+                runBlocking {
+                    Http.steady<Unit>(method) {
+                        asked++
+                        throw SocketTimeoutException()
+                    }
+                }
+            }
+            assertEquals(1, asked)
+            assertFalse(Servers.unreached(SocketTimeoutException(), method))
+        }
+    }
+
+    @Test
     fun aReplacedEngineIsShutDownOnceItsLastRequestEnds() {
         val engines = Engines()
         val lost = engines.open()

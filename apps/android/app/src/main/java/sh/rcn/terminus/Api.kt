@@ -1064,8 +1064,11 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
         if (status == 503) Quiet.later(retryAfter)
         if (status == 304 && ifNoneMatch != null) throw NotModified()
         seen?.invoke(conn)
-        val stream = if (status in 200..299) conn.inputStream else conn.errorStream
-        val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        val text =
+            Http.reading(conn) {
+                val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+                stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            }
         val json = runCatching { JSONObject(text) }.getOrNull()
         if (status == 426) {
             Outdated.refused()

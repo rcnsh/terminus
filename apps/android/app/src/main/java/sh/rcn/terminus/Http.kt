@@ -51,6 +51,14 @@ internal class EngineClient<E : Any>(
         later { release(stuck) }
     }
 
+    fun <T> reading(conn: HttpURLConnection, read: () -> T): T =
+        try {
+            read()
+        } catch (e: SocketTimeoutException) {
+            gaveUp(conn)
+            throw e
+        }
+
     private fun release(old: E) {
         try {
             shut(old)
@@ -102,6 +110,8 @@ internal object Http {
             timer.cancel(false)
         }
     }
+
+    fun <T> reading(conn: HttpURLConnection, read: () -> T): T = (client ?: return read()).reading(conn, read)
 
     fun plain(e: IOException): IOException {
         val name = if (e is ApiError) null else ENGINE_ERROR.find(e.message.orEmpty())?.groupValues?.get(1)
