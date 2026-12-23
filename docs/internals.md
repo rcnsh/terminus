@@ -1503,6 +1503,11 @@ map; and Settings. It uses the same routes as the account page, with the session
   never data. A failed request shows the server's own words when it
   answered (`err.status`), never the browser's ("Failed to fetch").
 
+- **Fonts.** The landing and account pages don't preload Inter and Space
+  Grotesk: at 71 kB they held back the first paint on a slow connection. A
+  first visit paints in the size-matched fallbacks (`assets/fonts.css`) and
+  swaps once; a returning one has them before its first paint.
+
 - **Tabs.** Now, Map and Settings are three views of one page (`#map`,
   `#settings` in the address, so Back and a reload keep the tab). Switching
   fades through as the Android app does (Web Animations: out in 90 ms, in
