@@ -63,6 +63,8 @@ function fakeBuses(svc) {
     };
   });
 }
+const feedCalls = { arrivals: {}, buses: {}, lta: {} };
+const countFeed = (kind, of) => (feedCalls[kind][of] = (feedCalls[kind][of] ?? 0) + 1);
 async function feed(input, init = {}) {
   const url = String(typeof input === 'string' ? input : input.url);
   if (url.includes('get-access-token')) {
@@ -72,10 +74,12 @@ async function feed(input, init = {}) {
   }
   if (url.endsWith('/active-bus')) {
     const svc = JSON.parse(init.body ?? '{}').route_code;
+    countFeed('buses', svc);
     return Response.json({ code: '00000', msg: '', data: { ActiveBusCount: 3, TimeStamp: '', activebus: fakeBuses(svc) } });
   }
   if (url.startsWith('https://datamall2.mytransport.sg/')) {
     const ltaCode = new URL(url).searchParams.get('BusStopCode') ?? '';
+    countFeed('lta', ltaCode);
     const nowMin = stubNow() / 60_000;
     const Services = publicAt(ltaCode).map((p, i) => {
       const offset = (p.svc.charCodeAt(0) * 3 + i * 4) % 10;
@@ -102,6 +106,7 @@ async function feed(input, init = {}) {
   }
   if (url.includes('bus-proxy')) {
     const stop = JSON.parse(init.body ?? '{}').busstopname;
+    countFeed('arrivals', stop);
     const nowMin = stubNow() / 60_000;
     const shuttles = (servingStop.get(stop) ?? [])
       .filter((svc) => running(svc))
@@ -299,6 +304,10 @@ async function serve(req, res) {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify(out, null, 1));
     return;
+  }
+  if (req.method === 'GET' && req.url === '/__stub/feeds') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify(feedCalls));
   }
   if (req.method === 'GET' && req.url === '/__stub/push') {
     const rows = db._db.prepare('SELECT name, push_token FROM sessions WHERE push_token IS NOT NULL').all();

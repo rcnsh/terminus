@@ -8,15 +8,35 @@ import SwiftUI
         static let id = "sh.rcn.terminus.bench"
 
         enum Place: String {
-            case undecided, fix, nofix
+            case undecided, fix, nofix, old, late, walk
+
+            static let hereLat = 1.2915
+            static let hereLon = 103.7828
+            static let walkMs = 1.3
+            private static let metresPerDegree = 111_320.0
+            private static let began = Date()
 
             var status: CLAuthorizationStatus { self == .undecided ? .notDetermined : .authorizedAlways }
 
-            var fix: CLLocation? {
-                guard self == .fix else { return nil }
-                return CLLocation(
-                    coordinate: CLLocationCoordinate2D(latitude: 1.2915, longitude: 103.7828), altitude: 0, horizontalAccuracy: 10,
-                    verticalAccuracy: 10, timestamp: Date())
+            private var arrivesAfter: Duration? {
+                switch self {
+                case .undecided, .nofix: nil
+                case .fix, .walk: .zero
+                case .old: .seconds(1)
+                case .late: .milliseconds(2_500)
+                }
+            }
+
+            func next() async -> CLLocation? {
+                guard let arrivesAfter else { return nil }
+                try? await Task.sleep(for: arrivesAfter)
+                return Self.at(metresNorth: self == .walk ? Date().timeIntervalSince(Self.began) * Self.walkMs : 0, Date())
+            }
+
+            private static func at(metresNorth: Double, _ time: Date) -> CLLocation {
+                CLLocation(
+                    coordinate: CLLocationCoordinate2D(latitude: hereLat + metresNorth / metresPerDegree, longitude: hereLon), altitude: 0,
+                    horizontalAccuracy: 10, verticalAccuracy: 10, timestamp: time)
             }
         }
 
@@ -162,7 +182,7 @@ import SwiftUI
     enum Bench {
         enum Place {
             var status: CLAuthorizationStatus { .notDetermined }
-            var fix: CLLocation? { nil }
+            func next() async -> CLLocation? { nil }
         }
 
         static let folder: URL? = nil

@@ -150,7 +150,7 @@ final class Locator: NSObject, CLLocationManagerDelegate {
 
     private func request() {
         guard let place = Bench.place else { return manager.requestLocation() }
-        if let fix = place.fix { Task { finish(fix) } }
+        Task { if let fix = await place.next() { finish(fix) } }
     }
 
     func current(maxAge: TimeInterval = 120) async -> CLLocation? {

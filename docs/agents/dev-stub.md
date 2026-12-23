@@ -54,6 +54,10 @@ certificate's CA on the device first, and a phone needs `STUB_HOST`.
 - Every reply's `Date` header carries the stub's clock, which the apps set
   their clock by. The recorder's alarms fire on time, and its starting cron
   runs every minute rather than every 15.
+- `GET /__stub/feeds` counts the calls the Worker has made to the fake feeds
+  since the stub started, by stop (`arrivals`, `lta`) and by service
+  (`buses`, the timelapse recorder's own among them): the number rule 2 is
+  about, for comparing two builds of a client.
 - `GET /__stub/trips` shows each Trip object's alarm and storage;
   `GET /__stub/push` which sessions take push (tokens masked).
 - WebKit (iOS Safari, the installed web app) keeps no `Secure` or `__Host-`

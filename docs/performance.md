@@ -694,6 +694,7 @@ the frame is rendered.
 | start.cold | process start, popover closed | the menu bar item shows the answer's text |
 | P3 | process start, the popover opened as soon as the item exists | the popover shows a card |
 | P3b | the same | today's list is under it |
+| P3.fresh | the same | an answer that came since |
 | P3.popover | opening the popover, the app idle | a card, kept or fresh |
 | P3.popover.fresh | the same | an answer that came after opening |
 | P4.nearby, P4.now | choosing Nearby, or Next, in the popover | its stops, or its card, kept or fresh |
@@ -713,6 +714,13 @@ the frame is rendered.
   `.nofix` is allowed with none coming, which the app waits 5 s for. The
   bench build stands in for macOS's answer, so nothing is asked. A real fix
   falls between the two.
+- **Feed calls** (rule 2). `node scripts/perf/mac-feeds.mjs --bin <folder>`
+  counts what one build makes the stub ask NUS and LTA (`/__stub/feeds`) in
+  five cases, each on a stub of its own: a relaunch with a location at once
+  (`fix`), with one 5 minutes old and 200 m away and a new one a second later
+  (`old`), with none (`nofix`), Nearby with none, and five minutes of an open
+  popover walking at 1.3 m/s (`walk`). Run it for two builds and compare.
+  They use ports of their own, so all five run at once.
 - `aborted` and `connections` are extra fields: the requests cut off, and
   the connections opened, before the wait ended. `bytes` counts headers and
   bodies.

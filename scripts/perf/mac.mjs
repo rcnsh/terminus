@@ -20,6 +20,7 @@ const NAMES = {
   'P2.pair': 'pairing code to the next screen',
   P3: 'relaunch to a card in the popover',
   P3b: "relaunch to today's list",
+  'P3.fresh': 'relaunch to a fresh card',
   'P3.popover': 'open the popover to a card',
   'P3.popover.fresh': 'open the popover to a fresh card',
   'P4.nearby': 'open Nearby',
@@ -117,6 +118,7 @@ async function relaunch(v) {
   await v.launch('popover');
   v.keep('P3', 'cold', await v.app.mark('popover_card'), v.launched);
   v.keep('P3b', 'cold', await v.app.mark('popover_day'), v.launched);
+  v.keep('P3.fresh', 'cold', await v.app.mark('popover_fresh_card'), v.launched);
 }
 
 const DRAWN = { map_first_frame: 'P5', map_streets: 'P5c' };
