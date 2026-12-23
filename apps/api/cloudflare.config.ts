@@ -1,4 +1,5 @@
 import { bindings, defineConfig, exports, triggers } from "cf/config";
+import { shellHashes } from "./scripts/deploy/shell.mjs";
 
 const BETA = {
 	d1: "df0a17d7-3857-49b4-9338-28a97271c372",
@@ -69,7 +70,7 @@ export default defineConfig(({ mode }) => {
 				},
 			},
 			assets: {
-				runWorkerFirst: ["/*", "!/assets/*", "!/vendor/*", "!/*.js", "!/*.css", "!/favicon.*", "!/manifest.webmanifest"],
+				runWorkerFirst: ["/*", "!/assets/*", "!/vendor/*", "!/app/*.js", "!/account/*.js", "!/admin/*.js", "!/status/*.js", "!/pair/*.js", "!/*.css", "!/favicon.*", "!/manifest.webmanifest"],
 			},
 			limits: {
 				cpuMs: 5_000,
@@ -174,6 +175,7 @@ export default defineConfig(({ mode }) => {
 					},
 				}),
 				ASSETS: bindings.assets(),
+				SHELL_HASHES: bindings.text(shellHashes()),
 				ALERT_EMAIL: bindings.secret(),
 				HEALTH_TOKEN: bindings.secret(),
 				NEXTBUS_APP_API: bindings.secret(),

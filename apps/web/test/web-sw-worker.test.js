@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { read } from './_web.mjs';
+import { shellHash, shellHashes, shellPaths } from '../../api/scripts/deploy/shell.mjs';
 
 const ORIGIN = 'https://terminus.example';
 const SOURCE = read('sw.js');
@@ -50,9 +51,17 @@ function memoryCache() {
 
 let scope;
 
-function worker({ fetch = () => Promise.reject(new TypeError('offline')), language = 'en-SG', globals = {} } = {}) {
+const SHIPPED = { id: 'one', hashes: shellHashes().split(' ') };
+
+function worker({
+  fetch = () => Promise.reject(new TypeError('offline')),
+  language = 'en-SG',
+  globals = {},
+  shell = SHIPPED,
+  stores = new Map(),
+  windows = [],
+} = {}) {
   const listeners = {};
-  const stores = new Map();
   const caches = {
     async open(name) {
       if (!stores.has(name)) stores.set(name, memoryCache());
@@ -78,11 +87,17 @@ function worker({ fetch = () => Promise.reject(new TypeError('offline')), langua
   const self = {
     location: new URL(`${ORIGIN}/sw.js`),
     navigator: { language, onLine: true },
+    terminusShell: shell,
     addEventListener: (type, f) => {
       listeners[type] = f;
     },
     skipWaiting: async () => {},
-    clients: { claim: async () => {}, matchAll: async () => [], openWindow: async () => null },
+    clients: {
+      claim: async () => {},
+      matchAll: async () => windows,
+      get: async (id) => windows.find((w) => w.id === id),
+      openWindow: async () => null,
+    },
   };
   const ctx = {
     self,
@@ -95,6 +110,7 @@ function worker({ fetch = () => Promise.reject(new TypeError('offline')), langua
     URL,
     URLSearchParams,
     AbortSignal,
+    crypto,
     setTimeout: (f, ms, ...args) => setTimeout(f, ms / SPEED, ...args),
     clearTimeout,
     ...globals,
@@ -102,11 +118,15 @@ function worker({ fetch = () => Promise.reject(new TypeError('offline')), langua
   vm.createContext(ctx);
   vm.runInContext(SOURCE, ctx);
   scope = ctx;
-  const dispatch = (path, init = {}) => {
+  const dispatch = (path, { from = '', opens = '', navigate = false, ...init } = {}) => {
     let responded = null;
     const waits = [];
+    const request = new Request(new URL(path, ORIGIN), init);
+    if (navigate) Object.defineProperty(request, 'mode', { value: 'navigate' });
     listeners.fetch({
-      request: new Request(new URL(path, ORIGIN), init),
+      request,
+      clientId: from,
+      resultingClientId: opens,
       respondWith: (p) => {
         responded = Promise.resolve(p);
       },
@@ -114,7 +134,12 @@ function worker({ fetch = () => Promise.reject(new TypeError('offline')), langua
     });
     return { responded, waits };
   };
-  return { ctx, caches, stores, listeners, dispatch, get: (name) => vm.runInContext(name, ctx) };
+  const run = async (type) => {
+    const waits = [];
+    listeners[type]({ waitUntil: (p) => waits.push(p) });
+    await Promise.all(waits);
+  };
+  return { ctx, caches, stores, listeners, dispatch, run, get: (name) => vm.runInContext(name, ctx) };
 }
 
 const json = (body, init = {}) =>
@@ -137,7 +162,7 @@ function held() {
 test('each address gets its way of fetching, and the live ones are left alone', () => {
   const w = worker({ fetch: () => Promise.resolve(new Response('')) });
   const calls = [];
-  for (const name of ['networkFirst', 'cacheFirst', 'shellFile', 'tiles', 'networkThenKept', 'campusKept']) {
+  for (const name of ['networkFirst', 'cacheFirst', 'shellFile', 'appPage', 'tiles', 'networkThenKept', 'campusKept']) {
     w.ctx[name] = (req, arg) => {
       calls.push([name, typeof arg === 'string' ? arg : null]);
       return new Response('');
@@ -148,20 +173,20 @@ test('each address gets its way of fetching, and the live ones are left alone', 
     const { responded } = w.dispatch(path, init);
     return responded ? (calls[0] ?? ['fetch']) : null;
   };
-  const SHELL = w.get('SHELL');
   const cases = [
     ['/api/me', ['networkFirst', null]],
     ['/api/me/next?lat=1.3&lon=103.7&h12=1', ['networkFirst', null]],
     ['/api/me/day', ['networkFirst', null]],
-    ['/app/', ['shellFile', '/app/']],
+    ['/app/', null],
     ['/app/app.js', ['shellFile', '/app/app.js']],
     ['/assets/zh.js', ['shellFile', '/assets/zh.js']],
-    ['/vendor/preact-10.29.8/preact.mjs', ['cacheFirst', SHELL]],
+    ['/vendor/preact-10.29.8/preact.mjs', ['shellFile', '/vendor/preact-10.29.8/preact.mjs']],
     ['/vendor/maplibre-gl@6.11.2/maplibre-gl.js', ['cacheFirst', null]],
     ['/map/fonts/Noto%20Sans%20Regular/0-255.pbf', ['cacheFirst', null]],
     ['/map/sprites/v4/light.png', ['cacheFirst', null]],
     ['/map/campus.pmtiles', ['tiles', null]],
-    ['/app/map.js', ['networkThenKept', null]],
+    ['/app/map.js', ['shellFile', '/app/map.js']],
+    ['/account/settings.js', ['shellFile', '/account/settings.js']],
     ['/api/campus', ['campusKept', null]],
     ['/map/style.json', ['networkThenKept', null]],
     ['/api/arrivals?stop=COM3', null],
@@ -173,6 +198,7 @@ test('each address gets its way of fetching, and the live ones are left alone', 
     ['https://elsewhere.example/app/app.js', null],
   ];
   for (const [path, expected] of cases) assert.deepEqual(way(path), expected, path);
+  assert.deepEqual(way('/app/?url=x', { navigate: true }), ['appPage', null]);
   assert.equal(way('/api/me/next', { method: 'POST', body: '{}' }), null);
   assert.deepEqual(way('/api/auth/logout', { method: 'POST' }), ['fetch']);
   assert.equal(way('/api/auth/logout'), null);
@@ -272,27 +298,6 @@ test('/api/me/next: a server error gives the kept copy; a 401 empties the kept r
   assert.equal(await w.caches.has(w.get('DATA')), false);
 });
 
-test("an app file answered with a server error gives the kept copy, as the account's replies do", async () => {
-  let status = 200;
-  const w = worker({
-    fetch: () =>
-      Promise.resolve(
-        status === 200
-          ? new Response('good', { status, headers: { 'content-type': 'text/javascript', etag: '"a"' } })
-          : new Response('Worker threw exception', { status, headers: { 'content-type': 'text/html' } }),
-      ),
-  });
-  const first = w.dispatch('/app/app.js');
-  assert.equal(await (await first.responded).text(), 'good');
-  await within(Promise.all(first.waits));
-  status = 503;
-  const res = await within(w.dispatch('/app/app.js').responded);
-  assert.equal(res.status, 200);
-  assert.equal(await res.text(), 'good');
-  const bare = await within(w.dispatch('/app/offline.js').responded);
-  assert.equal(bare.status, 503);
-});
-
 test('/api/me/next: the copies stay apart on a browser whose URLSearchParams has no size (Safari before 17)', async () => {
   class OldParams extends URLSearchParams {
     get size() {
@@ -354,19 +359,194 @@ test("the timelapse's video encoder is never kept, nor answered by the worker", 
   assert.deepEqual(await w.caches.keys(), []);
 });
 
-test('installing keeps every app file, and Chinese only for a browser that reads it', async () => {
-  for (const [language, withZh] of [
-    ['en-SG', false],
-    ['zh-CN', true],
-  ]) {
-    const w = worker({ fetch: (req) => Promise.resolve(new Response(new URL(req.url).pathname)), language });
-    const waits = [];
-    w.listeners.install({ waitUntil: (p) => waits.push(p) });
-    await Promise.all(waits);
-    const kept = (await (await w.caches.open(w.get('SHELL'))).keys()).map((r) => new URL(r.url).pathname);
-    for (const f of w.get('SHELL_FILES')) assert.ok(kept.includes(f), f);
-    assert.equal(kept.includes('/assets/zh.js'), withZh, language);
+const HTML = { 'content-type': 'text/html' };
+
+function site(name) {
+  const paths = shellPaths(SOURCE);
+  const files = new Map(paths.map((path) => [path, path.startsWith('/vendor/') ? path : `${name} ${path}`]));
+  const shell = { id: name, hashes: paths.map((path) => shellHash(files.get(path))) };
+  const asked = [];
+  let answer = null;
+  const fetch = async (req, init) => {
+    const path = new URL(keyOf(req)).pathname;
+    asked.push([path, init?.cache]);
+    const other = answer?.(path, init, req);
+    if (other) return other;
+    if (!files.has(path)) return json({ path });
+    return new Response(files.get(path), { headers: path === '/app/' ? { ...HTML, 'x-terminus-shell': name } : {} });
+  };
+  return { files, shell, asked, fetch, answerWith: (f) => (answer = f) };
+}
+
+async function launched(name, { stores = new Map(), windows = [], language } = {}) {
+  const at = site(name);
+  const w = worker({ ...at, stores, windows, language });
+  await w.run('install');
+  await w.run('activate');
+  at.asked.length = 0;
+  return { ...at, w, stores, windows };
+}
+
+const open = async (w, id, windows, init = {}) => {
+  const { responded, waits } = w.dispatch('/app/', { navigate: true, opens: id, ...init });
+  const res = await within(responded);
+  windows.push({ id, url: `${ORIGIN}/app/` });
+  await within(Promise.all(waits));
+  return res;
+};
+const textOf = async (w, path, from) => (await within(w.dispatch(path, { from }).responded)).text();
+const NEVER = () => new Promise(() => {});
+
+test("a returning launch's whole shell comes from the kept copy, with no network wait", async () => {
+  const { w, windows, files, answerWith, asked } = await launched('one');
+  answerWith(NEVER);
+  assert.equal(await (await open(w, 'a', windows)).text(), 'one /app/');
+  for (const path of w.get('SHELL_FILES')) if (path !== '/app/') assert.equal(await textOf(w, path, 'a'), files.get(path), path);
+  assert.deepEqual(asked, []);
+});
+
+test('an update reaches the next launch whole, and a page already open keeps the files it started with', async () => {
+  const { w: old, stores, windows } = await launched('one');
+  await open(old, 'a', windows);
+  const { w: next } = await launched('two', { stores, windows });
+  assert.equal(await textOf(next, '/app/map.js', 'a'), 'one /app/map.js', 'a lazy module of the open page');
+  assert.equal(await (await open(next, 'b', windows)).text(), 'two /app/');
+  assert.equal(await textOf(next, '/app/app.js', 'b'), 'two /app/app.js');
+  assert.ok(stores.has('shell-one'), 'kept while its page is open');
+  windows.splice(0);
+  const { w: third } = await launched('three', { stores, windows });
+  assert.equal(await (await open(third, 'c', windows)).text(), 'three /app/');
+});
+
+test('a page still loading when an update takes over gets the rest of its own files', async () => {
+  const { w: old, stores } = await launched('one');
+  const { responded, waits } = old.dispatch('/app/', { navigate: true, opens: 'a' });
+  assert.equal(await (await responded).text(), 'one /app/');
+  await Promise.all(waits);
+  const { w: next } = await launched('two', { stores, windows: [] });
+  assert.equal(await textOf(next, '/app/app.js', 'a'), 'one /app/app.js');
+});
+
+test('a shell nobody has open is dropped by the next update', async () => {
+  const { stores } = await launched('one');
+  await launched('two', { stores });
+  assert.deepEqual(
+    [...stores.keys()].filter((n) => n.startsWith('shell-')),
+    ['shell-two'],
+  );
+});
+
+test('the shell 3.12 kept serves the pages it opened, and goes once they close', async () => {
+  const stores = new Map();
+  const kept = memoryCache();
+  await kept.put('/app/map.js', new Response('v26 map'));
+  stores.set('shell-v26', kept);
+  const windows = [{ id: 'a', url: `${ORIGIN}/app/#map` }];
+  const { w } = await launched('one', { stores, windows });
+  assert.equal(await textOf(w, '/app/map.js', 'a'), 'v26 map');
+  assert.equal(await (await open(w, 'b', windows)).text(), 'one /app/');
+});
+
+test('an update with one wrong or missing file is not installed, and the shell before it still opens', async () => {
+  const wrong = {
+    'a file from another deploy': () => new Response('one /app/app.js'),
+    'a server error': () => new Response('no', { status: 503 }),
+    'a page in place of a script': () => new Response('<html>', { headers: HTML }),
+  };
+  for (const [why, answer] of Object.entries(wrong)) {
+    const { w: old, stores, windows } = await launched('one');
+    const at = site('two');
+    at.answerWith((path) => path === '/app/app.js' && answer());
+    await assert.rejects(worker({ ...at, stores, windows }).run('install'), /not the one this shell was made with/, why);
+    assert.ok(!stores.has('shell-two'), why);
+    assert.equal(await (await open(old, 'a', windows)).text(), 'one /app/', why);
   }
+  const { stores } = await launched('one');
+  const at = site('two');
+  at.answerWith((path) => path === '/app/' && new Response('two /app/', { headers: { ...HTML, 'x-terminus-shell': 'one' } }));
+  await assert.rejects(worker({ ...at, stores }).run('install'), /^Error: \/app\/ is not/);
+});
+
+test('an update downloads only what changed, and asks past a copy the browser kept too long', async () => {
+  const { stores } = await launched('one');
+  const at = site('one');
+  at.files.set('/app/app.js', 'new');
+  at.shell.id = 'two';
+  at.shell.hashes[shellPaths(SOURCE).indexOf('/app/app.js')] = shellHash('new');
+  at.answerWith((path, init) => {
+    if (path === '/app/') return new Response('page', { headers: { ...HTML, 'x-terminus-shell': 'two' } });
+    return path === '/app/app.js' && init?.cache === 'force-cache' ? new Response('one /app/app.js') : null;
+  });
+  await worker({ ...at, stores }).run('install');
+  assert.deepEqual(at.asked, [
+    ['/app/', 'force-cache'],
+    ['/app/app.js', 'force-cache'],
+    ['/app/app.js', 'reload'],
+  ]);
+});
+
+test('Chinese is installed only for a browser that reads it, and kept once a page asks', async () => {
+  const { w, windows, stores } = await launched('one');
+  const kept = async () => Boolean(await stores.get('shell-one').match('/assets/zh.js'));
+  assert.equal(await kept(), false);
+  await open(w, 'a', windows);
+  const { responded, waits } = w.dispatch('/assets/zh.js', { from: 'a' });
+  await responded;
+  await Promise.all(waits);
+  assert.equal(await kept(), true);
+  const zh = await launched('one', { language: 'zh-CN' });
+  assert.ok(await zh.stores.get('shell-one').match('/assets/zh.js'));
+});
+
+test("a page outside /app/ gets the live files, and the kept ones only when they can't be had", async () => {
+  const { w, windows, answerWith } = await launched('one');
+  windows.push({ id: 'account', url: `${ORIGIN}/account/` });
+  answerWith(() => new Response('live'));
+  assert.equal(await textOf(w, '/assets/ui.js', 'account'), 'live');
+  answerWith(() => new Response('no', { status: 503 }));
+  assert.equal(await textOf(w, '/assets/ui.js', 'account'), 'one /assets/ui.js');
+  answerWith(() => Promise.reject(new TypeError('offline')));
+  assert.equal(await textOf(w, '/assets/ui.js', 'account'), 'one /assets/ui.js');
+});
+
+test('a browser whose storage fails still gets the app, from the network', async () => {
+  const { w, windows, asked } = await launched('one');
+  w.caches.open = w.caches.has = async () => {
+    throw new Error('storage is broken');
+  };
+  const page = await within(w.dispatch('/app/', { navigate: true, opens: 'a' }).responded);
+  assert.equal(await page.text(), 'one /app/');
+  windows.push({ id: 'a', url: `${ORIGIN}/app/` });
+  assert.equal(await textOf(w, '/app/app.js', 'a'), 'one /app/app.js');
+  assert.deepEqual(
+    asked.map(([path]) => path),
+    ['/app/', '/app/app.js'],
+  );
+});
+
+test('signed out, a launch asks the server first, so the app never shows before the sign-in page', async () => {
+  const { w, windows, answerWith } = await launched('one');
+  await w.dispatch('/api/auth/logout', { method: 'POST' }).responded;
+  const redirect = Object.defineProperty(new Response(null, { status: 200 }), 'type', { value: 'opaqueredirect' });
+  answerWith((path) => path === '/app/' && redirect);
+  assert.equal((await open(w, 'a', windows)).type, 'opaqueredirect');
+  answerWith((path) => path === '/app/' && NEVER());
+  const slow = await within(w.dispatch('/app/', { navigate: true, opens: 'b' }).responded);
+  assert.equal(await slow.text(), 'one /app/', 'a slow network does not hold the page up for good');
+  answerWith(null);
+  await w.dispatch('/api/auth/anon/web', { method: 'POST' }).responded;
+  answerWith(NEVER);
+  assert.equal(await (await open(w, 'c', windows)).text(), 'one /app/', 'signed in again');
+});
+
+test('a failed sign-in leaves the launch asking first; an answer for an account ends that', async () => {
+  const { w, stores, answerWith } = await launched('one');
+  answerWith(() => json({ error: 'wrong code' }, { status: 401 }));
+  await w.dispatch('/api/auth/code', { method: 'POST' }).responded;
+  assert.ok(stores.has('signed-out'));
+  answerWith(null);
+  await w.dispatch('/api/me/next').responded;
+  assert.ok(!stores.has('signed-out'));
 });
 
 test("the map's versioned files: kept per version, and a retry is the same file", async () => {

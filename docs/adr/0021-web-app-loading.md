@@ -1,8 +1,8 @@
-# The web app loads network-first and retries a failed module at a new address
+# A failed module is retried at a new address, and what the first paint needs isn't a module
 
-With no bundler (ADR 0009), what reaches the browser is the files themselves, and three choices about how they load look odd without the reason.
+With no bundler (ADR 0009), what reaches the browser is the files themselves, and two choices about how they load look odd without the reason. A third, asking the network before the kept copy, was superseded by ADR 0030.
 
-The service worker (`/sw.js`) fetches the app's own files from the network and keeps a copy, rather than serving the copy first. Serving the copy first would show every update one load late, and could pair a new page with an old script. On a slow connection it uses the copy after 1 s, and the late reply still replaces it. A pairing can still happen file by file, so a newer `app.js` makes the rail's element itself when a kept older `/app/` has none (`railRoot`), rather than drawing into nothing. Vendored files carry their version in their folder's name, so they come from the copy first; the `@` there is written `%40`, since Cloudflare's static assets redirect the `@` form and that cost a round trip per file.
+Vendored files carry their version in their folder's name; the `@` there is written `%40`, since Cloudflare's static assets redirect the `@` form and that cost a round trip per file. A newer `app.js` makes the rail's element itself when an older `/app/` has none (`railRoot`), rather than drawing into nothing.
 
 A browser keeps a module that failed to load as failed for the life of the page, so `import()` of the same address fails again without asking the network. The lazy tabs (`loadTab` in `app/app.js`) and MapLibre with PMTiles (`app/map.js`) are retried at a new address, `?retry=N`; the service worker keeps them under the address without it. A retry renews only the file named, not what that file imports, so what the Stops and Map tabs both import (`app/board.js`) comes with the page instead, through `app/sign.js`. MapLibre's shared half, which it imports itself, keeps its address: if that file is what failed, only a reload fetches it again. Reloading the page on a failed tab was rejected: it loses what's on screen and needs the connection the import just lacked.
 

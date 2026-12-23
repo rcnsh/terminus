@@ -1529,10 +1529,7 @@ test('files served without the Worker get the same headers from _headers', async
     .filter((f) => f.isFile() && f.name !== '_headers')
     .map((f) => `/${relative(root, join(f.parentPath, f.name))}`);
   const skipped = files.filter(skips);
-  assert.ok(
-    skipped.includes('/app/app.js') && skipped.includes('/account/account.css') && skipped.includes('/sw.js'),
-    "the pages' scripts and styles skip the Worker",
-  );
+  assert.ok(skipped.includes('/app/app.js') && skipped.includes('/account/account.css'), "the pages' scripts and styles skip the Worker");
   for (const path of skipped) {
     assert.ok(!path.endsWith('.html'), `${path} is a page, which needs the CSP the Worker adds`);
     const set = {};
@@ -1549,6 +1546,11 @@ test('files served without the Worker get the same headers from _headers', async
     delete viaWorker['content-type'];
     assert.deepEqual(set, viaWorker, `${path}: the headers the Worker would give`);
   }
+  assert.deepEqual(
+    files.filter((f) => /\.(js|mjs)$/.test(f) && !skips(f)),
+    ['/sw.js'],
+    'the service worker is the one script the Worker writes into',
+  );
   for (const path of files.filter((f) => f.endsWith('.html')))
     assert.ok(!skips(path.replace(/index\.html$/, '')), `${path} reaches the Worker`);
   const routes = Object.keys(openApiSpec(BASE).paths).map((p) => p.replace(/\{[^}]+\}/g, 'x'));

@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import { shellHash, shellPaths } from './shell.mjs';
+
 const [base, ...flags] = process.argv.slice(2);
 if (!base || !/^https?:\/\//.test(base)) {
   console.error('usage: smoke.mjs <base-url> [--account]');
@@ -39,6 +41,21 @@ for (const page of ['/', '/app/', '/docs']) {
   const { status } = await call(page);
   if (status === 200) ok(page);
   else fail(`${page} is ${status}`);
+}
+
+const worker = await (await fetch(`${base}/sw.js`)).text();
+const shell = JSON.parse(/^self\.terminusShell = (\{.*\});\n/.exec(worker)?.[1] ?? 'null');
+if (!shell) fail('/sw.js does not name its shell, so no browser installs it');
+else {
+  const sent = async (path) => {
+    const res = await fetch(base + path);
+    return path === '/app/' ? res.headers.get('x-terminus-shell') === shell.id : shellHash(Buffer.from(await res.arrayBuffer()));
+  };
+  const paths = shellPaths(worker);
+  const got = await Promise.all(paths.map(sent));
+  const wrong = paths.filter((path, i) => got[i] !== (path === '/app/' || shell.hashes[i]));
+  if (wrong.length) fail(`the shell can't be installed: ${wrong.join(', ')} not as deployed`);
+  else ok(`/sw.js: all ${paths.length} files of its shell are as deployed`);
 }
 
 if (account) {

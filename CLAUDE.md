@@ -227,10 +227,10 @@ node apps/api/scripts/dev/dev-stub.mjs # local Worker on :8787 with a fake feed 
     `<link rel="modulepreload">`; `web-sw.test.js` fails when an import
     changes and the list doesn't. Load what isn't needed at first with
     `import()` (the map, Settings).
-  - The service worker fetches the app's files from the network first, so
-    an edit reaches users with nothing else to do. When `SHELL_FILES` in
-    `apps/web/public/sw.js` changes, bump `SHELL` too, so the old copy is
-    dropped.
+  - The service worker opens the app from a kept shell and installs an edit
+    behind it, so users see it at their second launch after a deploy
+    (ADR 0030). The deploy hashes `SHELL_FILES` in `apps/web/public/sw.js`;
+    there is no version to bump, but a new module goes in that list.
   - External code goes in `vendor/` only through its script
     (`scripts/vendor/`), which pins each tarball's integrity;
     `vendor/SHA256SUMS` records every vendored file and `vendor.test.js`

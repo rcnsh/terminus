@@ -14,6 +14,7 @@ export interface Env {
 
   FILES?: R2Bucket;
   ASSETS?: Fetcher;
+  SHELL_HASHES?: string;
   DB?: D1Database;
   EMAIL?: SendEmail;
   EMAIL_FROM?: string;

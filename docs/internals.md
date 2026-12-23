@@ -264,7 +264,8 @@ What the bill depends on, and the guards against it:
 - Worker requests are what grows with use. Static files skip the Worker:
   everything under `/assets/` and `/vendor/`, and every script and style
   sheet (`*.js`, `*.css`), the favicons and the manifest anywhere else
-  (`runWorkerFirst` in `cloudflare.config.ts`). Their headers are in
+  (`runWorkerFirst` in `cloudflare.config.ts`), but not `/sw.js`, which the
+  Worker writes the shell's hashes into. Their headers are in
   `apps/web/public/_headers`, checked against `withSecurityHeaders` by a
   test, which also checks that no page or route of the Worker matches.
   So a page costs one Worker request, not one per module. `/vendor/`
@@ -1487,7 +1488,7 @@ map; and Settings. It uses the same routes as the account page, with the session
   the Map tab asks for `map.js` and MapLibre together (`app/map-files.js`,
   the one place MapLibre's and PMTiles' versions are written). How the
   files load, and why a failed one is asked for at a new address:
-  ADR 0021-web-app-loading. A store holds one value: it's set to a new
+  ADRs 0021 and 0030. A store holds one value: it's set to a new
   object, never changed in place, and tells its subscribers from a copy of
   the list, since one may unsubscribe while told. Each page has one
   status line for screen readers (`announce` in `ui.js`), in the page from
@@ -1801,18 +1802,28 @@ map; and Settings. It uses the same routes as the account page, with the session
   in Safari. `/account/?next=/app/` comes back to the app after sign-in, and
   `/account/?add=1&next=/app/` adds an email from the app's Settings.
   Opening `/app/` with no session cookie is redirected there by the Worker
-  (`signInFirst()`, on `Sec-Fetch-Dest: document`), so the app never flashes
+  (`signInFirst()`, on `Sec-Fetch-Dest: document`, or `Sec-Fetch-Mode:
+  navigate`: a navigation Chromium passes through a service worker has the
+  destination `empty`), so the app never flashes
   up before sign-in; the service worker's own fetch of `/app/` still gets
   the page. A session ended elsewhere still reaches the app, whose first 401
   sends it on (`signedOut()` in `dom.js`). Each start asks `/api/me`,
   which renews the session with the same token, so the installed app
   stays signed in.
-- **Offline.** `/sw.js` fetches the app's files network-first and keeps a
-  copy for offline (`SHELL_FILES`; `web-sw.test.js` fails if a module the app
-  imports at startup is missing from it). On a slow connection it uses the
-  copy after 1 s, and the late reply replaces it for the next load; a reply
-  with the kept copy's ETag isn't written again. Vendored files (their
-  version in their folder) come from the copy first. `assets/zh.js` is kept
+- **Opening and offline.** `/sw.js` opens the app from its kept shell without
+  asking the network, and fetches an update behind it, for the next launch
+  (ADR 0030). The shell is `SHELL_FILES`: the page, every module it starts
+  with and every one a tab loads later (`web-sw.test.js` fails if one is
+  missing). The Worker writes the shell's id and each file's hash at the top of
+  `/sw.js` (`src/site/shell.ts`, from `SHELL_HASHES`, which
+  `cloudflare.config.ts` works out at deploy), and marks `/app/` with the id
+  (`x-terminus-shell`). An install keeps nothing until every file matches, and
+  takes unchanged ones from the shell before it, else from the browser's own
+  cache. `state-v1` holds which shell each open page got, so a page never
+  mixes two deploys, and an old shell goes once its pages are closed. Pages
+  outside `/app/` get the live files. `signed-out` is a mark: while it's there,
+  a launch asks the server first (at most 1 s), whose redirect to the sign-in
+  page then comes before the app shows. `assets/zh.js` is kept
   only once a page asks for it (or the browser is set to Chinese), and the
   map's cache drops an old MapLibre or PMTiles once a new one is kept. `/api/me`, `/api/me/next` and `/api/me/day` are
   also network-first, and the last good reply is kept (one per route, place

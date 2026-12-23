@@ -11,6 +11,7 @@ import { SESSION_COOKIE as DEV_COOKIE, openSession } from '../../src/accounts/ac
 import { API_VERSION } from '../../src/openapi.ts';
 import { makeD1, makeEmail } from '../../test/_d1.mjs';
 import { fakeAeRows, seedAdmin } from './stub-admin.mjs';
+import { shellHashes } from '../deploy/shell.mjs';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const realFetch = globalThis.fetch;
@@ -368,6 +369,7 @@ async function serve(req, res) {
   if (headers.cookie) headers.cookie = headers.cookie.replace(/(^|;\s*)tm_dev=/, `$1${DEV_COOKIE}=`);
   const request = new Request(`http://localhost:${PORT}${req.url}`, { method: req.method, headers, body });
   const ctx = makeCtx();
+  if (/^\/(app\/|sw\.js)$/.test(new URL(request.url).pathname)) env.SHELL_HASHES = shellHashes();
   const out = await worker.fetch(request, env, ctx);
   await ctx.settle();
   const outHeaders = Object.fromEntries(out.headers);

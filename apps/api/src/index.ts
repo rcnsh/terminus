@@ -29,6 +29,7 @@ import { llmsTxt, robotsTxt, SITEMAP } from './site/seo.ts';
 import { calendarSource, loadCalendar } from './timetable/calendarsync.ts';
 import { handleDownload } from './site/downloads.ts';
 import { landingPage } from './site/landing.ts';
+import { markShell, serviceWorker } from './site/shell.ts';
 import { handleMap } from './map/map.ts';
 import { landmark, targetStops } from './answer/landmarks.ts';
 import { ACCOUNTS_DOWN, callerOrDown, d1Unavailable, recentCallerFor } from './accounts/access.ts';
@@ -250,7 +251,9 @@ async function handleLine(url: URL, env: Env, ctx: ExecutionContext, nowMs: numb
 
 export function signInFirst(req: Request, url: URL): boolean {
   return (
-    (url.pathname === '/app/' || url.pathname === '/app') && req.headers.get('sec-fetch-dest') === 'document' && !hasSessionCookie(req)
+    (url.pathname === '/app/' || url.pathname === '/app') &&
+    (req.headers.get('sec-fetch-dest') === 'document' || req.headers.get('sec-fetch-mode') === 'navigate') &&
+    !hasSessionCookie(req)
   );
 }
 
@@ -560,7 +563,8 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
           if (url.pathname === '/') return markBeta(await landingPage(req, env.ASSETS, env, nowMs, ctx), env);
           if (signInFirst(req, url))
             return new Response(null, { status: 302, headers: { location: '/account/?next=/app/', 'cache-control': 'no-store' } });
-          return markBeta(await sitePage(req, env.ASSETS), env);
+          if (url.pathname === '/sw.js') return await serviceWorker(req, env.ASSETS, env);
+          return markBeta(await markShell(await sitePage(req, env.ASSETS), url.pathname, env), env);
         }
         return json({ error: 'not found' }, 404);
     }

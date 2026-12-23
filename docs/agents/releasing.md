@@ -21,7 +21,11 @@ release.
     `scripts/deploy/smoke.mjs https://beta.terminus.run --account`: a
     throwaway account asks for a trip and steps to the later bus. After a
     production deploy, run `node scripts/deploy/smoke.mjs https://terminus.run` from `apps/api`
-    (no `--account`: pages and health only, no account made). A feed outage
+    (no `--account`: pages and health only, no account made). It also
+    checks that every file of the web app's shell arrives with the hash
+    `/sw.js` gives for it: one that doesn't (a file changed on its way by a
+    Cloudflare setting) would stop every browser from installing the update
+    (ADR 0030). A feed outage
     is a warning, not a failure, since the deploy can be fine while NUS is
     down; `--account` is skipped when no bus runs, and its anonymous account
     goes after 60 days unused.

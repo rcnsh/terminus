@@ -1,4 +1,9 @@
-const SHELL = 'shell-v26';
+const { id: SHELL_ID, hashes } = self.terminusShell;
+const SHELL = `shell-${SHELL_ID}`;
+const APP = '/app/';
+const STATE = 'state-v1';
+const OPEN_PAGES = '/open-pages';
+const SIGNED_OUT = 'signed-out';
 const DATA = 'data-v3';
 const MAP = 'map-v1';
 const TILES = '/map/campus.pmtiles';
@@ -12,6 +17,7 @@ const SHELL_FILES = [
   '/app/pull.js',
   '/app/tabs.js',
   '/app/buses.js',
+  '/app/map.js',
   '/app/board.js',
   '/app/sign.js',
   '/app/app.css',
@@ -29,6 +35,8 @@ const SHELL_FILES = [
   '/account/profile.js',
   '/account/search.js',
   '/account/search-box.js',
+  '/account/settings.js',
+  '/account/settings-pages.js',
   '/account/account.css',
   '/assets/site.css',
   '/assets/errors.js',
@@ -44,44 +52,105 @@ const SHELL_FILES = [
   '/assets/icons/icon-192.png',
 ];
 const ZH = '/assets/zh.js';
+const HASH = new Map([...SHELL_FILES, ZH].map((path, i) => [path, hashes[i]]));
 const DATA_PATHS = new Set(['/api/me', '/api/me/next', '/api/me/day']);
-const SIGN_OUT = [
+const SIGN_IN = ['/api/auth/code', '/api/auth/anon/web'];
+const NEW_ACCOUNT = [
+  ...SIGN_IN.map((path) => ['POST', path]),
   ['POST', '/api/auth/logout'],
-  ['POST', '/api/auth/code'],
   ['POST', '/auth/verify'],
-  ['POST', '/api/auth/anon/web'],
   ['DELETE', '/api/me/sessions'],
   ['DELETE', '/api/me'],
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    (async () => {
-      const cache = await caches.open(SHELL);
-      await cache.addAll(SHELL_FILES);
-      if (/^zh/i.test(self.navigator.language ?? '') || (await caches.match(ZH))) await cache.add(ZH).catch(() => {});
-      await self.skipWaiting();
-    })(),
-  );
+  event.waitUntil(installShell().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL && k !== DATA && k !== MAP).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil(takeOver().then(() => self.clients.claim()));
 });
+
+const isShell = (name) => name.startsWith('shell-');
+
+async function installShell() {
+  const had = await Promise.all((await caches.keys()).filter(isShell).map((name) => caches.open(name)));
+  const readsChinese = /^zh/i.test(self.navigator.language ?? '') || (await caches.match(ZH));
+  const paths = readsChinese ? [...SHELL_FILES, ZH] : SHELL_FILES;
+  const files = await Promise.all(paths.map(async (path) => [path, await fileOfThisShell(path, had)]));
+  const cache = await caches.open(SHELL);
+  await Promise.all(files.map(([path, res]) => cache.put(path, res)));
+}
+
+async function fileOfThisShell(path, had) {
+  for (const cache of had) {
+    const kept = await cache.match(path);
+    if (kept && (await isOfThisShell(path, kept))) return kept;
+  }
+  for (const cache of ['force-cache', 'reload']) {
+    const res = await fetch(path, { cache, credentials: 'same-origin' });
+    if (res.ok && (await isOfThisShell(path, res))) return res;
+  }
+  throw new Error(`${path} is not the one this shell was made with`);
+}
+
+async function isOfThisShell(path, res) {
+  if (path === APP) return res.headers.get('x-terminus-shell') === SHELL_ID;
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await res.clone().arrayBuffer()));
+  return Array.from(digest.subarray(0, 8), (b) => b.toString(16).padStart(2, '0')).join('') === HASH.get(path);
+}
+
+const LOADING_MS = 60_000;
+let opened = null;
+const readOpened = () =>
+  (opened ??= caches
+    .open(STATE)
+    .then((cache) => cache.match(OPEN_PAGES))
+    .then((res) => (res ? res.json() : { shell: null, pages: {} })));
+
+async function saveOpened(state, windows) {
+  const open = new Set(windows.map(({ id }) => id));
+  for (const [id, { at }] of Object.entries(state.pages)) if (!open.has(id) && Date.now() - at > LOADING_MS) delete state.pages[id];
+  await (await caches.open(STATE)).put(OPEN_PAGES, new Response(JSON.stringify(state)));
+}
+
+const isApp = (url) => Boolean(url) && new URL(url).pathname === APP;
+
+async function noteOpened(id) {
+  if (!id) return;
+  const state = await readOpened();
+  state.shell = SHELL;
+  state.pages[id] = { shell: SHELL, at: Date.now() };
+  await saveOpened(state, await self.clients.matchAll({ type: 'window' }));
+}
+
+async function takeOver() {
+  const names = await caches.keys();
+  const state = await readOpened();
+  const before = state.shell ?? names.find((name) => isShell(name) && name !== SHELL);
+  const windows = await self.clients.matchAll({ type: 'window' });
+  if (before) for (const { id, url } of windows) if (isApp(url)) state.pages[id] ??= { shell: before, at: Date.now() };
+  state.shell = SHELL;
+  await saveOpened(state, windows);
+  const wanted = new Set([SHELL, DATA, MAP, STATE, SIGNED_OUT, ...Object.values(state.pages).map(({ shell }) => shell)]);
+  await Promise.all(names.filter((name) => !wanted.has(name)).map((name) => caches.delete(name)));
+}
+
+async function shellFor(event) {
+  const { pages } = await readOpened();
+  if (pages[event.clientId]) return pages[event.clientId].shell;
+  if (isApp(event.request.referrer)) return SHELL;
+  const page = event.clientId ? await self.clients.get(event.clientId) : null;
+  return isApp(page?.url) ? SHELL : null;
+}
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  if (SIGN_OUT.some(([m, p]) => req.method === m && url.pathname === p)) {
-    forgetData();
-    event.respondWith(fetch(req).finally(forgetData));
+  if (NEW_ACCOUNT.some(([m, p]) => req.method === m && url.pathname === p)) {
+    event.respondWith(changeAccount(req, url.pathname));
     return;
   }
   if (req.method !== 'GET') return;
@@ -89,18 +158,19 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkFirst(req, event));
     return;
   }
-  if (SHELL_FILES.includes(url.pathname) || url.pathname === ZH) {
-    event.respondWith(url.pathname.startsWith('/vendor/') ? cacheFirst(req, SHELL) : shellFile(req, url.pathname, event));
-  } else if (url.pathname === TILES) event.respondWith(tiles(req, event));
+  if (url.pathname === APP) {
+    if (req.mode === 'navigate') event.respondWith(orNetwork(req, appPage(req, event)));
+  } else if (HASH.has(url.pathname)) event.respondWith(orNetwork(req, shellFile(req, url.pathname, event)));
+  else if (url.pathname === TILES) event.respondWith(tiles(req, event));
   else if (url.pathname.startsWith('/vendor/mediabunny')) return;
   else if (url.pathname.startsWith('/vendor/') || url.pathname.startsWith('/map/fonts/') || url.pathname.startsWith('/map/sprites/'))
     event.respondWith(cacheFirst(req));
   else if (url.pathname === '/api/campus') event.respondWith(campusKept(req, event));
-  else if (url.pathname === '/app/map.js' || url.pathname === '/map/style.json') event.respondWith(networkThenKept(req, event));
+  else if (url.pathname === '/map/style.json') event.respondWith(networkThenKept(req, event));
 });
 
 const SLOW_MS = 4_000;
-const SHELL_SLOW_MS = 1_000;
+const SIGNED_OUT_WAIT_MS = 1_000;
 
 async function soonest(network, kept, event, wait = SLOW_MS) {
   event?.waitUntil(network.catch(() => {}));
@@ -122,8 +192,8 @@ async function soonest(network, kept, event, wait = SLOW_MS) {
   return network;
 }
 
-async function cacheFirst(req, name = MAP) {
-  const cache = await caches.open(name);
+async function cacheFirst(req) {
+  const cache = await caches.open(MAP);
   const url = new URL(req.url);
   url.searchParams.delete('retry');
   const kept = await cache.match(url.href);
@@ -260,9 +330,16 @@ function keepTiles(cache, etag) {
 }
 
 let dataGeneration = 0;
-function forgetData() {
+async function forgetData() {
   dataGeneration++;
-  return caches.delete(DATA);
+  await Promise.all([caches.open(SIGNED_OUT), caches.delete(DATA)]);
+}
+
+async function changeAccount(req, path) {
+  const forgotten = forgetData();
+  const res = await fetch(req).finally(() => forgotten.then(forgetData));
+  if (res.ok && SIGN_IN.includes(path)) await caches.delete(SIGNED_OUT);
+  return res;
 }
 
 async function networkFirst(req, event) {
@@ -287,32 +364,40 @@ async function networkFirst(req, event) {
       const headers = new Headers(res.headers);
       headers.set('x-terminus-cached', String(Date.now()));
       headers.delete('x-terminus-timings');
-      if (generation === dataGeneration) await cache.put(key, new Response(body, { status: 200, headers }));
+      if (generation === dataGeneration) {
+        await cache.put(key, new Response(body, { status: 200, headers }));
+        await caches.delete(SIGNED_OUT);
+      }
     }
     return res;
   })();
   return soonest(network, () => (generation === dataGeneration ? cache.match(key) : null), event);
 }
 
-async function shellFile(req, path, event) {
-  const cache = await caches.open(SHELL);
-  const network = fetch(req).then(async (res) => {
-    if (res.status >= 500) {
-      const kept = await cache.match(path);
-      if (kept) return kept;
-    }
-    if (res.ok) event.waitUntil(keepShell(cache, path, res.clone()));
-    return res;
-  });
-  return soonest(network, () => cache.match(path), event, SHELL_SLOW_MS).catch(() => Response.error());
+const orNetwork = (req, answer) => Promise.resolve(answer).catch(() => fetch(req));
+
+const keptIn = async (shell, path) => (await caches.open(shell)).match(path);
+
+async function appPage(req, event) {
+  const kept = await keptIn(SHELL, APP);
+  if (!kept) return fetch(req);
+  event.waitUntil(noteOpened(event.resultingClientId));
+  if (!(await caches.has(SIGNED_OUT))) return kept;
+  const asked = await soonest(fetch(req), async () => kept, event, SIGNED_OUT_WAIT_MS);
+  return asked.type === 'opaqueredirect' || asked.redirected ? asked : kept;
 }
 
-async function keepShell(cache, path, res) {
-  const etag = res.headers.get('etag');
-  const kept = etag ? await cache.match(path) : null;
-  if (kept && kept.headers.get('etag') === etag) return res.body?.cancel();
-  return cache.put(path, res);
+async function shellFile(req, path, event) {
+  const shell = await shellFor(event);
+  const kept = shell && (await keptIn(shell, path));
+  if (kept) return kept;
+  const res = await fetch(req).catch(() => null);
+  if (!res || res.status >= 500) return (await keptIn(SHELL, path)) ?? res ?? Response.error();
+  if (shell === SHELL && res.ok && (await isOfThisShell(path, res))) event.waitUntil(keep(path, res.clone()));
+  return res;
 }
+
+const keep = async (path, res) => (await caches.open(SHELL)).put(path, res);
 
 const HOUR12 = new Intl.DateTimeFormat([], { hour: 'numeric' }).resolvedOptions().hour12 === true;
 const PUSH_CARD_MS = 8_000;

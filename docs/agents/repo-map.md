@@ -109,7 +109,8 @@ apps/api/
   scripts/dev/        dev-stub.mjs, stub-admin.mjs (its dashboard numbers); shot.mjs
                       (a page's screenshot); render-timelapse.mjs (renders a recorded day
                       headless, by hand), its selectors in render-timelapse-ui.mjs
-  scripts/deploy/     predeploy.mjs (first step of a deploy); smoke.mjs (checks a deployed Worker answers); vapid-key.mjs (makes the Web Push key, once)
+  scripts/deploy/     predeploy.mjs (first step of a deploy); smoke.mjs (checks a deployed Worker answers, and that
+                      the web app's shell can be installed); shell.mjs (hashes that shell); vapid-key.mjs (makes the Web Push key, once)
   scripts/data/       The weekly scrapers (scrape_stops.py, scrape_lta.py, route_shapes.py,
                       fetch_calendar.py), walk_routes.py, check_scraped.py;
                       measure_headways.mjs (data/headways.json from the recorder's days, by hand);
@@ -151,7 +152,7 @@ apps/web/public/
   vendor/             Preact + htm (scripts/vendor/vendor-preact.sh), MapLibre GL + PMTiles
                       (scripts/vendor/vendor-map.sh), Mediabunny (scripts/vendor/vendor-mediabunny.sh):
                       never hand-edited, not linted
-  sw.js               Service worker: offline app shell and map
+  sw.js               Service worker: the kept app shell and map
 apps/android/app/src/main/java/sh/rcn/terminus/
   Api.kt              API client and answer types
   Servers.kt          Which server the app calls (the developer menu's choices); JVM-tested
