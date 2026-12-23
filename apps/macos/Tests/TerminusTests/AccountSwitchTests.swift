@@ -200,6 +200,43 @@ extension TokenStoreTests {
         #expect(TokenStore.read() == tokenB && app.paired && app.plan?.label == "CARD OF B")
     }
 
+    @MainActor @Test(arguments: ["pair", "sign in", "start"]) func theNextAccountGetsNoneOfTheLastOnesMarks(_ how: String) async throws {
+        let app = await signedInWithoutAnEmail()
+        app.addPlace(code: "COM3", label: "PLACE OF A")
+        UserDefaults.standard.set("trip-of-A", forKey: "soonTrip")
+        app.stop()
+        try FileManager.default.removeItem(at: TokenStore.fileURL)
+        let next = AppModel(snapshot: true)
+        defer { quit(next) }
+        #expect(!next.paired && next.anonymous && next.needsSetup && next.added.count == 1)
+        switch how {
+        case "pair":
+            FakeServer.answer("/api/pair", to: "", with: #"{"token":"\#(tokenB)"}"#)
+            next.pair("TEST67")
+        case "sign in":
+            next.chooseSetup = (tokenB, "b@example.com")
+            next.keepSetup(mac: false)
+        default: next.startWithoutEmail()
+        }
+        await until { next.paired && next.plan != nil && !next.loading }
+        #expect(next.added.isEmpty && UserDefaults.standard.string(forKey: "soonTrip") == nil)
+        #expect(next.anonymous == (how == "start") && next.needsSetup == (how == "start"))
+    }
+
+    @MainActor @Test func aPlacePickedWhileTheAccountIsMadeStays() async {
+        FakeServer.start(holding: ["/api/auth/anon"])
+        let app = AppModel(snapshot: true)
+        defer {
+            app.added = []
+            quit(app)
+        }
+        app.startWithoutEmail()
+        app.goSomewhere(code: "COM3", label: "COM 3")
+        FakeServer.release("/api/auth/anon")
+        await until { app.paired && !app.loading }
+        #expect(app.added.map(\.code) == ["COM3"] && app.target == .code("COM3", label: "COM 3"))
+    }
+
     @MainActor @Test func signingInToAnotherAccountLeavesNothingOfTheFirst() async throws {
         let app = await signedInWithoutAnEmail()
         defer { quit(app) }

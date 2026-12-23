@@ -348,7 +348,7 @@ final class AppModel {
                     pairError = L("Couldn't save the pairing on this Mac. Check that there's enough disk space, then pair again.")
                     return
                 }
-                forgetAccount()
+                startOver()
                 paired = true
                 pairing = false
                 if locator.undecided { locator.ask() }
@@ -517,6 +517,7 @@ final class AppModel {
         Marks.starting(popoverOpen: popoverOpen, paired: paired)
         Marks.began(.startAccountReady)
         startingAnon = true
+        if !paired { forgetMarks() }
         signInError = nil
         signedOutReason = nil
         Task {
@@ -697,7 +698,7 @@ final class AppModel {
             signInError = L("Couldn't save the sign-in on this Mac. Check that there's enough disk space, then try again.")
             return
         }
-        forgetAccount()
+        if paired { forgetAccount() } else { startOver() }
         needsSetup = p.outcome == "created"
         anonymous = false
         paired = true
@@ -769,14 +770,18 @@ final class AppModel {
     }
 
     private func startOver() {
-        log.notice("another account's token; starting over")
+        log.notice("another account; starting over")
         forgetAccount()
         Kept.clear()
+        forgetMarks()
+        target = .plan
+    }
+
+    private func forgetMarks() {
         LeaveNotifier.shared.forgetTrip()
         needsSetup = false
         anonymous = false
         added = []
-        target = .plan
     }
 
     func currentToken() -> String? {
@@ -794,7 +799,7 @@ final class AppModel {
 
     private func clearLocal() {
         forgetAccount()
-        LeaveNotifier.shared.forgetTrip()
+        forgetMarks()
         Marks.leftOff()
         signedOutReason = nil
         updateRequired = false
@@ -805,9 +810,6 @@ final class AppModel {
         chooseSetup = nil
         anonToken = nil
         paired = false
-        needsSetup = false
-        anonymous = false
-        added = []
         target = .plan
         showNearby = false
     }

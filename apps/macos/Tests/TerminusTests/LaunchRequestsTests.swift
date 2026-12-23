@@ -83,7 +83,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     override class func canInit(with request: URLRequest) -> Bool {
         request.value(forHTTPHeaderField: "authorization")?.hasPrefix("Bearer \(tokenStart)") == true
-            || ["/api/auth/anon", "/favicon.svg"].contains(request.url?.path)
+            || ["/api/auth/anon", "/api/auth/app/start", "/api/pair", "/favicon.svg"].contains(request.url?.path)
     }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
