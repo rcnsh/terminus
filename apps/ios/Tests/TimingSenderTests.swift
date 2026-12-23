@@ -15,10 +15,10 @@ final class TimingSenderTests: XCTestCase {
 
     func testNeverSendsBeforeTheServerHasSaid() {
         var q = queue(says: nil, samples: 3)
-        XCTAssertEqual(q.take(now: Date(), using: &random), [])
+        XCTAssertEqual(q.take(now: Date(), leaving: true, using: &random), [])
         XCTAssertEqual(q.waiting.count, 3)
         q.heard("on")
-        XCTAssertEqual(q.take(now: Date(), using: &random).count, 3)
+        XCTAssertEqual(q.take(now: Date(), leaving: true, using: &random).count, 3)
     }
 
     func testOffDropsWhatIsWaitingAndTakesNoMore() {
@@ -40,7 +40,7 @@ final class TimingSenderTests: XCTestCase {
     func testOneBatchAMinute() {
         let now = Date()
         var q = queue(says: "on", samples: 1)
-        XCTAssertEqual(q.take(now: now, using: &random).count, 1)
+        XCTAssertEqual(q.take(now: now, leaving: true, using: &random).count, 1)
         q.add(.tabSwitch, ms: 2, start: .warm)
         XCTAssertEqual(q.take(now: now.addingTimeInterval(59), using: &random), [])
         XCTAssertEqual(q.take(now: now.addingTimeInterval(60), using: &random).count, 1)
@@ -61,9 +61,9 @@ final class TimingSenderTests: XCTestCase {
 
     func testWaitsForTheConnectionThenNamesIt() {
         var q = queue(says: "on", samples: 2, connection: nil)
-        XCTAssertEqual(q.take(now: Date(), using: &random), [])
+        XCTAssertEqual(q.take(now: Date(), leaving: true, using: &random), [])
         q.connected(.cellular)
-        XCTAssertEqual(q.take(now: Date(), using: &random).map(\.connection), [.cellular, .cellular])
+        XCTAssertEqual(q.take(now: Date(), leaving: true, using: &random).map(\.connection), [.cellular, .cellular])
     }
 
     func testKeepsAtMostAHundredWaiting() {
@@ -109,6 +109,7 @@ final class TimingSenderTests: XCTestCase {
         sender.connected(.wifi)
         sender.answered("/api/me", says: "on", tookS: 0.1)
         sender.add(.tabSwitch, ms: 100, start: .warm)
+        _ = sender.wentAway()
         await fulfillment(of: [posted], timeout: 5)
         sender.answered("/api/me", says: "on", tookS: 0.1)
         try await Task.sleep(for: .milliseconds(50))
@@ -124,24 +125,40 @@ final class TimingSenderTests: XCTestCase {
         sender.connected(.wifi)
         sender.answered("/api/me", says: "on", tookS: 0.1)
         sender.add(.tabSwitch, ms: 100, start: .warm)
+        _ = sender.wentAway()
         await fulfillment(of: [never], timeout: 0.2)
+    }
+
+    func testAShortVisitSendsEverythingWhenItEnds() {
+        let now = Date()
+        var q = queue(says: "on", samples: 8)
+        XCTAssertEqual(q.take(now: now, using: &random), [], "more is to come")
+        XCTAssertEqual(q.take(now: now, leaving: true, using: &random).count, 8)
+        q.add(.tabSwitch, ms: 1, start: .warm)
+        XCTAssertEqual(q.take(now: now.addingTimeInterval(59), leaving: true, using: &random), [], "one a minute still")
+        XCTAssertEqual(q.take(now: now.addingTimeInterval(60), using: &random).count, 1)
+    }
+
+    func testAFullFirstBatchGoesWithoutWaiting() {
+        var q = queue(says: "on", samples: TimingQueue.most)
+        XCTAssertEqual(q.take(now: Date(), using: &random).count, TimingQueue.most)
     }
 
     func testTheFirstBatchWaitsForTheLaunchToEnd() {
         let now = Date()
-        var q = queue(says: "on", samples: 1)
+        var q = queue(says: "on", samples: 20)
         q.hold(until: now.addingTimeInterval(120))
         XCTAssertEqual(q.take(now: now, using: &random), [])
         q.add(.launchFirstCard, ms: 2, start: .cold)
         q.hold(until: nil)
-        XCTAssertEqual(q.take(now: now, using: &random).count, 2)
+        XCTAssertEqual(q.take(now: now, using: &random).count, 20)
     }
 
     func testAHoldDoesNotOutliveTheLongestWait() {
         let now = Date()
-        var q = queue(says: "on", samples: 1)
+        var q = queue(says: "on", samples: 20)
         q.hold(until: now.addingTimeInterval(120))
-        XCTAssertEqual(q.take(now: now.addingTimeInterval(120), using: &random).count, 1)
+        XCTAssertEqual(q.take(now: now.addingTimeInterval(120), using: &random).count, 20)
     }
 
     func testOffInTheReplyToABatchIsHeard() async throws {
@@ -153,6 +170,7 @@ final class TimingSenderTests: XCTestCase {
         sender.connected(.wifi)
         sender.answered("/api/me", says: "on", tookS: 0.1)
         sender.add(.tabSwitch, ms: 100, start: .warm)
+        _ = sender.wentAway()
         for _ in 0..<100 where sender.on != false { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(sender.on, false)
         XCTAssertEqual(batches.withLock { $0 }, 1)

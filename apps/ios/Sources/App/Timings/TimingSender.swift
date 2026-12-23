@@ -54,8 +54,10 @@ struct TimingQueue {
 
     mutating func clear() { waiting = [] }
 
-    mutating func take(now: Date, using random: inout some RandomNumberGenerator) -> [TimingSample] {
-        guard on == true, connection != nil, !waiting.isEmpty, now >= heldUntil else { return [] }
+    mutating func take(now: Date, leaving: Bool = false, using random: inout some RandomNumberGenerator) -> [TimingSample] {
+        guard on == true, connection != nil, !waiting.isEmpty else { return [] }
+        let first = triedAt == nil
+        guard leaving || (now >= heldUntil && (!first || waiting.count >= Self.most)) else { return [] }
         if let triedAt, now.timeIntervalSince(triedAt) < Self.gapS { return [] }
         triedAt = now
         let batch = Array(waiting.shuffled(using: &random).prefix(Self.most))
@@ -103,6 +105,11 @@ final class TimingSender: Sendable {
 
     func inFront(since: Date?) { state.withLock { $0.frontSince = since } }
 
+    func wentAway() -> Task<Void, Never>? {
+        inFront(since: nil)
+        return sendIfDue(leaving: true)
+    }
+
     static func watched(from: Date, frontSince: Date?) -> Bool { frontSince.map { from >= $0 } ?? false }
 
     func answered(_ path: String, says: String?, tookS: TimeInterval) {
@@ -126,16 +133,20 @@ final class TimingSender: Sendable {
         sendIfDue()
     }
 
-    private func sendIfDue(now: Date = Date()) {
-        guard state.withLock({ $0.queue.on == true }) else { return }
-        guard allowed() else { return state.withLock { $0.queue.clear() } }
+    @discardableResult
+    private func sendIfDue(now: Date = Date(), leaving: Bool = false) -> Task<Void, Never>? {
+        guard state.withLock({ $0.queue.on == true }) else { return nil }
+        guard allowed() else {
+            state.withLock { $0.queue.clear() }
+            return nil
+        }
         watchConnection()
-        guard now >= Quiet.until(.app) else { return }
+        guard now >= Quiet.until(.app) else { return nil }
         var random = SystemRandomNumberGenerator()
-        let batch = state.withLock { $0.queue.take(now: now, using: &random) }
-        guard !batch.isEmpty, let body = Self.body(batch) else { return }
+        let batch = state.withLock { $0.queue.take(now: now, leaving: leaving, using: &random) }
+        guard !batch.isEmpty, let body = Self.body(batch) else { return nil }
         let post = post
-        Task.detached(priority: .utility) { [weak self] in self?.heard(await post(body)) }
+        return Task.detached(priority: .utility) { [weak self] in self?.heard(await post(body)) }
     }
 
     private func heard(_ says: String?) { state.withLock { $0.queue.heard(says) } }

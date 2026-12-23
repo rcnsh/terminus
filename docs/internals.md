@@ -4033,9 +4033,12 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   switches"). `Api.send` hands it each answer's `x-terminus-timings`, and it
   sends only while the last from `/api/me*` was `on`; nothing the app keeps
   goes through there. The reply to a batch is heard the same way. Until a
-  first header, up to 100 samples wait in memory. No batch goes while an
-  opening's frame and cards are still to come, two minutes at most, so a
-  short visit sends its card times and not only its first frame. It has no
+  first header, up to 100 samples wait in memory. The server takes one batch
+  a minute, so the first waits until 20 samples are there or the app goes to
+  the background, and a short visit sends its tabs and its map, not only its
+  launch; iOS is asked for the seconds that request takes. A visit that ends
+  in a crash before then sends none. No batch goes while an
+  opening's frame and cards are still to come, two minutes at most. It has no
   timer: the next sample or answer after the minute sends the next batch. The connection is watched (`NWPathMonitor`) only once switched on,
   so samples from before that take the first one it reports. One answered
   request in ten is a `request_total`, cold for the process's first, unless

@@ -64,8 +64,22 @@ import UIKit
 
     private static func wentAway() {
         launch = nil
-        TimingSender.shared.inFront(since: nil)
         dropAll()
+        if let batch = TimingSender.shared.wentAway() { finishBeforeSleeping(batch) }
+    }
+
+    private static func finishBeforeSleeping(_ batch: Task<Void, Never>) {
+        var id = UIBackgroundTaskIdentifier.invalid
+        func done() {
+            guard id != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(id)
+            id = .invalid
+        }
+        id = UIApplication.shared.beginBackgroundTask(withName: "timings") { done() }
+        Task {
+            await batch.value
+            done()
+        }
     }
 
     static func dropAll() {
