@@ -52,6 +52,7 @@ extension TokenStoreTests {
         app.paired = true
         #expect(shows(app.todayShows) == "skeleton")
         await app.refresh()
+        await until { shows(app.todayShows) == "nothing" }
         #expect(app.plan != nil && shows(app.todayShows) == "nothing")
     }
 

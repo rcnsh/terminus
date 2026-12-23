@@ -48,6 +48,13 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         for r in ready { r.answer() }
     }
 
+    static func releaseFirst(_ path: String, saying body: String) {
+        let first = lock.withLock {
+            state.waiting.firstIndex { $0.path == path }.map { state.waiting.remove(at: $0) }
+        }
+        first?.answer(body)
+    }
+
     private var path: String { request.url?.path ?? "" }
     private var lat: String? {
         request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems?.first { $0.name == "lat" }?.value
@@ -70,11 +77,11 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         if !wait { answer() }
     }
 
-    private func answer() {
+    private func answer(_ body: String? = nil) {
         let status = Self.lock.withLock { Self.state.statuses[path] } ?? 200
         let http = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])!
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data((Self.replies[path] ?? "{}").utf8))
+        client?.urlProtocol(self, didLoad: Data((body ?? Self.replies[path] ?? "{}").utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 

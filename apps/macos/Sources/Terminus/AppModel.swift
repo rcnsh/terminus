@@ -1138,8 +1138,7 @@ final class AppModel {
             catchUpClock()
             if second { return .done }
             if !dayToo, dayDue { askDay(api, lat: lat, lon: lon, acc: acc) }
-            await dayOnItsWay?.value
-            return gen == session ? .done : .skipped
+            return .done
         } catch  where gen != session {
             return .skipped
         } catch let e as ApiError where e.status == 401 && TokenStore.read() != api.token {
