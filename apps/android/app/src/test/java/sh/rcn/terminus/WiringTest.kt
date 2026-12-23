@@ -47,4 +47,25 @@ class WiringTest {
         assertTrue("get() = WorkConfiguration.Builder().surviving { CrashReports.caught(this, it) }" in app)
         assertTrue("WorkManager.getInstance(this)" in app.substringAfter("onCreate").substringBefore("\n    }\n"))
     }
+
+    @Test
+    fun theStorageKeyIsMadeBeforeATokenIsAskedFor() {
+        val room = source("Store").substringAfter("val tokenRoom = ").substringBefore("\n")
+        assertTrue(room, "makeKey = { key() }" in room)
+    }
+
+    @Test
+    fun aTokenThatCannotBeKeptIsSaidInItsOwnWords() {
+        val fail = source("ui/AccountViewModel").substringAfter("private fun fail(e: Throwable)").substringBefore("\n        }\n")
+        assertTrue(fail, "is TokenNotKept -> e.said()" in fail)
+        val pair = source("ui/MainViewModel").substringAfter("fun pair(code: String)").substringBefore("\n    }\n")
+        val caught = pair.substringAfter("catch (e: TokenNotKept) {").substringBefore("}")
+        assertTrue(caught, "pairError = e.said()" in caught)
+    }
+
+    @Test
+    fun aSaveThatSaysNothingStillEndsItsTiming() {
+        val saved = source("ui/AccountViewModel").substringAfter("override fun saved(").substringBefore("notes.saved(more)")
+        assertTrue(saved, "if (!notes.saysSaved) Waits.drawn(listOfNotNull(saveWait))" in saved)
+    }
 }
