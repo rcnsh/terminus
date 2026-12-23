@@ -1801,6 +1801,10 @@ map; and Settings. It uses the same routes as the account page, with the session
   once by itself. The sign-in code is typed there; the emailed link would open
   in Safari. `/account/?next=/app/` comes back to the app after sign-in, and
   `/account/?add=1&next=/app/` adds an email from the app's Settings.
+  Setup on the way to the app installs `/sw.js` while it's filled in, so the app
+  opens from its kept shell the first time too, and its last screen fades out
+  while the last save is on its way: it comes back if the save fails or takes
+  over a second.
   Opening `/app/` with no session cookie is redirected there by the Worker
   (`signInFirst()`, on `Sec-Fetch-Dest: document`, or `Sec-Fetch-Mode:
   navigate`: a navigation Chromium passes through a service worker has the

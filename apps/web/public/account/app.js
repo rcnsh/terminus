@@ -391,6 +391,7 @@ async function start() {
   await Promise.all([loadProfile(), loadCampus(), loadParts()]);
   set({ me });
   if (me.onboarding === 'full') {
+    if (NEXT) navigator.serviceWorker?.register('/sw.js').catch(() => {});
     set({ view: 'onboarding' });
     return endTiming('start_tap_next_screen');
   }

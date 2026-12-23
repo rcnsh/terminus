@@ -539,3 +539,59 @@ test('setup whose last save fails times no first card', async () => {
     render(null, document.getElementById('root'));
   }
 });
+
+async function endSetup() {
+  sessionStorage.clear();
+  const { load } = visit('https://terminus.run/account/?next=/app/', '<div id="root"></div>');
+  const { Onboarding } = await load('account/onboarding.js');
+  const P = await load('account/profile.js');
+  const { html, render } = await load('assets/ui.js');
+  P.campus.set(CAMPUS);
+  P.profile.set(PROFILE);
+  const saves = [];
+  let left = 0;
+  globalThis.fetch = (path, init) =>
+    init?.method === 'PUT' ? new Promise((answer) => saves.push(answer)) : Promise.resolve(Response.json(PROFILE));
+  render(html`<${Onboarding} onDone=${() => left++} />`, document.getElementById('root'));
+  await settle();
+  const skip = () => document.querySelector('.ob-top .link-btn').click();
+  skip();
+  await settle(20);
+  skip();
+  return {
+    saves,
+    left: () => left,
+    leaving: () => Boolean(document.querySelector('.onboard.leaving')),
+    wait: (ms) => new Promise((ok) => realTimeout(ok, ms)),
+    close: () => render(null, document.getElementById('root')),
+  };
+}
+
+test('setup leaves the screen while its last save is on its way, and goes on once both are done', async () => {
+  const s = await endSetup();
+  assert.equal(s.leaving(), true);
+  assert.equal(s.saves.length, 1, 'a second tap saves nothing more');
+  await s.wait(280);
+  assert.equal(s.left(), 0, 'not before the save has landed');
+  s.saves[0](Response.json(PROFILE));
+  await s.wait(20);
+  assert.equal(s.left(), 1);
+  s.close();
+});
+
+test('setup comes back when its last save fails, or takes long enough to leave the page empty', async () => {
+  const failed = await endSetup();
+  failed.saves[0](Response.json({ error: 'x' }, { status: 500 }));
+  await failed.wait(50);
+  assert.deepEqual([failed.leaving(), failed.left()], [false, 0]);
+  failed.close();
+  const slow = await endSetup();
+  await slow.wait(1_050);
+  assert.deepEqual([slow.leaving(), slow.left()], [false, 0]);
+  slow.saves[0](Response.json(PROFILE));
+  await slow.wait(20);
+  assert.equal(slow.leaving(), true);
+  await slow.wait(260);
+  assert.equal(slow.left(), 1);
+  slow.close();
+});

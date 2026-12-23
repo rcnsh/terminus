@@ -21,32 +21,47 @@ const PACES = [
   { value: 'fast', title: t('Fast'), min: 4 },
 ];
 
+const EXIT_MS = 240;
+const SAVE_SHOWS_MS = 1_000;
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
 const STEPS = [Welcome, TimetableStep, Home, Travel, Apps];
 
 export function Onboarding({ onDone }) {
   const [step, setStep] = useState({ n: 0, dir: 1, out: null });
   const [leaving, setLeaving] = useState(false);
+  const ending = useRef(false);
   const card = useRef(null);
   const { n, dir, out } = step;
 
-  const finish = async () => {
-    startTiming('onboarding_first_card');
-    const saved = await saveNow((x) => (x.seen = [...new Set([...(x.seen ?? []), 'onboarding'])])).then(
-      () => true,
-      (err) => (toast(t('Not saved. {0}', err.message)), false),
-    );
-    if (!saved) {
-      dropTiming('onboarding_first_card');
-      await new Promise((done) => setTimeout(done, TOAST_MS));
-    }
+  const leave = () => {
     setLeaving(true);
-    setTimeout(
-      () => {
-        window.scrollTo({ top: 0 });
-        onDone();
-      },
-      reducedMotion() ? 0 : 240,
+    return pause(reducedMotion() ? 0 : EXIT_MS);
+  };
+
+  const finish = async () => {
+    if (ending.current) return;
+    ending.current = true;
+    startTiming('onboarding_first_card');
+    const save = saveNow((x) => (x.seen = [...new Set([...(x.seen ?? []), 'onboarding'])])).then(
+      () => null,
+      (err) => err,
     );
+    const left = leave();
+    const quick = await Promise.race([save, pause(SAVE_SHOWS_MS)]);
+    if (quick === null) await left;
+    else {
+      setLeaving(false);
+      const failed = await save;
+      if (failed) {
+        toast(t('Not saved. {0}', failed.message));
+        dropTiming('onboarding_first_card');
+        await pause(TOAST_MS);
+      }
+      await leave();
+    }
+    window.scrollTo({ top: 0 });
+    onDone();
   };
 
   const go = (to, d) => {
