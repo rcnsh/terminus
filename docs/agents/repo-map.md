@@ -113,7 +113,7 @@ apps/api/
   scripts/data/       The weekly scrapers (scrape_stops.py, scrape_lta.py, route_shapes.py,
                       fetch_calendar.py), walk_routes.py, check_scraped.py;
                       measure_headways.mjs (data/headways.json from the recorder's days, by hand);
-                      setup_files.mjs (fixtures/setup/ from the Worker's own code, when its test says so)
+                      setup_files.mjs (fixtures/setup/ from the Worker's own code; the scrape runs it, and you do when its test says so)
   scripts/probes/     probe_buses.py (feed update-rate probe); probe_arrivals.py (how often
                       arrival times change, run by hand); record_buses.mjs (checks /api/buses on a live site);
                       record_eta.mjs + eta_backtest.mjs (the arrival-time model's data and backtest)

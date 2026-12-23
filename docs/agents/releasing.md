@@ -53,9 +53,8 @@ release.
   any change to what they are made from: the stops, route lines, landmarks,
   venues, rooms or residences in `apps/api/data/`, their words in `i18n.ts`,
   `src/map/campus.ts`, or the profile's defaults and limits.
-  `setup-files.test.js` fails until you do, the weekly scrape's run
-  included: a scrape that moves a stop or a route line is then committed by
-  hand, with these files.
+  `setup-files.test.js` fails until you do. The weekly scrape runs the
+  script itself and commits the files with the data.
 - **Releasing.**
   - **Which version.** Whenever a release, a beta or a version bump comes
     up, work the version out this way and say why, rather than guessing or

@@ -2460,7 +2460,8 @@ UTC, started by a `workflow_dispatch` from the actions-cron Worker
 (rcnsh/actions-cron) because GitHub's own schedule starts runs hours late. It
 runs in three jobs: `scrape` holds the feed and DataMall secrets (and
 `TERMINUS_SCRAPE_TOKEN`, below) and runs only the repo's
-standard-library Python; `test` runs the test suite and `check_scraped.py`
+standard-library Python, then `setup_files.mjs` (below) with Node and no
+installed package, in a step that is given no secret; `test` runs the test suite and `check_scraped.py`
 on the scraped files, with no secrets; `commit` is the only job that can
 push, runs no npm code, and fast-forwards `main` to a commit of just the
 data files on top of the commit that was scraped and tested. If `main`
@@ -2540,7 +2541,10 @@ functions the routes use (`campusReply`, `profileReply`), and
 own replies. They are formatted by nothing, since a changed byte changes the
 `ETag`, and the Worker doesn't serve them: `/api/campus` still needs an
 account or an API key. Every weekly scrape that changed a stop or a route
-line has changed them (all six from 19 October to 7 December 2026).
+line would have changed them (all six from 19 October to 7 December 2026
+changed `/api/campus`), so the scrape writes them itself, after the data,
+and they are hashed, tested and committed with it: they are in
+`scrape.yml`'s `DATA` and `release-lib.sh`'s `SCRAPE_DATA`.
 
 **Route lines follow the roads.** `scripts/data/route_shapes.py` routes each
 service stop to stop along OpenStreetMap's drivable roads (one-way streets

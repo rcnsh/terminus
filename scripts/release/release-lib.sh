@@ -16,7 +16,7 @@ no_api_base() {
   esac
 }
 
-SCRAPE_DATA="apps/api/data/stops.json apps/api/data/calendar.json apps/api/data/shapes.json apps/api/data/public.json"
+SCRAPE_DATA="apps/api/data/stops.json apps/api/data/calendar.json apps/api/data/shapes.json apps/api/data/public.json fixtures/setup/campus-en.json fixtures/setup/campus-en.etag fixtures/setup/campus-zh.json fixtures/setup/campus-zh.etag fixtures/setup/profile.json"
 SCRAPE_BOT="github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
 
 scrape_commit() {

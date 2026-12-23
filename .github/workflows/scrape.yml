@@ -78,13 +78,21 @@ jobs:
             echo "::warning title=calendar::not refreshed; calendar.json stays as committed (the cron still fetches it into KV)"
           fi
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup files
+        run: node apps/api/scripts/data/setup_files.mjs
+
       - name: Hash the data
         id: sums
-        working-directory: apps/api/data
+        env:
+          DATA: apps/api/data/stops.json apps/api/data/calendar.json apps/api/data/shapes.json apps/api/data/public.json fixtures/setup/campus-en.json fixtures/setup/campus-en.etag fixtures/setup/campus-zh.json fixtures/setup/campus-zh.etag fixtures/setup/profile.json
         run: |
           {
             echo "sums<<END_OF_SUMS"
-            sha256sum stops.json calendar.json shapes.json public.json
+            sha256sum $DATA
             echo "END_OF_SUMS"
           } >> "$GITHUB_OUTPUT"
 
@@ -96,6 +104,11 @@ jobs:
             apps/api/data/calendar.json
             apps/api/data/shapes.json
             apps/api/data/public.json
+            fixtures/setup/campus-en.json
+            fixtures/setup/campus-en.etag
+            fixtures/setup/campus-zh.json
+            fixtures/setup/campus-zh.etag
+            fixtures/setup/profile.json
           if-no-files-found: error
           retention-days: 3
 
@@ -114,10 +127,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: scraped-data
-          path: apps/api/data
+          path: .
 
       - name: Check the data is what was scraped
-        working-directory: apps/api/data
         env:
           SUMS: ${{ needs.scrape.outputs.sums }}
         run: printf '%s\n' "$SUMS" | sha256sum --strict -c -
@@ -125,8 +137,8 @@ jobs:
       - name: Compare with what's committed
         id: diff
         run: |
-          if git diff --quiet -- apps/api/data/stops.json apps/api/data/calendar.json apps/api/data/shapes.json apps/api/data/public.json; then
-            echo "stop graph, shapes, public buses and calendar unchanged"
+          if git diff --quiet -- apps/api/data/stops.json apps/api/data/calendar.json apps/api/data/shapes.json apps/api/data/public.json fixtures/setup; then
+            echo "stop graph, shapes, public buses, calendar and setup files unchanged"
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -147,7 +159,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           if ! pnpm test; then
-            echo "::error title=Tests fail on the new data::If only golden.test.js fails, the answers moved with the stops. Run the scrape locally, then UPDATE_GOLDEN=1 pnpm test in apps/api, review the fixture diff and commit the data and the goldens together. If setup-files.test.js fails, the list the apps ship for setup is out of date: with the scraped data in place, run node apps/api/scripts/data/setup_files.mjs and commit fixtures/setup/ with the data."
+            echo "::error title=Tests fail on the new data::If only golden.test.js fails, the answers moved with the stops. Run the scrape locally, then UPDATE_GOLDEN=1 pnpm test in apps/api, review the fixture diff and commit the data and the goldens together. If setup-files.test.js fails, the scrape job's "Setup files" step did not write fixtures/setup/ from this data."
             exit 1
           fi
 
@@ -174,10 +186,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: scraped-data
-          path: apps/api/data
+          path: .
 
       - name: Check the data is what was scraped and tested
-        working-directory: apps/api/data
         env:
           SUMS: ${{ needs.scrape.outputs.sums }}
         run: printf '%s\n' "$SUMS" | sha256sum --strict -c -
@@ -190,14 +201,14 @@ jobs:
           GIT_CONFIG_GLOBAL: /dev/null
           GIT_CONFIG_NOSYSTEM: "1"
         run: |
-          DATA="apps/api/data/stops.json apps/api/data/calendar.json apps/api/data/shapes.json apps/api/data/public.json"
+          DATA="apps/api/data/stops.json apps/api/data/calendar.json apps/api/data/shapes.json apps/api/data/public.json fixtures/setup/campus-en.json fixtures/setup/campus-en.etag fixtures/setup/campus-zh.json fixtures/setup/campus-zh.etag fixtures/setup/profile.json"
           only_data() { for f in $1; do case " $DATA " in *" $f "*) ;; *) return 1 ;; esac; done; }
           g() { git -c core.hooksPath=/dev/null -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" "$@"; }
           [ "$(sha256sum .git/config | cut -d' ' -f1)" = "$CONFIG_SUM" ] || { echo "::error::.git/config changed since checkout"; exit 1; }
           [ "$(git rev-parse HEAD)" = "$BASE" ] || { echo "::error::checked out something other than the scraped commit"; exit 1; }
           only_data "$(git status --porcelain --untracked-files=all | cut -c4-)" || { echo "::error::files other than the data changed"; exit 1; }
           if git diff --quiet -- $DATA; then
-            echo "stop graph, shapes, public buses and calendar unchanged"
+            echo "stop graph, shapes, public buses, calendar and setup files unchanged"
             exit 0
           fi
           g add $DATA
