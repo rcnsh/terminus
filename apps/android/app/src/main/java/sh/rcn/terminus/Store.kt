@@ -44,7 +44,7 @@ class Store(context: Context) {
             synchronized(Store) {
                 prefs.edit(commit = true) {
                     if (value == null) remove(KEY_TOKEN) else putString(KEY_TOKEN, encrypt(value))
-                    if (value != cached) remove(KEY_PUSH)
+                    if (value != cached) (ANSWER_KEYS + KEY_PUSH).forEach { remove(it) }
                 }
                 cached = value
                 loaded = true

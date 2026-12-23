@@ -3805,6 +3805,18 @@ How `apps/android` behaves where the code alone doesn't say why
   plain sentence, not "HTTP 502". The API's lower-case errors become
   sentences (`sentence()`), keeping "terminus" lower case and ending
   Chinese with a full-width stop.
+- **The kept card** (`KeptCard.kt`). The last answer to the plan shows from
+  the first frame: as it is while it's good, marked old once its `staleAt`
+  has passed or when it has no `card` (muted, no countdown or leave-by,
+  "Updating times…", then "These times are old" if the refresh fails), and
+  not at all once its `asOf` is on an earlier day in Singapore: a skeleton
+  then, on a launch or a return to an app left open overnight. The day
+  plan is shown only on its own date. Old by the server's clock, whose
+  skew is kept with the answer. Widgets keep their own rule
+  (`widget/Staleness.kt`) and don't know about earlier days. An old card
+  ends no launch time but its own, `launch_old_card` (logged only), since
+  nobody can act on it. The kept answer, day and boards go when a token is
+  written or removed (`Store`).
 - **Deadlines.** A fast request (widgets, a push, an alarm's broadcast,
   the live notification: anything inside the ~10 s a broadcast or a push
   handler gets) has 2 s to connect, 7 s to read and 9 s in all

@@ -149,6 +149,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Timings.inFront.entered()
+        vm.forgetEarlierDays()
         Waits.launched(createdAt, recreated, hasCard = vm.state.value.paired && !Store(this).needsSetup)
         createdAt = null
         recreated = false
@@ -359,7 +360,7 @@ private fun App(
         }
     }
     if (!state.paired || setup || screen != Screen.Main || tab != Tab.Now)
-        NotShown(Seen(Wait.FirstCard), Seen(Wait.FreshCard), Seen(Wait.CardSettled))
+        NotShown(Seen(Wait.FirstCard), Seen(Wait.FreshCard), Seen(Wait.CardSettled), Seen(Wait.OldCard))
     if (state.paired && !setup && screen == Screen.Main) {
         Tabs(
             tab,

@@ -10,6 +10,7 @@ internal enum class Wait(val label: String, val metric: Metric? = null) {
     FirstCard("launch_first_card", Metric.LaunchFirstCard),
     FreshCard("launch_fresh_card", Metric.LaunchFreshCard),
     CardSettled("card_settled"),
+    OldCard("launch_old_card"),
     StartTapFrame("start_tap_first_frame"),
     StartTap("start_tap_next_screen", Metric.StartTapNextScreen),
     OnboardingStep("onboarding_step"),
@@ -95,7 +96,9 @@ internal open class WaitRecorder(private val now: () -> Long, private val took: 
         process = null
         if (started == null && recreated) return
         val at = started ?: createdAt ?: now()
-        val waits = if (hasCard) listOf(Wait.FirstFrame, Wait.FirstCard, Wait.FreshCard, Wait.CardSettled) else listOf(Wait.FirstFrame)
+        val waits =
+            if (hasCard) listOf(Wait.FirstFrame, Wait.FirstCard, Wait.FreshCard, Wait.CardSettled, Wait.OldCard)
+            else listOf(Wait.FirstFrame)
         for (wait in waits) begun[wait] = Begun(wait, at, warm = started == null, detail = null)
     }
 

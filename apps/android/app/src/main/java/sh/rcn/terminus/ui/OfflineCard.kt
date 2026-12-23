@@ -17,12 +17,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import sh.rcn.terminus.DayPlan
+import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.OfflineDay
 import sh.rcn.terminus.R
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.widget.clock
-import sh.rcn.terminus.widget.isOld
 
 @Composable
 internal fun OfflinePlanOr(offline: Boolean, answer: NextAnswer?, day: DayPlan?, content: @Composable () -> Unit) {
@@ -34,7 +34,7 @@ internal fun OfflinePlanOr(offline: Boolean, answer: NextAnswer?, day: DayPlan?,
                 value = ServerClock.now()
             }
         }
-    val pick = if (offline && (answer == null || isOld(answer, now))) OfflineDay.next(day, now) else null
+    val pick = if (offline && (answer == null || KeptCard.old(answer, now))) OfflineDay.next(day, now) else null
     if (pick == null) {
         content()
         return

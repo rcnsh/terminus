@@ -19,8 +19,11 @@ open class ClockSkew(private val wall: () -> Long = { System.currentTimeMillis()
 
     private var prefs: SharedPreferences? = null
 
-    fun init(ctx: Context) {
-        prefs = terminusPrefs(ctx).also { skewMs = it.getLong(KEY, 0L) }
+    fun init(ctx: Context) = keepIn(terminusPrefs(ctx))
+
+    internal fun keepIn(kept: SharedPreferences) {
+        prefs = kept
+        skewMs = kept.getLong(KEY, 0L)
     }
 
     fun now(): Long = wall() + skewMs
@@ -32,7 +35,7 @@ open class ClockSkew(private val wall: () -> Long = { System.currentTimeMillis()
     fun observe(date: String?, localMs: Long, cached: Boolean = false) {
         if (cached) return
         val skew = skewOf(date, localMs) ?: return
-        if (skew == skewMs) return
+        if (skew == skewMs && (skew == 0L || prefs?.contains(KEY) != false)) return
         skewMs = skew
         prefs?.edit()?.putLong(KEY, skew)?.apply()
     }

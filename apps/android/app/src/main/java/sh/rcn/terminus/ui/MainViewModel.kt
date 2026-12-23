@@ -29,6 +29,7 @@ import sh.rcn.terminus.Destinations
 import sh.rcn.terminus.FirstFix
 import sh.rcn.terminus.Fix
 import sh.rcn.terminus.Fixes
+import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.LiveService
@@ -58,7 +59,6 @@ import sh.rcn.terminus.deviceName
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.isNewer
 import sh.rcn.terminus.widget.Refresher
-import sh.rcn.terminus.widget.isOld
 import sh.rcn.terminus.widget.redrawWidgets
 
 data class UiState(
@@ -132,6 +132,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val paired = store.paired
         if (!paired && store.hasLeftovers()) Session.clearLocal(app)
         val last = if (paired) store.lastAnswer() else null
+        val now = ServerClock.now()
         _state =
             MutableStateFlow(
                 UiState(
@@ -140,11 +141,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         added = store.addedPlaces,
                         leaveAlerts = store.leaveAlerts && LeaveAlerts.canNotify(app, LeaveAlerts.CHANNEL),
                         liveUpdates = store.liveUpdates && LeaveAlerts.canNotify(app, LiveService.CHANNEL),
-                        day = store.lastDay()?.first,
+                        day = KeptCard.today(store.lastDay()?.first, now),
                         pairError = signedOut,
                         updateRequired = Outdated.required,
                     )
-                    .let { s -> seen(last)?.let { (a, at) -> s.copy(answers = mapOf(Target.Plan to a), fetchedAt = at) } ?: s }
+                    .let { s ->
+                        KeptCard.toShow(last?.first, now)?.let { s.copy(answers = mapOf(Target.Plan to it), fetchedAt = last?.second) } ?: s
+                    }
             )
         viewModelScope.launch {
             Session.signedOut.collect {
@@ -155,9 +158,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun seen(last: Pair<NextAnswer, Long>?): Pair<NextAnswer, Long>? {
-        val (a, at) = last ?: return null
-        return if (!isOld(a, ServerClock.now())) a to at else null
+    fun forgetEarlierDays() {
+        val now = ServerClock.now()
+        _state.update { s ->
+            val answers = s.answers.filterValues { KeptCard.toShow(it, now) != null }
+            val gone = s.target !in answers
+            s.copy(
+                answers = answers,
+                rawAnswers = s.rawAnswers.filterKeys { it in answers },
+                fetchedAt = s.fetchedAt.takeIf { !gone },
+                askedAt = s.askedAt.takeIf { !gone },
+                day = KeptCard.today(s.day, now),
+                error = s.error.takeIf { !gone },
+            )
+        }
     }
 
     val state: StateFlow<UiState> = _state

@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import sh.rcn.terminus.CardAction
 import sh.rcn.terminus.CardStyle
+import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Ride
@@ -74,12 +76,12 @@ import sh.rcn.terminus.StepTarget
 import sh.rcn.terminus.Suggestion
 import sh.rcn.terminus.Upcoming
 import sh.rcn.terminus.widget.clock
-import sh.rcn.terminus.widget.isOld
 
 @Composable
 internal fun AnswerCard(
     answer: NextAnswer?,
-    loading: Boolean,
+    old: Boolean,
+    failed: Boolean,
     onAction: (CardAction) -> Unit = {},
     busy: Boolean = false,
     onSuggestion: (Suggestion, Boolean) -> Unit = { _, _ -> },
@@ -87,7 +89,7 @@ internal fun AnswerCard(
     onStep: (Step, StepTarget?, String?) -> Unit = { _, _, _ -> },
 ) {
     Box {
-        Spoken.announcement(answer)?.let { said ->
+        Spoken.announcement(answer.takeIf { !old })?.let { said ->
             Box(
                 Modifier.size(1.dp).semantics {
                     liveRegion = LiveRegionMode.Polite
@@ -100,7 +102,7 @@ internal fun AnswerCard(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (answer == null) {
-                if (loading) {
+                if (!failed) {
                     NowSkeleton()
                     return@Column
                 }
@@ -116,10 +118,9 @@ internal fun AnswerCard(
             val lead: @Composable ColumnScope.() -> Unit = {
                 answer.card?.notice?.let { ToneText(it, MaterialTheme.colorScheme.tertiary, MaterialTheme.typography.bodySmall) }
                 answer.phaseText?.let { Pill(it, smallAccent()) }
-                answer.card?.ride?.let { RideProgress(it) }
+                answer.card?.ride?.takeIf { !old }?.let { RideProgress(it) }
                 answer.card?.warning?.let { ToneText(it, MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold) }
             }
-            val old = stale(answer)
             answer.card
                 ?.journey
                 ?.takeIf { !answer.arrived && !old }
@@ -175,7 +176,7 @@ internal fun AnswerCard(
                         color = if (old) muted else MaterialTheme.colorScheme.onSurface,
                     )
                     if (old) {
-                        Text(stringResource(R.string.updating_times), color = muted)
+                        Text(stringResource(if (failed) R.string.a11y_old else R.string.updating_times), color = muted)
                     } else {
                         Countdown(answer)
                         Text(answer.detail)
@@ -217,16 +218,16 @@ private fun spokenCard(answer: NextAnswer, withLead: Boolean): String {
 }
 
 @Composable
-private fun stale(answer: NextAnswer): Boolean {
-    val old by
-        produceState(isOld(answer, ServerClock.now()), answer) {
-            value = isOld(answer, ServerClock.now())
-            while (!value) {
-                val at = answer.card?.staleAtMs ?: break
-                delay((at - ServerClock.now()).coerceIn(50, 60_000))
-                value = isOld(answer, ServerClock.now())
-            }
+internal fun oldNow(answer: NextAnswer?): Boolean {
+    if (answer == null) return false
+    var old by remember(answer) { mutableStateOf(KeptCard.old(answer, ServerClock.now())) }
+    LaunchedEffect(answer) {
+        while (!old) {
+            val now = ServerClock.now()
+            delay((KeptCard.oldFrom(answer, now) - now).coerceIn(50, 60_000))
+            old = KeptCard.old(answer, ServerClock.now())
         }
+    }
     return old
 }
 

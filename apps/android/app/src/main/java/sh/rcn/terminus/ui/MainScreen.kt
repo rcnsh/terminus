@@ -135,9 +135,14 @@ internal fun MainScreen(
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val location = rememberLocationAsk { vm.load() }
+    val old = oldNow(state.answer)
     if (state.answer != null) {
         ReportDrawn()
-        WhenDrawn(Seen(Wait.FirstCard), Seen(Wait.TabSwitch, Tab.Now.name))
+        if (old) WhenDrawn(Seen(Wait.OldCard))
+        else {
+            NotShown(Seen(Wait.OldCard))
+            WhenDrawn(Seen(Wait.FirstCard), Seen(Wait.TabSwitch, Tab.Now.name))
+        }
         WhenDrawn(
             Seen(Wait.FreshCard, askedAt = state.askedAt),
             Seen(Wait.TabFresh, Tab.Now.name, state.askedAt),
@@ -284,7 +289,8 @@ internal fun MainScreen(
                             OfflinePlanOr(offline, state.answer, state.day) {
                                 AnswerCard(
                                     withoutLocalUndo(state.answer, state.removed?.takeIf { !it.failed }?.item?.key),
-                                    state.loading,
+                                    old,
+                                    failed = state.updateRequired || state.error != null,
                                     vm::signal,
                                     state.signalling,
                                     vm::choose,
