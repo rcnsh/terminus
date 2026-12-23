@@ -5,11 +5,37 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum ProfileLists {
+    private static let unordered: Set = ["trips", "manual", "usual"]
+
+    static func landed(_ sent: [String: Any], _ held: [String: Any]) -> Bool {
+        Set(sent.keys) == Set(held.keys)
+            && sent.keys.allSatisfy { key in
+                guard unordered.contains(key), let a = items(sent[key]), let b = items(held[key]) else {
+                    return sent[key] as? NSObject == held[key] as? NSObject
+                }
+                return counts(a) == counts(b)
+            }
+    }
+
     static func same(_ key: String, _ a: Any?, _ b: Any?) -> Bool {
-        guard ["trips", "manual", "usual", "places"].contains(key), let a = a as? [NSObject], let b = b as? [NSObject] else {
+        guard unordered.contains(key) || key == "places", let a = items(a), let b = items(b) else {
             return a as? NSObject == b as? NSObject
         }
         return Set(a) == Set(b)
+    }
+
+    private static func counts(_ list: [NSObject]) -> [NSObject: Int] { list.reduce(into: [:]) { $0[$1, default: 0] += 1 } }
+
+    private static func items(_ list: Any?) -> [NSObject]? {
+        (list as? [[String: Any]])?.map { item in
+            var tidy = item
+            for key in ["label", "venue"] { if let text = item[key] as? String { tidy[key] = oneLine(text) } }
+            return tidy as NSDictionary
+        }
+    }
+
+    private static func oneLine(_ text: String) -> String {
+        text.split { $0.isWhitespace || $0.unicodeScalars.allSatisfy { $0.value < 32 || $0.value == 127 } }.joined(separator: " ")
     }
 }
 
@@ -428,7 +454,7 @@ final class SetupModel {
                 guard current(mine) else { return }
                 let held = try object(data)
                 (confirmed, version) = (held, tag)
-                guard (next as NSDictionary).isEqual(to: held) else { throw lost }
+                guard ProfileLists.landed(next, held) else { throw lost }
                 return
             }
         }

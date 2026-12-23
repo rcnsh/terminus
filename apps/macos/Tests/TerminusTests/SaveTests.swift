@@ -35,12 +35,24 @@ private actor Account {
         guard tag == "\"\(version)\"" else { throw ApiError(status: 412, message: "changed") }
         if losing == .request { throw URLError(.timedOut) }
         profile = try JSONSerialization.jsonObject(with: body) as? [String: Any] ?? [:]
+        tidyClasses()
         version += 1
         if losing != nil { throw URLError(.networkConnectionLost) }
         return (body, "\"\(version)\"")
     }
 
     func lose(_ what: Loss) { losing = what }
+
+    func start(_ key: String, _ value: [[String: any Sendable]]) { profile[key] = value }
+
+    private func tidyClasses() {
+        guard let list = profile["manual"] as? [[String: Any]] else { return }
+        let at = { (c: [String: Any]) in (c["day"] as? Int ?? 0) * 1_440 + (c["arriveByMin"] as? Int ?? 0) }
+        profile["manual"] = list.sorted { at($0) < at($1) }.map { c in
+            let words = (c["label"] as? String ?? "").split(whereSeparator: \.isWhitespace)
+            return c.merging(["label": words.joined(separator: " ")]) { $1 }
+        }
+    }
 
     func changedElsewhere() {
         profile["clock"] = "24"
@@ -56,10 +68,10 @@ private actor Account {
     func value(_ key: String) -> String { "\(profile[key] ?? "nothing")" }
 }
 
-@MainActor private func settings(_ account: Account, announces: Bool = true) throws -> SetupModel {
+@MainActor private func settings(_ account: Account, announces: Bool = true, version: String? = "\"1\"") throws -> SetupModel {
     let campus = try JSONDecoder().decode(Campus.self, from: Data(#"{"stops":[],"residences":[]}"#.utf8))
     return SetupModel(
-        profile: ["walkPace": "normal", "homeWalkMin": 5, "fullBusMargin": false], campus: campus, announces: announces, version: "\"1\"",
+        profile: ["walkPace": "normal", "homeWalkMin": 5, "fullBusMargin": false], campus: campus, announces: announces, version: version,
         server: { .init(read: { try await account.read() }, save: { try await account.save($0, $1) }) })
 }
 
@@ -188,6 +200,33 @@ private actor Account {
         #expect(setup.walkPace == "normal" && setup.saveState?.failed == true)
         #expect(await account.puts.count == 1)
         #expect(await account.gets == 1)
+    }
+
+    @Test func aClassTheServerSortedAndTrimmedIsSavedThoughTheReplyWasLost() async throws {
+        let account = Account()
+        await account.start("manual", [["day": 3, "arriveByMin": 650, "to": "UTOWN", "label": "GEA1000", "venue": ""]])
+        await account.lose(.reply)
+        let setup = try settings(account, version: nil)
+        setup.addManual(day: 2, at: 600, end: nil, to: "UTOWN", label: "  Lab \n two ")
+        await setup.flush()
+        #expect(setup.saveState == .saved)
+        #expect(setup.classes.map(\.label) == ["Lab two", "GEA1000"])
+        #expect(await account.puts.count == 1)
+    }
+
+    @Test func aClassThatIsNotQuiteWhatWasSentIsNotSaved() {
+        let a = ["day": 1, "arriveByMin": 600, "to": "UTOWN", "label": "Lab", "venue": ""] as [String: Any]
+        let same = { (sent: [[String: Any]], held: [[String: Any]]) in ProfileLists.landed(["manual": sent], ["manual": held]) }
+        let b = a.merging(["day": 2]) { $1 }
+        #expect(same([a, b], [b, a]))
+        #expect(!same([a, a], [a]) && !same([a], [a, a]) && !same([a, a, b], [a, b, b]))
+        #expect(!same([a], []) && !same([a], [b]))
+        for (key, value) in [("arriveByMin", 601), ("to", "COM3"), ("label", "lab"), ("venue", "LT1"), ("endMin", 700)] as [(String, Any)] {
+            #expect(!same([a], [a.merging([key: value]) { $1 }]))
+        }
+        #expect(!ProfileLists.landed(["walkPace": "fast"], ["walkPace": "normal"]))
+        #expect(!ProfileLists.landed(["walkPace": "fast"], ["walkPace": "fast", "clock": "24"]))
+        #expect(!ProfileLists.landed(["home": ["stops": ["PGP", "UTOWN"]]], ["home": ["stops": ["UTOWN", "PGP"]]]))
     }
 
     @Test func setupSaysNothingWhenItSaves() async throws {
