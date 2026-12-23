@@ -405,6 +405,29 @@ extension TokenStoreTests {
         #expect(app.answerError == nil && app.plan?.label == "home" && app.today?.note == "kept")
     }
 
+    @MainActor @Test func aListFromElsewhereGoesWhenTheOneForACardWithNoPlaceFails() async {
+        #expect(TokenStore.write(FakeServer.token))
+        FakeServer.start()
+        cardsAndLists()
+        FakeServer.answer("/api/me/next", from: nil, with: card("home"))
+        let at = FakePlace(held: place(300))
+        let app = AppModel(snapshot: true, locator: Locator(standIn: at, longestS: 0.2))
+        app.paired = true
+        defer { quit(app) }
+        await app.refresh()
+        await until { app.today?.note == "there" }
+        at.status = .denied
+        at.held = nil
+        await app.refresh()
+        #expect(app.plan?.label == "home" && app.today?.note == "there")
+        FakeServer.answer("/api/me/next", from: nil, status: 503, with: "{}")
+        FakeServer.answer("/api/me/day", from: nil, status: 503, with: "{}")
+        app.dayFetched = Date().addingTimeInterval(-3_700)
+        await app.refresh()
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(app.plan?.label == "home" && app.today == nil)
+    }
+
     @MainActor @Test func aListThatKeepsFailingIsAskedForLessAndLessOften() async {
         let app = moving()
         defer { quit(app) }
