@@ -204,9 +204,16 @@ final class Locator: NSObject, CLLocationManagerDelegate {
         return Here.known([last, standIn.map(\.held) ?? manager.location])
     }
 
+    func useKnown() -> CLLocation? {
+        guard let known else { return nil }
+        last = known
+        return known
+    }
+
     func current(maxAge: TimeInterval = 120) async -> CLLocation? {
-        if let known, -known.timestamp.timeIntervalSinceNow < maxAge { return known }
-        return await newFix() ?? known
+        guard authorized else { return nil }
+        if let last, -last.timestamp.timeIntervalSinceNow < maxAge { return last }
+        return await newFix() ?? last
     }
 
     func newFix(within limit: TimeInterval? = nil) async -> CLLocation? {

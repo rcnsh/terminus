@@ -183,13 +183,12 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test func aPollWaitsForTheFixAndSendsOneRequest() async {
-        let fake = FakePlace(held: place(age: 30))
+        let fake = FakePlace(held: place(age: 130))
         let (app, _) = await nexts(fake)
         defer { quit(app) }
         app.popoverOpen = true
         try? await Task.sleep(for: .milliseconds(200))
         let before = FakeServer.latitudes("/api/me/next").count
-        fake.held = place(age: 200)
         fake.comes = place(300)
         await app.refresh(waiting: false)
         try? await Task.sleep(for: .milliseconds(400))
@@ -273,4 +272,27 @@ extension TokenStoreTests {
         await until { app.nearby != nil }
         #expect(app.nearby != nil)
     }
+}
+
+@MainActor @Test func aPollKeepsToThePlaceTheAppLastUsedThoughMacOSHasANewerOne() async {
+    let found = FakePlace(comes: place(age: 300))
+    let afterAFix = Locator(standIn: found, longestS: 0.2)
+    _ = await afterAFix.newFix()
+    found.held = place(20)
+    #expect(await afterAFix.current(maxAge: Here.knownS) === found.comes)
+
+    let held = FakePlace(held: place(age: 300))
+    let first = held.held
+    let afterALaunch = Locator(standIn: held, longestS: 0.2)
+    #expect(afterALaunch.useKnown() === first)
+    held.held = place(20)
+    #expect(await afterALaunch.current(maxAge: Here.knownS) === first)
+}
+
+@MainActor @Test func aPollWithNoPlaceOfItsOwnAsksForAFixAndNeverTakesMacOSsLast() async {
+    let fake = FakePlace(held: place(20))
+    let locator = Locator(standIn: fake, longestS: 0.1)
+    #expect(await locator.current(maxAge: Here.knownS) == nil)
+    fake.comes = place()
+    #expect(await locator.current(maxAge: Here.knownS) === fake.comes)
 }

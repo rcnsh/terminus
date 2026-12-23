@@ -536,7 +536,7 @@ final class AppModel {
         guard let token = TokenStore.read(), target != .plan else { return nil }
         let gen = session
         dropSecond()
-        let here = Here(locator.known)
+        let here = Here(locator.useKnown())
         do {
             let api = Api(token: token)
             let a = try await api.once(target, atMin: atMin, lat: here.lat, lon: here.lon, acc: here.acc)
@@ -1056,7 +1056,7 @@ final class AppModel {
             defer { unhurried = nil }
             return Here(await wait.value)
         }
-        let known = locator.known
+        let known = locator.useKnown()
         seekNewFix(from: known)
         if nearby, known == nil { return Here(await locator.newFix(within: locator.nearbyS)) }
         return Here(known)
