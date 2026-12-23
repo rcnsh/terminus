@@ -893,6 +893,10 @@ export async function handleMe(
     if (setsSession || (!bearer && hasSessionCookie(req))) return json({ error: 'that request came from another site' }, 403);
   }
 
+  const origin = req.headers.get('origin');
+  if (path === '/api/auth/logout' && !fetchSite && origin && origin !== url.origin)
+    return json({ error: 'that request came from another site' }, 403);
+
   if ((path === '/auth/verify' || path === '/api/auth/config') && env.RL_PUBLIC) {
     if (!(await env.RL_PUBLIC.limit({ key: `pub:${clientKey(req)}` })).success)
       return json({ error: 'too many requests, slow down' }, 429, retryAfter());

@@ -2162,3 +2162,16 @@ test('a form on another site cannot start an account, from a browser that sends 
   }
   assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0);
 });
+
+test('a form on another site cannot sign a visitor out, from a browser that sends no Sec-Fetch-Site', async () => {
+  const { env, email } = setup();
+  const cookie = await signIn(env, email);
+  const out = (headers) => worker.fetch(new Request(`${BASE}/api/auth/logout`, { method: 'POST', headers }), env, makeCtx());
+  for (const origin of ['https://evil.example', 'null']) {
+    const res = await out({ origin, 'content-type': 'application/x-www-form-urlencoded' });
+    assert.equal(res.status, 403);
+    assert.equal(res.headers.get('set-cookie'), null);
+  }
+  assert.equal((await out({ origin: new URL(BASE).origin, cookie })).status, 200);
+  assert.equal((await out({})).status, 200);
+});
