@@ -630,9 +630,10 @@ async function subscribe() {
     await sub.unsubscribe();
     sub = null;
   }
+  const isNew = !sub;
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlBytes(key) });
   await api('/api/me/push', { method: 'POST', body: { subscription: sub.toJSON() } });
-  refresh();
+  if (isNew) refresh();
 }
 
 async function unsubscribe() {

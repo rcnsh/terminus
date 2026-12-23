@@ -595,3 +595,44 @@ test('setup comes back when its last save fails, or takes long enough to leave t
   assert.equal(slow.left(), 1);
   slow.close();
 });
+
+async function openWithPush() {
+  const posted = [];
+  const made = { toJSON: () => ({ endpoint: 'https://push.example/1' }) };
+  const pushManager = { getSubscription: async () => made, subscribe: async () => made };
+  const { w, load } = visit('https://terminus.run/app/', '<div id="rail"></div><div id="root"></div>');
+  const worker = { register: async () => {}, addEventListener() {}, ready: Promise.resolve({ pushManager }) };
+  Object.defineProperty(navigator, 'serviceWorker', { value: worker, configurable: true });
+  globalThis.PushManager = window.PushManager = class {};
+  globalThis.Notification = window.Notification = { permission: 'granted' };
+  globalThis.caches = window.caches = { match: async () => undefined };
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    disconnect() {}
+  };
+  const asked = [];
+  globalThis.fetch = async (path, init) => {
+    if (init?.method === 'POST') posted.push(path);
+    else asked.push(String(path).split('?')[0]);
+    if (path === '/api/me/push/key') return Response.json({ key: 'AAAA' });
+    if (String(path).startsWith('/api/me/next')) return Response.json(LIVE);
+    if (path === '/api/me/profile') return Response.json(PROFILE);
+    if (path === '/api/campus') return Response.json(CAMPUS);
+    return Response.json({ items: [], email: 'a@u.nus.edu' });
+  };
+  await load('app/app.js');
+  await settle(30);
+  const close = () => {
+    delete globalThis.PushManager;
+    delete globalThis.Notification;
+    w.close?.();
+  };
+  return { asked, posted, close };
+}
+
+test('a launch with notifications on sends its subscription again, and asks for the card and the day once', async () => {
+  const { asked, posted, close } = await openWithPush();
+  assert.deepEqual(posted, ['/api/me/push']);
+  assert.deepEqual(asked.sort(), ['/api/me', '/api/me/day', '/api/me/next', '/api/me/push/key']);
+  close();
+});

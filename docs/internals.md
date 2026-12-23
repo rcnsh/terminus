@@ -1901,8 +1901,9 @@ map; and Settings. It uses the same routes as the account page, with the session
   one before armed (`trips:armed` in KV holds the date and that user, then
   the date alone when the day is done). A Trip object that doesn't take the
   request goes on `trips:retry`, and later runs that day ask only those again. It works out the card, wakes at each
-  change and pushes, and on a day without classes it stops. Saving a subscription also refreshes the card, so a Trip object that
-  woke before the subscription existed is asked again.
+  change and pushes, and on a day without classes it stops. A new subscription also refreshes the card, so a Trip object that
+  woke before the subscription existed is asked again; one only sent again at a
+  launch doesn't, as the launch's own request has asked.
 - **What a push shows.** A web push must show a notification (iOS insists).
   So the web app isn't pushed an idle card, or a trip with reminders off. The
   service worker fetches `/api/me/next` and words the notification as the Android
