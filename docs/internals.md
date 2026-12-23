@@ -4043,7 +4043,10 @@ How `apps/android` behaves where the code alone doesn't say why
   once a process (`MapAhead`): signed in with setup finished, this
   launch's answer on the Now tab for 10 s, no API request on its way, no
   map file kept or its week up, an unmetered network and Battery Saver
-  off. A tap meanwhile waits for the same download (`keepTilesOnce`,
+  off. The network is checked again before the map file and with every
+  64 kB of it: a map nobody is waiting for (ahead of a tap, or a weekly
+  renewal) stops once the network is metered, and the part is deleted. A
+  tap meanwhile waits for the same download (`keepTilesOnce`,
   `keptStyle`), and one that fails is left for the next launch or tap.
 - **The map** (`MapData.kt`). MapLibre Native limits only the camera's
   centre, so `PanLimit` keeps the centre half a screen inside the map

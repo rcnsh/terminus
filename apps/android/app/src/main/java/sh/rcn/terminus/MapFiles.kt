@@ -199,16 +199,16 @@ object MapFiles {
         return json.toString()
     }
 
-    suspend fun keepTiles(ctx: Context): String? =
+    suspend fun keepTiles(ctx: Context, waitedFor: Boolean = true): String? =
         withContext(Dispatchers.IO) {
             val job = currentCoroutineContext()[Job]
             val dir = dir(ctx)
-            keepTilesOnce(dir, { metered(ctx) }) { etag, into -> fetchTiles(ctx, dir, job, etag, into) }
+            keepTilesOnce(dir, waitedFor, { metered(ctx) }) { etag, into, stop -> fetchTiles(ctx, dir, job, etag, into, stop) }
         }
 
-    internal suspend fun keepTilesOnce(dir: File, metered: () -> Boolean, fetch: (etag: String?, into: File) -> Fetched): String? =
+    internal suspend fun keepTilesOnce(dir: File, waitedFor: Boolean, metered: () -> Boolean, fetch: FetchTiles): String? =
         tilesLock.withLock {
-            keepTiles(dir, System.currentTimeMillis(), metered, fetch)
+            keepTiles(dir, System.currentTimeMillis(), waitedFor, metered, fetch)
         }
 
     suspend fun tilesDue(ctx: Context): Boolean = withContext(Dispatchers.IO) { tilesDue(dir(ctx), System.currentTimeMillis()) }
@@ -221,15 +221,20 @@ object MapFiles {
     private fun due(tiles: File?, meta: JSONObject?, now: Long) =
         tiles == null || meta == null || now - meta.optLong("checked") !in 0 until CHECK_MS
 
+    internal fun interface FetchTiles {
+        fun fetch(etag: String?, into: File, stop: () -> Boolean): Fetched
+    }
+
     data class Fetched(val code: Int, val etag: String?, val length: Long?)
 
-    internal fun keepTiles(dir: File, now: Long, metered: () -> Boolean, fetch: (etag: String?, into: File) -> Fetched): String? {
+    internal fun keepTiles(dir: File, now: Long, waitedFor: Boolean, metered: () -> Boolean, fetch: FetchTiles): String? {
         val tiles = checked(dir)
         tidy(dir, tiles)
         val meta = readMeta(dir)
-        if (due(tiles, meta, now) && !(tiles != null && metered())) {
+        val stop = { (tiles != null || !waitedFor) && metered() }
+        if (due(tiles, meta, now) && !stop()) {
             try {
-                download(dir, tiles, meta, now, fetch)
+                download(dir, tiles, meta, now) { etag, into -> fetch.fetch(etag, into, stop) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {}
@@ -270,7 +275,7 @@ object MapFiles {
         }
     }
 
-    private fun fetchTiles(ctx: Context, dir: File, job: Job?, etag: String?, into: File): Fetched {
+    private fun fetchTiles(ctx: Context, dir: File, job: Job?, etag: String?, into: File, stop: () -> Boolean): Fetched {
         val conn =
             connect("/map/$TILES") { c ->
                 c.connectTimeout = 8_000
@@ -283,7 +288,7 @@ object MapFiles {
             val length = conn.getHeaderField("content-length")?.toLongOrNull()?.takeIf { conn.getHeaderField("content-encoding") == null }
             if (code == 200) {
                 if (room(ctx, dir) < (length ?: 0) + SPARE_BYTES) error("no room for the map file")
-                Http.reading(conn) { conn.inputStream.use { input -> into.outputStream().use { copy(input, it, job) } } }
+                Http.reading(conn) { conn.inputStream.use { input -> into.outputStream().use { copy(input, it, job, stop) } } }
             }
             return Fetched(code, conn.getHeaderField("etag"), length)
         } finally {
@@ -291,10 +296,11 @@ object MapFiles {
         }
     }
 
-    private fun copy(input: InputStream, output: OutputStream, job: Job?) {
+    internal fun copy(input: InputStream, output: OutputStream, job: Job?, stop: () -> Boolean) {
         val buf = ByteArray(64 * 1024)
         while (true) {
             if (job?.isActive == false) throw CancellationException("map download cancelled")
+            if (stop()) error("the network became metered")
             val n = input.read(buf)
             if (n < 0) break
             output.write(buf, 0, n)

@@ -124,7 +124,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
                     val (dark, zh) = aheadIn
                     viewModelScope.launch {
                         MapFiles.style(ctx, dark, zh)
-                        MapFiles.keepTiles(ctx)
+                        MapFiles.keepTiles(ctx, waitedFor = false)
                     }
                 }
             }

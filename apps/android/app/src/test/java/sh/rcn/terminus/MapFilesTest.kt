@@ -93,15 +93,16 @@ class MapFilesKeepTest {
         var asked = 0
         var askedWith: String? = null
 
-        fun fetch(e: String?, into: File): MapFiles.Fetched {
+        fun fetch(e: String?, into: File, stop: () -> Boolean): MapFiles.Fetched {
             asked++
             askedWith = e
-            if (code == 200) into.writeBytes(body)
+            if (code == 200) into.outputStream().use { MapFiles.copy(body.inputStream(), it, null, stop) }
             return MapFiles.Fetched(code, etag, length)
         }
     }
 
-    private fun keep(server: Server, at: Long = now, metered: Boolean = false) = MapFiles.keepTiles(dir, at, { metered }, server::fetch)
+    private fun keep(server: Server, at: Long = now, metered: Boolean = false, waitedFor: Boolean = true) =
+        MapFiles.keepTiles(dir, at, waitedFor, { metered }, server::fetch)
 
     private fun kept(checked: Long, etag: String = "\"v1\"") {
         File(dir, "campus.pmtiles").writeBytes(map("old map"))
@@ -154,14 +155,14 @@ class MapFilesKeepTest {
         val go = CountDownLatch(1)
         val ahead =
             async(Dispatchers.IO) {
-                MapFiles.keepTilesOnce(dir, { false }) { etag, into ->
+                MapFiles.keepTilesOnce(dir, waitedFor = false, { false }) { etag, into, stop ->
                     started.countDown()
                     go.await(5, TimeUnit.SECONDS)
-                    server.fetch(etag, into)
+                    server.fetch(etag, into, stop)
                 }
             }
         started.await(5, TimeUnit.SECONDS)
-        val tap = async(Dispatchers.IO) { MapFiles.keepTilesOnce(dir, { false }, server::fetch) }
+        val tap = async(Dispatchers.IO) { MapFiles.keepTilesOnce(dir, waitedFor = true, { false }, server::fetch) }
         delay(50)
         assertFalse(tap.isCompleted)
         go.countDown()
@@ -227,6 +228,33 @@ class MapFilesKeepTest {
         keep(s, metered = true)
         assertEquals(0, s.asked)
         assertEquals("new map", keptLabel(keep(s, metered = false)))
+    }
+
+    private fun meteredAfter(asks: Int): () -> Boolean {
+        var asked = 0
+        return { ++asked > asks }
+    }
+
+    @Test
+    fun theFirstMapFetchedAheadIsNotFetchedOnAMeteredNetwork() {
+        val s = Server(200, map("new map"))
+        assertNull(keep(s, metered = true, waitedFor = false))
+        assertEquals(0, s.asked)
+    }
+
+    @Test
+    fun aMapNobodyWaitsForStopsWhenTheNetworkBecomesMetered() {
+        val s = Server(200, map("new map"))
+        assertNull(MapFiles.keepTiles(dir, now, false, meteredAfter(2), s::fetch))
+        assertEquals(1, s.asked)
+        assertEquals("no part of it is kept", 0, dir.listFiles()!!.size)
+        assertEquals("new map", keptLabel(keep(s, waitedFor = true, metered = true)))
+    }
+
+    @Test
+    fun aRenewalStopsWhenTheNetworkBecomesMeteredAndTheOldMapStays() {
+        kept(now - 8 * day)
+        assertEquals("old map", keptLabel(MapFiles.keepTiles(dir, now, true, meteredAfter(2), Server(200, map("new map"))::fetch)))
     }
 
     @Test
