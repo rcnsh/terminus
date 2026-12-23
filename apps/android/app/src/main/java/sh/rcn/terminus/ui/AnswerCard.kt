@@ -79,7 +79,7 @@ import sh.rcn.terminus.widget.clock
 
 @Composable
 internal fun AnswerCard(
-    answer: NextAnswer?,
+    given: NextAnswer?,
     old: Boolean,
     failed: Boolean,
     onAction: (CardAction) -> Unit = {},
@@ -88,6 +88,8 @@ internal fun AnswerCard(
     onPlace: (String) -> Unit = {},
     onStep: (Step, StepTarget?, String?) -> Unit = { _, _, _ -> },
 ) {
+    val answer = if (old) given?.let(KeptCard::aged) else given
+    val aged = if (old) stringResource(if (failed) R.string.a11y_old else R.string.updating_times) else null
     Box {
         Spoken.announcement(answer.takeIf { !old })?.let { said ->
             Box(
@@ -111,19 +113,19 @@ internal fun AnswerCard(
                 return@Column
             }
             if (answer.mode == "rest" || answer.isFree || answer.arrived) {
-                DayDone(answer, night = answer.mode == "rest", onPlace)
+                DayDone(answer, night = answer.mode == "rest", aged, onPlace)
                 Actions(answer, onAction, busy, onSuggestion)
                 return@Column
             }
             val lead: @Composable ColumnScope.() -> Unit = {
                 answer.card?.notice?.let { ToneText(it, MaterialTheme.colorScheme.tertiary, MaterialTheme.typography.bodySmall) }
                 answer.phaseText?.let { Pill(it, smallAccent()) }
-                answer.card?.ride?.takeIf { !old }?.let { RideProgress(it) }
+                answer.card?.ride?.let { RideProgress(it) }
                 answer.card?.warning?.let { ToneText(it, MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold) }
             }
             answer.card
                 ?.journey
-                ?.takeIf { !answer.arrived && !old }
+                ?.takeIf { !answer.arrived }
                 ?.let { journey ->
                     val said = spokenCard(answer, withLead = true)
                     Column(
@@ -175,15 +177,15 @@ internal fun AnswerCard(
                         fontWeight = FontWeight.Bold,
                         color = if (old) muted else MaterialTheme.colorScheme.onSurface,
                     )
-                    if (old) {
-                        Text(stringResource(if (failed) R.string.a11y_old else R.string.updating_times), color = muted)
+                    if (aged != null) {
+                        Text(aged, color = muted)
                     } else {
                         Countdown(answer)
                         Text(answer.detail)
                         LeaveLine(answer)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-                        answer.timingText?.takeIf { !old && answer.card?.ride == null }?.let { Pill(it, timingColor(answer.timingStatus)) }
+                        answer.timingText?.takeIf { answer.card?.ride == null }?.let { Pill(it, timingColor(answer.timingStatus)) }
                         answer.crowdText?.let { Pill(it, muted) }
                     }
                     answer.qualityText?.let {
@@ -192,7 +194,7 @@ internal fun AnswerCard(
                 }
             }
             SkyGround()
-            if (!old) StepBus(answer, onStep, busy)
+            StepBus(answer, onStep, busy)
             Actions(answer, onAction, busy, onSuggestion)
         }
     }
@@ -438,17 +440,17 @@ internal fun ClassPlan(answer: NextAnswer) {
 }
 
 @Composable
-private fun DayDone(answer: NextAnswer, night: Boolean, onPlace: (String) -> Unit) {
+private fun DayDone(answer: NextAnswer, night: Boolean, aged: String?, onPlace: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
     val upcoming = answer.card?.upcoming
-    val sub = upcoming?.off ?: answer.detail.takeIf { upcoming == null && it.isNotEmpty() }
+    val sub = aged ?: upcoming?.off ?: answer.detail.takeIf { upcoming == null && it.isNotEmpty() }
     val places = answer.places.isNotEmpty()
     val sky = LocalSky.current
     if (sky != null) {
         SkyHead(72.dp) {
             Text(
                 answer.label,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.run { if (aged != null) onSurfaceVariant else onSurface },
                 fontSize = 46.sp,
                 lineHeight = 48.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -479,7 +481,7 @@ private fun DayDone(answer: NextAnswer, night: Boolean, onPlace: (String) -> Uni
                 val ink = MaterialTheme.colorScheme
                 Text(
                     answer.label,
-                    color = ink.onSurface,
+                    color = if (aged != null) ink.onSurfaceVariant else ink.onSurface,
                     fontSize = 46.sp,
                     lineHeight = 48.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -511,7 +513,7 @@ private fun DayDone(answer: NextAnswer, night: Boolean, onPlace: (String) -> Uni
         ) {
             Text(
                 answer.label,
-                color = c.onSurface,
+                color = if (aged != null) c.onSurfaceVariant else c.onSurface,
                 fontSize = 38.sp,
                 lineHeight = 42.sp,
                 fontWeight = FontWeight.ExtraBold,

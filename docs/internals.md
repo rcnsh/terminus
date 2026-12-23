@@ -3807,15 +3807,17 @@ How `apps/android` behaves where the code alone doesn't say why
   Chinese with a full-width stop.
 - **The kept card** (`KeptCard.kt`). The last answer to the plan shows from
   the first frame: as it is while it's good, marked old once its `staleAt`
-  has passed or when it has no `card` (muted, no countdown or leave-by,
-  "Updating times…", then "These times are old" if the refresh fails), and
+  has passed or when it has no `card`, and
   not at all once its `asOf` is on an earlier day in Singapore: a skeleton
   then, on a launch or a return to an app left open overnight. The day
   plan is shown only on its own date. Old by the server's clock, whose
   skew is kept with the answer. Widgets keep their own rule
   (`widget/Staleness.kt`) and don't know about earlier days. An old card
   ends no launch time but its own, `launch_old_card` (logged only), since
-  nobody can act on it. The kept answer, day and boards go when a token is
+  nobody can act on it. Whatever its phase (a ride, "You're here", a free
+  day), it is its title in muted ink over "Updating times…", then "These
+  times are old" if the refresh fails: `KeptCard.aged` takes out
+  everything that reads as now, whether it aged on screen or was kept. The kept answer, day and boards go when a token is
   written or removed (`Store`).
 - **Today beside the card** (`UiState.today`). At 800 dp and over the first
   frame takes one column or two from the last day plan kept: today's own

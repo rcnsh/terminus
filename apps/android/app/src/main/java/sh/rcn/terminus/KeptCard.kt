@@ -24,5 +24,23 @@ object KeptCard {
 
     fun today(day: DayPlan?, now: Long): DayPlan? = day?.takeIf { it.date == OfflineDay.sgtDate(now) }
 
+    fun aged(answer: NextAnswer): NextAnswer =
+        answer.copy(
+            detail = "",
+            timingText = null,
+            card =
+                answer.card?.copy(
+                    phaseText = null,
+                    notice = null,
+                    warning = null,
+                    crowd = null,
+                    quality = null,
+                    ride = null,
+                    journey = null,
+                    upcoming = null,
+                    step = null,
+                ),
+        )
+
     fun dayExpected(kept: DayPlan?, now: Long): Boolean = kept == null || (today(kept, now) == null && kept.items.isNotEmpty())
 }

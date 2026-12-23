@@ -56,6 +56,35 @@ class KeptCardTest {
     }
 
     @Test
+    fun anOldCardKeepsItsTitleAndNothingThatReadsAsNow() {
+        val names = File("../../../fixtures/answers").list()!!.filter { it.endsWith(".json") }.map { it.removeSuffix(".json") }
+        val answers = names.filter { json(it).has("mode") }.map { it to NextAnswer.parse(json(it)) }
+        assertTrue(answers.any { it.second.card?.ride != null } && answers.any { it.second.arrived } && answers.any { it.second.isFree })
+        for ((name, answer) in answers) {
+            val aged = KeptCard.aged(answer)
+            val card = aged.card!!
+            assertEquals(name, answer.clockLabel { "$it" }, aged.clockLabel { "$it" })
+            assertEquals(name, answer.card!!.heading, card.heading)
+            assertEquals(name, answer.card.actions, card.actions)
+            assertEquals(name, "", aged.detail)
+            val current =
+                listOf(
+                    aged.timingText,
+                    aged.phaseText,
+                    aged.crowdText,
+                    aged.qualityText,
+                    card.notice,
+                    card.warning,
+                    card.ride,
+                    card.journey,
+                    card.upcoming,
+                    card.step,
+                )
+            assertEquals(name, emptyList<Any>(), current.filterNotNull())
+        }
+    }
+
+    @Test
     fun theFirstFrameShowsTodaysCardOldOrNotAndNoOther() {
         assertEquals(classBus, KeptCard.toShow(classBus, staleAt - 1_000))
         assertEquals(classBus, KeptCard.toShow(classBus, at("2026-08-27T15:59:59Z")))
