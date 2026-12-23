@@ -173,8 +173,13 @@ export async function requestLink(
 
 export function sendFailure(err: unknown): string {
   if (!(err instanceof Error)) return typeof err;
-  const code = (err as { code?: unknown }).code;
-  return typeof code === 'string' && /^E_[A-Z_]+$/.test(code) ? `${err.name} ${code}` : err.name;
+  try {
+    const name = /^[A-Za-z]+$/.test(err.name) ? err.name : 'Error';
+    const code = (err as { code?: unknown }).code;
+    return typeof code === 'string' && /^E_[A-Z_]+$/.test(code) ? `${name} ${code}` : name;
+  } catch {
+    return 'Error';
+  }
 }
 
 export const mail = () => import('../site/mail.ts');

@@ -41,6 +41,14 @@ test('a failed send is named by its error and Cloudflare’s code, never by its 
   assert.equal(sendFailure(Object.assign(new TypeError('x'), { code: 'a@u.nus.edu' })), 'TypeError');
   assert.equal(sendFailure(new Error('email send timed out')), 'Error');
   assert.equal(sendFailure('a@u.nus.edu'), 'string');
+  const hostile = new Error('x');
+  Object.defineProperty(hostile, 'code', {
+    get() {
+      throw new Error('to a@u.nus.edu');
+    },
+  });
+  assert.equal(sendFailure(hostile), 'Error');
+  assert.equal(sendFailure(Object.assign(new Error('x'), { name: 'a@u.nus.edu' })), 'Error');
 });
 
 test('the export shows a web push address it cannot parse as it is, rather than failing', async () => {
