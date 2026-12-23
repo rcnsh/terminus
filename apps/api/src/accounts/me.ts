@@ -226,17 +226,23 @@ async function pushLang(db: D1Database, userId: string): Promise<Lang> {
   return chosen === 'en' || chosen === 'zh' ? chosen : lang();
 }
 
+const stillChosen = "EXISTS (SELECT 1 FROM profiles WHERE user_id = ? AND json_extract(json, '$.lang') = ?)";
+
 async function refreshPushLang(db: D1Database, userId: string, tokenHash: string, pref: LangPref): Promise<void> {
   try {
     if (pref === 'auto') {
       await db
-        .prepare("UPDATE sessions SET push_lang = ? WHERE token_hash = ? AND push_token LIKE 'apns:%' AND push_lang IS NOT ?")
-        .bind(lang(), tokenHash, lang())
+        .prepare(
+          `UPDATE sessions SET push_lang = ? WHERE token_hash = ? AND push_token LIKE 'apns:%' AND push_lang IS NOT ? AND ${stillChosen}`,
+        )
+        .bind(lang(), tokenHash, lang(), userId, pref)
         .run();
     } else {
       await db
-        .prepare("UPDATE sessions SET push_lang = ? WHERE user_id = ? AND push_token LIKE 'apns:%' AND push_lang IS NOT ?")
-        .bind(pref, userId, pref)
+        .prepare(
+          `UPDATE sessions SET push_lang = ? WHERE user_id = ? AND push_token LIKE 'apns:%' AND push_lang IS NOT ? AND ${stillChosen}`,
+        )
+        .bind(pref, userId, pref, userId, pref)
         .run();
     }
   } catch (err) {

@@ -29,6 +29,30 @@ async function world(seed = {}) {
   return { env, call };
 }
 
+test('two saves in turn leave the notifications in the language saved last, whichever write lands first', async () => {
+  for (const [first, last, expected] of [
+    ['zh', 'en', 'en'],
+    ['zh', 'auto', 'en'],
+    ['auto', 'zh', 'zh'],
+  ]) {
+    const { env, call } = await world();
+    env.DB._db.exec("UPDATE sessions SET push_token = 'apns:x', push_lang = 'en'");
+    const { prepare } = env.DB;
+    let held = false;
+    const late = (s) => ({ bind: (...p) => late(s.bind(...p)), run: () => wait(50).then(() => s.run()) });
+    env.DB.prepare = (sql) => {
+      if (held || !sql.startsWith('UPDATE sessions SET push_lang')) return prepare(sql);
+      held = true;
+      return late(prepare(sql));
+    };
+    const a = await call('PUT', '/api/me/profile', { ...PROFILE, lang: first });
+    const b = await call('PUT', '/api/me/profile', { ...PROFILE, lang: last });
+    await b.ctx.settle();
+    await a.ctx.settle();
+    assert.equal(env.DB._db.prepare('SELECT push_lang FROM sessions').get().push_lang, expected, `${first} then ${last}`);
+  }
+});
+
 test('a device id read that never ends holds up nobody once its five seconds are over', async () => {
   const kept = { token: 'kept-token-0000000', userid: 'U', domain: 'PUBLIC', expMs: FROZEN_NOW + 3_600_000, version: '0.0.0-test' };
   const { env, call } = await world({ 'auth:session': kept });
