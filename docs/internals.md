@@ -466,7 +466,9 @@ get one of three ways:
 
 - **`POST /api/auth/anon`** on first launch: an account with no email
   (`users.email` is NULL), so the app is useful before any sign-in. Limited
-  per IP (`RL_ANON_IP`, 60 a minute) and globally (`RL_ANON`, 300 a minute);
+  per IP (`RL_ANON_IP`, 60 a minute) and for everyone (`RL_ANON`, 300 a minute;
+  like every limiter here it is counted in each Cloudflare location, and
+  only roughly, so "everyone" is everyone that location serves);
   the per-IP limit is its own, six times the one that holds guessing
   (`RL_AUTH`, 10), so a lecture theatre behind one address can all start. The
   cron deletes anonymous accounts unused for 60 days (`users.last_seen`). The reply also has what
@@ -1351,9 +1353,10 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
   link or code for, or out of theirs. A browser that sends no `Sec-Fetch-Site`
   (Safari before 16.4) gets less: `/api/auth/anon/web` and `/api/auth/code` take
   only a JSON body, which a form cannot send, and `/api/auth/logout` refuses an
-  `Origin` that is not its own. `POST /auth/verify` stays open to such a
-  browser: its own page is served `no-referrer`, so its form posts
-  `Origin: null`, the same as a form elsewhere can. Another subdomain of terminus.run (the beta)
+  `Origin` that is not its own. `POST /auth/verify` and `POST /auth/approve`
+  stay open to such a browser: their own pages are served `no-referrer`, so
+  their forms post `Origin: null`, the same as a form elsewhere can. The
+  second acts on the app sign-in its form names, not on the visitor's session. Another subdomain of terminus.run (the beta)
   counts as the same site, so the Lax cookie goes with its POSTs; this check
   is what stops those. JSON bodies need exactly `application/json`: a type
   that only mentions it (`text/plain; x=application/json`) needs no preflight
