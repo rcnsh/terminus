@@ -1589,7 +1589,10 @@ map; and Settings. It uses the same routes as the account page, with the session
     asks once: walking, two requests a refresh would bring the same answer.
     Today's list goes with it every two minutes (`DAY_MS`), and sooner when it
     is behind the card (`listNeeds`): one asked for without a place goes again
-    with the first `next` that has a usable one.
+    with the first `next` that has a usable one, and one that failed, came from
+    a kept copy or never reached the page goes again with the next `next`. A
+    kept copy doesn't say what place it was made for, so none counts as fresh,
+    and a second `day` answered from one never replaces a list already there.
 
   The browser's copy is asked for with `timeout: 100`, not 0: on a new page
   Chromium asks its browser process for the position it holds, 0.2 ms away, and

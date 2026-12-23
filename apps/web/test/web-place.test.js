@@ -274,6 +274,7 @@ async function poll(app, place, fix = null) {
   assert.equal(app.next().length, before + 1);
   await app.next().at(-1).answer(CARD);
 }
+const KEPT = { headers: { 'x-terminus-cached': String(NINE) } };
 
 test('a fix after the limit: the next poll that has a place takes the list with it, once', async () => {
   const place = fakePlace();
@@ -309,6 +310,81 @@ test('a vague place takes no list with it: the API would drop it', async () => {
   await poll(app, place, fixAt(FAR, { accuracy: 500 }));
   assert.equal(app.day().length, 1);
 });
+
+for (const [name, answer] of [
+  ['fails', (one) => one.fails()],
+  ['comes from a kept copy', (one) => one.answer(planOf('KEPT101'), KEPT)],
+])
+  test(`a second list that ${name} leaves the first, and is asked for with each poll until one is fresh`, async () => {
+    const place = fakePlace({ kept: fixAt(HERE, { ageMs: minutes(2) }) });
+    const app = await openApp({ place });
+    await app.day()[0].answer(planOf('HERE101'));
+    await app.next()[0].answer(CARD);
+    await place.arrives(fixAt(FAR));
+    await app.next()[1].answer(CARD);
+    await answer(app.day()[1]);
+    assert.match(today(), /HERE101/);
+    await poll(app, place);
+    assert.deepEqual(lats(app.day()), [HERE, FAR, FAR]);
+    await answer(app.day()[2]);
+    await poll(app, place);
+    assert.deepEqual(lats(app.day()), [HERE, FAR, FAR, FAR]);
+    await app.day()[3].answer(planOf('FAR101'));
+    assert.match(today(), /FAR101/);
+    await poll(app, place);
+    assert.equal(app.day().length, 4);
+  });
+
+test('a first list that comes after the second failed is drawn, and is still not fresh', async () => {
+  const place = fakePlace({ kept: fixAt(HERE, { ageMs: minutes(2) }) });
+  const app = await openApp({ place });
+  await app.next()[0].answer(CARD);
+  await place.arrives(fixAt(FAR));
+  await app.next()[1].answer(CARD);
+  await app.day()[1].fails();
+  await app.day()[0].answer(planOf('HERE101'));
+  assert.match(today(), /HERE101/);
+  await poll(app, place);
+  assert.deepEqual(lats(app.day()), [HERE, FAR, FAR]);
+});
+
+test('a second card that fails leaves its list to go with the next poll', async () => {
+  const place = fakePlace({ kept: fixAt(HERE, { ageMs: minutes(2) }) });
+  const app = await openApp({ place });
+  await app.day()[0].answer(planOf('HERE101'));
+  await app.next()[0].answer(CARD);
+  await place.arrives(fixAt(FAR));
+  await app.day()[1].answer(planOf('FAR101'));
+  await app.next()[1].fails();
+  await poll(app, place);
+  assert.deepEqual(lats(app.day()), [HERE, FAR, FAR]);
+});
+
+test('the only list a second request gets from a kept copy is drawn, and asked for again', async () => {
+  const place = fakePlace();
+  const app = await openApp({ place });
+  await pass(130);
+  await place.arrives(fixAt(FAR));
+  await app.next()[1].answer(CARD);
+  await app.day()[0].answer(planOf('KEPT101'), KEPT);
+  assert.match(today(), /KEPT101/);
+  await app.next()[0].answer(CARD);
+  await poll(app, place);
+  assert.deepEqual(lats(app.day()), [FAR, FAR]);
+});
+
+for (const [name, answer] of [
+  ['fails', (one) => one.fails()],
+  ['comes from a kept copy', (one) => one.answer(DAY, KEPT)],
+])
+  test(`an only list that ${name} goes again with the next poll`, async () => {
+    const place = fakePlace({ kept: fixAt(HERE) });
+    const app = await openApp({ place });
+    await app.next()[0].answer(CARD);
+    await answer(app.day()[0]);
+    await poll(app, place);
+    assert.deepEqual(lats(app.day()), [HERE, HERE]);
+  });
 
 test('nobody is waiting: a poll waits for the fix, then sends one request, wherever it lands', async () => {
   const place = fakePlace({ kept: fixAt(HERE) });

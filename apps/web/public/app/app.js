@@ -360,6 +360,8 @@ async function followFix({ mine, to, sent, sentAt, fresh, answers, heldDay }) {
     heldDay.drop();
     const fixSentAt = Date.now();
     const nextAsked = askNext(to, fix, fixSentAt);
+    answers.isSecondAsked = true;
+    listNeeds = 'day';
     drawDay({ mine, answers, planAsked: askDayAt(fix, fixSentAt), nextAsked, isPlaced: true, isSecond: true }).catch(() => {});
     const next = await nextAsked;
     if (following !== mine || next.cached !== null) return;
@@ -399,17 +401,19 @@ function holdDay(send) {
 async function drawDay({ mine, answers, planAsked, nextAsked, isPlaced, isSecond = false }) {
   const plan = await planAsked;
   if (plan === undefined) return;
-  const usable = plan !== null && (plan.cached === null || isToday(plan.data));
+  const isLive = plan?.cached === null;
+  const usable = isLive || (plan !== null && isToday(plan.data));
   if (isSecond) {
     await nextAsked;
-    if (!usable || !answers.second) return;
-    answers.secondDay = true;
+    if (!answers.second || (!isLive && day.get())) return;
+    answers.secondDay = isLive;
   } else if (!isWide() || !hasRows(plan?.data)) await nextAsked;
   if (mine !== generation || (answers.secondDay && !isSecond)) return;
+  if (!isLive) listNeeds = 'day';
+  else if (isSecond || !answers.isSecondAsked) listNeeds = isPlaced ? null : 'place';
   if (plan) {
     lastPlan = plan;
     planAt = Date.now();
-    listNeeds = isPlaced ? null : 'place';
     removed.set((m) => new Map([...m].filter(([, at]) => at >= mine)));
   }
   if (usable) day.set(plan.data);
@@ -421,14 +425,14 @@ async function refreshNow({ timed, waiting, launch }) {
   stopFollowing();
   clearTimeout(markTimer);
   const to = target.get();
-  const answers = { second: false, secondDay: false };
+  const answers = { isSecondAsked: false, second: false, secondDay: false };
   try {
     const early = launch ? await takeEarly() : null;
     const { sent, fresh } = waiting ? await placeNow(early) : { sent: await placeSoon(), fresh: null };
     if (mine !== generation) return;
     const sentAt = early?.sentAt ?? Date.now();
     const isPlaced = isUsable(sent, sentAt);
-    const isListBehind = listNeeds === 'place' && isPlaced;
+    const isListBehind = listNeeds === 'day' || (listNeeds === 'place' && isPlaced);
     const askDay = !timed || !lastPlan || isListBehind || Date.now() - planAt >= DAY_MS;
     const heldDay = holdDay(() => askDayAt(sent, sentAt, early?.day));
     const isDayHeld = askDay && !early?.day && fresh !== null && !isPlaced;
