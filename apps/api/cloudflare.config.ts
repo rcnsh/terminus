@@ -1,7 +1,7 @@
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 
 const BETA = {
-	d1: "d7f309ef-6e3a-457f-a106-154fa797b933",
+	d1: "df0a17d7-3857-49b4-9338-28a97271c372",
 	kv: "5bd33589cdfc43c0bb324d158edd46ba",
 };
 
@@ -34,7 +34,7 @@ function site(mode: string | undefined) {
 		name: "terminus-beta",
 		domain: "beta.terminus.run",
 		oldDomain: "beta.terminus.rcn.sh",
-		d1: { name: "terminus-beta", id: BETA.d1 },
+		d1: { name: "terminus-beta-2", id: BETA.d1 },
 		kv: BETA.kv,
 		bucket: "terminus-beta",
 		dataset: "terminus_beta",

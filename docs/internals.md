@@ -115,7 +115,11 @@ Deploy. The Worker's config is [cloudflare.config.ts](../apps/api/cloudflare.con
 (the website directory is in [wrangler.config.ts](../apps/api/wrangler.config.ts), which
 `cf` builds with). It names a D1 database, a KV namespace and an R2 bucket
 (`terminus`, the beta's `terminus-beta`) for each site, so a new account creates those first
-and puts their ids there. The recipe below covers the KV namespace and the
+and puts their ids there. The beta's database is `terminus-beta-2`, which runs in Singapore beside
+the Worker, as production's does. A database stays where it was made: `terminus-beta` runs in
+Hong Kong and took 46 ms a statement from the Worker (seen 23 December 2026), so the beta no
+longer uses it. Make a database with `cf d1 create` from a connection that enters Cloudflare
+in Singapore, then check `meta.served_by_colo` on `cf d1 query <id> --sql "select 1"`. The recipe below covers the KV namespace and the
 feed's secrets only:
 
 ```bash
