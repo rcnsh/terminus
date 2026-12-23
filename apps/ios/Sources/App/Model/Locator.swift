@@ -3,14 +3,23 @@ import Observation
 
 @MainActor @Observable
 final class Locator: NSObject, CLLocationManagerDelegate {
-    static let shared = Locator()
+    #if DEBUG
+        static var shared = Locator()
+    #else
+        static let shared = Locator()
+    #endif
 
-    private let manager = CLLocationManager()
+    private let manager: CLLocationManager
+    private let grace: Duration
+    private let longest: Duration
     private(set) var status: CLAuthorizationStatus
     private var waiting: [UUID: CheckedContinuation<CLLocation?, Never>] = [:]
     private var deciding: [CheckedContinuation<Void, Never>] = []
 
-    override init() {
+    init(manager: CLLocationManager = CLLocationManager(), grace: Duration = .milliseconds(1_500), longest: Duration = .seconds(6)) {
+        self.manager = manager
+        self.grace = grace
+        self.longest = longest
         status = manager.authorizationStatus
         super.init()
         manager.delegate = self
@@ -69,14 +78,13 @@ final class Locator: NSObject, CLLocationManagerDelegate {
     private func soonestFix() async -> (fix: CLLocation?, later: Task<CLLocation?, Never>?) {
         guard allowed else { return (nil, nil) }
         if let last = manager.location, Self.fresh(last.timestamp, maxAge: Self.freshS) { return (last, nil) }
-        let later = Task { await self.fix() }
-        let soon = await fix(wait: Self.grace)
+        let later = Task { await self.fix(wait: longest) }
+        let soon = await fix(wait: grace)
         if let soon { return (soon, nil) }
         return (Self.toSend(soon, last: manager.location), later)
     }
 
     nonisolated static let freshS: TimeInterval = 60
-    nonisolated static let grace: Duration = .milliseconds(1_500)
     nonisolated static let lastMaxAgeS: TimeInterval = 10 * 60
     nonisolated static let maxAccM: Double = 200
     nonisolated static let movedM: CLLocationDistance = 50

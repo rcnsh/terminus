@@ -4223,7 +4223,7 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
 
 - **Refreshing (rule 2).** Every loop runs only while its screen is on
   screen and the app active. Now's answer every 30 s (`AppModel.pollS`),
-  with today's list beside it when that is due (`dayDue`: none yet, two
+  with today's list beside it, from the same place, when that is due (`dayDue`: none yet, two
   minutes old, or in another language), or after it when the answer changed
   the trip; while the last answer failed, the answer alone.
   Nearby is asked at the same pace; the Stops tab's pinned stop showing and the one

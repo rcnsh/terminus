@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 import UIKit
 
@@ -266,17 +267,22 @@ final class AppModel {
         let (loc, later) = await Locator.shared.quickFix()
         let sentAt = Date()
         let mine = loadID
+        let t = target
+        let dayWaits = t == .plan && later != nil
         if let later {
             Task {
                 let new = await later.value
-                guard gen == session, mine == loadID, Locator.refreshAgain(sent: loc, new: new, sentAt: sentAt) else { return }
+                guard gen == session, mine == loadID else { return }
+                guard Locator.refreshAgain(sent: loc, new: new, sentAt: sentAt) else {
+                    if dayWaits, dayDue { askDay(from: loc) }
+                    return
+                }
                 await load(restart: true)
             }
         }
         let api = Api(token: token)
-        let t = target
-        let dayToo = t == .plan && error == nil && dayDue
-        if dayToo { askDay() }
+        let dayToo = t == .plan && !dayWaits && error == nil && dayDue
+        if dayToo { askDay(from: loc) }
         do {
             let a = try await api.next(t, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
             guard gen == session, !Task.isCancelled else { return }
@@ -284,8 +290,8 @@ final class AppModel {
                 let before = answers[.plan]
                 keep(a)
                 let changed = before.map { $0.dest?.label != a.dest?.label || $0.phase != a.phase } ?? false
-                if !dayToo, dayDue || changed {
-                    askDay()
+                if !dayToo, !dayWaits, dayDue || changed {
+                    askDay(from: loc)
                 }
             }
             answers[t] = a
@@ -341,12 +347,11 @@ final class AppModel {
         return (answeredAt[k] ?? .distantPast) >= start ? .updated : .failed
     }
 
-    func loadDay() async { await askDay()?.value }
+    func loadDay() async { await askDay(from: Locator.shared.last)?.value }
 
-    @discardableResult private func askDay() -> Task<Void, Never>? {
+    @discardableResult private func askDay(from loc: CLLocation?) -> Task<Void, Never>? {
         guard let token else { return nil }
         let gen = session
-        let loc = Locator.shared.last
         let asking = (gen, Lang.header)
         dayAsking = asking
         return Task {
