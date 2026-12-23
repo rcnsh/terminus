@@ -18,6 +18,7 @@ const APP = 'sh.rcn.terminus';
 const APP_PORT = 8787;
 const APK = join(ROOT, 'apps/android/app/build/outputs/apk/stable/debug/app-stable-arm64-v8a-debug.apk');
 const PGP = '1.2915,103.7828';
+const MAY_HAVE_TYPED = 'May have reached the device';
 const PROVIDERS = ['fused', 'gps', 'network'];
 const PERMISSIONS = ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS'];
 const LONGEST_WAIT_MS = 60_000;
@@ -259,9 +260,13 @@ async function signIn(phone) {
   waits.forget();
   await agent('open', APP, '--no-snapshot');
   await waits.next({ wait: 'launch_first_frame' }, LONGEST_WAIT_MS);
+  await agent('wait', 'text', 'Pair with a code instead');
   await phone.press('Pair with a code instead');
+  await agent('wait', 'text', 'Pair this phone');
   await pause(1_000);
-  await agent('type', mine.code);
+  await agent('type', mine.code).catch((err) => {
+    if (!said(err).includes(MAY_HAVE_TYPED)) throw err;
+  });
   await agent('wait', 'text', 'Nearby');
   await phone.link.quiet();
   return mine;
