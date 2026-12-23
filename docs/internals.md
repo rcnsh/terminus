@@ -1488,7 +1488,10 @@ map; and Settings. It uses the same routes as the account page, with the session
   the Map tab asks for `map.js` and MapLibre together (`app/map-files.js`,
   the one place MapLibre's and PMTiles' versions are written). How the
   files load, and why a failed one is asked for at a new address:
-  ADRs 0021 and 0030. A store holds one value: it's set to a new
+  ADRs 0021 and 0030. To a Chinese reader (the
+  language cookie, else `Accept-Language`) the Worker sends each page with a
+  `Link` header naming `zh.js`, which the browser would otherwise find only once
+  `i18n.js` had run. A store holds one value: it's set to a new
   object, never changed in place, and tells its subscribers from a copy of
   the list, since one may unsubscribe while told. Each page has one
   status line for screen readers (`announce` in `ui.js`), in the page from

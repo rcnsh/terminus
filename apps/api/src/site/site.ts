@@ -1,6 +1,7 @@
 import type { Env } from '../types.ts';
 import { UPDATE_REQUIRED } from '../accounts/accounts.ts';
 import { CORS, json } from '../http.ts';
+import { lang } from '../i18n.ts';
 import { STABLE_ORIGIN, isBeta, siteOrigin } from '../origin.ts';
 
 const MOVED: Record<string, string> = {
@@ -82,6 +83,15 @@ export function appSiteAssociation(env: Env): Record<string, unknown> | null {
 }
 
 export const mailName = (env: Env): string => (isBeta(env) ? 'terminus beta' : 'terminus');
+
+const CHINESE = '</assets/zh.js>; rel=preload; as=script';
+
+export function preloadChinese(res: Response): Response {
+  if (lang() !== 'zh' || res.status !== 200 || !(res.headers.get('content-type') ?? '').startsWith('text/html')) return res;
+  const out = new Response(res.body, res);
+  out.headers.append('link', CHINESE);
+  return out;
+}
 
 export function markBeta(res: Response, env: Env): Response {
   if (!isBeta(env) || !(res.headers.get('content-type') ?? '').startsWith('text/html')) return res;

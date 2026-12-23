@@ -153,3 +153,15 @@ test("opening the web app signed out goes straight to sign-in; signed in, or the
   assert.equal(await kept.text(), 'page for /app/');
   assert.equal(await (await call(env, '/account/', navigate)).text(), 'page for /account/');
 });
+
+test('a page sent to a Chinese reader names the Chinese file, so the browser asks for it with the page', async () => {
+  installGlobals(makeFetch());
+  const env = { ...makeEnv(), ASSETS };
+  const link = async (path, headers) => (await call(env, path, { accept: 'text/html', ...headers })).headers.get('link');
+  const zh = '</assets/zh.js>; rel=preload; as=script';
+  assert.equal(await link('/privacy/', { 'accept-language': 'zh-CN,zh;q=0.9' }), zh);
+  assert.equal(await link('/privacy/', { 'accept-language': 'en', cookie: 'terminus-lang=zh' }), zh);
+  assert.equal(await link('/privacy/', { 'accept-language': 'zh-CN', cookie: 'terminus-lang=en' }), null);
+  assert.equal(await link('/privacy/', { 'accept-language': 'en-SG' }), null);
+  assert.equal(await link('/app/app.js', { 'accept-language': 'zh-CN' }), null, 'a script is not a page');
+});

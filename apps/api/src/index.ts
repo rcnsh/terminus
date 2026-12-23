@@ -40,7 +40,7 @@ import { handleTimelapse } from './map/timelapse.ts';
 import { scopeCache } from './feeds/edgecache.ts';
 
 import { GRAPH, GRAPH_PUBLIC, oppositeOf } from './answer/graph.ts';
-import { appSiteAssociation, markBeta, movedApi, movedPage } from './site/site.ts';
+import { appSiteAssociation, markBeta, movedApi, movedPage, preloadChinese } from './site/site.ts';
 import { isBeta, linkOrigin } from './origin.ts';
 import { noteLegacy } from './ops/legacy.ts';
 import { noteKeyUse } from './ops/keyuse.ts';
@@ -560,11 +560,11 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
         return await handleLines(env, ctx, nowMs);
       default:
         if (env.ASSETS && (req.method === 'GET' || req.method === 'HEAD')) {
-          if (url.pathname === '/') return markBeta(await landingPage(req, env.ASSETS, env, nowMs, ctx), env);
+          if (url.pathname === '/') return markBeta(preloadChinese(await landingPage(req, env.ASSETS, env, nowMs, ctx)), env);
           if (signInFirst(req, url))
             return new Response(null, { status: 302, headers: { location: '/account/?next=/app/', 'cache-control': 'no-store' } });
           if (url.pathname === '/sw.js') return await serviceWorker(req, env.ASSETS, env);
-          return markBeta(await markShell(await sitePage(req, env.ASSETS), url.pathname, env), env);
+          return markBeta(preloadChinese(await markShell(await sitePage(req, env.ASSETS), url.pathname, env)), env);
         }
         return json({ error: 'not found' }, 404);
     }
