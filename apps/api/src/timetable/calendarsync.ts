@@ -21,7 +21,7 @@ const calendarLoads = kvMemo(
   RELOAD_MS,
   async (env: Pick<Env, 'KV'>, nowMs: number) => {
     try {
-      const kept = (await env.KV.get(CALENDAR_DATA_KEY, 'json')) as CalendarData | null;
+      const kept = (await env.KV.get(CALENDAR_DATA_KEY, { type: 'json', cacheTtl: TTL.calendarNearS })) as CalendarData | null;
       if (kept && valid(kept)) useCalendar(withBundled(kept, nowMs));
     } catch (err) {
       noteLost(env, 'calendar load', err, nowMs);

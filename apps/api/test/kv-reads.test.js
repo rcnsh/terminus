@@ -163,3 +163,20 @@ test('signing up without an email waits for nothing in KV, and a page reads none
   const anon = worker.fetch(new Request(`${BASE}/api/auth/anon`, { method: 'POST', body: '{}' }), env, makeCtx());
   assert.equal((await Promise.race([anon, new Promise((r) => setTimeout(r, 1_000, {}))])).status, 201);
 });
+
+test('KV keeps its nearby copy longer for what seldom changes, and never for the feed’s own keys', async () => {
+  const { kv, call } = await isolate({ 'auth:session': TOKEN });
+  const asked = {};
+  const get = kv.get.bind(kv);
+  kv.get = (key, options) => ((asked[key] = options?.cacheTtl ?? 60), get(key, options));
+  await call('/api/me/next', 0);
+  const { 'config:collect:eta': _eta, 'config:collect:timing': _timing, 'config:collect:legacy': _legacy, ...waitedFor } = asked;
+  assert.deepEqual(waitedFor, {
+    'calendar:data': 3_600,
+    'config:minClient': 300,
+    'config:appVersion': 60,
+    'auth:session': 60,
+    'auth:deviceid': 60,
+    'monitor:upstream': 60,
+  });
+});

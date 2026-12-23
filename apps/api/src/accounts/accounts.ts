@@ -509,7 +509,7 @@ const minClients = kvMemo(
   async (env: Env): Promise<Record<string, string>> => {
     let value: Record<string, string> = {};
     try {
-      const parsed: unknown = await env.KV.get(KV_MIN_CLIENT, 'json');
+      const parsed: unknown = await env.KV.get(KV_MIN_CLIENT, { type: 'json', cacheTtl: TTL.minClientNearS });
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         value = Object.fromEntries(Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === 'string'));
       }

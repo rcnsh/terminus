@@ -565,8 +565,8 @@ that doesn't know `watch` shows it as an iPhone, as it always has.
 served per platform, as JSON: `{"android":"2.6.0","mac":"2.6.0"}`. A missing
 key, a missing platform or JSON that won't parse means no minimum. Each
 isolate in use reads it once a minute (`TTL.versionMemoMs`), so a change is
-live there within about two (KV keeps its own copy for a minute), with no
-deploy. An isolate that has been quiet for up to an hour
+live there within about six (KV's nearby copy lasts 5 minutes,
+`TTL.minClientNearS`), with no deploy. An isolate that has been quiet for up to an hour
 (`TTL.minClientHeldMs`) answers one request by the minimum it holds and
 reads the new one behind it, so an old app may be served once more. On the routes an
 app reaches with its token (the bus answers, and `/api/me/*` once signed in), a
@@ -2294,7 +2294,9 @@ behind the answer (`outliveRequest`, a `waitUntil` that
 [src/afterwards.ts](../apps/api/src/afterwards.ts) carries to where there is
 no `ctx`). They are `config:minClient` for up to an hour, whether the feed is
 down (the card's notice) for up to 10 minutes, and the calendar for up to 6
-hours. A new isolate, or one quiet for longer than that, waits for the real
+hours. KV keeps its nearby copy of the first for 5 minutes and of the calendar
+for an hour (`cacheTtl`), a minute for everything else: longer for the feed's
+token would also keep "there is none", and mint another. A new isolate, or one quiet for longer than that, waits for the real
 value; so does code outside a request (the cron, a Durable Object).
 An API request starts the reads it will need as it arrives (`readEarly` in
 [src/index.ts](../apps/api/src/index.ts)), so they run beside each other and the session lookup, and

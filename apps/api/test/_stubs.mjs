@@ -63,7 +63,7 @@ export function makeKV(seed = {}) {
     async get(k, type) {
       const v = m.get(k);
       if (v === undefined) return null;
-      return type === 'json' ? JSON.parse(v) : v;
+      return (type?.type ?? type) === 'json' ? JSON.parse(v) : v;
     },
     async put(k, v) {
       m.set(k, String(v));
