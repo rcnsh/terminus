@@ -19,6 +19,7 @@ private func sent(_ metresNorth: Double) -> String { String(format: "%.4f", here
     var held: CLLocation?
     var comes: CLLocation?
     var after: Duration
+    private(set) var asked = 0
 
     init(held: CLLocation? = nil, comes: CLLocation? = nil, after: Duration = .milliseconds(50)) {
         self.held = held
@@ -27,6 +28,7 @@ private func sent(_ metresNorth: Double) -> String { String(format: "%.4f", here
     }
 
     func next() async -> CLLocation? {
+        asked += 1
         guard let comes else { return nil }
         try? await Task.sleep(for: after)
         return comes
@@ -257,11 +259,12 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test func openingThePopoverEndsAPollsWaitForAFix() async {
-        let app = await launched(from: Locator(standIn: FakePlace(), longestS: 30))
+        let fake = FakePlace()
+        let app = await launched(from: Locator(standIn: fake, longestS: 600))
         defer { quit(app) }
-        await until { app.plan != nil && app.day != nil }
+        await until { app.plan != nil && !app.loading && fake.asked == 1 }
         app.start()
-        try? await Task.sleep(for: .milliseconds(150))
+        await until { fake.asked == 2 }
         #expect(FakeServer.latitudes("/api/me/next").count == 1)
         app.popoverOpen = true
         await until { FakeServer.latitudes("/api/me/next").count == 2 }

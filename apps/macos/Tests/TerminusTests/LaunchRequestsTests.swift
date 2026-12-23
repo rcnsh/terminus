@@ -3,7 +3,7 @@ import Testing
 
 @testable import Terminus
 
-private let fakeToken = "a-token-only-tests-send"
+private let tokenStart = "a-token-only-tests-send"
 
 final class FakeServer: URLProtocol, @unchecked Sendable {
     private struct State {
@@ -19,13 +19,17 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var state = State()
+    nonisolated(unsafe) private static var current = tokenStart
+
+    static var token: String { lock.withLock { current } }
+    static func newToken() { lock.withLock { current = "\(tokenStart)-\(UUID().uuidString)" } }
 
     static let replies = [
         "/api/me/next": #"{"label":"D2","mode":"trip","places":[{"key":"mrt","label":"KR MRT"}]}"#,
         "/api/me/day": #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[]}"#,
         "/api/me/profile": #"{"lang":"auto"}"#,
         "/api/auth/anon":
-            #"{"token":"\#(fakeToken)","me":{"email":null,"anonymous":true},"profile":{"lang":"auto","home":null},"profileVersion":"\"0\""}"#,
+            #"{"token":"THE-TOKEN","me":{"email":null,"anonymous":true},"profile":{"lang":"auto","home":null},"profileVersion":"\"0\""}"#,
         "/api/me/nearby": #"{"stops":[]}"#,
         "/api/me/signal": #"{"label":"D2","mode":"trip","places":[]}"#,
         "/api/me/once": #"{"label":"D2","mode":"trip","places":[]}"#,
@@ -75,13 +79,14 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     }
 
     override class func canInit(with request: URLRequest) -> Bool {
-        request.value(forHTTPHeaderField: "authorization")?.hasPrefix("Bearer \(fakeToken)") == true
+        request.value(forHTTPHeaderField: "authorization")?.hasPrefix("Bearer \(tokenStart)") == true
             || ["/api/auth/anon", "/favicon.svg"].contains(request.url?.path)
     }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         let wait = Self.lock.withLock {
+            guard token.isEmpty || token.hasPrefix(Self.current) else { return false }
             Self.state.asked.append(path)
             Self.state.places[path, default: []].append(lat)
             Self.state.senders[path, default: []].append(token)
@@ -99,20 +104,25 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         }
         let http = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])!
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data((body ?? own ?? Self.replies[path] ?? "{}").utf8))
+        let said = (body ?? own ?? Self.replies[path] ?? "{}").replacingOccurrences(of: "THE-TOKEN", with: Self.token)
+        client?.urlProtocol(self, didLoad: Data(said.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 
     override func stopLoading() { Self.lock.withLock { Self.state.waiting.removeAll { $0 === self } } }
 }
 
-@MainActor func until(_ done: () -> Bool) async {
-    for _ in 0..<300 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
+@MainActor func until(at place: SourceLocation = #_sourceLocation, _ done: () -> Bool) async {
+    for _ in 0..<3_000 {
+        if done() { return }
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    Issue.record("still waiting after 30 s", sourceLocation: place)
 }
 
 extension TokenStoreTests {
     @MainActor func launched(holding: Set<String> = [], from locator: Locator = Locator()) async -> AppModel {
-        #expect(TokenStore.write(fakeToken))
+        #expect(TokenStore.write(FakeServer.token))
         FakeServer.start(holding: holding)
         let app = AppModel(snapshot: true, locator: locator)
         app.paired = true
@@ -122,6 +132,8 @@ extension TokenStoreTests {
 
     @MainActor func quit(_ app: AppModel) {
         app.stop()
+        app.paired = false
+        app.forgetAccount()
         _ = TokenStore.write(nil)
         try? FileManager.default.removeItem(at: dir)
     }

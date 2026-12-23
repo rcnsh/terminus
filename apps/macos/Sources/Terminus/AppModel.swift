@@ -748,8 +748,9 @@ final class AppModel {
         showNearby = false
     }
 
-    private func forgetAccount() {
+    func forgetAccount() {
         session += 1
+        rerun = nil
         dropSecond()
         langSynced = false
         newAccount = nil

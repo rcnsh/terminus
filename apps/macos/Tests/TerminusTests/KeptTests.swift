@@ -3,7 +3,7 @@ import Testing
 
 @testable import Terminus
 
-private let token = "a-token-only-tests-send"
+private var token: String { FakeServer.token }
 private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../fixtures/answers")
     .standardized
 private let staleAt = parseISODate("2026-08-27T01:06:30Z")!
@@ -214,8 +214,6 @@ extension TokenStoreTests {
         FakeServer.answer("/api/me/next", status: 200)
         await app.refresh()
         #expect(!app.planKept && app.error == nil)
-        await until { FakeServer.asked.filter { $0 == "/api/me/day" }.count == 2 }
-        try? await Task.sleep(for: .milliseconds(50))
     }
 }
 

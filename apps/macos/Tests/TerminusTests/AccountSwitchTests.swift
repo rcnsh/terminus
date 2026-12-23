@@ -4,8 +4,8 @@ import Testing
 
 @testable import Terminus
 
-private let tokenA = "a-token-only-tests-send"
-private let tokenB = "a-token-only-tests-send-b"
+private var tokenA: String { FakeServer.token }
+private var tokenB: String { FakeServer.token + "-b" }
 private let row =
     #"{"kind":"class","key":"a-row","label":"CLASS OF A","title":"CLASS OF A","status":"next","startsAt":"2026-08-27T02:00:00Z","removable":true}"#
 

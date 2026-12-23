@@ -10,6 +10,7 @@ import Testing
     init() {
         TokenStore.folder = dir
         TokenStore.service = "sh.rcn.terminus.test-\(UUID().uuidString)"
+        FakeServer.newToken()
     }
 
     private func cleanUp() {

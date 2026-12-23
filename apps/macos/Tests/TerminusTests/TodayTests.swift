@@ -6,7 +6,7 @@ import Testing
 private let noon = parseISODate("2026-08-27T04:00:00Z")!
 private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../fixtures/answers")
     .standardized
-private let token = "a-token-only-tests-send"
+private var token: String { FakeServer.token }
 
 extension TokenStoreTests {
     @MainActor private func first(day: String?, at now: Date = noon) throws -> AppModel {
