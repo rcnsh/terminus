@@ -59,9 +59,15 @@ release.
      `pnpm exec cf d1 query <db-id> --sql "DELETE FROM trip_days"`. A card
      with no row asks the object, so emptying it loses nothing.
   3. Set `TRIP_ROWS` to `on` for that site in `cloudflare.config.ts`, deploy.
-  - Turning it off again is safe at any time. After rolling back to a version
+  4. 10 minutes after that deploy, empty the table the same way, on either
+     site. A row write that failed while it was `off`, or a tap the old
+     version answered during the deploy, leaves a row older than its object,
+     and with it `on` nothing would ask the object.
+  - Turning it off again is safe at any time; turning it back on needs step 4
+    again. After rolling back to a version
     from before the rows, start again at 1: that version changes trips without
-    writing them.
+    writing them. It never deletes them either, so empty the table 10 minutes
+    after the rollback.
 - **Setup's list, shipped in the apps.** `fixtures/setup/` is a copy of what
   the Worker sends: `/api/campus` in English and Chinese with its `ETag`s,
   and a new account's profile. Run

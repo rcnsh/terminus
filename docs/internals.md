@@ -728,8 +728,14 @@ write, marked `owed`, then sends the row: one write at a time, always the
 latest record, and the newest date, then the highest `rev`, wins, so a write
 that lands late never puts an older one back. A write that fails or takes over
 1 s is tried again after 1, 4 and 15 s while the object is in memory, and at its
-next contact or wake after that; it never sets an alarm. A wake sends the row
-before it pushes, as the phone it wakes asks for the card. The row goes with the
+next contact or wake after that. A failed read of the object's own storage
+fails that one write, not the ones after it. With `TRIP_ROWS` off it never sets
+an alarm for a row. With it on, nothing else would ask the object, so a failed
+write also books a wake 5 minutes on (`rowAt`), again after each failure until
+the row is written or midnight: that wake only sends the row and calls no feed.
+An arrival is saved after the card's reply, so it is the change that needs this.
+With `TRIP_ROWS` on a wake sends the row before it pushes, as the phone it wakes
+asks for the card; with it off the push goes first. The row goes with the
 record at midnight, with the account (`ON DELETE CASCADE`; nothing is written
 for an account that has gone), and any left behind at the cron's next run.
 
@@ -748,7 +754,9 @@ next card anywhere has it. When the object can't write the row, the Worker
 marks it unknown (`null`, at the `rev` the object couldn't write, so an older
 write that lands late can't undo it) and cards ask the object until it writes
 that `rev` or a later one; when that fails too the tap fails, as it does when the object can't be
-reached. What a card saves after its reply (the plan, a watch) reaches the row
+reached, though the object has kept it: cards can show the day from before the
+tap until the row is written, 5 minutes on at the latest once D1 answers, or the
+tap is repeated. What a card saves after its reply (the plan, a watch) reaches the row
 a little after it reaches the object: a card read in between works its plan out
 again, and the object refuses that copy by its revision. The export reads the
 object.

@@ -278,3 +278,37 @@ test('an update from a request that read an old row is refused by the object, wh
   assert.equal((await loadDay(env, 'u', FROZEN_NOW)).plans, undefined);
   assert.equal(JSON.parse(rowOf(env).day).plans, undefined);
 });
+
+test('a row the object could not write books a wake five minutes on, again until it is written, and calls no feed', async (t) => {
+  quiet(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { env, clock, feed } = await on();
+  const retries = async () => {
+    for (const ms of [1_000, 4_000, 15_000]) {
+      t.mock.timers.tick(ms);
+      await tick();
+    }
+  };
+  const fire = async (ms) => {
+    clock(ms);
+    env.TRIPS.alarms.delete('u');
+    await env.TRIPS.instances.get('u').alarm();
+    await tick();
+  };
+  const heal = failing(env, OBJECT_WRITE);
+  await updateTrip(env, 'u', { items: [{ key: TRIP, rec: { kind: 'arrived', at: FROZEN_NOW } }] }, FROZEN_NOW);
+  await tick();
+  assert.equal(rowOf(env), undefined);
+  assert.equal(env.TRIPS.alarms.get('u'), FROZEN_NOW + 5 * 60_000);
+  await retries();
+  const before = { ...feed.counts };
+  await fire(FROZEN_NOW + 5 * 60_000);
+  assert.equal(rowOf(env), undefined);
+  assert.equal(env.TRIPS.alarms.get('u'), FROZEN_NOW + 10 * 60_000);
+  await retries();
+  heal();
+  await fire(FROZEN_NOW + 10 * 60_000);
+  assert.equal(JSON.parse(rowOf(env).day).trips[TRIP].kind, 'arrived');
+  assert.equal(env.TRIPS.alarms.get('u'), endOfDayMs(FROZEN_NOW), 'only midnight is left');
+  assert.deepEqual(feed.counts, before);
+});

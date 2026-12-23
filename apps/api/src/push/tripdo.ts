@@ -20,6 +20,7 @@ const MIN_WAKE_GAP_MS = 30_000;
 const MAX_RETRY_GAP_MS = 8 * 60_000;
 const ROW_TIMEOUT_MS = 1_000;
 const ROW_RETRY_MS = [1_000, 4_000, 15_000];
+const ROW_WAKE_MS = 5 * 60_000;
 
 interface Pushed {
   key: string | null;
@@ -198,6 +199,8 @@ export class Trip {
       }
       return;
     }
+    const rowAt = await this.storage.get<number>('rowAt');
+    if (rowAt !== undefined && nowMs >= rowAt - 1000) await this.storage.delete('rowAt');
     const owed = await this.storage.get<number>('waking');
     const asked = await this.storage.get<number>('wakeAt');
     const wakeAt = owed === undefined ? asked : asked === undefined ? owed : Math.min(owed, asked);
@@ -438,6 +441,7 @@ export class Trip {
     if (!this.env?.DB || (await this.writeRow()) || this.rowRetrying) return;
     this.rowRetrying = true;
     try {
+      if (readsDayRows(this.env)) await this.wakeForRow();
       for (const ms of ROW_RETRY_MS) {
         await wait(ms);
         if (await this.writeRow()) return;
@@ -445,6 +449,14 @@ export class Trip {
     } finally {
       this.rowRetrying = false;
     }
+  }
+
+  private async wakeForRow(): Promise<void> {
+    await this.state.blockConcurrencyWhile(async () => {
+      if (await this.cleared()) return;
+      await this.storage.put('rowAt', Date.now() + ROW_WAKE_MS);
+      await this.arm();
+    });
   }
 
   private async endRow(userId: string, date: string): Promise<void> {
@@ -472,7 +484,8 @@ export class Trip {
     const del = deleteAt ?? stored;
     const wake = await this.storage.get<number>('wakeAt');
     const owed = await this.storage.get<number>('waking');
-    const at = Math.min(...[del, wake, owed].filter((x): x is number => typeof x === 'number'));
+    const row = await this.storage.get<number>('rowAt');
+    const at = Math.min(...[del, wake, owed, row].filter((x): x is number => typeof x === 'number'));
     if (Number.isFinite(at) && (await this.storage.getAlarm()) !== at) await this.storage.setAlarm(at);
   }
 }
