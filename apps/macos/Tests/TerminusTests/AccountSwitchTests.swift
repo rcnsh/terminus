@@ -242,6 +242,29 @@ extension TokenStoreTests {
         #expect(UserDefaults.standard.string(forKey: "soonTrip") == nil && Clock.pref == "auto")
     }
 
+    @MainActor @Test(arguments: [true, false]) func signingInKeepsThePlacesOnlyOfTheAccountItCarries(_ gone: Bool) async throws {
+        let app = await signedInWithoutAnEmail()
+        defer {
+            app.added = []
+            quit(app)
+        }
+        app.addPlace(code: "COM3", label: "PLACE OF A")
+        UserDefaults.standard.set("trip-of-A", forKey: "soonTrip")
+        defer { UserDefaults.standard.removeObject(forKey: "soonTrip") }
+        for sender in ["", tokenA] {
+            FakeServer.answer("/api/auth/app/start", to: sender, with: #"{"request":"r","poll":"p","match":7}"#)
+        }
+        FakeServer.answer("/api/auth/app/code", to: "", with: #"{"status":"approved","token":"\#(tokenB)","outcome":"signed-in"}"#)
+        app.stop()
+        if gone { try FileManager.default.removeItem(at: TokenStore.fileURL) }
+        app.signIn(email: "b@example.com")
+        await until { app.signInWaiting != nil }
+        #expect(app.paired)
+        app.enterCode("123456")
+        await until { app.plan?.label == "CARD OF B" }
+        #expect(app.added.isEmpty == gone && (UserDefaults.standard.string(forKey: "soonTrip") == nil) == gone)
+    }
+
     @MainActor @Test func aPlacePickedWhileTheAccountIsMadeStays() async {
         FakeServer.start(holding: ["/api/auth/anon"])
         let app = AppModel(snapshot: true)

@@ -691,6 +691,7 @@ final class AppModel {
     }
 
     private func finishSignIn(_ p: SignInPoll) {
+        let joins = paired && anonToken != nil
         anonToken = nil
         signInWaiting = nil
         guard let token = p.token else {
@@ -703,7 +704,7 @@ final class AppModel {
             signInError = L("Couldn't save the sign-in on this Mac. Check that there's enough disk space, then try again.")
             return
         }
-        if paired { forgetAccount() } else { startOver() }
+        if joins { forgetAccount() } else { startOver() }
         needsSetup = p.outcome == "created"
         anonymous = false
         paired = true
