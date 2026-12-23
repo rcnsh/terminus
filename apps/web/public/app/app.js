@@ -278,6 +278,7 @@ let generation = 0;
 
 let lastPlan = null;
 let planAt = 0;
+let listNeeds = null;
 
 let pending = 0;
 
@@ -359,7 +360,7 @@ async function followFix({ mine, to, sent, sentAt, fresh, answers, heldDay }) {
     heldDay.drop();
     const fixSentAt = Date.now();
     const nextAsked = askNext(to, fix, fixSentAt);
-    drawDay({ mine, answers, planAsked: askDayAt(fix, fixSentAt), nextAsked, isSecond: true }).catch(() => {});
+    drawDay({ mine, answers, planAsked: askDayAt(fix, fixSentAt), nextAsked, isPlaced: true, isSecond: true }).catch(() => {});
     const next = await nextAsked;
     if (following !== mine || next.cached !== null) return;
     answers.second = true;
@@ -395,7 +396,7 @@ function holdDay(send) {
   return { asked, send: once(send), drop: once(() => undefined) };
 }
 
-async function drawDay({ mine, answers, planAsked, nextAsked, isSecond = false }) {
+async function drawDay({ mine, answers, planAsked, nextAsked, isPlaced, isSecond = false }) {
   const plan = await planAsked;
   if (plan === undefined) return;
   const usable = plan !== null && (plan.cached === null || isToday(plan.data));
@@ -408,6 +409,7 @@ async function drawDay({ mine, answers, planAsked, nextAsked, isSecond = false }
   if (plan) {
     lastPlan = plan;
     planAt = Date.now();
+    listNeeds = isPlaced ? null : 'place';
     removed.set((m) => new Map([...m].filter(([, at]) => at >= mine)));
   }
   if (usable) day.set(plan.data);
@@ -425,9 +427,11 @@ async function refreshNow({ timed, waiting, launch }) {
     const { sent, fresh } = waiting ? await placeNow(early) : { sent: await placeSoon(), fresh: null };
     if (mine !== generation) return;
     const sentAt = early?.sentAt ?? Date.now();
-    const askDay = !timed || !lastPlan || Date.now() - planAt >= DAY_MS;
+    const isPlaced = isUsable(sent, sentAt);
+    const isListBehind = listNeeds === 'place' && isPlaced;
+    const askDay = !timed || !lastPlan || isListBehind || Date.now() - planAt >= DAY_MS;
     const heldDay = holdDay(() => askDayAt(sent, sentAt, early?.day));
-    const isDayHeld = askDay && !early?.day && fresh !== null && !isUsable(sent, sentAt);
+    const isDayHeld = askDay && !early?.day && fresh !== null && !isPlaced;
     if (!askDay) heldDay.drop();
     else if (!isDayHeld) heldDay.send();
     const planAsked = askDay ? heldDay.asked : Promise.resolve(lastPlan);
@@ -435,7 +439,7 @@ async function refreshNow({ timed, waiting, launch }) {
       (answer) => ({ next: answer }),
       (err) => ({ next: null, failure: err }),
     );
-    const dayDrawn = askDay ? drawDay({ mine, answers, planAsked, nextAsked }) : Promise.resolve();
+    const dayDrawn = askDay ? drawDay({ mine, answers, planAsked, nextAsked, isPlaced }) : Promise.resolve();
     const followed = fresh ? followFix({ mine, to, sent, sentAt, fresh, answers, heldDay }) : Promise.resolve();
     const { next, failure } = await nextAsked;
     if (failure?.message === 'signed out') return stopFollowing();

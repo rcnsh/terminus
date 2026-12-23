@@ -263,6 +263,53 @@ test('a first request that fails sends for the held list at once, so what is kep
   assert.ok($('#tab-now .offline-plan'));
 });
 
+async function poll(app, place, fix = null) {
+  const before = app.next().length;
+  const polled = everyHalfMinute();
+  await pass(100);
+  if (fix) await place.arrives(fix);
+  else await pass(1_500);
+  await polled;
+  await drawn();
+  assert.equal(app.next().length, before + 1);
+  await app.next().at(-1).answer(CARD);
+}
+
+test('a fix after the limit: the next poll that has a place takes the list with it, once', async () => {
+  const place = fakePlace();
+  const app = await openApp({ place });
+  await pass(130);
+  await app.next()[0].answer(CARD);
+  await place.fails();
+  await app.day()[0].answer(planOf('HOME101'));
+  assert.deepEqual([lats(app.next()), lats(app.day())], [[null], [null]]);
+  await poll(app, place);
+  assert.deepEqual([lats(app.next()), lats(app.day())], [[null, null], [null]], 'none while there is no place');
+  await poll(app, place, fixAt(FAR));
+  assert.deepEqual(
+    [lats(app.next()), lats(app.day())],
+    [
+      [null, null, FAR],
+      [null, FAR],
+    ],
+  );
+  await app.day()[1].answer(planOf('FAR101'));
+  assert.match(today(), /FAR101/);
+  await poll(app, place, fixAt(FAR));
+  assert.equal(app.day().length, 2);
+});
+
+test('a vague place takes no list with it: the API would drop it', async () => {
+  const place = fakePlace();
+  const app = await openApp({ place });
+  await pass(130);
+  await app.next()[0].answer(CARD);
+  await place.fails();
+  await app.day()[0].answer(DAY);
+  await poll(app, place, fixAt(FAR, { accuracy: 500 }));
+  assert.equal(app.day().length, 1);
+});
+
 test('nobody is waiting: a poll waits for the fix, then sends one request, wherever it lands', async () => {
   const place = fakePlace({ kept: fixAt(HERE) });
   const app = await openApp({ place });
