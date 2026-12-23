@@ -25,7 +25,7 @@ internal class ProfileSaver(
 
         fun shown(doc: ProfileDoc)
 
-        fun saved(save: SavedProfile, before: ProfileDoc?)
+        fun saved(save: SavedProfile, before: ProfileDoc?, more: Boolean)
 
         suspend fun refused(e: Exception, by: ProfileServer)
     }
@@ -41,11 +41,12 @@ internal class ProfileSaver(
     val saving: Boolean
         get() = timer != null || sending != null || pending.isNotEmpty()
 
-    fun edit(current: ProfileDoc, change: ProfileChange) {
+    fun edit(current: ProfileDoc, inARun: Boolean = false, change: ProfileChange) {
         if (!saving) confirmed = current
         val next = current.copy().also(change)
         pending += change
         events.shown(next)
+        if (!inARun) return flush()
         timer?.cancel()
         timer = timers.launch {
             delay(holdMs)
@@ -99,7 +100,7 @@ internal class ProfileSaver(
                 val before = confirmed
                 confirmed = saved.doc
                 events.shown(withPending(saved.doc))
-                events.saved(saved, before)
+                events.saved(saved, before, more = pending.isNotEmpty())
                 if (timer == null) send()
             } catch (e: CancellationException) {
                 throw e

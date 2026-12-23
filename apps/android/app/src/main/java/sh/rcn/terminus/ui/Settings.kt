@@ -47,6 +47,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -155,6 +156,7 @@ internal fun SettingsScreen(
     var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     LaunchedEffect(state.sharedLink) { if (state.sharedLink != null) open = SettingsPage.Timetable }
     LaunchedEffect(Unit) { toList.collect { open = null } }
+    DisposableEffect(open) { onDispose(account::saveNow) }
     val wide = windowWidth() == Width.Wide
     BackHandler(enabled = wide || open == null, onBack = onClose)
 
@@ -1249,7 +1251,7 @@ private fun Favourites(profile: ProfileDoc, campus: Campus?, account: AccountVie
                                     val r = removed ?: return@afterFold
                                     scope.launch {
                                         val undo =
-                                            notices?.showSnackbar(
+                                            notices?.showUndo(
                                                 Notice(L.s(R.string.favourite_removed, r.label), actionLabel = L.s(R.string.undo))
                                             )
                                         if (undo == SnackbarResult.ActionPerformed) account.edit { it.restorePlace(r) }

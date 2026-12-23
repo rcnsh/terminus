@@ -444,7 +444,7 @@ frame showing the content has been drawn.
 | P5 | tapping Map | the first frame that draws more than the background: the route lines |
 | P5b | tapping a service's pill, streets drawn | the first map frame with one of that service's buses in it |
 | P5c | tapping Map | the first whole frame with the street map in its style |
-| P6 | switching "Allow for packed buses" | the server's answer to the save, 400 ms of waiting for more changes included |
+| P6 | switching "Allow for packed buses" | "Saved" on screen (a build without that note: the server's answer, 400 ms of waiting for more changes included) |
 | P7 | the refresh alarm reaching the app | the widget's new content handed to the home screen |
 | P8 | tapping the KR MRT favourite | its card, asked for since |
 

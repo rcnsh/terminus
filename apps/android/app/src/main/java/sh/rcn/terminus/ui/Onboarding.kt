@@ -86,6 +86,7 @@ import sh.rcn.terminus.NewAccount
 import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Residence
+import sh.rcn.terminus.SaveNote
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Stop
 import sh.rcn.terminus.TimetableClass
@@ -212,7 +213,7 @@ private fun ColumnScope.StepPage(
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
         content()
         val failed = state.newAccount as? NewAccount.Failed
-        for (said in listOfNotNull(state.message, state.notSaved, failed?.why)) Text(
+        for (said in listOfNotNull(state.message, (state.saveNote as? SaveNote.NotSaved)?.why, failed?.why)) Text(
             said,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Assertive },
@@ -407,7 +408,7 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.home_walk), modifier = Modifier.weight(1f))
             OutlinedButton(
-                onClick = { account.edit { it.homeWalkMin = profile.homeWalkMin - 1 } },
+                onClick = { account.edit(inARun = true) { it.homeWalkMin = profile.homeWalkMin - 1 } },
                 enabled = profile.homeWalkMin > profile.limits.homeWalkMin.first,
                 modifier = Modifier.semantics { contentDescription = L.s(R.string.walk_one_less) },
             ) {
@@ -415,7 +416,7 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
             }
             Text(stringResource(R.string.n_min, profile.homeWalkMin), modifier = Modifier.padding(horizontal = 12.dp))
             OutlinedButton(
-                onClick = { account.edit { it.homeWalkMin = profile.homeWalkMin + 1 } },
+                onClick = { account.edit(inARun = true) { it.homeWalkMin = profile.homeWalkMin + 1 } },
                 enabled = profile.homeWalkMin < profile.limits.homeWalkMin.last,
                 modifier = Modifier.semantics { contentDescription = L.s(R.string.walk_one_more) },
             ) {

@@ -39,6 +39,8 @@ import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.ProfileSaver
 import sh.rcn.terminus.ProfileServer
 import sh.rcn.terminus.R
+import sh.rcn.terminus.SaveNote
+import sh.rcn.terminus.SaveNotes
 import sh.rcn.terminus.SavedProfile
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Session
@@ -81,7 +83,7 @@ data class AccountState(
     val newAccount: NewAccount? = null,
     val finishing: Boolean = false,
     val setupDone: Boolean = false,
-    val notSaved: String? = null,
+    val saveNote: SaveNote? = null,
 )
 
 class AccountViewModel(app: Application) : AndroidViewModel(app) {
@@ -290,6 +292,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     private val saves = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var saveWait: Begun? = null
+    private val notes = SaveNotes(viewModelScope, show = { note -> _state.update { it.copy(saveNote = note) } })
 
     private inner class Server(val token: String) : ProfileServer {
         private val api = Api(token)
@@ -312,11 +315,12 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
                     override fun shown(doc: ProfileDoc) = _state.update { it.copy(profile = doc) }
 
-                    override fun saved(save: SavedProfile, before: ProfileDoc?) {
-                        Waits.drawn(listOfNotNull(saveWait))
+                    override fun saved(save: SavedProfile, before: ProfileDoc?, more: Boolean) {
+                        if (!notes.owed) Waits.drawn(listOfNotNull(saveWait))
+                        notes.saved(more)
                         _state.update {
                             it.copy(
-                                notSaved = null,
+                                saveNote = if (it.saveNote is SaveNote.NotSaved && store.needsSetup) null else it.saveNote,
                                 langSaved = if (save.doc.lang != before?.lang) it.langSaved + 1 else it.langSaved,
                                 message = if (save.missed) L.s(R.string.class_changed_elsewhere) else it.message,
                             )
@@ -326,17 +330,18 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                     override suspend fun refused(e: Exception, by: ProfileServer) {
                         Waits.drop(Seen(Wait.ProfileSave))
                         val why = failure(e, (by as Server).token) ?: return
-                        _state.update { it.copy(notSaved = L.s(R.string.not_saved, why)) }
+                        notes.refused(L.s(R.string.not_saved, why))
                     }
                 },
         )
 
-    fun notSavedShown() = _state.update { it.copy(notSaved = null) }
+    fun saveNoteShown(note: SaveNote) = _state.update { if (it.saveNote == note) it.copy(saveNote = null) else it }
 
-    fun edit(change: ProfileChange) {
+    fun edit(inARun: Boolean = false, tell: Boolean = true, change: ProfileChange) {
         val current = _state.value.profile ?: return
         if (store.token != null && !_state.value.importing) Waits.begin(Wait.ProfileSave)
-        saver.edit(current, change)
+        if (tell && !store.needsSetup && store.token != null) notes.changed()
+        saver.edit(current, inARun, change)
     }
 
     fun saveNow() = saver.flush()
@@ -414,7 +419,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val local = Lang.pref(app)
         if (p.lang == Lang.AUTO && local != Lang.AUTO && Lang.applied(app) == null) {
             Lang.noteAccount(app, local)
-            edit { it.lang = local }
+            edit(tell = false) { it.lang = local }
         } else if (Lang.followAccount(app, p.lang)) {
             _state.update { it.copy(langChanged = true) }
         }
@@ -677,5 +682,6 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         maker.forget()
         onAccount = null
         saver.clear()
+        notes.forget()
     }
 }

@@ -140,8 +140,8 @@ private fun HomeGroup(profile: ProfileDoc, campus: Campus, account: AccountViewM
                 L.s(R.string.walk_one_more),
                 profile.homeWalkMin > profile.limits.homeWalkMin.first,
                 profile.homeWalkMin < profile.limits.homeWalkMin.last,
-                { account.edit { it.homeWalkMin = it.homeWalkMin - 1 } },
-                { account.edit { it.homeWalkMin = it.homeWalkMin + 1 } },
+                { account.edit(inARun = true) { it.homeWalkMin = it.homeWalkMin - 1 } },
+                { account.edit(inARun = true) { it.homeWalkMin = it.homeWalkMin + 1 } },
             )
         }
     }
@@ -182,8 +182,8 @@ private fun DayGroup(profile: ProfileDoc, account: AccountViewModel) {
                 L.s(R.string.gap_longer),
                 h > 0.5,
                 h < 12,
-                { account.edit { it.gapHours = it.gapHours - 0.5 } },
-                { account.edit { it.gapHours = it.gapHours + 0.5 } },
+                { account.edit(inARun = true) { it.gapHours = it.gapHours - 0.5 } },
+                { account.edit(inARun = true) { it.gapHours = it.gapHours + 0.5 } },
             )
         }
     }

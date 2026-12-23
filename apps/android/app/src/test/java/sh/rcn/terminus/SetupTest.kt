@@ -44,7 +44,7 @@ class SetupTest {
                     shown = doc
                 }
 
-                override fun saved(save: SavedProfile, before: ProfileDoc?) = Unit
+                override fun saved(save: SavedProfile, before: ProfileDoc?, more: Boolean) = Unit
 
                 override suspend fun refused(e: Exception, by: ProfileServer) {
                     refused++
@@ -65,7 +65,7 @@ class SetupTest {
                 show = { account = it },
             )
 
-        fun choose(change: ProfileChange) = saver.edit(shown, change)
+        fun choose(change: ProfileChange) = saver.edit(shown, change = change)
 
         override suspend fun load(): Tagged {
             gets++

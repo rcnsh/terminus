@@ -492,7 +492,7 @@ private fun Tabs(
     val pinLimit = (acct.profile?.limits ?: sh.rcn.terminus.Limits.DEFAULT).pinnedStops
     val onPin = { code: String ->
         val on = code !in account.state.value.profile?.pinnedStops.orEmpty()
-        account.edit { it.pinnedStops = sh.rcn.terminus.Pins.set(it.pinnedStops, code, on, it.limits.pinnedStops) }
+        account.edit(tell = false) { it.pinnedStops = sh.rcn.terminus.Pins.set(it.pinnedStops, code, on, it.limits.pinnedStops) }
     }
     val openStops = { route: BusRoute? ->
         buses.home()
@@ -522,9 +522,10 @@ private fun Tabs(
         if (t == Tab.Buses && tab == Tab.Buses) buses.home()
         if (t == Tab.Map && tab == Tab.Map) map.home()
     }
-    LaunchedEffect(acct.notSaved) {
-        snackbars.showSnackbar(Notice(acct.notSaved ?: return@LaunchedEffect, error = true))
-        account.notSavedShown()
+    LaunchedEffect(acct.saveNote) {
+        val note = acct.saveNote ?: return@LaunchedEffect
+        snackbars.showSaveNote(note)
+        account.saveNoteShown(note)
     }
     val rail = windowWidth().rail
     Scaffold(
@@ -606,21 +607,21 @@ private fun Tabs(
                                                             (p?.places?.size ?: 0) >= (p?.limits ?: sh.rcn.terminus.Limits.DEFAULT).places
                                                         }
                                                     },
-                                                    save = { code, name -> account.edit { it.addPlace(name, code) } },
+                                                    save = { code, name -> account.edit(tell = false) { it.addPlace(name, code) } },
                                                     remove = { code ->
                                                         var removed: RemovedPlace? = null
-                                                        account.edit { removed = it.removePlaceAt(code) }
+                                                        account.edit(tell = false) { removed = it.removePlaceAt(code) }
                                                         removed?.let { r ->
                                                             scope.launch {
                                                                 val undo =
-                                                                    snackbars.showSnackbar(
+                                                                    snackbars.showUndo(
                                                                         Notice(
                                                                             L.s(R.string.favourite_removed, r.label),
                                                                             actionLabel = L.s(R.string.undo),
                                                                         )
                                                                     )
                                                                 if (undo == SnackbarResult.ActionPerformed)
-                                                                    account.edit { it.restorePlace(r) }
+                                                                    account.edit(tell = false) { it.restorePlace(r) }
                                                             }
                                                         }
                                                     },

@@ -3913,6 +3913,13 @@ How `apps/android` behaves where the code alone doesn't say why
   only this phone's changes are made again on the server's profile
   (`saveChanges`), and a change to a class that has gone meanwhile is
   dropped (`missed`) rather than landing on a neighbour.
+  `ProfileSaver` sends a tap at once and a run (the steppers) 400 ms after
+  its last step or when its page is left, with one save in flight: changes
+  made meanwhile go together in the next. In Settings a change says
+  "Saved" for 2 s once nothing is waiting, "Saving…" after a second with
+  no reply, and "Not saved. …" for 4 s when it fails (`SaveNotes`), never
+  over a message with an Undo on it. Pins, favourites kept from the map,
+  setup and what the app saves by itself speak up only when they fail.
 - **Setup before the account.** "Get started" shows "Where do you live?" in
   the next frame, drawn from the copy of `/api/campus` and the empty
   profile shipped in the APK (`fixtures/setup/`, bundled by the Gradle

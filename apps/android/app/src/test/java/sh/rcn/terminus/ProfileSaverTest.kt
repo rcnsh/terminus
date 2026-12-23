@@ -1,0 +1,168 @@
+package sh.rcn.terminus
+
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProfileSaverTest {
+    private class Settings(scope: CoroutineScope, slowMs: Long) : ProfileServer {
+        val puts = mutableListOf<JSONObject>()
+        val versions = mutableListOf<String?>()
+        var gate = CompletableDeferred(Unit)
+        val fails = ArrayDeque<Boolean>()
+        var shown = ProfileDoc(JSONObject("""{"walkPace":"normal","preferBus":true,"homeWalkMin":5}"""))
+        val said = mutableListOf<SaveNote>()
+        val notes = SaveNotes(scope, { said += it }, slowMs)
+        private val events =
+            object : ProfileSaver.Events {
+                override fun sent() = Unit
+
+                override fun shown(doc: ProfileDoc) {
+                    shown = doc
+                }
+
+                override fun saved(save: SavedProfile, before: ProfileDoc?, more: Boolean) = notes.saved(more)
+
+                override suspend fun refused(e: Exception, by: ProfileServer) = notes.refused("no")
+            }
+        val saver = ProfileSaver(scope, scope, { this }, events, holdMs = 40).also { it.adopt(shown, "\"1\"") }
+
+        fun tap(tell: Boolean = true, change: ProfileChange) {
+            if (tell) notes.changed()
+            saver.edit(shown, change = change)
+        }
+
+        fun type(change: ProfileChange) {
+            notes.changed()
+            saver.edit(shown, inARun = true, change)
+        }
+
+        override suspend fun load() = Tagged(JSONObject(shown.json.toString()), "\"1\"")
+
+        override suspend fun save(json: JSONObject, version: String?): Tagged {
+            puts += JSONObject(json.toString())
+            versions += version
+            val fail = fails.removeFirstOrNull() == true
+            gate.await()
+            if (fail) throw IOException("offline")
+            return Tagged(json, "\"${puts.size + 1}\"")
+        }
+    }
+
+    private fun on(slowMs: Long = 1_000, test: suspend Settings.() -> Unit): Unit = runBlocking {
+        val job = Job(coroutineContext[Job])
+        Settings(CoroutineScope(coroutineContext + job), slowMs).test()
+        job.cancel()
+    }
+
+    private suspend fun rest() = repeat(10) { yield() }
+
+    @Test
+    fun aTapIsSentAtOnceAndSaysSaved() = on {
+        tap { it.preferBus = false }
+        rest()
+        assertEquals(1, puts.size)
+        assertEquals(listOf<SaveNote>(SaveNote.Saved(1)), said)
+    }
+
+    @Test
+    fun tenQuickTapsMakeTwoSavesTheLastValueWinsAndOneSaved() = on {
+        gate = CompletableDeferred()
+        for (i in 1..10) {
+            tap { it.homeWalkMin = i }
+            rest()
+        }
+        assertEquals(1, puts.size)
+        assertEquals(10, shown.homeWalkMin)
+        val first = gate
+        gate = CompletableDeferred()
+        first.complete(Unit)
+        rest()
+        assertEquals("one more is on its way", 2, puts.size)
+        assertTrue(said.isEmpty())
+        gate.complete(Unit)
+        rest()
+        assertEquals(listOf(1, 10), puts.map { ProfileDoc(it).homeWalkMin })
+        assertEquals(listOf<String?>("\"1\"", "\"2\""), versions)
+        assertEquals(10, shown.homeWalkMin)
+        assertEquals(listOf<SaveNote>(SaveNote.Saved(1)), said)
+    }
+
+    @Test
+    fun aRunOfStepsMakesOneSaveAfterTheLast() = on {
+        for (i in 1..5) {
+            type { it.homeWalkMin += 1 }
+            delay(10)
+        }
+        assertTrue(puts.isEmpty())
+        delay(60)
+        assertEquals(10, ProfileDoc(puts.single()).homeWalkMin)
+        assertEquals(listOf<SaveNote>(SaveNote.Saved(1)), said)
+    }
+
+    @Test
+    fun leavingThePageSendsTheRunAtOnce() = on {
+        type { it.homeWalkMin = 7 }
+        saver.flush()
+        rest()
+        assertEquals(7, ProfileDoc(puts.single()).homeWalkMin)
+        delay(60)
+        assertEquals(1, puts.size)
+    }
+
+    @Test
+    fun aFailureTakesBackOnlyTheChangeThatFailedAndTheNextIsStillSent() = on {
+        gate = CompletableDeferred()
+        fails += true
+        tap { it.preferBus = false }
+        rest()
+        tap { it.walkPace = "fast" }
+        val first = gate
+        gate = CompletableDeferred()
+        first.complete(Unit)
+        rest()
+        assertEquals("the waiting change stays on screen", "fast", shown.walkPace)
+        assertTrue(shown.preferBus)
+        gate.complete(Unit)
+        rest()
+        assertEquals(2, puts.size)
+        assertTrue(ProfileDoc(puts[1]).preferBus)
+        assertTrue(shown.preferBus)
+        assertEquals("fast", shown.walkPace)
+        assertEquals("the failure stays on screen", listOf<SaveNote>(SaveNote.NotSaved("no")), said)
+    }
+
+    @Test
+    fun aSlowSaveSaysSavingUntilItsReply() =
+        on(slowMs = 30) {
+            gate = CompletableDeferred()
+            tap { it.preferBus = false }
+            delay(60)
+            assertEquals(listOf<SaveNote>(SaveNote.Saving), said)
+            gate.complete(Unit)
+            rest()
+            assertEquals(listOf(SaveNote.Saving, SaveNote.Saved(1)), said)
+        }
+
+    @Test
+    fun whatTheAppSavesByItselfSaysNothingUnlessItFails() = on {
+        tap(tell = false) { it.markSeen("onboarding") }
+        rest()
+        assertEquals(1, puts.size)
+        assertTrue(said.isEmpty())
+        fails += true
+        tap(tell = false) { it.lang = "zh" }
+        rest()
+        assertEquals(listOf<SaveNote>(SaveNote.NotSaved("no")), said)
+        assertFalse(notes.owed)
+    }
+}
