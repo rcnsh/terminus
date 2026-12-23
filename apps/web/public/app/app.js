@@ -170,8 +170,8 @@ function removeAdded(x) {
   focusChosen();
 }
 
-async function get(path) {
-  const res = await send(path, { credentials: 'same-origin', headers: { 'accept-language': window.i18n?.header ?? 'en' } });
+async function get(path, asked = undefined) {
+  const res = await send(path, { asked, credentials: 'same-origin', headers: { 'accept-language': window.i18n?.header ?? 'en' } });
   if (res.status === 401) await signedOut();
   if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
   const cached = res.headers.get('x-terminus-cached');
@@ -232,12 +232,14 @@ async function locationState() {
   return state ?? unreported;
 }
 
+const fixOf = (p) => ({ lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy, at: p.timestamp });
+
 const locate = (options) =>
   new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
       (p) => {
         unreported = 'granted';
-        lastFix = { lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy, at: p.timestamp };
+        lastFix = fixOf(p);
         resolve(lastFix);
       },
       (err) => {
@@ -251,9 +253,11 @@ const newFix = () => locate({ maximumAge: FIX_FRESH_MS, timeout: FIX_NEW_WAIT_MS
 
 const mayLocate = async () => Boolean(navigator.geolocation) && (await locationState()) === 'granted';
 
-async function placeNow() {
-  if (!(await mayLocate())) return { sent: null, fresh: null };
-  const sent = isKnown(lastFix, Date.now()) ? lastFix : await locate({ maximumAge: FIX_LAST_MS, timeout: FIX_KNOWN_WAIT_MS });
+async function placeNow(early = null) {
+  if (early?.place) lastFix = fixOf(early.place);
+  if (!(await mayLocate())) return { sent: early ? lastFix : null, fresh: null };
+  const known = early || isKnown(lastFix, Date.now());
+  const sent = known ? lastFix : await locate({ maximumAge: FIX_LAST_MS, timeout: FIX_KNOWN_WAIT_MS });
   return { sent, fresh: isFresh(sent, Date.now()) ? null : newFix() };
 }
 
@@ -285,7 +289,7 @@ async function refresh({ timed = false, back = false, launch = false } = {}) {
   if (!launch) for (const metric of CARD_WAITS) dropTiming(metric);
   pending++;
   try {
-    return await refreshNow({ timed, waiting: !timed || back });
+    return await refreshNow({ timed, waiting: !timed || back, launch });
   } finally {
     pending--;
   }
@@ -308,9 +312,9 @@ function showAnswer(to, { data, cached }) {
   if (JSON.stringify(data.places ?? []) !== JSON.stringify(places.get())) places.set(data.places ?? []);
 }
 
-async function askNext(to, fix, sentAt = Date.now()) {
+async function askNext(to, fix, sentAt = Date.now(), asked = undefined) {
   const where = to.kind === 'place' ? { place: to.key } : to.kind === 'stop' ? { to: to.to } : {};
-  const next = await get(`/api/me/next${query({ ...where, ...(fix && fixQuery(fix, sentAt)) })}`);
+  const next = await get(`/api/me/next${query({ ...where, ...(fix && fixQuery(fix, sentAt)) })}`, asked);
   if (next.data?.walkSpeedMs) walkSpeed.set(next.data.walkSpeedMs);
   return next;
 }
@@ -338,21 +342,28 @@ async function followFix({ mine, to, sent, sentAt, fresh, answers }) {
   }
 }
 
-async function refreshNow({ timed, waiting }) {
+function takeEarly() {
+  const early = globalThis.terminusAsked ?? null;
+  globalThis.terminusAsked = null;
+  return early;
+}
+
+async function refreshNow({ timed, waiting, launch }) {
   const mine = ++generation;
   stopFollowing();
   clearTimeout(markTimer);
   const to = target.get();
   const answers = { second: false };
   try {
-    const { sent, fresh } = waiting ? await placeNow() : { sent: await placeSoon(), fresh: null };
+    const early = launch ? await takeEarly() : null;
+    const { sent, fresh } = waiting ? await placeNow(early) : { sent: await placeSoon(), fresh: null };
     if (mine !== generation) return;
-    const sentAt = Date.now();
+    const sentAt = early?.sentAt ?? Date.now();
     const askDay = !timed || !lastPlan || Date.now() - planAt >= DAY_MS;
-    const planAsked = (askDay ? get(`/api/me/day${query(sent ? fixQuery(sent, sentAt) : {})}`) : Promise.resolve(lastPlan)).catch(
-      () => null,
-    );
-    const nextAsked = askNext(to, sent, sentAt).then(
+    const planAsked = (
+      askDay ? get(`/api/me/day${query(sent ? fixQuery(sent, sentAt) : {})}`, early?.day) : Promise.resolve(lastPlan)
+    ).catch(() => null);
+    const nextAsked = askNext(to, sent, sentAt, early?.next).then(
       (answer) => ({ next: answer }),
       (err) => ({ next: null, failure: err }),
     );

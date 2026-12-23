@@ -11,6 +11,7 @@ const TILES_CHECK_MS = 7 * 86_400_000;
 const SHELL_FILES = [
   '/app/',
   '/app/app.js',
+  '/app/early.js',
   '/app/offline.js',
   '/app/map-files.js',
   '/app/timing.js',

@@ -1590,6 +1590,15 @@ map; and Settings. It uses the same routes as the account page, with the session
   a timeout of 0 fires first (seen on 23 December 2026). `acc` is the
   accuracy plus a walk's worth of the fix's age. The Stops tab and "Go later"
   send the place known, and a new fix there waits for their next request.
+- **The first launch asks early** (`app/early.js`). With no service worker in
+  control, the app's modules take a second or more to come on a slow
+  connection. This small script, not a module, runs before them and sends the
+  launch's own `next` and `day`: with the browser's copy of the place, the clock
+  and the language, as the app would. It leaves the replies on their way and the
+  place it used in `terminusAsked`, which the launch's refresh takes over once
+  (`takeEarly`), so nothing is worked out twice and nothing can be sent twice.
+  A page the service worker controls has its modules already, and the script
+  does nothing.
 - **The last card, on reopening.** The service worker's copy of the card is
   drawn at once. Once old (`isStale` in `account/preview.js`: past its
   `staleAt`, from an earlier day in Singapore by its `asOf`, or with no card),
@@ -1849,6 +1858,9 @@ map; and Settings. It uses the same routes as the account page, with the session
   - The waits for a card end only on an answer to the launch's own request, or to
     the same one asked again when a better location comes. Asking again for any
     other reason (another place, a button on the card, a pull) drops them.
+  - `app/early.js` may have asked for a launch's card and day before the app's own
+    code was here (see "The first launch"). `request_total` then starts when it
+    asked.
   - Nearby's wait ends on its first boards, wherever they are for. It is timed
     only when location is already allowed or refused: until then the wait would
     hold the browser's question. A browser that doesn't say which

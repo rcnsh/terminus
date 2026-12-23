@@ -137,13 +137,13 @@ export function timeout(ms) {
 
 const unreachable = () => new Error(t("Couldn't reach terminus. Check your connection."));
 
-export async function send(path, { timeoutMs = SEND_TIMEOUT_MS, ...init } = {}) {
+export async function send(path, { timeoutMs = SEND_TIMEOUT_MS, asked = null, ...init } = {}) {
   const scope = scopeOf(String(path));
   if (Date.now() < quietUntil[scope]) throw Object.assign(new Error(t('terminus is busy. Try again in a minute.')), { status: 429 });
   const signal = init.signal && AbortSignal.any ? AbortSignal.any([init.signal, timeout(timeoutMs)]) : (init.signal ?? timeout(timeoutMs));
   const start = coldOrWarm('request_total');
-  const sentAt = performance.now();
-  const res = await fetch(path, { ...init, signal }).catch((err) => {
+  const sentAt = asked?.from ?? performance.now();
+  const res = await (asked?.reply ?? fetch(path, { ...init, signal })).catch((err) => {
     throw ['TimeoutError', 'AbortError', 'TypeError'].includes(err?.name) ? unreachable() : err;
   });
   noteServerDate(res);

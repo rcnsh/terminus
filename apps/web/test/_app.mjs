@@ -1,8 +1,9 @@
 import { registerHooks } from 'node:module';
+import vm from 'node:vm';
 import classBus from '../../../fixtures/answers/class-bus.json' with { type: 'json' };
 import dayPlan from '../../../fixtures/answers/day.json' with { type: 'json' };
 import { page, settle } from './_dom.mjs';
-import { memoryStorage, useLang } from './_web.mjs';
+import { memoryStorage, read, useLang } from './_web.mjs';
 
 export const CARD = classBus;
 export const DAY = dayPlan;
@@ -131,6 +132,10 @@ export async function openApp({
   wide = false,
   place = null,
   profile = PROFILE,
+  early = false,
+  controlled = false,
+  lang = 'en',
+  clock = '24',
 } = {}) {
   const { load } = visit(`https://terminus.run/app/${hash}`, '<div id="rail"></div><div id="root"></div>');
   globalThis.matchMedia = (q) => ({ matches: wide && /min-width/.test(q), addEventListener() {}, removeEventListener() {} });
@@ -143,7 +148,13 @@ export async function openApp({
     if (url.pathname === '/api/me') return Promise.resolve(Response.json({ email: 'a@u.nus.edu' }));
     if (url.pathname === '/api/me/profile') return Promise.resolve(Response.json(profile));
     return new Promise((ok, fail) => {
-      const one = { path: url.pathname, query: Object.fromEntries(url.searchParams), method: init.method ?? 'GET', done: false };
+      const one = {
+        path: url.pathname,
+        query: Object.fromEntries(url.searchParams),
+        headers: init.headers,
+        method: init.method ?? 'GET',
+        done: false,
+      };
       const finish = async (f, x) => {
         one.done = true;
         f(x);
@@ -155,6 +166,17 @@ export async function openApp({
     });
   };
   place?.install();
+  useLang(lang);
+  localStorage.setItem('terminus.clock', clock);
+  const worker = { controller: controlled ? {} : null, register: async () => {}, addEventListener() {} };
+  Object.defineProperty(navigator, 'serviceWorker', { value: worker, configurable: true });
+  globalThis.terminusAsked = undefined;
+  if (early) {
+    vm.runInThisContext(read('app/early.js'));
+    await settle(20);
+    await wait(place ? 130 : 0);
+  }
+  const askedEarly = asked.length;
   const D = await load('account/dom.js');
   await load('app/app.js');
   await settle(20);
@@ -163,6 +185,7 @@ export async function openApp({
     D,
     load,
     asked,
+    askedEarly,
     next: () => of('next'),
     day: () => of('day'),
     nearby: () => of('nearby'),
