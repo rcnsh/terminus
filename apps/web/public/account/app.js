@@ -271,7 +271,9 @@ async function createAccount(turnstile) {
 
 function SignIn({ adding, behind = false }) {
   const box = useRef(null);
+  const isGone = useRef(false);
   const turnstile = useTurnstile(box, (checkNote, line, isNews = false) => {
+    if (isGone.current) return;
     if (isNews || page.get().error) set({ checkNote, error: line });
   });
   const [step, setStep] = useState('login');
@@ -290,6 +292,14 @@ function SignIn({ adding, behind = false }) {
   useEffect(() => {
     (step === 'sent' ? codeBox : emailBox).current?.focus();
   }, [step]);
+
+  useEffect(
+    () => () => {
+      isGone.current = true;
+      set({ error: null, checkNote: null, refusals: 0 });
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!refusals) return;
@@ -314,6 +324,7 @@ function SignIn({ adding, behind = false }) {
       setCodeError('');
       setStep('sent');
     } catch (err) {
+      if (isGone.current) return;
       if (err.isCheck) refuse(err);
       else setError(err.message);
     } finally {

@@ -577,6 +577,50 @@ test('a check that asks or fails while adding an email leaves the page and the a
   assert.equal(s.$('#login-email').value, 'a@u.nus.edu');
 });
 
+test('Cancel takes the check\u2019s message with it: the form opens clean the next time, and a wait left behind says nothing', async () => {
+  const s = await openSettings({ config: KEY, search: '?add=1', me: { email: null, anonymous: true, onboarding: null } });
+  const cancel = () => s.click(s.$('.signin-form > .btn.ghost'));
+  await s.check.says('before-interactive-callback');
+  await sendCode(s);
+  assert.equal(note(s), COMPLETE);
+  await cancel();
+  await s.click(s.$('#add-email'));
+  assert.deepEqual([said(s), note(s)], ['', null]);
+  await sendCode(s);
+  await cancel();
+  await s.click(s.$('#add-email'));
+  await pass(30_000);
+  assert.deepEqual([said(s), note(s)], ['', null]);
+});
+
+test('Cancel leaves the old box behind: nothing it says later reaches the form opened after it', async () => {
+  const s = await openSettings({ config: KEY, search: '?add=1', me: { email: null, anonymous: true, onboarding: null } });
+  await s.check.says('before-interactive-callback');
+  const old = s.check.options;
+  await s.click(s.$('.signin-form > .btn.ghost'));
+  await s.click(s.$('#add-email'));
+  assert.notEqual(s.check.options, old, 'a box of its own');
+  old['error-callback']('300030');
+  await settle(20);
+  assert.deepEqual([said(s), note(s)], ['', null]);
+});
+
+test('sent to the box once, then set up: "Add an email" starts in the field', async () => {
+  const s = await openAccount({ config: KEY, search: '' });
+  await s.check.says('before-interactive-callback');
+  await s.tapStart();
+  assert.equal(note(s), COMPLETE);
+  await s.check.passes('by hand');
+  await s.tapStart();
+  await landed(s);
+  await s.click(s.skipLink());
+  await saved(s.puts()[0]);
+  await pass(500);
+  await s.click(s.$('#add-email'));
+  await drawn();
+  assert.equal(document.activeElement.id, 'login-email');
+});
+
 for (const [name, tap] of [
   ['back from setup', (s) => s.tapStart()],
   ['for an email', (s) => sendCode(s)],
