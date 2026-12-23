@@ -318,6 +318,22 @@ extension TokenStoreTests {
         #expect(FakeServer.senders("/api/me/day").allSatisfy { $0 == FakeServer.token + "-b" })
     }
 
+    @MainActor @Test func anAccountNoticedWhileTheLoopWaitsForAPlaceGetsItsCardAtOnce() async throws {
+        let slow = FakePlace(comes: place(), after: .seconds(20))
+        #expect(TokenStore.write(FakeServer.token))
+        FakeServer.start()
+        let app = AppModel(snapshot: true, locator: Locator(standIn: slow, longestS: 20))
+        app.paired = true
+        defer { quit(app) }
+        app.start(waiting: false)
+        await until { slow.asked == 1 }
+        try Data((FakeServer.token + "-b").utf8).write(to: TokenStore.fileURL, options: .atomic)
+        await app.setupDone()
+        await until(within: 3) { app.plan != nil }
+        #expect(app.plan != nil && app.session == 1)
+        #expect(FakeServer.senders("/api/me/next") == [FakeServer.token + "-b"])
+    }
+
     @MainActor @Test(arguments: [true, false]) func aButtonWhoseListFailsLeavesTheListAndUndo(_ removes: Bool) async throws {
         #expect(TokenStore.write(FakeServer.token))
         FakeServer.start()

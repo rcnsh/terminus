@@ -606,7 +606,9 @@ final class AppModel {
         signInTask?.cancel()
         signInTask = Task {
             do {
+                let before = session
                 let token = heldToken()
+                if session != before { kick() }
                 anonToken = anonymous ? token : nil
                 let r = try await Api(token: anonToken).signInStart(email: email, name: deviceName)
                 if Task.isCancelled { return }
@@ -1109,6 +1111,7 @@ final class AppModel {
 
     @discardableResult
     func refresh(looped: Bool = false, waiting: Bool = true) async -> Fetch {
+        let before = session
         guard let token = heldToken() else {
             if !TokenStore.exists, !startingAnon {
                 log.notice("no token; showing pairing")
@@ -1118,7 +1121,8 @@ final class AppModel {
             return .skipped
         }
         guard flight == nil else {
-            if waiting, flight?.here == nil, answerOnItsWay { hurry() } else { rerun = waiting || rerun == true }
+            if session != before { unhurried?.cancel() }
+            if waiting, session == before, flight?.here == nil, answerOnItsWay { hurry() } else { rerun = waiting || rerun == true }
             return .skipped
         }
         dropSecond()
