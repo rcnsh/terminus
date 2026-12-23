@@ -342,9 +342,9 @@ struct Api: Sendable {
         return (data, tag.withLock { $0 })
     }
 
-    func importTimetable(_ share: String) async throws -> ImportResult {
-        let data = try await send("POST", "/api/me/import", json: JSONSerialization.data(withJSONObject: ["share": share]))
-        return ImportResult(try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:])
+    func importTimetable(_ share: String) async throws -> (result: ImportResult, tag: String?) {
+        let (data, tag) = try await tagged("POST", "/api/me/import", json: JSONSerialization.data(withJSONObject: ["share": share]))
+        return (ImportResult(try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]), tag)
     }
 
     func pairCode() async throws -> String {

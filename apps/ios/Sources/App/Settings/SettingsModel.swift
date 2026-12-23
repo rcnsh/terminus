@@ -211,12 +211,12 @@ final class SettingsModel {
         Task {
             await saver.flush()
             do {
-                let r = try await Api(token: token).importTimetable(share)
+                let (r, tag) = try await Api(token: token).importTimetable(share)
                 importing = false
                 guard app.session == session else { return }
                 imported = r
                 unplaced = r.unplaced
-                saver.adopt(ProfileDoc(r.profile))
+                saver.adopt(ProfileDoc(r.profile), tag: tag)
                 sharedLink = nil
                 if let m = me {
                     me = Me(email: m.email, anonymous: m.anonymous, onboarding: m.onboarding, needsReimport: false, term: r.term)

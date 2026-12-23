@@ -227,10 +227,10 @@ final class OnboardingModel {
         await flush()
         let session = AppModel.shared.session
         do {
-            let r = try await api.importTimetable(share)
+            let (r, tag) = try await api.importTimetable(share)
             guard AppModel.shared.session == session else { return false }
             imported = r
-            saver.adopt(ProfileDoc(r.profile))
+            saver.adopt(ProfileDoc(r.profile), tag: tag)
             unplaced = r.unplaced
             return true
         } catch {

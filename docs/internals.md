@@ -3922,7 +3922,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   elsewhere). An answer after a sign-out or `reset()` is dropped. Before a
   NUSMods import, whose answer replaces the timetable, what's waiting is
   saved; Settings holds later saves until the import answers and then
-  replays them on it (`adopt`), and setup takes no edits meanwhile. The
+  replays them on it (`adopt`, with the ETag the import answered), and
+  setup takes no edits meanwhile. The
   profile is kept as JSON, so fields this version doesn't know survive.
   The account's language and clock follow the account: one chosen on
   another device is applied here, one picked here before the account had

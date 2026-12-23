@@ -51,8 +51,9 @@ final class ProfileSaver {
         return true
     }
 
-    func adopt(_ saved: ProfileDoc) {
+    func adopt(_ saved: ProfileDoc, tag: String?) {
         confirmed = saved
+        if let tag { version = tag }
         var shown = saved
         for change in pending { change(&shown) }
         doc = shown
