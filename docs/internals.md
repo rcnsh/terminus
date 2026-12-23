@@ -1611,8 +1611,12 @@ map; and Settings. It uses the same routes as the account page, with the session
 - **The last card, on reopening.** The service worker's copy of the card is
   drawn at once. Once old (`isStale` in `account/preview.js`: past its
   `staleAt`, from an earlier day in Singapore by its `asOf`, or with no card),
-  it is marked so: the heading and title in the muted ink, "Updating times…"
-  for the rest, no countdown, and under it when it is from. One from an earlier
+  it is marked so, whatever it was (a trip, a ride, "You're here", no classes):
+  the heading and title in the muted ink, "Updating times…" for the rest, no
+  countdown or ride progress, and under it when it is from. A card that ages on
+  an open page is drawn the same (`OldCard`). The next trip's place is held with
+  bars (`JourneySkeleton`), shaped like the kept trip or, with none, like the
+  usual one, so the fresh card doesn't push Today down. One from an earlier
   day isn't shown, nor is that day's plan: a dimmed class that isn't today's
   would still be read. If the fresh answer fails, today's kept plan answers when
   it has something left (`offlineNext`); otherwise the old card stays and says

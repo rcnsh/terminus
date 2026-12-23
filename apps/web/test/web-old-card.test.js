@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { $, CARD, DAY, NINE, cardText, drawn, foot, minutes, openApp, setNow } from './_app.mjs';
+import { pass } from './_clock.mjs';
 import { useLang, web } from './_web.mjs';
 
 const { isStale } = await web('account/preview.js');
@@ -71,6 +73,61 @@ test('the kept card is judged by the clock it was kept with: a phone ten minutes
   assert.ok(Math.abs(D.serverNow() - Date.now()) < 1_500, 'this visit’s own answers replace it');
   D.noteKeptDate({ headers: new Headers(keptThen) });
   assert.ok(Math.abs(D.serverNow() - Date.now()) < 1_500, 'and it never comes back');
+  setNow(NINE);
+});
+
+const fixture = (name) => JSON.parse(readFileSync(new URL(`../../../fixtures/answers/${name}.json`, import.meta.url), 'utf8'));
+const SAYS_NOW = /till|to go|Next:|Getting off|You're at|On the bus|min\b|Leave|Live|Estimated|Plan a trip|Going somewhere/;
+const held = () => document.querySelectorAll('#tab-now .widget.old .sk-card .pt').length;
+
+for (const [name, title, points] of [
+  ['class-bus', 'R2 · 09:06', 3],
+  ['class-walk', 'Walk · 3 min', 2],
+  ['change-class', 'R2 · 09:06', 4],
+  ['riding', 'On the R2', 3],
+  ['riding-live', 'On the D2', 3],
+  ['change-riding', 'On the R2', 3],
+  ['arrived', "You're here", 3],
+  ['riding-there', 'In GEA1000 @ UTown', 3],
+  ['home', "You're home", 3],
+  ['free', 'No classes today', 3],
+  ['skipped-undo', 'No more classes today', 3],
+  ['rest', 'Day starts 10:00', 3],
+])
+  test(`an old card reads as old whatever it was, kept from before or aged on an open page: ${name}`, async () => {
+    const answer = fixture(name);
+    const late = Date.parse(answer.card.staleAt) + 1_000;
+    setNow(late);
+    await openApp({ keptNext: answer, keptAt: NINE });
+    assert.ok(isOldCard());
+    assert.equal($('#tab-now .widget.old .big').textContent, title);
+    assert.equal($('#tab-now .widget.old .detail').textContent, 'Updating times…');
+    assert.doesNotMatch(cardText().replace(title, ''), SAYS_NOW);
+    assert.equal($('#tab-now progress'), null);
+    assert.equal(held(), points, 'the next trip’s place is held');
+    const keptFromBefore = $('#tab-now .widget').outerHTML;
+
+    setNow(NINE);
+    const app = await openApp();
+    await app.day()[0].answer(DAY);
+    await app.next()[0].answer(answer);
+    assert.equal(isOldCard(), false);
+    await pass(late - NINE);
+    await drawn();
+    assert.equal($('#tab-now .widget').outerHTML, keptFromBefore);
+    setNow(NINE);
+  });
+
+test('the held place follows the card style, and goes when the answer fails', async () => {
+  setNow(NINE + minutes(20));
+  const app = await openApp({ keptNext: CARD, keptAt: NINE });
+  const { setCardStyle } = await app.load('account/journey.js');
+  setCardStyle('route');
+  await drawn();
+  assert.equal(document.querySelectorAll('#tab-now .sk-card .point').length, 3);
+  await app.day()[0].fails();
+  await app.next()[0].fails();
+  assert.equal($('#tab-now .widget.old .sk-card'), null, 'nothing is on its way');
   setNow(NINE);
 });
 

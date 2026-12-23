@@ -264,6 +264,11 @@ body.app .add-form { scroll-margin-bottom: calc(var(--tabbar-h) + env(safe-area-
 .journey .backup-line { display: flex; gap: 8px; align-items: center; margin: 14px 0 0; font-size: 0.9rem; color: var(--muted); }
 .journey .backup-line svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .journey .tag.live .dot { width: 7px; height: 7px; }
+.journey.sk-card .line .pt .rail::before { background: var(--sk); border-color: var(--sk); }
+.journey.sk-card .line .pt .rail::after { left: 9.5px; width: 3px; background: var(--sk); }
+.sk-card .sk-tag { width: 4.4rem; height: 1.65rem; }
+.route-line .dot.sk { background: var(--sk); }
+.route-line .walk .bar.sk, .route-line .ride .bar.sk { background: var(--sk); }
 
 .banner {
   border-radius: var(--radius); padding: 14px 16px; font-size: 0.95rem;

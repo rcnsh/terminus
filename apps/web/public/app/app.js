@@ -36,6 +36,7 @@ import {
   t,
 } from '/account/dom.js';
 import { Card, InSky, Message, Report, Say, fromEarlierDay, isStale, signal } from '/account/preview.js';
+import { JourneySkeleton } from '/account/journey.js';
 import { Band, Celestial, Horizon, useNowSky, useSkyPhase } from '/account/sky.js';
 import {
   Toast,
@@ -1096,14 +1097,6 @@ function NearbyArea() {
   `;
 }
 
-const SkPoint = ({ dot, line = null, what, below = null }) => html`
-  <li class=${['pt', dot, line].filter(Boolean).join(' ')}>
-    <span class="time"><${Bar} w="3.2rem" /></span>
-    <span class="rail"></span>
-    <span class="what"><strong><${Bar} w=${what} /></strong>${below && html`<small><${Bar} w=${below} /></small>`}</span>
-  </li>
-`;
-
 function CardSkeleton() {
   return html`
     <${Skeleton} said=${t('Checking…')} quiet cls="widget">
@@ -1115,14 +1108,8 @@ function CardSkeleton() {
           <div class="steps-under"><span class="under"><${Bar} w="10rem" /></span><span class="sk round sk-tag"></span></div>
         </div>
         <${Horizon} />
-        <div class="road-line"><span class="bus-badge sk">R2</span><${Bar} w="52%" /></div>
-        <ol class="line">
-          <${SkPoint} dot="start" line="walk" what="5rem" below="6rem" />
-          <${SkPoint} dot="stop" line="ride" what="7rem" below="5.5rem" />
-          <${SkPoint} dot="end" what="5.5rem" />
-        </ol>
-        <p class="backup-line"><${Bar} w="64%" /></p>
       </div>
+      <${JourneySkeleton} sky />
     <//>
   `;
 }

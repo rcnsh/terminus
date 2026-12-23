@@ -1,7 +1,7 @@
 import { Fill, MARK, announce, focusSoon, html, useEffect, useRef, useState, useStore } from '../assets/ui.js';
 import { api, hour12, sentences, serverNow, sgtDate, t } from './dom.js';
 import { lists } from './profile.js';
-import { Journey, cardStyle, spokenJourney, startsAt } from './journey.js';
+import { Journey, JourneySkeleton, cardStyle, spokenJourney, startsAt } from './journey.js';
 import { Celestial, Horizon, NightSky } from './sky.js';
 
 export const showsTiming = (a) =>
@@ -47,9 +47,9 @@ export function Say({ text }) {
 
 function spoken(a, now) {
   const c = a.card;
+  if (isStale(a)) return null;
   if (a.mode === 'rest' || a.mode === 'free' || a.arrived)
     return sentences([a.label, c?.upcoming ? `${c.upcoming.when} ${c.upcoming.title}` : a.detail]);
-  if (isStale(a)) return null;
   if (c?.journey) return spokenJourney(a, now);
   if (c?.kind === 'class') {
     const head = c.phase !== 'waiting' && now >= Date.parse(a.leave.at) ? t('Leave now') : c.leaveBy;
@@ -253,6 +253,18 @@ const Chips = ({ a }) => html`
   <div class="chips">${[t('Timetable'), t('Nearby'), ...(a.places ?? []).slice(0, 2).map((p) => p.label)].map((x) => html`<span>${x}</span>`)}</div>
 `;
 
+const OldCard = ({ a, style, sky, failed, children }) => html`
+  <div class="widget old">
+    <${InSky} sky=${sky}>
+      <div class="where">${a.card?.heading ?? '\u00a0'}</div>
+      <h2 class="big">${a.card?.title ?? a.label}</h2>
+      <div class="detail">${failed ? t('These times are old') : t('Updating times…')}</div>
+    <//>
+    ${!failed && html`<${JourneySkeleton} j=${a.card?.journey} style=${style} sky=${sky} print=${Boolean(a.leave?.note || a.card?.estimate)} steps=${Boolean(a.card?.step || !a.card?.journey)} />`}
+    ${children}
+  </div>
+`;
+
 export function Card({ a, onAnswer, onChoice, onPlace = null, chips = false, sky = false, failed = false }) {
   const style = useStore(cardStyle);
   const [, restale] = useState(0);
@@ -265,14 +277,14 @@ export function Card({ a, onAnswer, onChoice, onPlace = null, chips = false, sky
   const actions = html`<${Actions} a=${a} onAnswer=${onAnswer} onChoice=${onChoice} />`;
   const steps = html`<${StepBus} a=${a} onAnswer=${onAnswer} />`;
   const row = html`${chips && html`<${Chips} a=${a} />`}<${SayCard} a=${a} />`;
+  if (isStale(a)) return html`<${OldCard} a=${a} style=${style} sky=${sky} failed=${failed}>${actions}${row}<//>`;
   if (a.mode === 'rest' || a.mode === 'free')
     return html`<${DayDone} a=${a} night=${a.mode === 'rest'} sky=${sky} onPlace=${onPlace}>${actions}${row}<//>`;
   if (a.arrived) return html`<${DayDone} a=${a} night=${false} sky=${sky} onPlace=${onPlace}>${actions}${row}<//>`;
-  const old = isStale(a);
-  if (a.card?.journey && !old && !a.arrived) {
+  if (a.card?.journey) {
     return html`<div class="widget"><${Journey} a=${a} style=${style} sky=${sky} lead=${html`<${Phase} a=${a} />`} steps=${steps} />${actions}${row}</div>`;
   }
-  if (a.card?.kind === 'class' && !old) {
+  if (a.card?.kind === 'class') {
     return html`<div class="widget"><${InSky} sky=${sky}><${Phase} a=${a} /><${ClassPlan} a=${a} /><//>${steps}${actions}${row}</div>`;
   }
   const where = a.mode === 'nearby' ? t('Nearby') : (a.card?.heading ?? t('Next bus'));
@@ -281,18 +293,18 @@ export function Card({ a, onAnswer, onChoice, onPlace = null, chips = false, sky
   const crowd = a.card?.crowd && !a.detail?.toLowerCase().includes(a.card.crowd.toLowerCase()) ? a.card.crowd : null;
   const notes = [a.card?.quality, crowd].filter(Boolean).join(' · ');
   return html`
-    <div class=${old ? 'widget old' : 'widget'}>
+    <div class="widget">
       <${InSky} sky=${sky}>
         <${Phase} a=${a} />
         <div class="where">${where}</div>
         <h2 class="big">${big}</h2>
-        ${timed && !old && html`<${Countdown} at=${a.departsAt} />`}
-        <div class="detail">${!old ? a.detail : failed ? t('These times are old') : t('Updating times…')}</div>
-        ${a.leave && a.card && !old && html`<div class="leave">${leaveText(a)}</div>`}
-        ${!old && showsTiming(a) && html`<span class=${`ontime ${a.timing.status}`}>${a.timing.text}</span>`}
+        ${timed && html`<${Countdown} at=${a.departsAt} />`}
+        <div class="detail">${a.detail}</div>
+        ${a.leave && a.card && html`<div class="leave">${leaveText(a)}</div>`}
+        ${showsTiming(a) && html`<span class=${`ontime ${a.timing.status}`}>${a.timing.text}</span>`}
       <//>
       ${notes && html`<div class="note">${notes}</div>`}
-      ${!old && steps}${actions}${row}
+      ${steps}${actions}${row}
     </div>
   `;
 }

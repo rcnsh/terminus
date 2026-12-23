@@ -6,9 +6,6 @@
 .app-card .widget { box-shadow: none; border: 0; padding: 0; background: none; }
 .app-card .widget .chips { display: none; }
 .app-card .card-foot { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; margin-top: 12px; }
-.journey.sk-card .line .pt .rail::before { background: var(--sk); border-color: var(--sk); }
-.journey.sk-card .line .pt .rail::after { left: 9.5px; width: 3px; background: var(--sk); }
-.sk-card .sk-tag { width: 4.4rem; height: 1.65rem; }
 .bt-stop div.sk-stop { cursor: default; }
 .bt-go.sk-go { stroke: var(--sk); }
 .bt-service .bt-chip.sk { min-width: 28px; }

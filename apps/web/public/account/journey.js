@@ -1,4 +1,4 @@
-import { Fill, MARK, html, store, useEffect, useState } from '../assets/ui.js';
+import { Bar, Fill, MARK, html, store, useEffect, useState } from '../assets/ui.js';
 import { clock, inkOn, sentences, serverNow, t } from './dom.js';
 import { Celestial, Horizon } from './sky.js';
 import { local } from '../assets/storage.js';
@@ -299,6 +299,50 @@ const LinePoint = ({ time, dot, line = null, color = null, below = '', late = fa
     <span class="what">${children}${below && html`<small>${below}</small>`}</span>
   </li>
 `;
+
+const ANY_TRIP = { walk: true, bus: true, backupText: true };
+
+const pointsOf = (j) =>
+  [
+    j.walk && { line: 'walk', what: '4rem', below: '6rem' },
+    j.bus && { line: 'ride', what: '7rem', below: '5.5rem' },
+    j.change && { line: 'ride', what: '7rem', below: '9rem' },
+    j.bus && j.walkEnd && { line: 'walk', what: '5.5rem', below: '6rem' },
+    { line: null, what: '5.5rem', below: null },
+  ]
+    .filter(Boolean)
+    .map((point, i) => ({ ...point, dot: point.line === null ? 'end' : i === 0 ? 'start' : 'stop' }));
+
+const SkPoint = ({ dot, line, what, below }) => html`
+  <li class=${['pt', dot, line].filter(Boolean).join(' ')}>
+    <span class="time"><${Bar} w="3.2rem" /></span>
+    <span class="rail"></span>
+    <span class="what"><strong><${Bar} w=${what} /></strong>${below && html`<small><${Bar} w=${below} /></small>`}</span>
+  </li>
+`;
+
+const SkRoute = ({ line }) => html`
+  <div class="point"><span class="above"></span><span class="dot sk"></span><span class="name"><${Bar} w="3.4rem" /></span><span class="time"><${Bar} w="2.6rem" /></span></div>
+  ${line && html`<div class=${`stretch ${line}`}><span class="above"></span><span class="bar sk"></span><span class="takes"><${Bar} w="2rem" /></span></div>`}
+`;
+
+export function JourneySkeleton({ j, style = 'steps', sky = false, print = false, steps = false }) {
+  const trip = j ?? ANY_TRIP;
+  const points = pointsOf(trip);
+  return html`
+    <div class=${`journey ${style} sk-card`} aria-hidden="true">
+      ${sky && trip.bus && html`<div class="road-line"><span class="bus-badge sk">R2</span><${Bar} w="52%" /></div>`}
+      ${
+        style === 'route'
+          ? html`<div class="route-line">${points.map((p) => html`<${SkRoute} ...${p} />`)}</div>`
+          : html`<ol class="line">${points.map((p) => html`<${SkPoint} ...${p} />`)}</ol>`
+      }
+      ${trip.backupText && (style === 'route' ? html`<div class="backup"><${Bar} w="64%" /></div>` : html`<p class="backup-line"><${Bar} w="64%" /></p>`)}
+      ${print && html`<div class="small-print"><${Bar} w="88%" /></div>`}
+      ${steps && html`<div class="step-bus"><span class="btn small sk">‹</span><span class="btn small sk">›</span></div>`}
+    </div>
+  `;
+}
 
 function Tags({ a, j }) {
   const b = backup(a, j);

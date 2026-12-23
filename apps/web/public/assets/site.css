@@ -205,6 +205,7 @@ label { display: block; font-size: 0.875rem; color: var(--muted); margin: 12px 0
 .eyebrow > .beta { margin-left: 0; }
 
 .widget.old .big, .widget.old .detail { color: var(--muted); }
+.widget.old .big + .detail { display: flex; align-items: center; min-height: 28px; }
 .widget .note { color: var(--muted); font-size: 0.8rem; margin-top: 6px; }
 
 @media (max-width: 640px) {
