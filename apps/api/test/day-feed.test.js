@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
+import { makeD1 } from './_d1.mjs';
+import worker from '../src/index.ts';
+import { openSession } from '../src/accounts/accounts.ts';
+import { FeedGate } from '../src/feeds/feedgate.ts';
+
+const START = FROZEN_NOW + 50_000;
+const bus = (name, first, then) => ({ name, arrivalTime: String(first), nextArrivalTime: String(then), passengers: 'low' });
+const STOPS = {
+  PGP: [bus('D2', 9, 19)],
+  UTOWN: [bus('D1', 4, 14), bus('D2', 7, 17)],
+  COM3: [bus('D1', 5, 15), bus('D2', 8, 18)],
+};
+const cls = (arriveByMin, to) => ({ day: 4, arriveByMin, endMin: arriveByMin + 45, to, label: to, venue: '' });
+const THREE = [cls(600, 'UTOWN'), cls(720, 'COM3'), cls(840, 'KR-MRT')];
+const FROM_HOME = ['PGP'];
+const AFTER_CLASS = ['COM3', 'UTOWN'];
+const EVERY_STOP = [...FROM_HOME, ...AFTER_CLASS].toSorted();
+
+async function world({ gated = true, env: more = {}, ...feed } = {}) {
+  const fetchImpl = makeFetch({ byStop: STOPS, ...feed });
+  installGlobals(fetchImpl, START);
+  const env = { ...makeEnv(), DB: makeD1(), ...(gated ? { FEED_GATE: makeDurableObjects(FeedGate) } : {}), ...more };
+  const account = async (id, profile) => {
+    env.DB._db.prepare('INSERT INTO users (id, email, created, last_seen) VALUES (?, NULL, ?, ?)').run(id, START, START);
+    env.DB._db.prepare('INSERT INTO profiles VALUES (?, ?, 1)').run(id, JSON.stringify({ home: { stops: ['PGP'] }, ...profile }));
+    return `Bearer ${await openSession(env.DB, id, 'device', 'Phone', START)}`;
+  };
+  const ask = async (authorization, path, afterS = 0) => {
+    Date.now = () => START + afterS * 1000;
+    const from = fetchImpl.requests.length;
+    const ctx = makeCtx();
+    const res = await worker.fetch(new Request(`https://bus.example.test${path}`, { headers: { authorization } }), env, ctx);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    await ctx.settle();
+    await ctx.settle();
+    const calls = fetchImpl.requests.slice(from);
+    const asked = calls.map((r) => r.body?.busstopname ?? `lta ${new URL(r.url).searchParams.get('BusStopCode')}`).toSorted();
+    return { body, asked };
+  };
+  return { env, account, ask, fetchImpl, student: await account('u', { manual: THREE }) };
+}
+
+const laterLeaves = (day) => day.items.filter((i) => i.kind === 'class' && i.status === 'later').map((i) => i.leave);
+
+for (const gated of [true, false])
+  test(`three classes left, 20 s on: the card and the next row ask NUS again, the later rows do not (${gated ? 'with' : 'without'} the gate)`, async () => {
+    const { ask, student } = await world({ gated });
+    assert.deepEqual((await ask(student, '/api/me/next')).asked, FROM_HOME);
+    assert.deepEqual((await ask(student, '/api/me/day')).asked, AFTER_CLASS);
+    assert.deepEqual((await ask(student, '/api/me/next', 20)).asked, FROM_HOME, 'the card is as fresh as ever');
+    assert.deepEqual((await ask(student, '/api/me/day', 20)).asked, [], 'the next row shares the card’s, a later row takes the kept copy');
+    assert.deepEqual((await ask(student, '/api/me/day', 75)).asked, FROM_HOME, 'alone, the next row asks for itself');
+  });
+
+test('a later row takes a copy under 120 s old, and asks NUS from then on', async () => {
+  for (const [ageS, asked] of [
+    [119, FROM_HOME],
+    [120, EVERY_STOP],
+    [130, EVERY_STOP],
+  ]) {
+    const { ask, student } = await world();
+    await ask(student, '/api/me/day');
+    assert.deepEqual((await ask(student, '/api/me/day', ageS)).asked, asked, `${ageS} s old`);
+  }
+});
+
+test('the copy a later row takes may be another account’s, for the same stop', async () => {
+  const { ask, account, student } = await world();
+  const other = await account('v', { home: { stops: ['KR-MRT'] }, manual: [cls(615, 'UTOWN'), cls(735, 'KR-MRT')] });
+  await ask(student, '/api/me/day');
+  const { asked } = await ask(other, '/api/me/day', 60);
+  assert.ok(asked.length > 0, 'its own next row asks');
+  assert.ok(!asked.includes('UTOWN'), `asked ${asked}`);
+});
+
+test('a later row from a kept copy counts from when NUS was asked, so its times are the same', async () => {
+  const { ask, student } = await world();
+  const first = laterLeaves((await ask(student, '/api/me/day')).body);
+  const kept = laterLeaves((await ask(student, '/api/me/day', 60)).body);
+  assert.equal(first.length, 2);
+  assert.ok(first.every((l) => l.at && l.svc));
+  assert.deepEqual(kept, first);
+});
+
+test('a stop the card asks about keeps the 15 s rule, whatever a later row took', async () => {
+  const { ask, student } = await world();
+  await ask(student, '/api/me/day');
+  await ask(student, '/api/me/day', 60);
+  assert.deepEqual((await ask(student, '/api/arrivals?stop=UTOWN', 60)).asked, ['UTOWN']);
+});
+
+test('public buses: a later row takes a kept copy of LTA’s times too', async () => {
+  const { ask, account } = await world({ env: { LTA_ACCOUNT_KEY: 'test-account-key' } });
+  const rider = await account('p', { manual: [cls(600, 'CLB'), cls(720, 'KR-MRT'), cls(840, 'UTOWN')], publicBuses: true });
+  const first = (await ask(rider, '/api/me/day')).asked;
+  const second = (await ask(rider, '/api/me/day', 60)).asked;
+  const third = (await ask(rider, '/api/me/day', 130)).asked;
+  const lta = (asked) => asked.filter((s) => s.startsWith('lta '));
+  assert.ok(lta(first).length > 0);
+  assert.deepEqual(lta(second), [], 'under 120 s they are not');
+  assert.deepEqual(lta(third), lta(first), 'past 120 s they are asked for again');
+});
+
+test('with NUS down, a later row past 120 s is answered from the old copy, and the stop is left alone', async () => {
+  const { ask, student, fetchImpl } = await world();
+  await ask(student, '/api/me/day');
+  globalThis.fetch = makeFetch({ proxyStatus: 503 });
+  const down = globalThis.fetch;
+  const { body } = await ask(student, '/api/me/day', 130);
+  assert.ok(laterLeaves(body).every((l) => l.at));
+  const tried = down.counts.shuttle;
+  assert.ok(tried > 0);
+  await ask(student, '/api/me/day', 150);
+  assert.equal(down.counts.shuttle, tried, 'the breaker holds for every row');
+  assert.equal(fetchImpl.counts.shuttle, FROM_HOME.length + AFTER_CLASS.length);
+});

@@ -39,6 +39,8 @@ function htmlFrom(re, base) {
 
 test('no limit on the feeds is below what docs/agents/feeds.md and internals.md promise', () => {
   assert.ok(TTL.arrivalsMs >= 15_000, `arrivalsMs ${TTL.arrivalsMs}: raising a limit is fine, lowering one sends more to NUS or LTA`);
+  assert.ok(TTL.laterArrivalsMs >= 120_000, `laterArrivalsMs ${TTL.laterArrivalsMs}`);
+  assert.ok(TTL.laterArrivalsMs <= TTL.staleMaxS * 1000, 'the edge cache drops a copy at staleMaxS');
   assert.ok(TTL.busesMs >= 5_000, `busesMs ${TTL.busesMs}`);
   assert.ok(TTL.failMemoS >= 20, `failMemoS ${TTL.failMemoS}`);
   assert.ok(TTL.breakerS >= 60, `breakerS ${TTL.breakerS}`);

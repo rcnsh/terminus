@@ -1249,7 +1249,10 @@ and the card agree even on the first load, when both are asked at once and
 the card's plan isn't saved yet. (Without it, Today planned from the home
 stop and its walk from Settings, the card from where you were, and they
 differed by a few minutes until the next refresh.) Later classes are planned
-from the class or home before them.
+from the class or home before them, with a copy of that stop's arrivals up to
+120 s old when the edge cache holds one (`TTL.laterArrivalsMs`,
+`withKeptArrivals`, ADR 0035). Each still needs those arrivals however far off
+it is: a guessed bus is counted on from the last one the feed lists.
 
 Card v2 adds `phase`, `phaseText`, `glance` (12 characters, for a menu bar
 or a tile), `line` (one line, for a notification), `actions`, `warning` and
@@ -1659,8 +1662,8 @@ map; and Settings. It uses the same routes as the account page, with the session
     fresh, and a second `day` answered from one never replaces a list already there.
   - *What the list costs.* A `day` asks NUS for arrivals at the stop every later
     class today starts from (`dayPlan`), which a `next` doesn't. With three
-    classes left that is two calls more, each time one goes outside the 15 s
-    the feed gate holds a stop for. Counted on the fake feed on 23 December 2026, three
+    classes left that is two calls more, at most once in 120 s: until then a
+    later class is answered from the kept copy (ADR 0035). Counted on the fake feed on 23 December 2026, three
     classes left, 3.12.2 against this rule (`next` / `day` / arrivals calls; LTA
     none in every row):
 
@@ -1671,13 +1674,13 @@ map; and Settings. It uses the same routes as the account page, with the session
     | The same, a fix in 6 s | 2/2/4 | 2/1/4 | |
     | Opened, place 100 s old and 400 m off, a fix in 0.3 s | 1/1/4 | 2/2/6 | the stops by the old place |
     | The same, a fix in 6 s | 2/2/4 | 2/2/6 | the stops by the old place |
-    | Opened, a fix only after 9 s, then one refresh | 2/1/5 | 2/2/7 | the later classes again |
-    | Back after 60 s, 400 m on, a fix in 0.3 s | 2/0/3 | 3/1/6 | the stop by the old place, and the later classes |
-    | The same, a fix in 3 s | 3/1/6 | 3/1/6 | |
-    | Opened ten times in two minutes, 60 m on each time | 12/1/14 | 14/2/17 | the old place's stops, and the later classes once |
-    | Walking for 150 s with the page open | 6/2/19 | 6/2/19 | |
-    | Open for ten minutes | 21/5/52 | 21/5/52 | |
-    | The same, every `day` from a kept copy | 21/5/52 | 21/6/54 | the later classes once |
+    | Opened, a fix only after 9 s, then one refresh | 2/1/5 | 2/2/5 | |
+    | Back after 60 s, 400 m on, a fix in 0.3 s | 2/0/3 | 3/1/4 | the stop by the old place |
+    | The same, a fix in 3 s | 3/1/6 | 3/1/4 | |
+    | Opened ten times in two minutes, 60 m on each time | 12/1/14 | 14/2/13 | |
+    | Walking for 150 s with the page open | 6/2/19 | 6/2/17 | |
+    | Open for ten minutes | 21/5/52 | 21/5/50 | |
+    | The same, every `day` from a kept copy | 21/5/52 | 21/6/52 | |
     | The same, every `day` failing | 21/21/42 | 21/6/42 | |
 
     What bounds it: a new fix is asked for only when the place known is over a
@@ -2627,7 +2630,10 @@ trigger's history still saying it succeeded. An unhandled error is logged
 with its route's path only, since a query can hold coordinates.
 
 **Fetch-on-demand with a 15-second edge cache; no poll loop.** Workers has no
-long-lived process and Cron Triggers bottom out at one-minute granularity. The
+long-lived process and Cron Triggers bottom out at one-minute granularity. One
+reader accepts an older copy: a later class in Today's list, up to 120 s
+(ADR 0035). It asks the same way when there is none that young, and what it
+fetches is kept for everyone. The
 cache entry is keyed on the **resolved stop code**, not the request URL:
 `getLastKnownLocation` jitters the coordinates on every call and the tile
 appends a cache-buster, so a URL-keyed cache would never hit. The one

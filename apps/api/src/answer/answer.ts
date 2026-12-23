@@ -26,7 +26,14 @@ import { inBackground } from '../timing.ts';
 
 export interface MeDeps {
   answerFor: (env: Env, ctx: ExecutionContext, input: ResolveInput, label: string | null, nowMs: number) => Promise<Answer>;
-  collectArrivals: (env: Env, ctx: ExecutionContext, codes: string[], nowMs: number, graph?: Graph) => Promise<Map<string, StopArrivals>>;
+  collectArrivals: (
+    env: Env,
+    ctx: ExecutionContext,
+    codes: string[],
+    nowMs: number,
+    graph?: Graph,
+    freshMs?: number,
+  ) => Promise<Map<string, StopArrivals>>;
 }
 
 const unreached = (code: string, nowMs: number): StopArrivals => ({ code, arrivals: [], fetchedAt: nowMs, stale: false, available: false });
@@ -37,6 +44,7 @@ export async function collectArrivals(
   codes: string[],
   nowMs: number,
   graph: Graph = GRAPH,
+  freshMs?: number,
 ): Promise<Map<string, StopArrivals>> {
   const idx = indexGraph(graph);
   const settled = await Promise.all(
@@ -47,9 +55,9 @@ export async function collectArrivals(
       const shuttle = shuttleCalls(stop);
       const [s, p] = await Promise.all([
         shuttle
-          ? getArrivals(env, ctx, code, nowMs, (sa) => ctx.waitUntil(inBackground(() => logBoard(env, sa)))).catch(() => null)
+          ? getArrivals(env, ctx, code, nowMs, (sa) => ctx.waitUntil(inBackground(() => logBoard(env, sa))), freshMs).catch(() => null)
           : undefined,
-        pub ? getPublicArrivals(env, ctx, graph, code, pub, nowMs).catch(() => null) : undefined,
+        pub ? getPublicArrivals(env, ctx, graph, code, pub, nowMs, freshMs).catch(() => null) : undefined,
       ]);
       if (s === undefined) return p ?? unreached(code, nowMs);
       if (p === undefined) return s ?? unreached(code, nowMs);
@@ -115,7 +123,7 @@ export async function answerFor(
           nowMs,
         )
       : undefined;
-  const byStop = await collect(env, ctx, [...cands.map((c) => c.stop.code), ...transfers.fetch], nowMs, graph);
+  const byStop = await collect(env, ctx, [...cands.map((c) => c.stop.code), ...transfers.fetch], nowMs, graph, input.arrivalsFreshMs);
 
   if (env.DB) ctx.waitUntil(inBackground(() => recordCrowds(env.DB!, byStop, nowMs)));
   const crowdRisk = await crowdLoad;
@@ -202,9 +210,16 @@ export function withSteps(
 
 const STEP_WALK_MS = 30 * 60_000;
 
-export function unlogged<D extends { answerFor: typeof answerFor }>(deps: D): D {
-  return { ...deps, answerFor: (env, ctx, input, label, nowMs) => deps.answerFor(env, ctx, { ...input, log: false }, label, nowMs) };
-}
+type Answers = Pick<MeDeps, 'answerFor'>;
+
+const asking = <D extends Answers>(deps: D, more: Partial<ResolveInput>): D => ({
+  ...deps,
+  answerFor: (env, ctx, input, label, nowMs) => deps.answerFor(env, ctx, { ...input, ...more }, label, nowMs),
+});
+
+export const unlogged = <D extends Answers>(deps: D): D => asking(deps, { log: false });
+
+export const withKeptArrivals = <D extends Answers>(deps: D, freshMs: number): D => asking(deps, { arrivalsFreshMs: freshMs });
 
 export function arrivedAnswer(stop: Stop, destLabel: string | null, nowMs: number): Answer {
   return {

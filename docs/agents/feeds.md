@@ -23,12 +23,14 @@ the version before it. That is fine while something the person did, or a
 place that changed, bounds it. Count it against the dev stub and write the
 count where the behaviour is described. Count anything that asks for
 Today's list on a day with three classes left: the list asks NUS about the
-stop each later class starts from, so a one-class day hides its cost.
+stop each later class starts from, unless a copy under 120 s old is kept, so
+a one-class day hides its cost.
 
 ## On request
 
 Arrivals are cached 15 s per stop
-(`TTL.arrivalsMs`), live buses 5 s per service (`TTL.busesMs`), all in
+(`TTL.arrivalsMs`; Today's list takes a copy up to 120 s old for its later
+classes, `TTL.laterArrivalsMs`), live buses 5 s per service (`TTL.busesMs`), all in
 `src/config.ts`. Never lower these, poll in bulk, or scan for endpoints.
 Upstream failures back off (`failMemoS`, `breakerS`): a refused version
 or key, a 429 or 5xx from a NUS host, or no answer at all (a timeout,
@@ -49,6 +51,12 @@ Why each `TTL` value is what it is:
 - `arrivalsMs` (15 s): NUS works a stop's times out only every 35 to 40 s
   (`scripts/probes/probe_arrivals.py`), so a shorter window adds calls and
   no fresher times.
+- `laterArrivalsMs` (120 s): how old a kept copy may be for a `later` row
+  of Today's list (`dayPlan`), shuttles and public buses alike; the card and
+  the list's `next` row keep the 15 s. The clients keep a list two minutes,
+  so a later row on a screen was that old already (ADR 0035). It only spares
+  calls: with no copy that young, the row goes through the same cache, gate,
+  back-off and breaker as any other, and the gate's own window stays 15 s.
 - `busesMs` (5 s): the feed moves a bus every 15 to 20 s
   (`scripts/probes/probe_buses.py`); asking every 5 s sees each move
   within 5 s, and the map glides between them.

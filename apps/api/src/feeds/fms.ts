@@ -434,6 +434,7 @@ export async function getArrivals(
   code: string,
   nowMs: number = Date.now(),
   onFetched?: (sa: StopArrivals) => void,
+  freshMs: number = TTL.arrivalsMs,
 ): Promise<StopArrivals> {
   return cachedFetch<StopArrivals>({
     env,
@@ -449,7 +450,7 @@ export async function getArrivals(
         } catch {}
         return sa;
       }),
-    freshMs: TTL.arrivalsMs,
+    freshMs,
     staleMaxS: TTL.staleMaxS,
     failMemoS: TTL.failMemoS,
     raceMs: TTL.staleRaceMs,

@@ -325,5 +325,6 @@ export interface ResolveInput {
   destAt?: { lat: number; lon: number } | null;
   step?: { trip: string; target: import('./answer/step.ts').StepTarget | null };
   publicBuses?: boolean;
+  arrivalsFreshMs?: number;
   log?: boolean;
 }

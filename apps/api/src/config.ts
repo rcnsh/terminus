@@ -2,6 +2,7 @@ import type { Quality } from './types.ts';
 
 export const TTL = {
   arrivalsMs: 15_000,
+  laterArrivalsMs: 120_000,
   busesMs: 5_000,
   staleMaxS: 300,
   failMemoS: 20,

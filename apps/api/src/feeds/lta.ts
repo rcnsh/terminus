@@ -149,6 +149,7 @@ export async function getPublicArrivals(
   code: string,
   ltaCode: string,
   nowMs: number = Date.now(),
+  freshMs: number = TTL.arrivalsMs,
 ): Promise<StopArrivals> {
   return cachedFetch<StopArrivals>({
     env,
@@ -157,7 +158,7 @@ export async function getPublicArrivals(
     key: `${cacheBase()}/public/${encodeURIComponent(ltaCode)}`,
     failKey: `${cacheBase()}/failed-public/${encodeURIComponent(ltaCode)}`,
     fetch: () => throughGate(env, ctx, `public/${ltaCode}`, TTL.arrivalsMs, () => fetchPublicArrivals(env, graph, code, ltaCode, nowMs)),
-    freshMs: TTL.arrivalsMs,
+    freshMs,
     staleMaxS: TTL.staleMaxS,
     failMemoS: TTL.failMemoS,
     raceMs: TTL.staleRaceMs,

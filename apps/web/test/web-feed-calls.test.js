@@ -76,7 +76,7 @@ for (const [name, known, then, counts] of [
       await place.fails();
       for (let i = 0; i < 3; i++) await poll(app, place, FAR);
     },
-    { next: 4, day: 2, arrivals: 17 },
+    { next: 4, day: 2, arrivals: 15 },
   ],
   ['open for one refresh', fresh, (app, place) => poll(app, place, HERE), { next: 2, day: 1, arrivals: 6 }],
   [
@@ -86,7 +86,7 @@ for (const [name, known, then, counts] of [
       await comeBack(app, 90_000);
       await place.arrives(fixAt(FAR));
     },
-    { next: 3, day: 2, arrivals: 11 },
+    { next: 3, day: 2, arrivals: 9 },
   ],
   [
     'opened ten times in two minutes, 60 m on each time',
@@ -97,7 +97,7 @@ for (const [name, known, then, counts] of [
         await place.arrives(fixAt(HERE + i * 0.00054));
       }
     },
-    { next: 13, day: 3, arrivals: 19 },
+    { next: 13, day: 3, arrivals: 15 },
   ],
 ])
   test(`with three classes left, ${name}: so many requests, and so many calls to NUS`, async () => {

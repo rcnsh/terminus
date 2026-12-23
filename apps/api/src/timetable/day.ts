@@ -13,12 +13,12 @@ import {
   restSide,
 } from './profile.ts';
 import type { TimetableClass } from './nusmods.ts';
-import { sgt } from '../config.ts';
+import { TTL, sgt } from '../config.ts';
 import { isoSeconds, named } from '../answer/format.ts';
 import { clockAt } from '../clock.ts';
 import { indexGraph } from '../answer/resolve.ts';
 import { tripAnswer } from '../answer/next.ts';
-import { unlogged } from '../answer/answer.ts';
+import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { type DayRecord, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
 import { ASSUME_MS } from '../answer/phase.ts';
@@ -75,6 +75,7 @@ export async function dayPlan(
   const places: PlaceChip[] = [];
   const classes = classesOn(profile, nowMs);
   const quiet = unlogged(deps);
+  const quietLater = withKeptArrivals(quiet, TTL.laterArrivalsMs);
 
   const items: DayItem[] = [];
   let prev: TimetableClass | null = null;
@@ -129,13 +130,13 @@ export async function dayPlan(
     else if (plan?.board && (Date.parse(plan.board) > nowMs || (unsaid && nowMs < Date.parse(plan.board) + ASSUME_MS)))
       item.leave = leaveOf(plan);
     else if ((status === 'next' || status === 'later') && from) {
-      const setOff = status === 'next' ? here : { lat: null, lon: null };
+      const [setOff, ask] = status === 'next' ? [here, quiet] : [{ lat: null, lon: null }, quietLater];
       pending.push(
         tripAnswer(
           env,
           ctx,
           nowMs,
-          quiet,
+          ask,
           profile,
           { to: c.to, label: c.label, why: 'class', from, trip: c, fromVenue },
           setOff,
