@@ -26,8 +26,10 @@
   subscribed to an old one subscribes again.
 - no human check, unless `STUB_TURNSTILE` asks for one: `passes`, `blocks`,
   `asks` (it always wants the person), and `passes-unseen` or `blocks-unseen`
-  for an invisible widget, the mode of the site's own key. The page then runs Cloudflare's real
-  widget with its test key for that answer, so it needs the internet; the stub
+  for an invisible widget. The site's own key is a managed widget: unseen
+  unless Cloudflare wants the person, as `asks` does. The page then runs
+  Cloudflare's real widget with its test key for that answer, so it needs the
+  internet; the stub
   answers `siteverify` itself. Look at it in a visible Chromium, at
   `/account/`.
 - the timelapse recorder on the fake buses. `POST /__stub/timelapse?minutes=N`
