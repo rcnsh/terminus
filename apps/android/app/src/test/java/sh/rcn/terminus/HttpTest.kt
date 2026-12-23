@@ -1,0 +1,86 @@
+package sh.rcn.terminus
+
+import android.net.http.NetworkException
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.net.UnknownHostException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HttpTest {
+    private fun plain(code: Int, text: String = "net error") = Http.plain(code, IOException(text))
+
+    @Test
+    fun anEnginesFailureReadsLikeTheSystemClients() {
+        assertTrue(plain(NetworkException.ERROR_HOSTNAME_NOT_RESOLVED) is UnknownHostException)
+        assertTrue(plain(NetworkException.ERROR_INTERNET_DISCONNECTED) is UnknownHostException)
+        assertTrue(plain(NetworkException.ERROR_CONNECTION_TIMED_OUT) is SocketTimeoutException)
+        assertTrue(plain(NetworkException.ERROR_CONNECTION_RESET) is SocketException)
+        assertTrue(plain(NetworkException.ERROR_OTHER, "net::ERR_CERT_AUTHORITY_INVALID") is SSLHandshakeException)
+        val other = IOException("net::ERR_FAILED")
+        assertSame(other, Http.plain(NetworkException.ERROR_OTHER, other))
+    }
+
+    @Test
+    fun aServerNeverReachedIsTriedElsewhereWhicheverClientSaysSo() {
+        for (code in
+            listOf(
+                NetworkException.ERROR_HOSTNAME_NOT_RESOLVED,
+                NetworkException.ERROR_CONNECTION_REFUSED,
+                NetworkException.ERROR_ADDRESS_UNREACHABLE,
+            )) assertTrue(Servers.unreached(plain(code), "POST"))
+        assertFalse(Servers.unreached(plain(NetworkException.ERROR_CONNECTION_RESET), "POST"))
+        assertTrue(Servers.unreached(plain(NetworkException.ERROR_CONNECTION_RESET), "GET"))
+        assertFalse(Servers.unreached(plain(NetworkException.ERROR_CONNECTION_TIMED_OUT), "GET"))
+    }
+
+    @Test
+    fun aReadCutOffByJoiningWifiIsAskedOnceMoreAndASaveIsNot() {
+        fun asks(method: String, failures: Int): Int {
+            var asked = 0
+            runCatching { runBlocking { Http.steady(method) { if (++asked <= failures) throw NetworkChanged(IOException("changed")) } } }
+            return asked
+        }
+        assertEquals(2, asks("GET", 1))
+        assertEquals(2, asks("GET", 5))
+        assertEquals(1, asks("PUT", 1))
+        assertThrows(NetworkChanged::class.java) {
+            runBlocking { Http.steady("GET") { throw NetworkChanged(IOException("changed")) } }
+        }
+    }
+
+    private class Unanswered : HttpURLConnection(URL("http://localhost")) {
+        private val left = CountDownLatch(1)
+
+        init {
+            readTimeout = 50
+        }
+
+        override fun getResponseCode(): Int {
+            check(left.await(5, TimeUnit.SECONDS)) { "never given up on" }
+            throw IOException("disconnect() called")
+        }
+
+        override fun disconnect() = left.countDown()
+
+        override fun connect() {}
+
+        override fun usingProxy() = false
+    }
+
+    @Test
+    fun aReplyThatNeverComesTimesOut() {
+        assertThrows(SocketTimeoutException::class.java) { Http.status(Unanswered()) }
+    }
+}

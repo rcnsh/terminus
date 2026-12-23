@@ -156,6 +156,7 @@ apps/web/public/
 apps/android/app/src/main/java/sh/rcn/terminus/
   Api.kt              API client and answer types
   Servers.kt          Which server the app calls (the developer menu's choices); JVM-tested
+  Http.kt             The HTTP client: the platform's HttpEngine (HTTP/2), or HttpURLConnection; ADR 0031
   MapData.kt          Map data, GeoJSON, RoutePath + Slides (bus animation); JVM-tested
   MapFiles.kt         Street map file kept for offline
   Waits.kt, Timings.kt  How long the user waited, and sending it while the server asks; JVM-tested

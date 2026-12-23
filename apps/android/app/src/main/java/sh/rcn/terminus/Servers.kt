@@ -86,8 +86,9 @@ internal object Servers {
                     answered(base)
                 }
             } catch (e: Exception) {
-                failure = e
-                if (e !is IOException || i == tries.lastIndex || !unreached(e, method)) throw e
+                val plain = if (e is IOException) Http.plain(e) else e
+                failure = plain
+                if (plain !is IOException || i == tries.lastIndex || !unreached(plain, method)) throw plain
             } finally {
                 RequestLog.record(method, path, base, code, (System.nanoTime() - started) / 1_000_000, failure)
             }

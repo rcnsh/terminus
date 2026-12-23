@@ -126,6 +126,7 @@ class TerminusApp : Application() {
         L.init(this)
         DeviceKind.init(this)
         Servers.init(this)
+        Http.init(this)
         CrashReports.install(this)
         Timings.init(this)
         ServerClock.init(this)

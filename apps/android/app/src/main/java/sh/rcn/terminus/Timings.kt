@@ -193,7 +193,7 @@ internal object Timings {
     }
 
     private fun post(body: String) {
-        val conn = URL(Servers.tries().first() + PATH).openConnection() as HttpURLConnection
+        val conn = Http.open(URL(Servers.tries().first() + PATH))
         try {
             conn.requestMethod = "POST"
             conn.connectTimeout = 8_000
@@ -203,7 +203,7 @@ internal object Timings {
             conn.setFixedLengthStreamingMode(body.toByteArray().size)
             conn.setRequestProperty("content-type", "application/json")
             conn.outputStream.use { it.write(body.toByteArray()) }
-            conn.responseCode
+            Http.status(conn)
             queue.heard(conn.getHeaderField(HEADER))
         } finally {
             conn.disconnect()

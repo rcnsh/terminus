@@ -245,7 +245,7 @@ object MapFiles {
             }
         try {
             val code = conn.responseCode
-            val length = conn.getHeaderField("content-length")?.toLongOrNull()
+            val length = conn.getHeaderField("content-length")?.toLongOrNull()?.takeIf { conn.getHeaderField("content-encoding") == null }
             if (code == 200) {
                 if (room(ctx, dir) < (length ?: 0) + SPARE_BYTES) error("no room for the map file")
                 conn.inputStream.use { input -> into.outputStream().use { copy(input, it, job) } }
@@ -371,10 +371,10 @@ object MapFiles {
 
     private fun connect(path: String, setup: (HttpURLConnection) -> Unit): HttpURLConnection =
         Servers.through("GET", path, { it.responseCode }) { base ->
-            val conn = URL(base + path).openConnection() as HttpURLConnection
+            val conn = Http.open(URL(base + path))
             try {
                 setup(conn)
-                conn.responseCode
+                Http.status(conn)
                 conn
             } catch (e: Exception) {
                 conn.disconnect()

@@ -967,32 +967,10 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
                 withTimeout(if (fast) FAST_DEADLINE_MS else DEADLINE_MS) {
                     val tries = Servers.tries()
                     for ((i, base) in tries.withIndex()) {
-                        val conn = URL(base + path).openConnection() as HttpURLConnection
-                        val started = System.nanoTime()
-                        var status: Int? = null
-                        var failure: Throwable? = null
                         try {
-                            return@withTimeout Timings.request {
-                                blocking(conn) {
-                                    exchange(conn, method, path, body, ifNoneMatch, ifMatch, seen) {
-                                        status = it
-                                        Servers.answered(base)
-                                    }
-                                }
-                            }
+                            return@withTimeout Http.steady(method) { requestAt(base, method, path, body, ifNoneMatch, ifMatch, seen) }
                         } catch (e: IOException) {
-                            failure = e
                             if (i == tries.lastIndex || !Servers.unreached(e, method)) throw e
-                        } finally {
-                            conn.disconnect()
-                            RequestLog.record(
-                                method,
-                                path,
-                                base,
-                                status,
-                                (System.nanoTime() - started) / 1_000_000,
-                                failure.takeIf { status == null },
-                            )
                         }
                     }
                     error("no server to try")
@@ -1001,6 +979,38 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
                 throw java.net.SocketTimeoutException("no answer within the deadline")
             }
         }
+
+    private suspend fun requestAt(
+        base: String,
+        method: String,
+        path: String,
+        body: JSONObject?,
+        ifNoneMatch: String?,
+        ifMatch: String?,
+        seen: ((HttpURLConnection) -> Unit)?,
+    ): JSONObject {
+        val conn = Http.open(URL(base + path))
+        val started = System.nanoTime()
+        var status: Int? = null
+        var failure: Throwable? = null
+        try {
+            return Timings.request {
+                blocking(conn) {
+                    exchange(conn, method, path, body, ifNoneMatch, ifMatch, seen) {
+                        status = it
+                        Servers.answered(base)
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            val plain = Http.plain(e)
+            failure = plain
+            throw plain
+        } finally {
+            conn.disconnect()
+            RequestLog.record(method, path, base, status, (System.nanoTime() - started) / 1_000_000, failure.takeIf { status == null })
+        }
+    }
 
     private fun exchange(
         conn: HttpURLConnection,
@@ -1026,7 +1036,7 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
             conn.setRequestProperty("content-type", "application/json")
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
         }
-        val status = conn.responseCode
+        val status = Http.status(conn)
         reached(status)
         val cached =
             (conn.getHeaderField("age")?.trim()?.toLongOrNull() ?: 0) > 0 ||
