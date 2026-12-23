@@ -2206,3 +2206,27 @@ test('a one-off trip on a date that does not exist is a 400, not a server error'
     assert.equal(res.status, 400, date);
   }
 });
+
+test('deleting an account, or signing out everywhere, reads no whole table', async () => {
+  const { env, db } = setup();
+  const asked = new Set(['SELECT 1 FROM pair_codes WHERE user_id = ?']);
+  const prepare = env.DB.prepare;
+  const user = async (path) => {
+    const { token } = await (await call(env, '/api/auth/anon', { method: 'POST', body: { name: 'Phone' } })).json();
+    db.exec("UPDATE sessions SET kind = 'web', expires = 9999999999999");
+    env.DB.prepare = (sql) => (asked.add(sql), prepare(sql));
+    assert.equal((await call(env, path, { method: 'DELETE', token })).status, 200, path);
+    env.DB.prepare = prepare;
+  };
+  await user('/api/me');
+  await user('/api/me/sessions');
+  assert.ok(asked.size >= 7, [...asked].join('\n'));
+  for (const sql of asked) {
+    const plan = db._db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...(sql.match(/\?/g) ?? []).map(() => 'x'));
+    assert.deepEqual(
+      plan.map((r) => r.detail).filter((d) => d.startsWith('SCAN')),
+      [],
+      sql,
+    );
+  }
+});
