@@ -1,0 +1,217 @@
+import CoreLocation
+import XCTest
+
+@testable import Terminus
+
+private let anon = "POST /api/auth/anon"
+private let save = "PUT /api/me/profile"
+private let signal = "POST /api/me/signal"
+private let unregister = "DELETE /api/me/push"
+private let (first, second) = ("first-token", "second-token")
+
+@MainActor final class AccountSwitchTests: XCTestCase {
+    private let app = AppModel.shared
+    private let real = Locator.shared
+    private var gps = FakeManager()
+
+    override func setUp() async throws {
+        app.clearLocal()
+        await CampusStore.shared.readKept()
+        FakeServer.start(replies(place: "Home of A", trip: "trip-of-a"))
+        gps = FakeManager()
+        gps.held = fix()
+        Locator.shared = Locator(manager: gps, grace: .milliseconds(400), longest: .milliseconds(1_500))
+    }
+
+    override func tearDown() async throws {
+        for line in [anon, save, signal, FakeServer.next, FakeServer.day] { FakeServer.release(line) }
+        Locator.shared = real
+        await FakeServer.signOut()
+        Shared.defaults.removeObject(forKey: "push.sent")
+    }
+
+    private func replies(place: String, trip: String) -> [String: FakeServer.Reply] {
+        var all = FakeServer.account
+        let today = OfflineDay.sgtDate(ServerClock.now)
+        all[FakeServer.next] = .init(
+            body: #"{"label":"\#(place)","mode":"trip","places":[{"key":"home","label":"\#(place)"}]}"#)
+        all[FakeServer.day] = .init(
+            body:
+                #"{"date":"\#(today)","items":[{"kind":"class","key":"\#(trip)","label":"\#(place)","title":"\#(place)","status":"later","startsAt":"\#(today)T23:00:00+08:00"}]}"#
+        )
+        let profile = String(decoding: SetupFiles.profile!.data, as: UTF8.self)
+        all[anon] = .init(
+            status: 201,
+            body:
+                #"{"token":"\#(first)","me":{"email":null,"anonymous":true,"onboarding":"full"},"profile":\#(profile),"profileVersion":"\"0\""}"#
+        )
+        all[save] = .init(body: profile, headers: ["etag": "\"1\""])
+        return all
+    }
+
+    private func signInAsFirst() async {
+        app.signedIn(token: first, anonymous: true)
+        await FakeServer.until("the first account is on screen") { app.plan != nil && app.day != nil && !app.loading }
+        await FakeServer.quiet()
+    }
+
+    private func signInAsSecond(needsSetup: Bool = false) {
+        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: needsSetup)
+    }
+
+    private func assertNothingSentAsFirstOrFromIt(_ why: String, line: UInt = #line) {
+        XCTAssertEqual(FakeServer.asked(with: first).filter { $0 != unregister }, [], why, line: line)
+        XCTAssertFalse(FakeServer.bodies.contains { $0.contains("trip-of-a") || $0.contains("fast") }, why, line: line)
+    }
+
+    func testNothingOfTheFirstAccountIsOnScreenOrKept() async {
+        await signInAsFirst()
+        XCTAssertEqual(app.places.map(\.label), ["Home of A"])
+        XCTAssertNotNil(app.updatedAt)
+        FakeServer.hold(FakeServer.next)
+        FakeServer.hold(FakeServer.day)
+        signInAsSecond()
+        XCTAssertNil(app.plan)
+        XCTAssertNil(app.day)
+        XCTAssertTrue(app.places.isEmpty, "the chips")
+        XCTAssertNil(app.updatedAt, "the time the first card came")
+        XCTAssertNil(NearbyTabModel.shared.stops)
+        XCTAssertNil(Shared.lastAnswer)
+        XCTAssertNil(Shared.lastDay)
+        XCTAssertNil(WidgetStore.location)
+    }
+
+    func testTheNextAccountOpensOnItsPlanNotOnTheFirstsChip() async {
+        await signInAsFirst()
+        app.select(.place(key: "home"))
+        await FakeServer.quiet()
+        app.clearLocal()
+        XCTAssertEqual(app.target, .plan)
+    }
+
+    func testARemovedTripCannotBePutBackIntoTheOtherAccount() async throws {
+        await signInAsFirst()
+        app.removeFromToday(try XCTUnwrap(app.day?.items.first))
+        await FakeServer.quiet()
+        XCTAssertNotNil(app.removed)
+        signInAsSecond()
+        XCTAssertNil(app.removed)
+        await FakeServer.quiet()
+        FakeServer.forget()
+        app.undoRemove()
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(signal).count, 0)
+    }
+
+    func testAPollWaitingForAFixSendsNothingAsTheFirst() async {
+        await signInAsFirst()
+        gps.held = nil
+        let poll = Task { await app.load(waiting: false) }
+        await FakeServer.until("looking") { gps.asked == 1 }
+        FakeServer.forget()
+        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)
+        gps.arrive(fix())
+        await poll.value
+        await FakeServer.quiet()
+        assertNothingSentAsFirstOrFromIt("the poll went with its account")
+        XCTAssertNil(app.plan)
+    }
+
+    func testASecondRequestWaitingForAFixSendsNothingAsTheFirst() async {
+        gps.held = nil
+        app.signedIn(token: first, anonymous: true)
+        await FakeServer.until("looking") { app.finding && app.plan != nil }
+        await FakeServer.quiet(for: 0.3)
+        XCTAssertTrue(app.finding)
+        FakeServer.forget()
+        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)
+        XCTAssertFalse(app.finding)
+        gps.arrive(fix())
+        await FakeServer.quiet()
+        assertNothingSentAsFirstOrFromIt("the second request went with its account")
+        XCTAssertNil(app.plan)
+        XCTAssertNil(app.day)
+    }
+
+    func testAnswersStillComingForTheFirstAreDropped() async {
+        await signInAsFirst()
+        FakeServer.hold(FakeServer.next)
+        let late = Task { await app.load() }
+        await FakeServer.until("asked") { FakeServer.asked(FakeServer.next).count == 2 }
+        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)
+        FakeServer.release(FakeServer.next)
+        await late.value
+        await FakeServer.quiet()
+        XCTAssertNil(app.plan)
+        XCTAssertNil(Shared.lastAnswer)
+    }
+
+    func testSetupsUnsentChoicesDoNotReachTheOtherAccount() async {
+        WelcomeModel.shared.start()
+        let setup = app.starting!
+        await FakeServer.until("the account") { app.paired }
+        await FakeServer.quiet(for: 0.6)
+        let shown = app.setupID
+        setup.setPace("fast")
+        signInAsSecond(needsSetup: true)
+        FakeServer.forget()
+        XCTAssertNotEqual(app.setupID, shown, "a setup of its own")
+        await FakeServer.quiet(for: 0.8)
+        setup.setPace("slow")
+        setup.finish()
+        await FakeServer.quiet(for: 0.8)
+        XCTAssertEqual(FakeServer.asked(save).count, 0)
+        XCTAssertTrue(app.inSetup, "the first setup's last button doesn't end the second's")
+    }
+
+    func testSetupsChoicesBehindASaveDoNotReachTheOtherAccount() async {
+        WelcomeModel.shared.start()
+        let setup = app.starting!
+        await FakeServer.until("the account") { app.paired }
+        await FakeServer.quiet(for: 0.6)
+        FakeServer.hold(save)
+        setup.setPace("fast")
+        await FakeServer.until("saving") { FakeServer.asked(save).count == 1 }
+        setup.setPace("slow")
+        signInAsSecond(needsSetup: true)
+        FakeServer.release(save)
+        await FakeServer.quiet(for: 0.8)
+        XCTAssertEqual(FakeServer.asked(save).map(\.token), [first])
+    }
+
+    func testAnAccountStillBeingMadeIsDroppedWithItsChoices() async {
+        FakeServer.hold(anon)
+        WelcomeModel.shared.start()
+        let setup = app.starting!
+        setup.setPace("fast")
+        await FakeServer.until("asked") { FakeServer.asked(anon).count == 1 }
+        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu")
+        XCTAssertFalse(app.inSetup)
+        FakeServer.release(anon)
+        setup.finish()
+        await FakeServer.quiet(for: 0.8)
+        XCTAssertEqual(TokenStore.read(), second)
+        XCTAssertEqual(FakeServer.asked(save).count, 0)
+        XCTAssertEqual(FakeServer.asked(anon).count, 1)
+        XCTAssertFalse(app.anonymous)
+    }
+
+    func testTheSetupItselfIsKeptWhenItsAccountArrives() async {
+        FakeServer.hold(anon)
+        WelcomeModel.shared.start()
+        let shown = app.setupID
+        FakeServer.release(anon)
+        await FakeServer.until("the account") { app.paired }
+        XCTAssertEqual(app.setupID, shown)
+        XCTAssertTrue(app.inSetup)
+    }
+
+    func testThePhoneStopsGettingTheFirstAccountsAlerts() async {
+        await signInAsFirst()
+        Shared.defaults.set(["sent"], forKey: "push.sent")
+        FakeServer.forget()
+        signInAsSecond()
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(unregister).map(\.token), [first])
+    }
+}

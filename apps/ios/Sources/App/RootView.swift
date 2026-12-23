@@ -7,7 +7,7 @@ struct RootView: View {
     var body: some View {
         Group {
             if app.inSetup {
-                OnboardingFlow()
+                OnboardingFlow().id(app.setupID)
             } else if !app.paired {
                 WelcomeFlow()
             } else {

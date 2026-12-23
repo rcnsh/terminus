@@ -15,6 +15,7 @@ final class AppModel {
     var signedOutReason: String?
     private(set) var session = 0
     var starting: OnboardingModel?
+    private(set) var setupID = 0
     var inSetup: Bool { starting != nil || (paired && needsSetup) }
     private(set) var note: String?
     private var setupSaves: Task<Void, Never>?
@@ -142,32 +143,52 @@ final class AppModel {
         setupUnknown = Shared.defaults.bool(forKey: "setupUnknown")
     }
 
-    func signedIn(token: String, anonymous: Bool, email: String? = nil, needsSetup: Bool? = false) {
+    func signedIn(token: String, anonymous: Bool, email: String? = nil, needsSetup: Bool? = false, bySetup: Bool = false) {
         let addedEmail = paired && self.anonymous && !anonymous
+        if paired, TokenStore.read() != token { TripSync.signedOut() }
         TokenStore.save(token)
-        session += 1
-        MapModel.shared.reset()
-        SettingsModel.shared.reset()
+        if !bySetup { setupID += 1 }
+        forgetAccount()
         paired = true
-        starting = nil
         self.anonymous = anonymous
         self.email = email
         self.needsSetup = needsSetup ?? false
         setupUnknown = needsSetup == nil
         signedOutReason = nil
-        answers = [:]
-        day = nil
-        dayPane = .skeleton
-        KeptClock.forget()
-        NearbyTabModel.shared.reset()
-        error = nil
-        target = .plan
         TripSync.signedIn()
         if addedEmail { WatchLink.shared.accountChanged(token: token) }
         if self.needsSetup { return }
         Task { await MapModel.shared.loadProfile() }
         Task { await load(restart: true) }
         Task { await refreshMe() }
+    }
+
+    private func forgetAccount() {
+        session += 1
+        dropSecond()
+        loadTask?.cancel()
+        loadTask = nil
+        loadID += 1
+        target = .plan
+        starting = nil
+        setupSaves = nil
+        note = nil
+        signalling = false
+        askingMe = false
+        removed = nil
+        openBuses = nil
+        answers = [:]
+        day = nil
+        dayPane = .skeleton
+        places = []
+        error = nil
+        fetchedAt = nil
+        answeredAt = [:]
+        KeptClock.forget()
+        NearbyTabModel.shared.reset()
+        SettingsModel.shared.reset()
+        MapModel.shared.reset()
+        BusesModel.shared.sync()
     }
 
     func setupDone(saves: Task<Void, Never>?) {
@@ -205,33 +226,18 @@ final class AppModel {
         Timings.dropAll()
         TripSync.signedOut()
         TokenStore.clear()
-        session += 1
+        forgetAccount()
         paired = false
-        starting = nil
-        setupSaves = nil
-        note = nil
         anonymous = false
         email = nil
         needsSetup = false
         setupUnknown = false
-        answers = [:]
-        NearbyTabModel.shared.reset()
-        day = nil
-        dayPane = .skeleton
-        removed = nil
         tab = .now
-        places = []
         setAdded([])
         destinations = []
-        error = nil
-        fetchedAt = nil
-        answeredAt = [:]
         Shared.lastAnswer = nil
         Shared.lastDay = nil
-        KeptClock.forget()
         NearbyShared.forget()
-        SettingsModel.shared.reset()
-        MapModel.shared.reset()
     }
 
     func refreshMe() async {

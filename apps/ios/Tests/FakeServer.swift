@@ -15,6 +15,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         let line: String
         let query: String?
         let ifMatch: String?
+        let token: String?
         let body: String?
     }
 
@@ -46,6 +47,8 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     static var asked: [String] { state.withLock { $0.asked.map(\.line) } }
     static func asked(_ line: String) -> [Asked] { state.withLock { $0.asked.filter { $0.line == line } } }
+    static func asked(with token: String) -> [String] { state.withLock { $0.asked.filter { $0.token == token }.map(\.line) } }
+    static var bodies: [String] { state.withLock { $0.asked.compactMap(\.body) } }
     static func forget() { state.withLock { $0.asked = [] } }
     static func reply(_ line: String, _ reply: Reply) { state.withLock { $0.replies[line] = reply } }
     static func hold(_ line: String) { _ = state.withLock { $0.held.insert(line) } }
@@ -95,6 +98,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let asked = Asked(
             line: line, query: request.url?.query, ifMatch: request.value(forHTTPHeaderField: "if-match"),
+            token: request.value(forHTTPHeaderField: "authorization")?.replacingOccurrences(of: "Bearer ", with: ""),
             body: request.httpBodyStream.map(Self.text))
         let wait = Self.state.withLock { s in
             s.asked.append(asked)

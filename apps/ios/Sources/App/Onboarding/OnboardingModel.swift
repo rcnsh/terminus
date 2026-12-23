@@ -24,7 +24,9 @@ final class OnboardingModel {
 
     nonisolated static let alertsKey = "leaveAlerts"
 
-    private var api: Api { AppModel.shared.api }
+    @ObservationIgnored private var account = AppModel.shared.token
+    private var stillIn: Bool { account != nil && account == AppModel.shared.token }
+    private var api: Api { Api(token: account) }
 
     struct AccountFailure: Equatable {
         let text: String
@@ -52,7 +54,8 @@ final class OnboardingModel {
 
     @discardableResult
     func haveAccount() async -> Bool {
-        if AppModel.shared.token != nil, !saver.awaitsAccount { return true }
+        if account != nil, !stillIn { return false }
+        if stillIn, !saver.awaitsAccount { return true }
         if let makingAccount { return await makingAccount.value }
         let making = Task { await makeAccount() }
         makingAccount = making
@@ -76,19 +79,22 @@ final class OnboardingModel {
         accountFailure = nil
         do {
             var (profile, version): (Data?, String?)
-            if AppModel.shared.token == nil {
+            if account == nil {
                 let made = try await Api(token: nil).anon(name: deviceName())
                 guard AppModel.shared.starting === self else { return false }
                 Timings.answered(.accountReady)
-                AppModel.shared.signedIn(token: made.token, anonymous: true, needsSetup: true)
+                account = made.token
+                AppModel.shared.signedIn(token: made.token, anonymous: true, needsSetup: true, bySetup: true)
                 (profile, version) = (made.profile, made.version)
             }
             if profile == nil { (profile, version) = try await api.profileData() }
+            guard stillIn else { return false }
             guard let saved = profile.flatMap(ProfileDoc.init(data:)) else { throw URLError(.cannotParseResponse) }
             saver.adopt(saved, tag: version)
             Task { await checkCampus() }
             return true
         } catch {
+            guard account == nil || stillIn else { return false }
             Timings.drop(.accountReady)
             let outdated = (error as? ApiError)?.updateRequired == true
             accountFailure = AccountFailure(
@@ -99,6 +105,7 @@ final class OnboardingModel {
 
     @ObservationIgnored private lazy var saver: ProfileSaver = {
         let s = ProfileSaver()
+        s.token = { [weak self] in self?.stillIn == true ? self?.account : nil }
         s.say = { [weak self] in self?.message = $0 }
         s.onSaved = { [weak self] _, _ in self?.message = nil }
         s.onRejected = { AppModel.shared.rejected($0, reason: signedOutHere) }
@@ -107,7 +114,7 @@ final class OnboardingModel {
 
     func load() async {
         message = nil
-        guard let token = AppModel.shared.token else { return }
+        guard stillIn, let token = account else { return }
         let session = AppModel.shared.session
         do {
             let (data, tag) = try await Api(token: token).profileData()

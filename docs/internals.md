@@ -4269,6 +4269,14 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   card stays and says "These times are old". All of it is deleted at sign-out,
   on a refused token and when a new one is written. This is the app's rule
   alone: `isOld`, which the widgets and the watch read, is only `staleAt`'s.
+- **One account at a time.** Wherever a new token takes another's place with
+  no sign-out between (adding an email, a pairing code), `forgetAccount` drops
+  what sign-out drops: the card, the list and its Undo, the chips, Nearby, the
+  pinned stops, requests waiting for a fix, the widgets' copies, reminders and
+  the Live Activity, and the old token gives up its push registration. Setup
+  is tied to its own account (`OnboardingModel.stillIn`): once another is in,
+  its choices are never sent, and `setupID` gives the new account a setup of
+  its own.
 - **Pinned cards.** Stops opens on the pins in the profile Settings has read,
   if it has, and asks for their times at once, beside reading the profile
   again. A pinned stop's card is its own `/me/stops` answer
