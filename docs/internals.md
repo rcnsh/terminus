@@ -4221,7 +4221,9 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   and directories once read; the old file goes once a style reading the
   new one has loaded, and a file MapLibre can't read is dropped only if it
   fails that check again. Styles are kept per theme and language, only
-  once they parse as a style, and shown under a new file name each time,
+  once they parse as a style, used at once whatever their age and asked for
+  again in the background once over an hour old (a restyle shows one open
+  later), and shown under a new file name each time,
   since MapLibre doesn't reload a URL it shows. The folder sits beside the
   token's, so the beta and a local build keep their own.
 - **The map window** (`MapModel`, `PanLimit`, `Slides` in `MapData.swift`,

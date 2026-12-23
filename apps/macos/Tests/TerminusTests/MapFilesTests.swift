@@ -127,3 +127,64 @@ private func meta(_ dir: URL) -> [String: Any] {
     #expect(MapFiles.currentTiles(in: dir)?.lastPathComponent != "campus.pmtiles")
     #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("campus.pmtiles").path))
 }
+
+private final class Count: @unchecked Sendable {
+    private let lock = NSLock()
+    private var n = 0
+    var now: Int { lock.withLock { n } }
+    func add() { lock.withLock { n += 1 } }
+}
+
+private func styled(_ paper: String) -> Data {
+    Data(#"{"version":8,"sources":{},"layers":[{"id":"\#(paper)","type":"background"}]}"#.utf8)
+}
+
+private func paper(_ shown: URL?) throws -> String? {
+    let o = try JSONSerialization.jsonObject(with: Data(contentsOf: try #require(shown))) as? [String: Any]
+    return (o?["layers"] as? [[String: Any]])?.first?["id"] as? String
+}
+
+private func keepStyle(_ paper: String, age: TimeInterval, in dir: URL) throws -> URL {
+    let kept = dir.appendingPathComponent("style-light-en.json")
+    try styled(paper).write(to: kept)
+    try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: kept.path)
+    return kept
+}
+
+@Test(.timeLimit(.minutes(1))) func anOldStyleShowsAtOnceAndTheNewOneNextTime() async throws {
+    let dir = try scratch()
+    let kept = try keepStyle("old", age: 2 * 3600, in: dir)
+    let (gate, open) = AsyncStream<Void>.makeStream()
+    let asked = Count()
+    let fetch: MapFiles.FetchStyle = { _ in
+        asked.add()
+        for await _ in gate { break }
+        return styled("new")
+    }
+    #expect(try paper(await MapFiles.style(dark: false, zh: false, in: dir, fetch: fetch)) == "old")
+    #expect(try paper(await MapFiles.style(dark: false, zh: false, in: dir, fetch: fetch)) == "old")
+    open.yield()
+    for _ in 0..<200 where try Data(contentsOf: kept) != styled("new") { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(asked.now == 1, "one check at a time")
+    #expect(try paper(await MapFiles.style(dark: false, zh: false, in: dir, fetch: fetch)) == "new")
+    #expect(asked.now == 1, "and none for an hour after it")
+}
+
+@Test func aStyleIsWaitedForOnlyWhenNoneIsKept() async throws {
+    let dir = try scratch()
+    #expect(await MapFiles.style(dark: false, zh: false, in: dir) { _ in throw URLError(.timedOut) } == nil)
+    #expect(try paper(await MapFiles.style(dark: false, zh: false, in: dir) { _ in styled("first") }) == "first")
+}
+
+@Test func anAnswerThatIsNoStyleLeavesTheKeptOne() async throws {
+    let dir = try scratch()
+    let kept = try keepStyle("old", age: 2 * 3600, in: dir)
+    let asked = Count()
+    _ = await MapFiles.style(dark: false, zh: false, in: dir) { _ in
+        asked.add()
+        return Data("<html>".utf8)
+    }
+    for _ in 0..<200 where asked.now == 0 { try await Task.sleep(for: .milliseconds(10)) }
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(try Data(contentsOf: kept) == styled("old"))
+}
