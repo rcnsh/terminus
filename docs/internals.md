@@ -1666,9 +1666,24 @@ map; and Settings. It uses the same routes as the account page, with the session
     says "You’re signed out." with a button instead (`sessionEnded`).
   - *The human check* is the same widget and the same server check. Its box stays
     in the page behind setup (`.signin.behind`, drawn but see-through, as a
-    browser may stop a hidden frame), and the call waits up to 10 s for its
-    token. If Turnstile wants the person (`before-interactive-callback`), the
-    form comes back with the check in view; the next tap goes on where setup was.
+    browser may stop a hidden frame), and the call waits for its token, 30 s at
+    most. The widget's mode is set in Cloudflare's dashboard and the page can't
+    read it: a managed one may show a box to tick
+    (`before-interactive-callback`), an invisible one (terminus.run's, on 23
+    December 2026) shows nothing and just fails in a browser Cloudflare doubts.
+    So only that callback brings "Complete the check above"; a code from
+    `error-callback`, a script that can't load or an unsupported browser is
+    said at once, in words for the code's family (`checkFailed`) and with the
+    code. Each brings the form back, and the next tap goes on where setup was.
+    A token that comes later takes the message away and waits for that tap.
+    A challenge still running is never started over, or one slower than the
+    wait could never finish: the page restarts it once its token is spent, or
+    at a tap in the 8 s Turnstile leaves between a failure and its own retry.
+    The 30 s is a choice: Cloudflare gives no figure for a slow challenge, its
+    `api.js` calls one hung after about 40 s, and setup is usable meanwhile. A
+    blocker can let the script through and stop the widget's frame, which then
+    says nothing until those 40 s, so ten seconds with no `message` from it
+    counts as not reached (`hasFrame`). The email form waits the same way.
   - *What is chosen meanwhile* is a queue of changes on an empty draft
     (`startDraft`). The reply's `profile` and `profileVersion` become the base
     (`startProfile`) and the queue goes in one `PUT`. `/api/campus` is asked for

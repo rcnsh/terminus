@@ -228,6 +228,15 @@ window.TERMINUS_ZH = {
   "You're offline and nothing has been saved yet. This will update when you're back online.":
     '你已离线，且尚未保存任何内容。恢复联网后会自动更新。',
   "You're offline. This will update when you're back online.": '你已离线。恢复联网后会自动更新。',
+  "The check that you're a person hasn't finished yet. Try again in a moment.": '人机验证还没有完成。请稍后再试。',
+  "This browser can't run the check that you're a person. Update it, or use another one.":
+    '这个浏览器无法运行人机验证。请更新它，或换一个浏览器。',
+  "The check that you're a person isn't working on our side. Please try again later.": '我们这边的人机验证出了问题。请稍后再试。',
+  "The check that you're a person took too long. Try again.": '人机验证超时。请重试。',
+  "The check that you're a person failed. Make sure your device's clock is right, then try again.":
+    '人机验证失败。请确认设备的时间正确，然后重试。',
+  "This browser didn't pass the check that you're a person. Turn off ad or tracker blocking for this page, or try another browser.":
+    '这个浏览器没有通过人机验证。请在本页关闭广告和跟踪拦截，或换一个浏览器。',
   'The last update saved here is from another day.': '这里保存的上次更新不是今天的。',
   "You're offline. Showing the update from {0}.": '你已离线。显示的是 {0} 的更新内容。',
   'Slow connection. Showing the update from {0}.': '网络较慢。显示的是 {0} 的更新内容。',
@@ -328,7 +337,6 @@ window.TERMINUS_ZH = {
   'Trip history': '行程记录',
   'Trip history cleared': '行程记录已清除',
   "Couldn't create your account. {0}": '没能创建账户。{0}',
-  'The human check is not answering, try again in a minute.': '人机验证暂时没有响应，请一分钟后再试。',
   'Try again': '重试',
   'Try again in a minute.': '请一分钟后再试。',
   'Tue': '周二',
@@ -533,6 +541,8 @@ window.TERMINUS_ZH = {
   'Planned for {0} at {1}': '已安排在{0} {1}',
   'Plan it': '安排',
   "Couldn't add it. Check your connection.": '无法添加。请检查网络连接。',
+  "Couldn't reach the check that you're a person. Check your connection, or turn off ad or tracker blocking for this page, then try again.":
+    '无法连接人机验证。请检查网络连接，或在本页关闭广告和跟踪拦截，然后重试。',
   "Couldn't reach terminus. Check your connection.": '无法连接 terminus。请检查网络连接。',
   "Couldn't reach terminus. Try again in a moment.": '无法连接 terminus。请稍后再试。',
   "Couldn't load your classes and trip history. Check your connection.": '无法加载你的课和行程记录。请检查网络连接。',

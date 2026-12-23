@@ -51,7 +51,10 @@ const startAdding = () => {
   window.scrollTo(0, 0);
 };
 
-const CHECK_WAIT_MS = 10_000;
+const CHECK_WAIT_MS = 30_000;
+const CHECK_RETRY_MS = 8_000;
+const FRAME_WAIT_MS = 10_000;
+const TURNSTILE = 'https://challenges.cloudflare.com';
 let config = null;
 const signInConfig = () =>
   (config ??= api('/api/auth/config').catch((err) => {
@@ -63,34 +66,73 @@ const loadTurnstile = () =>
   new Promise((resolve, reject) => {
     if (window.turnstile) return resolve();
     const s = document.createElement('script');
-    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    s.src = `${TURNSTILE}/turnstile/v0/api.js?render=explicit`;
     s.onload = resolve;
-    s.onerror = reject;
+    s.onerror = () => {
+      s.remove();
+      reject(unreached());
+    };
     document.head.append(s);
   });
 
-const needsPerson = () => Object.assign(new Error(t('Complete the check above, then try again.')), { needsPerson: true });
+const checkError = (message) => Object.assign(new Error(message), { isCheck: true });
+const needsPerson = () => checkError(t('Complete the check above, then try again.'));
+const unfinished = () => checkError(t("The check that you're a person hasn't finished yet. Try again in a moment."));
+const unsupported = () => checkError(t("This browser can't run the check that you're a person. Update it, or use another one."));
+const unreachedText = () =>
+  t(
+    "Couldn't reach the check that you're a person. Check your connection, or turn off ad or tracker blocking for this page, then try again.",
+  );
+const unreached = () => checkError(unreachedText());
 
-function useTurnstile(box) {
+function checkFailed(code, hasFrame) {
+  const said = /^(110[12]|4000)/.test(code)
+    ? t("The check that you're a person isn't working on our side. Please try again later.")
+    : code.startsWith('1106')
+      ? t("The check that you're a person took too long. Try again.")
+      : code === '200100'
+        ? t("The check that you're a person failed. Make sure your device's clock is right, then try again.")
+        : code === '200500' || !hasFrame
+          ? unreachedText()
+          : t(
+              "This browser didn't pass the check that you're a person. Turn off ad or tracker blocking for this page, or try another browser.",
+            );
+  return checkError(`${said} (${code})`);
+}
+
+function useTurnstile(box, onPassed) {
   const token = useRef(null);
   const widget = useRef(null);
   const asksPerson = useRef(false);
+  const hasFrame = useRef(false);
+  const isUnsupported = useRef(false);
+  const failure = useRef(null);
+  const retryTimer = useRef(null);
+  const lastCode = useRef(null);
   const drawing = useRef(null);
   const waiting = useRef(null);
   const [present, setPresent] = useState(false);
 
+  const forgetFailure = () => {
+    clearTimeout(retryTimer.current);
+    failure.current = null;
+  };
+
   const draw = async () => {
     const { turnstileSiteKey } = await signInConfig();
-    if (!turnstileSiteKey) return false;
+    if (!turnstileSiteKey) return;
     await loadTurnstile();
-    if (!window.turnstile || !box.current) throw new Error('no human check');
+    if (!window.turnstile || !box.current) throw unreached();
     widget.current ??= window.turnstile.render(box.current, {
       sitekey: turnstileSiteKey,
       action: 'signin',
+      'retry-interval': CHECK_RETRY_MS,
       callback: (v) => {
         token.current = v;
         asksPerson.current = false;
-        waiting.current?.resolve(v);
+        forgetFailure();
+        waiting.current?.resolve();
+        onPassed();
       },
       'expired-callback': () => (token.current = null),
       'before-interactive-callback': () => {
@@ -98,9 +140,26 @@ function useTurnstile(box) {
         waiting.current?.reject(needsPerson());
       },
       'after-interactive-callback': () => (asksPerson.current = false),
+      'timeout-callback': () => {
+        asksPerson.current = false;
+        waiting.current?.reject(checkFailed('110620', true));
+      },
+      'unsupported-callback': () => {
+        isUnsupported.current = true;
+        waiting.current?.reject(unsupported());
+      },
+      'error-callback': (code) => {
+        if (code !== lastCode.current) console.error('Turnstile error', code);
+        lastCode.current = code;
+        asksPerson.current = false;
+        forgetFailure();
+        failure.current = checkFailed(String(code), hasFrame.current);
+        retryTimer.current = setTimeout(forgetFailure, CHECK_RETRY_MS);
+        waiting.current?.reject(failure.current);
+        return true;
+      },
     });
     setPresent(true);
-    return true;
   };
   const drawOnce = () =>
     (drawing.current ??= draw().catch((err) => {
@@ -109,25 +168,44 @@ function useTurnstile(box) {
     }));
 
   useEffect(() => {
+    const hear = (e) => e.origin === TURNSTILE && (hasFrame.current = true);
+    window.addEventListener('message', hear);
     drawOnce().catch(() => {});
+    return () => window.removeEventListener('message', hear);
   }, []);
 
-  const passed = async () => {
-    if (token.current) return token.current;
-    await signInConfig();
-    const drawn = await drawOnce().catch(() => true);
-    if (!drawn || token.current) return token.current;
-    if (asksPerson.current) throw needsPerson();
-    return new Promise((resolve, reject) => {
-      waiting.current = { resolve, reject };
-      setTimeout(reject, CHECK_WAIT_MS, new Error(t('The human check is not answering, try again in a minute.')));
-    }).finally(() => (waiting.current = null));
-  };
-  const reset = () => {
-    token.current = null;
+  const restart = () => {
+    forgetFailure();
     if (widget.current != null) window.turnstile?.reset(widget.current);
   };
-  return { token, reset, present, passed };
+  const take = () => {
+    const taken = token.current;
+    token.current = null;
+    return taken;
+  };
+
+  const passed = async () => {
+    const { turnstileSiteKey } = await signInConfig();
+    if (!turnstileSiteKey || token.current) return take();
+    if (isUnsupported.current) throw unsupported();
+    if (asksPerson.current) throw needsPerson();
+    if (failure.current) {
+      const err = failure.current;
+      restart();
+      throw err;
+    }
+    const timers = [];
+    await new Promise((resolve, reject) => {
+      waiting.current = { resolve, reject };
+      timers.push(setTimeout(() => reject(unfinished()), CHECK_WAIT_MS));
+      drawOnce().then(() => timers.push(setTimeout(() => hasFrame.current || reject(unreached()), FRAME_WAIT_MS)), reject);
+    }).finally(() => {
+      waiting.current = null;
+      timers.forEach(clearTimeout);
+    });
+    return take();
+  };
+  return { restart, present, passed };
 }
 
 let making = null;
@@ -138,8 +216,10 @@ let makeAccount = async () => {};
 async function createAccount(turnstile) {
   account.set({ status: 'making' });
   startTiming('start_account_ready');
+  let token = null;
   try {
-    const made = await api('/api/auth/anon/web', { method: 'POST', body: { turnstile: await turnstile.passed() } });
+    token = await turnstile.passed();
+    const made = await api('/api/auth/anon/web', { method: 'POST', body: { turnstile: token } });
     endTiming('start_account_ready');
     hasHeldAccount = true;
     set({ me: made.me });
@@ -149,16 +229,16 @@ async function createAccount(turnstile) {
     if (NEXT) navigator.serviceWorker?.register('/sw.js').catch(() => {});
   } catch (err) {
     dropTiming('start_account_ready');
-    turnstile.reset();
+    if (token) turnstile.restart();
     account.set({ status: 'failed', reason: err.message });
-    if (err.needsPerson) set({ view: 'signin', error: err.message });
+    if (err.isCheck) set({ view: 'signin', error: err.message });
     throw err;
   }
 }
 
 function SignIn({ adding, behind = false }) {
   const box = useRef(null);
-  const turnstile = useTurnstile(box);
+  const turnstile = useTurnstile(box, () => set({ error: null }));
   const [step, setStep] = useState('login');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -179,19 +259,22 @@ function SignIn({ adding, behind = false }) {
     setError('');
     set({ error: null });
     setBusy(true);
+    let token = null;
     try {
+      token = await turnstile.passed();
       await api('/api/auth/login', {
         method: 'POST',
-        body: { email: email.trim(), turnstile: turnstile.token.current, ...(NEXT ? { next: NEXT } : {}) },
+        body: { email: email.trim(), turnstile: token, ...(NEXT ? { next: NEXT } : {}) },
       });
       setCode('');
       setCodeError('');
       setStep('sent');
     } catch (err) {
-      setError(err.message);
+      if (err.isCheck) set({ error: err.message });
+      else setError(err.message);
     } finally {
       setBusy(false);
-      turnstile.reset();
+      if (token) turnstile.restart();
     }
   };
 

@@ -31,24 +31,28 @@ const unhandled = [];
 process.on('unhandledRejection', (err) => unhandled.push(err));
 
 function fakeCheck() {
-  const check = { drawn: 0, resets: 0, options: null };
+  const check = { drawn: 0, resets: 0, options: null, isFrameBlocked: false };
+  const frameSpeaks = () => window.dispatchEvent(Object.assign(new Event('message'), { origin: 'https://challenges.cloudflare.com' }));
   globalThis.turnstile = window.turnstile = {
     render: (box, options) => {
       check.drawn++;
       check.box = box;
       check.options = options;
+      if (!check.isFrameBlocked) queueMicrotask(frameSpeaks);
       return 'widget';
     },
     reset: () => check.resets++,
   };
-  check.passes = async (token) => {
-    check.options.callback(token);
+  check.says = async (name, ...args) => {
+    const answer = check.options[name](...args);
     await settle(20);
+    return answer;
   };
+  check.passes = (token) => check.says('callback', token);
   return check;
 }
 
-async function openAccount({ config = {}, search = '?next=/app/', me = null, tab = {} } = {}) {
+async function openAccount({ config = {}, search = '?next=/app/', me = null, tab = {}, prepare = () => {} } = {}) {
   sessionStorage?.clear?.();
   const { load } = visit(`https://terminus.run/account/${search}`, '<main id="root"></main><nav id="who"></nav>');
   sessionStorage.clear();
@@ -66,6 +70,7 @@ async function openAccount({ config = {}, search = '?next=/app/', me = null, tab
   delete window.turnstile;
   delete globalThis.turnstile;
   const check = config.turnstileSiteKey ? fakeCheck() : null;
+  prepare();
   const asked = [];
   globalThis.fetch = (path, init = {}) => {
     const url = new URL(path, 'https://terminus.run');
@@ -263,14 +268,220 @@ test('a tap before the token shows setup, and the account waits for the token', 
   assert.equal(s.accounts()[0].body.turnstile, 'late');
 });
 
-test('a token that never comes ends the wait after ten seconds, with no account asked for', async () => {
+const NOT_LOADED =
+  "Couldn't reach the check that you're a person. Check your connection, or turn off ad or tracker blocking for this page, then try again.";
+const UNFINISHED = "The check that you're a person hasn't finished yet. Try again in a moment.";
+const said = (s) => s.$('#login-error').textContent;
+const onForm = (s) => s.heading() === null && s.$('.signin').getAttribute('class') === 'signin';
+
+test('a check with no answer in thirty seconds brings the form back, still running, and the next tap goes on where setup was', async () => {
   const s = await openAccount({ config: KEY });
   await s.tapStart();
-  await pass(9_800);
-  assert.equal(s.trouble(), null);
-  await pass(200);
-  assert.equal(s.trouble(), "Couldn't create your account. The human check is not answering, try again in a minute.Try again");
+  await s.next();
+  await pass(29_600);
+  assert.equal(s.heading(), 'Your timetable');
+  await pass(400);
+  assert.ok(onForm(s));
+  assert.equal(said(s), UNFINISHED);
+  assert.deepEqual([s.accounts().length, s.check.resets, s.check.drawn], [0, 0, 1]);
+  await s.tapStart();
+  assert.equal(s.heading(), 'Your timetable');
+  assert.equal(s.check.resets, 0, 'waited for, not started over');
+  await s.check.passes('slow');
+  assert.equal(s.accounts()[0].body.turnstile, 'slow');
+});
+
+test('a token that comes after the page gave up is kept, and the next tap sends it at once', async () => {
+  const s = await openAccount({ config: KEY });
+  await s.tapStart();
+  await pass(30_000);
+  await s.check.passes('late');
+  assert.equal(s.accounts().length, 0, 'only a tap makes an account');
+  await s.tapStart();
+  assert.equal(s.accounts()[0].body.turnstile, 'late');
+  assert.equal(s.check.resets, 0);
+});
+
+const FAILED =
+  "This browser didn't pass the check that you're a person. Turn off ad or tracker blocking for this page, or try another browser.";
+const OURS = "The check that you're a person isn't working on our side. Please try again later.";
+const SLOW = "The check that you're a person took too long. Try again.";
+const tells = (code) => (check) => check.says('error-callback', code);
+for (const [name, tell, message] of [
+  ['fails', tells('600010'), `${FAILED} (600010)`],
+  ['fails another way', tells('300030'), `${FAILED} (300030)`],
+  ['fails with a number for its code', tells(300030), `${FAILED} (300030)`],
+  [
+    'fails on the clock',
+    tells('200100'),
+    "The check that you're a person failed. Make sure your device's clock is right, then try again. (200100)",
+  ],
+  ['fails to load its frame', tells('200500'), `${NOT_LOADED} (200500)`],
+  ['fails by timing out', tells('110600'), `${SLOW} (110600)`],
+  ['fails for our own mistake', tells('110200'), `${OURS} (110200)`],
+  ['fails for a key turned off', tells('400070'), `${OURS} (400070)`],
+  [
+    'does not support the browser',
+    (check) => check.says('unsupported-callback'),
+    "This browser can't run the check that you're a person. Update it, or use another one.",
+  ],
+  ['times out waiting for the person', (check) => check.says('timeout-callback'), `${SLOW} (110620)`],
+])
+  test(`a check that ${name} says so on the form at once`, async (t) => {
+    const logged = t.mock.method(console, 'error', () => {});
+    const s = await openAccount({ config: KEY });
+    await s.tapStart();
+    const answer = await tell(s.check);
+    assert.ok(onForm(s));
+    assert.equal(said(s), message);
+    assert.equal(s.accounts().length, 0);
+    if (/fails/.test(name)) {
+      assert.equal(answer, true, 'so Turnstile neither throws nor logs it again');
+      assert.equal(logged.mock.callCount(), 1);
+    }
+  });
+
+test('a tap after a failure says so at once and starts the check over, once a tap', async (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
+  const s = await openAccount({ config: KEY });
+  await s.check.says('error-callback', '600010');
+  assert.equal(said(s), '', 'nobody has asked for anything yet');
+  await s.tapStart();
+  assert.ok(onForm(s));
+  assert.equal(said(s), `${FAILED} (600010)`);
+  assert.equal(s.check.resets, 1);
+  await s.tapStart();
+  assert.equal(s.heading(), 'Welcome to terminus', 'the new try is waited for');
+  await s.check.says('error-callback', '600010');
+  assert.ok(onForm(s));
+  assert.deepEqual([s.check.resets, logged.mock.callCount()], [1, 1], 'one line however often the same code comes');
+});
+
+test("a failure, then a token from Turnstile's own next try: the message goes, and the tap uses the token", async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const s = await openAccount({ config: KEY });
+  await s.tapStart();
+  await s.check.says('error-callback', '300030');
+  assert.equal(said(s), `${FAILED} (300030)`);
+  await pass(8_000);
+  await s.tapStart();
+  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.check.resets, 0, 'its own second try is running');
+  await s.check.says('error-callback', '300030');
+  await s.check.passes('at last');
+  assert.equal(said(s), '');
   assert.equal(s.accounts().length, 0);
+  await s.tapStart();
+  assert.equal(s.accounts()[0].body.turnstile, 'at last');
+});
+
+function blockScripts(how) {
+  delete window.turnstile;
+  delete globalThis.turnstile;
+  const added = [];
+  const append = document.head.append.bind(document.head);
+  document.head.append = (el) => {
+    if (el.tagName !== 'SCRIPT') return append(el);
+    added.push(el);
+    if (how === 'blocked') queueMicrotask(() => el.onerror(new Event('error')));
+    if (how === 'emptied') queueMicrotask(() => el.onload());
+  };
+  return added;
+}
+
+for (const how of ['blocked', 'emptied'])
+  test(`a check whose script is ${how} says so on the form at once, and the next tap asks for it again`, async (t) => {
+    t.mock.method(console, 'error', () => {});
+    let added;
+    const s = await openAccount({ config: KEY, prepare: () => (added = blockScripts(how)) });
+    await s.tapStart();
+    assert.ok(onForm(s));
+    assert.equal(said(s), NOT_LOADED);
+    const before = added.length;
+    await s.tapStart();
+    assert.equal(added.length, before + 1);
+    assert.equal(s.accounts().length, 0);
+  });
+
+test('a check whose script is slow is waited for, and never asked for twice', async () => {
+  let added;
+  const s = await openAccount({ config: KEY, prepare: () => (added = blockScripts('slow')) });
+  await s.tapStart();
+  await pass(30_000);
+  assert.ok(onForm(s));
+  assert.equal(said(s), UNFINISHED);
+  await s.tapStart();
+  assert.equal(added.length, 1);
+  const check = fakeCheck();
+  added[0].onload();
+  await settle(20);
+  await check.passes('from a slow script');
+  assert.equal(s.accounts()[0].body.turnstile, 'from a slow script');
+});
+
+const sendCode = async (s) => {
+  const box = s.$('#login-email');
+  box.value = 'a@u.nus.edu';
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  box.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await settle(20);
+};
+const emails = (s) => s.of('/api/auth/login');
+
+test('a check whose frame says nothing in ten seconds has not loaded; Turnstile starts it over, not the page', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  let check;
+  const s = await openAccount({
+    config: KEY,
+    prepare: () => {
+      check = fakeCheck();
+      check.isFrameBlocked = true;
+    },
+  });
+  await s.tapStart();
+  await pass(9_600);
+  assert.equal(s.heading(), 'Welcome to terminus');
+  await pass(400);
+  assert.ok(onForm(s));
+  assert.equal(said(s), NOT_LOADED);
+  await s.tapStart();
+  assert.equal(check.resets, 0);
+  await check.says('error-callback', '300030');
+  assert.equal(said(s), `${NOT_LOADED} (300030)`);
+  await pass(8_000);
+  await s.tapStart();
+  await check.passes('unblocked');
+  assert.equal(s.accounts()[0].body.turnstile, 'unblocked');
+});
+
+test('an email waits for the check, then goes with its token, each token once', async () => {
+  const s = await openAccount({ config: KEY });
+  await sendCode(s);
+  assert.equal(s.$('.signin-form .btn').textContent, 'Sending…');
+  assert.equal(emails(s).length, 0);
+  await s.check.passes('one');
+  assert.equal(emails(s)[0].body.turnstile, 'one');
+  assert.equal(s.check.resets, 0);
+  await emails(s)[0].answer({ error: 'something broke' }, 500);
+  assert.equal(s.check.resets, 1);
+  await sendCode(s);
+  assert.equal(emails(s).length, 1);
+  await s.check.passes('two');
+  assert.equal(emails(s)[1].body.turnstile, 'two');
+});
+
+test('an email whose check fails or never answers says why, sends nothing, and starts nothing over', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const s = await openAccount({ config: KEY });
+  await sendCode(s);
+  await pass(30_000);
+  assert.equal(said(s), UNFINISHED);
+  assert.equal(s.check.resets, 0);
+  await sendCode(s);
+  await s.check.says('error-callback', '600010');
+  assert.equal(said(s), `${FAILED} (600010)`);
+  assert.equal(s.$('.signin-form .btn').disabled, false);
+  assert.equal(emails(s).length, 0);
 });
 
 for (const when of ['before the tap', 'after it'])

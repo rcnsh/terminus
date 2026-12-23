@@ -21,6 +21,15 @@ let skipMs = process.env.STUB_NOW ? Date.parse(process.env.STUB_NOW) - realNow()
 if (Number.isNaN(skipMs)) throw new Error('STUB_NOW must be an ISO time, such as 2026-10-07T13:30:00Z');
 const stubNow = () => (frozenAt ?? realNow()) + skipMs;
 const DEMO_ADMIN = process.env.STUB_ADMIN !== 'empty';
+const HUMAN_CHECKS = {
+  passes: '1x00000000000000000000AA',
+  blocks: '2x00000000000000000000AB',
+  asks: '3x00000000000000000000FF',
+  'passes-unseen': '1x00000000000000000000BB',
+  'blocks-unseen': '2x00000000000000000000BB',
+};
+const HUMAN_CHECK = process.env.STUB_TURNSTILE ? HUMAN_CHECKS[process.env.STUB_TURNSTILE] : null;
+if (HUMAN_CHECK === undefined) throw new Error(`STUB_TURNSTILE must be one of ${Object.keys(HUMAN_CHECKS).join(', ')}`);
 let running = (_svc) => true;
 
 const graph = (await import('../../data/stops.json', { with: { type: 'json' } })).default;
@@ -71,6 +80,12 @@ async function feed(input, init = {}) {
     const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
     const jwt = `${b64({ alg: 'none' })}.${b64({ exp: Math.floor(realNow() / 1000) + 86400 })}.sig`;
     return Response.json({ code: '00000', msg: '', data: { token: jwt, userid: 'DEV', domain: 'PUBLIC', username: 'dev' } });
+  }
+  if (url.endsWith('/turnstile/v0/siteverify')) {
+    const success = init.body.get('response') === 'XXXX.DUMMY.TOKEN.XXXX';
+    return Response.json(
+      success ? { success, action: 'signin', hostname: 'localhost' } : { success, 'error-codes': ['invalid-input-response'] },
+    );
   }
   if (url.endsWith('/active-bus')) {
     const svc = JSON.parse(init.body ?? '{}').route_code;
@@ -254,6 +269,7 @@ env = {
   FEED_GATE,
   TIMELAPSE_ENABLED: 'on',
   VAPID_PRIVATE_KEY: VAPID,
+  ...(HUMAN_CHECK ? { TURNSTILE_SITE_KEY: HUMAN_CHECK, TURNSTILE_SECRET: 'dev', TURNSTILE_HOSTNAMES: 'localhost' } : {}),
   ...(FCM ? { FCM_SERVICE_ACCOUNT: FCM } : {}),
   ...(DEMO_ADMIN ? { ANALYTICS_TOKEN: 'dev', CF_ACCOUNT_ID: 'dev', ETA_MODEL: 'shadow' } : {}),
 };

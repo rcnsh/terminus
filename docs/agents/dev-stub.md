@@ -24,6 +24,12 @@
   real Firebase project, so they reach a real device; each send logs its
   status only). Web Push gets a fresh VAPID key each run, and a browser
   subscribed to an old one subscribes again.
+- no human check, unless `STUB_TURNSTILE` asks for one: `passes`, `blocks`,
+  `asks` (it always wants the person), and `passes-unseen` or `blocks-unseen`
+  for an invisible widget, the mode of the site's own key. The page then runs Cloudflare's real
+  widget with its test key for that answer, so it needs the internet; the stub
+  answers `siteverify` itself. Look at it in a visible Chromium, at
+  `/account/`.
 - the timelapse recorder on the fake buses. `POST /__stub/timelapse?minutes=N`
   records N minutes at once, moving the clock ahead. Then open
   `/admin/#/timelapse` (token `dev`).
