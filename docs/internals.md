@@ -4227,8 +4227,12 @@ How `apps/android` behaves where the code alone doesn't say why
   alarms keep step too. A push for a trip phase starts the live
   notification first, inside the seconds a high-priority message allows.
 - **The map's files** (`MapFiles.kt`). `/api/campus` and the style are
-  used from the kept copy at once and checked in the background once over
-  an hour old (their `max-age`). The map file is checked weekly by ETag;
+  used from the kept copy at once, whatever its age, and checked in the
+  background once over an hour old (their `max-age`), one check of each at
+  a time. The campus is checked by its ETag and a changed one shows at once;
+  the style has no ETag, and a restyle shows one open later. A check that
+  fails leaves the kept copy, and the next open checks again. The map file
+  is checked weekly by ETag;
   a newer one waits for an unmetered network, the first doesn't. Each
   version gets a file name of its own, since MapLibre keeps a file's
   header and directories by URL, and old ones go once no map shows them;

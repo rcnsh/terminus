@@ -158,7 +158,19 @@ object MapFiles {
 
     internal suspend fun keptStyle(file: File, get: suspend () -> String): String? = styleLock.withLock {
         val kept = runCatching { file.readText() }.getOrNull()?.takeIf(::isJson)
-        kept?.takeIf { fresh(file) } ?: fetchStyle(file, get) ?: kept
+        if (kept != null && !fresh(file)) checkStyle(file, get)
+        kept ?: fetchStyle(file, get)
+    }
+
+    private fun checkStyle(file: File, get: suspend () -> String) {
+        if (!checking.add(file.path)) return
+        background.launch {
+            try {
+                fetchStyle(file, get)
+            } finally {
+                checking.remove(file.path)
+            }
+        }
     }
 
     private suspend fun fetchStyle(file: File, get: suspend () -> String): String? =

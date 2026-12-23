@@ -1,14 +1,19 @@
 package sh.rcn.terminus
 
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -211,6 +216,62 @@ class MapFilesKeepTest {
         }
         assertEquals(listOf("{}", "{}"), List(2) { async { MapFiles.keptStyle(file, get) } }.awaitAll())
         assertEquals(1, asked)
+    }
+
+    private fun keptStyle(text: String, ageMs: Long): File =
+        File(dir, "style-light-en.json").apply {
+            writeText(text)
+            setLastModified(System.currentTimeMillis() - ageMs)
+        }
+
+    private suspend fun until(done: suspend () -> Boolean) = withTimeout(5_000) { while (!done()) delay(5) }
+
+    @Test
+    fun anOldStyleIsUsedAtOnceAndTheNewOneNextTime(): Unit = runBlocking {
+        for (age in listOf(2 * 3_600_000L, 30 * day)) {
+            val file = keptStyle("""{"name":"old"}""", age)
+            val answer = CompletableDeferred<String>()
+            val asked = AtomicInteger()
+            val get: suspend () -> String = {
+                asked.incrementAndGet()
+                answer.await()
+            }
+            repeat(2) { assertEquals("""{"name":"old"}""", withTimeout(5_000) { MapFiles.keptStyle(file, get) }) }
+            answer.complete("""{"name":"new"}""")
+            until { file.readText() == """{"name":"new"}""" }
+            assertEquals("""{"name":"new"}""", MapFiles.keptStyle(file, get))
+            assertEquals("one check at a time, and none for an hour after it", 1, asked.get())
+        }
+    }
+
+    @Test
+    fun aStyleUnderAnHourOldIsNotAskedAbout() = runBlocking {
+        val file = keptStyle("{}", 59 * 60_000L)
+        assertEquals("{}", MapFiles.keptStyle(file) { error("asked") })
+    }
+
+    @Test
+    fun aStyleIsWaitedForOnlyWhenNoneIsKept() = runBlocking {
+        val file = File(dir, "style-light-en.json")
+        assertNull(MapFiles.keptStyle(file) { throw IOException("timed out") })
+        assertEquals("{}", MapFiles.keptStyle(file) { "{}" })
+    }
+
+    @Test
+    fun aCheckThatFailsOrBringsNoStyleLeavesTheKeptOneAndTheNextOpeningAsksAgain() = runBlocking {
+        val file = keptStyle("{}", 2 * 3_600_000L)
+        for (answer in listOf<suspend () -> String>({ throw IOException("offline") }, { "<html>" }, { """{"name":"new"}""" })) {
+            val asked = AtomicBoolean()
+            assertEquals("{}", file.readText())
+            until {
+                MapFiles.keptStyle(file) {
+                    asked.set(true)
+                    answer()
+                }
+                asked.get()
+            }
+        }
+        until { file.readText() == """{"name":"new"}""" }
     }
 
     @Test
