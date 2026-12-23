@@ -11,6 +11,11 @@ export function sameCardAt(ms) {
   return at.getUTCHours() * 60 + at.getUTCMinutes() <= LAST_SAME_CARD_MIN;
 }
 
+export function sameDayAt(ms, agoMin) {
+  const at = new Date(ms + SINGAPORE_AHEAD_MS);
+  return at.getUTCHours() * 60 + at.getUTCMinutes() >= agoMin;
+}
+
 export class KeptRuns {
   constructor(dir, { commit, build }) {
     this.dir = join(dir, 'ios-runs', `${commit}-${build}`);

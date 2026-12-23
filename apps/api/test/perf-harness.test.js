@@ -14,6 +14,7 @@ import { Waits, buildIn, dexoptStatus, readLine, refusedIn, sumOf } from '../../
 import { Canary } from '../../../scripts/perf/canary.mjs';
 import { atEdge, cacheControlFor, encodingFor, parseHeaderRules } from '../../../scripts/perf/edge.mjs';
 import {
+  agedAnswer,
   parseLogLine,
   parseMark,
   sinceLaunched,
@@ -22,7 +23,7 @@ import {
   summaryOf,
   trafficBetween,
 } from '../../../scripts/perf/ios-log.mjs';
-import { KeptRuns, reportOfJobs, sameCardAt, takeJob } from '../../../scripts/perf/ios-runs.mjs';
+import { KeptRuns, reportOfJobs, sameCardAt, sameDayAt, takeJob } from '../../../scripts/perf/ios-runs.mjs';
 import { createLink, loopbackTarget, makeCertificate } from '../../../scripts/perf/link.mjs';
 import { countIn } from '../../../scripts/perf/mac.mjs';
 import { parseMark as parseMacMark } from '../../../scripts/perf/mac-app.mjs';
@@ -982,6 +983,21 @@ test('a relaunch is measured only while the test account has the same card', () 
   const at = (time) => Date.parse(`2026-12-23T${time}:00+08:00`);
   assert.deepEqual(['00:00', '10:00', '23:00'].map(at).map(sameCardAt), [true, true, true]);
   assert.deepEqual(['23:01', '23:20', '23:59'].map(at).map(sameCardAt), [false, false, false]);
+});
+
+test('a kept answer is made old without changing its day or what it says', () => {
+  const now = Date.parse('2026-12-23T10:00:00+08:00');
+  const kept = JSON.stringify({ label: 'D2', asOf: 'then', card: { title: 'D2 · 10:20', staleAt: 'later' } });
+  assert.deepEqual(JSON.parse(agedAnswer(kept, 20, now)), {
+    label: 'D2',
+    asOf: '2026-12-23T01:40:00.000Z',
+    card: { title: 'D2 · 10:20', staleAt: '2026-12-23T01:59:00.000Z' },
+  });
+  const at = (time) => Date.parse(`2026-12-23T${time}:00+08:00`);
+  assert.deepEqual(
+    ['00:00', '00:19', '00:20', '12:00'].map((t) => sameDayAt(at(t), 20)),
+    [false, false, true, true],
+  );
 });
 
 test('a visit can give a path up with the reason, and the others are taken to the end', async () => {

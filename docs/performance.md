@@ -540,7 +540,7 @@ the home screen. It launches the app once without timing it, since the first
 launch after an install takes seconds more. It uninstalls the app when it
 ends. `--stub-port` and `--link-port` move it from 8801 and 8802,
 `--udid` names the simulator when more than one is running, and `--group` and `--temp` take a part:
-`setup`, `open`, `tabs` (P4, P6 and P8), `map`, `mapFirst`, `live`,
+`setup`, `open`, `openOld`, `openKnown`, `tabs` (P4, P6 and P8), `map`, `mapFirst`, `live`,
 `widgets`, and `setup.nofix`, `open.nofix`, `tabs.nofix`.
 
 A lease lasts 60 minutes and its end wipes the simulator, so each run is
@@ -556,12 +556,12 @@ Mac's clock, so the app's own times are checked as they are.
 
 **The clock.** Each group has a stub of its own, starting at 10:00 on
 Wednesday 7 October 2026 as the API's does, with its clock and the class
-50 minutes away (20 for `live`) put back before every run. `open` and
-`open.nofix` run on the real time instead: a relaunch reads its kept card by
+50 minutes away (20 for `live`) put back before every run. The `open` groups
+run on the real time instead: a relaunch reads its kept card by
 the phone's own clock until the first answer comes, takes one from October
 for an old one and doesn't show it. The class is still 50 minutes away, so
 from 00:00 to 23:00 in Singapore the card is the same, and the runner refuses
-to start those two groups in the last hour of the day. Take a before and an
+to start those groups in the last hour of the day. Take a before and an
 after of them in the same kind of week: term and vacation differ by a few
 hundred bytes.
 
@@ -585,6 +585,9 @@ tick after the content was set: a frame that has it has been drawn.
 | P2.question | the same tap | "Where do you live?", its list still loading |
 | P3 | `didFinishLaunching`, signed in | a card, kept or fresh |
 | P3b | `didFinishLaunching`, signed in | a card whose answer was asked for since the launch |
+| P3.old | as P3, the kept card 20 minutes old | the kept card marked old, or the fresh one if that comes first |
+| P3b.old | as P3b, the kept card 20 minutes old | the same |
+| P3b.known | as P3b, the last fix 70 s old and no new one to be had | the same |
 | P4.nearby | tapping Nearby | the stops |
 | P4.stops | tapping Stops, no stop pinned | a number of buses out beside a service |
 | P4.settings | tapping Settings | the profile's settings; the app reads it behind the launch's card, so it's nearly always there |
@@ -604,6 +607,11 @@ tick after the content was set: a frame that has it has been drawn.
   the id: location allowed, and none to be had. The app waits up to 1.5 s for
   one. Everywhere else the last fix is seconds old, at PGP. Each run checks
   the app's own `location_wait` line, and is taken again if it was wrong.
+- `openOld` makes the kept card old by changing two times in the app's kept
+  answer (`next.json` in its group folder) between runs: when it was said and
+  when it goes stale. `openKnown` clears the simulator's location after a
+  launch and waits 70 s, so the last fix is one the app would once have
+  waited to replace; ten runs take a quarter of an hour.
 - **A cold launch without the automation.** `agent-device` turns
   accessibility and automation on, and both stay on. iOS then loads their
   bundles into each app that starts: a saved card came 0.80 s after `didFinishLaunching` instead of

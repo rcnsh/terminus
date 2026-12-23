@@ -2,14 +2,14 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { subscribe } from 'node:diagnostics_channel';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parseArgs, promisify } from 'node:util';
 import { startCanary } from './canary.mjs';
-import { parseLogLine, sinceLaunched, startedAs, sumOfWaits, summaryOf, trafficBetween } from './ios-log.mjs';
-import { KeptRuns, reportOfJobs, sameCardAt, takeJob } from './ios-runs.mjs';
+import { agedAnswer, parseLogLine, sinceLaunched, startedAs, sumOfWaits, summaryOf, trafficBetween } from './ios-log.mjs';
+import { KeptRuns, reportOfJobs, sameCardAt, sameDayAt, takeJob } from './ios-runs.mjs';
 import { PROFILES } from './profiles.mjs';
 import { TEMPS, makeResult, median, writeResults } from './results.mjs';
 import { OUT, PORTS, ROOT, WEDNESDAY_10AM_IN_TERM, askJson, ask, pause, startLink, startStub, treeNow } from './stack.mjs';
@@ -47,6 +47,9 @@ const LONGEST_WAIT_MS = 40_000;
 const REACH_TRIES = 6;
 const REACH_AGAIN_MS = 5_000;
 const RECENT_FIX_MS = 500;
+const GROUP = 'group.sh.rcn.terminus';
+const KEPT_AGE_MIN = 20;
+const FIX_AGE_MS = 70_000;
 const RECIPE = 'Debug, -O, whole module, no debug dylib';
 const VARIABLES = ['API_BASE', 'LANG', 'BENCH', 'RESET', 'TOKEN', 'EMAIL'].map((name) => `TERMINUS_${name}`);
 
@@ -60,6 +63,9 @@ const NAMES = {
   'P3.process': 'relaunch to a card on screen, from process start',
   P3b: 'relaunch to a fresh card, from didFinishLaunching',
   'P3b.process': 'relaunch to a fresh card, from process start',
+  'P3.old': 'relaunch to a card on screen, the kept one 20 min old',
+  'P3b.old': 'relaunch to a fresh card, the kept one 20 min old',
+  'P3b.known': 'relaunch to a fresh card, the last fix over a minute old',
   'P4.nearby': 'open Nearby',
   'P4.stops': 'open Stops',
   'P4.settings': 'open Settings',
@@ -197,6 +203,16 @@ class Phone {
       this.waiters.add(look);
       look();
     });
+  }
+
+  async first(metrics, since) {
+    await Promise.race(metrics.map((metric) => this.mark(metric, since)));
+    return metrics.flatMap((metric) => this.marksSince(metric, since)).sort((a, b) => a.until - b.until)[0];
+  }
+
+  async ageKeptAnswer(min) {
+    const file = join(await this.simctl('get_app_container', APP, GROUP), 'next.json');
+    writeFileSync(file, agedAnswer(readFileSync(file, 'utf8'), min, Date.now()));
   }
 
   marksSince(metric, since) {
@@ -394,6 +410,45 @@ const open = {
   },
 };
 
+const openOld = {
+  pinned: false,
+  temps: ['cold'],
+  async before(b) {
+    await b.signIn();
+    await b.openSignedIn();
+  },
+  async once(b) {
+    if (!sameCardAt(Date.now()) || !sameDayAt(Date.now(), KEPT_AGE_MIN))
+      throw new WrongState('around midnight in Singapore the kept card is from another day: run this earlier or later');
+    await b.setClock();
+    await b.place();
+    await b.phone.simctl('terminate', APP).catch(() => {});
+    await b.phone.ageKeptAnswer(KEPT_AGE_MIN);
+    const since = await b.relaunch();
+    const fresh = await b.phone.mark('launch_fresh_card', since);
+    const shown = await b.phone.first(['launch_old_card', 'launch_first_card'], since);
+    await b.checkFix(since);
+    return { 'P3.old': await b.took(sinceLaunched(shown)), 'P3b.old': await b.took(sinceLaunched(fresh)) };
+  },
+};
+
+const openKnown = {
+  pinned: false,
+  temps: ['cold'],
+  before: (b) => b.signIn(),
+  async once(b) {
+    await b.openSignedIn();
+    await b.phone.simctl('terminate', APP).catch(() => {});
+    await b.phone.simctl('location', 'clear');
+    await pause(FIX_AGE_MS);
+    const since = await b.relaunch();
+    const fresh = await b.phone.mark('launch_fresh_card', since);
+    const [asked] = b.phone.marksSince('location_wait', since);
+    if (asked?.fix !== 'yes') throw new WrongState('the last fix was gone');
+    return { 'P3b.known': await b.took(sinceLaunched(fresh)) };
+  },
+};
+
 const tabs = {
   async before(b) {
     await b.signIn();
@@ -550,7 +605,7 @@ const widgets = {
   },
 };
 
-const GROUPS = { setup, open, tabs, map, mapFirst, live, widgets };
+const GROUPS = { setup, open, openOld, openKnown, tabs, map, mapFirst, live, widgets };
 const NO_FIX = ['setup', 'open', 'tabs'];
 
 function jobsFor() {
@@ -694,7 +749,7 @@ async function main() {
   if (o.report) return report(jobs, kept, commit);
   if (!o['agent-device']) throw new Error('say which agent-device drives the leased simulator: --agent-device <path> or AGENT_DEVICE');
   if (jobs.some((job) => job.group.pinned === false) && !sameCardAt(Date.now()))
-    throw new Error('from 23:00 to midnight in Singapore the test account has another card, so open and open.nofix can’t be measured');
+    throw new Error('from 23:00 to midnight in Singapore the test account has another card, so the open groups can’t be measured');
   if (o.again) for (const job of jobs) rmSync(kept.file(job), { force: true });
   const began = Date.now();
   const own = countOwnConnections();

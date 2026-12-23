@@ -66,3 +66,9 @@ export function summaryOf(taken) {
     ...(waits.length ? { waits: Object.fromEntries(waits) } : {}),
   };
 }
+
+export function agedAnswer(json, min, now) {
+  const answer = JSON.parse(json);
+  const said = new Date(now - min * 60_000).toISOString();
+  return JSON.stringify({ ...answer, asOf: said, card: { ...answer.card, staleAt: new Date(now - 60_000).toISOString() } });
+}
