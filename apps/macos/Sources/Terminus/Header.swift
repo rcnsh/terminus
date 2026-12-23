@@ -6,12 +6,13 @@ struct Header: View {
 
     var body: some View {
         let a = model.showNearby ? model.plan : model.shown
-        let resting = !model.showNearby && a?.mode == "rest"
+        let old = !model.showNearby && model.isOld(a, at: model.clock)
+        let resting = !model.showNearby && !old && a?.mode == "rest"
         let offline = !model.showNearby && model.target == .plan ? model.offlinePick(at: model.clock) : nil
         HStack(alignment: .center, spacing: 12) {
             IconTile(
                 system: model.showNearby
-                    ? "location.fill" : resting ? "moon.zzz.fill" : a?.arrived == true ? "checkmark.circle.fill" : "bus.fill",
+                    ? "location.fill" : resting ? "moon.zzz.fill" : !old && a?.arrived == true ? "checkmark.circle.fill" : "bus.fill",
                 tint: .brand
             )
             Ticking(every: 1) { now in
@@ -64,7 +65,7 @@ struct Header: View {
         .onChange(of: model.error) { _, e in announce(e) }
     }
 
-    private struct Lines {
+    struct Lines {
         var head: String
         var big: String
         var dimmed = false
@@ -72,16 +73,16 @@ struct Header: View {
         var finding = false
     }
 
-    private func lines(_ a: NextAnswer?, resting: Bool, offline: OfflineDay.Pick?, now: Date) -> Lines {
-        let head = offline.map { OfflineDay.lines($0).head } ?? heading(a)
+    func lines(_ a: NextAnswer?, resting: Bool, offline: OfflineDay.Pick?, now: Date) -> Lines {
+        let old = !model.showNearby && model.isOld(a, at: model.clock)
+        let head = offline.map { OfflineDay.lines($0).head } ?? heading(a, old: old)
         if let p = offline.flatMap({ _ in model.offlinePick(at: now) }) {
             let text = L("Offline")
             return Lines(head: head, big: OfflineDay.lines(p).big, status: (.gray, text, text))
         }
-        let old = !model.showNearby && model.isOld(a, at: now)
         var out = Lines(
             head: head,
-            big: model.showNearby ? L("Departures near you") : (a?.isClassPlan == true ? a?.leaveHeadline(now: now) ?? big(a) : big(a)),
+            big: model.showNearby ? L("Departures near you") : big(a, old: old, now: now),
             dimmed: old)
         let sure = { (s: String) in [s, model.showNearby ? nil : a?.card?.quality].compactMap { $0 }.joined(separator: " · ") }
         if old {
@@ -114,8 +115,9 @@ struct Header: View {
         return out
     }
 
-    private func big(_ a: NextAnswer?) -> String {
+    private func big(_ a: NextAnswer?, old: Bool, now: Date) -> String {
         guard let a else { return L("Checking…") }
+        if a.isClassPlan, let leave = old ? a.card?.leaveBy : a.leaveHeadline(now: now) { return leave }
         return a.card?.title ?? a.label
     }
 
@@ -141,12 +143,12 @@ struct Header: View {
 
     private var updatedAt: String { model.updated.map { " · \(campusTime($0))" } ?? "" }
 
-    private func heading(_ a: NextAnswer?) -> String {
+    private func heading(_ a: NextAnswer?, old: Bool) -> String {
         if model.showNearby { return L("Nearby") }
         guard let a else { return L("Next bus") }
         if a.mode == "rest" { return L("Off hours") }
         if a.isFree { return L("Today") }
-        if let p = a.card?.phaseText, let d = a.dest { return "\(p) · \(d.label)" }
+        if !old, let p = a.card?.phaseText, let d = a.dest { return "\(p) · \(d.label)" }
         if let h = a.card?.heading { return h }
         if a.mode == "nearby" { return L("Nearby") }
         return L("Next bus")

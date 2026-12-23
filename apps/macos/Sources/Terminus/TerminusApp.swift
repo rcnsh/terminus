@@ -67,7 +67,7 @@ private struct MenuBarLabel: View {
 
     var body: some View {
         let title = model.menuTitle(at: model.clock)
-        let icon = model.resting ? "moon.zzz.fill" : "bus.fill"
+        let icon = model.resting && !model.isOld(model.plan, at: model.clock) ? "moon.zzz.fill" : "bus.fill"
         Group {
             if let title {
                 Text("\(Image(systemName: icon)) \(Text(verbatim: title))")

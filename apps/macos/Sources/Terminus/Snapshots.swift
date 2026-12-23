@@ -185,9 +185,16 @@
                     return m
                 }
                 let fresh = later.addingTimeInterval(-1_080)
+                let evening = later.addingTimeInterval(50_400)
                 let cases: [(String, AppModel, Date)] = [
                     ("old", model(), later),
                     ("old-place", model("place.json"), later),
+                    ("old-riding", model("riding.json", at: evening), evening),
+                    ("old-arrived", model("arrived.json", at: evening), evening),
+                    ("old-class-started", model("class-started.json", at: evening), evening),
+                    ("old-rest", model("rest.json", at: evening), evening),
+                    ("old-free", model("free.json", at: evening), evening),
+                    ("old-last-bus", model("last-bus-warning.json", at: evening), evening),
                     ("old-finding", with(model()) { $0.finding = true }, later),
                     ("old-failed", with(model(day: nil)) { $0.error = L("Offline") }, later),
                     ("finding", with(model(at: fresh)) { $0.finding = true }, fresh),

@@ -195,7 +195,8 @@ final class AppModel {
         checkForUpdate()
         clockTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(30), tolerance: .seconds(5))
+                let wait = self?.untilOld(at: ServerClock.now) ?? 30
+                try? await Task.sleep(for: .seconds(wait), tolerance: .seconds(wait < 30 ? 0.1 : 5))
                 guard let self, !self.paused else { continue }
                 self.catchUpClock()
             }
@@ -204,9 +205,12 @@ final class AppModel {
 
     private func catchUpClock() {
         let now = ServerClock.now
-        if menuTitle(at: now) != menuTitle(at: clock) || isOld(plan, at: now) != isOld(plan, at: clock) {
-            clock = now
-        }
+        let aged = [plan, shown].contains { isOld($0, at: now) != isOld($0, at: clock) }
+        if aged || menuTitle(at: now) != menuTitle(at: clock) { clock = now }
+    }
+
+    func untilOld(at now: Date) -> TimeInterval {
+        [plan, shown].compactMap { $0?.staleAt?.timeIntervalSince(now) }.filter { $0 > 0 }.map { $0 + 0.1 }.reduce(30, min)
     }
 
     var today: DayPlan? { day.flatMap { $0.date == OfflineDay.sgtDate(clock) ? $0 : nil } }

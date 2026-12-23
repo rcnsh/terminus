@@ -190,3 +190,36 @@ extension TokenStoreTests {
         #expect(!app.planKept && app.error == nil)
     }
 }
+
+@MainActor @Test func anOldCardKeepsItsTitleAndSaysNothingAboutNow() throws {
+    let app = AppModel(snapshot: true)
+    let header = Header(model: app)
+    let expected = [
+        "riding": ("Next class · GEA1000 @ UTown", "On the R2"), "arrived": ("Going to COM 3", "You're here"),
+        "class-started": ("Next class · GEA1000 @ UTown", "Leave by 09:00"), "rest": ("Off hours", "Day starts 10:00"),
+        "free": ("Today", "No classes today"), "last-bus-warning": ("Heading home", "D2 · 22:44"),
+    ]
+    app.updated = parseISODate("2026-08-27T01:00:00Z")
+    let night = parseISODate("2026-08-27T15:30:00Z")!
+    app.clock = night
+    for (name, (head, title)) in expected {
+        let a = try JSONDecoder().decode(NextAnswer.self, from: Data(contentsOf: fixtures.appendingPathComponent("\(name).json")))
+        #expect(app.isOld(a, at: night), "\(name)")
+        let l = header.lines(a, resting: false, offline: nil, now: night)
+        #expect(l.head == head, "\(name)")
+        #expect(l.big == title, "\(name)")
+        #expect(l.dimmed, "\(name)")
+        #expect(l.status?.text == "Updated \(campusTime(app.updated!))", "\(name)")
+    }
+}
+
+@MainActor @Test func theClockCatchesUpAsTheCardOnScreenGetsOld() throws {
+    let app = AppModel(snapshot: true)
+    app.answers = [.place(key: "mrt"): try JSONDecoder().decode(NextAnswer.self, from: golden("place"))]
+    let stale = app.answers[.place(key: "mrt")]!.staleAt!
+    #expect(app.untilOld(at: stale.addingTimeInterval(-5)) == 30)
+    app.target = .place(key: "mrt")
+    #expect(abs(app.untilOld(at: stale.addingTimeInterval(-5)) - 5.1) < 0.01)
+    #expect(app.untilOld(at: stale.addingTimeInterval(-300)) == 30)
+    #expect(app.untilOld(at: stale) == 30)
+}

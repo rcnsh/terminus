@@ -4314,7 +4314,10 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   kept. At launch the skew is taken up first; then today's card shows at
   once, as an old card (muted, no times, "Updating times…", "These times are
   old" once a refresh fails) when it is past its `staleAt`. One from an
-  earlier day isn't shown, nor is one opened on after midnight. A kept answer
+  earlier day isn't shown, nor is one opened on after midnight. An old card
+  looks the same whatever it was for (a ride, arrived, in class, off hours)
+  and however it got old: its title and what it is for stay, with the bus
+  icon; the phase, warnings, notices and "Leave now" go. A kept answer
   never counts as asked for (`planFetched` stays nil), puts no text in the
   menu bar and never reaches `LeaveNotifier`.
 - **Waiting on the server** (`Quiet`, `Outdated` in `Api.swift`). A 429's
