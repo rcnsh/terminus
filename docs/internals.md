@@ -4329,12 +4329,17 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   then one asks again in case `config:minClient` was lowered. Each app
   keeps its own copy of `KEYED`; `outdated-routes.test.js` fails when one
   misses a route.
-- **Saving the profile** (`Api.changeProfile`, `SetupModel.edit`): the Mac
-  sends `If-Match` as the website does, makes only its own change again on
-  a 412 (three tries), shows changes at once and saves 0.4 s after the last
-  click, one save at a time, putting them back if the save fails. An import
-  replaces the profile, so edits are refused while one runs and waiting
-  saves go first.
+- **Saving the profile** (`SetupModel.edit`): a change shows at once and is
+  sent at once; a stepper or a time waits 0.4 s for the next one, or until
+  its page is left. One save is in flight at a time, and changes made
+  meanwhile go together in the next. Each is one `PUT` with the `If-Match` of
+  the last read, save or import; on a 412 the profile is read and only the
+  change made again (three tries). A failure puts back what failed and still
+  sends what waited. The foot of the Settings window says "Saving…" after a
+  second, "Saved" for two, and "Not saved." with the reason for four; setup
+  says only the last. An import replaces the profile, so edits are refused
+  while one runs and waiting saves go first. The language, set outside these
+  windows, still reads before it saves (`Api.changeProfile`).
 - **Starting without an email**: the popover shows its main screen at the tap
   and makes the account behind it; if that fails the start screen comes back
   with the reason. The reply's profile and `me` are what the setup window

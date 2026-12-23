@@ -1031,6 +1031,12 @@ struct Api {
         try await send("GET", "/api/me/profile")
     }
 
+    func taggedProfile() async throws -> (Data, String?) { try await sendTagged("GET", "/api/me/profile") }
+
+    func saveProfile(_ profile: Data, ifMatch: String?) async throws -> (Data, String?) {
+        try await sendTagged("PUT", "/api/me/profile", json: profile, ifMatch: ifMatch)
+    }
+
     func changeProfile(_ change: @Sendable (inout [String: Any]) -> Void) async throws -> [String: Any] {
         try await Self.changeProfile(
             read: { try await sendTagged("GET", "/api/me/profile") },
@@ -1057,8 +1063,8 @@ struct Api {
         }
     }
 
-    func importTimetable(_ share: String) async throws -> Data {
-        try await send("POST", "/api/me/import", json: JSONSerialization.data(withJSONObject: ["share": share]))
+    func importTimetable(_ share: String) async throws -> (Data, String?) {
+        try await sendTagged("POST", "/api/me/import", json: JSONSerialization.data(withJSONObject: ["share": share]))
     }
 
     func campusJSON(etag: String? = nil) async throws -> (Data, String?)? {

@@ -30,16 +30,29 @@ final class SetupModel {
 
     var onSaved: @MainActor () -> Void = {}
 
-    init(session: @escaping @MainActor () -> Int = { AppModel.shared.session }) {
+    private let announces: Bool
+    private let server: @MainActor () -> Server
+
+    init(
+        session: @escaping @MainActor () -> Int = { AppModel.shared.session }, announces: Bool = false,
+        server: @escaping @MainActor () -> Server = { .account(Api(token: TokenStore.read())) }
+    ) {
         self.session = session
+        self.announces = announces
+        self.server = server
     }
 
     #if DEBUG
         init(
             profile: [String: Any], campus: Campus, devices: [Device]? = nil, pairCode: String? = nil,
-            session: @escaping @MainActor () -> Int = { 0 }
+            session: @escaping @MainActor () -> Int = { 0 }, announces: Bool = false, version: String? = nil, saveState: SaveState? = nil,
+            server: @escaping @MainActor () -> Server = { .account(Api(token: TokenStore.read())) }
         ) {
             self.session = session
+            self.announces = announces
+            self.version = version
+            self.saveState = saveState
+            self.server = server
             owner = session()
             self.profile = profile
             self.campus = campus
@@ -56,6 +69,11 @@ final class SetupModel {
         sending = nil
         pending = []
         confirmed = nil
+        version = nil
+        slow?.cancel()
+        slow = nil
+        stateTask?.cancel()
+        saveState = nil
         profile = nil
         message = nil
         imported = nil
@@ -73,13 +91,14 @@ final class SetupModel {
         message = nil
         if let new, let base = new.profile {
             profile = base
+            version = new.version
             me = new.me
             owner = s
             await loadCampus(s)
             return
         }
         do {
-            async let p = api.profile()
+            async let p = api.taggedProfile()
             let changes = campusChanges
             async let c = CampusStore.shared.load(self, token: TokenStore.read()) { [weak self] in
                 guard let self, let c = $0.campus else { return }
@@ -88,13 +107,17 @@ final class SetupModel {
             }
             async let m = try? api.me()
             async let ch = try? api.choices()
-            let loaded = try object(await p)
+            let (data, tag) = try await p
+            let loaded = try object(data)
             guard let cam = try await c.campus else { throw CampusCopy.unreadable }
             let who = await m
             let chosen = await ch
             guard current(s) else { return }
             owner = s
-            if !saving { profile = loaded }
+            if !saving {
+                profile = loaded
+                version = tag
+            }
             Clock.pref = clock
             if campusChanges == changes { campus = cam }
             me = who
@@ -249,42 +272,78 @@ final class SetupModel {
     func setHomeWalk(_ min: Int) {
         let range = limits.homeWalkMin
         let walk = Swift.min(range.upperBound, Swift.max(range.lowerBound, min))
-        edit { $0["homeWalkMin"] = walk }
+        edit(.run) { $0["homeWalkMin"] = walk }
     }
     func setPace(_ pace: String) { edit { $0["walkPace"] = pace } }
     func setFullBusMargin(_ on: Bool) { edit { $0["fullBusMargin"] = on } }
     func setPublicBuses(_ on: Bool) { edit { $0["publicBuses"] = on } }
     func setPreferBus(_ on: Bool) { edit { $0["preferBus"] = on } }
-    func setDayStart(_ min: Int) { if min < dayEndMin { edit { $0["dayStartMin"] = min } } }
-    func setDayEnd(_ min: Int) { if min > dayStartMin { edit { $0["dayEndMin"] = min } } }
+    func setDayStart(_ min: Int) { if min < dayEndMin { edit(.run) { $0["dayStartMin"] = min } } }
+    func setDayEnd(_ min: Int) { if min > dayStartMin { edit(.run) { $0["dayEndMin"] = min } } }
     func setGapHours(_ h: Double) {
         let hours = Swift.min(12, Swift.max(0.5, h))
-        edit { $0["gapHours"] = hours }
+        edit(.run) { $0["gapHours"] = hours }
     }
     func setClock(_ pref: String) {
         Clock.pref = pref
         edit { $0["clock"] = pref }
     }
 
+    enum SaveState: Equatable {
+        case saving, saved
+        case failed(String)
+
+        var text: String {
+            switch self {
+            case .saving: L("Saving…")
+            case .saved: L("Saved")
+            case .failed(let why): L("Not saved. %@", why)
+            }
+        }
+
+        var failed: Bool { if case .failed = self { true } else { false } }
+    }
+
+    struct Server: Sendable {
+        let read: @Sendable () async throws -> (Data, String?)
+        let save: @Sendable (Data, String?) async throws -> (Data, String?)
+
+        static func account(_ api: Api) -> Server {
+            Server(read: { try await api.taggedProfile() }, save: { try await api.saveProfile($0, ifMatch: $1) })
+        }
+    }
+
+    enum Pace {
+        case tap, run
+
+        static let holdMs = 400
+    }
+
+    private(set) var saveState: SaveState?
+    @ObservationIgnored private var stateTask: Task<Void, Never>?
+    @ObservationIgnored private var slow: Task<Void, Never>?
     private var saveTask: Task<Void, Never>?
     private var sending: Task<Void, Never>?
     private var sends = 0
     private var editedAt = Marks.now
     private var pending: [@Sendable (inout [String: Any]) -> Void] = []
     private var confirmed: [String: Any]?
+    private var version: String?
     var saving: Bool { saveTask != nil || sending != nil || !pending.isEmpty }
 
-    func edit(_ change: @escaping @Sendable (inout [String: Any]) -> Void) {
+    func edit(_ pace: Pace = .tap, _ change: @escaping @Sendable (inout [String: Any]) -> Void) {
         guard let current = profile, !importing, owner == session() else { return }
         if !saving { confirmed = current }
         var next = current
         change(&next)
         profile = next
-        if pending.isEmpty { editedAt = Marks.now }
+        editedAt = Marks.now
         pending.append(change)
         saveTask?.cancel()
+        saveTask = nil
+        guard pace == .run else { return send() }
         saveTask = Task {
-            try? await Task.sleep(for: .milliseconds(400))
+            try? await Task.sleep(for: .milliseconds(Pace.holdMs))
             guard !Task.isCancelled else { return }
             saveTask = nil
             send()
@@ -299,43 +358,99 @@ final class SetupModel {
         }
         let changes = pending
         pending = []
-        let edited = editedAt
-        let api = api
+        let server = server()
         sends += 1
         let id = sends
+        saySaving()
         sending = Task {
             do {
-                let saved = try await api.changeProfile { p in
-                    for change in changes { change(&p) }
-                }
+                try await save(changes, to: server, for: mine)
                 if sends == id { sending = nil }
                 guard current(mine) else { return }
-                Marks.took(.profileSave, begun: edited)
-                confirmed = saved
-                var shown = saved
-                for change in pending { change(&shown) }
-                profile = shown
+                showPending()
                 message = nil
                 onSaved()
-                if saveTask == nil { send() }
+                if pending.isEmpty { saved() }
             } catch {
                 if sends == id { sending = nil }
                 guard current(mine) else { return }
-                saveTask?.cancel()
-                saveTask = nil
-                pending = []
-                if let confirmed { profile = confirmed }
-                message = (error as? ApiError).map { L("Not saved: %@", $0.message) } ?? L("Not saved: couldn't reach terminus")
+                showPending()
+                Clock.pref = clock
+                say(.failed(failureMessage(error)), for: .seconds(4))
+            }
+            if saveTask == nil { send() }
+        }
+    }
+
+    private func save(_ changes: [@Sendable (inout [String: Any]) -> Void], to server: Server, for mine: Int) async throws {
+        var tries = 0
+        while true {
+            tries += 1
+            if version == nil {
+                let (data, tag) = try await server.read()
+                guard current(mine) else { return }
+                confirmed = try object(data)
+                version = tag
+            }
+            var next = confirmed ?? [:]
+            for change in changes { change(&next) }
+            do {
+                let (data, tag) = try await server.save(JSONSerialization.data(withJSONObject: next), version)
+                guard current(mine) else { return }
+                confirmed = try object(data)
+                version = tag
+                return
+            } catch let e as ApiError where e.status == 412 && tries < 3 {
+                guard current(mine) else { return }
+                version = nil
             }
         }
     }
 
-    func flush() async {
-        if saveTask != nil {
-            saveTask?.cancel()
-            saveTask = nil
-            send()
+    private func showPending() {
+        guard var shown = confirmed else { return }
+        for change in pending { change(&shown) }
+        profile = shown
+    }
+
+    private func saySaving() {
+        guard announces, slow == nil else { return }
+        slow = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            say(.saving)
         }
+    }
+
+    private func saved() {
+        let edited = editedAt
+        guard announces else { return Marks.took(.profileSave, begun: edited) }
+        say(.saved, for: .seconds(2))
+        Marks.tookOnceDrawn(.profileSave, begun: edited)
+    }
+
+    private func say(_ state: SaveState, for time: Duration? = nil) {
+        if state != .saving {
+            slow?.cancel()
+            slow = nil
+        }
+        stateTask?.cancel()
+        saveState = state
+        guard let time else { return }
+        stateTask = Task {
+            try? await Task.sleep(for: time)
+            if !Task.isCancelled { saveState = nil }
+        }
+    }
+
+    func sendNow() {
+        saveTask?.cancel()
+        saveTask = nil
+        send()
+    }
+
+    func flush() async {
+        sendNow()
         let mine = session()
         while let s = sending, current(mine) { await s.value }
     }
@@ -497,8 +612,10 @@ final class SetupModel {
         await flush()
         guard current(s) else { return }
         do {
-            let r = ImportResult(try object(await api.importTimetable(share)))
+            let (data, tag) = try await api.importTimetable(share)
+            let r = ImportResult(try object(data))
             guard current(s) else { return }
+            version = tag
             imported = r
             profile = r.profile
             unplaced = r.unplaced
@@ -656,6 +773,7 @@ struct SetupView: View {
                             default: PermissionsStep(app: app)
                             }
                             if let m = setup.message { Text(m).font(.callout).foregroundStyle(Color.bad).announced(m) }
+                            SaveLine(state: setup.saveState)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 4)
@@ -678,6 +796,7 @@ struct SetupView: View {
         .frame(width: 460, height: 540)
         .task(id: app.session) { if setup.profile == nil || setup.stale { await setup.load(new: app.takeNewAccount()) } }
         .onChange(of: app.session) { step = 0 }
+        .onChange(of: step) { setup.sendNow() }
     }
 
     private func finish() {
@@ -691,8 +810,23 @@ struct SetupView: View {
                 await app.setupDone()
                 await marked
             }
+            if let failed = setup.saveState, failed.failed { app.error = failed.text }
         }
         dismissWindow(id: "setup")
+    }
+}
+
+struct SaveLine: View {
+    let state: SetupModel.SaveState?
+
+    var body: some View {
+        if let state {
+            Text(state.text)
+                .font(.callout)
+                .foregroundStyle(state.failed ? Color.bad : .secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .announced(state.text)
+        }
     }
 }
 

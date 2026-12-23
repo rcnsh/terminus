@@ -54,7 +54,7 @@ struct SettingsWindow: View {
     @State private var loaded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(app: AppModel, setup: SetupModel = SetupModel(), pane: SettingsPane = .trips) {
+    init(app: AppModel, setup: SetupModel = SetupModel(announces: true), pane: SettingsPane = .trips) {
         self.app = app
         _setup = State(initialValue: setup)
         _pane = State(initialValue: pane)
@@ -84,6 +84,7 @@ struct SettingsWindow: View {
                 .environment(\.settingsScroll, proxy)
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: pane)
+            .safeAreaInset(edge: .bottom, spacing: 0) { SettingsFoot(state: setup.saveState) }
             .navigationTitle((pane ?? .trips).title)
             .toolbar {
                 ToolbarItem(placement: .navigation) {
@@ -100,6 +101,7 @@ struct SettingsWindow: View {
         }
         .frame(minWidth: 640, idealWidth: 700, minHeight: 460, idealHeight: 540)
         .onChange(of: pane) { old, _ in
+            setup.sendNow()
             if let old, !going { visited.append(old) }
             going = false
         }
@@ -138,6 +140,21 @@ struct SettingsWindow: View {
         guard let last = visited.popLast() else { return }
         going = true
         pane = last
+    }
+}
+
+struct SettingsFoot: View {
+    let state: SetupModel.SaveState?
+
+    var body: some View {
+        if state != nil {
+            SaveLine(state: state)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 8)
+                .background(.bar)
+                .overlay(alignment: .top) { Divider() }
+        }
     }
 }
 

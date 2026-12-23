@@ -705,7 +705,7 @@ the frame is rendered.
 | P5c | the same | everything rendered, streets included |
 | P5.first, P5c.first | the same, with no map file or cache on disk | the same |
 | P5b | choosing a service's pill | the first frame with one of its buses in it |
-| P6 | switching "Allow for packed buses" | the server's answer to the save |
+| P6 | switching "Allow for packed buses" | "Saved" at the window's foot (before it was there, the server's answer) |
 | P8 | choosing the KR MRT favourite | its card, kept or fresh |
 | P2 | "Use terminus without an email" | the popover's signed-in screen |
 | P1 | the sum of a first run's waits: process start to the sign-in screen, and that tap | a card |
@@ -726,7 +726,6 @@ the frame is rendered.
 - `aborted` and `connections` are extra fields: the requests cut off, and
   the connections opened, before the wait ended. `bytes` counts headers and
   bodies.
-- P6 includes the 0.4 s the app waits for more changes.
 - On wifi, P4.nearby and P8 cold end at about 125 ms or about 525 ms, at
   random, though the answer arrives as fast each time. Why isn't known. Their
   median is whichever came more often: compare the runs.
