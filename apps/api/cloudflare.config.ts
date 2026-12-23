@@ -25,6 +25,7 @@ function site(mode: string | undefined) {
 				TIMELAPSE_ENABLED: bindings.text("on"),
 				ETA_MODEL: bindings.text("shadow"),
 				TRIP_ROWS: bindings.text("off"),
+				KV_COPIES: bindings.text("off"),
 				APNS_TOPIC: bindings.text("sh.rcn.terminus"),
 				...moved(),
 			},
@@ -48,6 +49,7 @@ function site(mode: string | undefined) {
 			APNS_TOPIC: bindings.text("sh.rcn.terminus.beta"),
 			ETA_MODEL: bindings.text("off"),
 			TRIP_ROWS: bindings.text("on"),
+			KV_COPIES: bindings.text("on"),
 			...moved(),
 		},
 	};
@@ -92,6 +94,9 @@ export default defineConfig(({ mode }) => {
 			triggers: [
 				triggers.scheduled({
 					schedule: "*/15 * * * *",
+				}),
+				triggers.scheduled({
+					schedule: "*/2 * * * *",
 				}),
 			],
 			env: {

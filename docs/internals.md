@@ -149,7 +149,9 @@ are set in `cloudflare.config.ts`. One is `ETA_MODEL`, `shadow` on the stable si
 "The operator's switches") and `off` on the beta. Unset is off too. Another is
 `TRIP_ROWS`, `on` on the beta and `off` on the stable site until the steps in
 [releasing.md](agents/releasing.md) have been followed there: `on` reads today's
-trips from D1 (see "The trip engine").
+trips from D1 (see "The trip engine"). The last is `KV_COPIES`, `on` on the beta and
+`off` on the stable site: `on` keeps a copy of two KV settings in D1 (ADR 0036; see
+"The KV settings copied to D1").
 Everything in [src/types.ts](../apps/api/src/types.ts)'s `Env`
 but KV is optional at run time: `/api/health` says what's missing.
 The bindings not named above: `DB` (D1, the accounts; the public API runs
@@ -2638,6 +2640,13 @@ call NUS refuses. State tied to one deployment's bindings is kept
 per binding (`perScope`, keyed by `env.KV`), so a test's fresh env starts
 clean with no reset hook.
 
+The Worker has two cron triggers, told apart by the event's own schedule
+(`CRONS`, `runScheduled` in [src/ops/monitor.ts](../apps/api/src/ops/monitor.ts)).
+The one every 15 minutes does all the work called "the cron" in these docs. The one
+every 2 minutes only copies `config:minClient` from KV to D1 (ADR 0036): it calls
+nothing but KV and D1, and does nothing with `KV_COPIES` off. A schedule the code
+doesn't know does nothing.
+
 The cron handler awaits its run rather than leaving it to `waitUntil`: a
 run that outlived the handler could be cut off partway, with the
 trigger's history still saying it succeeded. An unhandled error is logged
@@ -2742,6 +2751,16 @@ failure note that threw), `breaker note` (the beta's `monitor:seen`, or a
 `calendar load` and `calendar retry mark`. An Analytics Engine row the
 dataset refuses is only logged (`analytics row <kind> lost`), once per 10
 minutes per kind, since counting it would need another row.
+
+**The KV settings copied to D1.** With `KV_COPIES` on, `kv_copies` holds the text of
+`config:minClient` and `calendar:data` as KV last gave it, or NULL for a key KV
+does not have, and when KV was asked (`checked`; ADR 0036,
+[src/kvcopies.ts](../apps/api/src/kvcopies.ts)). A cron trigger of its own copies the
+minimum every 2 minutes, the 15-minute cron copies both, and `refreshCalendar`
+copies a calendar as it writes it. A copy never replaces one checked later.
+When KV or D1 fails, the row keeps its old `checked` and so grows too old to be
+used, and the failure is logged like any cron step's, as `cron minimum version copy`
+or `cron kv copies`. With the switch off nothing is read for a copy or written.
 
 **KV holds small, slow-changing state; arrivals stay in the edge cache.** The guest token
 and device id, the `config:appVersion` override and the `config:timelapse`
@@ -5225,6 +5244,7 @@ src/http.ts                JSON responses, query parsing, CORS, security headers
 src/types.ts               Env (bindings and secrets) and the API's shared types
 src/async-hooks.d.ts       Types for node:async_hooks, the one Node API used
 src/geo.ts                 Distance (a leaf module)
+src/kvcopies.ts            Two KV settings copied to D1 (`kv_copies`)
 src/i18n.ts                Every server string in English and Chinese
 src/origin.ts              Which Worker this is: stable or beta (isBeta); emailed links' origin (linkOrigin)
 

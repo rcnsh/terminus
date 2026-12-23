@@ -22,7 +22,7 @@ import { phaseAt, sgtMinute } from './site/pagesky.ts';
 import { CORS, type Tagged, clientKey, coordsFrom, json, jsonCached, numParam, sendTagged, withSecurityHeaders } from './http.ts';
 import { handleMe } from './accounts/me.ts';
 import { KEYED, UPDATE_REQUIRED, accountsConfigured, clientOutdated, hasSessionCookie } from './accounts/accounts.ts';
-import { answering, answeringSince, feedDownSince, feedStatus, readUpstream, runCron, statusRecords } from './ops/monitor.ts';
+import { answering, answeringSince, feedDownSince, feedStatus, readUpstream, runScheduled, statusRecords } from './ops/monitor.ts';
 import { ltaConfigured } from './feeds/lta.ts';
 import { calendarThrough } from './timetable/calendar.ts';
 import { llmsTxt, robotsTxt, SITEMAP } from './site/seo.ts';
@@ -348,10 +348,10 @@ async function versionLookup(env: Env, nowMs: number): Promise<Record<string, un
 const ME_DEPS: MeDeps = { answerFor, collectArrivals };
 
 export default {
-  async scheduled(_event: ScheduledController, bindings: Env, _ctx: ExecutionContext): Promise<void> {
+  async scheduled(event: ScheduledController, bindings: Env, _ctx: ExecutionContext): Promise<void> {
     const env = withTimedBindings(bindings);
     scopeCache(env);
-    await runCron(env, Date.now());
+    await runScheduled(env, event.cron, Date.now());
   },
 
   async fetch(req: Request, bindings: Env, ctx: ExecutionContext): Promise<Response> {

@@ -18,6 +18,7 @@ apps/api/
     openapi.ts        OpenAPI 3.1 spec (a test fails if routes drift from it); its paths,
                       schemas, shared parts and the /docs page are in openapi/
     origin.ts         Which Worker this is, stable or beta (isBeta); emailed links' origin
+    kvcopies.ts       Two KV settings copied to D1 (`kv_copies`), so a new isolate waits for no KV read
     geo.ts, clock.ts  Distance on the Earth; clock times and lateness, worded once
     analytics-rows.ts Every Analytics Engine row's columns, declared once (ROWS);
                       writeRow writes by name, COL gives queries the columns
@@ -78,7 +79,7 @@ apps/api/
     timelapse.ts, timelapsedo.ts  The timelapse recorder (rule 2's one exception)
                       and /api/timelapse/days; one Durable Object per Singapore day
   src/ops/            Running it: the cron, the dashboard, its statistics, reports
-    monitor.ts        15-minute cron: feed health, incidents, housekeeping
+    monitor.ts        15-minute cron: feed health, incidents, housekeeping; which cron runs what (CRONS)
     admin.ts          /api/admin/stats for the dashboard; analytics.ts logs to Analytics Engine
     collect.ts        The dashboard's switches for the statistics below, all off until turned on
     usage.ts, eta.ts, apperrors.ts  Daily active counts; the feed's arrival times against

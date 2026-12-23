@@ -9,9 +9,10 @@ import { GRAPH_PUBLIC } from '../answer/graph.ts';
 import { KV_APP_VERSION, UpstreamRejected, appVersion } from '../feeds/auth.ts';
 import { autoUpdateVersion, type AutoResult } from '../feeds/appversion.ts';
 import { calendarThrough, semesterSoon, termFrom, termName } from '../timetable/calendar.ts';
-import { loadCalendar, refreshCalendar } from '../timetable/calendarsync.ts';
+import { CALENDAR_DATA_KEY, loadCalendar, refreshCalendar } from '../timetable/calendarsync.ts';
 import { pruneCrowdSeen } from '../answer/crowd.ts';
-import { ACCOUNT_TTL, mail } from '../accounts/accounts.ts';
+import { ACCOUNT_TTL, KV_MIN_CLIENT, mail } from '../accounts/accounts.ts';
+import { copyFromKv } from '../kvcopies.ts';
 import { type Notice, pushEnabled, remindUser } from '../push/push.ts';
 import { m, withLang } from '../i18n.ts';
 import { clearTrip, sgtDate, watchTrip } from '../answer/trip.ts';
@@ -557,15 +558,25 @@ export function sawTrip(env: Env, feed: Feed, nowMs: number): () => Promise<void
   };
 }
 
+export const CRONS = { checks: '*/15 * * * *', minClientCopy: '*/2 * * * *' } as const;
+
+export async function runScheduled(env: Env, schedule: string, nowMs: number): Promise<void> {
+  if (schedule === CRONS.checks) return runCron(env, nowMs);
+  if (schedule === CRONS.minClientCopy) return cronStep(env, 'minimum version copy', () => copyFromKv(env, [KV_MIN_CLIENT], nowMs));
+  console.error('cron: nothing runs on the schedule', schedule);
+}
+
+async function cronStep(env: Env, name: string, fn: () => Promise<unknown>): Promise<void> {
+  try {
+    await fn();
+  } catch (err) {
+    console.error('cron', name, err instanceof Error ? err.message : String(err));
+    logCronError(env, name, failureReason(err));
+  }
+}
+
 export async function runCron(env: Env, nowMs: number): Promise<void> {
-  const step = async (name: string, fn: () => Promise<unknown>) => {
-    try {
-      await fn();
-    } catch (err) {
-      console.error('cron', name, err instanceof Error ? err.message : String(err));
-      logCronError(env, name, failureReason(err));
-    }
-  };
+  const step = (name: string, fn: () => Promise<unknown>) => cronStep(env, name, fn);
   let feedUp = false;
   if (isBeta(env)) {
     await step('upstream', async () => {
@@ -585,6 +596,7 @@ export async function runCron(env: Env, nowMs: number): Promise<void> {
     await step('public feed', () => checkPublicFeed(env, nowMs));
   }
   if (feedUp) await step('token', () => renewToken(env, nowMs));
+  await step('kv copies', () => copyFromKv(env, [KV_MIN_CLIENT, CALENDAR_DATA_KEY], nowMs));
   await step('calendar', async () => {
     await loadCalendar(env, nowMs);
     try {

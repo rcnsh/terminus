@@ -43,7 +43,7 @@ A request goes through `src/index.ts` (the router), which hands off to:
 | `src/map/buses.ts`, `src/map/campus.ts`, `src/map/map.ts` | The campus map: live buses on their line, stops and routes, the street map from R2 |
 | `src/answer/trip.ts`, `src/push/tripdo.ts`, `src/answer/plan.ts` | The trip engine, one Durable Object per user per day |
 | `src/push/push.ts`, `src/push/webpush.ts`, `src/push/apns.ts` | FCM to Android, Web Push to the web app, APNs to the iPhone app |
-| `src/ops/monitor.ts`, `src/timetable/calendarsync.ts` | The 15-minute cron: feed health, calendar refresh, housekeeping |
+| `src/ops/monitor.ts`, `src/timetable/calendarsync.ts` | The 15-minute cron: feed health, calendar refresh, housekeeping; and the 2-minute one, which only copies the oldest app served from KV to D1 |
 | `src/openapi.ts`, `src/openapi/` | The OpenAPI spec behind [`/docs`](https://terminus.run/docs); a test fails if it and the routes drift |
 | `src/config.ts` | Cache TTLs and tuning constants |
 | `src/types.ts` | `Env`: every binding and secret |
@@ -86,7 +86,7 @@ A request goes through `src/index.ts` (the router), which hands off to:
 
 | | Holds |
 | --- | --- |
-| D1 (`DB`) | Users, sessions (devices included), profiles, API keys, trip outcomes, a copy of today's trips, crowding, feedback. Schema in `migrations/`, additive only |
+| D1 (`DB`) | Users, sessions (devices included), profiles, API keys, trip outcomes, a copy of today's trips and of two KV settings, crowding, feedback. Schema in `migrations/`, additive only |
 | KV | Guest token and device id, calendar copy, feed state, runtime switches (`config:*`), sign-in codes |
 | R2 (`FILES`) | App builds, `latest.json`, the Sparkle appcast, the PMTiles street map, fonts and icons, timelapse days, and each day's arrival-time scores (`eta/`) |
 | Durable Objects | `Trip` (per user, today only, deleted at midnight), `TimelapseRecorder`, `FeedGate` |

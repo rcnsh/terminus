@@ -3,6 +3,7 @@ import type { Env } from '../types.ts';
 import { TTL } from '../config.ts';
 import { kvMemo } from '../memo.ts';
 import { lost, noteLost } from '../besteffort.ts';
+import { type CopyEnv, writeCopy } from '../kvcopies.ts';
 
 export const NUSMODS_CALENDAR =
   'https://raw.githubusercontent.com/nusmodifications/nusmods/master/packages/nusmods-academic-calendar/academic-calendar.json';
@@ -123,7 +124,7 @@ async function getJson(url: string): Promise<unknown> {
   return res.json();
 }
 
-export async function refreshCalendar(env: Pick<Env, 'KV'>, nowMs: number): Promise<'not due' | 'unchanged' | 'updated'> {
+export async function refreshCalendar(env: CopyEnv, nowMs: number): Promise<'not due' | 'unchanged' | 'updated'> {
   const due = Number(await env.KV.get(CALENDAR_NEXT_KEY)) || 0;
   if (nowMs < due) return 'not due';
   try {
@@ -149,7 +150,9 @@ export async function refreshCalendar(env: Pick<Env, 'KV'>, nowMs: number): Prom
       JSON.stringify(before.semesters) === JSON.stringify(next.semesters) &&
       JSON.stringify(before.holidays) === JSON.stringify(next.holidays);
     if (same) return 'unchanged';
-    await env.KV.put(CALENDAR_DATA_KEY, JSON.stringify(next));
+    const text = JSON.stringify(next);
+    await env.KV.put(CALENDAR_DATA_KEY, text);
+    await writeCopy(env, CALENDAR_DATA_KEY, text, nowMs).catch(lost(env, 'calendar copy'));
     useCalendar(withBundled(next, nowMs));
     return 'updated';
   } catch (err) {

@@ -32,6 +32,7 @@ export interface Env {
   RL_MAIL?: RateLimit;
   TRIPS?: DurableObjectNamespace;
   TRIP_ROWS?: string;
+  KV_COPIES?: string;
   FCM_SERVICE_ACCOUNT?: string;
   VAPID_PRIVATE_KEY?: string;
   APNS_KEY?: string;

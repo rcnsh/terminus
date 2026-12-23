@@ -127,6 +127,12 @@ refused for its version or key (`auth:renewRefused`): at most two a day
 user's Trip object (`src/push/tripdo.ts`) wakes at most every 30 s to
 recompute the card, asking for its stops through the cache.
 
+The second cron trigger, every 2 minutes, is not a poller of the feed: it
+never calls NUS or LTA, or makes any `fetch`. It copies one setting,
+`config:minClient`, from KV to D1, so that the first request after a quiet
+spell needn't wait for KV (ADR 0036). `kv-copies.test.js` holds it to that.
+Don't add anything to it.
+
 ## The probes, by hand only
 
 The probes enforce their limits in code. `probe_buses.py` polls at most 6
