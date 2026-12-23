@@ -7,7 +7,7 @@ import Testing
 
 @MainActor @Suite(.enabled(if: AXIsProcessTrusted()), .serialized)
 struct NearbyAccessibilityTests {
-    struct Element {
+    struct Element: Equatable {
         let role: String
         let label: String
         let value: String
@@ -87,19 +87,28 @@ struct NearbyAccessibilityTests {
                 var v: AnyObject?
                 return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? v : nil
             }
-            func walk(_ e: AXUIElement) {
+            func walk(_ e: AXUIElement, into elements: inout [Element]) {
                 let children = attr(e, kAXChildrenAttribute) as? [AXUIElement] ?? []
-                found.elements.append(
+                elements.append(
                     Element(
                         role: attr(e, kAXRoleAttribute) as? String ?? "", label: attr(e, kAXDescriptionAttribute) as? String ?? "",
                         value: attr(e, kAXValueAttribute) as? String ?? "", children: children.count))
-                children.forEach(walk)
+                for child in children { walk(child, into: &elements) }
             }
             let app = AXUIElementCreateApplication(pid)
             _ = attr(app, kAXWindowsAttribute)
-            Thread.sleep(forTimeInterval: 0.3)
-            let windows = attr(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
-            windows.first { attr($0, kAXTitleAttribute) as? String == "nearby-accessibility" }.map(walk)
+            var before: [Element] = []
+            for _ in 0..<60 {
+                Thread.sleep(forTimeInterval: 0.3)
+                let windows = attr(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+                var now: [Element] = []
+                if let ours = windows.first(where: { attr($0, kAXTitleAttribute) as? String == "nearby-accessibility" }) {
+                    walk(ours, into: &now)
+                }
+                found.elements = now
+                if !now.isEmpty, now == before { break }
+                before = now
+            }
             found.done = true
         }
         let deadline = Date().addingTimeInterval(20)
