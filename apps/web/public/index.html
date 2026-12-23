@@ -232,7 +232,7 @@
       <button type="button" class="nav-menu hide-sm" id="dl-button" popovertarget="dl-menu" aria-expanded="false">Download<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       <a href="/docs" class="hide-sm">API</a>
       <a href="https://github.com/rcnsh/terminus" class="hide-sm gh" aria-label="terminus on GitHub"><svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
-      <a class="btn small ghost" href="/account" id="account-link">Sign in</a>
+      <a class="btn small ghost" href="/account/" id="account-link">Sign in</a>
     </nav>
   </header>
 
@@ -243,7 +243,7 @@
       <p class="lede">Reads your NUSMods timetable and tells you when to leave for class: which shuttle, from which stop, or whether to walk.</p>
       <div class="cta" id="download">
         <a class="btn accent get-android" href="/download/android">Get it for Android</a>
-        <a class="tile" href="/app/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/></svg>Web</a>
+        <a class="tile" href="/account/?next=/app/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/></svg>Web</a>
         <a class="tile" href="/download/mac"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.5" width="16" height="11" rx="1.5"/><path d="M2 19.5h20"/></svg>Mac</a>
       </div>
       <p class="cta-note">Free. Android 12 or later, macOS 14 or later on Apple silicon.<span id="version"></span></p>
@@ -252,7 +252,7 @@
         <ol>
           <li><strong>Android:</strong> open the downloaded file and allow your browser to install apps when asked. It's installed directly, not from the Play Store, so Play Protect may ask you to confirm.</li>
           <li><strong>Mac:</strong> open the downloaded disk image and drag terminus to Applications. After that it keeps itself up to date.</li>
-          <li>Open the app and paste your NUSMods share link. To use one timetable on several devices, sign in with the same email on each, or pair them from <a href="/account">your account</a>.</li>
+          <li>Open the app and paste your NUSMods share link. To use one timetable on several devices, sign in with the same email on each, or pair them from <a href="/account/">your account</a>.</li>
         </ol>
       </details>
     </div>
@@ -410,7 +410,7 @@
     <h2>Know when to leave for your next class.</h2>
     <div class="cta">
         <a class="btn accent get-android" href="/download/android">Get it for Android</a>
-        <a class="tile" href="/app/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/></svg>Web</a>
+        <a class="tile" href="/account/?next=/app/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/></svg>Web</a>
         <a class="tile" href="/download/mac"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.5" width="16" height="11" rx="1.5"/><path d="M2 19.5h20"/></svg>Mac</a>
     </div>
   </div>
@@ -420,7 +420,7 @@
 <footer class="foot">
   <div class="wrap">
     <p>terminus is an independent student project by <a href="https://rcn.sh">rcnsh</a>, not affiliated with NUS. Bus times come from NUS's shuttle feed. Walking routes use map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</p>
-    <nav><a href="/privacy">Privacy</a><a href="/status">Status</a><a href="/docs">API</a><a href="https://github.com/rcnsh/terminus">GitHub</a><a href="/account">Account</a></nav>
+    <nav><a href="/privacy/">Privacy</a><a href="/status/">Status</a><a href="/docs">API</a><a href="https://github.com/rcnsh/terminus">GitHub</a><a href="/account/">Account</a></nav>
   </div>
 </footer>
 <script type="module" src="/assets/landing.js"></script>

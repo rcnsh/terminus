@@ -23,6 +23,8 @@ export const APK_BUTTON = '<a class="btn accent get-android" href="/download/and
 
 const APK_STEP = /\s*<li><strong>Android:<\/strong>[^]*?<\/li>/;
 
+export const WEB_APP_LINK = 'href="/account/?next=/app/"';
+
 function playBadge(url: string): string {
   const img = (file: string) => `<img src="/assets/badges/${file}" alt="Get it on Google Play" width="168" height="50" loading="lazy">`;
   return `<a class="play" href="${url}">${img('google-play.png')}${img('google-play-zh.png')}</a>`;
@@ -41,7 +43,10 @@ export function fillLanding(html: string, opts: { version: string | null; signed
     out = out.replace('<span id="version"></span>', `<span id="version">${v}</span>`);
     out = out.replace('<span id="dl-version"></span>', `<span id="dl-version">${v}</span>`);
   }
-  if (opts.signedIn) out = out.replace('id="account-link">Sign in</a>', 'id="account-link">Account</a>');
+  if (opts.signedIn) {
+    out = out.replace('id="account-link">Sign in</a>', 'id="account-link">Account</a>');
+    out = out.replaceAll(WEB_APP_LINK, 'href="/app/"');
+  }
   return out;
 }
 

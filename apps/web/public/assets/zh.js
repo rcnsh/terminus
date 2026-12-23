@@ -275,8 +275,8 @@ window.TERMINUS_ZH = {
   'Setup progress': '设置进度',
   'Show buses between': '在这段时间显示巴士',
   'Sign in': '登录',
-  'Open the app and paste your NUSMods share link. To use one timetable on several devices, sign in with the same email on each, or pair them from <a href="/account">your account</a>.':
-    '打开应用，粘贴你的 NUSMods 分享链接。想在多台设备上用同一份课表，就在每台设备上用同一个邮箱登录，或在<a href="/account">你的账户</a>里配对。',
+  'Open the app and paste your NUSMods share link. To use one timetable on several devices, sign in with the same email on each, or pair them from <a href="/account/">your account</a>.':
+    '打开应用，粘贴你的 NUSMods 分享链接。想在多台设备上用同一份课表，就在每台设备上用同一个邮箱登录，或在<a href="/account/">你的账户</a>里配对。',
   'Sign in to terminus': '登录 terminus',
   'Sign out': '退出登录',
   'Sign out everywhere': '在所有设备上退出登录',

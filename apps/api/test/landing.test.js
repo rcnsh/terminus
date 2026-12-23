@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 import { makeBucket } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
-import { APK_BUTTON, fillLanding, landingEtag, landingPage } from '../src/site/landing.ts';
+import { APK_BUTTON, WEB_APP_LINK, fillLanding, landingEtag, landingPage } from '../src/site/landing.ts';
 import { ensureUser, openSession, SESSION_COOKIE } from '../src/accounts/accounts.ts';
 
 const INDEX = await readFile(new URL('../../web/public/index.html', import.meta.url), 'utf8');
@@ -27,6 +27,7 @@ test('landing: index.html still has the markup the Worker fills', () => {
     assert.ok(INDEX.includes(mark), mark);
   }
   assert.equal(INDEX.split(APK_BUTTON).length - 1, 2, 'the Android button, at the top and the end');
+  assert.equal(INDEX.split(WEB_APP_LINK).length - 1, 2, 'the Web button, at the top and the end');
   assert.match(INDEX, /<li><strong>Android:<\/strong>/, "the APK's install step");
 });
 
@@ -48,6 +49,8 @@ test('landing: the version and Account are in the page as sent', () => {
   assert.ok(out.includes(`<span id="version"> <span data-t="Version {0}." data-t-args='["2.4.2"]'>Version 2.4.2.</span></span>`));
   assert.ok(out.includes('<span id="dl-version"> <span data-t'));
   assert.ok(out.includes('id="account-link">Account</a>'));
+  assert.equal(out.split('class="tile" href="/app/"').length - 1, 2, 'signed in, the Web button opens the app');
+  assert.ok(!out.includes(WEB_APP_LINK));
   assert.equal(fillLanding(INDEX, { version: null, signedIn: false }), INDEX, 'nothing known: the page as written');
   assert.equal(fillLanding(INDEX, { version: '2.4.2"><script>', signedIn: false }), INDEX, 'only a real version goes in');
   assert.ok(fillLanding(INDEX, { version: '2.5.0-beta.3', signedIn: false }).includes('Version 2.5.0-beta.3.'), 'a beta version goes in');
@@ -132,4 +135,13 @@ test('landing: a new release shows on the very next request, with no wait', asyn
   const after = await get();
   assert.ok((await after.text()).includes('>Version 2.4.3.</span>'), 'the same isolate, a second later');
   assert.notEqual(after.headers.get('etag'), before.headers.get('etag'), 'a browser holding the old page gets the new one');
+});
+
+test("landing: no link to one of the site's own pages goes through a redirect", () => {
+  const { origin } = new URL('https://x.test/');
+  const folders = new Set(['account', 'admin', 'app', 'pair', 'privacy', 'status']);
+  const links = [...INDEX.matchAll(/<a [^>]*href="(\/[^"]*)"/g)].map((m) => new URL(m[1], origin).pathname);
+  assert.ok(links.includes('/account/'));
+  for (const path of links) assert.ok(!folders.has(path.slice(1)), `${path} answers 307: link to ${path}/`);
+  assert.ok(!links.includes('/app/'), 'signed out, /app/ answers 302');
 });
