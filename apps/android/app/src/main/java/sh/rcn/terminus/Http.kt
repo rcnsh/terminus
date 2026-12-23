@@ -15,6 +15,7 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
+import java.util.WeakHashMap
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -26,16 +27,45 @@ internal class NetworkChanged(cause: IOException) : SocketException(cause.messag
     }
 }
 
-internal class EngineClient(private val connect: (URL) -> HttpURLConnection) {
-    fun open(url: URL): HttpURLConnection = connect(url).apply { instanceFollowRedirects = false }
+internal class EngineClient<E : Any>(
+    private val make: () -> E,
+    private val connect: (E, URL) -> HttpURLConnection,
+    private val shut: (E) -> Unit,
+    private val later: (() -> Unit) -> Unit,
+) {
+    private var engine = make()
+    private val openedOn = WeakHashMap<HttpURLConnection, E>()
+
+    @Synchronized
+    fun open(url: URL): HttpURLConnection =
+        connect(engine, url).also {
+            it.instanceFollowRedirects = false
+            openedOn[it] = engine
+        }
+
+    @Synchronized
+    fun gaveUp(conn: HttpURLConnection) {
+        val stuck = openedOn[conn]
+        if (stuck !== engine) return
+        engine = runCatching(make).getOrNull() ?: return
+        later { release(stuck) }
+    }
+
+    private fun release(old: E) {
+        try {
+            shut(old)
+        } catch (e: IllegalStateException) {
+            later { release(old) }
+        }
+    }
 }
 
 internal object Http {
     @Volatile private var app: Context? = null
 
-    private val client: EngineClient? by lazy {
+    private val client: EngineClient<*>? by lazy {
         val ctx = app
-        if (ctx == null || !hasEngine()) null else runCatching { EngineClient(Engine(ctx)::open) }.getOrNull()
+        if (ctx == null || !hasEngine()) null else runCatching { engineClient(ctx) }.getOrNull()
     }
 
     fun init(ctx: Context) {
@@ -44,6 +74,15 @@ internal object Http {
     }
 
     fun open(url: URL): HttpURLConnection = client?.open(url) ?: url.openConnection() as HttpURLConnection
+
+    @RequiresExtension(extension = Build.VERSION_CODES.S, version = ENGINE_EXTENSION)
+    private fun engineClient(ctx: Context) =
+        EngineClient(
+            make = { Engine(ctx) },
+            connect = Engine::open,
+            shut = Engine::shutdown,
+            later = { watch.schedule(it, RELEASE_AFTER_S, TimeUnit.SECONDS) },
+        )
 
     private val watch by lazy { ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true } }
 
@@ -57,6 +96,7 @@ internal object Http {
         try {
             return conn.responseCode
         } catch (e: IOException) {
+            if (late.get()) client?.gaveUp(conn)
             throw if (late.get()) SocketTimeoutException("no answer in time").apply { initCause(e) } else e
         } finally {
             timer.cancel(false)
@@ -95,6 +135,7 @@ internal object Http {
     }
 
     private const val ENGINE_EXTENSION = 7
+    private const val RELEASE_AFTER_S = 10L
 
     @RequiresExtension(extension = Build.VERSION_CODES.S, version = ENGINE_EXTENSION)
     private class Engine(ctx: Context) {
@@ -107,6 +148,8 @@ internal object Http {
                 .build()
 
         fun open(url: URL): HttpURLConnection = engine.openConnection(url) as HttpURLConnection
+
+        fun shutdown() = engine.shutdown()
 
         companion object {
             fun plain(e: IOException): IOException = if (e is NetworkException) plain(e.errorCode, e) else e

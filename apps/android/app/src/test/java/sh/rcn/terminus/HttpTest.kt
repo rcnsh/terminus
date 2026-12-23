@@ -60,7 +60,7 @@ class HttpTest {
         }
     }
 
-    private open class Reply : HttpURLConnection(URL("https://terminus.run/api/me/next")) {
+    private class Reply : HttpURLConnection(URL("https://terminus.run/api/me/next")) {
         override fun connect() {}
 
         override fun disconnect() {}
@@ -68,10 +68,82 @@ class HttpTest {
         override fun usingProxy() = false
     }
 
+    private class FakeEngine {
+        var running = 0
+        var shut = false
+
+        fun shutdown() {
+            check(running == 0) { "Cannot shutdown with running requests." }
+            shut = true
+        }
+    }
+
+    private class Engines {
+        val made = mutableListOf<FakeEngine>()
+        val waiting = ArrayDeque<() -> Unit>()
+        var broken = false
+        val client =
+            EngineClient(
+                make = {
+                    check(!broken) { "no engine" }
+                    FakeEngine().also { made += it }
+                },
+                connect = { _, _ -> Reply().apply { instanceFollowRedirects = true } },
+                shut = FakeEngine::shutdown,
+                later = { waiting.addLast(it) },
+            )
+
+        fun open() = client.open(URL("https://terminus.run/api/me/next"))
+    }
+
     @Test
     fun aRequestWithTheSessionTokenIsNeverSentOnToWhereARedirectPoints() {
-        val client = EngineClient { Reply().apply { instanceFollowRedirects = true } }
-        assertFalse(client.open(URL("https://terminus.run/api/me/next")).instanceFollowRedirects)
+        assertFalse(Engines().open().instanceFollowRedirects)
+    }
+
+    @Test
+    fun twoRequestsLostOnOneSilentConnectionStartOneFreshEngine() {
+        val engines = Engines()
+        val (first, second) = List(2) { engines.open() }
+        engines.client.gaveUp(first)
+        val onTheFreshOne = engines.open()
+        engines.client.gaveUp(second)
+        assertEquals(2, engines.made.size)
+        engines.client.gaveUp(onTheFreshOne)
+        assertEquals(3, engines.made.size)
+    }
+
+    @Test
+    fun aReplacedEngineIsShutDownOnceItsLastRequestEnds() {
+        val engines = Engines()
+        val lost = engines.open()
+        val old = engines.made.single().apply { running = 1 }
+        engines.client.gaveUp(lost)
+        assertFalse(old.shut)
+        engines.waiting.removeFirst()()
+        assertFalse(old.shut)
+        old.running = 0
+        engines.waiting.removeFirst()()
+        assertTrue(old.shut)
+        assertTrue(engines.waiting.isEmpty())
+        assertFalse(engines.made.last().shut)
+    }
+
+    @Test
+    fun anEngineThatCannotBeReplacedIsKept() {
+        val engines = Engines()
+        val lost = engines.open()
+        engines.broken = true
+        engines.client.gaveUp(lost)
+        engines.open()
+        assertTrue(engines.waiting.isEmpty())
+    }
+
+    @Test
+    fun aConnectionOfTheSystemClientReplacesNoEngine() {
+        val engines = Engines()
+        engines.client.gaveUp(Reply())
+        assertEquals(1, engines.made.size)
     }
 
     private class Unanswered : HttpURLConnection(URL("http://localhost")) {
