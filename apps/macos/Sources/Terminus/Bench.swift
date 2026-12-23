@@ -8,7 +8,7 @@ import SwiftUI
         static let id = "sh.rcn.terminus.bench"
 
         enum Place: String, PlaceStandIn {
-            case undecided, fix, nofix, old, late, walk
+            case undecided, fix, nofix, old, moved, late, walk
 
             static let hereLat = 1.2915
             static let hereLon = 103.7828
@@ -23,6 +23,7 @@ import SwiftUI
                 case .undecided, .nofix, .late: nil
                 case .fix: Self.at(metresNorth: 0, Date())
                 case .old: Self.at(metresNorth: 200, Self.began.addingTimeInterval(-300))
+                case .moved: Self.at(metresNorth: 200, Self.began.addingTimeInterval(-90))
                 case .walk: Self.at(metresNorth: 0, Self.began)
                 }
             }
@@ -31,7 +32,7 @@ import SwiftUI
                 switch self {
                 case .undecided, .nofix: nil
                 case .fix, .walk: .zero
-                case .old: .seconds(1)
+                case .old, .moved: .seconds(1)
                 case .late: .milliseconds(2_500)
                 }
             }
