@@ -18,7 +18,7 @@ export function teachingWednesday(nowMs) {
   throw new Error(`apps/api/data/calendar.json has no teaching Wednesday after ${today}: run apps/api/scripts/data/fetch_calendar.py`);
 }
 
-const firstLine = (err) => String(err?.message ?? err).split('\n')[0];
+const firstLine = (err) => String(err?.message ?? err).split('\n')[0] || 'it failed and gave no reason';
 
 const FAILS_BEFORE_GIVING_UP = 3;
 

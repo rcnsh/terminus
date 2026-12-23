@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FEWEST_RUNS } from './results.mjs';
-import { takeRuns, wholePaths } from './runs.mjs';
+import { StopTaking, takeRuns, wholePaths } from './runs.mjs';
 
 const SINGAPORE_AHEAD_MS = 8 * 3_600_000;
 const LAST_SAME_CARD_MIN = 23 * 60;
@@ -34,17 +34,23 @@ export class KeptRuns {
 export async function takeJob({ job, runs, visit, canary, kept, say, isOver = () => false }) {
   let over = null;
   const visitOnce = async (missing) => {
-    if (over) throw over;
     try {
       return await visit(missing);
     } catch (err) {
-      if (isOver(err)) over = err;
-      throw err;
+      if (!isOver(err)) throw err;
+      over = err;
+      throw new StopTaking(err.message);
     }
   };
   const keep = (parts) => kept.keep(job, parts);
-  const { parts, why } = await takeRuns({ runs, visit: visitOnce, canary, say, kept: kept.of(job), save: keep });
-  if (over) return { over, why: over.message };
+  let took;
+  try {
+    took = await takeRuns({ runs, visit: visitOnce, canary, say, kept: kept.of(job), save: keep });
+  } catch (err) {
+    if (over) return { over, why: over.message };
+    throw err;
+  }
+  const { parts, why } = took;
   if (parts.length) keep(parts);
   return { over, why };
 }
@@ -54,7 +60,7 @@ export function reportOfJobs({ jobs, kept, runs, whys = new Map() }) {
   for (const job of jobs) {
     const label = `${job.profile} ${job.name} ${job.temp}`;
     const why = whys.get(job) ? `, ${whys.get(job)}` : '';
-    const parts = kept.of(job).map((part) => ({ ...part, why: part.why ?? whys.get(job) ?? null }));
+    const parts = kept.of(job).map((part) => ({ ...part, taken: part.taken.slice(0, runs), why: part.why ?? whys.get(job) ?? null }));
     if (!parts.length) lost.push(`${label}: 0 of ${runs} runs${why}`);
     if (parts.length && runs < FEWEST_RUNS) {
       lost.push(`${label}: a result needs ${FEWEST_RUNS} runs, not ${runs}`);

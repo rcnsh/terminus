@@ -11,13 +11,14 @@ export class Canary {
   failure = null;
   probes = 0;
   #open = new Set();
+  #lastStallEnded = -Infinity;
 
-  constructor({ connect, now = Date.now, wait = (ms) => new Promise((done) => setTimeout(done, ms)), everyMs = EVERY_MS }) {
-    Object.assign(this, { connect, now, wait, everyMs, since: now() });
+  constructor({ connect, now = Date.now, elapsed = now, wait = (ms) => new Promise((done) => setTimeout(done, ms)), everyMs = EVERY_MS }) {
+    Object.assign(this, { connect, now, elapsed, wait, everyMs, since: now() });
   }
 
   async probe() {
-    const probe = { from: this.now() };
+    const probe = { started: this.elapsed() };
     this.probes++;
     this.#open.add(probe);
     const failure = await this.connect().then(
@@ -25,17 +26,22 @@ export class Canary {
       (err) => err,
     );
     this.#open.delete(probe);
-    const to = this.now();
+    const [to, ended] = [this.now(), this.elapsed()];
     this.failure = failure?.message ?? null;
-    if (failure || to - probe.from > SLOW_MS) this.stalls.push({ from: probe.from, to });
+    if (!failure && ended - probe.started <= SLOW_MS) return;
+    this.stalls.push({ from: to - (ended - probe.started), to });
+    this.#lastStallEnded = ended;
   }
 
   #waiting() {
-    return [...this.#open].filter((probe) => this.now() - probe.from > SLOW_MS);
+    const [now, elapsed] = [this.now(), this.elapsed()];
+    return [...this.#open]
+      .filter((probe) => elapsed - probe.started > SLOW_MS)
+      .map((probe) => ({ from: now - (elapsed - probe.started), to: Infinity }));
   }
 
   async calm() {
-    const stalling = () => this.#waiting().length > 0 || this.now() <= (this.stalls.at(-1)?.to ?? -Infinity) + this.everyMs;
+    const stalling = () => this.#waiting().length > 0 || this.elapsed() <= this.#lastStallEnded + this.everyMs;
     for (let waited = 0; stalling(); waited += LOOK_AGAIN_MS) {
       if (waited >= CALM_WITHIN_MS) throw new Error(`local connections were still stalling after ${CALM_WITHIN_MS / 1_000} s${this.why()}`);
       await this.wait(LOOK_AGAIN_MS);
@@ -52,10 +58,9 @@ export class Canary {
       throw new RangeError(
         `a run's time must lie between the canary's start (${this.since}) and now (${now}) on the canary's clock: ${from} to ${to}`,
       );
-    const settled = to + this.everyMs + SLOW_MS;
-    while (this.now() <= settled) await this.wait(LOOK_AGAIN_MS);
-    const seen = [...this.stalls, ...this.#waiting().map((probe) => ({ from: probe.from, to: Infinity }))];
-    return seen.some((stall) => stall.from - this.everyMs <= to && stall.to + this.everyMs >= from);
+    const settled = this.elapsed() + to + this.everyMs + SLOW_MS - now;
+    while (this.elapsed() <= settled) await this.wait(LOOK_AGAIN_MS);
+    return [...this.stalls, ...this.#waiting()].some((stall) => stall.from - this.everyMs <= to && stall.to + this.everyMs >= from);
   }
 }
 
@@ -77,7 +82,7 @@ export async function startCanary() {
         done();
       });
     });
-  const canary = new Canary({ connect });
+  const canary = new Canary({ connect, elapsed: () => performance.now() });
   const timer = setInterval(() => canary.probe(), canary.everyMs);
   canary.stop = () => {
     clearInterval(timer);

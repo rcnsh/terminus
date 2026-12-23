@@ -128,7 +128,9 @@ canary.stop();
   starts once connections are answered again.
 - `retaken` in a result is how many of its runs were thrown away for a
   stall, and `retried` how many visits failed (the app crashed, a wait never
-  ended) and were made again. Neither is among `runs`.
+  ended) and were made again. Neither is among `runs`. A visit that fails
+  during a stall is a retake, and only for the paths still short of runs
+  then: a path that already had them all isn't charged for it.
 - A path gives up after 3 stalled runs for each one asked for (at least 10),
   after 3 failed visits in a row, or when 3 visits in a row come back
   without it. It is then printed as `NOT MEASURED` with the reason, the
@@ -139,6 +141,10 @@ canary.stop();
   or with no times can't be checked against a stall, so `takeRuns()` throws
   a `RangeError` instead of passing it as clean: turn a device's time into
   the Mac's before returning it.
+- How long a connection waited, and how long ago the last stall ended, the
+  canary reads from `performance.now()`, which the Mac setting its clock
+  can't move. Only where a stall lies comes from `Date.now()`, so that it
+  can be set beside a run's times.
 - A canary that can't connect at all can't vouch for a run either: that
   time counts as a stall, and the reason printed says the canary couldn't
   connect. If connections stay stalled for two minutes the runner stops
@@ -146,7 +152,9 @@ canary.stop();
 - `takeRuns()` hands `save` what it has after every visit. Given back as
   `kept`, a later call goes on from there: a run split over two device
   leases. A visit that throws `StopTaking` ends it at once, with nothing
-  lost.
+  lost: the visits that failed or stalled since the last good one are
+  counted too. Kept runs asked for again with fewer `runs` give the first
+  that many.
 
 A visit that finds a path can't be measured, and has the others, gives that
 path as `{ id, temp, why }`: it is given up there, and the rest go on.

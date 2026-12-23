@@ -16,7 +16,12 @@ export async function takeRuns({
   kept = [],
   save = () => {},
 }) {
-  const paths = new Map(kept.map((part) => [nameOf(part), { ...part, why: null, stalled: 0, retakenBefore: part.retaken }]));
+  const paths = new Map(
+    kept.map((part) => [
+      nameOf(part),
+      { ...part, taken: part.taken.slice(0, runs), why: null, stalled: 0, stalledVisits: 0, retakenBefore: part.retaken },
+    ]),
+  );
   const missed = new Map();
   const crashes = new Map();
   let [retried, stalledVisits] = [Math.max(0, ...kept.map((part) => part.retried)), 0];
@@ -24,10 +29,10 @@ export async function takeRuns({
   const short = () => [...paths.values()].filter((path) => !path.why && path.taken.length < runs);
   const missing = () => (paths.size ? Math.max(...short().map((path) => runs - path.taken.length)) : runs);
   const partsNow = () =>
-    [...paths.values()].map(({ stalled, retakenBefore = 0, ...path }) => ({
+    [...paths.values()].map(({ stalled, stalledVisits: missedByAll, retakenBefore = 0, ...path }) => ({
       ...path,
       why: path.why ?? (path.taken.length < runs ? why : null),
-      retaken: retakenBefore + stalled + stalledVisits,
+      retaken: retakenBefore + stalled + missedByAll,
       retried,
     }));
 
@@ -46,19 +51,21 @@ export async function takeRuns({
       if (!items.length) why = 'nothing was measured';
     } catch (err) {
       if (err instanceof StopTaking) throw err;
-      if (await canary.stalledIn({ from, to: canary.now() })) {
+      if (await canary.stalledIn({ from: Math.min(from, canary.now()), to: canary.now() })) {
         say(`again after a stall: ${err.message}`);
+        for (const path of short()) path.stalledVisits++;
         if (++stalledVisits > mostRetakes)
           why = `local connections stalled in ${stalledVisits} runs${canary.why?.() ?? ''}, the last ending: ${err.message}`;
       } else {
         crashes.set(err.failedPath, (crashes.get(err.failedPath) ?? 0) + 1);
         if (crashes.get(err.failedPath) >= CRASHES_IN_A_ROW) {
-          why = err.message;
+          why = err.message || 'a visit failed and gave no reason';
         } else {
           retried++;
           say(`again: ${err.message}`);
         }
       }
+      if (paths.size) save(partsNow());
       continue;
     }
     const measured = new Set(items.map(nameOf));
@@ -69,7 +76,7 @@ export async function takeRuns({
     }
     for (const item of items) {
       const name = nameOf(item);
-      if (!paths.has(name)) paths.set(name, { ...item, taken: [], stalled: 0 });
+      if (!paths.has(name)) paths.set(name, { ...item, taken: [], stalled: 0, stalledVisits });
       const path = paths.get(name);
       path.why ??= item.why;
       if (path.why || path.taken.length === runs) continue;

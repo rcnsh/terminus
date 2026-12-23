@@ -69,6 +69,18 @@ test('a path that always fails is given up after three visits, with what follows
   assert.equal(visits, 12);
 });
 
+test('a path that fails with no message is given up with a reason, and the others keep every run', async () => {
+  const { whole, lost } = await runsOf(new Steps(), (id) => {
+    if (id === 'P4.nearby') throw new AggregateError([]);
+    return { ms: 1 };
+  });
+  assert.deepEqual(
+    whole.map(({ id }) => id),
+    ['P3', 'P8'],
+  );
+  assert.deepEqual(lost, ['P4.nearby: 0 of 10 runs, it failed and gave no reason']);
+});
+
 test('a path that starts failing halfway is given up too, and one that fails now and then loses nothing', async () => {
   const halfway = await runsOf(new Steps(), (id, visit) => {
     if (id === 'P4.nearby' && visit > 5) throw new Error('Timeout');

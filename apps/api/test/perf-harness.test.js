@@ -988,3 +988,144 @@ test('a visit can give a path up with the reason, and the others are taken to th
   assert.deepEqual(lost, ['P8: 2 of 5 runs, it broke', 'P9: 0 of 5 runs, P8 broke']);
   assert.equal(visits, 5);
 });
+
+const cold = (id, ms, from = ms) => ({ id, temp: 'cold', from, to: from, ms });
+const copyOf = (value) => JSON.parse(JSON.stringify(value));
+
+test('a visit that keeps failing with no message is given up, with a reason to print', async () => {
+  let visits = 0;
+  const visit = async () => {
+    if (++visits > 20) throw new StopTaking('it never gave up');
+    throw new AggregateError([new Error('ECONNREFUSED ::1'), new Error('ECONNREFUSED 127.0.0.1')]);
+  };
+  assert.deepEqual(await takeRuns({ runs: 2, visit, canary: stalledAt(), say: quiet }), {
+    parts: [],
+    why: 'a visit failed and gave no reason',
+  });
+  assert.equal(visits, 3);
+});
+
+test('visits that failed or stalled after the last good one are still counted when the runs go on later', async () => {
+  const goOn = async (canary, outcome) => {
+    let [visits, kept] = [0, []];
+    const visit = async () => {
+      const err = outcome(++visits);
+      if (err) throw err;
+      return [cold('P3', visits, 5)];
+    };
+    const save = (parts) => (kept = copyOf(parts));
+    await assert.rejects(takeRuns({ runs: 3, visit, canary, save, say: quiet }), /out of time/);
+    return (await takeRuns({ runs: 3, visit, canary, kept, save, say: quiet })).parts[0];
+  };
+  const failed = await goOn(stalledAt(), (n) =>
+    n === 2 || n === 3 ? new Error('the app stopped') : n === 4 ? new StopTaking('out of time') : null,
+  );
+  assert.deepEqual([failed.taken.length, failed.retried, failed.retaken], [3, 2, 0]);
+  const stalled = await goOn(stalledAt(0), (n) => (n === 2 ? new Error('no card') : n === 3 ? new StopTaking('out of time') : null));
+  assert.deepEqual([stalled.taken.length, stalled.retried, stalled.retaken], [3, 0, 1]);
+});
+
+test('an iPhone run that failed just before the lease ended is still counted on the next lease', async (t) => {
+  const { kept } = keptIn(t);
+  const gone = new Error('the lease is over');
+  const take = { job: TABS, runs: 3, canary: stalledAt(), kept, say: quiet, isOver: (err) => err === gone };
+  const first = await takeJob({ ...take, visit: visits((n) => (n === 2 ? new Error('a tap missed') : n === 3 ? gone : null)) });
+  assert.deepEqual([first.over, first.why], [gone, 'the lease is over']);
+  assert.deepEqual(
+    kept.of(TABS).map((path) => [path.taken.length, path.retried]),
+    [
+      [1, 1],
+      [1, 1],
+    ],
+  );
+  await takeJob({ ...take, visit: visits() });
+  assert.deepEqual(
+    kept.of(TABS).map((path) => [path.taken.length, path.retried]),
+    [
+      [3, 1],
+      [3, 1],
+    ],
+  );
+});
+
+test('a visit that fails in a stall is a retake only for the paths still short of runs', async () => {
+  let visits = 0;
+  const visit = async () => {
+    if (++visits === 3) throw new Error('no card');
+    return [cold('P3', visits, 5), cold('P5', visits, visits === 2 ? 9 : 5)];
+  };
+  const { parts } = await takeRuns({ runs: 2, visit, canary: stalledAt(0, 9), say: quiet });
+  assert.deepEqual(
+    parts.map((path) => [path.id, path.taken.length, path.retaken]),
+    [
+      ['P3', 2, 0],
+      ['P5', 2, 2],
+    ],
+  );
+});
+
+test('kept runs asked for again with fewer runs give that many, and the paths stay whole', async (t) => {
+  const visit = async () => [cold('P3', 1)];
+  const twelve = (await takeRuns({ runs: 12, visit, canary: stalledAt(), say: quiet })).parts;
+  const { parts } = await takeRuns({ runs: 10, visit, canary: stalledAt(), kept: copyOf(twelve), say: quiet });
+  assert.deepEqual([parts[0].taken.length, wholePaths(parts, 10).lost], [10, []]);
+  const { kept } = keptIn(t);
+  const take = { job: TABS, canary: stalledAt(), kept, say: quiet, visit: visits() };
+  await takeJob({ ...take, runs: 12 });
+  kept.keep(TABS, copyOf(kept.of(TABS)));
+  const { whole, lost } = reportOfJobs({ jobs: [TABS], kept, runs: 10 });
+  assert.deepEqual([whole.map((path) => path.taken.length), lost], [[10, 10], []]);
+});
+
+function twoClocks() {
+  let [wall, steady] = [100_000, 0];
+  const probes = [];
+  const pass = async (ms) => {
+    wall += ms;
+    steady += ms;
+    await new Promise((done) => setImmediate(done));
+  };
+  const canary = new Canary({
+    connect: () => new Promise((done) => probes.push(done)),
+    now: () => wall,
+    elapsed: () => steady,
+    wait: pass,
+  });
+  return { canary, pass, answer: () => probes.at(-1)(), stepBack: (ms) => (wall -= ms) };
+}
+
+test('a clock set back while a visit fails loses no runs', async () => {
+  const { canary, pass, stepBack } = twoClocks();
+  let visits = 0;
+  const visit = async () => {
+    await pass(5_000);
+    if (++visits === 2) {
+      stepBack(8_000);
+      throw new Error('a tap missed');
+    }
+    return [cold('P3', visits, canary.now() - 1_000)];
+  };
+  const { parts } = await takeRuns({ runs: 3, visit, canary, say: quiet });
+  assert.deepEqual([parts[0].taken.length, parts[0].retried], [3, 1]);
+});
+
+test('a stall is as long as the connection waited, whatever the clock was set to meanwhile', async () => {
+  const { canary, pass, answer, stepBack } = twoClocks();
+  await pass(10_000);
+  const probed = canary.probe();
+  await pass(3_000);
+  stepBack(4_000);
+  answer();
+  await probed;
+  assert.deepEqual(canary.stalls, [{ from: 106_000, to: 109_000 }]);
+  assert.equal(await canary.stalledIn({ from: 108_900, to: 109_000 }), true);
+  await pass(300);
+  await canary.calm();
+  stepBack(60_000);
+  const quick = canary.probe();
+  await pass(10);
+  answer();
+  await quick;
+  assert.equal(canary.stalls.length, 1);
+  await canary.calm();
+});
