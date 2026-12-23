@@ -1,7 +1,7 @@
 import type { Env, ResolveInput } from './types.ts';
 import { sgt } from './config.ts';
 import { venueAt, venueToStop } from './timetable/nusmods.ts';
-import { appVersion, authConfigured, getSession } from './feeds/auth.ts';
+import { appVersion, authConfigured, getSession, readFeedAuthEarly } from './feeds/auth.ts';
 import { candidates, lookUp, parseVersion, versionString } from './feeds/appversion.ts';
 import { fmsConfigured, getBuses } from './feeds/fms.ts';
 import { shortStop } from './answer/format.ts';
@@ -22,7 +22,7 @@ import { phaseAt, sgtMinute } from './site/pagesky.ts';
 import { CORS, clientKey, coordsFrom, json, jsonCached, numParam, withSecurityHeaders } from './http.ts';
 import { handleMe } from './accounts/me.ts';
 import { KEYED, UPDATE_REQUIRED, accountsConfigured, clientOutdated, hasSessionCookie } from './accounts/accounts.ts';
-import { answering, answeringSince, feedStatus, readUpstream, runCron, statusRecords } from './ops/monitor.ts';
+import { answering, answeringSince, feedDownSince, feedStatus, readUpstream, runCron, statusRecords } from './ops/monitor.ts';
 import { ltaConfigured } from './feeds/lta.ts';
 import { calendarThrough } from './timetable/calendar.ts';
 import { llmsTxt, robotsTxt, SITEMAP } from './site/seo.ts';
@@ -46,7 +46,7 @@ import { noteLegacy } from './ops/legacy.ts';
 import { noteKeyUse } from './ops/keyuse.ts';
 import { type MeDeps, answerFor, arrivedAnswer, collectArrivals, needsSetupAnswer } from './answer/answer.ts';
 import { lang, langOfRequest, m, withLang } from './i18n.ts';
-import { duringRequest } from './afterwards.ts';
+import { duringRequest, outliveRequest } from './afterwards.ts';
 import { RequestTiming, arrive, inBackground, keepTiming, timed, withTimedBindings, withTiming } from './timing.ts';
 import { exposureOf, routeLabel, serverTiming, siteLabel } from './routes.ts';
 import type { Lang } from './i18n.ts';
@@ -408,6 +408,28 @@ function noteSiteTiming(env: Env, req: Request, path: string, res: Response, tim
   keepTiming(res, timing);
 }
 
+const CARD_ROUTES = ['/api/me/next', '/api/me/signal', '/api/me/step'];
+const FEED_ROUTES = [
+  ...CARD_ROUTES,
+  '/api/me/day',
+  '/api/me/nearby',
+  '/api/me/stops',
+  '/api/next',
+  '/api/trip',
+  '/api/arrivals',
+  '/api/buses',
+  '/api/lines',
+  '/api/line',
+];
+
+function readEarly(req: Request, path: string, env: Env, nowMs: number): void {
+  if (!env.KV || !path.startsWith('/api/')) return;
+  outliveRequest(loadCalendar(env, nowMs));
+  if (KEYED.includes(path) || path === '/api/me' || path.startsWith('/api/me/')) outliveRequest(clientOutdated(env, req, nowMs));
+  if (CARD_ROUTES.includes(path)) outliveRequest(feedDownSince(env, nowMs));
+  if (FEED_ROUTES.includes(path)) readFeedAuthEarly(env, nowMs);
+}
+
 async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
   const nowMs = Date.now();
@@ -415,7 +437,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   const moved = movedPage(req, env) ?? movedApi(req, url);
   if (moved) return moved;
-  await loadCalendar(env, nowMs);
+  readEarly(req, url.pathname, env, nowMs);
 
   try {
     const me = await handleMe(req, url, env, ctx, nowMs, ME_DEPS);
@@ -469,6 +491,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       }
       if (caller.kind === 'account' && (await clientOutdated(env, req, nowMs))) return json(UPDATE_REQUIRED, 426);
     }
+    if (url.pathname.startsWith('/api/')) await loadCalendar(env, nowMs);
     const dl = await handleDownload(url.pathname, env, url);
     if (dl) return dl;
     const timelapse = await handleTimelapse(req, url, env, nowMs);

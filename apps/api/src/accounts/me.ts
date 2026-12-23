@@ -54,6 +54,7 @@ import { WEB_PREFIX, parseSubscription, vapidPublicKey, webPushEnabled } from '.
 import { NO_PREFS, type PrefKind, clearHistory, clearOutcome, historySize, listPrefs, recordOutcome, setPref } from './outcomes.ts';
 import { ImportInputError, parseShareUrl, resolveTrips } from '../timetable/nusmods.ts';
 import { termName } from '../timetable/calendar.ts';
+import { loadCalendar } from '../timetable/calendarsync.ts';
 import { NEARBY_LATER, boardAsOf, boardAt, displayName, indexGraph, nearbyDest, nearbyRow } from '../answer/resolve.ts';
 import { type ServiceBoard, departuresFrom } from '../answer/departures.ts';
 import { stopVia, viaText } from '../answer/via.ts';
@@ -1046,6 +1047,7 @@ export async function handleMe(
 
   const readsProfile = req.method === 'GET' && (path === '/api/me/next' || path === '/api/me/day');
   const session = await timed('auth', () => authenticate(db, req, nowMs, ctx, readsProfile));
+  if (session) await loadCalendar(env, nowMs);
 
   if (path === '/api/auth/logout' && req.method === 'POST') {
     if (session) await endSession(db, session.tokenHash);

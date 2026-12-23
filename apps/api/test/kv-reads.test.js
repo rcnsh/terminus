@@ -55,7 +55,7 @@ async function isolate(seed = {}) {
     }
     return res && { status: res.status, body: await res.json(), waited: timingOf(res).waitedCalls.kv, reads: reads.toSorted() };
   };
-  return { kv, state, call, fetchImpl };
+  return { env, kv, state, call, fetchImpl };
 }
 
 test('an isolate that holds its KV values answers without waiting for KV, however long KV takes', async () => {
@@ -77,6 +77,7 @@ test('an isolate that holds its KV values answers without waiting for KV, howeve
 
 test('a raised config:minClient turns an old app away from the second request on, and never waits past the hour', async () => {
   const { kv, call } = await isolate();
+  inRounds(kv);
   assert.equal((await call('/api/me', 0)).status, 200);
   await kv.put('config:minClient', JSON.stringify({ android: '4.0.0' }));
   assert.equal((await call('/api/me', 59_000)).status, 200);
@@ -84,4 +85,81 @@ test('a raised config:minClient turns an old app away from the second request on
   assert.equal((await call('/api/me', 62_000)).status, 426);
   await kv.put('config:minClient', JSON.stringify({ android: '3.0.0' }));
   assert.equal((await call('/api/me', 62_000 + 61 * MINUTE)).status, 200, 'held too long: read before answering');
+});
+
+const VERSION = 'univus_android_2.60.0_141';
+const TOKEN = { token: 'kept-by-another-isolate', userid: 'U', domain: 'PUBLIC', expMs: FROZEN_NOW + 60 * MINUTE, version: VERSION };
+const FOR_ACCOUNTS = ['calendar:data', 'config:minClient'];
+const FOR_THE_FEED = ['auth:deviceid', 'auth:session', 'config:appVersion'];
+
+function inRounds(kv) {
+  const rounds = [];
+  let waiting = null;
+  const get = kv.get.bind(kv);
+  kv.get = (key, ...rest) => {
+    if (key.startsWith('config:collect:')) return get(key, ...rest);
+    if (!waiting) {
+      const now = (waiting = []);
+      setTimeout(() => {
+        waiting = null;
+        rounds.push(now.map((w) => w.key).toSorted());
+        for (const w of now) w.answer();
+      }, 40);
+    }
+    return new Promise((resolve) => waiting.push({ key, answer: () => resolve(get(key, ...rest)) }));
+  };
+  return rounds;
+}
+
+test('a new isolate reads all it needs from KV side by side, beside the session lookup, and answers from the real values', async () => {
+  for (const [path, needs] of [
+    ['/api/me', FOR_ACCOUNTS],
+    ['/api/me/next', [...FOR_ACCOUNTS, ...FOR_THE_FEED, 'monitor:upstream']],
+    ['/api/arrivals?stop=PGP', [...FOR_ACCOUNTS, ...FOR_THE_FEED]],
+  ]) {
+    const { kv, call, fetchImpl } = await isolate({ 'auth:session': TOKEN });
+    const rounds = inRounds(kv);
+    assert.equal((await call(path, 0)).status, 200);
+    assert.deepEqual(rounds, [needs.toSorted()], path);
+    assert.equal(fetchImpl.counts.auth, 0, 'the kept token is used, none is minted');
+    rounds.length = 0;
+    assert.equal((await call(path, 1_000)).status, 200);
+    assert.deepEqual(rounds, [], `${path}: a warm isolate reads nothing`);
+  }
+  const { kv, call } = await isolate({ 'config:minClient': { android: '9.0.0' } });
+  inRounds(kv);
+  assert.equal((await call('/api/me', 0)).status, 426, 'a new isolate judges the app by the real minimum');
+});
+
+test('a token is minted only once KV has none to give, however early it was first read, and never by a request that needs no feed', async () => {
+  const { kv, call, fetchImpl } = await isolate();
+  let sessionReads = 0;
+  const get = kv.get.bind(kv);
+  kv.get = async (key, ...rest) => {
+    if (key === 'auth:session' && ++sessionReads === 1) {
+      await kv.put('auth:session', JSON.stringify(TOKEN));
+      return null;
+    }
+    return get(key, ...rest);
+  };
+  assert.equal((await call('/api/arrivals?stop=PGP', 0)).body.available, true);
+  assert.deepEqual([sessionReads, fetchImpl.counts.auth], [2, 0], 'another isolate minted in between: its token is used');
+  assert.equal(fetchImpl.requests[0].body.token, TOKEN.token);
+
+  const quiet = await isolate();
+  assert.equal((await quiet.call('/api/me/day', 0, 'android/2.0.0')).status, 426);
+  assert.deepEqual(quiet.fetchImpl.counts, { auth: 0, shuttle: 0, public: 0 });
+});
+
+test('signing up without an email waits for nothing in KV, and a page reads none of it', async () => {
+  const { state, call } = await isolate();
+  state.stuck = true;
+  assert.ok(await call('/api/auth/config', 0));
+  const { env } = await isolate();
+  const read = [];
+  env.KV.get = (key) => (read.push(key), new Promise(() => {}));
+  await worker.fetch(new Request(`${BASE}/robots.txt`), env, makeCtx());
+  assert.deepEqual(read, []);
+  const anon = worker.fetch(new Request(`${BASE}/api/auth/anon`, { method: 'POST', body: '{}' }), env, makeCtx());
+  assert.equal((await Promise.race([anon, new Promise((r) => setTimeout(r, 1_000, {}))])).status, 201);
 });

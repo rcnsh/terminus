@@ -96,7 +96,7 @@ test('the card of an account with a class counts every binding call, on a new is
   const cold = await call('/api/me/next');
   assert.equal(cold.res.status, 200);
   assert.deepEqual(cold.calls, cold.tally, 'what the bindings themselves saw');
-  assert.deepEqual(cold.calls, { kv: 8, kvput: 2, trip: 1, gatedo: 2, cache: 5, cacheput: 3, feed: 2, limit: 1 });
+  assert.deepEqual(cold.calls, { kv: 10, kvput: 2, trip: 1, gatedo: 2, cache: 5, cacheput: 3, feed: 2, limit: 1 });
   assert.equal(cold.statements, 4);
   const warm = await call('/api/me/next');
   assert.deepEqual(warm.calls, warm.tally);
@@ -107,7 +107,7 @@ test('the live buses count every binding call, new isolate and warm', async () =
   const { call } = await world();
   const cold = await call('/api/buses?svc=D2');
   assert.deepEqual(cold.calls, cold.tally);
-  assert.deepEqual(cold.calls, { kv: 5, kvput: 2, gatedo: 2, cache: 6, cacheput: 4, feed: 2, limit: 1 });
+  assert.deepEqual(cold.calls, { kv: 7, kvput: 2, gatedo: 2, cache: 6, cacheput: 4, feed: 2, limit: 1 });
   const warm = await call('/api/buses?svc=D2');
   assert.deepEqual(warm.calls, warm.tally);
   assert.deepEqual(warm.calls, { cache: 2, limit: 1 });

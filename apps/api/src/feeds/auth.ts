@@ -2,7 +2,8 @@ import type { Env } from '../types.ts';
 import { TTL } from '../config.ts';
 import { timedFetch } from '../http.ts';
 import { called } from '../timing.ts';
-import { kvMemo } from '../memo.ts';
+import { outliveRequest } from '../afterwards.ts';
+import { kvMemo, within } from '../memo.ts';
 import { cacheBase, flag, flagged } from './edgecache.ts';
 
 const KV_TOKEN = 'auth:session';
@@ -24,6 +25,29 @@ export interface Session {
 
 const memos = new WeakMap<object, Session>();
 const inflight = new Map<string, Promise<Session>>();
+
+const EARLY_MS = 5_000;
+const early = new WeakMap<object, { atMs: number; session: Promise<Session | null>; device: Promise<string | null> }>();
+
+export function readFeedAuthEarly(env: Env, nowMs: number): void {
+  if (!authConfigured(env) || !env.KV) return;
+  outliveRequest(appVersion(env, nowMs));
+  const memo = memos.get(env.KV);
+  if (memo && memo.expMs > nowMs) return;
+  const asked = early.get(env.KV);
+  if (asked && within(asked.atMs, nowMs, EARLY_MS)) return;
+  const session = keptSession(env);
+  const device = env.NEXTBUS_DEVICE_ID || deviceIds.has(env.KV) ? Promise.resolve(null) : env.KV.get(KV_DEVICE).catch(() => null);
+  early.set(env.KV, { atMs: nowMs, session, device });
+  outliveRequest(Promise.all([session, device]));
+}
+
+const keptSession = (env: Env): Promise<Session | null> => (env.KV.get(KV_TOKEN, 'json') as Promise<Session | null>).catch(() => null);
+
+async function sessionReadEarly(env: Env, nowMs: number): Promise<Session | null> {
+  const asked = early.get(env.KV);
+  return asked && within(asked.atMs, nowMs, EARLY_MS) ? asked.session : null;
+}
 
 const versionMemo = kvMemo(TTL.versionMemoMs, async (env: Env) => {
   const stored = (await env.KV.get(KV_APP_VERSION).catch(() => null))?.trim();
@@ -119,7 +143,7 @@ export async function deviceId(env: Env): Promise<string> {
   if (env.NEXTBUS_DEVICE_ID) return env.NEXTBUS_DEVICE_ID;
   const known = deviceIds.get(env.KV);
   if (known) return known;
-  const stored = await env.KV.get(KV_DEVICE);
+  const stored = (await early.get(env.KV)?.device) ?? (await env.KV.get(KV_DEVICE));
   if (stored) {
     deviceIds.set(env.KV, stored);
     return stored;
@@ -149,8 +173,9 @@ export async function getSession(
   if (!force && memo && memo.expMs > nowMs && memo.version === version) return memo;
 
   if (!force) {
-    const cached = (await env.KV.get(KV_TOKEN, 'json').catch(() => null)) as Session | null;
-    if (cached && cached.expMs > nowMs && cached.version === version) {
+    for (const read of [() => sessionReadEarly(env, nowMs), () => keptSession(env)]) {
+      const cached = await read();
+      if (!cached || cached.expMs <= nowMs || cached.version !== version) continue;
       memos.set(env.KV, cached);
       return cached;
     }

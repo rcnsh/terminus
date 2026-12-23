@@ -2296,6 +2296,15 @@ no `ctx`). They are `config:minClient` for up to an hour, whether the feed is
 down (the card's notice) for up to 10 minutes, and the calendar for up to 6
 hours. A new isolate, or one quiet for longer than that, waits for the real
 value; so does code outside a request (the cron, a Durable Object).
+An API request starts the reads it will need as it arrives (`readEarly` in
+[src/index.ts](../apps/api/src/index.ts)), so they run beside each other and the session lookup, and
+each is waited for only where its value is used: signing up reads nothing
+it waits for, and a page reads nothing at all. The feed's token and device
+id are read early too (`readFeedAuthEarly` in [src/feeds/auth.ts](../apps/api/src/feeds/auth.ts)),
+used only within 5 s, and only if they are good: an early read that finds
+nothing is followed by the same read as ever, so it can neither mint a token
+nor make up a device id. `kv-reads.test.js` pins the reads of a new isolate
+and a warm one.
 `config:appVersion` is never held past its minute: an isolate acting on an
 old version would mint a token for it, over the good one in KV, or make a
 call NUS refuses. State tied to one deployment's bindings is kept
@@ -3341,6 +3350,9 @@ What overlaps what:
 
 `compute` still holds a wait in one case: a KV read shared by two requests
 on a new isolate (the calendar, the switches) is counted by the first alone.
+The KV reads a request starts as it arrives (`readEarly`) count as waited
+for from then on, and overlap `auth`: a request that turns out not to need
+one still shows it.
 And a call given up on (the Trip object after 3 s, a feed slower than
 `staleRaceMs` with an old answer to give) goes on being timed until the
 answer leaves.
