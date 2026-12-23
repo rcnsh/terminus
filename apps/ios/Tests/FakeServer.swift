@@ -164,9 +164,17 @@ extension FakeServer {
 
     @MainActor static func signIn(_ replies: [String: Reply]? = nil) async {
         start(replies ?? account)
-        AppModel.shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        await untilNowIsUp { AppModel.shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu") }
         await quiet()
         forget()
+    }
+
+    @MainActor static func untilNowIsUp(_ signIn: () -> Void) async {
+        let app = AppModel.shared
+        app.onScreen = false
+        signIn()
+        for _ in 0..<100 where !app.onScreen { try? await Task.sleep(for: .milliseconds(10)) }
+        app.onScreen = true
     }
 
     @MainActor static func signOut() async {

@@ -50,7 +50,7 @@ private let (first, second) = ("first-token", "second-token")
     }
 
     private func signInAsFirst() async {
-        app.signedIn(token: first, anonymous: true)
+        await FakeServer.untilNowIsUp { app.signedIn(token: first, anonymous: true) }
         await FakeServer.until("the first account is on screen") { app.plan != nil && app.day != nil && !app.loading }
         await FakeServer.quiet()
     }
@@ -119,7 +119,7 @@ private let (first, second) = ("first-token", "second-token")
 
     func testASecondRequestWaitingForAFixSendsNothingAsTheFirst() async {
         gps.held = nil
-        app.signedIn(token: first, anonymous: true)
+        await FakeServer.untilNowIsUp { app.signedIn(token: first, anonymous: true) }
         await FakeServer.until("looking") { app.finding && app.plan != nil }
         await FakeServer.quiet(for: 0.3)
         XCTAssertTrue(app.finding)
