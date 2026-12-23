@@ -28,6 +28,9 @@ const ADB_TRIES = 10;
 const DEVICE_BACK_WITHIN_S = 120;
 const ALARM_WITHIN_S = [17, 24];
 const KEPT_CARD_OLD_AFTER_MIN = 20;
+const WIFI = 'AndroidWifi';
+const MAP_FILE_BYTES = 3_000_000;
+const MAP_AHEAD_WITHIN_S = 90;
 const NAMES = {
   P1: 'fresh install to first card',
   P2: 'start without an email',
@@ -46,11 +49,24 @@ const NAMES = {
   P5c: 'map streets drawn',
   'P5.first': 'first map ever on this phone, first frame',
   'P5c.first': 'first map ever on this phone, streets drawn',
+  'P5.ahead': 'first map open, its files fetched ahead, first frame',
+  'P5c.ahead': 'first map open, its files fetched ahead, streets drawn',
   P6: 'save a profile change',
   P7: 'refresh alarm to the widget redrawn',
   P8: 'plan a trip to a favourite',
 };
-const UNITS = ['start.verify', 'start.speed-profile', 'start.old', 'app', 'app.nofix', 'map', 'firstRun', 'firstRun.nofix', 'widget'];
+const UNITS = [
+  'start.verify',
+  'start.speed-profile',
+  'start.old',
+  'app',
+  'app.nofix',
+  'map',
+  'map.ahead',
+  'firstRun',
+  'firstRun.nofix',
+  'widget',
+];
 
 const { values: o } = parseArgs({
   options: {
@@ -139,6 +155,11 @@ async function resetProviders() {
   await shell(`${each.join('; ')}; true`);
 }
 
+async function metered(on) {
+  const listed = await shell(`cmd netpolicy set metered-network ${WIFI} ${on}; cmd netpolicy list wifi-networks`);
+  if (!listed.includes(`${WIFI};${on}`)) throw new Error(`Wi-Fi could not be set to ${on ? 'metered' : 'unmetered'}`);
+}
+
 const allow = () => shell(PERMISSIONS.map((p) => `pm grant ${APP} android.permission.${p}`).join('; '));
 
 async function compile(state) {
@@ -155,7 +176,7 @@ async function compile(state) {
 
 async function prepareDevice() {
   await shell(
-    'svc power stayon true; appops set com.android.shell android:mock_location allow; settings put system screen_off_timeout 1800000',
+    'svc wifi enable; svc power stayon true; appops set com.android.shell android:mock_location allow; settings put system screen_off_timeout 1800000',
   );
 }
 
@@ -351,6 +372,22 @@ async function map(phone) {
   }
 }
 
+async function mapFetchedAhead(phone) {
+  await shell(`am force-stop ${APP}`);
+  await phone.link.quiet();
+  await phone.link.drop();
+  await signIn(phone);
+  await phone.link.mark('map ahead');
+  for (let s = 0; (await phone.link.counts()).downBytes < MAP_FILE_BYTES; s++) {
+    if (s === MAP_AHEAD_WITHIN_S) throw new Error('no map file was fetched ahead');
+    await pause(1_000);
+  }
+  await phone.link.quiet();
+  const [frame, streets] = await phone.tap('Map', { wait: 'map_first_frame' }, { wait: 'map_streets' });
+  phone.keep('P5.ahead', 'cold', frame);
+  phone.keep('P5c.ahead', 'cold', streets);
+}
+
 const LATER = "I'll do this later";
 const step = (n) => ({ wait: 'onboarding_step', detail: String(n) });
 
@@ -460,6 +497,7 @@ const WORK = {
   app: { prepare: signIn, take: app },
   'app.nofix': { located: false, prepare: signIn, take: appWithNoFix },
   map: { prepare: fetchMapOnce, take: map },
+  'map.ahead': { unmetered: true, take: mapFetchedAhead },
   firstRun: { take: (phone) => firstRun(phone, '') },
   'firstRun.nofix': { located: false, take: (phone) => firstRun(phone, '.nofix') },
   widget: { prepare: async (phone) => signIn(phone).then((mine) => placeWidget().then(() => mine)), take: widget },
@@ -479,7 +517,7 @@ function partOf(unit, profile) {
 }
 
 async function measure(unit, profile, canary) {
-  const { compiled = 'verify', located = true, prepare, take } = WORK[unit];
+  const { compiled = 'verify', located = true, unmetered = false, prepare, take } = WORK[unit];
   const part = partOf(unit, profile);
   const job = `${unit} ${profile}`;
   const isWhole = () => part.paths.length > 0 && part.paths.every((path) => path.taken.length === RUNS);
@@ -518,6 +556,7 @@ async function measure(unit, profile, canary) {
 
   const setUp = async () => {
     await connect();
+    await metered(!unmetered);
     await installFresh();
     await resetProviders();
     part.compiled = await compile(compiled);

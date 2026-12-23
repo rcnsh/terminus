@@ -421,6 +421,7 @@ again. A unit reinstalls the app, so units don't affect each other:
 | `app` | P4, P6, P8 |
 | `app.nofix` | `P3b.nofix`, `P4.nearby.nofix`, `P4.now.nofix`, `P4.now.fresh.nofix` |
 | `map` | P5, P5b, P5c |
+| `map.ahead` | `P5.ahead`, `P5c.ahead` |
 | `firstRun` | P1, P2, `P2.frame`, `P5.first`, `P5c.first` |
 | `firstRun.nofix` | `P1.nofix` |
 | `widget` | P7 |
@@ -460,6 +461,10 @@ frame showing the content has been drawn.
   are only ever warm: the launch has already shown that tab.
 - P5 and P5c have the map's files on the phone already. `P5.first` and
   `P5c.first` are the first map ever on it, and download them.
+  `P5.ahead` and `P5c.ahead` are the first map ever too, tapped once the app
+  has fetched the files by itself, which a build without that never does.
+- The phone's Wi-Fi is set to count as metered, so nothing is fetched ahead
+  behind another path; `map.ahead` alone has it unmetered.
 - A tab's times include the 90 ms before its fade in starts, when nothing of
   it can be seen yet.
 - P8: there is no button that starts a trip; the server follows one by
