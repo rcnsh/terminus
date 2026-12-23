@@ -58,7 +58,7 @@ const loadTurnstile = () =>
     document.head.append(s);
   });
 
-const needsPerson = () => Object.assign(new Error(t('Complete the check below, then send again.')), { needsPerson: true });
+const needsPerson = () => Object.assign(new Error(t('Complete the check above, then try again.')), { needsPerson: true });
 
 function useTurnstile(box) {
   const token = useRef(null);
@@ -325,7 +325,7 @@ function SignIn({ adding, behind = false }) {
                   class="link-btn"
                   onClick=${() => {
                     setStep('login');
-                    setError(turnstile.present ? t('Complete the check below, then send again.') : '');
+                    setError(turnstile.present ? t('Complete the check above, then send again.') : '');
                   }}
                 >${t('send another')}</button>`,
               ]}

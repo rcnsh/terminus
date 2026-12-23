@@ -273,7 +273,7 @@ for (const when of ['before the tap', 'after it'])
     }
     assert.equal(s.heading(), null, 'setup is out of sight');
     assert.equal(s.$('.signin').getAttribute('class'), 'signin');
-    assert.equal(s.$('#login-error').textContent, 'Complete the check below, then send again.');
+    assert.equal(s.$('#login-error').textContent, 'Complete the check above, then try again.');
     assert.equal(s.accounts().length, 0);
     await s.check.passes('by hand');
     assert.equal(s.accounts().length, 0, 'only a tap makes an account');
