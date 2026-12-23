@@ -70,12 +70,13 @@ private actor Account {
     }
 
     @Test func tenQuickTapsMakeTwoSavesAndTheLastOneWins() async throws {
-        let account = Account()
+        let account = Account(holding: true)
         let setup = try settings(account)
         for i in 0..<10 {
             setup.setPace(i % 2 == 0 ? "fast" : "slow")
             await Task.yield()
         }
+        await account.release()
         await setup.flush()
         #expect(await account.puts == ["\"1\"", "\"2\""])
         #expect(await account.value("walkPace") == "slow")

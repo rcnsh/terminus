@@ -73,7 +73,7 @@ extension TokenStoreTests {
         let (app, asked) = await nexts(FakePlace(held: place(age: 90), comes: place(300)))
         defer { quit(app) }
         #expect(asked == [sent(0), sent(300)])
-        #expect(FakeServer.asked.filter { $0 == "/api/me/day" }.count == 1)
+        #expect(FakeServer.latitudes("/api/me/day") == [sent(0), sent(300)])
         #expect(!app.finding)
     }
 
@@ -117,6 +117,47 @@ extension TokenStoreTests {
         #expect(asked == [nil])
     }
 
+    @MainActor @Test func withNoPlaceTheDayWaitsForTheFixAndGoesOnceWithTheCards() async {
+        for held in [nil, place(accuracy: 900, age: 90)] {
+            let fake = FakePlace(held: held, comes: place(300), after: .milliseconds(300))
+            let app = await launched(from: Locator(standIn: fake, longestS: 2))
+            await until { app.plan != nil }
+            try? await Task.sleep(for: .milliseconds(100))
+            #expect(app.finding && FakeServer.latitudes("/api/me/day") == [])
+            await until { app.day != nil && !app.finding }
+            #expect(FakeServer.latitudes("/api/me/next").count == 2)
+            #expect(FakeServer.latitudes("/api/me/next").last == sent(300))
+            #expect(FakeServer.latitudes("/api/me/day") == [sent(300)])
+            quit(app)
+        }
+    }
+
+    @MainActor @Test func aFixThatNeverComesLetsTheDayGoAlone() async {
+        let (app, asked) = await nexts(FakePlace())
+        defer { quit(app) }
+        #expect(asked == [nil])
+        #expect(FakeServer.latitudes("/api/me/day") == [nil])
+    }
+
+    @MainActor @Test func aFixCloseByLeavesTheDayAlone() async {
+        let (app, _) = await nexts(FakePlace(held: place(age: 90), comes: place(20)))
+        defer { quit(app) }
+        #expect(FakeServer.latitudes("/api/me/day") == [sent(0)])
+    }
+
+    @MainActor @Test func aDayAskedFromTheOldPlaceNeverReplacesTheNewOne() async {
+        let fake = FakePlace(held: place(age: 90), comes: place(300), after: .milliseconds(200))
+        let app = await launched(holding: ["/api/me/day"], from: Locator(standIn: fake, longestS: 2))
+        defer { quit(app) }
+        await until { FakeServer.latitudes("/api/me/day").count == 2 }
+        #expect(FakeServer.latitudes("/api/me/day") == [sent(0), sent(300)])
+        FakeServer.release("/api/me/day")
+        await until { app.day != nil }
+        FakeServer.releaseFirst("/api/me/day", saying: #"{"date":"2000-01-01","items":[]}"#)
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(app.day != nil && app.day?.date != "2000-01-01")
+    }
+
     @MainActor @Test func aPollWaitsForTheFixAndSendsOneRequest() async {
         let fake = FakePlace(held: place(age: 30))
         let (app, _) = await nexts(fake)
@@ -148,7 +189,7 @@ extension TokenStoreTests {
         let fake = FakePlace(comes: place(), after: .milliseconds(300))
         let app = await launched(from: Locator(standIn: fake, longestS: 2))
         defer { quit(app) }
-        await until { app.plan != nil && app.day != nil }
+        await until { app.plan != nil && !app.loading }
         fake.comes = nil
         app.select(.place(key: "mrt"))
         try? await Task.sleep(for: .milliseconds(600))

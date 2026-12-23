@@ -22,18 +22,18 @@ extension TokenStoreTests {
         defer { quit(app) }
         await until { app.plan != nil && FakeServer.asked.contains("/api/me/day") }
         app.unpair()
+        FakeServer.releaseFirst("/api/me/day", saying: #"{"date":"2000-01-01","items":[]}"#)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(app.day == nil)
         #expect(TokenStore.write("a-token-only-tests-send"))
         app.paired = true
         app.start(waiting: true)
         await until { app.plan != nil }
         #expect(app.plan != nil && app.day == nil)
         await until { FakeServer.asked.filter { $0 == "/api/me/day" }.count == 2 }
-        FakeServer.releaseFirst("/api/me/day", saying: #"{"date":"2000-01-01","items":[]}"#)
-        try? await Task.sleep(for: .milliseconds(200))
-        #expect(app.day == nil)
         FakeServer.release("/api/me/day")
         await until { app.day != nil }
-        #expect(app.day?.date != "2000-01-01")
+        #expect(app.day != nil)
     }
 
     @MainActor @Test func aKeptDayIsAskedForAgainOnceTheServerIsBack() async throws {

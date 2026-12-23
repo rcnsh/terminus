@@ -188,6 +188,8 @@ extension TokenStoreTests {
         FakeServer.answer("/api/me/next", status: 200)
         await app.refresh()
         #expect(!app.planKept && app.error == nil)
+        await until { FakeServer.asked.filter { $0 == "/api/me/day" }.count == 2 }
+        try? await Task.sleep(for: .milliseconds(50))
     }
 }
 

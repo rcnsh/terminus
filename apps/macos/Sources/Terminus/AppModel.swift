@@ -1088,13 +1088,18 @@ final class AppModel {
         following = Task {
             let new = await seeking.value
             guard !Task.isCancelled else { return }
-            let onScreen = popoverOpen || (!first.nearby && first.target == .plan)
+            let onPlan = !first.nearby && first.target == .plan
+            let onScreen = popoverOpen || onPlan
+            let withDay = onPlan || dayDue || dayFetched.map { $0 >= first.at } ?? false
             if sent.isMoved(by: new), onScreen, flight == nil {
                 let second = Flight(target: first.target, nearby: first.nearby, looped: false, at: Date())
                 flight = second
                 defer { land() }
+                if withDay { askDay(api, Here(new)) }
                 _ = await ask(api, second, Here(new), located: true, second: true)
                 guard !Task.isCancelled else { return }
+            } else if flight == nil, dayDue {
+                askDay(api, sent)
             }
             self.seeking = nil
             finding = false
@@ -1118,8 +1123,9 @@ final class AppModel {
                 guard gen == session else { return .skipped }
                 otherAnswers[mine.target] = a
             }
-            let dayToo = !second && onPlan && error == nil && dayDue
-            if dayToo { askDay(api, lat: lat, lon: lon, acc: acc) }
+            let holdsDay = second || (here.rough && seeking != nil)
+            let dayToo = !holdsDay && onPlan && error == nil && dayDue
+            if dayToo { askDay(api, here) }
             if onPlan || (!second && planDue(at: ServerClock.now)) {
                 let p = try await api.next(.plan, lat: lat, lon: lon, acc: acc)
                 guard gen == session else { return .skipped }
@@ -1136,8 +1142,7 @@ final class AppModel {
             serverWait = nil
             updated = ServerClock.now
             catchUpClock()
-            if second { return .done }
-            if !dayToo, dayDue { askDay(api, lat: lat, lon: lon, acc: acc) }
+            if !holdsDay, !dayToo, dayDue { askDay(api, here) }
             return .done
         } catch  where gen != session {
             return .skipped
@@ -1189,14 +1194,15 @@ final class AppModel {
         return (popoverOpen && age > 120) || age > 3600 || day?.date != OfflineDay.sgtDate(ServerClock.now)
     }
 
-    private func askDay(_ api: Api, lat: Double?, lon: Double?, acc: Double?) {
+    private func askDay(_ api: Api, _ here: Here) {
         let gen = session
+        dayAsking?.task.cancel()
         dayFetched = Date()
         dayAsking = (
             gen,
             Task {
-                let d = try? await api.day(lat: lat, lon: lon, acc: acc)
-                guard gen == session else { return }
+                let d = try? await api.day(lat: here.lat, lon: here.lon, acc: here.acc)
+                guard gen == session, !Task.isCancelled else { return }
                 if let d, let token = api.token { took(d, token: token) } else { (dayFetched, dayFailed) = (nil, true) }
                 dayAsking = nil
             }

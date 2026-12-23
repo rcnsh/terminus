@@ -4297,14 +4297,19 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   holds, under 10 minutes old, or with none. A place over a minute old, or
   none, also asks macOS for a new fix, given 5 s; one within 200 m and over
   50 m away, or the first usable one, asks for the same card or boards once
-  more, never for today's list. A chip, a button on the card, a refresh or
-  signing out drops that second request. The header says "Finding where you
-  are…" meanwhile, when the first request had no place or a rough one.
+  more, and for today's list with it, so the two never start from different
+  places. With no place, or one worse than 200 m, the list waits for the fix:
+  it goes with the second request, or alone once the fix has failed. A list
+  asked for from an older place is dropped. A chip, a button on the card, a
+  refresh or signing out drops that second request. The header says "Finding
+  where you are…" meanwhile, when the first request had no place or a rough
+  one.
   Nearby with no place waits up to 1.5 s for the fix before asking. A poll,
   waking up and a save in Settings, which nobody waits for, wait up to 5 s
   for the fix and send one request; opening the popover ends that wait.
 - **Today's list** is asked for beside the card when it is due, and after it
-  when the last refresh failed, so an outage costs one request a round.
+  when the last refresh failed, so an outage costs one request a round. A
+  refresh ends at the card, so a slow list holds up no choice.
 - **What is kept between launches** (`Kept`). The plan's last answer
   (`next.json`) and today's list (`day.json`) sit beside the token, mode
   0600, replaced whole and left out of backups, each with the server clock's
