@@ -102,7 +102,10 @@ final class MapModel {
         guard !failed else { return Timings.drop(.mapFrame, .mapStreets) }
         downloading = !MapFiles.hasTiles
         do {
-            if try await MapFiles.keepTiles(), let look { style = await MapFiles.style(dark: look.dark, zh: look.zh) ?? style }
+            let new = try await MapFiles.keepTiles()
+            if new || style.map({ !MapFiles.readsTiles($0) }) == true, let look {
+                style = await MapFiles.style(dark: look.dark, zh: look.zh) ?? style
+            }
             downloadFailed = false
         } catch {
             downloadFailed = !MapFiles.hasTiles

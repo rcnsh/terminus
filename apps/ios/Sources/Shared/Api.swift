@@ -449,6 +449,8 @@ struct Api: Sendable {
         _ method: String, _ path: String, query: [URLQueryItem] = [], json: Data? = nil, ifNoneMatch: String? = nil, ifMatch: String? = nil,
         seen: ((HTTPURLResponse) -> Void)? = nil
     ) async throws -> Data {
+        Self.inFlight.withLock { $0 += 1 }
+        defer { Self.inFlight.withLock { $0 -= 1 } }
         let scope = Quiet.scope(path)
         if token != nil, Outdated.gated(method, path), Outdated.active {
             throw ApiError(status: 426, message: L("Update terminus to keep using it."))
@@ -523,6 +525,8 @@ struct Api: Sendable {
         if token != nil, Outdated.gated(method, path) { Outdated.served() }
         return data
     }
+
+    static let inFlight = Mutex(0)
 
     nonisolated(unsafe) static var session: URLSession = {
         let c = URLSessionConfiguration.default

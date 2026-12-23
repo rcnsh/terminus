@@ -183,3 +183,114 @@ private func keepStyle(_ paper: String, age: TimeInterval, in dir: URL) throws -
     try await Task.sleep(for: .milliseconds(20))
     #expect(try Data(contentsOf: kept) == styled("old"))
 }
+
+private actor Download {
+    private(set) var asked: [URLRequest] = []
+    private var priority: MapFiles.Priority?
+    private var held: CheckedContinuation<Void, Never>?
+    private let refuses: Bool
+
+    init(refuses: Bool = false) { self.refuses = refuses }
+
+    func fetch(_ req: URLRequest, _ priority: MapFiles.Priority?) async throws -> (URL, URLResponse) {
+        asked.append(req)
+        self.priority = priority
+        await withCheckedContinuation { held = $0 }
+        if refuses, asked.count == 1 { throw URLError(.networkConnectionLost) }
+        return try Server(200, map("new map")).fetch(req)
+    }
+
+    func finish() {
+        held?.resume()
+        held = nil
+    }
+}
+
+@MainActor private func until(_ done: () async -> Bool) async {
+    for _ in 0..<300 {
+        if await done() { return }
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    Issue.record("never")
+}
+
+@Suite(.serialized) @MainActor struct MapAheadTests {
+    @Test func aTapDuringTheDownloadJoinsIt() async throws {
+        let dir = try scratch()
+        let download = Download()
+        let ahead = Task { try await MapFiles.keepTiles(ahead: true, in: dir) { try await download.fetch($0, $1) } }
+        await until { await download.asked.count == 1 }
+        let tap = Task { try await MapFiles.keepTiles(in: dir) { try await download.fetch($0, $1) } }
+        try await Task.sleep(for: .milliseconds(50))
+        await download.finish()
+        #expect(try await ahead.value)
+        #expect(try await tap.value, "the map is told there is a new file")
+        #expect(await download.asked.count == 1)
+        #expect(await download.asked[0].allowsExpensiveNetworkAccess == false)
+        #expect(await download.asked[0].allowsConstrainedNetworkAccess == false)
+    }
+
+    @Test func aTapAfterAFailureDownloadsOnAnyConnection() async throws {
+        let dir = try scratch()
+        let download = Download(refuses: true)
+        let ahead = Task { try? await MapFiles.keepTiles(ahead: true, in: dir) { try await download.fetch($0, $1) } }
+        await until { await download.asked.count == 1 }
+        let tap = Task { try await MapFiles.keepTiles(in: dir) { try await download.fetch($0, $1) } }
+        try await Task.sleep(for: .milliseconds(50))
+        await download.finish()
+        await until { await download.asked.count == 2 }
+        await download.finish()
+        #expect(await ahead.value == nil)
+        #expect(try await tap.value)
+        #expect(await download.asked[1].allowsExpensiveNetworkAccess)
+    }
+
+    @Test func theWeeklyCheckWaitsForAnUnmeteredConnection() async throws {
+        let dir = try scratch()
+        try kept(dir, checked: now - 8 * day)
+        let s = Server(304)
+        _ = try await keep(dir, s)
+        #expect(s.asked[0].allowsExpensiveNetworkAccess == false)
+        let first = Server(200, map("new map"))
+        _ = try await keep(try scratch(), first)
+        #expect(first.asked[0].allowsExpensiveNetworkAccess, "the map a user is waiting for")
+    }
+
+    @Test func eachConditionAloneStopsIt() {
+        func of(_ change: (inout MapAhead.Conditions) -> Void) -> MapAhead.Conditions.Answer {
+            var c = MapAhead.Conditions(signedIn: true, setUp: true, freshCardShown: true, asking: false, lowPower: false, mapDue: true)
+            change(&c)
+            return c.answer
+        }
+        #expect(of { _ in } == .go)
+        #expect(of { $0.signedIn = false } == .no)
+        #expect(of { $0.setUp = false } == .no)
+        #expect(of { $0.freshCardShown = false } == .no)
+        #expect(of { $0.lowPower = true } == .no)
+        #expect(of { $0.mapDue = false } == .no)
+        #expect(of { $0.asking = true } == .soon)
+    }
+
+    @Test func itGoesOnceAfterTheCardHasStayedAndWaitsForRequests() async throws {
+        var asking = true
+        var fetched = 0
+        let ahead = MapAhead(
+            afterCard: .milliseconds(80), busyRetry: .milliseconds(20),
+            conditions: { .init(signedIn: true, setUp: true, freshCardShown: true, asking: asking, lowPower: false, mapDue: true) },
+            fetch: { _, _ in fetched += 1 })
+        ahead.freshCard(shown: true)
+        try await Task.sleep(for: .milliseconds(20))
+        ahead.freshCard(shown: false)
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(!ahead.went, "left before the ten seconds")
+        ahead.freshCard(shown: true)
+        try await Task.sleep(for: .milliseconds(160))
+        #expect(fetched == 0, "a request is in flight")
+        asking = false
+        await until { fetched == 1 }
+        ahead.freshCard(shown: false)
+        ahead.freshCard(shown: true)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(fetched == 1, "once a launch")
+    }
+}

@@ -4381,6 +4381,17 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   MapLibre keeps a file's header and directories by URL, and the old file
   goes once a style naming the new one has loaded. A style that fails to
   load drops the file only when the file itself fails that check.
+- **The map ahead of time** (`MapAhead`). Once a launch, when the fresh card
+  has been on screen for 10 s, the app fetches the street map and the style in
+  the current theme and language, so the first Map tap finds them. It needs an
+  account past setup, no API request in flight, no Low Power Mode, and no map
+  file kept or its weekly check due. The requests refuse mobile data, a hotspot
+  and Low Data Mode (`allowsExpensiveNetworkAccess`,
+  `allowsConstrainedNetworkAccess`), even if the network changes midway, and
+  run at the lowest priority. A Map tap joins the download and raises it; if it
+  fails, the tap's own goes on any connection. The weekly check of a kept file
+  always waits for an unmetered one. There is no background session: closing
+  the app ends it, and the next launch tries again.
 - **Drawing the map** (`CampusMapView`). Stop names come from a source of
   their own: a tile waits for every layer from its source, and the names
   wait for their font, which offline may never come. An invisible copy of

@@ -148,6 +148,7 @@ struct NowView: View {
             }
         }
         .onChange(of: onScreen && scenePhase == .active, initial: true) { _, shown in app.onScreen = shown }
+        .onChange(of: scheme, initial: true) { _, scheme in MapAhead.shared.dark = scheme == .dark }
         .task(id: onScreen && scenePhase == .active) {
             guard onScreen && scenePhase == .active else { return }
             await app.poll()

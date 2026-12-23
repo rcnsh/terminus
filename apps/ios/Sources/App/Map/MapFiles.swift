@@ -82,8 +82,8 @@ enum MapFiles {
     static func style(dark: Bool, zh: Bool, in dir: URL = MapFiles.dir, fetch: @escaping FetchStyle = { try await get($0) }) async -> URL? {
         let theme = dark ? "dark" : "light"
         let lang = zh ? "zh" : "en"
-        let kept = dir.appendingPathComponent("style-\(theme)-\(lang).json")
-        let path = "/map/style.json?theme=\(theme)&lang=\(lang)"
+        let kept = styleFile(dark: dark, zh: zh, in: dir)
+        let path = stylePath(dark: dark, zh: zh)
         var json = (try? Data(contentsOf: kept)).flatMap(styleJSON)
         if json == nil {
             json = await fetchStyle(path, to: kept, fetch)
@@ -98,6 +98,22 @@ enum MapFiles {
         }
         guard let bytes = try? JSONSerialization.data(withJSONObject: json), (try? bytes.write(to: out)) != nil else { return nil }
         return out
+    }
+
+    static func keepStyle(
+        dark: Bool, zh: Bool, in dir: URL = MapFiles.dir, fetch: @escaping FetchStyle = { try await get($0, unmetered: true) }
+    ) async {
+        let kept = styleFile(dark: dark, zh: zh, in: dir)
+        guard (try? Data(contentsOf: kept)).flatMap(styleJSON) == nil || !fresh(kept) else { return }
+        _ = await fetchStyle(stylePath(dark: dark, zh: zh), to: kept, fetch)
+    }
+
+    private static func styleFile(dark: Bool, zh: Bool, in dir: URL) -> URL {
+        dir.appendingPathComponent("style-\(dark ? "dark" : "light")-\(zh ? "zh" : "en").json")
+    }
+
+    private static func stylePath(dark: Bool, zh: Bool) -> String {
+        "/map/style.json?theme=\(dark ? "dark" : "light")&lang=\(zh ? "zh" : "en")"
     }
 
     static func styleJSON(_ data: Data) -> [String: Any]? {
@@ -172,20 +188,70 @@ enum MapFiles {
         (try? String(contentsOf: style, encoding: .utf8))?.contains(".pmtiles") == true
     }
 
-    @discardableResult
-    static func keepTiles() async throws -> Bool {
-        try await keepTiles(in: dir, now: Date().timeIntervalSince1970) { try await Api.session.download(for: $0) }
+    static var tilesDue: Bool { tilesDue(in: dir, now: Date().timeIntervalSince1970) }
+
+    static func tilesDue(in dir: URL, now: TimeInterval) -> Bool {
+        guard currentTiles(in: dir) != nil, let checked = readMeta(in: dir)?["checked"] as? Double else { return true }
+        return now - checked >= checkS || now < checked
     }
 
-    static func keepTiles(in dir: URL, now: TimeInterval, fetch: (URLRequest) async throws -> (URL, URLResponse)) async throws -> Bool {
+    @MainActor private static var ahead: (download: Task<Bool, Error>, priority: Priority)?
+
+    @MainActor @discardableResult
+    static func keepTiles(
+        ahead isAhead: Bool = false, in dir: URL = MapFiles.dir,
+        fetch: @escaping @Sendable (URLRequest, Priority?) async throws -> (URL, URLResponse) = {
+            try await Api.session.download(for: $0, delegate: $1)
+        }
+    ) async throws -> Bool {
+        let now = Date().timeIntervalSince1970
+        if let ahead {
+            if !isAhead { ahead.priority.raise() }
+            if let new = try? await ahead.download.value { return new }
+        }
+        guard isAhead else { return try await keepTiles(in: dir, now: now) { try await fetch($0, nil) } }
+        let priority = Priority()
+        let download = Task { try await keepTiles(in: dir, now: now, unmetered: true) { try await fetch($0, priority) } }
+        ahead = (download, priority)
+        defer { ahead = nil }
+        return try await download.value
+    }
+
+    final class Priority: NSObject, URLSessionTaskDelegate, Sendable {
+        private let state = Mutex<(task: URLSessionTask?, raised: Bool)>((nil, false))
+
+        func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+            state.withLock {
+                $0.task = task
+                task.priority = $0.raised ? URLSessionTask.defaultPriority : 0
+            }
+        }
+
+        func raise() {
+            state.withLock {
+                $0.raised = true
+                $0.task?.priority = URLSessionTask.defaultPriority
+            }
+        }
+    }
+
+    static func unmetered(_ req: inout URLRequest) {
+        req.allowsExpensiveNetworkAccess = false
+        req.allowsConstrainedNetworkAccess = false
+    }
+
+    static func keepTiles(
+        in dir: URL, now: TimeInterval, unmetered: Bool = false, fetch: @Sendable (URLRequest) async throws -> (URL, URLResponse)
+    ) async throws -> Bool {
         let fm = FileManager.default
+        guard tilesDue(in: dir, now: now) else { return false }
         let kept = readMeta(in: dir)
         let file = currentTiles(in: dir)
-        if file != nil, let checked = kept?["checked"] as? Double, now - checked < checkS, now >= checked { return false }
         let etag = kept?["etag"] as? String ?? ""
         let (tmp, resp) = try await Servers.reach(method: "GET") { base in
             var req = URLRequest(url: URL(string: "\(base)/map/\(tiles)")!, timeoutInterval: 30)
             req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
+            if unmetered || file != nil { Self.unmetered(&req) }
             if file != nil, !etag.isEmpty { req.setValue(etag, forHTTPHeaderField: "if-none-match") }
             return try await fetch(req)
         }
@@ -218,10 +284,11 @@ enum MapFiles {
         return fresh
     }
 
-    private static func get(_ path: String) async throws -> Data {
+    private static func get(_ path: String, unmetered: Bool = false) async throws -> Data {
         let (data, resp) = try await Servers.reach(method: "GET") { base in
             var req = URLRequest(url: URL(string: base + path)!, timeoutInterval: 10)
             req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
+            if unmetered { Self.unmetered(&req) }
             return try await Api.session.data(for: req)
         }
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0

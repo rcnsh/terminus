@@ -29,10 +29,19 @@ final class AppModel {
     private var inFlight = 0
     var loading: Bool { inFlight > 0 }
     private(set) var finding = false
-    var onScreen = false { didSet { if oldValue, !onScreen { dropSecond() } } }
+    var onScreen = false {
+        didSet {
+            if oldValue, !onScreen { dropSecond() }
+            MapAhead.shared.freshCard(shown: freshCardShown)
+        }
+    }
+    var freshCardShown: Bool { onScreen && fetchedAt != nil }
     private(set) var error: String?
     private(set) var fetchedAt: Date? {
-        didSet { if setupUnknown, fetchedAt != nil { Task { await refreshMe() } } }
+        didSet {
+            MapAhead.shared.freshCard(shown: freshCardShown)
+            if setupUnknown, fetchedAt != nil { Task { await refreshMe() } }
+        }
     }
     private(set) var places: [Place] = []
     private(set) var added: [Added] = Added.load()
