@@ -43,10 +43,10 @@ for (const page of ['/', '/app/', '/docs']) {
   else fail(`${page} is ${status}`);
 }
 
-const worker = await (await fetch(`${base}/sw.js`)).text();
-const shell = JSON.parse(/^self\.terminusShell = (\{.*\});\n/.exec(worker)?.[1] ?? 'null');
-if (!shell) fail('/sw.js does not name its shell, so no browser installs it');
-else {
+async function shellAsDeployed() {
+  const worker = await (await fetch(`${base}/sw.js`)).text();
+  const shell = JSON.parse(/^self\.terminusShell = (\{.*\});\n/.exec(worker)?.[1] ?? 'null');
+  if (!shell) return { wrong: '/sw.js does not name its shell, so no browser installs it' };
   const sent = async (path) => {
     const res = await fetch(base + path);
     return path === '/app/' ? res.headers.get('x-terminus-shell') === shell.id : shellHash(Buffer.from(await res.arrayBuffer()));
@@ -54,9 +54,17 @@ else {
   const paths = shellPaths(worker);
   const got = await Promise.all(paths.map(sent));
   const wrong = paths.filter((path, i) => got[i] !== (path === '/app/' || shell.hashes[i]));
-  if (wrong.length) fail(`the shell can't be installed: ${wrong.join(', ')} not as deployed`);
-  else ok(`/sw.js: all ${paths.length} files of its shell are as deployed`);
+  return wrong.length ? { wrong: `the shell can't be installed: ${wrong.join(', ')} not as deployed` } : { files: paths.length };
 }
+
+const SPREADING = { tries: 12, everyMs: 5_000 };
+let shell = await shellAsDeployed();
+for (let tries = 1; shell.wrong && tries < SPREADING.tries; tries++) {
+  await new Promise((done) => setTimeout(done, SPREADING.everyMs));
+  shell = await shellAsDeployed();
+}
+if (shell.wrong) fail(shell.wrong);
+else ok(`/sw.js: all ${shell.files} files of its shell are as deployed`);
 
 if (account) {
   const anon = await call('/api/auth/anon', { method: 'POST', body: { name: 'deploy smoke', platform: 'ios' } });

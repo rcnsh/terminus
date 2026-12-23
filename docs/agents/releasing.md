@@ -25,7 +25,9 @@ release.
     checks that every file of the web app's shell arrives with the hash
     `/sw.js` gives for it: one that doesn't (a file changed on its way by a
     Cloudflare setting) would stop every browser from installing the update
-    (ADR 0030). A feed outage
+    (ADR 0030). For up to a minute after a deploy the previous version still
+    answers some requests, so that check is tried again every 5 s before it
+    fails. A feed outage
     is a warning, not a failure, since the deploy can be fine while NUS is
     down; `--account` is skipped when no bus runs, and its anonymous account
     goes after 60 days unused.
