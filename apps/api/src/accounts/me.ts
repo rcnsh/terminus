@@ -384,7 +384,7 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'PUT',
     path: '/api/me/profile',
-    run: async ({ req, nowMs, db, session }) => {
+    run: async ({ req, ctx, nowMs, db, session }) => {
       const body = await readJson(req);
       if (!body) return json({ error: 'send the profile as JSON' }, 400);
       const idx = indexGraph(GRAPH);
@@ -402,7 +402,7 @@ export const ME_ROUTES: MeRoute[] = [
           ? await saveProfileJson(db, session.user.id, r.profile, nowMs)
           : await saveProfileIf(db, session.user.id, r.profile, nowMs, from);
       if (version === null) return json({ error: PROFILE_CHANGED }, 412);
-      await refreshPushLang(db, session.user.id, session.tokenHash, r.profile.lang);
+      ctx.waitUntil(inBackground(() => refreshPushLang(db, session.user.id, session.tokenHash, r.profile.lang)));
       return json({ ...r.profile, limits: profileLimits() }, 200, { etag: versionTag(version) });
     },
   },

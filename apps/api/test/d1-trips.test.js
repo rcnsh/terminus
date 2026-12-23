@@ -43,7 +43,7 @@ const ROUTES = [
   { method: 'GET', path: '/api/me', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/me', as: 'web', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/me/profile', trips: 1, statements: 1 },
-  { method: 'PUT', path: '/api/me/profile', body: PROFILE, trips: 3, statements: 3 },
+  { method: 'PUT', path: '/api/me/profile', body: PROFILE, trips: 2, statements: 3 },
   { method: 'GET', path: '/api/me/notice', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/me/choices', trips: 3, statements: 3 },
   { method: 'GET', path: '/api/me/nearby', trips: 1, statements: 1 },

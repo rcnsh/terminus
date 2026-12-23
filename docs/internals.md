@@ -1036,7 +1036,8 @@ state and the server's. Re-record it with `UPDATE_GOLDEN=1 pnpm test`.
     moment, its arrivals from the edge cache, nothing saved); with no card
     to word it from, the phase's words (`pushTitle`, `pushOpen` in
     i18n.ts). `push_lang` follows the account: saving the profile with a
-    language sets every iPhone's to it; back to following each device, the
+    language sets every iPhone's to it, once the save has been answered
+    (`refreshPushLang`, `waitUntil`); back to following each device, the
     saving iPhone's is its own, and another's catches up when it next
     registers (each launch). Likewise in each iPhone's clock (`push_h12`)
     unless the account chose one (`clock`): the Trip object's card is worded
