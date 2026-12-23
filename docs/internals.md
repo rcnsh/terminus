@@ -135,10 +135,6 @@ The other secrets are set the same way. A secret must be declared with
 Rate-limit counters are per namespace, and the beta has its own. Declared in
 cloudflare.config.ts, besides the six above: `ALERT_EMAIL` (where outage
 alerts and feedback go), `HEALTH_TOKEN` (the operator's `x-health-token`),
-`TURNSTILE_SECRET` (Turnstile on sign-in; unset, the check is skipped; a
-pass counts only for the `signin` action on the Worker's own
-`TURNSTILE_HOSTNAMES`; `TURNSTILE` is `off` on both sites, so neither asks
-for the check: ADR 0034 says why, and `on` with a deploy brings it back),
 `FCM_SERVICE_ACCOUNT` (push to Android) and `VAPID_PRIVATE_KEY` (Web Push).
 Not declared, so a site deploys without them: `APNS_KEY`, `APNS_KEY_ID` and
 `APNS_TEAM_ID` (push to the iPhone app; see "APNs"), `LTA_ACCOUNT_KEY` (public
@@ -162,7 +158,7 @@ without it), `FILES` (R2, the app builds for `/download/*` and the map),
 it logging does nothing) and `AE_DATASET` (the dataset the dashboard
 queries, `terminus` when unset), `TRIPS`, `TIMELAPSE` and `FEED_GATE` (the
 Durable Objects; without `FEED_GATE` the one-call-per-window limit holds
-per data centre only), `TURNSTILE_SITE_KEY` (public), `TIMELAPSE_ENABLED`
+per data centre only), `TIMELAPSE_ENABLED`
 (`on` lets the recorder poll; KV `config:timelapse` overrides it), and
 `PUBLIC_ORIGIN` (the site's own origin, set on the beta;
 `https://terminus.run` when unset).
@@ -240,12 +236,12 @@ host usually owns a whole /64 and keying on the full address would give it
 2^64 buckets; `::ffff:` addresses are keyed as the IPv4 they carry.
 
 Every response gets the same hardening (`withSecurityHeaders`). The CSP
-lists exactly what the site loads: Turnstile (kept while the check is switched
-off, so that switching it on is one word), the QR library from cdnjs
+lists exactly what the site loads: the QR library from cdnjs
 (`QR_LIB`, which the account page loads with SRI from its own copy of the
 address; `test/http.test.js` keeps the two the same), the map's workers
 (MapLibre starts them from its own same-origin file, so `worker-src 'self'`)
-and Cloudflare Web Analytics; fonts are the site's own. `/docs` adds
+and Cloudflare Web Analytics; fonts are the site's own. No page has a frame, so
+there is no `frame-src`: `default-src 'self'` covers it. `/docs` adds
 Stoplight Elements from unpkg, pinned (`ELEMENTS`). The CDNs are allowed
 for those files only, not their whole hosts: either serves any library ever
 published, and an old one can be made to run a page's text as script. The
@@ -504,9 +500,8 @@ get one of three ways:
   offered lets a stranger in 1 time in 90, not 1 in 3; and "This wasn't me"
   stops app sign-ins to the address for 6 hours (`held:` in KV,
   `LOGIN_TTL.heldMs`), so a stranger can't keep asking until a guess lands.
-  App sign-in emails spend their own key of `RL_MAIL` (`mail:app`): the
-  apps can't run Turnstile, and using that ceiling up must leave the
-  website's sign-in working.
+  App sign-in emails spend their own key of `RL_MAIL` (`mail:app`), so
+  using that ceiling up leaves the website's sign-in working.
   That page, like the Worker's other small pages (`page()` in me.ts), is
   laid out as the account page's sign-in is, with account.css: the
   livery under the header, the words, and from 900px the form beside
@@ -1421,17 +1416,13 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
 - Emailed links use the Worker's own site (`emailOrigin`, after
   `linkOrigin`), whatever hostname the request came in on (a workers.dev
   preview); only local development uses the request's origin.
-- With `TURNSTILE` `off`, as on both sites (ADR 0034), the check is skipped
-  whole: `/api/auth/config` gives no site key, the page loads nothing from
-  Cloudflare, and neither route calls siteverify, whatever key and secret are
-  set. The rest of this is the check switched on. Off, the sign of a flood
-  of sign-in emails is the logged line `sign-in emails are at their overall
-  limit: mail:global`.
-- A Turnstile site key without its secret is a broken rotation, and refuses
-  sign-in rather than quietly opening it. Turnstile not answering, or
-  refusing our secret, is logged and told to the visitor as "try again",
-  not as their failure. Deleting an account also forgets a sign-in code
-  still waiting in KV for its address.
+- The website asks for no human check (ADR 0034): the rate limits hold both its
+  ways in. The sign of a flood of sign-in emails is the logged line `sign-in
+  emails are at their overall limit: mail:global`. `/api/auth/config` answers
+  `{ "turnstileSiteKey": null }` for older sign-in pages, which ask it first,
+  and a `turnstile` field they send is ignored.
+- Deleting an account also forgets a sign-in code still waiting in KV for its
+  address.
 
 Setup and deploys: `pnpm run deploy` (and `deploy:beta`) first runs
 `scripts/deploy/predeploy.mjs`, which refuses a tree with unmerged files, conflict
@@ -1674,52 +1665,19 @@ map; and Settings. It uses the same routes as the account page, with the session
     `terminus.ended` in the tab's storage outlives the reload, and goes when
     the form is next shown. With the mark there, or storage blocked, the page
     says "You’re signed out." with a button instead (`sessionEnded`).
-  - *The human check*, when it is switched on (ADR 0034 has it off), is the same widget and the same server check. Its box stays
-    in the page behind setup (`.signin.behind`, drawn but see-through, as a
-    browser may stop a hidden frame: at `opacity: 0` Chromium draws the box's
-    frame once a second, at 0.01, which `api.js` uses for its own hidden frames,
-    at full speed, measured on 23 December 2026), and the call waits for its token, 30 s at
-    most. The widget's mode is set in Cloudflare's dashboard and the page can't
-    read it: terminus.run's is managed (23 December 2026), which may show
-    a box to tick (`before-interactive-callback`), and an invisible one would
-    just fail in a browser Cloudflare doubts. The box shows only when the person
-    is needed (`appearance: 'interaction-only'`), between the email and the
-    first button, as wide as both, in the page's theme and language. Its slot
-    (`.person-check`) has no height until then: its margins collapse into the
-    one gap the field and the button have anyway. Only that callback brings
-    "Complete the check above", under the box, which takes the focus; a code from
-    `error-callback`, a script that can't load or an unsupported browser is
-    said at once under the button, in words for the code's family
-    (`checkFailed`) and with the code. Each brings the form back from setup, and
-    the next tap goes on where setup was.
-    The line under the box follows it (`follow`): asked, checking, not passed,
-    done. After "Verification failed" Turnstile starts again by itself, 2 s and
-    the `retry-interval` later; the box goes, and comes back if Cloudflare still
-    wants the person (read in `api.js` on 23 December 2026). Its
-    "Troubleshoot" panel holds that off while it is open.
-    A token that comes later is said there too, and waits for that tap.
-    A challenge still running is never started over, or one slower than the
-    wait could never finish: the page restarts it once its token is spent, or
-    at a tap in the 10 s Turnstile leaves between a failure and its own retry.
-    The 30 s is a choice: Cloudflare gives no figure for a slow challenge, its
-    `api.js` calls one hung after about 40 s, and setup is usable meanwhile. A
-    blocker can let the script through and stop the widget's frame, which then
-    says nothing until those 40 s, so ten seconds with no `message` from it
-    counts as not reached (`hasFrame`). The email form waits the same way.
   - *What is chosen meanwhile* is a queue of changes on an empty draft
     (`startDraft`). The reply's `profile` and `profileVersion` become the base
     (`startProfile`) and the queue goes in one `PUT`. `/api/campus` is asked for
     then too, two steps before the list is needed.
   - *A failure* leaves the step and the choices, and says "Couldn't create your
     account." with "Try again" on whichever step is open. It never tries by
-    itself: a lost reply may have made an account. The token is spent, so the
-    next try waits for a new one. Import, the last button and "Skip setup" need
-    the account, so they wait for it, or try again after a failure. The last two
-    leave setup, so while they wait the button tapped says "Starting…" and the
+    itself: a lost reply may have made an account. Import, the last button and
+    "Skip setup" need the account, so they wait for it, or try again after a
+    failure. The last two leave setup, so while they wait the button tapped says "Starting…" and the
     rest is dimmed and inert: the reply never ends setup under someone still
-    using it. Any of the three still waiting after 3 s says for what under the
-    step line (`.ob-wait`). An import that ends after its step was left moves
-    nothing.
+    using it. Any of the three still waiting after 3 s says "Still making your
+    account…" under the step line (`.ob-wait`). An import that ends after its
+    step was left moves nothing.
   - *Steps don't wait for their saves* (`saveSoon`). One the network lost goes
     again with the next; one the server refused is said. If the last save fails,
     the app opens anyway and says "Not saved." there (`SAY_KEY` in
@@ -1934,7 +1892,6 @@ map; and Settings. It uses the same routes as the account page, with the session
   | `launch_fresh_card` | the navigation's start | the card from this launch's own answer |
   | `start_tap_next_screen` | "Use terminus in this browser only" | setup's first step |
   | `start_account_ready` | the same tap | the new account's reply. Never sent: the apps only log theirs |
-  | `check_passed` | the human check drawn on the form | its token, a retry of its own included. Dropped once it asks for the person. The website's alone |
   | `onboarding_first_card` | setup's last tap, or Skip setup | the first card asked for after it |
   | `tab_switch` | the address changing to the tab's | Now: a card. Nearby: "Updated hh:mm". Stops: the counts of buses. Settings: its rows |
   | `map_first_frame` | the address changing to the map's | the first frame with the route lines |
@@ -3621,7 +3578,7 @@ and `edgeCache()` is `caches.default` doing the same. The phases:
   | `limit` | the rate limiters |
   | `r2` | R2; its body too, when the Worker reads it rather than streams it |
   | `assets` | the website's files |
-  | `other` | email, Turnstile, NUSMods, Google Play, the timelapse recorder, Analytics Engine's SQL |
+  | `other` | email, NUSMods, Google Play, the timelapse recorder, Analytics Engine's SQL |
 
 - `compute`: the total less any time waiting on `d1`, `gate` or a call above.
 - `total`: from the request reaching the Worker to its answer.

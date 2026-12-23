@@ -763,9 +763,6 @@ same Mac. Never quote one as what a phone does.
 - The stub answers at once. In production each feed read waits for NUS, each
   D1 query and Durable Object call crosses a network, and a Worker may start
   cold. Its Worker time (Node, an in-memory D1) compares only with itself.
-- The stub has no Turnstile keys, so P1 and P2 leave out the widget: in
-  production, its script from Cloudflare, its check, and the server's own
-  check of the answer.
 - The Mac's processor is far faster than a phone's, so time spent in
   JavaScript hardly shows. WebGL is the other way round: it runs in software
   here, so P5 and P5c cost more than on a phone.
