@@ -1,8 +1,9 @@
 import { Fill, MARK, Rich, html, render, store, useEffect, useInterval, useRef, useState, useStore } from '../assets/ui.js';
-import { api, carryTiming, dropTiming, endTiming, forgetAccountHere, hour12, startTiming, t } from './dom.js';
+import { SAY_KEY, api, carryTiming, dropTiming, endTiming, forgetAccountHere, hour12, startTiming, t } from './dom.js';
 import { Card, Message, Report } from './preview.js';
-import { Toast, campusRefused, loadCampus, loadProfile, saves, walkSpeed } from './profile.js';
+import { Toast, campusRefused, loadCampus, loadProfile, saves, startDraft, startProfile, toast, walkSpeed } from './profile.js';
 import { Livery } from './livery.js';
+import { perTab } from '../assets/storage.js';
 
 const parts = store(null);
 let loading = null;
@@ -16,6 +17,7 @@ function loadParts() {
   ]).then(([s, o]) => {
     parts.set({ Settings: s.Settings, Onboarding: o.Onboarding });
   });
+  loading.catch(() => (loading = null));
   return loading;
 }
 
@@ -24,6 +26,7 @@ const NEXT = params.get('next') === '/app/' ? '/app/' : null;
 const ADD = params.get('add') === '1';
 
 const page = store({ view: 'loading', me: null, adding: false, error: null });
+const account = store({ status: 'ready' });
 const set = (patch) => page.set((s) => ({ ...s, ...patch }));
 
 async function signOut() {
@@ -37,51 +40,118 @@ const startAdding = () => {
   window.scrollTo(0, 0);
 };
 
+const CHECK_WAIT_MS = 10_000;
+let config = null;
+const signInConfig = () =>
+  (config ??= api('/api/auth/config').catch((err) => {
+    config = null;
+    throw err;
+  }));
+
+const loadTurnstile = () =>
+  new Promise((resolve, reject) => {
+    if (window.turnstile) return resolve();
+    const s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    s.onload = resolve;
+    s.onerror = reject;
+    document.head.append(s);
+  });
+
+const needsPerson = () => Object.assign(new Error(t('Complete the check below, then send again.')), { needsPerson: true });
+
 function useTurnstile(box) {
   const token = useRef(null);
   const widget = useRef(null);
+  const asksPerson = useRef(false);
+  const drawing = useRef(null);
+  const waiting = useRef(null);
   const [present, setPresent] = useState(false);
+
+  const draw = async () => {
+    const { turnstileSiteKey } = await signInConfig();
+    if (!turnstileSiteKey) return false;
+    await loadTurnstile();
+    if (!window.turnstile || !box.current) throw new Error('no human check');
+    widget.current ??= window.turnstile.render(box.current, {
+      sitekey: turnstileSiteKey,
+      action: 'signin',
+      callback: (v) => {
+        token.current = v;
+        asksPerson.current = false;
+        waiting.current?.resolve(v);
+      },
+      'expired-callback': () => (token.current = null),
+      'before-interactive-callback': () => {
+        asksPerson.current = true;
+        waiting.current?.reject(needsPerson());
+      },
+      'after-interactive-callback': () => (asksPerson.current = false),
+    });
+    setPresent(true);
+    return true;
+  };
+  const drawOnce = () =>
+    (drawing.current ??= draw().catch((err) => {
+      drawing.current = null;
+      throw err;
+    }));
+
   useEffect(() => {
-    let gone = false;
-    (async () => {
-      const { turnstileSiteKey } = await api('/api/auth/config').catch(() => ({}));
-      if (!turnstileSiteKey || gone) return;
-      if (!window.turnstile) {
-        await new Promise((resolve, reject) => {
-          const s = document.createElement('script');
-          s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-          s.onload = resolve;
-          s.onerror = reject;
-          document.head.append(s);
-        }).catch(() => {});
-      }
-      if (gone || !window.turnstile || !box.current) return;
-      widget.current = window.turnstile.render(box.current, {
-        sitekey: turnstileSiteKey,
-        action: 'signin',
-        callback: (v) => (token.current = v),
-        'expired-callback': () => (token.current = null),
-      });
-      setPresent(true);
-    })();
-    return () => {
-      gone = true;
-    };
+    drawOnce().catch(() => {});
   }, []);
+
+  const passed = async () => {
+    if (token.current) return token.current;
+    await signInConfig();
+    const drawn = await drawOnce().catch(() => true);
+    if (!drawn || token.current) return token.current;
+    if (asksPerson.current) throw needsPerson();
+    return new Promise((resolve, reject) => {
+      waiting.current = { resolve, reject };
+      setTimeout(reject, CHECK_WAIT_MS, new Error(t('The human check is not answering, try again in a minute.')));
+    }).finally(() => (waiting.current = null));
+  };
   const reset = () => {
     token.current = null;
     if (widget.current != null) window.turnstile?.reset(widget.current);
   };
-  return { token, reset, present };
+  return { token, reset, present, passed };
 }
 
-function SignIn({ adding }) {
+let making = null;
+const haveAccount = () =>
+  account.get().status === 'ready' ? Promise.resolve() : (making ??= makeAccount().finally(() => (making = null)));
+let makeAccount = async () => {};
+
+async function createAccount(turnstile) {
+  account.set({ status: 'making' });
+  startTiming('start_account_ready');
+  try {
+    const made = await api('/api/auth/anon/web', { method: 'POST', body: { turnstile: await turnstile.passed() } });
+    endTiming('start_account_ready');
+    set({ me: made.me });
+    account.set({ status: 'ready' });
+    startProfile(made.profile, made.profileVersion);
+    loadCampus().catch(() => {});
+    if (NEXT) navigator.serviceWorker?.register('/sw.js').catch(() => {});
+  } catch (err) {
+    dropTiming('start_account_ready');
+    turnstile.reset();
+    account.set({ status: 'failed', reason: err.message });
+    if (err.needsPerson) set({ view: 'signin', error: err.message });
+    throw err;
+  }
+}
+
+function SignIn({ adding, behind = false }) {
   const box = useRef(null);
   const turnstile = useTurnstile(box);
   const [step, setStep] = useState('login');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
+  const { error: refused } = useStore(page);
   const [codeError, setCodeError] = useState('');
   const [busy, setBusy] = useState(false);
   const codeBox = useRef(null);
@@ -95,6 +165,7 @@ function SignIn({ adding }) {
   const send = async (e) => {
     e.preventDefault();
     setError('');
+    set({ error: null });
     setBusy(true);
     try {
       await api('/api/auth/login', {
@@ -128,21 +199,26 @@ function SignIn({ adding }) {
   const noEmail = async () => {
     startTiming('start_tap_next_screen');
     setError('');
+    set({ error: null });
     setBusy(true);
     try {
-      await api('/api/auth/anon/web', { method: 'POST', body: { turnstile: turnstile.token.current } });
-      carryTiming('start_tap_next_screen');
-      location.reload();
-    } catch (err) {
+      await loadParts();
+    } catch {
       dropTiming('start_tap_next_screen');
-      setError(err.message);
+      return setError(t("Couldn't reach terminus. Check your connection."));
+    } finally {
       setBusy(false);
-      turnstile.reset();
     }
+    if (!page.get().starting) startDraft();
+    makeAccount = () => createAccount(turnstile);
+    account.set({ status: 'making' });
+    set({ view: 'onboarding', starting: true });
+    endTiming('start_tap_next_screen');
+    haveAccount().catch(() => {});
   };
 
   return html`
-    <section class="signin">
+    <section class=${behind ? 'signin behind' : 'signin'} inert=${behind}>
       <${Livery} mark=${false} />
       <div class="signin-step" hidden=${step !== 'login'}>
         <div class="signin-intro">
@@ -173,7 +249,7 @@ function SignIn({ adding }) {
             <div class="turnstile" ref=${box}></div>
             <button type="submit" class="btn accent wide" disabled=${busy}>${busy ? t('Sending…') : sendLabel}</button>
           </form>
-          <p class="form-error" id="login-error" role="alert">${error}</p>
+          <p class="form-error" id="login-error" role="alert">${error || refused}</p>
           ${
             !adding &&
             html`<p class="signin-alt">
@@ -346,14 +422,19 @@ function Who() {
 }
 
 function AccountPage() {
-  const { view, me, adding, error } = useStore(page);
+  const { view, me, adding, error, starting } = useStore(page);
   const p = useStore(parts);
+  const state = useStore(account);
   if (view === 'loading') return null;
   if (view === 'error') return html`<p class="hint">${t('Something went wrong. {0}', error)}</p>`;
-  if (view === 'signin') return html`<${SignIn} adding=${false} />`;
+  const { Onboarding, Settings } = p ?? {};
+  if (view === 'signin' || view === 'onboarding')
+    return html`
+      ${(view === 'signin' || (starting && state.status !== 'ready')) && html`<${SignIn} key="signin" adding=${false} behind=${view === 'onboarding'} />`}
+      ${p && (view === 'onboarding' || starting) && html`<div key="setup" hidden=${view !== 'onboarding'}><${Onboarding} onDone=${afterSetup} account=${state} ready=${haveAccount} /></div>`}
+      <${Toast} />
+    `;
   if (!p) return null;
-  const { Onboarding, Settings } = p;
-  if (view === 'onboarding') return html`<${Onboarding} onDone=${afterSetup} /><${Toast} />`;
   return html`
     ${adding && html`<${SignIn} adding=${true} />`}
     <div id="app" hidden=${adding}>
@@ -363,18 +444,21 @@ function AccountPage() {
   `;
 }
 
-function afterSetup() {
+function afterSetup(failed = null) {
   const { me } = page.get();
-  if (ADD && me.anonymous === true) return set({ view: 'settings', adding: true });
-  if (NEXT) {
+  const adding = ADD && me.anonymous === true;
+  if (NEXT && !adding) {
+    if (failed) perTab.set(SAY_KEY, failed);
     carryTiming('onboarding_first_card');
     return location.replace(NEXT);
   }
-  set({ view: 'settings' });
+  if (failed) toast(failed, { error: true });
+  set({ view: 'settings', adding });
 }
 
 async function start() {
   let me;
+  signInConfig().catch(() => {});
   try {
     me = await api('/api/me');
   } catch (err) {
@@ -392,8 +476,7 @@ async function start() {
   set({ me });
   if (me.onboarding === 'full') {
     if (NEXT) navigator.serviceWorker?.register('/sw.js').catch(() => {});
-    set({ view: 'onboarding' });
-    return endTiming('start_tap_next_screen');
+    return set({ view: 'onboarding' });
   }
   afterSetup();
 }

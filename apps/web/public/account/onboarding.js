@@ -1,17 +1,18 @@
-import { html, reducedMotion, useEffect, useMemo, useRef, useState, useStore } from '../assets/ui.js';
+import { Skeleton, html, reducedMotion, widthOf, useEffect, useMemo, useRef, useState, useStore } from '../assets/ui.js';
 import { browserHour12, clock, dropTiming, inkOn, locationError, startTiming, t } from './dom.js';
 import {
   campus,
   importTimetable,
   limit,
+  loadCampus,
   profile,
   ResidenceOptions,
   residencesByName,
   saveNow,
+  saveSoon,
   stopName,
   stopsNear,
   toast,
-  TOAST_MS,
 } from './profile.js';
 import { CLOCKS, StopSelect } from './settings-pages.js';
 
@@ -27,9 +28,13 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const STEPS = [Welcome, TimetableStep, Home, Travel, Apps];
 
-export function Onboarding({ onDone }) {
+const shown = (err) => Object.assign(err, { shown: true });
+const quietly = (work) => work.catch((err) => err.shown || toast(err.message, { error: true }));
+
+export function Onboarding({ onDone, account = { status: 'ready' }, ready = async () => {} }) {
   const [step, setStep] = useState({ n: 0, dir: 1, out: null });
   const [leaving, setLeaving] = useState(false);
+  const [busy, setBusy] = useState(false);
   const ending = useRef(false);
   const card = useRef(null);
   const { n, dir, out } = step;
@@ -39,29 +44,39 @@ export function Onboarding({ onDone }) {
     return pause(reducedMotion() ? 0 : EXIT_MS);
   };
 
+  const haveAccount = () => ready().catch((err) => Promise.reject(shown(err)));
+
   const finish = async () => {
     if (ending.current) return;
     ending.current = true;
     startTiming('onboarding_first_card');
+    setBusy(true);
+    try {
+      await haveAccount();
+    } catch (err) {
+      dropTiming('onboarding_first_card');
+      ending.current = false;
+      setBusy(false);
+      throw err;
+    }
     const save = saveNow((x) => (x.seen = [...new Set([...(x.seen ?? []), 'onboarding'])])).then(
       () => null,
-      (err) => err,
+      (err) => {
+        dropTiming('onboarding_first_card');
+        return err;
+      },
     );
     const left = leave();
     const quick = await Promise.race([save, pause(SAVE_SHOWS_MS)]);
-    if (quick === null) await left;
+    let failed = quick;
+    if (quick !== undefined) await left;
     else {
       setLeaving(false);
-      const failed = await save;
-      if (failed) {
-        toast(t('Not saved. {0}', failed.message));
-        dropTiming('onboarding_first_card');
-        await pause(TOAST_MS);
-      }
+      failed = await save;
       await leave();
     }
     window.scrollTo({ top: 0 });
-    onDone();
+    onDone(failed && (failed.status ? t('Not saved. {0}', failed.message) : t('Not saved. Check your connection.')));
   };
 
   const go = (to, d) => {
@@ -77,6 +92,10 @@ export function Onboarding({ onDone }) {
       go(n + 1, 1);
     },
     back: n > 0 ? () => go(n - 1, -1) : null,
+    haveAccount,
+    trouble:
+      account.status === 'failed' &&
+      html`<div class="ob-trouble" role="alert"><p class="form-error">${t("Couldn't create your account. {0}", account.reason)}</p><button type="button" class="btn small ghost" onClick=${() => quietly(haveAccount())}>${t('Try again')}</button></div>`,
   };
 
   useEffect(() => {
@@ -90,7 +109,7 @@ export function Onboarding({ onDone }) {
     <section class=${leaving ? 'onboard leaving' : 'onboard'}>
       <div class="ob-top">
         <span class="ob-count">${n ? t('Step {0} of {1}', n, STEPS.length - 1) : t('Welcome')}</span>
-        <button type="button" class="link-btn" onClick=${finish}>${t('Skip setup')}</button>
+        <button type="button" class="link-btn" disabled=${busy} onClick=${() => quietly(finish())}>${t('Skip setup')}</button>
       </div>
       <${StepLine} n=${n} />
       <div
@@ -123,10 +142,11 @@ function Heading({ text, sub }) {
 function Actions({ nav, next = t('Continue'), skip, onNext }) {
   const [busy, setBusy] = useState(false);
   return html`
+    ${nav.trouble}
     <div class="ob-actions">
       ${nav.back && html`<button type="button" class="btn ghost" onClick=${nav.back}>${t('Back')}</button>`}
       <span class="ob-grow"></span>
-      ${skip && html`<button type="button" class="link-btn" onClick=${() => nav.next()}>${skip}</button>`}
+      ${skip && html`<button type="button" class="link-btn" onClick=${() => quietly(nav.next())}>${skip}</button>`}
       <button
         type="button"
         class="btn accent"
@@ -137,7 +157,7 @@ function Actions({ nav, next = t('Continue'), skip, onNext }) {
             await nav.next(onNext);
           } catch (err) {
             setBusy(false);
-            toast(err.message, { error: true });
+            if (!err.shown) toast(err.message, { error: true });
           }
         }}
       >${next}</button>
@@ -167,7 +187,7 @@ function Welcome({ nav }) {
         `,
       )}
     </fieldset>
-    <${Actions} nav=${nav} next=${t('Get started')} onNext=${picked ? () => saveNow((x) => (x.clock = picked)) : undefined} />
+    <${Actions} nav=${nav} next=${t('Get started')} onNext=${picked ? () => saveSoon((x) => (x.clock = picked)) : undefined} />
   `;
 }
 
@@ -179,6 +199,7 @@ function TimetableStep({ nav }) {
   const [msg, setMsg] = useState(trips ? (trips === 1 ? t('1 class already imported.') : t('{0} classes already imported.', trips)) : '');
   const doImport = async () => {
     setMsg(t('Importing…'));
+    await nav.haveAccount();
     const r = await importTimetable(share.trim());
     setImported(true);
     const n = r.profile.trips.length;
@@ -200,7 +221,7 @@ function TimetableStep({ nav }) {
           try {
             await doImport();
           } catch (err) {
-            setMsg(err.message);
+            setMsg(err.shown ? '' : err.message);
             throw err;
           }
         }
@@ -210,6 +231,33 @@ function TimetableStep({ nav }) {
 }
 
 const SHOWN = 4;
+
+const TILES_SHOWN = 8;
+
+function ListAwaited({ nav }) {
+  const [error, setError] = useState(null);
+  const load = async () => {
+    setError(null);
+    try {
+      await nav.haveAccount();
+      await loadCampus();
+    } catch (err) {
+      if (!err.shown) setError(err.message);
+    }
+  };
+  const failed = Boolean(nav.trouble);
+  useEffect(() => {
+    if (!failed) load();
+  }, [failed]);
+  if (failed) return null;
+  if (error)
+    return html`<div class="ob-trouble" role="alert"><p class="form-error">${error}</p><button type="button" class="btn small ghost" onClick=${load}>${t('Try again')}</button></div>`;
+  return html`
+    <${Skeleton} said=${t('Loading…')} inner="ob-tiles">
+      ${Array.from({ length: TILES_SHOWN }, (_, i) => html`<span class="ob-tile" key=${i}><span class="sk-line" style=${{ width: widthOf(['62%', '48%', '71%'], i) }}><span class="sk"></span></span></span>`)}
+    <//>
+  `;
+}
 
 function Home({ nav }) {
   const c = useStore(campus);
@@ -255,7 +303,9 @@ function Home({ nav }) {
   const yours = mode === 'hall' && picked ? picked.stops : stop ? [stop] : [];
   return html`
     <${Heading} text=${t('Where your day starts')} sub=${t('Where you catch the bus in the morning and head back to at night. Only the stops are saved.')} />
-    <div role="radiogroup" aria-label=${t('Where you live')} onKeyDown=${arrowKeys}>
+    ${
+      c
+        ? html`<div role="radiogroup" aria-label=${t('Where you live')} onKeyDown=${arrowKeys}>
       ${
         common.length > 0 &&
         html`<p class="eyebrow ob-label">${t('Most common')}</p>
@@ -267,7 +317,9 @@ function Home({ nav }) {
         <${Tile} on=${mode === 'more'} tab=${tabStop('more')} onClick=${() => setMode('more')}><strong>${t('All {0} halls and colleges', residences.length)}</strong><//>
         <${Tile} on=${mode === 'off'} tab=${tabStop('off')} onClick=${() => pick(null)}><strong>${t('Off campus')}</strong><span class="hint">${t('Choose your stop')}</span><//>
       </div>
-    </div>
+    </div>`
+        : html`<${ListAwaited} nav=${nav} />`
+    }
     ${
       mode === 'more' &&
       html`<label for="ob-residence">${t('Where do you live?')}</label>
@@ -297,7 +349,7 @@ function Home({ nav }) {
     <${Actions}
       nav=${nav}
       onNext=${() =>
-        saveNow((x) => {
+        saveSoon((x) => {
           const v = walk.trim() === '' ? NaN : Number(walk);
           if (mode === 'hall' && picked) x.home = { stops: [...picked.stops] };
           else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax) };
@@ -367,7 +419,7 @@ function Travel({ nav }) {
     <${Actions}
       nav=${nav}
       onNext=${() =>
-        saveNow((x) => {
+        saveSoon((x) => {
           x.walkPace = pace;
           x.fullBusMargin = full;
         })}

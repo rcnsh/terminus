@@ -1620,6 +1620,28 @@ map; and Settings. It uses the same routes as the account page, with the session
   times. The Android app does the same by the same numbers. The page has
   `overscroll-behavior-y: none`: Chrome's own pull reloads the page and
   Safari's bounce fights this one.
+- **Starting without an email** (`account/app.js`, `onboarding.js`). The tap on
+  "Use terminus in this browser only" shows setup's first step at once and makes
+  the account behind it; the page doesn't reload. No account is made before the
+  tap.
+  - *The human check* is the same widget and the same server check. Its box stays
+    in the page behind setup (`.signin.behind`, drawn but see-through, as a
+    browser may stop a hidden frame), and the call waits up to 10 s for its
+    token. If Turnstile wants the person (`before-interactive-callback`), the
+    form comes back with the check in view; the next tap goes on where setup was.
+  - *What is chosen meanwhile* is a queue of changes on an empty draft
+    (`startDraft`). The reply's `profile` and `profileVersion` become the base
+    (`startProfile`) and the queue goes in one `PUT`. `/api/campus` is asked for
+    then too, two steps before the list is needed.
+  - *A failure* leaves the step and the choices, and says "Couldn't create your
+    account." with "Try again" on whichever step is open. It never tries by
+    itself: a lost reply may have made an account. The token is spent, so the
+    next try waits for a new one. Import, the last button and "Skip setup" need
+    the account, so they wait for it, or try again after a failure.
+  - *Steps don't wait for their saves* (`saveSoon`). One the network lost goes
+    again with the next; one the server refused is said. If the last save fails,
+    the app opens anyway and says "Not saved." there (`SAY_KEY` in
+    `sessionStorage`).
 - **Settings** is the account page's own: the `Settings` component in
   `account/settings.js`, its pages in `account/settings-pages.js`. The
   account page draws it after sign-in and setup, with its widget preview; the
@@ -1828,6 +1850,7 @@ map; and Settings. It uses the same routes as the account page, with the session
   | `launch_old_card` | the navigation's start | the kept card, marked old. Never sent (`NEVER_SENT`) |
   | `launch_fresh_card` | the navigation's start | the card from this launch's own answer |
   | `start_tap_next_screen` | "Use terminus in this browser only" | setup's first step |
+  | `start_account_ready` | the same tap | the new account's reply. Never sent |
   | `onboarding_first_card` | setup's last tap, or Skip setup | the first card asked for after it |
   | `tab_switch` | the address changing to the tab's | Now: a card. Nearby: "Updated hh:mm". Stops: the counts of buses. Settings: its rows |
   | `map_first_frame` | the address changing to the map's | the first frame with the route lines |
@@ -1868,9 +1891,9 @@ map; and Settings. It uses the same routes as the account page, with the session
   - A launch on another tab times no card, and a link into a tab's own pages
     (`#buses/stop/…`) times no tab.
   - The day plan shown offline isn't a card here.
-  - Two waits run across a page load. `carryTiming` leaves the metric's name and
-    its starting time in `sessionStorage`, and the next page takes them out as
-    it starts.
+  - `onboarding_first_card` runs across a page load. `carryTiming` leaves the
+    metric's name and its starting time in `sessionStorage`, and the next page
+    takes them out as it starts.
   - A tab and the "Saved" toast are timed to the frame they are put on the page,
     where their fade starts.
 

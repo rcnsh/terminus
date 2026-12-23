@@ -50,6 +50,8 @@ let confirmed = null;
 let pending = [];
 let sending = null;
 let importing = null;
+let noAccount = false;
+const keeping = new WeakSet();
 const awaited = new WeakSet();
 let edits = 0;
 
@@ -62,6 +64,19 @@ function withChanges(doc, changes) {
   const next = structuredClone(doc);
   for (const change of changes) change(next);
   return next;
+}
+
+export function startDraft() {
+  confirmed = null;
+  pending = [];
+  noAccount = true;
+  profile.set({ places: [], trips: [], pinnedStops: [], seen: [] });
+}
+
+export function startProfile(doc, etag) {
+  noAccount = false;
+  profile.set(withChanges(loaded({ data: doc, etag }), pending));
+  sendSave().catch(() => {});
 }
 
 export async function loadProfile() {
@@ -97,9 +112,10 @@ function record(change) {
 }
 
 function sendSave() {
-  if (sending || importing || !pending.length) return sending?.done ?? Promise.resolve(null);
+  if (noAccount || sending || importing || !pending.length) return sending?.done ?? Promise.resolve(null);
   const changes = pending;
   pending = [];
+  let waiting = false;
   const batch = { changes, quiet: changes.some((c) => awaited.has(c)) };
   batch.done = (async () => {
     try {
@@ -123,17 +139,30 @@ function sendSave() {
       return saved;
     } catch (err) {
       dropTiming('profile_save');
+      const again = mayWork(err) ? changes.filter((c) => keeping.has(c)) : [];
+      waiting = again.length > 0;
+      pending = [...again, ...pending];
       if (confirmed) profile.set(withChanges(confirmed.doc, pending));
-      if (!batch.quiet) toast(err.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'), { error: true });
+      if (!batch.quiet || (!waiting && changes.some((c) => keeping.has(c))))
+        toast(err.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'), { error: true });
       throw err;
     } finally {
       sending = null;
-      if (!saveTimer) sendSave().catch(() => {});
+      if (!saveTimer && !waiting) sendSave().catch(() => {});
     }
   })();
   sending = batch;
   return batch.done;
 }
+
+export function saveSoon(change) {
+  awaited.add(change);
+  keeping.add(change);
+  record(change);
+  sendSave().catch(() => {});
+}
+
+const mayWork = (err) => !err.status || err.status === 429 || err.status >= 500;
 
 export async function saveNow(change) {
   clearTimeout(saveTimer);
@@ -170,8 +199,11 @@ export async function importTimetable(share) {
   return run;
 }
 
+let campusAsked = null;
 export async function loadCampus() {
-  if (!campus.get()) campus.set(await api('/api/campus'));
+  if (campus.get()) return campus.get();
+  campusAsked ??= api('/api/campus').finally(() => (campusAsked = null));
+  campus.set(await campusAsked);
   return campus.get();
 }
 

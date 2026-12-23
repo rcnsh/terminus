@@ -19,6 +19,7 @@ import {
 } from '/assets/ui.js';
 import {
   ADDED_PLACES_KEY,
+  SAY_KEY,
   api,
   clock,
   dropTiming,
@@ -71,7 +72,7 @@ import {
 } from '/app/timing.js';
 import { PullToRefresh } from '/app/pull.js';
 import { TABS, tabOf } from '/app/tabs.js';
-import { local } from '/assets/storage.js';
+import { local, perTab } from '/assets/storage.js';
 
 const DAY_MS = 120_000;
 
@@ -1536,6 +1537,9 @@ async function start() {
   render(html`<${Rail} />`, railRoot());
   endTiming('launch_first_frame');
   if (opening === 'settings') openSettings();
+  const said = perTab.get(SAY_KEY);
+  if (said) toast(said, { error: true });
+  perTab.remove(SAY_KEY);
   await Promise.all([drawSeen(), drawKeptDay()]);
   const first = refresh({ launch: true });
   try {

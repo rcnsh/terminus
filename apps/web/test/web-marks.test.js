@@ -563,7 +563,8 @@ async function endSetup() {
   let left = 0;
   globalThis.fetch = (path, init) =>
     init?.method === 'PUT' ? new Promise((answer) => saves.push(answer)) : Promise.resolve(Response.json(PROFILE));
-  render(html`<${Onboarding} onDone=${() => left++} />`, document.getElementById('root'));
+  let said = null;
+  render(html`<${Onboarding} onDone=${(failed) => (left++, (said = failed))} />`, document.getElementById('root'));
   await settle();
   const skip = () => document.querySelector('.ob-top .link-btn').click();
   skip();
@@ -572,6 +573,7 @@ async function endSetup() {
   return {
     saves,
     left: () => left,
+    said: () => said,
     leaving: () => Boolean(document.querySelector('.onboard.leaving')),
     wait: (ms) => new Promise((ok) => realTimeout(ok, ms)),
     close: () => render(null, document.getElementById('root')),
@@ -590,11 +592,11 @@ test('setup leaves the screen while its last save is on its way, and goes on onc
   s.close();
 });
 
-test('setup comes back when its last save fails, or takes long enough to leave the page empty', async () => {
+test('setup goes on when its last save fails, saying so, and comes back while one takes long enough to leave the page empty', async () => {
   const failed = await endSetup();
   failed.saves[0](Response.json({ error: 'x' }, { status: 500 }));
-  await failed.wait(50);
-  assert.deepEqual([failed.leaving(), failed.left()], [false, 0]);
+  await failed.wait(280);
+  assert.deepEqual([failed.left(), failed.said()], [1, 'Not saved. X.']);
   failed.close();
   const slow = await endSetup();
   await slow.wait(1_050);

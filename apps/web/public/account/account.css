@@ -3,6 +3,7 @@ body:has(.signin) { overflow-x: clip; }
 .signin-step { max-width: 528px; margin: 0 auto; padding-top: 28px; }
 .signin h1 { font-size: 2rem; }
 .signin .hint { line-height: 1.5; }
+.signin.behind { position: fixed; inset: 0 auto auto 0; z-index: -1; width: 100%; height: 100%; overflow: hidden; opacity: 0; pointer-events: none; }
 .signin-intro .hint { font-size: 1rem; margin-top: 10px; }
 .signin .hint.small { font-size: 0.85rem; margin-top: 12px; }
 .signin-form { margin-top: 24px; }
@@ -333,6 +334,9 @@ body.app .add-form { scroll-margin-bottom: calc(var(--tabbar-h) + env(safe-area-
 .ob-sub { color: var(--muted); line-height: 1.55; margin: 0 0 8px; }
 .ob-mark { width: 44px; height: 44px; margin-bottom: 18px; }
 .ob-list { margin: 16px 0 4px; padding-left: 1.1rem; line-height: 1.8; }
+.ob-trouble { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 20px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 12px; }
+.ob-trouble .form-error { flex: 1 1 14rem; margin: 0; min-height: 0; }
+.ob-trouble + .ob-actions { margin-top: 16px; }
 .ob-actions { display: flex; align-items: center; gap: 12px; margin-top: 24px; }
 .ob-grow { flex: 1; }
 

@@ -322,6 +322,8 @@ window.TERMINUS_ZH = {
   'Today': '今天',
   'Trip history': '行程记录',
   'Trip history cleared': '行程记录已清除',
+  "Couldn't create your account. {0}": '没能创建账户。{0}',
+  'The human check is not answering, try again in a minute.': '人机验证暂时没有响应，请一分钟后再试。',
   'Try again': '重试',
   'Try again in a minute.': '请一分钟后再试。',
   'Tue': '周二',

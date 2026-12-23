@@ -22,7 +22,7 @@ const MOST_WAITING = 200;
 const started = new Map();
 const timedBefore = new Set();
 export const timings = [];
-const NEVER_SENT = new Set(['launch_old_card', 'card_settled']);
+const NEVER_SENT = new Set(['launch_old_card', 'card_settled', 'start_account_ready']);
 export const timingSwitch = { on: false };
 let sender = null;
 let lastHidden = openedHidden() ? performance.now() : -Infinity;
@@ -156,6 +156,7 @@ export async function send(path, { timeoutMs = SEND_TIMEOUT_MS, asked = null, ..
   return res;
 }
 
+export const SAY_KEY = 'terminus.say';
 export const ADDED_PLACES_KEY = 'added-places';
 export const PIN_COUNT_KEY = 'pinned-count';
 const LANG_APPLIED_KEY = 'terminus-lang-applied';
