@@ -4234,6 +4234,8 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   window inside the map file's extent (`MAP_BOUNDS`) and zooms out only
   until the window is full of map; `keepOnMap` brings the camera back after
   a zoom out by an edge, guarded so the move it starts can't restart itself.
+  Its fit to bounds always passes a completion block: on macOS MapLibre calls
+  it without a check when the camera is already there, and crashes on none.
   Buses slide along their line at 100 m/s, 1 to 4 s, on
   `CLOCK_MONOTONIC_RAW` (it counts sleep, so an answer from before one is
   stale); they jump after 15 s without an answer, past 1.5 km, when behind,
@@ -4275,9 +4277,12 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   wait for a bus is dropped when the user moves or zooms the map, by hand or
   with its buttons, and on a frame that finds the camera still and none of
   the service's buses in view: by then nobody is waiting for them. SwiftUI
-  keeps a closed window's views, so a reopened map or Settings window is
-  marked when it becomes visible. A debug build logs each wait (`perf <wait> <ms> <cold|warm> at=<ms>`, subsystem
-  `sh.rcn.terminus.perf`, level info).
+  keeps a closed window's views, so a reopened Settings window is marked when
+  it becomes visible. A reopened map gets a new map view, since MapLibre's draws
+  no more frames once its window has closed (`MapWindow.reopened`; 6.31.0 on
+  macOS 27, December 2026), with the camera, the line and the sheet as they
+  were. A debug build logs each wait (`perf <wait> <ms> <cold|warm> at=<ms>`,
+  subsystem `sh.rcn.terminus.perf`, level info).
 - **Sent timings** (`Timings.swift`): `POST /api/timings`, only while the
   last `/api/me` answer, or the reply to a batch, said
   `x-terminus-timings: on`. A batch goes a minute

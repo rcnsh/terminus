@@ -164,6 +164,27 @@ extension KeepOnMapTests {
         #expect(view.zoomLevel == zoom)
     }
 
+    @Test func aReopenedMapCarriesOnWhereTheClosedOneWas() async throws {
+        let (w, view, c) = try await picking()
+        defer { close(w, view, c) }
+        c.frameCampus()
+        c.map.zoomSteps += 1
+        c.apply()
+        try await spin(0.2)
+        view.setCenter(CLLocationCoordinate2D(latitude: 1.301, longitude: 103.781), animated: false)
+        let (zoom, at) = (view.zoomLevel, view.centerCoordinate)
+        let fresh = MLNMapView(frame: view.frame, styleURL: view.styleURL)
+        let next = CampusMapView.Coordinator(map: c.map, campus: c.campus)
+        next.view = fresh
+        next.still = true
+        next.frameCampus()
+        next.apply()
+        #expect(abs(fresh.zoomLevel - zoom) < 0.01)
+        #expect(abs(fresh.centerCoordinate.latitude - at.latitude) < 1e-4)
+        #expect(abs(fresh.centerCoordinate.longitude - at.longitude) < 1e-4)
+        Self.closed.append((w, fresh, next))
+    }
+
     @Test func theAppsOwnMoveToALineKeepsTheWait() async throws {
         let (w, view, c) = try await picking()
         defer { close(w, view, c) }

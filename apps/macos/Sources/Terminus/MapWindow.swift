@@ -43,6 +43,7 @@ final class MapModel {
     var zoomSteps = 0 { didSet { Marks.mapMoved() } }
     var focus: Spot?
     var focusCount = 0 { didSet { Marks.mapMoved() } }
+    @ObservationIgnored var drawnBy: CampusMapView.Coordinator?
 
     enum Refusal: Equatable { case signedOut, outdated }
     var refused: Refusal?
@@ -215,6 +216,8 @@ struct MapWindow: View {
     @State private var map = MapModel()
     @State private var window: NSWindow?
     @State private var shown = 0
+    @State private var closed = false
+    @State private var reopened = 0
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -231,6 +234,7 @@ struct MapWindow: View {
                         selected: map.selected, buses: map.buses, answers: map.busAnswers, stale: map.busesStale, sheet: map.sheet,
                         me: map.me, recentre: map.recentre, zoomSteps: map.zoomSteps, focusCount: map.focusCount)
                 )
+                .id(reopened)
             } else if map.failed {
                 Text(map.refused?.text ?? L("The map needs a connection the first time."))
                     .foregroundStyle(.secondary)
@@ -299,7 +303,16 @@ struct MapWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { n in
             guard let w = n.object as? NSWindow, w === window else { return }
             if visible { shown += 1 }
-            Marks.map(visible: visible)
+            if visible, closed {
+                closed = false
+                reopened += 1
+                Marks.mapMade()
+            } else {
+                Marks.map(visible: visible)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { n in
+            if let w = n.object as? NSWindow, w === window { closed = true }
         }
         .task(id: "\(scheme)|\(app.paired)") { await map.open(dark: scheme == .dark, zh: Lang.zh, app: app) }
         .task(id: "\(map.selected ?? "")|\(shown)") {
@@ -1067,10 +1080,23 @@ struct CampusMapView: NSViewRepresentable {
         private var streets = false
         private var busesDrawn = false
         private var cameraMoves = false
+        private var left: (at: CLLocationCoordinate2D, zoom: Double)?
 
         init(map: MapModel, campus: CampusMap) {
             self.map = map
             self.campus = campus
+            super.init()
+            if let was = map.drawnBy { carryOn(from: was) }
+            map.drawnBy = self
+        }
+
+        private func carryOn(from was: Coordinator) {
+            recentred = was.recentred
+            zoomedSteps = was.zoomedSteps
+            focused = was.focused
+            framedLine = was.framedLine
+            framedMe = was.framedMe
+            left = was.framed ? was.view.map { ($0.centerCoordinate, $0.zoomLevel) } : was.left
         }
 
         private var paper: NSColor { dark ? NSColor(rgb: 0x1A1816) : .white }
@@ -1365,6 +1391,11 @@ struct CampusMapView: NSViewRepresentable {
         func frameCampus() {
             guard !framed, let view, view.bounds.width > 100, view.bounds.height > 100 else { return }
             framed = true
+            if let left {
+                view.zoomLevel = left.zoom
+                view.setCenter(left.at, animated: false)
+                return
+            }
             fit(view, campus.coreBounds, NSEdgeInsets(top: 90, left: 24, bottom: 24, right: 24), animated: false)
         }
 
