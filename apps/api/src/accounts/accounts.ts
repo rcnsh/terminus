@@ -116,6 +116,11 @@ export async function takeGlobalMail(env: Env, scope: 'web' | 'app' = 'web'): Pr
   return success;
 }
 
+export function valueOf<T>(read: PromiseSettledResult<T>): T {
+  if (read.status === 'rejected') throw read.reason;
+  return read.value;
+}
+
 export async function requestLink(
   env: Env,
   db: D1Database,
@@ -125,20 +130,21 @@ export async function requestLink(
   toApp = false,
 ): Promise<LinkOutcome> {
   const inbox = inboxKey(email);
-  const blocked = await db.prepare('SELECT 1 FROM blocklist WHERE email IN (?, ?)').bind(email, inbox).first();
-  if (blocked) return (await takeGlobalMail(env)) ? 'blocked' : 'busy';
-
   const since = nowMs - ACCOUNT_TTL.linkCooldownMs;
-  const recent = await db
-    .prepare(
-      'SELECT 1 FROM magic_links WHERE email = ? AND created > ? UNION ALL SELECT 1 FROM login_requests WHERE email = ? AND created > ?',
-    )
-    .bind(email, since, email, since)
-    .first();
-  if (recent) return 'cooldown';
   const coolKey = `mail:${await hashToken(inbox)}`;
-  if (await env.KV.get(coolKey).catch(() => null)) return 'cooldown';
-  if (!(await mailBudgetLeft(env, inbox, nowMs))) return 'cooldown';
+  const [blocked, recent, cooling, budget] = await Promise.allSettled([
+    db.prepare('SELECT 1 FROM blocklist WHERE email IN (?, ?)').bind(email, inbox).first(),
+    db
+      .prepare(
+        'SELECT 1 FROM magic_links WHERE email = ? AND created > ? UNION ALL SELECT 1 FROM login_requests WHERE email = ? AND created > ?',
+      )
+      .bind(email, since, email, since)
+      .first(),
+    env.KV.get(coolKey).catch(() => null),
+    mailBudgetLeft(env, inbox, nowMs),
+  ]);
+  if (valueOf(blocked)) return (await takeGlobalMail(env)) ? 'blocked' : 'busy';
+  if (valueOf(recent) || valueOf(cooling) || !valueOf(budget)) return 'cooldown';
   if (!(await takeGlobalMail(env))) return 'busy';
   if (!(await takeMailBudget(env, inbox, nowMs))) return 'cooldown';
 
@@ -422,9 +428,9 @@ export async function redeemCode(
   anonId: string | null = null,
 ): Promise<Redeemed | 'locked' | null> {
   const key = await signInCodeKey(email);
-  const pending = await env.KV.get<PendingCode>(key, 'json').catch(() => null);
+  const [pending, triesLeft] = await Promise.all([env.KV.get<PendingCode>(key, 'json').catch(() => null), codesLeft(env, email, nowMs)]);
   if (!pending || pending.e < nowMs) return null;
-  if (!(await codesLeft(env, email, nowMs))) return 'locked';
+  if (!triesLeft) return 'locked';
   const spent = await db
     .prepare(
       'UPDATE magic_links SET code_tries = code_tries + 1 WHERE token_hash = ? AND code_tries < ? AND expires >= ? RETURNING code_tries',

@@ -1349,6 +1349,16 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
   together, and 30 a minute for everyone (`RL_MAIL`). That ceiling is taken
   only when an email is about to go (`takeGlobalMail`), after the cooldown,
   so repeating one address can't use it up and block everyone's sign-in. The
+  checks before it (the blocklist, the last minute's links and requests, KV's
+  cooldown and budget, and for an app the hold after "This wasn't me") are
+  read side by side: their KV keys come from the address, so each is read
+  from KV's far copy, about 185 ms. They are judged only once all have
+  answered, in a fixed order: hold, cooldown, blocklist, budget for an app;
+  blocklist, cooldown, budget for the website. So every answer waits for the
+  same reads, and its time says less about which check decided it, and a D1
+  read that failed fails the request only when its turn comes. The website's
+  code is read beside the day's wrong codes the same way (`redeemCode`), and
+  an address out of tries is told so only when a code is waiting. The
   cooldown is checked again in the statement that stores the link or the
   request, so requests arriving together send one email. The emailed code's
   wrong guesses are counted on the link's row (`magic_links.code_tries`,

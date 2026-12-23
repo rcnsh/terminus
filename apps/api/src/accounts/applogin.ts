@@ -27,6 +27,7 @@ import {
   sendMail,
   sessionFor,
   userFor,
+  valueOf,
 } from './accounts.ts';
 import { m } from '../i18n.ts';
 
@@ -71,18 +72,26 @@ export async function startAppLogin(
   nowMs: number,
 ): Promise<Started | 'cooldown' | 'busy' | 'held'> {
   const { email } = input;
-  if (await env.KV.get(await heldKey(email)).catch(() => null)) return 'held';
   const inbox = inboxKey(email);
+  const holdKey = await heldKey(email);
   const coolKey = `mail:${await hashToken(inbox)}`;
-  const recent = await db
-    .prepare(
-      'SELECT 1 FROM login_requests WHERE email = ? AND created > ? UNION ALL SELECT 1 FROM magic_links WHERE email = ? AND created > ?',
-    )
-    .bind(email, nowMs - LOGIN_TTL.cooldownMs, email, nowMs - LOGIN_TTL.cooldownMs)
-    .first();
-  if (recent || (await env.KV.get(coolKey).catch(() => null))) return 'cooldown';
-  const blocked = await db.prepare('SELECT 1 FROM blocklist WHERE email IN (?, ?)').bind(email, inbox).first();
-  if (!blocked && !(await mailBudgetLeft(env, inbox, nowMs))) return 'cooldown';
+  const since = nowMs - LOGIN_TTL.cooldownMs;
+  const [held, recent, cooling, blocklisted, budget] = await Promise.allSettled([
+    env.KV.get(holdKey).catch(() => null),
+    db
+      .prepare(
+        'SELECT 1 FROM login_requests WHERE email = ? AND created > ? UNION ALL SELECT 1 FROM magic_links WHERE email = ? AND created > ?',
+      )
+      .bind(email, since, email, since)
+      .first(),
+    env.KV.get(coolKey).catch(() => null),
+    db.prepare('SELECT 1 FROM blocklist WHERE email IN (?, ?)').bind(email, inbox).first(),
+    mailBudgetLeft(env, inbox, nowMs),
+  ]);
+  if (valueOf(held)) return 'held';
+  if (valueOf(recent) || valueOf(cooling)) return 'cooldown';
+  const blocked = valueOf(blocklisted);
+  if (!blocked && !valueOf(budget)) return 'cooldown';
   if (!(await takeGlobalMail(env, 'app'))) return 'busy';
   if (!blocked && !(await takeMailBudget(env, inbox, nowMs))) return 'cooldown';
 
@@ -92,7 +101,6 @@ export async function startAppLogin(
   const code = newEmailCode();
   const match = randomMatch();
   const expires = nowMs + LOGIN_TTL.requestMs;
-  const since = nowMs - LOGIN_TTL.cooldownMs;
   const [, made] = await db.batch([
     db.prepare('DELETE FROM login_requests WHERE expires < ?').bind(nowMs),
     db
