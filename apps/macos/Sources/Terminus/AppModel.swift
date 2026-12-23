@@ -555,6 +555,7 @@ final class AppModel {
         Task {
             do {
                 try await Api(token: token).deleteAccount()
+                guard currentToken() == token else { return }
                 TokenStore.write(nil)
                 clearLocal()
             } catch {

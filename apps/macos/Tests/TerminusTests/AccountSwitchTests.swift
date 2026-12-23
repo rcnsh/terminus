@@ -186,6 +186,20 @@ extension TokenStoreTests {
         #expect(FakeServer.asked.count == before)
     }
 
+    @MainActor @Test(arguments: [true, false]) func deletingOneAccountLeavesTheOneThatCameMeanwhile(_ noticed: Bool) async throws {
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        FakeServer.hold("/api/me")
+        app.deleteAnonymousAccount()
+        await until { FakeServer.asked.contains("/api/me") }
+        try replaceOnDisk(with: tokenB)
+        if noticed { await app.refresh(waiting: false) }
+        FakeServer.release("/api/me")
+        await until { app.plan?.label == "CARD OF B" }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(TokenStore.read() == tokenB && app.paired && app.plan?.label == "CARD OF B")
+    }
+
     @MainActor @Test func signingInToAnotherAccountLeavesNothingOfTheFirst() async throws {
         let app = await signedInWithoutAnEmail()
         defer { quit(app) }
