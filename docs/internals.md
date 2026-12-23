@@ -2464,7 +2464,10 @@ standard-library Python, then `setup_files.mjs` (below) with Node and no
 installed package, in a step that is given no secret; `test` runs the test suite and `check_scraped.py`
 on the scraped files, with no secrets; `commit` is the only job that can
 push, runs no npm code, and fast-forwards `main` to a commit of just the
-data files on top of the commit that was scraped and tested. If `main`
+data files on top of the commit that was scraped and tested. `test` and
+`commit` unpack the scrape's files outside the checkout, check their hashes
+there and copy in only the files `DATA` names, so nothing the scrape job
+uploads can land anywhere else in the checkout, `.git` included. If `main`
 moved during the run, nothing is pushed and the run says to run it again. A
 deploy then puts the data live. A fourth job, `heartbeat`, holds only the
 `HC_SCRAPE_URL` repository secret (a healthchecks.io ping URL) and runs only

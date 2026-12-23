@@ -127,12 +127,16 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: scraped-data
-          path: .
+          path: ${{ runner.temp }}/scraped
 
       - name: Check the data is what was scraped
+        working-directory: ${{ runner.temp }}/scraped
         env:
           SUMS: ${{ needs.scrape.outputs.sums }}
-        run: printf '%s\n' "$SUMS" | sha256sum --strict -c -
+          DATA: apps/api/data/stops.json apps/api/data/calendar.json apps/api/data/shapes.json apps/api/data/public.json fixtures/setup/campus-en.json fixtures/setup/campus-en.etag fixtures/setup/campus-zh.json fixtures/setup/campus-zh.etag fixtures/setup/profile.json
+        run: |
+          printf '%s\n' "$SUMS" | sha256sum --strict -c -
+          for f in $DATA; do cp "$f" "$GITHUB_WORKSPACE/$f"; done
 
       - name: Compare with what's committed
         id: diff
@@ -186,12 +190,16 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: scraped-data
-          path: .
+          path: ${{ runner.temp }}/scraped
 
       - name: Check the data is what was scraped and tested
+        working-directory: ${{ runner.temp }}/scraped
         env:
           SUMS: ${{ needs.scrape.outputs.sums }}
-        run: printf '%s\n' "$SUMS" | sha256sum --strict -c -
+          DATA: apps/api/data/stops.json apps/api/data/calendar.json apps/api/data/shapes.json apps/api/data/public.json fixtures/setup/campus-en.json fixtures/setup/campus-en.etag fixtures/setup/campus-zh.json fixtures/setup/campus-zh.etag fixtures/setup/profile.json
+        run: |
+          printf '%s\n' "$SUMS" | sha256sum --strict -c -
+          for f in $DATA; do cp "$f" "$GITHUB_WORKSPACE/$f"; done
 
       - name: Commit and push
         env:
