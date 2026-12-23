@@ -68,7 +68,6 @@ export class Trip {
   }
 
   private async handle(req: Request): Promise<Response> {
-    await loadCalendar(this.env);
     const url = new URL(req.url);
     if (req.method === 'POST' && url.pathname === '/clear') {
       await this.storage.deleteAll();

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
+import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
 import {
@@ -1665,4 +1665,17 @@ test("a one-off planned from home while you're already by its stop: the phone's 
   const day = await (await t.call(`/api/me/day${insideCom3}`, { token: t.phone })).json();
   const row = day.items.find((i) => i.key === '4:766:COM3');
   assert.ok(!row.leave?.svc, `no bus from home on Today: ${row.line}`);
+});
+
+test('the Trip object answers a request without waiting for KV: no request to it needs the calendar', async () => {
+  const kv = makeKV();
+  const reads = [];
+  const get = kv.get.bind(kv);
+  kv.get = (key, ...rest) => (reads.push(key), get(key, ...rest));
+  const trips = makeDurableObjects(Trip, { ...makeEnv(kv), DB: makeD1() });
+  const env = { TRIPS: trips };
+  await saveSignals(env, 'u', [{ key: 'home:1080', rec: { kind: 'skipped', at: FROZEN_NOW } }], FROZEN_NOW);
+  assert.equal((await loadDay(env, 'u', FROZEN_NOW)).trips['home:1080'].kind, 'skipped');
+  await clearTrip(env, 'u');
+  assert.deepEqual(reads, []);
 });

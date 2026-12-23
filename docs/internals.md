@@ -429,7 +429,7 @@ error is in the Worker's logs as `cron calendar`. A failed KV read of the
 kept copy fails the refresh too, since writing over it as if nothing were
 kept would drop the years merged before.
 
-Every request, and the Trip object, reads that copy at most every 10 minutes
+Every request, and each wake of the Trip object, reads that copy at most every 10 minutes
 per instance and merges it with the bundled one; the newer wins where they
 differ. A year a source drops is kept from the copy before, and a broken reply is
 not merged.
@@ -904,7 +904,9 @@ change and once the second bus has gone (`changesAt`).
     with FCM's code and the token kept.
   - The Worker's calls to the Trip object time out after 3 s
     (`TRIP_TIMEOUT_MS`): the card is answered without its trip state, as
-    when the object fails.
+    when the object fails. A request to it reads only the object's own
+    storage: the calendar is for its wakes, and a KV read here would hold
+    up the first answer after the object left memory.
   - A push secret that's set but won't parse turns that push off; it's
     logged once per isolate, and `/api/health` says which push is usable
     (`config.pushAndroid`, `config.pushWeb`, `config.pushIos`).
