@@ -264,7 +264,7 @@
 "Walks follow the paths on campus." = "步行时间按校园里的小路计算。";
 "What the app is doing, for a bug report. It stays on this iPad unless you copy it, and leaves out your account and where you are." = "应用正在做什么，用于报告问题。除非你复制，否则这些信息只留在这台 iPad 上，也不包括你的账户和你所在的位置。";
 "What the app is doing, for a bug report. It stays on this phone unless you copy it, and leaves out your account and where you are." = "应用正在做什么，用于报告问题。除非你复制，否则这些信息只留在这台手机上，也不包括你的账户和你所在的位置。";
-"When terminus crashes, send what broke and the app version. Never who you are or where." = "terminus 崩溃时，发送出错的内容和应用版本，不会包含你是谁或你在哪里。";
+"When terminus crashes, send what broke and the app version. Now and then, send how long a screen took to load. Never who you are or where." = "terminus 崩溃时，发送出错的内容和应用版本；偶尔也会发送页面加载用了多久。不会包含你是谁或你在哪里。";
 "Where" = "地点";
 "Where you live" = "你的住处";
 "Which server this app talks to. Only terminus's own are here. Switching to or from the dev stub keeps each one's sign-in apart." = "这个应用连接的服务器。这里只有 terminus 自己的。切换到开发用的模拟服务器或从它切回时，两边的登录各自保留。";

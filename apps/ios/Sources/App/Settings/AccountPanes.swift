@@ -317,8 +317,9 @@ struct SettingsAccountPane: View {
             GroupDivider()
             SettingSwitch(
                 label: L("Send crash reports"),
-                sub: L("When terminus crashes, send what broke and the app version. Never who you are or where."), isOn: $sendCrashReports,
-                id: "settings.crashReports")
+                sub: L(
+                    "When terminus crashes, send what broke and the app version. Now and then, send how long a screen took to load. Never who you are or where."
+                ), isOn: $sendCrashReports, id: "settings.crashReports")
         }
         SettingsGroup {
             if app.email == nil {
