@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 enum Kept {
@@ -11,6 +12,7 @@ enum Kept {
         let skew: TimeInterval
         let at: Date
         let lang: String
+        let owner: String
         let body: Body
     }
 
@@ -19,7 +21,8 @@ enum Kept {
     static func save(_ kind: Kind, _ body: Data?, for token: String, skew: TimeInterval = ServerClock.skew, now: Date = ServerClock.now) {
         guard let body, TokenStore.read() == token else { return }
         var entry = Data(
-            #"{"skew":\#(skew),"at":\#(now.timeIntervalSinceReferenceDate),"lang":"\#(Lang.header)","body":"#.utf8)
+            #"{"skew":\#(skew),"at":\#(now.timeIntervalSinceReferenceDate),"lang":"\#(Lang.header)","owner":"\#(owner(token))","body":"#
+                .utf8)
         entry.append(body)
         entry.append(Data("}".utf8))
         guard TokenStore.writePrivately(entry, to: kind.file) else { return }
@@ -29,11 +32,23 @@ enum Kept {
         try? file.setResourceValues(here)
     }
 
-    static func read<Body: Decodable>(_ kind: Kind, as _: Body.Type) -> Entry<Body>? {
+    static func read<Body: Decodable>(_ kind: Kind, as _: Body.Type, for token: String) -> Entry<Body>? {
         guard let data = try? Data(contentsOf: kind.file), let entry = try? JSONDecoder().decode(Entry<Body>.self, from: data),
-            entry.lang == Lang.header
+            entry.lang == Lang.header, entry.owner == owner(token)
         else { return nil }
         return entry
+    }
+
+    static func isAnotherAccounts(than token: String) -> Bool {
+        struct Owner: Decodable { let owner: String? }
+        return Kind.allCases.contains { kind in
+            (try? Data(contentsOf: kind.file)).flatMap { try? JSONDecoder().decode(Owner.self, from: $0).owner }.map { $0 != owner(token) }
+                ?? false
+        }
+    }
+
+    private static func owner(_ token: String) -> String {
+        SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     static func rawBody(_ kind: Kind) -> Data? {

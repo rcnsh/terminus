@@ -110,6 +110,11 @@ final class LeaveNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     private static var inAnApp: Bool { Bundle.main.bundleURL.pathExtension == "app" }
 
+    func forgetTrip() {
+        defaults.removeObject(forKey: "soonTrip")
+        defaults.removeObject(forKey: "soonAt")
+    }
+
     func clearLeave() {
         generation += 1
         guard Self.inAnApp else { return }

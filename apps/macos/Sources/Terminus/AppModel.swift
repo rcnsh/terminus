@@ -194,8 +194,9 @@ final class AppModel {
         isSnapshot = snapshot
         self.locator = locator
         if snapshot { return }
-        paired = TokenStore.read() != nil
-        if paired { showKept() } else if !TokenStore.exists { Kept.clear() }
+        let token = TokenStore.read()
+        paired = token != nil
+        if paired { showKept(for: token) } else if !TokenStore.exists { Kept.clear() }
         if !paired { Marks.gaveUp(.launchFirstCard, .launchFreshCard, .launchOldCard, .cardSettled) }
         log.notice("start: paired=\(self.paired) base=\(Api.base, privacy: .public)")
         observeSleep()
@@ -266,12 +267,15 @@ final class AppModel {
         a?.isOld(at: now) ?? false
     }
 
-    func showKept(now: Date? = nil) {
-        guard let next = Kept.read(.next, as: NextAnswer.self) else { return showKeptDay() }
+    func showKept(for token: String? = TokenStore.read(), now: Date? = nil) {
+        guard let token else { return }
+        if Kept.isAnotherAccounts(than: token) { startOver() }
+        lastToken = token
+        guard let next = Kept.read(.next, as: NextAnswer.self, for: token) else { return showKeptDay(for: token) }
         ServerClock.start(skew: next.skew)
         let now = now ?? ServerClock.now
         clock = now
-        showKeptDay()
+        showKeptDay(for: token)
         guard !next.body.fromEarlierDay(at: now) else { return }
         plan = next.body
         plan?.raw = Kept.rawBody(.next)
@@ -280,8 +284,8 @@ final class AppModel {
         updated = next.at
     }
 
-    private func showKeptDay() {
-        guard let kept = Kept.read(.day, as: DayPlan.self) else { return }
+    private func showKeptDay(for token: String) {
+        guard let kept = Kept.read(.day, as: DayPlan.self, for: token) else { return }
         day = kept.body
         dayKept = true
     }
@@ -753,15 +757,19 @@ final class AppModel {
 
     private func heldToken() -> String? {
         guard let token = TokenStore.read() else { return nil }
-        if let lastToken, lastToken != token {
-            log.notice("another account's token; starting over")
-            forgetAccount()
-            needsSetup = false
-            anonymous = false
-            added = []
-        }
+        if let lastToken, lastToken != token { startOver() }
         lastToken = token
         return token
+    }
+
+    private func startOver() {
+        log.notice("another account's token; starting over")
+        forgetAccount()
+        Kept.clear()
+        LeaveNotifier.shared.forgetTrip()
+        needsSetup = false
+        anonymous = false
+        added = []
     }
 
     private func sameToken() -> String? {
@@ -776,6 +784,7 @@ final class AppModel {
 
     private func clearLocal() {
         forgetAccount()
+        LeaveNotifier.shared.forgetTrip()
         Marks.leftOff()
         signedOutReason = nil
         updateRequired = false

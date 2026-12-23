@@ -4558,10 +4558,12 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
 - **What is kept between launches** (`Kept`). The plan's last answer
   (`next.json`) and today's list (`day.json`) sit beside the token, mode
   0600, replaced whole and left out of backups, each with the server clock's
-  skew, when it came and its language. Every write or removal of the token
-  deletes them first (`TokenStore.write`: signing out, deleting the account,
-  a refused token, a new one), and a reply to a token no longer held isn't
-  kept. At launch the skew is taken up first; then today's card shows at
+  skew, when it came, its language and whose it is: a SHA-256 of the token,
+  never the token. One that is another account's, or that names nobody (an
+  older version's, so dropped once after the update), isn't shown. Every
+  write or removal of the token deletes them first (`TokenStore.write`:
+  signing out, deleting the account, a refused token, a new one), and a reply
+  to a token no longer held isn't kept. At launch the skew is taken up first; then today's card shows at
   once, as an old card (muted, no times, "Updating times…", "These times are
   old" once a refresh fails) when it is past its `staleAt`. One from an
   earlier day isn't shown, nor is one opened on after midnight, a
@@ -4590,6 +4592,12 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   removed or replaced by something other than the app counts too: each
   refresh, and each button that sends something about what is on screen,
   compares the token it has just read with the last one used (`heldToken`).
+  At launch, a kept file that names another account says the same
+  (`Kept.isAnotherAccounts`). Then the kept files go as well (`startOver`),
+  with the places added on this Mac, the setup still to do, the mark of
+  having no email and the last class a reminder was for. The street map and
+  the campus copy are nobody's, and the theme, the leave alerts switch and
+  the clock's skew are this Mac's.
 - **Today's place** (`AppModel.todayShows`): the first frame takes the last
   day kept. Today's rows show at once; with none kept, or an earlier day's
   that had rows, three skeleton rows hold the place; a day kept with none

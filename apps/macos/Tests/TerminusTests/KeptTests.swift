@@ -82,9 +82,9 @@ extension TokenStoreTests {
         }
         _ = try reopened(at: staleAt, skew: -600)
         #expect(ServerClock.skew == -600)
-        #expect(Kept.read(.next, as: NextAnswer.self)?.skew == -600)
+        #expect(Kept.read(.next, as: NextAnswer.self, for: token)?.skew == -600)
         let macTenMinutesFast = staleAt.addingTimeInterval(-60 + 600)
-        let a = try #require(Kept.read(.next, as: NextAnswer.self)?.body)
+        let a = try #require(Kept.read(.next, as: NextAnswer.self, for: token)?.body)
         #expect(a.isOld(at: macTenMinutesFast))
         #expect(!a.isOld(at: ServerClock.now(local: macTenMinutesFast, skew: -600)))
     }
@@ -126,7 +126,7 @@ extension TokenStoreTests {
         _ = try reopened(at: staleAt)
         Lang.snapshotTable = [:]
         defer { Lang.snapshotTable = nil }
-        #expect(Kept.read(.next, as: NextAnswer.self) == nil)
+        #expect(Kept.read(.next, as: NextAnswer.self, for: token) == nil)
     }
 
     @MainActor @Test func aFreshAnswerIsKeptAndSigningOutRemovesItFromTheScreenAndTheDisk() async {

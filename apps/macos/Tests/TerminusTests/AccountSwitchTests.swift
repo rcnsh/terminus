@@ -81,6 +81,89 @@ extension TokenStoreTests {
         #expect(!FakeServer.asked.contains("/api/me/signal"))
     }
 
+    private func replaceOnDisk(with token: String) throws { try Data(token.utf8).write(to: TokenStore.fileURL, options: .atomic) }
+
+    @MainActor private func reopened() -> AppModel {
+        let app = AppModel(snapshot: true)
+        app.paired = true
+        app.showKept()
+        return app
+    }
+
+    private func kept() -> [String] {
+        Kept.Kind.allCases.filter { (try? String(contentsOf: $0.file, encoding: .utf8))?.contains("OF A") == true }.map(\.rawValue)
+    }
+
+    @MainActor @Test(arguments: [true, false]) func whatIsKeptGoesWhenAnotherAccountsTokenIsNoticed(_ cardFailsToo: Bool) async throws {
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        #expect(kept() == ["next", "day"])
+        try replaceOnDisk(with: tokenB)
+        if cardFailsToo { FakeServer.answer("/api/me/next", status: 503) }
+        FakeServer.answer("/api/me/day", status: 503)
+        await app.refresh(waiting: false)
+        #expect(kept() == [])
+        let again = reopened()
+        #expect(again.plan?.label == (cardFailsToo ? nil : "CARD OF B") && again.day == nil)
+    }
+
+    @MainActor @Test func aLaunchWithAnotherAccountsTokenStartsOver() async throws {
+        let app = await signedInWithoutAnEmail()
+        app.stop()
+        app.addPlace(code: "COM3", label: "PLACE OF A")
+        UserDefaults.standard.set("trip-of-A", forKey: "soonTrip")
+        try replaceOnDisk(with: tokenB)
+        let again = reopened()
+        defer { quit(again) }
+        #expect(again.plan == nil && again.day == nil && again.places.isEmpty && again.updated == nil)
+        #expect(!again.anonymous && !again.needsSetup && again.added.isEmpty)
+        #expect(UserDefaults.standard.string(forKey: "soonTrip") == nil)
+        #expect(kept() == [])
+    }
+
+    @MainActor @Test func aTokenReplacedBeforeTheFirstRefreshIsNoticed() async throws {
+        let app = await signedInWithoutAnEmail()
+        app.stop()
+        let again = reopened()
+        defer { quit(again) }
+        #expect(again.plan?.label == "CARD OF A")
+        try replaceOnDisk(with: tokenB)
+        FakeServer.answer("/api/me/next", status: 503)
+        again.signal(CardAction(id: "boarded", label: "", trip: "a-trip"))
+        #expect(again.plan == nil && again.day == nil)
+        await until { !again.loading && FakeServer.senders("/api/me/next").contains(tokenB) }
+        #expect(!FakeServer.asked.contains("/api/me/signal"))
+    }
+
+    @MainActor @Test func whatAnOlderVersionKeptIsNotShownButNothingElseGoes() async throws {
+        let app = await signedInWithoutAnEmail()
+        app.stop()
+        app.addPlace(code: "COM3", label: "PLACE OF A")
+        for kind in Kept.Kind.allCases {
+            var entry = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: kind.file)) as? [String: Any])
+            entry["owner"] = nil
+            try JSONSerialization.data(withJSONObject: entry).write(to: kind.file)
+        }
+        let again = reopened()
+        defer {
+            again.added = []
+            quit(again)
+        }
+        #expect(again.plan == nil && again.day == nil)
+        #expect(again.anonymous && again.added.count == 1)
+    }
+
+    @MainActor @Test func whatIsKeptSaysWhoseItIsWithoutTheToken() async throws {
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        for kind in Kept.Kind.allCases {
+            let text = try String(contentsOf: kind.file, encoding: .utf8)
+            let entry = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+            #expect((entry["owner"] as? String)?.wholeMatch(of: /[0-9a-f]{64}/) != nil)
+            #expect(!text.contains(tokenA))
+        }
+    }
+
     @MainActor @Test func signingInToAnotherAccountLeavesNothingOfTheFirst() async throws {
         let app = await signedInWithoutAnEmail()
         defer { quit(app) }
