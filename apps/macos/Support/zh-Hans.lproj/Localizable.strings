@@ -131,6 +131,7 @@
 "Theme" = "主题";
 "Timetable" = "课表";
 "Updating times…" = "正在更新时间…";
+"Finding where you are…" = "正在确定你的位置…";
 "On the other device, open terminus and enter:" = "在另一台设备上打开 terminus，输入：";
 "On your phone: Settings, then Add a device. Or on %@/account: Add a device. Then enter the 6-character code here." = "在你的手机上：进入“设置”，然后选“添加设备”。或在 %@/account 选择“添加设备”。然后在这里输入 6 位配对代码。";
 "On." = "已开启。";

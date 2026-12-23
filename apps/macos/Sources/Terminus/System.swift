@@ -125,21 +125,69 @@ func fixUncertaintyM(accuracy: Double, ageS: Double) -> Double? {
     return accuracy + max(ageS, 0) * 1.3
 }
 
+struct Here {
+    let fix: CLLocation?
+    let acc: Double?
+
+    init(_ fix: CLLocation?, now: Date = Date()) {
+        acc = fix.flatMap { fixUncertaintyM(accuracy: $0.horizontalAccuracy, ageS: now.timeIntervalSince($0.timestamp)) }
+        self.fix = acc == nil ? nil : fix
+    }
+
+    var lat: Double? { fix?.coordinate.latitude }
+    var lon: Double? { fix?.coordinate.longitude }
+    var rough: Bool { acc.map { $0 > Self.roughM } ?? true }
+
+    static let knownS: TimeInterval = 10 * 60
+    static let freshS: TimeInterval = 60
+    static let roughM: Double = 200
+    static let movedM: CLLocationDistance = 50
+
+    static func known(_ fixes: [CLLocation?], now: Date = Date()) -> CLLocation? {
+        fixes.compactMap { $0 }
+            .filter { $0.horizontalAccuracy >= 0 && now.timeIntervalSince($0.timestamp) < knownS }
+            .max { $0.timestamp < $1.timestamp }
+    }
+
+    static func needsNewFix(_ known: CLLocation?, now: Date = Date()) -> Bool {
+        known.map { now.timeIntervalSince($0.timestamp) > freshS } ?? true
+    }
+
+    func isMoved(by new: CLLocation?) -> Bool {
+        guard let new, new.horizontalAccuracy >= 0, new.horizontalAccuracy <= Self.roughM else { return false }
+        guard let fix, !rough else { return true }
+        return new.distance(from: fix) > Self.movedM
+    }
+}
+
+@MainActor
+protocol PlaceStandIn {
+    var status: CLAuthorizationStatus { get }
+    var held: CLLocation? { get }
+    func next() async -> CLLocation?
+}
+
 @MainActor
 final class Locator: NSObject, CLLocationManagerDelegate {
-    private lazy var manager = CLLocationManager()
-    private var waiting: [CheckedContinuation<CLLocation?, Never>] = []
-    private var last: CLLocation?
-    private var generation = 0
+    private let longestS: TimeInterval
+    let nearbyS: TimeInterval
 
-    override init() {
+    private lazy var manager = CLLocationManager()
+    private let standIn: (any PlaceStandIn)?
+    private var waiting: [UUID: CheckedContinuation<CLLocation?, Never>] = [:]
+    private var last: CLLocation?
+
+    init(standIn: (any PlaceStandIn)? = Bench.place, longestS: TimeInterval = 5, nearbyS: TimeInterval = 1.5) {
+        self.standIn = standIn
+        self.longestS = longestS
+        self.nearbyS = nearbyS
         super.init()
-        guard Bench.place == nil else { return }
+        guard standIn == nil else { return }
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
 
-    private var status: CLAuthorizationStatus { Bench.place?.status ?? manager.authorizationStatus }
+    private var status: CLAuthorizationStatus { standIn?.status ?? manager.authorizationStatus }
 
     var authorized: Bool { status == .authorizedAlways || status == .authorized }
 
@@ -148,34 +196,45 @@ final class Locator: NSObject, CLLocationManagerDelegate {
 
     func ask() { if !Bench.on { manager.requestWhenInUseAuthorization() } }
 
-    private func request() {
-        guard let place = Bench.place else { return manager.requestLocation() }
-        Task { if let fix = await place.next() { finish(fix) } }
+    var known: CLLocation? {
+        guard authorized else { return nil }
+        return Here.known([last, standIn.map(\.held) ?? manager.location])
     }
 
     func current(maxAge: TimeInterval = 120) async -> CLLocation? {
-        guard authorized else { return nil }
-        if let last, -last.timestamp.timeIntervalSinceNow < maxAge { return last }
-        let fix = await withCheckedContinuation { cont in
-            waiting.append(cont)
-            guard waiting.count == 1 else { return }
-            generation += 1
-            let gen = generation
-            request()
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(5))
-                if self.generation == gen { self.finish(nil) }
-            }
-        }
-        return fix ?? last
+        if let known, -known.timestamp.timeIntervalSinceNow < maxAge { return known }
+        return await newFix() ?? known
     }
+
+    func newFix(within limit: TimeInterval? = nil) async -> CLLocation? {
+        guard authorized, !Task.isCancelled else { return nil }
+        let id = UUID()
+        let limit = limit ?? longestS
+        let late = Task {
+            try? await Task.sleep(for: .seconds(limit))
+            resolve(id, nil)
+        }
+        defer { late.cancel() }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { cont in
+                waiting[id] = cont
+                if waiting.count == 1 { request() }
+            }
+        } onCancel: {
+            Task { @MainActor in self.resolve(id, nil) }
+        }
+    }
+
+    private func request() {
+        guard let standIn else { return manager.requestLocation() }
+        Task { if let fix = await standIn.next() { finish(fix) } }
+    }
+
+    private func resolve(_ id: UUID, _ loc: CLLocation?) { waiting.removeValue(forKey: id)?.resume(returning: loc) }
 
     private func finish(_ loc: CLLocation?) {
         if let loc { last = loc }
-        generation += 1
-        let conts = waiting
-        waiting = []
-        conts.forEach { $0.resume(returning: loc) }
+        for id in Array(waiting.keys) { resolve(id, loc) }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {

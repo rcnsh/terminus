@@ -106,7 +106,7 @@ final class AppModel {
                 screensAsleep = false
                 locked = false
                 refreshLoginItem()
-                if !answerOnItsWay { kick() }
+                if answerOnItsWay { hurry() } else { kick() }
             } else {
                 Updater.shared.popoverClosed()
             }
@@ -167,7 +167,8 @@ final class AppModel {
     var clock = ServerClock.now
     private var clockTask: Task<Void, Never>?
 
-    private let locator = Locator()
+    private let locator: Locator
+    private(set) var finding = false
     private var asleep = false
     private var screensAsleep = false
     private var locked = false
@@ -175,8 +176,9 @@ final class AppModel {
     private var resumeTask: Task<Void, Never>?
     private var loop: Task<Void, Never>?
 
-    init(snapshot: Bool = false) {
+    init(snapshot: Bool = false, locator: Locator = Locator()) {
         isSnapshot = snapshot
+        self.locator = locator
         if snapshot { return }
         paired = TokenStore.read() != nil
         if !paired { Marks.gaveUp(.launchFirstCard, .launchFreshCard) }
@@ -184,7 +186,7 @@ final class AppModel {
         observeSleep()
         observeNetwork()
         LeaveNotifier.shared.start()
-        start()
+        start(waiting: true)
         Updater.shared.start(misplaced: misplaced)
         checkForUpdate()
         clockTask = Task { [weak self] in
@@ -330,6 +332,7 @@ final class AppModel {
     func step(_ step: NextAnswer.Step, to: StepTarget?, dir: StepDirection?) {
         guard !signalling, let token = TokenStore.read() else { return }
         signalling = true
+        dropSecond()
         let t = target
         Task {
             defer { signalling = false }
@@ -357,6 +360,7 @@ final class AppModel {
     @discardableResult
     private func send(token: String, showingError: Bool = true, _ request: (Api) async throws -> NextAnswer) async -> String? {
         let gen = session
+        dropSecond()
         do {
             let api = Api(token: token)
             let a = try await request(api)
@@ -451,12 +455,10 @@ final class AppModel {
     func goLater(atMin: Int) async -> String? {
         guard let token = TokenStore.read(), target != .plan else { return nil }
         let gen = session
-        let fix = await locator.current(maxAge: 120)
-        let acc = fix.flatMap { fixUncertaintyM(accuracy: $0.horizontalAccuracy, ageS: -$0.timestamp.timeIntervalSinceNow) }
-        let loc = acc == nil ? nil : fix
+        dropSecond()
+        let here = Here(locator.known)
         do {
-            let a = try await Api(token: token).once(
-                target, atMin: atMin, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: acc)
+            let a = try await Api(token: token).once(target, atMin: atMin, lat: here.lat, lon: here.lon, acc: here.acc)
             guard gen == session else { return nil }
             plan = a
             updated = ServerClock.now
@@ -635,6 +637,7 @@ final class AppModel {
 
     private func clearLocal() {
         session += 1
+        dropSecond()
         Marks.leftOff()
         signedOutReason = nil
         updateRequired = false
@@ -691,10 +694,8 @@ final class AppModel {
     func askLocation() { locator.ask() }
 
     func whereAmI() async -> CLLocation? {
-        guard let fix = await locator.current(maxAge: 120),
-            let acc = fixUncertaintyM(accuracy: fix.horizontalAccuracy, ageS: -fix.timestamp.timeIntervalSinceNow), acc <= 200
-        else { return nil }
-        return fix
+        let here = Here(await locator.current(maxAge: 120))
+        return here.rough ? nil : here.fix
     }
 
     var wantsSetup: Bool { paired && (needsSetup || plan?.card?.kind == "setup") }
@@ -740,7 +741,7 @@ final class AppModel {
 
     func select(_ t: Target) {
         if t != target { reportSent = false }
-        if popoverOpen, showNearby || t != target { Marks.began(.tabSwitch) }
+        if popoverOpen, showNearby || t != target { Marks.began(.tabSwitch, .cardSettled) }
         target = t
         showNearby = false
         kick()
@@ -756,7 +757,7 @@ final class AppModel {
     }
 
     func selectNearby() {
-        if popoverOpen, !showNearby { Marks.began(.tabSwitch) }
+        if popoverOpen, !showNearby { Marks.began(.tabSwitch, .cardSettled) }
         showNearby = true
         kick()
     }
@@ -793,14 +794,19 @@ final class AppModel {
 
     enum Fetch { case done, failed, skipped }
 
-    func start() {
+    func start(waiting: Bool = false) {
         loop?.cancel()
+        flight?.looped = false
+        unhurried?.cancel()
+        dropSecond()
         loop = Task {
+            var waiting = waiting
             while !Task.isCancelled {
                 var result = Fetch.skipped
                 if !paused && paired {
                     if online {
-                        result = await refresh(looped: true)
+                        result = await refresh(looped: true, waiting: waiting)
+                        waiting = false
                     } else if error == nil {
                         error = L("Offline")
                     }
@@ -842,11 +848,11 @@ final class AppModel {
 
     func stop() { loop?.cancel() }
 
-    private func kick() { start() }
+    private func kick(waiting: Bool = true) { start(waiting: waiting) }
 
     func mapRefused() {
         guard paired, !updateRequired else { return }
-        kick()
+        kick(waiting: popoverOpen)
     }
 
     var planFetched: Date?
@@ -869,9 +875,9 @@ final class AppModel {
 
         let target: Target
         let nearby: Bool
-        let popoverOpen: Bool
-        let looped: Bool
+        var looped: Bool
         let at: Date
+        var here: Here?
 
         func answers(_ target: Target, nearby: Bool, now: Date) -> Bool {
             looped && self.target == target && self.nearby == nearby && (0..<Self.longestS).contains(now.timeIntervalSince(at))
@@ -881,7 +887,7 @@ final class AppModel {
     private var answerOnItsWay: Bool { flight?.answers(target, nearby: showNearby, now: Date()) ?? false }
 
     @discardableResult
-    func refresh(looped: Bool = false) async -> Fetch {
+    func refresh(looped: Bool = false, waiting: Bool = true) async -> Fetch {
         guard let token = TokenStore.read() else {
             if !TokenStore.exists {
                 log.notice("no token; showing pairing")
@@ -891,45 +897,109 @@ final class AppModel {
             return .skipped
         }
         guard flight == nil else {
-            rerun = true
+            if waiting, flight?.here == nil, answerOnItsWay { hurry() } else { rerun = waiting || rerun == true }
             return .skipped
         }
-        let mine = Flight(target: target, nearby: showNearby, popoverOpen: popoverOpen, looped: looped, at: Date())
+        dropSecond()
+        var mine = Flight(target: target, nearby: showNearby, looped: looped, at: Date())
         flight = mine
-        defer {
-            flight = nil
-            if rerun {
-                rerun = false
-                Task { await self.refresh() }
-            }
-        }
+        defer { land() }
         log.debug("refreshing against \(Api.base, privacy: .public)")
-        let gen = session
         let api = Api(token: token)
         if !langSynced { Task { await syncLang(api) } }
-        let located = wantsFix(at: ServerClock.now)
-        let fix = located ? await locator.current(maxAge: popoverOpen ? Self.popoverFixS : 600) : nil
-        let acc = fix.flatMap { fixUncertaintyM(accuracy: $0.horizontalAccuracy, ageS: -$0.timestamp.timeIntervalSinceNow) }
-        let loc = acc == nil ? nil : fix
-        let lat = loc?.coordinate.latitude
-        let lon = loc?.coordinate.longitude
+        let located = waiting || wantsFix(at: ServerClock.now)
+        let here = await whereToAskFrom(waiting: waiting, located: located, nearby: mine.nearby)
+        guard !Task.isCancelled else { return .skipped }
+        mine.here = here
+        flight?.here = here
+        if finding { finding = here.rough }
+        let result = await ask(api, mine, here, located: located)
+        if result == .done, let seeking {
+            follow(mine, here, seeking, api)
+        } else {
+            dropSecond()
+            if result == .done { Marks.shown(.cardSettled) }
+        }
+        return result
+    }
+
+    private func land() {
+        flight = nil
+        guard let waiting = rerun else { return }
+        rerun = nil
+        Task { await self.refresh(waiting: waiting) }
+    }
+
+    private func whereToAskFrom(waiting: Bool, located: Bool, nearby: Bool) async -> Here {
+        guard located else { return Here(nil) }
+        guard waiting else {
+            let wait = Task { await locator.current(maxAge: popoverOpen ? Self.popoverFixS : Here.knownS) }
+            unhurried = wait
+            defer { unhurried = nil }
+            return Here(await wait.value)
+        }
+        let known = locator.known
+        seekNewFix(from: known)
+        if nearby, known == nil { return Here(await locator.newFix(within: locator.nearbyS)) }
+        return Here(known)
+    }
+
+    private func seekNewFix(from known: CLLocation?) {
+        guard locator.authorized, seeking == nil, Here.needsNewFix(known) else { return }
+        finding = Here(known).rough
+        seeking = Task { await locator.newFix() }
+    }
+
+    private func hurry() {
+        seekNewFix(from: flight?.here.map(\.fix) ?? locator.known)
+        unhurried?.cancel()
+    }
+
+    private func dropSecond() {
+        following?.cancel()
+        following = nil
+        seeking?.cancel()
+        seeking = nil
+        if finding { finding = false }
+    }
+
+    private func follow(_ first: Flight, _ sent: Here, _ seeking: Task<CLLocation?, Never>, _ api: Api) {
+        following = Task {
+            let new = await seeking.value
+            guard !Task.isCancelled else { return }
+            let onScreen = popoverOpen || (!first.nearby && first.target == .plan)
+            if sent.isMoved(by: new), onScreen, flight == nil {
+                let second = Flight(target: first.target, nearby: first.nearby, looped: false, at: Date())
+                flight = second
+                defer { land() }
+                _ = await ask(api, second, Here(new), located: true, second: true)
+                guard !Task.isCancelled else { return }
+            }
+            self.seeking = nil
+            finding = false
+            Marks.shown(.cardSettled)
+        }
+    }
+
+    private func ask(_ api: Api, _ mine: Flight, _ here: Here, located: Bool, second: Bool = false) async -> Fetch {
+        let gen = session
+        let (lat, lon, acc) = (here.lat, here.lon, here.acc)
         loading = true
         defer { loading = false }
         do {
-            let onPlan = !showNearby && target == .plan
-            if showNearby {
+            let onPlan = !mine.nearby && mine.target == .plan
+            if mine.nearby {
                 let n = try await api.nearby(lat: lat, lon: lon, acc: acc)
                 guard gen == session else { return .skipped }
                 nearby = n
-            } else if target != .plan {
-                let t = target
-                let a = try await api.next(t, lat: lat, lon: lon, acc: acc)
+            } else if mine.target != .plan {
+                let a = try await api.next(mine.target, lat: lat, lon: lon, acc: acc)
                 guard gen == session else { return .skipped }
-                otherAnswers[t] = a
+                otherAnswers[mine.target] = a
             }
-            let dayToo = onPlan && error == nil && dayDue
+            let dayToo = !second && onPlan && error == nil && dayDue
             if dayToo { askDay(api, lat: lat, lon: lon, acc: acc) }
-            if onPlan || planDue(at: ServerClock.now) {
+            if onPlan || (!second && planDue(at: ServerClock.now)) {
                 let p = try await api.next(.plan, lat: lat, lon: lon, acc: acc)
                 guard gen == session else { return .skipped }
                 plan = p
@@ -939,8 +1009,7 @@ final class AppModel {
                 if newPlaces != places { places = newPlaces }
                 if case .place(let key) = target, !places.contains(where: { $0.key == key }) { target = .plan }
                 LeaveNotifier.shared.update(p)
-                let recent = fix.map { -$0.timestamp.timeIntervalSinceNow < Self.popoverFixS } ?? located
-                if (!located && p.mode != "rest") || (popoverOpen && !mine.popoverOpen && !recent) { rerun = true }
+                if !located && p.mode != "rest" { rerun = rerun ?? false }
             }
             if error != nil { error = nil }
             if answerError != nil { answerError = nil }
@@ -948,12 +1017,13 @@ final class AppModel {
             serverWait = nil
             updated = ServerClock.now
             catchUpClock()
+            if second { return .done }
             if !dayToo, dayDue { askDay(api, lat: lat, lon: lon, acc: acc) }
             await dayOnItsWay?.value
             return gen == session ? .done : .skipped
         } catch  where gen != session {
             return .skipped
-        } catch let e as ApiError where e.status == 401 && TokenStore.read() != token {
+        } catch let e as ApiError where e.status == 401 && TokenStore.read() != api.token {
             return .skipped
         } catch let e as ApiError where e.status == 401 {
             if anonymous && (signInRequest != nil || chooseSetup != nil) { return .failed }
@@ -971,6 +1041,8 @@ final class AppModel {
             error = nil
             answerError = L("Update terminus to continue")
             return .failed
+        } catch  where second {
+            return .skipped
         } catch let e as ApiError {
             log.error("api error \(e.status): \(e.message, privacy: .public)")
             serverWait = e.retryAfter
@@ -1015,7 +1087,10 @@ final class AppModel {
 
     private var flight: Flight?
     private static let popoverFixS: TimeInterval = 120
-    private var rerun = false
+    private var rerun: Bool?
+    private var unhurried: Task<CLLocation?, Never>?
+    private var seeking: Task<CLLocation?, Never>?
+    private var following: Task<Void, Never>?
 
     private func observeSleep() {
         let ws = NSWorkspace.shared.notificationCenter
@@ -1055,7 +1130,7 @@ final class AppModel {
                 try? await Task.sleep(for: .seconds(2))
                 guard !Task.isCancelled, !paused else { return }
                 catchUpClock()
-                kick()
+                kick(waiting: popoverOpen)
             }
         }
     }
@@ -1073,7 +1148,7 @@ final class AppModel {
             Timings.on(path)
             Task { @MainActor in
                 guard let self else { return }
-                if up && !self.online { self.kick() }
+                if up && !self.online { self.kick(waiting: self.popoverOpen) }
                 self.online = up
             }
         }

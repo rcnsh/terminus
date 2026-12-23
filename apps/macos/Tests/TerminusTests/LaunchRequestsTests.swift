@@ -8,6 +8,7 @@ private let fakeToken = "a-token-only-tests-send"
 final class FakeServer: URLProtocol, @unchecked Sendable {
     private struct State {
         var asked: [String] = []
+        var places: [String: [String?]] = [:]
         var held: Set<String> = []
         var waiting: [FakeServer] = []
     }
@@ -16,12 +17,14 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var state = State()
 
     static let replies = [
-        "/api/me/next": #"{"label":"D2","mode":"trip","places":[]}"#,
+        "/api/me/next": #"{"label":"D2","mode":"trip","places":[{"key":"mrt","label":"KR MRT"}]}"#,
         "/api/me/day": #"{"date":"\(OfflineDay.sgtDate(ServerClock.now))","items":[]}"#,
         "/api/me/profile": #"{"lang":"auto"}"#,
+        "/api/me/nearby": #"{"stops":[]}"#,
     ]
 
     static var asked: [String] { lock.withLock { state.asked } }
+    static func latitudes(_ path: String) -> [String?] { lock.withLock { state.places[path] ?? [] } }
 
     static func start(holding: Set<String> = []) {
         lock.withLock { state = State(held: holding) }
@@ -41,6 +44,9 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     }
 
     private var path: String { request.url?.path ?? "" }
+    private var lat: String? {
+        request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems?.first { $0.name == "lat" }?.value
+    }
 
     override class func canInit(with request: URLRequest) -> Bool {
         request.value(forHTTPHeaderField: "authorization") == "Bearer \(fakeToken)"
@@ -50,6 +56,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let wait = Self.lock.withLock {
             Self.state.asked.append(path)
+            Self.state.places[path, default: []].append(lat)
             guard Self.state.held.contains(path) else { return false }
             Self.state.waiting.append(self)
             return true
@@ -67,21 +74,21 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     override func stopLoading() { Self.lock.withLock { Self.state.waiting.removeAll { $0 === self } } }
 }
 
-@MainActor private func until(_ done: () -> Bool) async {
+@MainActor func until(_ done: () -> Bool) async {
     for _ in 0..<300 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
 }
 
 extension TokenStoreTests {
-    @MainActor private func launched(holding: Set<String> = []) async -> AppModel {
+    @MainActor func launched(holding: Set<String> = [], from locator: Locator = Locator()) async -> AppModel {
         #expect(TokenStore.write(fakeToken))
         FakeServer.start(holding: holding)
-        let app = AppModel(snapshot: true)
+        let app = AppModel(snapshot: true, locator: locator)
         app.paired = true
-        app.start()
+        app.start(waiting: true)
         return app
     }
 
-    @MainActor private func quit(_ app: AppModel) {
+    @MainActor func quit(_ app: AppModel) {
         app.stop()
         FakeServer.stop()
         _ = TokenStore.write(nil)
@@ -124,11 +131,11 @@ extension TokenStoreTests {
 
 @Test func onlyARecentRequestOfTheLoopsOwnForTheSameThingIsJoined() {
     let now = Date()
-    let flight = AppModel.Flight(target: .plan, nearby: false, popoverOpen: false, looped: true, at: now)
+    let flight = AppModel.Flight(target: .plan, nearby: false, looped: true, at: now)
     #expect(flight.answers(.plan, nearby: false, now: now.addingTimeInterval(9)))
     #expect(!flight.answers(.plan, nearby: false, now: now.addingTimeInterval(10)))
     #expect(!flight.answers(.plan, nearby: true, now: now))
     #expect(!flight.answers(.place(key: "mrt"), nearby: false, now: now))
-    let rerun = AppModel.Flight(target: .plan, nearby: false, popoverOpen: false, looped: false, at: now)
+    let rerun = AppModel.Flight(target: .plan, nearby: false, looped: false, at: now)
     #expect(!rerun.answers(.plan, nearby: false, now: now))
 }

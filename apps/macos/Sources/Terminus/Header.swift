@@ -35,7 +35,7 @@ struct Header: View {
                             .foregroundStyle(l.dimmed ? .secondary : .primary)
                             .lineLimit(2)
                             .minimumScaleFactor(0.8)
-                        if let st = l.status { StatusLine(color: st.color, text: st.text) }
+                        if let st = l.status { StatusLine(color: st.color, text: st.text, busy: l.finding) }
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(spokenTimes([l.head, l.big, l.status?.spoken].compactMap { $0 }.joined(separator: L(", "))))
@@ -69,6 +69,7 @@ struct Header: View {
         var big: String
         var dimmed = false
         var status: (color: Color, text: String, spoken: String)?
+        var finding = false
     }
 
     private func lines(_ a: NextAnswer?, resting: Bool, offline: OfflineDay.Pick?, now: Date) -> Lines {
@@ -101,6 +102,12 @@ struct Header: View {
             out.status = (.brand, restStatus, restStatus)
         } else if let text = status(a) {
             out.status = (dotColor(model.showNearby ? nil : a?.quality), text, text)
+        }
+        if model.finding {
+            let finding = L("Finding where you are…")
+            let after = { (s: String?) in [s, finding].compactMap { $0 }.joined(separator: " · ") }
+            out.status = (out.status?.color ?? .gray, after(out.status?.text), after(out.status?.spoken))
+            out.finding = true
         }
         return out
     }
@@ -148,7 +155,7 @@ struct Header: View {
         if a?.arrived == true { return L("You're there") }
         if let e = model.error { return e }
         let when = updatedAt
-        if model.showNearby { return L("Updated") + when }
+        if model.showNearby { return model.finding && model.nearby == nil ? nil : L("Updated") + when }
         return a?.card?.quality.map { $0 + when }
     }
 
@@ -184,10 +191,12 @@ struct IconTile: View {
 struct StatusLine: View {
     let color: Color
     let text: String
+    var busy = false
     var body: some View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 6, height: 6).accessibilityHidden(true)
             Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            if busy { ProgressView().controlSize(.mini).accessibilityHidden(true) }
         }
     }
 }

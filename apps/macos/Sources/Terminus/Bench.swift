@@ -7,7 +7,7 @@ import SwiftUI
     enum Bench {
         static let id = "sh.rcn.terminus.bench"
 
-        enum Place: String {
+        enum Place: String, PlaceStandIn {
             case undecided, fix, nofix, old, late, walk
 
             static let hereLat = 1.2915
@@ -17,6 +17,15 @@ import SwiftUI
             private static let began = Date()
 
             var status: CLAuthorizationStatus { self == .undecided ? .notDetermined : .authorizedAlways }
+
+            var held: CLLocation? {
+                switch self {
+                case .undecided, .nofix, .late: nil
+                case .fix: Self.at(metresNorth: 0, Date())
+                case .old: Self.at(metresNorth: 200, Self.began.addingTimeInterval(-300))
+                case .walk: Self.at(metresNorth: 0, Self.began)
+                }
+            }
 
             private var arrivesAfter: Duration? {
                 switch self {
@@ -180,8 +189,9 @@ import SwiftUI
     }
 #else
     enum Bench {
-        enum Place {
+        enum Place: PlaceStandIn {
             var status: CLAuthorizationStatus { .notDetermined }
+            var held: CLLocation? { nil }
             func next() async -> CLLocation? { nil }
         }
 

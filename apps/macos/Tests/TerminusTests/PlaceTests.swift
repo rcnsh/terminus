@@ -1,0 +1,211 @@
+import CoreLocation
+import Foundation
+import Testing
+
+@testable import Terminus
+
+private let here = 1.2915
+
+private func place(_ metresNorth: Double = 0, accuracy: Double = 10, age: TimeInterval = 0, now: Date = Date()) -> CLLocation {
+    CLLocation(
+        coordinate: CLLocationCoordinate2D(latitude: here + metresNorth / 111_320, longitude: 103.7828), altitude: 0,
+        horizontalAccuracy: accuracy, verticalAccuracy: 10, timestamp: now.addingTimeInterval(-age))
+}
+
+private func sent(_ metresNorth: Double) -> String { String(format: "%.4f", here + metresNorth / 111_320) }
+
+@MainActor private final class FakePlace: PlaceStandIn {
+    var status = CLAuthorizationStatus.authorizedAlways
+    var held: CLLocation?
+    var comes: CLLocation?
+    var after: Duration
+
+    init(held: CLLocation? = nil, comes: CLLocation? = nil, after: Duration = .milliseconds(50)) {
+        self.held = held
+        self.comes = comes
+        self.after = after
+    }
+
+    func next() async -> CLLocation? {
+        guard let comes else { return nil }
+        try? await Task.sleep(for: after)
+        return comes
+    }
+}
+
+@Test func theNewestPlaceUnderTenMinutesOldIsKnown() {
+    let now = Date()
+    let (old, new) = (place(5, age: 599, now: now), place(age: 30, now: now))
+    #expect(Here.known([old, new, nil], now: now) === new)
+    #expect(Here.known([old], now: now) === old)
+    #expect(Here.known([place(age: 600, now: now), place(accuracy: -1, now: now), nil], now: now) == nil)
+    #expect(Here.needsNewFix(nil) && Here.needsNewFix(place(age: 61, now: now), now: now))
+    #expect(!Here.needsNewFix(place(age: 59, now: now), now: now))
+}
+
+@Test func aNewFixIsWorthAskingAgainOnlyWhenItIsGoodAndMoved() {
+    let now = Date()
+    let from = { (l: CLLocation?) in Here(l, now: now) }
+    #expect(from(nil).isMoved(by: place()))
+    #expect(from(place(accuracy: 201, now: now)).isMoved(by: place()))
+    #expect(from(place(accuracy: 10, age: 200, now: now)).isMoved(by: place()))
+    #expect(from(place(51, now: now)).isMoved(by: place()))
+    #expect(!from(place(49, now: now)).isMoved(by: place()))
+    #expect(!from(nil).isMoved(by: place(accuracy: 201)))
+    #expect(!from(nil).isMoved(by: nil))
+}
+
+extension TokenStoreTests {
+    @MainActor private func nexts(_ fake: FakePlace, longestS: TimeInterval = 0.3) async -> (AppModel, [String?]) {
+        let app = await launched(from: Locator(standIn: fake, longestS: longestS, nearbyS: 0.15))
+        await until { app.plan != nil && app.day != nil }
+        try? await Task.sleep(for: .milliseconds(500))
+        return (app, FakeServer.latitudes("/api/me/next"))
+    }
+
+    @MainActor @Test func aFreshPlaceIsSentAtOnceAndNothingFollows() async {
+        let (app, asked) = await nexts(FakePlace(held: place(age: 30), comes: place(300)))
+        defer { quit(app) }
+        #expect(asked == [sent(0)])
+    }
+
+    @MainActor @Test func anOldPlaceIsSentAtOnceAndANewFixFarAwayAsksForTheCardOnceMore() async {
+        let (app, asked) = await nexts(FakePlace(held: place(age: 90), comes: place(300)))
+        defer { quit(app) }
+        #expect(asked == [sent(0), sent(300)])
+        #expect(FakeServer.asked.filter { $0 == "/api/me/day" }.count == 1)
+        #expect(!app.finding)
+    }
+
+    @MainActor @Test func aNewFixCloseByAsksNothing() async {
+        let (app, asked) = await nexts(FakePlace(held: place(age: 90), comes: place(20)))
+        defer { quit(app) }
+        #expect(asked == [sent(0)])
+    }
+
+    @MainActor @Test func aRoughPlaceIsSentAndReplaced() async {
+        let (app, asked) = await nexts(FakePlace(held: place(accuracy: 900, age: 90), comes: place(20)))
+        defer { quit(app) }
+        #expect(asked == [sent(0), sent(20)])
+    }
+
+    @MainActor @Test func withNoPlaceTheCardIsAskedForAtOnceThenAgainWithTheFix() async {
+        let app = await launched(from: Locator(standIn: FakePlace(comes: place(), after: .milliseconds(400)), longestS: 2))
+        defer { quit(app) }
+        await until { app.plan != nil }
+        #expect(app.finding)
+        #expect(FakeServer.latitudes("/api/me/next") == [nil])
+        await until { !app.finding }
+        #expect(FakeServer.latitudes("/api/me/next") == [nil, sent(0)])
+    }
+
+    @MainActor @Test func aFixThatNeverComesOrComesLateAsksNothingAndSaysNothing() async {
+        for fake in [FakePlace(), FakePlace(comes: place(), after: .milliseconds(450))] {
+            let (app, asked) = await nexts(fake)
+            #expect(asked == [nil])
+            #expect(!app.finding)
+            #expect(app.error == nil)
+            quit(app)
+        }
+    }
+
+    @MainActor @Test func withLocationOffNothingIsLookedFor() async {
+        let fake = FakePlace(held: place(), comes: place())
+        fake.status = .denied
+        let (app, asked) = await nexts(fake)
+        defer { quit(app) }
+        #expect(asked == [nil])
+    }
+
+    @MainActor @Test func aPollWaitsForTheFixAndSendsOneRequest() async {
+        let fake = FakePlace(held: place(age: 30))
+        let (app, _) = await nexts(fake)
+        defer { quit(app) }
+        app.popoverOpen = true
+        try? await Task.sleep(for: .milliseconds(200))
+        let before = FakeServer.latitudes("/api/me/next").count
+        fake.held = place(age: 200)
+        fake.comes = place(300)
+        await app.refresh(waiting: false)
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(Array(FakeServer.latitudes("/api/me/next").dropFirst(before)) == [sent(300)])
+    }
+
+    @MainActor @Test func openingThePopoverEndsAPollsWaitForAFix() async {
+        let app = await launched(from: Locator(standIn: FakePlace(), longestS: 30))
+        defer { quit(app) }
+        await until { app.plan != nil && app.day != nil }
+        app.start()
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(FakeServer.latitudes("/api/me/next").count == 1)
+        app.popoverOpen = true
+        await until { FakeServer.latitudes("/api/me/next").count == 2 }
+        #expect(FakeServer.latitudes("/api/me/next").count == 2)
+        #expect(app.finding)
+    }
+
+    @MainActor @Test func choosingAChipDropsTheSecondRequest() async {
+        let fake = FakePlace(comes: place(), after: .milliseconds(300))
+        let app = await launched(from: Locator(standIn: fake, longestS: 2))
+        defer { quit(app) }
+        await until { app.plan != nil && app.day != nil }
+        fake.comes = nil
+        app.select(.place(key: "mrt"))
+        try? await Task.sleep(for: .milliseconds(600))
+        #expect(FakeServer.latitudes("/api/me/next") == [nil, nil])
+    }
+
+    @MainActor @Test func nearbyWaitsAMomentForAFixThenAsksWithoutOne() async {
+        let app = await launched(from: Locator(standIn: FakePlace(), longestS: 0.6, nearbyS: 0.2))
+        defer { quit(app) }
+        await until { app.plan != nil && app.day != nil }
+        app.popoverOpen = true
+        app.selectNearby()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(app.finding)
+        #expect(FakeServer.latitudes("/api/me/nearby") == [])
+        await until { app.nearby != nil }
+        #expect(FakeServer.latitudes("/api/me/nearby") == [nil])
+        await until { !app.finding }
+        #expect(FakeServer.latitudes("/api/me/nearby") == [nil])
+    }
+
+    @MainActor @Test func nearbyAsksOnceMoreWhenTheFixComesLater() async {
+        let fake = FakePlace()
+        let app = await launched(from: Locator(standIn: fake, longestS: 1, nearbyS: 0.1))
+        defer { quit(app) }
+        await until { app.plan != nil && app.day != nil && !app.finding }
+        fake.comes = place()
+        fake.after = .milliseconds(400)
+        app.popoverOpen = true
+        app.selectNearby()
+        await until { app.nearby != nil }
+        await until { !app.finding }
+        #expect(FakeServer.latitudes("/api/me/nearby") == [nil, sent(0)])
+    }
+
+    @MainActor @Test func nearbyWithAFixInTimeAsksOnce() async {
+        let fake = FakePlace()
+        let app = await launched(from: Locator(standIn: fake, longestS: 0.5, nearbyS: 0.3))
+        defer { quit(app) }
+        await until { app.plan != nil && app.day != nil && !app.finding }
+        fake.comes = place()
+        app.popoverOpen = true
+        app.selectNearby()
+        await until { app.nearby != nil && !app.finding }
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(FakeServer.latitudes("/api/me/nearby") == [sent(0)])
+    }
+
+    @MainActor @Test func choosingNearbyAgainWhileItWaitsForAFixStillAsks() async {
+        let app = await launched(from: Locator(standIn: FakePlace(), longestS: 0.6, nearbyS: 0.3))
+        defer { quit(app) }
+        await until { app.plan != nil && app.day != nil && !app.finding }
+        app.popoverOpen = true
+        app.selectNearby()
+        try? await Task.sleep(for: .milliseconds(100))
+        app.selectNearby()
+        await until { app.nearby != nil }
+        #expect(app.nearby != nil)
+    }
+}

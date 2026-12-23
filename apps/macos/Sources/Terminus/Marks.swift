@@ -19,10 +19,11 @@ enum Wait: String, CaseIterable, Sendable {
     case popoverDay = "popover_day"
     case mapStreets = "map_streets"
     case settingsRows = "settings_rows"
+    case cardSettled = "card_settled"
 
     var sent: Bool {
         switch self {
-        case .popoverSignIn, .popoverCard, .popoverFreshCard, .popoverDay, .mapStreets, .settingsRows: false
+        case .popoverSignIn, .popoverCard, .popoverFreshCard, .popoverDay, .mapStreets, .settingsRows, .cardSettled: false
         default: true
         }
     }
@@ -72,7 +73,7 @@ enum Marks {
     private static var watch: Stopwatch = {
         var w = Stopwatch()
         let start = processStart()
-        for wait in [Wait.launchFirstFrame, .launchFirstCard, .launchFreshCard] { w.begin(wait, at: start) }
+        for wait in [Wait.launchFirstFrame, .launchFirstCard, .launchFreshCard, .cardSettled] { w.begin(wait, at: start) }
         return w
     }()
 
@@ -236,6 +237,7 @@ extension Marks {
     static func popover(open: Bool) {
         if open {
             began(.popoverSignIn, .popoverCard, .popoverFreshCard, .popoverDay)
+            if !waiting(.cardSettled) { began(.cardSettled) }
         } else {
             gaveUp(.popoverSignIn, .popoverCard, .popoverFreshCard, .popoverDay, .startTapNextScreen, .onboardingFirstCard, .tabSwitch)
         }

@@ -4290,8 +4290,19 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
 
 - **Opening the popover** asks for a new answer, unless the loop's own
   request for the same thing is under 10 s old (`AppModel.Flight`): it is
-  joined, not cancelled and asked again. When the joined one went without a
-  location, or with one over two minutes old, another follows it.
+  joined, not cancelled and asked again.
+- **Where you are** (`Here`, `Locator`; the rule is the location ADR's).
+  When someone is waiting (a launch, opening the popover, a tab, the refresh
+  button), the request goes at once with the newest place the app or macOS
+  holds, under 10 minutes old, or with none. A place over a minute old, or
+  none, also asks macOS for a new fix, given 5 s; one within 200 m and over
+  50 m away, or the first usable one, asks for the same card or boards once
+  more, never for today's list. A chip, a button on the card, a refresh or
+  signing out drops that second request. The header says "Finding where you
+  are…" meanwhile, when the first request had no place or a rough one.
+  Nearby with no place waits up to 1.5 s for the fix before asking. A poll,
+  waking up and a save in Settings, which nobody waits for, wait up to 5 s
+  for the fix and send one request; opening the popover ends that wait.
 - **Today's list** is asked for beside the card when it is due, and after it
   when the last refresh failed, so an outage costs one request a round.
 - **Waiting on the server** (`Quiet`, `Outdated` in `Api.swift`). A 429's

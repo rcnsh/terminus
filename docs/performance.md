@@ -710,11 +710,10 @@ the frame is rendered.
 | P2.pair, P1.pair | the same with a pairing code, from the code's last character | the same |
 
 - **Location.** The rows down to P3.popover.fresh, and P4.nearby cold, are
-  taken three times. Plain is macOS
-  not having asked yet, `.fix` is allowed with a location at once, and
-  `.nofix` is allowed with none coming, which the app waits 5 s for. The
-  bench build stands in for macOS's answer, so nothing is asked. A real fix
-  falls between the two.
+  taken three times. Plain is macOS not having asked yet, `.fix` is allowed
+  with a location at once, and `.nofix` is allowed with none coming, which
+  the app gives up on after 5 s. The bench build stands in for macOS's
+  answer, so nothing is asked. A real fix falls between the two.
 - **Feed calls** (rule 2). `node scripts/perf/mac-feeds.mjs --bin <folder>`
   counts what one build makes the stub ask NUS and LTA (`/__stub/feeds`) in
   five cases, each on a stub of its own: a relaunch with a location at once
