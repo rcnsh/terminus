@@ -108,6 +108,7 @@ import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.soonOnCampus
+import sh.rcn.terminus.whileCardShows
 import sh.rcn.terminus.widget.clock
 
 private fun minuteOfDay(): Int = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
@@ -155,12 +156,7 @@ internal fun MainScreen(
     LaunchedEffect(Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             location.recheck()
-            var waiting = true
-            while (true) {
-                vm.load(waiting = waiting)
-                waiting = false
-                delay(maxOf(POLL_MS, sh.rcn.terminus.Quiet.waitMs()))
-            }
+            whileCardShows(load = { waiting -> vm.load(waiting = waiting) }) { maxOf(POLL_MS, sh.rcn.terminus.Quiet.waitMs()) }
         }
     }
 

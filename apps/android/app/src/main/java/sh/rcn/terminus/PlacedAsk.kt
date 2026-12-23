@@ -44,6 +44,8 @@ internal class PlacedAsk(
     val settling: Boolean
         get() = second?.isActive == true
 
+    fun takes(restart: Boolean, waiting: Boolean): Boolean = !asking || restart || (waiting && holding)
+
     fun start(wait: WaitForFix, ask: suspend (Fix?, Boolean) -> Boolean) {
         drop()
         first = scope.launch {

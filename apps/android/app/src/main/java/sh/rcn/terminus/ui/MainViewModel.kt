@@ -743,7 +743,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (store.needsSetup || savesFirst) return
-        if (cards.asking && !restart && !(waiting && cards.holding)) return
+        if (!cards.takes(restart, waiting)) return
         dropSecondAsks()
         _state.update { it.copy(loading = true, liveUpdates = store.liveUpdates) }
         cards.start(if (waiting) WaitForFix.Never else WaitForFix.Always) { place, again -> loadFrom(token, place, again, waiting) }

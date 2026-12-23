@@ -16,6 +16,9 @@ about 1,200 are react-dom, prettier and the HTML parsers behind the emails).
 A trip or a megabyte costs what the network and the isolate make of it, so a
 change to either is a reason to measure, not a time.
 
+On Android, `LaunchRequestsTest` holds what each kind of launch asks for: the
+card, the day and the account once each, and nothing during setup.
+
 ## Running it
 
 `pnpm install`, `pnpm exec playwright install chromium-headless-shell`, and

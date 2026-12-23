@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import sh.rcn.terminus.AccountMaker
+import sh.rcn.terminus.AccountPhone
 import sh.rcn.terminus.Api
 import sh.rcn.terminus.ApiError
 import sh.rcn.terminus.Begun
@@ -49,11 +50,13 @@ import sh.rcn.terminus.SetupLeave
 import sh.rcn.terminus.SetupList
 import sh.rcn.terminus.SignInRequest
 import sh.rcn.terminus.Store
+import sh.rcn.terminus.Tagged
 import sh.rcn.terminus.TokenNotKept
 import sh.rcn.terminus.UpdateRequired
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
 import sh.rcn.terminus.deviceName
+import sh.rcn.terminus.readAccount
 
 sealed interface SignIn {
     data object Email : SignIn
@@ -219,33 +222,36 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         val token = store.token ?: return
         _state.update { it.copy(message = null) }
-        viewModelScope.launch(account) {
-            try {
-                val me = Api(token).me()
-                store.email = me.email
-                store.anonymous = me.anonymous
-                settle(me)
-                _state.update { it.copy(email = me.email, needsReimport = me.needsReimport, term = me.term) }
-            } catch (e: Exception) {
-                if (failure(e, token) == null) return@launch
-            }
-            try {
-                val tagged = Api(token).profile()
-                val p = ProfileDoc(tagged.json)
-                if (!saver.saving || !saver.owns(token)) {
-                    saver.adopt(p, tagged.version, token)
-                    _state.update { it.copy(profile = p) }
-                    syncLang(p)
-                    Clock.keep(getApplication(), p.clock)
-                }
-            } catch (e: Exception) {
-                val message = failure(e, token) ?: return@launch
-                if (_state.value.profile == null) {
-                    noAccount()
-                    _state.update { it.copy(message = message) }
-                }
-            }
-            loadCampus()
+        viewModelScope.launch(account) { if (readAccount(Reading(token))) loadCampus() }
+    }
+
+    private inner class Reading(private val token: String) : AccountPhone {
+        override suspend fun me() = Api(token).me()
+
+        override suspend fun profile() = Api(token).profile()
+
+        override fun show(me: Me) {
+            store.email = me.email
+            store.anonymous = me.anonymous
+            settle(me)
+            _state.update { it.copy(email = me.email, needsReimport = me.needsReimport, term = me.term) }
+        }
+
+        override fun show(profile: Tagged) {
+            if (saver.saving && saver.owns(token)) return
+            val p = ProfileDoc(profile.json)
+            saver.adopt(p, profile.version, token)
+            _state.update { it.copy(profile = p) }
+            syncLang(p)
+            Clock.keep(getApplication(), p.clock)
+        }
+
+        override suspend fun signedOut(by: Exception) = failure(by, token) == null
+
+        override fun noProfile(why: Exception) {
+            if (_state.value.profile != null) return
+            noAccount()
+            _state.update { it.copy(message = fail(why)) }
         }
     }
 
