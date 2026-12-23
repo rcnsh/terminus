@@ -25,6 +25,12 @@ object Session {
 
     val signedOut: SharedFlow<Unit> = ended
 
+    private val replaced = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    val paired: SharedFlow<Unit> = replaced
+
+    fun nowPaired() = replaced.tryEmit(Unit)
+
     suspend fun rejected(ctx: Context, token: String?): Boolean {
         if (token == null) return false
         val app = ctx.applicationContext

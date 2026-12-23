@@ -98,6 +98,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { Session.signedOut.collect { reset() } }
+        viewModelScope.launch { Session.paired.collect { paired() } }
         viewModelScope.launch {
             MapFiles.onCampusChange({ _state.value.campus != null }, Campus::parse) { c -> _state.update { it.copy(campus = c) } }
         }
@@ -186,15 +187,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         maker.start()
     }
 
-    private suspend fun makeAccount() {
+    private suspend fun makeAccount(): Boolean {
         val made = Api(null).anon(deviceName())
-        if (store.token != null) return
-        withContext(Dispatchers.IO) {
-            store.token = made.token
-            store.email = null
-            store.anonymous = true
-            store.needsSetup = true
-        }
+        saver.accountMade(made.token)
+        if (!withContext(Dispatchers.IO) { store.startWith(made.token) }) return false
         Waits.drawn(listOfNotNull(Waits.begun(Wait.AccountReady)))
         onAccount?.invoke()
         onAccount = null
@@ -202,12 +198,13 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             made.profile ?: runCatching { Api(made.token).profile() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
         if (got != null) {
             val doc = ProfileDoc(got.json)
-            val shown = saver.adopt(doc, got.version)
+            val shown = saver.adopt(doc, got.version, made.token)
             _state.update { it.copy(email = null, profile = shown, term = made.me?.term) }
             syncLang(doc)
         }
         saver.flush()
         loadCampus(again = true)
+        return true
     }
 
     private suspend fun haveAccount(): Boolean = store.token != null || maker.made()
@@ -231,8 +228,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val tagged = Api(token).profile()
                 val p = ProfileDoc(tagged.json)
-                if (!saver.saving) {
-                    saver.adopt(p, tagged.version)
+                if (!saver.saving || !saver.owns(token)) {
+                    saver.adopt(p, tagged.version, token)
                     _state.update { it.copy(profile = p) }
                     syncLang(p)
                     Clock.keep(getApplication(), p.clock)
@@ -313,7 +310,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         ProfileSaver(
             viewModelScope,
             saves,
-            server = { store.token?.takeIf { leftWith == null || it == leftWith }?.let(::Server) },
+            token = { store.token },
+            server = ::Server,
             events =
                 object : ProfileSaver.Events {
                     override fun sent() {
@@ -353,31 +351,27 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveNow() = saver.flush()
 
-    private var leftWith: String? = null
-
-    override fun onCleared() {
-        leftWith = store.token
-        saver.flush()
-    }
+    override fun onCleared() = saver.flush()
 
     private var importJob: Job? = null
 
     fun import(share: String) {
         val link = share.trim()
         if (link.isEmpty() || _state.value.importing) return
+        val settled = store.token.takeIf { _state.value.newAccount == null }
         saver.flush()
         saver.held = true
         _state.update { it.copy(importing = true, imported = null, message = null) }
         importJob = saves.launch {
-            if (!haveAccount()) {
+            val token = if (haveAccount()) store.token?.takeIf { it == settled || saver.owns(it) } else null
+            if (token == null) {
                 importDone()
                 return@launch _state.update { it.copy(importing = false) }
             }
-            val token = store.token ?: return@launch
             try {
                 saver.settled()
                 val r = Api(token).import(link)
-                val shown = saver.adopt(ProfileDoc(r.result.profile), r.version)
+                val shown = saver.adopt(ProfileDoc(r.result.profile), r.version, token)
                 _state.update {
                     it.copy(
                         importing = false,
@@ -680,6 +674,12 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         pollJob?.cancel()
         endAccount()
         _state.value = AccountState()
+    }
+
+    private fun paired() {
+        Waits.drop(Seen(Wait.AccountReady), Seen(Wait.OnboardingCard))
+        endAccount()
+        _state.update { AccountState(campus = it.campus, setupDone = true) }
     }
 
     private fun endAccount() {

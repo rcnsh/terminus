@@ -16,7 +16,8 @@ internal interface ProfileServer {
 internal class ProfileSaver(
     private val timers: CoroutineScope,
     private val saves: CoroutineScope,
-    private val server: () -> ProfileServer?,
+    private val token: () -> String?,
+    private val server: (String) -> ProfileServer,
     private val events: Events,
     private val holdMs: Long = 400,
 ) {
@@ -34,6 +35,7 @@ internal class ProfileSaver(
     private var sending: Job? = null
     private var confirmed: ProfileDoc? = null
     private var version: String? = null
+    private var owner: String? = null
     private val pending = mutableListOf<ProfileChange>()
 
     var held = false
@@ -55,7 +57,15 @@ internal class ProfileSaver(
         }
     }
 
-    fun adopt(doc: ProfileDoc, version: String?): ProfileDoc {
+    fun owns(token: String) = owner == token
+
+    fun accountMade(token: String) {
+        if (owner == null) owner = token
+    }
+
+    fun adopt(doc: ProfileDoc, version: String?, token: String): ProfileDoc {
+        if (!owns(token)) clear()
+        owner = token
         confirmed = doc
         this.version = version
         return withPending(doc)
@@ -79,6 +89,7 @@ internal class ProfileSaver(
         pending.clear()
         confirmed = null
         version = null
+        owner = null
         held = false
     }
 
@@ -86,7 +97,9 @@ internal class ProfileSaver(
 
     private fun send() {
         if (sending != null || held || pending.isEmpty()) return
-        val to = server() ?: return
+        val now = token() ?: return
+        if (!owns(now)) return clear()
+        val to = server(now)
         val base = confirmed ?: return
         val changes = pending.toList()
         pending.clear()

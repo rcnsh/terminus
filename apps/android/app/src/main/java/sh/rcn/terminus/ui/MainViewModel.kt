@@ -274,12 +274,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val token = Api(null).pair(code.trim(), deviceName())
-                withContext(Dispatchers.IO) {
-                    store.token = token
-                    store.anonymous = false
-                }
+                withContext(Dispatchers.IO) { store.pairWith(token) }
+                endAccount()
                 Session.signedIn(getApplication())
                 _state.update { it.copy(paired = true, pairing = false).withoutAccount() }
+                Session.nowPaired()
                 Refresher.schedule(getApplication())
                 Push.sync(getApplication())
                 load()

@@ -54,16 +54,21 @@ class SetupTest {
                     refused++
                 }
             }
-        val saver = ProfileSaver(scope, scope, { takeIf { token != null } }, events, holdMs = 20)
+        val saver = ProfileSaver(scope, scope, { token }, { this }, events, holdMs = 20)
         val maker =
             AccountMaker(
                 scope,
                 make = {
                     calls++
                     val got = MadeAccount.parse(reply.await())
-                    token = got.token
-                    shown = saver.adopt(ProfileDoc(got.profile!!.json), got.profile!!.version)
-                    saver.flush()
+                    saver.accountMade(got.token)
+                    yield()
+                    if (token == null) {
+                        token = got.token
+                        shown = saver.adopt(ProfileDoc(got.profile!!.json), got.profile!!.version, got.token)
+                        saver.flush()
+                        true
+                    } else false
                 },
                 why = { NewAccount.Failed("no") },
                 show = { account = it },
@@ -235,6 +240,39 @@ class SetupTest {
     }
 
     @Test
+    fun setupsChoicesNeverGoToAnAccountPairedMeanwhile() = on {
+        maker.start()
+        choose(home)
+        leave(Leaving.SKIP)
+        rest()
+        token = "paired"
+        saver.flush()
+        choose { it.walkPace = "fast" }
+        reply.complete(made)
+        rest()
+        saver.flush()
+        delay(60)
+        assertTrue("sent to the paired account: $puts", puts.isEmpty())
+        assertEquals("paired", token)
+        assertFalse(saver.saving)
+        assertEquals(0 to 1, left to stayed)
+        assertNull(leaving)
+    }
+
+    @Test
+    fun aChoiceMadeAsTheAccountsTokenIsBeingKeptIsNotLost() = on {
+        maker.start()
+        reply.complete(made)
+        while (calls == 0 || token == null) {
+            choose { it.walkPace = "fast" }
+            yield()
+        }
+        rest()
+        saver.settled()
+        assertEquals("fast", ProfileDoc(puts.last().first).walkPace)
+    }
+
+    @Test
     fun whileATimetableImportsNothingElseIsSaved() = on {
         maker.start()
         saver.held = true
@@ -243,7 +281,7 @@ class SetupTest {
         rest()
         delay(40)
         assertTrue(puts.isEmpty())
-        shown = saver.adopt(ProfileDoc(made.getJSONObject("profile")).copy().also { it.walkPace = "slow" }, "\"1\"")
+        shown = saver.adopt(ProfileDoc(made.getJSONObject("profile")).copy().also { it.walkPace = "slow" }, "\"1\"", "t")
         saver.held = false
         saver.flush()
         saver.settled()

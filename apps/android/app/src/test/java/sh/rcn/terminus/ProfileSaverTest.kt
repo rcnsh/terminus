@@ -15,6 +15,7 @@ import org.junit.Test
 
 class ProfileSaverTest {
     private class Settings(scope: CoroutineScope, slowMs: Long) : ProfileServer {
+        var token = "mine"
         val puts = mutableListOf<JSONObject>()
         val versions = mutableListOf<String?>()
         var gate = CompletableDeferred(Unit)
@@ -34,7 +35,7 @@ class ProfileSaverTest {
 
                 override suspend fun refused(e: Exception, by: ProfileServer) = notes.refused("no")
             }
-        val saver = ProfileSaver(scope, scope, { this }, events, holdMs = 40).also { it.adopt(shown, "\"1\"") }
+        val saver = ProfileSaver(scope, scope, { token }, { this }, events, holdMs = 40).also { it.adopt(shown, "\"1\"", token) }
 
         fun tap(tell: Boolean = true, change: ProfileChange) {
             if (tell) notes.changed()
@@ -95,6 +96,43 @@ class ProfileSaverTest {
         assertEquals(listOf<String?>("\"1\"", "\"2\""), versions)
         assertEquals(10, shown.homeWalkMin)
         assertEquals(listOf<SaveNote>(SaveNote.Saved(1)), said)
+    }
+
+    @Test
+    fun aChangeHeldAsAnotherAccountArrivesIsNeverSentToIt() = on {
+        gate = CompletableDeferred()
+        tap { it.preferBus = false }
+        rest()
+        tap { it.homeWalkMin = 9 }
+        type { it.walkPace = "slow" }
+        token = "another"
+        gate.complete(Unit)
+        rest()
+        delay(60)
+        saver.flush()
+        rest()
+        assertEquals("only the save already on its way to the first account", 1, puts.size)
+        assertFalse(saver.saving)
+        val theirs = ProfileDoc(JSONObject("""{"walkPace":"normal","preferBus":true,"homeWalkMin":2}"""))
+        shown = saver.adopt(theirs, "\"7\"", "another")
+        tap { it.preferBus = false }
+        rest()
+        assertEquals(2 to "normal", ProfileDoc(puts.last()).let { it.homeWalkMin to it.walkPace })
+    }
+
+    @Test
+    fun anotherAccountsProfileDropsWhatWasHeldForThisOne() = on {
+        gate = CompletableDeferred()
+        tap { it.preferBus = false }
+        rest()
+        tap { it.homeWalkMin = 9 }
+        token = "another"
+        shown = saver.adopt(ProfileDoc(JSONObject("""{"walkPace":"normal","preferBus":true,"homeWalkMin":2}""")), "\"7\"", "another")
+        gate.complete(Unit)
+        rest()
+        assertEquals(2, shown.homeWalkMin)
+        assertEquals(1, puts.size)
+        assertFalse(saver.saving)
     }
 
     @Test

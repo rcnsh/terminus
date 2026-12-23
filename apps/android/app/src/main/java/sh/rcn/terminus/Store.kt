@@ -53,6 +53,25 @@ class Store(context: Context) {
     val paired: Boolean
         get() = token != null
 
+    fun startWith(made: String): Boolean =
+        synchronized(Store) {
+            if (token != null) return@synchronized false
+            token = made
+            email = null
+            anonymous = true
+            needsSetup = true
+            true
+        }
+
+    fun pairWith(paired: String) =
+        synchronized(Store) {
+            token = paired
+            email = null
+            anonymous = false
+            needsSetup = false
+            setupUnknown = false
+        }
+
     fun saveAnswer(json: JSONObject, fetchedAtMs: Long, sentWith: String, askedAtMs: Long = fetchedAtMs): NextAnswer? {
         val answer = NextAnswer.parse(json)
         synchronized(Store) {

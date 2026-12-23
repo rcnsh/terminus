@@ -15,7 +15,7 @@ sealed interface NewAccount {
 
 internal class AccountMaker(
     private val scope: CoroutineScope,
-    private val make: suspend () -> Unit,
+    private val make: suspend () -> Boolean,
     private val why: (Exception) -> NewAccount.Failed,
     private val show: (NewAccount?) -> Unit,
     private val late: (Boolean) -> Unit,
@@ -29,9 +29,7 @@ internal class AccountMaker(
                 .async {
                     show(NewAccount.Making)
                     try {
-                        make()
-                        show(null)
-                        true
+                        make().also { show(null) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
