@@ -305,6 +305,18 @@ extension TokenStoreTests {
         #expect(FakeServer.latitudes("/api/me/next") == [nil])
     }
 
+    @MainActor @Test func aPollWhoseNewFixFailsSendsNoPlaceOverTenMinutesOld() async {
+        let fake = FakePlace(comes: place(age: 7_200))
+        let locator = Locator(standIn: fake, longestS: 0.2)
+        #expect(await locator.current(maxAge: Here.knownS) != nil)
+        fake.comes = nil
+        #expect(await locator.current(maxAge: Here.knownS) == nil)
+        fake.comes = place(age: 300)
+        let recent = await locator.current(maxAge: Here.knownS)
+        fake.comes = nil
+        #expect(await locator.current(maxAge: 120) === recent)
+    }
+
     @MainActor @Test func choosingAChipDropsTheSecondRequest() async {
         let fake = FakePlace(comes: place(), after: .milliseconds(300))
         let app = await launched(from: Locator(standIn: fake, longestS: 2))

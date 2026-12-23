@@ -4517,7 +4517,8 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   Nearby with no place waits up to 1.5 s for the fix before asking. A poll,
   waking up and a save in Settings, which nobody waits for, send one
   request, with the place the app last used while it is recent (10 minutes,
-  2 with the popover open) and else with a new fix, waited for up to 5 s.
+  2 with the popover open) and else with a new fix, waited for up to 5 s; if
+  that fails, with the last while it is under 10 minutes old, or with none.
   They leave alone a newer place macOS may hold: a more accurate one makes
   the server look at more stops, so NUS would be asked more. Opening the
   popover ends that wait, and the request goes with the newest place known.
