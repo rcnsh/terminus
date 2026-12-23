@@ -58,9 +58,10 @@ final class WatchModel {
     }
 
     var shows: NowShows {
-        NowShows.of(
-            nearby: view == .nearby, answer: answer, onPlan: view == .plan, paired: paired, error: error, loading: loading, day: nil,
-            now: ServerClock.now)
+        let now = ServerClock.now
+        return NowShows.of(
+            nearby: view == .nearby, answer: answer, old: answer?.isOld(at: now) ?? false, onPlan: view == .plan, paired: paired,
+            error: error, loading: loading, day: nil, now: now)
     }
 
     func choose(_ v: View) {

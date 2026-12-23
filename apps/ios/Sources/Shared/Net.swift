@@ -9,6 +9,8 @@ enum ServerClock {
 
     static var now: Date { Date().addingTimeInterval(skew) }
 
+    static func assume(skew: TimeInterval) { offset.withLock { $0 = skew } }
+
     static func skew(server: Date, local: Date) -> TimeInterval {
         let s = server.timeIntervalSince(local)
         return abs(s) < ignoreS ? 0 : s

@@ -11,13 +11,9 @@ enum OfflineDay {
         let step: Step
     }
 
-    static func sgtDate(_ now: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .campus
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: now)
-    }
+    private static let isoDay = Date.ISO8601FormatStyle(timeZone: .campus).year().month().day()
+
+    static func sgtDate(_ now: Date) -> String { now.formatted(isoDay) }
 
     static func next(_ day: DayPlan?, now: Date) -> Pick? {
         guard let day, day.date == sgtDate(now) else { return nil }

@@ -69,11 +69,19 @@ final class AppModel {
         email = Shared.defaults.string(forKey: "email")
         needsSetup = Shared.defaults.bool(forKey: "needsSetup")
         setupUnknown = Shared.defaults.bool(forKey: "setupUnknown")
-        if paired, let data = Shared.lastAnswer, let a = try? NextAnswer.decode(data), !a.isOld(at: ServerClock.now) {
-            answers[.plan] = a
-            places = a.places
+        if paired {
+            KeptClock.open()
+            let now = ServerClock.now
+            if let data = Shared.lastAnswer, let a = try? NextAnswer.decode(data), !a.fromEarlierDay(at: now) {
+                answers[.plan] = a
+                places = a.places
+            }
+            if let data = Shared.lastDay, let d = try? JSONDecoder().decode(DayPlan.self, from: data), d.isFor(now) { day = d }
         }
-        if paired, let data = Shared.lastDay, let d = try? JSONDecoder().decode(DayPlan.self, from: data) { day = d }
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) {
+            [weak self] _ in
+            MainActor.assumeIsolated { self?.dropEarlierDays() }
+        }
         if !paired {
             NotificationCenter.default.addObserver(
                 forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main
@@ -81,6 +89,21 @@ final class AppModel {
                 MainActor.assumeIsolated { self?.keychainOpened() }
             }
         }
+    }
+
+    func dropEarlierDays() {
+        let now = ServerClock.now
+        if plan?.fromEarlierDay(at: now) == true { fetchedAt = nil }
+        let kept = answers.filter { !$0.value.fromEarlierDay(at: now) }
+        if kept.count != answers.count { answers = kept }
+        if let day, let date = day.date, date < OfflineDay.sgtDate(now) { self.day = nil }
+    }
+
+    var lastLoadFailed: Bool { error != nil || updateRequired }
+
+    var updatedAt: Date? {
+        if let fetchedAt { return fetchedAt.addingTimeInterval(ServerClock.skew) }
+        return answer.flatMap { $0.isPast(at: ServerClock.now) ? $0.saidAt : nil }
     }
 
     private func keychainOpened() {
@@ -108,6 +131,7 @@ final class AppModel {
         signedOutReason = nil
         answers = [:]
         day = nil
+        KeptClock.forget()
         NearbyTabModel.shared.reset()
         error = nil
         target = .plan
@@ -157,6 +181,7 @@ final class AppModel {
         answeredAt = [:]
         Shared.lastAnswer = nil
         Shared.lastDay = nil
+        KeptClock.forget()
         NearbyShared.forget()
         SettingsModel.shared.reset()
         MapModel.shared.reset()
@@ -257,8 +282,7 @@ final class AppModel {
             guard gen == session, !Task.isCancelled else { return }
             if t == .plan {
                 let before = answers[.plan]
-                Shared.lastAnswer = a.raw
-                TripSync.answered(a)
+                keep(a)
                 let changed = before.map { $0.dest?.label != a.dest?.label || $0.phase != a.phase } ?? false
                 if !dayToo, dayDue || changed {
                     askDay()
@@ -274,7 +298,7 @@ final class AppModel {
         } catch is CancellationError {
         } catch let e as ApiError {
             guard gen == session else { return }
-            if !Task.isCancelled { Timings.drop(TimedPath.cards) }
+            if !Task.isCancelled { Timings.drop(TimedPath.on(.now)) }
             if e.updateRequired {
                 updateRequired = true
                 error = nil
@@ -285,12 +309,12 @@ final class AppModel {
             }
         } catch is DecodingError {
             if gen == session {
-                Timings.drop(TimedPath.cards)
+                Timings.drop(TimedPath.on(.now))
                 error = L("Unexpected response from terminus")
             }
         } catch {
             if gen == session, (error as? URLError)?.code != .cancelled {
-                Timings.drop(TimedPath.cards)
+                Timings.drop(TimedPath.on(.now))
                 self.error = L("Offline")
             }
         }
@@ -460,11 +484,16 @@ final class AppModel {
         if removed?.item.key == key { removed = nil }
     }
 
+    private func keep(_ a: NextAnswer) {
+        Shared.lastAnswer = a.raw
+        KeptClock.keep()
+        TripSync.answered(a)
+    }
+
     private func applyPlan(_ a: NextAnswer) {
         answers[.plan] = a
         places = a.places
-        Shared.lastAnswer = a.raw
-        TripSync.answered(a)
+        keep(a)
         fetchedAt = Date()
         answeredAt["plan"] = Date()
     }

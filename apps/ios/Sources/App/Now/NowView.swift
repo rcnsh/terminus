@@ -159,7 +159,7 @@ struct NowView: View {
         }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
-        .timedCard { app.answer?.asked }
+        .timedCard { CardShown.of(app.answer, now: ServerClock.now) }
         .sheet(
             isPresented: $reporting,
             onDismiss: {
@@ -286,9 +286,7 @@ struct NowView: View {
     }
 
     private var footer: some View {
-        let parts = [app.error, app.fetchedAt.map { L("Updated %@", campusTime($0.addingTimeInterval(ServerClock.skew))) }].compactMap {
-            $0
-        }
+        let parts = [app.error, app.updatedAt.map { L("Updated %@", campusTime($0)) }].compactMap { $0 }
         return HStack(spacing: 0) {
             if app.loading {
                 ProgressView()

@@ -11,15 +11,14 @@ enum NowShows {
     case plain(NextAnswer, old: Bool)
 
     static func of(
-        nearby: Bool, answer a: NextAnswer?, onPlan: Bool, paired: Bool, error: String?, loading: Bool, day: DayPlan?, now: Date
+        nearby: Bool, answer a: NextAnswer?, old: Bool, onPlan: Bool, paired: Bool, error: String?, loading: Bool, day: DayPlan?, now: Date
     ) -> NowShows {
         if nearby { return .nearby }
-        if onPlan, paired, error != nil, !loading, a == nil || a!.isOld(at: now), let pick = OfflineDay.next(day, now: now) {
+        if onPlan, paired, error != nil, !loading, a == nil || old, let pick = OfflineDay.next(day, now: now) {
             return .offline(OfflineDay.lines(pick))
         }
         guard let a else { return loading || error == nil ? .checking : .waiting(L("No answer yet")) }
         if a.mode == "rest" || a.isFree || a.arrived { return .dayDone(a) }
-        let old = a.isOld(at: now)
         if let j = a.card?.journey, !old { return .journey(a, j) }
         if a.isClassPlan && !old { return .classPlan(a) }
         return .plain(a, old: old)

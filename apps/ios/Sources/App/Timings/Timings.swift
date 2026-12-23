@@ -7,7 +7,7 @@ import UIKit
     private static var launch: Launch?
     private static var codeAt = CACurrentMediaTime()
     private static var launchedAt = CACurrentMediaTime()
-    private static var shownCard: Date?
+    private static var shownCard = CardShown.none
     private static var onNow = false
 
     static func codeStarted() { codeAt = CACurrentMediaTime() }
@@ -35,13 +35,14 @@ import UIKit
 
     private static func beginOpening(at: TimeInterval, start: TimingStart) {
         clock.begin(.firstFrame, at: at, start: start)
+        if Servers.isDebug { clock.begin(.oldCard, at: at, start: start) }
         clock.begin(.firstCard, at: at, start: start)
         clock.begin(.freshCard, at: at, start: start, cards: .askedSince(Date()))
         TimingSender.shared.hold(until: Date().addingTimeInterval(PathClock.longestMs / 1000))
     }
 
     static func opened(cardsToCome: Bool) {
-        if !cardsToCome { drop(.firstCard, .freshCard) }
+        if !cardsToCome { drop(.oldCard, .firstCard, .freshCard) }
         reached(.firstFrame)
     }
 
@@ -58,6 +59,7 @@ import UIKit
         }
         beginOpening(at: now, start: .warm)
         let app = AppModel.shared
+        shownCard = CardShown.of(app.answer, now: ServerClock.now)
         opened(cardsToCome: app.paired && !app.needsSetup && app.tab == .now)
         cardsReached()
     }
@@ -122,15 +124,21 @@ import UIKit
         cardsReached()
     }
 
-    static func card(_ asked: Date?, onNow now: Bool) {
-        shownCard = asked
+    static func card(_ shown: CardShown, onNow now: Bool) {
+        shownCard = shown
         onNow = now
         cardsReached()
     }
 
     private static func cardsReached() {
-        guard onNow, let shownCard else { return }
-        for path in TimedPath.cards { reached(path, asked: shownCard) }
+        guard onNow else { return }
+        switch shownCard {
+        case .none: break
+        case .old: reached(.oldCard)
+        case .asked(let at):
+            clock.drop(.oldCard)
+            for path in TimedPath.cards { reached(path, asked: at) }
+        }
     }
 
     static func reached(_ path: TimedPath, asked: Date? = nil) {
@@ -156,7 +164,7 @@ import UIKit
     }
 
     private static func launchFacts(_ timing: PathClock.Timing, _ at: TimeInterval) -> [(String, String)] {
-        guard timing.start == .cold, [.firstFrame, .firstCard, .freshCard].contains(timing.path) else { return [] }
+        guard timing.start == .cold, [.firstFrame, .oldCard, .firstCard, .freshCard].contains(timing.path) else { return [] }
         return [("since_launched", String(Int(((at - launchedAt) * 1000).rounded())))]
     }
 
@@ -211,19 +219,19 @@ private struct TimedView: ViewModifier {
 }
 
 private struct TimedCard: ViewModifier {
-    let asked: () -> Date?
+    let shown: () -> CardShown
 
     func body(content: Content) -> some View {
-        let asked = asked()
+        let shown = shown()
         content
-            .onAppear { Timings.card(asked, onNow: true) }
-            .onChange(of: asked) { _, now in Timings.card(now, onNow: true) }
-            .onDisappear { Timings.card(nil, onNow: false) }
+            .onAppear { Timings.card(shown, onNow: true) }
+            .onChange(of: shown) { _, now in Timings.card(now, onNow: true) }
+            .onDisappear { Timings.card(.none, onNow: false) }
     }
 }
 
 extension View {
     func timed(_ path: TimedPath, ready: @escaping () -> Bool = { true }) -> some View { modifier(TimedView(path: path, ready: ready)) }
 
-    func timedCard(_ asked: @escaping () -> Date?) -> some View { modifier(TimedCard(asked: asked)) }
+    func timedCard(_ shown: @escaping () -> CardShown) -> some View { modifier(TimedCard(shown: shown)) }
 }

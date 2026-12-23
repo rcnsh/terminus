@@ -14,7 +14,7 @@ enum TimingMetric: String, CaseIterable, Sendable {
 }
 
 enum TimedPath: Hashable, Sendable {
-    case firstFrame, firstCard, freshCard
+    case firstFrame, oldCard, firstCard, freshCard
     case getStarted, setupQuestion
     case setupStep(Int)
     case setupCard
@@ -34,12 +34,13 @@ enum TimedPath: Hashable, Sendable {
         case .mapFrame: .mapFirstFrame
         case .mapBus: .mapFirstBus
         case .profileSave: .profileSave
-        case .setupQuestion, .setupStep, .mapStreets, .profileShown, .placeCard, .liveTrip: nil
+        case .oldCard, .setupQuestion, .setupStep, .mapStreets, .profileShown, .placeCard, .liveTrip: nil
         }
     }
 
     var name: String {
         switch self {
+        case .oldCard: "launch_old_card"
         case .setupQuestion: "setup_question"
         case .setupStep(let n): "setup_step_\(n)"
         case .tab(let tab): "tab_switch_\(tab)"
@@ -122,7 +123,7 @@ extension TimedPath {
 
     static func on(_ tab: MainTabs.Tab) -> [TimedPath] {
         switch tab {
-        case .now: cards
+        case .now: cards + [.oldCard]
         case .map: [.mapFrame, .mapStreets, .mapBus]
         default: [.tab(tab)]
         }

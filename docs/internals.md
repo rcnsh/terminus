@@ -4244,6 +4244,22 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   the one it shows; a request
   cancelled because the session went counts as not asked
   (`BusAsk.cancelled`).
+- **Reopening.** The app keeps the plan's own answer and today's list, and
+  opens on them. An answer is old once its `staleAt` has passed, when it has
+  no card, or when its `asOf` is from an earlier day in Singapore
+  (`KeptAnswer.swift`), by the server's clock: the difference between the two
+  clocks is kept beside the answer (`KeptClock`) and read before it, so a
+  phone set wrong judges its own card rightly. One old but from today is drawn
+  as a card that aged on screen is, whatever it says: a ride, "You're here" and
+  a free day too. Only the heading and title stay, muted, over "Updating
+  times…", with nothing that reads as current, and the foot says when it's
+  from. An earlier day's is not shown, nor is an
+  earlier day's list, on opening or on coming back: it names a class and a
+  time that aren't today's, and muted ink doesn't stop a glance from trusting
+  it. When the fresh answer fails and today's list has nothing left, the old
+  card stays and says "These times are old". All of it is deleted at sign-out,
+  on a refused token and when a new one is written. This is the app's rule
+  alone: `isOld`, which the widgets and the watch read, is only `staleAt`'s.
 - **Pinned cards.** Stops opens on the pins in the profile Settings has read,
   if it has, and asks for their times at once, beside reading the profile
   again. A pinned stop's card is its own `/me/stops` answer
@@ -4379,9 +4395,11 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   `NextAnswer` carries when it was asked for (`asked`, `distantPast` for a
   kept one), and a card counts only if that is after the event that should
   have produced it: after setup, the last save (the card kept from sign-up
-  shows first, and is the wrong one); for a fresh card, the launch. A path
-  never outlives what began it: a request it needs that fails drops it, and
-  so does leaving its tab. A return to Stops with no counts kept or on their
+  shows first, and is the wrong one); for a fresh card, the launch. An old
+  card ends `launch_first_card` no more than a skeleton does, since nobody can
+  act on it; a debug build logs it as `launch_old_card`, which is never sent.
+  A path never outlives what began it: a request it needs that fails drops it,
+  and so does leaving its tab. A return to Stops with no counts kept or on their
   way, and none due for up to a minute, isn't timed. Clearing the session, leaving the app, anything
   that covers it and asking for a permission drop every open path. The last
   has its own call because iOS 27 says the app is inactive only once its

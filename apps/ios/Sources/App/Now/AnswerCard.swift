@@ -2,9 +2,12 @@ import SwiftUI
 
 extension NowShows {
     @MainActor static func of(_ app: AppModel, now: Date) -> NowShows {
-        of(
-            nearby: false, answer: app.answer, onPlan: app.target == .plan, paired: app.paired, error: app.error,
+        let old = app.answer?.isPast(at: now) ?? false
+        let shows = of(
+            nearby: false, answer: app.answer, old: old, onPlan: app.target == .plan, paired: app.paired, error: app.error,
             loading: app.loading, day: app.day, now: now)
+        if old, case .dayDone(let a) = shows { return .plain(a, old: true) }
+        return shows
     }
 }
 
@@ -137,17 +140,18 @@ struct PlainCard: View {
     let old: Bool
     let now: Date
     @Environment(\.inks) private var inks
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         let a = answer
-        CardLead(answer: a, now: now)
+        if !old { CardLead(answer: a, now: now) }
         if let head = a.plainHeading { Text(head).foregroundStyle(inks.muted).accessibilityAddTraits(.isHeader) }
         VStack(alignment: .leading, spacing: 4) {
             Text(a.title)
                 .font(.system(size: 30 * scale, weight: .bold))
                 .foregroundStyle(old ? inks.muted : inks.ink)
             if old {
-                Text(L("Updating times…")).foregroundStyle(inks.muted)
+                Text(app.lastLoadFailed ? L("These times are old") : L("Updating times…")).foregroundStyle(inks.muted)
             } else {
                 Countdown(answer: a, now: now)
                 if !a.detail.isEmpty { Text(a.detail) }
@@ -156,13 +160,13 @@ struct PlainCard: View {
                 }
             }
             let pills = [
-                (!old && a.card?.ride == nil ? a.timing?.text : nil).map { ($0, timingColor(a.timing?.status, inks)) },
+                (a.card?.ride == nil ? a.timing?.text : nil).map { ($0, timingColor(a.timing?.status, inks)) },
                 a.crowdText.map { ($0, inks.muted) },
             ].compactMap { $0 }
-            if !pills.isEmpty {
+            if !old, !pills.isEmpty {
                 HStack(spacing: 6) { ForEach(pills, id: \.0) { SkyPill(text: $0.0, color: $0.1) } }.padding(.top, 4)
             }
-            if let q = a.qualityText { Text(q).font(.footnote).foregroundStyle(inks.muted) }
+            if !old, let q = a.qualityText { Text(q).font(.footnote).foregroundStyle(inks.muted) }
         }
         .accessibilityElement(children: old ? .contain : .ignore)
         .accessibilityLabel(old ? "" : spokenCard(a, now: now, withLead: false))
@@ -307,6 +311,7 @@ struct NowGround: View {
                 CardActions(answer: a)
             case .plain(let a, let old):
                 if !old { StepBus(answer: a) }
+                if old, a.mode == "rest" || a.isFree || a.arrived, !a.places.isEmpty { DayDoneGround(answer: a) }
                 CardActions(answer: a)
             }
         }
