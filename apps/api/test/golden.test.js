@@ -544,6 +544,16 @@ for (const [name, [profile, path, opts = {}]] of Object.entries(CASES))
     });
   }
 
+for (const name of ['riding', 'riding-live', 'change-riding', 'change-riding-second'])
+  test(`"On the bus" sent twice leaves the ${name} answer as sent once`, async () => {
+    const [profile, path, opts] = CASES[name];
+    const get = await account(profile, opts);
+    await opts.before(get);
+    await get.post('/api/me/signal', { kind: 'boarded' });
+    const body = await (await get.raw(path)).json();
+    assert.equal(JSON.stringify(body, null, 2) + '\n', fs.readFileSync(new URL(`${name}.json`, DIR), 'utf8'));
+  });
+
 test('golden: every fixture belongs to a case', () => {
   for (const dir of [DIR, ZH_DIR]) {
     const orphans = fs.readdirSync(dir).filter((f) => f.endsWith('.json') && !Object.hasOwn(CASES, f.slice(0, -'.json'.length)));

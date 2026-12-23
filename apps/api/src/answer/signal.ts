@@ -57,7 +57,7 @@ export async function applySignal(
       break;
     case 'boarded': {
       const was = day?.trips[key];
-      if (current && was?.kind === 'boarded' && was.boarded?.change && now.trip.phase === 'riding' && now.trip.rec?.boarded?.change) {
+      if (current && was?.kind === 'boarded' && was.boarded && now.trip.phase === 'riding' && now.trip.rec?.kind === 'boarded') {
         rec = was;
         break;
       }

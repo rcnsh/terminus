@@ -661,6 +661,8 @@ phase comes from the answer and the day's signals: `POST /api/me/signal` with
 `boarded`, `missed`, `skipped`, `left`, `arrived`, `location`, `reset`,
 `away` or `back`, for the trip in progress or the `trip` key a card action or `/api/me/day`
 names. Clients show `card.actions` as buttons and never decide them.
+A `boarded` that comes again while its ride is on keeps the record it has
+(`applySignal`), so an app or a network that sends one tap twice loses nothing.
 
 [src/answer/phase.ts](../apps/api/src/answer/phase.ts) decides it:
 `tripPhase` runs the rules (`phaseAt`, in order, the first that holds
