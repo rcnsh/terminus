@@ -793,6 +793,10 @@ private const val BUSES_LAYER = "buses"
 private fun BusesDrawn(state: MapState, buses: List<LiveBus>) {
     val view = LocalView.current
     val visible = LocalFadedIn.current
+    LaunchedEffect(state) {
+        snapshotFlow { state.cameraMoveReason to state.cameraPosition }
+            .collect { (reason, _) -> if (reason == CameraMoveReason.Gesture) Waits.drop(Seen(Wait.MapBus)) }
+    }
     LaunchedEffect(state, buses) {
         if (buses.isEmpty() || !Waits.waiting(Wait.MapBus)) return@LaunchedEffect
         val ids = buses.mapTo(mutableSetOf()) { it.id }

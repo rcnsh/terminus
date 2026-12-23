@@ -3564,7 +3564,11 @@ How `apps/android` behaves where the code alone doesn't say why
   for too early (else the next poll would end it), when its screen is
   left or shows something else (a Settings page, a stop), when the
   session ends, and when the activity pauses: for a permission question
-  or Home. Only the first frame and a save on its way outlive a change
+  or Home. `map_first_bus` is dropped too when the user moves the map
+  before the buses are drawn, since they may then be out of sight until
+  the map is moved back: maplibre-compose's `cameraMoveReason` turns to
+  `Gesture` as the finger lands, while its `CameraMoved` event comes only
+  during animations (seen December 2026, 0.21.0). Only the first frame and a save on its way outlive a change
   of screen. A wait is `cold` until its content has been on screen once
   in that process; the launch counts as Now's first. A launch is cold
   when the process was made for it (the activity within 500 ms of the
