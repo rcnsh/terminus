@@ -240,7 +240,7 @@ final class AppModel {
 
     func menuTitle(at now: Date) -> String? {
         if let p = offlinePick(at: now) { return OfflineDay.menuTitle(p) }
-        guard let plan, !planKept, error == nil || !isOld(plan, at: now) else { return nil }
+        guard let plan, !isOld(plan, at: now) else { return nil }
         return plan.card?.glance.flatMap { $0.isEmpty ? nil : $0 }
     }
 
@@ -1251,6 +1251,7 @@ final class AppModel {
             resumeTask?.cancel()
             LeaveNotifier.shared.unconfirmed(since: lastChecked)
         } else if was {
+            catchUpClock()
             resumeTask?.cancel()
             resumeTask = Task {
                 try? await Task.sleep(for: .seconds(2))

@@ -77,7 +77,7 @@ private struct MenuBarLabel: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title.map { L("terminus: %@", spokenTimes($0)) } ?? "terminus")
-        .onChange(of: model.plan != nil && !model.planKept, initial: true) { _, answered in
+        .onChange(of: model.plan != nil && !model.isOld(model.plan, at: model.clock), initial: true) { _, answered in
             Marks.shown(.launchFirstFrame)
             if answered { Marks.shown(.launchFirstCard) }
         }

@@ -699,7 +699,7 @@ the frame is rendered.
 
 | Id | From | Until |
 | --- | --- | --- |
-| start.cold | process start, popover closed | the menu bar item shows the answer's text |
+| start.cold | process start, popover closed | the menu bar item shows an answer's text, a kept one's if it isn't old |
 | P3 | process start, the popover opened as soon as the item exists | the popover shows a card |
 | P3b | the same | today's list is under it |
 | P3.fresh | the same | an answer that came since |

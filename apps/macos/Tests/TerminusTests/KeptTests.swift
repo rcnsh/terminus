@@ -47,10 +47,11 @@ extension TokenStoreTests {
         #expect(app.updated == staleAt.addingTimeInterval(-59))
     }
 
-    @MainActor @Test func noKeptAnswerPutsTextInTheMenuBarUntilAFreshOneDoes() throws {
+    @MainActor @Test func aKeptAnswerStillGoodPutsItsTextInTheMenuBarAtOnce() throws {
         defer { done() }
         let app = try reopened(at: staleAt.addingTimeInterval(-300))
-        #expect(app.planKept && app.menuTitle(at: app.clock) == nil)
+        #expect(app.planKept && app.menuTitle(at: app.clock) == "Leave 09:36")
+        #expect(app.menuTitle(at: staleAt) == nil)
     }
 
     @MainActor @Test func aCardAndADayFromAnEarlierDayAreNotShown() throws {

@@ -4424,8 +4424,14 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   looks the same whatever it was for (a ride, arrived, in class, off hours)
   and however it got old: its title and what it is for stay, with the bus
   icon; the phase, warnings, notices and "Leave now" go. A kept answer
-  never counts as asked for (`planFetched` stays nil), puts no text in the
-  menu bar and never reaches `LeaveNotifier`.
+  never counts as asked for (`planFetched` stays nil) and never reaches
+  `LeaveNotifier`. The menu bar's text goes by the same rule: a card's
+  `glance` shows from the first frame while the card isn't old, kept or not,
+  and the bus icon stands alone from its `staleAt` until a newer answer,
+  whether or not a refresh has failed (then the timetable's next class, if
+  there is one). It is a clock time and never counts down, so it can name a
+  minute that has gone: a bus's for up to 30 s after it leaves, a leave-by
+  or "Off 09:55" until `staleAt`, 15 minutes after the answer at most.
 - **Today's place** (`AppModel.todayShows`): the first frame takes the last
   day kept. Today's rows show at once; with none kept, or an earlier day's
   that had rows, three skeleton rows hold the place; a day kept with none
@@ -4559,8 +4565,8 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   `off` empties the queue, and marks then do nothing in a release build.
   Turning crash reports off turns these off too. On the Mac
   `launch_first_frame` is the menu bar item, `launch_first_card` the first
-  card that isn't old, in the popover (kept or fresh) or as the menu bar's
-  text (fresh only), `launch_fresh_card` the first answer from the server,
+  card that isn't old, kept or fresh, in the popover or as the menu bar's
+  text, `launch_fresh_card` the first answer from the server,
   `start_tap_next_screen` and
   `onboarding_first_card` a start without an email or with a code,
   `tab_switch` a tab in the popover, `map_first_frame`, `map_first_bus` and

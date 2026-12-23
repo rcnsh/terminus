@@ -3,6 +3,8 @@ import Testing
 
 @testable import Terminus
 
+private let goldensFrom = parseISODate("2026-08-27T01:00:00Z")!
+
 private func golden(_ name: String) throws -> NextAnswer {
     let dir = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -127,7 +129,7 @@ func everyGoldenAnswerDecodes(name: String) throws {
 @MainActor @Test func theMenuBarShowsTheTripPhase() throws {
     let m = AppModel(snapshot: true)
     m.answers[.plan] = try golden("class-late")
-    #expect(m.menuTitle(at: Date()) == m.plan?.card?.glance)
+    #expect(m.menuTitle(at: goldensFrom) == "R2 09:06")
 }
 
 @MainActor @Test func staleFollowsTheServer() throws {
@@ -434,22 +436,19 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     let m = AppModel(snapshot: true)
     for name in ["class-bus", "place", "free", "home", "setup"] {
         m.answers[.plan] = try golden(name)
-        #expect(m.menuTitle(at: Date()) == m.plan?.card?.glance, "\(name)")
+        #expect(m.menuTitle(at: goldensFrom) == m.plan?.card?.glance && m.plan?.card?.glance != nil, "\(name)")
     }
-    m.answers[.plan] = try golden("class-bus")
-    let at = try #require(m.plan?.leaveAt)
-    #expect(m.menuTitle(at: at.addingTimeInterval(600)) == "Leave 09:36")
 }
 
-@MainActor @Test func offlineTheMenuBarDropsAGlanceGoneStale() throws {
+@MainActor @Test func theMenuBarDropsTheTextOfAnOldCardOfflineOrNot() throws {
     let m = AppModel(snapshot: true)
     m.answers[.plan] = try golden("class-bus")
     let stale = try #require(m.plan?.card?.staleAt.flatMap(parseISODate))
-    m.error = "Offline"
-    #expect(m.menuTitle(at: stale.addingTimeInterval(-1)) == m.plan?.card?.glance)
-    #expect(m.menuTitle(at: stale) == nil)
-    m.error = nil
-    #expect(m.menuTitle(at: stale) == m.plan?.card?.glance)
+    for error in [nil, "Offline"] {
+        m.error = error
+        #expect(m.menuTitle(at: stale.addingTimeInterval(-1)) == "Leave 09:36")
+        #expect(m.menuTitle(at: stale) == nil)
+    }
 }
 
 @MainActor @Test func onlyAnAnswerWithoutACardIsOldWithoutStaleAt() throws {
@@ -578,7 +577,7 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     m.answers[.plan] = try golden("setup")
     #expect(m.plan?.card?.kind == "setup")
     #expect(m.wantsSetup)
-    #expect(m.menuTitle(at: Date()) == "Set up")
+    #expect(m.menuTitle(at: goldensFrom) == "Set up")
     m.answers[.plan] = try golden("no-timetable")
     #expect(!m.wantsSetup, "no timetable yet is a free day, not setup")
 }
