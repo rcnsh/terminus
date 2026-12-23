@@ -1,6 +1,5 @@
 package sh.rcn.terminus
 
-import android.net.http.NetworkException
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketException
@@ -19,30 +18,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HttpTest {
-    private fun plain(code: Int, text: String = "net error") = Http.plain(code, IOException(text))
+    private fun plain(name: String) =
+        Http.plain(IOException("Exception in CronetUrlRequest: net::$name, ErrorCode=11, InternalErrorCode=-1, Retryable=false"))
 
     @Test
     fun anEnginesFailureReadsLikeTheSystemClients() {
-        assertTrue(plain(NetworkException.ERROR_HOSTNAME_NOT_RESOLVED) is UnknownHostException)
-        assertTrue(plain(NetworkException.ERROR_INTERNET_DISCONNECTED) is UnknownHostException)
-        assertTrue(plain(NetworkException.ERROR_CONNECTION_TIMED_OUT) is SocketTimeoutException)
-        assertTrue(plain(NetworkException.ERROR_CONNECTION_RESET) is SocketException)
-        assertTrue(plain(NetworkException.ERROR_OTHER, "net::ERR_CERT_AUTHORITY_INVALID") is SSLHandshakeException)
-        val other = IOException("net::ERR_FAILED")
-        assertSame(other, Http.plain(NetworkException.ERROR_OTHER, other))
+        assertTrue(plain("ERR_NAME_NOT_RESOLVED") is UnknownHostException)
+        assertTrue(plain("ERR_INTERNET_DISCONNECTED") is UnknownHostException)
+        assertTrue(plain("ERR_NETWORK_CHANGED") is NetworkChanged)
+        assertTrue(plain("ERR_CONNECTION_ABORTED") is NetworkChanged)
+        assertTrue(plain("ERR_TIMED_OUT") is SocketTimeoutException)
+        assertTrue(plain("ERR_CONNECTION_TIMED_OUT") is SocketTimeoutException)
+        assertTrue(plain("ERR_CONNECTION_RESET") is SocketException)
+        assertTrue(plain("ERR_CONNECTION_CLOSED") is SocketException)
+        assertTrue(plain("ERR_CERT_AUTHORITY_INVALID") is SSLHandshakeException)
+        assertTrue(plain("ERR_SSL_PROTOCOL_ERROR") is SSLHandshakeException)
+    }
+
+    @Test
+    fun aFailureWithNoOtherNameIsLeftAsItIs() {
+        for (text in listOf("net::ERR_FAILED", "disconnect() called", "ERR_NETWORK_CHANGED", null)) {
+            val other = IOException(text)
+            assertSame(other, Http.plain(other))
+        }
+        val named = ApiError(500, "net::ERR_NETWORK_CHANGED")
+        assertSame(named, Http.plain(named))
     }
 
     @Test
     fun aServerNeverReachedIsTriedElsewhereWhicheverClientSaysSo() {
-        for (code in
-            listOf(
-                NetworkException.ERROR_HOSTNAME_NOT_RESOLVED,
-                NetworkException.ERROR_CONNECTION_REFUSED,
-                NetworkException.ERROR_ADDRESS_UNREACHABLE,
-            )) assertTrue(Servers.unreached(plain(code), "POST"))
-        assertFalse(Servers.unreached(plain(NetworkException.ERROR_CONNECTION_RESET), "POST"))
-        assertTrue(Servers.unreached(plain(NetworkException.ERROR_CONNECTION_RESET), "GET"))
-        assertFalse(Servers.unreached(plain(NetworkException.ERROR_CONNECTION_TIMED_OUT), "GET"))
+        for (name in listOf("ERR_NAME_NOT_RESOLVED", "ERR_CONNECTION_REFUSED", "ERR_ADDRESS_UNREACHABLE")) assertTrue(
+            Servers.unreached(plain(name), "POST")
+        )
+        assertFalse(Servers.unreached(plain("ERR_CONNECTION_RESET"), "POST"))
+        assertTrue(Servers.unreached(plain("ERR_CONNECTION_RESET"), "GET"))
+        assertFalse(Servers.unreached(plain("ERR_CONNECTION_TIMED_OUT"), "GET"))
     }
 
     @Test
@@ -54,10 +64,22 @@ class HttpTest {
         }
         assertEquals(2, asks("GET", 1))
         assertEquals(2, asks("GET", 5))
-        assertEquals(1, asks("PUT", 1))
+        for (save in listOf("PUT", "POST", "DELETE")) assertEquals(1, asks(save, 1))
         assertThrows(NetworkChanged::class.java) {
             runBlocking { Http.steady("GET") { throw NetworkChanged(IOException("changed")) } }
         }
+    }
+
+    @Test
+    fun aReadIsAskedAgainOnlyOnceTheNetworkHasSettled() {
+        val asked = mutableListOf<Long>()
+        runBlocking {
+            Http.steady("GET") {
+                asked += System.nanoTime()
+                if (asked.size == 1) throw plain("ERR_NETWORK_CHANGED")
+            }
+        }
+        assertTrue(asked[1] - asked[0] >= TimeUnit.MILLISECONDS.toNanos(200))
     }
 
     private class Reply : HttpURLConnection(URL("https://terminus.run/api/me/next")) {
