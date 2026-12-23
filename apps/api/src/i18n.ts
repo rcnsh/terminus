@@ -716,8 +716,6 @@ export const ERRORS_ZH: Record<string, string> = {
   'accounts are not configured': '账户功能未配置',
   'too many attempts, try again in a minute': '尝试次数太多，请一分钟后再试',
   'enter a valid email address': '请输入有效的邮箱',
-  'the human check failed, try again': '人机验证没有通过，请再试一次',
-  'the human check is not answering, try again in a minute': '人机验证暂时没有响应，请一分钟后再试',
   'sign-in is busy, try again in a minute': '登录繁忙，请一分钟后再试',
   'a sign-in to that address was turned down recently, so the app cannot ask again for a few hours; pair this device from the website instead':
     '最近有人拒绝了用这个邮箱登录的请求，所以应用几小时内不能再请求；请改为在网站上配对这台设备',

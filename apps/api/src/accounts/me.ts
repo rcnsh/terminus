@@ -16,8 +16,6 @@ import {
   forgetSignInCode,
   endAllSessions,
   exportAccount,
-  asksHuman,
-  checkTurnstile,
   endSession,
   listDevices,
   loadProfileJson,
@@ -901,7 +899,7 @@ export async function handleMe(
   }
 
   if (path === '/api/auth/config' && req.method === 'GET') {
-    return json({ turnstileSiteKey: asksHuman(env) ? (env.TURNSTILE_SITE_KEY ?? null) : null });
+    return json({ turnstileSiteKey: null });
   }
 
   if (path === '/api/auth/login' && req.method === 'POST') {
@@ -909,10 +907,6 @@ export async function handleMe(
     const body = await readJson(req);
     const email = normalizeEmail(body?.email);
     if (!email) return json({ error: 'enter a valid email address' }, 400);
-    const human = await checkTurnstile(env, body?.turnstile, req.headers.get('cf-connecting-ip'));
-    if (human === 'unavailable')
-      return json({ error: 'the human check is not answering, try again in a minute' }, 503, { 'retry-after': '60' });
-    if (human === 'failed') return json({ error: 'the human check failed, try again' }, 400);
     let outcome;
     try {
       outcome = await requestLink(env, db, email, emailOrigin(url, env), nowMs, body?.next === '/app/');
@@ -986,10 +980,6 @@ export async function handleMe(
     if (await limited(env, req, 'anon')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
     const body = await readJson(req);
     if (!body) return json({ error: 'that request came from another site' }, 403);
-    const human = await checkTurnstile(env, body?.turnstile, req.headers.get('cf-connecting-ip'));
-    if (human === 'unavailable')
-      return json({ error: 'the human check is not answering, try again in a minute' }, 503, { 'retry-after': '60' });
-    if (human === 'failed') return json({ error: 'the human check failed, try again' }, 400);
     if (env.RL_ANON && !(await env.RL_ANON.limit({ key: 'anon:global' })).success) {
       return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
     }

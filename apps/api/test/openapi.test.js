@@ -160,17 +160,13 @@ async function send(w, path, { method = 'GET', body, form, auth, headers = {} } 
 }
 
 async function world() {
-  const w = { turnstile: 'ok' };
+  const w = {};
   const feed = makeFetch({ byStop: FEED });
   installGlobals(async (input, init) => {
     const url = String(typeof input === 'string' ? input : input.url);
     if (url.startsWith('https://api.nusmods.com/')) {
       const mod = NUSMODS[/modules\/([^.]+)\.json/.exec(url)?.[1]];
       return mod === 'fail' ? new Response('busy', { status: 500 }) : mod ? Response.json(mod) : new Response('not found', { status: 404 });
-    }
-    if (url.includes('challenges.cloudflare.com')) {
-      if (w.turnstile === 'down') throw new TypeError('fetch failed');
-      return Response.json({ success: w.turnstile === 'ok', action: 'signin', hostname: 'terminus.run' });
     }
     return feed(input, init);
   });
@@ -215,11 +211,10 @@ const mailFails = (w) => {
     throw new Error('send failed');
   };
 };
-const turnstile = (state) => (w) => {
-  w.env.TURNSTILE_SECRET = 's';
-  w.env.TURNSTILE_SITE_KEY = 'site';
-  w.env.TURNSTILE_HOSTNAMES = 'terminus.run';
-  w.turnstile = state;
+const accountsFail = (w) => {
+  w.env.DB.prepare = () => {
+    throw new Error('D1_ERROR: Network connection lost.');
+  };
 };
 const r2Fails = (w) => {
   w.env.FILES.get = async () => {
@@ -384,15 +379,10 @@ const CASES = [
   ['GET /api/auth/config', 429, { block: ['RL_PUBLIC'] }],
   ['POST /api/auth/login', 200, { body: { email: 'new@u.nus.edu' } }],
   ['POST /api/auth/login', 400, { body: { email: 'not an email' } }],
-  [
-    'POST /api/auth/login',
-    400,
-    { before: turnstile('fail'), body: { email: 'new@u.nus.edu', turnstile: 'bad' }, why: 'the human check failed' },
-  ],
   ['POST /api/auth/login', 429, { block: ['RL_AUTH'], body: { email: 'new@u.nus.edu' } }],
   ['POST /api/auth/login', 429, { block: ['RL_MAIL'], body: { email: 'new@u.nus.edu' }, why: 'too many emails for everyone' }],
   ['POST /api/auth/login', 502, { before: mailFails, body: { email: 'new@u.nus.edu' } }],
-  ['POST /api/auth/login', 503, { before: turnstile('down'), body: { email: 'new@u.nus.edu', turnstile: 'x' } }],
+  ['POST /api/auth/login', 502, { before: accountsFail, body: { email: 'new@u.nus.edu' }, why: 'the account database is down' }],
   [
     'POST /api/auth/code',
     200,
@@ -437,10 +427,9 @@ const CASES = [
   ['POST /api/auth/anon', 429, { block: ['RL_AUTH'], body: {} }],
   ['POST /api/auth/anon', 429, { block: ['RL_ANON'], body: {}, why: 'too many for everyone' }],
   ['POST /api/auth/anon/web', 201, { body: {} }],
-  ['POST /api/auth/anon/web', 400, { before: turnstile('fail'), body: { turnstile: 'bad' } }],
   ['POST /api/auth/anon/web', 403, { headers: cross, body: {} }],
   ['POST /api/auth/anon/web', 429, { block: ['RL_AUTH'], body: {} }],
-  ['POST /api/auth/anon/web', 503, { before: turnstile('down'), body: { turnstile: 'x' } }],
+  ['POST /api/auth/anon/web', 503, { before: accountsFail, body: {} }],
   ['POST /api/auth/app/start', 201, { body: { email: 'app@u.nus.edu', name: 'MacBook Air' } }],
   ['POST /api/auth/app/start', 201, { auth: 'anon', body: { email: 'app@u.nus.edu' }, why: 'keeping the app’s setup' }],
   ['POST /api/auth/app/start', 400, { body: { email: 'nope' } }],

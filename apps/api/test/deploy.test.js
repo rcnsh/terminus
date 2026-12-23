@@ -97,11 +97,8 @@ test('the beta knows it is the beta, and writes its analytics to its own dataset
   assert.equal(BETA.env.TIMELAPSE_ENABLED.value, 'off', 'only one site polls NUS for the timelapse');
 });
 
-test('neither site asks the website for a human check, and one word brings it back (ADR 0034)', () => {
-  for (const w of [STABLE, BETA]) {
-    assert.equal(w.env.TURNSTILE.value, 'off');
-    assert.ok(w.env.TURNSTILE_SITE_KEY.value && w.env.TURNSTILE_HOSTNAMES.value && w.env.TURNSTILE_SECRET);
-  }
+test('neither site’s config names Turnstile (ADR 0034)', () => {
+  for (const w of [STABLE, BETA]) assert.doesNotMatch(JSON.stringify(w), /turnstile/i);
 });
 
 test('each deploy checks the tree, then applies its own D1 migrations, then deploys its own mode', () => {

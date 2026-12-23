@@ -81,6 +81,8 @@ test('security headers: every response; CSP on HTML only; /docs may load unpkg',
       .map((d) => [d.split(' ')[0], d]),
   );
   assert.match(csp['script-src'], / https:\/\/static\.cloudflareinsights\.com( |$)/);
+  assert.doesNotMatch(csp['script-src'], /challenges\.cloudflare/);
+  assert.deepEqual([csp['default-src'], csp['frame-src'], csp['child-src']], ["default-src 'self'", undefined, undefined]);
   assert.match(csp['connect-src'], / https:\/\/cloudflareinsights\.com( |$)/);
   const docs = withSecurityHeaders(new Response('<p>', { headers: { 'content-type': 'text/html' } }), '/docs');
   assert.match(docs.headers.get('content-security-policy'), /unpkg/);

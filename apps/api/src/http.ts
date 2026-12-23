@@ -122,8 +122,7 @@ export const QR_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1
 export const ELEMENTS = 'https://unpkg.com/@stoplight/elements@9.0.25';
 const CSP_BASE = [
   "default-src 'self'",
-  `script-src 'self' ${QR_LIB} https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
-  'frame-src https://challenges.cloudflare.com',
+  `script-src 'self' ${QR_LIB} https://static.cloudflareinsights.com`,
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
   "img-src 'self' data: blob:",

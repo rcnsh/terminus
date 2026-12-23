@@ -8,7 +8,7 @@ import { isBeta, linkOrigin } from '../origin.ts';
 import { m } from '../i18n.ts';
 import { TTL } from '../config.ts';
 import { kvMemo } from '../memo.ts';
-import { called, inBackground, timed } from '../timing.ts';
+import { inBackground } from '../timing.ts';
 
 export const ACCOUNT_TTL = {
   linkMs: 15 * 60_000,
@@ -948,65 +948,4 @@ export async function exportAccount(db: D1Database, user: User, today: unknown =
       answer: f.context ? JSON.parse(f.context) : null,
     })),
   };
-}
-
-export async function verifyTurnstile(env: Env, token: unknown, ip: string | null, fetchImpl: typeof fetch = fetch): Promise<boolean> {
-  return (await checkTurnstile(env, token, ip, fetchImpl)) === 'ok';
-}
-
-export const TURNSTILE_ACTION = 'signin';
-
-export const asksHuman = (env: Env): boolean => env.TURNSTILE !== 'off' && Boolean(env.TURNSTILE_SECRET);
-
-export async function checkTurnstile(
-  env: Env,
-  token: unknown,
-  ip: string | null,
-  fetchImpl: typeof fetch = fetch,
-): Promise<'ok' | 'failed' | 'unavailable'> {
-  if (env.TURNSTILE === 'off') return 'ok';
-  if (!env.TURNSTILE_SECRET) {
-    if (env.TURNSTILE_SITE_KEY) console.error('TURNSTILE_SITE_KEY is set but TURNSTILE_SECRET is not; refusing sign-ins');
-    return env.TURNSTILE_SITE_KEY ? 'failed' : 'ok';
-  }
-  const hostnames = turnstileHostnames(env);
-  if (!hostnames.size) {
-    console.error('TURNSTILE_SECRET is set but TURNSTILE_HOSTNAMES is not; refusing sign-ins');
-    return 'failed';
-  }
-  if (typeof token !== 'string' || !token || token.length > 2048) return 'failed';
-  const body = new FormData();
-  body.set('secret', env.TURNSTILE_SECRET);
-  body.set('response', token);
-  if (ip) body.set('remoteip', ip);
-  try {
-    const res = await called('other', () =>
-      fetchImpl('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body, signal: AbortSignal.timeout(5000) }),
-    );
-    const out = (await timed('other', () => res.json())) as {
-      success?: boolean;
-      action?: string;
-      hostname?: string;
-      'error-codes'?: string[];
-    };
-    if (out.success === true) return out.action === TURNSTILE_ACTION && hostnames.has(out.hostname ?? '') ? 'ok' : 'failed';
-    const codes = out['error-codes'] ?? [];
-    if (!res.ok || codes.some((c) => c === 'internal-error' || c.endsWith('-input-secret'))) {
-      console.error('Turnstile siteverify failed:', res.status, codes.join(','));
-      return 'unavailable';
-    }
-    return 'failed';
-  } catch (err) {
-    console.error('Turnstile siteverify failed:', err instanceof Error ? err.message : String(err));
-    return 'unavailable';
-  }
-}
-
-function turnstileHostnames(env: Env): Set<string> {
-  return new Set(
-    (env.TURNSTILE_HOSTNAMES ?? '')
-      .split(',')
-      .map((h) => h.trim().toLowerCase())
-      .filter(Boolean),
-  );
 }

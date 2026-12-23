@@ -712,7 +712,6 @@ export function paths(): Record<string, unknown> {
             required: ['email'],
             properties: {
               email: { type: 'string', format: 'email' },
-              turnstile: { type: 'string', description: 'The Turnstile token, when the human check is on (`/api/auth/config`).' },
               next: { type: 'string', enum: ['/app/'], description: 'Signing in from the web app: the link goes back to it.' },
             },
           },
@@ -720,18 +719,12 @@ export function paths(): Record<string, unknown> {
         ),
         responses: {
           '200': ok({ type: 'object', properties: { ok: { type: 'boolean' }, message: { type: 'string' } } }),
-          '400': errorResponse('Not an email address, or the human check failed.'),
+          '400': errorResponse('Not an email address.'),
           '429': {
             ...errorResponse('Too many attempts from this IP, or too many sign-in emails for everyone this minute.'),
             headers: RETRY_AFTER,
           },
           '502': errorResponse('The email could not be sent. Try again later.', { error: 'could not send the email, try again later' }),
-          '503': {
-            ...errorResponse(
-              'The human check (Turnstile) is not answering, or the account database could not be reached. Try again after `Retry-After` seconds.',
-            ),
-            headers: RETRY_AFTER,
-          },
         },
       },
     },
@@ -763,20 +756,17 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Start without an account, in a browser',
         description:
-          'The website\'s "Use terminus without an email": the same account as `/api/auth/anon`, as a web session cookie, with the same `me`, `profile` and `profileVersion`. Needs the Turnstile token when ' +
-          "Turnstile is on. Signing in with an email from that browser (`/api/auth/code` or the link) adds the email to it, or switches to the email's account if it has one.",
+          'The website\'s "Use terminus without an email": the same account as `/api/auth/anon`, as a web session cookie, with the same `me`, `profile` and `profileVersion`. Takes a JSON body only, which may be empty. ' +
+          "Signing in with an email from that browser (`/api/auth/code` or the link) adds the email to it, or switches to the email's account if it has one.",
         operationId: 'anonWeb',
         security: [],
-        requestBody: jsonBody({ type: 'object', properties: { turnstile: { type: 'string' } } }, {}),
+        requestBody: jsonBody({ type: 'object' }, {}),
         responses: {
           '201': newAccount({ ok: { type: 'boolean' } }, 'web', { ok: true }),
-          '400': errorResponse('The human check failed.'),
           '403': errorResponse('The request came from another site.'),
           '429': { ...errorResponse('Too many new accounts, from this IP or overall.'), headers: RETRY_AFTER },
           '503': {
-            ...errorResponse(
-              'The human check (Turnstile) is not answering, or the account database could not be reached. Try again after `Retry-After` seconds.',
-            ),
+            ...errorResponse('The account database could not be reached. Try again after `Retry-After` seconds.'),
             headers: RETRY_AFTER,
           },
         },
@@ -2002,12 +1992,13 @@ export function paths(): Record<string, unknown> {
     '/api/auth/config': {
       get: {
         tags: ['Account'],
-        summary: 'What the sign-in form needs',
-        description: 'The Turnstile site key when the human check is on, or null.',
+        summary: 'Nothing, for older pages',
+        description:
+          'Kept for older copies of the sign-in page, which ask it before they sign anyone in: `turnstileSiteKey` is always null, and they then ask for no human check. Nothing current calls it.',
         operationId: 'authConfig',
         security: [],
         responses: {
-          '200': ok({ type: 'object', properties: { turnstileSiteKey: { type: ['string', 'null'] } } }),
+          '200': ok({ type: 'object', properties: { turnstileSiteKey: { type: 'null' } } }),
           '429': slowDown('Too many requests from this IP. Wait for `Retry-After`.'),
         },
       },

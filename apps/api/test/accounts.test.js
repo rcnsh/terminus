@@ -8,13 +8,11 @@ import worker from '../src/index.ts';
 import {
   MAIL_TIMEOUT_MS,
   WRONG_CODES_PER_DAY,
-  checkTurnstile,
   countWrongCode,
   hashToken,
   newPairCode,
   normalizePairCode,
   sendMail,
-  verifyTurnstile,
 } from '../src/accounts/accounts.ts';
 import { callerFor, d1Unavailable } from '../src/accounts/access.ts';
 import { WALK } from '../src/config.ts';
@@ -82,68 +80,26 @@ test('sign-up is open; a blocked address gets the same reply and no email', asyn
   );
 });
 
-test('Turnstile: enforced once a secret is set', async () => {
-  const { env, email } = setup();
-  const verify = [];
-  globalThis.fetch = async (url, init) => {
-    verify.push(String(url));
-    const token = init.body.get('response');
-    if (token === 'beta') return Response.json({ success: true, action: 'signin', hostname: 'beta.terminus.run' });
-    if (token === 'other') return Response.json({ success: true, action: 'other', hostname: 'terminus.run' });
-    return Response.json({ success: token === 'good', action: 'signin', hostname: 'terminus.run' });
-  };
-  const e = { ...env, TURNSTILE_SECRET: 's', TURNSTILE_SITE_KEY: 'site', TURNSTILE_HOSTNAMES: 'terminus.run,terminus.rcn.sh' };
-  const cfg = await (await call(e, '/api/auth/config')).json();
-  assert.equal(cfg.turnstileSiteKey, 'site');
-  assert.equal((await call(e, '/api/auth/login', { method: 'POST', body: { email: INVITED } })).status, 400, 'no token');
-  assert.equal((await call(e, '/api/auth/login', { method: 'POST', body: { email: INVITED, turnstile: 'bad' } })).status, 400);
-  assert.equal(
-    (await call(e, '/api/auth/login', { method: 'POST', body: { email: INVITED, turnstile: 'beta' } })).status,
-    400,
-    "the beta's pass",
-  );
-  assert.equal(
-    (await call(e, '/api/auth/login', { method: 'POST', body: { email: INVITED, turnstile: 'other' } })).status,
-    400,
-    'another action',
-  );
-  assert.equal((await call(e, '/api/auth/login', { method: 'POST', body: { email: INVITED, turnstile: 'good' } })).status, 200);
-  assert.equal(email.sent.length, 1);
-  assert.ok(verify.every((u) => u.includes('challenges.cloudflare.com')));
-});
-
-test('Turnstile switched off: neither way in asks for a token or calls Cloudflare, with the key and secret still set', async () => {
+test('an older sign-in page still works: it is told there is no check to load, and what it sends of one is ignored', async () => {
   const { env, email } = setup();
   const asked = [];
   globalThis.fetch = async (url) => {
     asked.push(String(url));
     return Response.json({ success: false });
   };
-  const off = { ...env, TURNSTILE: 'off', TURNSTILE_SECRET: 's', TURNSTILE_SITE_KEY: 'site', TURNSTILE_HOSTNAMES: 'terminus.run' };
-  assert.equal((await (await call(off, '/api/auth/config')).json()).turnstileSiteKey, null);
-  assert.equal((await call(off, '/api/auth/login', { method: 'POST', body: { email: INVITED } })).status, 200);
-  assert.equal(email.sent.length, 1);
-  assert.equal((await call(off, '/api/auth/anon/web', { method: 'POST', body: {} })).status, 201);
-  assert.equal(await checkTurnstile(off, 'a-token', null), 'ok');
-  assert.deepEqual(asked, []);
-  const on = { ...off, TURNSTILE: 'on' };
-  assert.equal((await (await call(on, '/api/auth/config')).json()).turnstileSiteKey, 'site');
-  assert.equal((await call(on, '/api/auth/anon/web', { method: 'POST', body: {} })).status, 400);
-});
-
-test('Turnstile not answering: sign-in says try again later (503), not that the check failed', async () => {
-  const { env, email } = setup();
-  globalThis.fetch = async () => {
-    throw new TypeError('fetch failed');
-  };
-  const e = { ...env, TURNSTILE_SECRET: 's', TURNSTILE_SITE_KEY: 'site', TURNSTILE_HOSTNAMES: 'terminus.run' };
-  for (const path of ['/api/auth/login', '/api/auth/anon/web']) {
-    const res = await call(e, path, { method: 'POST', body: { email: INVITED, turnstile: 'good' } });
-    assert.equal(res.status, 503, path);
-    assert.equal(res.headers.get('retry-after'), '60');
-    assert.match((await res.json()).error, /not answering/);
+  const config = await call(env, '/api/auth/config');
+  assert.equal(config.status, 200);
+  assert.deepEqual(await config.json(), { turnstileSiteKey: null });
+  const tokens = [null, 'a token from Cloudflare', '', 7, { a: 1 }];
+  for (const [i, turnstile] of tokens.entries()) {
+    const to = `old${i}@u.nus.edu`;
+    assert.equal((await call(env, '/api/auth/login', { method: 'POST', body: { email: to, turnstile, next: '/app/' } })).status, 200);
+    assert.equal(email.sent.at(-1).to, to);
+    const made = await call(env, '/api/auth/anon/web', { method: 'POST', body: { turnstile } });
+    assert.equal(made.status, 201);
+    assert.ok(made.headers.get('set-cookie'));
   }
-  assert.equal(email.sent.length, 0);
+  assert.deepEqual(asked, []);
 });
 
 test('opening the link does not spend it; the POST does, once', async () => {
@@ -1196,16 +1152,6 @@ test('an unexpected error is logged and answered with a bare 500', async () => {
   assert.ok(errors.some((e) => e.includes('/api/me') && !e.includes('103.77')));
 });
 
-test('Turnstile: a site key without its secret refuses sign-in instead of skipping the check', async () => {
-  const { env, email } = setup();
-  const orig = console.error;
-  console.error = () => {};
-  const r = await call({ ...env, TURNSTILE_SITE_KEY: 'site' }, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  console.error = orig;
-  assert.equal(r.status, 400);
-  assert.equal(email.sent.length, 0);
-});
-
 test('oversized JSON bodies are refused', async () => {
   const { env, email } = setup();
   const cookie = await signIn(env, email);
@@ -2089,50 +2035,6 @@ test('D1 down: the answers and /me say 503 with Retry-After; one dropped query i
     assert.equal(tries, 1);
   } finally {
     env.DB.prepare = prepare;
-    console.error = log;
-  }
-});
-
-test('Turnstile down is logged, not only told to the visitor as a failed check', async () => {
-  const env = { TURNSTILE_SECRET: 's', TURNSTILE_SITE_KEY: 'site', TURNSTILE_HOSTNAMES: 'terminus.run' };
-  const errors = [];
-  const log = console.error;
-  console.error = (...a) => errors.push(a.join(' '));
-  try {
-    assert.equal(
-      await verifyTurnstile(env, 'visitor-token-7', null, async () => {
-        throw new Error('timed out');
-      }),
-      false,
-    );
-    assert.equal(
-      await verifyTurnstile(env, 'visitor-token-7', null, async () => new Response('<html>bad gateway</html>', { status: 502 })),
-      false,
-    );
-    assert.equal(errors.length, 2);
-    assert.ok(errors.every((e) => e.startsWith('Turnstile siteverify failed') && !e.includes('visitor-token-7')));
-    assert.equal(
-      await verifyTurnstile(env, 'visitor-token-7', null, async () =>
-        Response.json({ success: false, 'error-codes': ['invalid-input-response'] }),
-      ),
-      false,
-    );
-    assert.equal(errors.length, 2);
-    assert.equal(
-      await checkTurnstile(env, 'visitor-token-7', null, async () => {
-        throw new Error('timed out');
-      }),
-      'unavailable',
-    );
-    assert.equal(await checkTurnstile(env, 'visitor-token-7', null, async () => Response.json({ success: false })), 'failed');
-    assert.equal(
-      await checkTurnstile(env, 'visitor-token-7', null, async () =>
-        Response.json({ success: true, action: 'signin', hostname: 'terminus.run' }),
-      ),
-      'ok',
-    );
-    assert.equal(await checkTurnstile(env, 'visitor-token-7', null, async () => Response.json({ success: true })), 'failed');
-  } finally {
     console.error = log;
   }
 });
