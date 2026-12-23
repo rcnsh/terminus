@@ -56,7 +56,7 @@ test('an old kept card says so, counts nothing down, and gives way to the fresh 
   const asOf = new Date(Date.now()).toISOString();
   await app.next()[0].answer({ ...CARD, asOf, card: { ...CARD.card, staleAt: new Date(Date.now() + 60_000).toISOString() } });
   assert.equal(isOldCard(), false);
-  assert.deepEqual(app.marks().sort(), ['launch_first_card', 'launch_first_frame', 'launch_fresh_card', 'launch_old_card']);
+  assert.deepEqual(app.marks().sort(), ['card_settled', 'launch_first_card', 'launch_first_frame', 'launch_fresh_card', 'launch_old_card']);
   setNow(NINE);
 });
 

@@ -386,11 +386,14 @@ test('back on Now with no card yet, another place chosen is no longer the wait f
 test('a better location found during the launch asks again, and that is still the launch', async () => {
   let found;
   const at = (latitude) => ({ coords: { latitude, longitude: 103.78, accuracy: 10 }, timestamp: Date.now() });
-  located = { state: 'granted', getCurrentPosition: (ok) => (found ? ok(at(1.29)) : (found = ok)) };
+  located = {
+    state: 'granted',
+    getCurrentPosition: (ok, fail, { timeout }) => (timeout > 100 ? (found = ok) : realTimeout(fail, timeout, { code: 3 })),
+  };
   const { D, answers } = await openApp({ carried: 'onboarding_first_card' });
-  await new Promise((done) => realTimeout(done, 1_600));
+  await new Promise((done) => realTimeout(done, 150));
   await settle(20);
-  assert.equal(answers.length, 1, 'asked with no location after the grace');
+  assert.equal(answers.length, 1, 'asked with no location at once');
   found(at(1.29));
   await settle(20);
   assert.equal(answers.length, 2);

@@ -16,9 +16,24 @@ Date.now = () => realNow() + shift;
 export const setNow = (ms) => void (shift = ms - realNow());
 
 export const realTimeout = globalThis.setTimeout;
+const later = new Map();
+const realClear = globalThis.clearTimeout;
 globalThis.setTimeout = (f, ms, ...args) => {
   const timer = realTimeout(f, ms, ...args);
+  if (ms >= 5_000 && ms < 8_000) later.set(timer, f);
   return ms > 1_000 ? timer.unref() : timer;
+};
+globalThis.clearTimeout = (timer) => {
+  later.delete(timer);
+  realClear(timer);
+};
+export const marksDue = () => later.size;
+export const passMarks = async () => {
+  for (const [timer, f] of later) {
+    clearTimeout(timer);
+    f();
+  }
+  await settle(20);
 };
 export const wait = (ms) => new Promise((done) => realTimeout(done, ms));
 
@@ -57,6 +72,7 @@ export function visit(url, html = '') {
   const w = page({ url, html });
   frames = [];
   intervals.length = 0;
+  later.clear();
   performance.clearMeasures();
   globalThis.requestAnimationFrame = (f) => frames.push(f);
   globalThis.sessionStorage = memoryStorage();

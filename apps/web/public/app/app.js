@@ -54,10 +54,16 @@ import { preloadMap } from '/app/map-files.js';
 import {
   FIX_FRESH_MS,
   FIX_GRACE_MS,
+  FIX_KNOWN_WAIT_MS,
+  FIX_LAST_MS,
+  FIX_NEW_WAIT_MS,
   PULL_FRESH_MS,
   REFRESH_MS,
   fixQuery,
   fixToSend,
+  isFresh,
+  isKnown,
+  isUsable,
   markWaitMs,
   refreshAgain,
   slowRetryMs,
@@ -85,6 +91,7 @@ profile.subscribe((p) => {
 });
 const card = store({ text: t('Checking…'), loading: true });
 const updated = store('');
+const finding = store(false);
 const banner = store(null);
 const day = store(null);
 const removed = store(new Map());
@@ -98,7 +105,7 @@ const mapModule = store(null);
 const settings = store({ status: 'idle', mod: null });
 let shared = null;
 
-const CARD_WAITS = ['launch_old_card', 'launch_first_card', 'launch_fresh_card', 'onboarding_first_card'];
+const CARD_WAITS = ['launch_old_card', 'launch_first_card', 'launch_fresh_card', 'card_settled', 'onboarding_first_card'];
 const hasCard = () => !isStale(card.get().a);
 const tabDrawn = {
   now: hasCard,
@@ -116,6 +123,7 @@ card.subscribe(({ a }) => {
 function dropCardWaits() {
   dropTiming('launch_old_card');
   dropTiming('launch_fresh_card');
+  dropTiming('card_settled');
   dropTiming('onboarding_first_card');
   if (hasCard()) return;
   dropTiming('launch_first_card');
@@ -199,7 +207,7 @@ function atMarks(a) {
   const wait = markWaitMs(a, { now: Date.now(), serverNow: serverNow(), markAt });
   if (wait === null) return;
   markTimer = setTimeout(() => {
-    if (!nowShown()) return;
+    if (!nowShown() || pending) return;
     markAt = Date.now();
     refresh({ timed: true });
   }, wait);
@@ -222,36 +230,34 @@ async function locationState() {
   return state ?? null;
 }
 
-async function position({ ask = false } = {}) {
-  if (!navigator.geolocation) return null;
-  if (!ask && (await locationState()) !== 'granted') return null;
-  return new Promise((resolve) => {
+const locate = (options) =>
+  new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
       (p) => {
         lastFix = { lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy, at: p.timestamp };
         resolve(lastFix);
       },
       () => resolve(null),
-      { maximumAge: FIX_FRESH_MS, timeout: 8_000 },
+      options,
     );
   });
+const newFix = () => locate({ maximumAge: FIX_FRESH_MS, timeout: FIX_NEW_WAIT_MS });
+
+const mayLocate = async () => Boolean(navigator.geolocation) && (await locationState()) === 'granted';
+
+async function placeNow() {
+  if (!(await mayLocate())) return { sent: null, fresh: null };
+  const sent = isKnown(lastFix, Date.now()) ? lastFix : await locate({ maximumAge: FIX_LAST_MS, timeout: FIX_KNOWN_WAIT_MS });
+  return { sent, fresh: isFresh(sent, Date.now()) ? null : newFix() };
 }
 
-async function here(opts) {
-  const fix = await position(opts);
-  return fix && fixQuery(fix, Date.now());
-}
-
-async function hereSoon() {
-  const fresh = position();
+async function placeSoon() {
+  if (!(await mayLocate())) return null;
   const grace = new Promise((resolve) => setTimeout(() => resolve(undefined), FIX_GRACE_MS));
-  return { sent: fixToSend(await Promise.race([fresh, grace]), lastFix, Date.now()), fresh };
+  return fixToSend(await Promise.race([newFix(), grace]), lastFix, Date.now());
 }
 
-async function stopsFix() {
-  const { sent } = await hereSoon();
-  return sent && fixQuery(sent, Date.now());
-}
+const placeQuery = ({ sent }) => (sent ? fixQuery(sent, Date.now()) : {});
 
 let generation = 0;
 
@@ -262,12 +268,18 @@ let pending = 0;
 
 let fetchedAt = 0;
 
+let following = 0;
+function stopFollowing() {
+  following = 0;
+  finding.set(false);
+}
+
 async function refresh({ timed = false, back = false, launch = false } = {}) {
   if (timed && pending && !back) return;
   if (!launch) for (const metric of CARD_WAITS) dropTiming(metric);
   pending++;
   try {
-    return await refreshNow(timed, launch);
+    return await refreshNow({ timed, waiting: !timed || back });
   } finally {
     pending--;
   }
@@ -290,27 +302,61 @@ function showAnswer(to, { data, cached }) {
   if (JSON.stringify(data.places ?? []) !== JSON.stringify(places.get())) places.set(data.places ?? []);
 }
 
-async function refreshNow(timed, launch) {
+async function askNext(to, fix, sentAt = Date.now()) {
+  const where = to.kind === 'place' ? { place: to.key } : to.kind === 'stop' ? { to: to.to } : {};
+  const next = await get(`/api/me/next${query({ ...where, ...(fix && fixQuery(fix, sentAt)) })}`);
+  if (next.data?.walkSpeedMs) walkSpeed.set(next.data.walkSpeedMs);
+  return next;
+}
+
+const nowWanted = () => document.visibilityState === 'visible' && (tab.get() ?? tabInAddress()) === 'now';
+
+async function followFix({ mine, to, sent, sentAt, fresh, answers }) {
+  following = mine;
+  finding.set(!isUsable(sent, sentAt));
+  pending++;
+  try {
+    const fix = await fresh;
+    if (following !== mine || !nowWanted() || !refreshAgain(sent, fix, sentAt)) return;
+    const next = await askNext(to, fix);
+    if (following !== mine || next.cached !== null) return;
+    answers.second = true;
+    showAnswer(to, next);
+  } catch {
+  } finally {
+    pending--;
+    if (following === mine) {
+      stopFollowing();
+      if (!answers.second) atMarks(card.get().a);
+    }
+  }
+}
+
+async function refreshNow({ timed, waiting }) {
   const mine = ++generation;
+  stopFollowing();
   clearTimeout(markTimer);
   const to = target.get();
+  const answers = { second: false };
   try {
-    const { sent, fresh } = await hereSoon();
+    const { sent, fresh } = waiting ? await placeNow() : { sent: await placeSoon(), fresh: null };
     if (mine !== generation) return;
     const sentAt = Date.now();
-    fresh.then((f) => mine === generation && refreshAgain(sent, f, sentAt) && refresh({ launch }));
-    const at = sent && fixQuery(sent, sentAt);
-    const params = { ...(to.kind === 'place' ? { place: to.key } : to.kind === 'stop' ? { to: to.to } : {}), ...at };
     const askDay = !timed || !lastPlan || Date.now() - planAt >= DAY_MS;
-    const planAsked = (askDay ? get(`/api/me/day${query(at ?? {})}`) : Promise.resolve(lastPlan)).catch(() => null);
-    const { next, failure } = await get(`/api/me/next${query(params)}`).then(
+    const planAsked = (askDay ? get(`/api/me/day${query(sent ? fixQuery(sent, sentAt) : {})}`) : Promise.resolve(lastPlan)).catch(
+      () => null,
+    );
+    const nextAsked = askNext(to, sent, sentAt).then(
       (answer) => ({ next: answer }),
       (err) => ({ next: null, failure: err }),
     );
-    if (mine !== generation || failure?.message === 'signed out') return;
-    if (next?.data?.walkSpeedMs) walkSpeed.set(next.data.walkSpeedMs);
+    const followed = fresh ? followFix({ mine, to, sent, sentAt, fresh, answers }) : Promise.resolve();
+    const { next, failure } = await nextAsked;
+    if (failure?.message === 'signed out') return stopFollowing();
+    if (mine !== generation) return;
     const live = next?.cached === null;
-    if (live) showAnswer(to, next);
+    if (live && !answers.second) showAnswer(to, next);
+    if (live) followed.then(() => mine === generation && endTiming('card_settled'));
     const plan = await planAsked;
     if (mine !== generation) return;
     if (plan && askDay) {
@@ -319,7 +365,7 @@ async function refreshNow(timed, launch) {
       if (plan.cached === null || isToday(plan.data)) day.set(plan.data);
       removed.set((m) => new Map([...m].filter(([, at]) => at >= mine)));
     }
-    if (live) return;
+    if (live || answers.second) return;
     const fallback = to.kind === 'plan' && (!next || isStale(next.data)) ? offlineNext(plan?.data, serverNow()) : null;
     if (fallback) {
       card.set({ offline: fallback });
@@ -427,7 +473,8 @@ async function refreshNearby({ timed = false } = {}) {
   nearbyPending++;
   try {
     locationState().then((state) => !['granted', 'denied'].includes(state) && dropTiming('tab_switch', 'nearby'));
-    const at = await here({ ask: true });
+    const fix = navigator.geolocation ? await newFix() : null;
+    const at = fix && fixQuery(fix, Date.now());
     if (mine !== nearbyAsked) return;
     if (!at) return none(t('Allow location for this site to see the buses near you.'));
     const { data } = await get(`/api/me/nearby${query(at)}`);
@@ -988,21 +1035,24 @@ function CardArea() {
         ? html`<${CardSkeleton} />`
         : html`<${InSky} sky><${Message} text=${c.text} /><//>`;
   return html`
-    <section class=${c.loading ? 'card app-card loading' : 'card app-card'}>
+    <section class=${c.loading ? 'card app-card loading' : 'card app-card'} onClickCapture=${(e) => e.target.closest('.widget button') && stopFollowing()}>
       ${body}
       <${CardFoot} />
     </section>
   `;
 }
 
+const Finding = ({ after }) => html`${after && ' · '}<span class="finding">${t('Finding where you are…')}</span>`;
+
 function CardFoot() {
   const c = useStore(card);
   const to = useStore(target);
   const when = useStore(updated);
+  const looking = useStore(finding);
   const who = useStore(me);
   return html`
     <div class="card-foot">
-      <div class="updated hint">${when}</div>
+      <div class="updated hint">${looking && when === t('Updating…') ? '' : when}${looking && html`<${Finding} after=${when !== '' && when !== t('Updating…')} />`}</div>
       <${Report} key=${JSON.stringify(to)} answer=${c.a ?? null} anonymous=${who?.anonymous === true} email=${who?.email ?? null} />
     </div>
   `;
@@ -1075,8 +1125,7 @@ function GoLater() {
     const where = to.kind === 'place' ? { place: to.key } : { to: to.to, label: to.label };
     setSending(true);
     try {
-      const from = await here();
-      const a = await api(`/api/me/once${query(from ?? {})}`, { method: 'POST', body: { ...where, atMin: at, date } });
+      const a = await api(`/api/me/once${query(placeQuery(await placeNow()))}`, { method: 'POST', body: { ...where, atMin: at, date } });
       target.set({ kind: 'plan' });
       card.set({ a });
       refresh();
@@ -1218,7 +1267,7 @@ function BusesArea() {
   const now = useStore(tab);
   if (mod?.failed) return html`<p class="hint">${t('Stops need a connection.')}</p>`;
   if (!mod) return html`<${StopsSkeleton} />`;
-  return html`<${mod.BusesTab} visible=${now === 'buses'} locate=${stopsFix} />`;
+  return html`<${mod.BusesTab} visible=${now === 'buses'} locate=${async () => placeQuery(await placeNow())} />`;
 }
 
 function MapArea() {
@@ -1419,6 +1468,7 @@ async function start() {
     startTiming('launch_first_card', 'launch_first_card', 0);
     startTiming('launch_fresh_card', 'launch_fresh_card', 0);
     startTiming('launch_old_card', 'launch_old_card', 0);
+    startTiming('card_settled', 'card_settled', 0);
   }
   render(html`<${App} />`, document.getElementById('root'));
   render(html`<${Rail} />`, railRoot());

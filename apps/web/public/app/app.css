@@ -15,6 +15,12 @@
 .bt-meta .sk-pill { width: 4.4rem; height: 22px; }
 .app-card .updated { font-size: 0.8rem; }
 .app-card .updated:empty { display: none; }
+.finding { white-space: nowrap; }
+.card-foot .finding::before { margin-left: 2px; }
+@media (max-width: 799px) { .app-card .updated:has(.finding):has(+ .report-open)::after { content: none; } }
+.finding::before { content: ''; display: inline-block; width: 0.75em; height: 0.75em; margin-right: 6px; vertical-align: -1px; border: 2px solid var(--line-strong); border-top-color: var(--muted); border-radius: 50%; animation: finding-turn 0.9s linear infinite; }
+@keyframes finding-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .finding::before { animation: none; } }
 .app-card .updated:has(+ .report-open)::after { content: '·'; margin-left: 6px; }
 .app-card .card-foot > :not(.report-open, .report-sheet, .updated) { flex-basis: 100%; }
 .app-card .card-foot > p { order: 1; margin: 0; }

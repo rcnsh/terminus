@@ -1,0 +1,218 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  $,
+  CARD,
+  DAY,
+  NINE,
+  drawn,
+  everyHalfMinute,
+  fakePlace,
+  fixAt,
+  foot,
+  marksDue,
+  minutes,
+  openApp,
+  passMarks,
+  setNow,
+  wait,
+} from './_app.mjs';
+import { useLang, web } from './_web.mjs';
+
+const { t } = await web('account/dom.js');
+const HERE = 1.29;
+const NEAR = 1.2902;
+const FAR = 1.292;
+const FINDING = 'Finding where you are…';
+const latOf = (x) => Number(x.query.lat ?? NaN);
+const lats = (list) => list.map((x) => (x.query.lat ? latOf(x) : null));
+const settled = async (app) => {
+  await app.day()[0].answer(DAY);
+  await app.next()[0].answer(CARD);
+};
+const elsewhere = [{ key: 'kr', label: 'KR MRT', to: 'KR-MRT' }];
+const button = (text) => [...document.querySelectorAll('#tab-now button')].find((b) => b.textContent.includes(text));
+
+for (const [name, kept, then, sent] of [
+  ['under a minute old: once, with it', { lat: HERE, ageMs: 40_000 }, null, [HERE]],
+  [
+    'five minutes old, the new fix where it was: again, as age alone made it too vague',
+    { lat: HERE, ageMs: minutes(5) },
+    NEAR,
+    [HERE, NEAR],
+  ],
+  ['two minutes old, the new fix under 50 m away: once', { lat: HERE, ageMs: minutes(2) }, NEAR, [HERE]],
+  ['two minutes old, the new fix over 50 m away: twice', { lat: HERE, ageMs: minutes(2) }, FAR, [HERE, FAR]],
+  ['eleven minutes old: as if there were none', { lat: HERE, ageMs: minutes(11) }, FAR, [null, FAR]],
+  ['none: at once with none, again with the new fix', null, FAR, [null, FAR]],
+  ['none, and the new fix never comes: once', null, 'fails', [null]],
+  ['none, and the new fix is vague: once', null, { lat: FAR, accuracy: 500 }, [null]],
+  ['vague: again with a better one from the same spot', { lat: HERE, ageMs: minutes(2), accuracy: 190 }, HERE, [HERE, HERE]],
+])
+  test(`someone is waiting, and the place known is ${name}`, async () => {
+    const place = fakePlace({ kept: kept && fixAt(kept.lat, kept) });
+    const app = await openApp({ place });
+    await wait(130);
+    await drawn();
+    assert.deepEqual(lats(app.next()), sent.slice(0, 1), 'the first goes without waiting for a new fix');
+    if (then === 'fails') await place.fails();
+    else if (then) await place.arrives(fixAt(then.lat ?? then, then.lat ? then : {}));
+    await drawn();
+    assert.deepEqual(lats(app.next()), sent);
+    assert.equal(app.day().length, 1, 'the day is not asked for again');
+    await place.arrives(fixAt(1.3));
+    await drawn();
+    assert.equal(app.next().length, sent.length, 'never a third');
+  });
+
+test('a place under a minute old asks the phone for no new fix', async () => {
+  const place = fakePlace({ kept: fixAt(HERE, { ageMs: 30_000 }) });
+  await openApp({ place });
+  assert.equal(place.asked.length, 1);
+});
+
+for (const state of ['denied', 'prompt', null])
+  test(`location ${state ?? 'not reported'}: one request with no place, and nothing asked of the phone`, async () => {
+    const place = fakePlace({ state });
+    const app = await openApp({ place });
+    assert.deepEqual(lats(app.next()), [null]);
+    assert.equal(place.asked.length, 0);
+    await settled(app);
+    assert.doesNotMatch(foot(), /Finding/);
+  });
+
+test('the line under the card says the place is still being found, until the second answer', async () => {
+  const place = fakePlace();
+  const app = await openApp({ place });
+  await wait(130);
+  await settled(app);
+  assert.equal(foot(), `Updated 09:00 · ${FINDING}`);
+  assert.deepEqual(app.marks().sort(), ['launch_first_card', 'launch_first_frame', 'launch_fresh_card'], 'the first answer ends the waits');
+  await place.arrives(fixAt(FAR));
+  assert.equal(foot(), `Updated 09:00 · ${FINDING}`, 'still, while the second answer is on its way');
+  await app.next()[1].answer({ ...CARD, card: { ...CARD.card, journey: null, kind: null, title: 'From where you are' } });
+  assert.equal(foot(), 'Updated 09:00');
+  assert.match($('#tab-now .app-card').textContent, /From where you are/);
+  assert.ok(app.marks().includes('card_settled'));
+  assert.ok(!app.D.timings.some(({ metric }) => metric === 'card_settled'), 'kept to this browser');
+});
+
+test('it goes when the fix fails, with no error', async () => {
+  const place = fakePlace();
+  const app = await openApp({ place });
+  await wait(130);
+  await settled(app);
+  await place.fails();
+  await drawn();
+  assert.equal(foot(), 'Updated 09:00');
+  assert.equal($('#tab-now .offline'), null);
+  assert.ok(app.marks().includes('card_settled'));
+});
+
+test('a place good enough to plan from is not said to be uncertain, though a newer one is looked for', async () => {
+  const app = await openApp({ place: fakePlace({ kept: fixAt(HERE, { ageMs: minutes(2) }) }) });
+  await settled(app);
+  assert.equal(foot(), 'Updated 09:00');
+});
+
+for (const [name, act, asks] of [
+  ['another place is chosen', () => button('KR MRT').click(), 1],
+  ['a button on the card is tapped', () => $('#tab-now .widget .actions button').click(), 0],
+  ['the tab is left', (app) => app.go('nearby'), 0],
+])
+  test(`the second request is dropped once ${name}`, async () => {
+    const place = fakePlace();
+    const app = await openApp({ place });
+    await wait(130);
+    await app.day()[0].answer(DAY);
+    await app.next()[0].answer({ ...CARD, places: elsewhere });
+    await act(app);
+    await wait(130);
+    await drawn();
+    assert.equal(app.next().length, 1 + asks);
+    if (!asks) {
+      await place.arrives(fixAt(FAR));
+      assert.equal(app.next().length, 1);
+      assert.doesNotMatch(foot(), /Finding/);
+      return;
+    }
+    assert.equal(app.next()[1].query.place, 'kr');
+    await place.arrives(fixAt(FAR));
+    assert.deepEqual(
+      app.next().map((x) => x.query.place ?? null),
+      [null, 'kr', 'kr'],
+      'only the newest request is followed',
+    );
+  });
+
+test('a second answer that comes before the first is not replaced by it', async () => {
+  const place = fakePlace();
+  const app = await openApp({ place });
+  await wait(130);
+  await place.arrives(fixAt(FAR));
+  const named = (title) => ({ ...CARD, card: { ...CARD.card, journey: null, kind: null, title } });
+  await app.next()[1].answer(named('From where you are'));
+  await app.next()[0].answer(named('From your home'));
+  assert.match($('#tab-now .app-card').textContent, /From where you are/);
+  await app.day()[0].answer(DAY);
+  assert.match($('#tab-now .today').textContent, /GEA1000/, 'the day still comes from the first');
+});
+
+test('a first request that fails after the second answered puts no warning up', async () => {
+  const place = fakePlace();
+  const app = await openApp({ place });
+  await wait(130);
+  await place.arrives(fixAt(FAR));
+  await app.next()[1].answer(CARD);
+  await app.day()[0].fails();
+  await app.next()[0].fails();
+  assert.equal($('#tab-now .offline'), null);
+  assert.ok($('#tab-now .app-card .widget'));
+});
+
+test('nobody is waiting: a poll waits for the fix, then sends one request, wherever it lands', async () => {
+  const place = fakePlace({ kept: fixAt(HERE) });
+  const app = await openApp({ place });
+  await settled(app);
+  setNow(NINE + minutes(2));
+  const poll = everyHalfMinute();
+  await wait(50);
+  assert.equal(app.next().length, 1, 'held for the fix');
+  await place.arrives(fixAt(FAR));
+  await poll;
+  await drawn();
+  assert.deepEqual(lats(app.next()), [HERE, FAR]);
+  await app.next()[1].answer(CARD);
+  await place.arrives(fixAt(1.3));
+  assert.equal(app.next().length, 2);
+  setNow(NINE);
+});
+
+test('a mark that fell due while a fix was awaited still brings the card again once the fix fails', async () => {
+  const place = fakePlace();
+  const app = await openApp({ place });
+  await wait(130);
+  await app.day()[0].answer(DAY);
+  await app.next()[0].answer({ ...CARD, refreshAt: new Date(NINE + 1_000).toISOString() });
+  await passMarks();
+  assert.deepEqual([app.next().length, marksDue()], [1, 0], 'passed over while the second answer may still come');
+  await place.fails();
+  assert.equal(marksDue(), 1);
+});
+
+test('a poll while the second answer is awaited leaves it to come', async () => {
+  const place = fakePlace();
+  const app = await openApp({ place });
+  await wait(130);
+  await settled(app);
+  await everyHalfMinute();
+  await place.arrives(fixAt(FAR));
+  await everyHalfMinute();
+  assert.deepEqual(lats(app.next()), [null, FAR]);
+});
+
+test('the words are in Chinese too', () => {
+  useLang('zh');
+  assert.equal(t(FINDING), '正在确定你的位置…');
+  useLang('en');
+});

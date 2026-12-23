@@ -1571,12 +1571,25 @@ map; and Settings. It uses the same routes as the account page, with the session
   copy came instead, it tries again in 8 s, then 16 s, while Now is on
   screen, and then leaves it to the timed refresh: a struggling server
   isn't helped by more. Back online, only the tabs on screen ask. The card
-  goes with where the phone is only when location is already allowed: a
-  fix up to 60 s old as the browser has it, else up to 1.5 s for a fresh
-  one, else the page's last fix under 10 minutes old; a fresh one that
-  comes later brings the card again when the first went without (or with
-  one the API drops, over 200 m) or it's over 50 m away. `acc` is the
-  accuracy plus a walk's worth of the fix's age.
+  goes with where the phone is only when location is already allowed, and how
+  depends on whether someone is waiting (a launch, a return to the app, a tab,
+  a chip, a pull; the location ADR says why):
+  - *Someone is.* It is asked for at once with the place known: the page's last
+    fix, else the browser's own copy, under 10 minutes old, or with none
+    (`placeNow`). When that is over a minute old, a new fix (8 s at most) is
+    asked for too, and one more `next`, never the day, goes with it when the
+    first went without a place (or with one the API drops, over 200 m) or it's
+    over 50 m away (`followFix`). Until then the line under a card asked for
+    without a usable place says "Finding where you are…". Another request, a
+    button on the card, or leaving the tab drops it.
+  - *Nobody is* (the 30 s refresh, a mark). It waits up to 1.5 s for the fix and
+    asks once: walking, two requests a refresh would bring the same answer.
+
+  The browser's copy is asked for with `timeout: 100`, not 0: on a new page
+  Chromium asks its browser process for the position it holds, 0.2 ms away, and
+  a timeout of 0 fires first (seen on 23 December 2026). `acc` is the
+  accuracy plus a walk's worth of the fix's age. The Stops tab and "Go later"
+  send the place known, and a new fix there waits for their next request.
 - **The last card, on reopening.** The service worker's copy of the card is
   drawn at once. Once old (`isStale` in `account/preview.js`: past its
   `staleAt`, from an earlier day in Singapore by its `asOf`, or with no card),
@@ -1795,6 +1808,7 @@ map; and Settings. It uses the same routes as the account page, with the session
   | --- | --- | --- |
   | `launch_first_frame` | the navigation's start | the tabs and the first tab's skeleton drawn |
   | `launch_first_card` | the navigation's start | a card on Now that isn't old, kept or fresh |
+  | `card_settled` | the navigation's start | the second answer drawn, or no second one to come. Never sent |
   | `launch_old_card` | the navigation's start | the kept card, marked old. Never sent (`NEVER_SENT`) |
   | `launch_fresh_card` | the navigation's start | the card from this launch's own answer |
   | `start_tap_next_screen` | "Use terminus in this browser only" | setup's first step |

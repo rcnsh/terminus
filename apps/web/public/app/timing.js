@@ -27,13 +27,21 @@ export function markWaitMs(a, { now, serverNow, markAt }) {
 export const FIX_FRESH_MS = 60_000;
 export const FIX_GRACE_MS = 1_500;
 export const FIX_LAST_MS = 600_000;
+export const FIX_KNOWN_WAIT_MS = 100;
+export const FIX_NEW_WAIT_MS = 8_000;
 export const FIX_MAX_ACC_M = 200;
 export const FIX_MOVED_M = 50;
 
 export function fixToSend(fresh, last, now) {
   if (fresh !== undefined) return fresh;
-  return last && now - last.at < FIX_LAST_MS ? last : null;
+  return isKnown(last, now) ? last : null;
 }
+
+export const isKnown = (fix, now) => Boolean(fix) && now - fix.at < FIX_LAST_MS;
+
+export const isFresh = (fix, now) => Boolean(fix) && now - fix.at < FIX_FRESH_MS;
+
+export const isUsable = (fix, sentAt) => Boolean(fix) && Number(fixQuery(fix, sentAt).acc) <= FIX_MAX_ACC_M;
 
 export function fixQuery(f, now) {
   const acc = Math.round((f.accuracy || 0) + (Math.max(0, now - f.at) / 1000) * 1.3);
@@ -42,6 +50,5 @@ export function fixQuery(f, now) {
 
 export function refreshAgain(sent, fresh, sentAt = Date.now()) {
   if (!fresh || fresh === sent || (fresh.accuracy || 0) > FIX_MAX_ACC_M) return false;
-  if (sent && Number(fixQuery(sent, sentAt).acc) > FIX_MAX_ACC_M) return true;
-  return !sent || haversineM(sent.lat, sent.lon, fresh.lat, fresh.lon) > FIX_MOVED_M;
+  return !isUsable(sent, sentAt) || haversineM(sent.lat, sent.lon, fresh.lat, fresh.lon) > FIX_MOVED_M;
 }

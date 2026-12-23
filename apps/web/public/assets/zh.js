@@ -231,6 +231,7 @@ window.TERMINUS_ZH = {
   "Couldn't update. Showing the update from {0}.": '无法更新。显示的是 {0} 的更新内容。',
   'terminus is busy. Try again in a minute.': 'terminus 正忙，请一分钟后再试。',
   'Updating times…': '正在更新时间…',
+  'Finding where you are…': '正在确定你的位置…',
   'These times are old': '这些时间已过时',
   'On a Mac, open the terminus menu bar app and type the code.': '在 Mac 上，打开 terminus 菜单栏应用并输入代码。',
   'On for this device. Notifications follow your trip, as on your other devices.': '本设备已开启。通知会跟随你的行程，与其他设备一致。',
