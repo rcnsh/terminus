@@ -1,5 +1,6 @@
 import { BUNDLED, type CalendarData, currentCalendar, holidaySpan, mergeCalendars, sgtDate, useCalendar } from './calendar.ts';
 import type { Env } from '../types.ts';
+import { TTL } from '../config.ts';
 import { kvMemo } from '../memo.ts';
 import { lost, noteLost } from '../besteffort.ts';
 
@@ -16,14 +17,18 @@ const FETCH_TIMEOUT_MS = 15_000;
 const MAX_SHIFT_DAYS = 3;
 const MAX_TAKEN_BACK = 3;
 
-const calendarLoads = kvMemo(RELOAD_MS, async (env: Pick<Env, 'KV'>, nowMs: number) => {
-  try {
-    const kept = (await env.KV.get(CALENDAR_DATA_KEY, 'json')) as CalendarData | null;
-    if (kept && valid(kept)) useCalendar(withBundled(kept, nowMs));
-  } catch (err) {
-    noteLost(env, 'calendar load', err, nowMs);
-  }
-});
+const calendarLoads = kvMemo(
+  RELOAD_MS,
+  async (env: Pick<Env, 'KV'>, nowMs: number) => {
+    try {
+      const kept = (await env.KV.get(CALENDAR_DATA_KEY, 'json')) as CalendarData | null;
+      if (kept && valid(kept)) useCalendar(withBundled(kept, nowMs));
+    } catch (err) {
+      noteLost(env, 'calendar load', err, nowMs);
+    }
+  },
+  TTL.calendarHeldMs,
+);
 
 export function withBundled(kept: CalendarData | null, nowMs: number = Date.now()): CalendarData {
   if (!kept) return BUNDLED;

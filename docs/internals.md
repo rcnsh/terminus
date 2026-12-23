@@ -430,7 +430,8 @@ kept copy fails the refresh too, since writing over it as if nothing were
 kept would drop the years merged before.
 
 Every request, and each wake of the Trip object, reads that copy at most every 10 minutes
-per instance and merges it with the bundled one; the newer wins where they
+per instance (a request behind its answer, once the instance has a copy under
+6 hours old) and merges it with the bundled one; the newer wins where they
 differ. A year a source drops is kept from the copy before, and a broken reply is
 not merged.
 
@@ -563,8 +564,11 @@ that doesn't know `watch` shows it as an iPhone, as it always has.
 **Oldest app still served.** KV `config:minClient` holds the oldest version
 served per platform, as JSON: `{"android":"2.6.0","mac":"2.6.0"}`. A missing
 key, a missing platform or JSON that won't parse means no minimum. Each
-isolate reads it once a minute (`TTL.versionMemoMs`, as `config:appVersion`),
-so a change is live everywhere within that, with no deploy. On the routes an
+isolate in use reads it once a minute (`TTL.versionMemoMs`), so a change is
+live there within about two (KV keeps its own copy for a minute), with no
+deploy. An isolate that has been quiet for up to an hour
+(`TTL.minClientHeldMs`) answers one request by the minimum it holds and
+reads the new one behind it, so an old app may be served once more. On the routes an
 app reaches with its token (the bus answers, and `/api/me/*` once signed in), a
 request whose `x-terminus-client` names that platform with an older version
 gets HTTP 426 and `{"error": "Update terminus to keep using it.", "update":
@@ -2281,9 +2285,20 @@ counts as a new window. The crowd sightings already sent to D1 (5,000) and the
 transfer routes per graph (500) are `Lru`s too. A KV read an isolate repeats on every
 request (`config:appVersion`, `config:minClient`, the collector switches,
 the monitor's records, the fetched calendar) goes through `kvMemo(ttlMs,
-read)`: one read per binding per window, shared by the requests that
+read, heldMs)`: one read per binding per window, shared by the requests that
 arrive while it is under way, dropped if it fails, and cleared at once
-where the isolate writes the key itself. State tied to one deployment's bindings is kept
+where the isolate writes the key itself. A read costs 170 to 190 ms when
+KV's nearby copy has lapsed too, so three of them are held past their
+window: the request gets the value the isolate has, and it is read again
+behind the answer (`outliveRequest`, a `waitUntil` that
+[src/afterwards.ts](../apps/api/src/afterwards.ts) carries to where there is
+no `ctx`). They are `config:minClient` for up to an hour, whether the feed is
+down (the card's notice) for up to 10 minutes, and the calendar for up to 6
+hours. A new isolate, or one quiet for longer than that, waits for the real
+value; so does code outside a request (the cron, a Durable Object).
+`config:appVersion` is never held past its minute: an isolate acting on an
+old version would mint a token for it, over the good one in KV, or make a
+call NUS refuses. State tied to one deployment's bindings is kept
 per binding (`perScope`, keyed by `env.KV`), so a test's fresh env starts
 clean with no reset hook.
 

@@ -1,7 +1,7 @@
 import { KEEP_DAYS } from '../accounts/outcomes.ts';
 import { FEEDBACK_KEEP_DAYS } from './feedback.ts';
 import type { Env } from '../types.ts';
-import { sgt } from '../config.ts';
+import { TTL, sgt } from '../config.ts';
 import { kvMemo } from '../memo.ts';
 import { failureReason, fetchArrivals, renewToken } from '../feeds/fms.ts';
 import { fetchPublicArrivals, ltaConfigured } from '../feeds/lta.ts';
@@ -121,10 +121,14 @@ async function recordIncident(env: Env, state: UpstreamState, nowMs: number): Pr
 }
 
 const RECORDS_MEMO_MS = 60_000;
-const downMemo = kvMemo(RECORDS_MEMO_MS, async (env: Env) => {
-  const u = await readUpstream(env);
-  return u && !answering(u) ? u.since : null;
-});
+const downMemo = kvMemo(
+  RECORDS_MEMO_MS,
+  async (env: Env) => {
+    const u = await readUpstream(env);
+    return u && !answering(u) ? u.since : null;
+  },
+  TTL.feedDownHeldMs,
+);
 
 export async function feedDownSince(env: Env, nowMs: number): Promise<number | null> {
   return env.KV ? downMemo.get(env, nowMs) : null;

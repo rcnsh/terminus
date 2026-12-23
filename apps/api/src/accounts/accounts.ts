@@ -504,18 +504,22 @@ export function versionBelow(version: string, min: string): boolean {
   return compareNums(v.pre, lo.pre) < 0;
 }
 
-const minClients = kvMemo(TTL.versionMemoMs, async (env: Env): Promise<Record<string, string>> => {
-  let value: Record<string, string> = {};
-  try {
-    const parsed: unknown = await env.KV.get(KV_MIN_CLIENT, 'json');
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      value = Object.fromEntries(Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === 'string'));
+const minClients = kvMemo(
+  TTL.versionMemoMs,
+  async (env: Env): Promise<Record<string, string>> => {
+    let value: Record<string, string> = {};
+    try {
+      const parsed: unknown = await env.KV.get(KV_MIN_CLIENT, 'json');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        value = Object.fromEntries(Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === 'string'));
+      }
+    } catch (err) {
+      console.error(`ignoring ${KV_MIN_CLIENT}:`, err instanceof Error ? err.message : String(err));
     }
-  } catch (err) {
-    console.error(`ignoring ${KV_MIN_CLIENT}:`, err instanceof Error ? err.message : String(err));
-  }
-  return value;
-});
+    return value;
+  },
+  TTL.minClientHeldMs,
+);
 
 export async function clientOutdated(env: Env, req: Request, nowMs: number): Promise<boolean> {
   const { platform, client } = clientFrom(req);

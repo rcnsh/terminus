@@ -1,3 +1,6 @@
+import { canOutliveRequest, outliveRequest } from './afterwards.ts';
+import { inBackground } from './timing.ts';
+
 export class Lru<K, V> {
   readonly max: number;
   readonly #entries = new Map<K, V>();
@@ -76,18 +79,49 @@ export interface KvMemo<E, T> {
   clear(env: E): void;
 }
 
-export function kvMemo<E extends { KV?: KVNamespace }, T>(ttlMs: number, read: (env: E, nowMs: number) => Promise<T>): KvMemo<E, T> {
-  const kept = new WeakMap<object, { atMs: number; value: Promise<T> }>();
+interface Kept<T> {
+  atMs: number;
+  value: Promise<T>;
+  settled: boolean;
+  rereadAtMs?: number;
+}
+
+const REREAD_AFTER_MS = 10_000;
+
+export function kvMemo<E extends { KV?: KVNamespace }, T>(
+  ttlMs: number,
+  read: (env: E, nowMs: number) => Promise<T>,
+  heldMs = ttlMs,
+): KvMemo<E, T> {
+  const kept = new WeakMap<object, Kept<T>>();
+  const load = (kv: KVNamespace, env: E, nowMs: number): Promise<T> => {
+    const entry: Kept<T> = { atMs: nowMs, value: read(env, nowMs), settled: false };
+    kept.set(kv, entry);
+    outliveRequest(
+      entry.value.then(
+        () => (entry.settled = true),
+        () => kept.get(kv) === entry && kept.delete(kv),
+      ),
+    );
+    return entry.value;
+  };
+  const reread = (kv: KVNamespace, env: E, nowMs: number, held: Kept<T>): void => {
+    if (held.rereadAtMs !== undefined && within(held.rereadAtMs, nowMs, REREAD_AFTER_MS)) return;
+    held.rereadAtMs = nowMs;
+    const value = inBackground(() => read(env, nowMs));
+    outliveRequest(value.then(() => kept.get(kv) === held && kept.set(kv, { atMs: nowMs, value, settled: true })));
+  };
   return {
     get(env, nowMs) {
       const kv = env.KV;
       if (!kv) return read(env, nowMs);
       const hit = kept.get(kv);
       if (hit && within(hit.atMs, nowMs, ttlMs)) return hit.value;
-      const entry = { atMs: nowMs, value: read(env, nowMs) };
-      kept.set(kv, entry);
-      entry.value.catch(() => kept.get(kv) === entry && kept.delete(kv));
-      return entry.value;
+      if (hit?.settled && within(hit.atMs, nowMs, heldMs) && canOutliveRequest()) {
+        reread(kv, env, nowMs, hit);
+        return hit.value;
+      }
+      return load(kv, env, nowMs);
     },
     clear(env) {
       if (env.KV) kept.delete(env.KV);

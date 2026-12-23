@@ -46,6 +46,7 @@ import { noteLegacy } from './ops/legacy.ts';
 import { noteKeyUse } from './ops/keyuse.ts';
 import { type MeDeps, answerFor, arrivedAnswer, collectArrivals, needsSetupAnswer } from './answer/answer.ts';
 import { lang, langOfRequest, m, withLang } from './i18n.ts';
+import { duringRequest } from './afterwards.ts';
 import { RequestTiming, arrive, inBackground, keepTiming, timed, withTimedBindings, withTiming } from './timing.ts';
 import { exposureOf, routeLabel, serverTiming, siteLabel } from './routes.ts';
 import type { Lang } from './i18n.ts';
@@ -375,10 +376,10 @@ export default {
     const env = withTimedBindings(bindings);
     scopeCache(env);
     const timing = new RequestTiming(arrive());
-    const [res, written] = await withTiming(timing, () =>
-      withLang(langOfRequest(req), async () => [await route(req, env, ctx), lang()] as const),
+    const [res, written] = await duringRequest(ctx, () =>
+      withTiming(timing, () => withLang(langOfRequest(req), async () => [await route(req, env, ctx), lang()] as const)),
     );
-    const afterwards = (note: () => void) => withTiming(timing, () => inBackground(note));
+    const afterwards = (note: () => void) => duringRequest(ctx, () => withTiming(timing, () => inBackground(note)));
     afterwards(() => noteLegacy(env, ctx, req, res.status));
     const path = new URL(req.url).pathname;
     const out = withSecurityHeaders(res, path);
