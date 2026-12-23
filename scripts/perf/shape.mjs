@@ -53,8 +53,7 @@ export class LaneWriter {
 
   readyAt() {
     const now = this.clock.now();
-    const onTime = now - this.lastSentAt < TIMER_LATENESS_MS ? this.lastSentAt : now;
-    return Math.max(onTime, this.openAt);
+    return now - this.lastSentAt < TIMER_LATENESS_MS ? this.lastSentAt : now;
   }
 
   arrive(time, item) {
@@ -66,12 +65,20 @@ export class LaneWriter {
 
   send(data, sent) {
     if (!data.length) return sent();
+    if (this.clock.now() < this.openAt) return this.sendOnceOpen(data, sent);
     const segment = data.subarray(0, this.lane.segmentBytes);
     const { sentAt, arrivesAt } = this.lane.reserve(segment.length, this.readyAt());
     this.lastSentAt = sentAt;
     this.lastArrivesAt = arrivesAt;
     this.arrive(arrivesAt, segment);
     this.schedule(sentAt, () => this.send(data.subarray(segment.length), sent));
+  }
+
+  sendOnceOpen(data, sent) {
+    this.schedule(this.openAt, () => {
+      this.lastSentAt = this.openAt;
+      this.send(data, sent);
+    });
   }
 
   end(item) {

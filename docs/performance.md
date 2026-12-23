@@ -68,6 +68,12 @@ node scripts/perf/link.mjs --profile slow4g --listen 8802 --target 127.0.0.1:880
   and TLS 1.3 (the apps, curl). With `--tls` it holds 1 round trip for TCP,
   and the real TLS handshake and HTTP/2 run over the slow link (browsers, as
   production is HTTP/2 or 3).
+- A handshake holds up its own connection only. What a new connection has to
+  send takes its place in the shared bandwidth when the hold ends, not when it
+  was handed over, so a connection already in use sends past it at full speed.
+  A client that opens a connection while it uses another (Chromium opens two
+  spare ones when the first handshake takes about 300 ms) waits no longer for
+  its replies.
 - It also does what Cloudflare's edge does and the stub does not: compresses
   what [Cloudflare compresses](https://developers.cloudflare.com/speed/optimization/content/compression/)
   (zstd, else Brotli, else gzip, by `Accept-Encoding`), gives static files an

@@ -142,6 +142,61 @@ test('a new connection pays its handshake once, before the first byte', () => {
   assert.equal(Buffer.concat(raw.written).toString(), 'reply');
 });
 
+const HANDSHAKES = [
+  ['wifi', 1],
+  ['wifi', 2],
+  ['slow4g', 1],
+  ['slow4g', 2],
+];
+
+function uplink(name) {
+  const clock = fakeClock();
+  const { rttMs, upBitsPerSecond } = PROFILES[name];
+  const up = new Lane({ bitsPerSecond: upBitsPerSecond, delayMs: rttMs / 2, clock });
+  const connect = (openAt) => {
+    const arrived = [];
+    const writer = new LaneWriter(up, { openAt, deliver: () => arrived.push(clock.now()) });
+    return { arrived, send: (bytes) => writer.send(Buffer.alloc(bytes), () => {}) };
+  };
+  return { clock, connect, rttMs, wireMs: (bytes) => (bytes * 8_000) / upBitsPerSecond };
+}
+
+const near = (actual, expected, what) => assert.ok(Math.abs(actual - expected) < 0.001, `${what}: ${actual}, not ${expected}`);
+
+for (const [name, trips] of HANDSHAKES) {
+  test(`${name}, a handshake of ${trips} round trips: a connection opening beside one in use does not delay it`, () => {
+    const { clock, connect, rttMs, wireMs } = uplink(name);
+    const inUse = connect(0);
+    const opening = connect(trips * rttMs);
+    opening.send(1_000);
+    clock.runUntil(1);
+    inUse.send(600);
+    clock.runUntil(10_000);
+    near(inUse.arrived[0], 1 + wireMs(600) + rttMs / 2, 'the one in use');
+    near(opening.arrived[0], trips * rttMs + wireMs(1_000) + rttMs / 2, 'the one opening');
+  });
+
+  test(`${name}, a handshake of ${trips} round trips: a connection alone pays it once, and a later request does not`, () => {
+    const { clock, connect, rttMs, wireMs } = uplink(name);
+    const alone = connect(trips * rttMs);
+    alone.send(1_000);
+    clock.runUntil(5_000);
+    near(alone.arrived[0], trips * rttMs + wireMs(1_000) + rttMs / 2, 'its first request');
+    alone.send(600);
+    clock.runUntil(10_000);
+    near(alone.arrived[1], 5_000 + wireMs(600) + rttMs / 2, 'its second');
+  });
+}
+
+test('a timer that ends a handshake a little late does not make it longer', () => {
+  const clock = fakeClock();
+  const late = { now: clock.now, at: (time, run) => clock.at(time + 1, run) };
+  let arrived = null;
+  new LaneWriter(lane(late), { openAt: 100, deliver: () => (arrived = clock.now()) }).send(Buffer.alloc(1_000), () => {});
+  clock.runUntil(1_000);
+  assert.equal(arrived, 152);
+});
+
 test('a small reply waits for the frame on the wire and nothing else of a big one', async () => {
   const clock = fakeClock();
   const slow = new Lane({ bitsPerSecond: PROFILES.slow4g.downBitsPerSecond, delayMs: 75, clock });
