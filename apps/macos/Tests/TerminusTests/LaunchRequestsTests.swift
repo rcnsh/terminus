@@ -24,6 +24,8 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         "/api/auth/anon":
             #"{"token":"\#(fakeToken)","me":{"email":null,"anonymous":true},"profile":{"lang":"auto","home":null},"profileVersion":"\"0\""}"#,
         "/api/me/nearby": #"{"stops":[]}"#,
+        "/api/me/signal": #"{"label":"D2","mode":"trip","places":[]}"#,
+        "/api/me/once": #"{"label":"D2","mode":"trip","places":[]}"#,
     ]
 
     static var asked: [String] { lock.withLock { state.asked } }

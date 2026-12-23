@@ -8,11 +8,12 @@ import SwiftUI
         static let id = "sh.rcn.terminus.bench"
 
         enum Place: String, PlaceStandIn {
-            case undecided, fix, nofix, old, moved, late, walk
+            case undecided, fix, nofix, old, moved, late, found, walk
 
             static let hereLat = 1.2915
             static let hereLon = 103.7828
             static let walkMs = 1.3
+            private static let foundAfterS: TimeInterval = 10
             private static let metresPerDegree = 111_320.0
             private static let began = Date()
 
@@ -20,7 +21,7 @@ import SwiftUI
 
             var held: CLLocation? {
                 switch self {
-                case .undecided, .nofix, .late: nil
+                case .undecided, .nofix, .late, .found: nil
                 case .fix: Self.at(metresNorth: 0, Date())
                 case .old: Self.at(metresNorth: 200, Self.began.addingTimeInterval(-300))
                 case .moved: Self.at(metresNorth: 200, Self.began.addingTimeInterval(-90))
@@ -31,6 +32,7 @@ import SwiftUI
             private var arrivesAfter: Duration? {
                 switch self {
                 case .undecided, .nofix: nil
+                case .found: Date().timeIntervalSince(Self.began) < Self.foundAfterS ? nil : .zero
                 case .fix, .walk: .zero
                 case .old, .moved: .seconds(1)
                 case .late: .milliseconds(2_500)

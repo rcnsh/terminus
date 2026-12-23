@@ -139,6 +139,30 @@ extension TokenStoreTests {
         #expect(FakeServer.latitudes("/api/me/day") == [nil])
     }
 
+    @MainActor @Test func aFixFoundByALaterPollBringsTheDayToTheCardsPlaceOnce() async {
+        let fake = FakePlace()
+        let (app, asked) = await nexts(fake)
+        defer { quit(app) }
+        #expect(asked == [nil] && FakeServer.latitudes("/api/me/day") == [nil])
+        fake.comes = place(300)
+        for _ in 0..<2 {
+            await app.refresh(waiting: false)
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(FakeServer.latitudes("/api/me/next") == [nil, sent(300), sent(300)])
+        #expect(FakeServer.latitudes("/api/me/day") == [nil, sent(300)])
+    }
+
+    @MainActor @Test func goingLaterAsksForTheDayFromTheCardsPlace() async {
+        let (app, _) = await nexts(FakePlace(held: place(age: 30)))
+        defer { quit(app) }
+        app.target = .place(key: "mrt")
+        #expect(await app.goLater(atMin: 600) == nil)
+        #expect(FakeServer.latitudes("/api/me/once") == [sent(0)])
+        #expect(FakeServer.latitudes("/api/me/day") == [sent(0), sent(0)])
+        try? await Task.sleep(for: .milliseconds(200))
+    }
+
     @MainActor @Test func aFixCloseByLeavesTheDayAlone() async {
         let (app, _) = await nexts(FakePlace(held: place(age: 90), comes: place(20)))
         defer { quit(app) }

@@ -75,6 +75,7 @@ final class AppModel {
 
     var day: DayPlan?
     private var dayFetched: Date?
+    private var dayFrom: Here?
     private var dayFailed = false
     private var dayKept = false
     var removed: DayPlan.Item?
@@ -435,10 +436,7 @@ final class AppModel {
             took(a, token: token)
             updated = ServerClock.now
             error = nil
-            dayFetched = Date()
-            let d = try? await api.day()
-            guard gen == session else { return nil }
-            if let d { took(d, token: token) } else { (dayFetched, dayFailed) = (nil, true) }
+            await askDay(api, Here(nil)).value
             return nil
         } catch {
             guard gen == session else { return nil }
@@ -540,15 +538,13 @@ final class AppModel {
         dropSecond()
         let here = Here(locator.known)
         do {
-            let a = try await Api(token: token).once(target, atMin: atMin, lat: here.lat, lon: here.lon, acc: here.acc)
+            let api = Api(token: token)
+            let a = try await api.once(target, atMin: atMin, lat: here.lat, lon: here.lon, acc: here.acc)
             guard gen == session else { return nil }
             took(a, token: token)
             updated = ServerClock.now
             select(.plan)
-            dayFetched = Date()
-            let d = try? await Api(token: token).day()
-            guard gen == session else { return nil }
-            if let d { took(d, token: token) } else { (dayFetched, dayFailed) = (nil, true) }
+            await askDay(api, here).value
             return nil
         } catch {
             guard gen == session else { return nil }
@@ -742,6 +738,7 @@ final class AppModel {
         dayFailed = false
         dayKept = false
         dayFetched = nil
+        dayFrom = nil
         LeaveNotifier.shared.clearLeave()
         nearby = nil
         places = []
@@ -1124,9 +1121,11 @@ final class AppModel {
                 otherAnswers[mine.target] = a
             }
             let holdsDay = second || (here.rough && seeking != nil)
-            let dayToo = !holdsDay && onPlan && error == nil && dayDue
+            let asksPlan = onPlan || (!second && planDue(at: ServerClock.now))
+            let behind = !mine.nearby || asksPlan ? dayBehind(here) : false
+            let dayToo = !holdsDay && onPlan && error == nil && (dayDue || behind)
             if dayToo { askDay(api, here) }
-            if onPlan || (!second && planDue(at: ServerClock.now)) {
+            if asksPlan {
                 let p = try await api.next(.plan, lat: lat, lon: lon, acc: acc)
                 guard gen == session else { return .skipped }
                 if let token = api.token { took(p, token: token) }
@@ -1142,7 +1141,7 @@ final class AppModel {
             serverWait = nil
             updated = ServerClock.now
             catchUpClock()
-            if !holdsDay, !dayToo, dayDue { askDay(api, here) }
+            if !holdsDay, !dayToo, dayDue || behind { askDay(api, here) }
             return .done
         } catch  where gen != session {
             return .skipped
@@ -1194,19 +1193,22 @@ final class AppModel {
         return (popoverOpen && age > 120) || age > 3600 || day?.date != OfflineDay.sgtDate(ServerClock.now)
     }
 
-    private func askDay(_ api: Api, _ here: Here) {
+    private func dayBehind(_ here: Here) -> Bool { !here.rough && dayFrom?.rough == true }
+
+    @discardableResult
+    private func askDay(_ api: Api, _ here: Here) -> Task<Void, Never> {
         let gen = session
         dayAsking?.task.cancel()
         dayFetched = Date()
-        dayAsking = (
-            gen,
-            Task {
-                let d = try? await api.day(lat: here.lat, lon: here.lon, acc: here.acc)
-                guard gen == session, !Task.isCancelled else { return }
-                if let d, let token = api.token { took(d, token: token) } else { (dayFetched, dayFailed) = (nil, true) }
-                dayAsking = nil
-            }
-        )
+        dayFrom = here
+        let task = Task {
+            let d = try? await api.day(lat: here.lat, lon: here.lon, acc: here.acc)
+            guard gen == session, !Task.isCancelled else { return }
+            if let d, let token = api.token { took(d, token: token) } else { (dayFetched, dayFailed) = (nil, true) }
+            dayAsking = nil
+        }
+        dayAsking = (gen, task)
+        return task
     }
 
     private var flight: Flight?

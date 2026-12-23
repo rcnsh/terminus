@@ -7,14 +7,16 @@ import { BenchApp, bundleBench, remove, signIn, watchMarks, wipe } from './mac-a
 import { OUT, PORTS, WEDNESDAY_10AM_IN_TERM, ask, askJson, pause, startStub } from './stack.mjs';
 
 const SETTLED_MS = 12_000;
+const WALK_MS = 300_000;
 const CASES = {
   'relaunch, a fix now': { place: 'fix', stays: SETTLED_MS },
   'relaunch, one 5 min old and 200 m away': { place: 'old', stays: SETTLED_MS },
   'relaunch, one 90 s old and 200 m away': { place: 'moved', stays: SETTLED_MS },
   'relaunch, none for 2.5 s': { place: 'late', stays: SETTLED_MS },
+  'relaunch, none until a poll': { place: 'found', stays: 45_000 },
   'relaunch, none': { place: 'nofix', stays: SETTLED_MS },
   'Nearby, none': { place: 'nofix', stays: SETTLED_MS, tab: 'tab nearby' },
-  'five minutes of walking': { place: 'walk', stays: 300_000 },
+  'five minutes of walking': { place: 'walk', stays: WALK_MS },
 };
 
 const PLANNED = { next: '/api/me/next', day: '/api/me/day' };
@@ -76,7 +78,7 @@ async function count(name, port) {
     const made = (kind) => total(after[kind]) - total(before[kind]);
     return {
       name,
-      ...(stays === SETTLED_MS
+      ...(stays < WALK_MS
         ? Object.fromEntries(Object.entries(PLANNED).map(([key, path]) => [key, sent(path)]))
         : Object.fromEntries(Object.entries(PLANNED).map(([key, path]) => [key, seen.filter((r) => r.path === path).length]))),
       arrivals: made('arrivals'),

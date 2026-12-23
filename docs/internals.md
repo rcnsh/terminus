@@ -4399,8 +4399,9 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   50 m away, or the first usable one, asks for the same card or boards once
   more, and for today's list with it, so the two never start from different
   places. With no place, or one worse than 200 m, the list waits for the fix:
-  it goes with the second request, or alone once the fix has failed. A list
-  asked for from an older place is dropped. A chip, a button on the card, a
+  it goes with the second request, or alone once the fix has failed; then
+  the first card asked for from a known place, a poll's included, brings the
+  list along once more. A list asked for from an older place is dropped. A chip, a button on the card, a
   refresh or signing out drops that second request. The header says "Finding
   where you are…" meanwhile, when the first request had no place or a rough
   one.

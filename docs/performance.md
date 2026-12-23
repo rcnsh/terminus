@@ -727,12 +727,13 @@ the frame is rendered.
   answer, so nothing is asked. A real fix falls between the two.
 - **Feed calls** (rule 2). `node scripts/perf/mac-feeds.mjs --bin <folder>`
   counts what one build makes the stub ask NUS and LTA (`/__stub/feeds`) in
-  seven cases, each on a stub of its own: a relaunch with a location at once
+  eight cases, each on a stub of its own: a relaunch with a location at once
   (`fix`), with one 200 m away and a new one a second later (5 minutes old,
   so too rough to trust, `old`; 90 s old, `moved`), with the first after
-  2.5 s (`late`), with none (`nofix`), Nearby with none, and five minutes of
-  an open popover walking at 1.3 m/s (`walk`). `next` and `day` are the
-  latitudes those two were asked with, in order (how many, for the walk).
+  2.5 s (`late`), with none until the poll at 30 s (`found`), with none
+  (`nofix`), Nearby with none, and five minutes of an open popover walking at
+  1.3 m/s (`walk`). `next` and `day` are the latitudes those two were asked
+  with, in order (how many, for the walk).
   Run it for two builds and compare. A case uses two ports of its own, so
   they all run at once; `--case` picks some.
 - `aborted` and `connections` are extra fields: the requests cut off, and
