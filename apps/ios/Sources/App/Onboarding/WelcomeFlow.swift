@@ -17,24 +17,37 @@ struct WelcomeFlow: View {
                     }
                 }
         }
-        .alert(
-            (onIPad ? L("Pair this iPad?") : L("Pair this phone?")),
-            isPresented: Binding(get: { model.pendingPair != nil }, set: { if !$0 { model.pendingPair = nil } }),
-            presenting: model.pendingPair
-        ) { p in
-            Button(L("Pair")) { model.pair(p.code) }
-            Button(L("Cancel"), role: .cancel) { model.pendingPair = nil }
-        } message: { p in
-            Text(
-                onIPad
-                    ? L(
-                        "This link pairs this iPad with %@. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account.",
-                        p.account)
-                    : L(
-                        "This link pairs this phone with %@. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account.",
-                        p.account))
-        }
+        .asksToPair()
     }
+}
+
+private struct PairQuestion: ViewModifier {
+    @State private var welcome = WelcomeModel.shared
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                (onIPad ? L("Pair this iPad?") : L("Pair this phone?")),
+                isPresented: Binding(get: { welcome.pendingPair != nil }, set: { if !$0 { welcome.pendingPair = nil } }),
+                presenting: welcome.pendingPair
+            ) { p in
+                Button(L("Pair")) { welcome.pair(p.code) }
+                Button(L("Cancel"), role: .cancel) { welcome.pendingPair = nil }
+            } message: { p in
+                Text(
+                    onIPad
+                        ? L(
+                            "This link pairs this iPad with %@. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account.",
+                            p.account)
+                        : L(
+                            "This link pairs this phone with %@. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account.",
+                            p.account))
+            }
+    }
+}
+
+extension View {
+    func asksToPair() -> some View { modifier(PairQuestion()) }
 }
 
 struct WelcomeView: View {

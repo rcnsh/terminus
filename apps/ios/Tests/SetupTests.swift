@@ -251,6 +251,40 @@ private let save = "PUT /api/me/profile"
         XCTAssertNil(TokenStore.read())
     }
 
+    func testAPairingLinkIsRefusedWithAReasonWhileTheAccountIsBeingMade() async {
+        FakeServer.hold(anon)
+        let setup = start()
+        WelcomeModel.shared.checkPairLink("ABC234")
+        XCTAssertNotNil(setup.message)
+        await FakeServer.until("asked") { asked == [anon] }
+        XCTAssertFalse(WelcomeModel.shared.pairing)
+    }
+
+    func testAPairingLinkWorksAfterTheAccountFailed() async {
+        FakeServer.reply(anon, .init(status: 503, body: "{}"))
+        FakeServer.reply("POST /api/pair/check", .init(body: #"{"account":"b@u.nus.edu"}"#))
+        FakeServer.reply("POST /api/pair", .init(body: #"{"token":"paired-token"}"#))
+        let setup = start()
+        setup.setPace("fast")
+        await FakeServer.until("it failed") { setup.accountFailure != nil }
+        WelcomeModel.shared.checkPairLink("ABC234")
+        await FakeServer.until("the question") { WelcomeModel.shared.pendingPair != nil }
+        WelcomeModel.shared.pair("ABC234")
+        await FakeServer.until("paired") { TokenStore.read() == "paired-token" }
+        await FakeServer.quiet(for: 0.6)
+        XCTAssertNil(app.starting)
+        XCTAssertEqual(FakeServer.asked(save).count, 0, "the choices were the other account's")
+    }
+
+    func testAPairingLinkThatFailsInSetupSaysWhy() async {
+        FakeServer.reply(anon, .init(status: 503, body: "{}"))
+        FakeServer.reply("POST /api/pair/check", .init(status: 404, body: #"{"error":"no such code"}"#))
+        let setup = start()
+        await FakeServer.until("it failed") { setup.accountFailure != nil }
+        WelcomeModel.shared.checkPairLink("ABC234")
+        await FakeServer.until("it says why") { setup.message != nil }
+    }
+
     func testClosedBeforeTheReplyStartsOver() async {
         FakeServer.hold(anon)
         _ = start()

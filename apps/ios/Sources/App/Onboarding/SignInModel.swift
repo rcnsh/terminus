@@ -254,13 +254,23 @@ final class WelcomeModel {
                 let me = try? await Api(token: token).me()
                 AppModel.shared.signedIn(token: token, anonymous: false, email: me?.email, needsSetup: me.map { $0.onboarding != nil })
             } catch {
-                pairError = failureMessage(error)
+                refuse(failureMessage(error))
             }
         }
     }
 
+    private func refuse(_ why: String) {
+        if let setup = AppModel.shared.starting { setup.say(why) } else { pairError = why }
+    }
+
     func checkPairLink(_ code: String) {
-        guard !AppModel.shared.paired, AppModel.shared.starting == nil, !pairing else { return }
+        guard !AppModel.shared.paired, !pairing else { return }
+        if let setup = AppModel.shared.starting, setup.accountFailure == nil {
+            return setup.say(
+                onIPad
+                    ? L("This iPad is already being set up, so that link can't pair it.")
+                    : L("This phone is already being set up, so that link can't pair it."))
+        }
         pairing = true
         pairError = nil
         Task {
@@ -268,7 +278,7 @@ final class WelcomeModel {
             do {
                 pendingPair = (code, try await Api(token: nil).pairCheck(code: code))
             } catch {
-                pairError = failureMessage(error)
+                refuse(failureMessage(error))
             }
         }
     }

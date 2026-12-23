@@ -112,6 +112,8 @@ final class OnboardingModel {
         return s
     }()
 
+    func say(_ text: String) { message = text }
+
     func load() async {
         message = nil
         guard stillIn, let token = account else { return }

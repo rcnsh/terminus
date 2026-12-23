@@ -4375,7 +4375,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   minutes and stops on any 4xx but 429. A pairing link (`/pair?code=`,
   from terminus.run, the beta, or the stub in a debug build) shows whose
   account it is and waits for a yes, so a link can't quietly pair the
-  phone to a stranger's account.
+  phone to a stranger's account. While setup's account is being made a link is
+  refused and setup says so; once that has failed, it is asked about there.
   The welcome screen's livery has the services' colours built in (as
   `ROUTE_COLORS`), since it shows before there's an account. After this
   phone signs in with an email, which ends the setup's other sessions, a
