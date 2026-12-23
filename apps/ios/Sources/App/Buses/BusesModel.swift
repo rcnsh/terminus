@@ -262,7 +262,7 @@ final class BusesModel {
         defer { for c in codes { asking.remove("pin:" + c) } }
         let s = AppModel.shared.session
         let answer = await Task { () -> Result<[NearbyStop], Error> in
-            let (loc, _) = await Locator.shared.quickFix()
+            let (loc, _) = await Locator.shared.now()
             do {
                 return .success(
                     try await Api(token: token).pinnedStops(

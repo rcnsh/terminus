@@ -41,7 +41,7 @@ final class Locator: NSObject, CLLocationManagerDelegate {
         guard undecided else { return }
         await withCheckedContinuation { c in
             deciding.append(c)
-            if deciding.count == 1 { ask() }
+            ask()
         }
     }
 
@@ -68,20 +68,27 @@ final class Locator: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    func quickFix() async -> (fix: CLLocation?, later: Task<CLLocation?, Never>?) {
-        let asked = Date()
-        let got = await soonestFix()
-        PerfLog.write("location_wait", ms: Date().timeIntervalSince(asked) * 1000, start: .warm, [("fix", got.fix == nil ? "no" : "yes")])
-        return got
+    func soonFix() async -> CLLocation? {
+        await logged { await graceFix() ?? known }
     }
 
-    private func soonestFix() async -> (fix: CLLocation?, later: Task<CLLocation?, Never>?) {
-        guard allowed else { return (nil, nil) }
-        if let last = manager.location, Self.fresh(last.timestamp, maxAge: Self.freshS) { return (last, nil) }
-        let later = Task { await self.fix(wait: longest) }
-        let soon = await fix(wait: grace)
-        if let soon { return (soon, nil) }
-        return (Self.toSend(soon, last: manager.location), later)
+    func graceFix() async -> CLLocation? { await fix(wait: grace) }
+
+    var known: CLLocation? { allowed ? Self.toSend(nil, last: manager.location) : nil }
+
+    #if TERMINUS_APP
+        func now() async -> (known: CLLocation?, new: Task<CLLocation?, Never>?) {
+            let known = await logged { self.known }
+            if !allowed || known.map({ Self.fresh($0.timestamp, maxAge: Self.freshS) }) == true { return (known, nil) }
+            return (known, Task { await self.fix(wait: longest) })
+        }
+    #endif
+
+    private func logged(_ find: () async -> CLLocation?) async -> CLLocation? {
+        let asked = Date()
+        let got = await find()
+        PerfLog.write("location_wait", ms: Date().timeIntervalSince(asked) * 1000, start: .warm, [("fix", got == nil ? "no" : "yes")])
+        return got
     }
 
     nonisolated static let freshS: TimeInterval = 60
@@ -95,9 +102,11 @@ final class Locator: NSObject, CLLocationManagerDelegate {
 
     nonisolated static func refreshAgain(sent: CLLocation?, new: CLLocation?, sentAt: Date = Date()) -> Bool {
         guard let new, new !== sent, (new.accAt(new.timestamp) ?? 0) <= maxAccM else { return false }
-        guard let sent, (sent.accAt(sentAt) ?? 0) <= maxAccM else { return true }
+        guard let sent, !unplaced(sent, at: sentAt) else { return true }
         return new.distance(from: sent) > movedM
     }
+
+    nonisolated static func unplaced(_ sent: CLLocation?, at: Date) -> Bool { sent.map { ($0.accAt(at) ?? 0) > maxAccM } ?? true }
 
     nonisolated static func fresh(_ at: Date, maxAge: TimeInterval, now: Date = Date()) -> Bool {
         now.timeIntervalSince(at) < maxAge

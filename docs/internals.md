@@ -4224,7 +4224,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
 - **Refreshing (rule 2).** Every loop runs only while its screen is on
   screen and the app active. Now's answer every 30 s (`AppModel.pollS`),
   with today's list beside it, from the same place, when that is due (`dayDue`: none yet, two
-  minutes old, or in another language), or after it when the answer changed
+  minutes old, in another language, failed last time, or last asked with no
+  usable place when the card now has one), or after it when the answer changed
   the trip; while the last answer failed, the answer alone.
   Nearby is asked at the same pace; the Stops tab's pinned stop showing and the one
   either side in one `/me/stops` request every 15 s (`BusPinned.window`,
@@ -4306,12 +4307,24 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   The account's language and clock follow the account: one chosen on
   another device is applied here, one picked here before the account had
   one goes to it (`followAccount`); `TERMINUS_LANG` pins this phone's.
-- **Location.** Only while the app is in use (`Locator`). A fix under 60 s
-  old is used without asking again; an answer waits at most 1.5 s for a
-  new one, then goes with the last fix if it's under 10 minutes old (its
-  `acc` grown by 1.3 m/s since), and asks once more when the new fix comes
-  if it's 50 m from the one sent or the one sent was dropped (`acc` over
-  200 m, `MAX_FIX_ACC_M`) (`quickFix`, `refreshAgain`).
+- **Location.** Only while the app is in use (`Locator`). When someone is
+  waiting (a launch, a return, a chip, a pull), the card is asked for at once
+  with the known place: the system's last fix, under 10 minutes old, its `acc`
+  grown by 1.3 m/s since. If that is over 60 s old, or there is none, a new fix
+  is asked for in the same moment, 6 s at most, and the card asked for once more
+  when it is 50 m from the one sent or the one sent was none or too vague (`acc`
+  over 200 m, `MAX_FIX_ACC_M`) (`now`, `refreshAgain`). With none, or a vague
+  one, the foot says "Finding where you are…" until then. Today's list always
+  goes with a place the card was asked from: beside the first request when it
+  has one, and again beside the second; held for the fix when it has none, then
+  sent alone if the fix fails. There is never a third
+  request, and a chip, a button on the card, a new refresh, leaving the tab or
+  signing out drops the second; an older answer never replaces a newer one. The
+  30 s poll, which nobody waits for, waits up to 1.5 s for the fix and asks once
+  (`soonFix`): otherwise someone walking would ask twice a poll. Nearby does the
+  same, but with no known place waits those 1.5 s before its first request.
+  Stops sends the known place, and a new fix serves its next poll. Why: the
+  location ADR.
 - **Sign-in and pairing.** Codes are six characters from
   `23456789ABCDEFGHJKMNPQRSTVWXYZ` (no 0/O, 1/I/L), as `PAIR_ALPHABET`.
   A paste can bring words or land after typed text: the code is the last
@@ -4398,6 +4411,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   shows first, and is the wrong one); for a fresh card, the launch. An old
   card ends `launch_first_card` no more than a skeleton does, since nobody can
   act on it; a debug build logs it as `launch_old_card`, which is never sent.
+  Nor is `card_settled`, the end of the launch's search for a place: its second
+  answer, or the fix's failure.
   A path never outlives what began it: a request it needs that fails drops it,
   and so does leaving its tab. A return to Stops with no counts kept or on their
   way, and none due for up to a minute, isn't timed. Clearing the session, leaving the app, anything

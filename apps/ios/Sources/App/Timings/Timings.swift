@@ -35,14 +35,17 @@ import UIKit
 
     private static func beginOpening(at: TimeInterval, start: TimingStart) {
         clock.begin(.firstFrame, at: at, start: start)
-        if Servers.isDebug { clock.begin(.oldCard, at: at, start: start) }
+        if Servers.isDebug {
+            clock.begin(.oldCard, at: at, start: start)
+            clock.begin(.settledCard, at: at, start: start)
+        }
         clock.begin(.firstCard, at: at, start: start)
         clock.begin(.freshCard, at: at, start: start, cards: .askedSince(Date()))
         TimingSender.shared.hold(until: Date().addingTimeInterval(PathClock.longestMs / 1000))
     }
 
     static func opened(cardsToCome: Bool) {
-        if !cardsToCome { drop(.oldCard, .firstCard, .freshCard) }
+        if !cardsToCome { drop(.oldCard, .firstCard, .freshCard, .settledCard) }
         reached(.firstFrame)
     }
 
@@ -164,7 +167,7 @@ import UIKit
     }
 
     private static func launchFacts(_ timing: PathClock.Timing, _ at: TimeInterval) -> [(String, String)] {
-        guard timing.start == .cold, [.firstFrame, .oldCard, .firstCard, .freshCard].contains(timing.path) else { return [] }
+        guard timing.start == .cold, [.firstFrame, .oldCard, .firstCard, .freshCard, .settledCard].contains(timing.path) else { return [] }
         return [("since_launched", String(Int(((at - launchedAt) * 1000).rounded())))]
     }
 

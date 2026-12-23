@@ -75,6 +75,7 @@
 "Update" = "更新";
 "Updated %@" = "%@ 更新";
 "Updating times…" = "正在更新时间…";
+"Finding where you are…" = "正在确定你的位置…";
 "Walk is longer" = "步行更久";
 "We'll look at this answer, and reply to %@ if we need to know more." = "我们会查看这个答案，需要了解更多时会回复到 %@。";
 "We'll reply to %@. This answer is sent with your report." = "我们会回复到 %@。这个答案会随反馈一起发送。";

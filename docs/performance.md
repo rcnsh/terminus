@@ -604,14 +604,14 @@ tick after the content was set: a frame that has it has been drawn.
 | P8.live | switching Live Activity on, a class due | ActivityKit taking the activity |
 
 - `P1`, `P3b`, `P4.nearby` and `P4.now` are also taken with `.nofix` after
-  the id: location allowed, and none to be had. The app waits up to 1.5 s for
-  one. Everywhere else the last fix is seconds old, at PGP. Each run checks
+  the id: location allowed, and none to be had. Nearby waits up to 1.5 s for
+  one; the card goes without. Everywhere else the last fix is seconds old, at PGP. Each run checks
   the app's own `location_wait` line, and is taken again if it was wrong.
 - `openOld` makes the kept card old by changing two times in the app's kept
   answer (`next.json` in its group folder) between runs: when it was said and
   when it goes stale. `openKnown` clears the simulator's location after a
-  launch and waits 70 s, so the last fix is one the app would once have
-  waited to replace; ten runs take a quarter of an hour.
+  launch and waits 70 s, so the app asks with a known place and looks for a
+  new one; ten runs take a quarter of an hour.
 - **A cold launch without the automation.** `agent-device` turns
   accessibility and automation on, and both stay on. iOS then loads their
   bundles into each app that starts: a saved card came 0.80 s after `didFinishLaunching` instead of

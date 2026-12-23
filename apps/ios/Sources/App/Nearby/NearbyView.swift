@@ -35,12 +35,12 @@ struct NearbyView: View {
         .timed(.tab(.nearby)) { model.stops != nil }
         .task(id: shown) {
             guard shown else { return }
-            if locator.undecided { locator.ask() }
+            await locator.decide()
             await model.poll()
         }
-        .onChange(of: locator.status) { _, _ in
+        .onChange(of: locator.status) { before, _ in
             model.locationChanged()
-            if shown { Task { await model.load(restart: true) } }
+            if shown, before != .notDetermined { Task { await model.load(restart: true) } }
         }
     }
 
@@ -58,8 +58,10 @@ struct NearbyView: View {
     }
 
     @ViewBuilder private var footer: some View {
-        let parts = [model.error, model.fetchedAt.map { L("Updated %@", campusTime($0.addingTimeInterval(ServerClock.skew))) }]
-            .compactMap { $0 }
+        let parts = [
+            model.error, model.fetchedAt.map { L("Updated %@", campusTime($0.addingTimeInterval(ServerClock.skew))) },
+            model.finding ? L("Finding where you are…") : nil,
+        ].compactMap { $0 }
         if model.loading || !parts.isEmpty {
             HStack(spacing: 0) {
                 if model.loading {

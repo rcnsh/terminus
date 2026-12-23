@@ -4,9 +4,13 @@ import XCTest
 
 @MainActor final class LaunchRequestsTests: XCTestCase {
     private let app = AppModel.shared
+    private let real = Locator.shared
+    private let gps = FakeManager()
 
     override func setUp() async throws {
         app.clearLocal()
+        gps.held = fix(ago: 5)
+        Locator.shared = Locator(manager: gps)
         FakeServer.start(FakeServer.account)
         FakeServer.hold(FakeServer.next)
         Shared.defaults.set("you@u.nus.edu", forKey: "email")
@@ -20,7 +24,10 @@ import XCTest
         await FakeServer.quiet()
     }
 
-    override func tearDown() async throws { await FakeServer.signOut() }
+    override func tearDown() async throws {
+        Locator.shared = real
+        await FakeServer.signOut()
+    }
 
     private var asked: [String] { FakeServer.asked.filter { $0 != FakeServer.push }.sorted() }
 

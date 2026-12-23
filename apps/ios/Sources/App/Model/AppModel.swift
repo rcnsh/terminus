@@ -22,7 +22,10 @@ final class AppModel {
     private(set) var answers: [Target: NextAnswer] = [:]
     var answer: NextAnswer? { answers[target] }
     var plan: NextAnswer? { answers[.plan] }
-    private(set) var loading = false
+    private var inFlight = 0
+    var loading: Bool { inFlight > 0 }
+    private(set) var finding = false
+    var onScreen = false { didSet { if oldValue, !onScreen { dropSecond() } } }
     private(set) var error: String?
     private(set) var fetchedAt: Date? {
         didSet { if setupUnknown, fetchedAt != nil { Task { await refreshMe() } } }
@@ -33,7 +36,8 @@ final class AppModel {
     private(set) var day: DayPlan?
     private var dayFetched: Date?
     private var dayLang: String?
-    private var dayAsking: (session: Int, lang: String)?
+    private var dayPlaced = false
+    private var dayAsking: (session: Int, lang: String, placed: Bool)?
     private(set) var removed: Removed?
     private(set) var signalling = false
     private(set) var updateRequired = Outdated.required
@@ -160,6 +164,7 @@ final class AppModel {
     }
 
     func clearLocal() {
+        dropSecond()
         Timings.dropAll()
         TripSync.signedOut()
         TokenStore.clear()
@@ -242,56 +247,97 @@ final class AppModel {
 
     private var loadTask: Task<Void, Never>?
     private var loadID = 0
+    private var waitingForFix = false
+    private var second: Task<Void, Never>?
+    private var asks = 0
+    private var newestShown: [Target: Int] = [:]
+    private var dayAsks = 0
+    private var newestDay = 0
 
-    func load(restart: Bool = false) async {
+    func load(restart: Bool = false, waiting: Bool = true) async {
         guard let token else { return }
         if loadTask != nil {
-            if !restart {
+            if !restart, !(waiting && waitingForFix) {
                 await loadTask?.value
                 return
             }
             loadTask?.cancel()
         }
+        dropSecond()
         loadID += 1
+        waitingForFix = false
         let id = loadID
-        let task = Task { await fetch(token: token) }
+        let task = Task { await fetch(token: token, waiting: waiting) }
         loadTask = task
         await task.value
         if loadID == id { loadTask = nil }
     }
 
-    private func fetch(token: String) async {
-        let gen = session
-        loading = true
-        defer { if gen == session { loading = false } }
-        let (loc, later) = await Locator.shared.quickFix()
-        let sentAt = Date()
+    private func fetch(token: String, waiting: Bool) async {
+        inFlight += 1
+        defer { inFlight -= 1 }
         let mine = loadID
-        let t = target
-        let dayWaits = t == .plan && later != nil
-        if let later {
-            Task {
-                let new = await later.value
-                guard gen == session, mine == loadID else { return }
-                guard Locator.refreshAgain(sent: loc, new: new, sentAt: sentAt) else {
-                    if dayWaits, dayDue { askDay(from: loc) }
-                    return
-                }
-                await load(restart: true)
-            }
+        let place: CLLocation?
+        var new: Task<CLLocation?, Never>?
+        if waiting {
+            (place, new) = await Locator.shared.now()
+        } else {
+            waitingForFix = true
+            place = await Locator.shared.soonFix()
+            if mine == loadID { waitingForFix = false }
         }
-        let api = Api(token: token)
-        let dayToo = t == .plan && !dayWaits && error == nil && dayDue
-        if dayToo { askDay(from: loc) }
+        guard mine == loadID, !Task.isCancelled else { return }
+        let t = target
+        let dayWaits = t == .plan && new != nil && Locator.unplaced(place, at: Date())
+        if let new { follow(new, after: place, for: t, dayWaits: dayWaits, token: token) } else { Timings.drop(.settledCard) }
+        let dayToo = t == .plan && !dayWaits && error == nil && dayDue(from: place)
+        if dayToo { askDay(from: place) }
+        await ask(t, from: place, token: token, dayAsked: dayToo || dayWaits)
+    }
+
+    private func follow(_ new: Task<CLLocation?, Never>, after place: CLLocation?, for t: Target, dayWaits: Bool, token: String) {
+        let sentAt = Date()
+        finding = Locator.unplaced(place, at: sentAt)
+        second = Task {
+            let fix = await new.value
+            guard !Task.isCancelled else { return }
+            if Locator.refreshAgain(sent: place, new: fix, sentAt: sentAt) {
+                inFlight += 1
+                if t == .plan { askDay(from: fix) }
+                await ask(t, from: fix, token: token, dayAsked: true, isSecond: true)
+                inFlight -= 1
+                guard !Task.isCancelled else { return }
+            } else if dayWaits, dayDue(from: place) {
+                askDay(from: place)
+            }
+            finding = false
+            second = nil
+            Timings.reached(.settledCard)
+        }
+    }
+
+    private func dropSecond() {
+        second?.cancel()
+        second = nil
+        finding = false
+    }
+
+    private func ask(_ t: Target, from place: CLLocation?, token: String, dayAsked: Bool = false, isSecond: Bool = false) async {
+        let gen = session
+        asks += 1
+        let mine = asks
+        func isNews() -> Bool { gen == session && !Task.isCancelled && mine > newestShown[t] ?? 0 }
         do {
-            let a = try await api.next(t, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
-            guard gen == session, !Task.isCancelled else { return }
+            let a = try await Api(token: token).next(
+                t, lat: place?.coordinate.latitude, lon: place?.coordinate.longitude, acc: place?.acc)
+            guard isNews() else { return }
+            newestShown[t] = mine
             if t == .plan {
                 let before = answers[.plan]
                 keep(a)
                 let changed = before.map { $0.dest?.label != a.dest?.label || $0.phase != a.phase } ?? false
-                if !dayToo, !dayWaits, dayDue || changed {
-                    askDay(from: loc)
+                if !dayAsked, changed || dayDue(from: place) {
+                    askDay(from: place)
                 }
             }
             answers[t] = a
@@ -301,34 +347,28 @@ final class AppModel {
             error = nil
             updateRequired = false
             Task { await SettingsModel.shared.prepare() }
-        } catch is CancellationError {
-        } catch let e as ApiError {
-            guard gen == session else { return }
-            if !Task.isCancelled { Timings.drop(TimedPath.on(.now)) }
-            if e.updateRequired {
-                updateRequired = true
-                error = nil
-            } else if e.status == 401 {
-                rejected(token, reason: signedOutHere)
-            } else {
-                error = e.message
-            }
-        } catch is DecodingError {
-            if gen == session {
-                Timings.drop(TimedPath.on(.now))
-                error = L("Unexpected response from terminus")
-            }
+        } catch let e as ApiError where e.status == 401 && !e.updateRequired {
+            if gen == session { rejected(token, reason: signedOutHere) }
         } catch {
-            if gen == session, (error as? URLError)?.code != .cancelled {
-                Timings.drop(TimedPath.on(.now))
-                self.error = L("Offline")
+            guard isNews(), !isSecond else { return }
+            switch error {
+            case is CancellationError: return
+            case let e as ApiError where e.updateRequired:
+                updateRequired = true
+                self.error = nil
+            case let e as ApiError: self.error = e.message
+            case is DecodingError: self.error = L("Unexpected response from terminus")
+            case let e as URLError where e.code == .cancelled: return
+            default: self.error = L("Offline")
             }
+            Timings.drop(TimedPath.on(.now))
         }
     }
 
-    private var dayDue: Bool {
-        if let dayAsking, dayAsking == (session, Lang.header) { return false }
-        return day == nil || (dayFetched.map { -$0.timeIntervalSinceNow > 120 } ?? true) || dayLang != Lang.header
+    private func dayDue(from place: CLLocation?) -> Bool {
+        let placed = !Locator.unplaced(place, at: Date())
+        if let dayAsking, dayAsking.session == session, dayAsking.lang == Lang.header { return placed && !dayAsking.placed }
+        return (placed && !dayPlaced) || day == nil || (dayFetched.map { -$0.timeIntervalSinceNow > 120 } ?? true) || dayLang != Lang.header
     }
 
     private func key(_ t: Target) -> String {
@@ -347,24 +387,30 @@ final class AppModel {
         return (answeredAt[k] ?? .distantPast) >= start ? .updated : .failed
     }
 
-    func loadDay() async { await askDay(from: Locator.shared.last)?.value }
+    func loadDay() async { await askDay(from: Locator.shared.known)?.value }
 
     @discardableResult private func askDay(from loc: CLLocation?) -> Task<Void, Never>? {
         guard let token else { return nil }
         let gen = session
-        let asking = (gen, Lang.header)
-        dayAsking = asking
+        let placed = !Locator.unplaced(loc, at: Date())
+        dayAsking = (gen, Lang.header, placed)
+        dayAsks += 1
+        let mine = dayAsks
         return Task {
-            defer { if let now = dayAsking, now == asking { dayAsking = nil } }
+            defer { if mine == dayAsks { dayAsking = nil } }
             do {
                 let (d, data, lang) = try await Api(token: token).day(
                     lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
-                guard gen == session else { return }
+                guard gen == session, mine > newestDay else { return }
+                newestDay = mine
                 day = d
                 dayFetched = Date()
+                dayPlaced = placed
                 dayLang = lang
                 Shared.lastDay = data
-            } catch {}
+            } catch {
+                if gen == session, mine == dayAsks { dayFetched = nil }
+            }
         }
     }
 
@@ -375,6 +421,7 @@ final class AppModel {
             return
         }
         guard !signalling else { return }
+        dropSecond()
         signalling = true
         error = nil
         let gen = session
@@ -399,11 +446,12 @@ final class AppModel {
 
     func step(_ s: Step, to: StepTarget?, dir: String?) {
         guard let token, !signalling else { return }
+        dropSecond()
         signalling = true
         error = nil
         let gen = session
         let t = s.trip.hasPrefix("place:") || s.trip.hasPrefix("to:") ? target : .plan
-        let loc = Locator.shared.last
+        let loc = Locator.shared.known
         Task {
             defer { if gen == session { signalling = false } }
             do {
@@ -413,6 +461,7 @@ final class AppModel {
                 if t == .plan {
                     applyPlan(a)
                 } else {
+                    replaced(t)
                     answers[t] = a
                     places = a.places
                     fetchedAt = Date()
@@ -433,6 +482,7 @@ final class AppModel {
 
     func choose(_ s: Suggestion, accept: Bool) {
         guard let token, !signalling else { return }
+        dropSecond()
         signalling = true
         Task {
             do {
@@ -448,6 +498,7 @@ final class AppModel {
 
     func removeFromToday(_ item: DayPlan.Item) {
         guard let token, var d = day else { return }
+        dropSecond()
         let at = d.items.firstIndex { $0.key == item.key } ?? 0
         let before = at + 1 < d.items.count ? d.items[at + 1].key : nil
         d.items.removeAll { $0.key == item.key }
@@ -472,6 +523,7 @@ final class AppModel {
 
     func undoRemove() {
         guard let r = removed, !r.failed, let token else { return }
+        dropSecond()
         removed = nil
         let gen = session
         Task {
@@ -495,7 +547,13 @@ final class AppModel {
         TripSync.answered(a)
     }
 
+    private func replaced(_ t: Target) {
+        asks += 1
+        newestShown[t] = asks
+    }
+
     private func applyPlan(_ a: NextAnswer) {
+        replaced(.plan)
         answers[.plan] = a
         places = a.places
         keep(a)
@@ -506,7 +564,7 @@ final class AppModel {
     func goLater(atMin: Int) async -> String? {
         guard let token, target != .plan else { return nil }
         let gen = session
-        let loc = await Locator.shared.quickFix().fix
+        let loc = Locator.shared.known
         do {
             let a = try await Api(token: token).once(
                 target, atMin: atMin, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
@@ -530,7 +588,7 @@ final class AppModel {
 
     func reload() async {
         await load(restart: true)
-        if dayDue { await loadDay() }
+        if second == nil || target != .plan, dayDue(from: Locator.shared.known) { await loadDay() }
     }
 
     func loadDestinations() {
@@ -567,8 +625,10 @@ final class AppModel {
     static let pollS: TimeInterval = 30
 
     func poll() async {
+        var waiting = true
         while !Task.isCancelled {
-            await load()
+            await load(waiting: waiting)
+            waiting = false
             try? await Task.sleep(for: .seconds(max(Self.pollS, Quiet.wait())))
         }
     }

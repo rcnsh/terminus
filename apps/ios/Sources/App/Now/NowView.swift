@@ -147,6 +147,7 @@ struct NowView: View {
                     .accessibilityHidden(true)
             }
         }
+        .onChange(of: onScreen && scenePhase == .active, initial: true) { _, shown in app.onScreen = shown }
         .task(id: onScreen && scenePhase == .active) {
             guard onScreen && scenePhase == .active else { return }
             await app.poll()
@@ -286,9 +287,11 @@ struct NowView: View {
     }
 
     private var footer: some View {
-        let parts = [app.error, app.updatedAt.map { L("Updated %@", campusTime($0)) }].compactMap { $0 }
+        let parts = [
+            app.error, app.updatedAt.map { L("Updated %@", campusTime($0)) }, app.finding ? L("Finding where you are…") : nil,
+        ].compactMap { $0 }
         return HStack(spacing: 0) {
-            if app.loading {
+            if app.loading || app.finding {
                 ProgressView()
                     .controlSize(.mini)
                     .padding(.trailing, 8)
