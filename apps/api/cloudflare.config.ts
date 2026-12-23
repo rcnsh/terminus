@@ -96,6 +96,7 @@ export default defineConfig(({ mode }) => {
 			],
 			env: {
 				EMAIL_FROM: bindings.text("login@terminus.run"),
+				TURNSTILE: bindings.text("off"),
 				TURNSTILE_SITE_KEY: bindings.text("0x4AAAAAAFHR71tKL907Buou"),
 				TURNSTILE_HOSTNAMES: bindings.text(`${s.domain},${s.oldDomain}`),
 				CF_ACCOUNT_ID: bindings.text("31e51704ff7169c03d7014c3a1e5f110"),

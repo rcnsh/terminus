@@ -952,12 +952,15 @@ export async function verifyTurnstile(env: Env, token: unknown, ip: string | nul
 
 export const TURNSTILE_ACTION = 'signin';
 
+export const asksHuman = (env: Env): boolean => env.TURNSTILE !== 'off' && Boolean(env.TURNSTILE_SECRET);
+
 export async function checkTurnstile(
   env: Env,
   token: unknown,
   ip: string | null,
   fetchImpl: typeof fetch = fetch,
 ): Promise<'ok' | 'failed' | 'unavailable'> {
+  if (env.TURNSTILE === 'off') return 'ok';
   if (!env.TURNSTILE_SECRET) {
     if (env.TURNSTILE_SITE_KEY) console.error('TURNSTILE_SITE_KEY is set but TURNSTILE_SECRET is not; refusing sign-ins');
     return env.TURNSTILE_SITE_KEY ? 'failed' : 'ok';

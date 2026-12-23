@@ -27,7 +27,8 @@
 - no human check, unless `STUB_TURNSTILE` asks for one: `passes`, `blocks`,
   `asks` (it always wants the person), and `passes-unseen` or `blocks-unseen`
   for an invisible widget. The site's own key is a managed widget: unseen
-  unless Cloudflare wants the person, as `asks` does. The page then runs
+  unless Cloudflare wants the person, as `asks` does. Both sites have the
+  check switched off (`TURNSTILE`, ADR 0034); the stub is where it still runs. The page then runs
   Cloudflare's real widget with its test key for that answer, so it needs the
   internet; the stub
   answers `siteverify` itself. Look at it in a visible Chromium, at

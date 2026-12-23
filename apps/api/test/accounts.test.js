@@ -112,6 +112,25 @@ test('Turnstile: enforced once a secret is set', async () => {
   assert.ok(verify.every((u) => u.includes('challenges.cloudflare.com')));
 });
 
+test('Turnstile switched off: neither way in asks for a token or calls Cloudflare, with the key and secret still set', async () => {
+  const { env, email } = setup();
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    return Response.json({ success: false });
+  };
+  const off = { ...env, TURNSTILE: 'off', TURNSTILE_SECRET: 's', TURNSTILE_SITE_KEY: 'site', TURNSTILE_HOSTNAMES: 'terminus.run' };
+  assert.equal((await (await call(off, '/api/auth/config')).json()).turnstileSiteKey, null);
+  assert.equal((await call(off, '/api/auth/login', { method: 'POST', body: { email: INVITED } })).status, 200);
+  assert.equal(email.sent.length, 1);
+  assert.equal((await call(off, '/api/auth/anon/web', { method: 'POST', body: {} })).status, 201);
+  assert.equal(await checkTurnstile(off, 'a-token', null), 'ok');
+  assert.deepEqual(asked, []);
+  const on = { ...off, TURNSTILE: 'on' };
+  assert.equal((await (await call(on, '/api/auth/config')).json()).turnstileSiteKey, 'site');
+  assert.equal((await call(on, '/api/auth/anon/web', { method: 'POST', body: {} })).status, 400);
+});
+
 test('Turnstile not answering: sign-in says try again later (503), not that the check failed', async () => {
   const { env, email } = setup();
   globalThis.fetch = async () => {

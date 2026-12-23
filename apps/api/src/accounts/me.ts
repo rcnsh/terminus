@@ -16,6 +16,7 @@ import {
   forgetSignInCode,
   endAllSessions,
   exportAccount,
+  asksHuman,
   checkTurnstile,
   endSession,
   listDevices,
@@ -900,7 +901,7 @@ export async function handleMe(
   }
 
   if (path === '/api/auth/config' && req.method === 'GET') {
-    return json({ turnstileSiteKey: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY ?? null) : null });
+    return json({ turnstileSiteKey: asksHuman(env) ? (env.TURNSTILE_SITE_KEY ?? null) : null });
   }
 
   if (path === '/api/auth/login' && req.method === 'POST') {

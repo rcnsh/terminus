@@ -140,7 +140,7 @@ Secrets go in `apps/api/.dev.vars` locally (template:
 | `NEXTBUS_APP_VERSION` | yes | Current uNivUS release string. KV `config:appVersion` overrides it |
 | `ALERT_EMAIL` | yes | Where outage alerts and feedback go |
 | `HEALTH_TOKEN` | yes | Operator token (`x-health-token`): dashboard, `/api/health?probe=1` |
-| `TURNSTILE_SECRET` | yes | Turnstile on web sign-in. Unset: the check is skipped |
+| `TURNSTILE_SECRET` | yes | Turnstile on web sign-in, used while `TURNSTILE` is `on`. Unset: the check is skipped |
 | `FCM_SERVICE_ACCOUNT` | yes | Firebase service account JSON, for Android push |
 | `VAPID_PRIVATE_KEY` | yes | Web Push key, a P-256 JWK (`apps/api/scripts/deploy/vapid-key.mjs`) |
 | `LTA_ACCOUNT_KEY` | no | LTA DataMall key, for public buses. Unset: shuttles only |
@@ -159,6 +159,7 @@ Plain variables, set in the config:
 | Variable | What |
 | --- | --- |
 | `EMAIL_FROM` | Sender for sign-in mail (a domain onboarded to Email Sending) |
+| `TURNSTILE` | `off`: web sign-in asks for no human check, whatever else is set (ADR 0034). `on` with a deploy brings it back |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_HOSTNAMES` | Turnstile's public key, and the hostnames a pass must come from |
 | `CF_ACCOUNT_ID` | Account owning the Analytics Engine dataset |
 | `PUBLIC_ORIGIN` | The site's origin. Set on the beta; default `https://terminus.run` |

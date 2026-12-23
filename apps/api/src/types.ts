@@ -20,6 +20,7 @@ export interface Env {
   EMAIL_FROM?: string;
   RL_AUTH?: RateLimit;
   ALERT_EMAIL?: string;
+  TURNSTILE?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET?: string;
   TURNSTILE_HOSTNAMES?: string;

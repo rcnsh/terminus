@@ -137,7 +137,8 @@ cloudflare.config.ts, besides the six above: `ALERT_EMAIL` (where outage
 alerts and feedback go), `HEALTH_TOKEN` (the operator's `x-health-token`),
 `TURNSTILE_SECRET` (Turnstile on sign-in; unset, the check is skipped; a
 pass counts only for the `signin` action on the Worker's own
-`TURNSTILE_HOSTNAMES`),
+`TURNSTILE_HOSTNAMES`; `TURNSTILE` is `off` on both sites, so neither asks
+for the check: ADR 0034 says why, and `on` with a deploy brings it back),
 `FCM_SERVICE_ACCOUNT` (push to Android) and `VAPID_PRIVATE_KEY` (Web Push).
 Not declared, so a site deploys without them: `APNS_KEY`, `APNS_KEY_ID` and
 `APNS_TEAM_ID` (push to the iPhone app; see "APNs"), `LTA_ACCOUNT_KEY` (public
@@ -239,7 +240,8 @@ host usually owns a whole /64 and keying on the full address would give it
 2^64 buckets; `::ffff:` addresses are keyed as the IPv4 they carry.
 
 Every response gets the same hardening (`withSecurityHeaders`). The CSP
-lists exactly what the site loads: Turnstile, the QR library from cdnjs
+lists exactly what the site loads: Turnstile (kept while the check is switched
+off, so that switching it on is one word), the QR library from cdnjs
 (`QR_LIB`, which the account page loads with SRI from its own copy of the
 address; `test/http.test.js` keeps the two the same), the map's workers
 (MapLibre starts them from its own same-origin file, so `worker-src 'self'`)
@@ -1419,6 +1421,10 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
 - Emailed links use the Worker's own site (`emailOrigin`, after
   `linkOrigin`), whatever hostname the request came in on (a workers.dev
   preview); only local development uses the request's origin.
+- With `TURNSTILE` `off`, as on both sites (ADR 0034), the check is skipped
+  whole: `/api/auth/config` gives no site key, the page loads nothing from
+  Cloudflare, and neither route calls siteverify, whatever key and secret are
+  set. The rest of this is the check switched on.
 - A Turnstile site key without its secret is a broken rotation, and refuses
   sign-in rather than quietly opening it. Turnstile not answering, or
   refusing our secret, is logged and told to the visitor as "try again",
@@ -1666,7 +1672,7 @@ map; and Settings. It uses the same routes as the account page, with the session
     `terminus.ended` in the tab's storage outlives the reload, and goes when
     the form is next shown. With the mark there, or storage blocked, the page
     says "You’re signed out." with a button instead (`sessionEnded`).
-  - *The human check* is the same widget and the same server check. Its box stays
+  - *The human check*, when it is switched on (ADR 0034 has it off), is the same widget and the same server check. Its box stays
     in the page behind setup (`.signin.behind`, drawn but see-through, as a
     browser may stop a hidden frame: at `opacity: 0` Chromium draws the box's
     frame once a second, at 0.01, which `api.js` uses for its own hidden frames,
