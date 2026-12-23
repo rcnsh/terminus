@@ -80,6 +80,7 @@ final class AppModel {
     private var dayWaiting: (day: DayPlan, from: Here, token: String)?
     private var dayAhead: (day: DayPlan, from: Here, token: String, at: Date)?
     private var planFrom: Here?
+    private var planAnswersAButton = false
     private var dayPlace: Here?
     private var dayFailures = 0
     private var listIsForElsewhere = false
@@ -300,9 +301,10 @@ final class AppModel {
         planKept = false
     }
 
-    private func took(_ a: NextAnswer, from here: Here, token: String) {
+    private func took(_ a: NextAnswer, from here: Here, token: String, answersAButton: Bool = false) {
         plan = a
         planFrom = here
+        planAnswersAButton = answersAButton
         planKept = false
         planFetched = Date()
         listIsForElsewhere = isListForElsewhere(cardFrom: here)
@@ -314,7 +316,7 @@ final class AppModel {
     }
 
     private func isListForElsewhere(cardFrom here: Here) -> Bool {
-        guard !here.rough else { return listIsForElsewhere }
+        guard !planAnswersAButton else { return listIsForElsewhere }
         guard let dayPlace else { return listIsForElsewhere || (answerError != nil && day != nil) }
         if dayPlace.isNear(here) { return false }
         let itsOwnIsComing = dayOnItsWay != nil && dayFrom?.isNear(here) == true
@@ -475,7 +477,7 @@ final class AppModel {
             let api = Api(token: token)
             let a = try await request(api)
             guard gen == session else { return nil }
-            took(a, from: Here(nil), token: token)
+            took(a, from: Here(nil), token: token, answersAButton: true)
             updated = ServerClock.now
             error = nil
             await askDay(api, Here(nil)).value
@@ -1314,7 +1316,7 @@ final class AppModel {
             guard let d, let token = api.token else {
                 dayFailed = true
                 dayFailures += 1
-                if let dayPlace, let planFrom, !planFrom.rough, !dayPlace.isNear(planFrom) { listIsForElsewhere = true }
+                if let dayPlace, let planFrom, !planAnswersAButton, !dayPlace.isNear(planFrom) { listIsForElsewhere = true }
                 return
             }
             dayWaiting = (d, here, token)

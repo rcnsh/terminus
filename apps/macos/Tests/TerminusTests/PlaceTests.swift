@@ -345,6 +345,28 @@ extension TokenStoreTests {
         }
     }
 
+    @MainActor @Test func aListIsNotLeftUnderACardAskedForWithNoPlace() async {
+        #expect(TokenStore.write(FakeServer.token))
+        FakeServer.start()
+        cardsAndLists()
+        FakeServer.answer("/api/me/next", from: nil, with: card("home"))
+        FakeServer.answer("/api/me/day", from: nil, status: 503, with: "{}")
+        let at = FakePlace(held: place(300))
+        let app = AppModel(snapshot: true, locator: Locator(standIn: at, longestS: 0.2))
+        app.paired = true
+        defer { quit(app) }
+        await app.refresh()
+        await until { app.today?.note == "there" }
+        at.status = .denied
+        at.held = nil
+        app.dayFetched = Date().addingTimeInterval(-3_700)
+        for _ in 0..<2 {
+            await app.refresh()
+            try? await Task.sleep(for: .milliseconds(200))
+            #expect(app.plan?.label == "home" && app.today == nil)
+        }
+    }
+
     @MainActor @Test func aListThatKeepsFailingIsAskedForLessAndLessOften() async {
         let app = moving()
         defer { quit(app) }
