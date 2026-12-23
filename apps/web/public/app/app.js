@@ -279,6 +279,9 @@ let generation = 0;
 let lastPlan = null;
 let planAt = 0;
 let listNeeds = null;
+let listFailures = 0;
+let listFailedIn = 0;
+let listAskedAt = 0;
 
 let pending = 0;
 
@@ -345,7 +348,23 @@ async function askNext(to, fix, sentAt = Date.now(), asked = undefined) {
   return next;
 }
 
-const askDayAt = (fix, sentAt, asked = undefined) => get(`/api/me/day${query(fix ? fixQuery(fix, sentAt) : {})}`, asked).catch(() => null);
+function askDayAt(fix, sentAt, asked = undefined) {
+  listAskedAt = Date.now();
+  return get(`/api/me/day${query(fix ? fixQuery(fix, sentAt) : {})}`, asked).catch(() => null);
+}
+
+function countListFailures(isLive, refreshed) {
+  if (isLive) listFailures = 0;
+  else if (listFailedIn !== refreshed) {
+    listFailedIn = refreshed;
+    listFailures++;
+  }
+}
+
+function isListDue(isPlaced) {
+  if (listFailures > 1) return Date.now() - listAskedAt >= DAY_MS;
+  return !lastPlan || Date.now() - planAt >= DAY_MS || listNeeds === 'day' || (listNeeds === 'place' && isPlaced);
+}
 
 const nowWanted = () => document.visibilityState === 'visible' && (tab.get() ?? tabInAddress()) === 'now';
 
@@ -403,6 +422,7 @@ async function drawDay({ mine, answers, planAsked, nextAsked, isPlaced, isSecond
   if (plan === undefined) return;
   const isLive = plan?.cached === null;
   const usable = isLive || (plan !== null && isToday(plan.data));
+  if (mine === generation && (isLive || isSecond || !answers.isSecondAsked)) countListFailures(isLive, mine);
   if (isSecond) {
     await nextAsked;
     if (!answers.second || (!isLive && day.get())) return;
@@ -432,8 +452,7 @@ async function refreshNow({ timed, waiting, launch }) {
     if (mine !== generation) return;
     const sentAt = early?.sentAt ?? Date.now();
     const isPlaced = isUsable(sent, sentAt);
-    const isListBehind = listNeeds === 'day' || (listNeeds === 'place' && isPlaced);
-    const askDay = !timed || !lastPlan || isListBehind || Date.now() - planAt >= DAY_MS;
+    const askDay = !timed || isListDue(isPlaced);
     const heldDay = holdDay(() => askDayAt(sent, sentAt, early?.day));
     const isDayHeld = askDay && !early?.day && fresh !== null && !isPlaced;
     if (!askDay) heldDay.drop();

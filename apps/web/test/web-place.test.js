@@ -315,7 +315,7 @@ for (const [name, answer] of [
   ['fails', (one) => one.fails()],
   ['comes from a kept copy', (one) => one.answer(planOf('KEPT101'), KEPT)],
 ])
-  test(`a second list that ${name} leaves the first, and is asked for with each poll until one is fresh`, async () => {
+  test(`a second list that ${name} leaves the first, and is asked for with the next poll, then two minutes on, until one is fresh`, async () => {
     const place = fakePlace({ kept: fixAt(HERE, { ageMs: minutes(2) }) });
     const app = await openApp({ place });
     await app.day()[0].answer(planOf('HERE101'));
@@ -328,11 +328,15 @@ for (const [name, answer] of [
     assert.deepEqual(lats(app.day()), [HERE, FAR, FAR]);
     await answer(app.day()[2]);
     await poll(app, place);
+    assert.equal(app.day().length, 3);
+    setNow(NINE + minutes(3));
+    await poll(app, place);
     assert.deepEqual(lats(app.day()), [HERE, FAR, FAR, FAR]);
     await app.day()[3].answer(planOf('FAR101'));
     assert.match(today(), /FAR101/);
     await poll(app, place);
     assert.equal(app.day().length, 4);
+    setNow(NINE);
   });
 
 test('a first list that comes after the second failed is drawn, and is still not fresh', async () => {
@@ -385,6 +389,71 @@ for (const [name, answer] of [
     await poll(app, place);
     assert.deepEqual(lats(app.day()), [HERE, HERE]);
   });
+
+const tenMinutes = async (app, place, answerDay, from = 0) => {
+  const at = [];
+  for (let half = from + 1; half <= from + 20; half++) {
+    setNow(NINE + half * 30_000);
+    const before = app.day().length;
+    await poll(app, place);
+    if (app.day().length === before) continue;
+    at.push(half * 30);
+    await answerDay(app.day().at(-1));
+  }
+  return at;
+};
+
+for (const [name, answer] of [
+  ['fails', (one) => one.fails()],
+  ['comes from a kept copy', (one) => one.answer(DAY, KEPT)],
+])
+  test(`a list that ${name} for ten minutes goes again once at the next poll, then every two minutes`, async () => {
+    const place = fakePlace({ kept: fixAt(HERE) });
+    const app = await openApp({ place });
+    await app.next()[0].answer(CARD);
+    await answer(app.day()[0]);
+    assert.deepEqual(await tenMinutes(app, place, answer), [30, 150, 270, 390, 510]);
+    setNow(NINE);
+  });
+
+test('a fresh list ends the back-off: the next failure goes again with the next poll', async () => {
+  const place = fakePlace({ kept: fixAt(HERE) });
+  const app = await openApp({ place });
+  await app.next()[0].answer(CARD);
+  await app.day()[0].fails();
+  const answers = [(x) => x.fails(), (x) => x.answer(DAY), (x) => x.fails(), (x) => x.answer(DAY)];
+  assert.deepEqual(
+    (await tenMinutes(app, place, (one) => (answers.shift() ?? ((x) => x.answer(DAY)))(one))).slice(0, 4),
+    [30, 150, 300, 330],
+  );
+  setNow(NINE);
+});
+
+test('a first and a second list that both fail in one refresh are one failure', async () => {
+  const place = fakePlace({ kept: fixAt(HERE, { ageMs: minutes(2) }) });
+  const app = await openApp({ place });
+  await app.day()[0].fails();
+  await app.next()[0].answer(CARD);
+  await place.arrives(fixAt(FAR));
+  await app.next()[1].answer(CARD);
+  await app.day()[1].fails();
+  await poll(app, place);
+  assert.equal(app.day().length, 3);
+});
+
+test('a pull or a button asks for the list whatever has failed', async () => {
+  const place = fakePlace({ kept: fixAt(HERE) });
+  const app = await openApp({ place });
+  await app.next()[0].answer(CARD);
+  await app.day()[0].fails();
+  await poll(app, place);
+  await app.day()[1].fails();
+  await poll(app, place);
+  assert.equal(app.day().length, 2);
+  window.dispatchEvent(new Event('online'));
+  await pass(1_600);
+  assert.equal(app.day().length, 3);
+});
 
 test('nobody is waiting: a poll waits for the fix, then sends one request, wherever it lands', async () => {
   const place = fakePlace({ kept: fixAt(HERE) });
