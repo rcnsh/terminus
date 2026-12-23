@@ -397,6 +397,7 @@
     <string name="skips_class">Skip this class</string>
     <string name="skips_day">Skip every trip left today</string>
     <string name="something_wrong">Something went wrong</string>
+    <string name="still_making_account">Still making your account…</string>
     <string name="starting">Starting…</string>
     <string name="starts">Starts</string>
     <string name="starts_at">starts %1$s</string>

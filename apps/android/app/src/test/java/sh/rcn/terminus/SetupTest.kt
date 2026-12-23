@@ -35,6 +35,10 @@ class SetupTest {
         var shown = ProfileDoc(JSONObject(File(fixtures, "profile.json").readText()))
         var account: NewAccount? = null
         var refused = 0
+        var late = false
+        var leaving: Leaving? = null
+        var left = 0
+        var stayed = 0
 
         private val events =
             object : ProfileSaver.Events {
@@ -63,7 +67,12 @@ class SetupTest {
                 },
                 why = { NewAccount.Failed("no") },
                 show = { account = it },
+                late = { late = it },
+                lateMs = 60,
             )
+        val leave = SetupLeave(scope, account = { token != null || maker.made() }, show = { leaving = it })
+
+        fun leave(from: Leaving) = leave.start(from, left = { left++ }, stayed = { stayed++ })
 
         fun choose(change: ProfileChange) = saver.edit(shown, change = change)
 
@@ -156,6 +165,73 @@ class SetupTest {
         reply = CompletableDeferred(made)
         assertTrue(maker.start().await())
         assertEquals(2, calls)
+    }
+
+    @Test
+    fun aLeaveSaysSoFromTheTapAndEndsSetupOnce() = on {
+        maker.start()
+        choose(home)
+        leave(Leaving.SKIP)
+        assertEquals("busy before anything is waited for", Leaving.SKIP, leaving)
+        leave(Leaving.LAST_BUTTON)
+        assertEquals("one leave at a time", Leaving.SKIP, leaving)
+        rest()
+        assertFalse(late)
+        delay(120)
+        assertTrue("a long wait says what it is for", late)
+        assertEquals(0, left)
+        reply.complete(made)
+        rest()
+        assertEquals(1 to 0, left to stayed)
+        assertFalse(late)
+        assertEquals("the step stays out of use until setup is off the screen", Leaving.SKIP, leaving)
+        leave(Leaving.SKIP)
+        rest()
+        assertEquals(1, left)
+        assertEquals(1, calls)
+        leave.over()
+        assertNull(leaving)
+    }
+
+    @Test
+    fun aLeaveWhoseAccountFailsGivesTheStepBackWithItsChoices() = on {
+        maker.start()
+        choose(home)
+        leave(Leaving.LAST_BUTTON)
+        delay(120)
+        reply.completeExceptionally(IOException("offline"))
+        rest()
+        assertNull(leaving)
+        assertFalse(late)
+        assertEquals(0 to 1, left to stayed)
+        assertEquals(NewAccount.Failed("no"), account)
+        assertEquals(listOf("PGP"), shown.homeStops)
+        reply = CompletableDeferred(made)
+        maker.start().await()
+        rest()
+        assertEquals("trying again makes the account and leaves nothing pending", 0, left)
+        leave(Leaving.LAST_BUTTON)
+        rest()
+        assertEquals(1, left)
+    }
+
+    @Test
+    fun aQuickAccountNeverSaysItIsLate() = on {
+        reply.complete(made)
+        leave(Leaving.SKIP)
+        delay(120)
+        assertFalse(late)
+        assertEquals(1, left)
+    }
+
+    @Test
+    fun aLeaveIsForgottenWithTheAccountItWaitedFor() = on {
+        leave(Leaving.SKIP)
+        rest()
+        maker.forget()
+        rest()
+        assertNull(leaving)
+        assertEquals(0 to 0, left to stayed)
     }
 
     @Test

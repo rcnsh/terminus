@@ -30,6 +30,7 @@ import sh.rcn.terminus.Device
 import sh.rcn.terminus.ImportResult
 import sh.rcn.terminus.L
 import sh.rcn.terminus.Lang
+import sh.rcn.terminus.Leaving
 import sh.rcn.terminus.MapFiles
 import sh.rcn.terminus.Me
 import sh.rcn.terminus.NewAccount
@@ -44,6 +45,7 @@ import sh.rcn.terminus.SaveNotes
 import sh.rcn.terminus.SavedProfile
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Session
+import sh.rcn.terminus.SetupLeave
 import sh.rcn.terminus.SetupList
 import sh.rcn.terminus.SignInRequest
 import sh.rcn.terminus.Store
@@ -81,7 +83,8 @@ data class AccountState(
     val unplaced: List<sh.rcn.terminus.Unplaced> = emptyList(),
     val setupDue: Boolean = false,
     val newAccount: NewAccount? = null,
-    val finishing: Boolean = false,
+    val accountLate: Boolean = false,
+    val leaving: Leaving? = null,
     val setupDone: Boolean = false,
     val saveNote: SaveNote? = null,
 )
@@ -160,6 +163,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 else NewAccount.Failed(L.s(R.string.account_not_made, fail(e)))
             },
             show = { made -> _state.update { it.copy(newAccount = made) } },
+            late = { late -> _state.update { it.copy(accountLate = late) } },
         )
 
     fun start(onStarted: () -> Unit, onMade: () -> Unit) {
@@ -206,7 +210,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         loadCampus(again = true)
     }
 
-    private suspend fun haveAccount(): Boolean = store.token != null || maker.start().await()
+    private suspend fun haveAccount(): Boolean = store.token != null || maker.made()
+
+    private val leave =
+        SetupLeave(viewModelScope, account = { haveAccount() }, show = { from -> _state.update { it.copy(leaving = from) } })
 
     fun refresh() {
         val token = store.token ?: return
@@ -442,25 +449,25 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         sh.rcn.terminus.widget.Refresher.refreshSoon(app)
     }
 
-    fun finishSetup(onDone: (saves: (suspend () -> Unit)?) -> Unit) {
-        if (_state.value.finishing) return
-        _state.update { it.copy(finishing = true) }
-        viewModelScope.launch {
-            if (!haveAccount()) {
-                Waits.drop(Seen(Wait.OnboardingCard))
-                return@launch _state.update { it.copy(finishing = false) }
-            }
-            store.needsSetup = false
-            val choicesFirst = saver.saving
-            val p = _state.value.profile
-            if (p != null && "onboarding" !in p.seen) saver.edit(p) { it.markSeen("onboarding") }
-            saver.flush()
-            onDone(if (choicesFirst) saver::settled else null)
-            _state.update { it.copy(finishing = false, setupDone = true) }
-        }
-    }
+    fun finishSetup(from: Leaving, onDone: (saves: (suspend () -> Unit)?) -> Unit) =
+        leave.start(
+            from,
+            left = {
+                store.needsSetup = false
+                val choicesFirst = saver.saving
+                val p = _state.value.profile
+                if (p != null && "onboarding" !in p.seen) saver.edit(p) { it.markSeen("onboarding") }
+                saver.flush()
+                onDone(if (choicesFirst) saver::settled else null)
+                _state.update { it.copy(setupDone = true) }
+            },
+            stayed = { Waits.drop(Seen(Wait.OnboardingCard)) },
+        )
 
-    fun setupLeft() = _state.update { it.copy(setupDone = false) }
+    fun setupLeft() {
+        leave.over()
+        _state.update { it.copy(setupDone = false) }
+    }
 
     private var pollJob: Job? = null
     private var request: SignInRequest? = null
@@ -680,6 +687,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         importJob?.cancel()
         importJob = null
         maker.forget()
+        leave.over()
         onAccount = null
         saver.clear()
         notes.forget()

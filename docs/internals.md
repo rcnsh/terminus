@@ -4000,7 +4000,14 @@ How `apps/android` behaves where the code alone doesn't say why
   the profile the reply carries, with its `profileVersion`; an older
   server's reply has none, so it is asked for. The last button, Skip setup
   and an import wait for the account, and try again after a failure, which
-  leaves the step and its choices as they are. The list is then checked by
+  leaves the step and its choices as they are. While a leave waits
+  (`SetupLeave`) the button that was tapped says "Starting…" and the rest
+  of the step is dimmed and takes no tap, so a leave can't fire over a step
+  someone has moved on to; it stays so until setup is off the screen. When
+  the account fails, the step scrolls to the line that says so. After
+  3 s of any of these waits (`AccountMaker.made`) one line under the steps
+  says "Still making your account…". The phone's own Back still leaves the
+  app. The list is then checked by
   its ETag like any kept copy. Until setup ends nothing asks for the plan,
   the day or `/api/me` (`needsSetup` holds back the widgets' refresh too).
   The last tap sends what's unsaved: `next` and `day` go beside it when

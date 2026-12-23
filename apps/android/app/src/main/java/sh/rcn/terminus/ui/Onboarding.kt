@@ -28,6 +28,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -46,8 +47,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -60,10 +63,17 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -81,6 +91,7 @@ import sh.rcn.terminus.Campus
 import sh.rcn.terminus.Clock
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
+import sh.rcn.terminus.Leaving
 import sh.rcn.terminus.Locator
 import sh.rcn.terminus.NewAccount
 import sh.rcn.terminus.ProfileDoc
@@ -99,12 +110,13 @@ private const val STEPS = 4
 
 @Composable
 internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, main: MainViewModel) {
+    val c = MaterialTheme.colorScheme
     var step by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { if (state.profile == null) account.refresh() }
-    val finish = {
+    val leave = { from: Leaving ->
         Waits.left()
         Waits.begin(Wait.OnboardingCard)
-        account.finishSetup(main::afterSetup)
+        account.finishSetup(from, main::afterSetup)
     }
     LaunchedEffect(state.sharedLink) { if (state.sharedLink != null && step == 0) step = 1 }
 
@@ -114,10 +126,23 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             StepLine(step, Modifier.weight(1f))
-            TextButton(onClick = finish, enabled = !state.finishing) {
-                Text(stringResource(if (state.finishing) R.string.starting else R.string.skip_setup))
+            val busy = state.leaving == Leaving.SKIP
+            TextButton(
+                onClick = { leave(Leaving.SKIP) },
+                enabled = state.leaving == null,
+                colors =
+                    if (busy) ButtonDefaults.textButtonColors(disabledContentColor = c.onSurface) else ButtonDefaults.textButtonColors(),
+            ) {
+                if (busy) Starting() else Text(stringResource(R.string.skip_setup))
             }
         }
+        if (state.accountLate)
+            Text(
+                stringResource(R.string.still_making_account),
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
         val profile = state.profile
         if (profile == null) {
             if (state.message == null && step == 0) {
@@ -141,7 +166,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
         }
         val next: () -> Unit = {
             account.saveNow()
-            if (step + 1 >= STEPS) finish()
+            if (step + 1 >= STEPS) leave(Leaving.LAST_BUTTON)
             else {
                 step++
                 Waits.begin(Wait.OnboardingStep, detail = "$step")
@@ -158,6 +183,19 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
             else -> PermissionsStep(state, account, main, next, back)
         }
     }
+}
+
+@Composable private fun Starting() = Text(stringResource(R.string.starting), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+
+@Composable
+private fun Modifier.outOfUse(on: Boolean): Modifier {
+    val focus = LocalFocusManager.current
+    LaunchedEffect(on) { if (on) focus.clearFocus(force = true) }
+    return pointerInput(on) {
+            if (on) awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+        }
+        .onPreviewKeyEvent { on && it.key != Key.Back }
+        .then(if (on) Modifier.alpha(0.4f).clearAndSetSemantics {} else Modifier)
 }
 
 @Composable
@@ -210,9 +248,19 @@ private fun ColumnScope.StepPage(
     buttons: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
+    val failed = state.newAccount as? NewAccount.Failed
+    val scroll = rememberScrollState()
+    var waited by remember { mutableStateOf(false) }
+    LaunchedEffect(state.leaving) {
+        val stayed = waited && state.leaving == null && failed != null
+        waited = state.leaving != null
+        if (stayed) {
+            withFrameNanos {}
+            scroll.animateScrollTo(Int.MAX_VALUE)
+        }
+    }
+    Column(Modifier.weight(1f).fillMaxWidth().outOfUse(state.leaving != null).verticalScroll(scroll).padding(top = 12.dp)) {
         content()
-        val failed = state.newAccount as? NewAccount.Failed
         for (said in listOfNotNull(state.message, (state.saveNote as? SaveNote.NotSaved)?.why, failed?.why)) Text(
             said,
             color = MaterialTheme.colorScheme.error,
@@ -230,18 +278,32 @@ private fun ColumnScope.StepPage(
 }
 
 @Composable
-private fun StepButtons(next: () -> Unit, back: (() -> Unit)?, nextLabel: String? = null, skip: String? = null, enabled: Boolean = true) {
+private fun StepButtons(
+    leaving: Leaving?,
+    next: () -> Unit,
+    back: (() -> Unit)?,
+    nextLabel: String? = null,
+    skip: String? = null,
+    enabled: Boolean = true,
+) {
+    val busy = leaving == Leaving.LAST_BUTTON
+    val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (back != null) TextButton(onClick = back) { Text(stringResource(R.string.back)) }
+        if (back != null) TextButton(onClick = back, modifier = Modifier.outOfUse(leaving != null)) { Text(stringResource(R.string.back)) }
         if (skip != null) {
-            OutlinedButton(onClick = next, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text(skip) }
+            OutlinedButton(onClick = next, modifier = Modifier.weight(1f).heightIn(min = 52.dp).outOfUse(leaving != null)) { Text(skip) }
         } else {
-            Button(onClick = next, enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
-                Text(nextLabel ?: stringResource(R.string.continue_))
+            Button(
+                onClick = next,
+                enabled = enabled && !busy,
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp).outOfUse(leaving != null && !busy),
+                colors = if (busy) ButtonDefaults.buttonColors(disabledContentColor = colors.onSurface) else ButtonDefaults.buttonColors(),
+            ) {
+                if (busy) Starting() else Text(nextLabel ?: stringResource(R.string.continue_))
             }
         }
     }
@@ -265,7 +327,11 @@ private fun Title(text: String, sub: String) {
 @Composable
 private fun ColumnScope.HomeStep(profile: ProfileDoc, state: AccountState, account: AccountViewModel, next: () -> Unit) {
     val home = profile.homeStops.isNotEmpty()
-    StepPage(state, account, { StepButtons(next = next, back = null, skip = if (home) null else stringResource(R.string.later)) }) {
+    StepPage(
+        state,
+        account,
+        { StepButtons(state.leaving, next = next, back = null, skip = if (home) null else stringResource(R.string.later)) },
+    ) {
         Title(stringResource(R.string.where_live), stringResource(R.string.where_live_sub))
         val campus = state.campus
         if (campus == null) HomePickerSkeleton()
@@ -457,6 +523,7 @@ private fun ColumnScope.TimetableStep(state: AccountState, account: AccountViewM
         account,
         {
             StepButtons(
+                state.leaving,
                 next = {
                     if (pending) {
                         waiting = true
@@ -627,7 +694,7 @@ internal fun TimetableImport(
 
 @Composable
 private fun ColumnScope.PaceStep(profile: ProfileDoc, state: AccountState, account: AccountViewModel, next: () -> Unit, back: () -> Unit) {
-    StepPage(state, account, { StepButtons(next = next, back = back) }) {
+    StepPage(state, account, { StepButtons(state.leaving, next = next, back = back) }) {
         Title(stringResource(R.string.get_around), stringResource(R.string.get_around_sub))
         PacePicker(profile, account)
         Spacer(Modifier.height(20.dp))
@@ -843,12 +910,7 @@ private fun ColumnScope.PermissionsStep(
         state,
         account,
         {
-            StepButtons(
-                next = next,
-                back = back,
-                nextLabel = stringResource(if (state.finishing) R.string.starting else R.string.start_using),
-                enabled = !state.finishing,
-            )
+            StepButtons(state.leaving, next = next, back = back, nextLabel = stringResource(R.string.start_using))
         },
     ) {
         Title(stringResource(R.string.last_things), stringResource(R.string.last_things_sub))

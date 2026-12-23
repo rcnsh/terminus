@@ -394,6 +394,7 @@
     <string name="skips_class">这节课不去</string>
     <string name="skips_day">今天剩下的行程都不去</string>
     <string name="something_wrong">出了点问题</string>
+    <string name="still_making_account">还在创建你的账户…</string>
     <string name="starting">正在开始…</string>
     <string name="starts">开始</string>
     <string name="starts_at">%1$s 开始</string>
