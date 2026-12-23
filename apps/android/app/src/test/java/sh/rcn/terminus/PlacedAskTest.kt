@@ -34,9 +34,9 @@ class PlacedAskTest {
         override fun fresh(): Deferred<Fix?>? = if (allowed) fix.also { searches++ } else null
 
         fun start(wait: WaitForFix) =
-            ask.start(wait) {
-                sent += it
-                reply(it)
+            ask.start(wait) { place, _ ->
+                sent += place
+                reply(place)
             }
     }
 

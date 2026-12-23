@@ -22,6 +22,7 @@ import sh.rcn.terminus.Api
 import sh.rcn.terminus.ApiError
 import sh.rcn.terminus.CardAction
 import sh.rcn.terminus.CrashReports
+import sh.rcn.terminus.DayAsk
 import sh.rcn.terminus.DayItem
 import sh.rcn.terminus.DayPlan
 import sh.rcn.terminus.Destination
@@ -230,8 +231,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             asks,
             fixes,
             finding = { on -> _state.update { it.copy(finding = on) } },
-            settled = { _state.update { it.copy(settledAt = SystemClock.uptimeMillis()) } },
+            settled = {
+                day.cardSettled()
+                _state.update { it.copy(settledAt = SystemClock.uptimeMillis()) }
+            },
         )
+
+    private val day: DayAsk = DayAsk(fixComing = { cards.settling }, keptHasPlace = { store.dayHasPlace }, send = ::loadDay)
 
     private val boards = PlacedAsk(asks, fixes, finding = { on -> _state.update { it.copy(nearbyFinding = on) } }, settled = {})
 
@@ -251,6 +257,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun dropSecondAsks() {
         cards.dropSecond()
+        day.drop()
         boards.dropSecond()
         Waits.drop(Seen(Wait.CardSettled))
     }
@@ -370,7 +377,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             saves?.invoke()
             savesFirst = false
             load(restart = true)
-            loadDay()
         }
     }
 
@@ -594,27 +600,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var dayJob: Job? = null
     private var dayJobLang: String? = null
+    private var dayJobPlace: Fix? = null
 
-    fun loadDay(restart: Boolean = false) {
+    fun languageChanged() {
+        load(restart = true, waiting = false)
+        if (_state.value.target != Target.Plan) loadDay()
+    }
+
+    private fun dayDue() =
+        _state.value.day == null || System.currentTimeMillis() - store.dayFetchedAt > DAY_MAX_AGE_MS || store.dayLang != L.header()
+
+    private fun loadDay() = loadDay(Locator.lastKnown(getApplication(), maxAgeMs = 60_000)?.let(Locator::fixOf))
+
+    private fun loadDay(place: Fix?) {
         val token = store.token ?: return
         if (store.needsSetup) return
         val lang = L.header()
         if (dayJob?.isActive == true) {
-            if (!restart && dayJobLang == lang) return
+            if (dayJobLang == lang && dayJobPlace?.lat == place?.lat && dayJobPlace?.lon == place?.lon) return
             dayJob?.cancel()
         }
         dayJobLang = lang
+        dayJobPlace = place
         dayJob =
             viewModelScope.launch(account) {
-                val loc = Locator.lastKnown(getApplication(), maxAgeMs = 60_000)
                 try {
-                    val (json, written) =
-                        Api(token, hour12 = hour12(getApplication())).dayJson(loc?.latitude, loc?.longitude, Locator.accOf(loc))
-                    val day = store.saveDay(json, System.currentTimeMillis(), sentWith = token, lang = written) ?: return@launch
-                    _state.update { it.copy(day = day, dayFailed = false) }
+                    val (json, written) = Api(token, hour12 = hour12(getApplication())).dayJson(place?.lat, place?.lon, place?.accM)
+                    val now = System.currentTimeMillis()
+                    val plan = store.saveDay(json, now, sentWith = token, lang = written, hasPlace = place?.usable == true) ?: return@launch
+                    day.landed(ok = true)
+                    _state.update { it.copy(day = plan, dayFailed = false) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    day.landed(ok = false)
                     noDay()
                 }
             }
@@ -694,15 +713,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (cards.asking && !restart && !(waiting && cards.holding)) return
         dropSecondAsks()
         _state.update { it.copy(loading = true, liveUpdates = store.liveUpdates) }
-        cards.start(if (waiting) WaitForFix.Never else WaitForFix.Always) { place -> loadFrom(token, place) }
+        cards.start(if (waiting) WaitForFix.Never else WaitForFix.Always) { place, again -> loadFrom(token, place, again) }
     }
 
-    private suspend fun loadFrom(token: String, place: Fix?): Boolean {
+    private suspend fun loadFrom(token: String, place: Fix?, again: Boolean): Boolean {
         val ctx = getApplication<Application>()
         val api = Api(token, hour12 = hour12(ctx))
         val s = _state.value
         try {
             val askedAt = SystemClock.uptimeMillis()
+            if (s.target == Target.Plan) day.cardAsked(place, again, due = dayDue())
             val json = api.nextJson(s.target, place?.lat, place?.lon, place?.accM)
             val now = System.currentTimeMillis()
             val answer =
@@ -716,14 +736,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (!cards.settling) Waits.drop(Seen(Wait.CardSettled))
             if (s.target == Target.Plan) {
                 val before = _state.value.answers[Target.Plan]
-                val dayAge = now - store.dayFetchedAt
-                if (
-                    _state.value.day == null ||
-                        dayAge > DAY_MAX_AGE_MS ||
-                        store.dayLang != L.header() ||
-                        (before != null && (before.destLabel != answer.destLabel || before.card?.phase != answer.card?.phase))
-                )
-                    loadDay()
+                val changed = before != null && (before.destLabel != answer.destLabel || before.card?.phase != answer.card?.phase)
+                day.cardAnswered(place, due = changed || dayDue())
                 Refresher.scheduleNext(ctx, answer, now)
                 store.lastError = null
             }
@@ -763,7 +777,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             noCard()
             _state.update { it.copy(loading = false, error = L.s(R.string.offline)) }
         }
-        noDay()
+        if (dayJob?.isActive != true) noDay()
         return false
     }
 
@@ -772,7 +786,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (boards.asking && !restart && !(waiting && boards.holding && _state.value.nearby != null)) return
         dropSecondAsks()
         _state.update { it.copy(nearbyLoading = true) }
-        boards.start(if (waiting) WaitForFix.WithNoPlace else WaitForFix.Always) { place -> loadNearbyFrom(token, place) }
+        boards.start(if (waiting) WaitForFix.WithNoPlace else WaitForFix.Always) { place, _ -> loadNearbyFrom(token, place) }
     }
 
     private suspend fun loadNearbyFrom(token: String, place: Fix?): Boolean {

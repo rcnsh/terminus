@@ -74,11 +74,16 @@ class Store(context: Context) {
         return answer
     }
 
-    fun saveDay(json: JSONObject, fetchedAtMs: Long, sentWith: String, lang: String): DayPlan? {
+    fun saveDay(json: JSONObject, fetchedAtMs: Long, sentWith: String, lang: String, hasPlace: Boolean): DayPlan? {
         val day = DayPlan.parse(json)
         synchronized(Store) {
             if (token != sentWith) return null
-            prefs.edit { putString(KEY_DAY, json.toString()).putLong(KEY_DAY_AT, fetchedAtMs).putString(KEY_DAY_LANG, lang) }
+            prefs.edit {
+                putString(KEY_DAY, json.toString())
+                putLong(KEY_DAY_AT, fetchedAtMs)
+                putString(KEY_DAY_LANG, lang)
+                putBoolean(KEY_DAY_HAS_PLACE, hasPlace)
+            }
         }
         return day
     }
@@ -88,6 +93,9 @@ class Store(context: Context) {
 
     val dayLang: String?
         get() = prefs.getString(KEY_DAY_LANG, null)
+
+    val dayHasPlace: Boolean
+        get() = prefs.getBoolean(KEY_DAY_HAS_PLACE, true)
 
     fun lastDay(): Pair<DayPlan, Long>? {
         val raw = prefs.getString(KEY_DAY, null) ?: return null
@@ -330,6 +338,7 @@ class Store(context: Context) {
         private const val KEY_DAY = "day"
         private const val KEY_DAY_AT = "day-fetched"
         private const val KEY_DAY_LANG = "day-lang"
+        private const val KEY_DAY_HAS_PLACE = "day-has-place"
         private const val KEY_NEARBY = "nearby"
         private const val KEY_NEARBY_AT = "nearby-fetched"
         private const val KEY_NEARBY_ERROR = "nearby-error"
@@ -366,6 +375,7 @@ class Store(context: Context) {
                 KEY_DAY,
                 KEY_DAY_AT,
                 KEY_DAY_LANG,
+                KEY_DAY_HAS_PLACE,
                 KEY_NEARBY,
                 KEY_NEARBY_AT,
                 KEY_NEARBY_ERROR,

@@ -42,19 +42,19 @@ internal class PlacedAsk(
     val settling: Boolean
         get() = second?.isActive == true
 
-    fun start(wait: WaitForFix, ask: suspend (Fix?) -> Boolean) {
+    fun start(wait: WaitForFix, ask: suspend (Fix?, Boolean) -> Boolean) {
         drop()
         first = scope.launch {
             val known = fixes.known()
             val fresh = if (known != null && known.ageMs < FirstFix.RECENT_MS) null else fixes.fresh()
             if (fresh == null) {
-                ask(known)
+                ask(known, false)
                 return@launch
             }
             val waits = wait == WaitForFix.Always || (wait == WaitForFix.WithNoPlace && known == null)
             if (!waits) {
                 askAgainFrom(fresh, known, ask)
-                ask(known)
+                ask(known, false)
                 return@launch
             }
             if (wait == WaitForFix.WithNoPlace) finding(true)
@@ -64,15 +64,15 @@ internal class PlacedAsk(
             finding(false)
             val sent = got ?: fixes.known()
             if (got == null && wait == WaitForFix.WithNoPlace && fresh.isActive) askAgainFrom(fresh, sent, ask, quietly = true)
-            ask(sent)
+            ask(sent, false)
         }
     }
 
-    private fun askAgainFrom(fresh: Deferred<Fix?>, sent: Fix?, ask: suspend (Fix?) -> Boolean, quietly: Boolean = false) {
+    private fun askAgainFrom(fresh: Deferred<Fix?>, sent: Fix?, ask: suspend (Fix?, Boolean) -> Boolean, quietly: Boolean = false) {
         second = scope.launch {
             if (!quietly && sent?.usable != true) finding(true)
             val got = fresh.await()
-            if (FirstFix.reload(sent?.lat, sent?.lon, got?.lat, got?.lon, sent?.accM, got?.accM) && ask(got)) first?.cancel()
+            if (FirstFix.reload(sent?.lat, sent?.lon, got?.lat, got?.lon, sent?.accM, got?.accM) && ask(got, true)) first?.cancel()
             finding(false)
             settled()
         }

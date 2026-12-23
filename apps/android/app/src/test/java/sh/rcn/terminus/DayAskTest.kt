@@ -1,0 +1,208 @@
+package sh.rcn.terminus
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class DayAskTest {
+    private val home = Fix(1.2915, 103.7828, 10.0, ageMs = 5 * 60_000L)
+    private val station = Fix(1.2949, 103.7749, 10.0)
+
+    private class Phone(scope: CoroutineScope, private var known: Fix?) : Fixes {
+        val fix = CompletableDeferred<Fix?>()
+        val nexts = mutableListOf<Fix?>()
+        val days = mutableListOf<Fix?>()
+        var due = true
+        var changed = false
+        var answers = true
+        var hasPlace = true
+        var dayFails = false
+        private val cards: PlacedAsk = PlacedAsk(scope, this, finding = {}, settled = { day.cardSettled() })
+        private val day: DayAsk =
+            DayAsk({ cards.settling }, { hasPlace }) {
+                days += it
+                if (dayFails) return@DayAsk landed(false)
+                due = false
+                hasPlace = it?.usable == true
+                landed(true)
+            }
+
+        override fun known() = known
+
+        override fun fresh(): Deferred<Fix?> = fix
+
+        fun open() =
+            cards.start(WaitForFix.Never) { place, again ->
+                nexts += place
+                day.cardAsked(place, again, due)
+                delay(20)
+                if (answers) day.cardAnswered(place, due || changed)
+                answers
+            }
+
+        private fun landed(ok: Boolean) = day.landed(ok)
+
+        suspend fun poll(at: Fix?) {
+            known = at?.copy(ageMs = 0)
+            cards.start(WaitForFix.Always) { place, again ->
+                nexts += place
+                day.cardAsked(place, again, due)
+                day.cardAnswered(place, due)
+                true
+            }
+            delay(20)
+        }
+
+        fun leave() {
+            cards.dropSecond()
+            day.drop()
+        }
+    }
+
+    private fun on(known: Fix?, test: suspend Phone.() -> Unit): Unit = runBlocking {
+        val job = Job(coroutineContext[Job])
+        Phone(CoroutineScope(coroutineContext + job), known).test()
+        job.cancel()
+    }
+
+    @Test
+    fun withNoPlaceTheDayWaitsForTheFixAndGoesOnceWithTheSecondCard() =
+        on(null) {
+            open()
+            delay(300)
+            assertEquals(listOf<Fix?>(null), nexts)
+            assertEquals(emptyList<Fix?>(), days)
+            fix.complete(station)
+            delay(60)
+            assertEquals(listOf(null, station), nexts)
+            assertEquals(listOf<Fix?>(station), days)
+        }
+
+    @Test
+    fun aFixFarFromTheKnownPlaceAsksForTheDayAgainFromThere() =
+        on(home) {
+            open()
+            delay(300)
+            assertEquals(listOf<Fix?>(home), days)
+            fix.complete(station)
+            delay(60)
+            assertEquals(listOf<Fix?>(home, station), nexts)
+            assertEquals(nexts, days)
+        }
+
+    @Test
+    fun aFixCloseToTheKnownPlaceAsksForNothingMore() =
+        on(home) {
+            open()
+            fix.complete(home.copy(ageMs = 0))
+            delay(60)
+            assertEquals(listOf<Fix?>(home), nexts)
+            assertEquals(listOf<Fix?>(home), days)
+        }
+
+    @Test
+    fun aFixThatFailsSendsTheDayAloneWithNoPlace() =
+        on(null) {
+            open()
+            delay(60)
+            fix.complete(null)
+            delay(20)
+            assertEquals(listOf<Fix?>(null), nexts)
+            assertEquals(listOf<Fix?>(null), days)
+        }
+
+    @Test
+    fun aSecondCardAsksForTheDayEvenWithARecentOne() =
+        on(null) {
+            due = false
+            open()
+            delay(60)
+            fix.complete(station)
+            delay(60)
+            assertEquals(listOf<Fix?>(station), days)
+        }
+
+    @Test
+    fun aCardThatChangedAsksOnceAndNotBesideADayJustAsked() {
+        on(home) {
+            changed = true
+            open()
+            delay(60)
+            assertEquals(listOf<Fix?>(home), days)
+        }
+        on(home) {
+            due = false
+            changed = true
+            open()
+            delay(60)
+            assertEquals(listOf<Fix?>(home), days)
+        }
+    }
+
+    @Test
+    fun aDayHeldForAFixIsDroppedWithTheSecondRequest() =
+        on(null) {
+            open()
+            delay(60)
+            leave()
+            fix.complete(station)
+            delay(60)
+            assertEquals(emptyList<Fix?>(), days)
+        }
+
+    @Test
+    fun aRecentDayIsLeftAlone() =
+        on(home.copy(ageMs = 0)) {
+            due = false
+            open()
+            delay(60)
+            assertEquals(emptyList<Fix?>(), days)
+        }
+
+    @Test
+    fun aFixThatComesAfterTheLimitTakesTheDayWithTheNextRefreshOnce() =
+        on(null) {
+            open()
+            delay(60)
+            fix.complete(null)
+            delay(20)
+            assertEquals(listOf<Fix?>(null), days)
+            poll(station)
+            assertEquals(listOf(null, station), nexts)
+            assertEquals(listOf(null, station), days)
+            poll(station)
+            assertEquals(3, nexts.size)
+            assertEquals(2, days.size)
+        }
+
+    @Test
+    fun aDayThatFailsIsAskedForWithTheNextCardAndThenLeftAlone() =
+        on(home.copy(ageMs = 0)) {
+            dayFails = true
+            open()
+            delay(60)
+            assertEquals(1, days.size)
+            due = false
+            dayFails = false
+            poll(station)
+            assertEquals(listOf<Fix?>(station), days.drop(1))
+            poll(station)
+            assertEquals(2, days.size)
+        }
+
+    @Test
+    fun aPhoneThatNeverHasAPlaceIsNotAskedForTheDayAgain() =
+        on(null) {
+            fix.complete(null)
+            due = false
+            hasPlace = false
+            poll(null)
+            poll(null)
+            assertEquals(emptyList<Fix?>(), days)
+        }
+}

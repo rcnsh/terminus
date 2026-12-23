@@ -141,8 +141,7 @@ class MainActivity : ComponentActivity() {
         val night = Configuration.UI_MODE_NIGHT_MASK
         if (before.uiMode and night != newConfig.uiMode and night) enableEdgeToEdge()
         if (before.locales != newConfig.locales) {
-            vm.load(restart = true, waiting = false)
-            vm.loadDay()
+            vm.languageChanged()
         }
     }
 
@@ -436,8 +435,7 @@ private fun App(
     }
     LaunchedEffect(acct.langSaved) {
         if (acct.langSaved > 0) {
-            vm.load(restart = true, waiting = false)
-            vm.loadDay(restart = true)
+            vm.languageChanged()
         }
     }
     acct.sharedLink?.let { link ->

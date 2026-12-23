@@ -3819,6 +3819,15 @@ How `apps/android` behaves where the code alone doesn't say why
   times are old" if the refresh fails: `KeptCard.aged` takes out
   everything that reads as now, whether it aged on screen or was kept. The kept answer, day and boards go when a token is
   written or removed (`Store`).
+- **The list's place** (`DayAsk`). `/api/me/day` is asked with the position
+  its card was asked with, so the two never disagree. When it's due (none
+  yet, over 2 minutes old, another language) it goes beside
+  `/api/me/next`; a first request with no usable position holds it for
+  the fix, and it then goes once, with the second request, or with no
+  position when the fix fails. A second request always takes the list
+  with it. A list that failed, or was worked out with no position, goes
+  again with the next card that has one, a timed refresh's included. A changed destination or phase asks again only if the list
+  didn't go with that card.
 - **Today beside the card** (`UiState.today`). At 800 dp and over the first
   frame takes one column or two from the last day plan kept: today's own
   rows, a skeleton of three when an earlier day had some or none is kept,
