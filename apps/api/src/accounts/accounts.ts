@@ -34,7 +34,13 @@ export interface SessionInfo {
   kind: 'web' | 'device';
   tokenHash: string;
   paired: boolean;
-  profileJson?: unknown;
+  expires: number | null;
+  profile?: SavedProfile | null;
+}
+
+export interface SavedProfile {
+  json: unknown;
+  updated: number;
 }
 
 export function accountsConfigured(env: Env): boolean {
@@ -577,7 +583,7 @@ export async function authenticate(
   const row = await db
     .prepare(
       withProfile
-        ? `SELECT s.kind, s.created, s.last_seen, s.expires, s.client, u.id, u.email, s.paired, p.json AS profile
+        ? `SELECT s.kind, s.created, s.last_seen, s.expires, s.client, u.id, u.email, s.paired, p.json AS profile, p.updated
              FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN profiles p ON p.user_id = u.id
             WHERE s.token_hash = ?`
         : `SELECT s.kind, s.created, s.last_seen, s.expires, s.client, u.id, u.email, s.paired
@@ -595,6 +601,7 @@ export async function authenticate(
       email: string | null;
       paired: number;
       profile?: string | null;
+      updated?: number | null;
     }>();
   if (!row) return null;
   if (row.expires !== null && row.expires < nowMs) return null;
@@ -617,15 +624,16 @@ export async function authenticate(
     else await touch;
   }
   const paired = row.email === null && row.paired === 1;
-  const session: SessionInfo = { user: { id: row.id, email: row.email }, kind: row.kind, tokenHash: hash, paired };
-  if (withProfile) session.profileJson = row.profile ? JSON.parse(row.profile) : null;
+  const session: SessionInfo = { user: { id: row.id, email: row.email }, kind: row.kind, tokenHash: hash, paired, expires: row.expires };
+  if (withProfile) session.profile = row.profile ? { json: JSON.parse(row.profile), updated: row.updated! } : null;
   return session;
 }
 
-export async function renewWebSession(db: D1Database, tokenHash: string, nowMs: number): Promise<boolean> {
+export async function renewWebSession(db: D1Database, session: SessionInfo, nowMs: number): Promise<boolean> {
+  if (session.kind !== 'web' || session.expires === null || session.expires >= nowMs + ACCOUNT_TTL.webRenewBelowMs) return false;
   const r = await db
     .prepare("UPDATE sessions SET expires = ? WHERE token_hash = ? AND kind = 'web' AND expires IS NOT NULL AND expires < ?")
-    .bind(nowMs + ACCOUNT_TTL.webSessionMs, tokenHash, nowMs + ACCOUNT_TTL.webRenewBelowMs)
+    .bind(nowMs + ACCOUNT_TTL.webSessionMs, session.tokenHash, nowMs + ACCOUNT_TTL.webRenewBelowMs)
     .run();
   return (r.meta.changes ?? 0) > 0;
 }
@@ -749,7 +757,7 @@ export async function loadProfileJson(db: D1Database, userId: string): Promise<u
   return row ? JSON.parse(row.json) : null;
 }
 
-export async function loadProfileRow(db: D1Database, userId: string): Promise<{ json: unknown; updated: number } | null> {
+export async function loadProfileRow(db: D1Database, userId: string): Promise<SavedProfile | null> {
   const row = await db
     .prepare('SELECT json, updated FROM profiles WHERE user_id = ?')
     .bind(userId)

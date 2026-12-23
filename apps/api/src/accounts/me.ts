@@ -289,8 +289,12 @@ interface MeRoute {
   method: string;
   path: string;
   access?: 'web';
+  readsProfile?: true;
   run: (c: MeContext) => Promise<Response>;
 }
+
+const ownProfile = (db: D1Database, { user, profile }: SessionInfo): Promise<Profile> =>
+  getProfile(db, user.id, GRAPH, profile && profile.json);
 
 async function plateAt(
   env: Env,
@@ -347,11 +351,11 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'GET',
     path: '/api/me',
+    readsProfile: true,
     run: async ({ req, nowMs, db, session }) => {
-      const token = session.kind === 'web' ? tokenFrom(req) : null;
-      const renewed = token !== null && (await renewWebSession(db, session.tokenHash, nowMs));
-      const saved = await loadProfileJson(db, session.user.id);
-      const profile = await getProfile(db, session.user.id, GRAPH, saved);
+      const renewed = await renewWebSession(db, session, nowMs);
+      const token = renewed ? tokenFrom(req) : null;
+      const profile = await ownProfile(db, session);
       const reason = reimportReason(profile, nowMs);
       return json(
         {
@@ -361,20 +365,20 @@ export const ME_ROUTES: MeRoute[] = [
           needsReimport: reason !== null,
           reimportReason: reason,
           term: profile.term ? termName(profile.term) : null,
-          onboarding: onboardingFor(saved !== null, profile.seen),
+          onboarding: onboardingFor(Boolean(session.profile), profile.seen),
         },
         200,
-        renewed && token ? { 'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000) } : {},
+        token ? { 'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000) } : {},
       );
     },
   },
   {
     method: 'GET',
     path: '/api/me/profile',
+    readsProfile: true,
     run: async ({ db, session }) => {
-      const row = await loadProfileRow(db, session.user.id);
-      const profile = await getProfile(db, session.user.id, GRAPH, row?.json ?? null);
-      return json({ ...profile, limits: profileLimits() }, 200, { etag: versionTag(row?.updated) });
+      const profile = await ownProfile(db, session);
+      return json({ ...profile, limits: profileLimits() }, 200, { etag: versionTag(session.profile?.updated) });
     },
   },
   {
@@ -545,8 +549,9 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'GET',
     path: '/api/me/next',
+    readsProfile: true,
     run: async ({ url, env, ctx, nowMs, deps, db, session }) => {
-      const profile = await getProfile(db, session.user.id, GRAPH, session.profileJson);
+      const profile = await ownProfile(db, session);
       const asked = askOf(url);
       const body = await answerRequest(env, ctx, deps, await loadRider(env, session.user.id, nowMs, { profile, asked }), asked, nowMs);
       logNextTook(env, Date.now() - nowMs);
@@ -556,8 +561,9 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'GET',
     path: '/api/me/day',
+    readsProfile: true,
     run: async ({ url, env, ctx, nowMs, deps, db, session }) => {
-      const profile = await getProfile(db, session.user.id, GRAPH, session.profileJson);
+      const profile = await ownProfile(db, session);
       const [day, prefs] = await Promise.all([
         tripDay(env, session.user.id, profile, nowMs),
         prefsFor(db, session.user.id, profile, nowMs),
@@ -571,12 +577,13 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'POST',
     path: '/api/me/signal',
+    readsProfile: true,
     run: async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
       if (!env.TRIPS) return json({ error: 'trip tracking is not available' }, 503);
       const body = await readJson(req);
       const kind = SIGNALS.find((k) => k === body?.kind);
       if (!kind) return json({ error: m().signalKinds(SIGNALS.join(', ')) }, 400);
-      const profile = await getProfile(db, session.user.id, GRAPH);
+      const profile = await ownProfile(db, session);
       const asked = askOf(url);
       const here = typeof body?.lat === 'number' && typeof body?.lon === 'number' ? { ...asked, at: coords(body.lat, body.lon) } : asked;
       const day = await loadDay(env, session.user.id, nowMs);
@@ -614,6 +621,7 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'POST',
     path: '/api/me/step',
+    readsProfile: true,
     run: async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
       if (!env.TRIPS) return json({ error: 'trip tracking is not available' }, 503);
       const body = await readJson(req);
@@ -624,7 +632,7 @@ export const ME_ROUTES: MeRoute[] = [
           { error: 'send trip (card.step.trip) and to: card.step.earlier or card.step.later as it is, or null for the best bus' },
           400,
         );
-      const profile = await getProfile(db, session.user.id, GRAPH);
+      const profile = await ownProfile(db, session);
       if (!stepTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
       const next = await updateTrip(env, session.user.id, { steps: { [trip]: to } }, nowMs);
       logStep(env, body?.to === null ? 'best' : body?.dir === 'earlier' ? 'earlier' : 'later', trip);
@@ -697,6 +705,7 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'POST',
     path: '/api/me/choice',
+    readsProfile: true,
     run: async ({ req, nowMs, db, session }) => {
       const body = await readJson(req);
       const choice = CHOICES.find((c) => c === body?.choice);
@@ -710,7 +719,7 @@ export const ME_ROUTES: MeRoute[] = [
           400,
         );
       }
-      const profile = await getProfile(db, session.user.id, GRAPH);
+      const profile = await ownProfile(db, session);
       if (!knownTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
       const label = [...profile.trips, ...profile.manual, ...classesOn(profile, nowMs)].find((t) => classKey(t) === trip)?.label ?? null;
       await setPref(db, session.user.id, trip, pref as PrefKind, choice, label, nowMs);
@@ -720,8 +729,9 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'GET',
     path: '/api/me/notice',
-    run: async ({ db, session, nowMs }) => {
-      return json({ notice: termNoticeFor((await loadProfileJson(db, session.user.id)) as Parameters<typeof termNoticeFor>[0], nowMs) });
+    readsProfile: true,
+    run: async ({ session, nowMs }) => {
+      return json({ notice: termNoticeFor((session.profile?.json ?? null) as Parameters<typeof termNoticeFor>[0], nowMs) });
     },
   },
   {
@@ -760,16 +770,18 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'GET',
     path: '/api/me/nearby',
+    readsProfile: true,
     run: async ({ url, env, ctx, nowMs, deps, db, session }) => {
-      const profile = await getProfile(db, session.user.id, GRAPH);
+      const profile = await ownProfile(db, session);
       return nearbyFor(url, env, ctx, nowMs, deps, profile);
     },
   },
   {
     method: 'GET',
     path: '/api/me/stops',
+    readsProfile: true,
     run: async ({ url, env, ctx, nowMs, deps, db, session }) => {
-      const profile = await getProfile(db, session.user.id, GRAPH);
+      const profile = await ownProfile(db, session);
       return stopsFor(url, env, ctx, nowMs, deps, profile);
     },
   },
@@ -1045,8 +1057,8 @@ export async function handleMe(
     return json({ token: paired.token });
   }
 
-  const readsProfile = req.method === 'GET' && (path === '/api/me/next' || path === '/api/me/day');
-  const session = await timed('auth', () => authenticate(db, req, nowMs, ctx, readsProfile));
+  const route = ME_ROUTES.find((r) => r.method === req.method && (r.path.endsWith('/') ? path.startsWith(r.path) : path === r.path));
+  const session = await timed('auth', () => authenticate(db, req, nowMs, ctx, route?.readsProfile));
   if (session) await loadCalendar(env, nowMs);
 
   if (path === '/api/auth/logout' && req.method === 'POST') {
@@ -1079,15 +1091,9 @@ export async function handleMe(
     const { success } = await env.RL_ME.limit({ key: `me:${session.user.id}` });
     if (!success) return json({ error: 'too many requests, slow down' }, 429, retryAfter());
   }
-  for (const r of ME_ROUTES) {
-    if (r.method !== req.method) continue;
-    const prefix = r.path.endsWith('/');
-    if (prefix ? !path.startsWith(r.path) : path !== r.path) continue;
-    if (r.access === 'web' && session.kind !== 'web') return json({ error: 'do this from the account page' }, 403);
-    return r.run({ req, url, env, ctx, nowMs, deps, db, session, rest: prefix ? path.slice(r.path.length) : '' });
-  }
-
-  return json({ error: 'not found' }, 404);
+  if (!route) return json({ error: 'not found' }, 404);
+  if (route.access === 'web' && session.kind !== 'web') return json({ error: 'do this from the account page' }, 403);
+  return route.run({ req, url, env, ctx, nowMs, deps, db, session, rest: route.path.endsWith('/') ? path.slice(route.path.length) : '' });
 }
 
 async function dayCached<T>(ctx: ExecutionContext, nowMs: number, inputs: unknown[], plan: () => Promise<T>): Promise<T> {

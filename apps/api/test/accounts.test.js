@@ -594,9 +594,36 @@ test('/api/me/next reads the profile with the session, in one D1 round trip, and
   assert.deepEqual(next[0].indexes, ['next']);
 
   asked.length = 0;
-  await call(env, '/api/me/profile', { cookie });
-  assert.ok(!asked.some((q) => /LEFT JOIN profiles/.test(q)), 'other routes read the session alone');
-  assert.ok(asked.some((q) => /FROM profiles WHERE user_id/.test(q)));
+  await call(env, '/api/me/devices', { cookie });
+  assert.ok(!asked.some((q) => /profiles/.test(q)), 'a route that needs no profile reads the session alone');
+});
+
+test('a profile read with the session is only ever the session’s own, and none is read for a session that has ended', async () => {
+  const { env, email, db } = setup();
+  const mine = await signIn(env, email);
+  await call(env, '/api/me/profile', { method: 'PUT', cookie: mine, body: { home: { stops: ['PGP'] } } });
+  const { token: theirs } = await (await call(env, '/api/auth/anon', { method: 'POST', body: { name: 'Phone' } })).json();
+  const { token: empty } = await (await call(env, '/api/auth/anon', { method: 'POST', body: { name: 'Phone' } })).json();
+  await call(env, '/api/me/profile', { method: 'PUT', token: theirs, body: { home: { stops: ['UTOWN'] } } });
+  const read = async (as) => {
+    const res = await call(env, '/api/me/profile', as);
+    return [(await res.json()).home?.stops ?? null, res.headers.get('etag')];
+  };
+  const version = (stop) => `"${db._db.prepare('SELECT updated FROM profiles WHERE json LIKE ?').get(`%${stop}%`).updated}"`;
+  assert.deepEqual(await read({ cookie: mine }), [['PGP'], version('PGP')]);
+  assert.deepEqual(await read({ token: theirs }), [['UTOWN'], version('UTOWN')]);
+  assert.deepEqual(await read({ token: empty }), [null, '"0"'], 'an account with nothing saved gets the defaults, not a neighbour’s');
+  const near = async (as) => ((await (await call(env, '/api/me/nearby', as)).json()).stops ?? []).map((n) => n.stop.code);
+  const [atMine, atTheirs, atNone] = [await near({ cookie: mine }), await near({ token: theirs }), await near({ token: empty })];
+  assert.ok(atMine.includes('PGP') && !atMine.includes('UTOWN'), atMine.join());
+  assert.ok(atTheirs.includes('UTOWN') && !atTheirs.includes('PGP'), atTheirs.join());
+  assert.deepEqual(atNone, []);
+
+  db.exec("UPDATE sessions SET expires = 1 WHERE kind = 'web'");
+  for (const path of ['/api/me', '/api/me/profile', '/api/me/next', '/api/me/nearby', '/api/me/notice']) {
+    const res = await call(env, path, { cookie: mine });
+    assert.deepEqual([res.status, await res.json()], [401, { error: 'sign in first' }], path);
+  }
 });
 
 test('/api/me/next for an account with no profile saved gets the default one', async () => {

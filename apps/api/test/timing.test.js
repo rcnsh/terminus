@@ -67,8 +67,8 @@ test('an answer says where its time went, phase by phase', async () => {
 test('the number of D1 statements is pinned for an account route and the card', async () => {
   const { bearer, call } = await setup();
   const profile = await call('/api/me/profile', { headers: bearer });
-  assert.equal(timingOf(profile).statements, 2, 'the session, the profile');
-  assert.equal(PHASES.exec(profile.headers.get('server-timing'))[1], '2');
+  assert.equal(timingOf(profile).statements, 1, 'the session with its profile');
+  assert.equal(PHASES.exec(profile.headers.get('server-timing'))[1], '1');
   const next = await call('/api/me/next', { headers: bearer });
   assert.equal(timingOf(next).statements, 1, 'the session with its profile, on an account with nothing set up');
 });
@@ -179,7 +179,7 @@ test('each API request writes one row: its route, method, status class, times an
       ['other', 'other', '4xx'],
     ],
   );
-  assert.equal(rows[0].statements, 2);
+  assert.equal(rows[0].statements, 1);
   for (const r of rows)
     for (const f of ['totalMs', 'authMs', 'd1Ms', 'gateMs', 'computeMs']) assert.ok(Number.isInteger(r[f]) && r[f] >= 0, f);
   assert.ok(!/0b9f3c2e|you@|1\.2966/.test(JSON.stringify(env.AE.rows('request'))));

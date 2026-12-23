@@ -1253,13 +1253,14 @@ when it's a break. It's the timetable alone, with no bus or leave-by:
 tomorrow's buses aren't known, and a guess there would read as a plan.
 `detail` still says the same in a line, for the widgets and the Mac. The
 route moves it from the answer into the card (`profile.ts` `upcomingClass`).
-- `GET /api/me/next` and `GET /api/me/day` read the account's profile in
-  the same D1 query as the session (`authenticate`'s `withProfile`, a
-  `LEFT JOIN profiles`): one round trip to D1 before the answer, not two.
-  Other routes read the session alone.
+- A route in `ME_ROUTES` marked `readsProfile` gets the account's profile
+  from the same D1 query as the session (`authenticate`'s `withProfile`, a
+  `LEFT JOIN profiles` on the session's own user): one round trip to D1
+  before the answer, not two. Other routes read the session alone.
 - Tokens are stored as SHA-256 hashes. A web session lasts 30 days from its
   last use: `GET /api/me` pushes the expiry back 30 days, and sends the cookie
-  again, once fewer than 23 days are left. However much it's used, a web
+  again, once fewer than 23 days are left. The expiry comes with the
+  session, so a visit with more left writes nothing. However much it's used, a web
   session of an account with an email ends 180 days after sign-in (one with
   no email keeps it: it has no other way back in). Device tokens last until
   revoked, or 90 days unused. A token that isn't one, sent to `/api/me/*`
