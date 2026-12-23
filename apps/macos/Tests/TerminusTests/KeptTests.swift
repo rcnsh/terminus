@@ -230,3 +230,13 @@ extension TokenStoreTests {
     #expect(app.untilOld(at: stale.addingTimeInterval(-300)) == 30)
     #expect(app.untilOld(at: stale) == 30)
 }
+
+@Test func anOldCardShowsNoNoticeAndNoWarning() throws {
+    var o = try #require(try JSONSerialization.jsonObject(with: golden("last-bus-warning")) as? [String: Any])
+    var card = try #require(o["card"] as? [String: Any])
+    card["notice"] = "Live times are down"
+    o["card"] = card
+    let a = try JSONDecoder().decode(NextAnswer.self, from: JSONSerialization.data(withJSONObject: o))
+    #expect(AnswerDetail.alerts(a, old: false) == ("Live times are down", "Last D2 from PGP in 20 min"))
+    #expect(AnswerDetail.alerts(a, old: true) == (nil, nil))
+}

@@ -13,10 +13,11 @@ struct AnswerDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let a = answer {
-                if !old, let n = a.card?.notice {
+                let (notice, warning) = Self.alerts(a, old: old)
+                if let n = notice {
                     Row(icon: "antenna.radiowaves.left.and.right.slash", text: n).foregroundStyle(Color.warn)
                 }
-                if !old, let w = a.card?.warning {
+                if let w = warning {
                     Row(icon: "exclamationmark.triangle.fill", text: w).fontWeight(.semibold).foregroundStyle(Color.warn)
                 }
                 if !old, let ride = a.card?.ride { RideLine(ride: ride, color: a.card?.journey?.bus?.color) }
@@ -105,6 +106,10 @@ struct AnswerDetail: View {
         }
         .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
         .card()
+    }
+
+    nonisolated static func alerts(_ a: NextAnswer, old: Bool) -> (notice: String?, warning: String?) {
+        old ? (nil, nil) : (a.card?.notice, a.card?.warning)
     }
 
     nonisolated static func grouped(_ actions: [CardAction]) -> [[CardAction]] {
