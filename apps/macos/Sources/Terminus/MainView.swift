@@ -59,8 +59,8 @@ struct Main: View {
                     OfflineDetail(pick: p).transition(.opacity.combined(with: .offset(y: 6)))
                 } else {
                     AnswerDetail(
-                        answer: answer, busy: model.signalling, failed: model.answerError, undoShownFor: model.removed?.key,
-                        old: !model.resting && answer?.arrived != true && model.isOld(answer, at: model.clock),
+                        answer: answer, busy: model.signalling, failed: model.answerError ?? model.error, undoShownFor: model.removed?.key,
+                        old: model.isOld(answer, at: model.clock),
                         onAction: model.signal, onChoice: model.choose, onStep: model.step
                     ).transition(.opacity.combined(with: .offset(y: 6)))
                 }
@@ -73,7 +73,7 @@ struct Main: View {
                 GoLater(model: model)
             }
 
-            if !model.showNearby, model.target == .plan, let day = model.day, !day.items.isEmpty || model.removed != nil {
+            if !model.showNearby, model.target == .plan, let day = model.today, !day.items.isEmpty || model.removed != nil {
                 TodayList(
                     day: day, removed: model.removed, removedAt: model.removedAt, removedBefore: model.removedBefore,
                     failed: model.removeFailed, onRemove: model.removeFromToday, onUndo: model.undoRemove

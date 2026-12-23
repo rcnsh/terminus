@@ -17,12 +17,13 @@ struct AnswerDetail: View {
                 if let w = a.card?.warning {
                     Row(icon: "exclamationmark.triangle.fill", text: w).fontWeight(.semibold).foregroundStyle(Color.warn)
                 }
-                if let ride = a.card?.ride { RideLine(ride: ride, color: a.card?.journey?.bus?.color) }
-                if a.isFree {
+                if !old, let ride = a.card?.ride { RideLine(ride: ride, color: a.card?.journey?.bus?.color) }
+                if old {
+                    Row(icon: "clock.arrow.circlepath", text: failed == nil ? L("Updating times…") : L("These times are old"))
+                        .foregroundStyle(.secondary)
+                } else if a.isFree {
                     NextClass(answer: a)
                     Row(icon: "location", text: L("Buses near you are under Nearby.")).foregroundStyle(.secondary)
-                } else if old {
-                    EmptyView()
                 } else if a.isClassPlan {
                     if let c = a.catchHow {
                         Row(icon: a.leave?.svc == nil ? "figure.walk" : "bus.fill", text: c).fontWeight(.semibold).foregroundStyle(

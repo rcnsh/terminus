@@ -454,10 +454,11 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
 
 @MainActor @Test func onlyAnAnswerWithoutACardIsOldWithoutStaleAt() throws {
     let m = AppModel(snapshot: true)
-    let now = Date()
+    let now = try #require(parseISODate("2026-08-27T15:59:59Z"))
     for name in ["class-bus", "setup", "rest", "free"] {
         let a = try goldenEdited(name) { o in editCard(&o) { $0["staleAt"] = NSNull() } }
         #expect(!m.isOld(a, at: now), "\(name)")
+        #expect(m.isOld(a, at: now.addingTimeInterval(1)), "\(name) is from the day before")
     }
     let noCard = try goldenEdited("place") { $0.removeValue(forKey: "card") }
     #expect(m.isOld(noCard, at: now))

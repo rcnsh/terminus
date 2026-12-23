@@ -60,26 +60,29 @@ enum TokenStore {
 
     @discardableResult
     static func write(_ token: String?) -> Bool {
+        Kept.clear()
         guard let token else {
             try? FileManager.default.removeItem(at: fileURL)
             deleteKeychainItem()
             return !FileManager.default.fileExists(atPath: fileURL.path)
         }
-        return writeFile(token)
+        return writePrivately(Data(token.utf8), to: fileURL)
     }
 
-    private static func writeFile(_ token: String) -> Bool {
+    @discardableResult
+    static func writePrivately(_ data: Data, to file: URL) -> Bool {
         let fm = FileManager.default
-        let dir = fileURL.deletingLastPathComponent()
+        let dir = file.deletingLastPathComponent()
         do {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
-            let tmp = dir.appendingPathComponent(".device-token-\(UUID().uuidString)")
-            guard fm.createFile(atPath: tmp.path, contents: Data(token.utf8), attributes: [.posixPermissions: 0o600]) else { return false }
-            if fm.fileExists(atPath: fileURL.path) {
-                _ = try fm.replaceItemAt(fileURL, withItemAt: tmp)
+            let tmp = dir.appendingPathComponent(".\(file.lastPathComponent)-\(UUID().uuidString)")
+            defer { try? fm.removeItem(at: tmp) }
+            guard fm.createFile(atPath: tmp.path, contents: data, attributes: [.posixPermissions: 0o600]) else { return false }
+            if fm.fileExists(atPath: file.path) {
+                _ = try fm.replaceItemAt(file, withItemAt: tmp)
             } else {
-                try fm.moveItem(at: tmp, to: fileURL)
+                try fm.moveItem(at: tmp, to: file)
             }
             return true
         } catch {
@@ -106,7 +109,7 @@ enum TokenStore {
             guard let data = out as? Data, let s = String(data: data, encoding: .utf8) else { return .missing }
             let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { return .missing }
-            if writeFile(t) { deleteKeychainItem() }
+            if writePrivately(Data(t.utf8), to: fileURL) { deleteKeychainItem() }
             return .found(t)
         case errSecItemNotFound:
             return .missing

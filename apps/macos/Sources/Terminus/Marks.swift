@@ -20,10 +20,12 @@ enum Wait: String, CaseIterable, Sendable {
     case mapStreets = "map_streets"
     case settingsRows = "settings_rows"
     case cardSettled = "card_settled"
+    case launchOldCard = "launch_old_card"
 
     var sent: Bool {
         switch self {
-        case .popoverSignIn, .popoverCard, .popoverFreshCard, .popoverDay, .mapStreets, .settingsRows, .cardSettled: false
+        case .popoverSignIn, .popoverCard, .popoverFreshCard, .popoverDay, .mapStreets, .settingsRows, .cardSettled, .launchOldCard:
+            false
         default: true
         }
     }
@@ -73,7 +75,7 @@ enum Marks {
     private static var watch: Stopwatch = {
         var w = Stopwatch()
         let start = processStart()
-        for wait in [Wait.launchFirstFrame, .launchFirstCard, .launchFreshCard, .cardSettled] { w.begin(wait, at: start) }
+        for wait in [Wait.launchFirstFrame, .launchFirstCard, .launchFreshCard, .cardSettled, .launchOldCard] { w.begin(wait, at: start) }
         return w
     }()
 

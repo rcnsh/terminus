@@ -73,9 +73,10 @@ import Testing
     }
 
     private func seen(
-        open: Bool = true, paired: Bool = true, tab: Target? = .plan, filled: Bool = true, updated: Date? = nil, day: Bool = false
+        open: Bool = true, paired: Bool = true, tab: Target? = .plan, filled: Bool = true, updated: Date? = nil, day: Bool = false,
+        old: Bool = false
     ) -> PopoverMarks.Seen {
-        .init(open: open, paired: paired, tab: tab, filled: filled, updated: updated, day: day)
+        .init(open: open, paired: paired, tab: tab, filled: filled, updated: updated, day: day, old: old)
     }
 
     @Test func aClosedPopoverShowsNothing() {
@@ -99,6 +100,12 @@ import Testing
         #expect(!PopoverMarks.ended(seen(open: false, updated: old), seen(updated: old)).contains(.popoverFreshCard))
         #expect(PopoverMarks.ended(seen(open: false, updated: old), seen(updated: old)).contains(.popoverCard))
         #expect(PopoverMarks.ended(seen(updated: old), seen(updated: new)).contains(.popoverFreshCard))
+    }
+
+    @Test func anOldCardIsNoCardButHasAWaitOfItsOwn() {
+        #expect(PopoverMarks.ended(seen(open: false), seen(filled: false, old: true)) == [.startTapNextScreen, .launchOldCard])
+        #expect(PopoverMarks.ended(seen(open: false), seen()).contains(.launchFirstCard))
+        #expect(!Wait.launchOldCard.sent && !Wait.cardSettled.sent)
     }
 
     @Test func nearbyFillsATabButIsNoCard() {

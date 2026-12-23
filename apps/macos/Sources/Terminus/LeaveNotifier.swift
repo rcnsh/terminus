@@ -23,7 +23,7 @@ final class LeaveNotifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func start() {
-        guard Bundle.main.bundleURL.pathExtension == "app", !Bench.on else { return }
+        guard Self.inAnApp, !Bench.on else { return }
         center.delegate = self
         center.setNotificationCategories([])
         if enabled { Task { _ = await requestPermission() } }
@@ -108,8 +108,11 @@ final class LeaveNotifier: NSObject, UNUserNotificationCenterDelegate {
         return "\(trip)@\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)"
     }
 
+    private static var inAnApp: Bool { Bundle.main.bundleURL.pathExtension == "app" }
+
     func clearLeave() {
         generation += 1
+        guard Self.inAnApp else { return }
         center.removePendingNotificationRequests(withIdentifiers: [Self.soonID, Self.nowID])
         center.removeDeliveredNotifications(withIdentifiers: [Self.soonID, Self.nowID])
     }

@@ -1,0 +1,191 @@
+import Foundation
+import Testing
+
+@testable import Terminus
+
+private let token = "a-token-only-tests-send"
+private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../fixtures/answers")
+    .standardized
+private let staleAt = parseISODate("2026-08-27T01:06:30Z")!
+
+private func golden(_ name: String) throws -> Data { try Data(contentsOf: fixtures.appendingPathComponent("\(name).json")) }
+
+private func names(_ dir: URL) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).sorted() }
+
+extension TokenStoreTests {
+    @MainActor private func reopened(at now: Date, next: String? = "class-bus", day: String? = "day", skew: TimeInterval = 0) throws
+        -> AppModel
+    {
+        #expect(TokenStore.write(token))
+        if let next { Kept.save(.next, try golden(next), for: token, skew: skew, now: now.addingTimeInterval(-60)) }
+        if let day { Kept.save(.day, try golden(day), for: token, skew: skew, now: now.addingTimeInterval(-60)) }
+        let app = AppModel(snapshot: true)
+        app.paired = true
+        app.showKept(now: now)
+        return app
+    }
+
+    private func done() {
+        _ = TokenStore.write(nil)
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    @MainActor @Test func aCardStillGoodIsShownAsNormalOnReopening() throws {
+        defer { done() }
+        let app = try reopened(at: staleAt.addingTimeInterval(-1))
+        #expect(app.shown?.card?.title == "R2 · 09:06" && !app.isOld(app.shown, at: app.clock))
+        #expect(app.today?.items.isEmpty == false)
+        #expect(app.shown?.raw != nil)
+        #expect(app.planDue(at: app.clock), "the first refresh always asks")
+    }
+
+    @MainActor @Test func anOldCardFromTodayIsShownMarkedOldAndSaysNothingInTheMenuBar() throws {
+        defer { done() }
+        let app = try reopened(at: staleAt.addingTimeInterval(1))
+        #expect(app.shown != nil && app.isOld(app.shown, at: app.clock))
+        #expect(app.menuTitle(at: app.clock) == nil)
+        #expect(app.updated == staleAt.addingTimeInterval(-59))
+    }
+
+    @MainActor @Test func noKeptAnswerPutsTextInTheMenuBarUntilAFreshOneDoes() throws {
+        defer { done() }
+        let app = try reopened(at: staleAt.addingTimeInterval(-300))
+        #expect(app.planKept && app.menuTitle(at: app.clock) == nil)
+    }
+
+    @MainActor @Test func aCardAndADayFromAnEarlierDayAreNotShown() throws {
+        defer { done() }
+        let app = try reopened(at: parseISODate("2026-08-27T16:00:00Z")!)
+        #expect(app.shown == nil && app.today == nil && app.updated == nil)
+    }
+
+    @MainActor @Test func withNothingKeptNothingIsShown() throws {
+        defer { done() }
+        let app = try reopened(at: staleAt, next: nil, day: nil)
+        #expect(app.shown == nil && app.today == nil)
+    }
+
+    @MainActor @Test func openingThePopoverTheNextDayDropsYesterdaysCard() throws {
+        defer { done() }
+        let app = try reopened(at: staleAt.addingTimeInterval(-1))
+        app.forgetEarlierDays(now: parseISODate("2026-08-27T15:59:59Z")!)
+        #expect(app.shown != nil)
+        app.forgetEarlierDays(now: parseISODate("2026-08-27T16:00:01Z")!)
+        #expect(app.shown == nil && app.today == nil)
+    }
+
+    @MainActor @Test func theClocksSkewIsKeptWithTheAnswer() throws {
+        defer { done() }
+        _ = try reopened(at: staleAt, skew: -600)
+        #expect(Kept.read(.next, as: NextAnswer.self)?.skew == -600)
+        let macTenMinutesFast = staleAt.addingTimeInterval(-60 + 600)
+        let a = try #require(Kept.read(.next, as: NextAnswer.self)?.body)
+        #expect(a.isOld(at: macTenMinutesFast))
+        #expect(!a.isOld(at: ServerClock.now(local: macTenMinutesFast, skew: -600)))
+    }
+
+    @MainActor @Test func theFilesArePrivateToThisUserAndStayOutOfBackups() throws {
+        defer { done() }
+        _ = try reopened(at: staleAt)
+        #expect(names(dir) == ["day.json", "device-token", "next.json"])
+        for kind in Kept.Kind.allCases {
+            let mode = try FileManager.default.attributesOfItem(atPath: kind.file.path)[.posixPermissions] as? NSNumber
+            #expect(mode?.intValue == 0o600, "\(kind)")
+            #expect(try kind.file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true, "\(kind)")
+        }
+    }
+
+    @MainActor @Test func theTokenGoingOrChangingDeletesWhatWasKept() throws {
+        defer { done() }
+        _ = try reopened(at: staleAt)
+        try Data("half".utf8).write(to: dir.appendingPathComponent(".next.json-\(UUID().uuidString)"))
+        #expect(TokenStore.write("someone-else"))
+        #expect(names(dir) == ["device-token"])
+        _ = try reopened(at: staleAt)
+        #expect(TokenStore.write(nil))
+        #expect(names(dir) == [])
+    }
+
+    @MainActor @Test func anAnswerToATokenNoLongerHeldIsNotKept() throws {
+        defer { done() }
+        #expect(TokenStore.write("someone-else"))
+        Kept.save(.next, try golden("class-bus"), for: token)
+        #expect(names(dir) == ["device-token"])
+        #expect(TokenStore.write(nil))
+        Kept.save(.next, try golden("class-bus"), for: token)
+        #expect(names(dir) == [])
+    }
+
+    @MainActor @Test func whatIsKeptInAnotherLanguageIsNotShown() throws {
+        defer { done() }
+        _ = try reopened(at: staleAt)
+        Lang.snapshotTable = [:]
+        defer { Lang.snapshotTable = nil }
+        #expect(Kept.read(.next, as: NextAnswer.self) == nil)
+    }
+
+    @MainActor @Test func aFreshAnswerIsKeptAndSigningOutRemovesItFromTheScreenAndTheDisk() async {
+        let app = await launched()
+        defer { quit(app) }
+        await until { app.plan != nil && app.day != nil }
+        #expect(names(dir) == ["day.json", "device-token", "next.json"])
+        app.unpair()
+        #expect(names(dir) == [])
+        #expect(app.shown == nil && app.day == nil && app.updated == nil && !app.paired)
+        await until { FakeServer.asked.contains("/api/auth/logout") }
+        #expect(FakeServer.asked.contains("/api/auth/logout"))
+    }
+
+    @MainActor @Test func deletingTheAccountDeletesWhatWasKept() async {
+        let app = await launched()
+        defer { quit(app) }
+        await until { app.plan != nil && app.day != nil }
+        app.deleteAnonymousAccount()
+        await until { !app.paired }
+        #expect(names(dir) == [])
+        #expect(app.shown == nil && app.day == nil)
+    }
+
+    @MainActor @Test func aRefusedTokenDeletesWhatWasKept() async {
+        let app = await launched()
+        defer { quit(app) }
+        await until { app.plan != nil && app.day != nil }
+        FakeServer.answer("/api/me/next", status: 401)
+        await app.refresh()
+        #expect(!app.paired && app.signedOutReason != nil)
+        #expect(names(dir) == [])
+        #expect(app.shown == nil && app.day == nil)
+    }
+
+    @MainActor @Test func anAnswerOnItsWayWhenYouSignOutIsNotKept() async {
+        let app = await launched(holding: ["/api/me/next", "/api/me/day"])
+        defer { quit(app) }
+        await until { FakeServer.asked.contains("/api/me/next") && FakeServer.asked.contains("/api/me/day") }
+        app.unpair()
+        FakeServer.release("/api/me/next")
+        FakeServer.release("/api/me/day")
+        await until { FakeServer.asked.contains("/api/auth/logout") }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(names(dir) == [])
+        #expect(app.plan == nil && app.day == nil)
+    }
+
+    @MainActor @Test func aFailedRefreshLeavesTheOldCardWithItsReason() async throws {
+        #expect(TokenStore.write(token))
+        Kept.save(.next, try golden("class-bus"), for: token, now: staleAt)
+        FakeServer.start()
+        FakeServer.answer("/api/me/next", status: 500)
+        let app = AppModel(snapshot: true)
+        defer { quit(app) }
+        app.paired = true
+        app.showKept(now: staleAt)
+        await app.refresh()
+        #expect(app.shown != nil && app.planKept && app.error != nil)
+        #expect(app.offlinePick(at: staleAt) == nil)
+        app.day = try JSONDecoder().decode(DayPlan.self, from: golden("day"))
+        #expect(app.offlinePick(at: staleAt) != nil)
+        FakeServer.answer("/api/me/next", status: 200)
+        await app.refresh()
+        #expect(!app.planKept && app.error == nil)
+    }
+}

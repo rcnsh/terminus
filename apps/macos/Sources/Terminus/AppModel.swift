@@ -48,6 +48,7 @@ final class AppModel {
     }
 
     private(set) var plan: NextAnswer?
+    private(set) var planKept = false
     private var otherAnswers: [Target: NextAnswer] = [:]
     var target: Target = .plan
     var answers: [Target: NextAnswer] {
@@ -106,6 +107,7 @@ final class AppModel {
                 screensAsleep = false
                 locked = false
                 refreshLoginItem()
+                forgetEarlierDays()
                 if answerOnItsWay { hurry() } else { kick() }
             } else {
                 Updater.shared.popoverClosed()
@@ -156,7 +158,7 @@ final class AppModel {
             if await LeaveNotifier.shared.requestPermission() {
                 LeaveNotifier.shared.enabled = true
                 leaveAlerts = true
-                LeaveNotifier.shared.update(plan)
+                if !planKept { LeaveNotifier.shared.update(plan) }
             } else {
                 error = L("Allow terminus in System Settings → Notifications")
                 LeaveNotifier.shared.openSettings()
@@ -168,7 +170,7 @@ final class AppModel {
     private var clockTask: Task<Void, Never>?
 
     private let locator: Locator
-    private(set) var finding = false
+    var finding = false
     private var asleep = false
     private var screensAsleep = false
     private var locked = false
@@ -181,7 +183,8 @@ final class AppModel {
         self.locator = locator
         if snapshot { return }
         paired = TokenStore.read() != nil
-        if !paired { Marks.gaveUp(.launchFirstCard, .launchFreshCard) }
+        if paired { showKept() } else if !TokenStore.exists { Kept.clear() }
+        if !paired { Marks.gaveUp(.launchFirstCard, .launchFreshCard, .launchOldCard, .cardSettled) }
         log.notice("start: paired=\(self.paired) base=\(Api.base, privacy: .public)")
         observeSleep()
         observeNetwork()
@@ -205,6 +208,8 @@ final class AppModel {
         }
     }
 
+    var today: DayPlan? { day.flatMap { $0.date == OfflineDay.sgtDate(clock) ? $0 : nil } }
+
     var resting: Bool { plan?.mode == "rest" }
 
     func offlinePick(at now: Date) -> OfflineDay.Pick? {
@@ -214,14 +219,47 @@ final class AppModel {
 
     func menuTitle(at now: Date) -> String? {
         if let p = offlinePick(at: now) { return OfflineDay.menuTitle(p) }
-        guard let plan, error == nil || !isOld(plan, at: now) else { return nil }
+        guard let plan, !planKept, error == nil || !isOld(plan, at: now) else { return nil }
         return plan.card?.glance.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     func isOld(_ a: NextAnswer?, at now: Date) -> Bool {
-        guard let a else { return false }
-        guard let card = a.card else { return true }
-        return card.staleAt.flatMap(parseISODate).map { now >= $0 } ?? false
+        a?.isOld(at: now) ?? false
+    }
+
+    func showKept(now: Date? = nil) {
+        guard let next = Kept.read(.next, as: NextAnswer.self) else { return }
+        ServerClock.start(skew: next.skew)
+        let now = now ?? ServerClock.now
+        clock = now
+        if let kept = Kept.read(.day, as: DayPlan.self) { day = kept.body }
+        guard !next.body.fromEarlierDay(at: now) else { return }
+        plan = next.body
+        plan?.raw = Kept.rawBody(.next)
+        planKept = true
+        places = next.body.places ?? []
+        updated = next.at
+    }
+
+    func forgetEarlierDays(now: Date = ServerClock.now) {
+        clock = now
+        guard let plan, plan.fromEarlierDay(at: now) else { return }
+        answers = otherAnswers.filter { !$0.value.fromEarlierDay(at: now) }
+        planFetched = nil
+        planKept = false
+    }
+
+    private func took(_ a: NextAnswer, token: String) {
+        plan = a
+        planKept = false
+        planFetched = Date()
+        Kept.save(.next, a.raw, for: token)
+        LeaveNotifier.shared.update(a)
+    }
+
+    private func took(_ d: DayPlan, token: String) {
+        day = d
+        Kept.save(.day, d.raw, for: token)
     }
 
     func pair(_ code: String) {
@@ -365,15 +403,13 @@ final class AppModel {
             let api = Api(token: token)
             let a = try await request(api)
             guard gen == session else { return nil }
-            plan = a
+            took(a, token: token)
             updated = ServerClock.now
-            planFetched = Date()
             error = nil
-            LeaveNotifier.shared.update(a)
             dayFetched = Date()
             let d = try? await api.day()
             guard gen == session else { return nil }
-            if let d { day = d } else { dayFetched = nil }
+            if let d { took(d, token: token) } else { dayFetched = nil }
             return nil
         } catch {
             guard gen == session else { return nil }
@@ -460,15 +496,13 @@ final class AppModel {
         do {
             let a = try await Api(token: token).once(target, atMin: atMin, lat: here.lat, lon: here.lon, acc: here.acc)
             guard gen == session else { return nil }
-            plan = a
+            took(a, token: token)
             updated = ServerClock.now
-            planFetched = Date()
-            LeaveNotifier.shared.update(a)
             select(.plan)
             dayFetched = Date()
             let d = try? await Api(token: token).day()
             guard gen == session else { return nil }
-            if let d { day = d } else { dayFetched = nil }
+            if let d { took(d, token: token) } else { dayFetched = nil }
             return nil
         } catch {
             guard gen == session else { return nil }
@@ -655,6 +689,8 @@ final class AppModel {
         added = []
         answers = [:]
         planFetched = nil
+        planKept = false
+        updated = nil
         day = nil
         dayFetched = nil
         LeaveNotifier.shared.clearLeave()
@@ -812,8 +848,8 @@ final class AppModel {
                     }
                     switch result {
                     case .done: LeaveNotifier.shared.confirmed(plan)
-                    case .failed: LeaveNotifier.shared.unconfirmed(since: updated)
-                    case .skipped: if !online { LeaveNotifier.shared.unconfirmed(since: updated) }
+                    case .failed: LeaveNotifier.shared.unconfirmed(since: lastChecked)
+                    case .skipped: if !online { LeaveNotifier.shared.unconfirmed(since: lastChecked) }
                     }
                 }
                 try? await Task.sleep(for: .seconds(nextDelay(failed: result == .failed)))
@@ -821,6 +857,7 @@ final class AppModel {
         }
     }
 
+    private var lastChecked: Date? { planKept ? nil : updated }
     private var failures = 0
     private var serverWait: TimeInterval?
 
@@ -891,6 +928,7 @@ final class AppModel {
         guard let token = TokenStore.read() else {
             if !TokenStore.exists {
                 log.notice("no token; showing pairing")
+                Kept.clear()
                 paired = false
                 Marks.leftOff()
             }
@@ -1002,13 +1040,11 @@ final class AppModel {
             if onPlan || (!second && planDue(at: ServerClock.now)) {
                 let p = try await api.next(.plan, lat: lat, lon: lon, acc: acc)
                 guard gen == session else { return .skipped }
-                plan = p
-                planFetched = Date()
+                if let token = api.token { took(p, token: token) }
                 Marks.shown(.launchFreshCard)
                 let newPlaces = p.places ?? []
                 if newPlaces != places { places = newPlaces }
                 if case .place(let key) = target, !places.contains(where: { $0.key == key }) { target = .plan }
-                LeaveNotifier.shared.update(p)
                 if !located && p.mode != "rest" { rerun = rerun ?? false }
             }
             if error != nil { error = nil }
@@ -1079,7 +1115,7 @@ final class AppModel {
             Task {
                 let d = try? await api.day(lat: lat, lon: lon, acc: acc)
                 guard gen == session else { return }
-                if let d { day = d }
+                if let d, let token = api.token { took(d, token: token) }
                 dayAsking = nil
             }
         )
@@ -1123,7 +1159,7 @@ final class AppModel {
         if paused {
             Marks.paused()
             resumeTask?.cancel()
-            LeaveNotifier.shared.unconfirmed(since: updated)
+            LeaveNotifier.shared.unconfirmed(since: lastChecked)
         } else if was {
             resumeTask?.cancel()
             resumeTask = Task {

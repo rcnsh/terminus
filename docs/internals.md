@@ -4305,6 +4305,18 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   for the fix and send one request; opening the popover ends that wait.
 - **Today's list** is asked for beside the card when it is due, and after it
   when the last refresh failed, so an outage costs one request a round.
+- **What is kept between launches** (`Kept`). The plan's last answer
+  (`next.json`) and today's list (`day.json`) sit beside the token, mode
+  0600, replaced whole and left out of backups, each with the server clock's
+  skew, when it came and its language. Every write or removal of the token
+  deletes them first (`TokenStore.write`: signing out, deleting the account,
+  a refused token, a new one), and a reply to a token no longer held isn't
+  kept. At launch the skew is taken up first; then today's card shows at
+  once, as an old card (muted, no times, "Updating times…", "These times are
+  old" once a refresh fails) when it is past its `staleAt`. One from an
+  earlier day isn't shown, nor is one opened on after midnight. A kept answer
+  never counts as asked for (`planFetched` stays nil), puts no text in the
+  menu bar and never reaches `LeaveNotifier`.
 - **Waiting on the server** (`Quiet`, `Outdated` in `Api.swift`). A 429's
   `Retry-After` gates every request of its kind: sign-in and pairing
   (`/api/auth/…`, `/api/pair`, `/api/me/pair-code`) wait apart from
@@ -4409,14 +4421,17 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   after its first sample, at most 20, a random 20 of more, and never twice.
   `off` empties the queue, and marks then do nothing in a release build.
   Turning crash reports off turns these off too. On the Mac
-  `launch_first_frame` is the menu bar item, `launch_first_card` its text,
-  `launch_fresh_card` the first answer from the server (the same moment, as
-  no answer is kept between launches), `start_tap_next_screen` and
+  `launch_first_frame` is the menu bar item, `launch_first_card` the first
+  card that isn't old, in the popover (kept or fresh) or as the menu bar's
+  text (fresh only), `launch_fresh_card` the first answer from the server,
+  `start_tap_next_screen` and
   `onboarding_first_card` a start without an email or with a code,
   `tab_switch` a tab in the popover, `map_first_frame`, `map_first_bus` and
   `profile_save` as named, and `request_total` one request in ten, leaving
   out answers that came from the URL cache. A wired
-  Mac's connection is `unknown`. The other waits stay in the log.
+  Mac's connection is `unknown`. The other waits stay in the log, among them
+  `launch_old_card` (an old kept card on screen) and `card_settled` (the
+  second answer by location, or the end of looking for one).
 - **The bench build** (`Bench.swift`, debug builds only) is on when the
   bundle's Info.plist has `TerminusBench`, a folder. The token, the map files
   and the crash reports go there, and the keychain service is the bundle id.

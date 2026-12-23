@@ -10,12 +10,16 @@ struct PopoverMarks: View {
         let filled: Bool
         let updated: Date?
         let day: Bool
+        var old = false
     }
+
+    private var old: Bool { !model.showNearby && model.shown?.card != nil && model.isOld(model.shown, at: model.clock) }
 
     private var seen: Seen {
         Seen(
             open: model.popoverOpen, paired: model.paired, tab: model.showNearby ? nil : model.target,
-            filled: model.showNearby ? model.nearby != nil : model.shown?.card != nil, updated: model.updated, day: model.day != nil)
+            filled: model.showNearby ? model.nearby != nil : model.shown?.card != nil && !old, updated: model.updated,
+            day: model.today != nil, old: old)
     }
 
     nonisolated static func ended(_ was: Seen, _ now: Seen) -> [Wait] {
@@ -26,9 +30,11 @@ struct PopoverMarks: View {
             out.append(.tabSwitch)
             if now.tab != nil {
                 out += [.popoverCard, .onboardingFirstCard]
+                if now.tab == .plan { out.append(.launchFirstCard) }
                 if was.open, now.updated != was.updated { out.append(.popoverFreshCard) }
             }
         }
+        if now.old { out.append(.launchOldCard) }
         if now.day, now.tab == .plan { out.append(.popoverDay) }
         return out
     }

@@ -281,6 +281,12 @@ struct NextAnswer: Decodable {
     }
     var staleAt: Date? { card?.staleAt.flatMap(parseISODate) }
 
+    func fromEarlierDay(at now: Date) -> Bool {
+        asOf.flatMap(parseISODate).map { OfflineDay.sgtDate($0) < OfflineDay.sgtDate(now) } ?? false
+    }
+
+    func isOld(at now: Date) -> Bool { card == nil || staleAt.map { now >= $0 } ?? false || fromEarlierDay(at: now) }
+
     var isClassPlan: Bool { card?.kind == "class" }
     var isFree: Bool { mode == "free" }
     var tripUnderWay: Bool { ["heading", "waiting", "riding", "missed"].contains(card?.phase ?? "idle") }
@@ -326,6 +332,7 @@ enum ServerClock {
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var offset: TimeInterval = 0
+    nonisolated(unsafe) private static var heard = false
 
     static var skew: TimeInterval { lock.withLock { offset } }
 
@@ -334,6 +341,8 @@ enum ServerClock {
     static func now(local: Date) -> Date { now(local: local, skew: skew) }
 
     static func now(local: Date, skew: TimeInterval) -> Date { local.addingTimeInterval(skew) }
+
+    static func start(skew: TimeInterval) { lock.withLock { if !heard { offset = skew } } }
 
     static func skew(server: Date, local: Date) -> TimeInterval {
         let s = server.timeIntervalSince(local)
@@ -351,7 +360,10 @@ enum ServerClock {
 
     static func observe(_ resp: HTTPURLResponse, at local: Date = Date()) {
         guard let s = skew(from: resp, at: local) else { return }
-        lock.withLock { offset = s }
+        lock.withLock {
+            offset = s
+            heard = true
+        }
     }
 
     private static let httpDate: DateFormatter = {
@@ -667,6 +679,7 @@ struct DayPlan: Decodable {
     var items: [Item]
     let note: String?
     let date: String?
+    var raw: Data? = nil
 
     enum CodingKeys: String, CodingKey { case items, note, date }
 
@@ -1045,7 +1058,10 @@ struct Api {
     }
 
     func day(lat: Double? = nil, lon: Double? = nil, acc: Double? = nil) async throws -> DayPlan {
-        try JSONDecoder().decode(DayPlan.self, from: try await send("GET", "/api/me/day", query: Self.coords(lat, lon, acc) + Self.h12))
+        let data = try await send("GET", "/api/me/day", query: Self.coords(lat, lon, acc) + Self.h12)
+        var day = try JSONDecoder().decode(DayPlan.self, from: data)
+        day.raw = data
+        return day
     }
 
     func nearby(lat: Double?, lon: Double?, acc: Double? = nil) async throws -> [NearbyStop] {

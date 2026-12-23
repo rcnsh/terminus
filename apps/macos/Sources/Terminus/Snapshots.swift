@@ -19,7 +19,7 @@
                  "leave":{"at":"\(leaves)","estimated":true,"svc":"D2","stop":"PGP","board":"\(boards)","arrive":"\(arrives)"},
                  "card":{"kind":"class","actions":[{"id":"skipped","label":"Not going","trip":"2:840:UTOWN"},{"id":"away","label":"Not on campus today","trip":"2:840:UTOWN"}],"crowd":"Crowding: low","leaveBy":"Leave by ~\(t(1080))","catch":"Catch the ~\(t(1380)) D2 at PGP","arrive":"Arrive ~\(t(1980)) · 3 min early","goNow":"Or go now: D2 at \(t(240)) · arrive \(t(840))","estimate":"Estimated from the usual gap between buses. Live times show nearer the time."},
                  "arrivals":[{"svc":"D2","crowd":"low"}],
-                 "quality":"live","asOf":"2026-09-29T01:00:00Z","mode":"trip","dest":{"to":"UTOWN","label":"GEA1000 @ UTown","why":"class"},
+                 "quality":"live","asOf":"\(iso(0))","mode":"trip","dest":{"to":"UTOWN","label":"GEA1000 @ UTown","why":"class"},
                  "places":[{"key":"mrt","label":"KR MRT"},{"key":"utown","label":"UTown"},{"key":"gym","label":"Gym"}]}
                 """
             let answer = try! JSONDecoder().decode(NextAnswer.self, from: Data(json.utf8))
@@ -28,7 +28,7 @@
             let restJSON = """
                 {"label":"Done for today","detail":"Next: CS2030 @ COM1, tomorrow 10:00","alt":null,"stop":{"code":"","name":""},
                  "card":{"kind":"rest","upcoming":{"when":"Tomorrow · Wed","title":"CS2030 at 10:00","where":"At COM1 · get off at COM 3","off":null}},
-                 "quality":"ended","asOf":"2026-09-29T12:00:00Z","mode":"rest","dest":null,"places":[{"key":"mrt","label":"KR MRT"}]}
+                 "quality":"ended","asOf":"\(iso(0))","mode":"rest","dest":null,"places":[{"key":"mrt","label":"KR MRT"}]}
                 """
             let rest = try! JSONDecoder().decode(NextAnswer.self, from: Data(restJSON.utf8))
 
@@ -98,7 +98,7 @@
                     {
                         let m = model(nearbyTab: false)
                         let dayJSON = """
-                            {"date":"2026-10-01","items":[
+                            {"date":"\(OfflineDay.sgtDate(Date()))","items":[
                               {"kind":"class","key":"a","label":"MA1100 @ LT21","title":"MA1100 @ LT21","status":"done","fromName":"PGP","startsAt":"\(iso(-7200))"},
                               {"kind":"class","key":"b","label":"GEA1000 @ UTown","title":"GEA1000 @ UTown","line":"Leave by ~\(campusTime(parseISODate(leaves)!)) · D2 from PGP","status":"next","fromName":"PGP","startsAt":"\(classAt)","leave":{"at":"\(leaves)","estimated":true,"svc":"D2","stop":"PGP"},"removable":true},
                               {"kind":"home","key":"h","label":"Home","title":"Home, from UTown","status":"later","fromName":"UTown","startsAt":"\(iso(12600))","removable":true}
@@ -118,7 +118,7 @@
                     {
                         let m = model(nearbyTab: false)
                         let dayJSON = """
-                            {"date":"2026-10-01","items":[
+                            {"date":"\(OfflineDay.sgtDate(Date()))","items":[
                               {"kind":"class","key":"b","label":"GEA1000 @ UTown","title":"GEA1000 @ UTown","line":"Leave by ~\(campusTime(parseISODate(leaves)!)) · D2 from PGP","status":"next","fromName":"PGP","startsAt":"\(classAt)","leave":{"at":"\(leaves)","estimated":true,"svc":"D2","stop":"PGP"},"removable":true},
                               {"kind":"home","key":"h","label":"Home","title":"Home, from UTown","status":"later","fromName":"UTown","startsAt":"\(iso(12600))","removable":true}
                             ],"note":null}
@@ -145,15 +145,75 @@
                 }
             }
             renderNearby(to: dir, answer: answer)
+            renderReopening(to: dir)
+        }
+
+        private static func chinese() -> [String: String]? {
+            let strings = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent().appendingPathComponent("Support/zh-Hans.lproj/Localizable.strings")
+            return (try? Data(contentsOf: strings)).flatMap {
+                try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: String]
+            }
+        }
+
+        static func renderReopening(to dir: String) {
+            defer { Lang.snapshotTable = nil }
+            let answers = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("../../fixtures/answers").standardized
+            let later = parseISODate("2026-08-27T01:20:00Z")!
+            let table = chinese()
+            for zh in [false, true] where !zh || table != nil {
+                Lang.snapshotTable = zh ? table : nil
+                let read = { (name: String) in try! Data(contentsOf: answers.appendingPathComponent((zh ? "zh/" : "") + name)) }
+                let card = { (name: String) in try! JSONDecoder().decode(NextAnswer.self, from: read(name)) }
+                let day = try? JSONDecoder().decode(DayPlan.self, from: read("day.json"))
+                func model(_ name: String? = "class-bus.json", at now: Date = later, day: DayPlan? = day) -> AppModel {
+                    let m = AppModel(snapshot: true)
+                    m.paired = true
+                    if let name {
+                        m.answers = [.plan: card(name)]
+                        m.updated = parseISODate("2026-08-27T01:00:00Z")
+                    }
+                    m.places = card("class-bus.json").places ?? []
+                    m.day = day
+                    m.clock = now
+                    return m
+                }
+                func with(_ m: AppModel, _ change: (AppModel) -> Void) -> AppModel {
+                    change(m)
+                    return m
+                }
+                let fresh = later.addingTimeInterval(-1_080)
+                let cases: [(String, AppModel, Date)] = [
+                    ("old", model(), later),
+                    ("old-place", model("place.json"), later),
+                    ("old-finding", with(model()) { $0.finding = true }, later),
+                    ("old-failed", with(model(day: nil)) { $0.error = L("Offline") }, later),
+                    ("finding", with(model(at: fresh)) { $0.finding = true }, fresh),
+                    ("finding-empty", with(model(nil, day: nil)) { $0.finding = true }, fresh),
+                    (
+                        "finding-nearby",
+                        with(model(at: fresh)) {
+                            $0.showNearby = true
+                            $0.finding = true
+                        }, fresh
+                    ),
+                ]
+                for (name, m, now) in cases {
+                    for (scheme, bg) in [(ColorScheme.dark, Color(white: 0.16)), (.light, Color(white: 0.95))] {
+                        let view = Popover(model: m, startShown: true).environment(\.fixedNow, now).background(bg)
+                            .environment(\.colorScheme, scheme)
+                        writeHosted(
+                            view, scale: 2, to: dir, as: "reopen-\(name)\(zh ? "-zh" : "")-\(scheme == .dark ? "dark" : "light")")
+                    }
+                }
+            }
         }
 
         static func renderNearby(to dir: String, answer: NextAnswer) {
             defer { Lang.snapshotTable = nil }
-            let strings = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-                .deletingLastPathComponent().appendingPathComponent("Support/zh-Hans.lproj/Localizable.strings")
-            let zh = (try? Data(contentsOf: strings)).flatMap {
-                try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: String]
-            }
+            let zh = chinese()
             guard let now = parseISODate("2026-11-04T03:55:00Z") else { return }
             for (name, inZh) in [("nearby", false), ("nearby-zh", true)] where !inZh || zh != nil {
                 Lang.snapshotTable = inZh ? zh : nil
@@ -412,6 +472,7 @@
             m.answers = [.plan: answer]
             m.places = answer.places ?? []
             m.updated = now
+            m.clock = now
             for (scheme, bg) in [
                 (ColorScheme.light, Color(red: 0.965, green: 0.961, blue: 0.953)), (.dark, Color(red: 0.137, green: 0.129, blue: 0.122)),
             ] {

@@ -11,6 +11,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         var places: [String: [String?]] = [:]
         var held: Set<String> = []
         var waiting: [FakeServer] = []
+        var statuses: [String: Int] = [:]
     }
 
     private static let lock = NSLock()
@@ -26,12 +27,14 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     static var asked: [String] { lock.withLock { state.asked } }
     static func latitudes(_ path: String) -> [String?] { lock.withLock { state.places[path] ?? [] } }
 
+    private static let registered = URLProtocol.registerClass(FakeServer.self)
+
     static func start(holding: Set<String> = []) {
         lock.withLock { state = State(held: holding) }
-        URLProtocol.registerClass(FakeServer.self)
+        _ = registered
     }
 
-    static func stop() { URLProtocol.unregisterClass(FakeServer.self) }
+    static func answer(_ path: String, status: Int) { lock.withLock { state.statuses[path] = status } }
 
     static func release(_ path: String) {
         let ready = lock.withLock {
@@ -65,7 +68,8 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     }
 
     private func answer() {
-        let http = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:])!
+        let status = Self.lock.withLock { Self.state.statuses[path] } ?? 200
+        let http = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])!
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data((Self.replies[path] ?? "{}").utf8))
         client?.urlProtocolDidFinishLoading(self)
@@ -90,7 +94,6 @@ extension TokenStoreTests {
 
     @MainActor func quit(_ app: AppModel) {
         app.stop()
-        FakeServer.stop()
         _ = TokenStore.write(nil)
         try? FileManager.default.removeItem(at: dir)
     }

@@ -78,15 +78,17 @@ struct Header: View {
             let text = L("Offline")
             return Lines(head: head, big: OfflineDay.lines(p).big, status: (.gray, text, text))
         }
-        let old = !model.showNearby && !resting && a?.arrived != true && model.isOld(a, at: now)
+        let old = !model.showNearby && model.isOld(a, at: now)
         var out = Lines(
             head: head,
             big: model.showNearby ? L("Departures near you") : (a?.isClassPlan == true ? a?.leaveHeadline(now: now) ?? big(a) : big(a)),
             dimmed: old)
         let sure = { (s: String) in [s, model.showNearby ? nil : a?.card?.quality].compactMap { $0 }.joined(separator: " · ") }
         if old {
-            let text = L("Updating times…")
-            out.status = (.gray, text, text)
+            let why = model.error ?? model.answerError
+            let from = model.updated.map { L("Updated %@", campusTime($0)) }
+            let text = [from, why].compactMap { $0 }.joined(separator: " · ")
+            out.status = (why == nil ? .gray : .red, text, text)
         } else if !model.showNearby, let a, a.isClassPlan, let at = a.countdownAt {
             if let left = Self.secondsLeft(to: at, now: now) {
                 let spoken = left >= 60 ? L("in %@ min", "\((left + 30) / 60)") : L("in under a minute")
@@ -195,7 +197,7 @@ struct StatusLine: View {
     var body: some View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 6, height: 6).accessibilityHidden(true)
-            Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(3)
             if busy { ProgressView().controlSize(.mini).accessibilityHidden(true) }
         }
     }

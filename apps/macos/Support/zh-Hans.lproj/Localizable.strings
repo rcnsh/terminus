@@ -198,6 +198,8 @@
 "Update" = "更新";
 "Update terminus to continue" = "请更新 terminus 以继续使用";
 "Updated" = "已更新";
+"Updated %@" = "%@ 更新";
+"These times are old" = "这些时间已过时";
 "Use the email you set up terminus with. We'll send you a code to enter here." = "请使用你设置 terminus 时用的邮箱。我们会发送一个验证码，请在此输入。";
 "Walk from home to your stop: %@ min" = "从家步行到车站：%@ 分钟";
 "Walks follow the paths on campus. Your pace sets how long they take." = "步行按校园里的小路计算。你的步速决定要走多久。";
