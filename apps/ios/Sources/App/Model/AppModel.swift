@@ -270,6 +270,7 @@ final class AppModel {
             fetchedAt = Date()
             error = nil
             updateRequired = false
+            Task { await SettingsModel.shared.prepare() }
         } catch is CancellationError {
         } catch let e as ApiError {
             guard gen == session else { return }

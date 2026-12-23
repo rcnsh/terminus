@@ -39,7 +39,7 @@ struct SettingsView: View {
         }
         .timed(.tab(.settings)) { model.profile != nil }
         .task { await model.refresh() }
-        .onChange(of: phase) { _, p in if p == .active { Task { await model.refresh() } } }
+        .onChange(of: phase) { _, p in if p == .active { Task { await model.cameBack() } } }
         .onChange(of: app.session) { _, _ in model.reset() }
         .onReceive(NotificationCenter.default.publisher(for: .settingsSignIn)) { _ in signingIn = true }
         .sheet(isPresented: $signingIn, onDismiss: { Task { await model.refresh() } }) { SignInSheet().centredSheet() }
@@ -103,9 +103,10 @@ private struct SettingsList: View {
                         .foregroundStyle(Color.ink)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    if let s = devicesSummary {
-                        Text(s).font(.subheadline).foregroundStyle(app.email == nil ? Color.brand : Color.muted).lineLimit(2)
-                    }
+                    Text(devicesSummary ?? " ").font(.subheadline).foregroundStyle(app.email == nil ? Color.brand : Color.muted).lineLimit(
+                        2
+                    )
+                    .accessibilityHidden(devicesSummary == nil)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Color.faint)

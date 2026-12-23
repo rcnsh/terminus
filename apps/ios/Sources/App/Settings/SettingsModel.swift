@@ -77,33 +77,66 @@ final class SettingsModel {
         return s
     }()
 
+    @ObservationIgnored private var profileAskedAt: Date?
+    static let profileKeptS: TimeInterval = 3600
+
+    static func profileDue(askedAt: Date?, now: Date) -> Bool {
+        guard let askedAt else { return true }
+        return !(0..<profileKeptS).contains(now.timeIntervalSince(askedAt))
+    }
+
+    func prepare() async {
+        guard !app.needsSetup, Self.profileDue(askedAt: profileAskedAt, now: Date()) else { return }
+        async let campus: Void = CampusStore.shared.readKept()
+        await loadProfile(quietly: true)
+        await campus
+    }
+
+    func cameBack() async {
+        if app.tab == .settings { await refresh() }
+    }
+
     func refresh() async {
+        guard app.token != nil else { return }
+        let withEmail = app.email != nil
+        async let me: Void = loadMe()
+        async let profile: Void = loadProfile()
+        async let campus: Void = loadCampus()
+        async let choices: Void = loadChoices()
+        if withEmail { await loadDevices() }
+        _ = await (me, profile, campus, choices)
+        if !withEmail, app.email != nil { await loadDevices() }
+    }
+
+    private func loadMe() async {
         guard let token = app.token else { return }
-        let api = Api(token: token)
         do {
-            let m = try await api.me()
+            let m = try await Api(token: token).me()
             guard token == app.token else { return }
             me = m
             app.email = m.email
             app.anonymous = m.anonymous == true || m.email == nil
         } catch {
-            if rejected(error, token) { return }
+            _ = rejected(error, token)
         }
+    }
+
+    private func loadProfile(quietly: Bool = false) async {
+        guard let token = app.token else { return }
+        profileAskedAt = Date()
         do {
-            let (data, tag) = try await api.profileData()
+            let (data, tag) = try await Api(token: token).profileData()
             guard token == app.token else { return }
             guard let p = ProfileDoc(data: data) else { return Timings.drop(.tab(.settings)) }
             if saver.loaded(p, tag: tag) { followAccount(p) }
         } catch {
+            if token == app.token { profileAskedAt = nil }
             if rejected(error, token) { return }
-            if profile == nil {
+            if profile == nil, !quietly {
                 Timings.drop(.tab(.settings))
                 say(failureMessage(error))
             }
         }
-        await loadCampus()
-        await loadChoices()
-        if app.email != nil { await loadDevices() }
     }
 
     func loadCampus() async {
@@ -147,6 +180,7 @@ final class SettingsModel {
 
     func reset() {
         saver.reset()
+        profileAskedAt = nil
         path = []
         me = nil
         devices = nil

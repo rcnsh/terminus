@@ -65,6 +65,12 @@ final class CampusStore {
         return k.copy
     }
 
+    func readKept() async {
+        let zh = zh()
+        let dir = dir()
+        _ = await keptCopy("\(dir.path)|\(zh)", zh: zh, in: dir)
+    }
+
     private func keptCopy(_ key: String, zh: Bool, in dir: URL) async -> Kept? {
         if let k = kept[key] { return k }
         if let r = reading[key] { return await r.value }

@@ -3907,6 +3907,15 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   the timetable guesses past them). The merge always starts from the
   card's own answer, never an earlier merge, whose guesses would come
   round again.
+- **Settings** reads its parts (the account, the profile, the trip choices,
+  the devices) together, when its tab opens and when the app comes back to
+  it. The profile alone is also read behind a card (`SettingsModel.prepare`),
+  once a launch and then at most hourly: so the tab opens on it, a language or
+  clock changed on another device reaches this phone, and Stops has its pins.
+  The campus the phone keeps is read into memory at the same time, with no
+  request, so the first tab that needs it doesn't wait for the file.
+  `LaunchRequestsTests` pins what a launch and a return ask for; a request
+  added to either fails it.
 - **Sessions.** `AppModel.session` moves on with every sign-in and
   sign-out, and an answer for an older session is dropped, in every model.
   `MapModel` and `SettingsModel` outlive the tabs, so both are reset on
