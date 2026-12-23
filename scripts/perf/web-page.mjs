@@ -25,7 +25,7 @@ export function installProbe() {
   if (location.origin === 'null') return;
   const WANT = 'perf-want';
   const TAP = 'perf-tap';
-  const ON_LOAD = '["signIn","card","freshCard"]';
+  const ON_LOAD = '["signIn","anyCard","card","freshCard"]';
   const ROUTE_LINES_INDICES = 1_000;
   const STREETS_INDICES = 10_000;
   const READABLE_OPACITY = 0.5;
@@ -38,7 +38,8 @@ export function installProbe() {
   const opacityOf = (node) => (node ? Number(getComputedStyle(node).opacity) * opacityOf(node.parentElement) : 1);
   const readable = (node) => Boolean(node) && opacityOf(node) >= READABLE_OPACITY;
   const saying = (selector, says) => (says(text(selector)) ? shown(selector) : null);
-  const cardShown = () => shown('#tab-now .app-card:not(.loading) .widget:not([aria-busy])');
+  const anyCard = () => shown('#tab-now .app-card:not(.loading) .widget:not([aria-busy])');
+  const cardShown = () => !shown('#tab-now .widget.old') && anyCard();
   const liveCard = () => text('#tab-now .updated').startsWith('Updated ') && !shown('#tab-now .offline') && cardShown();
   const drawn = { inFrame: 0, last: 0 };
   const step = (n) => () => text('.ob-count').startsWith(`Step ${n} `) && !shown('.ob-out-fwd') && shown('.ob-actions .btn.accent');
@@ -50,11 +51,12 @@ export function installProbe() {
     step2: step(2),
     step3: step(3),
     step4: step(4),
+    anyCard,
     card: cardShown,
     freshCard: liveCard,
     placeCard: () => text('#tab-now .app-card .where').includes('KR MRT') && liveCard(),
     nearby: () => shown('#tab-nearby .nb-updated'),
-    nearbyNone: () => shown('#tab-nearby .nb-none'),
+    nearbyAnswer: () => shown('#tab-nearby .nb-updated') ?? shown('#tab-nearby .nb-none'),
     stops: () => saying('#tab-buses .bt-service .bt-out', (said) => /\d/.test(said)),
     settings: () => shown('#tab-settings .settings:not(.skeleton) .set-item'),
     saved: () => saying('.toast.show p', (said) => said === 'Saved'),

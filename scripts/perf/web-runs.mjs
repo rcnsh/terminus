@@ -99,7 +99,7 @@ const COLD_SHARDS = {
   wifi: { 'app.nofix': 3 },
   slow4g: { firstRun: 2, app: 2, 'firstRun.nofix': 2, 'app.nofix': 3 },
 };
-const SLOWEST_FIRST = ['app.nofix', 'app', 'firstRun.nofix', 'firstRun', 'landing', 'map'];
+const SLOWEST_FIRST = ['app.nofix', 'app', 'app.old', 'firstRun.nofix', 'firstRun', 'landing', 'map'];
 
 export function jobsFor({ profile, temps, groups, runs }) {
   const jobs = temps.flatMap((temp) =>

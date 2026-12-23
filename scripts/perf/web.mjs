@@ -17,7 +17,7 @@ const { values: o } = parseArgs({
     jobs: { type: 'string' },
     profile: { type: 'string', multiple: true, default: Object.keys(PROFILES) },
     temp: { type: 'string', multiple: true, default: TEMPS },
-    group: { type: 'string', multiple: true, default: ['landing', 'firstRun', 'app', 'map', 'firstRun.nofix', 'app.nofix'] },
+    group: { type: 'string', multiple: true, default: ['landing', 'firstRun', 'app', 'app.old', 'map', 'firstRun.nofix', 'app.nofix'] },
   },
 });
 const RUNS = Number(o.runs);
@@ -39,6 +39,8 @@ const NAMES = {
   P2: 'start without an email',
   P3: 'relaunch to a card on screen',
   P3b: 'relaunch to a fresh card',
+  'P3.old': 'relaunch to a card on screen, the kept one 20 minutes old',
+  'P3b.old': 'relaunch to a fresh card, the kept one 20 minutes old',
   'P4.nearby': 'open Nearby',
   'P4.stops': 'open Stops',
   'P4.settings': 'open Settings',
@@ -51,7 +53,7 @@ const NAMES = {
   P10: 'landing page largest paint',
 };
 for (const id of ['P1', 'P3b', 'P4.nearby', 'P4.now']) NAMES[`${id}${NO_FIX}`] = `${NAMES[id]}, no location fix`;
-const PAGE_LOADS = new Set(['P3', 'P3b', 'P10']);
+const PAGE_LOADS = new Set(['P3', 'P3b', 'P3.old', 'P3b.old', 'P10']);
 
 class Visits {
   constructor({ link, temp, noFix, signedOut, clockShiftMs, cookie }) {
@@ -240,8 +242,35 @@ async function appNoFix(v) {
     await v.load('/app/', 'card');
     return v.wait('freshCard', 'load', 'launch_fresh_card');
   });
-  await v.take('P4.nearby', () => v.tap(TAB('nearby'), ['nearbyNone']));
+  await v.take('P4.nearby', () => v.tap(TAB('nearby'), ['nearbyAnswer']));
   await v.take('P4.now', () => v.tap(TAB('now'), ['card'], 'tab_switch'));
+}
+
+async function ageKeptCard(minutes) {
+  const cache = await caches.open('data-v3');
+  const key = (await cache.keys()).find(({ url }) => url.includes('/api/me/next?'));
+  if (!key) return false;
+  const kept = await cache.match(key);
+  const answer = await kept.json();
+  const back = (iso) => new Date(Date.parse(iso) - minutes * 60_000).toISOString();
+  answer.asOf = back(answer.asOf);
+  answer.card.staleAt = back(answer.card.staleAt);
+  await cache.put(key, new Response(JSON.stringify(answer), { headers: kept.headers }));
+  return true;
+}
+
+async function appOld(v) {
+  for (let aged = false, visits = 0; !aged; visits++) {
+    if (visits === 3) throw new Error('no card is kept after three visits');
+    await v.freshPage();
+    await v.load('/app/', 'freshCard');
+    await v.page.evaluate(() => navigator.serviceWorker.ready);
+    await v.link.quiet();
+    aged = await v.page.evaluate(ageKeptCard, 20);
+  }
+  await v.freshPage();
+  await v.take('P3.old', () => v.load('/app/', 'anyCard', 'launch_old_card'));
+  await v.take('P3b.old', () => v.wait('freshCard', 'load', 'launch_fresh_card'));
 }
 
 async function map(v) {
@@ -254,7 +283,7 @@ async function map(v) {
   await v.take('P5b', () => v.tap(`.map-pills button:has-text("${serviceFor(v.run)}")`, ['buses'], 'map_first_bus'));
 }
 
-const GROUPS = { landing, firstRun, app, map, 'firstRun.nofix': firstRun, 'app.nofix': appNoFix };
+const GROUPS = { landing, firstRun, app, 'app.old': appOld, map, 'firstRun.nofix': firstRun, 'app.nofix': appNoFix };
 
 async function returningAccount() {
   const { token } = await askJson({ port: PORTS.stub, method: 'POST', path: '/__stub/session' });

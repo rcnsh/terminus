@@ -35,7 +35,7 @@ node scripts/perf/report.mjs build/perf         # Markdown tables from result fi
 
 Results go to `build/perf/` (not in git; `--out` moves them), each link's log
 to `logs/` beside them. `--runs N` takes more runs than 10. `web.mjs` also takes `--group
-landing|firstRun|app|map|firstRun.nofix|app.nofix` and `--temp cold|warm` for a
+landing|firstRun|app|app.old|map|firstRun.nofix|app.nofix` and `--temp cold|warm` for a
 part of it; `api.mjs --only <text>` takes the routes
 whose name has that text, and `--profile none|wifi|slow4g` a part of its run.
 
@@ -272,7 +272,9 @@ connection.
 | --- | --- | --- |
 | P1 | the sum of the waits of a first visit: opening `/app/`, P2, and the taps on Get started, Continue ×3 and Go to my account, with nothing typed or chosen | each next step's button drawn; the last until `.app-card` shows a card that isn't the skeleton |
 | P2 | tapping "Use terminus in this browser only" | `Welcome` and its button drawn |
-| P3 | opening `/app/`, signed in | a card, kept or fresh, not the skeleton |
+| P3 | opening `/app/`, signed in | a card, kept or fresh, not the skeleton nor one marked old |
+| P3.old | opening `/app/`, signed in, the kept card made 20 minutes older | a card, the old one or a fresh one |
+| P3b.old | the same | as P3b |
 | P3b | opening `/app/`, signed in | a card from a live answer: "Updated hh:mm" under it, and no line above it saying that an older update is shown |
 | P4.now | tapping Now, from another tab | the card |
 | P4.nearby | tapping Nearby | "Updated hh:mm" under the stops |
@@ -286,7 +288,7 @@ connection.
 | P10 | opening `/` | its largest paint |
 | P1.nofix | as P1 | as P1 |
 | P3b.nofix | as P3b | as P3b |
-| P4.nearby.nofix | tapping Nearby | the words that ask for location, in place of the stops |
+| P4.nearby.nofix | tapping Nearby | "Updated hh:mm" under the stops, or words in their place |
 | P4.now.nofix | tapping Now, from Nearby | the card |
 
 - In P1 and P2, warm is someone signed out who has been here before.
