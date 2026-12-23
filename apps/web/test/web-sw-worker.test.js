@@ -721,6 +721,19 @@ test('/api/campus: unchanged (304) keeps the copy for another hour, and tells no
   assert.ok(Date.now() - Number(kept.headers.get('x-terminus-cached')) < HOUR);
 });
 
+test('/api/campus: a 401 behind the kept copy drops what is kept of the account before the pages hear of it', async () => {
+  const { w } = await campusKeptFor(2 * HOUR, (req) =>
+    /\/api\/campus/.test(req.url) ? json({ error: 'sign in' }, { status: 401 }) : json({ error: 'x' }, { status: 500 }),
+  );
+  await (await w.caches.open(w.get('DATA'))).put(`${ORIGIN}/api/me`, json({ email: 'a@u.nus.edu' }));
+  const reloaded = [];
+  w.ctx.self.clients.matchAll = async () => [{ postMessage: () => reloaded.push(within(w.dispatch('/api/me').responded)) }];
+  const { responded, waits } = w.dispatch('/api/campus');
+  await within(responded);
+  await Promise.all(waits);
+  assert.equal((await reloaded[0]).status, 500, 'the page asking again gets the real answer, not the kept account');
+});
+
 test('/api/campus: a 401 behind the kept copy is passed on to the pages, not hidden by it', async () => {
   const { w, cache, told } = await campusKeptFor(2 * HOUR, () => json({ error: 'sign in' }, { status: 401 }));
   const { responded, waits } = w.dispatch('/api/campus');

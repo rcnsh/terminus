@@ -48,10 +48,11 @@ function fakeCheck() {
   return check;
 }
 
-async function openAccount({ config = {}, search = '?next=/app/', me = null } = {}) {
+async function openAccount({ config = {}, search = '?next=/app/', me = null, tab = {} } = {}) {
   sessionStorage?.clear?.();
   const { load } = visit(`https://terminus.run/account/${search}`, '<main id="root"></main><nav id="who"></nav>');
   sessionStorage.clear();
+  for (const [key, value] of Object.entries(tab)) sessionStorage.setItem(key, value);
   Object.defineProperty(document, 'readyState', { value: 'complete', configurable: true });
   const registered = [];
   const heard = [];
@@ -491,4 +492,59 @@ test('word that a session ended leaves the form and setup alone while this page 
   await s.endedElsewhere();
   assert.equal(s.reloads(), 0);
   assert.equal(s.heading(), 'Welcome to terminus');
+});
+
+const ENDED = 'terminus.ended';
+const inTab = () => (sessionStorage.getItem(ENDED) ? { [ENDED]: sessionStorage.getItem(ENDED) } : {});
+const openSettings = async (options) => {
+  const s = await openAccount({ search: '', me: EMAIL, ...options });
+  await s.of('/api/me/profile')[0].answer(A_HOME, 200, { etag: '"4"' });
+  await s.campus()[0].answer(CAMPUS);
+  await drawn();
+  return s;
+};
+
+test('an account that still answers after its session ended reloads the page once, not for ever', async () => {
+  const first = await openSettings();
+  await first.endedElsewhere();
+  await first.endedElsewhere();
+  assert.equal(first.reloads(), 1);
+  const second = await openSettings({ tab: inTab() });
+  assert.ok(second.$('#app'));
+  await second.endedElsewhere();
+  await second.endedElsewhere();
+  await drawn();
+  assert.equal(second.reloads(), 0);
+  assert.equal(second.$('#app'), null, 'nothing of the account stays on screen');
+  assert.equal(second.$('.signin'), null, 'and no other account can be made on top of it');
+  assert.match(second.$('#root').textContent, /^You’re signed out\. Sign in again$/);
+});
+
+test('word that the session ended, while the page still loads the account, is not covered by what loads', async () => {
+  const s = await openAccount({ search: '', me: EMAIL, tab: { [ENDED]: '1' } });
+  await s.endedElsewhere();
+  await s.of('/api/me/profile')[0].answer(A_HOME, 200, { etag: '"4"' });
+  await s.campus()[0].answer(CAMPUS);
+  await drawn();
+  assert.equal(s.$('#app'), null);
+  assert.match(s.$('#root').textContent, /You’re signed out/);
+});
+
+test('once the form has been shown, the next account made in the tab can end the same way', async () => {
+  const s = await openAccount({ search: '', tab: { [ENDED]: '1' } });
+  await s.tapStart();
+  await landed(s);
+  await s.endedElsewhere();
+  assert.equal(s.reloads(), 1);
+});
+
+test('with storage blocked nothing can count the reloads, so there are none', async () => {
+  const s = await openSettings();
+  sessionStorage.setItem = () => {
+    throw new Error('blocked');
+  };
+  await s.endedElsewhere();
+  await drawn();
+  assert.equal(s.reloads(), 0);
+  assert.match(s.$('#root').textContent, /You’re signed out/);
 });

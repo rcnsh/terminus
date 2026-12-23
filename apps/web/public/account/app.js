@@ -28,7 +28,18 @@ const ADD = params.get('add') === '1';
 const page = store({ view: 'loading', me: null, adding: false, error: null });
 const account = store({ status: 'ready' });
 let hasHeldAccount = false;
+let hasEnded = false;
 const set = (patch) => page.set((s) => ({ ...s, ...patch }));
+
+const ENDED_KEY = 'terminus.ended';
+
+async function sessionEnded() {
+  if (!hasHeldAccount || hasEnded) return;
+  hasEnded = true;
+  if (!perTab.get(ENDED_KEY) && perTab.set(ENDED_KEY, '1')) return leaveAccount();
+  set({ view: 'ended' });
+  await forgetAccountHere();
+}
 
 async function signOut() {
   await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
@@ -427,6 +438,8 @@ function AccountPage() {
   const p = useStore(parts);
   const state = useStore(account);
   if (view === 'loading') return null;
+  if (view === 'ended')
+    return html`<p class="hint">${t('You’re signed out.')} <button type="button" class="link-btn" onClick=${() => location.reload()}>${t('Sign in again')}</button></p>`;
   if (view === 'error') return html`<p class="hint">${t('Something went wrong. {0}', error)}</p>`;
   const { Onboarding, Settings } = p ?? {};
   if (view === 'signin' || view === 'onboarding')
@@ -465,6 +478,7 @@ async function start() {
   } catch (err) {
     if (err.status === 401) {
       forgetAccountHere();
+      perTab.remove(ENDED_KEY);
       set({ view: 'signin' });
       const warm = () => loadParts().catch(() => {});
       if (document.readyState === 'complete') warm();
@@ -475,6 +489,7 @@ async function start() {
   }
   hasHeldAccount = true;
   await Promise.all([loadProfile(), loadCampus(), loadParts()]);
+  if (hasEnded) return;
   set({ me });
   if (me.onboarding === 'full') {
     if (NEXT) navigator.serviceWorker?.register('/sw.js').catch(() => {});
@@ -485,6 +500,6 @@ async function start() {
 
 render(html`<${AccountPage} />`, document.getElementById('root'));
 render(html`<${Who} />`, document.getElementById('who'));
-campusRefused.subscribe((refused) => refused && hasHeldAccount && leaveAccount());
+campusRefused.subscribe((refused) => refused && sessionEnded());
 
-start().catch((err) => set({ view: 'error', error: err.message }));
+start().catch((err) => hasEnded || set({ view: 'error', error: err.message }));

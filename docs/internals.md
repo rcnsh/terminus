@@ -1652,7 +1652,12 @@ map; and Settings. It uses the same routes as the account page, with the session
   - *One account a page.* A page that has held an account never shows the form
     again: signing out, or word that its session ended (`campusRefused`, from
     the service worker), forgets it and reloads (`leaveAccount`), so the next
-    account made in the tab starts from empty memory.
+    account made in the tab starts from empty memory. The service worker drops
+    its kept answers before it sends that word, so the reload can't find the
+    old account in them. And the page reloads for it once at most: the mark
+    `terminus.ended` in the tab's storage outlives the reload, and goes when
+    the form is next shown. With the mark there, or storage blocked, the page
+    says "You’re signed out." with a button instead (`sessionEnded`).
   - *The human check* is the same widget and the same server check. Its box stays
     in the page behind setup (`.signin.behind`, drawn but see-through, as a
     browser may stop a hidden frame), and the call waits up to 10 s for its

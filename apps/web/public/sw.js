@@ -273,7 +273,10 @@ function recheckCampus(req, cache, kept) {
       res.body?.cancel();
       return keepCampus(cache, req, kept);
     }
-    if (res.status === 401) return tellPages({ kind: 'campus', status: 401 });
+    if (res.status === 401) {
+      await forgetData();
+      return tellPages({ kind: 'campus', status: 401 });
+    }
     if (!res.ok || !(await keepCampus(cache, req, res))) return undefined;
     return tellPages({ kind: 'campus' });
   })()
