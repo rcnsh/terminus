@@ -358,8 +358,9 @@ extension TokenStoreTests {
         defer { quit(app) }
         let map = MapModel()
         map.open(stop: "COM3")
+        FakeServer.hold("/api/me/next", "/api/me/day")
         await map.refreshBoard(app: app)
-        #expect(app.plan == nil && app.day == nil)
+        #expect(app.plan == nil && app.day == nil && app.session == 2)
     }
 
     @MainActor @Test(.enabled(if: AXIsProcessTrusted()))
