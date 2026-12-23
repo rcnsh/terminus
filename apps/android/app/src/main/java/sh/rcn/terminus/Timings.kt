@@ -200,7 +200,6 @@ internal object Timings {
             conn.readTimeout = 10_000
             conn.useCaches = false
             conn.doOutput = true
-            conn.setFixedLengthStreamingMode(body.toByteArray().size)
             conn.setRequestProperty("content-type", "application/json")
             conn.outputStream.use { it.write(body.toByteArray()) }
             Http.status(conn)
