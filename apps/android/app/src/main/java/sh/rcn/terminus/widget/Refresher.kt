@@ -175,7 +175,7 @@ object Refresher {
         if (dayDue(store, now)) {
             try {
                 val (json, lang) = api.dayJson(loc?.latitude, loc?.longitude, Locator.accOf(loc))
-                store.saveDay(json, now, sentWith = token, lang = lang, hasPlace = loc?.let(Locator::fixOf)?.usable == true)
+                store.saveDay(json, now, sentWith = token, lang = lang, place = loc?.let(Locator::fixOf))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {}

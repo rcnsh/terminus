@@ -46,6 +46,7 @@ class Store(context: Context) {
                     if (value == null) remove(KEY_TOKEN) else putString(KEY_TOKEN, encrypt(value))
                     if (value != cached) (ANSWER_KEYS + KEY_PUSH).forEach { remove(it) }
                 }
+                if (value != cached) dayAt = null
                 cached = value
                 loaded = true
             }
@@ -93,7 +94,7 @@ class Store(context: Context) {
         return answer
     }
 
-    fun saveDay(json: JSONObject, fetchedAtMs: Long, sentWith: String, lang: String, hasPlace: Boolean): DayPlan? {
+    fun saveDay(json: JSONObject, fetchedAtMs: Long, sentWith: String, lang: String, place: Fix?): DayPlan? {
         val day = DayPlan.parse(json)
         synchronized(Store) {
             if (token != sentWith) return null
@@ -101,8 +102,8 @@ class Store(context: Context) {
                 putString(KEY_DAY, json.toString())
                 putLong(KEY_DAY_AT, fetchedAtMs)
                 putString(KEY_DAY_LANG, lang)
-                putBoolean(KEY_DAY_HAS_PLACE, hasPlace)
             }
+            dayAt = place?.takeIf { it.usable }
         }
         return day
     }
@@ -112,9 +113,6 @@ class Store(context: Context) {
 
     val dayLang: String?
         get() = prefs.getString(KEY_DAY_LANG, null)
-
-    val dayHasPlace: Boolean
-        get() = prefs.getBoolean(KEY_DAY_HAS_PLACE, true)
 
     fun lastDay(): Pair<DayPlan, Long>? {
         val raw = prefs.getString(KEY_DAY, null) ?: return null
@@ -342,6 +340,10 @@ class Store(context: Context) {
     }
 
     companion object {
+        @Volatile
+        internal var dayAt: Fix? = null
+            private set
+
         const val SIGNED_OUT_REMOVED = "removed"
         const val SIGNED_OUT_UNUSED = "unused"
         const val SIGNED_OUT_KEY_LOST = "key-lost"
@@ -357,7 +359,6 @@ class Store(context: Context) {
         private const val KEY_DAY = "day"
         private const val KEY_DAY_AT = "day-fetched"
         private const val KEY_DAY_LANG = "day-lang"
-        private const val KEY_DAY_HAS_PLACE = "day-has-place"
         private const val KEY_NEARBY = "nearby"
         private const val KEY_NEARBY_AT = "nearby-fetched"
         private const val KEY_NEARBY_ERROR = "nearby-error"
@@ -394,7 +395,6 @@ class Store(context: Context) {
                 KEY_DAY,
                 KEY_DAY_AT,
                 KEY_DAY_LANG,
-                KEY_DAY_HAS_PLACE,
                 KEY_NEARBY,
                 KEY_NEARBY_AT,
                 KEY_NEARBY_ERROR,

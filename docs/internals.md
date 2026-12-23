@@ -3851,9 +3851,14 @@ How `apps/android` behaves where the code alone doesn't say why
   `/api/me/next`; a first request with no usable position holds it for
   the fix, and it then goes once, with the second request, or with no
   position when the fix fails. A second request always takes the list
-  with it. A list that failed, or was worked out with no position, goes
-  again with the next card that has one, a timed refresh's included. A changed destination or phase asks again only if the list
-  didn't go with that card.
+  with it. A list that failed, or was worked out with no position or over
+  50 m from the card's, goes again with the next card that has a usable
+  one, a timed refresh's included. The list's position is held in memory
+  only (`Store.dayAt`), so a kept list goes again on a cold start. A
+  changed destination or phase asks again only if the list didn't go with
+  that card. A timed refresh sends the app's own fix while it is under a
+  minute old, whatever the system holds: a more accurate one makes the
+  server ask NUS about more stops, for a refresh nobody is waiting for.
 - **Today beside the card** (`UiState.today`). At 800 dp and over the first
   frame takes one column or two from the last day plan kept: today's own
   rows, a skeleton of three when an earlier day had some or none is kept,

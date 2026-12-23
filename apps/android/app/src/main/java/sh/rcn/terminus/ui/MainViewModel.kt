@@ -244,7 +244,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
         )
 
-    private val day: DayAsk = DayAsk(fixComing = { cards.settling }, keptHasPlace = { store.dayHasPlace }, send = ::loadDay)
+    private val day: DayAsk = DayAsk(fixComing = { cards.settling }, keptAt = { Store.dayAt }, send = ::loadDay)
 
     private val boards = PlacedAsk(asks, fixes, finding = { on -> _state.update { it.copy(nearbyFinding = on) } }, settled = {})
 
@@ -635,7 +635,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     val (json, written) = Api(token, hour12 = hour12(getApplication())).dayJson(place?.lat, place?.lon, place?.accM)
                     val now = System.currentTimeMillis()
-                    val plan = store.saveDay(json, now, sentWith = token, lang = written, hasPlace = place?.usable == true) ?: return@launch
+                    val plan = store.saveDay(json, now, sentWith = token, lang = written, place = place) ?: return@launch
                     day.landed(ok = true)
                     _state.update { it.copy(day = plan, dayFailed = false) }
                 } catch (e: CancellationException) {

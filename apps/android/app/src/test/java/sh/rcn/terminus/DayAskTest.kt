@@ -20,15 +20,15 @@ class DayAskTest {
         var due = true
         var changed = false
         var answers = true
-        var hasPlace = true
+        var keptAt: Fix? = known
         var dayFails = false
         private val cards: PlacedAsk = PlacedAsk(scope, this, finding = {}, settled = { day.cardSettled() })
         private val day: DayAsk =
-            DayAsk({ cards.settling }, { hasPlace }) {
+            DayAsk({ cards.settling }, { keptAt }) {
                 days += it
                 if (dayFails) return@DayAsk landed(false)
                 due = false
-                hasPlace = it?.usable == true
+                keptAt = it?.takeIf { place -> place.usable }
                 landed(true)
             }
 
@@ -202,9 +202,44 @@ class DayAskTest {
         on(null) {
             fix.complete(null)
             due = false
-            hasPlace = false
+            keptAt = null
             poll(null)
             poll(null)
             assertEquals(emptyList<Fix?>(), days)
+        }
+
+    @Test
+    fun aRecentDayFromSomewhereElseIsAskedAgainWithTheCardFromHere() =
+        on(station.copy(ageMs = 0)) {
+            due = false
+            keptAt = home
+            open()
+            delay(60)
+            assertEquals(nexts, days)
+            poll(station.copy(lat = station.lat + 0.0004))
+            assertEquals("44 m on is the same place", 1, days.size)
+            poll(station.copy(lat = station.lat + 0.0005))
+            assertEquals("55 m on is not", nexts.last(), days.last())
+            assertEquals(2, days.size)
+        }
+
+    @Test
+    fun aRoughPlaceNeverMakesARecentDayBehind() =
+        on(station.copy(ageMs = 0)) {
+            due = false
+            keptAt = home
+            poll(station.copy(accM = 400.0))
+            assertEquals(emptyList<Fix?>(), days)
+        }
+
+    @Test
+    fun aKeptDayWhosePlaceIsNotKnownIsAskedAgainOnce() =
+        on(home.copy(ageMs = 0)) {
+            due = false
+            keptAt = null
+            open()
+            delay(60)
+            poll(home)
+            assertEquals(1, days.size)
         }
 }

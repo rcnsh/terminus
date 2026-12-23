@@ -2,7 +2,7 @@ package sh.rcn.terminus
 
 internal class DayAsk(
     private val fixComing: () -> Boolean,
-    private val keptHasPlace: () -> Boolean,
+    private val keptAt: () -> Fix?,
     private val send: (Fix?) -> Unit,
 ) {
     private class Held(val place: Fix?)
@@ -32,7 +32,10 @@ internal class DayAsk(
         held = null
     }
 
-    private fun behind(place: Fix?) = failed || (place?.usable == true && !keptHasPlace())
+    private fun behind(place: Fix?) = failed || (place?.usable == true && !near(keptAt(), place))
+
+    private fun near(kept: Fix?, place: Fix) =
+        kept != null && RoutePath.haversine(kept.lat, kept.lon, place.lat, place.lon) <= FirstFix.MOVED_M
 
     private fun askOrHold(place: Fix?) {
         if (place?.usable != true && fixComing()) {
