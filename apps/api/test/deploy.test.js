@@ -320,3 +320,17 @@ test('a Worker bundle over its limit, or none, fails the size check; its source 
     'CI measures what it has just built',
   );
 });
+
+test('every rate limiter is bound on both sites: with one missing, its limit holds nothing and says nothing', () => {
+  for (const w of [STABLE, BETA])
+    for (const [name, limit] of Object.entries({
+      RL_AUTH: 10,
+      RL_ANON: 120,
+      RL_MAIL: 30,
+      RL_PUBLIC: 60,
+      RL_PAIR: 60,
+      RL_ME: 120,
+      RL_MAP: 300,
+    }))
+      assert.deepEqual(w.env[name]?.simple, { limit, period: 60 }, name);
+});
