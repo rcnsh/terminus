@@ -17,7 +17,7 @@ To bring the check back:
    - `chore(scripts): the dev stub no longer plays a human check`
    - `refactor(api): the server's side of the website's human check is gone`
    - `refactor(web): the website's human check is gone`
-2. Set `TURNSTILE` to `on` in `cloudflare.config.ts` for both sites: the reverted config has it `off`. The privacy page lost its words about Turnstile in an earlier commit, so write them again, in both languages.
+2. Set `TURNSTILE` to `on` in `cloudflare.config.ts` for both sites: the reverted config has it `off`, and so does a test in `apps/api/test/deploy.test.js`, which changes with it. The privacy page lost its words about Turnstile in an earlier commit, so write them again, in both languages.
 3. Use the widget still in the Cloudflare dashboard, whose site key the reverted config names, or make a new one and put its key there. Managed, not invisible: an invisible one leaves a doubted browser with no way in.
 4. Set the widget's secret, `TURNSTILE_SECRET`, on each Worker, then deploy.
 

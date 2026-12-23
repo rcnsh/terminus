@@ -1341,7 +1341,12 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
   `/api/auth/anon/web`, and any other change sent with the session cookie and no
   bearer token, are refused when `Sec-Fetch-Site` says another site sent
   them. So no page elsewhere can sign a visitor in to an account it holds a
-  link or code for, or out of theirs. Another subdomain of terminus.run (the beta)
+  link or code for, or out of theirs. A browser that sends no `Sec-Fetch-Site`
+  (Safari before 16.4) gets less: `/api/auth/anon/web` and `/api/auth/code` take
+  only a JSON body, which a form cannot send, and `/api/auth/logout` refuses an
+  `Origin` that is not its own. `POST /auth/verify` stays open to such a
+  browser: its own page is served `no-referrer`, so its form posts
+  `Origin: null`, the same as a form elsewhere can. Another subdomain of terminus.run (the beta)
   counts as the same site, so the Lax cookie goes with its POSTs; this check
   is what stops those. JSON bodies need exactly `application/json`: a type
   that only mentions it (`text/plain; x=application/json`) needs no preflight
