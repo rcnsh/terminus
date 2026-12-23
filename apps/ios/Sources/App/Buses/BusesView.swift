@@ -178,7 +178,10 @@ struct BusesHome: View {
             guard phase == .active, !searching, linesSeen else { return }
             while !Task.isCancelled {
                 let wait = max(BusLines.wait(last: model.linesAskedAt, now: Date()), Quiet.wait())
-                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                if wait > 0 {
+                    model.noLinesToWaitFor()
+                    try? await Task.sleep(for: .seconds(wait))
+                }
                 if Task.isCancelled { return }
                 await model.refreshLines()
             }

@@ -1,0 +1,171 @@
+import Foundation
+import UIKit
+import XCTest
+
+@testable import Terminus
+
+final class FakeServer: URLProtocol, @unchecked Sendable {
+    struct Reply: Sendable {
+        var status = 200
+        var body = "{}"
+        var headers: [String: String] = [:]
+    }
+
+    struct Asked: Equatable, Sendable {
+        let line: String
+        let query: String?
+        let ifMatch: String?
+        let body: String?
+    }
+
+    private struct State: Sendable {
+        var asked: [Asked] = []
+        var replies: [String: Reply] = [:]
+        var held: Set<String> = []
+        var waiting: [FakeServer] = []
+        var open = 0
+    }
+
+    private static let state = Mutex(State())
+    nonisolated(unsafe) private static var real: URLSession?
+
+    static func start(_ replies: [String: Reply] = [:]) {
+        state.withLock { $0 = State(replies: replies) }
+        guard real == nil else { return }
+        real = Api.session
+        let c = URLSessionConfiguration.ephemeral
+        c.protocolClasses = [FakeServer.self]
+        Api.session = URLSession(configuration: c)
+    }
+
+    static func stop() {
+        releaseAll()
+        if let real { Api.session = real }
+        real = nil
+    }
+
+    static var asked: [String] { state.withLock { $0.asked.map(\.line) } }
+    static func asked(_ line: String) -> [Asked] { state.withLock { $0.asked.filter { $0.line == line } } }
+    static func forget() { state.withLock { $0.asked = [] } }
+    static func reply(_ line: String, _ reply: Reply) { state.withLock { $0.replies[line] = reply } }
+    static func hold(_ line: String) { _ = state.withLock { $0.held.insert(line) } }
+
+    static func release(_ line: String) {
+        let ready = state.withLock { s in
+            s.held.remove(line)
+            let ready = s.waiting.filter { $0.line == line }
+            s.waiting.removeAll { $0.line == line }
+            return ready
+        }
+        for r in ready { r.answer() }
+    }
+
+    private static func releaseAll() {
+        for line in state.withLock({ $0.held }) { release(line) }
+    }
+
+    @MainActor static func until(_ what: String, _ done: () -> Bool) async {
+        for _ in 0..<500 {
+            if done() { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("never: \(what)")
+    }
+
+    @MainActor static func quiet(for s: TimeInterval = 0.4) async {
+        var last = asked.count
+        var since = Date()
+        while Date().timeIntervalSince(since) < s {
+            try? await Task.sleep(for: .milliseconds(20))
+            let (now, open) = state.withLock { ($0.asked.count, $0.open) }
+            if now != last || open > 0 {
+                last = now
+                since = Date()
+            }
+        }
+    }
+
+    private var line: String { "\(request.httpMethod ?? "GET") \(request.url?.path ?? "")" }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let asked = Asked(
+            line: line, query: request.url?.query, ifMatch: request.value(forHTTPHeaderField: "if-match"),
+            body: request.httpBodyStream.map(Self.text))
+        let wait = Self.state.withLock { s in
+            s.asked.append(asked)
+            s.open += 1
+            guard s.held.contains(line) else { return false }
+            s.waiting.append(self)
+            return true
+        }
+        if !wait { answer() }
+    }
+
+    private func answer() {
+        let reply = Self.state.withLock { $0.replies[line] } ?? Reply()
+        let http = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: reply.headers)!
+        client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(reply.body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {
+        Self.state.withLock { s in
+            s.open -= 1
+            s.waiting.removeAll { $0 === self }
+        }
+    }
+
+    private static func text(_ stream: InputStream) -> String {
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while case let n = stream.read(&buffer, maxLength: buffer.count), n > 0 { data.append(buffer, count: n) }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+extension FakeServer {
+    static let next = "GET /api/me/next"
+    static let day = "GET /api/me/day"
+    static let me = "GET /api/me"
+    static let profile = "GET /api/me/profile"
+    static let choices = "GET /api/me/choices"
+    static let devices = "GET /api/me/devices"
+    static let lines = "GET /api/lines"
+    static let stops = "GET /api/me/stops"
+    static let campus = "GET /api/campus"
+    static let push = "POST /api/me/push"
+
+    @MainActor static var account: [String: Reply] {
+        [
+            next: Reply(body: #"{"label":"D2","mode":"trip","places":[]}"#),
+            day: Reply(body: #"{"date":"2026-10-07","items":[]}"#),
+            me: Reply(body: #"{"email":"you@u.nus.edu","anonymous":false}"#),
+            profile: Reply(
+                body: #"{"lang":"\#(Prefs.shared.lang)","clock":"\#(Prefs.shared.clock)","pinnedStops":[]}"#, headers: ["etag": "\"p1\""]),
+            choices: Reply(body: #"{"choices":[],"history":0}"#),
+            devices: Reply(body: #"{"devices":[]}"#),
+            lines: Reply(body: #"{"lines":{"D2":{"out":3,"outText":"3 buses out"}}}"#),
+            stops: Reply(body: #"{"stops":[]}"#),
+            campus: Reply(body: #"{"stops":[{"code":"COM3","name":"COM 3","lat":1.29,"lon":103.77}],"routes":{"D2":{"seq":["COM3"]}}}"#),
+        ]
+    }
+
+    @MainActor static func signIn(_ replies: [String: Reply]? = nil) async {
+        start(replies ?? account)
+        AppModel.shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
+        await quiet()
+        forget()
+    }
+
+    @MainActor static func signOut() async {
+        AppModel.shared.clearLocal()
+        await quiet(for: 0.1)
+        stop()
+    }
+}

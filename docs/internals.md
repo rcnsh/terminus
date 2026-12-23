@@ -3887,9 +3887,10 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   doubling on failure up to a minute and never sooner than a 429's or
   503's `Retry-After` (`MapModel.pollDelay`). A pull within 15 s of the
   last answer (`Pull.freshS`, the edge cache's arrivals TTL) asks nothing
-  and says when the next timed refresh is. A board or line request isn't
-  cancelled with the page that made it: the page that replaces it skips
-  the stop as just asked, so that answer is the one it shows; a request
+  and says when the next timed refresh is. A board, line or buses-out
+  request isn't cancelled with the page or tab that made it: what replaces
+  it skips the stop as just asked (the tab, for a minute), so that answer is
+  the one it shows; a request
   cancelled because the session went counts as not asked
   (`BusAsk.cancelled`).
 - **Pinned cards.** A pinned stop's card is its own `/me/stops` answer
@@ -4012,7 +4013,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   have produced it: after setup, the last save (the card kept from sign-up
   shows first, and is the wrong one); for a fresh card, the launch. A path
   never outlives what began it: a request it needs that fails drops it, and
-  so does leaving its tab. Clearing the session, leaving the app, anything
+  so does leaving its tab. A return to Stops with no counts kept or on their
+  way, and none due for up to a minute, isn't timed. Clearing the session, leaving the app, anything
   that covers it and asking for a permission drop every open path. The last
   has its own call because iOS 27 says the app is inactive only once its
   location question is answered (simulator, 2026-12-23). One over two minutes

@@ -507,7 +507,7 @@ struct Api: Sendable {
         return data
     }
 
-    static let session: URLSession = {
+    nonisolated(unsafe) static var session: URLSession = {
         let c = URLSessionConfiguration.default
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
         c.urlCache = nil

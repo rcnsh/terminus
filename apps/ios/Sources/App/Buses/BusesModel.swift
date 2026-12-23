@@ -27,6 +27,7 @@ final class BusesModel {
         didSet { lineCounts = outs.shown }
     }
     private(set) var linesAskedAt: Date?
+    @ObservationIgnored private var linesAsking = 0
 
     private(set) var pins: [String] = []
     private(set) var pinsState = BusPinsState.loading
@@ -322,17 +323,25 @@ final class BusesModel {
         }
         linesAskedAt = Date()
         let s = AppModel.shared.session
-        do {
-            let (counts, asOf) = try await Api(token: token).lineCounts()
-            guard current(s) else { return }
+        linesAsking += 1
+        let answer = await Task.detached { () -> Result<(counts: [String: LineCount], asOf: Date?), Error> in
+            do { return .success(try await Api(token: token).lineCounts()) } catch { return .failure(error) }
+        }.value
+        linesAsking -= 1
+        guard current(s) else { return }
+        switch answer {
+        case .success(let (counts, asOf)):
             outs = outs.listed(counts, asOf: asOf ?? ServerClock.now)
             if pinFocus == nil, lineCounts.isEmpty { Timings.drop(.tab(.buses)) }
-        } catch {
-            guard current(s) else { return }
+        case .failure(let error):
             if pinFocus == nil { gaveUp(error) }
             if refused(error, token) { return }
             outs = outs.listed([:], asOf: .distantPast)
         }
+    }
+
+    func noLinesToWaitFor() {
+        if linesAsking == 0, pinFocus == nil, lineCounts.isEmpty { Timings.drop(.tab(.buses)) }
     }
 
     func setAcross(_ code: String, _ on: Bool) {
