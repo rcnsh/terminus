@@ -3416,6 +3416,10 @@ or not. After `ctx.settle()`, `timingOf(res).statements` and
 `timingOf(res).calls` (`calls.kv`, `calls.trip`, `calls.feed`, …) count the
 background's too; `waitedCalls` leaves them out, as the header and the row
 do. `bindings.test.js` holds them against what the bindings saw.
+`timingOf(res).d1Trips` is how often the user waited for D1: a batch is one
+trip however many statements it holds, and the background's are left out.
+`d1-trips.test.js` pins the trips and statements of each account route, so
+a query added in series fails there.
 
 ### Where the Durable Objects run
 

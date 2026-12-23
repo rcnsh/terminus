@@ -61,6 +61,7 @@ const seenAt = (before: string, now: string | undefined): string => (!now || now
 
 export class RequestTiming {
   statements = 0;
+  d1Trips = 0;
   readonly calls = perCall(() => 0);
   readonly waitedCalls = perCall(() => 0);
   readonly #startedAt = performance.now();
@@ -154,6 +155,7 @@ function timedD1<T>(statements: number, work: () => Promise<T>, reports: (out: T
   const at = current.getStore();
   if (!at) return work();
   at.timing.statements += statements;
+  if (at.waitedFor) at.timing.d1Trips++;
   return timed('d1', async () => {
     const out = await work();
     if (at.waitedFor) for (const r of reports(out)) at.timing.reported(r);
