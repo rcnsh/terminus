@@ -4502,18 +4502,22 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   none, also asks macOS for a new fix, given 5 s; one within 200 m and over
   50 m away, or the first usable one, asks for the same card or boards once
   more, and for today's list with it, so the two never start from different
-  places. With no place, or one worse than 200 m, the list waits for the fix:
-  it goes with the second request, or alone once the fix has failed; then
-  the first card asked for from a known place, a poll's included, brings the
-  list along once more. A list asked for from an older place is dropped. A
-  list goes on screen only with a plan's card from its own place (both
-  within 50 m, or both with none): one that comes before its card, or whose
-  card fails, waits for the next card from there, and while there is no list
-  for today the one from the card's own place is asked for once. On a
-  favourite or Nearby the list is asked for from the place the plan's card
-  had. A chip, a button on the card, a refresh or signing out drops that
-  second request. The header says "Finding where you are…" meanwhile, when
-  the first request had no place or a rough one.
+  places. With no place, or one worse than 200 m, the list waits for the
+  fix: it goes with the second request, or alone once the fix has failed;
+  then the first card asked for from a known place, a poll's included,
+  brings the list along once more. A list asked for from an older place is
+  dropped. A list goes on screen only with a plan's card from its own place
+  (both within 50 m, or both with none): one that comes before its card, or
+  whose card fails, waits for the next card from there, and while there is
+  no list for today the one from the card's own place is asked for once. The
+  list from one place never stays under a card from another that failed on
+  the way or has its own list coming (`listIsForElsewhere`): it goes, and
+  the card's own is asked for with the next refresh. Walking on without a
+  failure keeps the last list for its two minutes. On a favourite or Nearby
+  the list is asked for from the place the plan's card had. A chip, a button
+  on the card, a refresh or signing out drops that second request. The
+  header says "Finding where you are…" meanwhile, when the first request had
+  no place or a rough one.
   Nearby with no place waits up to 1.5 s for the fix before asking. A poll,
   waking up and a save in Settings, which nobody waits for, send one
   request, with the place the app last used while it is recent (10 minutes,
@@ -4524,7 +4528,9 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   popover ends that wait, and the request goes with the newest place known.
 - **Today's list** is asked for beside the card when it is due, and after it
   when the last refresh failed, so an outage costs one request a round. A
-  refresh ends at the card, so a slow list holds up no choice.
+  refresh ends at the card, so a slow list holds up no choice. A list that
+  fails is asked for again with the next refresh, then after one minute, then
+  every two, and at once after a button on the card.
 - **What is kept between launches** (`Kept`). The plan's last answer
   (`next.json`) and today's list (`day.json`) sit beside the token, mode
   0600, replaced whole and left out of backups, each with the server clock's

@@ -210,6 +210,127 @@ extension TokenStoreTests {
         #expect(app.day?.note == "there")
     }
 
+    private func card(_ name: String) -> String { #"{"label":"\#(name)","mode":"trip","places":[]}"# }
+
+    @MainActor private func cardsAndLists() {
+        FakeServer.answer("/api/me/next", from: sent(0), with: card("here"))
+        FakeServer.answer("/api/me/next", from: sent(300), with: card("there"))
+        FakeServer.answer("/api/me/day", from: sent(0), with: list("here"))
+        FakeServer.answer("/api/me/day", from: sent(300), with: list("there"))
+    }
+
+    @MainActor private func moving(holding: Set<String> = [], after: Duration = .milliseconds(200), kept: Bool = false) -> AppModel {
+        #expect(TokenStore.write(FakeServer.token))
+        if kept {
+            Kept.save(.next, Data(card("kept").utf8), for: FakeServer.token)
+            Kept.save(.day, Data(list("kept").utf8), for: FakeServer.token)
+        }
+        FakeServer.start(holding: holding)
+        cardsAndLists()
+        let fake = FakePlace(held: place(age: 90), comes: place(300), after: after)
+        let app = AppModel(snapshot: true, locator: Locator(standIn: fake, longestS: 2))
+        app.paired = true
+        if kept { app.showKept() }
+        return app
+    }
+
+    @MainActor @Test func aCardThatFailsTwiceComesBackWithItsOwnList() async {
+        let app = moving(holding: ["/api/me/day"])
+        defer { quit(app) }
+        FakeServer.answer("/api/me/next", from: sent(300), status: 503, with: #"{"error":"x"}"#)
+        await app.refresh()
+        await until { FakeServer.latitudes("/api/me/next").count == 2 && !app.loading }
+        FakeServer.release("/api/me/day")
+        await until { app.today != nil }
+        await app.refresh(waiting: false)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(app.plan?.label == "here" && app.today?.note == "here")
+        FakeServer.answer("/api/me/next", from: sent(300), with: card("there"))
+        await app.refresh(waiting: false)
+        #expect(app.plan?.label == "there" && app.today?.note == "there")
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(FakeServer.latitudes("/api/me/day") == [sent(0), sent(300), sent(0)])
+    }
+
+    @MainActor @Test(arguments: [false, true]) func aServerBackAfterYouMovedBringsTheListOfWhereYouAre(_ kept: Bool) async {
+        let app = moving(holding: ["/api/me/day"], kept: kept)
+        defer { quit(app) }
+        FakeServer.answer("/api/me/next", from: sent(0), status: 503, with: #"{"error":"x"}"#)
+        await app.refresh()
+        FakeServer.release("/api/me/day")
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(app.today?.note == (kept ? "kept" : "here"))
+        FakeServer.hold("/api/me/day")
+        await app.refresh(waiting: false)
+        #expect(app.plan?.label == "there" && app.today == nil)
+        FakeServer.release("/api/me/day")
+        await until { app.today != nil }
+        await app.refresh(waiting: false)
+        #expect(app.today?.note == "there")
+        #expect(FakeServer.latitudes("/api/me/day") == [sent(0), sent(300)])
+    }
+
+    @MainActor @Test func aMovedCardWhoseListFailsShowsNoListFromBefore() async {
+        let app = moving()
+        defer { quit(app) }
+        FakeServer.answer("/api/me/day", from: sent(300), status: 503, with: #"{"error":"x"}"#)
+        await app.refresh()
+        await until { app.plan?.label == "there" && !app.finding }
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(app.today == nil)
+        #expect(FakeServer.latitudes("/api/me/day") == [sent(0), sent(300)])
+        FakeServer.answer("/api/me/day", from: sent(300), with: list("there"))
+        await app.refresh(waiting: false)
+        await until { app.today != nil }
+        #expect(app.today?.note == "there")
+    }
+
+    @MainActor @Test func aListThatFailsIsNotAskedForAgainWhenTheFixComes() async {
+        #expect(TokenStore.write(FakeServer.token))
+        FakeServer.start()
+        cardsAndLists()
+        FakeServer.answer("/api/me/day", from: sent(0), status: 503, with: "{}")
+        let near = FakePlace(held: place(age: 90), comes: place(20), after: .milliseconds(200))
+        let still = AppModel(snapshot: true, locator: Locator(standIn: near, longestS: 2))
+        still.paired = true
+        defer { quit(still) }
+        await still.refresh()
+        await until { !still.finding && !still.loading }
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(FakeServer.latitudes("/api/me/day") == [sent(0)])
+    }
+
+    @MainActor @Test func aListThatKeepsFailingIsAskedForLessAndLessOften() async {
+        let app = moving()
+        defer { quit(app) }
+        FakeServer.answer("/api/me/day", status: 503)
+        for lat in [sent(0), sent(300)] { FakeServer.answer("/api/me/day", from: lat, status: 503, with: "{}") }
+        let asked = { FakeServer.latitudes("/api/me/day").count }
+        let poll = {
+            await app.refresh(waiting: false)
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        await poll()
+        #expect(asked() == 1)
+        await poll()
+        #expect(asked() == 2)
+        for (age, more) in [(0.0, 0), (55, 0), (61, 1), (61, 0), (115, 0), (121, 1), (121, 1)] {
+            app.dayFetched = Date().addingTimeInterval(-age)
+            let before = asked()
+            await poll()
+            #expect(asked() == before + more, "\(age) s after \(before)")
+        }
+    }
+
+    @MainActor @Test func aListThatFailsLeavesTheKeptOne() async {
+        let app = moving(kept: true)
+        defer { quit(app) }
+        FakeServer.answer("/api/me/day", from: sent(300), status: 503, with: "{}")
+        await app.refresh(waiting: false)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(app.plan?.label == "there" && app.today?.note == "kept")
+    }
+
     @MainActor @Test func aPollsListWaitsForTheCardOfItsPlaceAndIsNotAskedForTwice() async {
         let fake = FakePlace(held: place(age: 130))
         let (app, _) = await nexts(fake)

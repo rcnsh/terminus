@@ -78,7 +78,11 @@ final class AppModel {
     var dayFetched: Date?
     private var dayFrom: Here?
     private var dayWaiting: (day: DayPlan, from: Here, token: String)?
+    private var dayAhead: (day: DayPlan, from: Here, token: String, at: Date)?
     private var planFrom: Here?
+    private var dayPlace: Here?
+    private var dayFailures = 0
+    private var listIsForElsewhere = false
     private var dayFailed = false
     private var dayKept = false
     var removed: DayPlan.Item?
@@ -227,7 +231,10 @@ final class AppModel {
         [plan, shown].compactMap { $0?.staleAt?.timeIntervalSince(now) }.filter { $0 > 0 }.map { $0 + 0.1 }.reduce(30, min)
     }
 
-    var today: DayPlan? { day.flatMap { $0.date == OfflineDay.sgtDate(clock) ? $0 : nil } }
+    var today: DayPlan? {
+        guard let day, day.date == OfflineDay.sgtDate(clock), !listIsForElsewhere else { return nil }
+        return day
+    }
 
     enum TodayShows {
         case rows(DayPlan)
@@ -235,7 +242,7 @@ final class AppModel {
     }
 
     var todayShows: TodayShows {
-        let failed = dayFailed || error != nil || answerError != nil
+        let failed = dayFailed || error != nil || answerError != nil || (listIsForElsewhere && dayOnItsWay == nil)
         guard let day else { return failed ? .nothing : .skeleton }
         guard let today else { return failed || day.items.isEmpty ? .nothing : .skeleton }
         guard today.items.isEmpty, removed == nil else { return .rows(today) }
@@ -294,14 +301,26 @@ final class AppModel {
         planFrom = here
         planKept = false
         planFetched = Date()
+        listIsForElsewhere = isListForElsewhere(cardFrom: here)
         Kept.save(.next, a.raw, for: token)
         LeaveNotifier.shared.update(a)
         fetchMapSoon()
         settleDay()
+        if answerError != nil, let dayFrom, !dayFrom.isNear(here) { dayFetched = nil }
     }
 
-    private func took(_ d: DayPlan, token: String) {
+    private func isListForElsewhere(cardFrom here: Here) -> Bool {
+        guard let dayPlace else { return listIsForElsewhere || (answerError != nil && day != nil) }
+        if dayPlace.isNear(here) { return false }
+        let itsOwnIsComing = dayOnItsWay != nil && dayFrom?.isNear(here) == true
+        return listIsForElsewhere || answerError != nil || dayFailed || itsOwnIsComing
+    }
+
+    private func took(_ d: DayPlan, from here: Here, token: String) {
         day = d
+        dayPlace = here
+        listIsForElsewhere = false
+        dayFailures = 0
         dayFailed = false
         dayKept = false
         Kept.save(.day, d.raw, for: token)
@@ -796,6 +815,10 @@ final class AppModel {
         dayFetched = nil
         dayFrom = nil
         dayWaiting = nil
+        dayAhead = nil
+        dayPlace = nil
+        dayFailures = 0
+        listIsForElsewhere = false
         removed = nil
         removedTask?.cancel()
         removeFailed = nil
@@ -1147,15 +1170,17 @@ final class AppModel {
             guard !Task.isCancelled else { return }
             let onPlan = !first.nearby && first.target == .plan
             let onScreen = popoverOpen || onPlan
+            var askedForList = dayFetched.map { $0 >= first.at } ?? false
             if sent.isMoved(by: new), onScreen, flight == nil {
                 let second = Flight(target: first.target, nearby: first.nearby, looped: false, at: Date())
                 flight = second
                 defer { land() }
                 if onPlan { askDay(api, Here(new)) }
+                askedForList = askedForList || onPlan
                 _ = await ask(api, second, Here(new), located: true, second: true)
                 guard !Task.isCancelled else { return }
             }
-            if flight == nil, dayDue { askDay(api, planFrom ?? sent) }
+            if flight == nil, !askedForList, dayDue { askDay(api, planFrom ?? sent) }
             self.seeking = nil
             finding = false
             Marks.shown(.cardSettled)
@@ -1249,8 +1274,11 @@ final class AppModel {
     private var dayDue: Bool {
         guard dayOnItsWay == nil else { return false }
         let age = dayFetched.map { Date().timeIntervalSince($0) } ?? .infinity
+        if dayFailures > 0 { return age >= Self.dayRetryS[min(dayFailures, Self.dayRetryS.count) - 1] }
         return (popoverOpen && age > 120) || age > 3600 || day?.date != OfflineDay.sgtDate(ServerClock.now)
     }
+
+    private static let dayRetryS: [TimeInterval] = [0, 60, 120]
 
     private func dayBehind(_ here: Here) -> Bool { !here.rough && dayFrom?.rough == true }
 
@@ -1266,7 +1294,9 @@ final class AppModel {
             guard gen == session, !Task.isCancelled else { return }
             dayAsking = nil
             guard let d, let token = api.token else {
-                (dayFetched, dayFailed) = (nil, true)
+                dayFailed = true
+                dayFailures += 1
+                if let dayPlace, let planFrom, !dayPlace.isNear(planFrom) { listIsForElsewhere = true }
                 return
             }
             dayWaiting = (d, here, token)
@@ -1277,12 +1307,22 @@ final class AppModel {
     }
 
     private func settleDay() {
+        if dayWaiting == nil, let ahead = dayAhead, planFrom?.isNear(ahead.from) == true {
+            dayAhead = nil
+            if Date().timeIntervalSince(ahead.at) < Self.popoverFixS {
+                dayAsking?.task.cancel()
+                dayAsking = nil
+                dayWaiting = (ahead.day, ahead.from, ahead.token)
+                dayFrom = ahead.from
+            }
+        }
         guard let (list, from, token) = dayWaiting else { return }
         if cardAgrees(with: from) {
             dayWaiting = nil
-            took(list, token: token)
+            took(list, from: from, token: token)
         } else if flight == nil, today == nil, let planFrom {
             askDay(Api(token: token), planFrom)
+            dayAhead = (list, from, token, Date())
         }
     }
 
