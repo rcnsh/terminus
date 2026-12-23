@@ -59,13 +59,9 @@ window.TERMINUS_ZH = {
   'Status checks have paused. Last check: {0}.': '状态检查已暂停。上次检查：{0}。',
   'Choose <strong>Add to Home Screen</strong>.': '选择<strong>添加到主屏幕</strong>。',
   'Choose a stop': '选择车站',
-  "Checking that you're a person…": '正在进行人机验证…',
   'Choose a stop or a service.': '选择车站或线路。',
   'Clear trip history': '清除行程记录',
   'Code': '验证码',
-  'Check complete. Now try again.': '验证完成。请再试一次。',
-  "Check that you're a person": '人机验证',
-  'Complete the check above, then try again.': '完成上面的验证，然后再试一次。',
   'Continue': '继续',
   'Copied': '已复制',
   'Copy': '复制',
@@ -230,17 +226,6 @@ window.TERMINUS_ZH = {
   "You're offline and nothing has been saved yet. This will update when you're back online.":
     '你已离线，且尚未保存任何内容。恢复联网后会自动更新。',
   "You're offline. This will update when you're back online.": '你已离线。恢复联网后会自动更新。',
-  "The check that you're a person hasn't finished yet. Try again in a moment.": '人机验证还没有完成。请稍后再试。',
-  "This browser can't run the check that you're a person. Update it, or use another one.":
-    '这个浏览器无法运行人机验证。请更新它，或换一个浏览器。',
-  "The check that you're a person isn't working on our side. Please try again later.": '我们这边的人机验证出了问题。请稍后再试。',
-  "The check that you're a person took too long. Try again.": '人机验证超时。请重试。',
-  "The check that you're a person failed. Make sure your device's clock is right, then try again.":
-    '人机验证失败。请确认设备的时间正确，然后重试。',
-  "That didn't pass. The check starts again in a few seconds. If it keeps failing, turn off ad or tracker blocking for this page, or try another browser.":
-    '没有通过。验证会在几秒后重新开始。如果一直不通过，请在本页关闭广告和跟踪拦截，或换一个浏览器。',
-  "This browser didn't pass the check that you're a person. Turn off ad or tracker blocking for this page, or try another browser.":
-    '这个浏览器没有通过人机验证。请在本页关闭广告和跟踪拦截，或换一个浏览器。',
   'The last update saved here is from another day.': '这里保存的上次更新不是今天的。',
   "You're offline. Showing the update from {0}.": '你已离线。显示的是 {0} 的更新内容。',
   'Slow connection. Showing the update from {0}.': '网络较慢。显示的是 {0} 的更新内容。',
@@ -305,7 +290,6 @@ window.TERMINUS_ZH = {
   'Skip': '跳过',
   'Skip setup': '跳过设置',
   'Starting…': '正在开始…',
-  "Still checking that you're a person. This can take a little while on some phones.": '还在进行人机验证。在有些手机上可能需要等一会儿。',
   'Still making your account…': '还在创建你的账户…',
   'Slow': '慢',
   'Something went wrong on our side. Your timetable was not changed.': '我们这边出了问题。你的课表没有改动。',
@@ -548,8 +532,6 @@ window.TERMINUS_ZH = {
   'Planned for {0} at {1}': '已安排在{0} {1}',
   'Plan it': '安排',
   "Couldn't add it. Check your connection.": '无法添加。请检查网络连接。',
-  "Couldn't reach the check that you're a person. Check your connection, or turn off ad or tracker blocking for this page, then try again.":
-    '无法连接人机验证。请检查网络连接，或在本页关闭广告和跟踪拦截，然后重试。',
   "Couldn't reach terminus. Check your connection.": '无法连接 terminus。请检查网络连接。',
   "Couldn't reach terminus. Try again in a moment.": '无法连接 terminus。请稍后再试。',
   "Couldn't load your classes and trip history. Check your connection.": '无法加载你的课和行程记录。请检查网络连接。',

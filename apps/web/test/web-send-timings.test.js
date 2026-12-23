@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import classBus from '../../../fixtures/answers/class-bus.json' with { type: 'json' };
-import { MAX_TIMING_SAMPLES, TIMING_CONNECTIONS, TIMING_METRICS, WEB_ONLY_METRICS } from '../../api/src/timings-contract.ts';
+import { MAX_TIMING_SAMPLES, TIMING_CONNECTIONS, TIMING_METRICS } from '../../api/src/timings-contract.ts';
 import { page, settle } from './_dom.mjs';
 import { memoryStorage, read, useLang, web } from './_web.mjs';
 
@@ -113,7 +113,7 @@ test('someone who turned crash reports off is never timed', async () => {
 
 test('the metrics, the batch and the connections are the ones the server takes', async () => {
   const S = await web('assets/send-timings.js');
-  assert.deepEqual([...S.METRICS], [...TIMING_METRICS, ...WEB_ONLY_METRICS]);
+  assert.deepEqual([...S.METRICS], [...TIMING_METRICS]);
   assert.equal(S.MOST, MAX_TIMING_SAMPLES);
   await hear('on');
   for (const network of ['wifi', 'cellular', 'ethernet', 'none', undefined])
@@ -255,7 +255,7 @@ test('one request in ten is timed, to the end of its body, and only while it is 
   assert.deepEqual(D.timings, []);
 });
 
-test('no page reaches for the human check before the server says it is on', () => {
+test('no page reaches for Cloudflare’s human check', () => {
   for (const f of ['app/index.html', 'account/index.html', 'index.html', 'pair/index.html'])
     assert.ok(!read(f).includes('challenges.cloudflare.com'), f);
 });

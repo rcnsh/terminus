@@ -137,7 +137,7 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
         <button type="button" class=${startedBy === 'skip' ? 'link-btn is-starting' : 'link-btn'} disabled=${Boolean(startedBy)} onClick=${() => quietly(finish('skip'))}>${startedBy === 'skip' ? t('Starting…') : t('Skip setup')}</button>
       </div>
       <${StepLine} n=${n} />
-      <p class="ob-wait hint" role="status" hidden=${!saysWhy}>${saysWhy ? (account.isChecking ? t("Still checking that you're a person. This can take a little while on some phones.") : t('Still making your account…')) : ''}</p>
+      <p class="ob-wait hint" role="status" hidden=${!saysWhy}>${saysWhy ? t('Still making your account…') : ''}</p>
       <div
         class=${cls}
         key=${n}

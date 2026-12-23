@@ -11,7 +11,6 @@ import {
   TIMING_CONNECTIONS,
   TIMING_METRICS,
   TIMING_STARTS,
-  WEB_ONLY_METRICS,
 } from '../timings-contract.ts';
 
 export const TIMINGS_HEADER = 'x-terminus-timings';
@@ -19,7 +18,7 @@ export const TIMINGS_HEADER = 'x-terminus-timings';
 const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}(-beta\.\d{1,3})?$/;
 
 export interface TimingSample {
-  metric: (typeof TIMING_METRICS)[number] | (typeof WEB_ONLY_METRICS)[number];
+  metric: (typeof TIMING_METRICS)[number];
   ms: number;
   start: (typeof TIMING_STARTS)[number];
   connection: (typeof TIMING_CONNECTIONS)[number];
@@ -27,10 +26,10 @@ export interface TimingSample {
 
 const oneOf = <T extends string>(allowed: readonly T[], v: unknown): T | undefined => allowed.find((a) => a === v);
 
-function parseSample(raw: unknown, client: unknown): TimingSample | null {
+function parseSample(raw: unknown): TimingSample | null {
   if (!raw || typeof raw !== 'object') return null;
   const s = raw as Record<string, unknown>;
-  const metric = oneOf(TIMING_METRICS, s.metric) ?? (client === 'web' ? oneOf(WEB_ONLY_METRICS, s.metric) : undefined);
+  const metric = oneOf(TIMING_METRICS, s.metric);
   const start = oneOf(TIMING_STARTS, s.start);
   const connection = s.connection === undefined ? 'unknown' : oneOf(TIMING_CONNECTIONS, s.connection);
   if (!metric || !start || !connection) return null;
@@ -38,9 +37,9 @@ function parseSample(raw: unknown, client: unknown): TimingSample | null {
   return { metric, start, connection, ms: Math.round(s.ms) };
 }
 
-function parseSamples(raw: unknown, client: unknown): TimingSample[] | null {
+function parseSamples(raw: unknown): TimingSample[] | null {
   if (!Array.isArray(raw) || !raw.length || raw.length > MAX_TIMING_SAMPLES) return null;
-  const samples = raw.map((s) => parseSample(s, client)).filter((s) => s !== null);
+  const samples = raw.map(parseSample).filter((s) => s !== null);
   return samples.length === raw.length ? samples : null;
 }
 
@@ -62,7 +61,7 @@ export async function handleClientTimings(req: Request, env: Env, nowMs: number)
   const body = await readJson(req);
   const client = oneOf(TIMING_CLIENTS, body?.client);
   const version = client === 'web' ? API_VERSION : body?.version;
-  const samples = parseSamples(body?.samples, client);
+  const samples = parseSamples(body?.samples);
   if (!client || typeof version !== 'string' || !VERSION.test(version) || !samples)
     return json({ error: 'timings need client, version and 1 to 20 samples, each with metric, ms and start as documented' }, 400);
   for (const s of samples) logClientTiming(env, { client, version, ...s });

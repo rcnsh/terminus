@@ -25,7 +25,7 @@ const params = new URLSearchParams(location.search);
 const NEXT = params.get('next') === '/app/' ? '/app/' : null;
 const ADD = params.get('add') === '1';
 
-const page = store({ view: 'loading', me: null, adding: false, error: null, checkNote: null, refusals: 0 });
+const page = store({ view: 'loading', me: null, adding: false, error: null });
 const account = store({ status: 'ready' });
 let hasHeldAccount = false;
 let hasEnded = false;
@@ -51,208 +51,15 @@ const startAdding = () => {
   window.scrollTo(0, 0);
 };
 
-const CHECK_WAIT_MS = 30_000;
-const CHECK_RETRY_MS = 8_000;
-const RETRY_STARTS_MS = CHECK_RETRY_MS + 2_000;
-const FRAME_WAIT_MS = 10_000;
-const TURNSTILE = 'https://challenges.cloudflare.com';
-let config = null;
-const signInConfig = () =>
-  (config ??= api('/api/auth/config').catch((err) => {
-    config = null;
-    throw err;
-  }));
-
-const loadTurnstile = () =>
-  new Promise((resolve, reject) => {
-    if (window.turnstile) return resolve();
-    const s = document.createElement('script');
-    s.src = `${TURNSTILE}/turnstile/v0/api.js?render=explicit`;
-    s.onload = resolve;
-    s.onerror = () => {
-      s.remove();
-      reject(unreached());
-    };
-    document.head.append(s);
-  });
-
-const checkError = (message) => Object.assign(new Error(message), { isCheck: true });
-const needsPerson = () => Object.assign(checkError(t('Complete the check above, then try again.')), { isAsking: true });
-const unfinished = () => checkError(t("The check that you're a person hasn't finished yet. Try again in a moment."));
-const unsupported = () => checkError(t("This browser can't run the check that you're a person. Update it, or use another one."));
-const unreachedText = () =>
-  t(
-    "Couldn't reach the check that you're a person. Check your connection, or turn off ad or tracker blocking for this page, then try again.",
-  );
-const unreached = () => checkError(unreachedText());
-
-function checkFailed(code, { hasFrame, hasBox }) {
-  const said = /^(110[12]|4000)/.test(code)
-    ? t("The check that you're a person isn't working on our side. Please try again later.")
-    : code.startsWith('1106')
-      ? t("The check that you're a person took too long. Try again.")
-      : code === '200100'
-        ? t("The check that you're a person failed. Make sure your device's clock is right, then try again.")
-        : code === '200500' || !hasFrame
-          ? unreachedText()
-          : hasBox
-            ? t(
-                "That didn't pass. The check starts again in a few seconds. If it keeps failing, turn off ad or tracker blocking for this page, or try another browser.",
-              )
-            : t(
-                "This browser didn't pass the check that you're a person. Turn off ad or tracker blocking for this page, or try another browser.",
-              );
-  return Object.assign(checkError(`${said} (${code})`), { isBoxed: hasBox });
-}
-
-const noteOf = (err) => (err.isAsking ? 'asking' : err.isBoxed ? 'failed' : null);
-
-const themeShown = () =>
-  document.documentElement.dataset.theme ?? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-
-function useTurnstile(box, follow) {
-  const token = useRef(null);
-  const widget = useRef(null);
-  const asksPerson = useRef(false);
-  const hasFrame = useRef(false);
-  const hasBox = useRef(false);
-  const isUnsupported = useRef(false);
-  const failure = useRef(null);
-  const retryTimer = useRef(null);
-  const lastCode = useRef(null);
-  const drawing = useRef(null);
-  const waiting = useRef(null);
-
-  const forgetFailure = () => {
-    clearTimeout(retryTimer.current);
-    failure.current = null;
-  };
-
-  const fails = (err) => {
-    if (waiting.current) waiting.current.reject(err);
-    else follow(noteOf(err), err.message, err.isBoxed);
-  };
-
-  const draw = async () => {
-    const { turnstileSiteKey } = await signInConfig();
-    if (!turnstileSiteKey) return;
-    await loadTurnstile();
-    if (!window.turnstile || !box.current) throw unreached();
-    if (widget.current == null) startTiming('check_passed');
-    widget.current ??= window.turnstile.render(box.current, {
-      sitekey: turnstileSiteKey,
-      action: 'signin',
-      appearance: 'interaction-only',
-      size: 'flexible',
-      theme: themeShown(),
-      language: window.i18n?.lang === 'zh' ? 'zh-CN' : 'en',
-      'retry-interval': CHECK_RETRY_MS,
-      callback: (v) => {
-        token.current = v;
-        endTiming('check_passed');
-        asksPerson.current = false;
-        forgetFailure();
-        waiting.current?.resolve();
-        follow('done', t('Check complete. Now try again.'));
-      },
-      'expired-callback': () => {
-        token.current = null;
-        follow('checking', t("Checking that you're a person…"));
-      },
-      'before-interactive-callback': () => {
-        asksPerson.current = true;
-        hasBox.current = true;
-        dropTiming('check_passed');
-        fails(needsPerson());
-      },
-      'after-interactive-callback': () => {
-        asksPerson.current = false;
-        follow('checking', t("Checking that you're a person…"));
-      },
-      'timeout-callback': () => {
-        asksPerson.current = false;
-        fails(checkFailed('110620', { hasFrame: true, hasBox: true }));
-      },
-      'unsupported-callback': () => {
-        isUnsupported.current = true;
-        fails(Object.assign(unsupported(), { isBoxed: hasBox.current }));
-      },
-      'error-callback': (code) => {
-        if (code !== lastCode.current) console.error('Turnstile error', code);
-        lastCode.current = code;
-        asksPerson.current = false;
-        forgetFailure();
-        failure.current = checkFailed(String(code), { hasFrame: hasFrame.current, hasBox: hasBox.current });
-        retryTimer.current = setTimeout(forgetFailure, RETRY_STARTS_MS);
-        fails(failure.current);
-        return true;
-      },
-    });
-  };
-  const drawOnce = () =>
-    (drawing.current ??= draw().catch((err) => {
-      drawing.current = null;
-      throw err;
-    }));
-
-  useEffect(() => {
-    const hear = (e) => e.origin === TURNSTILE && (hasFrame.current = true);
-    window.addEventListener('message', hear);
-    drawOnce().catch(() => {});
-    return () => window.removeEventListener('message', hear);
-  }, []);
-
-  const restart = () => {
-    forgetFailure();
-    hasFrame.current = false;
-    hasBox.current = false;
-    if (widget.current != null) window.turnstile?.reset(widget.current);
-  };
-  const take = () => {
-    const taken = token.current;
-    token.current = null;
-    return taken;
-  };
-
-  const passed = async () => {
-    const { turnstileSiteKey } = await signInConfig();
-    if (!turnstileSiteKey || token.current) return take();
-    if (isUnsupported.current) throw unsupported();
-    if (asksPerson.current) throw needsPerson();
-    if (failure.current) {
-      const err = failure.current;
-      restart();
-      throw err;
-    }
-    const timers = [];
-    await new Promise((resolve, reject) => {
-      waiting.current = { resolve, reject };
-      timers.push(setTimeout(() => reject(unfinished()), CHECK_WAIT_MS));
-      drawOnce().then(() => timers.push(setTimeout(() => hasFrame.current || reject(unreached()), FRAME_WAIT_MS)), reject);
-    }).finally(() => {
-      waiting.current = null;
-      timers.forEach(clearTimeout);
-    });
-    return take();
-  };
-  return { restart, passed };
-}
-
-const refuse = (err) => set({ error: err.message, checkNote: noteOf(err), refusals: page.get().refusals + 1 });
-
 let making = null;
 const haveAccount = () =>
-  account.get().status === 'ready' ? Promise.resolve() : (making ??= makeAccount().finally(() => (making = null)));
-let makeAccount = async () => {};
+  account.get().status === 'ready' ? Promise.resolve() : (making ??= createAccount().finally(() => (making = null)));
 
-async function createAccount(turnstile) {
-  account.set({ status: 'making', isChecking: true });
+async function createAccount() {
+  account.set({ status: 'making' });
   startTiming('start_account_ready');
-  let token = null;
   try {
-    token = await turnstile.passed();
-    account.set({ status: 'making' });
-    const made = await api('/api/auth/anon/web', { method: 'POST', body: { turnstile: token } });
+    const made = await api('/api/auth/anon/web', { method: 'POST', body: {} });
     endTiming('start_account_ready');
     hasHeldAccount = true;
     set({ me: made.me });
@@ -262,77 +69,42 @@ async function createAccount(turnstile) {
     if (NEXT) navigator.serviceWorker?.register('/sw.js').catch(() => {});
   } catch (err) {
     dropTiming('start_account_ready');
-    if (token) turnstile.restart();
     account.set({ status: 'failed', reason: err.message });
-    if (err.isCheck) {
-      set({ view: 'signin' });
-      refuse(err);
-    }
     throw err;
   }
 }
 
-function SignIn({ adding, behind = false }) {
-  const box = useRef(null);
-  const isGone = useRef(false);
-  const turnstile = useTurnstile(box, (checkNote, line, isNews = false) => {
-    if (isGone.current) return;
-    if (isNews || page.get().error) set({ checkNote, error: line });
-  });
+function SignIn({ adding }) {
   const [step, setStep] = useState('login');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
-  const { error: refused, checkNote, refusals } = useStore(page);
   const [codeError, setCodeError] = useState('');
   const [busy, setBusy] = useState(false);
   const codeBox = useRef(null);
   const emailBox = useRef(null);
-  const errorBox = useRef(null);
-  const isWarning = checkNote === 'asking' || checkNote === 'failed';
   const sendLabel = adding ? t('Email me a code') : t('Email me a sign-in code');
 
   useEffect(() => {
     (step === 'sent' ? codeBox : emailBox).current?.focus();
   }, [step]);
 
-  useEffect(
-    () => () => {
-      isGone.current = true;
-      set({ error: null, checkNote: null, refusals: 0 });
-    },
-    [],
-  );
-
-  useEffect(() => {
-    if (!refusals) return;
-    const said = checkNote ? box.current : errorBox.current;
-    said?.scrollIntoView({ block: 'center' });
-    said?.focus({ preventScroll: true });
-  }, [refusals]);
-
   const send = async (e) => {
     e.preventDefault();
     setError('');
-    set({ error: null, checkNote: null });
     setBusy(true);
-    let token = null;
     try {
-      token = await turnstile.passed();
       await api('/api/auth/login', {
         method: 'POST',
-        body: { email: email.trim(), turnstile: token, ...(NEXT ? { next: NEXT } : {}) },
+        body: { email: email.trim(), ...(NEXT ? { next: NEXT } : {}) },
       });
       setCode('');
       setCodeError('');
       setStep('sent');
     } catch (err) {
-      if (isGone.current) return;
-      if (err.isCheck) refuse(err);
-      else setError(err.message);
+      setError(err.message);
     } finally {
       setBusy(false);
-      if (token) turnstile.restart();
     }
   };
 
@@ -352,7 +124,6 @@ function SignIn({ adding, behind = false }) {
   const noEmail = async () => {
     startTiming('start_tap_next_screen');
     setError('');
-    set({ error: null, checkNote: null });
     setBusy(true);
     try {
       await loadParts();
@@ -362,16 +133,15 @@ function SignIn({ adding, behind = false }) {
     } finally {
       setBusy(false);
     }
-    if (!page.get().starting) startDraft();
-    makeAccount = () => createAccount(turnstile);
+    startDraft();
     account.set({ status: 'making' });
-    set({ view: 'onboarding', starting: true });
+    set({ view: 'onboarding' });
     endTiming('start_tap_next_screen');
     haveAccount().catch(() => {});
   };
 
   return html`
-    <section class=${behind ? 'signin behind' : 'signin'} inert=${behind}>
+    <section class="signin">
       <${Livery} mark=${false} />
       <div class="signin-step" hidden=${step !== 'login'}>
         <div class="signin-intro">
@@ -399,13 +169,9 @@ function SignIn({ adding, behind = false }) {
               value=${email}
               onInput=${(e) => setEmail(e.currentTarget.value)}
             />
-            <div class="person-check">
-              <div class="turnstile" ref=${box} tabindex="-1" role="group" aria-label=${t("Check that you're a person")}></div>
-              ${checkNote && html`<p class=${isWarning ? 'form-error check-note' : 'hint check-note'} role=${isWarning ? 'alert' : 'status'} key=${isWarning}>${refused}</p>`}
-            </div>
             <button type="submit" class="btn accent wide" disabled=${busy}>${busy ? t('Sending…') : sendLabel}</button>
           </form>
-          <p class="form-error" id="login-error" role="alert" ref=${errorBox} tabindex="-1">${error || (checkNote ? '' : refused)}</p>
+          <p class="form-error" id="login-error" role="alert">${error}</p>
           ${
             !adding &&
             html`<p class="signin-alt">
@@ -578,7 +344,7 @@ function Who() {
 }
 
 function AccountPage() {
-  const { view, me, adding, error, starting } = useStore(page);
+  const { view, me, adding, error } = useStore(page);
   const p = useStore(parts);
   const state = useStore(account);
   if (view === 'loading') return null;
@@ -586,13 +352,9 @@ function AccountPage() {
     return html`<p class="hint">${t('You’re signed out.')} <button type="button" class="link-btn" onClick=${() => location.reload()}>${t('Sign in again')}</button></p>`;
   if (view === 'error') return html`<p class="hint">${t('Something went wrong. {0}', error)}</p>`;
   const { Onboarding, Settings } = p ?? {};
-  if (view === 'signin' || view === 'onboarding')
-    return html`
-      ${(view === 'signin' || (starting && state.status !== 'ready')) && html`<${SignIn} key="signin" adding=${false} behind=${view === 'onboarding'} />`}
-      ${p && (view === 'onboarding' || starting) && html`<div key="setup" hidden=${view !== 'onboarding'}><${Onboarding} onDone=${afterSetup} account=${state} ready=${haveAccount} /></div>`}
-      <${Toast} />
-    `;
+  if (view === 'signin') return html`<${SignIn} adding=${false} /><${Toast} />`;
   if (!p) return null;
+  if (view === 'onboarding') return html`<${Onboarding} onDone=${afterSetup} account=${state} ready=${haveAccount} /><${Toast} />`;
   return html`
     ${adding && html`<${SignIn} adding=${true} />`}
     <div id="app" hidden=${adding}>
@@ -616,7 +378,6 @@ function afterSetup(failed = null) {
 
 async function start() {
   let me;
-  signInConfig().catch(() => {});
   try {
     me = await api('/api/me');
   } catch (err) {

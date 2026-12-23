@@ -5,11 +5,11 @@ import { read } from './_web.mjs';
 import { shellPaths } from '../../api/scripts/deploy/shell.mjs';
 
 const MOST = {
-  '/app/': { files: 34, js: 209, css: 121 },
+  '/app/': { files: 34, js: 209, css: 120 },
   '/': { files: 18, js: 61, css: 29 },
-  '/account/': { files: 20, js: 127, css: 62 },
+  '/account/': { files: 20, js: 118, css: 62 },
 };
-const MOST_KEPT = { files: 41, js: 367, css: 121 };
+const MOST_KEPT = { files: 41, js: 367, css: 120 };
 
 const kB = (bytes) => Math.ceil(bytes / 1_000);
 const attr = (tag, name) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
