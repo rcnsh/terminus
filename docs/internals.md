@@ -4471,14 +4471,16 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
 - **Saving the profile** (`SetupModel.edit`): a change shows at once and is
   sent at once; a stepper or a time waits 0.4 s for the next one, or until
   its page is left. One save is in flight at a time, and changes made
-  meanwhile go together in the next. Each is one `PUT` with the `If-Match` of
-  the last read, save or import; on a 412 the profile is read and only the
-  change made again (three tries). A failure puts back what failed and still
-  sends what waited. The foot of the Settings window says "Saving…" after a
-  second, "Saved" for two, and "Not saved." with the reason for four; setup
-  says only the last. An import replaces the profile, so edits are refused
-  while one runs and waiting saves go first. The language, set outside these
-  windows, still reads before it saves (`Api.changeProfile`).
+  meanwhile go together in the next. Each is one `PUT` with the `If-Match`
+  of the last read, save or import; on a 412 the profile is read and only
+  the change made again (three tries). A failure puts back what failed and
+  still sends what waited. The foot of the Settings window says "Saving…"
+  after a second, "Saved" for two, and "Not saved." with the reason for
+  four; setup says only the last. One that fails after Done is said in the
+  popover (`notSaved`) until it has been open once, with a button to
+  Settings. An import replaces the profile, so edits are refused while one
+  runs and waiting saves go first. The language, set outside these windows,
+  still reads before it saves (`Api.changeProfile`).
 - **Starting without an email**: the popover shows its main screen at the tap
   and makes the account behind it; if that fails the start screen comes back
   with the reason. The reply's profile and `me` are what the first window to

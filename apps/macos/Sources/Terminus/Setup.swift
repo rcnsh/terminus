@@ -31,6 +31,7 @@ final class SetupModel {
     var onSaved: @MainActor () -> Void = {}
 
     private let announces: Bool
+    private var failureShows: Duration = .seconds(4)
     private let server: @MainActor () -> Server
 
     init(
@@ -46,12 +47,14 @@ final class SetupModel {
         init(
             profile: [String: Any], campus: Campus, devices: [Device]? = nil, pairCode: String? = nil,
             session: @escaping @MainActor () -> Int = { 0 }, announces: Bool = false, version: String? = nil, saveState: SaveState? = nil,
+            failureShows: Duration = .seconds(4),
             server: @escaping @MainActor () -> Server = { .account(Api(token: TokenStore.read())) }
         ) {
             self.session = session
             self.announces = announces
             self.version = version
             self.saveState = saveState
+            self.failureShows = failureShows
             self.server = server
             owner = session()
             self.profile = profile
@@ -301,7 +304,8 @@ final class SetupModel {
             }
         }
 
-        var failed: Bool { if case .failed = self { true } else { false } }
+        var failed: Bool { failure != nil }
+        var failure: String? { if case .failed = self { text } else { nil } }
     }
 
     struct Server: Sendable {
@@ -376,7 +380,7 @@ final class SetupModel {
                 guard current(mine) else { return }
                 showPending()
                 Clock.pref = clock
-                say(.failed(failureMessage(error)), for: .seconds(4))
+                say(.failed(failureMessage(error)), for: failureShows)
             }
             if saveTask == nil { send() }
         }
@@ -628,13 +632,27 @@ final class SetupModel {
         }
     }
 
-    func finish() async {
-        if !(profile?["seen"] as? [String] ?? []).contains("onboarding") {
-            edit {
-                var seen = $0["seen"] as? [String] ?? []
-                if !seen.contains("onboarding") { seen.append("onboarding") }
-                $0["seen"] = seen
-            }
+    func finish(with app: AppModel) async {
+        let mine = session()
+        sendNow()
+        var notSaved = saveState?.failure
+        while let s = sending, current(mine) {
+            await s.value
+            notSaved = saveState?.failure ?? notSaved
+        }
+        guard current(mine) else { return }
+        app.notSaved = notSaved
+        async let marked: Void = markSeen()
+        await app.setupDone()
+        await marked
+    }
+
+    private func markSeen() async {
+        guard !(profile?["seen"] as? [String] ?? []).contains("onboarding") else { return }
+        edit {
+            var seen = $0["seen"] as? [String] ?? []
+            if !seen.contains("onboarding") { seen.append("onboarding") }
+            $0["seen"] = seen
         }
         await flush()
     }
@@ -801,17 +819,7 @@ struct SetupView: View {
 
     private func finish() {
         app.needsSetup = false
-        Task {
-            if setup.saving {
-                await setup.finish()
-                await app.setupDone()
-            } else {
-                async let marked: Void = setup.finish()
-                await app.setupDone()
-                await marked
-            }
-            if let failed = setup.saveState, failed.failed { app.error = failed.text }
-        }
+        Task { await setup.finish(with: app) }
         dismissWindow(id: "setup")
     }
 }

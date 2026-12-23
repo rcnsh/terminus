@@ -31,6 +31,16 @@ struct Main: View {
                 }
             }
 
+            if let notSaved = model.notSaved {
+                Banner(icon: "exclamationmark.triangle.fill", tint: Color.bad, text: notSaved) {
+                    Button(L("Settings")) {
+                        openWindow(id: "settings")
+                        NSApp.activate()
+                    }
+                }
+                .announced(notSaved)
+            }
+
             if model.wantsSetup {
                 Banner(icon: "house.fill", tint: Color.brand, text: L("Add where you live and your timetable")) {
                     Button(L("Set up")) {

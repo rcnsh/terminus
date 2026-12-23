@@ -203,6 +203,13 @@
                     ("old-last-bus", model("last-bus-warning.json", at: evening), evening),
                     ("old-finding", with(model()) { $0.finding = true }, later),
                     ("old-failed", with(model(day: noDay(later))) { $0.error = L("Offline") }, later),
+                    (
+                        "not-saved",
+                        with(model(at: fresh)) {
+                            $0.notSaved = L("Not saved. %@", L("Couldn't reach terminus. Check your connection and try again."))
+                        },
+                        fresh
+                    ),
                     ("no-day", model(at: fresh, day: nil), fresh),
                     ("finding", with(model(at: fresh)) { $0.finding = true }, fresh),
                     ("finding-empty", with(model(nil, day: nil)) { $0.finding = true }, fresh),

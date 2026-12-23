@@ -71,6 +71,7 @@ final class AppModel {
 
     var error: String?
     var answerError: String?
+    var notSaved: String?
     var updated: Date?
 
     var day: DayPlan?
@@ -116,6 +117,7 @@ final class AppModel {
                 if answerOnItsWay { hurry() } else { kick() }
                 if !paired { Task { await Api.warmUp() } }
             } else {
+                notSaved = nil
                 Updater.shared.popoverClosed()
             }
         }
@@ -773,6 +775,7 @@ final class AppModel {
         reported = nil
         error = nil
         answerError = nil
+        notSaved = nil
         LeaveNotifier.shared.clearLeave()
     }
 

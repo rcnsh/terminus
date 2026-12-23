@@ -63,6 +63,31 @@ extension TokenStoreTests {
         app.needsSetup = false
     }
 
+    @MainActor @Test func aChoiceThatFailsAtTheEndOfSetupIsStillSaidWhenThePopoverOpens() async throws {
+        let app = await launched(holding: ["/api/me/next"])
+        defer { quit(app) }
+        struct Down: Error {}
+        let campus = try JSONDecoder().decode(Campus.self, from: Data(#"{"stops":[],"residences":[]}"#.utf8))
+        let setup = SetupModel(
+            profile: ["walkPace": "normal", "seen": ["onboarding"]], campus: campus, session: { app.session },
+            failureShows: .milliseconds(20),
+            server: { .init(read: { throw Down() }, save: { _, _ in throw Down() }) })
+        setup.setPace("fast")
+        let finished = Task { await setup.finish(with: app) }
+        await until { setup.walkPace == "normal" && setup.saveState == nil && !setup.saving }
+        #expect(setup.walkPace == "normal" && setup.saveState == nil)
+        FakeServer.release("/api/me/next")
+        await finished.value
+        await until { app.plan != nil && !app.loading }
+        #expect(app.notSaved?.hasPrefix("Not saved.") == true)
+        app.popoverOpen = true
+        await app.refresh()
+        await until { !app.loading }
+        #expect(app.notSaved?.hasPrefix("Not saved.") == true)
+        app.popoverOpen = false
+        #expect(app.notSaved == nil)
+    }
+
     @MainActor @Test func theStartScreenOpensTheConnectionOnceEachTimeItAppears() async {
         let app = signedOut()
         defer { quit(app) }
