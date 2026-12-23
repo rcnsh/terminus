@@ -2,7 +2,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { subscribe } from 'node:diagnostics_channel';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -50,6 +50,7 @@ const RECENT_FIX_MS = 500;
 const GROUP = 'group.sh.rcn.terminus';
 const KEPT_AGE_MIN = 20;
 const FIX_AGE_MS = 70_000;
+const AHEAD_WAIT_MS = 60_000;
 const RECIPE = 'Debug, -O, whole module, no debug dylib';
 const VARIABLES = ['API_BASE', 'LANG', 'BENCH', 'RESET', 'TOKEN', 'EMAIL'].map((name) => `TERMINUS_${name}`);
 
@@ -75,6 +76,8 @@ const NAMES = {
   P5c: 'map streets drawn',
   'P5.first': 'map first frame, first ever',
   'P5c.first': 'map streets drawn, first ever',
+  'P5.ahead': 'map first frame, its file fetched ahead',
+  'P5c.ahead': 'map streets drawn, its file fetched ahead',
   P6: 'save a profile change',
   'P6.shown': 'a profile change shown',
   P7: 'widget reload, asked to ready',
@@ -537,6 +540,27 @@ const mapFirst = {
   },
 };
 
+const mapAhead = {
+  temps: ['cold'],
+  before: (b) => b.signIn(),
+  async once(b) {
+    const data = await b.phone.simctl('get_app_container', APP, 'data');
+    await b.phone.simctl('terminate', APP).catch(() => {});
+    for (const kept of MAP_FILES) rmSync(join(data, 'Library', kept), { recursive: true, force: true });
+    await b.openToTap();
+    await keptAhead(join(data, 'Library'));
+    const { P5, P5c } = await openMap(b);
+    return { 'P5.ahead': P5, 'P5c.ahead': P5c };
+  },
+};
+
+async function keptAhead(library) {
+  for (const until = Date.now() + AHEAD_WAIT_MS; Date.now() < until; await pause(500)) {
+    if (readdirSync(library, { recursive: true }).some((name) => name.endsWith('campus.pmtiles.json'))) return;
+  }
+  throw new WrongState('the street map was not fetched ahead');
+}
+
 const TRIP_DUE_MIN = 20;
 const LIVE_SWITCH = ['340', '404'];
 const live = {
@@ -605,7 +629,7 @@ const widgets = {
   },
 };
 
-const GROUPS = { setup, open, openOld, openKnown, tabs, map, mapFirst, live, widgets };
+const GROUPS = { setup, open, openOld, openKnown, tabs, map, mapFirst, mapAhead, live, widgets };
 const NO_FIX = ['setup', 'open', 'tabs'];
 
 function jobsFor() {

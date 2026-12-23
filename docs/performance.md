@@ -540,7 +540,7 @@ the home screen. It launches the app once without timing it, since the first
 launch after an install takes seconds more. It uninstalls the app when it
 ends. `--stub-port` and `--link-port` move it from 8801 and 8802,
 `--udid` names the simulator when more than one is running, and `--group` and `--temp` take a part:
-`setup`, `open`, `openOld`, `openKnown`, `tabs` (P4, P6 and P8), `map`, `mapFirst`, `live`,
+`setup`, `open`, `openOld`, `openKnown`, `tabs` (P4, P6 and P8), `map`, `mapFirst`, `mapAhead`, `live`,
 `widgets`, and `setup.nofix`, `open.nofix`, `tabs.nofix`.
 
 A lease lasts 60 minutes and its end wipes the simulator, so each run is
@@ -595,6 +595,7 @@ tick after the content was set: a frame that has it has been drawn.
 | P5 | tapping Map, its files kept | MapLibre's first frame after the style loaded and the routes were added |
 | P5c | tapping Map, its files kept | `mapViewDidFinishRenderingMap(fullyRendered: true)` on a style that reads the street map |
 | P5.first, P5c.first | tapping Map as on a new phone: no street map, style, fonts, icons or compiled shaders kept | the same, all of it downloaded in between (3.4 MB) |
+| P5.ahead, P5c.ahead | the same, once the app has fetched the street map and the style on its own | the same |
 | P5b | tapping a service's pill | the first frame with one of its buses in it |
 | P6 | tapping a walking pace | "Saved" drawn |
 | P6.shown | the same tap | the new pace shown: all the user sees of a save |
