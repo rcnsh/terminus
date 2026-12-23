@@ -12,6 +12,8 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         var held: Set<String> = []
         var waiting: [FakeServer] = []
         var statuses: [String: Int] = [:]
+        var bodies: [String: String] = [:]
+        var senders: [String: [String]] = [:]
     }
 
     private static let lock = NSLock()
@@ -38,6 +40,11 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         _ = registered
     }
 
+    static func hold(_ paths: String...) { lock.withLock { state.held.formUnion(paths) } }
+    static func answer(_ path: String, to token: String, with body: String) {
+        lock.withLock { state.bodies["\(path) \(token)"] = body }
+    }
+    static func senders(_ path: String) -> [String] { lock.withLock { state.senders[path] ?? [] } }
     static func answer(_ path: String, status: Int) { lock.withLock { state.statuses[path] = status } }
 
     static func release(_ path: String) {
@@ -57,13 +64,14 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         first?.answer(body)
     }
 
+    private var token: String { String((request.value(forHTTPHeaderField: "authorization") ?? "").dropFirst("Bearer ".count)) }
     private var path: String { request.url?.path ?? "" }
     private var lat: String? {
         request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems?.first { $0.name == "lat" }?.value
     }
 
     override class func canInit(with request: URLRequest) -> Bool {
-        request.value(forHTTPHeaderField: "authorization") == "Bearer \(fakeToken)"
+        request.value(forHTTPHeaderField: "authorization")?.hasPrefix("Bearer \(fakeToken)") == true
             || ["/api/auth/anon", "/favicon.svg"].contains(request.url?.path)
     }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -72,6 +80,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         let wait = Self.lock.withLock {
             Self.state.asked.append(path)
             Self.state.places[path, default: []].append(lat)
+            Self.state.senders[path, default: []].append(token)
             guard Self.state.held.contains(path) else { return false }
             Self.state.waiting.append(self)
             return true
@@ -80,10 +89,10 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     }
 
     private func answer(_ body: String? = nil) {
-        let status = Self.lock.withLock { Self.state.statuses[path] } ?? 200
+        let (status, own) = Self.lock.withLock { (Self.state.statuses[path] ?? 200, Self.state.bodies["\(path) \(token)"]) }
         let http = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])!
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data((body ?? Self.replies[path] ?? "{}").utf8))
+        client?.urlProtocol(self, didLoad: Data((body ?? own ?? Self.replies[path] ?? "{}").utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 

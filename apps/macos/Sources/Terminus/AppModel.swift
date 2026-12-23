@@ -307,7 +307,7 @@ final class AppModel {
                     pairError = L("Couldn't save the pairing on this Mac. Check that there's enough disk space, then pair again.")
                     return
                 }
-                session += 1
+                forgetAccount()
                 paired = true
                 pairing = false
                 if locator.undecided { locator.ask() }
@@ -346,19 +346,22 @@ final class AppModel {
     func choose(_ s: Suggestion, accept: Bool) {
         guard !signalling, let token = TokenStore.read() else { return }
         signalling = true
+        let gen = session
         Task {
             defer { signalling = false }
             do {
                 try await Api(token: token).choice(id: s.id, accept: accept)
+                guard gen == session else { return }
                 _ = await refresh()
             } catch {
+                guard gen == session else { return }
                 self.error = failureMessage(error, otherwise: L("Couldn't save that"))
             }
         }
     }
 
     func removeFromToday(_ item: DayPlan.Item) {
-        guard let token = TokenStore.read() else { return }
+        guard day?.items.contains(where: { $0.key == item.key }) == true, let token = TokenStore.read() else { return }
         removeFailed = nil
         removedAt = day?.items.firstIndex { $0.key == item.key } ?? 0
         removedBefore = day.flatMap { $0.items.indices.contains(removedAt + 1) ? $0.items[removedAt + 1].key : nil }
@@ -485,7 +488,7 @@ final class AppModel {
                     return
                 }
                 Marks.ended(.startAccountReady)
-                session += 1
+                forgetAccount()
                 newAccount = made
                 if let profile = made.profile { followLang(profile, Api(token: made.token)) }
                 anonymous = true
@@ -651,7 +654,7 @@ final class AppModel {
             signInError = L("Couldn't save the sign-in on this Mac. Check that there's enough disk space, then try again.")
             return
         }
-        session += 1
+        forgetAccount()
         needsSetup = p.outcome == "created"
         anonymous = false
         paired = true
@@ -712,8 +715,7 @@ final class AppModel {
     }
 
     private func clearLocal() {
-        session += 1
-        dropSecond()
+        forgetAccount()
         Marks.leftOff()
         signedOutReason = nil
         updateRequired = false
@@ -723,29 +725,40 @@ final class AppModel {
         signingIn = false
         chooseSetup = nil
         anonToken = nil
-        langSynced = false
-        newAccount = nil
-        Clock.pref = "auto"
         paired = false
         needsSetup = false
         anonymous = false
         added = []
+        target = .plan
+        showNearby = false
+    }
+
+    private func forgetAccount() {
+        session += 1
+        dropSecond()
+        langSynced = false
+        newAccount = nil
+        Clock.pref = "auto"
         answers = [:]
+        places = []
+        if case .place = target { target = .plan }
         planFetched = nil
         planKept = false
         updated = nil
+        nearby = nil
         day = nil
         dayFailed = false
         dayKept = false
         dayFetched = nil
         dayFrom = nil
-        LeaveNotifier.shared.clearLeave()
-        nearby = nil
-        places = []
-        target = .plan
-        showNearby = false
+        removed = nil
+        removedTask?.cancel()
+        removeFailed = nil
+        reporting = false
+        reported = nil
         error = nil
         answerError = nil
+        LeaveNotifier.shared.clearLeave()
     }
 
     func openLocationSettings() {

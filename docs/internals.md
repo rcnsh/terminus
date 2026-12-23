@@ -4435,6 +4435,12 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   there is one). It is a clock time and never counts down, so it can name a
   minute that has gone: a bus's for up to 30 s after it leaves, a leave-by
   or "Off 09:55" until `staleAt`, 15 minutes after the answer at most.
+- **Another account's token** (`AppModel.forgetAccount`). Pairing, starting
+  without an email, a sign-in by link or code and signing out all drop what
+  the last account had in memory at that moment: its cards, list, boards,
+  places, an undo or report half made, its reminder and the profile held for
+  setup; the language is looked up again. Only the places added on this Mac
+  stay when someone who began without an email signs in.
 - **Today's place** (`AppModel.todayShows`): the first frame takes the last
   day kept. Today's rows show at once; with none kept, or an earlier day's
   that had rows, three skeleton rows hold the place; a day kept with none
