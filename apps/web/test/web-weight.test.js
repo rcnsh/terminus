@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
-import { read } from './_web.mjs';
+import { PUBLIC, read, web } from './_web.mjs';
 import { shellPaths } from '../../api/scripts/deploy/shell.mjs';
 
 const MOST = {
@@ -10,6 +11,18 @@ const MOST = {
   '/account/': { files: 20, js: 118, css: 62 },
 };
 const MOST_KEPT = { files: 41, js: 368, css: 120 };
+
+const FONTS = {
+  '/assets/fonts/inter-latin.woff2': 48_432,
+  '/assets/fonts/space-grotesk-latin.woff2': 22_320,
+};
+const MAP_FILES = {
+  'maplibre-gl-shared.mjs': 515_877,
+  'maplibre-gl-worker.mjs': 19_086,
+  'maplibre-gl.css': 83_310,
+  'maplibre-gl.mjs': 590_188,
+  'pmtiles.mjs': 20_240,
+};
 
 const kB = (bytes) => Math.ceil(bytes / 1_000);
 const attr = (tag, name) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
@@ -59,4 +72,47 @@ test('a returning visit to /app/ asks the network for none of its files: the kep
 test('the shell a first visit downloads for later is no bigger than it was', () => {
   const files = shellPaths(read('sw.js')).filter((f) => f !== '/app/' && f !== '/assets/zh.js');
   assert.deepEqual(weigh(files), MOST_KEPT, WHY);
+});
+
+const onDisk = (file) => new URL(decodeURIComponent(file).replace(/^\//, ''), PUBLIC);
+const sizes = (files) => Object.fromEntries(files.map((f) => [f, fs.statSync(onDisk(f)).size]));
+
+const LETTER_A = 0x41;
+function hasLatinLetters(face) {
+  const ranges = /unicode-range:([^;}]*)/.exec(face)?.[1];
+  if (!ranges) return true;
+  return ranges.split(',').some((range) => {
+    const [from, to = from] = range
+      .trim()
+      .slice(2)
+      .split('-')
+      .map((hex) => parseInt(hex, 16));
+    return from <= LETTER_A && LETTER_A <= to;
+  });
+}
+
+function fontsOf(page) {
+  const faces = filesOf(page)
+    .filter((f) => f.endsWith('.css'))
+    .flatMap((f) => read(f).match(/@font-face\s*\{[^}]*\}/g) ?? []);
+  const preloaded = filesOf(page).filter((f) => f.endsWith('.woff2'));
+  const urls = faces.filter(hasLatinLetters).flatMap((face) => [...face.matchAll(/url\(['"]?([^'")]+)/g)].map((m) => m[1]));
+  return [...new Set([...preloaded, ...urls])].sort();
+}
+
+const WHY_BYTES =
+  'bytes on disk, which a first visit downloads. If one grew, or one was added, be sure it is worth it, then set the new numbers here';
+
+for (const page of Object.keys(MOST)) {
+  test(`a first visit to ${page} loads these fonts, no heavier than they were`, () => {
+    assert.deepEqual(sizes(fontsOf(page)), FONTS, WHY_BYTES);
+  });
+}
+
+test('the first opening of the map loads this much of MapLibre and PMTiles', async () => {
+  const { MAPLIBRE, PMTILES } = await web('app/map-files.js');
+  const maplibre = fs.readdirSync(onDisk(MAPLIBRE)).filter((f) => /\.(mjs|css)$/.test(f));
+  const found = sizes([...maplibre.map((f) => `${MAPLIBRE}${f}`), PMTILES]);
+  const named = Object.fromEntries(Object.entries(found).map(([f, bytes]) => [path.posix.basename(f), bytes]));
+  assert.deepEqual(named, MAP_FILES, WHY_BYTES);
 });

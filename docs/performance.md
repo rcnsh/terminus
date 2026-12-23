@@ -43,7 +43,9 @@ whose name has that text, and `--profile none|wifi|slow4g` a part of its run.
 graph with no browser: `apps/web/test/web-weight.test.js` pins the files and the
 kB of JS and CSS of a first visit to `/app/`, `/account/` and the landing page,
 and of the shell kept for later, and that a returning visit to `/app/` needs
-none. A change that moves one sets the new number there, so it's seen in review.
+none. It also pins, to the byte, the two fonts a first visit loads and the
+MapLibre and PMTiles files the map's first opening does.
+A change that moves one sets the new number there, so it's seen in review.
 `web-sw-worker.test.js` holds that a returning launch's files come from the kept
 shell with no network wait.
 
