@@ -4663,11 +4663,12 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   (`listIsForElsewhere`): it goes, and the card's own is asked for with the
   next refresh. Walking on without a failure keeps the last list for its two
   minutes, and so does the reply to a button on the card, which has no place,
-  when the list asked for after it fails. On a favourite or Nearby the list is
-  asked for from the place the plan's card had. A chip, a button on the card, a
-  refresh or signing out drops that second request. The header says "Finding
-  where you are…" meanwhile, when the first request had no place or a rough
-  one.
+  when the list asked for after it fails. A list kept from the last run, whose
+  place isn't known, stays under a card with no place. On a favourite or Nearby
+  the list is asked for from the place the plan's card had. A chip, a button on
+  the card, a refresh or signing out drops that second request. The header says
+  "Finding where you are…" meanwhile, when the first request had no place or a
+  rough one.
   Nearby with no place waits up to 1.5 s for the fix before asking. A poll,
   waking up and a save in Settings, which nobody waits for, send one
   request, with the place the app last used while it is recent (10 minutes,

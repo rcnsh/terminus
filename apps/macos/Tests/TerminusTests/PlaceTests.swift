@@ -383,6 +383,28 @@ extension TokenStoreTests {
         }
     }
 
+    @MainActor @Test(arguments: [true, false]) func theKeptListStaysWhenTheServerComesBackAndLocationIsNeverOn(_ slow: Bool) async {
+        #expect(TokenStore.write(FakeServer.token))
+        Kept.save(.next, Data(card("home").utf8), for: FakeServer.token)
+        Kept.save(.day, Data(list("kept").utf8), for: FakeServer.token)
+        FakeServer.start()
+        FakeServer.answer("/api/me/next", from: nil, status: 503, with: "{}")
+        FakeServer.answer("/api/me/day", from: nil, status: 503, with: "{}")
+        let off = FakePlace()
+        off.status = .denied
+        let app = AppModel(snapshot: true, locator: Locator(standIn: off, longestS: 0.2))
+        app.paired = true
+        app.showKept()
+        defer { quit(app) }
+        await app.refresh()
+        #expect(app.answerError != nil && app.today?.note == "kept")
+        FakeServer.answer("/api/me/next", from: nil, with: card("home"))
+        if slow { FakeServer.hold("/api/me/day") }
+        await app.refresh()
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(app.answerError == nil && app.plan?.label == "home" && app.today?.note == "kept")
+    }
+
     @MainActor @Test func aListThatKeepsFailingIsAskedForLessAndLessOften() async {
         let app = moving()
         defer { quit(app) }
