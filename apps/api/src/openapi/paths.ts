@@ -544,6 +544,7 @@ export function paths(): Record<string, unknown> {
               },
             },
           },
+          '304': { description: 'Your copy is current (`If-None-Match`).' },
           ...KEYED_ERRORS,
         },
       },
@@ -603,6 +604,7 @@ export function paths(): Record<string, unknown> {
               },
             },
           }),
+          '304': { description: 'Your copy is current (`If-None-Match`).' },
         },
       },
     },
@@ -2114,7 +2116,7 @@ export function paths(): Record<string, unknown> {
         description: 'The OpenAPI 3.1 description of the API, with `servers` set to the site that served it.',
         operationId: 'openapi',
         security: [],
-        responses: { '200': ok({ type: 'object' }) },
+        responses: { '200': ok({ type: 'object' }), '304': { description: 'Your copy is current (`If-None-Match`).' } },
       },
     },
     '/api/admin/appversion': {
@@ -2640,7 +2642,7 @@ export function paths(): Record<string, unknown> {
             schema: { type: 'string', enum: ['en', 'zh'], default: 'en' },
           },
         ],
-        responses: { '200': ok({ type: 'object' }) },
+        responses: { '200': ok({ type: 'object' }), '304': { description: 'Your copy is current (`If-None-Match`).' } },
       },
     },
     '/map/campus.pmtiles': {
@@ -2723,7 +2725,12 @@ export function paths(): Record<string, unknown> {
         description: 'The version, and the file and SHA-256 of each app, as the apps’ update checks read it.',
         operationId: 'latest',
         security: [],
-        responses: { '200': ok({ type: 'object' }), '404': errorResponse('No release yet.'), '503': DOWNLOADS_OFF },
+        responses: {
+          '200': ok({ type: 'object' }),
+          '304': { description: 'Your copy is current (`If-None-Match`).' },
+          '404': errorResponse('No release yet.'),
+          '503': DOWNLOADS_OFF,
+        },
       },
     },
     '/download/android': {

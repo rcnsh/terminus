@@ -1,6 +1,6 @@
 import { layers, namedFlavor } from '@protomaps/basemaps';
 import type { Env } from '../types.ts';
-import { CORS, clientKey, json } from '../http.ts';
+import { CORS, type Tagged, clientKey, json, matchesEtag, sendTagged, tagged } from '../http.ts';
 import { cacheBase } from '../feeds/edgecache.ts';
 import { edgeCache, inBackground, timed } from '../timing.ts';
 
@@ -37,7 +37,7 @@ export function mapStyle(origin: string, theme: Theme, lang: 'en' | 'zh'): Recor
   };
 }
 
-const styles = new Map<string, string>();
+const styles = new Map<string, Tagged>();
 
 export async function handleMap(req: Request, url: URL, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
   const path = url.pathname;
@@ -48,9 +48,11 @@ export async function handleMap(req: Request, url: URL, env: Env, ctx?: Executio
     const lang = url.searchParams.get('lang') === 'zh' ? 'zh' : 'en';
     const id = `${url.origin} ${theme} ${lang}`;
     let style = styles.get(id);
-    if (!style) styles.set(id, (style = JSON.stringify(mapStyle(url.origin, theme, lang))));
-    return new Response(style, {
-      headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=3600', ...CORS },
+    if (!style) styles.set(id, (style = await tagged(JSON.stringify(mapStyle(url.origin, theme, lang)))));
+    return sendTagged(req, style, {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'public, max-age=3600',
+      ...CORS,
     });
   }
 
@@ -304,12 +306,6 @@ async function edgeFile(
   }
   return new Response(bytes, { headers });
 }
-
-export const matchesEtag = (req: Request, etag: string) =>
-  req.headers
-    .get('if-none-match')
-    ?.split(',')
-    .some((t) => t.trim().replace(/^W\//, '') === etag) ?? false;
 
 const PART_CORS = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'etag, content-range, content-length' };
 

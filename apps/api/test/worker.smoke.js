@@ -197,19 +197,20 @@ test('/docs is the API documentation, rendered from /openapi.json', async () => 
 });
 
 test('/api/openapi.json and /docs are built once and sent the same', async () => {
-  const { openApiJson, openApiSpec, docsPageFor, docsPage } = await import('../src/openapi.ts');
-  const a = openApiJson(BASE);
-  assert.equal(openApiJson(BASE), a, 'the same string, not rebuilt');
+  const { openApiTagged, openApiSpec, docsPageFor, docsPage } = await import('../src/openapi.ts');
+  const openApiJson = async (origin) => (await openApiTagged(origin)).body;
+  const a = await openApiJson(BASE);
+  assert.equal(openApiTagged(BASE), openApiTagged(BASE), 'not rebuilt');
   assert.deepEqual(JSON.parse(a), openApiSpec(BASE));
-  assert.equal(JSON.parse(openApiJson('https://other.test')).servers[0].url, 'https://other.test', 'per origin');
-  for (let i = 0; i < 20; i++) openApiJson(`https://h${i}.test`);
-  assert.deepEqual(JSON.parse(openApiJson(BASE)), openApiSpec(BASE), 'many origins: still right');
+  assert.equal(JSON.parse(await openApiJson('https://other.test')).servers[0].url, 'https://other.test', 'per origin');
+  for (let i = 0; i < 20; i++) await openApiJson(`https://h${i}.test`);
+  assert.deepEqual(JSON.parse(await openApiJson(BASE)), openApiSpec(BASE), 'many origins: still right');
   assert.equal(docsPageFor('dusk'), docsPage('dusk'));
   const { res } = await call('/api/openapi.json');
   assert.equal(res.headers.get('content-type'), 'application/json; charset=utf-8');
   assert.equal(res.headers.get('cache-control'), 'public, max-age=300');
   assert.equal(res.headers.get('access-control-allow-origin'), '*');
-  assert.equal(await res.text(), openApiJson(BASE));
+  assert.equal(await res.text(), await openApiJson(BASE));
 });
 
 test('the apps and the API docs carry the same version and build number', async () => {

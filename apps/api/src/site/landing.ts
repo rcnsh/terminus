@@ -1,7 +1,7 @@
 import type { Env } from '../types.ts';
 import { PLAY_URL, RELEASE_VERSION, latestRelease } from './downloads.ts';
 import { authenticate } from '../accounts/accounts.ts';
-import { matchesEtag } from '../map/map.ts';
+import { matchesEtag, shortDigest } from '../http.ts';
 import { isBeta } from '../origin.ts';
 import { timed } from '../timing.ts';
 
@@ -52,10 +52,7 @@ export async function landingEtag(
   beta: boolean,
   play: string | null = PLAY_URL,
 ): Promise<string> {
-  const digest = new Uint8Array(
-    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([assetEtag, version, signedIn, beta, play]))),
-  );
-  return `W/"${Array.from(digest.slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('')}"`;
+  return `W/"${await shortDigest(JSON.stringify([assetEtag, version, signedIn, beta, play]))}"`;
 }
 
 export async function landingPage(req: Request, assets: Fetcher, env: Env, nowMs: number, ctx?: ExecutionContext): Promise<Response> {

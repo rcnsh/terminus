@@ -29,9 +29,34 @@ export function json(body: unknown, status = 200, extra: Record<string, string> 
   });
 }
 
-export function jsonCached(body: unknown, maxAge: number, scope: 'public' | 'private' = 'public'): Response {
-  return new Response(JSON.stringify(body), {
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': `${scope}, max-age=${maxAge}`, ...CORS },
+export interface Tagged {
+  body: string;
+  etag: string;
+}
+
+export async function shortDigest(text: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+  return Array.from(digest.slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export const tagged = async (body: string): Promise<Tagged> => ({ body, etag: `"${await shortDigest(body)}"` });
+
+export const matchesEtag = (req: Request, etag: string) =>
+  req.headers
+    .get('if-none-match')
+    ?.split(',')
+    .some((t) => t.trim().replace(/^W\//, '') === etag) ?? false;
+
+export function sendTagged(req: Request, { body, etag }: Tagged, headers: Record<string, string>): Response {
+  if (matchesEtag(req, etag)) return new Response(null, { status: 304, headers: { ...headers, etag } });
+  return new Response(body, { headers: { ...headers, etag } });
+}
+
+export async function jsonCached(req: Request, body: unknown, maxAge: number, scope: 'public' | 'private' = 'public'): Promise<Response> {
+  return sendTagged(req, await tagged(JSON.stringify(body)), {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': `${scope}, max-age=${maxAge}`,
+    ...CORS,
   });
 }
 

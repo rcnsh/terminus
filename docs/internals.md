@@ -2280,6 +2280,17 @@ for longest ago goes, so made-up hosts can't grow it) and the `/docs` page (per 
 at module scope instead, every cold start would pay for them whatever it
 was started for.
 
+**What is the same for everyone has an ETag** (`sendTagged` in
+[src/http.ts](../apps/api/src/http.ts)): the campus, the stop pairs, the
+map styles, the OpenAPI spec, the status and `latest.json`. It is a hash of
+the body, so a copy past its `max-age` that is still right costs a 304 and
+no bytes. An answer about a person has none and stays `no-store`; the
+profile's ETag is its version, for `If-Match`. Pages leave the Worker with
+the file's ETag (`/` with its own) but reach a browser without one:
+Cloudflare Web Analytics is set to add its script to them at the edge, and
+a page changed on the way loses its ETag. On 23 December 2026 `/`, `/app/`
+and `/account/` each arrived 367 bytes longer than the Worker sends them.
+
 **What an isolate remembers is bounded, through
 [src/memo.ts](../apps/api/src/memo.ts).** `Lru` keeps a fixed number of
 entries and drops the one used longest ago, so a full memo keeps its hot

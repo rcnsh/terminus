@@ -269,9 +269,11 @@ const CASES = [
   ['GET /api/campus', 200, { auth: 'cookie' }],
   ['GET /api/campus', 304, { auth: 'cookie', before: etagOf('/api/campus'), headers: (w) => ({ 'if-none-match': w.etag }) }],
   ['GET /api/stops/pairs', 200, { auth: 'key' }],
+  ['GET /api/stops/pairs', 304, { auth: 'cookie', before: etagOf('/api/stops/pairs'), headers: (w) => ({ 'if-none-match': w.etag }) }],
   ['GET /api/stops/pairs', 401, {}],
 
   ['GET /api/status.json', 200, {}],
+  ['GET /api/status.json', 304, { before: etagOf('/api/status.json'), headers: (w) => ({ 'if-none-match': w.etag }) }],
   ['GET /api/status.json', 429, { block: ['RL_PUBLIC'] }],
   ['GET /api/health', 200, {}],
   ['GET /api/health', 200, { auth: 'operator', path: '/api/health?probe=1&versions=1', why: 'the operator’s probe and versions' }],
@@ -290,6 +292,7 @@ const CASES = [
   ['GET /api/health', 429, { block: ['RL_PUBLIC'] }],
   ['GET /docs', 200, {}],
   ['GET /api/openapi.json', 200, {}],
+  ['GET /api/openapi.json', 304, { before: etagOf('/api/openapi.json'), headers: (w) => ({ 'if-none-match': w.etag }) }],
   ['GET /api/admin/appversion', 200, { auth: 'operator' }],
   ['GET /api/admin/appversion', 404, {}],
   ['GET /api/admin/appversion', 429, { auth: 'operator', block: ['RL_PUBLIC'] }],
@@ -661,6 +664,7 @@ const CASES = [
   ['DELETE /api/me/devices/{id}', 404, { auth: 'cookie', path: '/api/me/devices/nope' }],
 
   ['GET /map/style.json', 200, { path: '/map/style.json?theme=dark&lang=zh' }],
+  ['GET /map/style.json', 304, { before: etagOf('/map/style.json'), headers: (w) => ({ 'if-none-match': w.etag }) }],
   ['GET /map/campus.pmtiles', 200, {}],
   ['GET /map/campus.pmtiles', 206, { headers: { range: 'bytes=0-9' } }],
   ['GET /map/campus.pmtiles', 304, { before: etagOf('/map/campus.pmtiles'), headers: (w) => ({ 'if-none-match': w.etag }) }],
@@ -699,6 +703,7 @@ const CASES = [
   ['GET /map/sprites/v4/{sprite}', 429, { block: ['RL_MAP'], path: '/map/sprites/v4/light.json' }],
 
   ['GET /download/latest.json', 200, {}],
+  ['GET /download/latest.json', 304, { before: etagOf('/download/latest.json'), headers: (w) => ({ 'if-none-match': w.etag }) }],
   [
     'GET /download/latest.json',
     404,

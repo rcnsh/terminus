@@ -17,9 +17,9 @@ import { handleAppError } from './ops/apperrors.ts';
 import { handleClientTimings, sayWhetherTimed } from './ops/timings.ts';
 import { handlePasskey } from './accounts/passkey.ts';
 import { analyticsEnabled, logError, logRequest } from './ops/analytics.ts';
-import { docsPageFor, openApiJson } from './openapi.ts';
+import { docsPageFor, openApiTagged } from './openapi.ts';
 import { phaseAt, sgtMinute } from './site/pagesky.ts';
-import { CORS, clientKey, coordsFrom, json, jsonCached, numParam, withSecurityHeaders } from './http.ts';
+import { CORS, type Tagged, clientKey, coordsFrom, json, jsonCached, numParam, sendTagged, tagged, withSecurityHeaders } from './http.ts';
 import { handleMe } from './accounts/me.ts';
 import { KEYED, UPDATE_REQUIRED, accountsConfigured, clientOutdated, hasSessionCookie } from './accounts/accounts.ts';
 import { answering, answeringSince, feedDownSince, feedStatus, readUpstream, runCron, statusRecords } from './ops/monitor.ts';
@@ -29,7 +29,7 @@ import { llmsTxt, robotsTxt, SITEMAP } from './site/seo.ts';
 import { calendarSource, loadCalendar } from './timetable/calendarsync.ts';
 import { handleDownload } from './site/downloads.ts';
 import { landingPage } from './site/landing.ts';
-import { handleMap, matchesEtag } from './map/map.ts';
+import { handleMap } from './map/map.ts';
 import { landmark, targetStops } from './answer/landmarks.ts';
 import { residenceList } from './answer/residences.ts';
 import { ACCOUNTS_DOWN, callerOrDown, d1Unavailable, recentCallerFor } from './accounts/access.ts';
@@ -141,7 +141,7 @@ async function probeAuth(env: Env, nowMs: number): Promise<Record<string, unknow
   }
 }
 
-const campusBodies = new Map<Lang, Promise<{ body: string; etag: string }>>();
+const campusBodies = new Map<Lang, Promise<Tagged>>();
 
 async function handleCampus(req: Request): Promise<Response> {
   const l = lang();
@@ -149,34 +149,25 @@ async function handleCampus(req: Request): Promise<Response> {
   if (!made) {
     made = (async () => {
       const map = buildCampusMap(GRAPH);
-      const body = JSON.stringify({
-        viewBox: map.viewBox,
-        stops: map.stops,
-        routes: map.routes,
-        destinations: buildDestinations(GRAPH),
-        residences: residenceList(),
-      });
-      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body)));
-      return {
-        body,
-        etag: `"${Array.from(digest.slice(0, 12))
-          .map((b) => b.toString(16).padStart(2, '0'))
-          .join('')}"`,
-      };
+      return tagged(
+        JSON.stringify({
+          viewBox: map.viewBox,
+          stops: map.stops,
+          routes: map.routes,
+          destinations: buildDestinations(GRAPH),
+          residences: residenceList(),
+        }),
+      );
     })();
     made.catch(() => campusBodies.delete(l));
     campusBodies.set(l, made);
   }
-  const { body, etag } = await made;
-  const headers = {
+  return sendTagged(req, await made, {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'private, max-age=3600',
     vary: 'accept-language',
-    etag,
     ...CORS,
-  };
-  if (matchesEtag(req, etag)) return new Response(null, { status: 304, headers });
-  return new Response(body, { headers });
+  });
 }
 
 async function handleArrivals(url: URL, env: Env, ctx: ExecutionContext, nowMs: number): Promise<Response> {
@@ -285,11 +276,12 @@ async function sitePage(req: Request, assets: Fetcher): Promise<Response> {
 
 const CRON_STALE_MS = 40 * 60_000;
 
-async function handleStatus(env: Env, nowMs: number): Promise<Response> {
+async function handleStatus(req: Request, env: Env, nowMs: number): Promise<Response> {
   const { upstream: u, incidents, publicFeed: pub } = await statusRecords(env, nowMs);
   const iso = (ms: number | null) => (ms == null ? null : new Date(ms).toISOString());
   const f = u ? feedStatus(u) : null;
-  return json(
+  return jsonCached(
+    req,
     {
       feed: f?.feed ?? 'unknown',
       since: f ? iso(f.since) : null,
@@ -301,8 +293,7 @@ async function handleStatus(env: Env, nowMs: number): Promise<Response> {
       publicFeed: pub ? (pub.up ? 'up' : 'down') : 'unknown',
       publicSince: pub ? iso(pub.since) : null,
     },
-    200,
-    { 'cache-control': 'public, max-age=60' },
+    60,
   );
 }
 
@@ -492,7 +483,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       if (caller.kind === 'account' && (await clientOutdated(env, req, nowMs))) return json(UPDATE_REQUIRED, 426);
     }
     if (url.pathname.startsWith('/api/')) await loadCalendar(env, nowMs);
-    const dl = await handleDownload(url.pathname, env, url);
+    const dl = await handleDownload(req, url, env);
     if (dl) return dl;
     const timelapse = await handleTimelapse(req, url, env, nowMs);
     if (timelapse) return timelapse;
@@ -530,8 +521,10 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
           headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' },
         });
       case '/api/openapi.json':
-        return new Response(openApiJson(url.origin), {
-          headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300', ...CORS },
+        return sendTagged(req, await openApiTagged(url.origin), {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'public, max-age=300',
+          ...CORS,
         });
       case '/api/next':
         return await handleNext(url, env, ctx, nowMs);
@@ -540,7 +533,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       case '/api/health':
         return await handleHealth(req, url, env, nowMs);
       case '/api/status.json':
-        return await handleStatus(env, nowMs);
+        return await handleStatus(req, env, nowMs);
       case '/api/admin/stats':
         if (!(await isOperator(env, req, nowMs))) return json({ error: 'not found' }, 404);
         return json(await adminStats(env, nowMs), 200, { 'cache-control': 'no-store' });
@@ -565,7 +558,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       case '/api/campus':
         return await handleCampus(req);
       case '/api/stops/pairs':
-        return jsonCached((stopPairsMemo ??= stopPairs(GRAPH)), 3600, 'private');
+        return await jsonCached(req, (stopPairsMemo ??= stopPairs(GRAPH)), 3600, 'private');
       case '/api/arrivals':
         return await handleArrivals(url, env, ctx, nowMs);
       case '/api/buses':

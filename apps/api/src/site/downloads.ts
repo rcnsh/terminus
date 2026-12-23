@@ -1,5 +1,5 @@
 import type { Env } from '../types.ts';
-import { json } from '../http.ts';
+import { json, jsonCached } from '../http.ts';
 import { timed } from '../timing.ts';
 
 export const PLAY_URL: string | null = null;
@@ -41,7 +41,8 @@ export async function latestRelease(bucket: R2Bucket): Promise<Latest | null> {
   return text === null ? null : (JSON.parse(text) as Latest);
 }
 
-export async function handleDownload(path: string, env: Env, url: URL): Promise<Response | null> {
+export async function handleDownload(req: Request, url: URL, env: Env): Promise<Response | null> {
+  const path = url.pathname;
   if (!path.startsWith('/download/')) return null;
   if (!env.FILES) return json({ error: 'downloads are not configured' }, 503);
 
@@ -60,10 +61,10 @@ export async function handleDownload(path: string, env: Env, url: URL): Promise<
   if (!latest) return json({ error: 'no release yet' }, 404);
 
   if (path === '/download/latest.json') {
-    return json(latest, 200, { 'cache-control': 'public, max-age=300' });
+    return jsonCached(req, latest, 300);
   }
 
-  const abi = url?.searchParams.get('abi') ?? '';
+  const abi = url.searchParams.get('abi') ?? '';
   const abis = latest.androidAbis ?? {};
   const android = Object.hasOwn(abis, abi) ? abis[abi] : latest.android;
   const which = path === '/download/android' ? android : path === '/download/mac' ? latest.mac : null;

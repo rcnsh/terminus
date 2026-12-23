@@ -1,6 +1,7 @@
 import { RETRY_AFTER, errorResponse, slowDown } from './openapi/parts.ts';
 import { paths } from './openapi/paths.ts';
 import { components } from './openapi/components.ts';
+import { type Tagged, tagged } from './http.ts';
 import { Lru } from './memo.ts';
 
 export { docsPage, docsPageFor } from './openapi/docs.ts';
@@ -127,13 +128,10 @@ function withUpdateRequired(spec: Record<string, unknown>): Record<string, unkno
   return spec;
 }
 
-const specMemo = new Lru<string, string>(8);
+const specMemo = new Lru<string, Promise<Tagged>>(8);
 
-export function openApiJson(origin: string): string {
-  let text = specMemo.get(origin);
-  if (text === undefined) {
-    text = JSON.stringify(openApiSpec(origin));
-    specMemo.set(origin, text);
-  }
-  return text;
+export function openApiTagged(origin: string): Promise<Tagged> {
+  let spec = specMemo.get(origin);
+  if (spec === undefined) specMemo.set(origin, (spec = tagged(JSON.stringify(openApiSpec(origin)))));
+  return spec;
 }
