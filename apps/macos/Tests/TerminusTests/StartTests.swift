@@ -55,7 +55,7 @@ extension TokenStoreTests {
         let new = try #require(app.takeNewAccount())
         #expect(app.takeNewAccount() == nil)
         #expect(new.version == "\"0\"" && new.me?.anonymous == true)
-        let setup = SetupModel(session: { app.session })
+        let setup = SetupModel(app: app)
         await setup.load(new: new)
         #expect(setup.profile?["lang"] as? String == "auto")
         #expect(FakeServer.asked.sorted() == ["/api/auth/anon", "/api/campus", "/api/me/day", "/api/me/next"])

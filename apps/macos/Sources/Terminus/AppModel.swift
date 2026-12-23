@@ -747,7 +747,9 @@ final class AppModel {
     }
 
     func unpair() {
-        let token = TokenStore.read()
+        let before = session
+        let token = currentToken()
+        guard session == before else { return }
         stop()
         TokenStore.write(nil)
         clearLocal()
@@ -774,14 +776,17 @@ final class AppModel {
         target = .plan
     }
 
-    private func sameToken() -> String? {
+    func currentToken() -> String? {
         let before = session
         let token = heldToken()
-        guard session == before, token != nil else {
-            kick()
-            return nil
-        }
+        if paired, session != before || token == nil { kick(waiting: popoverOpen) }
         return token
+    }
+
+    private func sameToken() -> String? {
+        let before = session
+        let token = currentToken()
+        return session == before ? token : nil
     }
 
     private func clearLocal() {
@@ -940,7 +945,7 @@ final class AppModel {
     func loadDestinations() {
         guard destinations.isEmpty else { return }
         Task {
-            let copy = try? await CampusStore.shared.load(self, token: TokenStore.read()) { [weak self] in
+            let copy = try? await CampusStore.shared.load(self, token: currentToken()) { [weak self] in
                 if let d = $0.destinations { self?.destinations = d }
             }
             destinations = copy?.destinations ?? []
@@ -970,8 +975,9 @@ final class AppModel {
     func setLang(_ pref: String) {
         Lang.set(pref)
         Lang.noteAccount(pref)
+        let token = sameToken()
         Task {
-            if let token = TokenStore.read() { _ = try? await Api(token: token).changeProfile { $0["lang"] = pref } }
+            if let token { _ = try? await Api(token: token).changeProfile { $0["lang"] = pref } }
             Lang.relaunch()
         }
     }

@@ -57,7 +57,7 @@ final class SetupModel {
     private(set) var me: Me?
     private(set) var choices: Choices?
 
-    private var api: Api { Api(token: TokenStore.read()) }
+    private let token: @MainActor () -> String?
     private let session: @MainActor () -> Int
     private var owner: Int?
     var stale: Bool { owner != nil && owner != session() }
@@ -67,15 +67,20 @@ final class SetupModel {
 
     private let announces: Bool
     private var failureShows: Duration = .seconds(4)
-    private let server: @MainActor () -> Server
+    private let server: (@MainActor () -> Server)?
 
-    init(
-        session: @escaping @MainActor () -> Int = { AppModel.shared.session }, announces: Bool = false,
-        server: @escaping @MainActor () -> Server = { .account(Api(token: TokenStore.read())) }
-    ) {
-        self.session = session
+    init(app: @autoclosure @escaping @MainActor () -> AppModel = .shared, announces: Bool = false) {
+        token = { app().currentToken() }
+        session = { app().session }
         self.announces = announces
-        self.server = server
+        server = nil
+    }
+
+    private func mine() -> (api: Api, session: Int)? {
+        let before = session()
+        let api = Api(token: token())
+        guard before == session(), !stale else { return nil }
+        return (api, before)
     }
 
     #if DEBUG
@@ -83,8 +88,9 @@ final class SetupModel {
             profile: [String: Any], campus: Campus, devices: [Device]? = nil, pairCode: String? = nil,
             session: @escaping @MainActor () -> Int = { 0 }, announces: Bool = false, version: String? = nil, saveState: SaveState? = nil,
             failureShows: Duration = .seconds(4),
-            server: @escaping @MainActor () -> Server = { .account(Api(token: TokenStore.read())) }
+            server: (@MainActor () -> Server)? = nil
         ) {
+            token = { TokenStore.read() }
             self.session = session
             self.announces = announces
             self.version = version
@@ -125,6 +131,7 @@ final class SetupModel {
     }
 
     func load(new: NewAccount? = nil) async {
+        let token = new?.profile == nil ? token() : nil
         let s = session()
         if owner != s { reset() }
         message = nil
@@ -136,10 +143,11 @@ final class SetupModel {
             await loadCampus(s)
             return
         }
+        let api = Api(token: token)
         do {
             async let p = api.taggedProfile()
             let changes = campusChanges
-            async let c = CampusStore.shared.load(self, token: TokenStore.read()) { [weak self] in
+            async let c = CampusStore.shared.load(self, token: token) { [weak self] in
                 guard let self, let c = $0.campus else { return }
                 campus = c
                 campusChanges += 1
@@ -169,7 +177,7 @@ final class SetupModel {
 
     private func loadCampus(_ s: Int) async {
         do {
-            let copy = try await CampusStore.shared.load(self, token: TokenStore.read()) { [weak self] in
+            let copy = try await CampusStore.shared.load(self, token: token()) { [weak self] in
                 if let c = $0.campus { self?.campus = c }
             }
             guard current(s) else { return }
@@ -393,13 +401,13 @@ final class SetupModel {
 
     private func send() {
         guard sending == nil, !pending.isEmpty else { return }
-        guard let mine = owner, current(mine) else {
+        guard owner != nil, let (api, mine) = mine() else {
             pending = []
             return
         }
         let changes = pending
         pending = []
-        let server = server()
+        let server = server?() ?? .account(api)
         sends += 1
         let id = sends
         saySaving()
@@ -617,14 +625,14 @@ final class SetupModel {
     func skip(_ u: Unplaced) { unplaced.removeAll { $0 == u } }
 
     func loadChoices() async {
-        let s = session()
+        guard let (api, s) = mine() else { return }
         let c = try? await api.choices()
         guard current(s) else { return }
         choices = c
     }
 
     func undoChoice(_ c: TripChoice) async {
-        let s = session()
+        guard let (api, s) = mine() else { return }
         do {
             try await api.undoChoice(trip: c.trip, pref: c.pref)
             guard current(s) else { return }
@@ -636,7 +644,7 @@ final class SetupModel {
     }
 
     func clearHistory() async {
-        let s = session()
+        guard let (api, s) = mine() else { return }
         do {
             try await api.clearHistory()
             guard current(s) else { return }
@@ -648,6 +656,7 @@ final class SetupModel {
     }
 
     func sendFeedback(_ note: String) async -> String? {
+        guard let (api, _) = mine() else { return L("Couldn't reach terminus. Try again in a moment.") }
         do {
             try await api.feedback(note: note.trimmingCharacters(in: .whitespacesAndNewlines))
             return nil
@@ -657,7 +666,7 @@ final class SetupModel {
     }
 
     func export() async {
-        let s = session()
+        guard let (api, s) = mine() else { return }
         do {
             let data = try await api.export()
             guard current(s) else { return }
@@ -682,10 +691,9 @@ final class SetupModel {
         imported = nil
         message = nil
         defer { importing = false }
-        let s = session()
-        guard owner == s else { return }
+        guard owner == session() else { return }
         await flush()
-        guard current(s) else { return }
+        guard let (api, s) = mine() else { return }
         do {
             let (data, tag) = try await api.importTimetable(share)
             let r = ImportResult(try object(data))
@@ -729,7 +737,7 @@ final class SetupModel {
     }
 
     func loadDevices() async {
-        let s = session()
+        guard let (api, s) = mine() else { return }
         do {
             let d = try await api.devices()
             guard current(s) else { return }
@@ -741,9 +749,9 @@ final class SetupModel {
     }
 
     func remove(_ d: Device) async {
+        guard let (api, s) = mine() else { return }
         busy = true
         defer { busy = false }
-        let s = session()
         do {
             try await api.removeDevice(d.id)
             guard current(s) else { return }
@@ -755,9 +763,9 @@ final class SetupModel {
     }
 
     func newPairCode() async {
+        guard let (api, s) = mine() else { return }
         busy = true
         defer { busy = false }
-        let s = session()
         do {
             let code = try await api.pairCode()
             guard current(s) else { return }
@@ -791,7 +799,9 @@ final class SetupModel {
                 return
             }
             try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, pairCode == code, let now = try? await api.devices() else { continue }
+            guard !Task.isCancelled, pairCode == code else { continue }
+            guard let (api, _) = mine() else { return }
+            guard let now = try? await api.devices() else { continue }
             guard current(s) else { return }
             if let added = now.first(where: { !known.contains($0.id) }) {
                 self.added = added.name ?? L("Device")

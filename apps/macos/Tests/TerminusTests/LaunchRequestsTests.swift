@@ -52,6 +52,9 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     static func answer(_ path: String, from lat: String?, status: Int = 200, with body: String) {
         lock.withLock { state.perPlace["\(path) \(lat ?? "-")"] = (status, body) }
     }
+    static func changes(from token: String) -> [String] {
+        lock.withLock { state.senders.filter { $0.value.contains(token) }.keys.filter { $0.contains(" ") && !$0.hasPrefix("GET ") } }
+    }
     static func senders(_ path: String) -> [String] { lock.withLock { state.senders[path] ?? [] } }
     static func answer(_ path: String, status: Int) { lock.withLock { state.statuses[path] = status } }
 
@@ -90,6 +93,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
             Self.state.asked.append(path)
             Self.state.places[path, default: []].append(lat)
             Self.state.senders[path, default: []].append(token)
+            Self.state.senders["\(request.httpMethod ?? "GET") \(path)", default: []].append(token)
             guard Self.state.held.contains(path) else { return false }
             Self.state.waiting.append(self)
             return true

@@ -214,7 +214,7 @@ extension TokenStoreTests {
         let app = await signedInWithoutAnEmail()
         defer { quit(app) }
         FakeServer.answer("/api/campus", to: tokenA, with: try campusReply())
-        let settings = SetupModel(session: { app.session })
+        let settings = SetupModel(app: app)
         let window = NSWindow(
             contentRect: .init(x: 0, y: 0, width: 700, height: 540), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -227,9 +227,76 @@ extension TokenStoreTests {
         FakeServer.answer("/api/me/profile", to: tokenA, with: saved)
         await settings.flush()
         #expect(settings.homeStops == ["PGP"])
-        let setup = SetupModel(session: { app.session })
+        let setup = SetupModel(app: app)
         await setup.load(new: app.takeNewAccount())
         #expect(setup.homeStops == ["PGP"])
+    }
+
+    @MainActor private func settingsOfA() async throws -> (AppModel, SetupModel) {
+        let app = await signedInWithoutAnEmail()
+        app.popoverOpen = false
+        for token in [tokenA, tokenB] { FakeServer.answer("/api/campus", to: token, with: try campusReply()) }
+        let settings = SetupModel(app: app, announces: true)
+        await settings.load()
+        #expect(settings.homeStops == ["A"])
+        try await Task.sleep(for: .milliseconds(200))
+        try replaceOnDisk(with: tokenB)
+        return (app, settings)
+    }
+
+    @MainActor @Test func aClassTypedUnderOneAccountIsNeverSavedToAnother() async throws {
+        let (app, settings) = try await settingsOfA()
+        defer { quit(app) }
+        settings.addManual(day: 1, at: 600, end: nil, to: "COM3", label: "TYPED UNDER A")
+        await settings.flush()
+        #expect(app.plan == nil && app.day == nil && settings.stale && settings.saveState == nil)
+        await until { app.plan?.label == "CARD OF B" }
+        #expect(FakeServer.changes(from: tokenB) == [])
+    }
+
+    @MainActor @Test func settingsNeverShowsOneAccountOverTheOthersCard() async throws {
+        let (app, settings) = try await settingsOfA()
+        defer { quit(app) }
+        FakeServer.hold("/api/me/next")
+        await settings.load()
+        #expect(settings.homeStops == ["B"] && !settings.stale)
+        #expect(app.plan == nil && app.day == nil && app.session == 2)
+        FakeServer.release("/api/me/next")
+        await until { app.plan?.label == "CARD OF B" }
+    }
+
+    @MainActor @Test(arguments: ["undo", "clear", "feedback", "import", "code", "device"])
+    func aButtonInSettingsIsNotSentWithTheNewToken(_ button: String) async throws {
+        let (app, settings) = try await settingsOfA()
+        defer { quit(app) }
+        switch button {
+        case "undo": await settings.undoChoice(TripChoice(trip: "a-trip", pref: "p", label: nil))
+        case "clear": await settings.clearHistory()
+        case "feedback": #expect(await settings.sendFeedback("NOTE OF A") != nil)
+        case "import": await settings.importTimetable("https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1")
+        case "code": await settings.newPairCode()
+        default: await settings.remove(Device(id: "a-device", name: nil, platform: nil, lastSeen: nil, current: nil))
+        }
+        #expect(app.plan == nil && settings.stale)
+        #expect(FakeServer.changes(from: tokenB) == [])
+    }
+
+    @MainActor @Test func signingOutOfTheLastAccountLeavesTheNewOneSignedIn() async throws {
+        let (app, _) = try await settingsOfA()
+        defer { quit(app) }
+        app.unpair()
+        #expect(app.paired && app.plan == nil && TokenStore.read() == tokenB)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(FakeServer.changes(from: tokenB) == [])
+    }
+
+    @MainActor @Test func theMapNoticesAnotherAccountsTokenToo() async throws {
+        let (app, _) = try await settingsOfA()
+        defer { quit(app) }
+        let map = MapModel()
+        map.open(stop: "COM3")
+        await map.refreshBoard(app: app)
+        #expect(app.plan == nil && app.day == nil)
     }
 
     private func campusReply() throws -> String {

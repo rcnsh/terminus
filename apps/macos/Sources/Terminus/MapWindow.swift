@@ -76,7 +76,7 @@ final class MapModel {
     func open(dark: Bool, zh: Bool, app: AppModel) async {
         look = (dark, zh)
         if mayAsk(), campus == nil {
-            let token = TokenStore.read()
+            let token = app.currentToken()
             do {
                 campus = try await CampusStore.shared.load(
                     self, token: token, refused: { [weak self] e, token in self?.refuse(e, token: token, app: app) }
@@ -123,7 +123,7 @@ final class MapModel {
     func refreshBuses(app: AppModel) async -> Bool {
         guard let svc = selected, let q = svc.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed), mayAsk() else { return false }
         let online = app.online
-        let token = TokenStore.read()
+        let token = app.currentToken()
         let list: BusList?
         do {
             list = BusList.parse(try await MapFiles.get("/api/buses?svc=\(q)", token: token))
@@ -188,7 +188,7 @@ final class MapModel {
         guard let code = openStop, let q = code.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed), mayAsk() else {
             return false
         }
-        let token = TokenStore.read()
+        let token = app.currentToken()
         var b: StopBoard?
         do {
             b = StopBoard.parse(try await MapFiles.get("/api/arrivals?stop=\(q)", token: token))
