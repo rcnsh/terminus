@@ -220,7 +220,9 @@ final class SignInModel {
         approvedToken = nil
         anonToken = nil
         let me = try? await Api(token: token).me()
-        AppModel.shared.signedIn(token: token, anonymous: false, email: me?.email ?? email, needsSetup: me.map { $0.onboarding != nil })
+        guard
+            AppModel.shared.signedIn(token: token, anonymous: false, email: me?.email ?? email, needsSetup: me.map { $0.onboarding != nil })
+        else { return restart(AppModel.notKept) }
         busy = false
         signedIn()
     }
@@ -252,7 +254,9 @@ final class WelcomeModel {
             do {
                 let token = try await Api(token: nil).pair(code: code, name: deviceName())
                 let me = try? await Api(token: token).me()
-                AppModel.shared.signedIn(token: token, anonymous: false, email: me?.email, needsSetup: me.map { $0.onboarding != nil })
+                let kept = AppModel.shared.signedIn(
+                    token: token, anonymous: false, email: me?.email, needsSetup: me.map { $0.onboarding != nil })
+                if !kept { refuse(AppModel.notKept) }
             } catch {
                 refuse(failureMessage(error))
             }

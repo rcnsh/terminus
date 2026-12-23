@@ -80,11 +80,16 @@ final class OnboardingModel {
         do {
             var (profile, version): (Data?, String?)
             if account == nil {
+                guard AppModel.shared.starting === self else { return false }
                 let made = try await Api(token: nil).anon(name: deviceName())
                 guard AppModel.shared.starting === self else { return false }
-                Timings.answered(.accountReady)
+                guard AppModel.shared.signedIn(token: made.token, anonymous: true, needsSetup: true, bySetup: true) else {
+                    Timings.drop(.accountReady)
+                    accountFailure = AccountFailure(text: AppModel.notKept, outdated: false)
+                    return false
+                }
                 account = made.token
-                AppModel.shared.signedIn(token: made.token, anonymous: true, needsSetup: true, bySetup: true)
+                Timings.answered(.accountReady)
                 (profile, version) = (made.profile, made.version)
             }
             if profile == nil { (profile, version) = try await api.profileData() }

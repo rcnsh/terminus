@@ -4352,6 +4352,11 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   button pressed under a replaced token sends nothing (`AppModel.token`), nor
   does "Not going" on an alert from before the account changed
   (`accountSince`). The watch marks its own files the same way.
+  A new token counts only once the keychain has it (`TokenStore.save` says
+  whether it does). Refused, `signedIn` changes nothing, the account already
+  here stays whole, and setup, the pairing screen or the email sheet says
+  "Couldn't save. Try again." The token is dropped there and then: trying
+  again is a new request, and the account or code it came from stays spent.
 - **Pinned cards.** Stops opens on the pins in the profile Settings has read,
   if it has, and asks for their times at once, beside reading the profile
   again. A pinned stop's card is its own `/me/stops` answer

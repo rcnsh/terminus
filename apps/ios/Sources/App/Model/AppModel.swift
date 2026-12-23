@@ -205,10 +205,18 @@ final class AppModel {
         openAccount(token)
     }
 
-    func signedIn(token: String, anonymous: Bool, email: String? = nil, needsSetup: Bool? = false, bySetup: Bool = false) {
+    static var notKept: String { L("Couldn't save. Try again.") }
+
+    @discardableResult
+    func signedIn(token: String, anonymous: Bool, email: String? = nil, needsSetup: Bool? = false, bySetup: Bool = false) -> Bool {
+        guard TokenStore.save(token) else { return false }
+        takeUp(token, anonymous: anonymous, email: email, needsSetup: needsSetup, bySetup: bySetup)
+        return true
+    }
+
+    func takeUp(_ token: String, anonymous: Bool, email: String? = nil, needsSetup: Bool? = false, bySetup: Bool = false) {
         let addedEmail = paired && self.anonymous && !anonymous
         if paired, let tokenHeld, tokenHeld != token { TripSync.signedOut(tokenHeld) }
-        TokenStore.save(token)
         hold(token)
         if !bySetup { setupID += 1 }
         forgetAccount()
@@ -232,7 +240,7 @@ final class AppModel {
         guard let token = TokenStore.read(), let tokenHeld, token != tokenHeld else { return }
         setAdded([])
         destinations = []
-        signedIn(token: token, anonymous: true, needsSetup: nil)
+        takeUp(token, anonymous: true, needsSetup: nil)
     }
 
     private func forgetAccount() {

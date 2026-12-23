@@ -120,13 +120,21 @@ enum TokenStore {
         return .found(token)
     }
 
-    static func save(_ token: String) {
+    struct Keychain {
+        var update: (CFDictionary, CFDictionary) -> OSStatus = SecItemUpdate
+        var add: (CFDictionary) -> OSStatus = { SecItemAdd($0, nil) }
+    }
+
+    nonisolated(unsafe) static var keychain = Keychain()
+
+    @discardableResult
+    static func save(_ token: String) -> Bool {
         let data = Data(token.utf8)
-        let found = SecItemUpdate(query() as CFDictionary, [kSecValueData: data] as CFDictionary)
-        if found == errSecItemNotFound {
-            SecItemAdd(
-                query([kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) as CFDictionary, nil)
-        }
+        let found = keychain.update(query() as CFDictionary, [kSecValueData: data] as CFDictionary)
+        guard found == errSecItemNotFound else { return found == errSecSuccess }
+        return keychain.add(
+            query([kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) as CFDictionary)
+            == errSecSuccess
     }
 
     static func clear() {

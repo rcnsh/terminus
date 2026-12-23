@@ -119,7 +119,7 @@ private struct ServerGroup: View {
     private func restart() {
         SettingsModel.shared.reset()
         if let token = TokenStore.read() {
-            app.signedIn(token: token, anonymous: Shared.defaults.bool(forKey: "anonymous"), email: nil)
+            app.takeUp(token, anonymous: Shared.defaults.bool(forKey: "anonymous"), email: nil)
         } else {
             app.clearLocal()
         }
