@@ -88,6 +88,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     @MainActor enum DevBench {
         private static let signals: [String: @MainActor () -> Void] = [
             "sign-out": { AppModel.shared.signOut() },
+            "tab-now": { open(.now) },
+            "tab-nearby": { open(.nearby) },
+            "tab-buses": { open(.buses) },
+            "tab-settings": { open(.settings) },
             "reload-widgets": {
                 Shared.lastAnswer = nil
                 WidgetStore.answerAt = nil
@@ -96,6 +100,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 WidgetCenter.shared.reloadAllTimelines()
             },
         ]
+
+        private static func open(_ tab: MainTabs.Tab) {
+            Timings.tapped(tab, from: AppModel.shared.tab)
+            AppModel.shared.tab = tab
+        }
 
         static func listen() {
             let centre = CFNotificationCenterGetDarwinNotifyCenter()

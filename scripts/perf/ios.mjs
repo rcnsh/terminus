@@ -23,6 +23,7 @@ const { values: o } = parseArgs({
     app: { type: 'string', default: join(BUILT, 'Build/Products/Debug-iphonesimulator/Terminus.app') },
     'stub-port': { type: 'string', default: String(PORTS.stub) },
     'link-port': { type: 'string', default: String(PORTS.links[0]) },
+    'install-from': { type: 'string', default: ROOT },
     out: { type: 'string', default: OUT },
     runs: { type: 'string', default: '10' },
     profile: { type: 'string', multiple: true, default: Object.keys(PROFILES) },
@@ -109,7 +110,7 @@ class Phone {
 
   static async ask(args) {
     Phone.asked++;
-    const { stdout } = await exec(o['agent-device'], args, { cwd: ROOT, timeout: 90_000 }).catch((err) => {
+    const { stdout } = await exec(o['agent-device'], args, { cwd: o['install-from'], timeout: 90_000 }).catch((err) => {
       const said = `${err.stdout ?? ''}${err.stderr ?? ''}` || err.message;
       if (/not reachable/.test(said)) throw new Unreachable(said);
       if (/lease|ENOENT|SESSION_NOT_FOUND|DEVICE_NOT_FOUND/.test(said)) throw new LeaseGone(said);
@@ -252,6 +253,13 @@ class Bench {
     return since;
   }
 
+  async signalled(name) {
+    await this.settle();
+    const since = Date.now();
+    await this.phone.signal(name);
+    return since;
+  }
+
   async tapUntil(target, metric) {
     return this.phone.mark(metric, await this.tap(target));
   }
@@ -391,26 +399,36 @@ const tabs = {
     await b.signIn();
     if (b.temp === 'cold') return;
     await tabs.once(b.as('cold'));
+    await b.handOver(button('Nearby'));
     await b.tap(button('Next'));
   },
   async once(b) {
-    if (b.temp === 'cold') await b.openToTap();
+    const cold = b.temp === 'cold';
+    if (cold) await b.openSignedIn();
     else {
       await b.setClock();
       await b.place();
     }
-    const nearby = await b.tap(button('Nearby'));
+    const go = (tab, label) => (cold ? b.signalled(`tab-${tab}`) : b.tap(button(label)));
+    const visit = async (tab, label) => b.took(await b.phone.mark(`tab_switch_${tab}`, await go(tab, label)));
+    const nearby = await go('nearby', 'Nearby');
     const taken = { 'P4.nearby': await b.took(await b.phone.mark('tab_switch_nearby', nearby)) };
-    if (b.temp === 'cold') await b.checkFix(nearby);
+    if (cold) await b.checkFix(nearby);
     if (b.fix) {
-      taken['P4.stops'] = await b.tapped(button('Stops'), 'tab_switch_buses');
-      taken['P4.settings'] = await b.tapped(button('Settings'), 'tab_switch_settings');
-      Object.assign(taken, await savePace(b));
+      taken['P4.stops'] = await visit('buses', 'Stops');
+      taken['P4.settings'] = await visit('settings', 'Settings');
+      if (!cold) Object.assign(taken, await savePace(b));
     }
-    taken['P4.now'] = await b.tapped(button('Now'), 'tab_switch_now');
+    taken['P4.now'] = await visit('now', 'Now');
     if (!b.fix) return taken;
+    if (cold) {
+      await b.handOver(button('Nearby'));
+      await b.tapUntil(button('Settings'), 'tab_switch_settings');
+      Object.assign(taken, await savePace(b));
+      await b.tapUntil(button('Now'), 'tab_switch_now');
+    }
     taken.P8 = await b.tapped(button('KR MRT'), 'place_card');
-    if (b.temp === 'warm') await b.tap(button('Next'));
+    if (!cold) await b.tap(button('Next'));
     return taken;
   },
 };

@@ -366,6 +366,9 @@ cd apps/android
    node scripts/perf/android.mjs --agent-device <command> --serial <emulator-NNNN> --port 8840
    ```
 
+`device_open` also names the one folder `agent-device` installs from. When
+that isn't this checkout's root, pass it as `--install-from`.
+
 It uses `--port` for the stub and the one after it for the link, and does
 the rest itself: maps the device's 8787 and the stub's own port to the link
 before the app is installed, installs, grants permissions, sets the location
@@ -484,7 +487,8 @@ device tools:
    after each commit: the runner refuses one from another commit or edit.
 2. `device_open` on `simlock:ios:iPhone 17 Pro`. It answers with an
    `agent-device` command and the one folder it installs from: the repo's
-   root, where the runner runs it.
+   root, where the runner runs it. When it names another folder (the
+   thread started in another checkout), pass it as `--install-from`.
 3. ```bash
    node scripts/perf/ios.mjs --agent-device <that command> --profile wifi
    node scripts/perf/ios.mjs --agent-device <that command> --profile slow4g
@@ -571,6 +575,17 @@ tick after the content was set: a frame that has it has been drawn.
   follow, `agent-device` attaches again and reads the screen once before the
   first of them: otherwise its bundles load during that tap, which made P5
   343 ms instead of 130.
+- **A tab's first visit without the automation.** Attached, `agent-device`
+  still slows each tab's first drawing: Nearby 219 ms against 140, Stops 169
+  against 150, Settings 148 against 128 (seven launches each way,
+  2026-12-23). So cold P4 changes tab before it attaches, by a Darwin
+  notification the bench build listens for (`tab-nearby`, `tab-buses`,
+  `tab-settings`, `tab-now`), which does what the tab bar's own binding does.
+  Warm visits, which it doesn't slow, are tapped. P6, P8 and the map's cold
+  paths are tapped with it attached and weren't compared this way.
+- P5b taps D2, A1, A2 and D1 in turn, by the run's number. D1's first bus is
+  the slowest every time (468 ms on Wi-Fi where the others take 189 to 222),
+  so P5b's p90 is D1, not a slow run.
 - **Two starts for a launch, never mixed.** `start`, `P3` and `P3b` start at
   `didFinishLaunching`, and leave out the system's own part of a launch.
   `start.process`, `P3.process` and `P3b.process` start at the process's
