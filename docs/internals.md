@@ -1680,10 +1680,15 @@ map; and Settings. It uses the same routes as the account page, with the session
     said at once under the button, in words for the code's family
     (`checkFailed`) and with the code. Each brings the form back from setup, and
     the next tap goes on where setup was.
-    A token that comes later takes the message away and waits for that tap.
+    The line under the box follows it (`follow`): asked, checking, not passed,
+    done. After "Verification failed" Turnstile starts again by itself, 2 s and
+    the `retry-interval` later; the box goes, and comes back if Cloudflare still
+    wants the person (read in `api.js` on 23 December 2026). Its
+    "Troubleshoot" panel holds that off while it is open.
+    A token that comes later is said there too, and waits for that tap.
     A challenge still running is never started over, or one slower than the
     wait could never finish: the page restarts it once its token is spent, or
-    at a tap in the 8 s Turnstile leaves between a failure and its own retry.
+    at a tap in the 10 s Turnstile leaves between a failure and its own retry.
     The 30 s is a choice: Cloudflare gives no figure for a slow challenge, its
     `api.js` calls one hung after about 40 s, and setup is usable meanwhile. A
     blocker can let the script through and stop the widget's frame, which then

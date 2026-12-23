@@ -285,6 +285,9 @@ test('a tap before the token shows setup, and the account waits for the token', 
 const NOT_LOADED =
   "Couldn't reach the check that you're a person. Check your connection, or turn off ad or tracker blocking for this page, then try again.";
 const UNFINISHED = "The check that you're a person hasn't finished yet. Try again in a moment.";
+const NOT_PASSED =
+  "That didn't pass. The check starts again in a few seconds. If it keeps failing, turn off ad or tracker blocking for this page, or try another browser.";
+const COMPLETE = 'Complete the check above, then try again.';
 const said = (s) => s.$('#login-error').textContent;
 const note = (s) => s.$('.check-note')?.textContent ?? null;
 const onForm = (s) => s.heading() === null && s.$('.signin').getAttribute('class') === 'signin';
@@ -348,7 +351,7 @@ for (const [name, tell, message] of [
     await s.tapStart();
     const answer = await tell(s.check);
     assert.ok(onForm(s));
-    assert.equal(said(s), message);
+    assert.equal(said(s) || note(s), message);
     assert.equal(s.accounts().length, 0);
     if (/fails/.test(name)) {
       assert.equal(answer, true, 'so Turnstile neither throws nor logs it again');
@@ -372,19 +375,20 @@ test('a tap after a failure says so at once and starts the check over, once a ta
   assert.deepEqual([s.check.resets, logged.mock.callCount()], [1, 1], 'one line however often the same code comes');
 });
 
-test("a failure, then a token from Turnstile's own next try: the message goes, and the tap uses the token", async (t) => {
+test("a failure, then a token from Turnstile's own next try: the message says so, and the tap uses the token", async (t) => {
   t.mock.method(console, 'error', () => {});
   const s = await openAccount({ config: KEY });
   await s.tapStart();
   await s.check.says('error-callback', '300030');
   assert.equal(said(s), `${FAILED} (300030)`);
-  await pass(8_000);
+  await pass(10_000);
   await s.tapStart();
   assert.equal(s.heading(), 'Welcome to terminus');
   assert.equal(s.check.resets, 0, 'its own second try is running');
   await s.check.says('error-callback', '300030');
   await s.check.passes('at last');
   assert.equal(said(s), '');
+  assert.equal(note(s), 'Check complete. Now try again.');
   assert.equal(s.accounts().length, 0);
   await s.tapStart();
   assert.equal(s.accounts()[0].body.turnstile, 'at last');
@@ -463,7 +467,7 @@ test('a check whose frame says nothing in ten seconds has not loaded; Turnstile 
   assert.equal(check.resets, 0);
   await check.says('error-callback', '300030');
   assert.equal(said(s), `${NOT_LOADED} (300030)`);
-  await pass(8_000);
+  await pass(10_000);
   await s.tapStart();
   await check.passes('unblocked');
   assert.equal(s.accounts()[0].body.turnstile, 'unblocked');
@@ -547,8 +551,11 @@ test('the email form sends the person to the box the same way, and a box nobody 
   await s.check.passes('ticked');
   assert.equal(note(s), 'Check complete. Now try again.');
   await s.check.says('expired-callback');
-  assert.equal(note(s), null, 'no longer true');
+  assert.equal(note(s), "Checking that you're a person…", 'Turnstile checks again by itself');
+  await s.check.says('before-interactive-callback');
+  assert.equal(note(s), 'Complete the check above, then try again.');
   await s.check.passes('again');
+  assert.equal(note(s), 'Check complete. Now try again.');
   await sendCode(s);
   assert.equal(emails(s)[0].body.turnstile, 'again');
 });
@@ -563,9 +570,74 @@ test('a check that asks or fails while adding an email leaves the page and the a
   assert.equal(note(s), 'Complete the check above, then try again.');
   await s.check.says('error-callback', '600010');
   await sendCode(s);
-  assert.equal(said(s), `${FAILED} (600010)`);
+  assert.equal(note(s), `${NOT_PASSED} (600010)`);
   assert.equal(s.$('.signin h1').textContent, 'Add an email');
   assert.equal(s.$('#login-email').value, 'a@u.nus.edu');
+});
+
+for (const [name, tap] of [
+  ['back from setup', (s) => s.tapStart()],
+  ['for an email', (s) => sendCode(s)],
+])
+  test(`the line under the box says what the box says, ${name}: asked, checking, refused, asked again, done`, async (t) => {
+    t.mock.method(console, 'error', () => {});
+    const s = await openAccount({ config: KEY });
+    await s.check.says('before-interactive-callback');
+    await tap(s);
+    const lines = [note(s)];
+    for (const [event, ...args] of [
+      ['after-interactive-callback'],
+      ['error-callback', '600010'],
+      ['before-interactive-callback'],
+      ['timeout-callback'],
+      ['after-interactive-callback'],
+      ['before-interactive-callback'],
+      ['unsupported-callback'],
+      ['before-interactive-callback'],
+      ['callback', 'token'],
+      ['error-callback', '300030'],
+    ]) {
+      await s.check.says(event, ...args);
+      lines.push(note(s));
+      assert.equal(said(s), '', 'in one place only');
+    }
+    assert.deepEqual(lines, [
+      COMPLETE,
+      "Checking that you're a person…",
+      `${NOT_PASSED} (600010)`,
+      COMPLETE,
+      `${SLOW} (110620)`,
+      "Checking that you're a person…",
+      COMPLETE,
+      "This browser can't run the check that you're a person. Update it, or use another one.",
+      COMPLETE,
+      'Check complete. Now try again.',
+      `${NOT_PASSED} (300030)`,
+    ]);
+    assert.equal(s.check.resets, 0);
+  });
+
+test('a tick that is refused before any tap says so too, and a tap then keeps the line in its place', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const s = await openAccount({ config: KEY });
+  await s.check.says('before-interactive-callback');
+  await s.check.says('after-interactive-callback');
+  assert.equal(note(s), null);
+  await s.check.says('error-callback', '600010');
+  assert.equal(note(s), `${NOT_PASSED} (600010)`);
+  await sendCode(s);
+  assert.equal(note(s), `${NOT_PASSED} (600010)`);
+  assert.deepEqual([said(s), s.check.resets, emails(s).length], ['', 1, 0]);
+});
+
+test('a failure with no box, then a box: the line moves to the box', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const s = await openAccount({ config: KEY });
+  await sendCode(s);
+  await s.check.says('error-callback', '600010');
+  assert.deepEqual([said(s), note(s)], [`${FAILED} (600010)`, null]);
+  await s.check.says('before-interactive-callback');
+  assert.deepEqual([said(s), note(s)], ['', COMPLETE]);
 });
 
 for (const [name, options, forced, theme, language] of [

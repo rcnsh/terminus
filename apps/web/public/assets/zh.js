@@ -59,6 +59,7 @@ window.TERMINUS_ZH = {
   'Status checks have paused. Last check: {0}.': '状态检查已暂停。上次检查：{0}。',
   'Choose <strong>Add to Home Screen</strong>.': '选择<strong>添加到主屏幕</strong>。',
   'Choose a stop': '选择车站',
+  "Checking that you're a person…": '正在进行人机验证…',
   'Choose a stop or a service.': '选择车站或线路。',
   'Clear trip history': '清除行程记录',
   'Code': '验证码',
@@ -236,6 +237,8 @@ window.TERMINUS_ZH = {
   "The check that you're a person took too long. Try again.": '人机验证超时。请重试。',
   "The check that you're a person failed. Make sure your device's clock is right, then try again.":
     '人机验证失败。请确认设备的时间正确，然后重试。',
+  "That didn't pass. The check starts again in a few seconds. If it keeps failing, turn off ad or tracker blocking for this page, or try another browser.":
+    '没有通过。验证会在几秒后重新开始。如果一直不通过，请在本页关闭广告和跟踪拦截，或换一个浏览器。',
   "This browser didn't pass the check that you're a person. Turn off ad or tracker blocking for this page, or try another browser.":
     '这个浏览器没有通过人机验证。请在本页关闭广告和跟踪拦截，或换一个浏览器。',
   'The last update saved here is from another day.': '这里保存的上次更新不是今天的。',

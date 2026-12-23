@@ -53,6 +53,7 @@ const startAdding = () => {
 
 const CHECK_WAIT_MS = 30_000;
 const CHECK_RETRY_MS = 8_000;
+const RETRY_STARTS_MS = CHECK_RETRY_MS + 2_000;
 const FRAME_WAIT_MS = 10_000;
 const TURNSTILE = 'https://challenges.cloudflare.com';
 let config = null;
@@ -85,7 +86,7 @@ const unreachedText = () =>
   );
 const unreached = () => checkError(unreachedText());
 
-function checkFailed(code, hasFrame) {
+function checkFailed(code, { hasFrame, hasBox }) {
   const said = /^(110[12]|4000)/.test(code)
     ? t("The check that you're a person isn't working on our side. Please try again later.")
     : code.startsWith('1106')
@@ -94,20 +95,27 @@ function checkFailed(code, hasFrame) {
         ? t("The check that you're a person failed. Make sure your device's clock is right, then try again.")
         : code === '200500' || !hasFrame
           ? unreachedText()
-          : t(
-              "This browser didn't pass the check that you're a person. Turn off ad or tracker blocking for this page, or try another browser.",
-            );
-  return checkError(`${said} (${code})`);
+          : hasBox
+            ? t(
+                "That didn't pass. The check starts again in a few seconds. If it keeps failing, turn off ad or tracker blocking for this page, or try another browser.",
+              )
+            : t(
+                "This browser didn't pass the check that you're a person. Turn off ad or tracker blocking for this page, or try another browser.",
+              );
+  return Object.assign(checkError(`${said} (${code})`), { isBoxed: hasBox });
 }
+
+const noteOf = (err) => (err.isAsking ? 'asking' : err.isBoxed ? 'failed' : null);
 
 const themeShown = () =>
   document.documentElement.dataset.theme ?? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 
-function useTurnstile(box, onPassed, onExpired) {
+function useTurnstile(box, follow) {
   const token = useRef(null);
   const widget = useRef(null);
   const asksPerson = useRef(false);
   const hasFrame = useRef(false);
+  const hasBox = useRef(false);
   const isUnsupported = useRef(false);
   const failure = useRef(null);
   const retryTimer = useRef(null);
@@ -118,6 +126,11 @@ function useTurnstile(box, onPassed, onExpired) {
   const forgetFailure = () => {
     clearTimeout(retryTimer.current);
     failure.current = null;
+  };
+
+  const fails = (err) => {
+    if (waiting.current) waiting.current.reject(err);
+    else follow(noteOf(err), err.message, err.isBoxed);
   };
 
   const draw = async () => {
@@ -138,33 +151,37 @@ function useTurnstile(box, onPassed, onExpired) {
         asksPerson.current = false;
         forgetFailure();
         waiting.current?.resolve();
-        onPassed();
+        follow('done', t('Check complete. Now try again.'));
       },
       'expired-callback': () => {
         token.current = null;
-        onExpired();
+        follow('checking', t("Checking that you're a person…"));
       },
       'before-interactive-callback': () => {
         asksPerson.current = true;
-        waiting.current?.reject(needsPerson());
+        hasBox.current = true;
+        fails(needsPerson());
       },
-      'after-interactive-callback': () => (asksPerson.current = false),
+      'after-interactive-callback': () => {
+        asksPerson.current = false;
+        follow('checking', t("Checking that you're a person…"));
+      },
       'timeout-callback': () => {
         asksPerson.current = false;
-        waiting.current?.reject(checkFailed('110620', true));
+        fails(checkFailed('110620', { hasFrame: true, hasBox: true }));
       },
       'unsupported-callback': () => {
         isUnsupported.current = true;
-        waiting.current?.reject(unsupported());
+        fails(Object.assign(unsupported(), { isBoxed: hasBox.current }));
       },
       'error-callback': (code) => {
         if (code !== lastCode.current) console.error('Turnstile error', code);
         lastCode.current = code;
         asksPerson.current = false;
         forgetFailure();
-        failure.current = checkFailed(String(code), hasFrame.current);
-        retryTimer.current = setTimeout(forgetFailure, CHECK_RETRY_MS);
-        waiting.current?.reject(failure.current);
+        failure.current = checkFailed(String(code), { hasFrame: hasFrame.current, hasBox: hasBox.current });
+        retryTimer.current = setTimeout(forgetFailure, RETRY_STARTS_MS);
+        fails(failure.current);
         return true;
       },
     });
@@ -185,6 +202,7 @@ function useTurnstile(box, onPassed, onExpired) {
   const restart = () => {
     forgetFailure();
     hasFrame.current = false;
+    hasBox.current = false;
     if (widget.current != null) window.turnstile?.reset(widget.current);
   };
   const take = () => {
@@ -217,7 +235,7 @@ function useTurnstile(box, onPassed, onExpired) {
   return { restart, passed };
 }
 
-const refuse = (err) => set({ error: err.message, checkNote: err.isAsking ? 'asking' : null, refusals: page.get().refusals + 1 });
+const refuse = (err) => set({ error: err.message, checkNote: noteOf(err), refusals: page.get().refusals + 1 });
 
 let making = null;
 const haveAccount = () =>
@@ -252,11 +270,9 @@ async function createAccount(turnstile) {
 
 function SignIn({ adding, behind = false }) {
   const box = useRef(null);
-  const turnstile = useTurnstile(
-    box,
-    () => set({ error: null, checkNote: page.get().checkNote && 'done' }),
-    () => set({ checkNote: null }),
-  );
+  const turnstile = useTurnstile(box, (checkNote, line, isNews = false) => {
+    if (isNews || page.get().error) set({ checkNote, error: line });
+  });
   const [step, setStep] = useState('login');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -267,6 +283,7 @@ function SignIn({ adding, behind = false }) {
   const codeBox = useRef(null);
   const emailBox = useRef(null);
   const errorBox = useRef(null);
+  const isWarning = checkNote === 'asking' || checkNote === 'failed';
   const sendLabel = adding ? t('Email me a code') : t('Email me a sign-in code');
 
   useEffect(() => {
@@ -275,7 +292,7 @@ function SignIn({ adding, behind = false }) {
 
   useEffect(() => {
     if (!refusals) return;
-    const said = checkNote === 'asking' ? box.current : errorBox.current;
+    const said = checkNote ? box.current : errorBox.current;
     said?.scrollIntoView({ block: 'center' });
     said?.focus({ preventScroll: true });
   }, [refusals]);
@@ -369,8 +386,7 @@ function SignIn({ adding, behind = false }) {
             />
             <div class="person-check">
               <div class="turnstile" ref=${box} tabindex="-1" role="group" aria-label=${t("Check that you're a person")}></div>
-              ${checkNote === 'asking' && html`<p class="form-error check-note" role="alert">${refused}</p>`}
-              ${checkNote === 'done' && html`<p class="hint check-note" role="status">${t('Check complete. Now try again.')}</p>`}
+              ${checkNote && html`<p class=${isWarning ? 'form-error check-note' : 'hint check-note'} role=${isWarning ? 'alert' : 'status'} key=${isWarning}>${refused}</p>`}
             </div>
             <button type="submit" class="btn accent wide" disabled=${busy}>${busy ? t('Sending…') : sendLabel}</button>
           </form>
