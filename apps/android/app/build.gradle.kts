@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -109,6 +111,46 @@ androidComponents {
                 field,
                 com.android.build.api.variant.BuildConfigField("String", "\"$apiBase\"", "-PapiBase"),
             )
+        }
+    }
+}
+
+val largestApkKb = mapOf("whole APK" to 11_900L, "dex" to 5_480L, "native libraries" to 5_150L, "resources" to 1_090L)
+
+abstract class CheckApkSize : DefaultTask() {
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val apks: DirectoryProperty
+
+    @get:Input abstract val largestKb: MapProperty<String, Long>
+
+    @TaskAction
+    fun check() {
+        val apk = apks.get().asFile.walk().single { it.name.endsWith(".apk") && "arm64-v8a" in it.name }
+        val entries = ZipFile(apk).use { zip -> zip.entries().toList() }
+        fun kb(part: (String) -> Boolean) = entries.filter { part(it.name) }.sumOf { it.compressedSize } / 1_000
+        val sizes =
+            mapOf(
+                "whole APK" to apk.length() / 1_000,
+                "dex" to kb { it.endsWith(".dex") },
+                "native libraries" to kb { it.startsWith("lib/") },
+                "resources" to kb { it.startsWith("res/") || it == "resources.arsc" },
+            )
+        for ((part, size) in sizes) logger.lifecycle("$part: $size kB of ${largestKb.get().getValue(part)}")
+        val over = sizes.filter { (part, size) -> size > largestKb.get().getValue(part) }
+        if (over.isNotEmpty()) {
+            throw GradleException(
+                "${apk.name} is too big (${over.keys.joinToString()}). Find what grew, or raise largestApkKb in app/build.gradle.kts and say why in the commit."
+            )
+        }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        tasks.register<CheckApkSize>("check${variant.name.replaceFirstChar(Char::uppercase)}Size") {
+            group = "verification"
+            description = "Fails if the arm64 APK a phone downloads, or a part of it, is larger than largestApkKb."
+            apks.set(variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.APK))
+            largestKb.set(largestApkKb)
         }
     }
 }

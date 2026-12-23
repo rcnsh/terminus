@@ -478,6 +478,13 @@ frame showing the content has been drawn.
   replies, so the device keeps the real date; only the colour of its sky
   goes by the device's hour.
 
+**The APK's size** is held by CI: after `:app:assembleStableRelease`,
+`:app:checkStableReleaseSize` (and the beta's) reads the arm64 APK and fails
+when it, its dex, its native libraries or its resources are past
+`largestApkKb` in `app/build.gradle.kts`. It counts bytes as stored in the
+APK, in units of 1,000. After an increase you mean, such as a new MapLibre,
+raise the number and say why in the commit.
+
 **What an emulator can say.** Requests, connections and the time spent
 waiting for the network carry over. Time on the processor doesn't: this one
 borrows a fast Mac's, so a start-up that takes 0.3 s here takes several

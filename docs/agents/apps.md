@@ -7,7 +7,9 @@ iPhone changes reach users only through a release
 - Android (CI): `./gradlew :app:ktfmtCheck :app:lintStableDebug :app:testStableDebugUnitTest :app:compileBetaDebugKotlin`,
   and beside it, a job each, `:app:assembleStableRelease` and `:app:assembleBetaRelease` (R8 and
   resource shrinking, unsigned without the keystore) in `apps/android`
-  (Java 21).
+  (Java 21), each followed by `:app:checkStableReleaseSize` or
+  `:app:checkBetaReleaseSize`, which fails when the arm64 APK has grown
+  past `largestApkKb`.
 - Android dependencies are locked and hash-checked. On a Dependabot Gradle
   PR, the `android deps` workflow writes the lockfiles and hashes and
   pushes them to its branch. After changing a version by hand, run
