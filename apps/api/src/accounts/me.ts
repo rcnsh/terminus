@@ -51,7 +51,7 @@ import { type PlateLookup, applySignal } from '../answer/signal.ts';
 import { setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
 import { WEB_PREFIX, parseSubscription, vapidPublicKey, webPushEnabled } from '../push/webpush.ts';
-import { NO_PREFS, type PrefKind, clearHistory, clearOutcome, historySize, listPrefs, recordOutcome, setPref } from './outcomes.ts';
+import { NO_PREFS, type PrefKind, clearHistory, clearOutcome, choicesAndHistory, listPrefs, recordOutcome, setPref } from './outcomes.ts';
 import { ImportInputError, parseShareUrl, resolveTrips } from '../timetable/nusmods.ts';
 import { termName } from '../timetable/calendar.ts';
 import { loadCalendar } from '../timetable/calendarsync.ts';
@@ -738,7 +738,7 @@ export const ME_ROUTES: MeRoute[] = [
     method: 'GET',
     path: '/api/me/choices',
     run: async ({ db, session }) => {
-      return json({ choices: await listPrefs(db, session.user.id), history: await historySize(db, session.user.id) });
+      return json(await choicesAndHistory(db, session.user.id));
     },
   },
   {

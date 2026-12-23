@@ -78,17 +78,34 @@ export async function setPref(
   await db.batch(stmts);
 }
 
-export async function listPrefs(
-  db: D1Database,
-  userId: string,
-): Promise<Array<{ trip: string; pref: PrefKind; label: string | null; since: string }>> {
-  const { results } = await db
+export interface Choice {
+  trip: string;
+  pref: PrefKind;
+  label: string | null;
+  since: string;
+}
+
+type ChoiceRow = Omit<Choice, 'since'> & { setAt: number };
+
+const choicesQuery = (db: D1Database, userId: string) =>
+  db
     .prepare(
       "SELECT trip_key AS trip, pref, label, set_at AS setAt FROM trip_prefs WHERE user_id = ? AND pref IN ('earlier', 'quiet') ORDER BY set_at",
     )
-    .bind(userId)
-    .all<{ trip: string; pref: PrefKind; label: string | null; setAt: number }>();
-  return results.map((r) => ({ trip: r.trip, pref: r.pref, label: r.label, since: new Date(r.setAt).toISOString() }));
+    .bind(userId);
+
+const asChoice = (r: ChoiceRow): Choice => ({ trip: r.trip, pref: r.pref, label: r.label, since: new Date(r.setAt).toISOString() });
+
+export async function listPrefs(db: D1Database, userId: string): Promise<Choice[]> {
+  return (await choicesQuery(db, userId).all<ChoiceRow>()).results.map(asChoice);
+}
+
+export async function choicesAndHistory(db: D1Database, userId: string): Promise<{ choices: Choice[]; history: number }> {
+  const [choices, kept] = await db.batch([
+    choicesQuery(db, userId),
+    db.prepare('SELECT COUNT(*) AS n FROM trip_outcomes WHERE user_id = ?').bind(userId),
+  ]);
+  return { choices: (choices.results as ChoiceRow[]).map(asChoice), history: (kept.results as { n: number }[])[0]?.n ?? 0 };
 }
 
 interface OutcomeRow {
@@ -143,11 +160,6 @@ export async function tripPrefs(
     }
     return null;
   }
-}
-
-export async function historySize(db: D1Database, userId: string): Promise<number> {
-  const row = await db.prepare('SELECT COUNT(*) AS n FROM trip_outcomes WHERE user_id = ?').bind(userId).first<{ n: number }>();
-  return row?.n ?? 0;
 }
 
 export async function clearHistory(db: D1Database, userId: string): Promise<number> {
