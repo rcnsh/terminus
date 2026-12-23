@@ -12,7 +12,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -262,7 +261,7 @@ class HttpTest {
 
     @Test
     fun aPostGoesOnceUnlessTheServerTreatsItTheSameTwice() {
-        fun twice(path: String, body: String = "{}") = harmlessTwice("POST", path, JSONObject(body))
+        fun twice(path: String) = harmlessTwice("POST", path)
         val once =
             listOf(
                 "/api/auth/anon",
@@ -278,6 +277,7 @@ class HttpTest {
         for (path in once) assertFalse(path, twice(path))
         val again =
             listOf(
+                "/api/me/signal?h12=1",
                 "/api/me/step?h12=1",
                 "/api/me/choice",
                 "/api/me/once?lat=1.2949",
@@ -287,12 +287,7 @@ class HttpTest {
                 "/api/auth/logout",
             )
         for (path in again) assertTrue(path, twice(path))
-        for (kind in listOf("skipped", "missed", "left", "arrived", "reset", "away", "back")) assertTrue(
-            kind,
-            twice("/api/me/signal?h12=1", """{"kind":"$kind"}"""),
-        )
-        assertFalse("a second \"on the bus\" loses the bus", twice("/api/me/signal", """{"kind":"boarded"}"""))
-        for (method in listOf("PUT", "DELETE", "GET")) assertTrue(harmlessTwice(method, "/api/me/profile", null))
+        for (method in listOf("PUT", "DELETE", "GET")) assertTrue(harmlessTwice(method, "/api/me/profile"))
     }
 
     private class Unconnected(private val connectsAtTheWrite: Boolean) : HttpURLConnection(URL("http://localhost")) {

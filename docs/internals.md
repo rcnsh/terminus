@@ -3971,11 +3971,11 @@ How `apps/android` behaves where the code alone doesn't say why
   be rewound (`UploadDataProvider.rewind`), so a POST the server would
   act on twice goes that way (`harmlessTwice`): a cut one fails once and
   the person tries again. Those are making an account, pairing, signing
-  in, merging, importing, feedback, and "On the bus", whose repeat
-  replaces the ride with a "left" that has no bus. A new route goes once
-  until it is on the list. The other signals, a step, a choice, a
+  in, merging, importing and feedback. A new route goes once
+  until it is on the list. A signal, a step, a choice, a
   one-off trip, the push token, a pairing code, checking one and signing
-  out leave the server as one would, so the engine may repeat them.
+  out leave the server as one would, so the engine may repeat them
+  ("On the bus" too: the server keeps the ride when it comes again).
   Loading times and crash reports may be repeated too: at worst a sample
   counts twice. The write waits for the connection when a request goes
   once, so it runs inside the same timer. A cut PUT may still go two or
