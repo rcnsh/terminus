@@ -4471,8 +4471,10 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   windows, still reads before it saves (`Api.changeProfile`).
 - **Starting without an email**: the popover shows its main screen at the tap
   and makes the account behind it; if that fails the start screen comes back
-  with the reason. The reply's profile and `me` are what the setup window
-  opens on, and its language is followed, so neither is asked for. Opening
+  with the reason. The reply's profile and `me` are what the first window to
+  open, setup or Settings, starts from (a later one asks the server, as
+  something may have been saved since), and its language is followed, so
+  neither is asked for. Opening
   the popover on the start screen sends one `HEAD /favicon.svg` to open the
   connection. `build.sh` ships the campus list from `fixtures/setup/`
   (`Support/setup-files.sh`); with none kept it is used at once and checked

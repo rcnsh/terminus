@@ -112,7 +112,7 @@ struct SettingsWindow: View {
         }
         .task {
             setup.onSaved = { Task { _ = await app.refresh(waiting: false) } }
-            await setup.load()
+            await setup.load(new: app.takeNewAccount())
             await setup.loadDevices()
             loaded = true
         }
@@ -120,7 +120,7 @@ struct SettingsWindow: View {
             setup.reset()
             guard app.paired else { return }
             Task {
-                await setup.load()
+                await setup.load(new: app.takeNewAccount())
                 await setup.loadDevices()
             }
         }

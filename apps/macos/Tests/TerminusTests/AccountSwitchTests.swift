@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 import Testing
 
 @testable import Terminus
@@ -58,3 +59,33 @@ extension TokenStoreTests {
 }
 
 private func names(_ dir: URL) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).sorted() }
+
+extension TokenStoreTests {
+    @MainActor @Test func setupOpensOnWhatWasSavedInSettingsFirst() async throws {
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        FakeServer.answer("/api/campus", to: tokenA, with: try campusReply())
+        let settings = SetupModel(session: { app.session })
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 700, height: 540), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SettingsWindow(app: app, setup: settings))
+        window.orderFront(nil)
+        defer { window.close() }
+        await until { settings.profile != nil }
+        settings.setHomeStops(["PGP"])
+        let saved = #"{"lang":"auto","home":{"stops":["PGP"]}}"#
+        FakeServer.answer("/api/me/profile", to: tokenA, with: saved)
+        await settings.flush()
+        #expect(settings.homeStops == ["PGP"])
+        let setup = SetupModel(session: { app.session })
+        await setup.load(new: app.takeNewAccount())
+        #expect(setup.homeStops == ["PGP"])
+    }
+
+    private func campusReply() throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../fixtures/setup")
+            .standardized
+        return try String(contentsOf: root.appendingPathComponent("campus-en.json"), encoding: .utf8)
+    }
+}
