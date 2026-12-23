@@ -22,15 +22,30 @@ export async function tripDay(env: Env, userId: string, profile: Profile, nowMs:
 
 const outcomeFailed = (e: unknown) => console.error('trip outcome not saved', e instanceof Error ? e.message : typeof e);
 
+const tripsOf = (profile: Profile) => [...profile.trips, ...profile.manual];
+const hasTrips = (profile: Profile) => tripsOf(profile).length > 0;
+const labelIn = (profile: Profile) => (key: string) => tripsOf(profile).find((t) => classKey(t) === key)?.label ?? null;
+
 export async function prefsFor(db: D1Database, userId: string, profile: Profile, nowMs: number): Promise<TripPrefs> {
-  const all = [...profile.trips, ...profile.manual];
-  if (!all.length) return NO_PREFS;
+  if (!hasTrips(profile)) return NO_PREFS;
   try {
-    return await tripPrefs(db, userId, nowMs, (key) => all.find((t) => classKey(t) === key)?.label ?? null);
+    return await tripPrefs(db, userId, nowMs, labelIn(profile));
   } catch (err) {
     outcomeFailed(err);
     return NO_PREFS;
   }
+}
+
+export async function prefsAfter(
+  db: D1Database,
+  userId: string,
+  profile: Profile,
+  nowMs: number,
+  write: D1PreparedStatement,
+): Promise<TripPrefs> {
+  if (hasTrips(profile)) return tripPrefs(db, userId, nowMs, labelIn(profile), [write]);
+  await write.run();
+  return NO_PREFS;
 }
 
 export async function loadRider(

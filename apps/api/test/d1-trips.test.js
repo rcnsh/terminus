@@ -50,7 +50,7 @@ const ROUTES = [
   { method: 'GET', path: '/api/me/stops?codes=PGP', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/me/day', trips: 3, statements: 4 },
   { method: 'GET', path: '/api/me/next', trips: 3, statements: 4 },
-  { method: 'POST', path: '/api/me/signal', body: { kind: 'left' }, trips: 4, statements: 5 },
+  { method: 'POST', path: '/api/me/signal', body: { kind: 'left' }, trips: 3, statements: 5 },
   { method: 'POST', path: '/api/me/signal', body: { kind: 'location', lat: 1.2915, lon: 103.7805 }, trips: 3, statements: 4 },
   { method: 'POST', path: '/api/me/step', body: { trip: TRIP, to: null }, trips: 3, statements: 4 },
   { method: 'GET', path: '/api/campus', trips: 1, statements: 1 },

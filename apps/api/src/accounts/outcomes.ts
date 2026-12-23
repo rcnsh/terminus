@@ -27,23 +27,20 @@ export interface TripPrefs {
 
 export const NO_PREFS: TripPrefs = { earlier: new Set(), quiet: new Set(), suggestion: null };
 
-export async function recordOutcome(
+export function outcomeWrite(
   db: D1Database,
   userId: string,
   key: string,
-  outcome: Exclude<Outcome, 'none'>,
+  outcome: Exclude<Outcome, 'none'> | 'clear',
   nowMs: number,
-): Promise<void> {
-  await db
+): D1PreparedStatement {
+  if (outcome === 'clear')
+    return db.prepare('DELETE FROM trip_outcomes WHERE user_id = ? AND trip_key = ? AND day = ?').bind(userId, key, sgtDate(nowMs));
+  return db
     .prepare(
       'INSERT INTO trip_outcomes (user_id, trip_key, day, outcome, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, trip_key, day) DO UPDATE SET outcome = excluded.outcome, at = excluded.at',
     )
-    .bind(userId, key, sgtDate(nowMs), outcome, endOfDayMs(nowMs) - DAY_MS)
-    .run();
-}
-
-export async function clearOutcome(db: D1Database, userId: string, key: string, nowMs: number): Promise<void> {
-  await db.prepare('DELETE FROM trip_outcomes WHERE user_id = ? AND trip_key = ? AND day = ?').bind(userId, key, sgtDate(nowMs)).run();
+    .bind(userId, key, sgtDate(nowMs), outcome, endOfDayMs(nowMs) - DAY_MS);
 }
 
 export const MAX_PREFS = 200;
@@ -120,14 +117,17 @@ export async function tripPrefs(
   userId: string,
   nowMs: number,
   labelOf: (key: string) => string | null,
+  first: D1PreparedStatement[] = [],
 ): Promise<TripPrefs> {
   const since = nowMs - KEEP_DAYS * DAY_MS;
-  const [rows, prefs] = await db.batch([
+  const read = await db.batch([
+    ...first,
     db
       .prepare('SELECT trip_key, day, outcome, at FROM trip_outcomes WHERE user_id = ? AND at >= ? ORDER BY at DESC LIMIT 200')
       .bind(userId, since),
     db.prepare('SELECT trip_key, pref, set_at FROM trip_prefs WHERE user_id = ?').bind(userId),
   ]);
+  const [rows, prefs] = read.slice(first.length);
   const outcomes = (rows.results ?? []) as OutcomeRow[];
   const chosen = (prefs.results ?? []) as Array<{ trip_key: string; pref: string; set_at: number }>;
 

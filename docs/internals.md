@@ -687,8 +687,9 @@ what it alone knows (urgent, Live Activity starts, its language). A
 signal's change to the day is one pure function (`applySignal` in
 `src/answer/signal.ts`, apart from trip.ts's storage): from the answer planned before it (not logged), the day and a
 plate lookup, the trip's new record and its outcome. The route saves the
-record, then the outcome in D1, and only then answers, so the trip
-choices it reads include the outcome.
+record, then the outcome in D1, and only then answers. The outcome goes in
+the same D1 batch as the trip choices the answer reads, ahead of them
+(`prefsAfter`), so they include it.
 
 The object writes only what changed and sets its alarm only when
 the time moves. Each trip has a revision in the day (`revs`, `tripRev`),

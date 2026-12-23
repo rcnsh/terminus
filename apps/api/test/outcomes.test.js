@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { makeD1 } from './_d1.mjs';
-import { tripPrefs } from '../src/accounts/outcomes.ts';
+import { outcomeWrite, tripPrefs } from '../src/accounts/outcomes.ts';
 import { sgtDate } from '../src/answer/trip.ts';
+import { prefsAfter } from '../src/answer/rider.ts';
+import { DEFAULT_PROFILE } from '../src/timetable/profile.ts';
 
 const NOW = Date.parse('2026-08-27T01:00:00Z');
 const DAY = 86_400_000;
@@ -124,4 +126,24 @@ test('a turned-down "stop reminders" is not suggested again for 30 days', async 
   ]);
   dismissed(old, NOW - 31 * DAY);
   assert.equal((await suggestion(old)).id, `quiet:${KEY}`);
+});
+
+test('what a tap said counts in the answer to it, is kept with no trips set up, and fails aloud', async () => {
+  const profile = {
+    ...DEFAULT_PROFILE,
+    manual: [{ day: 4, arriveByMin: 600, endMin: 660, to: 'UTOWN', label: 'GEA1000 @ UTown', venue: '' }],
+  };
+  const db = setup([
+    [7, 'skipped'],
+    [14, 'skipped'],
+  ]);
+  const say = (outcome, p = profile) => prefsAfter(db, USER, p, NOW, outcomeWrite(db, USER, KEY, outcome, NOW));
+  const today = () => db._db.prepare('SELECT outcome FROM trip_outcomes WHERE day = ?').get(sgtDate(NOW))?.outcome;
+  assert.equal((await say('skipped')).suggestion.id, `quiet:${KEY}`, 'the third in a row, seen at once');
+  assert.equal((await say('clear')).suggestion, null, 'and undone at once');
+  assert.equal(today(), undefined);
+  await say('missed', DEFAULT_PROFILE);
+  assert.equal(today(), 'missed');
+  db._db.exec("CREATE TRIGGER refuse BEFORE INSERT ON trip_outcomes BEGIN SELECT RAISE(ABORT, 'full'); END");
+  await assert.rejects(say('boarded'), /full/);
 });

@@ -42,7 +42,7 @@ import {
 } from './accounts.ts';
 import { PROFILE_LIMITS, type Profile, profileLimits, classKey, classesOn, parseProfile, reimportReason } from '../timetable/profile.ts';
 import { askOf, hour12, planned, resolveTo } from '../answer/next.ts';
-import { answerRequest, loadRider, prefsFor, tripDay } from '../answer/rider.ts';
+import { answerRequest, loadRider, prefsAfter, prefsFor, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
 import { type MeDeps, unlogged } from '../answer/answer.ts';
 import { getProfile, pinnable } from './profiles.ts';
@@ -51,7 +51,7 @@ import { type PlateLookup, applySignal } from '../answer/signal.ts';
 import { setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
 import { WEB_PREFIX, parseSubscription, vapidPublicKey, webPushEnabled } from '../push/webpush.ts';
-import { NO_PREFS, type PrefKind, clearHistory, clearOutcome, choicesAndHistory, listPrefs, recordOutcome, setPref } from './outcomes.ts';
+import { NO_PREFS, type PrefKind, clearHistory, choicesAndHistory, listPrefs, outcomeWrite, setPref } from './outcomes.ts';
 import { ImportInputError, parseShareUrl, resolveTrips } from '../timetable/nusmods.ts';
 import { termName } from '../timetable/calendar.ts';
 import { loadCalendar } from '../timetable/calendarsync.ts';
@@ -612,9 +612,10 @@ export const ME_ROUTES: MeRoute[] = [
       const { rec, outcome } = await applySignal(kind, key, now, day, profile, nowMs, plate);
       const next = await updateTrip(env, session.user.id, { items: [{ key, rec }] }, nowMs);
       logSignal(env, kind);
-      if (outcome === 'clear') await clearOutcome(db, session.user.id, key, nowMs);
-      else if (outcome) await recordOutcome(db, session.user.id, key, outcome, nowMs);
-      const rider = await loadRider(env, session.user.id, nowMs, { profile, day: next });
+      const prefs = outcome
+        ? await prefsAfter(db, session.user.id, profile, nowMs, outcomeWrite(db, session.user.id, key, outcome, nowMs))
+        : await prefsFor(db, session.user.id, profile, nowMs);
+      const rider = { userId: session.user.id, profile, day: next, prefs };
       return json(await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash));
     },
   },
