@@ -164,7 +164,7 @@ struct CampusMapView: UIViewRepresentable {
             lookForFirstBus()
             guard !map.routesDrawn else { return }
             map.routesDrawn = true
-            Timings.reached(.mapFrame)
+            if mapView.window != nil { Timings.shown(.mapFrame) }
         }
 
         private func lookForFirstBus() {
@@ -190,7 +190,7 @@ struct CampusMapView: UIViewRepresentable {
         func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
             guard loaded, fullyRendered, !map.streetsDrawn, let styleURL, MapFiles.readsTiles(styleURL) else { return }
             map.streetsDrawn = true
-            Timings.reached(.mapStreets)
+            if mapView.window != nil { Timings.shown(.mapStreets) }
         }
 
         func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: any Error) {

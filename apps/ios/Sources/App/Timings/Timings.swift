@@ -124,6 +124,11 @@ import UIKit
         DrawnFrame.after { at in finish(path, wait.id, at) }
     }
 
+    static func shown(_ path: TimedPath) {
+        clock.seen(path)
+        reached(path)
+    }
+
     static func answered(_ path: TimedPath) {
         guard let wait = clock.waiting(path) else { return }
         finish(path, wait.id, CACurrentMediaTime())
@@ -177,12 +182,17 @@ import UIKit
 private struct TimedView: ViewModifier {
     let path: TimedPath
     let ready: () -> Bool
+    @State private var onScreen = false
 
     func body(content: Content) -> some View {
         let ready = ready()
         content
-            .onAppear { if ready { Timings.reached(path) } }
-            .onChange(of: ready) { _, now in if now { Timings.reached(path) } }
+            .onAppear {
+                onScreen = true
+                if ready { Timings.shown(path) }
+            }
+            .onDisappear { onScreen = false }
+            .onChange(of: ready) { _, now in if now, onScreen { Timings.shown(path) } }
     }
 }
 

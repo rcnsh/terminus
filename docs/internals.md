@@ -4007,7 +4007,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   is the second display-link tick after the content was set, since the first
   can come before SwiftUI has drawn it, and nothing runs for a path that
   isn't open. The first time a path ends in a process is cold; one dropped
-  before it ended doesn't count as a time. Every
+  before it ended doesn't count as a time, unless its content then came on
+  screen (a question covered it), which makes the next one warm. Every
   `NextAnswer` carries when it was asked for (`asked`, `distantPast` for a
   kept one), and a card counts only if that is after the event that should
   have produced it: after setup, the last save (the card kept from sign-up

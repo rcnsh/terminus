@@ -38,6 +38,20 @@ final class PathClockTests: XCTestCase {
         XCTAssertEqual(clock.waiting(.tab(.nearby))?.start, .cold)
     }
 
+    func testAVisitAQuestionInterruptedStillMakesTheNextOneWarm() {
+        var clock = PathClock()
+        clock.begin(.tab(.nearby), at: 0)
+        clock.dropAll()
+        clock.seen(.tab(.nearby))
+        clock.begin(.tab(.nearby), at: 1)
+        XCTAssertEqual(clock.waiting(.tab(.nearby))?.start, .warm)
+        clock.begin(.tab(.buses), at: 2)
+        clock.seen(.tab(.buses))
+        clock.drop(.tab(.buses))
+        clock.begin(.tab(.buses), at: 3)
+        XCTAssertEqual(clock.waiting(.tab(.buses))?.start, .cold, "only a visit nothing was timing counts as seen")
+    }
+
     func testTheCardFromBeforeSetupIsNotTheFirstCard() {
         var clock = PathClock()
         let tap = Date()

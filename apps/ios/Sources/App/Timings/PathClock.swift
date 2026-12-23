@@ -106,6 +106,10 @@ struct PathClock {
         return Timing(path: path, ms: ms, start: wait.start)
     }
 
+    mutating func seen(_ path: TimedPath) {
+        if waits[path] == nil { finished.insert(path) }
+    }
+
     mutating func drop(_ path: TimedPath) { waits[path] = nil }
 
     mutating func dropAll() { waits = [:] }
