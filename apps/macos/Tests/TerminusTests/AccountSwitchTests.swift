@@ -362,7 +362,7 @@ extension TokenStoreTests {
     @MainActor @Test func settingsNeverShowsOneAccountOverTheOthersCard() async throws {
         let (app, settings) = try await settingsOfA()
         defer { quit(app) }
-        FakeServer.hold("/api/me/next")
+        FakeServer.hold("/api/me/next", "/api/me/day")
         await settings.load()
         #expect(settings.homeStops == ["B"] && !settings.stale)
         #expect(app.plan == nil && app.day == nil && app.session == 2)
