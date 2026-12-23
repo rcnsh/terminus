@@ -87,7 +87,9 @@ data class AccountState(
     val leaving: Leaving? = null,
     val setupDone: Boolean = false,
     val saveNote: SaveNote? = null,
-)
+) {
+    fun paired() = AccountState(campus = campus, sharedLink = sharedLink, setupDone = true)
+}
 
 class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
@@ -679,7 +681,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private fun paired() {
         Waits.drop(Seen(Wait.AccountReady), Seen(Wait.OnboardingCard))
         endAccount()
-        _state.update { AccountState(campus = it.campus, setupDone = true) }
+        _state.update { it.paired() }
     }
 
     private fun endAccount() {
