@@ -3984,6 +3984,13 @@ How `apps/android` behaves where the code alone doesn't say why
   one-off trips gone), the save counts as done, so nothing is applied
   twice and nobody is told "Not saved" of a change that was. A lost save
   is never sent again.
+- **A phone with no space left.** WorkManager cannot open its database
+  then, and by default it ends the app a moment after launch. `TerminusApp`
+  gives it a handler that reports the failure instead (so its own startup
+  initializer is off in the manifest): the app opens, shows and fetches as
+  usual, and only background work waits for the next start with space.
+  Map files and lists that can't be kept are used from memory
+  (`MapFiles.wrote`).
 - **Holding back** (`Quiet`, `Outdated`). After a 429, every request on the
   phone (the app, its widgets, the live notification) waits out
   `Retry-After`, at most 5 minutes; sign-in, pairing and code routes have

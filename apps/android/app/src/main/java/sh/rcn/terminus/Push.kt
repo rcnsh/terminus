@@ -8,6 +8,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
+import androidx.work.Configuration as WorkConfiguration
+import androidx.work.WorkManager
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailabilityLight
 import com.google.firebase.FirebaseApp
@@ -120,7 +122,13 @@ object Push {
         state.token != null && state.sentFor == state.session && now - state.sentAt < TRUST_MS && now - state.heardAt < TRUST_MS
 }
 
-class TerminusApp : Application() {
+internal fun WorkConfiguration.Builder.surviving(unopened: (Throwable) -> Unit): WorkConfiguration =
+    setInitializationExceptionHandler(unopened).build()
+
+class TerminusApp : Application(), WorkConfiguration.Provider {
+    override val workManagerConfiguration: WorkConfiguration
+        get() = WorkConfiguration.Builder().surviving { CrashReports.caught(this, it) }
+
     override fun onCreate() {
         super.onCreate()
         L.init(this)
@@ -128,6 +136,7 @@ class TerminusApp : Application() {
         Servers.init(this)
         Http.init(this)
         CrashReports.install(this)
+        WorkManager.getInstance(this)
         Timings.init(this)
         ServerClock.init(this)
         Quiet.init(this)
