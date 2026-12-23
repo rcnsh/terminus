@@ -231,7 +231,15 @@ test('the first script notes a page that was ever out of sight', () => {
 
 let located = null;
 
-async function openApp({ hash = '', kept = null, carried = null, added = [], signal = null, nearby = null } = {}) {
+async function openApp({
+  hash = '',
+  kept = null,
+  carried = null,
+  added = [],
+  signal = null,
+  nearby = null,
+  plan = Response.json({ items: [] }),
+} = {}) {
   sessionStorage.clear();
   localStorage.setItem('added-places', JSON.stringify(added));
   if (carried) sessionStorage.setItem('terminus.carried', JSON.stringify([carried, performance.timeOrigin + performance.now()]));
@@ -242,7 +250,7 @@ async function openApp({ hash = '', kept = null, carried = null, added = [], sig
   globalThis.fetch = (path) => {
     asked.push(path);
     if (String(path).startsWith('/api/me/next')) return new Promise((answer) => answers.push(answer));
-    if (String(path).startsWith('/api/me/day')) return Promise.resolve(Response.json({ items: [] }));
+    if (String(path).startsWith('/api/me/day')) return Promise.resolve(plan);
     if (String(path).startsWith('/api/me/profile')) return Promise.resolve(Response.json(PROFILE));
     if (nearby && String(path).startsWith('/api/me/nearby')) return Promise.resolve(Response.json(nearby));
     if (signal && String(path).startsWith('/api/me/step')) return Promise.resolve(Response.json(signal));
@@ -635,4 +643,18 @@ test('a launch with notifications on sends its subscription again, and asks for 
   assert.deepEqual(posted, ['/api/me/push']);
   assert.deepEqual(asked.sort(), ['/api/me', '/api/me/day', '/api/me/next', '/api/me/push/key']);
   close();
+});
+
+test('a live card is drawn as soon as it comes, and today when its own answer does', async () => {
+  let answerDay;
+  const { D, answers } = await openApp({ plan: new Promise((answer) => (answerDay = answer)) });
+  answers[0](Response.json(LIVE));
+  await drawn();
+  assert.ok(document.querySelector('.app-card .widget:not([aria-busy])'));
+  assert.ok(metrics(D).includes('launch_fresh_card cold'));
+  assert.equal(document.querySelector('.today'), null);
+  const item = { key: 'k', kind: 'class', title: 'GEA1000', label: 'GEA1000', status: 'next', startsAt: '2026-10-07T10:50:00+08:00' };
+  answerDay(Response.json({ items: [item] }));
+  await drawn();
+  assert.match(document.querySelector('.today').textContent, /GEA1000/);
 });

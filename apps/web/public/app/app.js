@@ -252,6 +252,20 @@ async function refresh({ timed = false, back = false, launch = false } = {}) {
   }
 }
 
+function showAnswer(to, { data, cached }) {
+  card.set({ a: data });
+  seen.set(seenKey(to), data);
+  stale(cached);
+  if (cached === null) {
+    endTiming('launch_fresh_card');
+    endTiming('onboarding_first_card');
+    fetchedAt = Date.now();
+    atMarks(data);
+  } else dropCardWaits();
+  updated.set(t('Updated {0}', clock(new Date(cached === null ? serverNow() : onServerClock(cached)).toISOString())));
+  if (JSON.stringify(data.places ?? []) !== JSON.stringify(places.get())) places.set(data.places ?? []);
+}
+
 async function refreshNow(timed, launch) {
   const mine = ++generation;
   clearTimeout(markTimer);
@@ -264,23 +278,25 @@ async function refreshNow(timed, launch) {
     const at = sent && fixQuery(sent, sentAt);
     const params = { ...(to.kind === 'place' ? { place: to.key } : to.kind === 'stop' ? { to: to.to } : {}), ...at };
     const askDay = !timed || !lastPlan || Date.now() - planAt >= DAY_MS;
-    const [nextR, dayR] = await Promise.allSettled([
-      get(`/api/me/next${query(params)}`),
-      askDay ? get(`/api/me/day${query(at ?? {})}`) : Promise.resolve(lastPlan),
-    ]);
-    if (mine !== generation) return;
-    if (nextR.status === 'rejected' && nextR.reason?.message === 'signed out') return;
-    const next = nextR.status === 'fulfilled' ? nextR.value : null;
+    const planAsked = (askDay ? get(`/api/me/day${query(at ?? {})}`) : Promise.resolve(lastPlan)).catch(() => null);
+    const { next, failure } = await get(`/api/me/next${query(params)}`).then(
+      (answer) => ({ next: answer }),
+      (err) => ({ next: null, failure: err }),
+    );
+    if (mine !== generation || failure?.message === 'signed out') return;
     if (next?.data?.walkSpeedMs) walkSpeed.set(next.data.walkSpeedMs);
-    const plan = dayR.status === 'fulfilled' ? dayR.value : null;
+    const live = next?.cached === null;
+    if (live) showAnswer(to, next);
+    const plan = await planAsked;
+    if (mine !== generation) return;
     if (plan && askDay) {
       lastPlan = plan;
       planAt = Date.now();
       day.set(plan.data);
       removed.set((m) => new Map([...m].filter(([, at]) => at >= mine)));
     }
-    const offline = !next || next.cached !== null;
-    const fallback = offline && to.kind === 'plan' && (!next || isStale(next.data)) ? offlineNext(plan?.data, serverNow()) : null;
+    if (live) return;
+    const fallback = to.kind === 'plan' && (!next || isStale(next.data)) ? offlineNext(plan?.data, serverNow()) : null;
     if (fallback) {
       card.set({ offline: fallback });
       dropCardWaits();
@@ -288,18 +304,8 @@ async function refreshNow(timed, launch) {
       updated.set('');
       return;
     }
-    if (!next) throw nextR.reason;
-    card.set({ a: next.data });
-    seen.set(seenKey(to), next.data);
-    stale(next.cached);
-    if (next.cached === null) {
-      endTiming('launch_fresh_card');
-      endTiming('onboarding_first_card');
-      fetchedAt = Date.now();
-      atMarks(next.data);
-    } else dropCardWaits();
-    updated.set(t('Updated {0}', clock(new Date(next.cached === null ? serverNow() : onServerClock(next.cached)).toISOString())));
-    if (JSON.stringify(next.data.places ?? []) !== JSON.stringify(places.get())) places.set(next.data.places ?? []);
+    if (!next) throw failure;
+    showAnswer(to, next);
   } catch (err) {
     if (err.message === 'signed out' || mine !== generation) return;
     dropCardWaits();
