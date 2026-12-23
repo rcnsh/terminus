@@ -152,6 +152,51 @@ test("a request's answer nudges the rider's other devices, never the one that as
   assert.deepEqual(await answer(undefined), [], 'nobody is nudged unless asked');
 });
 
+test('with TRIP_ROWS off, time to go is pushed before the wake asks D1 to keep its row', async () => {
+  const order = [];
+  let seen = () => {};
+  const note = (what) => {
+    order.push(what);
+    seen();
+  };
+  const wrap = (f) => (input, init) => {
+    if (String(typeof input === 'string' ? input : input.url).startsWith('https://fcm.googleapis.com/')) note('push');
+    return f(input, init);
+  };
+  const { env, call, phone, next, fcm, TRIPS, alarm, clock } = await setup({ wrap, extra: { TRIP_ROWS: 'off' } });
+  await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
+  await next(phone);
+  let release = () => {};
+  let held = Promise.resolve();
+  const prepare = env.DB.prepare;
+  env.DB.prepare = (sql) => {
+    const stmt = prepare(sql);
+    if (!/INSERT INTO trip_days/.test(sql)) return stmt;
+    const run = async (args) => {
+      note('row');
+      await held;
+      return stmt.bind(...args).run();
+    };
+    return { bind: (...args) => ({ run: () => run(args) }) };
+  };
+  const [name] = TRIPS.alarms.keys();
+  for (let n = 0; n < 5 && !fcm.sent.length && alarm() !== undefined; n++) {
+    order.length = 0;
+    held = new Promise((done) => (release = done));
+    const first = new Promise((done) => (seen = done));
+    clock(alarm());
+    TRIPS.alarms.delete(name);
+    const woke = TRIPS.instances.get(name).alarm();
+    await Promise.race([woke, first]);
+    await new Promise((r) => setImmediate(r));
+    release();
+    await woke;
+    await TRIPS.settle();
+  }
+  assert.equal(fcm.sent.length, 1);
+  assert.deepEqual(order, ['push', 'row'], 'the wake saved a plan, and its row followed the push');
+});
+
 test('the Trip object wakes when the phase changes and nudges the phone, once per change', async () => {
   const { call, phone, next, fcm, TRIPS, alarm, wakeUntil } = await setup();
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });

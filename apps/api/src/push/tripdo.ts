@@ -12,7 +12,7 @@ import { STEP } from '../config.ts';
 import { answerFor, collectArrivals } from '../answer/answer.ts';
 import { withTimedBindings } from '../timing.ts';
 import { probeAnswer } from '../whereabouts.ts';
-import { type Rowed, endDayRow, writeDayRow } from '../answer/triprow.ts';
+import { type Rowed, endDayRow, readsDayRows, writeDayRow } from '../answer/triprow.ts';
 
 export const MAX_DAY_TRIPS = 64;
 
@@ -275,7 +275,7 @@ export class Trip {
       answerWake(env, ctx, deps, rows, day, nowMs, { savePlan, h12: audience.iphoneH12, rewordDeps: { answerFor, collectArrivals } }),
     );
     await Promise.allSettled(plans);
-    if (plans.length) await this.writeRow();
+    if (plans.length && readsDayRows(env)) await this.writeRow();
     const keys = new Set([...revs.keys(), ...(card?.key ? [card.key] : [])]);
     let stale = false;
     if (keys.size && !(await this.cleared())) {
