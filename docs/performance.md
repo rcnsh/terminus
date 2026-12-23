@@ -417,6 +417,7 @@ again. A unit reinstalls the app, so units don't affect each other:
 | --- | --- |
 | `start.verify` | `start.cold.verify`, `start.warm.verify`, P3, P3b |
 | `start.speed-profile` | `start.cold.speed-profile`, `start.warm.speed-profile` |
+| `start.old` | `P3.old`, `P3b.old` |
 | `app` | P4, P6, P8 |
 | `app.nofix` | `P3b.nofix`, `P4.nearby.nofix`, `P4.now.nofix`, `P4.now.fresh.nofix` |
 | `map` | P5, P5b, P5c |
@@ -436,6 +437,8 @@ frame showing the content has been drawn.
 | `P2.frame` | tapping Get started | the first frame of the next screen, skeleton or not |
 | P3 | opening the app, signed in | a card, saved or fresh |
 | P3b | opening the app, signed in | a card asked for since |
+| `P3.old` | opening the app, its kept card 20 minutes old | the old card (`launch_old_card`), or in a build without that mark the first card |
+| `P3b.old` | the same | a card asked for since |
 | P4.nearby, P4.stops, P4.settings, P4.now | tapping the tab | its content, saved or fresh: the stops, a number of buses out, the rows, the card |
 | `P4.now.fresh`, `P4.nearby.nofix` | tapping the tab | an answer asked for since |
 | P5 | tapping Map | the first frame that draws more than the background: the route lines |

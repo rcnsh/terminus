@@ -27,12 +27,15 @@ const SET_UP_TRIES = 3;
 const ADB_TRIES = 10;
 const DEVICE_BACK_WITHIN_S = 120;
 const ALARM_WITHIN_S = [17, 24];
+const KEPT_CARD_OLD_AFTER_MIN = 20;
 const NAMES = {
   P1: 'fresh install to first card',
   P2: 'start without an email',
   'P2.frame': 'start without an email, first frame of the next screen',
   P3: 'relaunch to a card on screen',
   P3b: 'relaunch to a fresh card',
+  'P3.old': 'relaunch to a card on screen, the kept one old',
+  'P3b.old': 'relaunch to a fresh card, the kept one old',
   'P4.nearby': 'open Nearby',
   'P4.stops': 'open Stops',
   'P4.settings': 'open Settings',
@@ -47,7 +50,7 @@ const NAMES = {
   P7: 'refresh alarm to the widget redrawn',
   P8: 'plan a trip to a favourite',
 };
-const UNITS = ['start.verify', 'start.speed-profile', 'app', 'app.nofix', 'map', 'firstRun', 'firstRun.nofix', 'widget'];
+const UNITS = ['start.verify', 'start.speed-profile', 'start.old', 'app', 'app.nofix', 'map', 'firstRun', 'firstRun.nofix', 'widget'];
 
 const { values: o } = parseArgs({
   options: {
@@ -284,6 +287,16 @@ async function start(phone, state) {
   phone.keep('P3b', 'warm', again);
 }
 
+async function startWithAnOldCard(phone) {
+  await phone.launchCold(...card('cold'));
+  await tellStub(`/__stub/skip?min=${KEPT_CARD_OLD_AFTER_MIN}`);
+  await phone.tap('Nearby', answered('Nearby'));
+  const [, , fresh] = await phone.launchCold(...card('cold'));
+  const shown = waits.seen.find(({ wait }) => wait === 'launch_old_card') ?? fresh;
+  phone.keep('P3.old', 'cold', { ...fresh, ms: shown.ms, from: shown.from, to: shown.to });
+  phone.keep('P3b.old', 'cold', fresh);
+}
+
 async function backToNow(phone, round, suffix) {
   const [now, fresh] = await phone.tap('Now', { ...tab('Now'), temp: 'warm' }, answered('Now'));
   if (round !== 'warm') return;
@@ -443,6 +456,7 @@ async function widget(phone, mine) {
 const WORK = {
   'start.verify': { compiled: 'verify', prepare: signIn, take: (phone) => start(phone, 'verify') },
   'start.speed-profile': { compiled: 'speed-profile', prepare: signIn, take: (phone) => start(phone, 'speed-profile') },
+  'start.old': { prepare: signIn, take: startWithAnOldCard },
   app: { prepare: signIn, take: app },
   'app.nofix': { located: false, prepare: signIn, take: appWithNoFix },
   map: { prepare: fetchMapOnce, take: map },
