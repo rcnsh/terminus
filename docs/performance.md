@@ -20,7 +20,7 @@ node scripts/perf/api.mjs                       # every API route, about a minut
 node scripts/perf/web.mjs --profile wifi        # the web app, about 5 min
 node scripts/perf/web.mjs --profile slow4g      # about 8 min
 node scripts/perf/mac.mjs                       # the Mac app, both profiles
-node scripts/perf/android.mjs --agent-device <command> --serial <serial>   # the Android app, over an hour (Android, below)
+node scripts/perf/android.mjs --agent-device <command> --serial <serial>   # the Android app, about an hour (Android, below)
 node scripts/perf/report.mjs build/perf         # Markdown tables from result files
 ```
 
@@ -364,11 +364,12 @@ before the app is installed, installs, grants permissions, sets the location
 providers, compiles, signs in and places the widget. Pass `--port` whenever
 another runner is going: without it, it takes 8840 and 8841.
 
-A full run takes longer than a 60-minute lease. The runner stops by itself
-after `--minutes` (55) with exit code 3; run the same command on the next
-lease and it goes on from the runs it had, as long as the APK is the same
-file. Given another, even one built from the same commit with other edits,
-it refuses: `--again` measures anew, `--out` puts the results elsewhere.
+A full run takes 50 to 55 minutes, so it may not fit a 60-minute lease.
+The runner stops by itself after `--minutes` (55) with exit code 3; run
+the same command on the next lease and it goes on from the runs it had,
+as long as the APK is the same file. Given another, even one built from
+the same commit with other edits, it refuses: `--again` measures anew,
+`--out` puts the results elsewhere.
 `--unit` and `--profile`, repeatable, take a part of it. A unit that can't be
 set up or a path that can't be finished is printed as `NOT MEASURED`, the
 rest go on, and the exit status is 1; the same command tries only those
