@@ -3,13 +3,17 @@ import type { Env } from '../types.ts';
 
 export const SEED_REV = 0;
 
+export interface RowedAsk {
+  again?: boolean;
+}
+
 export interface Rowed {
   written: boolean;
   rev: number;
 }
 
-export async function writeDayRow(db: D1Database, userId: string, day: DayRecord, rev: number): Promise<void> {
-  await db
+export async function writeDayRow(db: D1Database, userId: string, day: DayRecord, rev: number): Promise<boolean> {
+  const written = await db
     .prepare(
       `INSERT INTO trip_days (user_id, date, rev, day)
        SELECT id, ?, ?, ? FROM users WHERE id = ?
@@ -19,6 +23,7 @@ export async function writeDayRow(db: D1Database, userId: string, day: DayRecord
     )
     .bind(day.date, rev, JSON.stringify(day), userId)
     .run();
+  return (written.meta?.changes ?? 0) > 0;
 }
 
 export const readsDayRows = (env: Env): boolean => env.TRIP_ROWS === 'on' && Boolean(env.TRIPS);

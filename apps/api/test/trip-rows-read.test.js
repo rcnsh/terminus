@@ -178,6 +178,69 @@ test('a tap that cannot be made readable at all fails, as when the object does, 
   assert.equal((await start('GET', NEXT, mac)).json.card.actions[0].trip, LATER);
 });
 
+for (const [lost, heard] of [
+  ['its answer', true],
+  ['the question', false],
+]) {
+  test(`a tap whose row is written but ${lost} is lost: the next card has the object send it again, and the one after reads it`, async (t) => {
+    quiet(t);
+    const { env, call, clock, phone, mac } = await on();
+    await call('GET', NEXT, phone);
+    const { get } = env.TRIPS;
+    let losing = true;
+    env.TRIPS.get = (id) => ({
+      fetch: async (url, init) => {
+        const asksRow = losing && url.endsWith('/rowed');
+        if (asksRow && !heard) throw new Error('trip object timed out');
+        const res = await get(id).fetch(url, init);
+        if (losing && url.endsWith('/update')) clock(FROZEN_NOW + 2_000);
+        if (asksRow) throw new Error('trip object timed out');
+        return res;
+      },
+    });
+    assert.equal((await call('POST', '/api/me/signal', phone, { kind: 'skipped', trip: TRIP })).res.status, 200);
+    losing = false;
+    assert.deepEqual({ ...rowOf(env) }, { date: sgtDate(FROZEN_NOW), rev: FROZEN_NOW + 2_000, day: 'null' });
+    clock(FROZEN_NOW + 5_000);
+    const next = await call('GET', NEXT, mac);
+    assert.equal(next.waited, 1);
+    assert.equal(next.json.card.actions[0].trip, LATER);
+    assert.equal(JSON.parse(rowOf(env).day).trips[TRIP].kind, 'skipped');
+    const healed = await call('GET', NEXT, mac);
+    assert.equal(healed.waited, 0, 'the row is read again');
+    assert.equal(healed.json.card.actions[0].trip, LATER);
+  });
+}
+
+test('a tap whose row the object cannot write, with its answer lost too: once D1 is back one card has it sent again', async (t) => {
+  quiet(t);
+  const { env, start, clock, phone, mac } = await on();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await (await start('GET', NEXT, phone)).settle();
+  const heal = failing(env, OBJECT_WRITE);
+  const { get } = env.TRIPS;
+  env.TRIPS.get = (id) => ({
+    fetch: async (url, init) => {
+      const res = await get(id).fetch(url, init);
+      if (url.endsWith('/update')) clock(FROZEN_NOW + 2_000);
+      if (url.endsWith('/rowed')) throw new Error('trip object timed out');
+      return res;
+    },
+  });
+  assert.equal((await start('POST', '/api/me/signal', phone, { kind: 'skipped', trip: TRIP })).res.status, 200);
+  env.TRIPS.get = get;
+  heal();
+  assert.deepEqual({ ...rowOf(env) }, { date: sgtDate(FROZEN_NOW), rev: FROZEN_NOW + 2_000, day: 'null' });
+  clock(FROZEN_NOW + 5_000);
+  const next = await start('GET', NEXT, mac);
+  await next.settle();
+  assert.equal(next.waited, 1);
+  assert.equal(JSON.parse(rowOf(env).day).trips[TRIP].kind, 'skipped');
+  const healed = await start('GET', NEXT, mac);
+  assert.equal(healed.waited, 0, 'the row is read again');
+  assert.equal(healed.json.card.actions[0].trip, LATER);
+});
+
 test('an object still on code without rows: its tap is kept and later cards ask it', async (t) => {
   quiet(t);
   const { env, start, call, phone, mac } = await on();

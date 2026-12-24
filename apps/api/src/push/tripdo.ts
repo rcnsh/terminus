@@ -12,7 +12,7 @@ import { STEP } from '../config.ts';
 import { answerFor, collectArrivals } from '../answer/answer.ts';
 import { withTimedBindings } from '../timing.ts';
 import { probeAnswer } from '../whereabouts.ts';
-import { type Rowed, endDayRow, readsDayRows, writeDayRow } from '../answer/triprow.ts';
+import { type Rowed, type RowedAsk, endDayRow, readsDayRows, writeDayRow } from '../answer/triprow.ts';
 
 export const MAX_DAY_TRIPS = 32;
 export const MAX_DAY_PLANS = 40;
@@ -59,6 +59,8 @@ interface Row {
   owed: boolean;
 }
 
+const owedAfter = (last?: Row): Row => ({ rev: Math.max((last?.rev ?? 0) + 1, Date.now()), owed: true });
+
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 function within<T>(ms: number, work: Promise<T>): Promise<T> {
@@ -87,7 +89,10 @@ export class Trip {
     const probed = probeAnswer(req);
     if (probed) return probed;
     if (req.method !== 'POST') return this.handle(req);
-    if (new URL(req.url).pathname === '/rowed') return Response.json(await this.rowed());
+    if (new URL(req.url).pathname === '/rowed') {
+      const { again } = (await req.json().catch(() => ({}))) as RowedAsk;
+      return Response.json(await this.rowed(again === true));
+    }
     const res = await this.state.blockConcurrencyWhile(() => this.handle(req));
     this.state.waitUntil(this.keepRow());
     return res;
@@ -401,9 +406,12 @@ export class Trip {
   }
 
   private async putDay(day: DayRecord): Promise<void> {
-    const last = await this.storage.get<Row>('row');
-    const row: Row = { rev: Math.max((last?.rev ?? 0) + 1, Date.now()), owed: true };
-    await this.storage.put({ day, row });
+    await this.storage.put({ day, row: owedAfter(await this.storage.get<Row>('row')) });
+  }
+
+  private async oweRowAgain(): Promise<void> {
+    const { row, day } = await this.rowState();
+    if (day) await this.storage.put('row', owedAfter(row));
   }
 
   private writeRow(): Promise<boolean> {
@@ -412,7 +420,8 @@ export class Trip {
     return run;
   }
 
-  private async rowed(): Promise<Rowed> {
+  private async rowed(again: boolean): Promise<Rowed> {
+    if (again) await this.state.blockConcurrencyWhile(() => this.oweRowAgain());
     const written = await this.writeRow();
     return { written, rev: (await this.storage.get<Row>('row'))?.rev ?? 0 };
   }

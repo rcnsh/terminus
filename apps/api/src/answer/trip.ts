@@ -9,7 +9,7 @@ import { routeColor, shapeFor } from '../map/campus.ts';
 import { alongNear } from '../map/buses.ts';
 import { isoSeconds, shortStop } from './format.ts';
 import { inBackground, timed } from '../timing.ts';
-import { type Rowed, SEED_REV, distrustDayRow, readsDayRows, writeDayRow } from './triprow.ts';
+import { type Rowed, type RowedAsk, SEED_REV, distrustDayRow, readsDayRows, writeDayRow } from './triprow.ts';
 
 export type Phase = 'idle' | 'due' | 'heading' | 'waiting' | 'riding' | 'missed' | 'arrived';
 
@@ -309,9 +309,8 @@ export async function knownDay(
   if (row) return unlessEmpty(row);
   const asked = await askDay(env, userId, nowMs);
   if (asked && readsDayRows(env)) {
-    const day = asked.day ?? { date: sgtDate(nowMs), trips: {} };
     ctx.waitUntil(
-      inBackground(() => writeDayRow(env.DB!, userId, day, SEED_REV)).catch((err: unknown) =>
+      inBackground(() => seedDayRow(env, userId, asked.day, nowMs)).catch((err: unknown) =>
         console.error('trip row not seeded', err instanceof Error ? err.message : typeof err),
       ),
     );
@@ -319,12 +318,20 @@ export async function knownDay(
   return unlessEmpty(asked?.day ?? null);
 }
 
+async function seedDayRow(env: Env, userId: string, day: DayRecord | null, nowMs: number): Promise<void> {
+  const seeded = await writeDayRow(env.DB!, userId, day ?? { date: sgtDate(nowMs), trips: {} }, SEED_REV);
+  const s = stub(env, userId);
+  if (seeded || !day || !s) return;
+  const res = await post(s, 'rowed', { again: true } satisfies RowedAsk);
+  if (!res.ok) throw new Error(`the object did not send its row again: ${res.status}`);
+}
+
 export async function dayRowCurrent(env: Env, userId: string, nowMs: number): Promise<boolean> {
   const s = stub(env, userId);
   if (!s || !readsDayRows(env)) return true;
   let rev = Date.now();
   try {
-    const res = await post(s, 'rowed', {});
+    const res = await post(s, 'rowed', {} satisfies RowedAsk);
     if (!res.ok) throw new Error(`status ${res.status}`);
     const row = await timed('trip', () => res.json<Rowed>());
     if (row.written) return true;

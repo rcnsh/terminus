@@ -778,8 +778,13 @@ worked out, asks it whether the row is written (`POST /rowed`,
 next card anywhere has it. When the object can't write the row, the Worker
 marks it unknown (`null`, at the `rev` the object couldn't write, so an older
 write that lands late can't undo it) and cards ask the object until it writes
-that `rev` or a later one; when that fails too the tap fails, as it does when the object can't be
-reached, though the object has kept it: cards can show the day from before the
+that `rev` or a later one. When the object doesn't say (no answer in 3 s), the
+mark is at the Worker's own time, which no `rev` the object has used beats,
+though the row may well have been written. So a card that asked the object,
+got a day and found its `rev` 0 copy refused asks the object, after replying,
+to send the row again under a new `rev` (`POST /rowed` with `again`): the card
+after that reads the row. When the mark can't be written either the tap fails,
+as it does when the object can't be reached, though the object has kept it: cards can show the day from before the
 tap until the row is written, 5 minutes on at the latest once D1 answers, or the
 tap is repeated. What a card saves after its reply (the plan, a watch) reaches the row
 a little after it reaches the object: a card read in between works its plan out
