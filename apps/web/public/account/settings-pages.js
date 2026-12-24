@@ -717,7 +717,7 @@ export function Favourites() {
   });
   return html`
     <div class="trips">
-      <${Group} title=${t('Your favourites')} hint=${t('Available in one tap from the app, the widget and the menu bar. To go somewhere every week, add it to your timetable.')}>
+      <${Group} title=${t('Your favourites')}>
         ${p.places.length > 0 && html`<ul class="list group-body">${p.places.map((place) => html`<${Place} key=${place.key} place=${place} arriving=${drawn.current !== null && !drawn.current.has(place.key)} />`)}</ul>`}
         <form
           id="place-form"
@@ -884,7 +884,7 @@ export function Devices({ me }) {
       }
       <section class="trips-group">
         <button type="button" class="btn wide add-device" onClick=${() => setPairing((n) => (n ?? 0) + 1)}>${t('Add a device')}</button>
-        <${Rich} as="p" class="hint group-hint" text=${t('Get the <a href="/download/android">Android app</a> or <a href="/download/mac">Mac app</a> and sign in with this email, or pair it here with a code.')} />
+        <${Rich} as="p" class="hint group-hint" text=${t('<a href="/download/android">Android app</a> · <a href="/download/mac">Mac app</a>')} />
         ${pairing && html`<div class="card"><${Pairing} key=${pairing} count=${devices?.length ?? 0} reload=${load} /></div>`}
       </section>
     </div>
@@ -980,7 +980,7 @@ export function Language() {
   const [langTry, setLangTry] = useState(0);
   return html`
     <div class="trips">
-      <${Group} title=${t('Language')} id="lang-label" hint=${t('Also used for emails and on your other devices. Place and bus names stay in English, as on the signs.')}>
+      <${Group} title=${t('Language')} id="lang-label">
         <div class="field">
           <${Pills}
             key=${langTry}
@@ -1007,7 +1007,7 @@ export function Language() {
           />
         </div>
       <//>
-      <${Group} title=${t('Time format')} id="clock-label" hint=${t('For every time terminus shows, here and on your other devices. Auto follows this browser.')}>
+      <${Group} title=${t('Time format')} id="clock-label">
         <div class="field">
           <${Pills}
             name="clock"
@@ -1049,7 +1049,7 @@ export function ThemeSwitch({ labelledBy, full = false }) {
 export function Appearance() {
   return html`
     <div class="trips">
-      <${Group} title=${t('Theme')} id="theme-label" hint=${t('Only in this browser.')}>
+      <${Group} title=${t('Theme')} id="theme-label">
         <div class="field"><${ThemeSwitch} labelledBy="theme-label" full /></div>
       <//>
     </div>
@@ -1230,7 +1230,7 @@ function ErrorReports() {
   const [on, setOn] = useState(reports?.on ?? true);
   if (!reports) return null;
   return html`
-      <${Field} id="error-reports" label=${t('Send crash reports')} sub=${t('When terminus crashes, send what broke and the app version. Now and then, send how long a screen took to load. Never who you are or where. Only in this browser.')}>
+      <${Field} id="error-reports" label=${t('Send crash and performance reports')} sub=${t('Excludes your identity and location.')}>
         <input
           id="error-reports"
           class="switch"
@@ -1326,10 +1326,6 @@ export function Feedback({ me, onAddEmail }) {
         </div>
       </div>
       <p class="hint compose-msg" role="status">${msg}</p>
-      <div class="card compose-wrong">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4 3.5v-3.5h-3z" /><path d="M12 8.5v3M12 13.6v.1" /></svg>
-        <p><span class="row-title">${t('A wrong answer?')}</span><span class="hint">${t('Press “Is this wrong?” under it, so we see what you saw.')}</span></p>
-      </div>
     </form>
   `;
 }

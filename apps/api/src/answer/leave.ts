@@ -400,10 +400,9 @@ function crowdCheck(
   const r = risk?.(leg.svc, leg.stop.code, atMs);
   if (r == null || r < OFTEN_PACKED) return { earlier: false, note: null, warnOnly: null };
   const where = shortStop(leg.stop.name);
-  const busy = m().oftenBusy(leg.svc, where);
-  const warnOnly = m().mayBeFull(busy);
+  const warnOnly = m().mayBeFull(leg.svc, where);
   if (arriveBy.fullBusMargin === false) return { earlier: false, note: warnOnly, warnOnly };
-  return { earlier: true, note: m().soOneEarlier(busy), warnOnly };
+  return { earlier: true, note: m().soOneEarlier(leg.svc, where), warnOnly };
 }
 
 function fallbackLegs(cands: Candidate[], graph: Graph): Leg[] {

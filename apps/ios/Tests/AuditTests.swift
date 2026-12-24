@@ -36,9 +36,9 @@ import Testing
 }
 
 @MainActor @Test func askingForLocationWaitsForTheAnswerItself() async {
-    let l = Locator()
-    try? await Task.sleep(for: .milliseconds(300))
-    l.settle(.notDetermined)
+    let manager = FakeManager()
+    manager.permission = .notDetermined
+    let l = Locator(manager: manager)
     var done = 0
     let waits = (0..<2).map { _ in
         Task { @MainActor in
@@ -49,6 +49,7 @@ import Testing
     for _ in 0..<20 { await Task.yield() }
     l.settle(.notDetermined)
     for _ in 0..<20 { await Task.yield() }
+    #expect(manager.questions > 0)
     #expect(done == 0)
     l.settle(.denied)
     for w in waits { await w.value }

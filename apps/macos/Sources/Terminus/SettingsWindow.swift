@@ -192,8 +192,8 @@ struct SettingsPaneView: View {
             case .notifications:
                 Toggle(isOn: Binding(get: { app.leaveAlerts }, set: { app.setLeaveAlerts($0) })) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L("Notify me when to leave for class"))
-                        Hint(L("A heads-up 5 minutes before you need to leave, so you don't have to keep checking."))
+                        Text(L("Departure reminders"))
+                        Hint(L("5 minutes before you need to leave for class"))
                     }
                 }
             case .devices:
@@ -205,7 +205,6 @@ struct SettingsPaneView: View {
                     Text(verbatim: "中文").tag("zh")
                 }
                 .pickerStyle(.radioGroup)
-                Hint(L("Also used for emails and on your other devices. Place and bus names stay in English, as on the signs."))
                 Picker(L("Time format"), selection: Binding(get: { setup.clock }, set: { setup.setClock($0) })) {
                     Text(L("Follow this Mac")).tag("auto")
                     Text(L("12-hour (%@)", L("6:36 PM"))).tag("12")
@@ -213,7 +212,6 @@ struct SettingsPaneView: View {
                 }
                 .pickerStyle(.radioGroup)
                 .padding(.top, 12)
-                Hint(L("For every time terminus shows, here, on your phone and on the web."))
             case .appearance:
                 Picker(L("Theme"), selection: $theme) {
                     Text(L("Follow this Mac")).tag("auto")
@@ -222,7 +220,6 @@ struct SettingsPaneView: View {
                 }
                 .pickerStyle(.radioGroup)
                 .onChange(of: theme) { Appearance.apply() }
-                Hint(L("Only on this Mac."))
             case .account:
                 account
             case .about:
@@ -258,11 +255,8 @@ struct SettingsPaneView: View {
         Hint(L("Updates install when no terminus window is open. Turned off, terminus asks first."))
         Toggle(isOn: $sendCrashReports) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(L("Send crash reports"))
-                Hint(
-                    L(
-                        "When terminus crashes, send what broke and the app version. Now and then, send how long a screen took to load. Never who you are or where."
-                    ))
+                Text(L("Send crash and performance reports"))
+                Hint(L("Excludes your identity and location."))
             }
         }
         .padding(.top, 8)
@@ -293,11 +287,8 @@ struct SettingsPaneView: View {
                 Button(L("Sign out"), role: .destructive) { app.unpair(askedIn: askedIn) }
             }
             Divider().padding(.vertical, 8)
-            VStack(alignment: .leading, spacing: 2) {
-                Button(L("Open the account page")) { openAccountPage() }
-                    .buttonStyle(.link)
-                Hint(L("API keys, and signing out everywhere"))
-            }
+            Button(L("Manage account")) { openAccountPage() }
+                .buttonStyle(.link)
             VStack(alignment: .leading, spacing: 2) {
                 Button(L("Delete account…"), role: .destructive) { openAccountPage() }
                     .buttonStyle(.link)
@@ -320,7 +311,6 @@ private struct FavouritesPane: View {
     @State private var undoTimer: Task<Void, Never>?
 
     var body: some View {
-        Hint(L("Available in one tap from the menu bar, the phone app and its widget."))
         if setup.places.isEmpty {
             Text(L("None yet")).foregroundStyle(.secondary)
         }
@@ -345,7 +335,6 @@ private struct FavouritesPane: View {
         if setup.places.count < setup.maxPlaces {
             FavouriteSearch(app: app, setup: setup, motion: motion) { arrived($0) }
         }
-        Hint(L("To go somewhere every week, add it to your timetable."))
     }
 
     private var motion: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.22) }

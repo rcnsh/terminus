@@ -481,11 +481,6 @@ body.app .add-form { scroll-margin-bottom: calc(var(--tabbar-h) + env(safe-area-
 .compose-count { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; transition: color 0.2s; }
 .compose-count.near { color: var(--warn); }
 .compose-msg { margin: 10px 4px 0; }
-.compose-wrong { display: flex; gap: 12px; align-items: flex-start; margin-top: 20px; padding: 14px 16px; }
-.compose-wrong svg { flex: none; width: 20px; height: 20px; margin-top: 2px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.compose-wrong p { margin: 0; }
-.compose-wrong .row-title, .compose-wrong .hint { display: block; }
-.compose-wrong .hint { margin: 2px 0 0; }
 
 .done-panel { position: relative; overflow: hidden; padding: 28px 22px 24px; border-radius: 28px; background: var(--surface-2); }
 .done-panel.night { padding-top: 104px; color: #f2efeb; background: linear-gradient(#121a33, #181a30, #1c1b26); }

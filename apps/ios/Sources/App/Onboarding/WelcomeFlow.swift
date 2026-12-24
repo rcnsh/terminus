@@ -122,12 +122,8 @@ struct WelcomeView: View {
                 .buttonStyle(.primary)
                 .disabled(busy)
                 .accessibilityIdentifier("welcome.start")
-            Text(L("About a minute to set up. No email or sign-in needed."))
-                .font(.footnote)
-                .foregroundStyle(Color.muted)
-                .multilineTextAlignment(.center)
-                .padding(.vertical, 10)
-            Button(L("I already have an account")) { open(.signIn) }
+                .padding(.bottom, 12)
+            Button(L("Sign in")) { open(.signIn) }
                 .buttonStyle(.secondary)
                 .disabled(busy)
                 .accessibilityIdentifier("welcome.signIn")

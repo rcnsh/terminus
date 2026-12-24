@@ -18,10 +18,10 @@ struct SetupAlertsStep: View {
         } content: {
             VStack(spacing: 12) {
                 SetupPermissionCard(
-                    title: L("A nudge when it's time"),
-                    text: L("A heads-up 5 minutes before you need to leave for class, so you don't have to keep checking."),
+                    title: L("Departure reminders"),
+                    text: L("5 minutes before you need to leave for class"),
                     done: model.alertsOn ? L("On.") : nil,
-                    ask: model.notificationsRefused ? L("Turn on in Settings") : L("Turn on leave alerts"),
+                    ask: model.notificationsRefused ? L("Turn on in Settings") : L("Turn on reminders"),
                     id: "alerts.notify"
                 ) {
                     Task { await model.turnOnAlerts() }
@@ -30,11 +30,8 @@ struct SetupAlertsStep: View {
                 }
                 SetupPermissionCard(
                     title: L("Start from where you are"),
-                    text: L(
-                        "So directions start from your nearest stop. Your location is used only for that request, rounded to about 11 m, and never stored. Without it, terminus assumes you're at your last class or at home."
-                    ),
                     done: locator.allowed ? L("Allowed.") : nil,
-                    ask: locator.denied ? L("Turn on in Settings") : L("Continue"),
+                    ask: locator.denied ? L("Turn on in Settings") : L("Use my location"),
                     id: "alerts.location"
                 ) {
                     if locator.denied {
@@ -53,7 +50,7 @@ struct SetupAlertsStep: View {
 
 private struct SetupPermissionCard<Preview: View>: View {
     let title: String
-    let text: String
+    var text: String?
     let done: String?
     let ask: String
     let id: String
@@ -66,7 +63,7 @@ private struct SetupPermissionCard<Preview: View>: View {
             preview.accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline).foregroundStyle(Color.ink)
-                Text(text).font(.footnote).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                if let text { Text(text).font(.footnote).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true) }
                 if let done {
                     Label(done, systemImage: "checkmark")
                         .font(.subheadline.weight(.bold))

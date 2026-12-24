@@ -155,7 +155,7 @@
     "late": false,
     "goNow": "或现在走：09:06 的 R2 · 09:15 到达",
     "note": null,
-    "estimate": "根据巴士平常的间隔估计，临近时会显示实时时间。",
+    "estimate": "估计时间",
     "phase": "idle",
     "phaseText": null,
     "glance": "09:36 出发",

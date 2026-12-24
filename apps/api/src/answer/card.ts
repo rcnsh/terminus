@@ -529,7 +529,7 @@ function baseCard(a: MeAnswer, h12: boolean): BaseCard {
     );
   }
   card.note = l.note ?? null;
-  card.estimate = l.estimated ? m().estimateNote : null;
+  card.estimate = l.estimated && a.quality !== 'scheduled' ? m().estimateNote : null;
   return card;
 }
 

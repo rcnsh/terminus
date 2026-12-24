@@ -34,7 +34,10 @@ struct NowScreen: View {
                             Color.clear.frame(height: 1).id("ground")
                             CardGround(shows: shows, now: now).padding(.top, 4)
                         }
-                        LocationNotice().padding(.top, 14)
+                        if Locator.shared.undecided {
+                            Button(L("Use my location")) { Locator.shared.ask() }.accessibilityIdentifier("location.continue")
+                                .padding(.top, 14)
+                        }
                         Color.clear.frame(height: 1).id("foot")
                     }
                     .padding(.horizontal, 6)
@@ -242,13 +245,11 @@ struct CardGround: View {
             case .dayDone(let a):
                 if let u = a.card?.upcoming { UpcomingCard(upcoming: u) }
                 if a.places.isEmpty {
-                    Text(
-                        a.mode == "rest"
-                            ? L("No buses are shown until your day starts. Tap Nearby to check anyway.")
-                            : L("Tap Nearby for buses around you.")
-                    )
-                    .font(.footnote)
-                    .foregroundStyle(Color.muted)
+                    if a.mode != "rest" {
+                        Text(L("Tap Nearby for buses around you."))
+                            .font(.footnote)
+                            .foregroundStyle(Color.muted)
+                    }
                 } else {
                     Text(L("Going somewhere anyway?")).font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).padding(.top, 6)
                     ForEach(a.places, id: \.key) { p in
@@ -509,27 +510,6 @@ private struct Directions: View {
             .tint(.brand)
             .padding(.top, 4)
             .accessibilityIdentifier("directions")
-        }
-    }
-}
-
-private struct LocationNotice: View {
-    private var locator: Locator { Locator.shared }
-
-    var body: some View {
-        if !locator.allowed {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(
-                    L(
-                        "Directions can start from your nearest stop, using your location. Without it, terminus assumes you're at your last class or at home."
-                    )
-                )
-                .font(.footnote)
-                .foregroundStyle(Color.muted)
-                if locator.undecided {
-                    Button(L("Continue")) { locator.ask() }.accessibilityIdentifier("location.continue")
-                }
-            }
         }
     }
 }

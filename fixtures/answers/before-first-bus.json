@@ -89,7 +89,7 @@
     "late": false,
     "goNow": "Or go now: D2 at ~07:21 · arrive ~07:30",
     "note": null,
-    "estimate": "Estimated from the usual gap between buses. Live times show nearer the time.",
+    "estimate": null,
     "phase": "idle",
     "phaseText": null,
     "glance": "Leave 07:30",

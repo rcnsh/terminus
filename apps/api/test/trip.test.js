@@ -814,7 +814,7 @@ test('three misses of a class in a month suggest a bus earlier; accepting it mov
   const after = await next(phone);
   assert.equal(after.card.suggestion, null);
   assert.ok(Date.parse(after.leave.at) < Date.parse(before.leave.at), 'a bus earlier');
-  assert.equal(after.leave.note, 'One bus earlier, as you chose for this class');
+  assert.equal(after.leave.note, 'One bus earlier, as you chose for this class.');
 
   await call('/api/me/choice', { method: 'POST', token: phone, body: { trip: FIRST, pref: 'earlier', choice: 'undo' } });
   assert.equal((await next(phone)).leave.at, before.leave.at);

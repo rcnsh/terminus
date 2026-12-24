@@ -156,7 +156,7 @@
     "late": false,
     "goNow": "Or go now: R2 at 09:06 · arrive 09:15",
     "note": null,
-    "estimate": "Estimated from the usual gap between buses. Live times show nearer the time.",
+    "estimate": "Estimated",
     "phase": "idle",
     "phaseText": null,
     "glance": "Leave 09:36",

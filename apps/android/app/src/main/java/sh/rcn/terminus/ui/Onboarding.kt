@@ -153,7 +153,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
         if (profile == null) {
             if (state.message == null && step == 0) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
-                    Title(stringResource(R.string.where_live), stringResource(R.string.where_live_sub))
+                    Title(stringResource(R.string.where_live), stringResource(R.string.only_stops_saved))
                     HomePickerSkeleton()
                 }
                 return@Column
@@ -339,7 +339,7 @@ private fun ColumnScope.HomeStep(profile: ProfileDoc, state: AccountState, accou
         account,
         { StepButtons(state.leaving, next = next, back = null, skip = if (home) null else stringResource(R.string.later)) },
     ) {
-        Title(stringResource(R.string.where_live), stringResource(R.string.where_live_sub))
+        Title(stringResource(R.string.where_live), stringResource(R.string.only_stops_saved))
         val campus = state.campus
         if (campus == null) HomePickerSkeleton()
         else {
@@ -923,8 +923,8 @@ private fun ColumnScope.PermissionsStep(
         Title(stringResource(R.string.last_things), stringResource(R.string.last_things_sub))
         PermissionCard(
             preview = { AlertPreview() },
-            title = stringResource(R.string.alerts_title),
-            text = stringResource(R.string.notifications_text),
+            title = stringResource(R.string.notify_leave),
+            text = stringResource(R.string.notify_leave_short),
             done = mainState.leaveAlerts,
             doneText = stringResource(R.string.on_),
             ask = stringResource(R.string.turn_on_alerts),

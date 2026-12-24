@@ -39,6 +39,16 @@ extension TokenStoreTests {
         #expect(app.planDue(at: app.clock), "the first refresh always asks")
     }
 
+    @MainActor @Test func offHoursShowTheDayStartWithoutAnExtraStatus() throws {
+        let app = AppModel(snapshot: true)
+        let answer = try JSONDecoder().decode(NextAnswer.self, from: golden("rest"))
+        app.clock = parseISODate("2026-08-27T01:00:00Z")!
+        let lines = Header(model: app).lines(answer, resting: true, offline: nil, now: app.clock)
+        #expect(lines.head == "Off hours")
+        #expect(lines.big == "Day starts 10:00")
+        #expect(lines.status == nil)
+    }
+
     @MainActor @Test func anOldCardFromTodayIsShownMarkedOldAndSaysNothingInTheMenuBar() throws {
         defer { done() }
         let app = try reopened(at: staleAt.addingTimeInterval(1))

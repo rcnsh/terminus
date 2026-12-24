@@ -330,7 +330,7 @@ function Home({ nav }) {
     html`<${Tile} key=${r.code} on=${mode === 'hall' && picked === r} tab=${tabStop(r.code)} onClick=${() => pick(r)}><strong>${r.name}</strong><//>`;
   const yours = mode === 'hall' && picked ? picked.stops : stop ? [stop] : [];
   return html`
-    <${Heading} text=${t('Where your day starts')} sub=${t('Where you catch the bus in the morning and head back to at night. Only the stops are saved.')} />
+    <${Heading} text=${t('Where your day starts')} sub=${t('Only your bus stops are saved.')} />
     ${
       c
         ? html`<div role="radiogroup" aria-label=${t('Where you live')} onKeyDown=${arrowKeys}>

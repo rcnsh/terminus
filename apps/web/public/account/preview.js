@@ -86,7 +86,7 @@ function ClassPlan({ a }) {
     <${LeaveBy} a=${a} late=${late} />
     <div class=${`catch${late}`}>${c.catch}</div>
     ${c.arrive && html`<div class=${`arrive${late}`}>${c.arrive}</div>`}
-    ${(c.note || c.estimate) && html`<div class="small-print">${[c.note, c.estimate].filter(Boolean).join(' ')}</div>`}
+    ${(c.note || c.estimate) && html`<div class="small-print">${[c.estimate, c.note].filter(Boolean).join(' · ')}</div>`}
     ${c.goNow && html`<div class="go-now">${c.goNow}</div>`}
   `;
 }
@@ -241,7 +241,7 @@ function DayDone({ a, night, sky, onPlace, children }) {
         )}
       </div>`
       }
-      ${onPlace && !places.length && html`<p class="hint done-hint">${night ? t('No buses are shown until your day starts. Tap Nearby to check anyway.') : t('Tap Nearby for buses around you.')}</p>`}
+      ${onPlace && !night && !places.length && html`<p class="hint done-hint">${t('Tap Nearby for buses around you.')}</p>`}
       ${children}
     </div>
   `;

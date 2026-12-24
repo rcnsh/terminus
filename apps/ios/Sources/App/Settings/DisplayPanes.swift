@@ -15,23 +15,19 @@ struct SettingsNotificationsPane: View {
                     .accessibilityIdentifier("settings.openSettings")
             }
         }
-        SettingsGroup(title: L("Before class"), hint: L("Then updates on your ride or the next way there.")) {
+        SettingsGroup {
             SettingSwitch(
-                label: L("Notify me when to leave for class"), sub: L("A reminder 5 minutes before you need to leave"),
+                label: L("Departure reminders"), sub: L("5 minutes before you need to leave for class"),
                 isOn: Binding(get: { leave }, set: { setLeave($0) }), id: "settings.leaveAlerts")
-        }
-        .onAppear(perform: check)
-        .onChange(of: phase) { _, p in if p == .active { check() } }
-        if LiveTrip.supported {
-            SettingsGroup(
-                title: L("During a trip"),
-                hint: L("Your bus and a countdown on the Lock Screen and in the Dynamic Island, until you arrive.")
-            ) {
+            if LiveTrip.supported {
+                GroupDivider()
                 SettingSwitch(
-                    label: L("Live Activity during trips"), sub: L("The next bus and a countdown, until you arrive"),
+                    label: L("Live trip updates"), sub: L("Next bus and countdown until arrival"),
                     isOn: Binding(get: { live }, set: { setLive($0) }), id: "settings.liveActivity")
             }
         }
+        .onAppear(perform: check)
+        .onChange(of: phase) { _, p in if p == .active { check() } }
     }
 
     private func setLeave(_ on: Bool) {
@@ -69,20 +65,12 @@ struct SettingsLanguagePane: View {
     @Environment(Prefs.self) private var prefs
 
     var body: some View {
-        SettingsGroup(
-            title: L("Language"),
-            hint: L("Also used on your Mac, on the web and in emails. Place and bus names stay in English, as on the signs.")
-        ) {
+        SettingsGroup(title: L("Language")) {
             SettingSegments(
                 label: L("Language"), options: [("auto", L("Auto")), ("en", "English"), ("zh", "中文")],
                 selection: Binding(get: { prefs.lang }, set: { model.setLang($0) }), id: "settings.lang")
         }
-        SettingsGroup(
-            title: L("Time format"),
-            hint: (onIPad
-                ? L("For every time terminus shows, here, on your Mac and on the web. Auto follows this iPad.")
-                : L("For every time terminus shows, here, on your Mac and on the web. Auto follows this phone."))
-        ) {
+        SettingsGroup(title: L("Time format")) {
             SettingSegments(
                 label: L("Time format"), options: [("auto", L("Auto")), ("12", L("12-hour")), ("24", L("24-hour"))],
                 selection: Binding(get: { prefs.clock }, set: { model.setClock($0) }), id: "settings.clock")
@@ -94,19 +82,14 @@ struct SettingsAppearancePane: View {
     @Environment(Prefs.self) private var prefs
 
     var body: some View {
-        SettingsGroup(title: L("Theme"), hint: (onIPad ? L("Only on this iPad.") : L("Only on this phone."))) {
+        SettingsGroup(title: L("Theme")) {
             SettingSegments(
                 label: L("Theme"), options: [("auto", L("Auto")), ("light", L("Light")), ("dark", L("Dark"))],
                 selection: Binding(get: { prefs.theme }, set: { prefs.theme = $0 }), id: "settings.theme")
         }
-        SettingsGroup(
-            title: L("Buses near you widget"),
-            hint: (onIPad
-                ? L("Only on this iPad. With New to NUS off, the widget fits in more buses.")
-                : L("Only on this phone. With New to NUS off, the widget fits in more buses."))
-        ) {
+        SettingsGroup(title: L("Buses near you widget")) {
             SettingSwitch(
-                label: L("New to NUS"), sub: L("Says where each bus goes, by places you'll know: the MRT, UTown, PGP."),
+                label: L("Show destinations"),
                 isOn: Binding(get: { prefs.newToNus }, set: { prefs.newToNus = $0 }), id: "settings.newToNus")
         }
     }

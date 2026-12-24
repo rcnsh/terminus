@@ -36,10 +36,10 @@ final class NearbyBoardUITests: XCTestCase {
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         app.resetAuthorizationStatus(for: .location)
         app.launch()
-        allowLocation(app, lang: lang)
         let tab = app.tabBars.buttons[lang == "zh" ? "附近" : "Nearby"]
         XCTAssertTrue(tab.waitForExistence(timeout: 15), "no Nearby tab")
         tab.tap()
+        allowLocationIfAsked()
         let first = app.buttons[row]
         let came = first.waitForExistence(timeout: 15)
         if !came { shot("failed-nearby-\(name)", app) }
@@ -47,20 +47,6 @@ final class NearbyBoardUITests: XCTestCase {
         XCTAssertTrue(app.buttons["star-COM3"].waitForExistence(timeout: 10))
         sleep(1)
         return app
-    }
-
-    private func allowLocation(_ app: XCUIApplication, lang: String) {
-        let ask = app.buttons[lang == "zh" ? "继续" : "Continue"]
-        guard ask.waitForExistence(timeout: 10) else { return }
-        ask.tap()
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for label in ["Allow While Using App", "使用 App 时允许"] {
-            let b = springboard.buttons[label]
-            if b.waitForExistence(timeout: 3) {
-                b.tap()
-                return
-            }
-        }
     }
 
     private func reveal(_ e: XCUIElement, in app: XCUIApplication, margin: CGFloat = 0) {

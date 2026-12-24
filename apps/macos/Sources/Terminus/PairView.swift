@@ -13,10 +13,7 @@ struct Pair: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 IconTile(system: "bus.fill")
-                VStack(alignment: .leading, spacing: 2) {
-                    Wordmark()
-                    StatusLine(color: .gray, text: L("Not signed in"))
-                }
+                Wordmark()
             }
             .card()
 
@@ -43,10 +40,6 @@ struct Pair: View {
     private var emailCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionLabel(text: L("Sign in"))
-            Text(L("Use the email you set up terminus with. We'll send you a code to enter here."))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             TextField(L("Email"), text: $email, prompt: Text(verbatim: "you@u.nus.edu"))
                 .textFieldStyle(.roundedBorder)
                 .textContentType(.emailAddress)

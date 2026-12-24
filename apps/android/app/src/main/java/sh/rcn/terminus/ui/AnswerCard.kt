@@ -429,7 +429,7 @@ internal fun ClassPlan(answer: NextAnswer) {
     listOfNotNull(answer.leaveNote, answer.card?.estimate)
         .takeIf { it.isNotEmpty() }
         ?.let {
-            Text(it.joinToString(" "), style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(top = 4.dp))
+            Text(it.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(top = 4.dp))
         }
     answer.goNowLine?.let {
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
@@ -547,9 +547,9 @@ private fun DayDone(answer: NextAnswer, night: Boolean, aged: String?, onPlace: 
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-    } else {
+    } else if (!night) {
         Text(
-            stringResource(if (night) R.string.rest_hint_none else R.string.free_hint_none),
+            stringResource(R.string.free_hint_none),
             style = MaterialTheme.typography.bodySmall,
             color = c.onSurfaceVariant,
             modifier = Modifier.padding(top = 12.dp),

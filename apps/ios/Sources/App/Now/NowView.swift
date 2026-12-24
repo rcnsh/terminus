@@ -217,17 +217,9 @@ struct NowView: View {
             .padding(.top, under ? 14 : 0)
             .padding(.bottom, under ? 0 : 12)
         }
-        if !locator.allowed {
-            SkyNotice(
-                text: L(
-                    "Directions can start from your nearest stop, using your location. Without it, terminus assumes you're at your last class or at home."
-                )
-            ) {
-                if locator.denied {
-                    Button(L("Open settings to allow location")) { openAppSettings() }
-                } else {
-                    Button(L("Continue")) { locator.ask() }
-                }
+        if locator.denied {
+            SkyNotice(text: L("Location is off")) {
+                Button(L("Open settings to allow location")) { openAppSettings() }
             }
             .padding(.top, under ? 14 : 0)
             .padding(.bottom, under ? 0 : 12)

@@ -101,9 +101,7 @@ struct Header: View {
                 dotColor(a.quality), sure(Self.countdown(to: at, now: now, minutes: guess)),
                 sure(Self.countdown(to: at, now: now, minutes: true))
             )
-        } else if resting {
-            out.status = (.brand, restStatus, restStatus)
-        } else if let text = status(a) {
+        } else if !resting, let text = status(a) {
             out.status = (dotColor(model.showNearby ? nil : a?.quality), text, text)
         }
         if model.finding {
@@ -138,8 +136,6 @@ struct Header: View {
         if left >= 120 { return L("in %@ min", "\((left + 30) / 60)") }
         return left >= 60 ? L("in %@ min %@ s", "\(left / 60)", "\(left % 60)") : L("in %@ s", "\(left)")
     }
-
-    private var restStatus: String { L("No buses until your day starts") + updatedAt }
 
     private var updatedAt: String { model.updated.map { " · \(campusTime($0))" } ?? "" }
 

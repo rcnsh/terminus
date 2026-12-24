@@ -80,7 +80,7 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable
     listOfNotNull(answer.leaveNote, answer.card?.estimate)
         .takeIf { it.isNotEmpty() }
         ?.let {
-            Text(it.joinToString(" "), style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(top = 8.dp))
+            Text(it.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(top = 8.dp))
         }
     if (journey.bus != null && !journey.live)
         answer.qualityText?.let {

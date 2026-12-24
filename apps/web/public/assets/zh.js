@@ -10,7 +10,6 @@ window.TERMINUS_ZH = {
   '<strong>Mac:</strong> open the downloaded disk image and drag terminus to Applications. After that it keeps itself up to date.':
     '<strong>Mac：</strong>打开下载的磁盘映像，把 terminus 拖到“应用程序”。之后它会自动更新。',
   'A class no longer in your timetable': '已不在你课表里的课',
-  "A reminder before it's time to leave, then updates on your bus as your trip goes on.": '在该出发时提醒你，并在行程中更新你的巴士动态。',
   'A widget that keeps itself up to date, with your favourites one tap away, and a live notification when it’s time to go.':
     '一个会自动更新的小组件，收藏一点就到；该出发时，还有实时通知提醒你。',
   'API': 'API',
@@ -24,7 +23,13 @@ window.TERMINUS_ZH = {
   'Add an email': '添加邮箱',
   'Add an email to use terminus on your other devices too.': '添加邮箱后，也能在你的其他设备上使用 terminus。',
   'Add terminus to your Home Screen': '把 terminus 添加到主屏幕',
-  'Send crash reports': '发送崩溃报告',
+  'Excludes your identity and location.': '不含你的身份信息和位置。',
+  'Only your bus stops are saved.': '只保存你的车站。',
+  'Departure reminders': '出发提醒',
+  '5 minutes before you need to leave for class': '出发去上课前 5 分钟提醒你',
+  '<a href="/download/android">Android app</a> · <a href="/download/mac">Mac app</a>':
+    '<a href="/download/android">Android 应用</a> · <a href="/download/mac">Mac 应用</a>',
+  'Send crash and performance reports': '发送崩溃和性能报告',
   'Tap {0} at the bottom of Safari.': '点按 Safari 底部的{0}。',
   'Added {0} · used {1}': '{0} 添加 · {1} 使用过',
   'Allow for packed buses': '考虑巴士很挤的情况',
@@ -32,11 +37,7 @@ window.TERMINUS_ZH = {
   'Wait a few minutes more for a bus rather than walk.': '宁可多等几分钟巴士，也不想步行。',
   'Allow location for this site to see the buses near you.': '允许这个网站使用定位，查看你附近的巴士。',
   'Already a favourite: {0}': '已经收藏了：{0}',
-  'When terminus crashes, send what broke and the app version. Now and then, send how long a screen took to load. Never who you are or where. Only in this browser.':
-    'terminus 崩溃时，发送出错的内容和应用版本；偶尔也会发送页面加载用了多久。不会包含你是谁或你在哪里。仅限这个浏览器。',
   '{0} removed from favourites': '已取消收藏 {0}',
-  'Also used for emails and on your other devices. Place and bus names stay in English, as on the signs.':
-    '也用于邮件和你的其他设备。地点和巴士名称保持英文，与站牌一致。',
   'Android 12 or later': 'Android 12 或更高版本',
   'Count the 95, 151 and other public buses at your stops too. They have a fare, so one is the answer only when it clearly saves time.':
     '也算上你车站的 95、151 等公共巴士。它们要收费，所以只有明显省时才会推荐。',
@@ -44,8 +45,6 @@ window.TERMINUS_ZH = {
   'Public buses': '公共巴士',
   'App and home-screen widgets': '应用和主屏幕小组件',
   'Arriving': '即将到站',
-  'Available in one tap from the app, the widget and the menu bar. To go somewhere every week, add it to your timetable.':
-    '在应用、小组件和菜单栏中一键可达。每周都去的地方，可以加到课表里。',
   'Back': '返回',
   'Buildings': '建筑',
   'Bus stop': '车站',
@@ -114,8 +113,6 @@ window.TERMINUS_ZH = {
     '读取你的 NUSMods 课表，告诉你什么时候出发去上课：搭哪班校园巴士、在哪个车站上车，还是走路过去。',
   'Web': '网页版',
   'Get started': '开始',
-  'Get the <a href="/download/android">Android app</a> or <a href="/download/mac">Mac app</a> and sign in with this email, or pair it here with a code.':
-    '下载 <a href="/download/android">Android 应用</a>或 <a href="/download/mac">Mac 应用</a>并用这个邮箱登录，或在这里用代码配对。',
   'Glance': '看一眼',
   'Go home in gaps longer than': '空档超过这个时长就回家',
   'Go to my account': '前往我的账户',
@@ -215,11 +212,7 @@ window.TERMINUS_ZH = {
   'Not now': '以后再说',
   'Not saved. {0}': '没有保存。{0}',
   'Not saved. Check your connection.': '没有保存。请检查网络连接。',
-  'Notifications are blocked for this site. Allow them in your browser settings to turn this on.':
-    '这个网站的通知已被阻止。在浏览器设置中允许通知后才能开启。',
-  'Notifications are blocked. To turn them on, allow notifications for this site in your browser settings.':
-    '通知已被阻止。如需开启，请在浏览器设置中允许本网站发送通知。',
-  'Notify me when to leave': '提醒我什么时候出发',
+  'Allow notifications for this site in your browser settings.': '请在浏览器设置中允许这个网站发送通知。',
   'Try it:': '试试：',
   'We sent a code to {0}. Type it here, or open the link in the same email on this device. Both work once, for 15 minutes.':
     '我们已向 {0} 发送验证码。在这里输入，或在这台设备上打开同一封邮件里的链接。两者都只能用一次，有效 15 分钟。',
@@ -235,7 +228,6 @@ window.TERMINUS_ZH = {
   'Finding where you are…': '正在确定你的位置…',
   'These times are old': '这些时间已过时',
   'On a Mac, open the terminus menu bar app and type the code.': '在 Mac 上，打开 terminus 菜单栏应用并输入代码。',
-  'On for this device. Notifications follow your trip, as on your other devices.': '本设备已开启。通知会跟随你的行程，与其他设备一致。',
   'On your home screen': '在你的主屏幕上',
   'One bus earlier': '提早一班',
   'Ongoing': '进行中',
@@ -358,8 +350,6 @@ window.TERMINUS_ZH = {
   'Where do you live?': '你住在哪里？',
   'Where to': '去哪里',
   'Where you live': '你住在哪里',
-  'Where you catch the bus in the morning and head back to at night. Only the stops are saved.':
-    '早上在哪里搭巴士、晚上回到哪里。只保存车站。',
   'Where your day starts': '你的一天从哪里开始',
   'On your phone, your Mac and the web': '手机、Mac 和网页上都有',
   'What it does': '它能做什么',
@@ -497,8 +487,6 @@ window.TERMINUS_ZH = {
   'Ideas, problems, anything': '想法、问题，什么都可以',
   'Ideas, problems, anything: a place you want to go, something that confused you…': '想法、问题，什么都可以：想去的地方、让你困惑的地方……',
   'From': '发件人',
-  'A wrong answer?': '答案不对？',
-  'Press “Is this wrong?” under it, so we see what you saw.': '请按它下面的“答案不对？”，这样我们能看到你看到的内容。',
   'Auto': '自动',
   'Send feedback': '发送反馈',
   'Only your stops are saved.': '只保存车站。',
@@ -549,7 +537,6 @@ window.TERMINUS_ZH = {
   'Leave': '出发',
   'Going somewhere anyway?': '还是要去别的地方？',
   'Plan a trip': '规划行程',
-  'No buses are shown until your day starts. Tap Nearby to check anyway.': '在你的一天开始前不显示巴士。仍可点按“附近”查看。',
   'Tap Nearby for buses around you.': '点按“附近”查看你周围的巴士。',
   "Tell us what's wrong, or what you'd like": '告诉我们哪里有问题，或你想要什么',
   'Classes': '课',
@@ -572,9 +559,6 @@ window.TERMINUS_ZH = {
   'From NUSMods': '来自 NUSMods',
   'Your devices': '你的设备',
   'Add a device': '添加设备',
-  'For every time terminus shows, here and on your other devices. Auto follows this browser.':
-    'terminus 显示的所有时间都用这个格式，这里和你的其他设备上都是。“自动”跟随这个浏览器。',
-  'Only in this browser.': '仅限这个浏览器。',
   'Signed in': '已登录',
   'Your data': '你的数据',
   'Map data': '地图数据',
@@ -583,7 +567,6 @@ window.TERMINUS_ZH = {
   "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed. Walking routes and the map use data from OpenStreetMap contributors.":
     'terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据。步行路线和地图使用 OpenStreetMap 贡献者的数据。',
   'Use terminus in line with the NUS Acceptable Use Policy for IT Resources.': '使用 terminus 时，请遵守 NUS 的 IT 资源可接受使用政策。',
-  'Before class': '上课前',
   'To UTown · starts 10:00': '去 UTown · 10:00 开始',
   'Leave in <span class="accent-small">6 min</span>': '<span class="accent-small">6 分钟</span>后出发',
   'Leave in <em>6 min</em>': '<em>6 分钟</em>后出发',

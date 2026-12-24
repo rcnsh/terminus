@@ -47,7 +47,7 @@ top of the page compact, so the answer is on screen without scrolling:
   line says what the road's bus shows. The moon and stars stay.
 - **Now's wordmark** sits at the leading end of the chips' row instead
   of on a row of its own; the search stays at the trailing end.
-- **Notices on Now** (the location prompt, the web's install hint and
+- **Notices on Now** (the update notice, the web's install hint and
   the like) move from above the chips to straight under the card, after
   "Go later" when it shows. In two panes, that's the foot of the card's
   column.

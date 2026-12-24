@@ -64,29 +64,25 @@ struct SettingsDevicesPane: View {
                 .shimmering()
                 .skeletonSpoken()
             }
-            VStack(alignment: .leading, spacing: 8) {
-                Button(L("Add a device")) { model.newPairCode() }
-                    .buttonStyle(SettingsInkButtonStyle(full: true))
-                    .disabled(model.busy)
-                    .accessibilityIdentifier("settings.addDevice")
-                SettingsHint(L("Your Mac or another phone. You'll get an email whenever a device is added or removed.")).padding(
-                    .horizontal, 4)
-            }
-            .sheet(isPresented: Binding(get: { model.pairCode != nil }, set: { if !$0 { model.closePairCode() } })) {
-                if let code = model.pairCode { SettingsPairCodeSheet(code: code) { model.closePairCode() }.centredSheet() }
-            }
-            .alert(
-                removing.map { L("Remove %@?", $0.name ?? settingsPlatformName($0) ?? L("this device")) } ?? "",
-                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing
-            ) { d in
-                Button(L("Remove"), role: .destructive) { model.removeDevice(d) }
-                Button(L("Cancel"), role: .cancel) {}
-            } message: { d in
-                Text(
-                    d.current == true
-                        ? (onIPad ? L("This iPad will be signed out.") : L("This phone will be signed out."))
-                        : L("It will be signed out, and you'll receive an email confirming this."))
-            }
+            Button(L("Add a device")) { model.newPairCode() }
+                .buttonStyle(SettingsInkButtonStyle(full: true))
+                .disabled(model.busy)
+                .accessibilityIdentifier("settings.addDevice")
+                .sheet(isPresented: Binding(get: { model.pairCode != nil }, set: { if !$0 { model.closePairCode() } })) {
+                    if let code = model.pairCode { SettingsPairCodeSheet(code: code) { model.closePairCode() }.centredSheet() }
+                }
+                .alert(
+                    removing.map { L("Remove %@?", $0.name ?? settingsPlatformName($0) ?? L("this device")) } ?? "",
+                    isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing
+                ) { d in
+                    Button(L("Remove"), role: .destructive) { model.removeDevice(d) }
+                    Button(L("Cancel"), role: .cancel) {}
+                } message: { d in
+                    Text(
+                        d.current == true
+                            ? (onIPad ? L("This iPad will be signed out.") : L("This phone will be signed out."))
+                            : L("It will be signed out, and you'll receive an email confirming this."))
+                }
         }
     }
 
@@ -310,16 +306,14 @@ struct SettingsAccountPane: View {
             }
             if app.email != nil {
                 GroupDivider()
-                SettingLink(title: L("Account page"), sub: L("API keys, and signing out everywhere"), away: true) {
+                SettingLink(title: L("Manage account"), away: true) {
                     openInSafari("\(Api.linkBase)/account")
                 }
             }
             GroupDivider()
             SettingSwitch(
-                label: L("Send crash reports"),
-                sub: L(
-                    "When terminus crashes, send what broke and the app version. Now and then, send how long a screen took to load. Never who you are or where."
-                ), isOn: $sendCrashReports, id: "settings.crashReports")
+                label: L("Send crash and performance reports"), sub: L("Excludes your identity and location."), isOn: $sendCrashReports,
+                id: "settings.crashReports")
         }
         SettingsGroup {
             if app.email == nil {
@@ -460,18 +454,6 @@ struct SettingsFeedbackPane: View {
                 SettingsHint(L("Thanks. Your feedback was sent.")).padding(.horizontal, 4).announced(L("Thanks. Your feedback was sent."))
             }
             if let result { SettingsHint(result, color: .bad).padding(.horizontal, 4).announced(result) }
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "exclamationmark.bubble").font(.title3).foregroundStyle(Color.muted).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("A wrong answer?")).fontWeight(.medium).foregroundStyle(Color.ink)
-                    SettingsHint(L("Press \"Is this wrong?\" under it, so we see what you saw."))
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.line))
-            .accessibilityElement(children: .combine)
         }
     }
 }

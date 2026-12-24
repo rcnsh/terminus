@@ -144,15 +144,9 @@ internal fun WelcomeScreen(
                 Button(onClick = onStart, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                     Text(if (busy) stringResource(R.string.starting) else stringResource(R.string.get_started))
                 }
-                Text(
-                    stringResource(R.string.welcome_caption),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
+                Spacer(Modifier.height(12.dp))
                 OutlinedButton(onClick = onSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                    Text(stringResource(R.string.have_account))
+                    Text(stringResource(R.string.sign_in))
                 }
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onPair) { Text(stringResource(R.string.pair_instead)) }

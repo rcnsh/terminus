@@ -113,7 +113,7 @@ private fun DiagnosticsGroup() {
     val allowed = stringResource(R.string.diag_allowed)
     val notAllowed = stringResource(R.string.diag_not_allowed)
     fun yes(b: Boolean?) = if (b == false) notAllowed else allowed
-    Group(stringResource(R.string.diagnostics), stringResource(DeviceKind.word(R.string.diagnostics_hint))) {
+    Group(stringResource(R.string.diagnostics), stringResource(R.string.diagnostics_hint)) {
         ValueRow(stringResource(R.string.diag_server), f.server.substringAfter("://"))
         RowDivider()
         val clock = f.skewMs / 1000
@@ -168,7 +168,6 @@ private fun DiagnosticsGroup() {
                     android.widget.Toast.makeText(ctx, L.s(R.string.diag_copied), android.widget.Toast.LENGTH_SHORT).show()
                 }
             },
-            sub = stringResource(R.string.diag_copy_sub),
         )
     }
 }
@@ -177,7 +176,7 @@ private fun DiagnosticsGroup() {
 private fun RequestsGroup() {
     val changes by RequestLog.changes.collectAsState()
     val entries = remember(changes) { RequestLog.entries() }
-    Group(stringResource(R.string.requests), stringResource(R.string.requests_hint)) {
+    Group(stringResource(R.string.requests)) {
         if (entries.isEmpty()) ValueRow(stringResource(R.string.requests_none), "")
         val noAnswer = stringResource(R.string.request_no_answer)
         entries.forEachIndexed { i, r ->
@@ -194,15 +193,15 @@ private fun RequestsGroup() {
 }
 
 @Composable
-private fun ActionRow(title: String, onClick: () -> Unit, sub: String) {
-    Column(
+private fun ActionRow(title: String, onClick: () -> Unit) {
+    Row(
         Modifier.fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 52.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
-        Hint(sub)
     }
 }
 

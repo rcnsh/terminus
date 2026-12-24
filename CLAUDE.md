@@ -201,6 +201,11 @@ node apps/api/scripts/dev/dev-stub.mjs # local Worker on :8787 with a fake feed 
 - **User-facing copy** is short, plain and concrete, in British spelling
   (colour, metres), with no jargon. It names what the user sees ("the map", "your stop"),
   not internals.
+- **Default to no supporting text.** Name what a control does. Add a
+  short line only when it changes the decision, such as when a reminder
+  arrives or what data is shared. Skip instructions for visible controls,
+  platform lists and implementation details. Keep privacy details in the
+  privacy policy.
 - **The interface explains itself.** Someone glancing at the screen for
   the first time should know what each thing is and what each control
   will do, from how it looks and where it sits alone: not from a tooltip,

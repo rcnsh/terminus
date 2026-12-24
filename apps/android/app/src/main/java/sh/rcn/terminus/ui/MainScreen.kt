@@ -135,7 +135,6 @@ internal fun MainScreen(
 ) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val location = rememberLocationAsk { vm.load() }
     val old = oldNow(state.answer)
     if (state.answer != null) {
         ReportDrawn()
@@ -155,7 +154,6 @@ internal fun MainScreen(
 
     LaunchedEffect(Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            location.recheck()
             whileCardShows(vm.launch.takeAskedAhead(), load = { waiting -> vm.load(waiting = waiting) }) {
                 maxOf(POLL_MS, sh.rcn.terminus.Quiet.waitMs())
             }
@@ -196,8 +194,6 @@ internal fun MainScreen(
                     }
                 }
             }
-
-        if (!location.allowed) LocationCard(stringResource(R.string.location_ask), location, place)
     }
     CompositionLocalProvider(LocalSky provides sky) {
         Box(Modifier.fillMaxSize()) {

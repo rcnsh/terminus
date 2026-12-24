@@ -216,7 +216,7 @@ struct ClassPlan: View {
             }
             if let arrive = a.card?.arrive { Text(arrive).font(.subheadline).foregroundStyle(late ? inks.late : inks.muted) }
             let small = [a.leaveNote, a.card?.estimate].compactMap { $0 }
-            if !small.isEmpty { Text(small.joined(separator: " ")).font(.footnote).foregroundStyle(inks.muted).padding(.top, 4) }
+            if !small.isEmpty { Text(small.joined(separator: "\n")).font(.footnote).foregroundStyle(inks.muted).padding(.top, 4) }
             if let goNow = a.card?.goNow {
                 Rectangle().fill(inks.line).frame(height: 1).padding(.vertical, 8)
                 Text(goNow).font(.subheadline).foregroundStyle(inks.muted)
@@ -323,13 +323,12 @@ struct DayDoneGround: View {
 
     var body: some View {
         if answer.places.isEmpty {
-            Text(
-                answer.mode == "rest"
-                    ? L("No buses are shown until your day starts. Tap Nearby to check anyway.") : L("Tap Nearby for buses around you.")
-            )
-            .font(.footnote)
-            .foregroundStyle(Color.muted)
-            .padding(.top, 4)
+            if answer.mode != "rest" {
+                Text(L("Tap Nearby for buses around you."))
+                    .font(.footnote)
+                    .foregroundStyle(Color.muted)
+                    .padding(.top, 4)
+            }
         } else {
             SectionLabel(L("Going somewhere anyway?"))
                 .padding(.top, 4)

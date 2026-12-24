@@ -7,10 +7,7 @@ struct SettingsFavouritesPane: View {
 
     var body: some View {
         if let p = model.profile {
-            SettingsGroup(
-                title: L("Your favourites"),
-                hint: note ?? L("Available in one tap from Now and the widgets. To go somewhere every week, add it to your timetable.")
-            ) {
+            SettingsGroup(title: L("Your favourites"), hint: note) {
                 ForEach(p.places) { place in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {

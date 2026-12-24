@@ -141,11 +141,11 @@ test('often packed: leave-by aims one bus earlier and says why; off, it only war
 
   const careful = leaveBy({ ...base, arriveBy, crowdRisk: risk });
   assert.equal(Date.parse(careful.at), THU + 12 * MIN - walk);
-  assert.match(careful.note, /D2 is often busy at COM 3 around then, so this is one bus earlier/);
+  assert.equal(careful.note, 'One bus earlier because D2 is often busy at COM 3.');
 
   const warned = leaveBy({ ...base, arriveBy: { ...arriveBy, fullBusMargin: false }, crowdRisk: risk });
   assert.equal(Date.parse(warned.at), THU + 25 * MIN - walk);
-  assert.equal(warned.note, 'D2 is often busy at COM 3 around then, and may be full');
+  assert.equal(warned.note, 'D2 may be full at COM 3.');
 });
 
 test("a class's full-bus risk is read from D1 while the arrivals are, not after", async () => {

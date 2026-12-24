@@ -296,7 +296,7 @@ after it the feed knows (`later`), and
   their faculties' stops), each once and never the place you're at. For
   someone who doesn't know the routes yet: `towards` tells a regular which
   way a bus goes, `via` whether it goes past the MRT. The Android widget's
-  "New to NUS" setting shows it; empty when it passes none;
+  "Show destinations" setting shows it; empty when it passes none;
 - `crowd`: how full the bus in `etaS` is, from the feed, null without one;
 - `endsAt`: when the service stops running today (`serviceEndsAt`), null
   when its hours are unknown or it isn't running;
@@ -2067,7 +2067,7 @@ map; and Settings. It uses the same routes as the account page, with the session
   An answer that doesn't say changes nothing. A batch goes on a timer or as the
   page is put away, at most one a minute for the whole browser
   (`terminus.timingsSent` in `localStorage` holds when), of a random 20 when
-  more wait. It has no cookie and is never tried again. "Send crash reports"
+  more wait. It has no cookie and is never tried again. "Send crash and performance reports"
   turned off silences this too.
 
   **The service worker** passes a live reply through as it came. In the copy it

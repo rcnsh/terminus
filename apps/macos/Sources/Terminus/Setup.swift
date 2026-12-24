@@ -968,7 +968,7 @@ struct HomeStep: View {
     var body: some View {
         StepTitle(
             title: L("Where do you live?"),
-            sub: L("Where you catch the bus in the morning and head back to at night. Only the stops are saved."))
+            sub: L("Only your bus stops are saved."))
         if let campus = setup.campus {
             Picker(
                 L("Residence"),
@@ -1137,17 +1137,11 @@ private struct PermissionsStep: View {
 
     var body: some View {
         StepTitle(title: L("Two more things"), sub: L("Both are optional. You can change them later in Settings."))
-        Text(L("Notifications")).font(.headline).accessibilityAddTraits(.isHeader)
-        Text(L("A reminder 5 minutes before you need to leave for class, and another when it's time to go."))
+        Text(L("Departure reminders")).font(.headline).accessibilityAddTraits(.isHeader)
+        Text(L("5 minutes before you need to leave for class"))
             .fixedSize(horizontal: false, vertical: true)
-        if app.leaveAlerts { Hint(L("On.")) } else { Button(L("Turn on leave alerts")) { app.setLeaveAlerts(true) } }
-        Text(L("Location")).font(.headline).accessibilityAddTraits(.isHeader).padding(.top, 10)
-        Text(
-            L(
-                "So directions start from your nearest stop. Your location is used only for that request, rounded to about 11 m, and never stored."
-            )
-        )
-        .fixedSize(horizontal: false, vertical: true)
+        if app.leaveAlerts { Hint(L("On.")) } else { Button(L("Turn on reminders")) { app.setLeaveAlerts(true) } }
+        Text(L("Start from my nearest stop")).font(.headline).accessibilityAddTraits(.isHeader).padding(.top, 10)
         if app.needsLocation {
             Button(L("Allow location")) { app.askLocation() }
         } else if app.locationDenied {
@@ -1214,7 +1208,6 @@ struct DevicesView: View {
                     }
                     .padding(.vertical, 2)
                 }
-                Hint(L("Removing a device signs it out. You'll get an email whenever a device is added or removed."))
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(0..<2, id: \.self) { i in

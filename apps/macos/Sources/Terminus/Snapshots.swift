@@ -17,7 +17,7 @@
                  "departsAt":"\(departs)",
                  "timing":{"status":"on-time","text":"Arrive 09:52 · 8 min early","classAt":"\(classAt)","reachAt":"\(reach)"},
                  "leave":{"at":"\(leaves)","estimated":true,"svc":"D2","stop":"PGP","board":"\(boards)","arrive":"\(arrives)"},
-                 "card":{"kind":"class","actions":[{"id":"skipped","label":"Not going","trip":"2:840:UTOWN"},{"id":"away","label":"Not on campus today","trip":"2:840:UTOWN"}],"crowd":"Crowding: low","leaveBy":"Leave by ~\(t(1080))","catch":"Catch the ~\(t(1380)) D2 at PGP","arrive":"Arrive ~\(t(1980)) · 3 min early","goNow":"Or go now: D2 at \(t(240)) · arrive \(t(840))","estimate":"Estimated from the usual gap between buses. Live times show nearer the time."},
+                 "card":{"kind":"class","actions":[{"id":"skipped","label":"Not going","trip":"2:840:UTOWN"},{"id":"away","label":"Not on campus today","trip":"2:840:UTOWN"}],"crowd":"Crowding: low","leaveBy":"Leave by ~\(t(1080))","catch":"Catch the ~\(t(1380)) D2 at PGP","arrive":"Arrive ~\(t(1980)) · 3 min early","goNow":"Or go now: D2 at \(t(240)) · arrive \(t(840))","estimate":"Estimated"},
                  "arrivals":[{"svc":"D2","crowd":"low"}],
                  "quality":"live","asOf":"\(iso(0))","mode":"trip","dest":{"to":"UTOWN","label":"GEA1000 @ UTown","why":"class"},
                  "places":[{"key":"mrt","label":"KR MRT"},{"key":"utown","label":"UTown"},{"key":"gym","label":"Gym"}]}

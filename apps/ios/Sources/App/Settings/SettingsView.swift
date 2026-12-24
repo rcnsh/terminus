@@ -187,7 +187,8 @@ private struct SettingsList: View {
             guard let p else { return (nil, .plain) }
             return (p.places.isEmpty ? L("None yet") : p.places.map(\.label).joined(separator: settingsListSep), .plain)
         case .notifications:
-            let on = [TripPrefs.leaveAlerts ? L("Leave alerts") : nil, TripPrefs.liveActivity ? L("Live Activity") : nil].compactMap { $0 }
+            let on = [TripPrefs.leaveAlerts ? L("Departure reminders") : nil, TripPrefs.liveActivity ? L("Live trip updates") : nil]
+                .compactMap { $0 }
             return on.isEmpty ? (L("All off"), .off) : (on.joined(separator: settingsListSep), .plain)
         case .language:
             let lang =
@@ -204,7 +205,7 @@ private struct SettingsList: View {
                 }
             return ([lang, clock].compactMap { $0 }.joined(separator: " · "), .plain)
         case .appearance:
-            let parts = [settingsThemeName(prefs.theme), prefs.newToNus ? L("New to NUS") : nil]
+            let parts = [settingsThemeName(prefs.theme), prefs.newToNus ? L("Show destinations") : nil]
             return (parts.compactMap { $0 }.joined(separator: " · "), .plain)
         case .devices:
             if app.email == nil { return (L("Add an email to use other devices"), .plain) }

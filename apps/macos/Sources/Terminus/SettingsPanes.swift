@@ -466,7 +466,7 @@ private struct DiagnosticsSection: View {
                         row(L("Server"), URL(string: f.server)?.host ?? f.server)
                         row(L("This Mac's clock"), clock(f.skewS))
                         row(L("Notifications"), f.notifications.map { $0 ? L("Allowed") : L("Not allowed") } ?? L("Not asked yet"))
-                        row(L("Leave alerts"), f.leaveAlerts ? L("On") : L("Off"))
+                        row(L("Departure reminders"), f.leaveAlerts ? L("On") : L("Off"))
                         row(L("Next alert"), f.nextReminder.map { $0.formatted(date: .omitted, time: .standard) } ?? L("None"))
                         row(L("Last answer"), f.answerAt.map { ago($0, now: context.date) } ?? L("Never"))
                     }
@@ -476,10 +476,7 @@ private struct DiagnosticsSection: View {
                 Button(L("Copy diagnostics")) { copy() }
                 if copied { Hint(L("Copied")) }
             }
-            Hint(
-                L(
-                    "What the app is doing, for a bug report, with the recent requests. It stays on this Mac unless you copy it, and leaves out your account and where you are."
-                ))
+            Hint(L("Diagnostics exclude your account and location."))
         }
         .task {
             while !Task.isCancelled {
@@ -537,7 +534,6 @@ private struct RequestsSection: View {
                     }
                 }
             }
-            Hint(L("The last 50 this app made to terminus since it started, newest first. Only the path is kept, never where you are."))
         }
     }
 }
@@ -608,20 +604,6 @@ struct FeedbackPane: View {
                         result)
                 }
             }
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.bubble")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("A wrong answer?")).fontWeight(.semibold)
-                    Text(L("Choose “Report a wrong answer…” from the menu at the bottom, so we see what you saw."))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .card(padding: 10)
-            .accessibilityElement(children: .combine)
         }
     }
 

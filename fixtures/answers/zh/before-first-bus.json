@@ -89,7 +89,7 @@
     "late": false,
     "goNow": "或现在走：约 07:21 的 D2 · 约 07:30 到达",
     "note": null,
-    "estimate": "根据巴士平常的间隔估计，临近时会显示实时时间。",
+    "estimate": null,
     "phase": "idle",
     "phaseText": null,
     "glance": "07:30 出发",

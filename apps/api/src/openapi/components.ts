@@ -1253,7 +1253,7 @@ export function components(): Record<string, unknown> {
                   note: { type: ['string', 'null'], description: 'Class only: why the leave-by is earlier than it could be.' },
                   estimate: {
                     type: ['string', 'null'],
-                    description: 'Class only: said under a leave-by that rests on the usual gap between buses.',
+                    description: 'Class only: label for an estimated leave time when quality does not already say it is estimated.',
                   },
                   fromNus: {
                     type: 'boolean',

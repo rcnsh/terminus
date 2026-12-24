@@ -86,7 +86,7 @@ targets:
         BGTaskSchedulerPermittedIdentifiers: [sh.rcn.terminus.refresh]
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true
-        NSLocationWhenInUseUsageDescription: So directions start from your nearest stop. It's rounded to about 11 m and never saved on the server; the phone keeps the last one for 2 hours at most, for the widgets.
+        NSLocationWhenInUseUsageDescription: terminus uses your location to find your nearest bus stop.
         NSCameraUsageDescription: To scan a pairing code from another device.
         CFBundleURLTypes:
           - CFBundleURLName: sh.rcn.terminus
@@ -209,7 +209,7 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: sh.rcn.terminus$(TERMINUS_SUFFIX)
         WKRunsIndependentlyOfCompanionApp: false
-        NSLocationWhenInUseUsageDescription: So directions start from your nearest stop. It's rounded to about 11 m and never saved on the server; the watch keeps the last one for 2 hours at most, for its complications.
+        NSLocationWhenInUseUsageDescription: terminus uses your location to find your nearest bus stop.
     entitlements:
       path: Support/Watch.entitlements
       properties:

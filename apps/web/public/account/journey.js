@@ -114,7 +114,7 @@ export function Journey({ a, sky = false, lead = null, steps = null }) {
   const j = a.card.journey;
   const now = useNow(a, j);
   const late = a.card.late ? ' late' : '';
-  const small = [a.leave?.note, a.card.estimate].filter(Boolean).join(' ');
+  const small = [a.card.estimate, a.leave?.note].filter(Boolean).join(' · ');
   const top = (head) =>
     sky
       ? html`<div class="sky-head"><${Celestial} />${lead}${head}</div><${Horizon} ...${onTheRoad(j, now)} shuttle=${false} />${j.bus && html`<${RoadLine} j=${j} now=${now} />`}`

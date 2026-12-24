@@ -889,9 +889,8 @@ function sharedLink() {
 }
 
 const pushable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-const OFF = t("A reminder before it's time to leave, then updates on your bus as your trip goes on.");
-const ON = t('On for this device. Notifications follow your trip, as on your other devices.');
-const push = store({ on: false, text: OFF, button: true });
+const reminder = t('5 minutes before you need to leave for class');
+const push = store({ on: false, text: reminder, button: true });
 
 function b64urlBytes(s) {
   const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4));
@@ -932,7 +931,7 @@ async function setupPush() {
   if (perm === 'denied')
     return push.set({
       on: false,
-      text: t('Notifications are blocked for this site. Allow them in your browser settings to turn this on.'),
+      text: t('Allow notifications for this site in your browser settings.'),
       button: false,
     });
   let on = false;
@@ -947,21 +946,21 @@ async function setupPush() {
       on = false;
     }
   }
-  push.set({ on, text: on ? ON : OFF, button: true });
+  push.set({ on, text: reminder, button: true });
 }
 
 async function togglePush() {
   try {
     if (push.get().on) {
       await unsubscribe();
-      push.set({ on: false, text: OFF, button: true });
+      push.set({ on: false, text: reminder, button: true });
     } else if ((await Notification.requestPermission()) === 'granted') {
       await subscribe();
-      push.set({ on: true, text: ON, button: true });
+      push.set({ on: true, text: reminder, button: true });
     } else {
       push.set({
         on: false,
-        text: t('Notifications are blocked. To turn them on, allow notifications for this site in your browser settings.'),
+        text: t('Allow notifications for this site in your browser settings.'),
         button: true,
       });
     }
@@ -985,10 +984,9 @@ function Notify() {
   return html`
     <div class="trips">
       <section class="trips-group">
-        <h3 class="eyebrow">${t('Before class')}</h3>
         <div class="card settings-list">
           <div class="field">
-            <label for="notify-on">${t('Notify me when to leave')}<span class="field-sub">${s.text}</span></label>
+            <label for="notify-on">${t('Departure reminders')}<span class="field-sub">${s.text}</span></label>
             ${
               s.button &&
               html`<div class="field-control">

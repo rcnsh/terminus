@@ -132,16 +132,7 @@ private struct DiagnosticsGroup: View {
     @State private var facts: Diagnostics.Facts?
 
     var body: some View {
-        SettingsGroup(
-            title: L("Diagnostics"),
-            hint: (onIPad
-                ? L(
-                    "What the app is doing, for a bug report. It stays on this iPad unless you copy it, and leaves out your account and where you are."
-                )
-                : L(
-                    "What the app is doing, for a bug report. It stays on this phone unless you copy it, and leaves out your account and where you are."
-                ))
-        ) {
+        SettingsGroup(title: L("Diagnostics"), hint: L("Diagnostics exclude your account and location.")) {
             if let f = facts {
                 TimelineView(.periodic(from: .now, by: 1)) { tick in
                     VStack(alignment: .leading, spacing: 0) {
@@ -172,15 +163,12 @@ private struct DiagnosticsGroup: View {
                 GroupDivider()
             }
             Button(action: copy) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("Copy diagnostics")).foregroundStyle(Color.brand)
-                    SettingsHint(L("With the recent requests, as text to paste into a bug report"))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(minHeight: 52)
-                .contentShape(Rectangle())
+                Text(L("Copy diagnostics")).foregroundStyle(Color.brand)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .frame(minHeight: 52)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(SettingsRowPressStyle())
             .accessibilityIdentifier("settings.diagnostics.copy")
@@ -212,10 +200,7 @@ private struct DiagnosticsGroup: View {
 
 private struct RequestsGroup: View {
     var body: some View {
-        SettingsGroup(
-            title: L("Recent requests"),
-            hint: L("The last 50 this app made to terminus since it started, newest first. Only the path is kept, never where you are.")
-        ) {
+        SettingsGroup(title: L("Recent requests")) {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 let entries = RequestLog.entries
                 VStack(alignment: .leading, spacing: 0) {

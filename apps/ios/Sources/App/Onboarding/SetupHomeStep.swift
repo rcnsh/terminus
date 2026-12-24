@@ -6,7 +6,7 @@ struct SetupHomeStep: View {
     var body: some View {
         SetupPage(
             title: L("Where do you live?"),
-            sub: L("Where you catch the bus in the morning and head back to at night. Only the stops are saved."), model: model
+            sub: L("Only your bus stops are saved."), model: model
         ) {
             SetupButtons(skip: model.homeStops.isEmpty ? L("I'll do this later") : nil, next: model.next)
         } content: {

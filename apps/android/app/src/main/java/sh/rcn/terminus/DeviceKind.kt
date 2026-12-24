@@ -35,16 +35,12 @@ object DeviceKind {
             R.string.signed_out_removed to R.string.signed_out_removed_tablet,
             R.string.signed_out_unused to R.string.signed_out_unused_tablet,
             R.string.tap_to_pair to R.string.tap_to_pair_tablet,
-            R.string.theme_hint to R.string.theme_hint_tablet,
             R.string.which_setup_text to R.string.which_setup_text_tablet,
-            R.string.diagnostics_hint to R.string.diagnostics_hint_tablet,
             R.string.diag_push_unavailable to R.string.diag_push_unavailable_tablet,
             R.string.no_space_left to R.string.no_space_left_tablet,
             R.string.no_browser to R.string.no_browser_tablet,
-            R.string.new_to_nus_hint to R.string.new_to_nus_hint_tablet,
             R.string.pair_title to R.string.pair_title_tablet,
             R.string.pair_scan to R.string.pair_scan_tablet,
             R.string.this_phone_tag to R.string.this_phone_tag_tablet,
-            R.string.time_format_hint_auto to R.string.time_format_hint_auto_tablet,
         )
 }

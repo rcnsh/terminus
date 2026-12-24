@@ -550,7 +550,7 @@ private fun SettingsPageContent(
         SettingsPage.Language ->
             Groups {
                 LanguagePicker(account)
-                Group(stringResource(R.string.time_format), stringResource(DeviceKind.word(R.string.time_format_hint_auto))) {
+                Group(stringResource(R.string.time_format)) {
                     ClockPills(state.profile, account)
                 }
             }
@@ -627,72 +627,52 @@ private fun FeedbackPage(state: AccountState, account: AccountViewModel, onAddEm
     var note by rememberSaveable { mutableStateOf("") }
     val c = MaterialTheme.colorScheme
     val count by animateColorAsState(if (note.length >= FEEDBACK_NEAR) c.tertiary else c.onSurfaceVariant, label = "count")
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Group(null) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.feedback_from), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    email,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            RowDivider()
-            TextField(
-                value = note,
-                onValueChange = { note = it.take(FEEDBACK_MAX) },
-                placeholder = { Text(stringResource(R.string.feedback_placeholder)) },
-                minLines = 6,
-                maxLines = 10,
-                colors =
-                    TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent,
-                    ),
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = L.s(R.string.feedback_label) },
+    Group(null) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.feedback_from), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                email,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            RowDivider()
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "${note.length} / $FEEDBACK_MAX",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = count,
-                    modifier = Modifier.weight(1f),
-                )
-                InkButton(
-                    stringResource(R.string.send),
-                    { account.sendFeedback(note) { note = "" } },
-                    enabled = note.isNotBlank() && !state.busy,
-                )
-            }
         }
-        Group(null) {
-            Row(Modifier.padding(16.dp)) {
-                Icon(
-                    painterResource(R.drawable.ic_chat),
-                    contentDescription = null,
-                    tint = c.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp).size(20.dp),
-                )
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(
-                        stringResource(R.string.feedback_wrong_title),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Hint(stringResource(R.string.feedback_wrong_hint), Modifier.padding(top = 2.dp))
-                }
-            }
+        RowDivider()
+        TextField(
+            value = note,
+            onValueChange = { note = it.take(FEEDBACK_MAX) },
+            placeholder = { Text(stringResource(R.string.feedback_placeholder)) },
+            minLines = 6,
+            maxLines = 10,
+            colors =
+                TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                ),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = L.s(R.string.feedback_label) },
+        )
+        RowDivider()
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "${note.length} / $FEEDBACK_MAX",
+                style = MaterialTheme.typography.labelMedium,
+                color = count,
+                modifier = Modifier.weight(1f),
+            )
+            InkButton(
+                stringResource(R.string.send),
+                { account.sendFeedback(note) { note = "" } },
+                enabled = note.isNotBlank() && !state.busy,
+            )
         }
     }
 }
@@ -719,7 +699,7 @@ private fun NotificationSettings(main: MainViewModel) {
     }
     val openSettings = { ctx.openAppSettings() }
     if (off) Column { Refused(stringResource(R.string.notifications_off), openSettings, inCard = false) }
-    Group(stringResource(R.string.heading_before_class), stringResource(R.string.notify_leave_more)) {
+    Group(null) {
         NotifyToggle(
             stringResource(R.string.notify_leave),
             stringResource(R.string.notify_leave_short),
@@ -729,8 +709,7 @@ private fun NotificationSettings(main: MainViewModel) {
             inCard = true,
             channel = LeaveAlerts.CHANNEL,
         )
-    }
-    Group(stringResource(R.string.heading_during_trip), stringResource(R.string.during_trip_hint)) {
+        RowDivider()
         NotifyToggle(
             stringResource(R.string.live_notification),
             stringResource(R.string.live_notification_short),
@@ -851,7 +830,6 @@ private fun AccountSection(
             LinkRow(
                 stringResource(R.string.account_page),
                 { ctx.openWeb("${BuildConfig.LINK_BASE}/account") },
-                sub = stringResource(R.string.account_page_sub),
                 away = true,
             )
         }
@@ -978,10 +956,7 @@ private fun Devices(state: AccountState, account: AccountViewModel, main: MainVi
             }
         }
     }
-    Column {
-        InkButton(stringResource(R.string.add_device), account::newPairCode, Modifier.fillMaxWidth())
-        Hint(stringResource(R.string.add_device_hint), Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp))
-    }
+    InkButton(stringResource(R.string.add_device), account::newPairCode, Modifier.fillMaxWidth())
 
     removing?.let { d ->
         AlertDialog(
@@ -1225,7 +1200,7 @@ private fun Favourites(profile: ProfileDoc, campus: Campus?, account: AccountVie
     var picked by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val notices = LocalNotices.current
-    Group(stringResource(R.string.heading_your_favourites), note ?: stringResource(R.string.favourites_hint)) {
+    Group(stringResource(R.string.heading_your_favourites), note) {
         for (p in profile.places) {
             key(p.key) {
                 FoldRow(shown = p.key !in leaving, arriving = drawn) {
@@ -1312,11 +1287,11 @@ private fun NearbyWidgetSettings() {
         exact = LeaveAlerts.canBeExact(ctx)
         onPauseOrDispose {}
     }
-    Group(stringResource(R.string.nearby_widget), stringResource(DeviceKind.word(R.string.new_to_nus_hint))) {
+    Group(stringResource(R.string.nearby_widget)) {
         FieldRow(
             stringResource(R.string.widget_minutes),
             Modifier.clickable { runCatching { ctx.startActivity(LeaveAlerts.exactAlarmSettings(ctx)) } },
-            sub = stringResource(if (exact) R.string.widget_minutes_on else R.string.widget_minutes_off),
+            sub = stringResource(if (exact) R.string.allowed else R.string.widget_minutes_off),
         ) {
             if (!exact)
                 OutlinedButton(onClick = { runCatching { ctx.startActivity(LeaveAlerts.exactAlarmSettings(ctx)) } }) {
@@ -1330,7 +1305,6 @@ private fun NearbyWidgetSettings() {
                 NewToNus.set(ctx, it)
                 scope.launch { redrawWidgets(ctx) }
             },
-            sub = stringResource(R.string.new_to_nus_sub),
         ) {
             Switch(checked = on, onCheckedChange = null)
         }
@@ -1341,7 +1315,7 @@ private fun NearbyWidgetSettings() {
 private fun ThemePicker() {
     val ctx = LocalContext.current
     var pref by remember { mutableStateOf(Theme.pref(ctx)) }
-    Group(stringResource(R.string.theme), stringResource(DeviceKind.word(R.string.theme_hint))) {
+    Group(stringResource(R.string.theme)) {
         Pills(
             listOf(
                 Theme.AUTO to stringResource(R.string.auto),
@@ -1375,7 +1349,7 @@ private fun ClockPills(profile: ProfileDoc?, account: AccountViewModel) {
 @Composable
 private fun LanguagePicker(account: AccountViewModel) {
     val ctx = LocalContext.current
-    Group(stringResource(R.string.language), stringResource(R.string.language_hint)) {
+    Group(stringResource(R.string.language)) {
         Pills(
             listOf(Lang.AUTO to stringResource(R.string.auto), Lang.EN to "English", Lang.ZH to "中文"),
             Lang.pref(ctx),

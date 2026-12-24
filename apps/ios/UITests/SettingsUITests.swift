@@ -250,7 +250,8 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "1")
         shot("settings-appearance-new-to-nus", app)
         back(app)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'New to NUS'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'Show destinations'")).firstMatch.waitForExistence(timeout: 5))
     }
 
     func testAboutDeveloper() throws {

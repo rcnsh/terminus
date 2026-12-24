@@ -63,7 +63,7 @@
     "late": false,
     "goNow": null,
     "note": null,
-    "estimate": "Estimated from the usual gap between buses. Live times show nearer the time.",
+    "estimate": null,
     "phase": "waiting",
     "phaseText": "Change buses",
     "glance": "P 09:42",

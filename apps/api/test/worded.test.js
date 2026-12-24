@@ -62,6 +62,15 @@ test('"to" says where the service goes: the next stop, then its end, or that it 
   );
 });
 
+test('an estimated leave time gets one estimate label even when the whole journey is scheduled', async () => {
+  const scheduled = cardFor(await load('holiday-class'));
+  assert.equal(scheduled.quality, 'Estimated time');
+  assert.equal(scheduled.estimate, null);
+  const planned = cardFor(await load('class-bus'));
+  assert.equal(planned.quality, null);
+  assert.equal(planned.estimate, 'Estimated');
+});
+
 test('the card title is the departure as a clock time, marked when it is an estimate', async () => {
   const place = await load('place');
   assert.equal(titleOf(place, false), 'A1 · 09:09');

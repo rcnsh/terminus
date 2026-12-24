@@ -63,7 +63,7 @@
     "late": false,
     "goNow": null,
     "note": null,
-    "estimate": "根据巴士平常的间隔估计，临近时会显示实时时间。",
+    "estimate": null,
     "phase": "waiting",
     "phaseText": "换乘",
     "glance": "P 09:42",
