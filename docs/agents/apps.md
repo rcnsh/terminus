@@ -68,7 +68,11 @@ iPhone changes reach users only through a release
   --check`, `scripts/fetch-maplibre.sh`, `xcodegen generate`, the unit tests
   (`-only-testing:TerminusTests`) on an iPhone simulator, then an unsigned
   Release build for `generic/platform=iOS`. The generated project, plists
-  and entitlements aren't in git: `project.yml` is the source. CI doesn't
+  and entitlements aren't in git: `project.yml` is the source. The unit
+  tests run inside the running app, whose own screens are up and react
+  beside the test: a screen that watched a shared object a test swaps
+  (`Locator.shared`) would act on the swap, so a view keeps such an object
+  in `@State`, not a `let`. CI doesn't
   run the UI tests: on a Mac, `apps/ios/scripts/ui-tests.sh [simulator]
   [suite]` starts a stub of its own, runs them against it and leaves
   screenshots in `apps/ios/build/shots`. Look at them. The whole UI

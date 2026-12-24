@@ -10,7 +10,7 @@ struct NowView: View {
     @Environment(\.windowWidth) private var width
     @Environment(\.windowShort) private var short
     private let sky = SkyClock.shared
-    private let locator = Locator.shared
+    @State private var locator = Locator.shared
     @State private var searching = false
     @State private var scrolled: CGFloat = 0
     @State private var onScreen = false

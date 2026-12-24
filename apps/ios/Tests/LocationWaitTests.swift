@@ -189,6 +189,15 @@ private let farM = 200.0
         XCTAssertEqual(gps.asked, 0)
     }
 
+    func testNowKeepsTheLocatorItOpenedWith() async {
+        gps.permission = .denied
+        Locator.shared = Locator(manager: gps)
+        NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+        await app.load()
+        await FakeServer.quiet(for: 0.15)
+        assertSent([nil], "the tabs redrawn with another locator ask nothing more")
+    }
+
     func testAnAnswerForTheOldPlaceDoesNotReplaceTheNewOne() async {
         FakeServer.hold(FakeServer.next)
         let first = Task { await app.load() }
