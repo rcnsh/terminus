@@ -659,6 +659,9 @@ tick after the content was set: a frame that has it has been drawn.
   start as the kernel has it. Compare each only with itself.
 - At 3.12.2, P6 includes the 0.4 s the app waited for more changes before it
   saved. A tap is now saved at once.
+- Before it taps a pace, the runner waits 0.7 s for the Settings pane to
+  finish sliding in. The pane is drawn at once now, with no request for the
+  runner to wait out, and a tap on a button that is still moving misses.
 - P7 is a real widget on the home screen, run by WidgetKit. The runner puts
   the app in the background, tells it to reload (a Darwin notification only a
   debug build started with `TERMINUS_BENCH=1` listens for) and brings it

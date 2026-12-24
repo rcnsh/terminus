@@ -50,6 +50,7 @@ const RECENT_FIX_MS = 500;
 const GROUP = 'group.sh.rcn.terminus';
 const KEPT_AGE_MIN = 20;
 const FIX_AGE_MS = 70_000;
+const PANE_IN_MS = 700;
 const AHEAD_WAIT_MS = 60_000;
 const RECIPE = 'Debug, -O, whole module, no debug dylib';
 const VARIABLES = ['API_BASE', 'LANG', 'BENCH', 'RESET', 'TOKEN', 'EMAIL'].map((name) => `TERMINUS_${name}`);
@@ -495,6 +496,7 @@ async function savePace(b) {
   const { walkPace } = await askJson({ port: STUB, path: '/api/me/profile', headers: { authorization: `Bearer ${b.token}` } });
   await b.tap(id('settings.tile.trips'));
   await Phone.drive('wait', button('Fast'), '10000');
+  await pause(PANE_IN_MS);
   const since = await b.tap(button(walkPace === 'fast' ? 'Slow' : 'Fast'));
   const saved = await b.phone.mark('profile_save', since);
   const taken = { P6: await b.took(saved), 'P6.shown': await b.took(await b.phone.mark('profile_shown', since)) };
