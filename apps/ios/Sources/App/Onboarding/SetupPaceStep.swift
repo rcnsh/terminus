@@ -9,18 +9,13 @@ struct SetupPaceStep: View {
 
     var body: some View {
         SetupPage(
-            title: L("How you get around"), sub: L("Walks follow the paths on campus. Your pace sets how long they take."),
+            title: L("How you get around"),
             model: model
         ) {
             SetupButtons(back: model.back, next: model.next)
         } content: {
             let lap = paces.first { $0.value == model.walkPace }?.lap ?? 5
             SetupTrack(lapMin: lap)
-            Text(L("One lap of a running track is 400 m."))
-                .font(.footnote)
-                .foregroundStyle(Color.muted)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 6)
             HStack(spacing: 8) {
                 ForEach(paces, id: \.value) { p in
                     SetupChoiceTile(selected: model.walkPace == p.value, id: "pace.\(p.value)") {
@@ -97,7 +92,7 @@ private struct SetupBusyBuses: View {
             Toggle(isOn: Binding(get: { on }, set: { model.setFullBusMargin($0) })) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L("Allow for packed buses")).font(.body).foregroundStyle(Color.ink)
-                    SetupHint(L("When the bus you'd wait for is often packed at that stop and time, aim one bus earlier."))
+                    SetupHint(L("Aim one bus earlier when yours is often packed."))
                 }
             }
             .tint(.brand)

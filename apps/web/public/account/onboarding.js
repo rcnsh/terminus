@@ -197,12 +197,7 @@ function Welcome({ nav }) {
   const shown = picked ?? (browserHour12() ? '12' : '24');
   return html`
     <img class="ob-mark" src="/assets/mark.svg" alt="" />
-    <${Heading} text=${t('Welcome to terminus')} sub=${t('It tells you when to leave for class, and which bus to catch. Setting up takes about a minute.')} />
-    <ul class="ob-list">
-      <li>${t('Your timetable, so it knows where you are going')}</li>
-      <li>${t('Where your day starts')}</li>
-      <li>${t('How fast you walk')}</li>
-    </ul>
+    <${Heading} text=${t('Welcome to terminus')} sub=${t('It tells you when to leave for class, and which bus to catch.')} />
     <fieldset class="theme-choice ob-clock">
       <legend>${t('Show times as')}</legend>
       ${CLOCKS().map(
@@ -235,7 +230,7 @@ function TimetableStep({ nav }) {
     toast(text);
   };
   return html`
-    <${Heading} text=${t('Your timetable')} sub=${t('Paste your NUSMods share link. Each class goes to the stop nearest its room.')} />
+    <${Heading} text=${t('Your timetable')} sub=${t('Paste your NUSMods share link.')} />
     <label for="ob-share">${t('NUSMods share link')}</label>
     <input id="ob-share" type="url" placeholder="https://nusmods.com/timetable/sem-1/share?…" value=${share} onInput=${(e) => setShare(e.currentTarget.value)} />
     <p class="hint">${t('In NUSMods: Timetable, then Share/Sync, then Copy link.')}</p>
@@ -423,15 +418,14 @@ function Travel({ nav }) {
   const [pace, setPace] = useState(profile.get().walkPace ?? 'normal');
   const [full, setFull] = useState(profile.get().fullBusMargin !== false);
   return html`
-    <${Heading} text=${t('How you get around')} sub=${t('Walks follow the paths on campus. Your pace sets how long they take.')} />
+    <${Heading} text=${t('How you get around')} />
     <${Track} min=${PACES.find((x) => x.value === pace)?.min ?? 5} />
-    <p class="hint ob-lap">${t('One lap of a running track is 400 m.')}</p>
     <${PacePicker} value=${pace} onChange=${setPace} />
     <div class="ob-busy">
       <label class="ob-busy-row">
         <span>
           <strong>${t('Allow for packed buses')}</strong>
-          <span class="hint">${t('When the bus you would wait for is often packed at that stop and time, aim one bus earlier.')}</span>
+          <span class="hint">${t('Aim one bus earlier when yours is often packed.')}</span>
         </span>
         <input type="checkbox" class="switch" checked=${full} onChange=${(e) => setFull(e.currentTarget.checked)} />
       </label>
@@ -510,7 +504,7 @@ function PacePicker({ value, onChange }) {
 function Apps({ nav }) {
   const app = (href, title, text) => html`<a class="ob-app" href=${href}><strong>${title}</strong><span class="hint">${text}</span></a>`;
   return html`
-    <${Heading} text=${t("You're set")} sub=${t('Your widget preview is on the next page. For times on your phone or Mac, get the app and sign in with this email, or pair it from the Devices card with a code.')} />
+    <${Heading} text=${t('Get the app')} />
     <div class="ob-apps">${app('/download/android', 'Android', t('App and home-screen widgets'))}${app('/download/mac', 'Mac', t('Menu bar app, Apple silicon'))}</div>
     <${Actions} nav=${nav} next=${t('Go to my account')} />
   `;

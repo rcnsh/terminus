@@ -152,9 +152,9 @@ function Stepper({ label, value, text, min, max, step, less, more, onChange }) {
 }
 
 const PACES = () => [
-  { value: 'slow', label: t('Slow'), hint: t('400 m in about 6 min. A relaxed pace, or if you often carry a bag.') },
-  { value: 'normal', label: t('Normal'), hint: t('400 m in about 5 min. An average pace.') },
-  { value: 'fast', label: t('Fast'), hint: t('400 m in about 4 min. A brisk pace.') },
+  { value: 'slow', label: t('Slow'), hint: t('400 m in about 6 min') },
+  { value: 'normal', label: t('Normal'), hint: t('400 m in about 5 min') },
+  { value: 'fast', label: t('Fast'), hint: t('400 m in about 4 min') },
 ];
 
 export function Trips() {
@@ -280,7 +280,7 @@ export function Trips() {
         </div>
       <//>
 
-      <${Group} title=${t('Walking')} hint=${t('Walks follow the paths on campus.')}>
+      <${Group} title=${t('Walking')}>
         <div class="field stack">
           <span class="field-label" id="pace-label">${t('Walking pace')}<span class="field-sub">${pace.hint}</span></span>
           <${Pills} name="pace" value=${pace.value} options=${PACES().map((x) => [x.value, x.label])} onChange=${(v) => edit((y) => (y.walkPace = v))} labelledBy="pace-label" full />
@@ -297,7 +297,7 @@ export function Trips() {
             edit((x) => (x.fullBusMargin = on));
           }} />
         <//>
-        <${Field} id="public-buses" label=${t('Public buses')} sub=${t('Count the 95, 151 and other public buses at your stops too. They have a fare, so one is the answer only when it clearly saves time.')}>
+        <${Field} id="public-buses" label=${t('Public buses')} sub=${t('Fares apply. Suggested only when clearly faster.')}>
           <input id="public-buses" class="switch" type="checkbox" role="switch" checked=${p.publicBuses === true} onChange=${(e) => {
             const on = e.currentTarget.checked;
             edit((x) => (x.publicBuses = on));
@@ -380,7 +380,7 @@ export function Choices() {
           </div>
         </div>
       </div>
-      <p class="hint group-hint">${t('Kept for 35 days and used only to spot classes you often miss or skip.')}</p>
+      <p class="hint group-hint">${t('Kept for 35 days.')}</p>
     </section>`
     }
   `;
@@ -851,7 +851,8 @@ export function Devices({ me }) {
     load().catch(() => {});
   }, [version]);
   const anonymous = me.anonymous === true;
-  if (anonymous) return html`<div class="card"><p class="hint">${t('Add an email to use terminus on your other devices too.')}</p></div>`;
+  if (anonymous)
+    return html`<div class="card"><p class="hint">${t('Add an email to back up your settings and use other devices.')}</p></div>`;
   return html`
     <div class="trips">
       ${
@@ -1090,7 +1091,7 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
         me.anonymous === true &&
         html`<div class="card add-email">
         <h3>${t('Add an email')}</h3>
-        <p class="hint">${t("Your setup stays in this browser. Add an email any time to use it on your other devices, or to keep it if this browser's data is cleared.")}</p>
+        <p class="hint">${t('Add an email to back up your settings and use other devices.')}</p>
         <button type="button" class="btn accent wide" onClick=${onAddEmail}>${t('Add an email')}</button>
       </div>`
       }
@@ -1297,7 +1298,7 @@ export function Feedback({ me, onAddEmail }) {
     return html`
       <div class="card add-email">
         <h3>${t('Add an email to send feedback')}</h3>
-        <p class="hint">${t('So we can reply to you. Your setup stays as it is.')}</p>
+        <p class="hint">${t('So we can reply.')}</p>
         <button type="button" class="btn accent wide" onClick=${onAddEmail}>${t('Add an email')}</button>
       </div>
     `;
@@ -1313,8 +1314,8 @@ export function Feedback({ me, onAddEmail }) {
           id="feedback-note"
           rows="6"
           maxlength=${NOTE_MAX}
-          aria-label=${t('Ideas, problems, anything')}
-          placeholder=${t('Ideas, problems, anything: a place you want to go, something that confused you…')}
+          aria-label=${t('Ideas or problems')}
+          placeholder=${t('Ideas or problems')}
           value=${note}
           onInput=${(e) => setNote(e.currentTarget.value)}
         ></textarea>

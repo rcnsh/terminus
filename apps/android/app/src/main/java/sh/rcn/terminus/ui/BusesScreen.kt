@@ -305,16 +305,7 @@ private fun Home(
                         pinned.isEmpty() -> NoPins()
                         else -> PinnedCard(state, vm, pinned, pager, pins, onPin, (chosen as? BusRoute.Stop)?.code)
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Label(stringResource(R.string.buses_group_services), Modifier.padding(end = 12.dp))
-                        Text(
-                            stringResource(R.string.buses_services_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    Label(stringResource(R.string.buses_group_services), Modifier.padding(top = 24.dp, bottom = 8.dp))
                     Services(state, (chosen as? BusRoute.Line)?.svc) { vm.show(BusRoute.Line(it, null)) }
                 }
             }
@@ -500,7 +491,7 @@ private fun PinAnother(height: Dp) {
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )
-        Text(stringResource(R.string.buses_pin_another_how), color = c.onSurfaceVariant, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.buses_no_pins), color = c.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 

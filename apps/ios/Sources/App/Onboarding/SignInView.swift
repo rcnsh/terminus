@@ -116,9 +116,7 @@ private struct EmailStep: View {
         SignInGroup(
             title: L("Your email"),
             footer: model.adding
-                ? (onIPad
-                    ? L("Keeps your settings if you lose this iPad, and lets you use terminus on your Mac or the web.")
-                    : L("Keeps your settings if you lose this phone, and lets you use terminus on your Mac or the web."))
+                ? L("Back up your settings and use other devices.")
                 : L("Use the email you set up terminus with. We'll email you a code to type here.")
         ) {
             TextField(L("Email"), text: $email, prompt: Text(L("you@u.nus.edu")))

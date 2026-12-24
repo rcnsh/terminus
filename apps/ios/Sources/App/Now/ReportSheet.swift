@@ -106,7 +106,7 @@ struct ReportSheet: View {
                 .padding(.top, 14)
                 .announced(L("Thanks, it's sent"))
             if let email = app.email {
-                Text(withEmail(L("We'll look at this answer, and reply to %@ if we need to know more.", email), email))
+                Text(withEmail(L("We'll reply to %@ if needed.", email), email))
                     .font(.subheadline)
                     .foregroundStyle(Color.muted)
                     .multilineTextAlignment(.center)
@@ -169,7 +169,7 @@ struct ReportSheet: View {
                     Text(L("Bus times come from NUS")).font(.subheadline.weight(.semibold))
                     Text(
                         L(
-                            "terminus shows the times NUS's shuttle system gives it. When a bus doesn't come or its time is off, that's usually on NUS's side, and we can't fix it from here."
+                            "We can't fix late or missing buses."
                         )
                     )
                     .font(.subheadline)

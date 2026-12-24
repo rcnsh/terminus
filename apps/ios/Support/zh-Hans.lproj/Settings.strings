@@ -26,9 +26,9 @@
 "1 trip recorded" = "已记录 1 次行程";
 "12-hour" = "12 小时制";
 "24-hour" = "24 小时制";
-"400 m in about 4 min. A brisk pace." = "400 米约 4 分钟。步伐轻快。";
-"400 m in about 5 min. An average pace." = "400 米约 5 分钟。一般步速。";
-"400 m in about 6 min. A relaxed pace, or if you often carry a bag." = "400 米约 6 分钟。步伐从容，或经常背着包。";
+"400 m in about 4 min" = "400 米约 4 分钟";
+"400 m in about 5 min" = "400 米约 5 分钟";
+"400 m in about 6 min" = "400 米约 6 分钟";
 "5 minutes before you need to leave for class" = "出发去上课前 5 分钟提醒你";
 "A class no longer in your timetable" = "已不在你课表里的课";
 "A class was changed on another device. Check it and try again." = "有一节课在另一台设备上改过了。请检查后再试一次。";
@@ -40,6 +40,7 @@
 "Add a class or commitment by hand" = "手动添加课或其他安排";
 "Add a device" = "添加设备";
 "Add a favourite" = "添加收藏";
+"Add an email to back up your settings and use other devices." = "添加邮箱，即可备份设置，并在其他设备上使用。";
 "Add an email to use other devices" = "添加邮箱后可在其他设备上使用";
 "Add your email" = "添加你的邮箱";
 "Add your email to send feedback" = "添加邮箱后才能发送反馈";
@@ -68,7 +69,6 @@
 "Clear trip history?" = "清除行程记录？";
 "Copy diagnostics" = "复制诊断信息";
 "Couldn't get your location. Choose your stop instead." = "无法获取你的位置。请自己选择车站。";
-"Count the 95, 151 and other public buses at your stops too. They have a fare, so one is the answer only when it clearly saves time." = "也算上你车站的 95、151 等公共巴士。它们要收费，所以只有明显省时才会推荐。";
 "Dark" = "深色";
 "Day" = "星期";
 "Default" = "默认";
@@ -89,6 +89,7 @@
 "Ends at" = "结束时间";
 "Every week" = "每周";
 "Excludes your identity and location." = "不含你的身份信息和位置。";
+"Fares apply. Suggested only when clearly faster." = "需另付车费，明显更快时才会推荐。";
 "Fast" = "快";
 "Favourites" = "收藏";
 "Finding the nearest stop…" = "正在找最近的车站…";
@@ -101,8 +102,7 @@
 "Go home in gaps longer than" = "空档超过这个时长就回家";
 "Half an hour longer" = "延长半小时";
 "Half an hour shorter" = "缩短半小时";
-"Ideas, problems, anything" = "想法、问题，什么都可以";
-"Ideas, problems, anything: a place you want to go, something that confused you…" = "想法、问题，什么都可以：想去的地方、让你困惑的地方……";
+"Ideas or problems" = "想法或问题";
 "Import" = "导入";
 "Import from NUSMods" = "从 NUSMods 导入";
 "Importing…" = "正在导入…";
@@ -113,7 +113,7 @@
 "It has to end after it starts." = "结束时间必须晚于开始时间。";
 "It will be signed out, and you'll receive an email confirming this." = "该设备将退出登录，你会收到一封确认邮件。";
 "just now" = "刚刚";
-"Kept for 35 days and used only to spot classes you often miss or skip." = "保留 35 天，仅用于发现你经常错过或跳过的课。";
+"Kept for 35 days." = "保留 35 天。";
 "Language" = "语言";
 "Language and time" = "语言和时间";
 "Last answer" = "上次回答";
@@ -127,7 +127,6 @@
 "Loading…" = "正在加载…";
 "Manage account" = "管理账户";
 "Map data" = "地图数据";
-"MapLibre, OpenStreetMap and the rest" = "MapLibre、OpenStreetMap 等";
 "More" = "更多";
 "Most common" = "最常见";
 "Name, e.g. Gym" = "名称，例如“健身房”";
@@ -203,7 +202,7 @@
 "Signs in terminus on your Apple Watch to this account. It works without your phone after that." = "让 Apple Watch 上的 terminus 登录这个账户。之后不带手机也能用。";
 "Skip" = "跳过";
 "Slow" = "慢";
-"So we can reply to you. Your setup stays as it is." = "这样我们才能回复你。你的设置会保持不变。";
+"So we can reply." = "方便我们回复你。";
 "Source code" = "源代码";
 "Starts" = "开始";
 "Status" = "状态";
@@ -238,7 +237,6 @@
 "Walk to your stop" = "步行到车站";
 "Walking" = "步行";
 "Walking pace" = "步速";
-"Walks follow the paths on campus." = "步行时间按校园里的小路计算。";
 "Where" = "地点";
 "Where you live" = "你的住处";
 "Which server this app talks to. Only terminus's own are here. Switching to or from the dev stub keeps each one's sign-in apart." = "这个应用连接的服务器。这里只有 terminus 自己的。切换到开发用的模拟服务器或从它切回时，两边的登录各自保留。";
@@ -250,8 +248,6 @@
 "Your day" = "你的一天";
 "Your devices" = "你的设备";
 "Your favourites" = "你的收藏";
-"Your settings are stored only on this iPad. Add an email to keep them if you lose your iPad, and to use terminus on your Mac or the web." = "你的设置只保存在这台 iPad 上。添加邮箱后，即使 iPad 遗失也能保留设置，并可在 Mac 或网页上使用 terminus。";
-"Your settings are stored only on this phone. Add an email to keep them if you lose your phone, and to use terminus on your Mac or the web." = "你的设置只保存在这部手机上。添加邮箱后，即使手机遗失也能保留设置，并可在 Mac 或网页上使用 terminus。";
 "Your stop" = "你的车站";
 "Your stops: %@." = "你的车站：%@。";
 "Your timetable and settings will be deleted immediately and the app will reset. Without an email on the account, they can't be recovered." = "你的课表和设置将被立即删除，应用会重置。由于账户未绑定邮箱，删除后无法恢复。";

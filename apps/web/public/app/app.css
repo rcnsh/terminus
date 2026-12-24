@@ -173,7 +173,6 @@ body.sky .buses-tab > .bt-sky .night-sky .moon { top: calc(env(safe-area-inset-t
 .bt-page.alone { margin: 0 -16px; }
 
 .bt-section { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 22px 6px 8px; }
-.bt-section > span { font-size: 0.75rem; color: var(--muted); text-align: right; }
 .bt-star.small { width: 36px; height: 36px; background: none; }
 .bt-pin-error { margin: 0; padding: 0 6px; font-size: 0.8rem; text-align: right; }
 .segmented.bt-pins { position: relative; overflow-x: auto; scrollbar-width: none; margin-bottom: 10px; }

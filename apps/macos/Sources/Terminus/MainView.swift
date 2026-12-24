@@ -260,7 +260,7 @@ struct ReportForm: View {
                     Text(L("Bus times come from NUS")).font(.caption.weight(.semibold))
                     Text(
                         L(
-                            "terminus shows the times NUS's shuttle system gives it. When a bus doesn't come or its time is off, that's usually on NUS's side, and we can't fix it from here."
+                            "We can't fix late or missing buses."
                         )
                     )
                     .font(.caption)

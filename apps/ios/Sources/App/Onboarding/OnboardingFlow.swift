@@ -150,7 +150,7 @@ private struct SetupStepLine: View {
 
 struct SetupPage<Content: View, Buttons: View>: View {
     let title: String
-    let sub: String
+    var sub: String?
     let model: OnboardingModel
     @ViewBuilder var buttons: Buttons
     @ViewBuilder var content: Content
@@ -166,12 +166,14 @@ struct SetupPage<Content: View, Buttons: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($titleFocused)
-                    Text(sub)
-                        .font(.body)
-                        .foregroundStyle(Color.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 6)
-                        .padding(.bottom, 20)
+                        .padding(.bottom, sub == nil ? 20 : 6)
+                    if let sub {
+                        Text(sub)
+                            .font(.body)
+                            .foregroundStyle(Color.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.bottom, 20)
+                    }
                     content
                     if let message = model.message {
                         Text(message)

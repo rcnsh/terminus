@@ -1037,7 +1037,6 @@ function InstallHint() {
         <li><${Rich} text=${t('Choose <strong>Add to Home Screen</strong>.')} /></li>
         <li>${t('Open terminus from your Home Screen and sign in there once.')}</li>
       </ol>
-      <p class="hint">${t('From the Home Screen it opens like an app, keeps working offline, and can tell you when to leave.')}</p>
       <button
         type="button"
         class="btn small ghost"
@@ -1451,7 +1450,7 @@ const StopsSkeleton = () => html`
     <div class="bt-home">
     <h3 class="bt-section eyebrow">${t('Pinned')}</h3>
     <${PinnedSkeleton} />
-    <div class="bt-section"><h3 class="eyebrow">${t('Services')}</h3><span>${t('Tap one to see its whole line.')}</span></div>
+    <div class="bt-section"><h3 class="eyebrow">${t('Services')}</h3></div>
     <${ServicesSkeleton} />
     </div>
   <//>

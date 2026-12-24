@@ -199,7 +199,7 @@ private val PACES =
 @Composable
 private fun WalkingGroup(profile: ProfileDoc, account: AccountViewModel) {
     val pace = PACES.firstOrNull { it.first == profile.walkPace } ?: PACES[1]
-    Group(stringResource(R.string.heading_walking), stringResource(R.string.walks_follow_paths)) {
+    Group(stringResource(R.string.heading_walking)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(stringResource(R.string.walking_pace), style = MaterialTheme.typography.bodyLarge)
             Hint(stringResource(pace.third))

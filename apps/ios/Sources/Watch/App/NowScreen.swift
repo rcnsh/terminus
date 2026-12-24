@@ -244,13 +244,7 @@ struct CardGround: View {
                 EmptyView()
             case .dayDone(let a):
                 if let u = a.card?.upcoming { UpcomingCard(upcoming: u) }
-                if a.places.isEmpty {
-                    if a.mode != "rest" {
-                        Text(L("Tap Nearby for buses around you."))
-                            .font(.footnote)
-                            .foregroundStyle(Color.muted)
-                    }
-                } else {
+                if !a.places.isEmpty {
                     Text(L("Going somewhere anyway?")).font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).padding(.top, 6)
                     ForEach(a.places, id: \.key) { p in
                         Button(p.label) { model.choose(.place(key: p.key, label: p.label)) }

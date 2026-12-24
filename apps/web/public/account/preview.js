@@ -241,7 +241,6 @@ function DayDone({ a, night, sky, onPlace, children }) {
         )}
       </div>`
       }
-      ${onPlace && !night && !places.length && html`<p class="hint done-hint">${t('Tap Nearby for buses around you.')}</p>`}
       ${children}
     </div>
   `;
@@ -371,7 +370,7 @@ export function Report({ answer, anonymous = false, email = null, onAddEmail = (
     ? html`<div class="report-sent">
         <div class="report-tick" aria-hidden="true">✓</div>
         <h2 tabindex="-1" id="report-title">${t('Thanks, it’s sent')}</h2>
-        <p class="hint">${email ? html`<${Fill} text=${t('We’ll look at this answer, and reply to {0} if we need to know more.', MARK)} parts=${[html`<strong>${email}</strong>`]} />` : t('We’ll look at this answer.')}</p>
+        ${email && html`<p class="hint"><${Fill} text=${t('We’ll reply to {0} if needed.', MARK)} parts=${[html`<strong>${email}</strong>`]} /></p>`}
         <button type="button" class="btn report-send" onClick=${close}>${t('Done')}</button>
       </div>`
     : anonymous
@@ -397,7 +396,7 @@ export function Report({ answer, anonymous = false, email = null, onAddEmail = (
             aboutNus &&
             html`<div class="report-nus">
               <strong>${t('Bus times come from NUS')}</strong>
-              <p>${t('terminus shows the times NUS’s shuttle system gives it. When a bus doesn’t come or its time is off, that’s usually on NUS’s side, and we can’t fix it from here.')}</p>
+              <p>${t('We can’t fix late or missing buses.')}</p>
             </div>`
           }</div>
           <textarea

@@ -317,7 +317,7 @@ private fun StepButtons(
 }
 
 @Composable
-private fun Title(text: String, sub: String) {
+private fun Title(text: String, sub: String? = null) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(text) { runCatching { focus.requestFocus() } }
     Text(
@@ -326,8 +326,10 @@ private fun Title(text: String, sub: String) {
         fontWeight = FontWeight.Bold,
         modifier = Modifier.focusRequester(focus).focusable().semantics { heading() },
     )
-    Spacer(Modifier.height(6.dp))
-    Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (sub != null) {
+        Spacer(Modifier.height(6.dp))
+        Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     Spacer(Modifier.height(18.dp))
 }
 
@@ -702,7 +704,7 @@ internal fun TimetableImport(
 @Composable
 private fun ColumnScope.PaceStep(profile: ProfileDoc, state: AccountState, account: AccountViewModel, next: () -> Unit, back: () -> Unit) {
     StepPage(state, account, { StepButtons(state.leaving, next = next, back = back) }) {
-        Title(stringResource(R.string.get_around), stringResource(R.string.get_around_sub))
+        Title(stringResource(R.string.get_around))
         PacePicker(profile, account)
         Spacer(Modifier.height(20.dp))
         ClockSwitch(profile, account)
@@ -720,13 +722,6 @@ private val PACES =
 private fun PacePicker(profile: ProfileDoc, account: AccountViewModel) {
     val lap = PACES.firstOrNull { it.first == profile.walkPace }?.third ?: 5
     Track(lap)
-    Text(
-        stringResource(R.string.pace_lap),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-    )
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((value, title, min) in PACES) {
             ChoiceTile(profile.walkPace == value, { account.edit { it.walkPace = value } }, Modifier.weight(1f)) {
@@ -800,7 +795,7 @@ private fun BusyBuses(profile: ProfileDoc, account: AccountViewModel) {
             .border(1.dp, c.outlineVariant, shape)
             .padding(horizontal = 14.dp, vertical = 6.dp)
     ) {
-        SwitchRow(stringResource(R.string.packed), stringResource(R.string.packed_hint), profile.fullBusMargin) { on ->
+        SwitchRow(stringResource(R.string.packed), stringResource(R.string.busy_hint_short), profile.fullBusMargin) { on ->
             account.edit { it.fullBusMargin = on }
         }
         if (profile.fullBusMargin) {
@@ -920,7 +915,7 @@ private fun ColumnScope.PermissionsStep(
             StepButtons(state.leaving, next = next, back = back, nextLabel = stringResource(R.string.start_using))
         },
     ) {
-        Title(stringResource(R.string.last_things), stringResource(R.string.last_things_sub))
+        Title(stringResource(R.string.last_things))
         PermissionCard(
             preview = { AlertPreview() },
             title = stringResource(R.string.notify_leave),

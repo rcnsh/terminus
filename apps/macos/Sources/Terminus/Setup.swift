@@ -927,11 +927,11 @@ struct SaveLine: View {
 
 struct StepTitle: View {
     let title: String
-    let sub: String
+    var sub: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            Text(sub).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let sub { Text(sub).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(.bottom, 4)
     }
@@ -1060,7 +1060,7 @@ struct TimetableStep: View {
     }
 
     @ViewBuilder private var content: some View {
-        StepTitle(title: L("Your timetable"), sub: L("Paste your NUSMods share link. Each class goes to the stop nearest its room."))
+        StepTitle(title: L("Your timetable"), sub: L("Paste your NUSMods share link."))
         TextField(L("NUSMods share link"), text: $link, prompt: Text(verbatim: "https://nusmods.com/timetable/sem-1/share?…"))
             .textFieldStyle(.roundedBorder)
             .onSubmit { Task { await setup.importTimetable(link) } }
@@ -1080,9 +1080,9 @@ struct TimetableStep: View {
 enum WalkPace {
     static var all: [(String, String, String)] {
         [
-            ("slow", L("Slow"), L("400 m in about 6 min. A relaxed pace, or if you often carry a bag.")),
-            ("normal", L("Normal"), L("400 m in about 5 min. An average pace.")),
-            ("fast", L("Fast"), L("400 m in about 4 min. A brisk pace.")),
+            ("slow", L("Slow"), L("400 m in about 6 min")),
+            ("normal", L("Normal"), L("400 m in about 5 min")),
+            ("fast", L("Fast"), L("400 m in about 4 min")),
         ]
     }
 }
@@ -1092,7 +1092,7 @@ struct PaceStep: View {
     private let paces = WalkPace.all
 
     var body: some View {
-        StepTitle(title: L("How you get around"), sub: L("Walks follow the paths on campus. Your pace sets how long they take."))
+        StepTitle(title: L("How you get around"))
         ForEach(paces, id: \.0) { value, title, hint in
             let on = setup.walkPace == value
             Button {
@@ -1116,7 +1116,7 @@ struct PaceStep: View {
         Toggle(isOn: Binding(get: { setup.fullBusMargin }, set: { setup.setFullBusMargin($0) })) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("Allow for packed buses"))
-                Hint(L("When the bus you'd wait for is often packed at that stop and time, aim one bus earlier."))
+                Hint(L("Aim one bus earlier when yours is often packed."))
             }
         }
         .padding(.top, 6)
@@ -1136,7 +1136,7 @@ private struct PermissionsStep: View {
     @Bindable var app: AppModel
 
     var body: some View {
-        StepTitle(title: L("Two more things"), sub: L("Both are optional. You can change them later in Settings."))
+        StepTitle(title: L("Two more things"))
         Text(L("Departure reminders")).font(.headline).accessibilityAddTraits(.isHeader)
         Text(L("5 minutes before you need to leave for class"))
             .fixedSize(horizontal: false, vertical: true)

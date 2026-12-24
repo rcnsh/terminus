@@ -21,13 +21,7 @@ struct SettingsDevicesPane: View {
         if app.email == nil {
             SettingsGroup(
                 title: L("Not signed in"),
-                hint: (onIPad
-                    ? L(
-                        "Your settings are stored only on this iPad. Add an email to keep them if you lose your iPad, and to use terminus on your Mac or the web."
-                    )
-                    : L(
-                        "Your settings are stored only on this phone. Add an email to keep them if you lose your phone, and to use terminus on your Mac or the web."
-                    ))
+                hint: L("Add an email to back up your settings and use other devices.")
             ) {
                 Button(L("Add your email"), action: settingsAddEmail)
                     .buttonStyle(SettingsInkButtonStyle(full: true))
@@ -281,13 +275,7 @@ struct SettingsAccountPane: View {
         } else {
             SettingsGroup(
                 title: L("Not signed in"),
-                hint: (onIPad
-                    ? L(
-                        "Your settings are stored only on this iPad. Add an email to keep them if you lose your iPad, and to use terminus on your Mac or the web."
-                    )
-                    : L(
-                        "Your settings are stored only on this phone. Add an email to keep them if you lose your phone, and to use terminus on your Mac or the web."
-                    ))
+                hint: L("Add an email to back up your settings and use other devices.")
             ) {
                 Button(L("Add your email"), action: settingsAddEmail)
                     .buttonStyle(SettingsInkButtonStyle(full: true))
@@ -378,7 +366,7 @@ struct SettingsFeedbackPane: View {
         if let email = app.email {
             compose(email)
         } else {
-            SettingsGroup(title: L("Add your email to send feedback"), hint: L("So we can reply to you. Your setup stays as it is.")) {
+            SettingsGroup(title: L("Add your email to send feedback"), hint: L("So we can reply.")) {
                 Button(L("Add your email"), action: settingsAddEmail)
                     .buttonStyle(SettingsInkButtonStyle(full: true))
                     .padding(16)
@@ -402,7 +390,7 @@ struct SettingsFeedbackPane: View {
                 GroupDivider(inset: 0)
                 ZStack(alignment: .topLeading) {
                     if note.isEmpty {
-                        Text(L("Ideas, problems, anything: a place you want to go, something that confused you…"))
+                        Text(L("Ideas or problems"))
                             .foregroundStyle(Color.faint)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 12)
@@ -419,7 +407,7 @@ struct SettingsFeedbackPane: View {
                             if Self.length(v) > Self.limit { note = Self.clipped(v) }
                             if !v.isEmpty { sent = false }
                         }
-                        .accessibilityLabel(L("Ideas, problems, anything"))
+                        .accessibilityLabel(L("Ideas or problems"))
                         .accessibilityIdentifier("settings.feedbackNote")
                 }
                 GroupDivider(inset: 0)

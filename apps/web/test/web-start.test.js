@@ -265,7 +265,7 @@ const clock24 = () => document.querySelector('input[name="ob-clock"][value="24"]
 const lastButton = () => document.querySelector('.ob-actions .btn.accent');
 const toLastStep = async (s) => {
   for (let i = 0; i < 4; i++) await s.next();
-  assert.equal(s.heading(), "You're set");
+  assert.equal(s.heading(), 'Get the app');
 };
 
 for (const [name, reach, button, saves] of [

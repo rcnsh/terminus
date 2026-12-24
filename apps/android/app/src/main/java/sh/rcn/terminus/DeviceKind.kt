@@ -22,10 +22,8 @@ object DeviceKind {
     private val TABLET =
         mapOf(
             R.string.a11y_not_paired to R.string.a11y_not_paired_tablet,
-            R.string.add_email_why to R.string.add_email_why_tablet,
             R.string.signs_in_itself to R.string.signs_in_itself_tablet,
             R.string.follow_device to R.string.follow_device_tablet,
-            R.string.not_signed_in_hint to R.string.not_signed_in_hint_tablet,
             R.string.pair_phone_text to R.string.pair_phone_text_tablet,
             R.string.pair_phone_title to R.string.pair_phone_title_tablet,
             R.string.remove_this_phone to R.string.remove_this_phone_tablet,

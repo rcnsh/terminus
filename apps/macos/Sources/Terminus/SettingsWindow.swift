@@ -252,7 +252,6 @@ struct SettingsPaneView: View {
             isOn: Binding(get: { Updater.shared.installsAutomatically }, set: { Updater.shared.setInstallsAutomatically($0) })
         )
         .disabled(!Updater.shared.running || !Updater.shared.checksAutomatically)
-        Hint(L("Updates install when no terminus window is open. Turned off, terminus asks first."))
         Toggle(isOn: $sendCrashReports) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("Send crash and performance reports"))
@@ -289,13 +288,10 @@ struct SettingsPaneView: View {
             Divider().padding(.vertical, 8)
             Button(L("Manage account")) { openAccountPage() }
                 .buttonStyle(.link)
-            VStack(alignment: .leading, spacing: 2) {
-                Button(L("Delete account…"), role: .destructive) { openAccountPage() }
-                    .buttonStyle(.link)
-                    .foregroundStyle(Color.bad)
-                Hint(L("Opens the account page, where you confirm it."))
-            }
-            .padding(.top, 6)
+            Button(L("Delete account…"), role: .destructive) { openAccountPage() }
+                .buttonStyle(.link)
+                .foregroundStyle(Color.bad)
+                .padding(.top, 6)
         }
     }
 
@@ -410,7 +406,7 @@ private struct FavouriteSearch: View {
 
 private struct TripsGroup<Content: View>: View {
     let title: String
-    let hint: String
+    var hint: String?
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -420,7 +416,7 @@ private struct TripsGroup<Content: View>: View {
                 VStack(alignment: .leading, spacing: 10) { content }
                     .padding(6)
             }
-            Hint(hint).padding(.leading, 4)
+            if let hint { Hint(hint).padding(.leading, 4) }
         }
     }
 }
@@ -438,7 +434,7 @@ struct TripsPane: View {
         VStack(alignment: .leading, spacing: 20) {
             TripsGroup(title: L("Where you live"), hint: L("Only your stops are saved.")) { home }
             TripsGroup(title: L("Your day"), hint: L("Outside these hours, you see your next class instead of a bus.")) { day }
-            TripsGroup(title: L("Walking"), hint: L("Walks follow the paths on campus.")) { walking }
+            TripsGroup(title: L("Walking")) { walking }
         }
         .onChange(of: setup.homeStops) { offCampus = false }
     }
@@ -572,10 +568,7 @@ struct TripsPane: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("Public buses"))
-                Hint(
-                    L(
-                        "Count the 95, 151 and other public buses at your stops too. They have a fare, so one is the answer only when it clearly saves time."
-                    ))
+                Hint(L("Fares apply. Suggested only when clearly faster."))
             }
         }
     }

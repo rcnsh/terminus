@@ -9,7 +9,7 @@ struct SetupAlertsStep: View {
     init(model: OnboardingModel) { self.model = model }
 
     var body: some View {
-        SetupPage(title: L("Two more things"), sub: L("Both are optional. You can change them later in Settings."), model: model) {
+        SetupPage(title: L("Two more things"), model: model) {
             SetupButtons(
                 back: model.back, nextLabel: model.leaving == .last ? L("Starting…") : L("Start using terminus"),
                 leaving: model.leaving == .last,

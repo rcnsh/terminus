@@ -105,14 +105,14 @@
     <string name="add_by_hand">Add a class or commitment by hand</string>
     <string name="add_device">Add a device</string>
     <string name="add_email">Add your email</string>
-    <string name="add_email_why">Keeps your settings if you lose this phone, and lets you use terminus on your Mac or the web.</string>
+    <string name="add_email_why">Back up your settings and use other devices.</string>
     <string name="add_favourite">Add a favourite</string>
     <string name="added_by_hand">added by hand</string>
     <string name="allow_exact">Allow alarms &amp; reminders</string>
     <string name="allow">Allow</string>
     <!-- Setup's last step: the card asking for "Alarms & reminders". -->
     <string name="on_time_title">On time, to the minute</string>
-    <string name="on_time_text">Allow \"Alarms &amp; reminders\" so leave alerts arrive on time and the Buses near you widget shows how many minutes until each bus.</string>
+    <string name="on_time_text">For on-time reminders and widget countdowns.</string>
     <!-- Settings › Appearance › Buses near you widget: its minutes, which need "Alarms & reminders". -->
     <string name="widget_minutes">Show countdowns</string>
     <string name="widget_minutes_off">Requires “Alarms &amp; reminders” permission.</string>
@@ -173,15 +173,13 @@
     <string name="email_me_code">Email me a code</string>
     <string name="ends">Ends</string>
     <string name="eta_ended">ended</string>
-    <string name="exact_off">\"Alarms &amp; reminders\" is off for terminus. Reminders may arrive a few minutes late, the live notification may not start until you open the app, and the Buses near you widget shows clock times instead of minutes.</string>
+    <string name="exact_off">Notifications may be late while “Alarms &amp; reminders” is off.</string>
     <string name="finding_stop">Finding the nearest stop…</string>
     <string name="follow_device">Follow this phone</string>
-    <string name="free_hint_none">Tap Nearby for buses around you.</string>
     <string name="friday">Friday</string>
     <string name="friday_short">Fri</string>
     <string name="gap_home">Go home in gaps longer than</string>
     <string name="get_around">How you get around</string>
-    <string name="get_around_sub">Walks follow the paths on campus. Your pace sets how long they take.</string>
     <string name="get_started">Get started</string>
     <string name="getting_off_at">Getting off at %1$s</string>
     <string name="go_later">Go later today at…</string>
@@ -271,7 +269,7 @@
     <string name="saving">Saving…</string>
     <string name="class_changed_elsewhere">A class was changed on another device. Check it and try again.</string>
     <string name="not_signed_in">Not signed in</string>
-    <string name="not_signed_in_hint">Your settings are stored only on this phone. Add an email to keep them if you lose your phone, and to use terminus on your Mac or the web.</string>
+    <string name="not_signed_in_hint">Add an email to back up your settings and use other devices.</string>
     <string name="nothing_yet">Nothing yet</string>
     <string name="notifications">Notifications</string>
     <string name="notifications_off">Notifications are off for terminus.</string>
@@ -308,18 +306,17 @@
     <string name="device_unnamed">Device</string>
     <string name="or_scan">Or scan this with another phone\'s camera:</string>
     <string name="pace_fast">Fast</string>
-    <string name="pace_fast_hint">400 m in about 4 min. A brisk pace.</string>
+    <string name="pace_fast_hint">400 m in about 4 min</string>
     <string name="pace_normal">Normal</string>
-    <string name="pace_normal_hint">400 m in about 5 min. An average pace.</string>
+    <string name="pace_normal_hint">400 m in about 5 min</string>
     <string name="pace_slow">Slow</string>
-    <string name="pace_slow_hint">400 m in about 6 min. A relaxed pace, or if you often carry a bag.</string>
+    <string name="pace_slow_hint">400 m in about 6 min</string>
     <string name="pace_summary">%1$s pace</string>
     <string name="packed">Allow for packed buses</string>
     <string name="prefer_bus">Prefer the bus</string>
     <string name="prefer_bus_hint">Wait a few minutes more for a bus rather than walk.</string>
     <string name="public_buses">Public buses</string>
-    <string name="public_buses_hint">Count the 95, 151 and other public buses at your stops too. They have a fare, so one is the answer only when it clearly saves time.</string>
-    <string name="packed_hint">When the bus you\'d wait for is often packed at that stop and time, aim one bus earlier.</string>
+    <string name="public_buses_hint">Fares apply. Suggested only when clearly faster.</string>
     <string name="pair">Pair</string>
     <string name="pair_instead">Pair with a code instead</string>
     <string name="pair_phone_text">This link pairs this phone with %1$s. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account.</string>
@@ -355,10 +352,10 @@
     <string name="report_wrong_stop">Wrong stop</string>
     <string name="report_walk_longer">Walk is longer</string>
     <string name="report_wrong_class">Wrong class</string>
-    <string name="report_sent_body">We\'ll look at this answer, and reply to %1$s if we need to know more.</string>
+    <string name="report_sent_body">We\'ll reply to %1$s if needed.</string>
     <string name="report_title">What was wrong?</string>
     <string name="report_nus_title">Bus times come from NUS</string>
-    <string name="report_nus_body">terminus shows the times NUS\'s shuttle system gives it. When a bus doesn\'t come or its time is off, that\'s usually on NUS\'s side, and we can\'t fix it from here.</string>
+    <string name="report_nus_body">We can\'t fix late or missing buses.</string>
     <string name="send_anyway">Send anyway</string>
     <string name="request_expired">That request expired. Send a new one.</string>
     <string name="room_code">Room %1$s</string>
@@ -421,7 +418,6 @@
     <string name="turn_on_alerts">Turn on reminders</string>
     <string name="turn_on_location">Turn on location, or set a home</string>
     <string name="last_things">A few more things</string>
-    <string name="last_things_sub">All optional. You can change them later in Settings.</string>
     <string name="undo">Undo</string>
     <string name="unexpected_answer">Unexpected response from terminus</string>
     <string name="update">Update</string>
@@ -446,7 +442,7 @@
     <string name="your_classes">Your classes</string>
     <string name="your_last_class">your last class</string>
     <string name="your_timetable">Your timetable</string>
-    <string name="your_timetable_sub">Paste your NUSMods share link. Each class goes to the stop nearest its room.</string>
+    <string name="your_timetable_sub">Paste your NUSMods share link.</string>
     <string name="busy_try_again">terminus is busy. Try again in a minute.</string>
     <string name="server_not_answering">terminus isn\'t answering right now. Try again soon.</string>
     <string name="only_stops_saved">Only your bus stops are saved.</string>
@@ -457,10 +453,9 @@
     <string name="walk_to_stop">Walk to your stop</string>
     <string name="day_hint_short">Outside these hours, you see your next class instead of a bus.</string>
     <string name="heading_walking">Walking</string>
-    <string name="walks_follow_paths">Walks follow the paths on campus.</string>
     <string name="walking_pace">Walking pace</string>
     <string name="busy_hint_short">Aim one bus earlier when yours is often packed.</string>
-    <string name="history_kept">Kept for 35 days and used only to spot classes you often miss or skip.</string>
+    <string name="history_kept">Kept for 35 days.</string>
     <string name="trips_recorded_one">1 trip recorded</string>
     <string name="trips_recorded_n">%1$d trips recorded</string>
     <string name="about">About</string>
@@ -514,13 +509,12 @@
     <string name="source_code">Source code</string>
     <string name="map_data">Map data</string>
     <string name="aup">NUS Acceptable Use Policy</string>
-    <string name="feedback_label">Ideas, problems, anything</string>
-    <string name="feedback_placeholder">Ideas, problems, anything: a place you want to go, something that confused you…</string>
+    <string name="feedback_placeholder">Ideas or problems</string>
     <string name="feedback_from">From</string>
     <string name="feedback_thanks">Thanks. Your feedback was sent.</string>
     <string name="report_needs_email">Add your email to report a wrong answer, so we can reply to you.</string>
     <string name="feedback_needs_email">Add your email to send feedback</string>
-    <string name="feedback_needs_email_hint">So we can reply to you. Your setup stays as it is.</string>
+    <string name="feedback_needs_email_hint">So we can reply.</string>
     <string name="download_data">Download my data</string>
     <string name="export_saved">Your data was saved.</string>
     <string name="no_space_left">This phone has no space left. Free some space, then try again.</string>
@@ -564,7 +558,6 @@
     <string name="most_common">Most common</string>
     <string name="elsewhere">Elsewhere</string>
     <string name="other_residences">Other residences</string>
-    <string name="pace_lap">One lap of a running track is 400 m.</string>
     <string name="pace_lap_min">%1$d min a lap</string>
     <string name="pace_lap_yours">a lap at your pace</string>
     <string name="packed_instead">instead of</string>
@@ -648,10 +641,8 @@
     <string name="buses_back_tomorrow">Back tomorrow at %1$s</string>
     <string name="buses_back_on">Back %1$s at %2$s</string>
     <string name="buses_starts_at">Starts at %1$s</string>
-    <string name="buses_no_pins">Tap the star on any stop to keep it here: in Nearby, on the stop\'s page, or after searching for it.</string>
+    <string name="buses_no_pins">Tap the star on a stop to pin it.</string>
     <string name="buses_pin_another">Pin another stop</string>
-    <string name="buses_pin_another_how">Tap the star on a stop in Nearby or on its page to keep it here.</string>
-    <string name="buses_services_hint">Tap one to see its whole line.</string>
     <string name="buses_choose">Choose a stop or a service.</string>
     <string name="buses_loop_from">Loop from %1$s</string>
     <string name="buses_from_to">%1$s to %2$s</string>
@@ -674,10 +665,8 @@
     <string name="pull_failed">Couldn\'t update</string>
     <!-- The same, on a tablet (DeviceKind.word). -->
     <string name="a11y_not_paired_tablet">terminus. This tablet isn\'t paired yet.</string>
-    <string name="add_email_why_tablet">Keeps your settings if you lose this tablet, and lets you use terminus on your Mac or the web.</string>
     <string name="signs_in_itself_tablet">This tablet signs in by itself once you do.</string>
     <string name="follow_device_tablet">Follow this tablet</string>
-    <string name="not_signed_in_hint_tablet">Your settings are stored only on this tablet. Add an email to keep them if you lose your tablet, and to use terminus on your Mac or the web.</string>
     <string name="pair_phone_text_tablet">This link pairs this tablet with %1$s. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account.</string>
     <string name="pair_phone_title_tablet">Pair this tablet?</string>
     <string name="remove_this_phone_tablet">This tablet will be signed out.</string>

@@ -362,7 +362,7 @@ struct ChoicesSection: View {
                         }
                         .padding(6)
                     }
-                    Hint(L("Kept for 35 days and used only to spot classes you often miss or skip.")).padding(.leading, 4)
+                    Hint(L("Kept for 35 days.")).padding(.leading, 4)
                 }
                 .confirmationDialog(L("Clear your trip history? Your settings won't change."), isPresented: $confirmClear) {
                     Button(L("Clear trip history"), role: .destructive) { Task { await setup.clearHistory() } }
@@ -574,7 +574,7 @@ struct FeedbackPane: View {
     private var needsEmail: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("Add an email to send feedback")).fontWeight(.semibold)
-            Text(L("So we can reply to you. Your setup stays as it is."))
+            Text(L("So we can reply."))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button(L("Add an email…")) { app.settingsPane = .account }
@@ -621,10 +621,10 @@ struct FeedbackPane: View {
         TextEditor(text: $note)
             .font(.body)
             .scrollContentBackground(.hidden)
-            .accessibilityLabel(L("Ideas, problems, anything"))
+            .accessibilityLabel(L("Ideas or problems"))
             .overlay(alignment: .topLeading) {
                 if note.isEmpty {
-                    Text(L("Ideas, problems, anything: a place you want to go, something that confused you…"))
+                    Text(L("Ideas or problems"))
                         .foregroundStyle(.secondary)
                         .padding(.leading, 5)
                         .allowsHitTesting(false)
@@ -689,7 +689,7 @@ struct AddEmail: View {
                     app.cancelSignIn()
                 }
             } else {
-                Text(L("Add an email to use terminus on your other devices too, and to keep your setup if this Mac is lost."))
+                Text(L("Add an email to back up your settings and use other devices."))
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     TextField(L("Email"), text: $email, prompt: Text(verbatim: "you@u.nus.edu")).textFieldStyle(.roundedBorder).frame(

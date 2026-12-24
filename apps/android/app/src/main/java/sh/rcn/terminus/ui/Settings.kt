@@ -114,7 +114,6 @@ import sh.rcn.terminus.Wait
 import sh.rcn.terminus.dayShort
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.id
-import sh.rcn.terminus.widget.NearbyShared
 import sh.rcn.terminus.widget.redrawWidgets
 
 internal enum class SettingsPage(val title: Int) {
@@ -541,7 +540,7 @@ private fun SettingsPageContent(
         SettingsPage.Devices ->
             Groups {
                 if (state.email == null) {
-                    Hint(stringResource(DeviceKind.word(R.string.not_signed_in_hint)))
+                    Hint(stringResource(R.string.not_signed_in_hint))
                     InkButton(stringResource(R.string.add_email), onAddEmail)
                 } else {
                     Devices(state, account, main, onSignedOut)
@@ -655,7 +654,7 @@ private fun FeedbackPage(state: AccountState, account: AccountViewModel, onAddEm
                     unfocusedIndicatorColor = Color.Transparent,
                     disabledIndicatorColor = Color.Transparent,
                 ),
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = L.s(R.string.feedback_label) },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = L.s(R.string.feedback_placeholder) },
         )
         RowDivider()
         Row(
@@ -689,12 +688,10 @@ private fun NotificationSettings(main: MainViewModel) {
             (store.liveUpdates && !LeaveAlerts.canNotify(ctx, LiveService.CHANNEL))
     }
     var off by remember { mutableStateOf(blocked()) }
-    var nearbyWidget by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             exact = LeaveAlerts.canBeExact(ctx)
             off = blocked()
-            nearbyWidget = NearbyShared.wanted(ctx)
         }
     }
     val openSettings = { ctx.openAppSettings() }
@@ -720,7 +717,7 @@ private fun NotificationSettings(main: MainViewModel) {
             channel = LiveService.CHANNEL,
         )
     }
-    if ((ui.leaveAlerts || ui.liveUpdates || nearbyWidget) && !exact) {
+    if ((ui.leaveAlerts || ui.liveUpdates) && !exact) {
         Column {
             Hint(stringResource(R.string.exact_off), Modifier.padding(horizontal = 4.dp))
             TextButton(onClick = { runCatching { ctx.startActivity(LeaveAlerts.exactAlarmSettings(ctx)) } }) {
@@ -802,7 +799,7 @@ private fun AccountSection(
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(account::exportTo) }
     val email = state.email
     if (email == null) {
-        Group(stringResource(R.string.not_signed_in), stringResource(DeviceKind.word(R.string.not_signed_in_hint))) {
+        Group(stringResource(R.string.not_signed_in), stringResource(R.string.not_signed_in_hint)) {
             InkButton(stringResource(R.string.add_email), onAddEmail, Modifier.fillMaxWidth().padding(16.dp))
         }
     } else {

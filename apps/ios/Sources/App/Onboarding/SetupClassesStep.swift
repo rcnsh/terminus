@@ -7,7 +7,7 @@ struct SetupClassesStep: View {
         let classes = model.classes
         let pending = model.linkPending
         SetupPage(
-            title: L("Your timetable"), sub: L("Paste your NUSMods share link. Each class goes to the stop nearest its room."),
+            title: L("Your timetable"), sub: L("Paste your NUSMods share link."),
             model: model
         ) {
             SetupButtons(

@@ -378,7 +378,7 @@ private struct AddPin: View {
         VStack(spacing: 8) {
             Image(systemName: "star").font(.title3.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
             Text(L("Pin another stop")).font(.headline).foregroundStyle(Color.ink)
-            Text(L("Tap the star on a stop in Nearby or on its page to keep it here."))
+            Text(L("Tap the star on a stop to pin it."))
                 .font(.subheadline)
                 .foregroundStyle(Color.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -400,7 +400,7 @@ private struct NoPins: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "star").font(.title3.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
-            Text(L("Tap the star on any stop to keep it here: in Nearby, on the stop's page, or after searching for it."))
+            Text(L("Tap the star on a stop to pin it."))
                 .foregroundStyle(Color.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -423,13 +423,9 @@ private struct ServiceList: View {
     @State private var badge: CGFloat = 0
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            SectionLabel(L("Services")).fixedSize()
-            Spacer(minLength: 0)
-            Text(L("Tap one to see its whole line.")).font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.trailing)
-        }
-        .padding(.top, 28)
-        .padding(.bottom, 8)
+        SectionLabel(L("Services"))
+            .padding(.top, 28)
+            .padding(.bottom, 8)
         if let campus = model.campus {
             let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow?.bounds.height ?? 800
             VStack(spacing: 0) {

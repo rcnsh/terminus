@@ -60,8 +60,6 @@
 "Skip this class" = "这节课不去";
 "Stop, building or room" = "车站、建筑或教室";
 "Stops" = "车站";
-"Tap Nearby for buses around you." = "点按“附近”查看你周围的巴士。";
-"terminus shows the times NUS's shuttle system gives it. When a bus doesn't come or its time is off, that's usually on NUS's side, and we can't fix it from here." = "terminus 显示的是 NUS 校园巴士系统给出的时间。车没来或时间不准，通常是 NUS 那边的问题，我们这边修不了。";
 "Thanks, it's sent" = "谢谢，已发送";
 "The trip home" = "回家的行程";
 "Then" = "之后";
@@ -73,7 +71,8 @@
 "Updated %@" = "%@ 更新";
 "Updating times…" = "正在更新时间…";
 "Walk is longer" = "步行更久";
-"We'll look at this answer, and reply to %@ if we need to know more." = "我们会查看这个答案，需要了解更多时会回复到 %@。";
+"We can't fix late or missing buses." = "巴士晚点或没来，我们无法解决。";
+"We'll reply to %@ if needed." = "如有需要，我们会回复到 %@。";
 "We'll reply to %@. This answer is sent with your report." = "我们会回复到 %@。这个答案会随反馈一起发送。";
 "What happened? A time or a stop helps." = "发生了什么？写上时间或车站会更有帮助。";
 "What was wrong?" = "哪里不对？";

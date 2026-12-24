@@ -241,15 +241,15 @@ private struct WalkingGroup: View {
 
     private static var paces: [(String, String)] {
         [
-            ("slow", L("400 m in about 6 min. A relaxed pace, or if you often carry a bag.")),
-            ("normal", L("400 m in about 5 min. An average pace.")),
-            ("fast", L("400 m in about 4 min. A brisk pace.")),
+            ("slow", L("400 m in about 6 min")),
+            ("normal", L("400 m in about 5 min")),
+            ("fast", L("400 m in about 4 min")),
         ]
     }
 
     var body: some View {
         let pace = Self.paces.first { $0.0 == profile.walkPace } ?? Self.paces[1]
-        SettingsGroup(title: L("Walking"), hint: L("Walks follow the paths on campus.")) {
+        SettingsGroup(title: L("Walking")) {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Walking pace")).foregroundStyle(Color.ink)
@@ -274,7 +274,7 @@ private struct WalkingGroup: View {
             SettingSwitch(
                 label: L("Public buses"),
                 sub: L(
-                    "Count the 95, 151 and other public buses at your stops too. They have a fare, so one is the answer only when it clearly saves time."
+                    "Fares apply. Suggested only when clearly faster."
                 ),
                 isOn: Binding(get: { profile.publicBuses }, set: { v in model.edit { $0.publicBuses = v } }), id: "settings.public")
         }
@@ -313,7 +313,7 @@ private struct TripHistoryGroup: View {
 
     var body: some View {
         if model.history > 0 {
-            SettingsGroup(title: L("Trip history"), hint: L("Kept for 35 days and used only to spot classes you often miss or skip.")) {
+            SettingsGroup(title: L("Trip history"), hint: L("Kept for 35 days.")) {
                 HStack {
                     Text(model.history == 1 ? L("1 trip recorded") : L("%@ trips recorded", "\(model.history)"))
                         .foregroundStyle(Color.ink)

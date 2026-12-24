@@ -547,13 +547,6 @@ private fun DayDone(answer: NextAnswer, night: Boolean, aged: String?, onPlace: 
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-    } else if (!night) {
-        Text(
-            stringResource(R.string.free_hint_none),
-            style = MaterialTheme.typography.bodySmall,
-            color = c.onSurfaceVariant,
-            modifier = Modifier.padding(top = 12.dp),
-        )
     }
 }
 

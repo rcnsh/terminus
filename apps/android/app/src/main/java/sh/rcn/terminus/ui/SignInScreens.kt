@@ -272,7 +272,7 @@ private fun EmailStep(adding: Boolean, busy: Boolean, message: String?, onSend: 
     LaunchedEffect(Unit) { focus.requestFocus() }
     Group(
         stringResource(R.string.your_email),
-        stringResource(if (adding) DeviceKind.word(R.string.add_email_why) else R.string.sign_in_why),
+        stringResource(if (adding) R.string.add_email_why else R.string.sign_in_why),
     ) {
         OutlinedTextField(
             value = email,

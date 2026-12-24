@@ -626,7 +626,7 @@ function PinnedStops({ pinned }) {
         <div class="bt-add">
           <${Icon} paths=${STAR} />
           <b>${t('Pin another stop')}</b>
-          <span>${t('Tap the star on a stop in Nearby or on its page to keep it here.')}</span>
+          <span>${t('Tap the star on a stop to pin it.')}</span>
         </div>
       </div>
     </div>
@@ -675,7 +675,7 @@ function Home() {
     <div class="bt-home">
       <h3 class="bt-section eyebrow">${t('Pinned')}</h3>
       ${pins}
-      <div class="bt-section"><h3 class="eyebrow">${t('Services')}</h3><span>${t('Tap one to see its whole line.')}</span></div>
+      <div class="bt-section"><h3 class="eyebrow">${t('Services')}</h3></div>
       ${routes.length ? html`<${Lines} routes=${routes} />` : html`<${Skeleton} said=${t('Checking…')} quiet><${ServicesSkeleton} /><//>`}
     </div>
   `;

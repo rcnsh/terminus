@@ -35,7 +35,7 @@ struct SettingsAboutPane: View {
                 SettingLink(title: link.0, sub: link.2, away: true) { openInSafari(link.1) }
             }
             GroupDivider()
-            SettingLink(title: L("Licences"), sub: L("MapLibre, OpenStreetMap and the rest"), id: "settings.licences") {
+            SettingLink(title: L("Licences"), id: "settings.licences") {
                 model.path.append(.licences)
             }
         }

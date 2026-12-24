@@ -73,8 +73,7 @@ export function keepPinCount(account, n) {
   local.set(PIN_COUNT_KEY, JSON.stringify({ account, n }));
 }
 
-export const NoPins = () =>
-  html`<p class="bt-no-pins"><${Icon} paths=${STAR} />${t("Tap the star on any stop to keep it here: in Nearby, on the stop's page, or after searching for it.")}</p>`;
+export const NoPins = () => html`<p class="bt-no-pins"><${Icon} paths=${STAR} />${t('Tap the star on a stop to pin it.')}</p>`;
 
 export function PinnedSkeleton() {
   const n = keptPinCount(useStore(pinAccount));
@@ -82,7 +81,7 @@ export function PinnedSkeleton() {
     <${Skeleton} said=${t('Checking…')} quiet>
       ${
         n === 0
-          ? html`<p class="bt-no-pins sk-hint"><span class="sk round"></span><span><span class="sk-words">${t("Tap the star on any stop to keep it here: in Nearby, on the stop's page, or after searching for it.")}</span></span></p>`
+          ? html`<p class="bt-no-pins sk-hint"><span class="sk round"></span><span><span class="sk-words">${t('Tap the star on a stop to pin it.')}</span></span></p>`
           : html`${
               n > 0 &&
               html`<div class="segmented full bt-pins">

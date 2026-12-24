@@ -322,14 +322,7 @@ struct DayDoneGround: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        if answer.places.isEmpty {
-            if answer.mode != "rest" {
-                Text(L("Tap Nearby for buses around you."))
-                    .font(.footnote)
-                    .foregroundStyle(Color.muted)
-                    .padding(.top, 4)
-            }
-        } else {
+        if !answer.places.isEmpty {
             SectionLabel(L("Going somewhere anyway?"))
                 .padding(.top, 4)
                 .padding(.bottom, 10)

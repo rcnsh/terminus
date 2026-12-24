@@ -9,9 +9,9 @@
 "%@ removed from today" = "已从今天移除 %@";
 ", %@ min walk" = "，步行 %@ 分钟";
 "1 class imported." = "已导入 1 节课。";
-"400 m in about 4 min. A brisk pace." = "400 米约 4 分钟。步伐轻快。";
-"400 m in about 5 min. An average pace." = "400 米约 5 分钟。一般步速。";
-"400 m in about 6 min. A relaxed pace, or if you often carry a bag." = "400 米约 6 分钟。步伐从容，或经常背着包。";
+"400 m in about 4 min" = "400 米约 4 分钟";
+"400 m in about 5 min" = "400 米约 5 分钟";
+"400 m in about 6 min" = "400 米约 6 分钟";
 "Account" = "账户";
 "Add a device…" = "添加设备…";
 "Add a stop, building or room" = "添加车站、建筑或教室";
@@ -22,7 +22,7 @@
 "Prefer the bus" = "优先搭巴士";
 "Wait a few minutes more for a bus rather than walk." = "宁可多等几分钟巴士，也不想步行。";
 "Public buses" = "公共巴士";
-"Count the 95, 151 and other public buses at your stops too. They have a fare, so one is the answer only when it clearly saves time." = "也算上你车站的 95、151 等公共巴士。它们要收费，所以只有明显省时才会推荐。";
+"Fares apply. Suggested only when clearly faster." = "需另付车费，明显更快时才会推荐。";
 "Public bus, fare applies" = "公共巴士，需付车费";
 "Allow location" = "允许定位";
 "Allow terminus in System Settings → General → Login Items" = "请在“系统设置”→“通用”→“登录项”中允许 terminus";
@@ -32,7 +32,6 @@
 "%@ removed from favourites" = "已取消收藏 %@";
 "Appearance" = "外观";
 "Back" = "返回";
-"Both are optional. You can change them later in Settings." = "都是可选的，之后可以在“设置”里修改。";
 "Bus stop" = "车站";
 "Buses near you are under Nearby." = "附近的巴士在“附近”里。";
 "Cancel" = "取消";
@@ -40,7 +39,6 @@
 "Check for updates…" = "检查更新…";
 "Check for updates automatically" = "自动检查更新";
 "Install updates automatically" = "自动安装更新";
-"Updates install when no terminus window is open. Turned off, terminus asks first." = "没有打开 terminus 的窗口时才安装更新。关闭此项后，terminus 会先询问你。";
 "Check your email" = "查看你的邮箱";
 "Checking…" = "正在查询…";
 "Choose a stop" = "选择车站";
@@ -133,7 +131,7 @@
 "Pair with a code instead" = "改用代码配对";
 "Pairing code" = "配对代码";
 "Pairing…" = "正在配对…";
-"Paste your NUSMods share link. Each class goes to the stop nearest its room." = "粘贴你的 NUSMods 分享链接。每节课会对应离教室最近的车站。";
+"Paste your NUSMods share link." = "粘贴你的 NUSMods 分享链接。";
 "Pick the stop nearest me" = "选择离我最近的车站";
 "Picked %@. Change it if you use a different stop." = "已选择 %@。如果你用别的车站，可以修改。";
 "QR code for pairing code %@" = "配对代码 %@ 的二维码";
@@ -167,7 +165,7 @@
 "Times were off" = "时间不准";
 "Bus times come from NUS" = "巴士时间来自 NUS";
 "Send anyway" = "仍然发送";
-"terminus shows the times NUS's shuttle system gives it. When a bus doesn't come or its time is off, that's usually on NUS's side, and we can't fix it from here." = "terminus 显示的是 NUS 校园巴士系统给出的时间。车没来或时间不准，通常是 NUS 那边的问题，我们这边修不了。";
+"We can't fix late or missing buses." = "巴士晚点或没来，我们无法解决。";
 "Wrong stop" = "车站不对";
 "Walk is longer" = "步行更久";
 "Wrong class" = "课不对";
@@ -187,9 +185,7 @@
 "Updated %@" = "%@ 更新";
 "These times are old" = "这些时间已过时";
 "Walk from home to your stop: %@ min" = "从家步行到车站：%@ 分钟";
-"Walks follow the paths on campus. Your pace sets how long they take." = "步行按校园里的小路计算。你的步速决定要走多久。";
 "What was wrong?" = "哪里不对？";
-"When the bus you'd wait for is often packed at that stop and time, aim one bus earlier." = "如果你要等的巴士在那个车站和时间经常很挤，就提早一班。";
 "Where do you live?" = "你住在哪里？";
 "Works once, for 10 minutes." = "只能用一次，有效 10 分钟。";
 "You're there" = "已到达";
@@ -230,7 +226,6 @@
 "1 hour" = "1 小时";
 "%@ hours" = "%@ 小时";
 "Walking" = "步行";
-"Walks follow the paths on campus." = "步行时间按校园里的小路计算。";
 "Walking pace" = "步速";
 "Aim one bus earlier when yours is often packed." = "你要搭的巴士经常很挤时，提早一班。";
 "Day starts" = "一天开始";
@@ -282,7 +277,7 @@
 "1 trip recorded." = "已记录 1 次行程。";
 "%@ trips recorded." = "已记录 %@ 次行程。";
 "Clear trip history" = "清除行程记录";
-"Kept for 35 days and used only to spot classes you often miss or skip." = "保留 35 天，仅用于发现你经常错过或跳过的课。";
+"Kept for 35 days." = "保留 35 天。";
 "Clear your trip history? Your settings won't change." = "清除行程记录？你的设置不会改变。";
 "terminus tells you which NUS shuttle bus to catch, from which stop, and when to leave, from your NUSMods timetable." = "terminus 根据你的 NUSMods 课表，告诉你该搭哪一班 NUS 校园巴士、在哪个车站搭，以及什么时候出发。";
 "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed. Walking routes and the map use data from OpenStreetMap contributors." = "terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据。步行路线和地图使用 OpenStreetMap 贡献者的数据。";
@@ -295,15 +290,14 @@
 "API docs" = "API 文档";
 "Source code" = "源代码";
 "Map data" = "地图数据";
-"Ideas, problems, anything" = "想法、问题，什么都可以";
 "Thanks. Your feedback was sent." = "谢谢，你的反馈已发送。";
 "From" = "发件人";
-"Ideas, problems, anything: a place you want to go, something that confused you…" = "想法、问题，什么都可以：想去的地方、让你困惑的地方……";
+"Ideas or problems" = "想法或问题";
 "%@ already has a setup. Which do you want to keep?" = "%@ 已经有设置。你想保留哪一个？";
 "Keep the account's" = "保留账户的";
 "Keep this Mac's" = "保留这台 Mac 的";
 "Or open the link in the email and choose %@." = "或者打开邮件里的链接，选择 %@。";
-"Add an email to use terminus on your other devices too, and to keep your setup if this Mac is lost." = "添加邮箱后，你可以在其他设备上使用 terminus，这台 Mac 丢失时也能保留你的设置。";
+"Add an email to back up your settings and use other devices." = "添加邮箱，即可备份设置，并在其他设备上使用。";
 "Couldn't add it. Check your connection." = "无法添加。请检查网络连接。";
 "Use terminus without an email" = "不用邮箱使用 terminus";
 "Your setup stays on this Mac. Add an email any time in Settings to use it on your other devices, or to keep it if this Mac is lost." = "你的设置保存在这台 Mac 上。随时可以在设置里添加邮箱，以便在其他设备上使用，或在这台 Mac 丢失时保留设置。";
@@ -363,7 +357,6 @@
 "This Mac signs in by itself once you do." = "选好后，这台 Mac 会自动登录。";
 "Use a different email" = "换一个邮箱";
 "Delete account…" = "删除账户…";
-"Opens the account page, where you confirm it." = "会打开账户页面，在那里确认。";
 "Skip this class" = "这节课不去";
 "Skip every trip left today" = "今天剩下的行程都不去";
 "Is this wrong?" = "答案不对？";
@@ -371,7 +364,7 @@
 "Add an email…" = "添加邮箱…";
 "Add an email to report a wrong answer, so we can reply to you." = "添加邮箱后才能报告错误的答案，方便我们回复你。";
 "Add an email to send feedback" = "添加邮箱后才能发送反馈";
-"So we can reply to you. Your setup stays as it is." = "这样我们才能回复你。你的设置会保持不变。";
+"So we can reply." = "方便我们回复你。";
 "Last checked %@. Times may have changed." = "上次检查：%@。时间可能已有变化。";
 
 /* Accessibility: spoken to VoiceOver */
