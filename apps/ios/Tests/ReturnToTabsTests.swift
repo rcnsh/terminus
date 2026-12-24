@@ -1,0 +1,132 @@
+import CoreLocation
+import XCTest
+
+@testable import Terminus
+
+private let nearbyLine = "GET /api/me/nearby"
+private let (first, second) = ("first-token", "second-token")
+
+@MainActor final class ReturnToTabsTests: XCTestCase {
+    private let app = AppModel.shared
+    private let nearby = NearbyTabModel.shared
+    private let real = Locator.shared
+    private let gps = FakeManager()
+
+    override func setUp() async throws {
+        app.clearLocal()
+        gps.held = fix(ago: 5)
+        Locator.shared = Locator(manager: gps, grace: .milliseconds(150), longest: .seconds(5))
+        var replies = FakeServer.account
+        replies[nearbyLine] = .init(body: #"{"stops":[{"stop":{"code":"PGP","name":"PGP"},"walkS":60,"board":[]}]}"#)
+        FakeServer.start(replies)
+        post(UIApplication.didBecomeActiveNotification)
+        await FakeServer.untilNowIsUp { app.signedIn(token: first, anonymous: false, email: "a@u.nus.edu") }
+        await FakeServer.quiet()
+    }
+
+    override func tearDown() async throws {
+        for line in [nearbyLine, FakeServer.next] { FakeServer.release(line) }
+        post(UIApplication.didBecomeActiveNotification)
+        Locator.shared = real
+        app.tab = .now
+        await FakeServer.signOut()
+    }
+
+    private func post(_ name: Notification.Name) { NotificationCenter.default.post(name: name, object: nil) }
+
+    private func leave() async {
+        post(UIApplication.willResignActiveNotification)
+        post(UIApplication.didEnterBackgroundNotification)
+        await FakeServer.quiet(for: 0.2)
+        FakeServer.forget()
+    }
+
+    private func openNearby() async {
+        app.tab = .nearby
+        await FakeServer.until("the stops") { nearby.stops != nil }
+        await FakeServer.quiet()
+        nearby.locationChanged()
+    }
+
+    func testInFrontFollowsTheSceneButForAReturn() {
+        let front = InFront.shared
+        XCTAssertTrue(front.open)
+        post(UIApplication.willResignActiveNotification)
+        XCTAssertFalse(front.open, "Control Centre")
+        post(UIApplication.willEnterForegroundNotification)
+        XCTAssertFalse(front.open, "a launch: no going away before it")
+        post(UIApplication.didBecomeActiveNotification)
+        XCTAssertTrue(front.open)
+        post(UIApplication.didEnterBackgroundNotification)
+        XCTAssertFalse(front.open)
+        post(UIApplication.willEnterForegroundNotification)
+        XCTAssertTrue(front.open, "a return, before the scene is active")
+    }
+
+    func testNearbyIsAskedForBeforeTheSceneIsActiveAndOnce() async {
+        await openNearby()
+        await leave()
+        post(UIApplication.willEnterForegroundNotification)
+        await FakeServer.until("asked for") { FakeServer.asked(nearbyLine).count == 1 }
+        post(UIApplication.didBecomeActiveNotification)
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(nearbyLine).count, 1)
+        XCTAssertEqual(FakeServer.asked(FakeServer.next).count, 0)
+    }
+
+    func testNearbyAnsweredJustNowIsNotAskedForAgain() async {
+        app.tab = .nearby
+        await FakeServer.until("the stops") { nearby.stops != nil }
+        await FakeServer.quiet()
+        await leave()
+        post(UIApplication.willEnterForegroundNotification)
+        post(UIApplication.didBecomeActiveNotification)
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(nearbyLine).count, 0)
+    }
+
+    func testNearbyThatMovedIsAskedForOnceMore() async {
+        await openNearby()
+        await leave()
+        gps.held = fix(ago: 100)
+        post(UIApplication.willEnterForegroundNotification)
+        await FakeServer.until("asked for") { FakeServer.asked(nearbyLine).count == 1 }
+        gps.arrive(fix(metresAway: 200))
+        await FakeServer.until("asked again") { FakeServer.asked(nearbyLine).count == 2 }
+        post(UIApplication.didBecomeActiveNotification)
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(nearbyLine).count, 2)
+    }
+
+    func testNearbysDeadRequestIsAskedAgain() async {
+        await openNearby()
+        FakeServer.hold(nearbyLine)
+        FakeServer.forget()
+        let before = Task { await nearby.load() }
+        await FakeServer.until("asked") { FakeServer.asked(nearbyLine).count == 1 }
+        await leave()
+        FakeServer.reply(nearbyLine, .init(status: 500, body: "{}"))
+        post(UIApplication.willEnterForegroundNotification)
+        await FakeServer.whileHeld()
+        FakeServer.release(nearbyLine)
+        await before.value
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(nearbyLine).count, 1, "once more, after the one it joined failed")
+    }
+
+    func testNearbysEarlyReplyIsDroppedWhenTheKeychainHasChanged() async {
+        await openNearby()
+        await leave()
+        FakeServer.hold(nearbyLine)
+        post(UIApplication.willEnterForegroundNotification)
+        await FakeServer.until("asked for") { FakeServer.asked(nearbyLine).count == 1 }
+        TokenStore.save(second)
+        FakeServer.release(nearbyLine)
+        await FakeServer.until("the first account went") {
+            nearby.stops == nil || FakeServer.asked(nearbyLine).contains { $0.token == second }
+        }
+        await FakeServer.quiet()
+        XCTAssertEqual(TokenStore.read(), second)
+        XCTAssertTrue(nearby.stops == nil || FakeServer.asked(nearbyLine).last?.token == second)
+    }
+}

@@ -5,9 +5,10 @@ struct NearbyView: View {
     @Environment(\.scenePhase) private var scenePhase
     private let model = NearbyTabModel.shared
     private let locator = Locator.shared
+    private let front = InFront.shared
     @State private var pull = SkyPull()
 
-    private var shown: Bool { app.tab == .nearby && scenePhase == .active }
+    private var shown: Bool { app.tab == .nearby && (locator.undecided ? scenePhase == .active : front.open) }
 
     var body: some View {
         NavigationStack {

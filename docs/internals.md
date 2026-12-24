@@ -4367,6 +4367,12 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   time Now shows it asks. A reply is used only under the token it was asked
   with: `checkToken` looks at the keychain as each card and list lands, not
   only before it is asked for.
+- **Coming back to Nearby.** Its loop runs while `InFront.open`: the scene
+  is active, or is on its way back from the background, which is about 290 ms
+  sooner. Control Centre and a launch are as `scenePhase` has them. With the
+  location question still open it waits for the active scene, since iOS may
+  ignore a question asked before. A request from before the app went away is
+  joined, and asked again if it failed.
 - **One account at a time.** Wherever a new token takes another's place with
   no sign-out between (adding an email, a pairing code), `forgetAccount` drops
   what sign-out drops: the card, the list and its Undo, the chips, Nearby, the

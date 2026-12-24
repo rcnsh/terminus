@@ -106,6 +106,7 @@ final class NearbyTabModel {
         do {
             let (stops, data) = try await Api(token: token).nearby(
                 lat: place?.coordinate.latitude, lon: place?.coordinate.longitude, acc: place?.acc, stopped: true)
+            if gen == app.session { app.checkToken() }
             guard isNews() else { return }
             newestShown = mine
             TripSync.nearbyFetched(data, token: token)
@@ -139,8 +140,11 @@ final class NearbyTabModel {
         let wait = Self.waitOnOpening(lastOK: answeredAt, now: Date())
         if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
         var waiting = wait == 0
+        var older = loadTask
         while !Task.isCancelled {
             await load(waiting: waiting)
+            if let asked = older, loadTask == nil || loadTask == asked, error != nil { await load(restart: true) }
+            older = nil
             waiting = false
             try? await Task.sleep(for: .seconds(max(AppModel.pollS, Quiet.wait())))
         }

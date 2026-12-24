@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         Timings.launched()
+        InFront.shared.start()
         CrashReporter.shared.start()
         WatchLink.shared.start()
         Push.launched(application)
