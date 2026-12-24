@@ -131,6 +131,17 @@ class AccountReadTest {
     }
 
     @Test
+    fun aSessionThatEndsBeforeEitherReplyUsesNothing() = on {
+        val read = read()
+        rest()
+        current = false
+        me.complete(account)
+        profile.complete(doc)
+        assertFalse(read.await())
+        assertEquals(emptyList<String>(), used)
+    }
+
+    @Test
     fun aRefusedProfileSignsOutWhicheverComesFirst() {
         for (profileFirst in listOf(true, false)) on {
             val read = read()
