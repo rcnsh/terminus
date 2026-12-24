@@ -71,7 +71,11 @@ iPhone changes reach users only through a release
   unit tests run as two `ios-tests` jobs: `slowest` runs the suites named in
   `SLOWEST` in `apple.yml`, `rest` runs every other one, so a new suite runs
   without being listed. Each prints how many tests it ran and for how long;
-  move a suite between them when one half falls behind. The generated project, plists
+  move a suite between them when one half falls behind.
+  Nothing else runs while a simulator boots or Xcode compiles: booting one
+  beside the compile more than doubled the compile on
+  GitHub's runners (December 2026), so the Release build also goes before
+  the watch tests. The generated project, plists
   and entitlements aren't in git: `project.yml` is the source. The unit
   tests run inside the running app, whose own screens are up and react
   beside the test: a screen that watched a shared object a test swaps
