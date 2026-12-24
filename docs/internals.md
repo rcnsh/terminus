@@ -4538,6 +4538,11 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   fails, the tap's own goes on any connection. The weekly check of a kept file
   always waits for an unmetered one. There is no background session: closing
   the app ends it, and the next launch tries again.
+- **The map's star.** `MapModel` keeps the profile it read with its ETag, so a
+  favourite saved, removed or put back is one `PUT` with that `If-Match`; the
+  save's own reply is what the next one starts from. On a 412, or with no
+  ETag, it reads the profile and makes the change on that
+  (`Api.changeProfile(from:)`). The star changes once the save has answered.
 - **Drawing the map** (`CampusMapView`). Stop names come from a source of
   their own: a tile waits for every layer from its source, and the names
   wait for their font, which offline may never come. An invisible copy of

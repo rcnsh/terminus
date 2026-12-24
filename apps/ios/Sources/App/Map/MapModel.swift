@@ -56,6 +56,7 @@ final class MapModel {
     var noticeUndo: (() -> Void)?
 
     private(set) var profile: [String: Any]?
+    @ObservationIgnored private var read: Api.ReadProfile?
     private(set) var saving = false
 
     @ObservationIgnored var routesDrawn = false
@@ -314,19 +315,21 @@ final class MapModel {
     func loadProfile() async {
         guard let token = app.token else { return }
         let session = app.session
-        guard let p = try? await Api(token: token).profile(), app.session == session else { return }
-        profile = p
+        guard let read = try? await Api(token: token).readProfile() else { return }
+        saved(read, session: session)
     }
 
     func reset() {
         profile = nil
+        read = nil
         notice = nil
         noticeUndo = nil
     }
 
-    private func saved(_ data: Data, session: Int) {
-        guard app.session == session else { return }
-        profile = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? profile
+    private func saved(_ read: Api.ReadProfile, session: Int) {
+        guard app.session == session, let json = read.json else { return }
+        profile = json
+        self.read = read
     }
 
     var publicBuses: Bool { profile?["publicBuses"] as? Bool ?? false }
@@ -348,7 +351,7 @@ final class MapModel {
         saving = true
         defer { saving = false }
         do {
-            saved(try await Self.addPlace(token: token, code: code, name: name), session: session)
+            saved(try await Self.addPlace(token: token, to: read, code: code, name: name), session: session)
             announce(L("In your favourites"))
         } catch let e as ApiError where e.status == 401 {
             app.rejected(token, reason: signedOutHere)
@@ -363,7 +366,7 @@ final class MapModel {
         saving = true
         defer { saving = false }
         do {
-            let (data, removed) = try await Self.removePlace(token: token, key: key)
+            let (data, removed) = try await Self.removePlace(token: token, from: read, key: key)
             saved(data, session: session)
             guard let removed, app.session == session else { return }
             say(L("%@ removed from favourites", removed.label)) { [weak self] in
@@ -384,31 +387,34 @@ final class MapModel {
         saving = true
         defer { saving = false }
         do {
-            let p = try await Api(token: token).changeProfile { p in
+            let read = try await Api(token: token).changeProfile(from: read) { p in
                 var doc = ProfileDoc(p)
                 doc.restorePlace(removed)
                 p = doc.json
             }
-            guard app.session == session else { return }
-            profile = p
+            saved(read, session: session)
         } catch {
             say(failureMessage(error, otherwise: L("Not saved. Check your connection.")))
         }
     }
 
-    nonisolated private static func removePlace(token: String, key: String) async throws -> (Data, RemovedPlace?) {
+    nonisolated private static func removePlace(token: String, from held: Api.ReadProfile?, key: String) async throws -> (
+        Api.ReadProfile, RemovedPlace?
+    ) {
         let removed = Mutex<RemovedPlace?>(nil)
-        let p = try await Api(token: token).changeProfile { p in
+        let read = try await Api(token: token).changeProfile(from: held) { p in
             var doc = ProfileDoc(p)
             let r = doc.removePlace(key: key)
             removed.withLock { $0 = r }
             p = doc.json
         }
-        return (try JSONSerialization.data(withJSONObject: p), removed.withLock { $0 })
+        return (read, removed.withLock { $0 })
     }
 
-    nonisolated private static func addPlace(token: String, code: String, name: String) async throws -> Data {
-        let p = try await Api(token: token).changeProfile { p in
+    nonisolated private static func addPlace(token: String, to held: Api.ReadProfile?, code: String, name: String) async throws
+        -> Api.ReadProfile
+    {
+        try await Api(token: token).changeProfile(from: held) { p in
             var list = p["places"] as? [[String: Any]] ?? []
             guard !list.contains(where: { $0["to"] as? String == code }) else { return }
             let labelMax = ((p["limits"] as? [String: Any])?["placeLabel"] as? Int).flatMap { $0 > 0 ? $0 : nil } ?? 24
@@ -416,7 +422,6 @@ final class MapModel {
             list.append(["key": placeKey(label, taken: list.compactMap { $0["key"] as? String }), "label": label, "to": code])
             p["places"] = list
         }
-        return try JSONSerialization.data(withJSONObject: p)
     }
 
     nonisolated static func placeKey(_ label: String, taken: [String]) -> String {

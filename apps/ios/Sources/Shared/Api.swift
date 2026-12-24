@@ -325,8 +325,18 @@ struct Api: Sendable {
         try JSONDecoder().decode(Me.self, from: await send("GET", "/api/me"))
     }
 
-    func profile() async throws -> [String: Any] {
-        try JSONSerialization.jsonObject(with: await send("GET", "/api/me/profile")) as? [String: Any] ?? [:]
+    struct ReadProfile: Sendable {
+        let data: Data
+        let tag: String?
+
+        var json: [String: Any]? { (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] }
+    }
+
+    func profile() async throws -> [String: Any] { try await readProfile().json ?? [:] }
+
+    func readProfile() async throws -> ReadProfile {
+        let (data, tag) = try await tagged("GET", "/api/me/profile")
+        return ReadProfile(data: data, tag: tag)
     }
 
     func saveProfile(_ profile: [String: Any]) async throws -> [String: Any] {
@@ -335,16 +345,28 @@ struct Api: Sendable {
     }
 
     func changeProfile(_ change: @Sendable (inout [String: Any]) -> Void) async throws -> [String: Any] {
-        var attempt = 0
+        try await changeProfile(from: nil, change).json ?? [:]
+    }
+
+    func changeProfile(from held: ReadProfile?, _ change: @Sendable (inout [String: Any]) -> Void) async throws -> ReadProfile {
+        var known = held.flatMap { $0.tag == nil ? nil : $0 }
+        var reads = 0
         while true {
-            attempt += 1
-            let (data, tag) = try await tagged("GET", "/api/me/profile")
-            var p = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+            let read: ReadProfile
+            if let held = known {
+                read = held
+            } else {
+                read = try await readProfile()
+                reads += 1
+            }
+            known = nil
+            var p = try JSONSerialization.jsonObject(with: read.data) as? [String: Any] ?? [:]
             change(&p)
             do {
-                let saved = try await send("PUT", "/api/me/profile", json: JSONSerialization.data(withJSONObject: p), ifMatch: tag)
-                return try JSONSerialization.jsonObject(with: saved) as? [String: Any] ?? [:]
-            } catch let e as ApiError where e.status == 412 && attempt < 3 {
+                let (saved, tag) = try await tagged(
+                    "PUT", "/api/me/profile", json: JSONSerialization.data(withJSONObject: p), ifMatch: read.tag)
+                return ReadProfile(data: saved, tag: tag)
+            } catch let e as ApiError where e.status == 412 && reads < 3 {
                 continue
             }
         }
