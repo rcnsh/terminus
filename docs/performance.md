@@ -649,6 +649,10 @@ tick after the content was set: a frame that has it has been drawn.
   and its buses come into view only as the camera moves to its line. From
   COM3, which it passes, D1 takes 229 ms and D2 273 (slow 4G, medians of
   five; from PGP 434 and 259).
+- **On a return the card's request leaves at `willEnterForeground`**, before
+  the scene is active, so a warm P3b starts with it; a cold one still waits for
+  the active scene. `OpeningTests` holds that and one request an opening,
+  without a clock.
 - **Two starts for a launch, never mixed.** `start`, `P3` and `P3b` start at
   `didFinishLaunching`, and leave out the system's own part of a launch.
   `start.process`, `P3.process` and `P3b.process` start at the process's

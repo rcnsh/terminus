@@ -100,6 +100,7 @@ final class AppModel {
         didSet {
             guard tab != oldValue else { return }
             Timings.left(oldValue)
+            opening = nil
             checkToken()
         }
     }
@@ -134,6 +135,15 @@ final class AppModel {
             MainActor.assumeIsolated {
                 self?.checkToken()
                 self?.dropEarlierDays()
+                self?.askOnReturn()
+            }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) {
+            [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.away = true
+                self?.opening = nil
+                self?.dropSecond()
             }
         }
         if !paired {
@@ -245,6 +255,7 @@ final class AppModel {
 
     private func forgetAccount() {
         session += 1
+        opening = nil
         dropSecond()
         loadTask?.cancel()
         loadTask = nil
@@ -460,6 +471,7 @@ final class AppModel {
         do {
             let a = try await Api(token: token).next(
                 t, lat: place?.coordinate.latitude, lon: place?.coordinate.longitude, acc: place?.acc)
+            if gen == session { checkToken() }
             guard isNews() else { return }
             newestShown[t] = mine
             if t == .plan {
@@ -556,6 +568,7 @@ final class AppModel {
             do {
                 let (d, data, lang) = try await Api(token: token).day(
                     lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
+                if gen == session { checkToken() }
                 guard gen == session, mine > newestDay else { return }
                 newestDay = mine
                 let list = DayAnswer(day: d, data: data, from: loc)
@@ -791,10 +804,33 @@ final class AppModel {
 
     static let pollS: TimeInterval = 30
 
+    private var opening: Task<Void, Never>?
+
+    private var away = false
+
+    private func askOnReturn() {
+        opening = nil
+        guard away else { return }
+        away = false
+        guard paired, !inSetup, tab == .now else { return }
+        let older = loadTask
+        opening = Task {
+            guard tab == .now else { return }
+            await load()
+            if let older, loadTask == nil || loadTask == older, lastLoadFailed { await load(restart: true) }
+        }
+    }
+
     func poll() async {
         var waiting = true
         while !Task.isCancelled {
-            await load(waiting: waiting)
+            if let asked = opening {
+                opening = nil
+                await asked.value
+                if target == .plan, !lastLoadFailed, fetchedAt != nil, let plan { Task { await LiveTrip.update(plan) } }
+            } else {
+                await load(waiting: waiting)
+            }
             waiting = false
             try? await Task.sleep(for: .seconds(max(Self.pollS, Quiet.wait())))
         }

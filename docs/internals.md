@@ -4350,6 +4350,23 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   card stays and says "These times are old". All of it is deleted at sign-out,
   on a refused token and when a new one is written. This is the app's rule
   alone: `isOld`, which the widgets and the watch read, is only `staleAt`'s.
+- **When the card is asked for.** Coming back, on `willEnterForeground`, if
+  Now is the screen that will show (`AppModel.askOnReturn`): iOS makes the
+  scene active about 290 ms later. The first refresh of the active screen
+  (`poll`) takes that request over, sent or answered, so a return still sends
+  one. A launch asks once its scene is active: there the two come together, and
+  asking on the first of them only put the first frame off (714 to 990 ms on
+  Wi-Fi in the simulator, 2026-12-24, with the card no sooner). An app woken in
+  the background (a push, a refresh, a widget, a Live Activity's button) asks
+  for nothing by this. A link opened with the app changes what is asked for
+  before it goes, or takes its place. A request left over from before the app
+  went away is joined, and asked again if it failed.
+  Only an app in front may start a Live Activity, so the active screen gives
+  `LiveTrip` the plan once more; one already running is left as it is.
+  Leaving the app or changing tab or account forgets the return, so the next
+  time Now shows it asks. A reply is used only under the token it was asked
+  with: `checkToken` looks at the keychain as each card and list lands, not
+  only before it is asked for.
 - **One account at a time.** Wherever a new token takes another's place with
   no sign-out between (adding an email, a pairing code), `forgetAccount` drops
   what sign-out drops: the card, the list and its Undo, the chips, Nearby, the
