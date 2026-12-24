@@ -116,6 +116,7 @@ internal class ProfileSaver(
             try {
                 val saved = saveChanges(base, from, changes, load = to::load, save = to::save)
                 sending = null
+                revision++
                 version = saved.version
                 val before = confirmed
                 confirmed = saved.doc

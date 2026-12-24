@@ -130,6 +130,18 @@ class ProfileSaverTest {
     }
 
     @Test
+    fun aProfileAskedForWhileAChangeIsBeingSavedIsNotShownOverIt() = on {
+        gate = CompletableDeferred()
+        tap { it.homeWalkMin = 9 }
+        rest()
+        val during = saver.revision
+        gate.complete(Unit)
+        rest()
+        assertFalse(saver.saving)
+        assertFalse(takes(during))
+    }
+
+    @Test
     fun aChangeHeldAsAnotherAccountArrivesIsNeverSentToIt() = on {
         gate = CompletableDeferred()
         tap { it.preferBus = false }
