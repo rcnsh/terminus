@@ -29,7 +29,7 @@ const unhandled = [];
 process.on('unhandledRejection', (err) => unhandled.push(err));
 
 async function openAccount({ search = '?next=/app/', me = null, tab = {} } = {}) {
-  sessionStorage?.clear?.();
+  globalThis.sessionStorage?.clear?.();
   const { load } = visit(`https://terminus.run/account/${search}`, '<main id="root"></main><nav id="who"></nav>');
   sessionStorage.clear();
   for (const [key, value] of Object.entries(tab)) sessionStorage.setItem(key, value);
