@@ -1187,7 +1187,7 @@ function NearbyArea() {
 function CardSkeleton() {
   return html`
     <${Skeleton} said=${t('Checking…')} quiet cls="widget">
-      <div class="journey steps sk-card">
+      <div class="journey sk-card">
         <div class="sky-head">
           <${Celestial} />
           <div class="where"><${Bar} w="62%" /></div>

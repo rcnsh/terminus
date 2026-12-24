@@ -240,18 +240,6 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Language and time"].waitForExistence(timeout: 5))
     }
 
-    func testCardStyle() throws {
-        let app = open()
-        tile(app, "appearance").tap()
-        let route = app.segmentedControls["settings.cardStyle"].buttons["Route"]
-        XCTAssertTrue(route.waitForExistence(timeout: 5))
-        while !route.isHittable { app.swipeUp() }
-        route.tap()
-        XCTAssertTrue(route.isSelected)
-        XCTAssertTrue(app.staticTexts["The whole trip as a line, with the times under it."].exists)
-        shot("settings-appearance-route", app)
-    }
-
     func testNewToNus() throws {
         let app = open()
         tile(app, "appearance").tap()

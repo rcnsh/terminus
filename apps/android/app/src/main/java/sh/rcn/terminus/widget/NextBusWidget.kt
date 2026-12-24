@@ -37,7 +37,6 @@ import java.util.TimeZone
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import sh.rcn.terminus.CardStyle
 import sh.rcn.terminus.DayPlan
 import sh.rcn.terminus.L
 import sh.rcn.terminus.Locator
@@ -161,7 +160,6 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                 showing = mode,
                 chipAction = { chipAction(ctx, it, appWidgetId) },
                 day = { snap.day },
-                style = CardStyle.pref(ctx),
                 nearby = {
                     snap.nearbyAt
                         ?.takeIf { now0 - it in 0..WidgetModes.KEEP_MS }

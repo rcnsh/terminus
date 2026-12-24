@@ -3,12 +3,10 @@ package sh.rcn.terminus.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,9 +48,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import sh.rcn.terminus.BusTimes
-import sh.rcn.terminus.CardStyle
 import sh.rcn.terminus.Journey
-import sh.rcn.terminus.JourneyBus
 import sh.rcn.terminus.JourneyText
 import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
@@ -63,7 +57,7 @@ import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.widget.clock
 
 @Composable
-internal fun JourneyCard(answer: NextAnswer, journey: Journey, style: String, lead: @Composable ColumnScope.() -> Unit = {}) {
+internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable ColumnScope.() -> Unit = {}) {
     val now by
         produceState(ServerClock.now(), answer.leaveAtMs, journey.boardAtMs) {
             while (true) {
@@ -81,8 +75,7 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, style: String, le
         SkyGround(road)
         RoadLine(journey, now)
     }
-    val big = LocalDensity.current.fontScale > LARGE_TEXT
-    if (big || style == CardStyle.STEPS) Steps(answer, journey, now, top) else Route(answer, journey, now, top)
+    Steps(answer, journey, now, top)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     listOfNotNull(answer.leaveNote, answer.card?.estimate)
         .takeIf { it.isNotEmpty() }
@@ -94,142 +87,6 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, style: String, le
             Text(it, style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(top = 4.dp))
         }
 }
-
-@Composable
-private fun Route(answer: NextAnswer, journey: Journey, now: Long, top: Top) {
-    top {
-        val muted = MaterialTheme.colorScheme.onSurfaceVariant
-        Text(JourneyText.to(answer, journey, clockOf()), color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        LeaveHead(answer, journey, now)
-        val under =
-            listOfNotNull(
-                    JourneyText.by(answer, journey, now),
-                    journey.change?.let { JourneyText.walk(journey) },
-                    JourneyText.arrive(journey),
-                )
-                .joinToString(" · ")
-        if (under.isNotEmpty()) Text(under, color = if (answer.leaveLate) MaterialTheme.colorScheme.error else muted)
-    }
-    RouteLine(journey, Modifier.padding(top = 16.dp, bottom = 4.dp))
-    Tags(answer, journey)
-}
-
-@Composable
-internal fun RouteLine(journey: Journey, modifier: Modifier = Modifier) {
-    val fg = MaterialTheme.colorScheme.onSurface
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val dashed: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
-        drawLine(
-            muted,
-            Offset(0f, size.height / 2),
-            Offset(size.width, size.height / 2),
-            3.dp.toPx(),
-            StrokeCap.Round,
-            PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 6.dp.toPx())),
-        )
-    }
-    val bus = journey.bus
-    if (bus == null) {
-        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Point(
-                stringResource(R.string.journey_you),
-                journey.leave ?: stringResource(R.string.journey_now),
-                MaterialTheme.colorScheme.primary,
-            )
-            Stretch(Modifier.weight(1f), {}, journey.walk.orEmpty(), dashed)
-            Point(journey.place, journey.arrive ?: "", fg)
-        }
-        return
-    }
-    val change = journey.change
-    val narrow = journey.walkEnd != null || change != null
-    val ride: @Composable RowScope.(JourneyBus, String) -> Unit = { b, takes ->
-        val paint = Color(b.color)
-        Stretch(Modifier.weight(1.4f), { BusBadge(b.svc, b.color, 12.sp, paid = b.paid) }, takes) {
-            drawLine(paint, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 5.dp.toPx(), StrokeCap.Round)
-        }
-    }
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        if (change == null)
-            journey.walk?.let { walk ->
-                Point(
-                    stringResource(R.string.journey_you),
-                    journey.leave ?: stringResource(R.string.journey_now),
-                    MaterialTheme.colorScheme.primary,
-                    narrow = narrow,
-                )
-                Stretch(Modifier.weight(1f), {}, walk, dashed)
-            }
-        Point(bus.stop, bus.board, fg, narrow = narrow)
-        ride(bus, change?.firstRide ?: journey.ride.orEmpty())
-        if (change != null) {
-            Point(change.from, if (change.walk != null) change.reach else change.bus.board, fg, narrow = true)
-            change.walk?.let { walk ->
-                Stretch(Modifier.weight(1f), {}, walk, dashed)
-                Point(change.stop, change.bus.board, fg, narrow = true)
-            }
-            ride(change.bus, change.ride)
-        }
-        Point(journey.toStop, (if (journey.walkEnd != null) journey.arriveStop else journey.arrive) ?: "", fg, narrow = narrow)
-        journey.walkEnd?.let { walk ->
-            Stretch(Modifier.weight(1f), {}, walk, dashed)
-            Point(journey.place, journey.arrive ?: "", fg, narrow = true)
-        }
-    }
-}
-
-@Composable
-private fun Point(name: String, time: String, dot: Color, narrow: Boolean = false) {
-    Column(
-        if (narrow) Modifier.widthIn(min = 44.dp, max = 64.dp) else Modifier.width(76.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.height(CAPTION))
-        Box(Modifier.size(DOT), contentAlignment = Alignment.Center) { Box(Modifier.size(14.dp).background(dot, CircleShape)) }
-        Text(
-            name,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        Text(
-            time,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-private fun Stretch(
-    modifier: Modifier,
-    above: @Composable () -> Unit,
-    takes: String,
-    line: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
-) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.height(CAPTION), contentAlignment = Alignment.Center) { above() }
-        Canvas(Modifier.fillMaxWidth().height(DOT)) { line() }
-        Text(
-            takes,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Visible,
-            modifier = Modifier.padding(top = 4.dp).wrapContentWidth(unbounded = true),
-        )
-    }
-}
-
-private const val LARGE_TEXT = 1.3f
-
-private val CAPTION = 22.dp
-private val DOT = 18.dp
 
 @Composable
 private fun Steps(answer: NextAnswer, journey: Journey, now: Long, top: Top) {
@@ -471,22 +328,6 @@ private fun LeaveHead(answer: NextAnswer, journey: Journey, now: Long) {
         color = if (answer.leaveLate) c.error else c.onSurface,
         modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
     )
-}
-
-@Composable
-private fun Tags(answer: NextAnswer, journey: Journey) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(top = 10.dp),
-    ) {
-        if (journey.live) Pill(stringResource(R.string.journey_live), goodColor())
-        if (!answer.isClassPlan) answer.card?.crowd?.let { Pill(it, muted) }
-    }
-    JourneyText.backup(answer, journey)?.let {
-        Text(it, style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.padding(top = 8.dp))
-    }
 }
 
 internal fun badgeText(svc: String, paid: Boolean): String = if (paid) "$svc \$" else svc

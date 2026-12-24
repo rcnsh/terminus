@@ -22,7 +22,6 @@
 "Bus %@" = "%@ 巴士";
 "Bus %@ from %@" = "在 %2$@ 搭 %1$@ 巴士";
 "Bus in %@" = "巴士 %@后开出";
-"by %@" = "%@ 前出发";
 "Couldn't add it. Try again." = "无法添加，请再试一次。";
 "Couldn't put it back. Try again." = "无法恢复，请再试一次。";
 "Couldn't reach terminus. Check your connection and try again." = "无法连接 terminus。请检查网络后再试。";
@@ -66,7 +65,6 @@
 "On the %@" = "在 %@ 上";
 "On the %@, to %@" = "在 %@ 上，去 %@";
 "Open terminus to sign in" = "打开 terminus 登录";
-"Or %@ at %@ from %@" = "或在 %3$@ 搭 %2$@ 的 %1$@";
 "Pull to refresh" = "下拉刷新";
 "Sent. Open terminus on your watch." = "已发送。请在手表上打开 terminus。";
 "Settings" = "设置";

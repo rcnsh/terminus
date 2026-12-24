@@ -1,19 +1,5 @@
 import SwiftUI
 
-struct Pill: View {
-    let text: String
-    var color: Color = .muted
-
-    var body: some View {
-        Text(text)
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(color.opacity(0.12), in: Capsule())
-    }
-}
-
 struct SectionLabel: View {
     let text: String
     var color: Color = .muted

@@ -41,7 +41,6 @@ object DeviceKind {
             R.string.diag_push_unavailable to R.string.diag_push_unavailable_tablet,
             R.string.no_space_left to R.string.no_space_left_tablet,
             R.string.no_browser to R.string.no_browser_tablet,
-            R.string.card_style_hint to R.string.card_style_hint_tablet,
             R.string.new_to_nus_hint to R.string.new_to_nus_hint_tablet,
             R.string.pair_title to R.string.pair_title_tablet,
             R.string.pair_scan to R.string.pair_scan_tablet,

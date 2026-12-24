@@ -95,7 +95,7 @@ test("signed out elsewhere: the account's things go, the browser's look stays, a
   const { memoryStorage } = await import('./_web.mjs');
   const realStorage = globalThis.localStorage;
   const realLocation = globalThis.location;
-  const kept = { 'terminus-lang': 'zh', 'terminus-theme': 'dark', 'terminus.clock': '24', 'terminus-card-style': 'compact' };
+  const kept = { 'terminus-lang': 'zh', 'terminus-theme': 'dark', 'terminus.clock': '24' };
   const store = memoryStorage({ ...kept, 'added-places': '[{"to":"COM3"}]', 'terminus-lang-applied': 'zh' });
   const went = [];
   Object.defineProperty(globalThis, 'localStorage', { value: store, configurable: true, writable: true });

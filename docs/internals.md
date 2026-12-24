@@ -1299,16 +1299,15 @@ before the next check, and a day with no bus needs no notice). Each isolate read
 minute (`feedDownSince`), and a card waits for that read only when it is one
 that could carry the notice: a live or resting card is sent without it.
 
-`journey` is the trip as steps, for the card styles on Android and the
-web (`account/journey.js`): the steps as a line down the card, as on a
-route map (the default), or a line across from you to the destination,
-chosen in Settings › Appearance per phone or browser. It says when to leave, the walk to the stop, the
+`journey` is the trip as steps, which the apps and the web
+(`account/journey.js`) draw as a line down the card, as on a route map.
+It says when to leave, the walk to the stop, the
 bus with its colour and time, the ride, where you get off and when you get
 there, and a backup bus (the other bus on a trip; for a class, the sooner
 bus to go now on). A class takes the leave-by's bus, any other trip the
 headline bus, from the answer's `bus` and `altBus` legs and the leave-by's
 `walkS` and `rideS`. On foot the whole way it's the walk alone, so the
-styles draw a walk the same way: `bus`, `boardAt` and `ride` are null, `walk`
+card draws a walk the same way: `bus`, `boardAt` and `ride` are null, `walk`
 is the whole walk (from the answer's `foot`, or a class's leave-by to its
 room) and `why` is the bus it beats ("D1 would be 16 min") or "Services
 ended for the night". A kept plan with a bus still shows its bus. It's null
@@ -1324,8 +1323,8 @@ leg's `arrive`) stay at the stop. A class's leave-by already aims at the
 room (`leave.arrive` is there): the answer's `endWalk` (kept off the
 response) says which, so the walk is never added twice. Apps count down to `leave.at` and `journey.boardAt` themselves.
 
-The journey's lines come worded too (`worded` in `src/answer/card.ts`), so the three
-web styles, the app's card and the widgets say the same: `title` ("To
+The journey's lines come worded too (`worded` in `src/answer/card.ts`), so the
+web, the apps' cards and the widgets say the same: `title` ("To
 GEA1000 @ UTown · starts 10:00", "To COM 3 · arrive by 19:00" for a one-off trip or a
 usual time, which `dest.place` marks and the heading calls "Going to COM 3"), `place` ("GEA1000"), `byText` ("by
 ~09:36", null at the stop), `walkText` ("5 min walk"), `rideText` ("10 min
@@ -1963,7 +1962,7 @@ map; and Settings. It uses the same routes as the account page, with the session
   ended elsewhere) drops what this browser kept of the account: the places
   searched for, the pinned stops' count, the account's language as last
   applied, and the push subscription, waiting at most 2 s for the push
-  service. The look (language, theme, clock, card style) is the browser's
+  service. The look (language, theme, clock) is the browser's
   and stays. `/account/?next=` only ever goes back to `/app/`, never to
   another address.
 - **Guards in Settings.** A NUSMods link shared to the app only fills the
@@ -4153,7 +4152,7 @@ How `apps/android` behaves where the code alone doesn't say why
   kept only if it was asked with the token still stored (`sentWith`) and
   wasn't asked before the one kept (`askedAtMs`), so a slow widget refresh
   never overwrites the app's newer answer and a sign-out mid-request
-  leaves no old account's places behind. Language, theme, card style, New
+  leaves no old account's places behind. Language, theme, New
   to NUS, crash reports, the intent key and the server chosen survive a
   sign-out (`Store.clear`). `intentKey` marks the app's own intents
   (widgets, shortcuts): `MainActivity` is exported.

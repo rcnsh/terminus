@@ -268,7 +268,6 @@ class Store(context: Context) {
                 listOf(
                         KEY_LANG,
                         KEY_THEME,
-                        CardStyle.KEY,
                         NewToNus.KEY,
                         KEY_INTENT,
                         Servers.KEY_SERVER,

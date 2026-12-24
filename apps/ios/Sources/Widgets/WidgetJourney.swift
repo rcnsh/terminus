@@ -3,32 +3,21 @@ import SwiftUI
 struct JourneyView: View {
     let answer: NextAnswer
     let journey: Journey
-    let style: String
     let inks: Inks
     let page: Color
     let now: Date
 
     static let step: CGFloat = 36
 
-    static func height(_ j: Journey, style: String) -> CGFloat {
-        switch style {
-        case "route": 52
-        default: step * CGFloat((j.bus != nil ? 3 : 2) + (j.change != nil ? 1 : 0)) - (lastUnder(j) == nil ? 12 : 0)
-        }
+    static func height(_ j: Journey) -> CGFloat {
+        step * CGFloat((j.bus != nil ? 3 : 2) + (j.change != nil ? 1 : 0)) - (lastUnder(j) == nil ? 12 : 0)
     }
 
     static func lastUnder(_ j: Journey) -> String? { j.walkEnd != nil ? JourneyText.arriveWhere(j) : j.slack }
 
-    var body: some View {
-        switch style {
-        case "route": route
-        default: steps
-        }
-    }
-
     private enum Dot { case you, stop, there }
 
-    private var steps: some View {
+    var body: some View {
         let j = journey
         let there = j.bus != nil ? (j.toStop.isEmpty ? j.place : j.toStop) : j.place
         return VStack(alignment: .leading, spacing: 0) {
@@ -91,49 +80,4 @@ struct JourneyView: View {
         }
         .frame(height: dot == .there && under == nil ? Self.step - 12 : Self.step, alignment: .top)
     }
-
-    private var route: some View {
-        let j = journey
-        let change = j.bus == nil ? nil : j.change
-        return HStack(alignment: .top, spacing: 0) {
-            if change == nil, let walk = j.walk {
-                point(L("You"), j.leave ?? L("Now"), inks.accent)
-                stretch(walk, bus: nil, color: inks.muted, thick: 2)
-            }
-            if let bus = j.bus {
-                point(bus.stop, bus.board, inks.ink)
-                stretch(change?.firstRide ?? j.ride ?? "", bus: bus, color: serviceColor(bus.color), thick: 4)
-                if let c = change {
-                    point(c.stop, c.bus.board, inks.ink)
-                    stretch(c.ride ?? "", bus: c.bus, color: serviceColor(c.bus.color), thick: 4)
-                }
-                point(j.walkEnd != nil ? j.place : j.toStop, j.arrive ?? "", inks.ink)
-            } else {
-                point(j.place, j.arrive ?? "", inks.ink)
-            }
-        }
-    }
-
-    private func point(_ name: String, _ time: String, _ dot: Color) -> some View {
-        VStack(spacing: 1) {
-            Spacer().frame(height: 16)
-            Circle().fill(dot).frame(width: 10, height: 10)
-            Text(verbatim: name).font(.system(size: 11, weight: .medium)).foregroundStyle(inks.ink).lineLimit(1).minimumScaleFactor(0.8)
-            Text(verbatim: time).font(.system(size: 11)).foregroundStyle(inks.muted).lineLimit(1)
-        }
-        .frame(width: 60)
-    }
-
-    private func stretch(_ caption: String, bus: Journey.Bus?, color: Color, thick: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                if let bus { BusBadge(svc: bus.svc, color: bus.color, size: 11, paid: bus.paid) }
-                small(caption, inks.muted, 11)
-            }
-            .frame(height: 16)
-            Capsule().fill(color).frame(height: thick).frame(height: 10)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
 }

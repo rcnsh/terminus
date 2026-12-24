@@ -16,10 +16,9 @@ final class NowUITests: XCTestCase {
         stubPost("/__stub/reset")
     }
 
-    private func launch(lang: String = "en", theme: String = "light", sky: String? = nil, style: String? = nil) -> XCUIApplication {
+    private func launch(lang: String = "en", theme: String = "light", sky: String? = nil) -> XCUIApplication {
         var extra: [String: String] = [:]
         if let sky { extra["TERMINUS_SKY"] = sky }
-        if let style { extra["TERMINUS_CARD_STYLE"] = style }
         let app = XCUIApplication.terminus(signedIn: true, lang: lang, theme: theme, extra: extra)
         app.launch()
         let came = app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 15)
@@ -44,15 +43,12 @@ final class NowUITests: XCTestCase {
         return rows.allElementsBoundByIndex.max { $0.frame.maxY < $1.frame.maxY } ?? rows.firstMatch
     }
 
-    func testTheTripInEveryStyleAndSky() {
-        for (style, sky, theme) in [
-            ("steps", "night", "light"), ("route", "day", "light"), ("route", "golden", "dark"), ("steps", "dawn", "dark"),
-            ("route", "dusk", "light"),
-        ] {
-            let app = launch(theme: theme, sky: sky, style: style)
-            shot("now-\(style)-\(sky)-\(theme)", app)
+    func testTheTripInEverySky() {
+        for (sky, theme) in [("night", "light"), ("day", "light"), ("golden", "dark"), ("dawn", "dark"), ("dusk", "light")] {
+            let app = launch(theme: theme, sky: sky)
+            shot("now-\(sky)-\(theme)", app)
             app.swipeUp()
-            shot("now-\(style)-\(sky)-\(theme)-down", app)
+            shot("now-\(sky)-\(theme)-down", app)
             app.terminate()
         }
     }

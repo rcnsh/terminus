@@ -29,7 +29,6 @@ import {
   importOffer,
   theme,
 } from './settings-pages.js';
-import { cardStyle, styleName } from './journey.js';
 import { Band } from './sky.js';
 
 const GROUPS = [['trips', 'timetable', 'favourites', 'notifications'], ['language', 'appearance', 'devices'], ['feedback']];
@@ -103,7 +102,7 @@ function summaries({ p, me, notifyOn, devices, imported }) {
       .join(' · '),
     account: me.email ?? t('No email'),
     feedback: t("Tell us what's wrong, or what you'd like"),
-    appearance: `${{ auto: t('Auto'), light: t('Light'), dark: t('Dark') }[theme.get()] ?? t('Auto')} · ${styleName(cardStyle.get())}`,
+    appearance: { auto: t('Auto'), light: t('Light'), dark: t('Dark') }[theme.get()] ?? t('Auto'),
   };
 }
 
@@ -123,7 +122,6 @@ export function Settings({
   const imported = useStore(importDone) > 0;
   const offer = useStore(importOffer);
   useStore(theme);
-  useStore(cardStyle);
   const wide = useMedia('(min-width: 800px)');
   const roomy = useMedia('(min-width: 1100px)');
   const rail = Boolean(side) && roomy;

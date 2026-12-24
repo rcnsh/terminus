@@ -60,7 +60,6 @@ internal class Scene(
     val showing: Mode,
     val chipAction: (Mode) -> Action,
     val day: () -> DayPlan?,
-    val style: String,
     val nearby: () -> NearbyView? = { null },
 )
 
@@ -126,7 +125,7 @@ internal fun DayLayout(s: Scene, w: Float, h: Float) {
     val skyH = textH + 40f
     val bitmap = skyBitmap(ctx, s.look, w, skyH, 50f / 92f, face.road, moon = Offset(34f, 80f))
     val journey = face.journey?.takeIf { s.answer?.card?.phase != "riding" }
-    val bodyH = journey?.let { journeyHeight(it, s.style).value } ?: if (face.leg != null) 30f else 0f
+    val bodyH = journey?.let { journeyHeight(it).value } ?: if (face.leg != null) 30f else 0f
     var left = h - skyH - bodyH - 12f
     val wall = System.currentTimeMillis()
     val nearby = if (left >= NEARBY_PAIR_HEAD_DP + NEARBY_PAIR_DP) s.nearby()?.takeIf { it.buses(wall).isNotEmpty() } else null
@@ -158,7 +157,7 @@ internal fun DayLayout(s: Scene, w: Float, h: Float) {
             }
             Spacer(GlanceModifier.height(6.dp))
             when {
-                journey != null -> WidgetJourney(journey, s.style, ground, s.look.pageColor)
+                journey != null -> WidgetJourney(journey, ground, s.look.pageColor)
                 face.leg != null -> LegRow(face.leg, ground)
             }
             nearby?.let { NearbyPair(it, ground, wall, nearbyRows) }

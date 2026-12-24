@@ -79,7 +79,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 langPinned = true
             }
             if let t = env["TERMINUS_THEME"] { Shared.defaults.set(t, forKey: "theme") }
-            if let s = env["TERMINUS_CARD_STYLE"] { Shared.defaults.set(s, forKey: "cardStyle") }
             if let n = env["TERMINUS_NEW_TO_NUS"] { NewToNus.on = n == "1" }
             if env["TERMINUS_VIEW"] == "nearby" { AppModel.shared.tab = .nearby }
             if env["TERMINUS_BENCH"] == "1" { DevBench.listen() }

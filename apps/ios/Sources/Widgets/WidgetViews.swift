@@ -93,7 +93,6 @@ struct Scene {
     var mode: WidgetMode = .timetable
     var answer: NextAnswer?
     var face: WidgetFace
-    let style: String
     var waiting = false
     var stood = false
     private var standInStops: [NearbyStop]?
@@ -102,7 +101,6 @@ struct Scene {
         self.entry = entry
         look = WidgetLook(date: entry.date, dark: dark)
         slot = entry.slotID
-        style = Shared.defaults.string(forKey: "cardStyle") ?? "steps"
         answer = entry.plan
         face = WidgetFace.of(paired: entry.paired, mode: .timetable, answer: nil, error: nil, offline: nil, now: entry.serverNow)
         apply()
@@ -305,7 +303,7 @@ struct DayLayout: View {
         let textH: CGFloat = 8 + 36 + (f.heading != nil ? 18 : 0) + 34 + (sub ? 22 : 0) + (f.tile != nil ? 56 : 0)
         let skyH = textH + 40
         let journey = s.answer?.phase == "riding" ? nil : f.journey
-        let bodyH: CGFloat = journey.map { JourneyView.height($0, style: s.style) } ?? (f.leg != nil ? 30 : 0)
+        let bodyH: CGFloat = journey.map { JourneyView.height($0) } ?? (f.leg != nil ? 30 : 0)
         var left = h - skyH - bodyH - 12
         let tiles = left >= NearbyPair.head + NearbyPair.tile
         let pairH = NearbyPair.head + (tiles ? NearbyPair.tile : NearbyPair.line)
@@ -347,7 +345,7 @@ struct DayLayout: View {
                 .frame(height: tallSky, alignment: .topLeading)
                 Spacer().frame(height: 6)
                 if let journey, let a = s.answer {
-                    JourneyView(answer: a, journey: journey, style: s.style, inks: ground, page: s.look.page, now: now).standInHidden()
+                    JourneyView(answer: a, journey: journey, inks: ground, page: s.look.page, now: now).standInHidden()
                 } else if let leg = f.leg {
                     LegRow(leg: leg, inks: ground)
                 }

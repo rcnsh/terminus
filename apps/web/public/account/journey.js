@@ -1,27 +1,6 @@
-import { Bar, Fill, MARK, html, store, useEffect, useState } from '../assets/ui.js';
+import { Bar, Fill, MARK, html, useEffect, useState } from '../assets/ui.js';
 import { clock, inkOn, sentences, serverNow, t } from './dom.js';
 import { Celestial, Horizon } from './sky.js';
-import { local } from '../assets/storage.js';
-
-const KEY = 'terminus-card-style';
-export const STYLES = ['steps', 'route'];
-const DEFAULT = 'steps';
-
-const saved = local.get(KEY);
-
-export const cardStyle = store(STYLES.includes(saved) ? saved : DEFAULT);
-
-export function setCardStyle(style) {
-  local.set(KEY, style);
-  cardStyle.set(style);
-}
-
-export const styleName = (s) => ({ route: t('Route'), steps: t('Steps') })[s];
-export const styleHint = (s) =>
-  ({
-    route: t('The whole trip as a line, with the times under it.'),
-    steps: t('The trip as a line down the card, as on a route map.'),
-  })[s];
 
 export function secondsToLeave(a, j, now) {
   if (a.card.phase === 'waiting') return null;
@@ -131,19 +110,18 @@ function RoadLine({ j, now }) {
   return html`<div class="road-line"><${Badge} bus=${j.bus} /><span><${Fill} text=${text} parts=${[html`<strong>${j.bus.stop}</strong>`]} /></span></div>`;
 }
 
-export function Journey({ a, style, sky = false, lead = null, steps = null }) {
+export function Journey({ a, sky = false, lead = null, steps = null }) {
   const j = a.card.journey;
   const now = useNow(a, j);
   const late = a.card.late ? ' late' : '';
-  const body = style === 'route' ? Route : Steps;
   const small = [a.leave?.note, a.card.estimate].filter(Boolean).join(' ');
   const top = (head) =>
     sky
       ? html`<div class="sky-head"><${Celestial} />${lead}${head}</div><${Horizon} ...${onTheRoad(j, now)} shuttle=${false} />${j.bus && html`<${RoadLine} j=${j} now=${now} />`}`
       : html`${lead}${head}`;
   return html`
-    <div class=${`journey ${style}`}>
-      <${body} a=${a} j=${j} now=${now} late=${late} top=${top} />
+    <div class="journey">
+      <${Steps} a=${a} j=${j} now=${now} late=${late} top=${top} />
       ${small && html`<div class="small-print">${small}</div>`}
       ${j.bus && !j.live && a.card.quality && html`<div class="note">${a.card.quality}</div>`}
       ${steps}
@@ -152,93 +130,6 @@ export function Journey({ a, style, sky = false, lead = null, steps = null }) {
 }
 
 const place = (j) => j.place ?? j.to.split(' @ ')[0];
-
-function Route({ a, j, now, late, top }) {
-  const under = [by(a, j, now), j.change && walkText(j), arrive(j)].filter(Boolean).join(' · ');
-  return html`
-    ${top(html`
-      <div class="where">${to(a, j)}</div>
-      <${LeaveHead} a=${a} j=${j} now=${now} late=${late} />
-      ${under && html`<div class=${`under${late}`}>${under}</div>`}
-    `)}
-    ${j.bus ? html`<${BusLine} a=${a} j=${j} />` : html`<${WalkLine} j=${j} />`}
-    <${Tags} a=${a} j=${j} />
-  `;
-}
-
-const WalkLine = ({ j }) => html`
-  <div class="route-line" role="img" aria-label=${routeLabel(null, j)}>
-    <${Point} name=${t('You')} time=${j.leave ?? t('now')} you />
-    <div class="stretch walk"><span class="above"></span><span class="bar"></span><span class="takes">${j.walk}</span></div>
-    <${Point} name=${place(j)} time=${j.arrive ?? ''} />
-  </div>
-`;
-
-function BusLine({ a, j }) {
-  return html`
-    <div class=${j.walkEnd ? 'route-line walk-on' : 'route-line'} role="img" aria-label=${routeLabel(a, j)}>
-      ${
-        j.walk &&
-        !j.change &&
-        html`
-        <${Point} name=${t('You')} time=${j.leave ?? t('now')} you />
-        <div class="stretch walk"><span class="above"></span><span class="bar"></span><span class="takes">${j.walk}</span></div>
-      `
-      }
-      <${Point} name=${j.bus.stop} time=${j.bus.board} />
-      <${RideStretch} bus=${j.bus} takes=${j.change ? j.change.firstRide : j.ride} />
-      ${j.change && html`<${ChangeStretch} c=${j.change} />`}
-      <${Point} name=${j.toStop} time=${(j.walkEnd ? j.arriveStop : j.arrive) ?? ''} />
-      ${
-        j.walkEnd &&
-        html`
-        <div class="stretch walk"><span class="above"></span><span class="bar"></span><span class="takes">${j.walkEnd}</span></div>
-        <${Point} name=${place(j)} time=${j.arrive ?? ''} />
-      `
-      }
-    </div>
-  `;
-}
-
-const RideStretch = ({ bus, takes }) => html`
-  <div class="stretch ride">
-    <span class="above"><${Badge} bus=${bus} /></span>
-    <span class="bar" style=${{ background: bus.color }}></span>
-    <span class="takes">${takes}</span>
-  </div>
-`;
-
-const ChangeStretch = ({ c }) => html`
-  <${Point} name=${c.from} time=${c.walk ? c.reach : c.bus.board} />
-  ${
-    c.walk &&
-    html`
-    <div class="stretch walk"><span class="above"></span><span class="bar"></span><span class="takes">${c.walk}</span></div>
-    <${Point} name=${c.stop} time=${c.bus.board} />
-  `
-  }
-  <${RideStretch} bus=${c.bus} takes=${c.ride} />
-`;
-
-const routeLabel = (a, j) =>
-  !j.bus
-    ? [`${t('Walk to {0}', place(j))} (${walkText(j) ?? j.walk})`, arrive(j)].filter(Boolean).join(', ')
-    : [
-        j.walk && `${t('Walk to {0}', j.bus.stop)} (${j.walk})`,
-        `${named(j.bus)} ${t('from {0}', j.bus.stop)} ${j.bus.board}`,
-        j.change?.changeText,
-        j.change && secondBus(j.change),
-        j.walkEnd && `${t('Walk to {0}', place(j))} (${j.walkEnd})`,
-        arrive(j),
-      ]
-        .filter(Boolean)
-        .join(', ');
-
-const Point = ({ name, time, you = false }) => html`
-  <div class=${you ? 'point you' : 'point'} aria-hidden="true">
-    <span class="above"></span><span class="dot"></span><span class="name">${name}</span><span class="time">${time}</span>
-  </div>
-`;
 
 function Steps({ a, j, now, late, top }) {
   const b = backup(a, j);
@@ -321,39 +212,16 @@ const SkPoint = ({ dot, line, what, below }) => html`
   </li>
 `;
 
-const SkRoute = ({ line }) => html`
-  <div class="point"><span class="above"></span><span class="dot sk"></span><span class="name"><${Bar} w="3.4rem" /></span><span class="time"><${Bar} w="2.6rem" /></span></div>
-  ${line && html`<div class=${`stretch ${line}`}><span class="above"></span><span class="bar sk"></span><span class="takes"><${Bar} w="2rem" /></span></div>`}
-`;
-
-export function JourneySkeleton({ j, style = 'steps', sky = false, print = false, steps = false }) {
+export function JourneySkeleton({ j, sky = false, print = false, steps = false }) {
   const trip = j ?? ANY_TRIP;
   const points = pointsOf(trip);
   return html`
-    <div class=${`journey ${style} sk-card`} aria-hidden="true">
+    <div class="journey sk-card" aria-hidden="true">
       ${sky && trip.bus && html`<div class="road-line"><span class="bus-badge sk">R2</span><${Bar} w="52%" /></div>`}
-      ${
-        style === 'route'
-          ? html`<div class="route-line">${points.map((p) => html`<${SkRoute} ...${p} />`)}</div>`
-          : html`<ol class="line">${points.map((p) => html`<${SkPoint} ...${p} />`)}</ol>`
-      }
-      ${trip.backupText && (style === 'route' ? html`<div class="backup"><${Bar} w="64%" /></div>` : html`<p class="backup-line"><${Bar} w="64%" /></p>`)}
+      <ol class="line">${points.map((p) => html`<${SkPoint} ...${p} />`)}</ol>
+      ${trip.backupText && html`<p class="backup-line"><${Bar} w="64%" /></p>`}
       ${print && html`<div class="small-print"><${Bar} w="88%" /></div>`}
       ${steps && html`<div class="step-bus"><span class="btn small sk">‹</span><span class="btn small sk">›</span></div>`}
     </div>
-  `;
-}
-
-function Tags({ a, j }) {
-  const b = backup(a, j);
-  const crowd = crowdOf(a);
-  return html`
-    ${
-      (j.live || crowd) &&
-      html`<div class="tags">
-      <${LiveTags} live=${j.live} crowd=${crowd} />
-    </div>`
-    }
-    ${b && html`<div class="backup">${b}</div>`}
   `;
 }

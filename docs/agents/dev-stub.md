@@ -106,7 +106,7 @@ each agent its own `PORT` and stop only the stub you started, by its PID.
     so it stays on it when opened from the home screen).
   - `TERMINUS_LANG=en|zh|auto` the language, which then goes to the
     account rather than the other way round; `TERMINUS_THEME=light|dark`;
-    `TERMINUS_CARD_STYLE=steps|route`; `TERMINUS_NEW_TO_NUS=1|0`;
+    `TERMINUS_NEW_TO_NUS=1|0`;
     `TERMINUS_SKY=night|dawn|day|golden|dusk` one hour's sky.
   - `TERMINUS_VIEW=nearby` opens on Nearby; `TERMINUS_OPEN_STOP=<code>` a
     stop's page on Stops; `TERMINUS_MAP_SVC` turns a map pill on,

@@ -204,7 +204,7 @@ private struct SettingsList: View {
                 }
             return ([lang, clock].compactMap { $0 }.joined(separator: " · "), .plain)
         case .appearance:
-            let parts = [settingsThemeName(prefs.theme), settingsCardStyleName(prefs.cardStyle), prefs.newToNus ? L("New to NUS") : nil]
+            let parts = [settingsThemeName(prefs.theme), prefs.newToNus ? L("New to NUS") : nil]
             return (parts.compactMap { $0 }.joined(separator: " · "), .plain)
         case .devices:
             if app.email == nil { return (L("Add an email to use other devices"), .plain) }
@@ -241,13 +241,6 @@ var settingsFollowDevice: String { onIPad ? L("Follow this iPad") : L("Follow th
     case "light": L("Light")
     case "dark": L("Dark")
     default: settingsFollowDevice
-    }
-}
-
-func settingsCardStyleName(_ style: String) -> String {
-    switch style {
-    case "route": L("Route")
-    default: L("Steps")
     }
 }
 

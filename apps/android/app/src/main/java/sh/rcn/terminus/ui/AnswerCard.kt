@@ -64,7 +64,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import sh.rcn.terminus.CardAction
-import sh.rcn.terminus.CardStyle
 import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.R
@@ -132,7 +131,7 @@ internal fun AnswerCard(
                         Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said },
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        JourneyCard(answer, journey, CardStyle.pref(LocalContext.current), lead)
+                        JourneyCard(answer, journey, lead)
                     }
                     StepBus(answer, onStep, busy)
                     Actions(answer, onAction, busy, onSuggestion)

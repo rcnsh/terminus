@@ -15,7 +15,6 @@ struct NowHead: View {
     let shows: NowShows
     let now: Date
     @Environment(\.inks) private var inks
-    @Environment(Prefs.self) private var prefs
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -33,7 +32,7 @@ struct NowHead: View {
             case .journey(let a, let j):
                 VStack(alignment: .leading, spacing: 4) {
                     CardLead(answer: a, now: now)
-                    JourneyTop(answer: a, journey: j, style: JourneyStyle.of(prefs.cardStyle), now: now)
+                    JourneyTop(answer: a, journey: j, now: now)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spokenCard(a, now: now, withLead: true))
@@ -290,7 +289,6 @@ struct NowGround: View {
     let shows: NowShows
     let now: Date
     @Environment(AppModel.self) private var app
-    @Environment(Prefs.self) private var prefs
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -303,7 +301,7 @@ struct NowGround: View {
                 DayDoneGround(answer: a)
                 CardActions(answer: a)
             case .journey(let a, let j):
-                JourneyGround(answer: a, journey: j, style: JourneyStyle.of(prefs.cardStyle), now: now)
+                JourneyGround(answer: a, journey: j, now: now)
                 StepBus(answer: a)
                 CardActions(answer: a)
             case .classPlan(let a):

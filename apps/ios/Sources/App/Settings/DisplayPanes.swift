@@ -99,7 +99,6 @@ struct SettingsAppearancePane: View {
                 label: L("Theme"), options: [("auto", L("Auto")), ("light", L("Light")), ("dark", L("Dark"))],
                 selection: Binding(get: { prefs.theme }, set: { prefs.theme = $0 }), id: "settings.theme")
         }
-        SettingsCardStyles()
         SettingsGroup(
             title: L("Buses near you widget"),
             hint: (onIPad

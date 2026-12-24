@@ -131,8 +131,8 @@ apps/web/public/
   account/            The account page (app.js): sign-in, onboarding.js, settings.js +
                       settings-pages.js (Settings, shared with the app), preview.js (the
                       card), profile.js (the profile and /api/campus, shared), search.js
-                      (ranking, tested) + search-box.js; journey.js (the card styles,
-                      as on Android); dom.js has t, api, clock and the timing marks; sky.js (Now's sky
+                      (ranking, tested) + search-box.js; journey.js (the trip on the
+                      card, as on Android); dom.js has t, api, clock and the timing marks; sky.js (Now's sky
                       and horizon), daylight.js (its colours by the hour), livery.js
                       (the services' stripes)
   app/                Installed web app: app.js (Now, tabs), buses.js (Stops tab), map.js

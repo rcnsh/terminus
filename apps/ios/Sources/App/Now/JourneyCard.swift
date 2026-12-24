@@ -1,49 +1,21 @@
 import SwiftUI
 
-enum JourneyStyle: String, CaseIterable {
-    case steps, route
-
-    static func of(_ pref: String) -> JourneyStyle { JourneyStyle(rawValue: pref) ?? .steps }
-
-    var name: String {
-        switch self {
-        case .steps: L("Steps")
-        case .route: L("Route")
-        }
-    }
-}
-
-private func shown(_ style: JourneyStyle, _ size: DynamicTypeSize) -> JourneyStyle {
-    size >= .accessibility1 && style == .route ? .steps : style
-}
-
 struct JourneyTop: View {
     let answer: NextAnswer
     let journey: Journey
-    let style: JourneyStyle
     let now: Date
     @Environment(\.inks) private var inks
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let a = answer
         let j = journey
         Text(JourneyText.to(j)).foregroundStyle(inks.muted).lineLimit(2)
-        switch shown(style, typeSize) {
-        case .route:
-            LeaveHead(answer: a, journey: j, now: now)
-            let under = [JourneyText.by(a, j, now: now), j.change == nil ? nil : JourneyText.walk(j), JourneyText.arrive(j)].compactMap {
-                $0
-            }.joined(separator: " · ")
+        LeaveHead(answer: a, journey: j, now: now)
+        HStack(spacing: 8) {
+            let under = [JourneyText.by(a, j, now: now), j.slack].compactMap { $0 }.joined(separator: " · ")
             if !under.isEmpty { Text(under).foregroundStyle(a.leaveLate ? inks.late : inks.muted) }
-        case .steps:
-            LeaveHead(answer: a, journey: j, now: now)
-            HStack(spacing: 8) {
-                let under = [JourneyText.by(a, j, now: now), j.slack].compactMap { $0 }.joined(separator: " · ")
-                if !under.isEmpty { Text(under).foregroundStyle(a.leaveLate ? inks.late : inks.muted) }
-                if j.live { SkyPill(text: L("Live"), color: inks.good) }
-                if !a.isClassPlan, let crowd = a.card?.crowd { SkyPill(text: crowd, color: inks.muted) }
-            }
+            if j.live { SkyPill(text: L("Live"), color: inks.good) }
+            if !a.isClassPlan, let crowd = a.card?.crowd { SkyPill(text: crowd, color: inks.muted) }
         }
     }
 }
@@ -79,33 +51,24 @@ private struct LeaveHead: View {
 struct JourneyGround: View {
     let answer: NextAnswer
     let journey: Journey
-    let style: JourneyStyle
     let now: Date
-    var road = true
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let a = answer
         let j = journey
         VStack(alignment: .leading, spacing: 0) {
-            if road { RoadLine(journey: j, now: now) }
-            switch shown(style, typeSize) {
-            case .route:
-                RouteLine(journey: j).padding(.top, 16).padding(.bottom, 4)
-                Tags(answer: a, journey: j)
-            case .steps:
-                StepsLine(answer: a, journey: j, now: now).padding(.top, 18)
-                if let backup = JourneyText.backup(a, j) {
-                    Label {
-                        Text(backup)
-                    } icon: {
-                        Image(systemName: "bus")
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(Color.muted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 14)
+            RoadLine(journey: j, now: now)
+            StepsLine(answer: a, journey: j, now: now).padding(.top, 18)
+            if let backup = JourneyText.backup(a, j) {
+                Label {
+                    Text(backup)
+                } icon: {
+                    Image(systemName: "bus")
                 }
+                .font(.subheadline)
+                .foregroundStyle(Color.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 14)
             }
             let small = [a.leaveNote, a.card?.estimate].compactMap { $0 }
             if !small.isEmpty { Text(small.joined(separator: " ")).font(.footnote).foregroundStyle(Color.muted).padding(.top, 8) }
@@ -139,109 +102,6 @@ struct RoadLine: View {
         if left <= 0 { return L("from %@", stop) }
         if !live { return L("reaches %@ in about %@ min", stop, "\(max(1, n))") }
         return left < BusTimes.arrivingS ? L("arriving at %@", stop) : L("reaches %@ in %@ min", stop, "\(n)")
-    }
-}
-
-private struct Tags: View {
-    let answer: NextAnswer
-    let journey: Journey
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if journey.live { Pill(text: L("Live"), color: .good) }
-            if !answer.isClassPlan, let crowd = answer.card?.crowd { Pill(text: crowd) }
-        }
-        .padding(.top, 10)
-        if let backup = JourneyText.backup(answer, journey) {
-            Text(backup).font(.subheadline).foregroundStyle(Color.muted).padding(.top, 8)
-        }
-    }
-}
-
-private struct RouteLine: View {
-    let journey: Journey
-
-    var body: some View {
-        let j = journey
-        HStack(alignment: .top, spacing: 0) {
-            if let bus = j.bus {
-                let change = j.change
-                let narrow = j.walkEnd != nil || change != nil
-                if change == nil, let walk = j.walk {
-                    Point(name: L("You"), time: j.leave ?? L("now"), dot: .brand, narrow: narrow)
-                    Stretch(takes: walk, line: .walk)
-                }
-                Point(name: bus.stop, time: bus.board, dot: .ink, narrow: narrow)
-                Stretch(takes: change?.firstRide ?? j.ride ?? "", line: .ride(serviceColor(bus.color)), badge: bus).layoutPriority(1)
-                if let c = change {
-                    Point(name: c.from, time: (c.walk != nil ? c.reach : nil) ?? c.bus.board, dot: .ink, narrow: true)
-                    if let walk = c.walk {
-                        Stretch(takes: walk, line: .walk)
-                        Point(name: c.stop, time: c.bus.board, dot: .ink, narrow: true)
-                    }
-                    Stretch(takes: c.ride ?? "", line: .ride(serviceColor(c.bus.color)), badge: c.bus).layoutPriority(1)
-                }
-                Point(name: j.toStop, time: (narrow ? j.arriveStop : j.arrive) ?? "", dot: .ink, narrow: narrow)
-                if let walk = j.walkEnd {
-                    Stretch(takes: walk, line: .walk)
-                    Point(name: j.place, time: j.arrive ?? "", dot: .ink, narrow: true)
-                }
-            } else {
-                Point(name: L("You"), time: j.leave ?? L("now"), dot: .brand)
-                Stretch(takes: j.walk ?? "", line: .walk)
-                Point(name: j.place, time: j.arrive ?? "", dot: .ink)
-            }
-        }
-    }
-
-    enum Kind {
-        case walk
-        case ride(Color)
-    }
-
-    struct Point: View {
-        let name: String
-        let time: String
-        let dot: Color
-        var narrow = false
-
-        var body: some View {
-            VStack(spacing: 0) {
-                Spacer().frame(height: 22)
-                Circle().fill(dot).frame(width: 14, height: 14).frame(height: 18)
-                Text(name).font(.footnote.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center).padding(.top, 4)
-                Text(time).font(.caption).foregroundStyle(Color.muted).multilineTextAlignment(.center)
-            }
-            .frame(width: narrow ? 60 : 76)
-        }
-    }
-
-    struct Stretch: View {
-        let takes: String
-        let line: Kind
-        var badge: Journey.Bus?
-
-        var body: some View {
-            VStack(spacing: 0) {
-                Group {
-                    if let badge { BusBadge(svc: badge.svc, color: badge.color, size: 12, paid: badge.paid) } else { Color.clear }
-                }
-                .frame(height: 22)
-                Canvas { g, size in
-                    var p = Path()
-                    p.move(to: CGPoint(x: 0, y: size.height / 2))
-                    p.addLine(to: CGPoint(x: size.width, y: size.height / 2))
-                    switch line {
-                    case .walk: g.stroke(p, with: .color(.muted), style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [2, 6]))
-                    case .ride(let c): g.stroke(p, with: .color(c), style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                    }
-                }
-                .frame(height: 18)
-                Text(takes).font(.caption).foregroundStyle(Color.muted).lineLimit(1).fixedSize().padding(.top, 4)
-                    .frame(maxWidth: .infinity)
-            }
-            .frame(maxWidth: .infinity)
-        }
     }
 }
 

@@ -13,8 +13,7 @@ import {
   useState,
   useStore,
 } from '../assets/ui.js';
-import { api, clock, clockOpts, forgetAccountHere, leaveAccount, locale, locationError, serverNow, spaced, t } from './dom.js';
-import { Journey, STYLES, cardStyle, setCardStyle, styleHint, styleName } from './journey.js';
+import { api, clockOpts, forgetAccountHere, leaveAccount, locale, locationError, serverNow, spaced, t } from './dom.js';
 import {
   campus,
   edit,
@@ -1048,58 +1047,13 @@ export function ThemeSwitch({ labelledBy, full = false }) {
 }
 
 export function Appearance() {
-  const chosen = useStore(cardStyle);
-  const p = useStore(profile);
-  const [minute, setMinute] = useState(Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setMinute(Date.now()), 60_000);
-    return () => clearInterval(id);
-  }, []);
-  const sample = useMemo(() => sampleAnswer(minute), [minute, p?.clock]);
   return html`
     <div class="trips">
       <${Group} title=${t('Theme')} id="theme-label" hint=${t('Only in this browser.')}>
         <div class="field"><${ThemeSwitch} labelledBy="theme-label" full /></div>
       <//>
-      <${Group} title=${t('Card style')} id="style-label" hint=${t('How the card shows a trip by bus. Only in this browser.')}>
-        <div class="field">
-          <${Pills} name="card-style" value=${chosen} options=${STYLES.map((s) => [s, styleName(s)])} onChange=${setCardStyle} labelledBy="style-label" full />
-        </div>
-        <div class="style-preview">
-          <p class="hint">${styleHint(chosen)}</p>
-          <div class="widget" aria-hidden="true"><${Journey} a=${sample} style=${chosen} /></div>
-        </div>
-      <//>
     </div>
   `;
-}
-
-function sampleAnswer(now) {
-  const iso = (ms) => new Date(ms).toISOString();
-  const leave = now + 4 * 60_000;
-  const board = leave + 4 * 60_000;
-  const arrive = board + 8 * 60_000;
-  return {
-    leave: { at: iso(leave) },
-    card: {
-      kind: 'trip',
-      phase: 'idle',
-      journey: {
-        leave: clock(iso(leave)),
-        walk: t('{0} min', 3),
-        bus: { svc: 'D2', color: '#8e44c9', stop: 'PGP', board: clock(iso(board)) },
-        boardAt: iso(board),
-        ride: t('{0} min', 8),
-        off: null,
-        to: 'UTown',
-        toStop: 'UTown',
-        arrive: clock(iso(arrive)),
-        slack: null,
-        live: true,
-        backup: { svc: 'A1', color: '#d32f2f', stop: 'PGP', board: clock(iso(board + 3 * 60_000)) },
-      },
-    },
-  };
 }
 
 const breakAfterAt = (email) => {

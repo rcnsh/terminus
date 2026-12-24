@@ -17,10 +17,6 @@ final class Prefs {
         didSet { Shared.defaults.set(theme, forKey: "theme") }
     }
 
-    var cardStyle: String = Shared.defaults.string(forKey: "cardStyle") ?? "steps" {
-        didSet { Shared.defaults.set(cardStyle, forKey: "cardStyle") }
-    }
-
     var newToNus: Bool = NewToNus.on {
         didSet {
             guard newToNus != oldValue else { return }

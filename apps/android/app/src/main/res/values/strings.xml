@@ -551,13 +551,6 @@
     <string name="reimport_needed">Re-import needed</string>
     <string name="change_stop">Stop for %1$s</string>
 
-    <!-- Card styles (CardStyle): how a trip by bus is drawn. -->
-    <string name="card_style">Card style</string>
-    <string name="card_style_hint">How the card and widgets show a trip by bus. Only on this phone.</string>
-    <string name="card_style_route">Route</string>
-    <string name="card_style_route_hint">The whole trip as a line, with the times under it.</string>
-    <string name="card_style_steps">Steps</string>
-    <string name="card_style_steps_hint">The trip as a line down the card, as on a route map.</string>
     <!-- New to NUS (NewToNus), in Settings › Appearance: the Nearby widget explains the buses. -->
     <string name="nearby_widget">Buses near you widget</string>
     <string name="new_to_nus">New to NUS</string>
@@ -568,7 +561,6 @@
     <string name="leave_in_s">Leave in %1$d s</string>
     <string name="leave_by_short">by %1$s</string>
     <string name="journey_to">To %1$s</string>
-    <string name="journey_you">You</string>
     <string name="journey_now">now</string>
     <string name="journey_walk">%1$s walk</string>
     <string name="journey_from">from %1$s</string>
@@ -726,7 +718,6 @@
     <string name="diag_push_unavailable_tablet">Not on this tablet</string>
     <string name="no_space_left_tablet">This tablet has no space left. Free some space, then try again.</string>
     <string name="no_browser_tablet">No app on this tablet opens web links.</string>
-    <string name="card_style_hint_tablet">How the card and widgets show a trip by bus. Only on this tablet.</string>
     <string name="new_to_nus_hint_tablet">Only on this tablet. With New to NUS off, the widget fits in more buses.</string>
     <string name="pair_title_tablet">Pair this tablet</string>
     <string name="pair_scan_tablet">Or scan the QR code with your tablet\'s camera.</string>

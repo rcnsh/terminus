@@ -1,7 +1,7 @@
-import { Fill, MARK, announce, focusSoon, html, useEffect, useRef, useState, useStore } from '../assets/ui.js';
+import { Fill, MARK, announce, focusSoon, html, useEffect, useRef, useState } from '../assets/ui.js';
 import { api, hour12, sentences, serverNow, sgtDate, t } from './dom.js';
 import { lists } from './profile.js';
-import { Journey, JourneySkeleton, cardStyle, spokenJourney, startsAt } from './journey.js';
+import { Journey, JourneySkeleton, spokenJourney, startsAt } from './journey.js';
 import { Celestial, Horizon, NightSky } from './sky.js';
 
 export const showsTiming = (a) =>
@@ -253,20 +253,19 @@ const Chips = ({ a }) => html`
   <div class="chips">${[t('Timetable'), t('Nearby'), ...(a.places ?? []).slice(0, 2).map((p) => p.label)].map((x) => html`<span>${x}</span>`)}</div>
 `;
 
-const OldCard = ({ a, style, sky, failed, children }) => html`
+const OldCard = ({ a, sky, failed, children }) => html`
   <div class="widget old">
     <${InSky} sky=${sky}>
       <div class="where">${a.card?.heading ?? '\u00a0'}</div>
       <h2 class="big">${a.card?.title ?? a.label}</h2>
       <div class="detail">${failed ? t('These times are old') : t('Updating times…')}</div>
     <//>
-    ${!failed && html`<${JourneySkeleton} j=${a.card?.journey} style=${style} sky=${sky} print=${Boolean(a.leave?.note || a.card?.estimate)} steps=${Boolean(a.card?.step || !a.card?.journey)} />`}
+    ${!failed && html`<${JourneySkeleton} j=${a.card?.journey} sky=${sky} print=${Boolean(a.leave?.note || a.card?.estimate)} steps=${Boolean(a.card?.step || !a.card?.journey)} />`}
     ${children}
   </div>
 `;
 
 export function Card({ a, onAnswer, onChoice, onPlace = null, chips = false, sky = false, failed = false }) {
-  const style = useStore(cardStyle);
   const [, restale] = useState(0);
   const staleAt = a.card?.staleAt ? Date.parse(a.card.staleAt) : null;
   useEffect(() => {
@@ -277,12 +276,12 @@ export function Card({ a, onAnswer, onChoice, onPlace = null, chips = false, sky
   const actions = html`<${Actions} a=${a} onAnswer=${onAnswer} onChoice=${onChoice} />`;
   const steps = html`<${StepBus} a=${a} onAnswer=${onAnswer} />`;
   const row = html`${chips && html`<${Chips} a=${a} />`}<${SayCard} a=${a} />`;
-  if (isStale(a)) return html`<${OldCard} a=${a} style=${style} sky=${sky} failed=${failed}>${actions}${row}<//>`;
+  if (isStale(a)) return html`<${OldCard} a=${a} sky=${sky} failed=${failed}>${actions}${row}<//>`;
   if (a.mode === 'rest' || a.mode === 'free')
     return html`<${DayDone} a=${a} night=${a.mode === 'rest'} sky=${sky} onPlace=${onPlace}>${actions}${row}<//>`;
   if (a.arrived) return html`<${DayDone} a=${a} night=${false} sky=${sky} onPlace=${onPlace}>${actions}${row}<//>`;
   if (a.card?.journey) {
-    return html`<div class="widget"><${Journey} a=${a} style=${style} sky=${sky} lead=${html`<${Phase} a=${a} />`} steps=${steps} />${actions}${row}</div>`;
+    return html`<div class="widget"><${Journey} a=${a} sky=${sky} lead=${html`<${Phase} a=${a} />`} steps=${steps} />${actions}${row}</div>`;
   }
   if (a.card?.kind === 'class') {
     return html`<div class="widget"><${InSky} sky=${sky}><${Phase} a=${a} /><${ClassPlan} a=${a} /><//>${steps}${actions}${row}</div>`;

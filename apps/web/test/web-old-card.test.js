@@ -118,13 +118,10 @@ for (const [name, title, points] of [
     setNow(NINE);
   });
 
-test('the held place follows the card style, and goes when the answer fails', async () => {
+test('the held place goes when the answer fails', async () => {
   setNow(NINE + minutes(20));
   const app = await openApp({ keptNext: CARD, keptAt: NINE });
-  const { setCardStyle } = await app.load('account/journey.js');
-  setCardStyle('route');
-  await drawn();
-  assert.equal(document.querySelectorAll('#tab-now .sk-card .point').length, 3);
+  assert.equal(held(), 3);
   await app.day()[0].fails();
   await app.next()[0].fails();
   assert.equal($('#tab-now .widget.old .sk-card'), null, 'nothing is on its way');

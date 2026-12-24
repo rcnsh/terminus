@@ -55,13 +55,11 @@
 "Remove %@" = "移除 %@";
 "Remove %@ from today" = "从今天移除 %@";
 "Rooms" = "教室";
-"Route" = "路线";
 "Send" = "发送";
 "Send anyway" = "仍然发送";
 "Sending…" = "正在发送…";
 "Skip every trip left today" = "今天剩下的行程都不去";
 "Skip this class" = "这节课不去";
-"Steps" = "步骤";
 "Stop, building or room" = "车站、建筑或教室";
 "Stops" = "车站";
 "Tap Nearby for buses around you." = "点按“附近”查看你周围的巴士。";
@@ -83,6 +81,5 @@
 "What was wrong?" = "哪里不对？";
 "Wrong class" = "课不对";
 "Wrong stop" = "车站不对";
-"You" = "你";
 "Your note" = "你的说明";
 "~ is a guess from the timetable, not a live time." = "~ 是按时刻表估计的，不是实时时间。";

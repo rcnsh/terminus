@@ -91,7 +91,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import sh.rcn.terminus.BuildConfig
 import sh.rcn.terminus.Campus
-import sh.rcn.terminus.CardStyle
 import sh.rcn.terminus.Clock
 import sh.rcn.terminus.CrashReports
 import sh.rcn.terminus.Destination
@@ -458,7 +457,6 @@ private fun displaySummary(page: SettingsPage, state: AccountState): String {
     } else {
         listOfNotNull(
                 stringResource(themeName(Theme.pref(ctx))),
-                stringResource(CardStyle.name(CardStyle.pref(ctx))),
                 stringResource(R.string.new_to_nus).takeIf { NewToNus.on(ctx) },
             )
             .joinToString(" · ")
@@ -559,7 +557,6 @@ private fun SettingsPageContent(
         SettingsPage.Appearance ->
             Groups {
                 ThemePicker()
-                CardStylePicker()
                 NearbyWidgetSettings()
             }
         SettingsPage.Account -> Groups { AccountSection(state, account, main, onAddEmail, onSignedOut) }
