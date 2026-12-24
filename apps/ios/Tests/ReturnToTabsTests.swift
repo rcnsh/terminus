@@ -98,6 +98,26 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(FakeServer.asked(nearbyLine).count, 2)
     }
 
+    func testPinnedStopsAreAskedForBeforeTheSceneIsActiveAndOnce() async {
+        FakeServer.reply(
+            FakeServer.profile,
+            .init(
+                body: #"{"lang":"\#(Prefs.shared.lang)","clock":"\#(Prefs.shared.clock)","pinnedStops":["COM3"]}"#,
+                headers: ["etag": "\"p2\""]))
+        await BusesModel.shared.loadProfile()
+        app.tab = .buses
+        await FakeServer.until("the pin's times") { FakeServer.asked(FakeServer.stops).count >= 1 }
+        await FakeServer.quiet()
+        await leave()
+        try? await Task.sleep(for: .seconds(BusesModel.minGapS + 0.2))
+        post(UIApplication.willEnterForegroundNotification)
+        await FakeServer.until("asked for") { FakeServer.asked(FakeServer.stops).count == 1 }
+        post(UIApplication.didBecomeActiveNotification)
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(FakeServer.stops).count, 1)
+        XCTAssertLessThanOrEqual(FakeServer.asked(FakeServer.lines).count, 1)
+    }
+
     func testNearbysDeadRequestIsAskedAgain() async {
         await openNearby()
         FakeServer.hold(nearbyLine)

@@ -104,12 +104,12 @@ struct NoteView: View {
 struct BusRefreshing: ViewModifier {
     let id: String?
     let action: () async -> Void
-    @Environment(\.scenePhase) private var phase
+    private let front = InFront.shared
     @Environment(BusesModel.self) private var model
 
     func body(content: Content) -> some View {
-        content.task(id: "\(id ?? "")|\(phase == .active)") {
-            guard phase == .active, let id else { return }
+        content.task(id: "\(id ?? "")|\(front.open)") {
+            guard front.open, let id else { return }
             while !Task.isCancelled {
                 await action()
                 let wait = max(BusTimes.refreshS, Quiet.wait())
@@ -129,7 +129,7 @@ extension View {
 
 struct BusesHome: View {
     @Environment(BusesModel.self) private var model
-    @Environment(\.scenePhase) private var phase
+    private let front = InFront.shared
     @State private var query = ""
     @State private var linesSeen = false
     @FocusState private var focused: Bool
@@ -174,8 +174,8 @@ struct BusesHome: View {
         .busRefreshing(searching ? nil : "pins:\(model.shownPins):\(model.pinFocus ?? ""):\(model.stopBeside ?? "")") {
             await model.refreshPinned()
         }
-        .task(id: "\(phase == .active)|\(searching)|\(linesSeen)") {
-            guard phase == .active, !searching, linesSeen else { return }
+        .task(id: "\(front.open)|\(searching)|\(linesSeen)") {
+            guard front.open, !searching, linesSeen else { return }
             while !Task.isCancelled {
                 let wait = max(BusLines.wait(last: model.linesAskedAt, now: Date()), Quiet.wait())
                 if wait > 0 {

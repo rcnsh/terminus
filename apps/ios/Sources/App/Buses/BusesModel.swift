@@ -65,7 +65,10 @@ final class BusesModel {
 
     private var token: String? { AppModel.shared.token }
 
-    private func current(_ s: Int) -> Bool { s == AppModel.shared.session }
+    private func current(_ s: Int) -> Bool {
+        if s == AppModel.shared.session { AppModel.shared.checkToken() }
+        return s == AppModel.shared.session
+    }
 
     func languageChanged() {
         answeredAt = [:]
