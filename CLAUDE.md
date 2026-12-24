@@ -274,12 +274,14 @@ node apps/api/scripts/dev/dev-stub.mjs # local Worker on :8787 with a fake feed 
   - Scopes: `api`, `web`, `android`, `mac`, `ios`, `widget`, `map`, `calendar`,
     `i18n`, `data`, `scripts`, `release`, `deps`. Leave it out when a
     change spans several.
-  - The summary is short plain English, lower case after the colon, saying
-    what a user or developer would notice: `fix(map): stops easier to tap
-    on a phone`.
+  - The summary is short plain English, lower case after the colon, and
+    names the change in the imperative: a verb, the thing changed and
+    where it ends up: `fix(map): make stops easier to tap on a phone`.
+    Release notes list these summaries, so users read them too.
   - A version bump is `chore(release): terminus <version>`.
-  - The body is wrapped at about 72 characters and says what changed and
-    why.
+  - The body is wrapped at about 72 characters and gives only what the
+    summary and the diff don't, such as the reason for the change. A
+    commit that needs none has no body.
 - **Merging.** PRs are squash-merged (merge commits are off), so the PR
   title becomes the commit on `main` with ` (#n)` added: it follows the
   commit rules and stays under 94 characters. Branch commits can be rough,
