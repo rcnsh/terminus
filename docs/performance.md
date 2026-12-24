@@ -306,8 +306,8 @@ connection.
 | P4.now.nofix | tapping Now, from Nearby | the card |
 
 - In P1 and P2, warm is someone signed out who has been here before.
-- P6 is a switch, which the web saves at the tap. The apps wait 400 ms for more
-  changes first, and P6 includes it.
+- P6 is a switch, which every client saves at the tap. At 3.12.2 the apps
+  waited 400 ms for more changes first, and the baseline's P6 includes it.
 - `map.ahead` isn't in a run unless asked for: it waits 11 s before each tap.
 - P8: the web has no button that starts a trip. The server follows one by
   itself, so planning a trip is the nearest a tap comes.
@@ -456,7 +456,7 @@ frame showing the content has been drawn.
 | P5 | tapping Map | the first frame that draws more than the background: the route lines |
 | P5b | tapping a service's pill, streets drawn | the first map frame with one of that service's buses in it |
 | P5c | tapping Map | the first whole frame with the street map in its style |
-| P6 | switching "Allow for packed buses" | "Saved" on screen (a build without that note: the server's answer, 400 ms of waiting for more changes included) |
+| P6 | switching "Allow for packed buses" | "Saved" on screen (3.12.2, which has no such note: the server's answer, the 400 ms it waited for more changes included) |
 | P7 | the refresh alarm reaching the app | the widget's new content handed to the home screen |
 | P8 | tapping the KR MRT favourite | its card, asked for since |
 
@@ -657,7 +657,8 @@ tick after the content was set: a frame that has it has been drawn.
   `didFinishLaunching`, and leave out the system's own part of a launch.
   `start.process`, `P3.process` and `P3b.process` start at the process's
   start as the kernel has it. Compare each only with itself.
-- P6 includes the 0.4 s the app waits for more changes before it saves.
+- At 3.12.2, P6 includes the 0.4 s the app waited for more changes before it
+  saved. A tap is now saved at once.
 - P7 is a real widget on the home screen, run by WidgetKit. The runner puts
   the app in the background, tells it to reload (a Darwin notification only a
   debug build started with `TERMINUS_BENCH=1` listens for) and brings it
