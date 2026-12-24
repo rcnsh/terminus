@@ -4367,9 +4367,9 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   time Now shows it asks. A reply is used only under the token it was asked
   with: `checkToken` looks at the keychain as each card and list lands, not
   only before it is asked for.
-- **Coming back to Nearby or Stops.** Their loops run while `InFront.open`: the scene
-  is active, or is on its way back from the background, which is about 290 ms
-  sooner. Control Centre and a launch are as `scenePhase` has them. With the
+- **Coming back to Nearby, Stops or the map.** Their loops run while
+  `InFront.open`: the scene is active, or is on its way back from the
+  background, which is about 290 ms sooner. Control Centre and a launch are as `scenePhase` has them. With the
   location question still open Nearby waits for the active scene, since iOS may
   ignore a question asked before. Nearby's request from before the app went
   away is joined, and asked again if it failed.

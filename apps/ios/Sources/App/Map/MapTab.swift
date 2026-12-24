@@ -4,7 +4,7 @@ import UIKit
 struct MapTab: View {
     @State private var map = MapModel.shared
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.scenePhase) private var phase
+    private let front = InFront.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var onScreen = false
     @State private var topCover: CGFloat = 0
@@ -15,7 +15,7 @@ struct MapTab: View {
     @State private var locationOff = false
     @State private var tabsAbove = false
 
-    private var active: Bool { onScreen && phase == .active }
+    private var active: Bool { onScreen && front.open }
     private var dark: Bool { scheme == .dark }
 
     var body: some View {

@@ -118,6 +118,22 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertLessThanOrEqual(FakeServer.asked(FakeServer.lines).count, 1)
     }
 
+    func testTheMapsBusesAreAskedForBeforeTheSceneIsActiveAndOnce() async {
+        let buses = "GET /api/buses"
+        FakeServer.reply(buses, .init(body: #"{"available":true,"buses":[]}"#))
+        app.tab = .map
+        MapModel.shared.show("D2")
+        await FakeServer.until("the buses") { !FakeServer.asked(buses).isEmpty }
+        await FakeServer.quiet()
+        await leave()
+        post(UIApplication.willEnterForegroundNotification)
+        await FakeServer.until("asked for") { FakeServer.asked(buses).count == 1 }
+        post(UIApplication.didBecomeActiveNotification)
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(buses).count, 1)
+        MapModel.shared.home()
+    }
+
     func testNearbysDeadRequestIsAskedAgain() async {
         await openNearby()
         FakeServer.hold(nearbyLine)
