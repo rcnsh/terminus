@@ -70,8 +70,9 @@ iPhone changes reach users only through a release
   simulator, and an unsigned Release build for `generic/platform=iOS`. The
   unit tests run as two `ios-tests` jobs: `slowest` runs the suites named in
   `SLOWEST` in `apple.yml`, `rest` runs every other one, so a new suite runs
-  without being listed. Each prints how many tests it ran and for how long;
-  move a suite between them when one half falls behind.
+  without being listed. Each prints how many tests it ran and how long
+  its slowest suites took (`scripts/test-times.py`): balance the halves by
+  those times, not the jobs', since one runner can be twice as slow as another.
   Nothing else runs while a simulator boots or Xcode compiles: booting one
   beside the compile more than doubled the compile on
   GitHub's runners (December 2026), so the Release build also goes before

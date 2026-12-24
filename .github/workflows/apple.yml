@@ -98,7 +98,7 @@ jobs:
         working-directory: apps/ios
         env:
           HALF: ${{ matrix.half }}
-          SLOWEST: OpeningTests AccountSwitchTests CardWaitTests ListPlaceTests SetupTests
+          SLOWEST: OpeningTests AccountSwitchTests CardWaitTests
         run: |
           SIM=$(xcrun simctl list devices available -j | python3 -I -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
           [ "$HALF" = slowest ] && PICK=-only-testing || PICK=-skip-testing
@@ -107,7 +107,8 @@ jobs:
           xcodebuild test -project terminus.xcodeproj -scheme "Terminus Unit" -destination "id=$SIM" "${SUITES[@]}" -resultBundlePath "$RUNNER_TEMP/unit.xcresult" COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= -quiet
       - name: how many ran, and for how long
         if: always()
-        run: xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/unit.xcresult" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d["totalTestCount"], "tests in", round(d["finishTime"] - d["startTime"]), "s")'
+        run: python3 -I scripts/test-times.py "$RUNNER_TEMP/unit.xcresult"
+        working-directory: apps/ios
       - name: stop the simulator and Xcode's helpers
         if: always()
         run: |
