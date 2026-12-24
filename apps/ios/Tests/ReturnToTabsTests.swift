@@ -28,6 +28,7 @@ private let (first, second) = ("first-token", "second-token")
         for line in [nearbyLine, FakeServer.next] { FakeServer.release(line) }
         post(UIApplication.didBecomeActiveNotification)
         Locator.shared = real
+        BusesModel.shared.clock = { Date() }
         app.tab = .now
         await FakeServer.signOut()
     }
@@ -109,7 +110,7 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.until("the pin's times") { FakeServer.asked(FakeServer.stops).count >= 1 }
         await FakeServer.quiet()
         await leave()
-        try? await Task.sleep(for: .seconds(BusesModel.minGapS + 0.2))
+        BusesModel.shared.clock = { Date().addingTimeInterval(BusesModel.minGapS) }
         post(UIApplication.willEnterForegroundNotification)
         await FakeServer.until("asked for") { FakeServer.asked(FakeServer.stops).count == 1 }
         post(UIApplication.didBecomeActiveNotification)

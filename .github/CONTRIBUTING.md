@@ -20,8 +20,9 @@ endpoint specs, additive-only migrations, and English and Chinese for every
 string a user reads) are in [CLAUDE.md](../CLAUDE.md), written for agents
 and people alike.
 
-What CI runs ([`workflows/ci.yml`](workflows/ci.yml)), so you can run it
-first:
+What CI runs ([`workflows/ci.yml`](workflows/ci.yml), and
+[`workflows/apple.yml`](workflows/apple.yml) for the Mac and iPhone), so you
+can run it first:
 
 ```bash
 pnpm check && (cd apps/api && pnpm exec cf deploy --dry-run)

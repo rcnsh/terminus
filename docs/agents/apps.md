@@ -66,8 +66,17 @@ iPhone changes reach users only through a release
   `MapWindowTests` drives a real `MLNMapView` from the vendored MapLibre.
 - iPhone (CI, macOS runner), in `apps/ios`: `python3 -I scripts/strings.py
   --check`, `scripts/fetch-maplibre.sh`, `xcodegen generate`, the unit tests
-  (`-only-testing:TerminusTests`) on an iPhone simulator, then an unsigned
-  Release build for `generic/platform=iOS`. The generated project, plists
+  (`-scheme "Terminus Unit"`, which leaves the UI tests unbuilt) on an iPhone
+  simulator, and an unsigned Release build for `generic/platform=iOS`. The
+  unit tests run as two `ios-tests` jobs: `slowest` runs the suites named in
+  `SLOWEST` in `apple.yml`, `rest` runs every other one, so a new suite runs
+  without being listed. Each prints how many tests it ran and how long
+  its slowest suites took (`scripts/test-times.py`): balance the halves by
+  those times, not the jobs', since one runner can be twice as slow as another.
+  Nothing else runs while a simulator boots or Xcode compiles: booting one
+  beside the compile more than doubled the compile on
+  GitHub's runners (December 2026), so the Release build also goes before
+  the watch tests. The generated project, plists
   and entitlements aren't in git: `project.yml` is the source. The unit
   tests run inside the running app, whose own screens are up and react
   beside the test: a screen that watched a shared object a test swaps
@@ -77,11 +86,11 @@ iPhone changes reach users only through a release
   [suite]` starts a stub of its own, runs them against it and leaves
   screenshots in `apps/ios/build/shots`. Look at them. The whole UI
   suite takes about 35 minutes.
-- Apple Watch (CI, in the ios job): the watch app (`TerminusWatch`) and
+- Apple Watch (CI, in the `ios-builds` job): the watch app (`TerminusWatch`) and
   its complications (`TerminusWatchWidgets`) are targets in
   `apps/ios/project.yml`, embedded in the iPhone app, so the Release build
   above builds them; the job also runs their unit tests
-  (`-scheme "Terminus Watch" -only-testing:TerminusWatchTests`) on an
+  (`-scheme "Terminus Watch Unit"`) on an
   Apple Watch simulator. What it shows and why: ADR 0016. They build
   `Sources/Shared` for watchOS (watchOS 11 and later), with their own code
   in `Sources/Watch` (`App`, `Widgets`, and `Common` for both) and their
@@ -147,10 +156,14 @@ iPhone changes reach users only through a release
   is in the app target too (see internals.md, the iPhone app). The tests
   read `fixtures/` where it is (`FIXTURES`). watchOS 11 is the oldest the
   watch app supports.
-- The mac and ios jobs are skipped when a run with exactly the same inputs
-  has already passed (`swift-changes` in `ci.yml` hashes them). A file
+- The Mac and iPhone jobs are in `apple.yml`, which `ci.yml` calls, so they
+  are part of the ci run the release scripts check. They are skipped when a
+  run with exactly the same inputs has already passed (`changes` in
+  `apple.yml` hashes them, and looks for the pass on `main`, on its own
+  branch and on people's pull requests from this repo; ADR 0028 has why no
+  others). A file
   either job reads from outside its own app needs adding to that hash.
-  Gradle's build cache does this for the Android jobs; `swift-changes`
+  Gradle's build cache does this for the Android jobs; `changes`
   runs on Linux, so a skipped job never starts a macOS runner.
 - Why the CI steps are there: the Android release builds are the only
   place R8 and resource shrinking run, so a missing keep rule shows there
