@@ -1,0 +1,154 @@
+name: apple
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      mac-key: ${{ steps.keys.outputs.mac }}
+      mac-passed: ${{ steps.passed.outputs.mac }}
+      ios-key: ${{ steps.keys.outputs.ios }}
+      ios-passed: ${{ steps.passed.outputs.ios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: keys
+        run: |
+          echo "mac=mac-passed-${{ hashFiles('apps/macos/**', '**/*.swift', '.swift-format', 'scripts/format-swift.sh', 'fixtures/**', 'apps/api/src/timings-contract.ts', '.github/workflows/apple.yml') }}" >> "$GITHUB_OUTPUT"
+          echo "ios=ios-passed-${{ hashFiles('apps/ios/**', 'apps/api/src/timings-contract.ts', 'fixtures/**', '.github/workflows/apple.yml') }}" >> "$GITHUB_OUTPUT"
+      - id: passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAC: ${{ steps.keys.outputs.mac }}
+          IOS: ${{ steps.keys.outputs.ios }}
+          MINE: ${{ github.ref }}
+        run: |
+          trusted() {
+            case "$1" in
+              refs/heads/main|"$MINE") return 0 ;;
+              refs/pull/*/merge)
+                n=${1#refs/pull/}
+                from=$(gh api "repos/$GITHUB_REPOSITORY/pulls/${n%/merge}" --jq '"\(.head.repo.full_name) \(.user.type)"') || return 1
+                [ "$from" = "$GITHUB_REPOSITORY User" ] ;;
+              *) return 1 ;;
+            esac
+          }
+          passed() {
+            refs=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=$1&per_page=100" --jq ".actions_caches[] | select(.key == \"$1\") | .ref") || return 1
+            for ref in $refs; do
+              if trusted "$ref"; then echo "$1 passed on $ref"; return 0; fi
+            done
+            return 1
+          }
+          if passed "$MAC"; then echo "mac=true" >> "$GITHUB_OUTPUT"; fi
+          if passed "$IOS"; then echo "ios=true" >> "$GITHUB_OUTPUT"; fi
+
+  mac:
+    needs: changes
+    if: needs.changes.outputs.mac-passed != 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: shasum -a 256 -c MapLibre.xcframework.zip.sha256
+        working-directory: apps/macos/Vendor
+      - run: |
+          dir=$(mktemp -d)
+          ditto -x -k MapLibre.xcframework.zip "$dir"
+          bin=$(find "$dir" -path '*/Versions/A/MapLibre' -type f)
+          otool -L "$bin"
+          ! otool -L "$bin" | grep -v ':$' | awk '{ print $1 }' | grep -vE '^(/System/|/usr/lib/|@rpath/)'
+        working-directory: apps/macos/Vendor
+      - run: scripts/format-swift.sh --check
+      - run: swift build --force-resolved-versions && swift test --force-resolved-versions
+        working-directory: apps/macos
+      - run: swift build -c release --arch arm64 --force-resolved-versions
+        working-directory: apps/macos
+      - run: touch .ci-passed
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-passed
+          key: ${{ needs.changes.outputs.mac-key }}
+
+  ios-tests:
+    needs: changes
+    if: needs.changes.outputs.ios-passed != 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [slowest, rest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/fetch-maplibre.sh
+        working-directory: apps/ios
+      - run: brew install xcodegen && xcodegen generate
+        working-directory: apps/ios
+      - name: unit tests
+        working-directory: apps/ios
+        env:
+          HALF: ${{ matrix.half }}
+          SLOWEST: OpeningTests AccountSwitchTests CardWaitTests
+        run: |
+          SIM=$(xcrun simctl list devices available -j | python3 -I -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          xcrun simctl boot "$SIM" || true
+          [ "$HALF" = slowest ] && PICK=-only-testing || PICK=-skip-testing
+          SUITES=()
+          for s in $SLOWEST; do SUITES+=("$PICK:TerminusTests/$s"); done
+          xcodebuild test -project terminus.xcodeproj -scheme "Terminus Unit" -destination "id=$SIM" "${SUITES[@]}" -resultBundlePath "$RUNNER_TEMP/unit.xcresult" COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= -quiet
+      - name: how many ran, and for how long
+        if: always()
+        run: xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/unit.xcresult" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d["totalTestCount"], "tests in", round(d["finishTime"] - d["startTime"]), "s")'
+      - name: stop the simulator and Xcode's helpers
+        if: always()
+        run: |
+          xcrun simctl shutdown all || true
+          pkill -9 -x ibtoold || true
+
+  ios-builds:
+    needs: changes
+    if: needs.changes.outputs.ios-passed != 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 -I scripts/strings.py --check
+        working-directory: apps/ios
+      - run: scripts/fetch-maplibre.sh
+        working-directory: apps/ios
+      - run: brew install xcodegen && xcodegen generate
+        working-directory: apps/ios
+      - name: watch unit tests
+        working-directory: apps/ios
+        run: |
+          WATCH=$(xcrun simctl list devices available -j | python3 -I -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "watchOS" in k for x in d[k] if x["name"].startswith("Apple Watch")))')
+          xcrun simctl boot "$WATCH" || true
+          xcodebuild test -project terminus.xcodeproj -scheme "Terminus Watch Unit" -destination "id=$WATCH" COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= -quiet
+      - run: xcodebuild build -project terminus.xcodeproj -scheme Terminus -configuration Release -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO -quiet
+        working-directory: apps/ios
+      - name: stop the simulator and Xcode's helpers
+        if: always()
+        run: |
+          xcrun simctl shutdown all || true
+          pkill -9 -x ibtoold || true
+
+  ios-passed:
+    needs: [changes, ios-tests, ios-builds]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: touch .ci-passed
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-passed
+          key: ${{ needs.changes.outputs.ios-key }}

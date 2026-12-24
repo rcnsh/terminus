@@ -9,11 +9,12 @@ case ${1:-} in
     ;;
   --check)
     status=0
-    tmp=$(mktemp)
-    trap 'rm -f "$tmp"' EXIT
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    git ls-files -z '*.swift' .swift-format | tar -cf - --null -T - | tar -xf - -C "$tmp"
+    (cd "$tmp" && git -C "$OLDPWD" ls-files -z '*.swift' | xargs -0 swift format format --in-place --parallel)
     for f in $(git ls-files '*.swift'); do
-      swift format format "$f" > "$tmp"
-      if ! cmp -s "$f" "$tmp"; then
+      if ! cmp -s "$f" "$tmp/$f"; then
         echo "$f"
         status=1
       fi

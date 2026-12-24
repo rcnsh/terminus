@@ -214,7 +214,7 @@ docs/                 internals.md (how everything works, in depth), architectur
                       analytics.md, eta-model.md (+ eta-backtest.md, its results), adr/;
                       readme/ (the README's pictures and the scripts that render them)
 marketing/posters/    A3 campus posters (never-run, ticket, board): each .html (source), .pdf (print), .png
-.github/workflows/    ci.yml, scrape.yml (weekly data),
+.github/workflows/    ci.yml, apple.yml (its Mac and iPhone jobs), scrape.yml (weekly data),
                       map-tiles.yml, probe-buses.yml (manual feed probe),
                       probe-arrivals.yml (manual: how often arrival times change),
                       record-buses.yml (manual: no bus switches sides after a deploy),

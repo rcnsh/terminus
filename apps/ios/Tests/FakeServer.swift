@@ -82,8 +82,8 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         var since = Date()
         while Date().timeIntervalSince(since) < s {
             try? await Task.sleep(for: .milliseconds(20))
-            let (now, open) = state.withLock { ($0.asked.count, $0.open) }
-            if now != last || open > 0 {
+            let (now, answering) = state.withLock { ($0.asked.count, $0.open - $0.waiting.count) }
+            if now != last || answering > 0 {
                 last = now
                 since = Date()
             }

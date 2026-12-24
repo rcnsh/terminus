@@ -347,3 +347,25 @@ schemes:
       targets: [TerminusWatchTests, TerminusWatchUITests]
       environmentVariables:
         FIXTURES: $(SRCROOT)/../../fixtures
+  Terminus Unit:
+    build:
+      targets:
+        Terminus: all
+        TerminusTests: [test]
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets: [TerminusTests]
+      environmentVariables:
+        FIXTURES: $(SRCROOT)/../../fixtures
+  Terminus Watch Unit:
+    build:
+      targets:
+        TerminusWatch: all
+        TerminusWatchTests: [test]
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets: [TerminusWatchTests]
+      environmentVariables:
+        FIXTURES: $(SRCROOT)/../../fixtures

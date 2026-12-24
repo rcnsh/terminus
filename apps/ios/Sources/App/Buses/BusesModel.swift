@@ -53,6 +53,7 @@ final class BusesModel {
     var nextTimedAt: Date?
     var nextPinsAt: Date?
 
+    var clock: () -> Date = { Date() }
     private var asked: [String: Date] = [:]
     private var answeredAt: [String: Date] = [:]
     private var asking: Set<String> = []
@@ -113,7 +114,7 @@ final class BusesModel {
 
     private func fresh(_ key: String) -> Bool {
         guard let at = asked[key] else { return false }
-        return Date().timeIntervalSince(at) < Self.minGapS
+        return clock().timeIntervalSince(at) < Self.minGapS
     }
 
     private func fetching(_ key: String, _ body: () async -> Void) async {
@@ -208,7 +209,7 @@ final class BusesModel {
     func refreshBoard(_ code: String, force: Bool = false) async {
         if !force && fresh(code) { return }
         guard let token else { return }
-        asked[code] = Date()
+        asked[code] = clock()
         let s = AppModel.shared.session
         let publicBuses = publicBuses
         await fetching(code) {
@@ -251,7 +252,7 @@ final class BusesModel {
 
     func refreshPinned(force: Bool = false) async {
         guard let token else { return }
-        let now = Date()
+        let now = clock()
         let beside = stopBeside.flatMap { pinned[$0] == nil ? nil : $0 }
         let guessesDue = beside.map { now.timeIntervalSince(guessesAsked[$0] ?? .distantPast) >= Self.guessGapS } ?? false
         let window = BusPinned.window(shownPins, selected: pinSelected).filter { $0 != beside || guessesDue }
@@ -363,7 +364,7 @@ final class BusesModel {
         let key = Self.lineKey(svc, from)
         if !force && fresh("line:" + key) { return }
         guard let token else { return }
-        asked["line:" + key] = Date()
+        asked["line:" + key] = clock()
         let s = AppModel.shared.session
         await fetching("line:" + key) {
             let answer = await Task { () -> Result<Line, Error> in

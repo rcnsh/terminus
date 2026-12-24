@@ -79,7 +79,12 @@ android {
         }
     }
     sourceSets.getByName("main").assets.directories.add(rootDir.resolve("../../fixtures/setup").path)
-    testOptions { unitTests { isIncludeAndroidResources = true } }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4) }
+        }
+    }
     bundle {
         language { enableSplit = false }
     }
