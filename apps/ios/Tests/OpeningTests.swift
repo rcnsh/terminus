@@ -374,10 +374,12 @@ private let (first, second) = ("first-token", "second-token")
 
     func testAnAccountChangedAfterTheReplyButBeforeTheScreenIsActive() async {
         comeBack()
+        await FakeServer.until("the first account's card asked for") { cards.count == 1 }
         await FakeServer.quiet()
         answerAs("B")
         app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu")
         becomeActive()
+        await FakeServer.until("the second account's card shown") { app.plan?.label == "B" }
         await FakeServer.quiet()
         XCTAssertEqual(cards.map(\.token), [first, second])
         XCTAssertEqual(app.plan?.label, "B")
