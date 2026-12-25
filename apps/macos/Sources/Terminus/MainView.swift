@@ -239,7 +239,7 @@ struct ReportForm: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("What was wrong?")).font(.callout.weight(.semibold))
-            Flow(spacing: 6) {
+            FlowLayout(spacing: 6, alignment: .top) {
                 ForEach(Self.offered(model.reportReasons), id: \.id) { r in
                     let on = model.reportReason == r.id
                     Button(r.label) { model.reportReason = on ? nil : r.id }
