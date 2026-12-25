@@ -3,6 +3,8 @@ const SHELL = `shell-${SHELL_ID}`;
 const APP = '/app/';
 const STATE = 'state-v1';
 const OPEN_PAGES = '/open-pages';
+const MARK = '/whose';
+const WHOSE = 'x-terminus-whose';
 const SIGNED_OUT = 'signed-out';
 const DATA = 'data-v3';
 const MAP = 'map-v1';
@@ -13,6 +15,7 @@ const SHELL_FILES = [
   '/app/app.js',
   '/app/early.js',
   '/app/offline.js',
+  '/app/pressed.js',
   '/app/map-files.js',
   '/app/timing.js',
   '/app/pull.js',
@@ -55,6 +58,7 @@ const SHELL_FILES = [
 const ZH = '/assets/zh.js';
 const HASH = new Map([...SHELL_FILES, ZH].map((path, i) => [path, hashes[i]]));
 const DATA_PATHS = new Set(['/api/me', '/api/me/next', '/api/me/day']);
+const PRESS_PATHS = new Set(['/api/me/signal', '/api/me/step', '/api/me/once']);
 const SIGN_IN = ['/api/auth/code', '/api/auth/anon/web'];
 const NEW_ACCOUNT = [
   ...SIGN_IN.map((path) => ['POST', path]),
@@ -139,6 +143,7 @@ async function takeOver() {
   if (before) for (const { id, url } of windows) if (isApp(url)) state.pages[id] ??= { shell: before, at: Date.now() };
   state.shell = SHELL;
   await saveOpened(state, windows);
+  await markNow();
   const wanted = new Set([SHELL, DATA, MAP, STATE, SIGNED_OUT, ...Object.values(state.pages).map(({ shell }) => shell)]);
   await Promise.all(names.filter((name) => !wanted.has(name)).map((name) => caches.delete(name)));
 }
@@ -160,6 +165,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(changeAccount(req, url.pathname));
     return;
   }
+  if (req.method === 'POST' && PRESS_PATHS.has(url.pathname)) return void event.respondWith(pressAnswer(req));
   if (req.method !== 'GET') return;
   if (DATA_PATHS.has(url.pathname)) {
     event.respondWith(networkFirst(req, event));
@@ -314,6 +320,7 @@ async function tiles(req, event) {
 
 self.addEventListener('message', (event) => {
   if (event.data?.kind === 'keep-map') event.waitUntil(keepMap());
+  if (event.data?.kind === 'account') event.waitUntil(forgetData().then(() => tellPages({ kind: 'account' })));
 });
 
 const isMetered = () => self.navigator.connection?.saveData === true || self.navigator.connection?.type === 'cellular';
@@ -349,49 +356,181 @@ function keepTiles(cache, etag) {
   return tilesFetching;
 }
 
-let dataGeneration = 0;
+let isMarkOver = false;
+async function markKept() {
+  try {
+    const mark = await (await keptIn(STATE, MARK))?.text();
+    return isMarkOver ? null : (mark ?? null);
+  } catch {
+    return null;
+  }
+}
+const isCurrent = async (mark) => mark !== null && (await markKept()) === mark;
+
+async function newMark() {
+  const mark = crypto.randomUUID();
+  try {
+    await (await caches.open(STATE)).put(MARK, new Response(mark));
+    isMarkOver = false;
+    return mark;
+  } catch {}
+  try {
+    await (await caches.open(STATE)).delete(MARK);
+    isMarkOver = false;
+  } catch {
+    isMarkOver = true;
+  }
+  return null;
+}
+let marking = null;
+const markNow = async () => (await markKept()) ?? (marking ??= newMark().finally(() => (marking = null)));
+
+async function openData() {
+  try {
+    const [cache, mark] = await Promise.all([caches.open(DATA), markNow()]);
+    return { cache, mark };
+  } catch {
+    return { cache: null, mark: null };
+  }
+}
+
+const endSignedOut = () => caches.delete(SIGNED_OUT).catch(() => {});
+
 async function forgetData() {
-  dataGeneration++;
-  await Promise.all([caches.open(SIGNED_OUT), caches.delete(DATA)]);
+  isMarkOver = true;
+  await Promise.allSettled([caches.delete(DATA), caches.open(SIGNED_OUT)]);
+  return newMark();
 }
 
 async function changeAccount(req, path) {
   const forgotten = forgetData();
   const res = await fetch(req).finally(() => forgotten.then(forgetData));
-  if (res.ok && SIGN_IN.includes(path)) await caches.delete(SIGNED_OUT);
+  if (res.ok && SIGN_IN.includes(path)) await endSignedOut();
+  if (res.ok || res.type === 'opaqueredirect') await tellPages({ kind: 'account' }).catch(() => {});
+  return res;
+}
+
+const OUT_OF_ORDER_MS = 30_000;
+const keeping = new Map();
+
+function keepAnswer(cache, key, res) {
+  const askedAt = Number(res.headers.get('x-terminus-asked'));
+  const kept = (keeping.get(key) ?? Promise.resolve())
+    .then(async () => {
+      const newerBy = Number((await cache.match(key))?.headers.get('x-terminus-asked') ?? 0) - askedAt;
+      const isOutOfOrder = newerBy > 0 && newerBy <= OUT_OF_ORDER_MS;
+      if (!isOutOfOrder && (await isCurrent(res.headers.get(WHOSE)))) await cache.put(key, res);
+    })
+    .catch(() => {});
+  keeping.set(key, kept);
+  return kept;
+}
+
+function keyOf(req, pathname, params) {
+  const keyed = new URLSearchParams();
+  for (const k of ['place', 'to', 'h12']) if (params.get(k)) keyed.set(k, params.get(k));
+  const lang = (req.headers.get('accept-language') ?? '').split(',')[0].trim().slice(0, 16);
+  if (lang) keyed.set('lang', lang);
+  const query = String(keyed);
+  return `${new URL(req.url).origin}${pathname}${query ? `?${query}` : ''}`;
+}
+
+function copyOf(res, body, askedAt, mark) {
+  const headers = new Headers(res.headers);
+  headers.set('x-terminus-cached', String(Date.now()));
+  headers.set('x-terminus-asked', String(askedAt));
+  headers.set(WHOSE, mark);
+  headers.delete('x-terminus-timings');
+  return new Response(body, { status: 200, headers });
+}
+
+let newestAsked = 0;
+const nextAsked = async (cache) => (newestAsked = Math.max(Date.now(), (await lastAsked(cache)) + 1, newestAsked + 1));
+
+let presses = 0;
+const lastPressKept = new Map();
+let preparing = Promise.resolve();
+
+async function preparePress(req) {
+  const [{ cache, mark }, body] = await Promise.all([openData(), req.json()]);
+  if (mark === null) return null;
+  const params = new URL(req.url).searchParams;
+  const [, kind, to] = /^(place|to):(.+)$/.exec(body.trip ?? '') ?? [];
+  if (kind) params.set(kind, to);
+  return { cache, mark, key: keyOf(req, '/api/me/next', params) };
+}
+
+async function pressAnswer(req) {
+  const n = ++presses;
+  const own = req.clone();
+  preparing = preparing.then(() => preparePress(own)).catch(() => null);
+  const ready = await preparing;
+  const res = await fetch(req);
+  if (!res.ok || !ready || n < (lastPressKept.get(ready.key) ?? 0)) return res;
+  lastPressKept.set(ready.key, n);
+  await keepPressAnswer(ready, res.clone()).catch(() => {});
+  return res;
+}
+
+async function keepPressAnswer({ cache, mark, key }, res) {
+  const body = await res.arrayBuffer();
+  await keepAnswer(cache, key, copyOf(res, body, await nextAsked(cache), mark));
+  for (const { url } of await cache.keys()) if (url !== key && isSameCard(url, key)) await cache.delete(url);
+}
+
+function isSameCard(a, b) {
+  const [one, other] = [new URL(a), new URL(b)];
+  return one.pathname === other.pathname && ['place', 'to'].every((k) => one.searchParams.get(k) === other.searchParams.get(k));
+}
+
+async function unkept(req) {
+  const res = await fetch(req);
+  if (res.status === 401 && (await markKept()) === null) await forgetData();
   return res;
 }
 
 async function networkFirst(req, event) {
-  const generation = dataGeneration;
-  const cache = await caches.open(DATA);
+  const { cache, mark } = await openData();
+  if (mark === null) return unkept(req);
+  const askedAt = Number(req.headers.get('x-terminus-asked')) || (await nextAsked(cache));
+  newestAsked = Math.max(newestAsked, askedAt);
   const url = new URL(req.url);
-  const keyed = new URLSearchParams();
-  for (const k of ['place', 'to', 'h12']) if (url.searchParams.get(k)) keyed.set(k, url.searchParams.get(k));
-  const lang = (req.headers.get('accept-language') ?? '').split(',')[0].trim().slice(0, 16);
-  if (lang) keyed.set('lang', lang);
-  const query = String(keyed);
-  const key = `${url.origin}${url.pathname}${query ? `?${query}` : ''}`;
+  const key = keyOf(req, url.pathname, url.searchParams);
+  const pressBefore = lastPressKept.get(key);
+  const copyHere = async () => {
+    const copy = await cache.match(key);
+    return copy?.headers.get(WHOSE) === mark && (await isCurrent(mark)) ? copy : null;
+  };
   const network = (async () => {
     const res = await fetch(req);
-    if (res.status >= 500) {
-      const kept = await cache.match(key);
-      if (kept) return kept;
-    }
-    if (res.status === 401) await forgetData();
-    else if (res.ok) {
-      const body = await res.clone().arrayBuffer();
-      const headers = new Headers(res.headers);
-      headers.set('x-terminus-cached', String(Date.now()));
-      headers.delete('x-terminus-timings');
-      if (generation === dataGeneration) {
-        await cache.put(key, new Response(body, { status: 200, headers }));
-        await caches.delete(SIGNED_OUT);
-      }
+    if (res.status >= 500) return (await copyHere()) ?? res;
+    if (res.status === 401 && (await isCurrent(mark))) await forgetData();
+    if (!res.ok) return res;
+    const body = await res.clone().arrayBuffer();
+    if (url.pathname === '/api/me' && (await isCurrent(mark)) && (await isSomeoneElse(cache, new Response(body), mark))) {
+      const now = await forgetData();
+      const keepNew = (data) => keepAnswer(data, key, copyOf(res, body, askedAt, now));
+      if (now !== null) await caches.open(DATA).then(keepNew, () => {});
+      await endSignedOut();
+      await tellPages({ kind: 'account', isHeard: false }).catch(() => {});
+    } else if (await isCurrent(mark)) {
+      if (lastPressKept.get(key) === pressBefore) await keepAnswer(cache, key, copyOf(res, body, askedAt, mark));
+      await endSignedOut();
     }
     return res;
   })();
-  return soonest(network, () => (generation === dataGeneration ? cache.match(key) : null), event);
+  return soonest(network, copyHere, event);
+}
+
+const emailIn = async (res) => (await res.json()).email ?? null;
+
+async function isSomeoneElse(cache, res, mark) {
+  try {
+    const email = await emailIn(res);
+    const copies = (await cache.keys()).filter(({ url }) => new URL(url).pathname === '/api/me').map((req) => cache.match(req));
+    for (const copy of await Promise.all(copies)) if (copy?.headers.get(WHOSE) === mark && (await emailIn(copy)) !== email) return true;
+  } catch {}
+  return false;
 }
 
 const orNetwork = (req, answer) => Promise.resolve(answer).catch(() => fetch(req));
@@ -443,6 +582,7 @@ function notifyTerm(n) {
 }
 
 async function notifyFromCard(urgent) {
+  const whose = await markNow();
   let a = null;
   try {
     const res = await fetch(`/api/me/next${HOUR12 ? '?h12=1' : ''}`, {
@@ -484,18 +624,35 @@ async function notifyFromCard(urgent) {
     silent: !urgent,
     icon: '/assets/icons/icon-192.png',
     actions: skip ? [{ action: 'skipped', title: skip.label }] : [],
-    data: { url: '/app/', trip: skip?.trip ?? null },
+    data: { url: '/app/', trip: skip?.trip ?? null, whose },
   });
 }
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const trip = event.notification.data?.trip;
-  if (event.action === 'skipped' && trip) event.waitUntil(skipTrip(trip));
+  const { trip, whose } = event.notification.data ?? {};
+  if (event.action === 'skipped' && trip) event.waitUntil(skipTrip(trip, whose));
   else event.waitUntil(openApp(event.notification.data?.url));
 });
 
-async function skipTrip(trip) {
+async function lastAsked(cache) {
+  const times = (await cache.keys()).map(async (req) => {
+    const pressedAt = /^\/app\/pressed\/(\d+)$/.exec(new URL(req.url).pathname)?.[1];
+    return Number(pressedAt ?? (await cache.match(req))?.headers.get('x-terminus-asked') ?? 0);
+  });
+  return Math.max(0, ...(await Promise.all(times)));
+}
+
+async function keepSkipped(trip, { cache, mark }) {
+  const n = await nextAsked(cache);
+  const date = new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10);
+  const one = { n, known: null, isBack: false, isAll: false, keys: [trip], rows: [], order: [], date, whose: mark };
+  if (await isCurrent(mark)) await cache.put(`/app/pressed/${n}`, new Response(JSON.stringify(one)));
+}
+
+async function skipTrip(trip, whose) {
+  const from = await openData();
+  if (from.mark === null || from.mark !== whose) return openApp();
   try {
     const res = await fetch(`/api/me/signal${HOUR12 ? '?h12=1' : ''}`, {
       method: 'POST',
@@ -507,6 +664,7 @@ async function skipTrip(trip) {
   } catch {
     return openApp();
   }
+  await keepSkipped(trip, from).catch(() => {});
   for (const w of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) w.postMessage({ kind: 'refresh' });
 }
 

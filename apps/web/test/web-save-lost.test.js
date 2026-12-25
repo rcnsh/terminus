@@ -1,0 +1,451 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_PROFILE, parseProfile, profileReply } from '../../api/src/timetable/profile.ts';
+import { dropTimers, tick } from './_clock.mjs';
+import { useLang, web } from './_web.mjs';
+
+const P = await web('account/profile.js');
+useLang('en');
+
+const realNow = Date.now;
+let later = Date.parse('2026-08-27T01:00:00Z') - realNow();
+Date.now = () => realNow() + later;
+const TODAY = '2026-08-27';
+const YESTERDAY = '2026-08-26';
+
+const asKept = (doc) => {
+  const { profile, error } = parseProfile(doc, () => true);
+  assert.equal(error, undefined);
+  profile.once = profile.once.filter((o) => o.date >= TODAY);
+  return profile;
+};
+const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers });
+const offline = () => {
+  throw new TypeError('Failed to fetch');
+};
+
+const LOST = {
+  'no reply': offline,
+  'a save that timed out': () => {
+    throw new DOMException('too slow', 'TimeoutError');
+  },
+  'a reply cut short': () =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('{"home'));
+          c.error(new TypeError('cut'));
+        },
+      }),
+    ),
+  'a 200 that is a sign-in page': () => new Response('<html>'),
+  'a 200 with nothing in it': () => new Response(''),
+  'a 500': () => json({ error: 'something broke' }, 500),
+  'a 502 from a proxy': () => new Response('<html>', { status: 502 }),
+  'a 503 with Retry-After': () => json({ error: 'accounts are down' }, 503, { 'retry-after': '30' }),
+};
+const REFUSED = {
+  'a 400': [() => json({ error: 'bad clock' }, 400), 'Not saved. Bad clock.'],
+  'a 413': [() => json({ error: 'too big' }, 413), 'Not saved. Too big.'],
+  'a 429': [() => json({ error: 'slow down' }, 429, { 'retry-after': '30' }), 'Not saved. Slow down.'],
+};
+const WHY = {
+  'a 500': 'Not saved. Something broke.',
+  'a 502 from a proxy': "Not saved. Couldn't reach terminus. Try again in a moment.",
+  'a 503 with Retry-After': 'Not saved. Accounts are down.',
+};
+const whyFor = (name) => WHY[name] ?? 'Not saved. Check your connection.';
+
+async function until(done) {
+  for (let i = 0; i < 300 && !done(); i++) await new Promise((ok) => setImmediate(ok));
+  assert.ok(done(), 'waited too long');
+}
+const settled = async () => {
+  for (let i = 0; i < 30; i++) await new Promise((ok) => setImmediate(ok));
+};
+
+async function withServer(body, doc = {}) {
+  const realFetch = globalThis.fetch;
+  const s = { doc: { ...structuredClone(DEFAULT_PROFILE), ...doc }, version: 1, asked: [], puts: [], answers: [], reads: [] };
+  const reply = () => json(profileReply(s.doc), 200, { etag: `"${s.version}"` });
+  s.elsewhere = (change) => {
+    change(s.doc);
+    s.version++;
+  };
+  s.take = (put) => {
+    s.doc = asKept(put.body);
+    s.version++;
+  };
+  globalThis.fetch = async (url, init = {}) => {
+    assert.equal(url, '/api/me/profile');
+    const method = init.method ?? 'GET';
+    s.asked.push(method);
+    if (method === 'GET') return (s.reads.shift() ?? reply)();
+    const put = { body: JSON.parse(init.body), ifMatch: init.headers['if-match'] };
+    s.puts.push(put);
+    const answer = s.answers.shift();
+    if (answer) return answer(put);
+    if (put.ifMatch !== `"${s.version}"`) return json({ error: 'changed' }, 412);
+    s.take(put);
+    return reply();
+  };
+  s.made = (answer) => (put) => {
+    s.take(put);
+    return answer();
+  };
+  dropTimers();
+  try {
+    await P.loadProfile();
+    s.asked.length = 0;
+    P.toastText.set(null);
+    await body(s);
+  } finally {
+    await settled();
+    tick(60_000);
+    later += 600_000;
+    globalThis.fetch = realFetch;
+  }
+}
+const longer = (p) => (p.homeWalkMin += 1);
+const says = (text) => () => P.toastText.get()?.text === text;
+
+const ANSWERED = Object.keys(LOST).filter((name) => !['no reply', 'a save that timed out'].includes(name));
+
+for (const name of Object.keys(LOST)) {
+  const reads = ANSWERED.includes(name);
+  test(`${name}, sent while the browser said it was offline: ${reads ? 'an answer came, so one read' : 'nothing came, so no read'}`, (t) =>
+    withServer(async (s) => {
+      Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+      t.after(() => delete navigator.onLine);
+      s.answers.push(s.made(LOST[name]));
+      P.edit(longer);
+      await until(says(reads ? 'Saved' : 'Not saved. Check your connection.'));
+      await settled();
+      assert.deepEqual(s.asked, reads ? ['PUT', 'GET'] : ['PUT']);
+      assert.equal(P.profile.get().homeWalkMin, reads ? 6 : 5);
+    }));
+}
+
+for (const [name, answer] of Object.entries(LOST)) {
+  test(`${name}, and the server has the save: saved, after one read`, () =>
+    withServer(async (s) => {
+      s.answers.push(s.made(answer));
+      P.edit(longer);
+      await until(says('Saved'));
+      await settled();
+      assert.deepEqual(s.asked, ['PUT', 'GET']);
+      assert.equal(P.profile.get().homeWalkMin, 6);
+    }));
+
+  test(`${name}, and it has not: "Not saved", the page holds the copy just read, and the next save starts from it`, () =>
+    withServer(async (s) => {
+      s.answers.push((put) => {
+        s.elsewhere((p) => (p.walkPace = 'fast'));
+        return answer(put);
+      });
+      P.edit(longer);
+      await until(says(whyFor(name)));
+      await settled();
+      assert.deepEqual(s.asked, ['PUT', 'GET']);
+      assert.deepEqual([P.profile.get().homeWalkMin, P.profile.get().walkPace], [5, 'fast'], 'what the other device changed shows');
+      tick(4_000);
+      later += 60_000;
+      P.edit(longer);
+      await until(() => s.doc.homeWalkMin === 6);
+      assert.equal(s.puts[1].ifMatch, '"2"');
+      assert.deepEqual(s.asked, ['PUT', 'GET', 'PUT']);
+    }));
+
+  for (const [how, read] of [
+    ['has no reply', offline],
+    ['is a 500', () => json({ error: 'the read broke' }, 500)],
+    ['is empty', () => new Response('')],
+  ])
+    test(`${name}, and the read ${how}: "Not saved" with the save's own reason, and the page as it was`, () =>
+      withServer(async (s) => {
+        s.answers.push(answer);
+        s.reads.push(read);
+        P.edit(longer);
+        await until(says(whyFor(name)));
+        await settled();
+        assert.deepEqual(s.asked, ['PUT', 'GET']);
+        assert.equal(P.profile.get().homeWalkMin, 5);
+      }));
+}
+
+for (const [name, [answer, why]] of Object.entries(REFUSED))
+  test(`${name}: "Not saved" at once, with no read`, () =>
+    withServer(async (s) => {
+      s.answers.push(answer);
+      P.edit(longer);
+      await until(says(why));
+      await settled();
+      assert.deepEqual(s.asked, ['PUT']);
+      assert.equal(P.profile.get().homeWalkMin, 5);
+    }));
+
+test('offline, the save never left: "Not saved" at once, with no read', (t) =>
+  withServer(async (s) => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    t.after(() => delete navigator.onLine);
+    s.answers.push(offline);
+    P.edit(longer);
+    await until(says('Not saved. Check your connection.'));
+    await settled();
+    assert.deepEqual(s.asked, ['PUT']);
+    assert.equal(P.profile.get().homeWalkMin, 5);
+  }));
+
+test('a 412, then a 502 with the save made: saved, not counted twice', () =>
+  withServer(async (s) => {
+    s.elsewhere((p) => (p.walkPace = 'fast'));
+    s.answers.push(null, s.made(LOST['a 502 from a proxy']));
+    P.edit(longer);
+    await until(says('Saved'));
+    await settled();
+    assert.deepEqual(s.asked, ['PUT', 'GET', 'PUT', 'GET']);
+    assert.deepEqual([s.doc.homeWalkMin, s.doc.walkPace], [6, 'fast']);
+    assert.deepEqual([P.profile.get().homeWalkMin, P.profile.get().walkPace], [6, 'fast']);
+  }));
+
+test('a change made while the read is on its way is kept, and sent once after it', () =>
+  withServer(async (s) => {
+    let answerRead;
+    s.answers.push(offline);
+    s.reads.push(() => new Promise((ok) => (answerRead = () => ok(json(profileReply(s.doc), 200, { etag: '"1"' })))));
+    P.edit(longer);
+    await until(() => answerRead);
+    P.edit((p) => (p.clock = '24'));
+    await settled();
+    assert.deepEqual(s.asked, ['PUT', 'GET']);
+    answerRead();
+    await until(() => s.doc.clock === '24');
+    await settled();
+    assert.deepEqual(s.asked, ['PUT', 'GET', 'PUT']);
+    assert.deepEqual([P.profile.get().homeWalkMin, P.profile.get().clock], [5, '24']);
+  }));
+
+test('"Saving…" stays through the read', () =>
+  withServer(async (s) => {
+    let answerRead;
+    s.answers.push(s.made(offline));
+    s.reads.push(() => new Promise((ok) => (answerRead = () => ok(json(profileReply(s.doc), 200, { etag: '"2"' })))));
+    P.edit(longer);
+    await until(() => answerRead);
+    tick(1_000);
+    assert.equal(P.toastText.get().text, 'Saving…');
+    answerRead();
+    await until(says('Saved'));
+  }));
+
+test("what setup saves behind a step is not sent again once a read shows it was made, and goes with the next save if it can't tell", async () => {
+  await withServer(async (s) => {
+    s.answers.push(s.made(offline));
+    P.saveSoon((p) => (p.clock = '24'));
+    await settled();
+    await P.saveNow((p) => (p.seen = ['onboarding']));
+    assert.deepEqual(s.asked, ['PUT', 'GET', 'PUT']);
+    assert.equal(s.puts[1].ifMatch, '"2"');
+    assert.deepEqual([s.doc.clock, s.doc.seen], ['24', ['onboarding']]);
+  });
+  await withServer(async (s) => {
+    s.answers.push(offline);
+    s.reads.push(offline);
+    P.saveSoon((p) => (p.clock = '24'));
+    await settled();
+    assert.equal(P.toastText.get(), null);
+    await P.saveNow((p) => (p.seen = ['onboarding']));
+    assert.deepEqual(s.asked, ['PUT', 'GET', 'PUT']);
+    assert.deepEqual([s.doc.clock, s.doc.seen], ['24', ['onboarding']]);
+  });
+});
+
+const CLASSES = [
+  { day: 3, arriveByMin: 600, endMin: 660, to: 'UTOWN', label: 'GEA1000  @\u00a0UTown ', venue: ' ERC  ALR ' },
+  { day: 1, arriveByMin: 540, endMin: 600, to: 'COM3', label: 'CS2030', venue: '' },
+];
+const ONE_OFF = (date) => ({ date, arriveByMin: 700, to: 'KV', label: 'Gym' });
+
+test('a profile the server tidied and sorted, with a trip of yesterday it dropped, still holds what was sent', () =>
+  withServer(
+    async (s) => {
+      s.answers.push(s.made(offline));
+      P.edit((p) => {
+        p.homeWalkMin += 1;
+        p.manual = CLASSES;
+      });
+      await until(says('Saved'));
+      assert.deepEqual(
+        s.doc.manual.map((c) => [c.day, c.label, c.venue]),
+        [
+          [1, 'CS2030', ''],
+          [3, 'GEA1000 @ UTown', 'ERC ALR'],
+        ],
+      );
+      assert.deepEqual(
+        P.profile.get().once.map((o) => o.date),
+        [TODAY],
+      );
+    },
+    { once: [ONE_OFF(YESTERDAY), ONE_OFF(TODAY)] },
+  ));
+
+test('names are compared as the server tidies them, to whole characters', () => {
+  const tram = '\u{1f68b}';
+  const long = 'x'.repeat(39);
+  const place = (label) => ({ places: [{ key: 'a', label, to: 'COM3' }] });
+  const lesson = (venue, label = 'Lab') => ({ manual: [{ day: 1, arriveByMin: 600, to: 'COM3', label, venue }] });
+  const same = [
+    [lesson(long + tram), lesson(long)],
+    [lesson(`${long.slice(1)}${tram}Y`), lesson(long.slice(1) + tram)],
+    [lesson('LT1', `Lab${tram[0]}  2`), lesson('LT1', 'Lab 2')],
+    [place(` Hall${tram[1]} 4`), place('Hall 4')],
+    [place('A\u0007B'), place('A B')],
+    [place('A\u0085B'), place('A\u0085B')],
+  ];
+  for (const [sent, doc] of same) {
+    assert.equal(P.holds(doc, sent, TODAY), true, JSON.stringify(sent));
+    const saved = parseProfile({ ...structuredClone(DEFAULT_PROFILE), ...sent }, () => true).profile;
+    assert.deepEqual({ [Object.keys(doc)[0]]: saved[Object.keys(doc)[0]] }, doc, 'as the server keeps it');
+  }
+  assert.equal(P.holds(lesson(long), lesson(`${long.slice(1)}${tram}`), TODAY), false);
+  assert.equal(P.holds(place('A B'), place('A\u0085B'), TODAY), false);
+});
+
+test('what counts as held: rows in any order, each as many times; everything else as sent, in order', () => {
+  const sent = { ...structuredClone(DEFAULT_PROFILE), manual: CLASSES, pinnedStops: ['COM3', 'UTOWN'], limits: { places: 12 } };
+  const held = asKept(sent);
+  const but = (change) => {
+    const doc = structuredClone(held);
+    change(doc);
+    return P.holds(doc, sent, TODAY);
+  };
+  assert.equal(
+    but(() => {}),
+    true,
+  );
+  assert.equal(
+    but((d) => (d.limits = { places: 99 })),
+    true,
+  );
+  assert.equal(
+    but((d) => (d.home = { stops: ['PGP'] })),
+    false,
+  );
+  assert.equal(
+    but((d) => d.pinnedStops.reverse()),
+    false,
+  );
+  assert.equal(
+    but((d) => d.manual.pop()),
+    false,
+  );
+  assert.equal(
+    but((d) => d.manual.push(d.manual[0])),
+    false,
+  );
+  assert.equal(
+    but((d) => (d.homeWalkMin = 6)),
+    false,
+  );
+  assert.equal(
+    but((d) => (d.once = [ONE_OFF(TODAY)])),
+    false,
+  );
+  assert.equal(
+    but((d) => (d.once = [ONE_OFF(YESTERDAY)])),
+    true,
+  );
+});
+
+test('the account changes while a save is on its way: its late answer is not the new account’s profile', () =>
+  withServer(async (s) => {
+    let land;
+    s.answers.push(() => new Promise((ok) => (land = ok)));
+    P.edit(longer);
+    await until(() => s.puts.length === 1);
+    P.forgetProfile();
+    assert.equal(P.profile.get(), null);
+    land(json(profileReply(s.doc), 200, { etag: '"9"' }));
+    await settled();
+    assert.equal(P.profile.get(), null);
+    s.doc.homeWalkMin = 12;
+    await P.loadProfile();
+    P.edit(longer);
+    await until(says('Saved'));
+    assert.deepEqual([s.puts.at(-1).ifMatch, P.profile.get().homeWalkMin], ['"1"', 13]);
+  }));
+
+test('the account changes with an edit not yet sent: it is never sent as the new account’s, and that is said', () =>
+  withServer(async (s) => {
+    P.edit(longer, { run: true });
+    P.forgetProfile();
+    assert.equal(P.toastText.get()?.text, 'Not saved. Check your connection.');
+    await P.loadProfile();
+    tick(5_000);
+    await settled();
+    assert.deepEqual(s.puts, []);
+    assert.equal(P.profile.get().homeWalkMin, DEFAULT_PROFILE.homeWalkMin);
+  }));
+
+test('the account changes while a step waits for its save: the wait ends', () =>
+  withServer(async (s) => {
+    let land;
+    s.answers.push(() => new Promise((ok) => (land = ok)));
+    P.edit(longer);
+    await until(() => s.puts.length === 1);
+    const waiting = P.saveNow((p) => (p.homeWalkMin += 1));
+    P.forgetProfile();
+    land(json(profileReply(s.doc)));
+    await Promise.race([assert.rejects(waiting), settled().then(() => assert.fail('still waiting'))]);
+  }));
+
+for (const [name, answer, words] of [
+  ['fails', offline, 'Not saved. Check your connection.'],
+  ['is refused', REFUSED['a 400'][0], 'Not saved. Bad clock.'],
+  ['is lost on the way back', null, null],
+  ['is taken', () => json(profileReply(DEFAULT_PROFILE)), null],
+])
+  test(`the account is forgotten while a save is on its way, and the save ${name}: ${words ? 'that is said' : 'nothing is said'}`, () =>
+    withServer(async (s) => {
+      let land;
+      s.answers.push(
+        (put) =>
+          new Promise(
+            (ok, fail) =>
+              (land = () =>
+                Promise.resolve(put)
+                  .then(answer ?? s.made(offline))
+                  .then(ok, fail)),
+          ),
+      );
+      P.edit(longer);
+      await until(() => s.puts.length === 1);
+      P.forgetProfile();
+      assert.equal(P.toastText.get(), null);
+      land();
+      await settled();
+      assert.equal(P.toastText.get()?.text ?? null, words);
+      assert.equal(P.profile.get(), null);
+    }));
+
+test('a change made while the page asks who is signed in waits: sent for the same person, never for another', () =>
+  withServer(async (s) => {
+    P.holdProfile();
+    P.edit(longer);
+    await settled();
+    assert.deepEqual(s.asked, []);
+    P.freeProfile();
+    await until(says('Saved'));
+    assert.equal(s.puts.length, 1);
+    P.holdProfile();
+    P.edit(longer);
+    const waiting = P.saveNow((p) => (p.homeWalkMin += 1));
+    await settled();
+    const said = [];
+    P.forgetProfile((say) => said.push(say));
+    P.freeProfile();
+    await assert.rejects(waiting, { isMoved: true });
+    await settled();
+    assert.deepEqual([s.puts.length, said.length > 0, P.toastText.get()?.error ?? false], [1, true, false]);
+  }));

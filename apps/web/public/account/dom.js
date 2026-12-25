@@ -11,10 +11,11 @@ export function locationError(err) {
   return t("Couldn't find your location. Choose your stop instead.");
 }
 
+const QUIET_MOST_MS = 300_000;
 const quietUntil = { app: 0, auth: 0 };
 const scopeOf = (path) => (/^\/api\/(auth|pair)(\/|$|\?)/.test(path) ? 'auth' : 'app');
 
-export const quietMs = (path) => Math.max(0, quietUntil[scopeOf(String(path))] - Date.now());
+export const quietMs = (path) => Math.min(QUIET_MOST_MS, Math.max(0, quietUntil[scopeOf(String(path))] - Date.now()));
 
 const CARRIED_KEY = 'terminus.carried';
 const LONGEST_MS = 120_000;
@@ -135,7 +136,8 @@ export function timeout(ms) {
   return c.signal;
 }
 
-const unreachable = () => new Error(t("Couldn't reach terminus. Check your connection."));
+export const unreachable = () => new Error(t("Couldn't reach terminus. Check your connection."));
+export const unreadable = () => Object.assign(unreachable(), { replied: true });
 
 let inFlight = 0;
 export const isAsking = () => inFlight > 0;
@@ -149,9 +151,10 @@ export async function send(path, options) {
   }
 }
 
-async function sendNow(path, { timeoutMs = SEND_TIMEOUT_MS, asked = null, ...init } = {}) {
+async function sendNow(path, { timeoutMs = SEND_TIMEOUT_MS, asked = null, evenIfQuiet = false, ...init } = {}) {
   const scope = scopeOf(String(path));
-  if (Date.now() < quietUntil[scope]) throw Object.assign(new Error(t('terminus is busy. Try again in a minute.')), { status: 429 });
+  if (!evenIfQuiet && Date.now() < quietUntil[scope])
+    throw Object.assign(new Error(t('terminus is busy. Try again in a minute.')), { status: 429 });
   const signal = init.signal && AbortSignal.any ? AbortSignal.any([init.signal, timeout(timeoutMs)]) : (init.signal ?? timeout(timeoutMs));
   const start = coldOrWarm('request_total');
   const sentAt = asked?.from ?? performance.now();
@@ -163,7 +166,7 @@ async function sendNow(path, { timeoutMs = SEND_TIMEOUT_MS, asked = null, ...ini
   timeRequest(String(path), res, start, sentAt);
   if (res.status === 429 || (res.status === 503 && res.headers.has('retry-after'))) {
     const s = Number(res.headers.get('retry-after'));
-    quietUntil[scope] = Date.now() + Math.min(Number.isFinite(s) && s > 0 ? s : 60, 300) * 1000;
+    quietUntil[scope] = Date.now() + Math.min((Number.isFinite(s) && s > 0 ? s : 60) * 1000, QUIET_MOST_MS);
   }
   return res;
 }
@@ -173,7 +176,11 @@ export const ADDED_PLACES_KEY = 'added-places';
 export const PIN_COUNT_KEY = 'pinned-count';
 const LANG_APPLIED_KEY = 'terminus-lang-applied';
 
+let leaving = false;
+export const isLeaving = () => leaving;
+
 export async function forgetAccountHere() {
+  leaving = true;
   for (const k of [ADDED_PLACES_KEY, PIN_COUNT_KEY, LANG_APPLIED_KEY]) local.remove(k);
   const unsubscribe = (async () => {
     const reg = await navigator.serviceWorker?.getRegistration('/app/');
@@ -197,13 +204,27 @@ export async function api(path, opts) {
   return (await apiTagged(path, opts)).data;
 }
 
+const CHANGES_ACCOUNT = new Set([
+  'POST /api/auth/code',
+  'POST /api/auth/anon/web',
+  'POST /api/auth/logout',
+  'DELETE /api/me/sessions',
+  'DELETE /api/me',
+]);
+
+async function tellWorker() {
+  const reg = await navigator.serviceWorker?.getRegistration('/app/');
+  reg?.active?.postMessage({ kind: 'account' });
+}
+
 export async function apiTagged(
   path,
-  { method = 'GET', body, ifMatch, timeoutMs = method === 'GET' ? SEND_TIMEOUT_MS : WRITE_TIMEOUT_MS } = {},
+  { method = 'GET', body, ifMatch, evenIfQuiet = false, timeoutMs = method === 'GET' ? SEND_TIMEOUT_MS : WRITE_TIMEOUT_MS } = {},
 ) {
   const res = await send(path, {
     method,
     timeoutMs,
+    evenIfQuiet,
     headers: {
       'accept-language': window.i18n?.header ?? 'en',
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
@@ -212,8 +233,9 @@ export async function apiTagged(
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     credentials: 'same-origin',
   });
+  if (res.ok && CHANGES_ACCOUNT.has(`${method} ${path}`) && !navigator.serviceWorker?.controller) await tellWorker().catch(() => {});
   const text = await res.text().catch(() => {
-    if (res.ok) throw unreachable();
+    if (res.ok) throw unreadable();
     return null;
   });
   let data = null;
@@ -222,7 +244,7 @@ export async function apiTagged(
   } catch {}
   if (!res.ok)
     throw Object.assign(new Error(sentence(data?.error) || t("Couldn't reach terminus. Try again in a moment.")), { status: res.status });
-  if (data === null || typeof data !== 'object') throw unreachable();
+  if (data === null || typeof data !== 'object') throw unreadable();
   return { data, etag: res.headers?.get('etag') ?? null };
 }
 

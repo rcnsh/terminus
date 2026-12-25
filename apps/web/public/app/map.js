@@ -1259,7 +1259,7 @@ function StopSheet({ code, box, onGoTo, onSaved, active }) {
           const undo = () =>
             saveNow((x) => restorePlace(x, removed)).then(
               () => onSaved?.(),
-              () => toast(t('Not saved. Check your connection.'), { error: true }),
+              (err) => err.isMoved || toast(t('Not saved. Check your connection.'), { error: true }),
             );
           toast(t('{0} removed from favourites', same.label), { action: { label: t('Undo'), run: undo } });
         }
@@ -1269,6 +1269,7 @@ function StopSheet({ code, box, onGoTo, onSaved, active }) {
         onSaved?.();
       }
     } catch (err) {
+      if (err.isMoved) return;
       setSaveMsg(
         err.status === 400
           ? t("You can't add more favourites. Remove one in Settings first.")

@@ -213,6 +213,8 @@ window.TERMINUS_ZH = {
   "You're offline and nothing has been saved yet. This will update when you're back online.":
     '你已离线，且尚未保存任何内容。恢复联网后会自动更新。',
   "You're offline. This will update when you're back online.": '你已离线。恢复联网后会自动更新。',
+  'Not on campus today': '今天不在学校',
+  'No more classes today': '今天没有更多课了',
   'The last update saved here is from another day.': '这里保存的上次更新不是今天的。',
   "You're offline. Showing the update from {0}.": '你已离线。显示的是 {0} 的更新内容。',
   'Slow connection. Showing the update from {0}.': '网络较慢。显示的是 {0} 的更新内容。',
@@ -540,6 +542,15 @@ window.TERMINUS_ZH = {
   'From NUSMods': '来自 NUSMods',
   'Your devices': '你的设备',
   'Add a device': '添加设备',
+  'Sign-in emails are busy, so a code may not reach {0}. If it does, type it here, or open the link in the same email on this device. Both work once, for 15 minutes.':
+    '登录邮件繁忙，验证码可能无法送达 {0}。如果收到了，在这里输入，或在这台设备上打开同一封邮件里的链接。两者都只能用一次，有效 15 分钟。',
+  'If no code comes': '如果没收到验证码',
+  'Start now and add your email later.': '现在就开始，之后再添加邮箱。',
+  'Your settings are kept. Use terminus as you are and add your email later.':
+    '你的设置都会保留。你可以照常使用 terminus，之后再添加邮箱。',
+  'Or use the Android, iPhone or Mac app': '或使用 Android、iPhone 或 Mac 应用',
+  'Tap “Pair with a code instead”. The code comes from a device that’s already signed in: Settings, then Add a device.':
+    '点“改用代码配对”。配对代码来自已登录的设备：进入“设置”，然后选“添加设备”。',
   'Signed in': '已登录',
   'Your data': '你的数据',
   'Map data': '地图数据',

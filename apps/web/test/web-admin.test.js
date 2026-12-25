@@ -3,8 +3,13 @@ import assert from 'node:assert/strict';
 import { page, settle } from './_dom.mjs';
 import { memoryStorage, web } from './_web.mjs';
 
-const { attention, derive, keyRows } = await web('admin/views.js');
-const { render } = await web('assets/ui.js');
+const { Accounts, attention, derive, keyRows } = await web('admin/views.js');
+const { html, render } = await web('assets/ui.js');
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  disconnect() {}
+};
 
 test("the dashboard's days are Singapore days, and the week leaves today's few hours out", () => {
   const now = '2026-10-23T22:00:00Z';
@@ -45,6 +50,52 @@ test('the Overview warns of a cron step failing run after run, which the error r
   const said = attention({ analytics: d.an, collect: {} }, d).map(([, text]) => text);
   assert.ok(said.includes('The cron’s token step failed 15 times this week.'), said.join(' | '));
   assert.ok(!said.some((t) => /eta step|feed/.test(t)), 'not a one-off failure, nor the feed’s (the Feed page has those)');
+});
+
+test('the Overview puts the clean-up’s failing parts in one line, each named, and every other step in its own', () => {
+  const errors = [
+    { route: 'cron clean-up: old reports', n: '96' },
+    { route: 'cron clean-up: idle devices', n: '12' },
+    { route: 'cron clean-up: idle accounts', n: '9' },
+    { route: 'cron trips', n: '72' },
+    { route: 'cron database size', n: '96' },
+  ];
+  const d = derive({ now: '2026-10-23T22:00:00Z', accounts: { total: 0 }, analytics: { daily: [], errors } });
+  const said = attention({ analytics: d.an, collect: {} }, d)
+    .map(([, text]) => text)
+    .filter((text) => text.includes('cron'));
+  assert.deepEqual(said, [
+    'The cron’s trips step failed 72 times this week.',
+    'The cron’s database size step failed 96 times this week.',
+    'Parts of the cron’s clean-up failed this week: old reports 96 times, idle devices 12 times.',
+  ]);
+});
+
+test('the database: the Overview warns once its size passes the alert, and Accounts shows it either way', () => {
+  page({ html: '<div id="root"></div>' });
+  const at = (size) => {
+    const s = { now: '2026-10-23T22:00:00Z', accounts: { total: 3 }, database: size, analytics: null, collect: {} };
+    const root = document.getElementById('root');
+    render(null, root);
+    render(html`<${Accounts} s=${s} d=${derive(s)} />`, root);
+    const tile = [...root.querySelectorAll('.tile')].find((x) => x.querySelector('.k').textContent === 'Database');
+    return {
+      warned: attention(s, derive(s)).filter(([, text]) => text.includes('database')),
+      tile: [
+        tile.querySelector('.n').textContent,
+        tile.querySelector('.n').classList.contains('bad'),
+        tile.querySelector('.sub')?.textContent.trim(),
+      ],
+    };
+  };
+  const size = (bytes) => ({ bytes, alertBytes: 2e9, maxBytes: 1e10 });
+  assert.deepEqual(at(size(294_912)), { warned: [], tile: ['0.3 MB', false, 'of 10 GB at most'] });
+  assert.deepEqual(at(size(1_999_999_999)).warned, []);
+  assert.deepEqual(at(size(2_345_000_000)), {
+    warned: [['bad', 'The database is 23% full: 2.3 GB of 10 GB.', '#/accounts']],
+    tile: ['2.3 GB', true, 'of 10 GB at most'],
+  });
+  for (const unknown of [size(null), undefined]) assert.deepEqual(at(unknown), { warned: [], tile: ['—', false, undefined] });
 });
 
 test("each API key's requests: today and the 7 full days before it, what was turned away, its commonest route, and unlisted keys counted apart", () => {
@@ -95,10 +146,6 @@ const STATS = { now: '2026-10-23T02:00:00Z', accounts: { total: 3 } };
 
 test('the dashboard: a failed first load can be tried again, and Lock wins over a reply still on its way', async (t) => {
   page({ url: 'https://terminus.run/admin/#/reports', html: '<div id="admin"></div>' });
-  globalThis.ResizeObserver ??= class {
-    observe() {}
-    disconnect() {}
-  };
   globalThis.sessionStorage = memoryStorage({ 'terminus-operator-token': 'session' });
   globalThis.fetch = async (url, init) => {
     assert.equal(String(url), '/api/admin/stats');
@@ -217,4 +264,52 @@ test('a refused timelapse token leaves the address as it was', async (t) => {
   await settle(10);
   assert.match(root.querySelector('.gate-msg')?.textContent ?? '', /timelapse token was not accepted/);
   assert.equal(location.hash, '#/reports');
+});
+
+test('the Overview warns of sign-in emails refused today, and says nothing when none were', () => {
+  const d = derive({ now: '2026-10-23T22:00:00Z', accounts: { total: 0 } });
+  const said = (signInMail) => attention({ signInMail, collect: {} }, d).filter(([, text]) => /sign-in email/.test(text));
+  const row = (share, refused, lastRefused) => ({ share, sent: 3, refused, lastRefused, failed: 0, lastFailed: null });
+  assert.deepEqual(said(undefined), []);
+  assert.deepEqual(said([row('known', 0, null)]), []);
+  const [[level, text, to]] = said([row('new', 30, '2026-10-23T21:00:00Z'), row('app', 4, '2026-10-23T21:40:00Z'), row('known', 0, null)]);
+  assert.equal(level, 'warn');
+  assert.match(text, /^At least 34 sign-in emails refused today, the last /);
+  assert.equal(to, '#/accounts');
+  const unsent = said([{ ...row('known', 0, null), failed: 2, lastFailed: '2026-10-23T21:40:00Z' }]);
+  assert.equal(unsent.length, 1);
+  assert.match(unsent[0][1], /^2 sign-in emails could not be sent today, the last /);
+});
+
+test('Accounts shows today’s sign-in emails by who asked, where the Overview’s warning leads', () => {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  const cells = (signInMail) => {
+    const s = { now: '2026-10-23T22:00:00Z', accounts: { total: 3 }, analytics: null, collect: {}, signInMail };
+    render(null, root);
+    render(html`<${Accounts} s=${s} d=${derive(s)} />`, root);
+    const card = [...root.querySelectorAll('.card')].find((x) => x.textContent.includes('Sign-in emails today'));
+    return [...card.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()));
+  };
+  const row = (share, sent, refused = 0, lastRefused = null) => ({ share, sent, refused, lastRefused, failed: 0, lastFailed: null });
+  const shown = cells([
+    { ...row('app', 1), failed: 4, lastFailed: '2026-10-23T21:50:00Z' },
+    row('app-known', 2),
+    row('known', 3),
+    row('new', 300, 34, '2026-10-23T21:40:00Z'),
+  ]);
+  assert.deepEqual(
+    shown.map((r) => r.slice(0, 4)),
+    [
+      ['Website, new', '300', '34', '0'],
+      ['Website, with an account', '3', '0', '0'],
+      ['Apps, with an account', '2', '0', '0'],
+      ['Apps, new', '1', '0', '4'],
+    ],
+  );
+  assert.deepEqual(
+    shown.map((r) => r[4] === '—'),
+    [false, true, true, false],
+  );
+  for (const none of [[], undefined]) assert.deepEqual(cells(none), [['None asked for yet.']]);
 });

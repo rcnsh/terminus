@@ -128,6 +128,19 @@ test('the held place goes when the answer fails', async () => {
   setNow(NINE);
 });
 
+for (const behindS of [0, 2, 5, 40])
+  test(`a kept card, then the list dated ${behindS} s behind: the card goes old within a second of its staleAt`, async () => {
+    setNow(NINE + minutes(1));
+    const app = await openApp({ keptNext: CARD, keptAt: NINE });
+    await app.day()[0].answer(DAY, { headers: { date: new Date(Date.now() - behindS * 1_000).toUTCString() } });
+    assert.equal(isOldCard(), false);
+    await pass(STALE_AT - Date.now() - 1_000);
+    assert.equal(isOldCard(), false);
+    await pass(behindS * 1_000 + 2_000);
+    assert.equal(isOldCard(), true);
+    setNow(NINE);
+  });
+
 test('when the fresh answer fails, the old card stays and says its times are old, until one comes', async () => {
   setNow(NINE + minutes(20));
   const app = await openApp({ keptNext: CARD, keptAt: NINE });

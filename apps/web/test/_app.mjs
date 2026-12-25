@@ -113,13 +113,35 @@ export function fakePlace({ state = 'granted', kept = null } = {}) {
   return place;
 }
 
-const kept = (data, at) => data && Response.json(data, { headers: { 'x-terminus-cached': String(at), date: new Date(at).toUTCString() } });
+export const WHOSE = 'the first account';
+const kept = (data, at, fastMs) =>
+  data &&
+  Response.json(data, {
+    headers: {
+      'x-terminus-whose': WHOSE,
+      'x-terminus-cached': String(at),
+      'x-terminus-asked': String(at),
+      date: new Date(at - fastMs).toUTCString(),
+    },
+  });
+
+function keptData(files) {
+  const urlOf = (x) => new URL(x.url ?? x, 'https://terminus.run').href;
+  return {
+    keys: async () => [...files.keys()].map((url) => ({ url })),
+    match: async (x) =>
+      urlOf(x).endsWith('/whose') ? new Response(WHOSE) : files.has(urlOf(x)) ? new Response(files.get(urlOf(x))) : undefined,
+    put: async (x, res) => void files.set(urlOf(x), await res.text()),
+    delete: async (x) => files.delete(urlOf(x)),
+  };
+}
 
 export async function openApp({
   hash = '',
   keptNext = null,
   keptDay = null,
   keptAt = Date.now(),
+  phoneFastMs = 0,
   wide = false,
   place = null,
   profile = PROFILE,
@@ -133,17 +155,20 @@ export async function openApp({
   keptAfterMs = 0,
   search = '',
   held = [],
+  files = new Map(),
   onFirstFrame = () => {},
 } = {}) {
   const { load } = visit(`https://terminus.run/app/${search}${hash}`, '<div id="rail"></div><div id="root"></div>');
   globalThis.matchMedia = (q) => ({ matches: wide && /min-width/.test(q), addEventListener() {}, removeEventListener() {} });
   const asked = [];
   globalThis.caches = {
+    keys: async () => ['data-v3'],
+    open: async () => keptData(files),
     match: async (url) => {
       if (keptAfterMs) await new Promise((done) => setTimeout(done, keptAfterMs));
       return url === '/map/campus.pmtiles'
         ? keptMapAt && new Response('', { headers: { 'x-terminus-kept': String(keptMapAt) } })
-        : ((/\/api\/me\/next\?/.test(url) ? kept(keptNext, keptAt) : kept(keptDay, keptAt)) ?? undefined);
+        : ((/\/api\/me\/next\?/.test(url) ? kept(keptNext, keptAt, phoneFastMs) : kept(keptDay, keptAt, phoneFastMs)) ?? undefined);
     },
   };
   globalThis.fetch = (path, init = {}) => {
@@ -157,6 +182,7 @@ export async function openApp({
         query: Object.fromEntries(url.searchParams),
         headers: init.headers,
         method: init.method ?? 'GET',
+        body: init.body && JSON.parse(init.body),
         at: Date.now(),
         done: false,
       };
@@ -166,6 +192,7 @@ export async function openApp({
         await drawn();
       };
       one.answer = (body, more) => finish(ok, Response.json(body, more));
+      one.garbled = () => finish(ok, new Response('{"card":', { headers: { 'content-type': 'application/json' } }));
       one.fails = () => finish(fail, new TypeError('offline'));
       asked.push(one);
     });
@@ -175,10 +202,11 @@ export async function openApp({
   localStorage.setItem('terminus.clock', clock);
   Object.defineProperty(navigator, 'connection', { value: connection, configurable: true });
   const told = [];
+  const hears = [];
   const worker = {
     controller: controlled ? { postMessage: (x) => told.push(x.kind) } : null,
     register: async () => {},
-    addEventListener() {},
+    addEventListener: (type, f) => type === 'message' && hears.push(f),
   };
   Object.defineProperty(navigator, 'serviceWorker', { value: worker, configurable: true });
   globalThis.terminusAsked = undefined;
@@ -208,6 +236,12 @@ export async function openApp({
     next: () => of('next'),
     day: () => of('day'),
     nearby: () => of('nearby'),
+    signals: () => of('signal'),
+    files,
+    hear: async (data) => {
+      for (const f of hears) f({ data });
+      await drawn();
+    },
     marks: () => performance.getEntriesByType('measure').map(({ name }) => name),
     go: async (tab) => {
       location.hash = `#${tab}`;

@@ -145,6 +145,18 @@ test('a 503 with a Retry-After quiets its scope for that long, as a 429 does; on
   assert.deepEqual(sent, ['/api/me/day', '/api/buses?svc=D1']);
 });
 
+test('the wait after a busy reply is never over 5 minutes, even when the device’s clock moves back a month', async (t) => {
+  const DAY = 86_400_000;
+  t.mock.timers.enable({ apis: ['Date'], now: 60 * DAY });
+  globalThis.fetch = async () => new Response('{}', { status: 429, headers: { 'retry-after': '30' } });
+  await send('/api/buses?svc=D1');
+  assert.equal(quietMs('/api/buses'), 30_000);
+  t.mock.timers.setTime(30 * DAY);
+  assert.equal(quietMs('/api/buses'), 300_000);
+  t.mock.timers.setTime(61 * DAY);
+  assert.equal(quietMs('/api/buses'), 0);
+});
+
 test('a 429 from the app quiets the app, never a sign-out', async () => {
   const sent = [];
   globalThis.fetch = async (path) => {

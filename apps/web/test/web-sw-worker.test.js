@@ -84,7 +84,9 @@ function worker({
       return undefined;
     },
   };
+  const shown = [];
   const self = {
+    registration: { showNotification: async (_, options) => void shown.push(options) },
     location: new URL(`${ORIGIN}/sw.js`),
     navigator: { language, onLine: true },
     terminusShell: shell,
@@ -139,7 +141,7 @@ function worker({
     listeners[type]({ ...more, waitUntil: (p) => waits.push(p) });
     await Promise.all(waits);
   };
-  return { ctx, caches, stores, listeners, dispatch, run, get: (name) => vm.runInContext(name, ctx) };
+  return { ctx, caches, stores, shown, listeners, dispatch, run, get: (name) => vm.runInContext(name, ctx) };
 }
 
 const json = (body, init = {}) =>
@@ -252,6 +254,403 @@ test('/api/me/next: kept with when it was fetched, and served after SLOW_MS when
   await within(Promise.all(waits));
   answer = () => Promise.reject(new TypeError('offline'));
   assert.equal((await (await w.dispatch('/api/me/next', zh).responded).json()).label, 'late');
+});
+
+test('/api/me/day: a list asked for first and answered last, by another tab, never replaces the newer kept one', async () => {
+  let now = 1_000_000;
+  const clock = class extends Date {
+    static now() {
+      return now;
+    }
+  };
+  const first = held();
+  const answers = [first.promise, Promise.resolve(json({ list: 'newer' })), Promise.resolve(json({ list: 'newest' }))];
+  const w = worker({ fetch: () => answers.shift() ?? Promise.reject(new TypeError('offline')), globals: { Date: clock } });
+  const older = w.dispatch('/api/me/day');
+  await new Promise((ok) => setImmediate(ok));
+  now += 1_000;
+  await w.dispatch('/api/me/day').responded;
+  now += 1_000;
+  first.release(json({ list: 'older' }));
+  assert.equal((await (await within(older.responded)).json()).list, 'older', 'its own tab still gets it');
+  const kept = await w.dispatch('/api/me/day').responded.then(() => w.caches.match(`${ORIGIN}/api/me/day`));
+  assert.equal((await kept.json()).list, 'newest');
+  const copy = await w.dispatch('/api/me/day').responded;
+  assert.equal(Number(copy.headers.get('x-terminus-asked')), 1_002_000, 'the copy says when it was asked for');
+});
+
+test('/api/me/day: the kept list is the newer of two, whichever came last; a clock moved back does not stop it for good', async () => {
+  let now = 5_000_000;
+  const clock = class extends Date {
+    static now() {
+      return now;
+    }
+  };
+  const slow = held();
+  const answers = [slow.promise, Promise.resolve(json({ list: 'newer' }))];
+  const w = worker({ fetch: () => answers.shift(), globals: { Date: clock } });
+  const keptList = async () => (await (await w.caches.match(`${ORIGIN}/api/me/day`)).json()).list;
+  const older = w.dispatch('/api/me/day');
+  await new Promise((ok) => setImmediate(ok));
+  now += 1_000;
+  await w.dispatch('/api/me/day').responded;
+  slow.release(json({ list: 'older' }));
+  await within(older.responded);
+  assert.equal(await keptList(), 'newer');
+  now -= 3_600_000;
+  answers.push(Promise.resolve(json({ list: 'after the clock moved' })));
+  await w.dispatch('/api/me/day').responded;
+  assert.equal(await keptList(), 'after the clock moved');
+});
+
+const mark = async (w) => (await w.caches.match(`${ORIGIN}/whose`))?.text();
+const tapsNotGoing = async (w, trip = 'x') => {
+  const whose = await w.get('markNow')();
+  return () => w.run('notificationclick', { action: 'skipped', notification: { close() {}, data: { trip, whose } } });
+};
+const press = (w, path, body, lang = 'en') =>
+  w.dispatch(path, { method: 'POST', body: JSON.stringify(body), headers: { 'accept-language': lang, 'content-type': 'application/json' } })
+    .responded;
+const keptCards = async (w) => {
+  const data = await w.caches.open(w.get('DATA'));
+  const urls = (await data.keys()).map((x) => x.url).filter((x) => x.includes('/api/me/next'));
+  return Object.fromEntries(
+    await Promise.all(urls.map(async (url) => [url.replace(`${ORIGIN}/api/me/next`, ''), (await (await data.match(url)).json()).label])),
+  );
+};
+
+test('the answer to a press is kept as the card it is for: the plan, a favourite or a stop', async () => {
+  const w = worker({ fetch: async (req) => json({ label: `${new URL(req.url).pathname} ${(await req.clone().json()).trip}` }) });
+  await press(w, '/api/me/signal?h12=1', { kind: 'away', trip: '4:600:UTOWN' });
+  await press(w, '/api/me/step', { trip: 'place:home', to: null });
+  await press(w, '/api/me/step', { trip: 'to:COM3', to: null });
+  assert.deepEqual(await keptCards(w), {
+    '?h12=1&lang=en': '/api/me/signal 4:600:UTOWN',
+    '?place=home&lang=en': '/api/me/step place:home',
+    '?to=COM3&lang=en': '/api/me/step to:COM3',
+  });
+});
+
+test('a card kept in the other language goes once a press is answered, and a favourite’s stays', async () => {
+  const w = worker({ fetch: () => Promise.resolve(json({ label: 'card' })) });
+  const ask = (path, lang) => w.dispatch(path, { headers: { 'accept-language': lang } }).responded;
+  await ask('/api/me/next', 'zh');
+  await ask('/api/me/next?place=home', 'zh');
+  await press(w, '/api/me/signal', { kind: 'back', trip: 'day' });
+  assert.deepEqual(Object.keys(await keptCards(w)).sort(), ['?lang=en', '?place=home&lang=zh']);
+});
+
+test('a card asked for before the answer to a press is not kept after it, however late it lands', async () => {
+  let now = 1_000_000;
+  const clock = class extends Date {
+    static now() {
+      return now;
+    }
+  };
+  const slow = held();
+  const w = worker({
+    fetch: (req) => (req.method === 'GET' ? slow.promise : Promise.resolve(json({ label: 'pressed' }))),
+    globals: { Date: clock },
+  });
+  const early = w.dispatch('/api/me/next', { headers: { 'accept-language': 'en' } });
+  await new Promise((ok) => setImmediate(ok));
+  now += 45_000;
+  await press(w, '/api/me/signal', { kind: 'back', trip: 'day' });
+  slow.release(json({ label: 'from before' }));
+  await within(early.responded);
+  await Promise.all(early.waits);
+  assert.deepEqual(await keptCards(w), { '?lang=en': 'pressed' });
+});
+
+test('an answer to a press that is refused, breaks off or overtakes a later one is passed on and not kept', async () => {
+  const broken = () => new Response(new ReadableStream({ start: (c) => c.error(new TypeError('cut off')) }), { status: 200 });
+  const first = held();
+  const answers = [Promise.resolve(json({ label: 'refused' }, { status: 400 })), broken(), first.promise, json({ label: 'later' })];
+  const w = worker({ fetch: async () => answers.shift() });
+  assert.equal((await press(w, '/api/me/signal', { kind: 'skipped', trip: 'a' })).status, 400);
+  assert.deepEqual(await keptCards(w), {});
+  const cut = await press(w, '/api/me/signal', { kind: 'skipped', trip: 'a' });
+  assert.equal(cut.status, 200, 'the page still learns that the server took it');
+  await assert.rejects(cut.text());
+  assert.deepEqual(await keptCards(w), {});
+  const earlier = press(w, '/api/me/signal', { kind: 'skipped', trip: 'a' });
+  await press(w, '/api/me/signal', { kind: 'skipped', trip: 'b' });
+  first.release(json({ label: 'earlier' }));
+  assert.equal((await (await earlier).json()).label, 'earlier');
+  assert.deepEqual(await keptCards(w), { '?lang=en': 'later' });
+});
+
+test('“Not going” on a notification is kept as a press the page reads, and goes with the account', async () => {
+  const told = [];
+  const windows = [{ id: 'a', url: `${ORIGIN}/app/`, postMessage: (x) => told.push(x.kind) }];
+  const w = worker({ fetch: () => Promise.resolve(json({})), windows });
+  await w.dispatch('/api/me/day').responded;
+  const before = Date.now();
+  await (
+    await tapsNotGoing(w, '4:840:COM3')
+  )();
+  const data = await w.caches.open(w.get('DATA'));
+  const at = (await data.keys()).map((x) => new URL(x.url).pathname).find((x) => x.startsWith('/app/pressed/'));
+  const one = await (await data.match(at)).json();
+  assert.ok(one.n >= before && at === `/app/pressed/${one.n}`);
+  assert.deepEqual(
+    { ...one, n: 0, date: '' },
+    { n: 0, known: null, isBack: false, isAll: false, keys: ['4:840:COM3'], rows: [], order: [], date: '', whose: await mark(w) },
+  );
+  assert.match(one.date, /^\d{4}-\d\d-\d\d$/);
+  assert.deepEqual(told, ['refresh']);
+  await w.dispatch('/api/auth/logout', { method: 'POST' }).responded;
+  assert.equal(await w.caches.match(`${ORIGIN}${at}`), undefined);
+});
+
+const asA = {
+  '/api/me/next': {},
+  '/api/me/day': {},
+  '/api/me': {},
+  '/api/me/signal': { method: 'POST', body: '{"kind":"skipped","trip":"x"}' },
+};
+for (const [path, init] of Object.entries(asA))
+  for (const isUpdated of [false, true])
+    test(`${path} asked by one account, the account changed through ${isUpdated ? 'an updated' : 'the same'} worker, answered after: not kept`, async () => {
+      const stores = new Map();
+      const late = held();
+      const old = worker({ stores, fetch: () => late.promise });
+      const now = isUpdated ? worker({ stores, fetch: async () => json({}) }) : old;
+      if (!isUpdated) {
+        const waiting = [late.promise, Promise.resolve(json({}))];
+        old.ctx.fetch = () => waiting.shift();
+      }
+      const asked = old.dispatch(path, init);
+      await new Promise((ok) => setTimeout(ok, 5));
+      await now.dispatch('/api/auth/code', { method: 'POST' }).responded;
+      late.release(json({ email: 'a@u.nus.edu', label: 'of A' }));
+      assert.equal((await (await within(asked.responded)).json()).label, 'of A');
+      await Promise.all(asked.waits);
+      const data = await now.caches.open(now.get('DATA'));
+      assert.deepEqual(await data.keys(), []);
+    });
+
+test('“Not going” on a notification, the account changed through an updated worker before its answer: not kept', async () => {
+  const stores = new Map();
+  const late = held();
+  const old = worker({ stores, fetch: () => late.promise });
+  const now = worker({ stores, fetch: async () => json({}) });
+  const tapped = (await tapsNotGoing(old))();
+  await new Promise((ok) => setTimeout(ok, 5));
+  await now.dispatch('/api/auth/code', { method: 'POST' }).responded;
+  late.release(json({}));
+  await tapped;
+  assert.deepEqual(await (await now.caches.open(now.get('DATA'))).keys(), []);
+});
+
+const CARD_OF_A = { label: 'GEA1000', card: { glance: 'Leave in 8 min', actions: [{ id: 'skipped', trip: 'gea', label: 'Not going' }] } };
+for (const [when, between, isSent] of [
+  ['the same account', async () => {}, true],
+  ['another account since', (w) => w.dispatch('/api/auth/code', { method: 'POST' }).responded, false],
+  ['no account since', (w) => w.dispatch('/api/auth/logout', { method: 'POST' }).responded, false],
+  ['shown by an earlier version', (w) => delete w.shown[0].data.whose, false],
+  ['storage full since, and another account', (w) => refuses(w, FULL) && w.dispatch('/api/auth/code', { method: 'POST' }).responded, false],
+])
+  test(`“Not going” on a notification, ${when}: ${isSent ? 'sent' : 'nothing is sent or kept, and the app opens'}`, async () => {
+    const sent = [];
+    const opens = [];
+    const w = worker({
+      fetch: async (req, init) => {
+        if (typeof req === 'string' && init.method === 'POST') sent.push(JSON.parse(init.body).trip);
+        return json(CARD_OF_A);
+      },
+    });
+    w.ctx.self.clients.openWindow = async (url) => void opens.push(url);
+    await w.run('push', { data: null });
+    const [{ actions, data }] = w.shown;
+    assert.deepEqual([actions[0].title, data.trip], ['Not going', 'gea']);
+    await between(w);
+    await w.run('notificationclick', { action: 'skipped', notification: { close() {}, data: w.shown[0].data } });
+    assert.deepEqual([sent, opens], isSent ? [['gea'], []] : [[], ['/app/']]);
+    const kept = await (await w.caches.open(w.get('DATA'))).keys();
+    assert.equal(kept.length, isSent ? 1 : 0);
+  });
+
+test('a copy kept under another account’s mark is never an answer, even one written after the change', async () => {
+  let isDown = false;
+  const w = worker({ fetch: () => (isDown ? Promise.reject(new TypeError('offline')) : Promise.resolve(json({ list: 1 }))) });
+  await w.dispatch('/api/me/day').responded;
+  isDown = true;
+  assert.equal((await (await w.dispatch('/api/me/day').responded).json()).list, 1);
+  const state = await w.caches.open('state-v1');
+  await state.put(`${ORIGIN}/whose`, new Response('another'));
+  await assert.rejects(w.dispatch('/api/me/day').responded);
+});
+
+const refuses = (w, cannot) => {
+  const quota = async () => {
+    throw new DOMException('Quota exceeded.', 'QuotaExceededError');
+  };
+  const { open, delete: drop } = w.caches;
+  w.caches.open = async (name) => {
+    const cache = await open(name);
+    return { ...cache, put: quota, delete: cannot.has('delete a file') ? quota : cache.delete };
+  };
+  if (cannot.has('delete a cache')) w.caches.delete = quota;
+  return () => Object.assign(w.caches, { open, delete: drop });
+};
+const FULL = new Set();
+const NO_DELETES = new Set(['delete a file', 'delete a cache']);
+const LISTS = ['/api/me', '/api/me/day', '/api/me/next'];
+const holdsA = async ({ replies, told = [], stores }) => {
+  const w = worker({
+    stores,
+    fetch: async (req) => {
+      const reply = replies[new URL(req.url ?? req, ORIGIN).pathname] ?? { of: 'A' };
+      return reply instanceof Response ? reply.clone() : json(reply);
+    },
+    windows: [{ id: 'a', url: `${ORIGIN}/app/`, postMessage: (x) => told.push(structuredClone(x)) }],
+  });
+  for (const path of LISTS) await w.dispatch(path).responded;
+  await (
+    await tapsNotGoing(w)
+  )();
+  assert.equal((await (await w.caches.open(w.get('DATA'))).keys()).length, 4);
+  told.length = 0;
+  return w;
+};
+const isKept = async (w, path) => {
+  w.ctx.fetch = () => Promise.reject(new TypeError('offline'));
+  return w.dispatch(path).responded.then(
+    () => true,
+    () => false,
+  );
+};
+
+for (const [method, path] of [
+  ['POST', '/api/auth/logout'],
+  ['POST', '/api/auth/code'],
+  ['POST', '/api/auth/anon/web'],
+  ['DELETE', '/api/me/sessions'],
+  ['DELETE', '/api/me'],
+])
+  for (const [how, cannot] of [
+    ['full', FULL],
+    ['full, and nothing can be deleted', NO_DELETES],
+  ])
+    test(`storage is ${how}, ${method} ${path}: its answer arrives, the pages are told and nothing of the earlier account is read`, async () => {
+      const told = [];
+      const w = await holdsA({ replies: { [path]: { done: path } }, told });
+      refuses(w, cannot);
+      assert.deepEqual(await (await w.dispatch(path, { method }).responded).json(), { done: path });
+      assert.deepEqual(told, [{ kind: 'account' }]);
+      if (cannot === FULL) assert.deepEqual([w.stores.has(w.get('DATA')), await mark(w)], [false, undefined]);
+      for (const list of LISTS) assert.equal(await isKept(w, list), false, list);
+    });
+
+test('a mark that could be neither renewed nor deleted is replaced as soon as storage has room, and its copies stay unread', async () => {
+  const w = await holdsA({ replies: {} });
+  const before = await mark(w);
+  const restore = refuses(w, NO_DELETES);
+  await w.dispatch('/api/auth/logout', { method: 'POST' }).responded;
+  assert.equal(await mark(w), before);
+  restore();
+  w.ctx.fetch = async () => json({ of: 'B' });
+  await w.dispatch('/api/me/day').responded;
+  assert.notEqual(await mark(w), before);
+  assert.equal(await isKept(w, '/api/me/day'), true);
+  assert.equal(await isKept(w, '/api/me/next'), false);
+});
+
+test('storage is full and the session has ended: the 401 is passed on, not hidden by the kept copy', async () => {
+  const w = await holdsA({ replies: {} });
+  refuses(w, FULL);
+  w.ctx.fetch = async () => json({}, { status: 401 });
+  for (const path of LISTS) assert.equal((await w.dispatch(path).responded).status, 401, path);
+  assert.equal(w.stores.has(w.get('DATA')), false);
+});
+
+test('storage is full and /api/campus gives a 401 behind the kept copy: the pages hear of it', async () => {
+  const told = [];
+  const w = await holdsA({ replies: {}, told });
+  await (await w.caches.open(w.get('MAP'))).put('/api/campus', json({}, { headers: { 'x-terminus-cached': '1' } }));
+  refuses(w, FULL);
+  w.ctx.fetch = async () => json({}, { status: 401 });
+  const { responded, waits } = w.dispatch('/api/campus');
+  await responded;
+  await Promise.all(waits);
+  assert.deepEqual(told, [{ kind: 'campus', status: 401 }]);
+  assert.equal(w.stores.has(w.get('DATA')), false);
+});
+
+for (const isFull of [false, true])
+  test(`/api/me names someone else${isFull ? ' with storage full' : ''}: that answer is passed on${isFull ? '' : ' and kept'}, and nothing of the earlier account is`, async () => {
+    const told = [];
+    const replies = { '/api/me': { email: 'a@u.nus.edu' } };
+    const w = await holdsA({ replies, told });
+    if (isFull) refuses(w, FULL);
+    replies['/api/me'] = { email: 'b@u.nus.edu' };
+    assert.equal((await (await w.dispatch('/api/me').responded).json()).email, 'b@u.nus.edu');
+    assert.deepEqual(told, [{ kind: 'account', isHeard: false }]);
+    assert.equal(await isKept(w, '/api/me/day'), false);
+    assert.equal(await isKept(w, '/api/me'), !isFull);
+  });
+
+test('storage is full and there is no mark: every request is sent and answered, and nothing is kept', async () => {
+  const w = worker({ fetch: async () => json({ live: 1 }) });
+  refuses(w, FULL);
+  for (const path of LISTS) assert.equal((await (await w.dispatch(path).responded).json()).live, 1, path);
+  const press = { method: 'POST', body: '{"kind":"skipped","trip":"x"}' };
+  assert.equal((await (await w.dispatch('/api/me/signal', press).responded).json()).live, 1);
+  await (
+    await tapsNotGoing(w)
+  )();
+  assert.deepEqual(await (await w.caches.open(w.get('DATA'))).keys(), []);
+});
+
+test('an uncontrolled page that changed the account tells the worker, which forgets and tells the others', async () => {
+  const told = [];
+  const w = worker({
+    fetch: () => Promise.resolve(json({ list: 1 })),
+    windows: [{ id: 'a', url: `${ORIGIN}/app/`, postMessage: (x) => told.push(x.kind) }],
+  });
+  await w.dispatch('/api/me/day').responded;
+  const before = await mark(w);
+  await w.run('message', { data: { kind: 'account' } });
+  assert.deepEqual(await (await w.caches.open(w.get('DATA'))).keys(), []);
+  assert.notEqual(await mark(w), before);
+  assert.deepEqual(told, ['account']);
+});
+
+test('a quick × and Undo are sent in the order they were pressed', async () => {
+  const sent = [];
+  const w = worker({
+    fetch: async (req) => {
+      sent.push((await req.clone().json()).kind);
+      return json({});
+    },
+  });
+  const slowFirst = w.caches.open;
+  let isFirst = true;
+  w.caches.open = async (name) => {
+    if (isFirst) {
+      isFirst = false;
+      await new Promise((ok) => setTimeout(ok, 20));
+    }
+    return slowFirst(name);
+  };
+  await Promise.all([press(w, '/api/me/signal', { kind: 'skipped', trip: 'a' }), press(w, '/api/me/signal', { kind: 'reset', trip: 'a' })]);
+  assert.deepEqual(sent, ['skipped', 'reset']);
+});
+
+test('open pages are told when the account changes, by the emailed link too, and not when that fails', async () => {
+  const opaque = () => Object.defineProperties(json({}), { type: { value: 'opaqueredirect' }, ok: { value: false } });
+  for (const [path, answer, kinds] of [
+    ['/api/auth/logout', () => json({}), ['account']],
+    ['/auth/verify', opaque, ['account']],
+    ['/api/auth/code', () => json({}, { status: 400 }), []],
+  ]) {
+    const told = [];
+    const windows = [{ id: 'a', url: `${ORIGIN}/app/`, postMessage: (x) => told.push(x.kind) }];
+    const w = worker({ fetch: () => Promise.resolve(answer()), windows });
+    await w.dispatch(path, { method: 'POST' }).responded;
+    assert.deepEqual(told, kinds, path);
+  }
 });
 
 test('/api/me/next: whether timings are on is told by the live reply alone, never by the kept copy', async () => {

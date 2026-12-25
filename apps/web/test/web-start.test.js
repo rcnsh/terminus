@@ -87,6 +87,7 @@ async function openAccount({ search = '?next=/app/', me = null, tab = {} } = {})
     click,
     accounts: () => of('/api/auth/anon/web'),
     puts: () => asked.filter((x) => x.method === 'PUT'),
+    reads: () => asked.filter((x) => x.path === '/api/me/profile' && x.method === 'GET'),
     campus: () => of('/api/campus'),
     imports: () => of('/api/me/import'),
     left: () => left,
@@ -335,6 +336,76 @@ test('an email goes at the tap, and a refusal is said on the form with the addre
   assert.equal(s.$('#sent-step').hidden, false);
 });
 
+async function codeAsked(s, reply) {
+  const email = s.$('#login-email');
+  email.value = 'a@u.nus.edu';
+  email.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+  email.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await settle(20);
+  await s.of('/api/auth/login')[0].answer(reply);
+}
+
+test('while sign-in emails are turned away, the page says a code may not come and how else to get in', async () => {
+  const s = await openAccount();
+  await codeAsked(s, { ok: true, busy: true });
+  assert.match(s.$('#sent-hint').textContent, /^Sign-in emails are busy, so a code may not reach a@u\.nus\.edu\./);
+  assert.match(s.$('.signin-other').textContent, /Pair with a code instead/);
+  await s.click(s.$('.signin-other .link-btn'));
+  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.accounts().length, 1);
+});
+
+for (const busy of [false, undefined])
+  test(`at other times it says the code was sent, and nothing of other ways (busy: ${busy})`, async () => {
+    const s = await openAccount();
+    await codeAsked(s, { ok: true, busy });
+    assert.match(s.$('#sent-hint').textContent, /^We sent a code to a@u\.nus\.edu\./);
+    assert.equal(s.$('.signin-other'), null);
+  });
+
+async function codeTyped(s, reply, status = 200) {
+  await codeAsked(s, { ok: true, busy: false });
+  s.asked.length = 0;
+  const code = s.$('#code-input');
+  code.value = '472958';
+  code.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle(20);
+  await s.of('/api/auth/code')[0].answer(reply, status);
+  await pass(1_000);
+}
+const HELD = { ok: true, me: { email: 'a@u.nus.edu', onboarding: null }, profile: { version: 1, clock: '12' }, profileVersion: '"5"' };
+
+for (const search of ['?next=/app/', '?add=1&next=/app/'])
+  test(`the sixth digit goes straight to the app, with one request from this page (${search})`, async () => {
+    const s = await openAccount({ search });
+    localStorage.setItem('terminus.clock', '24');
+    await codeTyped(s, HELD);
+    assert.deepEqual(s.pages(), ['/api/auth/code']);
+    assert.equal(s.left(), '/app/');
+    assert.equal(s.reloads(), 0);
+    assert.equal(localStorage.getItem('terminus.clock'), '12', 'the first card is in the account’s clock');
+  });
+
+for (const [who, search, reply] of [
+  ['someone new, who has setup to do', '?next=/app/', { ...HELD, me: { ...HELD.me, onboarding: 'full' } }],
+  ['someone signing in to Settings', '', HELD],
+  ['a reply from a server before this', '?next=/app/', { ok: true }],
+])
+  test(`${who}: the page loads again, as it did, and asks nothing first`, async () => {
+    const s = await openAccount({ search });
+    await codeTyped(s, reply);
+    assert.deepEqual([s.pages(), s.reloads(), s.left()], [['/api/auth/code'], 1, null]);
+  });
+
+test('a wrong code stays on the page, with the box ready for another', async () => {
+  const s = await openAccount();
+  await codeTyped(s, { error: 'that code did not work: check it, or use the link in the email' }, 400);
+  assert.deepEqual([s.reloads(), s.left()], [0, null]);
+  assert.equal(s.$('#code-error').textContent, 'That code did not work: check it, or use the link in the email.');
+  assert.equal(s.$('#sent-step .btn.accent').disabled, false);
+});
+
 test('Skip setup held, then failed: the steps are back as they were, with the choices made before', async () => {
   const s = await openAccount();
   await s.tapStart();
@@ -414,6 +485,9 @@ test('a last save that fails says so on Now, and the app opens anyway', async ()
   await s.click(s.skipLink());
   await s.puts()[0].answer({ error: 'something broke' }, 500);
   await pass(240);
+  assert.equal(s.left(), null, 'not before one read has said whether it was made');
+  await s.reads()[0].answer(MADE.profile, 200, { etag: '"0"' });
+  await pass(240);
   assert.equal(s.left(), '/app/');
   assert.equal(s.say(), 'Not saved. Something broke.');
 });
@@ -425,6 +499,7 @@ test("a step's save that fails for the network goes again with the last one; one
   await s.click(document.querySelector('input[name="ob-clock"][value="24"]'));
   await s.next();
   await s.puts()[0].fails();
+  await s.reads()[0].fails();
   assert.equal(s.puts().length, 1);
   assert.equal(s.$('.toast.show'), null);
   await s.click(s.skipLink());

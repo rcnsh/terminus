@@ -243,7 +243,11 @@ async function openApp({
   if (carried) sessionStorage.setItem('terminus.carried', JSON.stringify([carried, performance.timeOrigin + performance.now()]));
   const answers = [];
   const asked = [];
-  globalThis.caches = { match: async () => (kept ? Response.json(kept) : undefined) };
+  const state = { match: async () => new Response('one') };
+  globalThis.caches = {
+    open: async () => state,
+    match: async () => (kept ? Response.json(kept, { headers: { 'x-terminus-whose': 'one' } }) : undefined),
+  };
   window.caches = globalThis.caches;
   globalThis.fetch = (path) => {
     asked.push(path);

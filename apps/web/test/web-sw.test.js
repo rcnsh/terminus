@@ -124,6 +124,12 @@ test('the Now tab looks for the kept card and day where sw.js keeps them', () =>
   for (const path of kept) assert.ok(keeps.includes(path), `app.js looks for ${path}, which sw.js never keeps`);
 });
 
+test('the page keeps its presses, and reads whose they are, where sw.js does', () => {
+  const constant = (file, name) => new RegExp(`const ${name} = '([^']+)'`).exec(read(file))[1];
+  for (const name of ['DATA', 'STATE', 'MARK']) assert.equal(constant('app/pressed.js', name), constant('sw.js', name));
+  assert.ok(read('app/app.js').includes(`get('${constant('sw.js', 'WHOSE')}')`));
+});
+
 test('the API key example in Settings calls a route under /api', () => {
   const paths = [...read('account/settings-pages.js').matchAll(/curl [^`]*?\$\{location\.origin\}([^?"]+)/g)].map((m) => m[1]);
   assert.ok(paths.length, 'no curl example found');

@@ -252,6 +252,11 @@ function layoutTop(el) {
   return y;
 }
 
+function* above(el) {
+  for (let n = el; n && n !== document.body; n = n.parentElement)
+    for (let p = n.previousElementSibling; p; p = p.previousElementSibling) yield p;
+}
+
 function useSkyEnd(on) {
   const els = useStore(grounds[on]);
   useLayoutEffect(() => {
@@ -266,9 +271,20 @@ function useSkyEnd(on) {
     };
     place();
     const seen = new ResizeObserver(place);
-    for (const el of els) seen.observe(el);
+    const watch = () => {
+      for (const el of els) for (const x of [el, ...above(el)]) seen.observe(x);
+    };
+    watch();
     seen.observe(body);
-    return () => seen.disconnect();
+    const joined = new MutationObserver(() => {
+      watch();
+      place();
+    });
+    for (const el of els) if (el.closest('main')) joined.observe(el.closest('main'), { childList: true });
+    return () => {
+      seen.disconnect();
+      joined.disconnect();
+    };
   }, [els]);
 }
 

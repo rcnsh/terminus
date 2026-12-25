@@ -133,7 +133,6 @@ button.nearby-row:hover { background: color-mix(in srgb, var(--ink) 4%, transpar
   margin: 0 0 8px;
 }
 .today-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.today-failed { visibility: hidden; }
 .today-item { display: grid; grid-template-columns: 5.5em 1fr auto; gap: 8px; align-items: baseline; }
 .today-item .at { font-variant-numeric: tabular-nums; color: var(--ink); }
 .today-item .what { display: grid; gap: 2px; min-width: 0; }
@@ -143,6 +142,7 @@ button.nearby-row:hover { background: color-mix(in srgb, var(--ink) 4%, transpar
 .today-item.done, .today-item.skipped { color: var(--muted); }
 .today-item.done .at, .today-item.skipped .at { color: var(--muted); }
 .today-item.skipped .title { text-decoration: line-through; }
+.today.old :is(.at, .title) { color: var(--muted); }
 
 .remove-today { background: none; border: 0; color: var(--muted); font: inherit; font-size: 1.1rem; line-height: 1; padding: 6px 10px; margin: -6px -10px -6px 0; border-radius: 8px; cursor: pointer; }
 .remove-today:hover { color: var(--bad); }
@@ -684,14 +684,14 @@ body.app > .nav { max-width: 560px; }
   body.app.now-split > .nav { max-width: 1072px; }
   .app-main.split {
     position: relative; max-width: 1072px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 48px;
-    min-height: calc(var(--sky-end, 0px) - var(--sky-top, 0px) + 8px + var(--side-h, 0px) + 12px + var(--foot-h, 0px) + 32px);
+    min-height: calc(var(--sky-end, 0px) - var(--sky-top, 0px) + 8px + var(--side-h, 0px) + var(--side-gap, 0px) + var(--foot-h, 0px) + 32px);
   }
   .app-main.split > * { grid-column: 1 / -1; }
   .app-main.split > :is(.go-later, .go-later-form, .short-notices) { grid-column: 1; }
   .app-main.split .app-card :is(.horizon ~ *, :has(.horizon) ~ *) { max-width: calc(50% - 24px); }
   .app-main.split > .now-side { grid-column: 2 / 3; position: absolute; inset: calc(var(--sky-end, 0px) - var(--sky-top, 0px) + 8px) 0 auto; display: grid; gap: 12px; align-content: start; }
   .app-main.split .app-card > .card-foot {
-    position: absolute; top: calc(var(--sky-end, 0px) - var(--sky-top, 0px) + 8px + var(--side-h, 0px) + 12px); left: calc(50% + 24px); right: 16px;
+    position: absolute; top: calc(var(--sky-end, 0px) - var(--sky-top, 0px) + 8px + var(--side-h, 0px) + var(--side-gap, 0px)); left: calc(50% + 24px); right: 16px;
     max-width: none; margin: 0;
   }
 }
