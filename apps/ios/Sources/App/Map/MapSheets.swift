@@ -270,28 +270,6 @@ private struct SectionBand: View {
     }
 }
 
-private struct SvcChip: View {
-    let svc: String
-    let hex: String?
-    var paid = false
-    var faded = false
-    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
-
-    var body: some View {
-        let rgb = hex.flatMap(hexRGB) ?? 0x8A939C
-        Text(verbatim: paid ? "\(svc) $" : svc)
-            .font(.system(size: 14 * scale, weight: .heavy))
-            .lineLimit(1)
-            .fixedSize()
-            .foregroundStyle(inkOn(rgb))
-            .padding(.horizontal, 8)
-            .frame(minWidth: 42 * scale, minHeight: 28 * scale)
-            .background(Color(rgb: rgb), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .opacity(faded ? 0.35 : 1)
-            .accessibilityLabel(paid ? L("Public bus %@, fare applies", svc) : L("Bus %@", svc))
-    }
-}
-
 struct StopSheet: View {
     let stop: MapStop
     let map: MapModel
@@ -335,7 +313,7 @@ struct StopSheet: View {
                             Button {
                                 if map.selected != svc { map.choose(svc) }
                             } label: {
-                                SvcChip(svc: svc, hex: campus.color(svc))
+                                BusChip(svc: svc, color: campus.color(svc), size: .small)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(L("%@ on the map", svc))
@@ -354,7 +332,7 @@ struct StopSheet: View {
                     VStack(spacing: 0) {
                         ForEach(Array(shown.enumerated()), id: \.offset) { i, r in
                             if i > 0 { Divider().overlay(Color.line) }
-                            StopRow(row: r, hex: r.color ?? campus.color(r.svc), picked: map.selected == r.svc) {
+                            StopRow(row: r, hex: mapColor(r.color ?? campus.color(r.svc)), picked: map.selected == r.svc) {
                                 map.choose(r.svc)
                             }
                         }
@@ -462,7 +440,7 @@ private struct StopRow: View {
 
     private var runningRow: some View {
         HStack(alignment: .top, spacing: 12) {
-            SvcChip(svc: row.svc, hex: hex, paid: row.paid)
+            BusChip(svc: row.svc, color: hex, paid: row.paid, size: .small)
             VStack(alignment: .leading, spacing: 4) {
                 if let to = BusWords.destination(row) {
                     Text(verbatim: to).font(.body).bold().foregroundStyle(Color.ink).lineLimit(1)
@@ -495,7 +473,7 @@ private struct StopRow: View {
     private func stoppedRow(_ stopped: Stopped) -> some View {
         let (why, back) = stopped.lines
         return HStack(alignment: .center, spacing: 12) {
-            SvcChip(svc: row.svc, hex: hex, paid: row.paid, faded: true)
+            BusChip(svc: row.svc, color: hex, paid: row.paid, size: .small, faded: true)
             VStack(alignment: .leading, spacing: 2) {
                 if !row.endsHere, let to = BusWords.destination(row) {
                     Text(verbatim: to).font(.subheadline).foregroundStyle(Color.muted).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
@@ -516,20 +494,11 @@ private struct StopRow: View {
             Text(row.quality == "unknown" ? L("No live times") : L("No time yet"))
                 .font(.footnote.weight(.medium)).foregroundStyle(Color.muted)
         } else if row.quality == "stale" {
-            Tag(text: L("Last known"), color: .muted)
+            BusTag(text: L("Last known"), color: .muted, font: .footnote)
         } else if row.quality != "live" {
-            Tag(text: L("Estimate"), color: .warn)
+            BusTag(text: L("Estimate"), color: .warn, font: .footnote)
         }
-        if let word = crowdWord { CrowdPill(text: word, packed: row.crowd == "high") }
-    }
-
-    private var crowdWord: String? {
-        switch row.crowd {
-        case "low": L("Seats")
-        case "medium": L("Busy")
-        case "high": L("Packed")
-        default: nil
-        }
+        if let word = busCrowdWord(row.crowd) { BusCrowdPill(text: word, packed: row.crowd == "high", font: .footnote) }
     }
 
     @ViewBuilder private var bigTime: some View {
@@ -552,35 +521,6 @@ private struct StopRow: View {
             .fixedSize()
             .accessibilityLabel(spokenTimes(eta))
         }
-    }
-}
-
-private struct Tag: View {
-    let text: String
-    let color: Color
-
-    var body: some View {
-        Text(text)
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-    }
-}
-
-private struct CrowdPill: View {
-    let text: String
-    let packed: Bool
-
-    var body: some View {
-        let color: Color = packed ? .warn : .muted
-        Text(text)
-            .font(.footnote)
-            .foregroundStyle(color)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 2)
-            .background(packed ? color.opacity(0.12) : Color.surface2, in: Capsule())
     }
 }
 
