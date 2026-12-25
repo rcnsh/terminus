@@ -4737,20 +4737,23 @@ How `apps/android` behaves where the code alone doesn't say why
   first request for those 1.5 s, since it has nothing to show without one.
   While the location question is open Nearby asks for nothing.
 - **Asking for location again** (`LocationDialog` in `ui/LocationAsk.kt`,
-  Nearby's card). Android says the same after a first dialog closed with
-  Back as once it has stopped asking: not allowed, and nothing to explain
-  (`shouldShowRequestPermissionRationale` false). So the card offers the
-  app's settings page only when no dialog came up (the app was never
-  paused during the ask), after a refusal that followed one Android would
-  explain, or when a second ask in a row comes back the same way.
-  Anything else is asked again. The last of these is there because the
-  pause alone can't be trusted: Android's own `Activity.requestPermissions`
+  for Nearby's card and the location row of setup's last step, both
+  through `rememberLocationAsk`). Android says the same after a first
+  dialog closed with Back as once it has stopped asking: not allowed, and
+  nothing to explain (`shouldShowRequestPermissionRationale` false). So
+  the card or the row opens the app's settings page only when no dialog
+  came up (the app was never paused during the ask), after a refusal that
+  followed one Android would explain, or when a second ask in a row comes
+  back the same way. Anything else is asked again. The last of these is
+  there because the pause alone can't be trusted: Android's own
+  `Activity.requestPermissions`
   answers at once, with no pause, only where its
   `permissionRequestShortCircuitEnabled` flag is on (read in the Android
   37 sources, December 2026); elsewhere it starts the permission screen
   even when that shows nothing, and apps report being paused and resumed
-  by it. Not yet checked on a phone. Setup's location row
-  (`PermissionsStep`) has the same rule without the second-ask part.
+  by it. Not yet checked on a phone. Setup's row (`PermissionsStep`) also
+  reads the permission again each time the app is resumed, so allowing it
+  in the system's settings ticks the row.
 - **How long things take** (`Waits.kt`, `ui/Drawn.kt`). A `Wait` begins with
   the tap or launch and ends when a frame with the content has been drawn:
   `WhenDrawn` sits beside that content and asks for the frame's commit
