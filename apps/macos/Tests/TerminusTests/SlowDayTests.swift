@@ -452,6 +452,93 @@ extension TokenStoreTests {
         #expect(shown(app) == "abc", "a class removed after the skip still comes back")
     }
 
+    @MainActor private func answerNext(_ status: Int, in app: AppModel) async throws {
+        let (signal, asked) = ("/api/me/signal", FakeServer.waiting("/api/me/signal"))
+        FakeServer.answer(signal, status: status)
+        FakeServer.releaseNth(0, signal)
+        await until(within: 5) { FakeServer.waiting(signal) == asked - 1 }
+        try await Task.sleep(for: .milliseconds(200))
+    }
+
+    @MainActor private func skipTheDay(in app: AppModel) async {
+        let asked = FakeServer.waiting("/api/me/signal")
+        app.signal(CardAction(id: "away", label: "", trip: "a"))
+        await until(within: 5) { FakeServer.waiting("/api/me/signal") == asked + 1 }
+    }
+
+    @MainActor private func undo(in app: AppModel) async {
+        let asked = FakeServer.waiting("/api/me/signal")
+        app.undoRemove()
+        await until(within: 5) { FakeServer.waiting("/api/me/signal") == asked + 1 }
+    }
+
+    @MainActor private func expect(_ rows: String, in app: AppModel, _ when: Comment) {
+        #expect(shown(app) == rows, when)
+        #expect(shown(launchedOfflineAfterQuitting(app)) == rows, when)
+    }
+
+    @MainActor @Test func aClassPutBackShowsAtOnce() async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        FakeServer.answer("/api/me/day", status: 503)
+        try await remove("b", from: app)
+        await undo(in: app)
+        expect("abc", in: app, "from the press")
+        try await answerNext(200, in: app)
+        try await answerNext(200, in: app)
+        expect("abc", in: app, "once the server has taken it")
+    }
+
+    @MainActor @Test(arguments: [200, 500]) func aClassPutBackAfterTheDayWasSkippedShowsAlone(_ undoing: Int) async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        FakeServer.answer("/api/me/day", status: 503)
+        try await remove("b", from: app)
+        try await answerNext(200, in: app)
+        await skipTheDay(in: app)
+        try await answerNext(200, in: app)
+        expect("", in: app, "the day skipped")
+        await undo(in: app)
+        expect("b", in: app, "from the press")
+        try await answerNext(undoing, in: app)
+        expect(undoing == 200 ? "b" : "", in: app, "once the undo is answered")
+        #expect((app.error != nil) == (undoing == 500))
+    }
+
+    @MainActor @Test(arguments: [true, false]) func thePressesDecideWhichClassesASkipLeavesOut(_ undoneFirst: Bool) async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        FakeServer.answer("/api/me/day", status: 503)
+        try await remove("b", from: app)
+        try await answerNext(200, in: app)
+        if undoneFirst { await undo(in: app) }
+        await skipTheDay(in: app)
+        if !undoneFirst { await undo(in: app) }
+        try await answerNext(200, in: app)
+        try await answerNext(200, in: app)
+        expect(undoneFirst ? "" : "b", in: app, "both answered after both presses")
+        FakeServer.hold("/api/me/signal")
+        app.signal(CardAction(id: "back", label: "", trip: "a"))
+        await until(within: 5) { FakeServer.waiting("/api/me/signal") == 1 }
+        try await answerNext(200, in: app)
+        expect("abc", in: app, "back on campus")
+    }
+
+    @MainActor @Test(arguments: [200, 500]) func aClassPutBackGoesWithTheNextSkipOnceThatIsTaken(_ second: Int) async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        FakeServer.answer("/api/me/day", status: 503)
+        try await remove("b", from: app)
+        await skipTheDay(in: app)
+        await undo(in: app)
+        for _ in 0..<3 { try await answerNext(200, in: app) }
+        expect("b", in: app, "alone")
+        await skipTheDay(in: app)
+        expect("b", in: app, "until the server has taken it")
+        try await answerNext(second, in: app)
+        expect(second == 200 ? "" : "b", in: app, "skipped again")
+    }
+
     private func turnTheServersClock(by days: Double) throws {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
