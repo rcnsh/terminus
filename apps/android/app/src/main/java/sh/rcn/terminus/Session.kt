@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -60,10 +61,15 @@ object Session {
         val token = Store(ctx).token
         val server = Servers.session
         clearLocal(ctx)
-        if (token == null) return
+        if (token != null) end(ctx, LogoutWorker.input(token, server))
+    }
+
+    fun giveBack(ctx: Context, token: String) = end(ctx, LogoutWorker.input(token, Servers.session))
+
+    private fun end(ctx: Context, session: Data) {
         val work =
             OneTimeWorkRequestBuilder<LogoutWorker>()
-                .setInputData(LogoutWorker.input(token, server))
+                .setInputData(session)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
