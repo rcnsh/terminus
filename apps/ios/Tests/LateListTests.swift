@@ -50,7 +50,7 @@ private let whole = [morning, gapHome, afternoon, home]
         FakeServer.reply(signal, reply(try answer("class-walk")))
         FakeServer.reply(FakeServer.day, reply(try list()))
         let app = open()
-        XCTAssertEqual(shown(app), kept ? whole : nil)
+        await assertShown(app, kept ? whole : nil)
         return app
     }
 
@@ -61,6 +61,20 @@ private let whole = [morning, gapHome, afternoon, home]
     }
 
     private func shown(_ app: AppModel) -> [String]? { app.day?.items.map(\.key) }
+
+    private func settled(_ done: () -> Bool) async {
+        for _ in 0..<500 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    private func assertShown(_ app: AppModel, _ rows: [String]?, _ why: String = "", line: UInt = #line) async {
+        await settled { shown(app) == rows }
+        XCTAssertEqual(shown(app), rows, why, line: line)
+    }
+
+    private func assertWidget(_ label: String?, _ why: String = "", line: UInt = #line) async {
+        await settled { WidgetStore.plan()?.0.label == label }
+        XCTAssertEqual(WidgetStore.plan()?.0.label, label, why, line: line)
+    }
 
     private func out(_ line: String, _ n: Int) async { await FakeServer.until("\(n) of \(line) out") { FakeServer.waiting(line) == n } }
 
@@ -92,13 +106,13 @@ private let whole = [morning, gapHome, afternoon, home]
                 await out(FakeServer.day, 2)
             }
             await release(FakeServer.day, 0, say: reply(try list()))
-            XCTAssertEqual(shown(app), [morning, gapHome, home], "taken first: \(takenFirst)")
+            await assertShown(app, [morning, gapHome, home], "taken first: \(takenFirst)")
             if !takenFirst {
                 await release(signal, 0, say: reply(try answer("class-walk")))
                 await out(FakeServer.day, 1)
             }
             await release(FakeServer.day, 0, say: .init(status: 503))
-            XCTAssertEqual(shown(app), [morning, gapHome, home], "the next list failed, taken first: \(takenFirst)")
+            await assertShown(app, [morning, gapHome, home], "the next list failed, taken first: \(takenFirst)")
             XCTAssertEqual(app.removed?.item.key, afternoon)
             XCTAssertEqual(app.removed?.failed, false)
         }
@@ -110,18 +124,18 @@ private let whole = [morning, gapHome, afternoon, home]
         await release(signal, 0, say: reply(try answer("class-walk")))
         await out(FakeServer.day, 1)
         await release(FakeServer.day, 0, say: reply(try list(without: [afternoon])))
-        XCTAssertEqual(shown(app), [morning, gapHome, home])
+        await assertShown(app, [morning, gapHome, home])
         app.undoRemove()
         await out(signal, 1)
         await release(signal, 0, say: reply(try answer("class-bus")))
         await out(FakeServer.day, 1)
         await release(FakeServer.day, 0, say: reply(try list()))
-        XCTAssertEqual(shown(app), whole)
+        await assertShown(app, whole)
         try await remove(afternoon, from: app)
         await release(signal, 0, say: reply(try answer("class-walk")))
         await out(FakeServer.day, 1)
         await release(FakeServer.day, 0, say: reply(try list()))
-        XCTAssertEqual(shown(app), whole, "put back on another device since")
+        await assertShown(app, whole, "put back on another device since")
     }
 
     func testRemovedUndoneAndRemovedAgainStaysOutWhicheverReplyIsLast() async throws {
@@ -133,7 +147,7 @@ private let whole = [morning, gapHome, afternoon, home]
                 await out(signal, 2)
                 await askForAList(app)
                 await release(FakeServer.day, 0, say: reply(try list()))
-                XCTAssertEqual(shown(app), whole)
+                await assertShown(app, whole)
                 try await remove(afternoon, from: app)
                 await askForAList(app)
                 let says: [FakeServer.Reply] = [
@@ -147,13 +161,13 @@ private let whole = [morning, gapHome, afternoon, home]
                     await out(FakeServer.day, 2)
                     await release(FakeServer.day, 1, say: waiting.contains(2) ? reply(try list()) : .init(status: 503))
                     let what = "\(order), first fails: \(firstFails), after \(n)"
-                    XCTAssertEqual(shown(app), [morning, gapHome, home], what)
+                    await assertShown(app, [morning, gapHome, home], what)
                     XCTAssertEqual(app.removed?.item.key, afternoon, what)
                     XCTAssertEqual(app.removed?.failed, false, what)
                 }
                 XCTAssertEqual(app.plan?.label, "Walk · 3 min", "\(order): the newest removal's card")
                 await release(FakeServer.day, 0, say: reply(try list()))
-                XCTAssertEqual(shown(app), [morning, gapHome, home], "\(order): an older list came last")
+                await assertShown(app, [morning, gapHome, home], "\(order): an older list came last")
             }
         }
     }
@@ -169,10 +183,10 @@ private let whole = [morning, gapHome, afternoon, home]
             try await remove(morning, from: app)
             if !firstIsLast { await release(signal, 0, say: reply(try answer("home"))) }
             await release(signal, FakeServer.waiting(signal) - 1, say: .init(status: 500))
-            XCTAssertEqual(shown(app), whole)
+            await assertShown(app, whole)
             XCTAssertEqual(app.removed?.failed, true)
             if firstIsLast { await release(signal, 0, say: reply(try answer("home"))) }
-            XCTAssertEqual(shown(app), whole)
+            await assertShown(app, whole)
             XCTAssertEqual(app.removed?.failed, true)
         }
     }
@@ -183,7 +197,7 @@ private let whole = [morning, gapHome, afternoon, home]
         app.undoRemove()
         await out(signal, 2)
         await release(signal, 0, say: .init(status: 500))
-        XCTAssertEqual(shown(app), whole)
+        await assertShown(app, whole)
         XCTAssertNil(app.removed)
     }
 
@@ -195,14 +209,14 @@ private let whole = [morning, gapHome, afternoon, home]
                 try await remove(first, from: app)
                 try await remove(second, from: app)
                 await release(FakeServer.day, 0, say: reply(try list(retitled: afternoon)))
-                XCTAssertEqual(shown(app), [gapHome, home])
+                await assertShown(app, [gapHome, home])
                 await release(signal, firstFailsFirst ? 0 : 1, say: .init(status: 500))
                 let back = firstFailsFirst ? first : second
-                XCTAssertEqual(shown(app), whole.filter { [gapHome, home, back].contains($0) })
+                await assertShown(app, whole.filter { [gapHome, home, back].contains($0) })
                 XCTAssertEqual(app.removed?.item.key, back)
                 XCTAssertEqual(app.removed?.failed, true)
                 await release(signal, 0, say: .init(status: 500))
-                XCTAssertEqual(shown(app), whole)
+                await assertShown(app, whole)
                 XCTAssertEqual(app.day?.items[2].title, "Newer")
             }
         }
@@ -213,9 +227,9 @@ private let whole = [morning, gapHome, afternoon, home]
         try await remove(home, from: app)
         await askForAList(app)
         await release(FakeServer.day, 0, say: reply(try list(date: "2026-08-28")))
-        XCTAssertEqual(shown(app), whole)
+        await assertShown(app, whole)
         await release(signal, 0, say: reply(try answer("class-walk")))
-        XCTAssertEqual(shown(app), whole)
+        await assertShown(app, whole)
     }
 
     func testTheNextAccountsListIsWhole() async throws {
@@ -224,9 +238,9 @@ private let whole = [morning, gapHome, afternoon, home]
         app.signedIn(token: "second-token", anonymous: false, email: "b@u.nus.edu")
         await askForAList(app)
         await release(FakeServer.day, FakeServer.waiting(FakeServer.day) - 1, say: reply(try list()))
-        XCTAssertEqual(shown(app), whole)
+        await assertShown(app, whole)
         await release(signal, 0, say: reply(try answer("class-walk")))
-        XCTAssertEqual(shown(app), whole)
+        await assertShown(app, whole)
         XCTAssertNil(app.removed)
     }
 
@@ -239,14 +253,15 @@ private let whole = [morning, gapHome, afternoon, home]
             if listFirst { await release(FakeServer.day, 0, say: reply(try list())) }
             await release(signal, 0, say: reply(try answer("class-walk")))
             if !listFirst { await release(FakeServer.day, 0, say: reply(try list())) }
-            XCTAssertEqual(shown(app), [morning, gapHome, home], "list first: \(listFirst)")
+            await assertShown(app, [morning, gapHome, home], "list first: \(listFirst)")
             await out(FakeServer.day, 1)
             await release(FakeServer.day, 0, say: .init(status: 503))
-            XCTAssertEqual(shown(app), [morning, gapHome, home], "list first: \(listFirst)")
+            await assertShown(app, [morning, gapHome, home], "list first: \(listFirst)")
         }
     }
 
-    private func assertKept(_ rows: [String], _ why: String, line: UInt = #line) {
+    private func assertKept(_ rows: [String], _ why: String, line: UInt = #line) async {
+        await settled { WidgetStore.day()?.items.map(\.key) == rows }
         XCTAssertEqual(WidgetStore.day()?.items.map(\.key), rows, "the widget: \(why)", line: line)
         XCTAssertEqual(shown(AppModel()), rows, "opened again: \(why)", line: line)
     }
@@ -264,27 +279,27 @@ private let whole = [morning, gapHome, afternoon, home]
         let at = ServerClock.now.addingTimeInterval(-300)
         Shared.lastDayAt = at
         try await remove(afternoon, from: app)
-        assertKept(whole, "the server may never hear of it")
+        await assertKept(whole, "the server may never hear of it")
         await release(signal, 0, say: reply(try answer("class-walk")))
-        assertKept([morning, gapHome, home], "closed before the next list")
+        await assertKept([morning, gapHome, home], "closed before the next list")
         await out(FakeServer.day, 1)
         await release(FakeServer.day, 0, say: .init(status: 503))
-        assertKept([morning, gapHome, home], "the next list failed")
+        await assertKept([morning, gapHome, home], "the next list failed")
         XCTAssertEqual(try XCTUnwrap(Shared.lastDayAt).timeIntervalSince(at), 0, accuracy: 0.01, "as old as it was")
         app.undoRemove()
-        assertKept(whole, "put back")
+        await assertKept(whole, "put back")
     }
 
     func testARemovalThatFailsLeavesTheKeptListWhole() async throws {
         let app = try await today()
         try await remove(afternoon, from: app)
         await release(signal, 0, say: .init(status: 500))
-        assertKept(whole, "it failed")
+        await assertKept(whole, "it failed")
         try await remove(afternoon, from: app)
         app.undoRemove()
         await out(signal, 2)
         await release(signal, 0, say: reply(try answer("class-walk")))
-        assertKept(whole, "put back before the server answered")
+        await assertKept(whole, "put back before the server answered")
     }
 
     func testALateListIsKeptWithoutTheClass() async throws {
@@ -295,11 +310,11 @@ private let whole = [morning, gapHome, afternoon, home]
             if takenFirst { await release(signal, 0, say: reply(try answer("class-walk"))) }
             await release(FakeServer.day, 0, say: reply(try list(retitled: morning)))
             if !takenFirst { await release(signal, 0, say: reply(try answer("class-walk"))) }
-            assertKept([morning, gapHome, home], "taken first: \(takenFirst)")
+            await assertKept([morning, gapHome, home], "taken first: \(takenFirst)")
             XCTAssertEqual(WidgetStore.day()?.items.first?.title, "Newer", "it is the late list that is kept")
             await out(FakeServer.day, 1)
             await release(FakeServer.day, 0, say: reply(try list()))
-            assertKept(whole, "a list asked for since has the class again")
+            await assertKept(whole, "a list asked for since has the class again")
         }
     }
 
@@ -316,7 +331,7 @@ private let whole = [morning, gapHome, afternoon, home]
             _ = await refresh.value
             XCTAssertEqual(WidgetStore.day()?.items.first?.title, "Newer")
             if !takenFirst { await release(signal, 0, say: reply(try answer("class-walk"))) }
-            assertKept([morning, gapHome, home], "taken first: \(takenFirst)")
+            await assertKept([morning, gapHome, home], "taken first: \(takenFirst)")
         }
     }
 
@@ -329,7 +344,7 @@ private let whole = [morning, gapHome, afternoon, home]
         await release(FakeServer.day, 1, say: reply(try list(without: [afternoon], retitled: morning)))
         await release(FakeServer.day, 0, say: reply(try list()))
         _ = await refresh.value
-        assertKept([morning, gapHome, home], "the older one came last")
+        await assertKept([morning, gapHome, home], "the older one came last")
         XCTAssertEqual(WidgetStore.day()?.items.first?.title, "Newer")
     }
 
@@ -343,8 +358,8 @@ private let whole = [morning, gapHome, afternoon, home]
         await release(FakeServer.day, 2, say: reply(try list(without: [afternoon], retitled: morning)))
         _ = await refresh.value
         await release(FakeServer.day, 0, say: reply(try list()))
-        XCTAssertEqual(shown(app), [morning, gapHome, home])
-        assertKept([morning, gapHome, home], "the older one came last")
+        await assertShown(app, [morning, gapHome, home])
+        await assertKept([morning, gapHome, home], "the older one came last")
         XCTAssertEqual(WidgetStore.day()?.items.first?.title, "Newer")
     }
 
@@ -361,7 +376,7 @@ private let whole = [morning, gapHome, afternoon, home]
         other.signedIn(token: "second-token", anonymous: false, email: "b@u.nus.edu")
         KeptClock.keep()
         Shared.lastDay = try list()
-        assertKept(whole, "the next account's")
+        await assertKept(whole, "the next account's")
     }
 
     func testNotGoingOnTheCardOrAnAlertIsLeftOutOfTheKeptList() async throws {
@@ -370,24 +385,24 @@ private let whole = [morning, gapHome, afternoon, home]
         app.signal(CardAction(id: "skipped", label: "Not going", trip: afternoon))
         await out(signal, 1)
         await release(signal, 0, say: reply(try answer("class-walk")))
-        assertKept([morning, gapHome, home], "on the card")
+        await assertKept([morning, gapHome, home], "on the card")
 
         _ = try await today()
         let shared = AppModel.shared
         shared.signedIn(token: "test-token", anonymous: true)
         await askForAList(shared)
         await release(FakeServer.day, FakeServer.waiting(FakeServer.day) - 1, say: reply(try list()))
-        XCTAssertEqual(shown(shared), whole)
+        await assertShown(shared, whole)
         await askForAList(shared)
         let skip = Task { await TripSync.skip(trip: afternoon, shownAt: Date()) }
         await out(signal, 1)
         await release(signal, 0, say: reply(try answer("class-walk")))
         await skip.value
-        assertKept([morning, gapHome, home], "on an alert")
-        XCTAssertEqual(shown(shared), [morning, gapHome, home])
+        await assertKept([morning, gapHome, home], "on an alert")
+        await assertShown(shared, [morning, gapHome, home])
         await release(FakeServer.day, FakeServer.waiting(FakeServer.day) - 1, say: reply(try list()))
-        assertKept([morning, gapHome, home], "a list asked for before the alert was pressed")
-        XCTAssertEqual(shown(shared), [morning, gapHome, home])
+        await assertKept([morning, gapHome, home], "a list asked for before the alert was pressed")
+        await assertShown(shared, [morning, gapHome, home])
     }
 
     func testTheWidgetsAreDrawnAgainWhenTheirClassesChange() async throws {
@@ -431,7 +446,7 @@ private let whole = [morning, gapHome, afternoon, home]
             for n in order {
                 await release(FakeServer.day, waiting.firstIndex(of: n)!, say: reply(says[n]))
                 waiting.removeAll { $0 == n }
-                assertKept([morning, gapHome, home], "\(order), after \(n)")
+                await assertKept([morning, gapHome, home], "\(order), after \(n)")
                 XCTAssertEqual(WidgetStore.day()?.items.first?.title == "Newer", !waiting.contains(2), "\(order), after \(n)")
             }
             _ = await refresh.value
@@ -448,24 +463,24 @@ private let whole = [morning, gapHome, afternoon, home]
             FakeServer.reply(FakeServer.day, .init(status: 503))
 
             let second = restarted()
-            XCTAssertEqual(shown(second), [morning, gapHome, home])
+            await assertShown(second, [morning, gapHome, home])
             try await remove(morning, from: second)
-            assertKept([morning, gapHome, home], "the second is on its way")
+            await assertKept([morning, gapHome, home], "the second is on its way")
             await release(signal, 0, say: reply(try answer("class-walk")))
-            assertKept([gapHome, home], "both are out")
+            await assertKept([gapHome, home], "both are out")
             if undone {
                 second.undoRemove()
                 await out(signal, 1)
-                assertKept([morning, gapHome, home], "only the second is put back")
+                await assertKept([morning, gapHome, home], "only the second is put back")
                 await release(signal, 0, say: reply(try answer("class-walk")))
             }
             await out(FakeServer.day, undone ? 2 : 1)
 
             let third = restarted()
-            XCTAssertEqual(shown(third), undone ? [morning, gapHome, home] : [gapHome, home])
+            await assertShown(third, undone ? [morning, gapHome, home] : [gapHome, home])
             await askForAList(third)
             await release(FakeServer.day, 0, say: reply(try list(without: [afternoon])))
-            assertKept([morning, gapHome, home], "the first list asked for since is kept as it is")
+            await assertKept([morning, gapHome, home], "the first list asked for since is kept as it is")
         }
     }
 
@@ -490,28 +505,28 @@ private let whole = [morning, gapHome, afternoon, home]
     func testASkippedDayIsEmptyBeforeTheNextList() async throws {
         let app = try await today()
         await press(away, on: app)
-        XCTAssertEqual(shown(app), whole, "the server may never hear of it")
-        assertKept(whole, "the server may never hear of it")
+        await assertShown(app, whole, "the server may never hear of it")
+        await assertKept(whole, "the server may never hear of it")
         await release(signal, 0, say: reply(try answer("away")))
         await out(FakeServer.day, 1)
-        XCTAssertEqual(shown(app), [])
-        assertKept([], "closed before the next list")
+        await assertShown(app, [])
+        await assertKept([], "closed before the next list")
         await release(FakeServer.day, 0, say: .init(status: 503))
-        XCTAssertEqual(shown(app), [], "the next list failed")
-        assertKept([], "the next list failed")
+        await assertShown(app, [], "the next list failed")
+        await assertKept([], "the next list failed")
         XCTAssertEqual(shown(restarted()), [], "started again")
         await askForAList(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
-        XCTAssertEqual(shown(app), whole, "back on campus on another device since")
-        assertKept(whole, "back on campus on another device since")
+        await assertShown(app, whole, "back on campus on another device since")
+        await assertKept(whole, "back on campus on another device since")
     }
 
     func testASkipThatFailsLeavesTheList() async throws {
         let app = try await today()
         await press(away, on: app)
         await release(signal, 0, say: .init(status: 500))
-        XCTAssertEqual(shown(app), whole)
-        assertKept(whole, "it failed")
+        await assertShown(app, whole)
+        await assertKept(whole, "it failed")
     }
 
     func testASkippedDayLeavesWhatIsOver() async throws {
@@ -523,8 +538,8 @@ private let whole = [morning, gapHome, afternoon, home]
         await askForAList(app)
         await release(FakeServer.day, 0, say: reply(try JSONSerialization.data(withJSONObject: day)))
         try await skipTheDay(app)
-        XCTAssertEqual(shown(app), [morning])
-        assertKept([morning], "it is over")
+        await assertShown(app, [morning])
+        await assertKept([morning], "it is over")
     }
 
     func testAListAskedForBeforeASkipBringsNothingBack() async throws {
@@ -539,18 +554,18 @@ private let whole = [morning, gapHome, afternoon, home]
                     await release(FakeServer.day, waiting.firstIndex(of: n)!, say: reply(try list(retitled: morning)))
                     waiting.removeAll { $0 == n }
                     guard skipFirst else { continue }
-                    XCTAssertEqual(shown(app), [], "\(order), after \(n)")
-                    assertKept([], "\(order), after \(n)")
+                    await assertShown(app, [], "\(order), after \(n)")
+                    await assertKept([], "\(order), after \(n)")
                 }
                 _ = await refresh.value
                 if !skipFirst {
                     await release(signal, 0, say: reply(try answer("away")))
                     await out(FakeServer.day, 1)
                 }
-                XCTAssertEqual(shown(app), [], "\(order), skip first: \(skipFirst)")
-                assertKept([], "\(order), skip first: \(skipFirst)")
+                await assertShown(app, [], "\(order), skip first: \(skipFirst)")
+                await assertKept([], "\(order), skip first: \(skipFirst)")
                 await release(FakeServer.day, 0, say: .init(status: 503))
-                XCTAssertEqual(shown(app), [], "\(order), skip first: \(skipFirst), the next list failed")
+                await assertShown(app, [], "\(order), skip first: \(skipFirst), the next list failed")
             }
         }
     }
@@ -560,8 +575,8 @@ private let whole = [morning, gapHome, afternoon, home]
         await askForAList(app)
         try await skipTheDay(app)
         await release(FakeServer.day, 0, say: reply(try list()))
-        XCTAssertEqual(shown(app), [])
-        assertKept([], "the list came last")
+        await assertShown(app, [])
+        await assertKept([], "the list came last")
     }
 
     func testBackOnCampusBringsTheDayBack() async throws {
@@ -579,19 +594,19 @@ private let whole = [morning, gapHome, afternoon, home]
                 try await skipTheDay(app)
                 await release(FakeServer.day, 0, say: .init(status: 503))
                 if startedAgain { app = restarted() }
-                XCTAssertEqual(shown(app), [])
+                await assertShown(app, [])
                 let what = "started again: \(startedAgain), listed: \(listed)"
                 await press(back, on: app)
                 await release(signal, 0, say: .init(status: 500))
-                XCTAssertEqual(shown(app), [], "it failed, \(what)")
-                assertKept([], "it failed, \(what)")
+                await assertShown(app, [], "it failed, \(what)")
+                await assertKept([], "it failed, \(what)")
                 await press(back, on: app)
                 await release(signal, 0, say: reply(try answer("class-walk")))
                 await out(FakeServer.day, 1)
                 await release(FakeServer.day, 0, say: .init(status: 503))
-                XCTAssertEqual(shown(app), [morning, gapHome, home], what)
+                await assertShown(app, [morning, gapHome, home], what)
                 if listed { XCTAssertEqual(app.day?.items[1].title, "Newer", what) }
-                assertKept([morning, gapHome, home], what)
+                await assertKept([morning, gapHome, home], what)
             }
         }
     }
@@ -602,7 +617,7 @@ private let whole = [morning, gapHome, afternoon, home]
         await press(away, on: app)
         await release(FakeServer.day, 0, say: reply(try list(date: "2026-08-28")))
         await release(signal, 0, say: reply(try answer("away")))
-        XCTAssertEqual(shown(app), whole, "tomorrow's")
+        await assertShown(app, whole, "tomorrow's")
         XCTAssertEqual(WidgetStore.day()?.items.map(\.key), whole, "tomorrow's")
     }
 
@@ -613,8 +628,8 @@ private let whole = [morning, gapHome, afternoon, home]
         KeptClock.keep()
         await askForAList(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
-        XCTAssertEqual(shown(app), whole)
-        assertKept(whole, "the next account's")
+        await assertShown(app, whole)
+        await assertKept(whole, "the next account's")
     }
 
     func testTheLastAccountsSkipThatComesLateSkipsNothing() async throws {
@@ -625,8 +640,8 @@ private let whole = [morning, gapHome, afternoon, home]
         await askForAList(other)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
         await release(signal, 0, say: reply(try answer("away")))
-        XCTAssertEqual(shown(other), whole, "the last account's answer came late")
-        assertKept(whole, "the last account's answer came late")
+        await assertShown(other, whole, "the last account's answer came late")
+        await assertKept(whole, "the last account's answer came late")
     }
 
     func testARemovalThatFailsAfterASkipBringsNothingBack() async throws {
@@ -637,9 +652,9 @@ private let whole = [morning, gapHome, afternoon, home]
             if let newer { await release(FakeServer.day, 0, say: reply(try list(without: newer ? [] : whole))) }
             await release(signal, 0, say: .init(status: 500))
             let rows = newer == true ? whole : []
-            XCTAssertEqual(shown(app), rows, "newer list: \(String(describing: newer))")
+            await assertShown(app, rows, "newer list: \(String(describing: newer))")
             XCTAssertEqual(app.removed?.failed, newer == true ? true : nil, "newer list: \(String(describing: newer))")
-            assertKept(rows, "newer list: \(String(describing: newer))")
+            await assertKept(rows, "newer list: \(String(describing: newer))")
         }
     }
 
@@ -661,8 +676,8 @@ private let whole = [morning, gapHome, afternoon, home]
                 await out(signal, 1)
             }
             await release(FakeServer.day, 0, say: reply(try list()))
-            XCTAssertEqual(shown(app), [afternoon], "undone first: \(undoneFirst)")
-            assertKept([afternoon], "undone first: \(undoneFirst)")
+            await assertShown(app, [afternoon], "undone first: \(undoneFirst)")
+            await assertKept([afternoon], "undone first: \(undoneFirst)")
         }
     }
 
@@ -674,10 +689,10 @@ private let whole = [morning, gapHome, afternoon, home]
         await out(signal, 2)
         try await skipTheDay(app)
         await release(FakeServer.day, 0, say: reply(try list()))
-        XCTAssertEqual(shown(app), [])
-        assertKept([], "the skip was pressed last")
+        await assertShown(app, [])
+        await assertKept([], "the skip was pressed last")
         await release(signal, 0, say: .init(status: 500))
-        XCTAssertEqual(shown(app), [])
+        await assertShown(app, [])
         XCTAssertNil(app.removed)
     }
 
@@ -695,23 +710,23 @@ private let whole = [morning, gapHome, afternoon, home]
             if takenFirst { await release(signal, 0, say: reply(try answer("class-walk"))) }
             await undo(on: app)
             await release(FakeServer.day, 0, say: reply(try list(retitled: morning)))
-            XCTAssertEqual(shown(app), whole, "taken first: \(takenFirst)")
-            assertKept(whole, "taken first: \(takenFirst)")
+            await assertShown(app, whole, "taken first: \(takenFirst)")
+            await assertKept(whole, "taken first: \(takenFirst)")
             if !takenFirst { await release(signal, 0, say: reply(try answer("class-walk"))) }
-            XCTAssertEqual(shown(app), whole, "taken first: \(takenFirst)")
+            await assertShown(app, whole, "taken first: \(takenFirst)")
             let lists = FakeServer.waiting(FakeServer.day)
             await release(signal, 0, say: .init(status: 500))
             await out(FakeServer.day, lists + 1)
-            XCTAssertEqual(shown(app), [morning, gapHome, home], "taken first: \(takenFirst)")
+            await assertShown(app, [morning, gapHome, home], "taken first: \(takenFirst)")
             XCTAssertEqual(app.error, L("Couldn't put it back. Try again."))
-            assertKept([morning, gapHome, home], "taken first: \(takenFirst)")
+            await assertKept([morning, gapHome, home], "taken first: \(takenFirst)")
             await release(FakeServer.day, newest(FakeServer.day), say: .init(status: 503))
-            XCTAssertEqual(shown(app), [morning, gapHome, home], "the next list failed, taken first: \(takenFirst)")
+            await assertShown(app, [morning, gapHome, home], "the next list failed, taken first: \(takenFirst)")
             XCTAssertEqual(shown(restarted()), [morning, gapHome, home], "started again, taken first: \(takenFirst)")
             await askForAList(app)
             await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
-            XCTAssertEqual(shown(app), whole, "a list asked for since, taken first: \(takenFirst)")
-            assertKept(whole, "a list asked for since, taken first: \(takenFirst)")
+            await assertShown(app, whole, "a list asked for since, taken first: \(takenFirst)")
+            await assertKept(whole, "a list asked for since, taken first: \(takenFirst)")
         }
     }
 
@@ -722,14 +737,14 @@ private let whole = [morning, gapHome, afternoon, home]
             try await remove(afternoon, from: app)
             await undo(on: app)
             await release(FakeServer.day, 0, say: reply(try list()))
-            XCTAssertEqual(shown(app), whole)
+            await assertShown(app, whole)
             await release(signal, 1, say: .init(status: 500))
-            XCTAssertEqual(shown(app), [morning, gapHome, home], "it may still be taken")
-            assertKept(whole, "the server may never hear of it")
+            await assertShown(app, [morning, gapHome, home], "it may still be taken")
+            await assertKept(whole, "the server may never hear of it")
             await release(signal, 0, say: taken ? reply(try answer("class-walk")) : .init(status: 500))
             let rows = taken ? [morning, gapHome, home] : whole
-            XCTAssertEqual(shown(app), rows, "taken: \(taken)")
-            assertKept(rows, "taken: \(taken)")
+            await assertShown(app, rows, "taken: \(taken)")
+            await assertKept(rows, "taken: \(taken)")
             XCTAssertNil(app.removed, "it was put back by hand, taken: \(taken)")
         }
     }
@@ -742,8 +757,8 @@ private let whole = [morning, gapHome, afternoon, home]
         await undo(on: app)
         await release(FakeServer.day, 0, say: reply(try list()))
         await release(signal, 0, say: .init(status: 500))
-        XCTAssertEqual(shown(app), whole, "put back on another device since")
-        assertKept(whole, "put back on another device since")
+        await assertShown(app, whole, "put back on another device since")
+        await assertKept(whole, "put back on another device since")
     }
 
     func testAnUndoThatFailsAfterItsRemovalFailedLeavesTheListWhole() async throws {
@@ -754,8 +769,8 @@ private let whole = [morning, gapHome, afternoon, home]
         await release(signal, 0, say: .init(status: 500))
         await release(FakeServer.day, 0, say: reply(try list()))
         await release(signal, 0, say: .init(status: 500))
-        XCTAssertEqual(shown(app), whole)
-        assertKept(whole, "it was never taken off")
+        await assertShown(app, whole)
+        await assertKept(whole, "it was never taken off")
     }
 
     func testAnOlderUndoLeavesANewerPressAlone() async throws {
@@ -768,15 +783,15 @@ private let whole = [morning, gapHome, afternoon, home]
                 await out(FakeServer.day, 2)
                 await undo(on: app)
                 await release(FakeServer.day, 0, say: reply(try list()))
-                XCTAssertEqual(shown(app), whole)
+                await assertShown(app, whole)
                 if how == "the list" { try await remove(afternoon, from: app) } else { app.leaveOut(afternoon, on: "2026-08-27") }
                 await release(signal, 0, say: fails ? .init(status: 500) : reply(try answer("class-bus")))
                 let what = "\(how), the undo fails: \(fails)"
-                XCTAssertEqual(shown(app), [morning, gapHome, home], what)
+                await assertShown(app, [morning, gapHome, home], what)
                 if how == "the list" { await release(signal, 0, say: reply(try answer("class-walk"))) }
                 await release(FakeServer.day, 0, say: .init(status: 503))
-                XCTAssertEqual(shown(app), [morning, gapHome, home], what)
-                assertKept([morning, gapHome, home], what)
+                await assertShown(app, [morning, gapHome, home], what)
+                await assertKept([morning, gapHome, home], what)
             }
         }
     }
@@ -791,10 +806,10 @@ private let whole = [morning, gapHome, afternoon, home]
             await release(signal, newest(signal), say: reply(try answer("away")))
             await undo(on: app)
             await release(FakeServer.day, 0, say: reply(try list()))
-            assertKept([afternoon], "taken: \(taken)")
+            await assertKept([afternoon], "taken: \(taken)")
             await release(signal, newest(signal), say: .init(status: 500))
-            XCTAssertEqual(shown(app), [], "taken: \(taken)")
-            assertKept([], "taken: \(taken)")
+            await assertShown(app, [], "taken: \(taken)")
+            await assertKept([], "taken: \(taken)")
         }
     }
 
@@ -806,7 +821,7 @@ private let whole = [morning, gapHome, afternoon, home]
         await undo(on: app)
         await release(FakeServer.day, 0, say: reply(try list(date: "2026-08-28")))
         await release(signal, 0, say: .init(status: 500))
-        XCTAssertEqual(shown(app), whole, "tomorrow's trip home")
+        await assertShown(app, whole, "tomorrow's trip home")
         XCTAssertEqual(WidgetStore.day()?.items.map(\.key), whole, "tomorrow's trip home")
     }
 
@@ -821,16 +836,17 @@ private let whole = [morning, gapHome, afternoon, home]
         await askForAList(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
         await release(signal, 0, say: .init(status: 500))
-        XCTAssertEqual(shown(app), whole)
-        assertKept(whole, "the next account's")
+        await assertShown(app, whole)
+        await assertKept(whole, "the next account's")
         XCTAssertNil(app.error)
     }
 
     private func card(_ label: String) -> FakeServer.Reply { .init(body: #"{"label":"\#(label)","mode":"trip","places":[]}"#) }
 
-    private func assertCard(_ label: String, on app: AppModel, _ why: String, line: UInt = #line) {
+    private func assertCard(_ label: String, on app: AppModel, _ why: String, line: UInt = #line) async {
+        await settled { app.plan?.label == label }
         XCTAssertEqual(app.plan?.label, label, "on Now: \(why)", line: line)
-        XCTAssertEqual(WidgetStore.plan()?.0.label, label, "the widget: \(why)", line: line)
+        await assertWidget(label, "the widget: \(why)", line: line)
         XCTAssertEqual(AppModel().plan?.label, label, "opened again: \(why)", line: line)
     }
 
@@ -858,9 +874,9 @@ private let whole = [morning, gapHome, afternoon, home]
             }
             await out(line, line == signal ? 2 : 1)
             await release(line, newest(line), say: card("LATER"))
-            assertCard("LATER", on: app, press)
+            await assertCard("LATER", on: app, press)
             await release(signal, 0, say: card("EARLIER"))
-            assertCard("LATER", on: app, "\(press), the earlier reply came last")
+            await assertCard("LATER", on: app, "\(press), the earlier reply came last")
         }
     }
 
@@ -874,19 +890,19 @@ private let whole = [morning, gapHome, afternoon, home]
             KeptClock.keep()
             await askForAList(app)
             await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
-            XCTAssertEqual(shown(app), whole)
+            await assertShown(app, whole)
             var alert: Task<Void, Never>?
             if !alertFirst { try await remove(afternoon, from: app) }
             alert = Task { await TripSync.skip(trip: morning, shownAt: Date()) }
             await out(signal, alertFirst ? 1 : 2)
             if alertFirst { try await remove(afternoon, from: app) }
             await release(signal, 1, say: card("LATER"))
-            XCTAssertEqual(WidgetStore.plan()?.0.label, "LATER", "alert first: \(alertFirst)")
+            await assertWidget("LATER", "alert first: \(alertFirst)")
             await release(signal, 0, say: card("EARLIER"))
             await alert?.value
-            XCTAssertEqual(WidgetStore.plan()?.0.label, "LATER", "alert first: \(alertFirst), the earlier reply came last")
-            XCTAssertEqual(shown(app), [gapHome, home], "both are off, alert first: \(alertFirst)")
-            assertKept([gapHome, home], "both are off, alert first: \(alertFirst)")
+            await assertWidget("LATER", "alert first: \(alertFirst), the earlier reply came last")
+            await assertShown(app, [gapHome, home], "both are off, alert first: \(alertFirst)")
+            await assertKept([gapHome, home], "both are off, alert first: \(alertFirst)")
         }
     }
 
@@ -910,7 +926,7 @@ private let whole = [morning, gapHome, afternoon, home]
             await release(FakeServer.day, lists - 1, say: reply(try list(date: "2026-08-28")))
             await release(signal, 0, say: reply(try answer("class-walk")))
             await alert?.value
-            XCTAssertEqual(shown(app), whole, "tomorrow's trip home, on \(how)")
+            await assertShown(app, whole, "tomorrow's trip home, on \(how)")
             XCTAssertEqual(WidgetStore.day()?.items.map(\.key), whole, "tomorrow's trip home, on \(how)")
         }
     }
@@ -924,7 +940,7 @@ private let whole = [morning, gapHome, afternoon, home]
             if listFirst { await release(FakeServer.day, 0, say: reply(try list(date: "2026-08-28"))) }
             await release(signal, 0, say: reply(try answer("away")))
             if !listFirst { await release(FakeServer.day, 0, say: reply(try list(date: "2026-08-28"))) }
-            XCTAssertEqual(shown(app), whole, "list first: \(listFirst)")
+            await assertShown(app, whole, "list first: \(listFirst)")
             XCTAssertEqual(WidgetStore.day()?.items.map(\.key), whole, "list first: \(listFirst)")
         }
     }
@@ -991,7 +1007,7 @@ private let whole = [morning, gapHome, afternoon, home]
             let refreshed = await refresh.value
             XCTAssertTrue(refreshed)
             XCTAssertEqual(drawn?.label, "AFTER", how)
-            XCTAssertEqual(WidgetStore.plan()?.0.label, "AFTER", how)
+            await assertWidget("AFTER", how)
         }
     }
 
@@ -1012,7 +1028,7 @@ private let whole = [morning, gapHome, afternoon, home]
         await release(FakeServer.next, cards, say: card("NEWER"))
         FakeServer.release(FakeServer.day)
         _ = await refresh.value
-        XCTAssertEqual(WidgetStore.plan()?.0.label, "NEWER")
+        await assertWidget("NEWER")
     }
 
     func testAnUndoThatFailsAfterTheClassWasRemovedAgainSaysNothing() async throws {
@@ -1025,7 +1041,7 @@ private let whole = [morning, gapHome, afternoon, home]
         try await remove(afternoon, from: app)
         await release(signal, 1, say: reply(try answer("class-walk")))
         await release(signal, 0, say: .init(status: 500))
-        XCTAssertEqual(shown(app), [morning, gapHome, home])
+        await assertShown(app, [morning, gapHome, home])
         XCTAssertNil(app.error)
     }
 
