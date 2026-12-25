@@ -14,6 +14,14 @@ final class BusesTests: XCTestCase {
         XCTAssertEqual(BusPins.toggle(["A", "B"], "A", max: 2), ["B"])
     }
 
+    func testAFailedPinIsUndoneAmongThePinsShownNow() {
+        XCTAssertEqual(BusPins.untoggled(["X", "A", "B"], "A", before: ["X"]), ["X", "B"])
+        XCTAssertEqual(BusPins.untoggled(["X", "B"], "A", before: ["X"]), ["X", "B"])
+        XCTAssertEqual(BusPins.untoggled(["X", "B"], "A", before: ["A", "X"]), ["A", "X", "B"])
+        XCTAssertEqual(BusPins.untoggled([], "A", before: ["X", "A"]), ["A"])
+        XCTAssertEqual(BusPins.untoggled(["A", "X", "B"], "A", before: ["A", "X"]), ["A", "X", "B"])
+    }
+
     func testTheHomeShowsEachPinOnceUpToTheLimit() {
         XCTAssertEqual(BusPins.shown([]), [])
         XCTAssertEqual(BusPins.shown(["COM3", "PGP", "COM3"]), ["COM3", "PGP"])

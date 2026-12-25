@@ -13,6 +13,14 @@ enum BusPins {
         return pins.count >= max ? pins : pins + [code]
     }
 
+    static func untoggled(_ pins: [String], _ code: String, before: [String]) -> [String] {
+        if before.contains(code) == pins.contains(code) { return pins }
+        guard let place = before.firstIndex(of: code) else { return pins.filter { $0 != code } }
+        var back = pins
+        back.insert(code, at: min(place, back.count))
+        return back
+    }
+
     static func shown(_ pins: [String], max: Int = defaultMax) -> [String] {
         var seen = Set<String>()
         return Array(pins.filter { seen.insert($0).inserted }.prefix(max))
