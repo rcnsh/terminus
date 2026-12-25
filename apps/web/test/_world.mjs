@@ -241,9 +241,10 @@ export const applyPress = (state, { kind, trip }) => {
   if (kind === 'back') for (const [k, v] of state) if (v === 'away') state.delete(k);
 };
 
-export const opened = async (options) => {
+export const opened = async ({ who = 'A@u.nus.edu', ...options } = {}) => {
   setNow(NINE);
   const W = world();
+  W.who = who;
   await W.open(options);
   await W.lands(off());
   return W;

@@ -14,6 +14,7 @@ import {
   saveSignals,
   seenOnBus,
   sgtDate,
+  updateTrip,
 } from '../src/answer/trip.ts';
 import { ASSUME_MS, DUE_MS, RIDE_GRACE_MS, WAIT_EARLY_MS } from '../src/answer/phase.ts';
 import { Trip } from '../src/push/tripdo.ts';
@@ -597,17 +598,7 @@ test('a trip home taken to be riding wakes the Trip object when its bus arrives,
   const arrive = Date.parse(plan.arrive);
   clock(arrive + 60_000);
 
-  const card = await answerWake(
-    env,
-    makeCtx(),
-    { answerFor, collectArrivals },
-    await loadWake(env, userOf(env), Date.now()),
-    await dayOf(),
-    Date.now(),
-    {
-      savePlan: async () => {},
-    },
-  );
+  const card = await wakeCard(env, TRIPS);
   assert.equal(card.key, key);
   assert.equal(card.answer.card.phase, 'riding');
   assert.equal(card.answer.arriveAt, undefined, 'no later bus to guess with');
@@ -863,19 +854,8 @@ test("the cron's deletion of an idle anonymous account takes its trip state too"
   const { deleteIdleAccounts } = await import('../src/ops/monitor.ts');
   const { ACCOUNT_TTL } = await import('../src/accounts/accounts.ts');
   const { env, TRIPS } = await setup();
-  const post = (id, path, body) =>
-    TRIPS.get(TRIPS.idFromName(id)).fetch(`https://trip/${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
   env.DB._db.exec(`INSERT INTO users (id, email, created, last_seen) VALUES ('idle', NULL, 0, 0), ('used', NULL, 0, ${FROZEN_NOW})`);
-  for (const id of ['idle', 'used'])
-    await post(id, 'update', {
-      date: sgtDate(FROZEN_NOW),
-      watch: { userId: id, at: FROZEN_NOW + 60_000 },
-      deleteAt: endOfDayMs(FROZEN_NOW),
-    });
+  for (const id of ['idle', 'used']) await updateTrip(env, id, { watch: { userId: id, at: FROZEN_NOW + 60_000 } }, FROZEN_NOW);
   await deleteIdleAccounts(env, FROZEN_NOW + ACCOUNT_TTL.anonIdleMs - 1000);
   assert.deepEqual(
     env.DB._db
@@ -1201,23 +1181,19 @@ test('seen at the destination, the trip is over for every device, without anyone
   clock(FROZEN_NOW + 50 * 60_000);
   const there = await next(phone, atStop('UTOWN'));
   assert.equal(there.card.phase, 'arrived');
+  assert.equal(there.label, "You're there", 'straight away, not "You\'re here" first');
+  assert.match(there.detail, /^GEA1000 @ UTown starts /);
   const onMac = await next(mac);
   assert.equal(onMac.card.phase, 'arrived', 'the Mac has no location and knows anyway');
   assert.equal(onMac.label, "You're there");
   assert.match(onMac.detail, /^GEA1000 @ UTown starts /);
   assert.equal(onMac.leave, null, 'no trip home or next class while early for this one');
-});
-
-test('arriving early at the class, the phone says "You\'re there" straight away, not "You\'re here" first', async () => {
-  const { phone, next, clock } = await setup();
-  clock(FROZEN_NOW + 50 * 60_000);
-  const first = await next(phone, atStop('UTOWN'));
-  assert.equal(first.label, "You're there");
-  assert.match(first.detail, /^GEA1000 @ UTown starts /);
   const again = await next(phone, atStop('UTOWN'));
-  assert.equal(again.label, first.label);
-  assert.equal(again.detail, first.detail);
-  assert.equal(again.card.phase, 'arrived');
+  assert.deepEqual(
+    [again.label, again.detail, again.card.phase],
+    [there.label, there.detail, 'arrived'],
+    'and the phone, still there, says the same',
+  );
 });
 
 test("polling at the stop while the bus's time moves a little keeps the plan on that bus, and the ride is on it", async () => {
@@ -1257,22 +1233,13 @@ test('at the stop and from the heads-up, the bus you were told stays the plan wh
 
 test('a plan and a watch sent at once by two devices both stick (the Trip object reads the day after the body)', async () => {
   installGlobals(makeFetch({}));
-  const trips = makeDurableObjects(Trip);
-  const s = trips.get('u1');
-  const date = sgtDate(FROZEN_NOW);
-  const deleteAt = endOfDayMs(FROZEN_NOW);
-  const post = (path, body) =>
-    s.fetch(`https://trip${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const env = { TRIPS: makeDurableObjects(Trip) };
+  const plan = { svc: 'D2', stop: 'PGP', board: new Date(FROZEN_NOW + 600_000).toISOString() };
   await Promise.all([
-    post('/update', {
-      date,
-      plans: { k: { svc: 'D2', stop: 'PGP', board: new Date(FROZEN_NOW + 600_000).toISOString() } },
-      basis: { k: 0 },
-      deleteAt,
-    }),
-    post('/update', { date, watch: { userId: 'u1', at: FROZEN_NOW + 60_000 }, deleteAt }),
+    updateTrip(env, 'u1', { plans: { k: plan }, basis: { k: 0 } }, FROZEN_NOW),
+    updateTrip(env, 'u1', { watch: { userId: 'u1', at: FROZEN_NOW + 60_000 } }, FROZEN_NOW),
   ]);
-  const day = await (await s.fetch(`https://trip/day?date=${date}`)).json();
+  const day = await loadDay(env, 'u1', FROZEN_NOW);
   assert.equal(day.plans?.k?.svc, 'D2', 'the plan survives the watch');
   assert.equal(day.watch, FROZEN_NOW + 60_000);
 });
@@ -1351,7 +1318,6 @@ test('a day keeps at most so many trip records', async () => {
 
 test('a day keeps the latest plans and counts of changes, and no more', async () => {
   const { MAX_DAY_PLANS, MAX_DAY_REVS } = await import('../src/push/tripdo.ts');
-  const { updateTrip } = await import('../src/answer/trip.ts');
   const { env, TRIPS } = await setup();
   const plan = { svc: 'D2', stop: 'PGP', board: null, arrive: null };
   for (let i = 0; i < MAX_DAY_REVS + 5; i++)
@@ -1387,17 +1353,7 @@ test('a Trip object that never answers costs the card its trip state, not the ca
 test('a change to the Trip object that changes nothing writes nothing, and the alarm is set only when it moves', async () => {
   installGlobals(makeFetch({}));
   const trips = makeDurableObjects(Trip);
-  const s = trips.get('u1');
-  const date = sgtDate(FROZEN_NOW);
-  const deleteAt = endOfDayMs(FROZEN_NOW);
-  const update = async (u) =>
-    (
-      await s.fetch('https://trip/update', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ date, deleteAt, ...u }),
-      })
-    ).json();
+  const update = (u) => updateTrip({ TRIPS: trips }, 'u1', u, FROZEN_NOW);
   await update({ watch: { userId: 'u1', at: FROZEN_NOW + 600_000 } });
   assert.equal(trips.alarms.get('u1'), FROZEN_NOW + 600_000);
   const storage = trips.instances.get('u1').storage;
@@ -1418,14 +1374,7 @@ test('a change to the Trip object that changes nothing writes nothing, and the a
 test("a watch never brings the Trip object's wake within 30 s of its last one", async () => {
   installGlobals(makeFetch({}));
   const trips = makeDurableObjects(Trip);
-  const s = trips.get('u1');
-  const base = { date: sgtDate(FROZEN_NOW), deleteAt: endOfDayMs(FROZEN_NOW) };
-  const watch = (at) =>
-    s.fetch('https://trip/update', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...base, watch: { userId: 'u1', at } }),
-    });
+  const watch = (at) => updateTrip({ TRIPS: trips }, 'u1', { watch: { userId: 'u1', at } }, FROZEN_NOW);
   await watch(FROZEN_NOW + 30_000);
   const storage = trips.instances.get('u1').storage;
   await storage.put('lastWake', { at: FROZEN_NOW, leaveAt: null });

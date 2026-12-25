@@ -1,9 +1,8 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { useLang, web } from './_web.mjs';
-import { buildCampusMap, buildDestinations } from '../../api/src/map/campus.ts';
+import { CAMPUS } from './_campus.mjs';
 import { GRAPH } from '../../api/src/answer/graph.ts';
-import { residenceList } from '../../api/src/answer/residences.ts';
 import { indexGraph } from '../../api/src/answer/resolve.ts';
 import { lineStops } from '../../api/src/map/buses.ts';
 
@@ -11,18 +10,7 @@ useLang('en');
 const B = await web('app/buses.js');
 const P = await web('account/profile.js');
 
-const map = buildCampusMap(GRAPH);
-P.campus.set(
-  JSON.parse(
-    JSON.stringify({
-      viewBox: map.viewBox,
-      stops: map.stops,
-      routes: map.routes,
-      destinations: buildDestinations(GRAPH),
-      residences: residenceList(),
-    }),
-  ),
-);
+P.campus.set(CAMPUS);
 
 test("a line's address reads back as the line, whatever its names hold", () => {
   for (const [svc, stop] of [
@@ -55,6 +43,18 @@ test("a stop's page is its own address, whether it's pinned or not, and reads ba
   assert.equal(B.stopHash('YIH'), '#buses/stop/YIH');
 });
 
+const realFetch = globalThis.fetch;
+test.afterEach(() => {
+  globalThis.fetch = realFetch;
+  mock.timers.reset();
+  B.signs.set(new Map());
+  B.boards.set(new Map());
+  B.across.set(new Set());
+  B.chosen.set(null);
+  B.line.set(null);
+  B.route.set({ kind: 'home' });
+});
+
 function stopsFetch(asked, { fail = false } = {}) {
   return async (url) => {
     const u = new URL(url, 'http://x');
@@ -82,58 +82,44 @@ test('the home fetches the pinned stop on screen and the ones either side of it,
 });
 
 test('pulled down on the home: the pinned stop on screen fetched again, and with nothing pinned or on the last page, nothing asked', async () => {
-  const realFetch = globalThis.fetch;
   const asked = [];
   globalThis.fetch = stopsFetch(asked);
-  try {
-    B.route.set({ kind: 'home' });
-    B.signs.set(new Map());
-    B.chosen.set(null);
-    P.profile.set({ pinnedStops: [] });
-    assert.equal((await B.pullRefresh()).state, 'fresh');
-    assert.deepEqual(asked, []);
-    P.profile.set({ pinnedStops: ['YIH', 'UTOWN', 'COM3'] });
-    B.chosen.set('UTOWN');
-    assert.equal(await B.pullRefresh(), 'updated');
-    assert.deepEqual(asked, [['YIH', 'UTOWN', 'COM3']]);
-    assert.equal((await B.pullRefresh()).state, 'fresh');
-    assert.equal(asked.length, 1);
-    B.chosen.set(B.ADD);
-    B.signs.set(new Map());
-    assert.equal((await B.pullRefresh()).state, 'fresh');
-    assert.equal(asked.length, 1);
-  } finally {
-    globalThis.fetch = realFetch;
-    B.signs.set(new Map());
-    B.chosen.set(null);
-  }
+  B.route.set({ kind: 'home' });
+  B.signs.set(new Map());
+  B.chosen.set(null);
+  P.profile.set({ pinnedStops: [] });
+  assert.equal((await B.pullRefresh()).state, 'fresh');
+  assert.deepEqual(asked, []);
+  P.profile.set({ pinnedStops: ['YIH', 'UTOWN', 'COM3'] });
+  B.chosen.set('UTOWN');
+  assert.equal(await B.pullRefresh(), 'updated');
+  assert.deepEqual(asked, [['YIH', 'UTOWN', 'COM3']]);
+  assert.equal((await B.pullRefresh()).state, 'fresh');
+  assert.equal(asked.length, 1);
+  B.chosen.set(B.ADD);
+  B.signs.set(new Map());
+  assert.equal((await B.pullRefresh()).state, 'fresh');
+  assert.equal(asked.length, 1);
 });
 
 test("a pinned stop's sign that couldn't update keeps its times and says so; a stop the server doesn't know has none", async () => {
-  const realFetch = globalThis.fetch;
   const asked = [];
-  try {
-    B.signs.set(new Map());
-    globalThis.fetch = stopsFetch(asked);
-    await B.loadSigns(['YIH', 'NOPE']);
-    const was = B.signs.get().get('YIH');
-    assert.equal(was.s.stop.code, 'YIH');
-    assert.equal(was.error, undefined);
-    assert.equal(B.signs.get().get('NOPE').gone, true);
-    globalThis.fetch = stopsFetch(asked, { fail: true });
-    await B.loadSigns(['YIH', 'UTOWN']);
-    assert.equal(B.signs.get().get('YIH').s, was.s, 'the last times stay');
-    assert.equal(B.signs.get().get('YIH').error, B.failedWords(true));
-    assert.equal(B.signs.get().get('UTOWN').error, B.failedWords(false));
-  } finally {
-    globalThis.fetch = realFetch;
-    B.signs.set(new Map());
-  }
+  B.signs.set(new Map());
+  globalThis.fetch = stopsFetch(asked);
+  await B.loadSigns(['YIH', 'NOPE']);
+  const was = B.signs.get().get('YIH');
+  assert.equal(was.s.stop.code, 'YIH');
+  assert.equal(was.error, undefined);
+  assert.equal(B.signs.get().get('NOPE').gone, true);
+  globalThis.fetch = stopsFetch(asked, { fail: true });
+  await B.loadSigns(['YIH', 'UTOWN']);
+  assert.equal(B.signs.get().get('YIH').s, was.s, 'the last times stay');
+  assert.equal(B.signs.get().get('YIH').error, B.failedWords(true));
+  assert.equal(B.signs.get().get('UTOWN').error, B.failedWords(false));
 });
 
 test("the lines' counts are asked for at most once a minute, however often the home asks", async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
-  const realFetch = globalThis.fetch;
   let asked = 0;
   globalThis.fetch = async (url) => {
     assert.equal(String(url), '/api/lines');
@@ -141,58 +127,48 @@ test("the lines' counts are asked for at most once a minute, however often the h
     const lines = { D1: { out: 3, outText: '3 out', stale: false }, A1: null };
     return new Response(JSON.stringify({ lines, asOf: new Date().toISOString() }), { headers: { 'content-type': 'application/json' } });
   };
-  try {
-    await B.loadOuts();
-    assert.equal(asked, 1);
-    assert.deepEqual(B.outs.get().D1, { out: 3, outText: '3 out', stale: false });
-    assert.equal(B.outs.get().A1, null);
-    await B.loadOuts();
-    t.mock.timers.tick(59_000);
-    await B.loadOuts();
-    assert.equal(asked, 1);
-    t.mock.timers.tick(1_000);
-    await B.loadOuts();
-    assert.equal(asked, 2);
-    globalThis.fetch = async () => new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } });
-    t.mock.timers.tick(60_000);
-    await B.loadOuts();
-    assert.equal(B.outs.get(), null);
-  } finally {
-    globalThis.fetch = realFetch;
-  }
+  await B.loadOuts();
+  assert.equal(asked, 1);
+  assert.deepEqual(B.outs.get().D1, { out: 3, outText: '3 out', stale: false });
+  assert.equal(B.outs.get().A1, null);
+  await B.loadOuts();
+  t.mock.timers.tick(59_000);
+  await B.loadOuts();
+  assert.equal(asked, 1);
+  t.mock.timers.tick(1_000);
+  await B.loadOuts();
+  assert.equal(asked, 2);
+  globalThis.fetch = async () => new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } });
+  t.mock.timers.tick(60_000);
+  await B.loadOuts();
+  assert.equal(B.outs.get(), null);
 });
 
 test("a service's page brings the list its newer count, and an older list doesn't put the old one back", async (t) => {
   const start = Date.now() + 3_600_000;
   t.mock.timers.enable({ apis: ['Date'], now: start });
-  const realFetch = globalThis.fetch;
   const at = (s) => new Date(start + s * 1000).toISOString();
   const json = (body) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
   const one = { out: 1, outText: '1 out', stale: false };
   const none = { out: 0, outText: 'None out', stale: false };
-  try {
-    globalThis.fetch = async () => json({ lines: { K: one, D1: one }, asOf: at(0) });
-    await B.loadOuts();
-    assert.deepEqual(B.outs.get().K, one);
-    t.mock.timers.tick(30_000);
-    globalThis.fetch = async () => json({ svc: 'K', stops: [], buses: [], out: none, asOf: at(-120) });
-    await B.loadLine('K', null);
-    assert.deepEqual(B.outs.get(), { K: none, D1: one });
-    globalThis.fetch = async () => json({ lines: { K: one, D1: one }, asOf: at(10) });
-    t.mock.timers.tick(60_000);
-    await B.loadOuts();
-    assert.deepEqual(B.outs.get(), { K: none, D1: one });
-    globalThis.fetch = async () => json({ lines: { K: one, D1: none }, asOf: at(50) });
-    t.mock.timers.tick(60_000);
-    await B.loadOuts();
-    assert.deepEqual(B.outs.get(), { K: one, D1: none });
-    globalThis.fetch = async () => json({ svc: 'D1', stops: [], buses: [{ id: 'x' }], asOf: at(55) });
-    await B.loadLine('D1', null);
-    assert.deepEqual(B.outs.get().D1, none);
-  } finally {
-    globalThis.fetch = realFetch;
-    B.line.set(null);
-  }
+  globalThis.fetch = async () => json({ lines: { K: one, D1: one }, asOf: at(0) });
+  await B.loadOuts();
+  assert.deepEqual(B.outs.get().K, one);
+  t.mock.timers.tick(30_000);
+  globalThis.fetch = async () => json({ svc: 'K', stops: [], buses: [], out: none, asOf: at(-120) });
+  await B.loadLine('K', null);
+  assert.deepEqual(B.outs.get(), { K: none, D1: one });
+  globalThis.fetch = async () => json({ lines: { K: one, D1: one }, asOf: at(10) });
+  t.mock.timers.tick(60_000);
+  await B.loadOuts();
+  assert.deepEqual(B.outs.get(), { K: none, D1: one });
+  globalThis.fetch = async () => json({ lines: { K: one, D1: none }, asOf: at(50) });
+  t.mock.timers.tick(60_000);
+  await B.loadOuts();
+  assert.deepEqual(B.outs.get(), { K: one, D1: none });
+  globalThis.fetch = async () => json({ svc: 'D1', stops: [], buses: [{ id: 'x' }], asOf: at(55) });
+  await B.loadLine('D1', null);
+  assert.deepEqual(B.outs.get().D1, none);
 });
 
 test('the stop across the road: from its board, else the campus map; the board shown is that one when asked', () => {
@@ -208,13 +184,10 @@ test('the stop across the road: from its board, else the campus map; the board s
   B.across.set(new Set(['YIH', 'UTOWN']));
   assert.equal(B.shownCode('YIH'), 'YIH-OPP');
   assert.equal(B.shownCode('UTOWN'), 'UTOWN');
-  B.boards.set(new Map());
-  B.across.set(new Set());
 });
 
 test('up to 8 stops pinned (or as many as the profile allows), then a message and nothing pinned', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
-  const realFetch = globalThis.fetch;
   const saved = [];
   const eight = ['COM3', 'YIH', 'UTOWN', 'KR-MRT', 'CLB', 'IT', 'LT13', 'UHC'];
   globalThis.fetch = async (url, init) => {
@@ -222,68 +195,56 @@ test('up to 8 stops pinned (or as many as the profile allows), then a message an
     saved.push(JSON.parse(init.body));
     return new Response(init.body, { headers: { 'content-type': 'application/json', etag: '"2"' } });
   };
-  try {
-    await P.loadProfile();
-    P.toastText.set(null);
-    await P.togglePin('UHC');
-    assert.deepEqual(P.profile.get().pinnedStops, eight);
-    assert.equal(P.toastText.get(), null);
-    for (let i = 0; i < 50; i++) await new Promise((ok) => setImmediate(ok));
-    assert.deepEqual(saved.at(-1).pinnedStops, eight);
-    assert.equal(P.toastText.get(), null, 'the star says it');
+  await P.loadProfile();
+  P.toastText.set(null);
+  await P.togglePin('UHC');
+  assert.deepEqual(P.profile.get().pinnedStops, eight);
+  assert.equal(P.toastText.get(), null);
+  for (let i = 0; i < 50; i++) await new Promise((ok) => setImmediate(ok));
+  assert.deepEqual(saved.at(-1).pinnedStops, eight);
+  assert.equal(P.toastText.get(), null, 'the star says it');
 
-    await P.togglePin('PGP');
-    assert.deepEqual(P.profile.get().pinnedStops, eight);
-    assert.deepEqual(P.toastText.get(), { text: 'You can pin up to 8 stops.', error: true });
+  await P.togglePin('PGP');
+  assert.deepEqual(P.profile.get().pinnedStops, eight);
+  assert.deepEqual(P.toastText.get(), { text: 'You can pin up to 8 stops.', error: true });
 
-    await P.togglePin('YIH');
-    assert.deepEqual(
-      P.profile.get().pinnedStops,
-      eight.filter((c) => c !== 'YIH'),
-    );
+  await P.togglePin('YIH');
+  assert.deepEqual(
+    P.profile.get().pinnedStops,
+    eight.filter((c) => c !== 'YIH'),
+  );
 
-    P.profile.set({ pinnedStops: ['COM3', 'YIH', 'UTOWN'], limits: { pinnedStops: 3 } });
-    await P.togglePin('PGP');
-    assert.deepEqual(P.profile.get().pinnedStops, ['COM3', 'YIH', 'UTOWN']);
-    assert.deepEqual(P.toastText.get(), { text: 'You can pin up to 3 stops.', error: true });
-  } finally {
-    globalThis.fetch = realFetch;
-    mock.timers.reset();
-  }
+  P.profile.set({ pinnedStops: ['COM3', 'YIH', 'UTOWN'], limits: { pinnedStops: 3 } });
+  await P.togglePin('PGP');
+  assert.deepEqual(P.profile.get().pinnedStops, ['COM3', 'YIH', 'UTOWN']);
+  assert.deepEqual(P.toastText.get(), { text: 'You can pin up to 3 stops.', error: true });
 });
 
 test('a board kept by the server (asOf minutes old) is counted down from when it came, not from asOf again', async () => {
   const D = await web('account/dom.js');
-  const realFetch = globalThis.fetch;
   const asOf = new Date(D.serverNow() - 5 * 60_000).toISOString();
   const row = { svc: 'D1', etaS: 300, eta: '5 min', quality: 'live', later: [{ etaS: 900 }] };
   globalThis.fetch = async () =>
     new Response(JSON.stringify({ asOf, stop: { code: 'YIH', name: 'YIH' }, available: true, board: [row] }), {
       headers: { 'content-type': 'application/json' },
     });
-  try {
-    B.boards.set(new Map());
-    await B.loadBoard('YIH');
-    const b = B.boards.get().get('YIH');
-    assert.equal(b.asOf, Date.parse(asOf), 'asOf is kept for "Updated 5 min ago"');
-    assert.deepEqual(B.aged(b.board[0], b.got, b.got + 1_000), row);
-    const old = B.aged(b.board[0], b.got, b.got + 40_000);
-    assert.equal(old.etaS, 260);
-    assert.equal(old.quality, 'stale');
-    assert.equal(old.old, true);
-    assert.deepEqual(old.later, [{ etaS: 860, eta: null }]);
-    globalThis.fetch = async () => new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } });
-    await B.loadBoard('YIH');
-    assert.equal(B.boards.get().get('YIH').got, b.got);
-    assert.ok(B.boards.get().get('YIH').error);
-  } finally {
-    globalThis.fetch = realFetch;
-    B.boards.set(new Map());
-  }
+  B.boards.set(new Map());
+  await B.loadBoard('YIH');
+  const b = B.boards.get().get('YIH');
+  assert.equal(b.asOf, Date.parse(asOf), 'asOf is kept for "Updated 5 min ago"');
+  assert.deepEqual(B.aged(b.board[0], b.got, b.got + 1_000), row);
+  const old = B.aged(b.board[0], b.got, b.got + 40_000);
+  assert.equal(old.etaS, 260);
+  assert.equal(old.quality, 'stale');
+  assert.equal(old.old, true);
+  assert.deepEqual(old.later, [{ etaS: 860, eta: null }]);
+  globalThis.fetch = async () => new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } });
+  await B.loadBoard('YIH');
+  assert.equal(B.boards.get().get('YIH').got, b.got);
+  assert.ok(B.boards.get().get('YIH').error);
 });
 
 test("a line's refresh that hung (the phone asleep) cannot put back older times over newer ones", async () => {
-  const realFetch = globalThis.fetch;
   const reply = (n) =>
     new Response(JSON.stringify({ svc: 'D1', asOf: new Date().toISOString(), stops: [], buses: [], n }), {
       headers: { 'content-type': 'application/json' },
@@ -294,29 +255,23 @@ test("a line's refresh that hung (the phone asleep) cannot put back older times 
   });
   let calls = 0;
   globalThis.fetch = () => (++calls === 1 ? hung : Promise.resolve(reply(2)));
-  try {
-    B.line.set(null);
-    B.route.set({ kind: 'line', svc: 'D1', stop: 'YIH' });
-    const first = B.loadLine('D1', 'YIH');
-    await new Promise((ok) => setTimeout(ok, 5));
-    await B.loadLine('D1', 'YIH');
-    assert.equal(B.line.get().data.n, 2);
-    release(reply(1));
-    await first;
-    assert.equal(B.line.get().data.n, 2);
-    globalThis.fetch = () => Promise.resolve(new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } }));
-    const failing = B.loadLine('D1', 'YIH');
-    globalThis.fetch = () => Promise.resolve(reply(3));
-    await new Promise((ok) => setTimeout(ok, 5));
-    await B.loadLine('D1', 'YIH');
-    await failing;
-    assert.equal(B.line.get().data.n, 3);
-    assert.equal(B.line.get().error, undefined);
-  } finally {
-    globalThis.fetch = realFetch;
-    B.line.set(null);
-    B.route.set({ kind: 'home' });
-  }
+  B.line.set(null);
+  B.route.set({ kind: 'line', svc: 'D1', stop: 'YIH' });
+  const first = B.loadLine('D1', 'YIH');
+  await new Promise((ok) => setTimeout(ok, 5));
+  await B.loadLine('D1', 'YIH');
+  assert.equal(B.line.get().data.n, 2);
+  release(reply(1));
+  await first;
+  assert.equal(B.line.get().data.n, 2);
+  globalThis.fetch = () => Promise.resolve(new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } }));
+  const failing = B.loadLine('D1', 'YIH');
+  globalThis.fetch = () => Promise.resolve(reply(3));
+  await new Promise((ok) => setTimeout(ok, 5));
+  await B.loadLine('D1', 'YIH');
+  await failing;
+  assert.equal(B.line.get().data.n, 3);
+  assert.equal(B.line.get().error, undefined);
 });
 
 test('a failed refresh under times already shown says they could not be updated, not that there are none', () => {

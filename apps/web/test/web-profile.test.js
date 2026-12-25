@@ -2,10 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dropTimers, tick } from './_clock.mjs';
 import { useLang, web } from './_web.mjs';
-import { buildCampusMap, buildDestinations } from '../../api/src/map/campus.ts';
-import { GRAPH } from '../../api/src/answer/graph.ts';
+import { CAMPUS } from './_campus.mjs';
 import { haversineM } from '../../api/src/geo.ts';
-import { residenceList } from '../../api/src/answer/residences.ts';
 import classBus from '../../../fixtures/answers/class-bus.json' with { type: 'json' };
 import riding from '../../../fixtures/answers/riding.json' with { type: 'json' };
 import ridingZh from '../../../fixtures/answers/zh/riding.json' with { type: 'json' };
@@ -14,16 +12,6 @@ const { leaveHead, leaveText, showsTiming } = await web('account/preview.js');
 const P = await web('account/profile.js');
 const { t } = await web('account/dom.js');
 
-const map = buildCampusMap(GRAPH);
-const CAMPUS = JSON.parse(
-  JSON.stringify({
-    viewBox: map.viewBox,
-    stops: map.stops,
-    routes: map.routes,
-    destinations: buildDestinations(GRAPH),
-    residences: residenceList(),
-  }),
-);
 P.campus.set(CAMPUS);
 useLang('en');
 
@@ -102,59 +90,35 @@ test('a favourite is called what was picked, keyed from its name, one per place'
 });
 
 test("a reload while a save is on its way keeps the change, not the server's copy from before it", async () => {
-  const realFetch = globalThis.fetch;
-  let answerSave;
-  globalThis.fetch = async (url, init) => {
-    if (init?.method === 'PUT')
-      return new Promise((ok) => (answerSave = () => ok(new Response(init.body, { headers: { 'content-type': 'application/json' } }))));
-    return new Response(JSON.stringify({ walkPace: 'normal' }), { headers: { 'content-type': 'application/json' } });
-  };
-  dropTimers();
-  try {
-    P.profile.set({ walkPace: 'normal' });
-    P.toastText.set(null);
+  await withServer({ walkPace: 'normal' }, async (server) => {
+    const release = server.hold();
     P.edit((p) => (p.walkPace = 'fast'));
     tick(400);
-    for (let i = 0; i < 50 && !answerSave; i++) await new Promise((ok) => setImmediate(ok));
+    await until(() => server.puts.length === 1);
     await P.reloadProfile();
     assert.equal(P.profile.get().walkPace, 'fast');
-    answerSave();
-    for (let i = 0; i < 50 && P.toastText.get()?.text !== 'Saved'; i++) await new Promise((ok) => setImmediate(ok));
+    release();
+    await until(() => P.toastText.get()?.text === 'Saved');
     assert.equal(P.profile.get().walkPace, 'fast');
+    server.elsewhere((p) => (p.walkPace = 'normal'));
     await P.reloadProfile();
     assert.equal(P.profile.get().walkPace, 'normal', 'once it has landed, a reload reads the server again');
-  } finally {
-    globalThis.fetch = realFetch;
-  }
+  });
 });
 
 test('an edit made while a saveNow is on its way is kept, with the saved change on it too', async () => {
-  const realFetch = globalThis.fetch;
-  let answerSave;
-  const bodies = [];
-  globalThis.fetch = async (url, init) => {
-    if (init?.method !== 'PUT') return new Response(JSON.stringify({ walkPace: 'normal', clock: '24' }), { headers: { etag: '"1"' } });
-    bodies.push(JSON.parse(init.body));
-    if (!answerSave)
-      return new Promise((ok) => (answerSave = () => ok(new Response(init.body, { headers: { 'content-type': 'application/json' } }))));
-    return new Response(init.body, { headers: { 'content-type': 'application/json' } });
-  };
-  dropTimers();
-  try {
-    await P.loadProfile();
-    P.toastText.set(null);
+  await withServer({ walkPace: 'normal', clock: '24' }, async (server) => {
+    const release = server.hold();
     const saving = P.saveNow((p) => (p.clock = '12'));
-    for (let i = 0; i < 50 && !answerSave; i++) await new Promise((ok) => setImmediate(ok));
+    await until(() => server.puts.length === 1);
     P.edit((p) => (p.walkPace = 'fast'));
-    answerSave();
+    release();
     await saving;
     assert.deepEqual(P.profile.get(), { walkPace: 'fast', clock: '12' }, 'the newer edit, not the reply from before it');
     tick(400);
-    for (let i = 0; i < 50 && bodies.length < 2; i++) await new Promise((ok) => setImmediate(ok));
-    assert.deepEqual(bodies[1], { walkPace: 'fast', clock: '12' });
-  } finally {
-    globalThis.fetch = realFetch;
-  }
+    await until(() => server.puts.length === 2);
+    assert.deepEqual(server.puts[1].body, { walkPace: 'fast', clock: '12' });
+  });
 });
 
 function fakeServer(doc) {
