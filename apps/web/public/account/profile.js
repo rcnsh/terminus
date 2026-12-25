@@ -296,11 +296,10 @@ export function saveSoon(change) {
 
 const mayWork = (err) => !err.status || err.status === 429 || err.status >= 500;
 
-export async function saveNow(change) {
+export async function saveNow(mine) {
   clearTimeout(saveTimer);
   saveTimer = null;
   const account = accounts;
-  const mine = change ?? (() => {});
   awaited.add(mine);
   record(mine);
   for (;;) {

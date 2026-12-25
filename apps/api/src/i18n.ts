@@ -662,10 +662,6 @@ export function listOf(items: string[]): string {
   return items.join(lang() === 'zh' ? '、' : ', ');
 }
 
-export function msgsFor(l: Lang): Msgs {
-  return MSGS[l];
-}
-
 export const ERRORS_ZH: Record<string, string> = {
   'unknown destination: pass ?to= a stop or venue code': '未知的目的地：用 ?to= 指定车站或地点代码',
   'pass lat and lon, or ?from= a stop code': '请提供 lat 和 lon，或用 ?from= 指定车站代码',

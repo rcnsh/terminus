@@ -32,8 +32,6 @@ import {
 import { type Asked, appAddress, behindTheReply, noteRefused, takeEmail } from './mailshare.ts';
 import { m } from '../i18n.ts';
 
-export { hasSetup } from './accounts.ts';
-
 export const LOGIN_TTL = {
   requestMs: 15 * 60_000,
   codeTries: ACCOUNT_TTL.codeTries,
@@ -236,8 +234,6 @@ export type PollResult =
       token: string;
       email: string;
       outcome: SignInOutcome;
-      userId: string;
-      device: string;
     };
 
 export async function pollAppLogin(
@@ -318,7 +314,7 @@ export async function pollAppLogin(
     return { status: 'pending' };
   }
   if (!userId) return { status: 'pending' };
-  return { status: 'approved', token, email: req.email, outcome, userId, device: req.device_name };
+  return { status: 'approved', token, email: req.email, outcome };
 }
 
 const STARTED_BY =

@@ -292,7 +292,6 @@ test('a request is not timed when the page was out of sight at any point in it',
     Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
   };
-  Math.random = () => 0;
   net.control = 'no-store';
   net.during = async () => {
     net.during = null;

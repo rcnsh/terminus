@@ -2,19 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { deviceAddedHtml, feedbackHtml, operatorHtml, signInHtml } from '../src/site/mail.ts';
-import { msgsFor, withLang } from '../src/i18n.ts';
+import { m, withLang } from '../src/i18n.ts';
 
 const origin = 'https://terminus.rcn.sh';
 const link = `${origin}/auth/verify?t=abc_DEF-123`;
 
 test('the website sign-in email has the code, the link as a button, and why it came', async () => {
-  const why = msgsFor('en').codeWhyWeb('terminus.run');
+  const why = withLang('en', m).codeWhyWeb('terminus.run');
   const html = await signInHtml({ origin, beta: false, code: 'K7Q2XZ', link, why });
   assert.match(html, /^<!DOCTYPE html/);
   assert.match(html, /<html[^>]* lang="en"/);
   assert.match(html, />K7Q2XZ</);
   assert.ok(html.includes(`href="${link}"`));
-  assert.ok(html.includes(msgsFor('en').codeLinkButton));
+  assert.ok(html.includes(withLang('en', m).codeLinkButton));
   assert.ok(html.includes('If that wasn&#x27;t you') || html.includes("If that wasn't you"));
   assert.doesNotMatch(html, />beta</);
 });
@@ -23,8 +23,8 @@ test('the app sign-in email names the device, escaped, and is in Chinese when as
   const device = '<b>Pixel</b> & co';
   const html = await withLang('zh', () => signInHtml({ origin, beta: true, code: 'K7Q2XZ', link, device, why: 'x' }));
   assert.match(html, /<html[^>]* lang="zh-Hans"/);
-  assert.ok(html.includes(msgsFor('zh').codeHeading));
-  assert.ok(html.includes(msgsFor('zh').codeOtherDeviceButton));
+  assert.ok(html.includes(withLang('zh', m).codeHeading));
+  assert.ok(html.includes(withLang('zh', m).codeOtherDeviceButton));
   assert.ok(!html.includes('<b>Pixel</b>'), 'a device name is text, never markup');
   assert.ok(html.includes('&lt;b&gt;Pixel&lt;/b&gt; &amp; co'));
   assert.match(html, />beta</, 'the beta says so');

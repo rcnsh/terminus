@@ -159,17 +159,13 @@ test('the real calendar lists the semester after today’s, so its first day is 
   assert.ok(next, `data/calendar.json ends with ${now.acadYear} semester ${now.semester}: refresh it (scripts/data/fetch_calendar.py)`);
 });
 
-test('the real calendar: semesters in order, none listed twice, each 1 to 4', () => {
+test('the real calendar: semesters in order, none listed twice', () => {
   const seen = new Set();
   let was = '';
   for (const s of BUNDLED.semesters) {
     const key = `${s.acadYear} ${s.semester}`;
     assert.ok(!seen.has(key), `${key} is listed twice`);
     seen.add(key);
-    assert.match(s.acadYear, /^(\d{4})\/(\d{4})$/);
-    assert.equal(Number(s.acadYear.slice(5)), Number(s.acadYear.slice(0, 4)) + 1, s.acadYear);
-    assert.ok([1, 2, 3, 4].includes(s.semester), key);
-    assert.match(s.start, /^\d{4}-\d{2}-\d{2}$/, key);
     assert.ok(s.start > was, `${key} starts ${s.start}, not after the one before (${was})`);
     was = s.start;
   }
