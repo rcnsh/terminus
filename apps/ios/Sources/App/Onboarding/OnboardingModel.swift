@@ -228,7 +228,7 @@ final class OnboardingModel {
     var homeWalkMin: Int { profile?["homeWalkMin"] as? Int ?? 5 }
     var share: String? { profile?["share"] as? String }
 
-    var residence: Campus.Residence? { campus?.residences.first { $0.stops == homeStops } }
+    var residence: Campus.Residence? { campus.flatMap { saver.doc?.residence(in: $0) } }
 
     var walkRange: ClosedRange<Int> {
         if let w = (profile?["limits"] as? [String: Any])?["homeWalkMin"] as? [String: Any], let lo = w["min"] as? Int,
@@ -239,21 +239,9 @@ final class OnboardingModel {
         return 0...30
     }
 
-    func setResidence(_ r: Campus.Residence) {
-        let walk = min(walkRange.upperBound, max(walkRange.lowerBound, r.minutes))
-        let stops = r.stops
-        edit {
-            $0["home"] = ["stops": stops]
-            $0["homeWalkMin"] = walk
-        }
-    }
+    func setResidence(_ r: Campus.Residence) { editDoc { $0.setResidence(r) } }
 
-    func setHomeStops(_ stops: [String]) {
-        var unique: [String] = []
-        for s in stops where !unique.contains(s) { unique.append(s) }
-        let home = Array(unique.prefix(3))
-        edit { $0["home"] = home.isEmpty ? NSNull() : ["stops": home] }
-    }
+    func setHomeStops(_ stops: [String]) { editDoc { $0.setHomeStops(stops) } }
 
     func setFirstHomeStop(_ code: String) {
         setHomeStops([code] + homeStops.dropFirst().filter { $0 != code })
@@ -287,8 +275,12 @@ final class OnboardingModel {
     }
 
     func edit(by editor: ProfileSaver.Editor = .user, _ change: @escaping (inout [String: Any]) -> Void) {
+        editDoc(by: editor) { change(&$0.json) }
+    }
+
+    private func editDoc(by editor: ProfileSaver.Editor = .user, _ change: @escaping (inout ProfileDoc) -> Void) {
         guard !importing, editor == .app || !finishing else { return }
-        saver.edit(by: editor) { change(&$0.json) }
+        saver.edit(by: editor, change)
     }
 
     struct Class: Identifiable, Hashable {
