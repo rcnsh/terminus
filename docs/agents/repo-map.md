@@ -173,12 +173,13 @@ apps/android/app/src/main/java/sh/rcn/terminus/
   LeaveAlerts.kt, LiveService.kt, Push.kt   Notifications and FCM
 apps/macos/
   Sources/Terminus/   Api.swift (with Servers, the server it calls), AppModel.swift (state/refresh/pairing), views, Updater.swift,
-                      AppData.swift (whose folders and keychain item a process gets),
+                      AppData.swift (whose folders, keychain item and settings a process gets),
                       MapWindow.swift + MapData.swift + MapFiles.swift (the map window), Marks.swift + Timings.swift
                       (how long the user waits), Bench.swift (the debug build scripts/perf/mac.mjs drives)
   Vendor/             MapLibre.xcframework.zip, from scripts/vendor/vendor-maplibre-mac.sh
   Support/            Info.plist (version, SUPublicEDKey), zh-Hans strings, app icons
   Tests/              swift test, on the API's answer fixtures
+  test.sh             Runs the tests split over several processes
   build.sh            Builds terminus.app (CHANNEL=beta for the beta)
 apps/ios/
   project.yml         XcodeGen: the app, widgets, notification service, the watch app, tests; version, bundle ids, app group

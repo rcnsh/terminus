@@ -4493,7 +4493,8 @@ app (`Store.sessionFor`: the one in use is `token`, whose server is
 `token-of`; the others are `token-site` and `token-at <address>`); the Mac keeps a token per folder
 (`terminus`, `terminus-beta`, `terminus-dev`, inside `AppData.support`, which
 is a temporary folder for any process that isn't terminus, a test run above
-all) and relaunches; the iPhone keeps the site's token and the stub's under
+all; such a process keeps its settings in a file there too, `AppData.settings`,
+where terminus itself uses its own preferences) and relaunches; the iPhone keeps the site's token and the stub's under
 their own keychain accounts (`TokenStore`). The site's addresses are one server with one token, so a
 saved choice of the old address, dropped in 3.6.0, falls back to
 terminus.run still signed in.

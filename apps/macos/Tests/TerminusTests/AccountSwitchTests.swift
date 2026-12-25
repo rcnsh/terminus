@@ -111,13 +111,13 @@ extension TokenStoreTests {
         let app = await signedInWithoutAnEmail()
         app.stop()
         app.addPlace(code: "COM3", label: "PLACE OF A")
-        UserDefaults.standard.set("trip-of-A", forKey: "soonTrip")
+        AppData.settings.set("trip-of-A", forKey: "soonTrip")
         try replaceOnDisk(with: tokenB)
         let again = reopened()
         defer { quit(again) }
         #expect(again.plan == nil && again.day == nil && again.places.isEmpty && again.updated == nil)
         #expect(!again.anonymous && !again.needsSetup && again.added.isEmpty)
-        #expect(UserDefaults.standard.string(forKey: "soonTrip") == nil)
+        #expect(AppData.settings.string(forKey: "soonTrip") == nil)
         #expect(kept() == [])
     }
 
@@ -203,7 +203,7 @@ extension TokenStoreTests {
     @MainActor @Test(arguments: ["pair", "sign in", "start"]) func theNextAccountGetsNoneOfTheLastOnesMarks(_ how: String) async throws {
         let app = await signedInWithoutAnEmail()
         app.addPlace(code: "COM3", label: "PLACE OF A")
-        UserDefaults.standard.set("trip-of-A", forKey: "soonTrip")
+        AppData.settings.set("trip-of-A", forKey: "soonTrip")
         app.stop()
         try FileManager.default.removeItem(at: TokenStore.fileURL)
         let next = AppModel(snapshot: true)
@@ -219,14 +219,14 @@ extension TokenStoreTests {
         default: next.startWithoutEmail()
         }
         await until { next.paired && next.plan != nil && !next.loading }
-        #expect(next.added.isEmpty && UserDefaults.standard.string(forKey: "soonTrip") == nil)
+        #expect(next.added.isEmpty && AppData.settings.string(forKey: "soonTrip") == nil)
         #expect(next.anonymous == (how == "start") && next.needsSetup == (how == "start"))
     }
 
     @MainActor @Test func aLaunchWithNoTokenLeavesNoMarksForTheNextOne() async throws {
         let app = await signedInWithoutAnEmail()
         app.addPlace(code: "COM3", label: "PLACE OF A")
-        UserDefaults.standard.set("trip-of-A", forKey: "soonTrip")
+        AppData.settings.set("trip-of-A", forKey: "soonTrip")
         Clock.pref = "24"
         defer { Clock.pref = "auto" }
         app.stop()
@@ -239,7 +239,7 @@ extension TokenStoreTests {
         defer { quit(next) }
         next.showKept()
         #expect(next.added.isEmpty && !next.anonymous && !next.needsSetup)
-        #expect(UserDefaults.standard.string(forKey: "soonTrip") == nil && Clock.pref == "auto")
+        #expect(AppData.settings.string(forKey: "soonTrip") == nil && Clock.pref == "auto")
     }
 
     @MainActor @Test(arguments: [true, false]) func signingInKeepsThePlacesOnlyOfTheAccountItCarries(_ gone: Bool) async throws {
@@ -249,8 +249,8 @@ extension TokenStoreTests {
             quit(app)
         }
         app.addPlace(code: "COM3", label: "PLACE OF A")
-        UserDefaults.standard.set("trip-of-A", forKey: "soonTrip")
-        defer { UserDefaults.standard.removeObject(forKey: "soonTrip") }
+        AppData.settings.set("trip-of-A", forKey: "soonTrip")
+        defer { AppData.settings.removeObject(forKey: "soonTrip") }
         for sender in ["", tokenA] {
             FakeServer.answer("/api/auth/app/start", to: sender, with: #"{"request":"r","poll":"p","match":7}"#)
         }
@@ -262,7 +262,7 @@ extension TokenStoreTests {
         #expect(app.paired == !gone)
         app.enterCode("123456")
         await until { app.plan?.label == "CARD OF B" }
-        #expect(app.added.isEmpty == gone && (UserDefaults.standard.string(forKey: "soonTrip") == nil) == gone)
+        #expect(app.added.isEmpty == gone && (AppData.settings.string(forKey: "soonTrip") == nil) == gone)
     }
 
     @MainActor @Test func aPlacePickedWhileTheAccountIsMadeStays() async {
@@ -414,9 +414,9 @@ extension TokenStoreTests {
 
     @MainActor @Test(arguments: [true, false]) func aLanguageIsSavedOnlyToTheAccountItWasChosenUnder(_ replaced: Bool) async throws {
         let app = await signedInWithoutAnEmail()
-        let applied = UserDefaults.standard.string(forKey: "langApplied")
+        let applied = AppData.settings.string(forKey: "langApplied")
         defer {
-            UserDefaults.standard.set(applied, forKey: "langApplied")
+            AppData.settings.set(applied, forKey: "langApplied")
             quit(app)
         }
         if replaced { try replaceOnDisk(with: tokenB) }
