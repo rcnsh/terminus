@@ -88,11 +88,18 @@ iPhone changes reach users only through a release
   --check`, `scripts/fetch-maplibre.sh`, `xcodegen generate`, the unit tests
   (`-scheme "Terminus Unit"`, which leaves the UI tests unbuilt) on an iPhone
   simulator, and an unsigned Release build for `generic/platform=iOS`. The
-  unit tests run as two `ios-tests` jobs: `slowest` runs the suites named in
-  `SLOWEST` in `apple.yml`, `rest` runs every other one, so a new suite runs
-  without being listed. Each prints how many tests it ran and how long
-  its slowest suites took (`scripts/test-times.py`): balance the halves by
+  unit tests run as three `ios-tests` jobs: `lists` and `accounts` run the
+  suites named in `LISTS` and `ACCOUNTS` in `apple.yml`, `rest` runs every
+  other one, so a new suite runs without being listed. Each spends about six
+  minutes building and booting before its first test, so a deleted test saves
+  little there. Each prints how many tests it ran and how long
+  its slowest suites took (`scripts/test-times.py`): balance the three by
   those times, not the jobs', since one runner can be twice as slow as another.
+  With the Mac and `ios-builds` jobs that is five macOS jobs, as many as
+  GitHub runs at once on the free plan, so a fourth part would only queue.
+  A test waits for what it needs (`FakeServer.until`) or for the app to go idle
+  (`FakeServer.quiet`), never a fixed time before asserting that something
+  happened: nearly every flaky iPhone test found in December 2026 did that.
   Nothing else runs while a simulator boots or Xcode compiles: booting one
   beside the compile more than doubled the compile on
   GitHub's runners (December 2026), so the Release build also goes before

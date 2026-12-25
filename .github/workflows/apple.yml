@@ -69,7 +69,7 @@ jobs:
           ! otool -L "$bin" | grep -v ':$' | awk '{ print $1 }' | grep -vE '^(/System/|/usr/lib/|@rpath/)'
         working-directory: apps/macos/Vendor
       - run: scripts/format-swift.sh --check
-      - run: swift build --build-tests --force-resolved-versions && swift test --skip-build --force-resolved-versions
+      - run: swift build --force-resolved-versions && swift test --force-resolved-versions
         working-directory: apps/macos
       - run: swift build -c release --arch arm64 --force-resolved-versions
         working-directory: apps/macos
@@ -87,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        half: [slowest, rest]
+        part: [lists, accounts, rest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/fetch-maplibre.sh
@@ -98,13 +98,19 @@ jobs:
         id: unit
         working-directory: apps/ios
         env:
-          HALF: ${{ matrix.half }}
-          SLOWEST: OpeningTests AccountSwitchTests CardWaitTests TwoSignInsTests EndedSignInsTests
+          PART: ${{ matrix.part }}
+          LISTS: LateListTests EndedSignInsTests CardWaitTests
+          ACCOUNTS: TwoSignInsTests OpeningTests PairInSetupTests AccountSwitchTests
         run: |
           SIM=$(xcrun simctl list devices available -j | python3 -I -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
-          [ "$HALF" = slowest ] && PICK=-only-testing || PICK=-skip-testing
+          case "$PART" in
+            lists) PICK=-only-testing NAMES=$LISTS ;;
+            accounts) PICK=-only-testing NAMES=$ACCOUNTS ;;
+            rest) PICK=-skip-testing NAMES="$LISTS $ACCOUNTS" ;;
+            *) exit 1 ;;
+          esac
           SUITES=()
-          for s in $SLOWEST; do SUITES+=("$PICK:TerminusTests/$s"); done
+          for s in $NAMES; do SUITES+=("$PICK:TerminusTests/$s"); done
           xcodebuild test -project terminus.xcodeproj -scheme "Terminus Unit" -destination "id=$SIM" "${SUITES[@]}" -resultBundlePath "$RUNNER_TEMP/unit.xcresult" COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= -quiet
       - name: how many ran, and for how long
         if: always()
