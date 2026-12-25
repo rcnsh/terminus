@@ -14,7 +14,7 @@ struct TerminusWidgets: WidgetBundle {
 struct NextBusWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "next", provider: BusProvider(kind: "next")) { entry in
-            BusWidgetView(entry: entry, kind: "next")
+            BusWidgetView(entry: entry)
         }
         .configurationDisplayName(L("Next bus"))
         .description(L("The next bus to wherever you're going next"))
@@ -26,7 +26,7 @@ struct NextBusWidget: Widget {
 struct PlacesWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "places", provider: BusProvider(kind: "places")) { entry in
-            BusWidgetView(entry: entry, kind: "places")
+            BusWidgetView(entry: entry)
         }
         .configurationDisplayName(L("Next bus + favourites"))
         .description(L("The next bus, plus buttons for your favourites and nearby departures"))

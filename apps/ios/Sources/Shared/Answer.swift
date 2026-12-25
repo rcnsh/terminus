@@ -6,12 +6,7 @@ struct Place: Decodable, Hashable, Sendable {
 }
 
 struct NextAnswer: Decodable, Sendable {
-    struct Stop: Decodable, Sendable {
-        let code: String
-        let name: String
-    }
     struct Dest: Decodable, Sendable {
-        let to: String?
         let label: String
         let why: String?
         let place: Bool?
@@ -20,7 +15,6 @@ struct NextAnswer: Decodable, Sendable {
         let status: String?
         let text: String?
         let classAt: String?
-        let reachAt: String?
     }
     struct Leave: Decodable, Sendable {
         let at: String
@@ -33,15 +27,9 @@ struct NextAnswer: Decodable, Sendable {
         let off: String?
         let toStop: String?
     }
-    struct ArrivalLite: Decodable, Sendable {
-        let svc: String
-        let crowd: String?
-    }
 
     let label: String
     let detail: String
-    let alt: String?
-    let stop: Stop?
     let quality: String
     let asOf: String?
     let mode: String
@@ -51,7 +39,6 @@ struct NextAnswer: Decodable, Sendable {
     let arrived: Bool
     let refreshAt: String?
     let timing: Timing?
-    let arrivals: [ArrivalLite]
     let leave: Leave?
     let card: Card?
     let walkSpeedMs: Double?
@@ -59,16 +46,13 @@ struct NextAnswer: Decodable, Sendable {
     var asked = Date.distantPast
 
     enum CodingKeys: String, CodingKey {
-        case label, detail, alt, stop, quality, asOf, mode, dest, places, departsAt, refreshAt, timing, arrivals, arrived, leave, card,
-            walkSpeedMs
+        case label, detail, quality, asOf, mode, dest, places, departsAt, refreshAt, timing, arrived, leave, card, walkSpeedMs
     }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         label = try c.decode(String.self, forKey: .label)
         detail = c.string(.detail) ?? ""
-        alt = c.string(.alt)
-        stop = try? c.decodeIfPresent(Stop.self, forKey: .stop)
         quality = c.string(.quality) ?? "unknown"
         asOf = c.string(.asOf)
         mode = c.string(.mode) ?? "trip"
@@ -77,7 +61,6 @@ struct NextAnswer: Decodable, Sendable {
         departsAt = c.string(.departsAt)
         refreshAt = c.string(.refreshAt)
         timing = try? c.decodeIfPresent(Timing.self, forKey: .timing)
-        arrivals = c.lenientList(ArrivalLite.self, forKey: .arrivals) ?? []
         arrived = c.bool(.arrived) ?? false
         leave = try? c.decodeIfPresent(Leave.self, forKey: .leave)
         card = try? c.decodeIfPresent(Card.self, forKey: .card)
@@ -102,15 +85,9 @@ struct NextAnswer: Decodable, Sendable {
     func startsAt(_ c: Date) -> String { dest?.place == true ? L("arrive by %@", campusTime(c)) : L("starts %@", campusTime(c)) }
     var isFree: Bool { mode == "free" }
     var phase: String { card?.phase ?? "idle" }
-    var tripUnderWay: Bool { ["heading", "waiting", "riding", "missed"].contains(phase) }
     var leaveLate: Bool { card?.late ?? false }
     var qualityText: String? { card?.quality }
     var leaveNote: String? { leave?.note }
-
-    var countdownAt: Date? {
-        if phase == "waiting", let board = leave?.board.flatMap(parseISODate) { return board }
-        return leaveAt
-    }
 
     func leaveHeadline(now: Date) -> String? {
         guard let at = leaveAt else { return nil }
@@ -145,7 +122,6 @@ struct Card: Decodable, Sendable {
     let catchLine: String?
     let late: Bool
     let goNow: String?
-    let note: String?
     let estimate: String?
     let phase: String
     let phaseText: String?
@@ -172,7 +148,7 @@ struct Card: Decodable, Sendable {
     static let kinds: Set = ["class", "trip", "nearby", "rest", "arrived", "setup", "free"]
 
     enum CodingKeys: String, CodingKey {
-        case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, catchLine, late, goNow, note, estimate, phase, phaseText,
+        case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, catchLine, late, goNow, estimate, phase, phaseText,
             glance, line, actions, warning, nextChangeAt, remind, suggestion, notice, upcoming
         case title, heading, remindAt, journey, ride, gone, walkTo, step, fromNus, reasons
     }
@@ -190,7 +166,6 @@ struct Card: Decodable, Sendable {
         catchLine = c.string(.catchLine)
         late = c.bool(.late) ?? false
         goNow = c.string(.goNow)
-        note = c.string(.note)
         estimate = c.string(.estimate)
         fromNus = c.bool(.fromNus) ?? false
         reasons = c.lenientList(String.self, forKey: .reasons)
@@ -313,12 +288,9 @@ struct WalkTo: Decodable, Sendable {
 
 struct Ride: Decodable, Sendable {
     struct Stop: Decodable, Hashable, Sendable {
-        let code: String?
         let name: String
     }
     struct Change: Decodable, Sendable {
-        let svc: String
-        let color: String?
         let text: String
     }
     let svc: String
@@ -387,15 +359,8 @@ struct Journey: Decodable, Sendable {
         }
     }
     struct Change: Decodable, Sendable {
-        let from: String
         let stop: String
-        let reach: String?
-        let walk: String?
-        let wait: String?
         let bus: Bus
-        let boardAt: String
-        let ride: String?
-        let firstRide: String?
         let firstRideText: String?
         let changeText: String
         let rideText: String?
@@ -405,7 +370,6 @@ struct Journey: Decodable, Sendable {
     let walk: String?
     let bus: Bus?
     let boardAt: String?
-    let ride: String?
     let off: String?
     let to: String
     let toStop: String
@@ -415,7 +379,6 @@ struct Journey: Decodable, Sendable {
     let slack: String?
     let live: Bool
     let backup: Bus?
-    let why: String?
     let change: Change?
     let title: String?
     let placeText: String?
@@ -426,13 +389,12 @@ struct Journey: Decodable, Sendable {
     let arriveText: String?
     let arriveWhere: String?
     let backupText: String?
-    let summary: String?
 
     enum CodingKeys: String, CodingKey {
-        case leave, walk, bus, boardAt, ride, off, to, toStop, arrive, walkEnd, arriveStop, slack, live, backup, why, change
+        case leave, walk, bus, boardAt, off, to, toStop, arrive, walkEnd, arriveStop, slack, live, backup, change
         case title
         case placeText = "place"
-        case byText, walkText, rideText, walkEndText, arriveText, arriveWhere, backupText, summary
+        case byText, walkText, rideText, walkEndText, arriveText, arriveWhere, backupText
     }
 
     init(from d: Decoder) throws {
@@ -449,7 +411,6 @@ struct Journey: Decodable, Sendable {
             throw DecodingError.dataCorruptedError(forKey: .walk, in: c, debugDescription: "neither bus nor walk")
         }
         leave = c.string(.leave)
-        ride = bus == nil ? nil : c.string(.ride)
         off = c.string(.off)
         to = c.string(.to) ?? ""
         toStop = c.string(.toStop) ?? ""
@@ -459,7 +420,6 @@ struct Journey: Decodable, Sendable {
         slack = c.string(.slack)
         live = c.bool(.live) ?? false
         backup = try? c.decodeIfPresent(Bus.self, forKey: .backup)
-        why = c.string(.why)
         change = bus == nil ? nil : try? c.decodeIfPresent(Change.self, forKey: .change)
         title = c.string(.title)
         placeText = c.string(.placeText)
@@ -470,7 +430,6 @@ struct Journey: Decodable, Sendable {
         arriveText = c.string(.arriveText)
         arriveWhere = c.string(.arriveWhere)
         backupText = c.string(.backupText)
-        summary = c.string(.summary)
     }
 
     var boardDate: Date? { boardAt.flatMap(parseISODate) }
@@ -513,18 +472,8 @@ struct DayPlan: Decodable, Sendable {
     struct Item: Decodable, Identifiable, Sendable {
         struct Leave: Decodable, Sendable {
             let at: String
-            let estimated: Bool?
             let svc: String?
             let stop: String?
-        }
-        struct Timing: Decodable, Sendable {
-            let status: String?
-            let text: String?
-        }
-        struct OnBus: Decodable, Sendable {
-            let svc: String
-            let off: String?
-            let arrive: String?
         }
         let kind: String
         let key: String
@@ -536,13 +485,11 @@ struct DayPlan: Decodable, Sendable {
         let startsAt: String
         let endsAt: String?
         let leave: Leave?
-        let timing: Timing?
-        let onBus: OnBus?
         let removable: Bool
         var id: String { key }
 
         enum CodingKeys: String, CodingKey {
-            case kind, key, label, title, line, status, fromName, startsAt, endsAt, leave, timing, onBus, removable
+            case kind, key, label, title, line, status, fromName, startsAt, endsAt, leave, removable
         }
 
         init(from d: Decoder) throws {
@@ -557,23 +504,19 @@ struct DayPlan: Decodable, Sendable {
             startsAt = try c.decode(String.self, forKey: .startsAt)
             endsAt = c.string(.endsAt)
             leave = try? c.decodeIfPresent(Leave.self, forKey: .leave)
-            timing = try? c.decodeIfPresent(Timing.self, forKey: .timing)
-            onBus = try? c.decodeIfPresent(OnBus.self, forKey: .onBus)
             removable = c.bool(.removable) ?? false
         }
 
         var starts: Date? { parseISODate(startsAt) }
     }
     var items: [Item]
-    let note: String?
     let date: String?
 
-    enum CodingKeys: String, CodingKey { case items, note, date }
+    enum CodingKeys: String, CodingKey { case items, date }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         items = c.lenientList(Item.self, forKey: .items) ?? []
-        note = c.string(.note)
         date = c.string(.date)
     }
 }

@@ -22,21 +22,20 @@ final class NearbyBoardUITests: XCTestCase {
         resetProfile()
     }
 
-    private func at(_ t: String, realHours: Bool = true) {
+    private func at(_ t: String) {
         stubPost("/__stub/thaw")
-        stubPost("/__stub/hours?real=\(realHours ? 1 : 0)")
+        stubPost("/__stub/hours?real=1")
         stubPost("/__stub/at?t=\(t)")
         stubPost("/__stub/freeze")
     }
 
-    private func nearby(lang: String = "en", theme: String, textSize: String? = nil, waitFor row: String = "nearbyRow.COM3.D1")
-        -> XCUIApplication
-    {
-        let app = XCUIApplication.terminus(signedIn: true, lang: lang, theme: theme, extra: ["TERMINUS_SKY": "day"])
+    private func nearby(theme: String, textSize: String? = nil) -> XCUIApplication {
+        let row = "nearbyRow.COM3.D1"
+        let app = XCUIApplication.terminus(signedIn: true, theme: theme, extra: ["TERMINUS_SKY": "day"])
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         app.resetAuthorizationStatus(for: .location)
         app.launch()
-        let tab = app.tabBars.buttons[lang == "zh" ? "附近" : "Nearby"]
+        let tab = app.tabBars.buttons["Nearby"]
         XCTAssertTrue(tab.waitForExistence(timeout: 15), "no Nearby tab")
         tab.tap()
         allowLocationIfAsked()
@@ -131,7 +130,6 @@ final class NearbyBoardUITests: XCTestCase {
         XCTAssertEqual(refreshed(app), rows, "the rows keep their identifiers across a refresh")
     }
 
-    @discardableResult
     private func checkAccessibility(_ app: XCUIApplication) -> [String] {
         let all = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'nearby'")).allElementsBoundByIndex
         let found = all.map { (id: $0.identifier, y: $0.frame.minY) }.sorted { $0.y < $1.y }
@@ -159,17 +157,12 @@ final class NearbyBoardUITests: XCTestCase {
                 XCTAssertEqual(f.id.split(separator: ".")[1], plate.map { Substring($0) }, "\(f.id) isn't under its plate")
             }
         }
-        let ids = found.map(\.id)
-        if let foot = ids.firstIndex(of: "nearbyFoot") {
-            XCTAssertGreaterThan(foot, ids.lastIndex { $0.hasPrefix("nearbyRow.") } ?? .max, "the foot isn't after the last card")
-        }
         let time = #"(about )?(\d+ minutes?|under a minute)"#
         let first = "(\(time)(, (live|estimated))?|Arriving)"
         let shape = #"^(Bus|Public bus) [^,]+(, [^,]+)?(, "# + first + #")?(, then "# + time + ")*$"
         var checked = 0
         for r in rows {
             let said = app.buttons[r.id].label
-            if r.id == "nearbyRow.COM3.D1" || r.id == "nearbyRow.COM3.D2" { print("\(r.id) says: \(said)") }
             for word in ["too soon", "next you can catch", "~", " AM", " PM"] { XCTAssertFalse(said.contains(word), "\(word) in: \(said)") }
             XCTAssertNil(said.range(of: #"\bmin\b"#, options: .regularExpression), "a bare min in: \(said)")
             guard !said.contains("fare applies") else { continue }

@@ -81,13 +81,8 @@ private final class FrameTicker: NSObject {
     }
 }
 
-private struct SkyPullKey: EnvironmentKey { static let defaultValue: SkyPull? = nil }
-
 extension EnvironmentValues {
-    var skyPull: SkyPull? {
-        get { self[SkyPullKey.self] }
-        set { self[SkyPullKey.self] = newValue }
-    }
+    @Entry var skyPull: SkyPull?
 }
 
 extension View {

@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { SKIES, chrome } from '../../android/store/frame.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fonts = join(here, '../../web/public/assets/fonts');
@@ -76,51 +77,6 @@ const WATCH_SLIDES = [
 ];
 const SLIDES = PHONE ? IPHONE_SLIDES : WATCH ? WATCH_SLIDES : IPHONE_SLIDES.map((s) => (s.home ? NEARBY : s));
 
-const SKIES = {
-  dawn: {
-    s: ['#8fc1e8', '#b7d6ee', '#f1d6c2', '#f7c9a4'],
-    far: '#b3b0c3',
-    tree: '#6a7568',
-    city: '#cfc8d8',
-    ground: '#fafaf9',
-    road: '#d6cfc7',
-  },
-  day: {
-    s: ['#5ea8e5', '#8ec4ec', '#c7e2f4', '#e3f0f8'],
-    far: '#9fbcae',
-    tree: '#4f6f58',
-    city: '#b7cbd9',
-    ground: '#fafaf9',
-    road: '#d6cfc7',
-  },
-  golden: {
-    s: ['#78aadb', '#a7c3dc', '#f0cf9c', '#f4b46c'],
-    far: '#c4a983',
-    tree: '#5e5a42',
-    city: '#dcc6a2',
-    ground: '#f7f3ee',
-    road: '#d6cfc7',
-  },
-  dusk: {
-    s: ['#2c3566', '#4a4275', '#6c4260', '#e08a62'],
-    far: '#4b3f62',
-    tree: '#2c2440',
-    city: '#7d6a90',
-    ground: '#24202e',
-    road: '#4a4454',
-    dark: true,
-  },
-  night: {
-    s: ['#121a33', '#181a30', '#24243a', '#2e2a44'],
-    far: '#3a3550',
-    tree: '#4a4458',
-    city: '#45405f',
-    ground: '#1a1822',
-    road: '#3a3542',
-    dark: true,
-  },
-};
-
 const ROAD_Y = H - (1920 - 1866) * S;
 const DUO = DEVICE === 'duo';
 const BEZEL = PHONE ? 20 : DUO ? Math.round(W * 0.009) : WIDE ? Math.round(W * 0.014) : 16;
@@ -149,10 +105,6 @@ function panoramaScript({ dw = W, dh = H, scale = S, landY = LAND_Y, clear = tru
   const g = c.getContext('2d');
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const mix = (a, b, t) => { const x = hex(a), y = hex(b); return 'rgb(' + x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(',') + ')'; };
-  // How far along the day at x (in the drawing's units): whole numbers at the
-  // slides' middles, easing from one to the next across the join. A span
-  // ([x0, x1, from, to]) instead spreads the hours from..to evenly over x0..x1,
-  // without the easing, so no part of it changes faster than the rest.
   const at = (x) => {
     const f = SPAN
       ? Math.min(SPAN[3], Math.max(SPAN[2], SPAN[2] + ((x - SPAN[0]) / (SPAN[1] - SPAN[0])) * (SPAN[3] - SPAN[2])))
@@ -164,8 +116,6 @@ function panoramaScript({ dw = W, dh = H, scale = S, landY = LAND_Y, clear = tru
   };
   const col = (x, key, k) => { const [i, t] = at(x); const a = k === undefined ? P[i][key] : P[i][key][k], b = k === undefined ? P[i + 1][key] : P[i + 1][key][k]; return mix(a, b, t); };
   const dark = (x) => { const [i, t] = at(x); return (P[i].dark ? 1 : 0) * (1 - t) + (P[i + 1].dark ? 1 : 0) * t; };
-  // The sky, in strips, its horizon where the landscape's is.
-  // On a wide page the landscape starts above the page's top, so the higher stops are clamped to it.
   const stops = [0, 0.35, 0.62, 0.8].map((o) => o === 0 ? 0 : Math.max(0, (o * H * S + LAND_Y) / DH));
   for (let x = 0; x < DW * N; x += 4) {
     const gr = g.createLinearGradient(0, 0, 0, DH);
@@ -173,7 +123,6 @@ function panoramaScript({ dw = W, dh = H, scale = S, landY = LAND_Y, clear = tru
     g.fillStyle = gr;
     g.fillRect(x, 0, 4, DH);
   }
-  // Stars where it's dark: above the words, or beside the phones, never among them.
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let n = 0; n < 640; n++) {
@@ -185,9 +134,7 @@ function panoramaScript({ dw = W, dh = H, scale = S, landY = LAND_Y, clear = tru
     g.fillStyle = 'rgba(255,255,255,' + a.toFixed(2) + ')';
     g.beginPath(); g.arc(x, y, (rnd() < 0.15 ? 3.4 : 2.1) * ${Math.max(U, 0.45)}, 0, 7); g.fill();
   }
-  // From here on, the Play set's landscape in its own units.
   g.setTransform(S, 0, 0, S, 0, LAND_Y);
-  // The sun rising beside the first phone, setting behind Marina Bay Sands across the fourth join; the moon over the last.
   const disc = (x, y, r, fill, glow) => {
     const gl = g.createRadialGradient(x, y, r * 0.6, x, y, r * 2.6);
     gl.addColorStop(0, glow); gl.addColorStop(1, 'rgba(255,255,255,0)');
@@ -197,11 +144,9 @@ function panoramaScript({ dw = W, dh = H, scale = S, landY = LAND_Y, clear = tru
   disc(78, 1250, 58, '#fff1d6', 'rgba(255,241,214,0.45)');
   disc(4 * W - 30, 1440, 84, '#ffb37a', 'rgba(255,179,122,0.42)');
   disc(4 * W + 980, 1210, 40, '#fde9c9', 'rgba(253,233,201,0.25)');
-  // The far hills, one ridge the whole way, in each hour's colour.
   const farY = (x) => 1478 + 26 * Math.sin(x / 233) + 14 * Math.sin(x / 91 + 1.3) + 10 * Math.sin(x / 611 + 0.4);
   const nearY = (x) => 1652 + 16 * Math.sin(x / 377 + 2) + 9 * Math.sin(x / 143);
   const band = (key) => { const gr = g.createLinearGradient(0, 0, PW, 0); for (let x = 0; x <= PW; x += 90) gr.addColorStop(x / PW, col(x, key)); return gr; };
-  // The city on the far hills: Marina Bay Sands across the fourth join, clear of the towers here and there.
   g.fillStyle = band('city');
   const sands = (cx) => {
     const cy = farY(cx) + 6;
@@ -212,7 +157,6 @@ function panoramaScript({ dw = W, dh = H, scale = S, landY = LAND_Y, clear = tru
   for (const [x, w, h] of [[70, 46, 70], [1150, 60, 96], [1230, 34, 58], [3120, 50, 80], [4440, 70, 110], [4520, 36, 64], [5330, 54, 84]]) g.fillRect(x, farY(x) - h + 8, w, h);
   g.fillStyle = band('far');
   g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= PW; x += 6) g.lineTo(x, farY(x)); g.lineTo(PW, H); g.fill();
-  // Rain trees beside the phones.
   g.fillStyle = band('tree');
   const tree = (cx, s) => {
     const gy = nearY(cx) + 4;
@@ -222,14 +166,11 @@ function panoramaScript({ dw = W, dh = H, scale = S, landY = LAND_Y, clear = tru
     g.restore();
   };
   for (const [x, s] of [[64, 3.4], [1010, 2.6], [1150, 3.2], [2100, 3], [2250, 2.4], [3330, 3.4], [4180, 2.8], [4340, 3.6], [5320, 3]]) tree(x, s);
-  // The flag beside the first phone, as on Now.
   { const fx = 1000, fy = nearY(fx); g.fillStyle = band('tree'); g.fillRect(fx - 2, fy - 120, 4, 124); g.fillStyle = '#ef3340'; g.fillRect(fx + 2, fy - 120, 52, 17); g.fillStyle = '#f2efeb'; g.fillRect(fx + 2, fy - 103, 52, 17); }
-  // The near hill and the road along it.
   g.fillStyle = band('ground');
   g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= PW; x += 6) g.lineTo(x, nearY(x)); g.lineTo(PW, H); g.fill();
   g.fillStyle = band('road');
   for (let x = 12; x < PW; x += 84) { g.beginPath(); g.roundRect(x, 1866, 46, 7, 3.5); g.fill(); }
-  // Two shuttles on the road, each across a join: the morning's, and the night's with its lights on.
   const bus = (x, lit) => {
     g.save(); g.translate(x, 1866); g.scale(0.82, 0.82); g.translate(-x, -1866);
     const y = 1782, w = 300, h = 82;
@@ -333,7 +274,6 @@ function page(index, lang) {
     h1 { font-family: ${face}; font-weight: 700; font-size: ${zh ? 103 : 108}px; line-height: 1.08; letter-spacing: ${zh ? '0.01em' : '-0.025em'}; margin: 0; }
     h1 em { font-style: normal; color: ${accent}; }
     p { font-family: ${body}; font-weight: 500; font-size: ${zh ? 44 : 45}px; line-height: 1.35; color: ${muted}; margin: 30px auto 0; max-width: 1150px; text-wrap: pretty; }
-    /* An iPhone: a thin titanium-dark band, the screen's round corners, the Action button and volume keys on the left, the side button on the right. */
     .phone { position: absolute; top: ${PHONE_TOP}px; width: ${SCREEN_W}px; padding: ${BEZEL}px; border-radius: ${SCREEN_R + BEZEL}px;
       background: linear-gradient(145deg, #4a4a4f, #151517 40%, #2c2c30); box-shadow: 0 0 0 3px #5a5a60 inset, 0 0 0 7px #0d0d0f inset, 0 60px 110px rgba(10,12,30,0.35), 0 14px 36px rgba(10,12,30,0.22); }
     .phone::before, .phone::after { content: ''; position: absolute; width: 7px; background: linear-gradient(90deg, #2a2a2e, #4a4a50); }
@@ -412,23 +352,6 @@ function headerPage(HEADER) {
     <canvas id="pano" width="${Math.ceil(dw * SLIDES.length)}" height="${HEADER.h}"></canvas>
     <script>${panoramaScript(opts)}</script>
   </body></html>`;
-}
-
-function chrome() {
-  if (process.env.CHROME) return process.env.CHROME;
-  const cache = join(homedir(), 'Library/Caches/ms-playwright');
-  if (existsSync(cache)) {
-    for (const d of readdirSync(cache)
-      .filter((d) => /^chromium-\d+$/.test(d))
-      .sort()
-      .reverse()) {
-      const bin = join(cache, d, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing');
-      if (existsSync(bin)) return bin;
-    }
-  }
-  const app = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-  if (existsSync(app)) return app;
-  throw new Error('no Chromium: set CHROME to one');
 }
 
 const only = args[0];

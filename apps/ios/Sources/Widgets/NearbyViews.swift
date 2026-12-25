@@ -161,11 +161,10 @@ private struct HeadWords: View {
 
 struct NowClock: View {
     let inks: Inks
-    var size: CGFloat = 12
 
     var body: some View {
         (Text(verbatim: L("Now") + " ").foregroundColor(inks.muted) + Text(Date(), style: .time).foregroundColor(inks.ink))
-            .font(.system(size: size, weight: .medium))
+            .font(.system(size: 12, weight: .medium))
             .lineLimit(1)
             .environment(\.timeZone, .campus)
             .environment(\.locale, Locale(identifier: (Lang.zh ? "zh-Hans" : "en") + (Clock.hour12 ? "-u-hc-h12" : "-u-hc-h23")))

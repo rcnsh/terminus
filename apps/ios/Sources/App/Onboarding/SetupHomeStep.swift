@@ -142,7 +142,7 @@ private struct SetupHomePicker: View {
                     .font(.subheadline.weight(.semibold))
                     .frame(minHeight: 44)
             }
-            if let l = model.locating { SetupHint(l).announced(l) }
+            if let l = model.locating { SettingsHint(l).announced(l) }
         }
     }
 
@@ -167,7 +167,7 @@ private struct SetupHomePicker: View {
                 .accessibilityValue(L("%@ min", "\(model.homeWalkMin)"))
                 .accessibilityIdentifier("home.walk")
             }
-            SetupHint(L("Included in your departure time when your location isn't available."))
+            SettingsHint(L("Included in your departure time when your location isn't available."))
         }
     }
 }
@@ -191,7 +191,7 @@ struct SetupStopSign: View {
             .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
             .background(Color.surface2)
             .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
-            SetupFlowRow(spacing: 5) {
+            BusFlow(spacing: 5) {
                 ForEach(services, id: \.self) { BusBadge(svc: $0, color: campus.color($0), size: 12) }
             }
             .padding(.horizontal, 11)
@@ -203,46 +203,5 @@ struct SetupStopSign: View {
         .overlay(shape.strokeBorder(Color.line))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("%@: %@", name, services.joined(separator: ", ")))
-    }
-}
-
-struct SetupFlowRow: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var line: CGFloat = 0
-        var widest: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
-            if x > 0 && x + size.width > width {
-                y += line + spacing
-                x = 0
-                line = 0
-            }
-            x += size.width + spacing
-            widest = max(widest, x - spacing)
-            line = max(line, size.height)
-        }
-        return CGSize(width: proposal.width ?? widest, height: y + line)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX
-        var y = bounds.minY
-        var line: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
-            if x > bounds.minX && x + size.width > bounds.maxX {
-                y += line + spacing
-                x = bounds.minX
-                line = 0
-            }
-            s.place(at: CGPoint(x: x, y: y), proposal: .unspecified)
-            x += size.width + spacing
-            line = max(line, size.height)
-        }
     }
 }

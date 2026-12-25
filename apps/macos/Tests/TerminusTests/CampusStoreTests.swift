@@ -3,12 +3,6 @@ import Testing
 
 @testable import Terminus
 
-private func scratch() throws -> URL {
-    let d = FileManager.default.temporaryDirectory.appendingPathComponent("campus-\(UUID().uuidString)")
-    try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
-    return d
-}
-
 private func campus(_ name: String) -> Data {
     Data(#"{"stops":[{"code":"COM3","name":"\#(name)","lat":1.29,"lon":103.77}],"routes":{"D2":{"seq":["COM3"]}}}"#.utf8)
 }

@@ -100,11 +100,10 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
     let opposite: String?
     let oppositeAcross: Bool
     let oppositeName: String?
-    let distM: Int?
     let viaText: String?
     var id: String { stop.code }
 
-    enum CodingKeys: String, CodingKey { case stop, walkS, available, board, opposite, oppositeAcross, oppositeName, distM, viaText }
+    enum CodingKeys: String, CodingKey { case stop, walkS, available, board, opposite, oppositeAcross, oppositeName, viaText }
 
     func aged(got: Date?, now: Date) -> NearbyStop {
         guard let got else { return self }
@@ -121,7 +120,6 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
         opposite = nil
         oppositeAcross = true
         oppositeName = nil
-        distM = nil
         viaText = nil
     }
 
@@ -134,7 +132,6 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
         opposite = c.string(.opposite).flatMap { $0.isEmpty ? nil : $0 }
         oppositeAcross = c.bool(.oppositeAcross) ?? true
         oppositeName = c.string(.oppositeName)
-        distM = c.lenientInt(forKey: .distM)
         viaText = c.string(.viaText).flatMap { $0.isEmpty ? nil : $0 }
     }
 }
@@ -148,7 +145,6 @@ struct Board: Sendable {
     let available: Bool
     var rows: [BoardRow]
     let asOf: Date?
-    var distM: Int? = nil
     var got: Date? = nil
 
     func aged(_ now: Date) -> Board {
@@ -301,8 +297,7 @@ struct Stopped: Equatable {
 
     static func of(running: Bool, why: String?, resumesAt: String?, now: Date) -> Stopped? {
         guard !running else { return nil }
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = .campus
+        let cal = Calendar.campus
         let back = resumesAt.flatMap(parseISODate).flatMap { at -> Back? in
             guard at > now else { return nil }
             let days = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: at)).day ?? 0

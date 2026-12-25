@@ -3,7 +3,6 @@ import UIKit
 
 struct NowView: View {
     @Environment(AppModel.self) private var app
-    @Environment(Prefs.self) private var prefs
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize

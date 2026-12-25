@@ -72,12 +72,6 @@ struct ReportSheet: View {
         }
         .presentationDetents([.large])
         .centredSheet(fits: true)
-        .onAppear {
-            let a = app.answer
-            raw = a?.raw
-            line = a?.card?.line ?? a?.label ?? ""
-            fromNus = a?.card?.fromNus ?? false
-        }
     }
 
     private var page: some View {
@@ -282,12 +276,10 @@ struct GoLaterSheet: View {
 
     private var ok: some View {
         Button(L("OK")) {
-            var cal = Calendar(identifier: .gregorian)
-            cal.timeZone = .campus
-            let c = cal.dateComponents([.hour, .minute], from: time)
+            let atMin = SettingsTime.minutes(time, in: .campus)
             saving = true
             Task {
-                failure = await app.goLater(atMin: (c.hour ?? 0) * 60 + (c.minute ?? 0))
+                failure = await app.goLater(atMin: atMin)
                 saving = false
                 if failure == nil { dismiss() }
             }
@@ -298,9 +290,6 @@ struct GoLaterSheet: View {
 }
 
 func soonOnCampus(_ now: Date = ServerClock.now) -> Date {
-    var cal = Calendar(identifier: .gregorian)
-    cal.timeZone = .campus
-    let c = cal.dateComponents([.hour, .minute], from: now)
-    let m = min(23 * 60 + 55, ((c.hour ?? 0) * 60 + (c.minute ?? 0) + 30 + 4) / 5 * 5)
-    return cal.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: now) ?? now
+    let m = min(23 * 60 + 55, (SettingsTime.minutes(now, in: .campus) + 30 + 4) / 5 * 5)
+    return Calendar.campus.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: now) ?? now
 }

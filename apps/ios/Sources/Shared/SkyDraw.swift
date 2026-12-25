@@ -127,6 +127,10 @@ struct Inks {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var inks = Inks.page
+}
+
 let roadScale: CGFloat = 1.25
 let horizonHeight: CGFloat = 92 * roadScale
 

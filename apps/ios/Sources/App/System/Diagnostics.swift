@@ -52,7 +52,7 @@ enum Diagnostics {
             channel: Api.isBeta ? "beta" : "stable",
             debug: Servers.isDebug,
             ios: "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)",
-            device: model,
+            device: machineIdentifier(),
             language: Lang.header,
             server: Api.base,
             skewS: ServerClock.skew,
@@ -73,12 +73,6 @@ enum Diagnostics {
             remindAt: last?.0.card?.remindAt.flatMap(parseISODate),
             lastError: app.error
         )
-    }
-
-    private static var model: String {
-        var info = utsname()
-        uname(&info)
-        return withUnsafeBytes(of: &info.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
     }
 
     static func report(_ f: Facts, requests: [RequestLog.Entry], now: Date) -> String {

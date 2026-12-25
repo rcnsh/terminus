@@ -50,7 +50,7 @@ final class CampusStore {
         let dir = dir()
         let key = "\(dir.path)|\(zh)"
         if let k = await keptCopy(key, zh: zh, in: dir) {
-            if token != nil, MapFiles.CampusRead.of(age: k.savedAt.map { Date().timeIntervalSince($0) }) != .kept {
+            if token != nil, !MapFiles.isFresh(age: k.savedAt.map { Date().timeIntervalSince($0) }) {
                 check(key, zh: zh, in: dir, token: token, etag: k.etag, refused: refused)
             }
             return k.copy

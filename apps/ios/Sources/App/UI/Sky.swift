@@ -1,15 +1,6 @@
 import SwiftUI
 import UIKit
 
-private struct InksKey: EnvironmentKey { static let defaultValue = Inks.page }
-
-extension EnvironmentValues {
-    var inks: Inks {
-        get { self[InksKey.self] }
-        set { self[InksKey.self] = newValue }
-    }
-}
-
 extension View {
     func skyInk(light: Bool) -> some View {
         let i = Inks.sky(light: light)
@@ -21,7 +12,6 @@ extension View {
 final class SkyClock {
     static let shared = SkyClock()
     private(set) var phase = SkyPhase.at(Date())
-    private var timer: Timer?
 
     private init() {
         let next =
@@ -31,7 +21,6 @@ final class SkyClock {
             Task { @MainActor in SkyClock.shared.tick() }
         }
         RunLoop.main.add(t, forMode: .common)
-        timer = t
         tick()
     }
 
@@ -55,7 +44,6 @@ final class SkyClock {
 
 struct SkyBand<Content: View>: View {
     var moonLow = false
-    var moon = true
     @ViewBuilder var content: Content
     @Environment(\.colorScheme) private var scheme
     @Environment(\.skyPull) private var pull
@@ -64,12 +52,6 @@ struct SkyBand<Content: View>: View {
     @Environment(\.windowShort) private var short
     @State private var bandID = UUID()
     private let clock = SkyClock.shared
-
-    init(moonLow: Bool = false, moon: Bool = true, @ViewBuilder content: () -> Content) {
-        self.moonLow = moonLow
-        self.moon = moon
-        self.content = content()
-    }
 
     private static var low: CGFloat { 52 }
     private static var moonLine: CGFloat { 24 }
@@ -83,7 +65,7 @@ struct SkyBand<Content: View>: View {
         let pulling = m?.open ?? false
         let paint = pull?.paint
         let short = self.short
-        let moon = self.moon && !listPane && !(short && moonLow)
+        let moon = !listPane && !(short && moonLow)
         VStack(alignment: .leading, spacing: 0) {
             content.skyInk(light: p.lightInk)
             if short {

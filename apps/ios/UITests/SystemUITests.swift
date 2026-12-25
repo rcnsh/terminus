@@ -141,9 +141,7 @@ final class SystemUITests: XCTestCase {
         sleep(6)
         XCUIDevice.shared.press(.home)
         sleep(2)
-        let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.005))
-        top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)))
-        sleep(2)
+        openCoverSheet()
         for label in ["Always Allow", "Allow"] where springboard.buttons[label].exists {
             springboard.buttons[label].tap()
             sleep(1)
@@ -159,30 +157,12 @@ final class SystemUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
     }
 
-    @discardableResult
     func signal(_ kind: String, token: String) -> Bool {
-        func call(_ path: String, body: [String: Any]? = nil) -> [String: Any]? {
-            var req = URLRequest(url: URL(string: stub + path)!)
-            req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
-            if let body {
-                req.httpMethod = "POST"
-                req.setValue("application/json", forHTTPHeaderField: "content-type")
-                req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-            }
-            let done = DispatchSemaphore(value: 0)
-            nonisolated(unsafe) var out: [String: Any]?
-            URLSession.shared.dataTask(with: req) { data, _, _ in
-                out = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-                done.signal()
-            }.resume()
-            done.wait()
-            return out
-        }
-        let next = call("/api/me/next?lat=1.2913&lng=103.7805")
+        let next = apiJSON("GET", "/api/me/next?lat=1.2913&lng=103.7805", token: token)
         let card = next?["card"] as? [String: Any]
         let trip = (card?["actions"] as? [[String: Any]])?.first?["trip"] as? String
         guard let trip else { return false }
-        return call("/api/me/signal", body: ["kind": kind, "trip": trip]) != nil
+        return apiJSON("POST", "/api/me/signal", token: token, body: ["kind": kind, "trip": trip]) != nil
     }
 
     func testLockScreenWidgets() {

@@ -88,8 +88,6 @@ enum Pull {
         return (x + nv * dt, nv)
     }
 
-    static func roadBus(_ sign: CGFloat, _ far: CGFloat) -> CGFloat { roadBusX(sign, far) }
-
     static func hillSign(_ w: CGFloat) -> CGFloat { (w * 0.68).rounded() }
 }
 
@@ -105,7 +103,7 @@ struct PullScene: Equatable {
     static func road(_ width: CGFloat, _ road: Road) -> PullScene {
         let sign = roadSign(width)
         let card = road.stop ? road.bus : nil
-        return PullScene(width: width, sign: sign, home: card.map { Pull.roadBus(sign, $0.far) } ?? (road.shuttle ? shuttleX(width) : nil))
+        return PullScene(width: width, sign: sign, home: card.map { roadBusX(sign, $0.far) } ?? (road.shuttle ? shuttleX(width) : nil))
     }
 
     static func hill(_ width: CGFloat) -> PullScene { PullScene(width: width, sign: Pull.hillSign(width)) }

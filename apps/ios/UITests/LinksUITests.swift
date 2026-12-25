@@ -18,31 +18,22 @@ final class LinksUITests: XCTestCase {
         let tabs = app.tabBars.buttons
         for (link, tab) in [("map", "Map"), ("buses", "Stops"), ("settings", "Settings")] {
             app.open(URL(string: "terminus://\(link)")!)
-            XCTAssertTrue(selected(tabs[tab]), "terminus://\(link) didn't open \(tab)")
+            XCTAssertTrue(tabs[tab].waitForSelected(timeout: 10), "terminus://\(link) didn't open \(tab)")
         }
         app.open(URL(string: "terminus://place/mrt")!)
-        XCTAssertTrue(selected(app.buttons["chip.KR MRT"]))
+        XCTAssertTrue(app.buttons["chip.KR MRT"].waitForSelected(timeout: 10))
         XCTAssertTrue(tabs["Now"].isSelected)
         shot("link-place", app)
         app.open(URL(string: "terminus://nearby")!)
-        XCTAssertTrue(selected(tabs["Nearby"]), "terminus://nearby didn't open Nearby")
+        XCTAssertTrue(tabs["Nearby"].waitForSelected(timeout: 10), "terminus://nearby didn't open Nearby")
         allowLocationIfAsked()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'nearby.'")).firstMatch.waitForExistence(timeout: 15))
         shot("link-nearby", app)
         app.open(URL(string: "terminus://plan")!)
-        XCTAssertTrue(selected(app.buttons["chip.next"]))
+        XCTAssertTrue(app.buttons["chip.next"].waitForSelected(timeout: 10))
         XCTAssertTrue(tabs["Now"].isSelected)
         app.open(URL(string: "terminus://to/COM3?label=Somewhere")!)
         sleep(2)
         XCTAssertFalse(app.buttons["chip.Somewhere"].exists)
-    }
-
-    private func selected(_ e: XCUIElement, timeout: TimeInterval = 10) -> Bool {
-        let end = Date().addingTimeInterval(timeout)
-        while Date() < end {
-            if e.exists && e.isSelected { return true }
-            usleep(200_000)
-        }
-        return false
     }
 }

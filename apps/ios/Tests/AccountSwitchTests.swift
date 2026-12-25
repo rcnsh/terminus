@@ -1,4 +1,3 @@
-import CoreLocation
 import XCTest
 
 @testable import Terminus
@@ -39,13 +38,7 @@ private let (first, second) = ("first-token", "second-token")
             body:
                 #"{"date":"\#(today)","items":[{"kind":"class","key":"\#(trip)","label":"\#(place)","title":"\#(place)","status":"later","startsAt":"\#(today)T23:00:00+08:00"}]}"#
         )
-        let profile = String(decoding: SetupFiles.profile!.data, as: UTF8.self)
-        all[anon] = .init(
-            status: 201,
-            body:
-                #"{"token":"\#(first)","me":{"email":null,"anonymous":true,"onboarding":"full"},"profile":\#(profile),"profileVersion":"\"0\""}"#
-        )
-        all[save] = .init(body: profile, headers: ["etag": "\"1\""])
+        all.merge(FakeServer.newAccount(first)) { $1 }
         return all
     }
 

@@ -199,7 +199,7 @@ final class OnboardingModel {
             saver.say = { app.say($0) }
             let onlySeen = !saver.saving
             markSeen()
-            let saves = Task { await flush() }
+            let saves = Task { await saver.flush() }
             guard onlySeen else {
                 app.setupDone(
                     saves: Task {
@@ -291,8 +291,6 @@ final class OnboardingModel {
         saver.edit(by: editor) { change(&$0.json) }
     }
 
-    private func flush() async { await saver.flush() }
-
     struct Class: Identifiable, Hashable {
         let id: String
         let day: Int
@@ -329,7 +327,7 @@ final class OnboardingModel {
         message = nil
         defer { importing = false }
         guard await waitForAccount() else { return false }
-        await flush()
+        await saver.flush()
         let session = AppModel.shared.session
         do {
             let (r, tag) = try await api.importTimetable(share)

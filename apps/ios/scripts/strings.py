@@ -53,11 +53,9 @@ def dynamic():
             if f.endswith('.swift'):
                 p = os.path.join(root, f)
                 text = open(p, encoding='utf-8').read()
-                lines = text.split('\n')
                 for m in DYNAMIC.finditer(text):
                     n = text.count('\n', 0, m.start()) + 1
-                    if not lines[n - 1].lstrip().startswith('//'):
-                        out.append(f'{os.path.relpath(p, IOS)}:{n}')
+                    out.append(f'{os.path.relpath(p, IOS)}:{n}')
     return out
 
 
@@ -76,8 +74,6 @@ STRINGS = re.compile(r'^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;', r
 
 
 def read_strings(path):
-    if not os.path.exists(path):
-        return {}
     return {unescape(k): unescape(v) for k, v in STRINGS.findall(open(path, encoding='utf-8').read())}
 
 
@@ -155,7 +151,6 @@ def main():
             continue
         t = sorted(phrases[p])[0]
         tables.setdefault(t, {})[p] = zh
-    os.makedirs(ZH, exist_ok=True)
     for t, d in tables.items():
         write_strings(os.path.join(ZH, t + '.strings'), d)
     filled = len(missing) - len(still)

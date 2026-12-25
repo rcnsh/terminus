@@ -3,12 +3,6 @@ import Testing
 
 @testable import Terminus
 
-private func scratch() throws -> URL {
-    let d = FileManager.default.temporaryDirectory.appendingPathComponent("campus-\(UUID().uuidString)")
-    try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
-    return d
-}
-
 private func campus(_ name: String) -> Data {
     Data(#"{"stops":[{"code":"COM3","name":"\#(name)","lat":1.29,"lon":103.77}],"routes":{"D2":{"seq":["COM3"]}}}"#.utf8)
 }
@@ -61,12 +55,12 @@ private final class Reader {}
 }
 
 @Test func whatALookDoesByTheKeptCopysAge() {
-    #expect(MapFiles.CampusRead.of(age: nil) == .wait)
-    #expect(MapFiles.CampusRead.of(age: 0) == .kept)
-    #expect(MapFiles.CampusRead.of(age: 3599) == .kept)
-    #expect(MapFiles.CampusRead.of(age: 3600) == .keptThenCheck)
-    #expect(MapFiles.CampusRead.of(age: 30 * 24 * 3600) == .keptThenCheck, "a copy of any age is still shown")
-    #expect(MapFiles.CampusRead.of(age: -60) == .keptThenCheck, "a clock set back asks again")
+    #expect(!MapFiles.isFresh(age: nil))
+    #expect(MapFiles.isFresh(age: 0))
+    #expect(MapFiles.isFresh(age: 3599))
+    #expect(!MapFiles.isFresh(age: 3600))
+    #expect(!MapFiles.isFresh(age: 30 * 24 * 3600))
+    #expect(!MapFiles.isFresh(age: -60), "a clock set back asks again")
 }
 
 @MainActor @Test func anOldCopyShowsAtOnceAndIsReplacedInPlace() async throws {
@@ -118,7 +112,7 @@ private final class Reader {}
     }
     _ = try await s.load(Reader(), token: "t") { _ in }
     await soon { (savedAt(dir).map { Date().timeIntervalSince($0) } ?? .infinity) < 60 }
-    #expect(MapFiles.CampusRead.of(age: savedAt(dir).map { Date().timeIntervalSince($0) }) == .kept)
+    #expect(MapFiles.isFresh(age: savedAt(dir).map { Date().timeIntervalSince($0) }))
     _ = try await s.load(Reader(), token: "t") { _ in }
     try await Task.sleep(for: .milliseconds(50))
     #expect(await server.asked.count == 1)

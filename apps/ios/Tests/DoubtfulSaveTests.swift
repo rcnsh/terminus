@@ -2,7 +2,7 @@ import XCTest
 
 @testable import Terminus
 
-private final class DoubtfulServer: @unchecked Sendable {
+final class DoubtfulServer: @unchecked Sendable {
     private struct State {
         var stored: [String: Any]
         var tag = 1
@@ -10,6 +10,7 @@ private final class DoubtfulServer: @unchecked Sendable {
         var readFails: (any Error)?
         var onRead: (@MainActor @Sendable () -> Void)?
         var puts: [(body: [String: Any], match: String?)] = []
+        var kept: [[String: Any]] = []
         var gets = 0
     }
 
@@ -34,6 +35,7 @@ private final class DoubtfulServer: @unchecked Sendable {
         }
     }
     var puts: [(body: [String: Any], match: String?)] { locked { $0.puts } }
+    var kept: [[String: Any]] { locked { $0.kept } }
     var gets: Int { locked { $0.gets } }
 
     var wire: ProfileWire {
@@ -58,6 +60,7 @@ private final class DoubtfulServer: @unchecked Sendable {
                     if failure?.saves != false {
                         s.stored = sent
                         s.tag += 1
+                        s.kept.append(sent)
                     }
                     if let failure { throw failure.error }
                     return (body, "\(s.tag)")
@@ -72,7 +75,7 @@ private final class DoubtfulServer: @unchecked Sendable {
 
     private let doubtful: [any Error] = [
         ApiError(status: 500, message: "It broke"), ApiError(status: 502, message: "It broke"),
-        ApiError(status: 503, message: "It broke", retryAfter: 30), URLError(.timedOut), URLError(.networkConnectionLost),
+        ApiError(status: 503, message: "It broke"), URLError(.timedOut), URLError(.networkConnectionLost),
         URLError(.cannotParseResponse),
     ]
 
