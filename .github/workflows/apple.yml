@@ -53,8 +53,8 @@ jobs:
           if passed "$IOS"; then echo "ios=true" >> "$GITHUB_OUTPUT"; fi
 
   mac:
-    needs: changes
-    if: needs.changes.outputs.mac-passed != 'true'
+    needs: [changes, ios-unit-build]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.mac-passed != 'true' }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -113,7 +113,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        half: [slowest, rest]
+        part: [one, two, rest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: boot the simulator
@@ -129,12 +129,18 @@ jobs:
       - name: unit tests
         id: unit
         env:
-          HALF: ${{ matrix.half }}
-          SLOWEST: LateListTests TwoSignInsTests EndedSignInsTests OpeningTests
+          PART: ${{ matrix.part }}
+          ONE: LateListTests EndedSignInsTests CardWaitTests MapStarTests
+          TWO: TwoSignInsTests PairInSetupTests OpeningTests AccountSwitchTests ReturnToTabsTests
         run: |
-          [ "$HALF" = slowest ] && PICK=-only-testing || PICK=-skip-testing
+          case "$PART" in
+            one) PICK=-only-testing NAMES=$ONE ;;
+            two) PICK=-only-testing NAMES=$TWO ;;
+            rest) PICK=-skip-testing NAMES="$ONE $TWO" ;;
+            *) exit 1 ;;
+          esac
           SUITES=()
-          for s in $SLOWEST; do SUITES+=("$PICK:TerminusTests/$s"); done
+          for s in $NAMES; do SUITES+=("$PICK:TerminusTests/$s"); done
           RUN=$(find "$RUNNER_TEMP/tests" -maxdepth 1 -name '*.xctestrun')
           xcodebuild test-without-building -xctestrun "$RUN" -destination "id=$SIM" "${SUITES[@]}" -resultBundlePath "$RUNNER_TEMP/unit.xcresult" -quiet
       - name: how many ran, and for how long
