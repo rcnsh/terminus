@@ -293,7 +293,7 @@ function Home({ nav }) {
   const pick = (r) => {
     setPicked(r);
     setMode(r ? 'hall' : 'off');
-    if (!r) return;
+    if (!r) return setMsg('');
     setStop(r.stops[0]);
     setWalk(String(r.walkMin));
     setMsg(t("Stops for {0} added. The app won't direct you home when you're already there.", r.name));
