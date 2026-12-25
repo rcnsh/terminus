@@ -487,42 +487,7 @@ struct Destination: Decodable, Hashable {
 }
 
 func rankDestinations(_ all: [Destination], _ query: String, max: Int = 8) -> [Destination] {
-    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    let q = trimmed.lowercased()
-    guard !q.isEmpty else { return [] }
-    let norm = { (s: String) in s.lowercased().replacingOccurrences(of: #"[\s\-_]+"#, with: "", options: .regularExpression) }
-    let nq = norm(q)
-    let kinds = ["timetable", "place", "class", "service", "stop", "landmark", "building", "room"]
-    func kindRank(_ k: String) -> Int { kinds.firstIndex(of: k) ?? kinds.count }
-    func words(_ s: String) -> [Substring] { s.split(whereSeparator: { $0.isWhitespace || "()·,/&-".contains($0) }) }
-    func same(_ a: String, _ b: String) -> Bool { a.utf16.elementsEqual(b.utf16) }
-    func starts(_ a: some StringProtocol, _ p: String) -> Bool { a.utf16.starts(with: p.utf16) }
-    func contains(_ a: String, _ p: String) -> Bool { a.range(of: p, options: .literal) != nil }
-    func score(_ d: Destination) -> Int {
-        let names = [d.code.lowercased(), d.label.lowercased()] + (d.aliases ?? []).map { $0.lowercased() }
-        let code: String? = nq.isEmpty ? nil : norm(d.code)
-        if names.contains(where: { same($0, q) }) || code.map({ same($0, nq) }) == true { return 0 }
-        if names.contains(where: { starts($0, q) }) || code.map({ starts($0, nq) }) == true { return 1 }
-        if names.contains(where: { words($0).contains { starts($0, q) } }) { return 2 }
-        if names.contains(where: { contains($0, q) }) { return 3 }
-        return -1
-    }
-    return all.enumerated()
-        .filter { $0.element.kind != "room" || trimmed.utf16.count >= 2 }
-        .map { (i: $0.offset, d: $0.element, s: score($0.element)) }
-        .filter { $0.s >= 0 }
-        .sorted { a, b in
-            if a.s != b.s { return a.s < b.s }
-            let ka = kindRank(a.d.kind)
-            let kb = kindRank(b.d.kind)
-            if ka != kb { return ka < kb }
-            let la = a.d.label.utf16.count
-            let lb = b.d.label.utf16.count
-            if la != lb { return la < lb }
-            return a.i < b.i
-        }
-        .prefix(max)
-        .map(\.d)
+    SearchRank.rank(all, query, max: max) { SearchRank.Key(kind: $0.kind, code: $0.code, label: $0.label, aliases: $0.aliases ?? []) }
 }
 
 enum Target: Hashable {
