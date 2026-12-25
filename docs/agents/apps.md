@@ -169,6 +169,19 @@ iPhone changes reach users only through a release
   - `scripts/run.sh [udid] [server]` builds into `build/dd` and runs the
     app on a simulator against the dev stub (`http://localhost:8787`), or
     `default` for the build's own server.
+  - `scripts/unit-tests.sh [udid[,udid]] [suite …]` builds the unit tests
+    into `build/unit` and runs them all, or only the suites and tests named
+    (`NoteTests`, `OpeningTests/testALinkToThePlanAsksOnce`), then prints
+    how many ran and each failure with its line, from
+    `build/unit-tests-1.xcresult`. It finds a simulator leased from Simlock
+    in Simlock's own device set, so it runs on a lease as well as on one of
+    Xcode's. Given two simulators it runs the suites in its `FIRST` on the
+    first and every other suite on the second, both at once: 193 s for the
+    whole run against 345 s on one (December 2026). Lease the second one
+    only for a whole run and give it back after, since the pool is shared,
+    and balance `FIRST` by the times `scripts/test-times.py` prints for the
+    two results. Xcode's own parallel testing would clone the simulator
+    behind Simlock's back, which is why the script takes two leases.
   - `scripts/ui-tests.sh [udid] [suite]` starts a stub on `PORT` (8799
     unless set), logging to `build/stub.log`, where the sign-in tests read
     their codes (`TERMINUS_STUB_LOG`), stops it by its PID after, and
