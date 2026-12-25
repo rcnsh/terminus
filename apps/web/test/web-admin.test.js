@@ -5,6 +5,7 @@ import { memoryStorage, web } from './_web.mjs';
 
 const { Accounts, attention, derive, keyRows } = await web('admin/views.js');
 const { html, render } = await web('assets/ui.js');
+const { Chart, ticks } = await web('admin/charts.js');
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -312,4 +313,26 @@ test('Accounts shows todayâ€™s sign-in emails by who asked, where the Overviewâ€
     [false, true, true, false],
   );
   for (const none of [[], undefined]) assert.deepEqual(cells(none), [['None asked for yet.']]);
+});
+
+test('a chart of whole counts labels its axis in whole numbers, whatever its highest bar', () => {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  const axis = (top) => {
+    render(null, root);
+    render(
+      html`<${Chart} rows=${[{ label: '23 Oct', short: '23', values: [top] }]} series=${[{ name: 'Sign-ups', color: '#000' }]} />`,
+      root,
+    );
+    return [...root.querySelectorAll('g > text.tick')].map((x) => x.textContent);
+  };
+  assert.deepEqual(axis(8), ['0', '2', '4', '6', '8']);
+  assert.deepEqual(axis(9), ['0', '5', '10']);
+  assert.deepEqual(axis(10), ['0', '5', '10']);
+  for (let top = 1; top <= 1_000; top++) {
+    const ys = ticks(top);
+    assert.ok(ys.every(Number.isInteger), `${top}: ${ys}`);
+    assert.ok(ys[0] === 0 && ys.at(-1) >= top, `${top}: ${ys}`);
+  }
+  assert.deepEqual(ticks(10, 4, false), [0, 2.5, 5, 7.5, 10], 'a chart of seconds or shares may still step by 2.5');
 });
