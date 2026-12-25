@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Testing
 
@@ -59,4 +60,553 @@ extension TokenStoreTests {
         await until { asked() == 2 }
         #expect(app.error == nil && asked() == 2)
     }
+
+    @MainActor @Test func aClassWhoseRemovalFailsIsPutBackWhereItWas() async throws {
+        let rows = ["a", "b"].map {
+            #"{"kind":"class","key":"\#($0)","label":"\#($0)","title":"\#($0)","status":"later","startsAt":"2026-08-27T02:00:00Z"}"#
+        }
+        let app = await launched(holding: ["/api/me/next", "/api/me/day"])
+        defer { quit(app) }
+        let day = #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[\#(rows.joined(separator: ","))]}"#
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: day)
+        FakeServer.answer("/api/me/signal", status: 500)
+        FakeServer.release("/api/me/next")
+        FakeServer.release("/api/me/day")
+        await until { app.day != nil && !app.loading }
+        app.removeFromToday(try #require(app.day?.items.first))
+        #expect(app.day?.items.map(\.key) == ["b"])
+        await until { app.removeFailed != nil }
+        #expect(app.day?.items.map(\.key) == ["a", "b"] && app.removed == nil && app.removeFailed?.key == "a")
+    }
+
+    @MainActor private func today(_ keys: String) async -> AppModel {
+        let app = await launched(holding: ["/api/me/next", "/api/me/day"])
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list(keys))
+        FakeServer.release("/api/me/next")
+        FakeServer.release("/api/me/day")
+        await until { app.day != nil && !app.loading }
+        FakeServer.hold("/api/me/signal")
+        FakeServer.answer("/api/me/signal", status: 500)
+        return app
+    }
+
+    @MainActor private func remove(_ keys: String, from app: AppModel) async throws {
+        for key in keys {
+            let asked = FakeServer.waiting("/api/me/signal")
+            app.removeFromToday(try #require(app.day?.items.first { $0.key == String(key) }))
+            await until { FakeServer.waiting("/api/me/signal") == asked + 1 }
+        }
+    }
+
+    @MainActor private func shown(_ app: AppModel) -> String { app.day?.items.map(\.key).joined() ?? "" }
+
+    @MainActor private func fail(_ key: Character, _ out: inout String, in app: AppModel) async throws {
+        let n = try #require(out.firstIndex(of: key))
+        app.removeFailed = nil
+        FakeServer.releaseNth(out.distance(from: out.startIndex, to: n), "/api/me/signal")
+        out.remove(at: n)
+        await until(within: 5) { app.removeFailed?.key == String(key) }
+    }
+
+    @MainActor @Test(arguments: ["ab", "ba", "bc", "cb", "ac", "abc", "acb", "bac", "bca", "cab", "cba"])
+    func classesWhoseRemovalsFailComeBackInTheirOrder(_ removed: String) async throws {
+        for failing in Set([removed, String(removed.reversed()), String(removed.sorted())]) {
+            let app = await today("abcd")
+            defer { quit(app) }
+            try await remove(removed, from: app)
+            var out = removed
+            for key in failing {
+                try await fail(key, &out, in: app)
+                #expect(shown(app) == "abcd".filter { !out.contains($0) }, "removed \(removed), failing \(failing)")
+            }
+        }
+    }
+
+    @MainActor @Test func aClassComesBackInItsPlaceAfterAFreshListAndAnUndo() async throws {
+        let app = await today("bcd")
+        defer { quit(app) }
+        try await remove("bcd", from: app)
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("abc"))
+        FakeServer.answer("/api/me/signal", status: 200)
+        FakeServer.releaseNth(2, "/api/me/signal")
+        await until(within: 5) { shown(app) == "a" }
+        FakeServer.answer("/api/me/signal", status: 500)
+        app.undoRemove()
+        var out = "bc"
+        try await fail("c", &out, in: app)
+        #expect(shown(app) == "ac")
+        try await fail("b", &out, in: app)
+        #expect(shown(app) == "abc")
+    }
+
+    @MainActor private func reopened() async -> AppModel {
+        #expect(TokenStore.write(FakeServer.token))
+        Kept.save(.next, Data(#"{"label":"kept","mode":"trip","places":[]}"#.utf8), for: FakeServer.token)
+        Kept.save(.day, Data(list("abc").utf8), for: FakeServer.token)
+        FakeServer.start(holding: ["/api/me/next", "/api/me/signal"])
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("abcd"))
+        let app = AppModel(snapshot: true)
+        app.paired = true
+        app.showKept()
+        app.start(waiting: true)
+        await until(within: 5) { FakeServer.asked.contains("/api/me/day") && FakeServer.asked.contains("/api/me/next") }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(shown(app) == "abc")
+        return app
+    }
+
+    @MainActor @Test(arguments: [(true, 200), (true, 500), (false, 200), (false, 500)])
+    func aRemovedClassStaysOutOfAListAskedForBefore(_ takenFirst: Bool, _ card: Int) async throws {
+        let app = await reopened()
+        defer { quit(app) }
+        try await remove("b", from: app)
+        FakeServer.answer("/api/me/day", status: 503)
+        FakeServer.answer("/api/me/next", status: card)
+        let taken = {
+            FakeServer.release("/api/me/signal")
+            await until(within: 5) { FakeServer.asked.filter { $0 == "/api/me/day" }.count == 2 }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        if takenFirst { try await taken() }
+        FakeServer.release("/api/me/next")
+        await until(within: 5) { !app.loading && (card == 200 ? app.plan?.label == "D2" : takenFirst || app.error != nil) }
+        #expect(shown(app) == "acd")
+        if !takenFirst { try await taken() }
+        #expect(!shown(app).contains("b") && app.removeFailed == nil)
+    }
+
+    @MainActor private func launchedOfflineAfterQuitting(_ app: AppModel) -> AppModel {
+        app.stop()
+        let again = AppModel(snapshot: true)
+        again.showKept()
+        return again
+    }
+
+    @MainActor @Test(arguments: ["sending", "taken", "failed", "undone"])
+    func aRemovedClassIsNotInTheListTheNextLaunchShows(_ then: String) async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        FakeServer.answer("/api/me/day", status: 503)
+        try await remove("b", from: app)
+        #expect(app.day?.answeredAt != nil)
+        let answered = app.day?.answeredAt
+        if then == "taken" { FakeServer.answer("/api/me/signal", status: 200) }
+        if then == "undone" { app.undoRemove() } else if then != "sending" { FakeServer.release("/api/me/signal") }
+        if then == "failed" { await until(within: 5) { app.removeFailed != nil } }
+        if then == "taken" { await until(within: 5) { FakeServer.asked.filter { $0 == "/api/me/day" }.count == 2 && !app.loading } }
+        let again = launchedOfflineAfterQuitting(app)
+        defer { quit(again) }
+        #expect(shown(again) == (["failed", "undone"].contains(then) ? "abc" : "ac"))
+        #expect(abs(try #require(again.day?.answeredAt).timeIntervalSince(try #require(answered))) < 0.01)
+        #expect(again.day?.items.first?.startsAt == "2026-08-27T01:00:00Z")
+    }
+
+    @MainActor @Test(arguments: [true, false]) func aListAskedForBeforeARemovalIsKeptWithoutTheClass(_ takenFirst: Bool) async throws {
+        let app = await reopened()
+        defer { quit(app) }
+        try await remove("b", from: app)
+        FakeServer.answer("/api/me/day", status: 503)
+        if takenFirst {
+            FakeServer.release("/api/me/signal")
+            await until(within: 5) { FakeServer.asked.filter { $0 == "/api/me/day" }.count == 2 }
+        }
+        FakeServer.release("/api/me/next")
+        await until(within: 5) { shown(app) == "acd" }
+        let again = launchedOfflineAfterQuitting(app)
+        defer { quit(again) }
+        #expect(shown(again) == "acd")
+    }
+
+    @MainActor @Test func aClassRemovedFromTheKeptListAndPutBackIsKeptAgain() async throws {
+        let app = await reopened()
+        defer { quit(app) }
+        try await remove("b", from: app)
+        FakeServer.answer("/api/me/signal", status: 500)
+        FakeServer.release("/api/me/signal")
+        await until(within: 5) { app.removeFailed != nil }
+        #expect(shown(app) == "abc")
+        let again = launchedOfflineAfterQuitting(app)
+        defer { quit(again) }
+        #expect(shown(again) == "abc")
+    }
+
+    @MainActor @Test(arguments: [true, false]) func skippingEveryTripStaysWhateverListComesLater(_ olderListWaits: Bool) async throws {
+        let signal = "/api/me/signal"
+        let app = olderListWaits ? await reopened() : await today("abc")
+        defer { quit(app) }
+        FakeServer.hold(signal)
+        FakeServer.answer("/api/me/day", status: 503)
+        FakeServer.answer(signal, status: 200)
+        FakeServer.answer(signal, to: FakeServer.token, with: #"{"label":"AWAY","mode":"free","places":[]}"#)
+        app.signal(CardAction(id: "away", label: "", trip: "a"))
+        await until(within: 5) { FakeServer.waiting(signal) == 1 }
+        #expect(shown(app) == "abc")
+        FakeServer.release(signal)
+        await until(within: 5) { app.plan?.label == "AWAY" && !app.signalling }
+        #expect(shown(app) == "" && app.day != nil)
+        FakeServer.release("/api/me/next")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(shown(app) == "")
+        let again = launchedOfflineAfterQuitting(app)
+        #expect(shown(again) == "")
+    }
+
+    @MainActor @Test func tripsSkippedForTheDayComeBackWithTheUndo() async throws {
+        let signal = "/api/me/signal"
+        let app = await today("abc")
+        defer { quit(app) }
+        FakeServer.answer("/api/me/day", status: 503)
+        FakeServer.answer(signal, status: 200)
+        for (id, rows) in [("away", ""), ("back", "abc")] {
+            FakeServer.hold(signal)
+            app.signal(CardAction(id: id, label: "", trip: "a"))
+            await until(within: 5) { FakeServer.waiting(signal) == 1 }
+            FakeServer.release(signal)
+            await until(within: 5) { !app.signalling }
+            #expect(shown(app) == rows)
+            #expect(shown(launchedOfflineAfterQuitting(app)) == rows)
+        }
+        FakeServer.answer("/api/me/day", status: 200)
+        app.signal(CardAction(id: "away", label: "", trip: "a"))
+        await until(within: 5) { !app.signalling }
+        #expect(shown(app) == "abc", "a list asked for after the answer is shown whole")
+    }
+
+    @MainActor @Test func aDayThatCouldNotBeSkippedKeepsItsTrips() async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        app.signal(CardAction(id: "away", label: "", trip: "a"))
+        await until(within: 5) { FakeServer.waiting("/api/me/signal") == 1 }
+        FakeServer.release("/api/me/signal")
+        await until(within: 5) { !app.signalling }
+        #expect(app.error != nil && shown(app) == "abc" && shown(launchedOfflineAfterQuitting(app)) == "abc")
+    }
+
+    @MainActor @Test(arguments: [true, false]) func anUndoThatFailsLeavesTheClassRemoved(_ takenFirst: Bool) async throws {
+        let signal = "/api/me/signal"
+        let app = await reopened()
+        defer { quit(app) }
+        FakeServer.answer("/api/me/day", status: 503)
+        FakeServer.answer(signal, to: FakeServer.token, with: #"{"label":"WITHOUT B","mode":"trip","places":[]}"#)
+        try await remove("b", from: app)
+        if takenFirst { FakeServer.releaseNth(0, signal) }
+        if takenFirst { await until(within: 5) { app.plan?.label == "WITHOUT B" } }
+        app.undoRemove()
+        await until(within: 5) { FakeServer.waiting(signal) == (takenFirst ? 1 : 2) }
+        FakeServer.answer(signal, status: 500)
+        FakeServer.releaseNth(takenFirst ? 0 : 1, signal)
+        await until(within: 5) { app.error != nil }
+        FakeServer.answer(signal, status: 200)
+        FakeServer.release(signal)
+        FakeServer.release("/api/me/next")
+        await until(within: 5) { app.plan?.label == "D2" || app.plan?.label == "WITHOUT B" }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!shown(app).contains("b") && shown(app).hasPrefix("ac"))
+        let again = launchedOfflineAfterQuitting(app)
+        #expect(!shown(again).contains("b") && again.plan?.label == app.plan?.label)
+    }
+
+    @MainActor @Test(arguments: ["remove", "undo", "fail"]) func aRestartBetweenTwoRemovalsBringsNothingBack(_ second: String) async throws
+    {
+        let signal = "/api/me/signal"
+        let app = await today("abcd")
+        FakeServer.answer("/api/me/day", status: 503)
+        FakeServer.answer(signal, status: 200)
+        FakeServer.answer(signal, to: FakeServer.token, with: #"{"label":"AFTER A","mode":"trip","places":[]}"#)
+        try await remove("a", from: app)
+        FakeServer.release(signal)
+        await until(within: 5) { app.plan?.label == "AFTER A" && !app.loading }
+        FakeServer.hold(signal, "/api/me/next")
+        let again = launchedOfflineAfterQuitting(app)
+        again.paired = true
+        defer { quit(again) }
+        #expect(shown(again) == "bcd" && again.plan?.label == "AFTER A")
+        try await remove("b", from: again)
+        if second == "undo" { again.undoRemove() }
+        if second == "fail" {
+            FakeServer.answer(signal, status: 500)
+            FakeServer.release(signal)
+            await until(within: 5) { again.removeFailed != nil }
+        }
+        let last = launchedOfflineAfterQuitting(again)
+        #expect(shown(last) == (second == "remove" ? "cd" : "bcd") && last.plan?.label == "AFTER A")
+    }
+
+    @MainActor @Test func aCardAskedForBeforeAButtonsAnswerDoesNotReplaceIt() async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        FakeServer.hold("/api/me/next")
+        FakeServer.answer("/api/me/signal", to: FakeServer.token, with: #"{"label":"AFTER","mode":"trip","places":[]}"#)
+        FakeServer.answer("/api/me/signal", status: 200)
+        app.planFetched = nil
+        let refresh = Task { await app.refresh(waiting: false) }
+        await until(within: 5) { FakeServer.waiting("/api/me/next") == 1 }
+        try await remove("b", from: app)
+        FakeServer.release("/api/me/signal")
+        await until(within: 5) { app.plan?.label == "AFTER" }
+        FakeServer.answer("/api/me/next", status: 200)
+        FakeServer.releaseNth(0, "/api/me/next", saying: #"{"label":"BEFORE","mode":"trip","places":[]}"#)
+        _ = await refresh.value
+        await until(within: 5) { FakeServer.waiting("/api/me/next") == 1 }
+        let again = launchedOfflineAfterQuitting(app)
+        defer { quit(again) }
+        #expect(again.plan?.label == "AFTER" && app.plan?.label == "AFTER")
+        FakeServer.releaseNth(0, "/api/me/next", saying: #"{"label":"NEWEST","mode":"trip","places":[]}"#)
+        await until(within: 5) { app.plan?.label == "NEWEST" }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(FakeServer.waiting("/api/me/next") == 0)
+    }
+
+    @MainActor @Test func aRemovalThatFailsBringsTheClassBackFromTheNewestList() async throws {
+        let app = await reopened()
+        defer { quit(app) }
+        try await remove("b", from: app)
+        FakeServer.release("/api/me/next")
+        await until(within: 5) { shown(app) == "acd" }
+        FakeServer.answer("/api/me/signal", status: 500)
+        FakeServer.release("/api/me/signal")
+        await until(within: 5) { app.removeFailed?.key == "b" }
+        #expect(shown(app) == "abcd")
+    }
+
+    @MainActor @Test(arguments: [(200, true), (200, false), (500, true), (500, false)])
+    func aClassRemovedAgainStaysRemovedWhateverTheFirstRemovalSays(_ first: Int, _ arrivesLast: Bool) async throws {
+        let signal = "/api/me/signal"
+        let app = await today("abc")
+        defer { quit(app) }
+        FakeServer.answer(signal, status: 200)
+        try await remove("b", from: app)
+        app.undoRemove()
+        await until(within: 5) { FakeServer.waiting(signal) == 2 }
+        FakeServer.releaseNth(1, signal)
+        await until(within: 5) { shown(app) == "abc" }
+        try await remove("b", from: app)
+        for n in arrivesLast ? [1, 0] : [0, 0] {
+            let isFirst = arrivesLast ? n == 0 : FakeServer.waiting(signal) == 2
+            FakeServer.answer("/api/me/day", status: isFirst && !arrivesLast ? 200 : 503)
+            FakeServer.answer(signal, status: isFirst ? first : 200)
+            FakeServer.releaseNth(n, signal)
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(shown(app) == "ac" && app.removeFailed == nil && app.removed?.key == "b")
+        }
+    }
+
+    @MainActor @Test func aListAskedForAfterTheRemovalOrTheUndoIsShownWhole() async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        FakeServer.answer("/api/me/signal", status: 200)
+        try await remove("b", from: app)
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("ac"))
+        FakeServer.release("/api/me/signal")
+        await until(within: 5) { FakeServer.asked.filter { $0 == "/api/me/day" }.count == 2 && !app.loading }
+        #expect(shown(app) == "ac")
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("abc"))
+        app.undoRemove()
+        await until(within: 5) { shown(app) == "abc" }
+    }
+
+    @MainActor @Test(arguments: [true, false]) func aFailureIsNotSaidForARemovalThatWasUndone(_ undoTaken: Bool) async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        try await remove("b", from: app)
+        app.undoRemove()
+        await until(within: 5) { FakeServer.waiting("/api/me/signal") == 2 }
+        if undoTaken {
+            FakeServer.answer("/api/me/signal", status: 200)
+            FakeServer.releaseNth(1, "/api/me/signal")
+            await until(within: 5) { shown(app) == "abc" }
+            FakeServer.answer("/api/me/signal", status: 500)
+        }
+        FakeServer.release("/api/me/signal")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.removeFailed == nil && shown(app) == "abc")
+    }
+
+    @MainActor @Test(arguments: [true, false]) func aRemovalThatFailsAfterTheDayWasSkippedBringsNothingBack(_ newerList: Bool) async throws
+    {
+        let signal = "/api/me/signal"
+        let app = await today("abc")
+        defer { quit(app) }
+        try await remove("b", from: app)
+        app.signal(CardAction(id: "away", label: "", trip: "a"))
+        await until(within: 5) { FakeServer.waiting(signal) == 2 }
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list(""))
+        FakeServer.answer("/api/me/day", status: newerList ? 200 : 503)
+        FakeServer.answer(signal, status: 200)
+        FakeServer.releaseNth(1, signal)
+        await until(within: 5) { !app.signalling }
+        #expect(shown(app) == "")
+        FakeServer.answer(signal, status: 500)
+        FakeServer.releaseNth(0, signal)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(shown(app) == "" && app.removeFailed == nil && shown(launchedOfflineAfterQuitting(app)) == "")
+        guard newerList else { return }
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("abc"))
+        app.dayFetched = nil
+        await app.refresh(waiting: false)
+        await until(within: 5) { shown(app) == "abc" }
+        FakeServer.hold(signal)
+        try await remove("b", from: app)
+        FakeServer.release(signal)
+        await until(within: 5) { app.removeFailed?.key == "b" }
+        #expect(shown(app) == "abc", "a class removed after the skip still comes back")
+    }
+
+    private func turnTheServersClock(by days: Double) throws {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "GMT")
+        f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        let date = f.string(from: Date().addingTimeInterval(days * 86_400))
+        let headers = ["cache-control": "no-store", "date": date]
+        let url = try #require(URL(string: "http://127.0.0.1"))
+        ServerClock.observe(try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)))
+    }
+
+    @MainActor @Test func yesterdaysSkipDoesNotEmptyTodaysList() async throws {
+        let signal = "/api/me/signal"
+        defer { try? turnTheServersClock(by: 0) }
+        try turnTheServersClock(by: -1)
+        let app = await today("ab")
+        defer { quit(app) }
+        FakeServer.answer(signal, status: 200)
+        app.signal(CardAction(id: "away", label: "", trip: "a"))
+        await until(within: 5) { FakeServer.waiting(signal) == 1 }
+        try turnTheServersClock(by: 0)
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("cd"))
+        app.dayFetched = nil
+        await app.refresh(waiting: false)
+        await until(within: 5) { shown(app) == "cd" }
+        FakeServer.answer("/api/me/day", status: 503)
+        FakeServer.release(signal)
+        await until(within: 5) { !app.signalling }
+        #expect(shown(app) == "cd" && app.day?.date == OfflineDay.sgtDate(ServerClock.now))
+        #expect(shown(launchedOfflineAfterQuitting(app)) == "cd")
+    }
+
+    @MainActor @Test func aSkipPressedUnderYesterdaysListCountsForToday() async throws {
+        let signal = "/api/me/signal"
+        defer { try? turnTheServersClock(by: 0) }
+        try turnTheServersClock(by: -1)
+        let app = await today("ab")
+        defer { quit(app) }
+        try turnTheServersClock(by: 0)
+        FakeServer.answer(signal, status: 200)
+        FakeServer.hold("/api/me/day")
+        app.dayFetched = nil
+        app.planFetched = nil
+        await app.refresh(waiting: false)
+        await until(within: 5) { FakeServer.waiting("/api/me/day") == 1 && !app.loading }
+        app.signal(CardAction(id: "away", label: "", trip: "a"))
+        await until(within: 5) { FakeServer.waiting(signal) == 1 }
+        FakeServer.releaseNth(0, "/api/me/day", saying: list("cd"))
+        await until(within: 5) { shown(app) == "cd" }
+        FakeServer.answer("/api/me/day", status: 503)
+        FakeServer.release("/api/me/day")
+        FakeServer.release(signal)
+        await until(within: 5) { !app.signalling }
+        #expect(app.day?.date == OfflineDay.sgtDate(ServerClock.now) && shown(app) == "")
+        #expect(shown(launchedOfflineAfterQuitting(app)) == "")
+    }
+
+    @MainActor @Test(arguments: [200, 500]) func yesterdaysRemovalLeavesTodaysListAlone(_ status: Int) async throws {
+        let signal = "/api/me/signal"
+        let app = await today("")
+        defer { quit(app) }
+        let (day, yesterday) = (OfflineDay.sgtDate(ServerClock.now), OfflineDay.sgtDate(ServerClock.now.addingTimeInterval(-86_400)))
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("ab").replacingOccurrences(of: day, with: yesterday))
+        app.dayFetched = nil
+        await app.refresh(waiting: false)
+        await until(within: 5) { app.day?.date == yesterday && shown(app) == "ab" }
+        try await remove("a", from: app)
+        #expect(shown(app) == "b")
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("acd"))
+        app.dayFetched = nil
+        await app.refresh(waiting: false)
+        await until(within: 5) { app.day?.date == day }
+        #expect(shown(app) == "acd", "a way home has the same key every day")
+        FakeServer.answer("/api/me/day", status: 503)
+        FakeServer.answer(signal, status: status)
+        FakeServer.release(signal)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(shown(app) == "acd" && shown(launchedOfflineAfterQuitting(app)) == "acd")
+    }
+
+    @MainActor @Test(arguments: ["skipped", "away"]) func aListPutAsideBeforeAPressBringsNothingBack(_ press: String) async throws {
+        let place = Moving()
+        let locator = Locator(standIn: place, longestS: 0.2, nearbyS: 0.1)
+        let app = await launched(holding: ["/api/me/next", "/api/me/day"], from: locator)
+        defer { quit(app) }
+        let (cards, lists) = ({ FakeServer.waiting("/api/me/next") }, { FakeServer.waiting("/api/me/day") })
+        await until(within: 5) { cards() == 1 && lists() == 1 }
+        FakeServer.releaseNth(0, "/api/me/next")
+        await until(within: 5) { app.plan != nil && !app.loading }
+        app.stop()
+        FakeServer.releaseNth(0, "/api/me/day", saying: "nonsense")
+        try await Task.sleep(for: .milliseconds(100))
+        place.metres = 400
+        let moved = Task { await app.refresh(waiting: true) }
+        await until(within: 5) { cards() == 1 && lists() == 1 }
+        FakeServer.answer("/api/me/next", status: 503)
+        FakeServer.releaseNth(0, "/api/me/next")
+        _ = await moved.value
+        FakeServer.releaseNth(0, "/api/me/day", saying: list("abc"))
+        await until(within: 5) { lists() == 1 }
+        #expect(app.day == nil, "put aside until the card is from there too")
+        FakeServer.answer("/api/me/next", status: 200)
+        FakeServer.releaseNth(0, "/api/me/day", saying: list("abc"))
+        await until(within: 5) { shown(app) == "abc" }
+        let left = press == "away" ? "" : "ac"
+        if press == "away" { app.signal(CardAction(id: "away", label: "", trip: "a")) } else { app.removeFromToday(app.day!.items[1]) }
+        await until(within: 5) { lists() == 1 }
+        FakeServer.releaseNth(0, "/api/me/day", saying: list(left))
+        await until(within: 5) { lists() == 0 && !app.signalling && shown(app) == left }
+        try await Task.sleep(for: .milliseconds(150))
+        app.planFetched = nil
+        let there = Task { await app.refresh(waiting: true) }
+        await until(within: 5) { cards() == 1 }
+        FakeServer.releaseNth(0, "/api/me/next")
+        _ = await there.value
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(shown(app) == left && shown(launchedOfflineAfterQuitting(app)) == left)
+    }
+
+    @MainActor @Test(arguments: [true, false]) func theCardOfAnEarlierPressDoesNotReplaceALaterOnes(_ undoing: Bool) async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        let signal = "/api/me/signal"
+        FakeServer.answer(signal, status: 200)
+        try await remove("a", from: app)
+        if undoing { app.undoRemove() } else { try await remove("b", from: app) }
+        await until(within: 5) { FakeServer.waiting(signal) == 2 }
+        FakeServer.hold("/api/me/next")
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list(undoing ? "abc" : "c"))
+        FakeServer.releaseNth(1, signal, saying: #"{"label":"LATER","mode":"trip","places":[]}"#)
+        await until(within: 5) { app.plan?.label == "LATER" }
+        FakeServer.releaseNth(0, signal, saying: #"{"label":"EARLIER","mode":"trip","places":[]}"#)
+        await until(within: 5) { FakeServer.waiting("/api/me/next") == 1 }
+        #expect(app.plan?.label == "LATER" && launchedOfflineAfterQuitting(app).plan?.label == "LATER")
+        FakeServer.releaseNth(0, "/api/me/next", saying: #"{"label":"NEWEST","mode":"trip","places":[]}"#)
+        await until(within: 5) { app.plan?.label == "NEWEST" }
+        #expect(shown(app) == (undoing ? "abc" : "c"))
+    }
+}
+
+@MainActor private final class Moving: PlaceStandIn {
+    var status = CLAuthorizationStatus.authorizedAlways
+    var metres = 0.0
+    var held: CLLocation? {
+        CLLocation(
+            coordinate: CLLocationCoordinate2D(latitude: 1.2915 + metres / 111_320, longitude: 103.7828), altitude: 0,
+            horizontalAccuracy: 10, verticalAccuracy: 10, timestamp: Date())
+    }
+    func next() async -> CLLocation? { held }
+}
+
+private func list(_ keys: String) -> String {
+    let hours = ["a": 1, "b": 2, "c": 3, "d": 4]
+    let rows = keys.map {
+        #"{"kind":"class","key":"\#($0)","label":"\#($0)","title":"\#($0)","status":"later","startsAt":"2026-08-27T0\#(hours[String($0)]!):00:00Z","removable":true}"#
+    }
+    return #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[\#(rows.joined(separator: ","))]}"#
 }

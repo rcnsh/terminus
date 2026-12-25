@@ -431,7 +431,12 @@ private struct ServerSection: View {
                 }
             }
             .pickerStyle(.radioGroup)
-            .onChange(of: chosen) { _, base in Servers.choose(base) { chosen = Api.base } }
+            .onChange(of: chosen) { _, base in
+                Task {
+                    if base != Api.base { await AppModel.shared.settleQuestion() }
+                    Servers.choose(base) { chosen = Api.base }
+                }
+            }
             Hint(
                 L(
                     "Which server this app talks to. Only terminus's own are here. terminus starts again to switch, and the dev stub keeps its own sign-in."
@@ -672,10 +677,11 @@ struct AddEmail: View {
         VStack(alignment: .leading, spacing: 8) {
             if let c = app.chooseSetup {
                 Text(L("%@ already has a setup. Which do you want to keep?", c.email)).fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Button(L("Keep the account's")) { app.keepSetup(mac: false) }
-                    Button(L("Keep this Mac's")) { app.keepSetup(mac: true) }
+                ViewThatFits(in: .horizontal) {
+                    HStack { choices }
+                    VStack(alignment: .leading) { choices }
                 }
+                .disabled(app.signingIn)
             } else if let w = app.signInWaiting {
                 Text(L("Sent to %@. Not there after a minute? Check your spam folder. The code works for 15 minutes.", w.email))
                     .fixedSize(horizontal: false, vertical: true)
@@ -697,10 +703,16 @@ struct AddEmail: View {
                     Button(app.signingIn ? L("Sending…") : L("Email me a code")) {
                         app.signIn(email: email.trimmingCharacters(in: .whitespaces))
                     }
-                    .disabled(!emailOK || app.signingIn)
+                    .disabled(!emailOK || app.signingIn || app.deleting)
                 }
             }
             if let e = app.signInError { Text(e).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(e) }
         }
+    }
+
+    @ViewBuilder private var choices: some View {
+        Button(L("Keep the account's")) { app.keepSetup(mac: false) }
+        Button(L("Keep this Mac's")) { app.keepSetup(mac: true) }
+        Button(L("Cancel")) { app.cancelSignIn() }
     }
 }

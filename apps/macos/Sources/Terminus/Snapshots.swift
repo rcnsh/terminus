@@ -107,6 +107,7 @@
                             ],"note":null}
                             """
                         m.day = try! JSONDecoder().decode(DayPlan.self, from: Data(dayJSON.utf8))
+                        m.day?.answeredAt = Date()
                         m.removed = try! JSONDecoder().decode(
                             DayPlan.Item.self,
                             from: Data(
@@ -126,6 +127,7 @@
                             ],"note":null}
                             """
                         m.day = try! JSONDecoder().decode(DayPlan.self, from: Data(dayJSON.utf8))
+                        m.day?.answeredAt = Date()
                         m.removeFailed = ("b", "Couldn't reach terminus. Check your connection and try again.")
                         return m
                     }()
@@ -162,6 +164,17 @@
             }
         }
 
+        private static func fullDay(_ day: Data) -> Data {
+            var o = try! JSONSerialization.jsonObject(with: day) as! [String: Any]
+            let row = { (key: String, title: String, status: String, at: String) in
+                ["kind": "class", "key": key, "label": title, "title": title, "status": status, "startsAt": at] as [String: Any]
+            }
+            let over = row("over", "MA1100 @ LT21", "done", "2026-08-27T00:00:00Z")
+            let skipped = row("skipped", "ES2660 @ COM1", "skipped", "2026-08-27T01:30:00Z")
+            o["items"] = [over, skipped] + (o["items"] as! [[String: Any]])
+            return try! JSONSerialization.data(withJSONObject: o)
+        }
+
         static func renderReopening(to dir: String) {
             defer { Lang.snapshotTable = nil }
             let answers = URL(fileURLWithPath: #filePath)
@@ -183,6 +196,7 @@
                     }
                     m.places = card("class-bus.json").places ?? []
                     m.day = day
+                    m.day?.answeredAt = parseISODate("2026-08-27T01:00:00Z")
                     m.clock = now
                     return m
                 }
@@ -192,8 +206,23 @@
                 }
                 let fresh = later.addingTimeInterval(-1_080)
                 let evening = later.addingTimeInterval(50_400)
+                let full = try! JSONDecoder().decode(DayPlan.self, from: fullDay(read("day.json")))
                 let cases: [(String, AppModel, Date)] = [
                     ("old", model(), later),
+                    ("list-normal", model(at: fresh, day: full), fresh),
+                    ("list-old-updating", model(day: full), later),
+                    ("list-old-failed", with(model(day: full)) { $0.error = L("Offline") }, later),
+                    (
+                        "list-old-card-fresh",
+                        with(model(at: fresh, day: full)) { $0.day?.answeredAt = fresh.addingTimeInterval(-1_200) }, fresh
+                    ),
+                    (
+                        "list-fresh-card-old",
+                        with(model(day: full)) {
+                            $0.day?.answeredAt = later
+                            $0.error = L("Offline")
+                        }, later
+                    ),
                     ("old-place", model("place.json"), later),
                     ("old-riding", model("riding.json", at: evening), evening),
                     ("old-arrived", model("arrived.json", at: evening), evening),

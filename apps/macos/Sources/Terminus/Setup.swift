@@ -5,20 +5,30 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum ProfileLists {
-    private static let unordered: Set = ["trips", "manual", "usual"]
+    private static let unordered: Set = ["trips", "manual", "usual", "once"]
+    private static let withVenues: Set = ["trips", "manual"]
+    private static let venueMax = 40
 
-    static func landed(_ sent: [String: Any], _ held: [String: Any]) -> Bool {
-        Set(sent.keys) == Set(held.keys)
+    static func landed(_ sent: [String: Any], _ held: [String: Any], today: String = OfflineDay.sgtDate(ServerClock.now)) -> Bool {
+        let (sent, held) = (comparable(sent, today: today), comparable(held, today: today))
+        return Set(sent.keys) == Set(held.keys)
             && sent.keys.allSatisfy { key in
-                guard unordered.contains(key), let a = items(sent[key]), let b = items(held[key]) else {
+                guard named(key), let a = items(key, sent[key]), let b = items(key, held[key]) else {
                     return sent[key] as? NSObject == held[key] as? NSObject
                 }
-                return counts(a) == counts(b)
+                return unordered.contains(key) ? counts(a) == counts(b) : a == b
             }
     }
 
+    private static func comparable(_ profile: [String: Any], today: String) -> [String: Any] {
+        var out = profile
+        out["limits"] = nil
+        if let once = profile["once"] as? [[String: Any]] { out["once"] = once.filter { ($0["date"] as? String ?? today) >= today } }
+        return out
+    }
+
     static func same(_ key: String, _ a: Any?, _ b: Any?) -> Bool {
-        guard unordered.contains(key) || key == "places", let a = items(a), let b = items(b) else {
+        guard named(key), let a = items(key, a), let b = items(key, b) else {
             return a as? NSObject == b as? NSObject
         }
         return Set(a) == Set(b)
@@ -26,16 +36,30 @@ enum ProfileLists {
 
     private static func counts(_ list: [NSObject]) -> [NSObject: Int] { list.reduce(into: [:]) { $0[$1, default: 0] += 1 } }
 
-    private static func items(_ list: Any?) -> [NSObject]? {
+    private static func named(_ key: String) -> Bool { unordered.contains(key) || key == "places" }
+
+    private static func items(_ key: String, _ list: Any?) -> [NSObject]? {
         (list as? [[String: Any]])?.map { item in
             var tidy = item
-            for key in ["label", "venue"] { if let text = item[key] as? String { tidy[key] = oneLine(text) } }
+            if let label = item["label"] as? String { tidy["label"] = oneLine(label) }
+            if withVenues.contains(key) {
+                tidy["venue"] = oneLine(cut(item["venue"] as? String ?? "", to: venueMax))
+            }
             return tidy as NSDictionary
         }
     }
 
+    private static func cut(_ text: String, to max: Int) -> String {
+        let units = text.utf16.prefix(max)
+        return String(decoding: units.last.map(UTF16.isLeadSurrogate) == true ? units.dropLast() : units, as: UTF16.self)
+    }
+
     private static func oneLine(_ text: String) -> String {
-        text.split { $0.isWhitespace || $0.unicodeScalars.allSatisfy { $0.value < 32 || $0.value == 127 } }.joined(separator: " ")
+        text.unicodeScalars.split(whereSeparator: isGap).map { String($0) }.joined(separator: " ")
+    }
+
+    private static func isGap(_ c: Unicode.Scalar) -> Bool {
+        c.value < 32 || c.value == 0x7F || c.value == 0xFEFF || (c.properties.isWhitespace && c.value != 0x85)
     }
 }
 
@@ -455,17 +479,21 @@ final class SetupModel {
             } catch let e as ApiError where e.status == 412 && tries < 3 {
                 guard current(mine) else { return }
                 version = nil
-            } catch let lost as URLError where [.timedOut, .networkConnectionLost].contains(lost.code) {
+            } catch  where Self.mayHaveLanded(error) {
                 guard current(mine) else { return }
                 version = nil
-                let (data, tag) = try await server.read()
+                guard let (data, tag) = try? await server.read(), let held = try? object(data) else { throw error }
                 guard current(mine) else { return }
-                let held = try object(data)
                 (confirmed, version) = (held, tag)
-                guard ProfileLists.landed(next, held) else { throw lost }
+                guard ProfileLists.landed(next, held) else { throw error }
                 return
             }
         }
+    }
+
+    private static func mayHaveLanded(_ error: any Error) -> Bool {
+        if let e = error as? ApiError { return e.status >= 500 }
+        return [.timedOut, .networkConnectionLost, .cannotParseResponse].contains((error as? URLError)?.code)
     }
 
     private struct Lost {

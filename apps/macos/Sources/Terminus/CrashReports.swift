@@ -162,11 +162,9 @@ struct CrashReportStore: Sendable {
     var limit = 5
 
     static var standard: CrashReportStore {
-        let base =
-            Bench.folder ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return CrashReportStore(
-            dir: base.appendingPathComponent(Bundle.main.bundleIdentifier ?? "terminus").appendingPathComponent("CrashReports"))
+        CrashReportStore(
+            dir: (Bench.folder ?? AppData.support).appendingPathComponent(Bundle.main.bundleIdentifier ?? "terminus")
+                .appendingPathComponent("CrashReports"))
     }
 
     func add(_ report: CrashReport) {

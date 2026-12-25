@@ -3,7 +3,6 @@ import Foundation
 import Security
 
 enum TokenStore {
-    nonisolated(unsafe) static var service = Bench.keychainService ?? "sh.rcn.terminus" { didSet { keychainDone = false } }
     private static let account = "device-token"
 
     private enum Lookup {
@@ -22,10 +21,7 @@ enum TokenStore {
     }
 
     static var fileURL: URL {
-        (folder
-            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(
-                folderName, isDirectory: true))
-            .appendingPathComponent("device-token")
+        (folder ?? AppData.support.appendingPathComponent(folderName, isDirectory: true)).appendingPathComponent("device-token")
     }
 
     private static func lookup() -> Lookup {
@@ -58,6 +54,30 @@ enum TokenStore {
         return nil
     }
 
+    private static var questionURL: URL { fileURL.deletingLastPathComponent().appendingPathComponent("question-token") }
+
+    static var inQuestion: String? {
+        get {
+            let kind = try? FileManager.default.attributesOfItem(atPath: questionURL.path)[.type] as? FileAttributeType
+            guard kind == .typeRegular else { return nil }
+            return (try? String(contentsOf: questionURL, encoding: .utf8)).flatMap { $0.isEmpty ? nil : $0 }
+        }
+        set {
+            if let newValue {
+                writePrivately(Data(newValue.utf8), to: questionURL)
+            } else {
+                try? FileManager.default.removeItem(at: questionURL)
+            }
+        }
+    }
+
+    static var inTheWay: Bool {
+        guard let there = try? FileManager.default.attributesOfItem(atPath: fileURL.path) else { return false }
+        return there[.immutable] as? Bool == true || !FileManager.default.isReadableFile(atPath: fileURL.path)
+    }
+
+    static func writeAgain(_ token: String) { writePrivately(Data(token.utf8), to: fileURL) }
+
     @discardableResult
     static func write(_ token: String?) -> Bool {
         Kept.clear()
@@ -79,11 +99,9 @@ enum TokenStore {
             let tmp = dir.appendingPathComponent(".\(file.lastPathComponent)-\(UUID().uuidString)")
             defer { try? fm.removeItem(at: tmp) }
             guard fm.createFile(atPath: tmp.path, contents: data, attributes: [.posixPermissions: 0o600]) else { return false }
-            if fm.fileExists(atPath: file.path) {
-                _ = try fm.replaceItemAt(file, withItemAt: tmp)
-            } else {
-                try fm.moveItem(at: tmp, to: file)
-            }
+            if rename(tmp.path, file.path) == 0 { return true }
+            _ = try fm.replaceItemAt(file, withItemAt: tmp)
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
             return true
         } catch {
             return false
@@ -93,7 +111,7 @@ enum TokenStore {
     private static var keychainQuery: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: AppData.keychainService,
             kSecAttrAccount as String: account,
         ]
     }

@@ -14,7 +14,9 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         var statuses: [String: Int] = [:]
         var bodies: [String: String] = [:]
         var senders: [String: [String]] = [:]
+        var servers: Set<String> = []
         var perPlace: [String: (status: Int, body: String)] = [:]
+        var ended: Set<String> = []
     }
 
     private static let lock = NSLock()
@@ -36,6 +38,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     ]
 
     static var asked: [String] { lock.withLock { state.asked } }
+    static var servers: Set<String> { lock.withLock { state.servers } }
     static func latitudes(_ path: String) -> [String?] { lock.withLock { state.places[path] ?? [] } }
 
     private static let registered = URLProtocol.registerClass(FakeServer.self)
@@ -57,6 +60,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     }
     static func senders(_ path: String) -> [String] { lock.withLock { state.senders[path] ?? [] } }
     static func answer(_ path: String, status: Int) { lock.withLock { state.statuses[path] = status } }
+    static func end(_ token: String) { _ = lock.withLock { state.ended.insert(token) } }
 
     static func release(_ path: String) {
         let ready = lock.withLock {
@@ -68,12 +72,16 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         for r in ready { r.answer() }
     }
 
-    static func releaseFirst(_ path: String, saying body: String) {
-        let first = lock.withLock {
-            state.waiting.firstIndex { $0.path == path }.map { state.waiting.remove(at: $0) }
+    static func releaseFirst(_ path: String, saying body: String) { releaseNth(0, path, saying: body) }
+
+    static func releaseNth(_ n: Int, _ path: String, saying body: String? = nil) {
+        let one = lock.withLock {
+            let ours = state.waiting.indices.filter { state.waiting[$0].path == path }
+            return ours.indices.contains(n) ? state.waiting.remove(at: ours[n]) : nil
         }
-        first?.answer(body)
+        one?.answer(body)
     }
+    static func waiting(_ path: String) -> Int { lock.withLock { state.waiting.filter { $0.path == path }.count } }
 
     private var token: String { String((request.value(forHTTPHeaderField: "authorization") ?? "").dropFirst("Bearer ".count)) }
     private var path: String { request.url?.path ?? "" }
@@ -83,7 +91,9 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     override class func canInit(with request: URLRequest) -> Bool {
         request.value(forHTTPHeaderField: "authorization")?.hasPrefix("Bearer \(tokenStart)") == true
-            || ["/api/auth/anon", "/api/auth/app/start", "/api/auth/app/code", "/api/pair", "/favicon.svg"].contains(request.url?.path)
+            || [
+                "/api/auth/anon", "/api/auth/app/start", "/api/auth/app/code", "/api/auth/app/poll", "/api/pair", "/favicon.svg",
+            ].contains(request.url?.path)
     }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
@@ -91,6 +101,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         let wait = Self.lock.withLock {
             guard token.isEmpty || token.hasPrefix(Self.current) else { return false }
             Self.state.asked.append(path)
+            Self.state.servers.insert(String((request.url?.absoluteString ?? "").prefix { $0 != "?" }.dropLast(path.count)))
             Self.state.places[path, default: []].append(lat)
             Self.state.senders[path, default: []].append(token)
             Self.state.senders["\(request.httpMethod ?? "GET") \(path)", default: []].append(token)
@@ -104,7 +115,8 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     private func answer(_ body: String? = nil) {
         let (status, own) = Self.lock.withLock {
             let here = Self.state.perPlace["\(path) \(lat ?? "-")"]
-            return (here?.status ?? Self.state.statuses[path] ?? 200, here?.body ?? Self.state.bodies["\(path) \(token)"])
+            let ended = Self.state.ended.contains(token) && path != "/api/auth/logout"
+            return (ended ? 401 : here?.status ?? Self.state.statuses[path] ?? 200, here?.body ?? Self.state.bodies["\(path) \(token)"])
         }
         let http = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])!
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)

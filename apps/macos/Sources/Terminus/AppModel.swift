@@ -29,12 +29,25 @@ final class AppModel {
     }
     private var signInTask: Task<Void, Never>?
     private var signInRequest: SignInRequest?
+    private var unanswered: SignInRequest?
+    private var signInsOnTheirWay = 0
+    private var codeOnItsWay = false
+    private var pollOnItsWay = false
 
     var anonymous = UserDefaults.standard.bool(forKey: "anonymous") {
         didSet { UserDefaults.standard.set(anonymous, forKey: "anonymous") }
     }
     var chooseSetup: (token: String, email: String)?
+    private(set) var deleting = false
+    var deleteError: String?
     private var anonToken: String?
+    private enum LostReply: Equatable {
+        case delete, answer
+        case code(String)
+    }
+    private var lostReply: LostReply? { didSet { lostNotes += 1 } }
+    private var lostNotes = 0
+    private var signInNotKept = false
 
     struct AddedPlace: Codable, Hashable {
         let code: String
@@ -77,10 +90,13 @@ final class AppModel {
     var day: DayPlan?
     var dayFetched: Date?
     private var dayFrom: Here?
-    private var dayWaiting: (day: DayPlan, from: Here, token: String)?
-    private var dayAhead: (day: DayPlan, from: Here, token: String, at: Date)?
+    private var dayWaiting: (day: DayPlan, from: Here, token: String, asked: Int)?
+    private var dayAhead: (day: DayPlan, from: Here, token: String, asked: Int, at: Date)?
     private var planFrom: Here?
     private var planAnswersAButton = false
+    private var cardsTaken = 0
+    private var presses = 0
+    private var newestAnswered = 0
     private var dayPlace: Here?
     private var dayFailures = 0
     private var listIsForElsewhere = false
@@ -91,6 +107,16 @@ final class AppModel {
     var removedBefore: String?
     private var removedTask: Task<Void, Never>?
     var removeFailed: (key: String, message: String)?
+    private var leaving: [(item: DayPlan.Item, whole: [DayPlan.Item])] = []
+    private var goneBefore: [String: (date: String?, asked: Int)] = [:]
+    private var undone: Set<String> = []
+    private var putBackByHand: Set<String> = []
+    private var awayBefore: (date: String?, asked: Int)?
+    private var removals = 0
+    private var newestRemoval: [String: Int] = [:]
+    private var listsAsked = 0
+    private var dayAsked = 0
+    private var newestList: [DayPlan.Item] = []
     private var removeFailedTask: Task<Void, Never>?
 
     private(set) var leaveAlerts = LeaveNotifier.shared.enabled
@@ -195,6 +221,7 @@ final class AppModel {
         isSnapshot = snapshot
         self.locator = locator
         if snapshot { return }
+        endLeftQuestion()
         let token = TokenStore.read()
         paired = token != nil
         showKept(for: token)
@@ -223,14 +250,27 @@ final class AppModel {
 
     private func restartClock() { if clockTask != nil { startClock() } }
 
-    private func catchUpClock() {
-        let now = ServerClock.now
+    func catchUpClock(at now: Date = ServerClock.now) {
         let aged = [plan, shown].contains { isOld($0, at: now) != isOld($0, at: clock) }
-        if aged || menuTitle(at: now) != menuTitle(at: clock) { clock = now }
+        let nextDay = OfflineDay.sgtDate(now) != OfflineDay.sgtDate(clock)
+        if aged || nextDay || listIsOld(at: now) != listIsOld(at: clock) || menuTitle(at: now) != menuTitle(at: clock) { clock = now }
     }
 
     func untilOld(at now: Date) -> TimeInterval {
-        [plan, shown].compactMap { $0?.staleAt?.timeIntervalSince(now) }.filter { $0 > 0 }.map { $0 + 0.1 }.reduce(30, min)
+        [plan?.staleAt, shown?.staleAt, day?.answeredAt?.addingTimeInterval(Self.listOldS), OfflineDay.midnight(after: now)]
+            .compactMap { $0?.timeIntervalSince(now) }.filter { $0 > 0 }.map { $0 + 0.1 }.reduce(30, min)
+    }
+
+    nonisolated static let listOldS: TimeInterval = 15 * 60
+
+    nonisolated static func isListOld(answeredAt: Date?, at now: Date, under card: NextAnswer?) -> Bool {
+        guard let answeredAt, now.timeIntervalSince(answeredAt) < listOldS else { return true }
+        guard let card, card.isOld(at: now) else { return false }
+        return card.wentOldAt.map { answeredAt < $0 } ?? true
+    }
+
+    func listIsOld(at now: Date) -> Bool {
+        Self.isListOld(answeredAt: day?.answeredAt, at: now, under: target == .plan ? plan : nil)
     }
 
     var today: DayPlan? {
@@ -275,23 +315,25 @@ final class AppModel {
         }
         if Kept.isAnotherAccounts(than: token) { startOver() }
         lastToken = token
-        guard let next = Kept.read(.next, as: NextAnswer.self, for: token) else { return showKeptDay(for: token) }
-        ServerClock.start(skew: next.skew)
+        let next = Kept.read(.next, as: NextAnswer.self, for: token)
+        let list = Kept.read(.day, as: DayPlan.self, for: token)
+        guard let skew = next?.skew ?? list?.skew else { return }
+        ServerClock.start(skew: skew)
         let now = now ?? ServerClock.now
         clock = now
-        showKeptDay(for: token)
+        if let list {
+            day = list.body
+            day?.answeredAt = list.at
+            newestList = list.body.items
+            dayKept = true
+        }
+        guard let next else { return }
         guard !next.body.fromEarlierDay(at: now) else { return }
         plan = next.body
         plan?.raw = Kept.rawBody(.next)
         planKept = true
         places = next.body.places ?? []
         updated = next.at
-    }
-
-    private func showKeptDay(for token: String) {
-        guard let kept = Kept.read(.day, as: DayPlan.self, for: token) else { return }
-        day = kept.body
-        dayKept = true
     }
 
     func forgetEarlierDays(now: Date = ServerClock.now) {
@@ -305,6 +347,7 @@ final class AppModel {
     }
 
     private func took(_ a: NextAnswer, from here: Here, token: String, answersAButton: Bool = false) {
+        cardsTaken += 1
         plan = a
         planFrom = here
         planAnswersAButton = answersAButton
@@ -318,6 +361,16 @@ final class AppModel {
         if answerError != nil, let dayFrom, !dayFrom.isNear(here) { dayFetched = nil }
     }
 
+    private func overtaken(_ press: Int) -> Bool {
+        guard press < newestAnswered else {
+            newestAnswered = press
+            return false
+        }
+        planFetched = nil
+        Task { await refresh(waiting: false) }
+        return true
+    }
+
     private func isListForElsewhere(cardFrom here: Here) -> Bool {
         guard !planAnswersAButton else { return listIsForElsewhere }
         guard let dayPlace else { return listIsForElsewhere || (answerError != nil && day != nil && !here.rough) }
@@ -326,14 +379,47 @@ final class AppModel {
         return listIsForElsewhere || answerError != nil || dayFailed || itsOwnIsComing
     }
 
-    private func took(_ d: DayPlan, from here: Here, token: String) {
+    private func took(_ d: DayPlan, from here: Here, token: String, asked: Int) {
+        dayAsked = asked
+        newestList = d.items
         day = d
+        hideWhatIsOut()
         dayPlace = here
         listIsForElsewhere = false
         dayFailures = 0
         dayFailed = false
         dayKept = false
-        Kept.save(.day, d.raw, for: token)
+        keepDay(for: token)
+    }
+
+    private func isOut(_ key: String, _ removable: Bool) -> Bool {
+        awayToday && removable || counts(goneBefore[key]) && !undone.contains(key)
+    }
+    private func isOut(_ item: DayPlan.Item) -> Bool { isOut(item.key, item.removable == true) }
+    private func hideWhatIsOut() {
+        guard let left = day?.items.filter({ !isOut($0) }) else { return }
+        day?.items = left
+    }
+    private var awayToday: Bool { counts(awayBefore) }
+    private func counts(_ press: (date: String?, asked: Int)?) -> Bool {
+        press.map { $0.asked > dayAsked && $0.date == day?.date } ?? false
+    }
+
+    private func answered(_ action: CardAction, on date: String?, for token: String) {
+        guard action.id == "away" || action.id == "back" else { return }
+        let wasAway = awayToday
+        awayBefore = action.id == "away" ? (date, listsAsked + 1) : nil
+        if wasAway, !awayToday { day?.items = newestList }
+        hideWhatIsOut()
+        keepDay(for: token)
+    }
+
+    private func keepDay(for token: String) {
+        if day?.raw == nil { day?.raw = Kept.rawBody(.day) }
+        guard let day, let raw = day.raw else { return }
+        Kept.save(
+            .day, goneBefore.isEmpty && awayBefore == nil ? raw : DayPlan.raw(raw, without: isOut), for: token,
+            now: day.answeredAt ?? ServerClock.now)
     }
 
     func pair(_ code: String) {
@@ -342,13 +428,22 @@ final class AppModel {
         Marks.starting(popoverOpen: popoverOpen, paired: paired)
         pairError = nil
         signedOutReason = nil
+        let gen = session
         Task {
             do {
                 let token = try await Api(token: nil).pair(code: code, name: deviceName)
+                guard gen == session else {
+                    pairing = false
+                    giveBack(token)
+                    return
+                }
                 guard TokenStore.write(token) else {
                     Marks.startFailed()
                     pairing = false
-                    pairError = L("Couldn't save the pairing on this Mac. Check that there's enough disk space, then pair again.")
+                    giveBack(token)
+                    pairError =
+                        TokenStore.inTheWay
+                        ? Self.notKept : L("Couldn't save the pairing on this Mac. Check that there's enough disk space, then pair again.")
                     return
                 }
                 startOver()
@@ -405,28 +500,55 @@ final class AppModel {
     }
 
     func removeFromToday(_ item: DayPlan.Item) {
-        guard day?.items.contains(where: { $0.key == item.key }) == true, let token = sameToken() else { return }
+        guard day?.items.contains(where: { $0.key == item.key }) == true, let token = sameToken(), var whole = day?.items else { return }
+        leaving.removeAll { $0.item.key == item.key }
+        for row in leaving { whole.putBack(row.item, asIn: row.whole) }
+        leaving.append((item, whole))
+        let date = day?.date
+        goneBefore[item.key] = (date, .max)
+        undone.remove(item.key)
+        putBackByHand.remove(item.key)
+        removals += 1
+        let mine = removals
+        newestRemoval[item.key] = mine
         removeFailed = nil
         removedAt = day?.items.firstIndex { $0.key == item.key } ?? 0
         removedBefore = day.flatMap { $0.items.indices.contains(removedAt + 1) ? $0.items[removedAt + 1].key : nil }
         day?.items.removeAll { $0.key == item.key }
+        keepDay(for: token)
         removed = item
         removedTask?.cancel()
         removedTask = Task {
             try? await Task.sleep(for: .seconds(6))
             if !Task.isCancelled { removed = nil }
         }
-        let at = removedAt
-        let date = day?.date
+        let gen = session
+        let askedSoFar = listsAsked
         Task {
-            if let message = await send(CardAction(id: "skipped", label: "", trip: item.key), token: token, showingError: false) {
+            let failed = await send(token: token, showingError: false) { api in
+                let a = try await api.signal(CardAction(id: "skipped", label: "", trip: item.key))
+                if gen == self.session, self.newestRemoval[item.key] == mine, self.goneBefore[item.key] != nil {
+                    self.goneBefore[item.key] = (date, self.listsAsked + 1)
+                }
+                return a
+            }
+            guard gen == session, newestRemoval[item.key] == mine else { return }
+            leaving.removeAll { $0.item.key == item.key }
+            if let message = failed {
                 if removed?.key == item.key {
                     removed = nil
                     removedTask?.cancel()
                 }
-                if day?.date == date, day?.items.contains(where: { $0.key == item.key }) == false {
-                    day?.items.insert(item, at: min(at, day?.items.count ?? 0))
+                goneBefore[item.key] = nil
+                let isListed = newestList.contains { $0.key == item.key }
+                let list = isListed ? newestList : whole
+                let skippedSince = awayBefore.map { $0.date == date && $0.asked > askedSoFar } ?? false
+                if day?.date == date, isListed || !skippedSince {
+                    day?.items.putBack(list.first { $0.key == item.key } ?? item, asIn: list)
                 }
+                hideWhatIsOut()
+                keepDay(for: token)
+                guard !putBackByHand.contains(item.key), !skippedSince else { return }
                 removeFailed = (item.key, message)
                 removeFailedTask?.cancel()
                 removeFailedTask = Task {
@@ -441,7 +563,19 @@ final class AppModel {
         guard let item = removed, let token = sameToken() else { return }
         removed = nil
         removedTask?.cancel()
-        Task { await send(CardAction(id: "reset", label: "", trip: item.key), token: token) }
+        undone.insert(item.key)
+        putBackByHand.insert(item.key)
+        keepDay(for: token)
+        let (gen, mine) = (session, newestRemoval[item.key])
+        Task {
+            let failed = await send(CardAction(id: "reset", label: "", trip: item.key), token: token)
+            guard gen == session, newestRemoval[item.key] == mine else { return }
+            undone.remove(item.key)
+            if failed == nil { goneBefore[item.key] = nil }
+            guard isOut(item) else { return }
+            hideWhatIsOut()
+            keepDay(for: token)
+        }
     }
 
     func step(_ step: NextAnswer.Step, to: StepTarget?, dir: StepDirection?) {
@@ -469,7 +603,13 @@ final class AppModel {
 
     @discardableResult
     private func send(_ action: CardAction, token: String, showingError: Bool = true) async -> String? {
-        await send(token: token, showingError: showingError) { try await $0.signal(action) }
+        let gen = session
+        let date = OfflineDay.sgtDate(ServerClock.now)
+        return await send(token: token, showingError: showingError) { api in
+            let a = try await api.signal(action)
+            if gen == self.session { self.answered(action, on: date, for: token) }
+            return a
+        }
     }
 
     @discardableResult
@@ -478,9 +618,12 @@ final class AppModel {
         dropSecond()
         do {
             let api = Api(token: token)
+            presses += 1
+            let (mine, notes) = (presses, lostNotes)
             let a = try await request(api)
             guard gen == session else { return nil }
-            took(a, from: Here(nil), token: token, answersAButton: true)
+            stillAnswers(askedAt: notes)
+            if !overtaken(mine) { took(a, from: Here(nil), token: token, answersAButton: true) }
             updated = ServerClock.now
             error = nil
             await askDay(api, Here(nil)).value
@@ -521,15 +664,18 @@ final class AppModel {
         Marks.began(.startAccountReady)
         startingAnon = true
         if !paired { forgetMarks() }
-        signInError = nil
+        dropSignIn()
         signedOutReason = nil
+        let gen = session
         Task {
             defer { startingAnon = false }
             do {
                 let made = try await Api(token: nil).anon(name: deviceName)
+                guard gen == session else { return giveBack(made.token) }
                 guard TokenStore.write(made.token) else {
+                    giveBack(made.token)
                     notStarted()
-                    signInError = L("Couldn't save the sign-in on this Mac. Check that there's enough disk space, then try again.")
+                    signInError = Self.notKept
                     return
                 }
                 Marks.ended(.startAccountReady)
@@ -542,6 +688,7 @@ final class AppModel {
                 if locator.undecided { locator.ask() }
                 kick()
             } catch {
+                guard gen == session else { return }
                 notStarted()
                 signInError = failureMessage(error)
             }
@@ -555,17 +702,89 @@ final class AppModel {
     }
 
     func deleteAnonymousAccount(askedIn asked: Int? = nil) {
-        guard asked == nil || asked == session, let token = sameToken() else { return }
+        guard !deleting, asked == nil || asked == session else { return }
+        let before = session
+        guard let token = sameToken() else {
+            if session == before, TokenStore.exists { deleteError = Self.notKept }
+            return
+        }
+        deleteError = nil
+        deleting = true
+        if chooseSetup == nil { dropSignIn() } else { signingIn = true }
+        let gen = session
         Task {
+            defer {
+                if gen == session {
+                    deleting = false
+                    if chooseSetup != nil { signingIn = false }
+                }
+            }
+            while signInsOnTheirWay > 0 { try? await Task.sleep(for: .milliseconds(20)) }
+            guard gen == session else { return }
+            if chooseSetup != nil { signingIn = true }
+            var sent = false
             do {
+                let there = try await isStillThere(token)
+                guard gen == session else { return }
+                guard there else { return wasGoneBeforeTheDelete() }
+                sent = true
                 try await Api(token: token).deleteAccount()
                 guard currentToken() == token else { return }
                 TokenStore.write(nil)
                 clearLocal()
             } catch {
-                self.error = failureMessage(error)
+                guard currentToken() == token, gen == session else { return }
+                guard (error as? ApiError)?.status == 401 else {
+                    if sent, mayHaveLanded(error) { lostReply = .delete }
+                    deleteError = failureMessage(error)
+                    self.error = deleteError
+                    return
+                }
+                wasGoneBeforeTheDelete()
             }
         }
+    }
+
+    private func wasGoneBeforeTheDelete() {
+        if lostReply == .answer { finishChoice() } else { signedOut(deleting: true) }
+    }
+
+    private func signedOut(deleting: Bool = false) {
+        let reason: String? =
+            if signInNotKept {
+                Self.notKept
+            } else if lostReply == .delete {
+                nil
+            } else if case .code(let email) = lostReply {
+                deleting
+                    ? L(
+                        "Your account couldn't be deleted, because it is now under %@. Sign in with that email, then delete it on the account page.",
+                        email) : L("Your setup is now under %@, so sign in with that email again to carry on.", email)
+            } else if anonymous {
+                L("This Mac's setup was removed after a long time unused. Start again or sign in.")
+            } else {
+                L("This Mac was signed out of your account. Sign in again to carry on.")
+            }
+        TokenStore.write(nil)
+        clearLocal()
+        signedOutReason = reason
+    }
+
+    private func mayHaveLanded(_ error: Error) -> Bool {
+        !(400..<500).contains((error as? ApiError)?.status ?? 0)
+    }
+
+    private func stillAnswers(askedAt notes: Int) {
+        guard let lostReply, lostReply != .answer, notes == lostNotes else { return }
+        guard signInRequest == nil, signInsOnTheirWay == 0, !deleting else { return }
+        self.lostReply = nil
+    }
+
+    private func isStillThere(_ token: String) async throws -> Bool {
+        guard lostReply != nil else { return true }
+        guard try await works(token) else { return false }
+        lostReply = nil
+        return true
     }
 
     func addPlace(code: String, label: String) {
@@ -588,9 +807,11 @@ final class AppModel {
         let here = Here(locator.useKnown())
         do {
             let api = Api(token: token)
+            presses += 1
+            let mine = presses
             let a = try await api.once(target, atMin: atMin, lat: here.lat, lon: here.lon, acc: here.acc)
             guard gen == session else { return nil }
-            took(a, from: here, token: token)
+            if !overtaken(mine) { took(a, from: here, token: token) }
             updated = ServerClock.now
             select(.plan)
             await askDay(api, here).value
@@ -602,23 +823,39 @@ final class AppModel {
     }
 
     func signIn(email: String) {
-        signingIn = true
+        guard !deleting else { return }
         Marks.startFailed()
-        signInError = nil
+        dropSignIn()
+        if paired, !TokenStore.exists { clearLocal() }
         signedOutReason = nil
-        signInTask?.cancel()
+        let before = session
+        let held = paired ? sameToken() : nil
+        guard held != nil || !paired else {
+            if session == before { signInError = Self.notKept }
+            return
+        }
+        signingIn = true
+        anonToken = held
+        let gen = session
         signInTask = Task {
             do {
-                let before = session
-                let token = heldToken()
-                if session != before { kick() }
-                anonToken = anonymous ? token : nil
-                let r = try await Api(token: anonToken).signInStart(email: email, name: deviceName)
+                if let held, !(try await isStillThere(held)) {
+                    if Task.isCancelled { return }
+                    let movedElsewhere = if case .code(let under) = lostReply { under.lowercased() != email.lowercased() } else { false }
+                    signedOut()
+                    let why = signedOutReason
+                    if !movedElsewhere { signIn(email: email) }
+                    signedOutReason = why
+                    return
+                }
+                if Task.isCancelled { return }
+                let r = try await Api(token: held).signInStart(email: email, name: deviceName)
                 if Task.isCancelled { return }
                 signingIn = false
                 signInRequest = r
+                unanswered = r
                 signInWaiting = (email, r.match)
-                await pollSignIn(r)
+                await pollSignIn(r, for: held, in: gen)
             } catch {
                 if Task.isCancelled { return }
                 signingIn = false
@@ -631,67 +868,170 @@ final class AppModel {
     func enterCode(_ code: String) {
         guard let r = signInRequest, !signingIn else { return }
         signingIn = true
+        codeOnItsWay = true
         Marks.starting(popoverOpen: popoverOpen, paired: paired)
         signInError = nil
+        let (held, gen, email) = (anonToken, session, signInWaiting?.email ?? "")
+        signInsOnTheirWay += 1
         Task {
+            defer { signInsOnTheirWay -= 1 }
             do {
                 let p = try await Api(token: nil).signInCode(r, code: code)
-                signingIn = false
-                guard signInRequest == r else { return }
-                if p.status == "approved" {
-                    signInTask?.cancel()
-                    signedIn(p)
-                } else {
-                    Marks.startFailed()
-                }
-            } catch {
+                guard signInRequest == r else { return cameLate(p, for: held, in: gen) }
+                codeOnItsWay = false
+                if p.status == "approved" { return signedIn(p) }
                 Marks.startFailed()
-                signingIn = false
+                if p.status == "expired" { codeExpired() } else { signingIn = false }
+            } catch {
+                noteLost(error, r, for: email, under: held, in: gen)
                 guard signInRequest == r else { return }
+                codeOnItsWay = false
+                Marks.startFailed()
+                let state = (error as? ApiError)?.state
+                if state == "expired" { return codeExpired() }
+                if state == "denied" { dropSignIn() }
+                signingIn = false
                 signInError = failureMessage(error)
-                if let e = error as? ApiError, e.state == "denied" || e.state == "expired" {
-                    signInTask?.cancel()
-                    signInRequest = nil
-                    signInWaiting = nil
-                    anonToken = nil
-                }
             }
         }
     }
 
-    private func signedIn(_ p: SignInPoll) {
+    private func noteLost(_ error: Error, _ r: SignInRequest, for email: String, under held: String?, in gen: Int) {
+        if held != nil, gen == session, r == unanswered, mayHaveLanded(error) { lostReply = .code(email) }
+    }
+
+    private func cameLate(_ p: SignInPoll, for held: String?, in gen: Int) {
+        let endedOurs = held != nil && p.outcome != "choose" && p.outcome != "created"
+        guard p.token != nil, endedOurs, isStillHere(gen), TokenStore.exists else { return giveBack(p.token) }
+        anonToken = held
+        finishSignIn(p)
+    }
+
+    private func codeExpired() {
+        if !pollOnItsWay { requestExpired() }
+    }
+
+    private func requestExpired() {
+        guard case .code = lostReply, let held = anonToken else { return sayExpired() }
+        signInTask?.cancel()
         signInRequest = nil
+        signingIn = true
+        signInTask = Task {
+            let there = try? await isStillThere(held)
+            if Task.isCancelled { return }
+            if there == false { signedOut() } else { sayExpired() }
+        }
+    }
+
+    private func sayExpired() {
+        dropSignIn()
+        signInError = L("That request expired. Send a new one.")
+    }
+
+    private func signedIn(_ p: SignInPoll) {
+        guard isStillHere(session) else {
+            dropSignIn()
+            giveBack(p.token)
+            return
+        }
+        signInTask?.cancel()
+        signInRequest = nil
+        unanswered = nil
+        signingIn = false
+        codeOnItsWay = false
+        lostReply = nil
         if p.outcome == "choose", let token = p.token, anonToken != nil {
             signInWaiting = nil
             chooseSetup = (token, p.email ?? "")
+            TokenStore.inQuestion = token
             return
         }
         finishSignIn(p)
     }
 
     func keepSetup(mac: Bool) {
+        _ = currentToken()
         guard let c = chooseSetup, !signingIn else { return }
         let anon = anonToken
+        let gen = session
         signInError = nil
         signingIn = true
+        TokenStore.inQuestion = nil
+        signInsOnTheirWay += 1
         Task {
-            defer { signingIn = false }
+            defer { signInsOnTheirWay -= 1 }
             if let anon {
                 do {
+                    if lostReply == .delete { _ = try await isStillThere(anon) }
                     try await Api(token: c.token).merge(anon: anon, keepDevice: mac)
                 } catch let e as ApiError where e.status == 400 {
                 } catch {
+                    guard gen == session, chooseSetup?.token == c.token else { return }
+                    if (error as? ApiError)?.status == 401 { return requestExpired() }
+                    if lostReply != .delete, mayHaveLanded(error) { lostReply = .answer }
+                    if lostReply != .answer { TokenStore.inQuestion = c.token }
+                    signingIn = false
                     signInError = failureMessage(error)
                     return
                 }
             }
-            chooseSetup = nil
-            finishSignIn(SignInPoll(status: "approved", token: c.token, email: c.email, outcome: "signed-in"))
+            guard gen == session, chooseSetup?.token == c.token else { return }
+            guard isStillHere(gen) else {
+                dropSignIn()
+                return
+            }
+            finishChoice()
         }
     }
 
+    private func finishChoice() {
+        guard let c = chooseSetup else { return }
+        signingIn = false
+        chooseSetup = nil
+        TokenStore.inQuestion = nil
+        lostReply = nil
+        finishSignIn(SignInPoll(status: "approved", token: c.token, email: c.email, outcome: "signed-in"))
+    }
+
+    private func works(_ token: String) async throws -> Bool {
+        do {
+            _ = try await Api(token: token).me()
+            return true
+        } catch let e as ApiError where e.status == 401 {
+            return false
+        }
+    }
+
+    private func cancelChoice(_ new: String, keeping anon: String) {
+        guard !signingIn else { return }
+        let gen = session
+        signInError = nil
+        signingIn = true
+        Task {
+            do {
+                let macs = try await works(anon)
+                let joined = macs ? false : try await works(new)
+                guard gen == session, chooseSetup?.token == new else { return }
+                if joined { finishChoice() } else { dropSignIn() }
+            } catch {
+                guard gen == session, chooseSetup?.token == new else { return }
+                signingIn = false
+                signInError = failureMessage(error)
+            }
+        }
+    }
+
+    private static var notKept: String {
+        guard TokenStore.inTheWay else {
+            return L("Couldn't save the sign-in on this Mac. Check that there's enough disk space, then try again.")
+        }
+        return L(
+            "Couldn't save the sign-in on this Mac, because an old file is in the way. In Finder, delete %@, then try again.",
+            (TokenStore.fileURL.path as NSString).abbreviatingWithTildeInPath)
+    }
+
     private func finishSignIn(_ p: SignInPoll) {
-        let joins = paired && anonToken != nil
+        let joins = p.outcome != "created" && anonToken != nil
         anonToken = nil
         signInWaiting = nil
         guard let token = p.token else {
@@ -701,10 +1041,18 @@ final class AppModel {
         }
         guard TokenStore.write(token) else {
             Marks.startFailed()
-            signInError = L("Couldn't save the sign-in on this Mac. Check that there's enough disk space, then try again.")
+            giveBack(token)
+            signInError = Self.notKept
+            signInNotKept = paired
             return
         }
+        let wasDeleting = deleting
         if joins { forgetAccount() } else { startOver() }
+        if wasDeleting {
+            deleteError = L(
+                "Your account wasn't deleted, because this Mac had just signed in as %@. To delete it, open the account page.",
+                p.email ?? "")
+        }
         needsSetup = p.outcome == "created"
         anonymous = false
         paired = true
@@ -714,61 +1062,123 @@ final class AppModel {
 
     func cancelSignIn() {
         Marks.startFailed()
-        signInRequest = nil
-        signInTask?.cancel()
-        signInWaiting = nil
-        signingIn = false
-        anonToken = nil
+        if lostReply == .answer, let new = chooseSetup?.token, let anonToken { return cancelChoice(new, keeping: anonToken) }
+        dropSignIn()
     }
 
-    private func pollSignIn(_ r: SignInRequest) async {
-        let until = Date().addingTimeInterval(15 * 60)
-        while Date() < until {
-            try? await Task.sleep(for: .seconds(3))
-            if Task.isCancelled || signInRequest != r { return }
-            let p = try? await Api(token: nil).signInPoll(r)
-            if Task.isCancelled || signInRequest != r { return }
-            guard let p else { continue }
-            switch p.status {
-            case "pending":
-                continue
-            case "approved":
-                signedIn(p)
-                return
-            case "denied":
-                signInRequest = nil
-                signInWaiting = nil
-                anonToken = nil
-                signInError = L("The sign-in was cancelled from the email. If that was you, send a new one.")
-                return
-            default:
-                signInRequest = nil
-                signInWaiting = nil
-                anonToken = nil
-                signInError = L("That request expired. Send a new one.")
-                return
-            }
-        }
-        guard signInRequest == r else { return }
+    private func dropSignIn() {
+        signInTask?.cancel()
         signInRequest = nil
         signInWaiting = nil
+        signingIn = false
+        codeOnItsWay = false
+        pollOnItsWay = false
+        signInError = nil
         anonToken = nil
-        signInError = L("That request expired. Send a new one.")
+        if lostReply == .answer { lostReply = nil }
+        guard let asked = chooseSetup?.token else { return }
+        chooseSetup = nil
+        TokenStore.inQuestion = nil
+        giveBack(asked)
+    }
+
+    @ObservationIgnored var giveBackAfterS: [TimeInterval] = [0, 5, 60, 600, 3600]
+
+    private func giveBack(_ token: String?, signingOut: Bool = false) {
+        guard let token else { return }
+        let waits = giveBackAfterS
+        Task {
+            for wait in waits {
+                try? await Task.sleep(for: .seconds(max(wait, Quiet.until(.signIn).timeIntervalSinceNow, 0)))
+                if await end(token, signingOut: signingOut) { return }
+            }
+        }
+    }
+
+    private func end(_ token: String, signingOut: Bool = false) async -> Bool {
+        if signingOut || TokenStore.read() != token {
+            guard (try? await Api(token: token).logout()) != nil else { return false }
+        }
+        if TokenStore.inQuestion == token { TokenStore.inQuestion = nil }
+        return true
+    }
+
+    func endLeftQuestion() { giveBack(TokenStore.inQuestion) }
+
+    func settleQuestion() async {
+        while signInsOnTheirWay > 0 { try? await Task.sleep(for: .milliseconds(20)) }
+        guard let asked = chooseSetup?.token else { return }
+        if lostReply == .answer, let anonToken {
+            let macs = try? await works(anonToken)
+            guard let macs, chooseSetup?.token == asked else { return }
+            if !macs { return finishChoice() }
+        }
+        chooseSetup = nil
+        dropSignIn()
+        TokenStore.inQuestion = asked
+        _ = await end(asked)
+    }
+
+    private func isStillHere(_ gen: Int) -> Bool {
+        _ = currentToken()
+        return gen == session && (anonToken == nil || TokenStore.exists)
+    }
+
+    private func pollSignIn(_ r: SignInRequest, for held: String?, in gen: Int) async {
+        let until = Date().addingTimeInterval(15 * 60)
+        let email = signInWaiting?.email ?? ""
+        while Date() < until || codeOnItsWay {
+            try? await Task.sleep(for: .seconds(3))
+            if Task.isCancelled || signInRequest != r { return }
+            pollOnItsWay = true
+            signInsOnTheirWay += 1
+            var p: SignInPoll?
+            do { p = try await Task { try await Api(token: nil).signInPoll(r) }.value } catch {
+                noteLost(error, r, for: email, under: held, in: gen)
+            }
+            signInsOnTheirWay -= 1
+            if Task.isCancelled || signInRequest != r {
+                if let p { cameLate(p, for: held, in: gen) }
+                return
+            }
+            pollOnItsWay = false
+            let codeWasExpired = signingIn && !codeOnItsWay
+            switch p?.status {
+            case "approved":
+                if let p { signedIn(p) }
+                return
+            case "denied":
+                dropSignIn()
+                signInError = L("The sign-in was cancelled from the email. If that was you, send a new one.")
+                return
+            case _ where codeWasExpired:
+                return requestExpired()
+            case nil, "pending":
+                continue
+            case _ where codeOnItsWay:
+                continue
+            default:
+                return requestExpired()
+            }
+        }
+        if signInRequest == r { requestExpired() }
     }
 
     func unpair(askedIn asked: Int? = nil) {
         let before = asked ?? session
-        let token = currentToken()
+        let last = lastToken
+        let token = currentToken() ?? last
         guard session == before else { return }
         stop()
         TokenStore.write(nil)
         clearLocal()
-        Task { try? await Api(token: token).logout() }
+        giveBack(token, signingOut: true)
     }
 
     private var lastToken: String?
 
     private func heldToken() -> String? {
+        if let lastToken, TokenStore.read() == nil, TokenStore.exists { TokenStore.writeAgain(lastToken) }
         guard let token = TokenStore.read() else { return nil }
         if let lastToken, lastToken != token { startOver() }
         lastToken = token
@@ -809,12 +1219,6 @@ final class AppModel {
         Marks.leftOff()
         signedOutReason = nil
         updateRequired = false
-        signInTask?.cancel()
-        signInRequest = nil
-        signInWaiting = nil
-        signingIn = false
-        chooseSetup = nil
-        anonToken = nil
         paired = false
         target = .plan
         showNearby = false
@@ -822,7 +1226,12 @@ final class AppModel {
 
     func forgetAccount() {
         session += 1
+        dropSignIn()
         lastToken = nil
+        signInNotKept = false
+        lostReply = nil
+        deleting = false
+        deleteError = nil
         rerun = nil
         dropSecond()
         langSynced = false
@@ -843,12 +1252,20 @@ final class AppModel {
         dayFrom = nil
         dayWaiting = nil
         dayAhead = nil
+        dayAsked = 0
         dayPlace = nil
         dayFailures = 0
         listIsForElsewhere = false
         removed = nil
         removedTask?.cancel()
         removeFailed = nil
+        leaving = []
+        goneBefore = [:]
+        undone = []
+        putBackByHand = []
+        awayBefore = nil
+        newestRemoval = [:]
+        newestList = []
         reporting = false
         reported = nil
         error = nil
@@ -913,10 +1330,12 @@ final class AppModel {
         guard reportReason != nil || !note.isEmpty, let token = sameToken() else { return }
         let reason = reportReason
         reportSending = true
+        let gen = session
         Task {
             defer { reportSending = false }
             do {
                 try await Api(token: token).report(reason: reason, note: note, answer: reported)
+                guard gen == session else { return }
                 reporting = false
                 reportSent = true
                 reportClear?.cancel()
@@ -925,6 +1344,7 @@ final class AppModel {
                     if !Task.isCancelled { reportSent = false }
                 }
             } catch {
+                guard gen == session else { return }
                 reportResult = failureMessage(error, otherwise: L("Couldn't reach terminus. Try again in a moment."))
             }
         }
@@ -989,6 +1409,7 @@ final class AppModel {
         let token = sameToken()
         Task {
             if let token { _ = try? await Api(token: token).changeProfile { $0["lang"] = pref } }
+            await settleQuestion()
             restart()
         }
     }
@@ -1219,7 +1640,7 @@ final class AppModel {
     }
 
     private func ask(_ api: Api, _ mine: Flight, _ here: Here, located: Bool, second: Bool = false) async -> Fetch {
-        let gen = session
+        let (gen, notes) = (session, lostNotes)
         let (lat, lon, acc) = (here.lat, here.lon, here.acc)
         loading = true
         defer { loading = false }
@@ -1241,15 +1662,21 @@ final class AppModel {
             let dayToo = !holdsDay && onPlan && error == nil && (dayDue || behind)
             if dayToo { askDay(api, here) }
             if asksPlan {
+                let before = cardsTaken
                 let p = try await api.next(.plan, lat: lat, lon: lon, acc: acc)
                 guard gen == session else { return .skipped }
-                if let token = api.token { took(p, from: here, token: token) }
+                if cardsTaken != before {
+                    rerun = rerun ?? false
+                } else if let token = api.token {
+                    took(p, from: here, token: token)
+                }
                 Marks.shown(.launchFreshCard)
                 let newPlaces = p.places ?? []
                 if newPlaces != places { places = newPlaces }
                 if case .place(let key) = target, !places.contains(where: { $0.key == key }) { target = .plan }
                 if !located && p.mode != "rest" { rerun = rerun ?? false }
             }
+            stillAnswers(askedAt: notes)
             if error != nil { error = nil }
             if answerError != nil { answerError = nil }
             if updateRequired { updateRequired = false }
@@ -1263,14 +1690,9 @@ final class AppModel {
         } catch let e as ApiError where e.status == 401 && TokenStore.read() != api.token {
             return .skipped
         } catch let e as ApiError where e.status == 401 {
-            if anonymous && (signInRequest != nil || chooseSetup != nil) { return .failed }
-            let reason =
-                anonymous
-                ? L("This Mac's setup was removed after a long time unused. Start again or sign in.")
-                : L("This Mac was signed out of your account. Sign in again to carry on.")
-            TokenStore.write(nil)
-            clearLocal()
-            signedOutReason = reason
+            let joining = lostReply != .delete && anonToken == api.token && (signInRequest != nil || chooseSetup != nil)
+            if deleting || signInsOnTheirWay > 0 || joining { return .failed }
+            signedOut()
             return .skipped
         } catch let e as ApiError where e.updateRequired {
             log.notice("426: this version is too old for the server")
@@ -1315,11 +1737,13 @@ final class AppModel {
 
     @discardableResult
     private func askDay(_ api: Api, _ here: Here) -> Task<Void, Never> {
-        let gen = session
+        let (gen, notes) = (session, lostNotes)
         dayAsking?.task.cancel()
         dayWaiting = nil
         dayFetched = Date()
         dayFrom = here
+        listsAsked += 1
+        let asked = listsAsked
         let task = Task {
             let d = try? await api.day(lat: here.lat, lon: here.lon, acc: here.acc)
             guard gen == session, !Task.isCancelled else { return }
@@ -1330,7 +1754,8 @@ final class AppModel {
                 if let dayPlace, let planFrom, !planAnswersAButton, !dayPlace.isNear(planFrom) { listIsForElsewhere = true }
                 return
             }
-            dayWaiting = (d, here, token)
+            stillAnswers(askedAt: notes)
+            dayWaiting = (d, here, token, asked)
             settleDay()
         }
         dayAsking = (gen, task)
@@ -1343,24 +1768,25 @@ final class AppModel {
             if Date().timeIntervalSince(ahead.at) < Self.popoverFixS {
                 dayAsking?.task.cancel()
                 dayAsking = nil
-                dayWaiting = (ahead.day, ahead.from, ahead.token)
+                dayWaiting = (ahead.day, ahead.from, ahead.token, ahead.asked)
                 dayFrom = ahead.from
             }
         }
-        guard let (list, from, token) = dayWaiting else { return }
+        guard let (list, from, token, asked) = dayWaiting else { return }
         if cardAgrees(with: from) {
             dayWaiting = nil
-            took(list, from: from, token: token)
+            took(list, from: from, token: token, asked: asked)
         } else if flight == nil, today == nil, let planFrom {
             askDay(Api(token: token), planFrom)
-            dayAhead = (list, from, token, Date())
+            dayAhead = (list, from, token, asked, Date())
         }
     }
 
     private func cardAgrees(with list: Here) -> Bool {
         guard plan != nil else { return true }
-        guard let planFrom else { return today == nil }
-        return planFrom.isNear(list)
+        let failed = flight == nil && answerError != nil
+        guard let planFrom else { return today == nil || failed }
+        return planFrom.isNear(list) || (failed && today != nil && dayPlace?.isNear(list) == true)
     }
 
     private var flight: Flight?

@@ -15,6 +15,9 @@ swift test                                           # tests on the API's answer
 CHANNEL=beta ./build.sh                              # build/terminus beta.app, for the beta
 ```
 
+Plain `swift run` uses the installed app's sign-in and files, if terminus is on
+this Mac; the second line keeps its own.
+
 The map window needs the built app (`./build.sh`): MapLibre keeps its cache
 by the app's bundle id, which `swift run` doesn't have.
 

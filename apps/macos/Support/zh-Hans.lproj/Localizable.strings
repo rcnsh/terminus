@@ -54,6 +54,7 @@
 "Couldn't save that" = "无法保存";
 "Couldn't save the pairing on this Mac. Check that there's enough disk space, then pair again." = "无法在这台 Mac 上保存配对。请确认磁盘空间充足，然后重新配对。";
 "Couldn't save the sign-in on this Mac. Check that there's enough disk space, then try again." = "无法在这台 Mac 上保存登录信息。请确认磁盘空间充足，然后重试。";
+"Couldn't save the sign-in on this Mac, because an old file is in the way. In Finder, delete %@, then try again." = "无法在这台 Mac 上保存登录信息，因为有个旧文件无法替换。请在访达中删除 %@，然后重试。";
 "Dark" = "深色";
 "Favourites" = "收藏";
 "Included in your departure time when your location isn't available." = "无法获取你的位置时，会计入出发时间。";
@@ -238,6 +239,7 @@
 "Download my data" = "下载我的数据";
 "Delete account" = "删除账户";
 "Delete this account?" = "删除这个账户？";
+"Your account wasn't deleted, because this Mac had just signed in as %@. To delete it, open the account page." = "你的账户没有删除，因为这台 Mac 刚刚登录为 %@。要删除账户，请打开账户页面。";
 "Delete" = "删除";
 "Your timetable and settings will be deleted immediately and this Mac will reset. Without an email on the account, they can't be recovered." = "你的课表和设置会立即删除，这台 Mac 也会重置。账户没有邮箱，所以无法恢复。";
 "Signed in as %@" = "已登录为 %@";
@@ -389,6 +391,8 @@
 "Destinations" = "目的地";
 "Email" = "邮箱";
 "NUSMods share link" = "NUSMods 分享链接";
+"Your setup is now under %@, so sign in with that email again to carry on." = "你的设置现在保存在 %@ 名下，请用这个邮箱重新登录以继续使用。";
+"Your account couldn't be deleted, because it is now under %@. Sign in with that email, then delete it on the account page." = "无法删除你的账户，因为它现在归在 %@ 名下。请用这个邮箱登录，然后在账户页面删除账户。";
 "This Mac's setup was removed after a long time unused. Start again or sign in." = "这台 Mac 的设置因长时间未使用已被删除。请重新开始或登录。";
 "That sign-in was already used. Send a new one." = "这次登录已经用过了。请重新发送。";
 "That code expired. Choose Add a device for a new one." = "这个配对代码已过期。请选择“添加设备”获取新的代码。";

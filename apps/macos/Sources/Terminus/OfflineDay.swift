@@ -18,6 +18,12 @@ enum OfflineDay {
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
+    static func midnight(after now: Date) -> Date? {
+        var singapore = Calendar(identifier: .gregorian)
+        singapore.timeZone = .campus
+        return singapore.dateInterval(of: .day, for: now)?.end
+    }
+
     static func next(_ day: DayPlan?, now: Date) -> Pick? {
         guard let day, day.date == sgtDate(now) else { return nil }
         for item in day.items {

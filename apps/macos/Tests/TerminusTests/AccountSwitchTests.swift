@@ -10,7 +10,7 @@ private let row =
     #"{"kind":"class","key":"a-row","label":"CLASS OF A","title":"CLASS OF A","status":"next","startsAt":"2026-08-27T02:00:00Z","removable":true}"#
 
 extension TokenStoreTests {
-    @MainActor private func signedInWithoutAnEmail() async -> AppModel {
+    @MainActor func signedInWithoutAnEmail() async -> AppModel {
         let today = OfflineDay.sgtDate(ServerClock.now)
         FakeServer.start()
         for (token, name, rows) in [(tokenA, "A", row), (tokenB, "B", "")] {
@@ -81,7 +81,7 @@ extension TokenStoreTests {
         #expect(!FakeServer.asked.contains("/api/me/signal"))
     }
 
-    private func replaceOnDisk(with token: String) throws { try Data(token.utf8).write(to: TokenStore.fileURL, options: .atomic) }
+    func replaceOnDisk(with token: String) throws { try Data(token.utf8).write(to: TokenStore.fileURL, options: .atomic) }
 
     @MainActor private func reopened() -> AppModel {
         let app = AppModel(snapshot: true)
@@ -259,7 +259,7 @@ extension TokenStoreTests {
         if gone { try FileManager.default.removeItem(at: TokenStore.fileURL) }
         app.signIn(email: "b@example.com")
         await until { app.signInWaiting != nil }
-        #expect(app.paired)
+        #expect(app.paired == !gone)
         app.enterCode("123456")
         await until { app.plan?.label == "CARD OF B" }
         #expect(app.added.isEmpty == gone && (UserDefaults.standard.string(forKey: "soonTrip") == nil) == gone)
@@ -399,6 +399,24 @@ extension TokenStoreTests {
         await until { restarts == 1 }
         #expect(FakeServer.changes(from: tokenA) == (replaced ? [] : ["PUT /api/me/profile"]))
         #expect(FakeServer.changes(from: tokenB) == [])
+    }
+
+    @MainActor @Test(arguments: [200, 500]) func aReportSentUnderOneAccountSaysNothingUnderTheNext(_ status: Int) async throws {
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        app.startReport()
+        app.reportNote = "NOTE OF A"
+        FakeServer.answer("/api/me/feedback", status: status)
+        FakeServer.hold("/api/me/feedback")
+        app.sendReport()
+        await until(within: 5) { FakeServer.asked.contains("/api/me/feedback") }
+        try replaceOnDisk(with: tokenB)
+        await app.refresh(waiting: false)
+        app.startReport()
+        FakeServer.release("/api/me/feedback")
+        await until(within: 5) { !app.reportSending }
+        #expect(app.reporting && !app.reportSent && app.reportResult == nil)
+        app.cancelReport()
     }
 
     @MainActor @Test func signingOutOfTheLastAccountLeavesTheNewOneSignedIn() async throws {
