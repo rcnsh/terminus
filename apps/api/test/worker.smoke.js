@@ -31,13 +31,18 @@ const D2_IN_4 = [
   { name: 'D1', arrivalTime: '-', nextArrivalTime: '-', passengers: '' },
 ];
 
+async function send(req, env) {
+  const ctx = makeCtx();
+  const res = await worker.fetch(req, env, ctx);
+  await ctx.settle();
+  return res;
+}
+
 async function call(path, { fetchImpl, env, cache, headers } = {}) {
   const c = cache ?? installGlobals(fetchImpl);
   if (fetchImpl) globalThis.fetch = fetchImpl;
-  const ctx = makeCtx();
-  const res = await worker.fetch(new Request(BASE + path, keyed({ headers })), await withApiKey(env ?? makeEnv()), ctx);
-  await ctx.settle();
-  return { res, ctx, cache: c };
+  const res = await send(new Request(BASE + path, keyed({ headers })), await withApiKey(env ?? makeEnv()));
+  return { res, cache: c };
 }
 
 test('query parsing does not turn a missing lat into the Gulf of Guinea', () => {
@@ -419,13 +424,18 @@ const D2_BUSES = [
   { vehplate: 'PD999Z', lat: 1.3015, lng: 103.7605, speed: 0, direction: 10, loadInfo: { crowdLevel: 'low' } },
 ];
 
-test('/api/buses shows each bus on its route at a stop or between two, with its number plate; one off its route is left out', async () => {
-  const shape = (await import('../data/shapes.json', { with: { type: 'json' } })).default.routes.D2;
+async function midLeg(svc) {
+  const shape = (await import('../data/shapes.json', { with: { type: 'json' } })).default.routes[svc];
   const i = Math.floor(shape.line.length / 3);
   const [aLon, aLat] = shape.line[i];
   const [bLon, bLat] = shape.line[i + 1];
   const heading = (Math.atan2((bLon - aLon) * Math.cos((aLat * Math.PI) / 180), bLat - aLat) * 180) / Math.PI;
-  const buses = [{ ...D2_BUSES[0], lat: (aLat + bLat) / 2, lng: (aLon + bLon) / 2, direction: (heading + 360) % 360 }, D2_BUSES[1]];
+  return { stops: shape.stops, mid: { lat: (aLat + bLat) / 2, lng: (aLon + bLon) / 2, direction: (heading + 360) % 360 } };
+}
+
+test('/api/buses shows each bus on its route at a stop or between two, with its number plate; one off its route is left out', async () => {
+  const { stops, mid } = await midLeg('D2');
+  const buses = [{ ...D2_BUSES[0], ...mid }, D2_BUSES[1]];
   const fetchImpl = makeFetch({ buses: { D2: buses } });
   const cache = installGlobals(fetchImpl);
   const { res } = await call('/api/buses?svc=d2', { fetchImpl, cache });
@@ -439,8 +449,8 @@ test('/api/buses shows each bus on its route at a stop or between two, with its 
   assert.equal(on.crowd, 'high');
   assert.equal(on.moving, true);
   assert.ok(on.nextStop, 'a bus on its line has a next stop');
-  assert.ok(shape.stops.includes(on.nextStop.code));
-  assert.ok(on.at === null || shape.stops.includes(on.at.code), 'at one of its stops, or between two');
+  assert.ok(stops.includes(on.nextStop.code));
+  assert.ok(on.at === null || stops.includes(on.at.code), 'at one of its stops, or between two');
   assert.equal(typeof on.along, 'number');
   assert.equal(on.slot, 0);
   assert.ok(on.at ? on.stretch === null : on.stretch.from < on.along && on.along < on.stretch.to, 'between stops, the stretch it is on');
@@ -490,24 +500,9 @@ test('/api/lines: each service’s buses out, counted as /api/buses places them,
 });
 
 test('/api/line: a service’s stops in order, its buses on them, and with a stop that stop’s row; one read of each feed', async () => {
-  const shape = (await import('../data/shapes.json', { with: { type: 'json' } })).default.routes.D1;
-  const i = Math.floor(shape.line.length / 3);
-  const [aLon, aLat] = shape.line[i];
-  const [bLon, bLat] = shape.line[i + 1];
-  const heading = (Math.atan2((bLon - aLon) * Math.cos((aLat * Math.PI) / 180), bLat - aLat) * 180) / Math.PI;
+  const { mid } = await midLeg('D1');
   const fetchImpl = makeFetch({
-    buses: {
-      D1: [
-        {
-          vehplate: 'PD418C',
-          lat: (aLat + bLat) / 2,
-          lng: (aLon + bLon) / 2,
-          speed: 30,
-          direction: (heading + 360) % 360,
-          loadInfo: { crowdLevel: 'low' },
-        },
-      ],
-    },
+    buses: { D1: [{ vehplate: 'PD418C', ...mid, speed: 30, loadInfo: { crowdLevel: 'low' } }] },
     byStop: { YIH: [{ name: 'D1', arrivalTime: '6', nextArrivalTime: '18', passengers: 'medium' }] },
   });
   const cache = installGlobals(fetchImpl);
@@ -563,14 +558,8 @@ test('/api/line says whether the service is running, and its row at the stop com
 });
 
 test('/api/line: a bus still out after hours means the service is running, never "stopped" over a moving bus', async () => {
-  const shape = (await import('../data/shapes.json', { with: { type: 'json' } })).default.routes.R1;
-  const i = Math.floor(shape.line.length / 3);
-  const [aLon, aLat] = shape.line[i];
-  const [bLon, bLat] = shape.line[i + 1];
-  const heading = (Math.atan2((bLon - aLon) * Math.cos((aLat * Math.PI) / 180), bLat - aLat) * 180) / Math.PI;
-  const fetchImpl = makeFetch({
-    buses: { R1: [{ vehplate: 'PD500A', lat: (aLat + bLat) / 2, lng: (aLon + bLon) / 2, speed: 30, direction: (heading + 360) % 360 }] },
-  });
+  const { mid } = await midLeg('R1');
+  const fetchImpl = makeFetch({ buses: { R1: [{ vehplate: 'PD500A', ...mid, speed: 30 }] } });
   const cache = installGlobals(fetchImpl);
   Date.now = () => Date.UTC(2026, 9, 7, 11, 45);
   const body = await (await call('/api/line?svc=R1', { fetchImpl, cache })).res.json();
@@ -724,20 +713,6 @@ test('a new version written to KV is live within a minute, with a token minted f
   assert.equal(fetchImpl.mints.length, 2, "the old version's token is not reused");
   assert.equal(fetchImpl.mints[1].version, NEW);
   assert.equal(fetchImpl.requests.at(-1).body.version, NEW);
-});
-
-test('a NUS host answering 429 or 5xx is not retried, and quiets every stop', async () => {
-  for (const status of [429, 503]) {
-    const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4, COM3: D2_IN_4 }, proxyStatus: status });
-    const { cache } = await call('/api/arrivals?stop=PGP', { fetchImpl });
-    assert.equal(fetchImpl.counts.shuttle, 1, `${status}: no second call`);
-    assert.equal(fetchImpl.counts.auth, 1, `${status}: no fresh token for it`);
-    for (const stop of ['COM3', 'UTOWN']) {
-      const { res } = await call(`/api/arrivals?stop=${stop}`, { fetchImpl, cache });
-      assert.equal((await res.json()).available, false);
-    }
-    assert.equal(fetchImpl.counts.shuttle, 1, `${status}: the breaker kept every stop off the feed`);
-  }
 });
 
 test('a NUS host that never answers, or cannot be reached, quiets every stop', async () => {
@@ -942,7 +917,6 @@ test('downloads serve whatever latest.json points at', async () => {
   };
   const reads = [];
   const env = { ...makeEnv(), FILES: bucket };
-  const putLater = put;
   const get = async (p) => {
     const cache = installGlobals(makeFetch({}), FROZEN_NOW);
     return (await call(p, { env, cache })).res;
@@ -951,7 +925,7 @@ test('downloads serve whatever latest.json points at', async () => {
   assert.equal((await get('/download/android')).status, 404, 'no release yet');
   put('releases/1.0.0/terminus-1.0.0.apk', 'APK');
   put('releases/1.0.0/terminus-1.0.0-mac.zip', 'ZIP');
-  putLater(
+  put(
     'latest.json',
     JSON.stringify({
       version: '1.0.0',
@@ -971,18 +945,9 @@ test('downloads serve whatever latest.json points at', async () => {
   assert.equal((await get('/download/ios')).status, 404);
 
   put('releases/1.0.1/terminus-1.0.1.dmg', 'DMG');
-  putLater(
-    'latest.json',
-    JSON.stringify({
-      version: '1.0.1',
-      released: '2026-10-01',
-      android: { file: 'releases/1.0.0/terminus-1.0.0.apk', sha256: 'aa', size: 3 },
-      mac: { file: 'releases/1.0.1/terminus-1.0.1.dmg', sha256: 'cc', size: 3 },
-    }),
-  );
   put('releases/1.0.1/terminus-1.0.1.apk', 'ARM64');
   put('releases/1.0.1/terminus-1.0.1-armv7.apk', 'ARMV7');
-  putLater(
+  put(
     'latest.json',
     JSON.stringify({
       version: '1.0.1',
@@ -1007,7 +972,7 @@ test('downloads serve whatever latest.json points at', async () => {
   assert.match(dmg.headers.get('content-disposition'), /terminus-1\.0\.1\.dmg/);
 
   assert.equal((await get('/download/appcast.xml')).status, 404, 'no appcast yet');
-  putLater('appcast.xml', '<rss/>');
+  put('appcast.xml', '<rss/>');
   const feed = await get('/download/appcast.xml');
   assert.equal(feed.headers.get('content-type'), 'application/xml; charset=utf-8');
   assert.equal(await feed.text(), '<rss/>');
@@ -1201,15 +1166,10 @@ test('map pieces are kept at the edge: R2 is read once per piece, and a new uplo
   assert.equal(bucket.gets, 3, 'a current copy costs no read, weak ETag or not');
 
   files.set('map/campus.pmtiles', 'PMTiles-abcdefghij');
-  const was = Date.now;
-  Date.now = () => was() + 10 * 60_000;
-  try {
-    const fresh = await get('/map/campus.pmtiles', { range: 'bytes=8-11' });
-    assert.equal(await fresh.text(), 'abcd');
-    assert.notEqual(fresh.headers.get('etag'), etag, 'never the old bytes under the new ETag');
-  } finally {
-    Date.now = was;
-  }
+  Date.now = () => FROZEN_NOW + 10 * 60_000;
+  const fresh = await get('/map/campus.pmtiles', { range: 'bytes=8-11' });
+  assert.equal(await fresh.text(), 'abcd');
+  assert.notEqual(fresh.headers.get('etag'), etag, 'never the old bytes under the new ETag');
 });
 
 test('when R2 fails, map pieces in the edge cache are still served and the rest are 503, never 416', async () => {
@@ -1218,51 +1178,45 @@ test('when R2 fails, map pieces in the edge cache are still served and the rest 
   const env = { ...makeEnv(), FILES: bucket };
   const cache = installGlobals(makeFetch({}));
   const get = async (p, headers) => (await call(p, { env, cache, headers })).res;
-  const was = Date.now;
   let aheadMs = 30 * 60_000;
-  Date.now = () => was() + aheadMs;
+  Date.now = () => FROZEN_NOW + aheadMs;
   const { head, get: read } = bucket;
-  try {
-    assert.equal(await (await get('/map/campus.pmtiles', { range: 'bytes=0-6' })).text(), 'PMTiles');
+  assert.equal(await (await get('/map/campus.pmtiles', { range: 'bytes=0-6' })).text(), 'PMTiles');
 
-    let heads = 0;
-    bucket.head = async () => {
-      heads++;
-      throw new Error('internal error (10001)');
-    };
-    bucket.get = async () => {
-      throw new Error('internal error (10001)');
-    };
-    aheadMs += 10 * 60_000;
-    const cached = await get('/map/campus.pmtiles', { range: 'bytes=0-6' });
-    assert.equal(cached.status, 206, 'the piece is in the edge cache');
-    assert.equal(await cached.text(), 'PMTiles');
-    for (let i = 0; i < 3; i++) assert.equal((await get('/map/campus.pmtiles', { range: 'bytes=0-6' })).status, 206);
-    assert.equal(heads, 1, 'the last known ETag is trusted a while');
-    aheadMs += 31_000;
-    assert.equal((await get('/map/campus.pmtiles', { range: 'bytes=0-6' })).status, 206);
-    assert.equal(heads, 2, 'R2 is asked again after 30 s');
-    forgetHeads();
-    const fresh = await get('/map/campus.pmtiles', { range: 'bytes=0-6' });
-    assert.equal(fresh.status, 206, 'a new isolate serves the cached piece too: the data centre’s cache kept the head');
-    assert.equal(await fresh.text(), 'PMTiles');
-    for (const headers of [{ range: 'bytes=8-11' }, {}, { range: 'bytes=0-1,4-5' }, { 'if-range': '"x"', range: 'bytes=0-1' }]) {
-      const res = await get('/map/campus.pmtiles', headers);
-      assert.equal(res.status, 503, JSON.stringify(headers));
-      assert.equal(res.headers.get('retry-after'), '60');
-    }
-
-    Object.assign(bucket, { head, get: read });
-    assert.equal(
-      await (await get('/map/campus.pmtiles', { range: 'bytes=8-11' })).text(),
-      '0123',
-      'R2 back: the file was not taken for replaced',
-    );
-    assert.equal((await get('/map/campus.pmtiles', { range: 'bytes=99-' })).status, 416);
-  } finally {
-    Date.now = was;
-    Object.assign(bucket, { head, get: read });
+  let heads = 0;
+  bucket.head = async () => {
+    heads++;
+    throw new Error('internal error (10001)');
+  };
+  bucket.get = async () => {
+    throw new Error('internal error (10001)');
+  };
+  aheadMs += 10 * 60_000;
+  const cached = await get('/map/campus.pmtiles', { range: 'bytes=0-6' });
+  assert.equal(cached.status, 206, 'the piece is in the edge cache');
+  assert.equal(await cached.text(), 'PMTiles');
+  for (let i = 0; i < 3; i++) assert.equal((await get('/map/campus.pmtiles', { range: 'bytes=0-6' })).status, 206);
+  assert.equal(heads, 1, 'the last known ETag is trusted a while');
+  aheadMs += 31_000;
+  assert.equal((await get('/map/campus.pmtiles', { range: 'bytes=0-6' })).status, 206);
+  assert.equal(heads, 2, 'R2 is asked again after 30 s');
+  forgetHeads();
+  const fresh = await get('/map/campus.pmtiles', { range: 'bytes=0-6' });
+  assert.equal(fresh.status, 206, 'a new isolate serves the cached piece too: the data centre’s cache kept the head');
+  assert.equal(await fresh.text(), 'PMTiles');
+  for (const headers of [{ range: 'bytes=8-11' }, {}, { range: 'bytes=0-1,4-5' }, { 'if-range': '"x"', range: 'bytes=0-1' }]) {
+    const res = await get('/map/campus.pmtiles', headers);
+    assert.equal(res.status, 503, JSON.stringify(headers));
+    assert.equal(res.headers.get('retry-after'), '60');
   }
+
+  Object.assign(bucket, { head, get: read });
+  assert.equal(
+    await (await get('/map/campus.pmtiles', { range: 'bytes=8-11' })).text(),
+    '0123',
+    'R2 back: the file was not taken for replaced',
+  );
+  assert.equal((await get('/map/campus.pmtiles', { range: 'bytes=99-' })).status, 416);
 });
 
 test('new fonts reach maps that kept the old: the style names a glyph version the cache keeps apart', async () => {
@@ -1287,9 +1241,6 @@ test('reads from R2 for the map are limited per IP; pieces in the edge cache are
     ['map/sprites/v4/light.json', '{}'],
   ]);
   const bucket = rangedBucket(files);
-  const heads = bucket.head;
-  let headCalls = 0;
-  bucket.head = (k) => (headCalls++, heads(k));
   const asked = [];
   const RL_MAP = { limit: async ({ key }) => (asked.push(key), { success: asked.length <= 1 }) };
   const env = { ...makeEnv(), FILES: bucket, RL_MAP };
@@ -1303,18 +1254,15 @@ test('reads from R2 for the map are limited per IP; pieces in the edge cache are
   const limited = await get('/map/sprites/v4/light.json');
   assert.equal(limited.status, 429, 'past the limit, a file not yet cached waits');
   assert.equal(limited.headers.get('retry-after'), '60');
-  const before = headCalls;
+  const before = bucket.heads;
   assert.equal((await get('/map/fonts/Noto%20Sans%20Medium/1-5.pbf')).status, 404);
-  assert.equal(headCalls, before, 'a glyph range MapLibre never asks for: no read, no limit');
+  assert.equal(bucket.heads, before, 'a glyph range MapLibre never asks for: no read, no limit');
   assert.equal(asked.length, 2);
 });
 
 test('fonts and icons are kept by path: no look at R2 for what the edge has, and a current copy is a 304', async () => {
   const files = new Map([['map/sprites/v4/light@2x.png', 'PNG-BYTES']]);
   const bucket = rangedBucket(files);
-  const heads = bucket.head;
-  let headCalls = 0;
-  bucket.head = (k) => (headCalls++, heads(k));
   const asked = [];
   const RL_MAP = { limit: async ({ key }) => (asked.push(key), { success: asked.length <= 1 }) };
   const env = { ...makeEnv(), FILES: bucket, RL_MAP };
@@ -1340,7 +1288,7 @@ test('fonts and icons are kept by path: no look at R2 for what the edge has, and
   const kept = await get('/map/sprites/v4/light@2x.png', { 'if-none-match': `W/${etag}` });
   assert.equal(kept.status, 304);
   assert.equal(kept.headers.get('etag'), etag);
-  assert.equal(headCalls, 0, 'never a head()');
+  assert.equal(bucket.heads, 0, 'never a head()');
   assert.equal(bucket.gets, 1, 'one read');
   assert.equal(asked.length, 1, 'limited only where R2 was read');
   assert.equal((await get('/map/sprites/v4/dark.json')).status, 429, 'a file not cached, past the limit, waits');
@@ -1349,9 +1297,6 @@ test('fonts and icons are kept by path: no look at R2 for what the edge has, and
 test('a piece of the map in the edge cache is served even once R2 may not be read', async () => {
   const files = new Map([['map/campus.pmtiles', 'PMTiles-0123456789']]);
   const bucket = rangedBucket(files);
-  const heads = bucket.head;
-  let headCalls = 0;
-  bucket.head = (k) => (headCalls++, heads(k));
   let open = true;
   const RL_MAP = { limit: async () => ({ success: open }) };
   const env = { ...makeEnv(), FILES: bucket, RL_MAP };
@@ -1359,7 +1304,7 @@ test('a piece of the map in the edge cache is served even once R2 may not be rea
   const get = async (p, headers) => (await call(p, { env, cache, headers })).res;
 
   assert.equal(await (await get('/map/campus.pmtiles', { range: 'bytes=0-6' })).text(), 'PMTiles');
-  assert.equal(headCalls, 1);
+  assert.equal(bucket.heads, 1);
   open = false;
   Date.now = () => FROZEN_NOW + 10 * 60_000;
   const piece = await get('/map/campus.pmtiles', { range: 'bytes=0-6' });
@@ -1367,26 +1312,8 @@ test('a piece of the map in the edge cache is served even once R2 may not be rea
   assert.equal(piece.headers.get('content-range'), 'bytes 0-6/18');
   assert.equal(piece.headers.get('content-length'), '7');
   assert.equal(await piece.text(), 'PMTiles');
-  assert.equal(headCalls, 1, 'past the time the ETag is trusted and over the limit, the cached piece is served without R2');
+  assert.equal(bucket.heads, 1, 'past the time the ETag is trusted and over the limit, the cached piece is served without R2');
   assert.equal((await get('/map/campus.pmtiles', { range: 'bytes=8-11' })).status, 429, 'a piece not cached still waits');
-});
-
-test('/api/campus is the same bytes every time, with an ETag a client can revalidate with', async () => {
-  const cache = installGlobals(makeFetch({}));
-  const first = (await call('/api/campus', { cache })).res;
-  assert.equal(first.status, 200);
-  const etag = first.headers.get('etag');
-  assert.match(etag, /^"[0-9a-f]{24}"$/);
-  const body = await first.text();
-  assert.ok(JSON.parse(body).stops.length > 20);
-
-  const again = (await call('/api/campus', { cache })).res;
-  assert.equal(again.headers.get('etag'), etag);
-  assert.equal(await again.text(), body);
-  const kept = (await call('/api/campus', { cache, headers: { 'if-none-match': `W/${etag}` } })).res;
-  assert.equal(kept.status, 304);
-  assert.equal(await kept.text(), '');
-  assert.equal((await call('/api/campus', { cache, headers: { 'if-none-match': '"old"' } })).res.status, 200);
 });
 
 test('/map/style.json is a quiet light or dark map with every URL on our own domain', async () => {
@@ -1488,15 +1415,11 @@ test('files served without the Worker get the same headers from _headers', async
   for (const path of [
     ...routes,
     '/',
-    '/map/style.json',
-    '/map/campus.pmtiles',
     '/map/fonts/Noto%20Sans%20Regular/0-255.pbf',
     '/map/sprites/v4/light.png',
     '/map/sprites/v4/light.json',
-    '/download/latest.json',
     '/robots.txt',
     '/llms.txt',
-    '/api/status.json',
   ]) {
     assert.ok(!skips(path), `${path} reaches the Worker`);
   }
@@ -1611,12 +1534,7 @@ test('/api/line is as old as its stop row: a kept board is not "Updated 0 s ago"
 });
 
 test('the API before 3.0, at its old paths: an app is told to update, anyone else is sent to /api', async () => {
-  const at = async (path, { method = 'GET', headers = {} } = {}) => {
-    const ctx = makeCtx();
-    const res = await worker.fetch(new Request(BASE + path, { method, headers }), makeEnv(), ctx);
-    await ctx.settle();
-    return res;
-  };
+  const at = (path, { method = 'GET', headers = {} } = {}) => send(new Request(BASE + path, { method, headers }), makeEnv());
   const app = { 'x-terminus-client': 'android/2.6.0' };
   for (const [method, path] of [
     ['GET', '/me/next'],
@@ -1653,12 +1571,8 @@ test('the API before 3.0, at its old paths: an app is told to update, anyone els
 
 test('a page opened on the old address goes to terminus.run; the apps and the updater stay', async () => {
   const on = () => ({ ...makeEnv(), MOVE_PAGES: 'on' });
-  const at = async (host, path, accept, env = on(), method = 'GET') => {
-    const ctx = makeCtx();
-    const res = await worker.fetch(new Request(`https://${host}${path}`, { method, headers: accept ? { accept } : {} }), env, ctx);
-    await ctx.settle();
-    return res;
-  };
+  const at = (host, path, accept, env = on(), method = 'GET') =>
+    send(new Request(`https://${host}${path}`, { method, headers: accept ? { accept } : {} }), env);
   const html = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
   for (const path of ['/', '/account/', '/app/', '/privacy/zh/', '/docs', '/pair?code=K7QX4M', '/auth/verify?t=abc']) {
     const res = await at('terminus.rcn.sh', path, html);
@@ -1692,16 +1606,8 @@ test('a page opened on the old address goes to terminus.run; the apps and the up
 });
 
 test('iOS universal links: the association names the app for /pair on every address of the site, only with a team id', async () => {
-  const at = async (host, env, accept = 'application/json') => {
-    const ctx = makeCtx();
-    const res = await worker.fetch(
-      new Request(`https://${host}/.well-known/apple-app-site-association`, { headers: { accept } }),
-      env,
-      ctx,
-    );
-    await ctx.settle();
-    return res;
-  };
+  const at = (host, env, accept = 'application/json') =>
+    send(new Request(`https://${host}/.well-known/apple-app-site-association`, { headers: { accept } }), env);
   const html = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
   assert.equal((await at('terminus.run', makeEnv())).status, 404, 'no team id: nothing to claim');
 

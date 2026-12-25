@@ -315,6 +315,7 @@ export function makeBucket(readFrom) {
   };
   const bucket = {
     gets: 0,
+    heads: 0,
     _written: written,
     async put(key, body, opts = {}) {
       const data =
@@ -332,6 +333,7 @@ export function makeBucket(readFrom) {
       return { objects, truncated: false, cursor: undefined };
     },
     async head(key) {
+      bucket.heads++;
       const data = await read(key);
       if (!data) return null;
       const etag = etagOf(data);
