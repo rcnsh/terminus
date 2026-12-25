@@ -102,8 +102,8 @@ iPhone changes reach users only through a release
   beside the test: a screen that watched a shared object a test swaps
   (`Locator.shared`) would act on the swap, so a view keeps such an object
   in `@State`, not a `let`. That app would also open a connection to
-  terminus.run from its welcome screen, so both schemes with the unit tests
-  give it `TERMINUS_API_BASE=http://127.0.0.1:9`, where nothing answers, and a
+  terminus.run from its welcome screen, so every scheme with unit tests
+  gives it `TERMINUS_API_BASE=http://127.0.0.1:9`, where nothing answers, and a
   test fails if it has any address not on this Mac
   (`TEST_RUNNER_TERMINUS_API_BASE` sets another). CI doesn't run the UI tests:
   on a Mac, `apps/ios/scripts/ui-tests.sh [simulator] [suite]` starts a stub of
@@ -115,7 +115,10 @@ iPhone changes reach users only through a release
   `apps/ios/project.yml`, embedded in the iPhone app, so the Release build
   above builds them; the job also runs their unit tests
   (`-scheme "Terminus Watch Unit"`) on an
-  Apple Watch simulator. What it shows and why: ADR 0016. They build
+  Apple Watch simulator. watchOS never
+  calls a custom `URLProtocol` (Apple's `NSURLProtocol.h` says so), so the
+  iPhone tests' `FakeServer` can't work there: the watch tests replace
+  `Api.load` instead. What it shows and why: ADR 0016. They build
   `Sources/Shared` for watchOS (watchOS 11 and later), with their own code
   in `Sources/Watch` (`App`, `Widgets`, and `Common` for both) and their
   words in `Watch.strings`.
