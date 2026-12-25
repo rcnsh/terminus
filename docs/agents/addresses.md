@@ -9,7 +9,9 @@ if someone else takes it over. terminus.rcn.sh (and beta.terminus.rcn.sh),
 the owner's, is the old address: apps before 3.3.0 (betas before
 3.2.1-beta.2) call it, and apps before 3.6.0 fall back to it once when
 they can't reach terminus.run at all (`Servers.order`). From 3.6.0 the
-apps have only terminus.run built in.
+apps have only terminus.run built in. Only an address built in for the
+app's own site can have a backup or be one; a local, test or mistyped
+address is on its own, so nothing meant for it reaches production.
 Both addresses stay attached to each Worker (`test/deploy.test.js`) until
 no app that uses the old one is left. A deploy detaches any custom domain
 not in `domains` in `cloudflare.config.ts`, so dropping a line takes that

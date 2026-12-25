@@ -57,8 +57,8 @@ The landing page is sent with the current release's version (from
 `latest.json`, read from R2 on every request, so a release shows at once) and, for someone with a live
 session, Account in place of Sign in, both written in by `src/site/landing.ts`
 so nothing changes once the page is up. It's `private, no-cache`, with a
-weak ETag of its own made from the file's ETag, the version, signed in or
-not and the beta (`landingEtag`), so a browser gets a 304 only while its
+weak ETag of its own made from the file's ETag and everything the Worker
+fills in (`filledPage` in `src/site/page.ts`), so a browser gets a 304 only while its
 copy is what it would be sent, never the file's own 304. The version carries its
 English in `data-t`, which `i18n.js` words in Chinese. The page is filled
 by string replacement rather than HTMLRewriter, so the tests and the dev
@@ -151,7 +151,9 @@ are set in `cloudflare.config.ts`. One is `ETA_MODEL`, `shadow` on the stable si
 [releasing.md](agents/releasing.md) have been followed there: `on` reads today's
 trips from D1 (see "The trip engine"). The last is `KV_COPIES`, `on` on the beta and
 `off` on the stable site: `on` keeps a copy of two KV settings in D1 (ADR 0036; see
-"The KV settings copied to D1").
+"The KV settings copied to D1"). `WEB_ANALYTICS_TOKEN`, each site's public Web
+Analytics token, is set there too once there is one; without it the Worker
+adds no visit counter (ADR 0037).
 Everything in [src/types.ts](../apps/api/src/types.ts)'s `Env`
 but KV is optional at run time: `/api/health` says what's missing.
 The bindings not named above: `DB` (D1, the accounts; the public API runs
@@ -198,7 +200,7 @@ anything else (a script with an API key, a page open since before) gets a
 | `GET /api/stops/pairs` | Each stop with its opposite stop, and where the buses on each side go next. Cached hard. |
 | `GET /api/health` | Graph age, how long the calendar lasts, the feed as the cron last saw it (`upstream`) and which config is present, never values (`config.pushAndroid`, `config.pushWeb` and `config.pushIos`: push set up with a usable key, or for APNs all four settings). 503, with the same body, when the feed is confirmed down, the cron has stopped or the calendar has run out. With the operator's `x-health-token`, `?probe=1` mints a real token and says what came back, and `?versions=1` says what the version updater would find today in the app stores (see "The version string is a kill switch"); without it both are ignored. |
 | `GET /api/status.json` | Whether NUS's feed is up, as the 15-minute check saw it, and the last 20 outages, read from KV at most once a minute per isolate. Two failed checks in a row confirm an outage and two good ones end it, so a feed that answers every other time sends no emails by turns; the outage ends at the first of the two. Only a check between 07:00 and 23:30 Singapore time can confirm one (`OUTAGE_HOURS`): no bus runs outside it, and `feed` says `maintenance` instead, with no incident and no email. A refused uNivUS version (10009) is the exception: it confirms an outage at any hour, as it needs fixing before the buses run. `cause` says why the feed is down (`version` or `feed`), and the page says so. Failures at night still count, so a feed still failing at 07:00 is down from then, and an outage under way at 23:30 lasts until the feed answers. `feed` (like `/api/health` and the card's notice) follows the last check, though: one good check and it says `up` again, rather than "down" for 15 minutes with the feed back. A feed that answers the check but fails in between says `patchy`: each NUS breaker trip, on both sites, writes a `monitor:trip:<part>:<minute>` key to KV (an hour's TTL; `feed`, `arrivals` or `buses`, at most once a minute per isolate per part), and a passing check that counts trips in 3 or more distinct minutes of the last 15 (`PATCHY_MINUTES`), since the feed last started answering so an outage's own trips don't count after it, names the parts, in `patchy`: `arrivals` for the times at stops, `buses` for the map, both for a feed-wide trip. Not an outage: no incident and no email. On 9 December 2026 NUS answered a quarter of live-bus calls 503 all day, spread evenly over every service and hour, while the 15-minute check kept passing. The 503s came from the Cloudflare edge in front of NUS's bus proxy (`server: cloudflare`, body `The service is unavailable.`), and `probe_buses.py` from outside Cloudflare saw the same share, so NUS was failing for every client, uNivUS included, not throttling terminus. The [status page](../apps/web/public/status) shows it. |
-| `GET /api/admin/stats` | The operator dashboard's data (accounts, devices by app, sign-ups, reports, feed; answers and errors per day, and the timelapse recorder's polls by what they cost NUS, the daily active counts, the week's crash reports and the last day's `/api/me/next` times (`next`: median and 95th percentile, ms) and the requests made with each API key (`keys` by day, `keyRoutes` by route), from Analytics Engine when `ANALYTICS_TOKEN` and `CF_ACCOUNT_ID` are set; `collect`, the switches below; `eta`, arrival times scored; `model`, the arrival-time model's days in shadow, `eta/model/*.json` without their weight grids; `apiKeys.list`, every API key with its owner's email). Needs `x-health-token` (`HEALTH_TOKEN` or a passkey session); anything else gets a 404. |
+| `GET /api/admin/stats` | The operator dashboard's data (`database`, its size with the size that alerts and D1's most; accounts, devices by app, sign-ups, reports, feed; answers and errors per day, and the timelapse recorder's polls by what they cost NUS, the daily active counts, the week's crash reports and the last day's `/api/me/next` times (`next`: median and 95th percentile, ms) and the requests made with each API key (`keys` by day, `keyRoutes` by route), from Analytics Engine when `ANALYTICS_TOKEN` and `CF_ACCOUNT_ID` are set; `collect`, the switches below; `eta`, arrival times scored; `model`, the arrival-time model's days in shadow, `eta/model/*.json` without their weight grids; `apiKeys.list`, every API key with its owner's email). Needs `x-health-token` (`HEALTH_TOKEN` or a passkey session); anything else gets a 404. |
 | `GET /api/admin/appversion` | `{version}`: the uNivUS version string the Worker sends NUS (`config:appVersion`, else the `NEXTBUS_APP_VERSION` secret), for the weekly scrape. Needs `x-health-token`: the operator's, or `SCRAPE_TOKEN`, which opens this route and nothing else. 404 without one; 503 when the Worker has no version. |
 | `POST /api/admin/collect` | `{name, on}`: turns one of the operator's statistics on or off (`active`, `eta`, `errors`, `legacy`, `settings`, `keys`, `timing`; see Analytics). Operator only, like `/api/admin/stats`. |
 | `GET /api/admin/where?hint=` | Where the Worker and its Durable Objects run, for a location hint of `apac` or `apac-se`: see "Where the Durable Objects run". Operator only. |
@@ -248,7 +250,9 @@ Stoplight Elements from unpkg, pinned (`ELEMENTS`). The CDNs are allowed
 for those files only, not their whole hosts: either serves any library ever
 published, and an old one can be made to run a page's text as script. The
 sign-in and pairing pages (`/auth/`, `/pair`) send no referrer, since their
-URLs carry a token or a code.
+URLs carry a token or a code. Nor does the 404 page when its address has a
+query, which a mistyped link may carry one in: `sitePage` asks for
+`no-referrer`, and `withSecurityHeaders` keeps that and no other policy.
 
 When D1 can't be reached, checking the key or session behind a keyed
 route is tried once more, then answered 503 with `Retry-After: 30`
@@ -409,6 +413,43 @@ each change made in Settings or setup is kept apart until it's saved, one
 save at a time, and on a 412 the client reads the profile again and makes
 only its own changes on that (three tries).
 
+**Names are tidied one way** (`parseProfile`, `cutText` in `text.ts`). A venue
+is its first 40 UTF-16 units; then, in every venue and in the name of every
+class, favourite and one-off trip, any half of a surrogate pair without its
+other half is dropped, each run of white space (JavaScript's `\s`) and
+control characters (U+0000 to U+001F, U+007F) becomes one space, and both ends
+are trimmed. So a character the cut goes through is left out whole. A name
+over its limit is refused, not cut, except a one-off trip's in
+`/api/me/once`, which is cut at 60. A name with nothing left is refused, there
+too; one saved before is named by its place's code as the profile is read, as
+the next save would be refused with it (`salvageProfile`). A profile saved with half a pair in it is
+repaired as it is read (`fromStored`), whichever route sends it and in the copy
+a join keeps, since Swift can't decode one at all.
+The clients that check whether a save landed compare names by the same rule:
+the website's `asKept`, the Mac's `ProfileLists`, the iPhone's
+`ProfileDoc.asKept`, Android's `isSaved`.
+Android also drops the halves from any profile it is given (`ProfileDoc`), as
+one still in memory from before the server did would be sent with a "?" there,
+and from every text it shortens itself before sending it (`String.cut`: a
+place's name, a report's or a feedback note, a link's label, the phone's name
+and a crash's message).
+
+**The website reads the profile once before it says "Not saved"**
+(`savedAfterAll` in `account/profile.js`), when the server may have made the
+save without saying so: no reply, a reply it can't read, or any 5xx. If the
+profile holds what was sent (`holds`: classes and trips in any order, names
+tidied by the rule below, one-off trips of earlier days left out),
+it is saved. If not, or if the read fails, it is "Not saved", with the
+save's reason. The save is never sent again; the page keeps the copy it
+read, with its `ETag`. The read goes even when a 503's `Retry-After` has
+quieted everything else, or it could never follow one. Any 4xx is a refusal
+and gets no read. A browser says the same thing of a request that never left
+and of one whose reply was lost, so the only one known not to have left is
+one that got no reply at all while the browser said it was offline. The page
+has no way to tell which account it is: if another tab has signed in as
+someone else, the read, like the one after a 412, brings that account's
+profile into this page.
+
 A stored profile is at most 16 KB (`PROFILE_LIMITS.bytes`, 16,384 bytes of
 the JSON as it is written, for every account). Every write goes through one
 check (`profileText` in accounts.ts), in the Worker, so it costs no database
@@ -494,11 +535,104 @@ get one of three ways:
   `profileReply`), and `profileVersion`, that route's `ETag` (`"0"`), for the
   first save's `If-Match`. A new account has nothing saved, so this costs no
   database trip. `POST /api/auth/anon/web` sends the same beside its cookie.
-  The sweep of unused accounts, with expired
-  sessions, idle devices, old trip outcomes, crowd sightings and feedback
-  older than `FEEDBACK_KEEP_DAYS` (365), runs once a
-  Singapore day (KV `housekeeping:day`), since each reads a whole table;
-  expired sign-in links and codes go every run.
+  `POST /api/auth/code` does too, with the account's own setup, read in the
+  batch that signs it in (`signedInSetup`); one that can't be read is left out,
+  since the code is spent and the cookie has to arrive. So the sixth digit goes
+  straight from the sign-in page to `/app/`: the page keeps the account's clock
+  on the device and leaves. Someone new, or not on the way to the app, has the
+  page loaded again instead.
+- **Old rows go in slices** ([src/ops/sweeps.ts](../apps/api/src/ops/sweeps.ts)).
+  Cloudflare documents that one statement changing hundreds of thousands of
+  rows, or hundreds of MB, exceeds D1's limits, and a flood of new accounts
+  leaves that much to expire on one day. So each delete is a cron step of its
+  own, at most 10 slices a run (`SLICES`), and the next run carries on. One that
+  is refused or fails is counted on the dashboard as `clean-up: <its name>` and stops
+  no other. "Whole day" below is one day's flood at the limits; accounts from
+  earlier days can add to it, since nothing limits all accounts together.
+
+  | Rows | Whole day's flood | Slice |
+  | --- | --- | --- |
+  | `magic_links` | 1,800: 60 emails a minute (the `known` and `new` shares, `RL_MAIL`), gone in 15 to 30 minutes | 1,000 |
+  | `login_requests` | 1,800: 60 emails a minute (`app` and `app-known`), gone the same way | 1,000 |
+  | `pair_codes` | 432,000: one an account, 300 accounts a minute (`RL_ANON`) | 5,000 |
+  | `trip_days` | 432,000 of up to 40 KB, one an account | 1,000 |
+  | `signin_mail` | a flood adds none: one row a share and UTC day, kept for today and yesterday | 1,000 |
+  | `wrong_codes` | 87,001: one an address emailed a code (`known` and `app-known`, 30 a minute each; `new` and `app`, 300 a day each) and one for guesses with none waiting. All go at the end of the UTC day | 5,000 |
+  | `inbox_mail` | 87,000, one an email asked for that its share let through, by the same limits; about 4,200 at once, as each is kept an hour | 5,000 |
+  | `form_asks` | a flood adds none: one a minute, 21 at most | 1,000 |
+  | `sessions`, web | 432,000, one a browser account | 1,000 |
+  | `sessions`, device | 129,900 of up to 13.6 KB, about 1.8 GB: 60 pairings (`RL_PAIR`) and 30 app sign-ins (`app-known`) a minute, and 300 more (`app`) | 1,000 |
+  | `trip_outcomes` | 13.8 million: 32 an account (`MAX_DAY_OUTCOMES`) | 5,000 |
+  | `feedback` | 864,000 of up to 20 KB: 10 a day (`FEEDBACK_LIMITS.perDay`) from 86,400 accounts with an email | 1,000 |
+  | `crowd_seen` | a flood adds none: one row a bus, stop and half-hour, as NUS lists them | 5,000 |
+
+  The first eight go every run. The rest go once a Singapore day, since each
+  reads its whole table (0.11 s for 2 million sessions on a Mac). KV
+  `housekeeping:day` holds the day alone once all are done, or the day and the
+  names of those done so far, so one with a backlog goes on every run while the
+  others rest. A sign-in deletes no old row itself. Everything here and the unused accounts below share one limit:
+  no slice starts later than 5 minutes into the run (`SWEEP_BUDGET_MS`).
+  Measured in workerd on a Mac with the largest rows each can hold: at most
+  1.4 s a slice, 8 s for all 10, and 1.3 s of CPU with the database's own.
+- **Unused accounts go in slices** (`deleteIdleAccounts`, the cron's last step
+  before its heartbeat), because Cloudflare documents that one statement
+  changing hundreds of thousands of rows exceeds D1's limits. Each run of the 15-minute cron deletes up to
+  9 slices of 500 (`IDLE_SWEEP`), oldest first, and stops at the first slice
+  that isn't full; the next run carries on, with nothing to remember, since
+  what is left is still unused. That is 300 accounts a minute, as many as
+  `RL_ANON` lets in through one Cloudflare location. With none to delete it costs one lookup in
+  `users_anon_idle`. A slice is one statement, so an account goes with all its
+  rows (`ON DELETE CASCADE`) or not at all, and one used again in the meantime
+  stays. After each slice the Trip objects of its accounts are cleared, 20 at
+  once. A run cut between the two leaves at most 500 uncleared: such an object
+  finds no account, sends nothing, and empties itself at midnight as every
+  Trip object does. The accounts go first because a cleared object takes no
+  trips until midnight, which would lose the day of someone who came back in
+  between. The 5 minutes keep Trip objects that don't answer from holding the
+  cron past its 15. An account's trip outcomes are gone by then: they go from
+  35 days, at up to 50,000 a run, so 25 days clear more than the 47 million
+  that would fill the database. Measured in workerd on a
+  Mac: 4 to 80 ms a slice of accounts with one session each, 0.4 to 1.3 s with
+  every store full (about 58 MB); D1's limit is 30 s. The Worker's own share of
+  the CPU for a full run was at most 1.2 s, of the 5 it has (`limits.cpuMs`),
+  and it makes about 4,500 of the 10,000 calls below. The cron clears each Trip
+  object with one try, for the reason above; a person deleting their account
+  gets two, so that their trips go at once and not at midnight.
+- **One run of the cron may make 10,000 calls**, and past that Cloudflare
+  refuses every one, the heartbeat too, which would report a working cron as
+  dead. It counts each `fetch`, KV, R2 and D1 call (a batch is one), the edge
+  cache's, and the first attempt of each call to a Durable Object, not the
+  runtime's own retries ([limits](https://developers.cloudflare.com/workers/platform/limits/#subrequests),
+  [retries](https://developers.cloudflare.com/durable-objects/best-practices/automatic-retries/),
+  read on 25 December 2026). `runCron` counts them as they are made
+  (`RequestTiming.sent`) and `keepingBack` refuses one that would use up what
+  later work needs (`CALLS_KEPT`), with an `OutOfCalls` that the push code never
+  takes for Apple or Google being down: everything leaves 100 for the heartbeat, and
+  the term reminder's pushes, the one part with no limit of its own (a person
+  can have any number of phones), leave 500 for what follows them, whose steps
+  take 266 at most. A person the run can't finish waits for the next one. What
+  can wait goes last and starts only what it has calls for (`callsLeft`): a
+  slice of unused accounts needs 501, so none goes without its Trip objects
+  being cleared. The worst run with one phone each, 800 people's trips to arm
+  and 800 to remind, every kind of old row past its 10 slices, 4,500 unused
+  accounts and a flood of sign-in emails to tell of, makes 7,875 calls, whether
+  or not the Trip objects answer; the daily scores of arrival times would add
+  about 200.
+  The 266 is `RequestTiming.sent` after each step run alone at its worst
+  (`cron-calls.test.js`): 4 for usage, 4 for settings, 60 for a day's scores
+  and 146 for the arrival model, when yesterday is the only day recorded, and
+  52 for the daily clean-up, when every part ends on its tenth slice.
+  The count leaves three things out. Analytics Engine's rows: Cloudflare
+  doesn't say whether they count, and takes 250 a run at most. The hops of a
+  redirect, which do count: about 20 fetches a run could meet one, and web
+  pushes follow none. And a D1 batch's statements beyond the first, if those
+  count, which the docs don't say either: 4, in usage and settings. The 100 and
+  the 500 cover them. A run filled by reminders ends at 9,766, too near the end
+  to start a slice of accounts, which leaves 234. Whatever else a run does, it stops
+  at 9,900, and the last 100 hold the hops, those 4 and a row for each step that
+  failed. The one large lot of rows, usage and settings, goes once a day in
+  the first run after midnight, ten hours before reminders may start, when a run
+  makes under 6,000 calls.
 - **Sign-in approved from the email** ([src/accounts/applogin.ts](../apps/api/src/accounts/applogin.ts),
   modelled on RFC 8628). `POST /api/auth/app/start {email, name}` returns
   `{request, poll, match, expires}` and emails a 6-digit code (in the subject
@@ -511,8 +645,9 @@ get one of three ways:
   `POST /api/auth/app/code {request, poll, code}` answers with the token; five
   wrong codes kill the request. Since a new code can be asked for every
   minute, ten an hour, an address also gets `WRONG_CODES_PER_DAY` (20) wrong
-  codes a UTC day across all its codes, the web's too (KV `wrongcodes:`):
-  then no code is checked until the next day, and the link still works.
+  codes a UTC day across all its codes, the web's too (D1 `wrong_codes`,
+  migration 0023): then no code works until the next day, and the link still
+  does. Nobody is told that this is why: the answer is any wrong code's.
   Uncapped, 1,200 guesses a day at 8⁶ codes would be 1 in 220; capped, 1 in
   13,000. Reading mail on another device, the link's
   page (`GET /auth/approve?r=`) asks for the number the app shows
@@ -521,8 +656,8 @@ get one of three ways:
   offered lets a stranger in 1 time in 90, not 1 in 3; and "This wasn't me"
   stops app sign-ins to the address for 6 hours (`held:` in KV,
   `LOGIN_TTL.heldMs`), so a stranger can't keep asking until a guess lands.
-  App sign-in emails spend their own key of `RL_MAIL` (`mail:app`), so
-  using that ceiling up leaves the website's sign-in working.
+  App sign-in emails have shares of their own (`app` and `app-known`, below), so
+  using them up leaves the website's sign-in working.
   That page, like the Worker's other small pages (`page()` in me.ts), is
   laid out as the account page's sign-in is, with account.css: the
   livery under the header, the words, and from 900px the form beside
@@ -537,13 +672,21 @@ get one of three ways:
   moved if the account had none (`moved-setup`), otherwise the app asks and
   calls `POST /api/auth/app/merge {anon, keep: 'account'|'device'}` (`choose`).
   The merge is one D1 batch: the kept setup and the anonymous account's
-  removal land together or not at all.
+  removal land together or not at all, and only while that account and the
+  session asking are both there. So the first answer to land settles it, also
+  against one the user gave up on that lands later (`join.test.js`). The session
+  notes which it was (`sessions.joined`, migration 0026: the answer and a hash of
+  the old token), so the same answer sent again gets its 200, when a lost reply
+  would otherwise leave an iPhone or an Android phone at the question. The other
+  answer, or a caller without both tokens, gets the 400.
   Works on every client, including the Mac, which can't take universal
   links without a paid Apple team.
 - **A pairing code** from `/api/me/pair-code`, made on the account page or in a
   signed-in app, redeemed with `POST /api/pair`. Any account can make one, an
   anonymous one too: that's how the iPhone signs in its watch. It works once,
-  for 10 minutes, and a new code replaces the account's last. `POST
+  for 10 minutes, and a new code replaces the account's last. Making one
+  deletes that account's codes and no others: a flood leaves hundreds of
+  thousands of expired ones, which the cron clears and one request can't. `POST
   /api/pair/check` names the code's account by its masked address, or, for
   one without an email, says so (`anonymous: true`) in words the apps show
   in its place. Only the watch app (`ios-watch/<version>`) can check or
@@ -571,11 +714,35 @@ signs in with an email gets that account on its own and leaves this one
 as it is. Adding an email to an anonymous account
 signs all its devices out but the one adding it (`addEmailTo`), and signing
 in to another account deletes it with them, so a paired watch is paired
-again afterwards. Signing in from the email sends nothing more
+again afterwards. The same batch ends everything else made on the account
+before that opens it: its pairing code, and an app sign-in to that email
+confirmed but not collected. Whoever held the account without an email keeps
+no way in. Making a pairing code checks for the session again in the
+statement that writes it (`SIGNED_IN`), so a request already under way can't
+leave one behind. Its API keys stay: a key opens only the keyed routes, whose
+answers are the same for every caller, and nothing of the account's. An app sign-in still waiting for its code stays: only
+the inbox can finish it. Signing in from the email sends nothing more
 (the owner has just used the inbox), and neither does removing a device
 (`DELETE /api/me/devices/<id>`), which exposes nothing. API keys and signing out everywhere
 stay on the account page; so does deleting an account, except an anonymous
-one, which has no page and is deleted from its app.
+one, which has no page and is deleted from its app. Deleting one with an email
+also deletes the hashes of its address; the privacy pages say what those are and
+how long they stay. Every place outside `users` that keeps an address, in any
+form (a new one goes here, in `deleteAccount` and on the privacy pages):
+
+| Where | Form | Kept | Goes with the account |
+| --- | --- | --- | --- |
+| `magic_links` | as typed | until used, or 15 minutes and the next sweep | yes |
+| `login_requests` | as typed | 15 minutes and the next sweep | yes |
+| `inbox_mail` | hash of the inbox and hash of the address | an hour and the next sweep | yes, by inbox |
+| `wrong_codes` | hash of the address | until 00:00 UTC and the next sweep | yes |
+| KV `held:` | hash of the inbox | 6 hours after "This wasn't me" | yes (`forgetHold`: tried again behind the reply if KV refuses, a second and a half later as KV takes one write a second for a key; a second refusal is logged, and the hold then ends by itself. The second try also takes a new hold made for that inbox in between, which is accepted) |
+| `feedback.reply_to` | as typed; nothing has written it since a day in October 2026 | a year, with its report | yes |
+| `blocklist` | as asked | until taken off by hand | no, so that it still gets no email |
+
+The sweep runs every 15 minutes. A row for another spelling of the inbox
+(`name+x@`) goes by its own time, except in `inbox_mail` and KV, which go by
+inbox. A report's note can hold whatever its writer typed.
 
 Apps send `x-terminus-client: <platform>[-<flavour>]/<version>` (for example
 `android/1.4.0`, `ios/3.0.0`; the platforms are `android`, `mac` and `ios`),
@@ -740,7 +907,7 @@ already nudged the other devices, and notes that card as pushed in the
 same object (`pushed`, except time to go or a missed bus, which the wake
 pushes loudly), so that wake doesn't push it again. Deleting an account empties it at once (`clearTrip`, tried
 twice), and so does signing an anonymous account into another one, or the
-cron deleting an idle one. An emptied object keeps only a `gone` mark until
+cron deleting an idle one (tried once). An emptied object keeps only a `gone` mark until
 midnight and refuses every write, so a `/api/me/next` already under way when
 the account went can't store its trip again.
 
@@ -1358,28 +1525,103 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
   or `/api/auth/logout`, costs a D1 read, so those are capped per IP
   (`RL_AUTH`, `badtoken:`); no token at all is just signed out.
 - Sign-in emails: one a minute and ten an hour per inbox, web and app
-  together, and 30 a minute for everyone (`RL_MAIL`). That ceiling is taken
-  only when an email is about to go (`takeGlobalMail`), after the cooldown,
-  so repeating one address can't use it up and block everyone's sign-in. The
-  checks before it (the blocklist, the last minute's links and requests, KV's
-  cooldown and budget, and for an app the hold after "This wasn't me") are
-  read side by side: their KV keys come from the address, so each is read
-  from KV's far copy, about 185 ms. They are judged only once all have
-  answered, in a fixed order: hold, cooldown, blocklist, budget for an app;
-  blocklist, cooldown, budget for the website. So every answer waits for the
-  same reads, and its time says less about which check decided it, and a D1
-  read that failed fails the request only when its turn comes. The website's
-  code is read beside the day's wrong codes the same way (`redeemCode`), and
-  an address out of tries is told so only when a code is waiting. The
-  cooldown is checked again in the statement that stores the link or the
-  request, so requests arriving together send one email. The emailed code's
-  wrong guesses are counted on the link's row (`magic_links.code_tries`,
-  migration 0009), five at most. Over all of these sits Cloudflare's own
-  quota for the account, a number of emails a day
-  (`cf email-sending limits get`): once it is spent every send fails, the
-  route answers 502, and the log line names Cloudflare's code
-  (`sign-in email failed Error E_DAILY_LIMIT_EXCEEDED`, from `sendFailure`,
-  which never logs the error's message).
+  together, and four shares for everyone
+  ([src/accounts/mailshare.ts](../apps/api/src/accounts/mailshare.ts), ADR 0038):
+  `known` (the website's form, an address with an account), `new` (the form,
+  any other address), and the same two for `/api/auth/app/start`, `app-known` and
+  `app`. Each has 30 a minute
+  (`RL_MAIL`, a key each), and `new` and `app` a number a UTC day too
+  (`MAILS_PER_DAY`, 300 each, 50 on the beta), counted in D1's `signin_mail`
+  (migration 0022) and checked in the statement that stores the link or the
+  request. One function takes an email for all of them (`takeEmail`), in one
+  D1 batch: it claims the inbox (`inbox_mail`, migration 0024: a row for each
+  email asked for in the last hour, by a hash of the address as typed and one of
+  the inbox), stores the link or
+  request if it got the claim and the day has room, and counts it. So of
+  requests arriving together for one inbox, whatever their `+tags` and
+  whichever route, one goes on, and only that one spends the share's minute
+  (`takeShare`). When the share refuses, the link, its count and the claim are
+  all taken back. Only an email handed to the mail service and not refused by it
+  spends an inbox's minute and ten; anything else counts, if at all, against the
+  address as typed, or anyone could keep a person from their inbox with requests
+  for `name+x@` that send nothing (ADR 0038 has the rule and a table). So a claim
+  holds the inbox for 30 s (`UNDECIDED_MS`), and the send makes that the hour
+  behind the reply (`noteSent`). A limiter that
+  throws is counted as a refusal, and the form answers it with the 502 of a send
+  that failed. The claim still stands for the two D1 trips a refusal
+  takes, so refusals sent back to back for `name+x@` could keep a person out.
+  Once a share for new addresses is full, each isolate therefore refuses it for
+  5 s (`FULL_FOR_MS`) without claiming anything or asking the limiter; asking
+  first would let requests at once for one inbox spend the share for nothing.
+  The shares for people with an account are always asked, so they open again
+  with their minute. With the day
+  spent, a new address is refused before any of this is written. ADR 0038 lists
+  what this lets someone tell. An email turned away is counted in the same table as the shares (`noteRefused`), at most 30 a
+  minute, with no address.
+- An app past the minute's emails gets a 429 and is told to try again in a
+  minute. A new address past the day's is told until when (08:00, 00:00 UTC) and
+  the other two ways in, and an address with an account never meets that cap.
+  So while new addresses are turned away `/api/auth/app/start` says who has an
+  account; ADR 0038 has why, and the price. That 429's `retry-after` is 1: the
+  apps and the website keep from every route under `/api/auth/` and
+  `/api/pair` for as long as it says (up to 300 s; 60 when missing or 0), and
+  the ways in it offers are there.
+- The form's reply is the same 200 whatever the address is, emailed or not,
+  and it makes no account: the code or link does, when it proves the address.
+  Its `busy` is worked out from how often the form is used, whatever the
+  address and whatever came of it (`form_asks`, migration 0025: a count for
+  each minute): true once this minute and the last add up to more than 30
+  (`MAILS_PER_MINUTE`, a share's limit), for five minutes after
+  (`MAIL_BUSY_MINUTES`), and while the new addresses' day is spent. A share
+  can't be full with fewer, so whoever is refused is already told, and going
+  by the refusals themselves would tell the next to ask what became of the
+  last. Thirty people who all have room are told too. While it is true the reply goes
+  out as soon as the checks are read and the email is sent behind it, so the
+  time taken doesn't say whether one was sent; a send that fails then is
+  only logged. The page then says a code may not come and how else to get
+  in: in this browser only, or an app paired with a code. It shows these on
+  `busy` and not after a 429, when it holds back its own sign-in requests
+  for a minute.
+- An email Cloudflare refuses to send (`send` throws) is counted too
+  (`notSent`, `failed` in `signin_mail`). Its link goes, the inbox is free
+  again, and the day's count is given back, so a short outage can't use up
+  the day for new people. It stays in the ten an hour of the address as typed: it
+  spent one of the share's minute, and one account whose address Cloudflare
+  refuses could otherwise spend them all. One that got no answer in time
+  (`MailTimeout`) may have gone, so it counts as sent, for the inbox and the day.
+  One never handed over because its claim took over five seconds is counted in
+  `failed` the same way, and in `late` too (migration 0027), so the operator is
+  told which of the two it was.
+- The 15-minute cron reads the day's emails (`checkSignInMail` in
+  `src/ops/monitor.ts`: one D1 read, two just after 00:00 UTC, so that a flood
+  ending before it is still told; no call to NUS or LTA) and tells the
+  operator when 20 or more were refused or could not be sent that UTC day
+  (`SIGNIN_FLOOD`) and the last was within its 15 minutes. After that it tells
+  of each share once a day, when that one alone passes 20, so in five emails a
+  day at most (KV
+  `monitor:signin-mail` holds the day and the shares told of), so an alert about
+  new people hides no later flood against people with an account. The beta logs it.
+  When Cloudflare's emails have run out the alert can't go either: each run
+  tries it again, and the dashboard shows the count meanwhile. Its
+  Overview warns of any refused or failed today and its Accounts page lists the
+  day's by share (`signInMail` in `/api/admin/stats`).
+- The checks before an email (the blocklist, the inbox's room, the share's day)
+  are one D1 trip, for the form the one that counts the request; for an app the hold after "This wasn't me" is read beside it
+  from KV, and they are judged in a fixed order: hold, room, day. A guess
+  at a code is one D1 batch (`redeemCode`, `enterCode`): it counts the guess
+  against the address, or against the empty address when no code is waiting,
+  and spends one of the code's five tries. So with a code waiting, without
+  one, and with the day's wrong codes used up, the words, the trips and the
+  counted row are the same, and guessing doesn't say whether an address was
+  emailed. The emailed code's hash sits with its link
+  (`magic_links.code_hash`). The
+  emailed code's wrong guesses are counted on the link's row
+  (`magic_links.code_tries`, migration 0009), five at most. Over all of
+  these sits Cloudflare's own quota for the account, a number of emails a
+  day (`cf email-sending limits get`): once it is spent every send fails,
+  the route answers 502, and the log line names Cloudflare's code (`sign-in
+  email failed Error E_DAILY_LIMIT_EXCEEDED`, from `sendFailure`, which
+  never logs the error's message).
 - Every email (sign-in, a device added, feedback, the operator's alerts) is
   plain text with an HTML version from `src/site/mail.ts`, built with react-email
   (written with htm, as the sources have no JSX build step). Mail clients
@@ -1389,20 +1631,22 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
   is written where each is sent and stays the one the tests read. `mail.ts`
   is loaded with `import()` (`mail` in accounts.ts): React and its renderer
   are most of the Worker's size, and most requests send no email.
-- `POST /auth/verify`, `/auth/approve`, `/api/auth/logout`, `/api/auth/code` and
-  `/api/auth/anon/web`, and any other change sent with the session cookie and no
-  bearer token, are refused when `Sec-Fetch-Site` says another site sent
-  them. So no page elsewhere can sign a visitor in to an account it holds a
-  link or code for, or out of theirs. A browser that sends no `Sec-Fetch-Site`
-  (Safari before 16.4) gets less: `/api/auth/anon/web` and `/api/auth/code` take
-  only a JSON body, which a form cannot send, and `/api/auth/logout` refuses an
-  `Origin` that is not its own. `POST /auth/verify` and `POST /auth/approve`
-  stay open to such a browser: their own pages are served `no-referrer`, so
-  their forms post `Origin: null`, the same as a form elsewhere can. The
-  second acts on the app sign-in its form names, not on the visitor's session. Another subdomain of terminus.run (the beta)
-  counts as the same site, so the Lax cookie goes with its POSTs; this check
-  is what stops those. JSON bodies need exactly `application/json`: a type
-  that only mentions it (`text/plain; x=application/json`) needs no preflight
+- `POST /auth/verify`, `/auth/approve`, `/api/auth/logout`,
+  `/api/auth/login`, `/api/auth/code` and `/api/auth/anon/web`, and any
+  other change sent with the session cookie and no bearer token, are refused
+  when `Sec-Fetch-Site` says another site sent them. So no page elsewhere
+  can sign a visitor in to an account it holds a link or code for, or out of
+  theirs. A browser that sends no `Sec-Fetch-Site` (Safari before 16.4) gets
+  less: `/api/auth/anon/web`, `/api/auth/login` and `/api/auth/code` take
+  only a JSON body, which a form cannot send, and `/api/auth/logout` refuses
+  an `Origin` that is not its own. `POST /auth/verify` and `POST
+  /auth/approve` stay open to such a browser: their own pages are served
+  `no-referrer`, so their forms post `Origin: null`, the same as a form
+  elsewhere can. The second acts on the app sign-in its form names, not on
+  the visitor's session. Another subdomain of terminus.run (the beta) counts
+  as the same site, so the Lax cookie goes with its POSTs; this check is
+  what stops those. JSON bodies need exactly `application/json`: a type that
+  only mentions it (`text/plain; x=application/json`) needs no preflight
   from another page.
 - The link's page names the account by its whole address: a masked one
   (`f•••@u.nus.edu`) can't be told from a forwarded link to someone else's
@@ -1410,10 +1654,34 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
 - A sign-in (link, code, pairing code or app request) is spent in the same
   D1 batch as the account changes and the new session, each statement
   guarded by "not spent yet" (`Live` in accounts.ts). A failure part way
-  changes nothing, so the same link or code works again (the code's KV
-  entry is dropped only once the batch has answered), and of two racing
-  attempts only one gets a session. An app poll that fails this way answers
+  changes nothing, so the same link or code works again (a code has five
+  tries, and each one spends one), and of two racing attempts only one gets a
+  session. An app poll that fails this way answers
   `pending`, and the next poll finishes it.
+- A sender decides how long a request's body takes, so on the sign-in, approval
+  and pairing routes the time is read once the body has arrived (`onArrival` in
+  `me.ts`), and by a claim on an inbox in the line before it. By the time a
+  request came in, one opened before a code, link, approval or pairing code
+  ended could still use it afterwards, and wrong codes could count for the day
+  before (`held-expiry.test.js`). The routes under `/api/me` check the session
+  before the body, so a request opened before its device was signed out can
+  still do its one thing afterwards. So does `/api/auth/app/merge`, but its
+  batch asks for the session again, so after a sign-out it joins nothing
+  (`join.test.js`); only a session that ran out meanwhile can still join, and
+  that takes both tokens. Cloudflare documents that it ends requests
+  that take too long, with a 408, but not after how long.
+- Cloudflare may stop a request's work once its client has gone, unless
+  `waitUntil` was given it. So what follows a claim is given to it as well as
+  awaited (`evenIfAbandoned` in `src/afterwards.ts`): claiming an inbox, sending
+  the email and any undo (or ten requests dropped halfway would keep a person
+  from their email for an hour, sending none), clearing the trip of an account
+  just joined or deleted, the email about a paired device, and the hold after
+  "This wasn't me". A sign-in is given only from the batch that spends it. An
+  app that leaves before that can poll again; finishing the whole of an
+  abandoned poll would spend the approval on a token nobody receives. Deleting an
+  account is finished too, however late: whoever leaves while it is slow and
+  signs in again before it lands loses the new sign-in and what was saved since.
+  They did ask for the delete, so it is left like that.
 - An email send that hasn't finished in 20 s (`MAIL_TIMEOUT_MS`) counts as
   failed, and its link or app request is deleted. The Email binding can't
   cancel the send, so one that finishes later still arrives, with a dead
@@ -1426,18 +1694,29 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
   does, so a GET that spent the token would break NUS addresses.
 - The web cookie is `__Host-tm_s`: the prefix pins it to this exact host
   over HTTPS, so a sibling `*.terminus.run` or `*.rcn.sh` site can't set or
-  shadow it. Devices are named to the account page by a prefix of their
+  shadow it. That holds only for the exact name, so the Worker reads it as
+  exactly (`onlyCookie` in `src/cookies.ts`, the one reader of every cookie):
+  only a space or a tab before a name is dropped. `trim()` also drops
+  U+00A0, U+2000 and U+FEFF, which Chromium keeps in a name, and such a name
+  is an ordinary one that a sibling can set for the whole domain. A header
+  that gives one name two values is read as giving none: a browser that
+  knows the prefix never sends one, and browsers send the longer path first and then the
+  older cookie, so neither the first nor the last is sure to be ours.
+  Devices are named to the account page by a prefix of their
   token hash, enough to revoke one and useless for signing in.
 - Addresses are plain (`normalizeEmail`): a `,`, `<` or `>` in the local
   part is refused, since "x,blocked@example.com" is a different string from
-  a blocked address but could still reach it. Cooldowns, budgets and the
+  a blocked address but could still reach it. So is a name that starts or ends
+  with a dot or has two in a row, and a last label over 63 letters: no such
+  address can be mailed as written (RFC 5321), and Cloudflare documents that it
+  throws on an invalid one, so it gets the 400 before anything is claimed for
+  it. A few old Japanese phone addresses have such dots. Cooldowns, budgets and the
   blocklist go by inbox (`inboxKey`: dots and `+tags` at Gmail are one
   inbox); mail goes to the address as typed. Pairing codes leave out 0/O,
   1/I/L and U, and every character is equally likely (rejection sampling).
-- The per-inbox hourly budget (`MAILS_PER_HOUR`), the day's wrong codes and
-  the operator's feedback mails (`OPERATOR_MAILS_PER_DAY`) are soft caps in
-  KV, which isn't atomic; each code's tries, the cooldown, a day's reports
-  and an account's API keys are counted in the same D1 statement that
+- The operator's feedback mails (`OPERATOR_MAILS_PER_DAY`) are a soft cap in
+  KV, which isn't atomic; each code's tries, the day's wrong codes, an inbox's
+  emails, a day's reports and an account's API keys are counted in the same D1 statement that
   writes, so requests at once can't all pass. An inbox over its budget is refused
   before the global ceiling is taken, so it spends nothing of everyone's.
 - An email that fails to send deletes its link or app request, so the
@@ -1450,7 +1729,7 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
   app's `x-terminus-client` changes, so the dashboard's versions are
   current. A failed write is logged: the cron deletes anonymous accounts by
   `last_seen`, so one that kept failing would lose accounts in use. That
-  sweep names its index (`INDEXED BY users_anon_idle`): D1's planner
+  statement (`DELETE_IDLE_SQL`) names its index (`INDEXED BY users_anon_idle`): D1's planner
   otherwise takes the UNIQUE email index and reads every anonymous account.
 - Every profile save's version is later than the one it replaces, even
   within a millisecond, so a conditional write never mistakes one for
@@ -1485,7 +1764,7 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
   wrong or has expired. An account with an email pairs as many as it likes.
   Feedback needs an email. A sign-in request an account with no email starts
   (`login_requests`, about 860 bytes) is gone after 15 minutes and is held by
-  the 30 emails a minute.
+  the apps' 30 emails a minute.
 - A place code longer than `PROFILE_LIMITS.placeCode` (24), or with a space
   at either end, is refused: a code padded with spaces is otherwise a known
   place, and it goes into every trip key. A room code longer than
@@ -1509,11 +1788,9 @@ route moves it from the answer into the card (`profile.ts` `upcomingClass`).
   preview); only local development uses the request's origin.
 - The website asks for no human check (ADR 0034): the rate limits hold both its
   ways in. The sign of a flood of sign-in emails is the logged line `sign-in
-  emails are at their overall limit: mail:global`. `/api/auth/config` answers
+  emails are at their overall limit: mail:new`. `/api/auth/config` answers
   `{ "turnstileSiteKey": null }` for older sign-in pages, which ask it first,
   and a `turnstile` field they send is ignored.
-- Deleting an account also forgets a sign-in code still waiting in KV for its
-  address.
 
 Setup and deploys: `pnpm run deploy` (and `deploy:beta`) first runs
 `scripts/deploy/predeploy.mjs`, which refuses a tree with unmerged files, conflict
@@ -1725,9 +2002,18 @@ map; and Settings. It uses the same routes as the account page, with the session
   skeleton rows, and one with nothing in it means one column. The two kept
   copies are read before the first draw, for 50 ms at most. The day's answer is
   drawn when it comes, before the card or after it. An empty one waits for the
-  card, so the page becomes one column once. One that fails hides the skeleton
-  but keeps its height, so the line under it stays put. Narrower, Today is under
+  card, so the page becomes one column once. One that fails takes the
+  skeleton away and keeps the panes: the line under it ("Updated …") moves to
+  the top of its column, as `NowSide` sets the list's height and the space under
+  it (`--side-h`, `--side-gap`) to nothing. Narrower, Today is under
   the card, so it waits for it.
+- **The sky and Today start from the horizon's measured place.** `useSkyEnd`
+  (`account/sky.js`) sets `--sky-end` and `--sky-top`: the sky is painted down
+  to the horizon, and at 800 and over Today and the line under it start just
+  below. "Couldn't update", the search box and the install hint come and go
+  above the card, and in a page no taller than its window they move the horizon
+  without resizing the body. So it watches the size of everything above the
+  horizon and what joins or leaves the tab, as well as the horizon and the body.
 - **The first launch asks early** (`app/early.js`). With no service worker in
   control, the app's modules take a second or more to come on a slow
   connection. This small script, not a module, runs before them and sends the
@@ -1753,6 +2039,131 @@ map; and Settings. It uses the same routes as the account page, with the session
   "These times are old" until an answer comes. How far this device's clock is
   out is worked out from the kept reply itself (its `Date` against
   `x-terminus-cached`, `noteKeptDate`), until this visit's first live reply.
+- **Old times in Today.** The rows go to the muted ink, time and title too,
+  when the list was answered 15 minutes ago or more, or when the Next card is
+  old and the list was answered before that card went old (`todayOld` in
+  `account/preview.js`). A card goes old at its `staleAt` or at the midnight
+  in Singapore that ends the day it was answered, whichever comes first
+  (`goesOldAt`), so last night's card says nothing about a list answered after
+  midnight. `dayAt` is when the server answered the list, by the server's
+  clock; a kept copy brings its own time (`x-terminus-cached`). A favourite's
+  card beside the list says nothing about it. Under the line that answers from
+  the kept plan, the old answer still counts (`under`). `Today` redraws at the
+  next of the two moments, and a card when it goes old, by the server's clock
+  (`useRedrawAt`). A reply can move that clock back while the page waits, so a
+  timer that fires early waits again. It never waits longer than 2^31 - 1 ms
+  (24.8 days): a browser fires a longer timer at once, so with the device's
+  clock a month behind it would spin.
+- **What was last pressed stays** (`app/pressed.js`). A × in Today, its Undo,
+  and the card's "Not going", "Not on campus today", "Back on campus" and
+  "Undo" are each noted when pressed, with the time the server answered. For a
+  class, the newest press that did not fail decides over any list asked for
+  before that answer (`asShown`); a list asked for after it is believed. So
+  the list itself is never edited: a removal that fails is forgotten and the
+  row is where it was, and a row an undo brings back goes by the order it was
+  removed from, then by its start.
+  - *A day off is a press of its own* (`stateOf`). It hides the rows that are
+    on the list and "Back on campus" shows those again, as on the server: a
+    class removed on its own before it stays off. The press remembers the day's
+    rows, since the lists after it have none.
+  - *A press ends* when a live list asked for after its answer says otherwise
+    (`believe`): the class was put back on the phone, or the removal never
+    arrived. A list asked for while a day off may have been in force says
+    nothing about an undo, whichever day press came last.
+  - *A failure is said when it shows* (`isLost`): the press failed, nothing
+    pressed since asks for something else, and the screen is not as it asked.
+    Of two removals of one class that both fail, the last to fail says so. The
+    words go once the screen is as asked after all (`dropUntrue`): a removal
+    whose reply was lost but which the server took, at the next list. Once its
+    day is over in Singapore a failure says nothing and brings nothing back.
+  - *A class not on any list yet* ("Not going" before the first list) gets its
+    row from the card (`rowOf`), and one taken off from a notification from the
+    list on screen or kept, so its undo has something to show.
+  - *A press belongs to the day of its list.* The server reads a key as
+    today's, and `home:…` and "Not on campus today" fit any day, so a list or a
+    card from an earlier day in Singapore takes no presses: past midnight its
+    buttons go, and one pressed before the page is drawn again sends nothing
+    and asks for the new day instead. The page knows the day from its
+    last five answers (`noteServerDate`), so moving the device's clock near
+    midnight can make it wrong until new ones have come.
+  - *Reopened with nothing newer*, the kept card is not shown when it is for a
+    class taken off. The kept list answers with what is left, and with nothing
+    left the card says "Not on campus today" or "No more classes today", as the
+    server would (`sayRemoved`): the first only when the day off is what took
+    the classes away (`isDayOff`), the second when each was removed on its own.
+    A press from yesterday says nothing today.
+  Each press is also kept beside the kept answers (`/app/pressed/…` in the
+  worker's data cache), for a page closed before the next list. One still
+  waiting for its answer then counts as answered when the page opens again.
+  The worker notes a "Not going" on a notification the same way. The
+  notification carries the mark it was shown under (below): with another one
+  current, or none, the tap sends nothing and opens the app.
+- **When something was asked for** is one count for the page and its worker
+  (`stamp` in `app/pressed.js`): the device's clock, but always past the last
+  one given, so putting the clock back leaves the order right. The last one is
+  in `localStorage` (`terminus.last-asked`), which every tab shares, and is
+  also read from what is kept. The page sends it with each request the worker
+  handles (`x-terminus-asked`; the server ignores it), and the worker writes it
+  on the copy it keeps. A request without it, as the account page sends, takes
+  the next number of the same count (`nextAsked`). An older answer never replaces a newer copy, one write
+  at a time for each path (`keepAnswer`). A copy over 30 s "newer" is not one
+  that overtook this answer, as the page waits 20 s for one, so it is
+  replaced: a count from a clock that was fast can't hold a copy for good.
+- **The answer to a press is the newest card there is.** The worker keeps it in
+  place of the card it had (`pressAnswer` in `sw.js`): for `/api/me/signal`,
+  `/api/me/step` and `/api/me/once`, under the plan, the favourite or the stop
+  the press was for. It counts as asked for when it arrived, so a card asked
+  for earlier never replaces it, and a copy in another language goes. When the
+  replies to two presses cross, the later press's card stays. The page holds
+  to the same (`pressAnswers` in `app/app.js`) if a copy could not be written.
+- **Whose the kept answers are.** A random mark in the worker's lasting
+  storage (`/whose` in `state-v1`) stands for the account signed in, and is
+  replaced before and after every request that changes it (`forgetData`). Each
+  answer and press is kept with the mark from *before* its request went out.
+  It is written only if that mark is still the current one, and read, by the
+  worker or the page, only under it. So nothing rests on what one worker
+  remembers: an answer that an older worker brings home after a newer one
+  changed the account is refused, and one written in that instant is never
+  read.
+  - *Forgetting never needs a write* (`forgetData`), since storage may be
+    full. From its first step the worker takes no mark as current. It deletes
+    the answers, then writes a new mark; if it can't, it deletes the old one,
+    and failing that too, it goes on taking none as current until one is
+    written.
+  - *With no mark* that can be written (`openData`), requests go to the server
+    and their answers to the page. Nothing is kept, and nothing kept is read.
+  - *A change no worker saw* (a page opened with a hard reload has none):
+    `apiTagged` tells the worker. And if `/api/me` names another email than the
+    copy kept under the mark, the worker forgets everything and tells the pages.
+  - *Two accounts without an email* can't be told apart that way, only by the
+    worker seeing the change.
+- **When the account changes in another tab.** Signing in or out drops the
+  kept answers and presses, and the worker then tells open pages (`account`).
+  The word says only that something changed: the page reads the mark, then asks
+  `/api/me` who is signed in (`accountChanged`). The same email is the same
+  person, and so is an email where there was none, since a sign-in from an
+  account without one always joins it (`foldingFor`), if that was the only
+  change and the page heard of it. Then the presses stand and are kept again
+  under the new mark, but for any made between two changes. For anyone else, or
+  no answer in 4 s, the list, the card, the places and the presses go and the
+  page asks again; signed out, it goes to sign in.
+  - *Not knowing is a state of its own* (`me` is null). No press is written
+    and the account from before is not assumed. The page asks again with each
+    refresh; the presses made meanwhile are kept once it knows. If a press
+    from before then fails and its class is back, that is said. The words go
+    if the account turns out to be another.
+  - *While a change is being worked out* only `accountChanged` says who is
+    signed in. A refresh then doesn't ask (`askWho`): its answer could come
+    first and pass the presses of the account between to the new one.
+  - *Settings* closes and loads afresh for anyone else (`forgetProfile`). A
+    late answer about the earlier profile is dropped. Until the page knows who
+    it is, nothing about a profile is asked or sent (`holdProfile`): an edit
+    then goes for the same person and is dropped for anyone else.
+  - *A save lost over a change* is said, whether it had been sent or not, unless
+    another account is known by then (`sayLate`); the words go if it turns out
+    to be another. One whose reply was lost is first looked for on the server.
+  - *A page that missed the word* finds the mark replaced when it goes to keep
+    its next press. It keeps nothing and asks.
 - **Pull to refresh** (`app/pull.js`, numbers tested by web-pull.test.js).
   On Now, Nearby and the Stops tab, by touch only: the sky stretches, and
   the horizon's own bus (or one in the tab's first service's colour)
@@ -1798,7 +2209,8 @@ map; and Settings. It uses the same routes as the account page, with the session
     using it. Any of the three still waiting after 3 s says "Still making your
     account…" under the step line (`.ob-wait`). An import that ends after its
     step was left moves nothing.
-  - *Steps don't wait for their saves* (`saveSoon`). One the network lost goes
+  - *Steps don't wait for their saves* (`saveSoon`). One that was lost, and that
+    one read of the profile doesn't show as made, goes
     again with the next; one the server refused is said. If the last save fails,
     the app opens anyway and says "Not saved." there (`SAY_KEY` in
     `sessionStorage`).
@@ -2242,7 +2654,14 @@ map; and Settings. It uses the same routes as the account page, with the session
   with its time and the list it leaves with the same, so a list that
   couldn't be saved is set aside rather than sent to again. A retried
   user's profile is read afresh: imported since, they're skipped; with a
-  new language, they're told in it. A tap opens the timetable settings on the web, and the
+  new language, they're told in it. The run starts a person only with calls
+  left for all their phones at the worst (`whoFits`: 6 a person and 7 a phone,
+  a refused token renewed at each), since someone with one push sent isn't
+  tried again. The number of phones comes with the profiles, in the same query.
+  Whoever doesn't fit waits first on `term:retry`, at no cost to their tries,
+  and while more than a batch waits no new people are read, so the list never
+  overflows. More than 1,142 phones fit in no run (`MOST_CALLS_A_PERSON`), and
+  that person isn't reminded. A tap opens the timetable settings on the web, and the
   app on Android. The Mac app has no push, so it isn't told.
 
 **When a class really ends.** NUS classes end about half an hour before the
@@ -2617,11 +3036,35 @@ was started for.
 map styles, the OpenAPI spec, the status and `latest.json`. It is a hash of
 the body, so a copy past its `max-age` that is still right costs a 304 and
 no bytes. An answer about a person has none and stays `no-store`; the
-profile's ETag is its version, for `If-Match`. Pages leave the Worker with
-the file's ETag (`/` with its own) but reach a browser without one:
-Cloudflare Web Analytics is set to add its script to them at the edge, and
-a page changed on the way loses its ETag. On 23 December 2026 `/`, `/app/`
-and `/account/` each arrived 367 bytes longer than the Worker sends them.
+profile's ETag is its version, for `If-Match`.
+
+**Every page of the website has one of its own, never its file's**
+(`filledPage` in `src/site/page.ts`): a weak ETag made from the file's ETag,
+the page's security headers and what the Worker puts in the page. The headers
+are in it because a 304 leaves a browser with the CSP it kept, so a page that
+answered with its file's ETag would keep an old CSP until its HTML changed.
+`/app/` also has the shell's id in it (`x-terminus-shell`), or a deploy that
+changed only a module would leave a returning browser the old id, and the next
+install would fetch the page again. The file server is asked without the
+browser's `If-None-Match`, or it would answer that 304 itself. A page with
+nothing to put in is sent as the file's own bytes. `/docs`, the 404 page and
+the sign-in pages have no ETag, so they are never a 304. What `markBeta` adds
+is not in the ETag: change its markup and the beta's pages change for a
+returning browser only when their files do.
+
+**The Worker can add the visit counter itself** (ADR 0037). While Cloudflare
+Web Analytics adds its script at the edge, a page is changed on the way and
+loses its ETag: on 23 December 2026 `/`, `/app/` and `/account/` each arrived
+367 bytes longer than the Worker sends them, and every visit sent the whole
+page. With `WEB_ANALYTICS_TOKEN` set, `src/site/page.ts` puts the script at
+the end of each page's body, except under `/admin`, `/auth/` and `/pair`, and
+on the 404 page when the address has a query: a mistyped link may still carry
+its code. Cloudflare's file server decodes an address and takes repeated
+slashes as one, and answers `//pair/` or `/%70air/` with a redirect to
+`/pair/` (seen in workerd on 25 December 2026; `/PAIR/` is a 404). The Worker
+passes that on (`redirect: 'manual'` in `wholeFile`): followed, the page would
+be served at an address our own rules by path don't know. The script is in the
+kept shell's id as well, so an installed app takes the new page.
 
 **What an isolate remembers is bounded, through
 [src/memo.ts](../apps/api/src/memo.ts).** `Lru` keeps a fixed number of
@@ -2922,12 +3365,25 @@ beta have their own; the workflow does both by default).
 
 Protomaps' Noto Sans has no Chinese, so on the Chinese map every Chinese
 name drew as empty space on Android (the web draws Chinese in the device's
-own fonts, `localIdeographFontFamily`, which the Android map can't). The
+own fonts, `localIdeographFontFamily`). The
 script fills each range Protomaps leaves empty from Noto Sans SC (noto-cjk
 at `NOTO_CJK_TAG`), turned into glyphs by Stadia Maps' `build_pbf_glyphs`
 (`GLYPHS_VERSION`); the tool and both fonts are checked against SHA-256s
 in the script. They go into the same three fonts, so the style names no
 other. A client downloads only the ranges its labels use.
+
+Android draws the Chinese ranges (U+4E00 to U+9FFF) from the phone's own font
+and downloads the rest (`PhoneLetters`, `MapLetters`): campus labels in
+Chinese span up to 76 ranges of about 90 kB each. MapLibre asks for a range
+by its URL, `PhoneLetters` answers in its place, and the file it makes is what
+the server would have sent: each letter at 24 px as a distance field, placed by
+Noto Sans SC's ascent so it sits where the downloaded one did. A phone draws a
+range only if its font has a sample of the everyday characters in it;
+otherwise the range is downloaded as before. A range drawn once is kept in the
+cache folder, for this build of the app and of Android only, since either can
+change the letters. A kept file is used only if it is whole and for the range
+asked (`MapLetters.isWhole`); otherwise the range is drawn again and the file
+replaced, as MapLibre draws no streets at all while it holds one cut short.
 
 On the English map a name starting with a Chinese character isn't taken as
 English: the label is the place's own name instead (`withLatinNames` in
@@ -3587,7 +4043,11 @@ failure never fails an answer.
 
 A cron step that fails (the feed check, the calendar, arming trips, ...) is
 logged and also written as an `error` row with the route `cron <step>` and
-why, so it shows with the errors on the dashboard; it sends no email. The cron's
+why, so it shows with the errors on the dashboard; it sends no email. The
+dashboard asks for the ten routes with the most errors and, apart from them,
+for every cron step that failed, so neither busy routes nor many failing steps
+can hide one. The clean-up's steps are named `clean-up: <part>`, and the
+Overview puts those in one line with each part and its count. The cron's
 handler waits for every step, so a long run isn't cut off partway while the
 trigger's history says it succeeded. The monitor never acts on a KV read
 that failed: it changes no state, sends nothing and writes no incident, and
@@ -3596,6 +4056,31 @@ email that fails, or takes over 15 s, is sent again the next run). KV takes
 one write a second to a key, so the state is written once a run: a delivered
 alert is noted under `monitor:alerted`, and the next run clears it from the
 state. Each run puts the outage list right if an earlier write of it failed.
+
+**The database's size.** D1 holds 10 GB at most (`DB_MAX_BYTES`), which
+Cloudflare doesn't raise, and a full database takes no writes. D1 says its size
+(`size_after`, free pages left out, so it falls when rows go) with every
+answer, so watching it costs no call: every run of the 15-minute cron reads it
+from the clean-up's answers (`checkDatabaseSize`), or with one small read
+(`readSize`) when every one of those failed, and `/api/admin/stats` from
+its own counts, shown under Accounts. Past 2 GB (`DB_ALERT_BYTES`) the
+operator is emailed, again each week it stays there (KV
+`monitor:database-alert`, read only past 2 GB), and the Overview says so; the
+beta's goes to its log. Why 2 GB: it is about 115,000 accounts with a full
+profile, against 0.3 MB in December 2026, so ordinary growth reaches it
+slowly. New accounts alone, 300 a minute (`RL_ANON`) with every store full (93 KB
+each), fill the other 8 GB in 4.8 hours, those with a full profile alone in 26.
+The email works that out from what is left (`newAccountsFill`): 18 minutes at
+9.5 GB. It is not the fastest a flood can go, and the email says so: nothing
+limits all accounts together. `RL_ANON` counts new accounts only, and `RL_ME`
+(120 a minute) counts each account by itself, so accounts made earlier fill it
+as fast as D1 can write. One minute of 3,000 of them saving one full profile
+each (16 KB) is 49 MB, against the 28 MB of 300 full new accounts, and about
+30,500 such saves fill the last 0.5 GB. A day of new accounts with nothing in
+them is about 130 MB, far too little for an alert, so they can be there already.
+Each limit also counts in every Cloudflare location by itself. The size is read
+every run, not with the daily clean-up alone, because new accounts alone can
+fill the whole 10 GB in 6 hours.
 
 The health check asks NUS for `COM3` (`PROBE_STOP`), served by several
 routes almost all day, and LTA for the Central Library's shelter
@@ -3708,7 +4193,9 @@ off when unset or unreadable):
   (KV at most once a minute), so no answer waits for it; the first from a
   new isolate has none, which means "as before", and a client that has never
   seen one doesn't send. Only a live answer counts, not one kept offline by
-  the service worker or an app. On `off` the client drops what it holds; the
+  the service worker or an app. While it is `on`, those answers also carry
+  `x-terminus-protocol`, the HTTP version the request came by, which Android
+  sends back with each sample taken after it: its HTTP client can't say. On `off` the client drops what it holds; the
   reply to a batch carries the header too. A batch is 1 to 20 samples, one a
   minute at most, sent once with no retry: a 400 or a 429 drops it. With more
   than 20 waiting, a client keeps a random 20, not the first or the last.
@@ -3719,7 +4206,8 @@ Every request gets a `RequestTiming` ([`src/timing.ts`](../apps/api/src/timing.t
 kept in an `AsyncLocalStorage` as the request's language is, so requests an
 isolate answers at the same time never mix. Handlers don't pass it on:
 `withTimedBindings` gives an `env` whose bindings count and time every call,
-and `edgeCache()` is `caches.default` doing the same. The phases:
+and `edgeCache()` is `caches.default` doing the same. A run of the cron gets one
+too, for its count of calls alone. The phases:
 
 - `auth`: looking up the session or the API key.
 - `d1`: waiting on D1, wherever it was called from. A batch counts each of
@@ -3740,7 +4228,7 @@ and `edgeCache()` is `caches.default` doing the same. The phases:
   | `limit` | the rate limiters |
   | `r2` | R2; its body too, when the Worker reads it rather than streams it |
   | `assets` | the website's files |
-  | `other` | email, NUSMods, Google Play, the timelapse recorder, Analytics Engine's SQL |
+  | `other` | email, push notifications, NUSMods, the calendar, Google Play, the timelapse recorder, Analytics Engine's SQL, the heartbeat |
 
 - `compute`: the total less any time waiting on `d1`, `gate` or a call above.
 - `total`: from the request reaching the Worker to its answer.
@@ -3930,6 +4418,16 @@ was never reached (no DNS answer, a refused connection, a TLS handshake cut
 off), so it can't arrive
 twice; a GET also after any other reset. Once the backup has answered, it
 goes first for 10 minutes, so a refused address doesn't slow every request.
+Only an address built in for the app's own site has a backup (`Servers.own`):
+the dev stub, a `TERMINUS_API_BASE` or `-PapiBase` of any other spelling, and
+the other channel's site have none, are nobody's backup, and say what an app
+says offline when they don't answer.
+On the iPhone a request goes to the server its token came from
+(`TokenStore.home`), noted as the token is issued, saved or read, not to the
+one chosen since. The site's token is in the keychain under `site`, as it
+always was, and any address but the app's own keeps one under its own name.
+So after a change in the developer menu the old account
+gives up its alerts where it has them, and the new server never sees its token.
 Apps before 3.3.0 call the old address, and apps before 3.6.0 fall back
 to it, so it stays on the Worker; if the
 project changes hands, a small proxy on rcn.sh passing every request to
@@ -3955,13 +4453,30 @@ Nothing can add a server: a saved choice that isn't
 built in (dropped by a later version, or written by another app into the
 Mac's preferences) is ignored on every read, and the default used. The
 stub keeps its own sign-in, so a real token never goes to it over plain
-HTTP: Android sets the session aside (`Store.swapSession`, `token-site` and
-`token-local`) and restarts the app; the Mac keeps a token per folder
-(`terminus`, `terminus-beta`, `terminus-dev`) and relaunches; the iPhone
-keeps the site's token and the stub's under their own keychain accounts
-(`TokenStore`). The site's addresses are one server with one token, so a
+HTTP: Android keeps each server's token under its address and restarts the
+app (`Store.sessionFor`: the one in use is `token`, whose server is
+`token-of`; the others are `token-site` and `token-at <address>`); the Mac keeps a token per folder
+(`terminus`, `terminus-beta`, `terminus-dev`, inside `AppData.support`, which
+is a temporary folder for any process that isn't terminus, a test run above
+all) and relaunches; the iPhone keeps the site's token and the stub's under
+their own keychain accounts (`TokenStore`). The site's addresses are one server with one token, so a
 saved choice of the old address, dropped in 3.6.0, falls back to
 terminus.run still signed in.
+
+An Android build made with `-PapiBase` talks to that address alone
+(`FIXED_SERVER`): it has no server to choose, and a choice saved by another
+build is ignored. Installed over a build signed in elsewhere, it starts
+signed out, and that session is back when a build for its server is. A
+debug build older than `token-of` said nothing of whose token it kept: it is
+taken for the stub's if the stub was chosen in the menu, otherwise the
+site's. So the token of an older build made with `-PapiBase` is filed as the
+site's: the next build for that stub starts signed out, and a debug build
+that does talk to the site sends it there, where a stub's token is worth
+nothing and is refused. A stub's token that such a build had put aside
+(`token-local`) is not read any more and goes with the next change of
+session. Each happens once for an install, in debug builds only, and the
+developer pairs with the stub again. A release has one server and none of
+this: its session is read where it always was.
 
 ### The Android app
 
@@ -3985,12 +4500,42 @@ How `apps/android` behaves where the code alone doesn't say why
   then, on a launch or a return to an app left open overnight. The day
   plan is shown only on its own date. Old by the server's clock, whose
   skew is kept with the answer. Widgets keep their own rule
-  (`widget/Staleness.kt`) and don't know about earlier days. An old card
+  (`widget/Staleness.kt`) and don't know about earlier days: past its
+  `staleAt` a trip or a ride is its title in muted ink over "Times may be out
+  of date", with no time to get off, next stop or bus on the road
+  (`WidgetFace.kt`), and after a failed refresh it says both why and that it's
+  old ("Offline · These times are old"). An old card
   ends no launch time but its own, `launch_old_card` (logged only), since
   nobody can act on it. Whatever its phase (a ride, "You're here", a free
   day), it is its title in muted ink over "Updating times…", then "These
   times are old" if the refresh fails: `KeptCard.aged` takes out
-  everything that reads as now, whether it aged on screen or was kept. The kept answer, day and boards go when a token is
+  everything that reads as now, whether it aged on screen or was kept.
+  Today's rows go to muted ink, time and title, with the old card above them:
+  when the list was answered before that card went old (its `staleAt`, or the
+  midnight that ended its day if that came first), or 15 minutes ago
+  or more, whatever the card (`KeptCard.todayOld`; the card counts only while
+  Next is chosen). `UiState.dayAt` is when the server answered the list, by
+  its clock, so a kept copy keeps its own age, and only an answer resets it.
+  A list more than a minute ahead of the clock was kept by a phone that ran
+  fast and has been put right: how old it is can't be known, so its time is
+  forgotten (`Store.dayFetchedAt`, `UiState.onlyTodays`), it counts as old, and
+  it is asked for again with the next card.
+  At midnight in Singapore an earlier day's card, list and line about a class
+  leave the open screen, as they do when the app is opened
+  (`UiState.withoutEarlierDay`), on the minute that also turns the sky, counted by
+  the server's clock. `MainScreen` draws from that alone, so a reply about
+  yesterday that lands after midnight, or a tab opened again, never shows
+  yesterday under "Today". Today's come with the next request, within 30
+  seconds, over the lines that stand for them.
+  The large widget's list follows the same rule each time it is drawn, but
+  lasts 3 hours, not 15 minutes, as on the iPhone. The widget's refresh reads
+  that list again only once it is an hour old (`WIDGET_REFETCH_MS`), so 15
+  minutes would leave it grey about four fifths of the time it shows, on a day
+  simulated with the server's own answers. While there are classes it came
+  back within 75 minutes there; the 2 hours to spare (`WIDGET_LATE_MS`) are for
+  Android holding back alarms on an idle phone. On an evening with nothing left
+  to plan the next refresh can be 5 hours away, and the list does go grey. The
+  kept answer, day and boards go when a token is
   written or removed (`Store`).
 - **A launch asks before it draws** (`LaunchAsk`). `MainActivity.onCreate`
   asks for the card before the first screen is composed, and the Now tab's
@@ -4025,8 +4570,9 @@ How `apps/android` behaves where the code alone doesn't say why
   frame takes one column or two from the last day plan kept: today's own
   rows, a skeleton of three when an earlier day had some or none is kept,
   and one column when the kept day was empty. An empty answer gives the
-  pane up in the frame of the card's answer; a failed one leaves the pane
-  there with nothing in it. A place's card, which asks for no day, has no
+  pane up in the frame of the card's answer; a failed one keeps the pane
+  but takes no room in it, so "Updated … · Is this wrong?" moves to the top,
+  where the heading would be. Rows that come later go above it. A place's card, which asks for no day, has no
   pane to wait in.
 - **Deadlines.** A fast request (widgets, a push, an alarm's broadcast,
   the live notification: anything inside the ~10 s a broadcast or a push
@@ -4053,15 +4599,62 @@ How `apps/android` behaves where the code alone doesn't say why
   counts twice. The write waits for the connection when a request goes
   once, so it runs inside the same timer. A cut PUT may still go two or
   three times: `If-Match` lets only the first change anything, and the
-  rest get 412. After a 412, or a reply that never came, `saveChanges`
+  rest get 412. After a 412, a reply that never came or couldn't be read, or
+  any 5xx (the database can give up after it wrote), `saveChanges`
   reads the profile: if it is what was sent, as the server keeps it
-  (`isSaved`: classes and usual times sorted, names on one line, past
+  (`isSaved`: classes and usual times sorted, names tidied, past
   one-off trips gone), the save counts as done, so nothing is applied
   twice and nobody is told "Not saved" of a change that was. A lost save
-  is never sent again.
+  is never sent again, and except after a 412 that one read ends it: when the
+  save isn't there, `ProfileSaver` holds what was read, with its `ETag`, so
+  the screen shows what the server has, and "Not saved" gives the save's own
+  error. If the read fails too, it keeps what it had. An account that
+  changed during the read gets none of it.
   A "Not going" whose reply is cut partway is not sent again either: when
   the list fetched after the failure no longer has the class
   (`DoubtedSkip`), "Couldn't remove it" goes and the card is asked for once.
+- **Several classes taken off Today at once** (`Leaving.kt`). Classes whose
+  removal failed come back where they were, in whatever order the failures
+  arrive (`putBack`), as on the Mac: each removal remembers the whole list, with
+  the rows still on their way out, and a row that came with a later list is
+  placed by its start. A failure that arrives once the day has changed puts
+  nothing back and says nothing.
+  Lists are numbered as they are asked for, by the app and the widget's
+  refresh from one count in the app's settings (`Store.numberNextDay`), so a
+  restart goes on from it and the clock has no part. A class stays out of
+  every list while its removal is being sent, and after that out of any asked
+  for before the server took it (`listed`), so one already on its way can't
+  bring it back.
+  Every press on a class goes into one log in the app's settings
+  (`KEY_DAY_OUT`), wherever it was made: its row, the card, or "Not going" in
+  the leave notification (`LeaveAlerts.press`), which may run with the app
+  closed. A press takes its place when it is made (`press`), from a count that
+  only rises (`KEY_DAY_PRESSES`), and counts once the server took it (`taken`);
+  an undo on the row counts at once. The newest press that counts decides, so
+  the order of the replies has no part: one that is taken drops those before
+  it, whose own replies then find nothing to change, and one that fails goes
+  and leaves it to the one before. A failure is said only for the newest press.
+  Each entry holds the first list number that can know of it, and goes when a
+  list with that number or a later one is kept, or with its day. A list numbered
+  lower than the one kept is dropped, and the app shows the kept one instead.
+  "Skip every trip left today" is a press on `EVERY_TRIP`, for every trip still
+  to come, since a list on its way may hold trips the screen has not seen, and
+  "Back on campus" is the next one on it. That pair stands apart from a class's
+  own presses: "Back on campus" leaves a class removed on its own out, and a
+  class undone after the skip shows alone. Such an undo stays in the log for as
+  long as an older skip does, answered or not.
+  The widget and the next start read the kept list through the log
+  (`keptDay`). The open screen does too (`showKept`, after a press, and
+  `listed`, which forgets a press the log has dropped), and also hides a class
+  whose removal is still being sent. So an undone class shows at once, with or
+  without a new list, unless the kept list is from after the removal and lacks
+  it: then it comes with the next one. After any answer to a press in the app a
+  new list is asked for, and one on its way is dropped. A press in the
+  notification redraws the widget; an open screen shows it with its next list
+  or press. The notification's button carries the day of its class and a mark
+  of the session it was posted for: a press on another day, or left from
+  another account, records nothing, and the second is not sent either. The line
+  about a class ("removed from today", "Couldn't remove") goes with its day.
 - **A phone with no space left.** WorkManager cannot open its database
   then, and by default it ends the app a moment after launch. `TerminusApp`
   gives it a handler that reports the failure instead (so its own startup
@@ -4149,8 +4742,9 @@ How `apps/android` behaves where the code alone doesn't say why
   can't lose a token the server already issued. When the key is gone (a
   restore, a reset of secure storage) the phone signs out once and says
   why, rather than retrying on every draw. An answer, day plan or board is
-  kept only if it was asked with the token still stored (`sentWith`) and
-  wasn't asked before the one kept (`askedAtMs`), so a slow widget refresh
+  kept only if it was asked with the token still stored (`sentWith`), and an
+  answer or day plan only if it wasn't asked before the one kept
+  (`askedAtMs`; the day plan's number), so a slow widget refresh
   never overwrites the app's newer answer and a sign-out mid-request
   leaves no old account's places behind. Language, theme, New
   to NUS, crash reports, the intent key and the server chosen survive a
@@ -4297,7 +4891,9 @@ How `apps/android` behaves where the code alone doesn't say why
   reports are written in the crash and sent at the next start, a 5xx kept
   for the start after. A signed-out session is ended on the server by a
   `LogoutWorker` with up to ten tries, the token in the job, not the
-  settings.
+  settings, with the server it is of: it goes there, or nowhere when this
+  build does not know that server. A job with no server in it (from 3.12.2 or
+  before) is the site's.
 
 ### The iPhone app
 
@@ -4348,12 +4944,85 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   a free day too. Only the heading and title stay, muted, over "Updating
   times…", with nothing that reads as current, and the foot says when it's
   from. An earlier day's is not shown, nor is an
-  earlier day's list, on opening or on coming back: it names a class and a
+  earlier day's list, on opening, on coming back or at midnight in Singapore
+  with Now on screen (`endDays`, by the server's clock): it names a class and a
   time that aren't today's, and muted ink doesn't stop a glance from trusting
-  it. When the fresh answer fails and today's list has nothing left, the old
+  it. A list of yesterday's that lands after midnight isn't shown either.
+  Today's come with the next refresh, within 30 seconds. When the fresh answer fails and today's list has nothing left, the old
   card stays and says "These times are old". All of it is deleted at sign-out,
   on a refused token and when a new one is written. This is the app's rule
   alone: `isOld`, which the widgets and the watch read, is only `staleAt`'s.
+- **Old times in Today.** The list has a time of its own (`day.at`, the
+  server's clock when it was answered, kept by the setter of
+  `Shared.lastDay`). Its rows are muted, words and sizes as they were, from 15
+  minutes after that, or from the moment the Next card went old when the list
+  came before it (`TodayAge`): a new card doesn't freshen old times, nor does an
+  old one age a new list. A card goes old at its `staleAt` or at the midnight in
+  Singapore that ends the day it was answered, whichever comes first
+  (`wentOldAt`), so last night's card, on screen until the new day's arrives,
+  says nothing about a list answered after midnight. A list with no known time is old, and so is one from
+  the future: a phone's fast clock was put right, so its real age can't be
+  told. Its time is then forgotten (`Shared.lastDayAt`), or the list would
+  look new once the clock caught up. A minute's grace (`clockSlip`) covers
+  what the clock moves between two answers. The list keeps the difference
+  between the two clocks from when it came (`day.skew`), since a widget starts
+  not knowing it. Another chip's
+  card says nothing about it, and removing a class leaves its time alone.
+  The large widget follows the same rule whenever it is drawn, with no
+  timeline entry added for it, but it has one a second after midnight
+  (`WidgetTiming.dayEnd`), which leaves yesterday's list out, and its list lasts 3 hours, not 15 minutes. The
+  app reads that list again at most once an hour (`widgetRefetch`), in a
+  background refresh, so 15 minutes would leave it grey nearly always. The
+  2 hours to spare (`widgetLateness`) are for iOS, which only promises not to
+  run a refresh early: developers report runs from half an hour to six hours
+  late, and three to eight a day for an app opened daily. A judgement, not a
+  measurement of terminus.
+- **A removal that fails.** Classes come back where they were, in whatever
+  order the failures arrive (`putBack`): each removal remembers the whole
+  list, with the rows still on their way out, and a row that came with a later
+  list is placed by its start. Once the list is another day's, the class is not
+  put back and nothing is said; the note of a removal, its Undo with it, goes
+  with its day.
+- **A list asked for before a removal.** Each list is numbered as it is asked
+  for (`dayAsks`). A class being removed stays out of every list of that day
+  (`gone`), and once the server has taken the removal, out of those asked for
+  before that, or a late one would bring it back and, if the next failed, keep
+  it there. "Not going" on the card counts the same once it is answered, for
+  the day it was pressed on: today, though the list still held is last night's
+  (`listDate`). An undo lets the class back in, and so does a removal that
+  fails: it returns as the newest list has it (`newestList`). Removed, undone
+  and removed again, it goes by its newest removal (`newestRemoval`), whichever
+  reply comes last, and a late reply's card doesn't replace a newer press's,
+  whichever buttons the two were, an alert's "Not going" included
+  (`newestCardFrom`). Nor does a card the background or a widget asked for
+  before a press was answered: each such answer adds one to a count all the
+  app's processes share (`WidgetStore.pressCards`), and a card that lands on
+  another count than it left on gives way to the press's, which the reminders
+  are then set by. A removal that fails after its undo says nothing. An undo
+  only sets the removal aside until the server has taken it (`undone`): if it
+  fails, the class goes out again, from the same lists as before, and says so
+  unless it was removed again since. "Not on campus today", once the server has
+  taken it, leaves every trip of that day that isn't over out of the lists
+  asked for before that (`skipped`), except a class put back since it was
+  pressed. A removal that fails after it stays out and says nothing. "Back on
+  campus" brings the trips back as the newest list has them.
+- **The list kept for the widgets and the next start** (`KeptDay`). It is kept
+  as the server sent it, with the classes to leave out beside it
+  (`Shared.outOfLastDay`, each with its day); the large widget and a start both
+  read it through `WidgetStore.day()`, which drops them. A class goes in once
+  the server has taken its removal, or "Not going" on the card or an alert, not
+  before: a removal lost with the app must not hide a class. It comes out at an
+  undo, and goes in again if that fails, or with a list asked for since. A
+  skipped day goes in as one entry (`DayPlan.everyTrip`), with one for each
+  class put back since (`sinceSkipped`), so "Back on campus" after a restart
+  still knows which classes were removed one by one. The app's lists and the
+  background's (`TripSync.keepDay`) share one numbering (`KeptDay.ask`), so
+  neither replaces one asked for after it. They are the only two that write it:
+  the widgets and the watch ask for no list. The numbers last as long as the
+  app, as its requests do; the classes left out stay on disk and are changed
+  there one at a time, so a restart between two removals brings neither back.
+  The list keeps its age, and the widgets are drawn again only when the classes
+  they show change.
 - **When the card is asked for.** Coming back, on `willEnterForeground`, if
   Now is the screen that will show (`AppModel.askOnReturn`): iOS makes the
   scene active about 290 ms later. The first refresh of the active screen
@@ -4400,7 +5069,10 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   chips too. Unmarked files are an older version's and still open once. A
   button pressed under a replaced token sends nothing (`AppModel.token`), nor
   does "Not going" on an alert from before the account changed
-  (`accountSince`). The watch marks its own files the same way.
+  (`accountSince`). An answer that comes after the account has changed is
+  dropped with its failure, so one account's error or download is never shown
+  to the next, and a pairing code asked for by the last one never goes to the
+  watch. The watch marks its own files the same way.
   A new token counts only once the keychain has it (`TokenStore.save` says
   whether it does). Refused, `signedIn` changes nothing, the account already
   here stays whole, and setup, the pairing screen or the email sheet says
@@ -4450,10 +5122,16 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   save, says why, and sends the ones made since. It sends the ETag as `If-Match` and on a 412
   reads the profile again and makes its changes on that
   (`ProfileDoc.missed` says so when a class it changed was changed
-  elsewhere). When the reply is lost or cut partway, or on the 412, the profile read may
-  already hold what was sent (`ProfileDoc.holds`, which allows for the server
-  sorting classes and trimming names): then it was saved, and a tap on a
-  stepper is not counted twice. Changes belong to the token they were made
+  elsewhere). When the server may have saved it without saying so (no reply,
+  one cut short, any 5xx: `Api.mayHaveSaved`) the profile is read once, never
+  again, and the save is not sent again. On that read, or on the 412's, the
+  profile may already hold what was sent (`ProfileDoc.holds`, which allows for
+  the server sorting classes, tidying names ("Names are tidied one way" above)
+  and dropping one-off trips of earlier days): then it was saved, and a tap on a stepper is not counted
+  twice. If it doesn't, the save failed, and what was read is what the app
+  shows and starts the next save from; if the read fails too, it keeps what it
+  had and gives the save's reason. Pinned stops follow the same rule
+  (`Api.changeProfile`). Changes belong to the token they were made
   under and go with no other. An answer after a sign-out or `reset()` is dropped. Before a
   NUSMods import, whose answer replaces the timetable, what's waiting is
   saved; Settings holds later saves until the import answers and then
@@ -4507,19 +5185,70 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   can't fire later behind a step the user walked on to. After 3 s, a leave or
   an import says "Still making your account…" under the step line.
 - **Sign-in and pairing.** Codes are six characters from
-  `23456789ABCDEFGHJKMNPQRSTVWXYZ` (no 0/O, 1/I/L), as `PAIR_ALPHABET`.
-  A paste can bring words or land after typed text: the code is the last
-  six-character word that could be one, else the last six letters and
-  digits (`SignInCode.edit`). The email sign-in asks every 3 s for 15
-  minutes and stops on any 4xx but 429. A pairing link (`/pair?code=`,
-  from terminus.run, the beta, or the stub in a debug build) shows whose
-  account it is and waits for a yes, so a link can't quietly pair the
-  phone to a stranger's account. While setup's account is being made a link is
-  refused and setup says so; once that has failed, it is asked about there.
-  The welcome screen's livery has the services' colours built in (as
-  `ROUTE_COLORS`), since it shows before there's an account. After this
-  phone signs in with an email, which ends the setup's other sessions, a
-  watch that was signed in gets a fresh pairing code unasked
+  `23456789ABCDEFGHJKMNPQRSTVWXYZ` (no 0/O, 1/I/L), as `PAIR_ALPHABET`. A paste
+  can bring words or land after typed text: the code is the last six-character
+  word that could be one, else the last six letters and digits
+  (`SignInCode.edit`). The email sign-in asks every 3 s for 15 minutes and
+  stops on any 4xx but 429. The server gives the sign-in once, to the code or
+  to a poll, and tells the other "expired", so neither reply says so while the
+  other is still on its way, and one that comes after the sign-in is dropped. A
+  sign-in that has to end on the server (`SignOuts`, the watch's too) is tried
+  five times over about an hour, at once and then 5, 60, 600 and 3,600 s later,
+  holding off while sign-in is rate limited, for as long as the app is alive;
+  signing out with the keychain unreadable ends the one the app held. Every
+  sign-in the server gives is either kept or ended that way: one the keychain
+  won't take, setup's account when it comes after setup was left, and the
+  account a pairing replaces included. It belongs to the visit it was asked for
+  in (`AppModel.visit`): signing out, or leaving the page for Get started,
+  drops one still on its way, "Which setup?" included, and signs its token out
+  (`giveUp`). Closing the email sheet alone doesn't, since the server may have
+  joined the two accounts by then. A poll that is out is always let finish, as
+  its answer may be the only copy of the sign-in. Coming back to the app starts
+  another only once none is out, at once if the one that was out brings
+  nothing. A sign-in it brings after its request was dropped (`cameLate`) is
+  signed out on the server, unless it ended the phone's own (any outcome but
+  `choose` and `created`) and nobody has signed in or out since: then it is
+  used, as the only one that still works. Closing the page at "Which setup?"
+  keeps the phone's setup and ends the email's sign-in, as does a question that
+  comes once the page has closed; an answer already sent is let finish. If that
+  answer's reply is lost, the accounts may have been joined: the app asks `GET
+  /api/me` with the phone's own token (`settle`), signs in to the email's
+  account if that is refused, ends the email's sign-in if it isn't and the page
+  has closed, and ends nothing while it can't tell; signing out ends it at
+  once. With two emails tried, the first sign-in to finish wins and the other
+  is ended (`endHeld`). A question nobody has answered isn't finished: a newer
+  sign-in, or a newer question, takes its place, while one whose answer is out
+  stays and the newer question is ended. An email still being sent when a
+  sign-in comes, or when the page closes, is dropped (`dropSending`). While a
+  poll, a code or the answer to "Which setup?" is out, and until its account is
+  looked up, a 401 doesn't sign the phone out (`signInsOut`): the server may
+  just have ended the old sign-in for the new one, and coming back asks for the
+  card and the sign-in together. With none out, the next 401 does. A pairing
+  link (`/pair?code=`, from terminus.run, the beta, or the stub in a debug
+  build) shows whose account it is and waits for a yes, so a link can't quietly
+  pair the phone to a stranger's account. During setup a link asks the same,
+  whether or not setup's account has been made: a yes leaves that account and
+  its choices behind (`AppModel.pairedWith`) and opens the other one, and
+  "Pairing…" or why it failed shows under the step line until the next step.
+  The newest link is the one asked about, though an earlier one's check answers
+  last. A second link's question waits for the first alert to close
+  (`alertClosed`), since SwiftUI otherwise leaves the first on screen, still
+  answering for its own code. Setup for an account with an email can't be left
+  that way, and says so; a phone already set up ignores the link. That is
+  looked at when the link opens, when its question is due and when Pair is
+  pressed (`WelcomeModel.phone`), and a question on screen goes once the phone
+  is in use. It belongs to the visit it was asked in (`AppModel.visit`): each
+  sign-in, sign-out and Get started begins another, the account setup makes for
+  itself does not. A yes already given stands if setup ends meanwhile. With a
+  pairing and an email sign-in both on their way, the first whose account is on
+  the phone stays: the phone is in use from then on, and the late one's token
+  is signed out and the person told which of the two it was and how to have the
+  other (`emailFirst`, `pairedFirst`), on Now for 10 s (`longNoteS`) or under
+  setup's step line. The pairing code is used up by then, so it asks for a new
+  link or code. The welcome screen's livery has the services' colours built in
+  (as `ROUTE_COLORS`), since it shows before there's an account. After this
+  phone signs in with an email, which ends the setup's other sessions, a watch
+  that was signed in gets a fresh pairing code unasked
   (`WatchLink.accountChanged`); one signed out by its own Sign out doesn't.
 - **The map's files** (`MapFiles`, as the Mac's and Android's). One folder
   per server, out of the backup, fetched on the API's session
@@ -4548,11 +5277,16 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   fails, the tap's own goes on any connection. The weekly check of a kept file
   always waits for an unmetered one. There is no background session: closing
   the app ends it, and the next launch tries again.
-- **The map's star.** `MapModel` keeps the profile it read with its ETag, so a
-  favourite saved, removed or put back is one `PUT` with that `If-Match`; the
-  save's own reply is what the next one starts from. On a 412, or with no
-  ETag, it reads the profile and makes the change on that
-  (`Api.changeProfile(from:)`). The star changes once the save has answered.
+- **The map's star** changes at the tap, as a pin does. `MapModel` has a
+  `ProfileSaver` of its own, so a favourite saved, removed or put back is one
+  `PUT` with the ETag it holds, and a second tap waits for the first's answer
+  and is made on what it saved. A failure puts the star back and says why, as
+  the website's star does: "Not saved." with the server's reason, or "Not
+  saved. Check your connection." without one. A favourite is found by its
+  stop, not its key, which another device's change may have moved. With no
+  ETag it reads first (`ProfileWire.readingFirst`), and a read asked for
+  before a tap is dropped, as it would draw the star as it was. An account
+  change drops the taps waiting with the account.
 - **Drawing the map** (`CampusMapView`). Stop names come from a source of
   their own: a tile waits for every layer from its source, and the names
   wait for their font, which offline may never come. An invisible copy of
@@ -4750,7 +5484,10 @@ the server's clock: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   left off) isn't tried, nor one tried already, since the application
   context stays until replaced and is read again at each start. A code that
   comes while another is being redeemed waits its turn: the server has
-  already replaced the one in flight with it.
+  already replaced the one in flight with it. Sign out pressed on the watch
+  meanwhile holds (`signOuts`): the token that then comes is signed out, its
+  failure isn't shown, and a code already waiting is dropped, but one sent
+  after that is used. Being signed out by the server doesn't stop a pairing.
 
 ### The Mac app
 
@@ -4773,9 +5510,12 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   card asked for from a known place, a poll's included, brings the list along
   once more. A list asked for from an older place is dropped. A list goes on
   screen only with a plan's card from its own place (both within 50 m, or both
-  with none): one that comes before its card, or whose card fails, waits for
-  the next card from there, and while there is no list for today the one from
-  the card's own place is asked for once. The list from one place never stays
+  with none): one that comes before its card waits for it. If that card fails,
+  the list shows anyway under a card kept from the last run, whose place isn't
+  known, or over an earlier list from the same place. Under a card answered in
+  this run from another place, or with none, it waits for the next card from
+  there, as the two would start from different places, and while there is no
+  list for today the one from the card's own place is asked for once. The list from one place never stays
   under a card from another that failed on the way or has its own list coming
   (`listIsForElsewhere`): it goes, and the card's own is asked for with the
   next refresh. Walking on without a failure keeps the last list for its two
@@ -4799,6 +5539,10 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   refresh ends at the card, so a slow list holds up no choice. A list that
   fails is asked for again with the next refresh, then after one minute, then
   every two, and at once after a button on the card.
+  A card asked for before a button was pressed and arriving after the button's
+  own is dropped (`cardsTaken`), and asked for once more. So is the answer to
+  a press that arrives after a later press's (`overtaken`): which of the two
+  the server worked out last isn't known.
 - **What is kept between launches** (`Kept`). The plan's last answer
   (`next.json`) and today's list (`day.json`) sit beside the token, mode
   0600, replaced whole and left out of backups, each with the server clock's
@@ -4824,9 +5568,10 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   counts down, so it can name a minute that has gone: a bus's for up to 30 s
   after it leaves, a leave-by or "Off 09:55" until `staleAt`, 15 minutes
   after the answer at most.
-  One clock (`startClock`) turns the header, the card's box and the menu bar
-  old together, at the `staleAt` of the plan or the card on screen; it sets
-  its wait again whenever either changes.
+  One clock (`startClock`) turns the header, the card's box, the menu bar and
+  Today's list old together, at the `staleAt` of the plan or the card on
+  screen, and the list again at its 15 minutes; it sets its wait again
+  whenever either card changes.
 - **Another account's token** (`AppModel.forgetAccount`). Pairing, starting
   without an email, a sign-in by link or code and signing out all drop what the
   last account had in memory at that moment: its cards, list, boards, places,
@@ -4854,7 +5599,38 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   day kept. Today's rows show at once; with none kept, or an earlier day's
   that had rows, three skeleton rows hold the place; a day kept with none
   leaves none. A day that turns out empty lets go in the same frame as the
-  card.
+  card. Classes whose removal failed come back where they were, in whatever
+  order the failures arrive (`putBack`): each removal remembers the whole list,
+  with the rows still on their way out, and a row that came with a later list
+  is placed by its start. A class stays out of every list asked for before the
+  server took its removal, and out of any while that is being sent
+  (`goneBefore`), even one put aside for its card (`dayAhead`) and used after
+  a newer list: what counts is when the list on screen was asked for
+  (`dayAsked`); undoing it, or a removal that fails, lets it back in, and an
+  undo that fails puts it out again. A removal that fails after its undo was
+  pressed says nothing, as the class is back where the person put it. One that fails after the whole
+  day was skipped brings nothing back and says nothing either. Skipping every trip left today, on the
+  card, does the same to each row that can be removed (`awayBefore`), from the
+  server's answer until a list asked for after it. Both count only on the day
+  they were pressed (the day in Singapore for the card's skip, the list's own
+  for a row): answered after midnight, they leave the new day's list alone (a
+  way home has the same key every day). Removed
+  again after an undo, it goes by its newest removal alone (`newestRemoval`),
+  whichever reply arrives last. The list kept on disk leaves out the same
+  classes and is written again at each removal, undo and failure (`keepDay`),
+  so one that was removed isn't back at the next launch, online or not.
+- **Old times in Today** (`AppModel.isListOld`). A list is old 15 minutes after
+  the server answered it, or once the plan's card is old and the list was
+  answered before that card went old (`wentOldAt`): its `staleAt` or the
+  midnight in Singapore that ended its day, whichever came first. Its times and titles are then in the
+  secondary colour its "Leave by" lines always have; rows that are over or
+  skipped stay as they are. The time travels with the list
+  (`DayPlan.answeredAt`): on the server's clock, kept in `day.json`'s `at`,
+  unchanged while the list waits for its card or a class is removed. A fresh
+  list that waits for its card leaves the old one on screen, still muted, until
+  the card comes or fails. A list from an earlier day is never shown under
+  Today: the clock turns at midnight in Singapore too (`catchUpClock`), so one
+  on screen then goes as it would at a launch.
 - **Waiting on the server** (`Quiet`, `Outdated` in `Api.swift`). A 429's
   `Retry-After` gates every request of its kind: sign-in and pairing
   (`/api/auth/…`, `/api/pair`, `/api/me/pair-code`) wait apart from
@@ -4872,11 +5648,16 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   page is left. One save is in flight at a time, and changes made meanwhile go
   together in the next. Each is one `PUT` with the `If-Match` of the last read,
   save or import; on a 412 the profile is read and only the change made again
-  (three tries). A save that times out, loses its connection or has its reply
-  cut partway may have landed, so the profile is read before anything is said:
-  if it is what was sent, it counts as saved, whatever order the server put the
-  classes in and with labels tidied as it tidies them (`ProfileLists.landed`).
-  A failure puts back what failed and still sends what waited. The foot of the
+  (three tries). A save that times out, loses its connection, has its reply
+  cut partway or gets a 5xx may have landed, so the profile is read once, at
+  once, before anything is said, and the save is never sent again: if it is
+  what was sent, it counts as saved, whatever order the server put the classes
+  and one-off trips in, with the names of classes and favourites tidied as it
+  tidies them ("Names are tidied one way" above), and leaving out
+  its `limits` and one-off trips of days gone by (`ProfileLists.landed`). If
+  it isn't, what was read is what the window then holds. If that read fails,
+  the window goes back to what it held and the reason said is the save's. A
+  4xx, or a request that never left, is not read after. A failure puts back what failed and still sends what waited. The foot of the
   Settings window says "Saving…" after a second, "Saved" for two, and "Not
   saved." with the reason for four, which "Saving…" and another choice's
   "Saved" do not cut short; setup says only the last. One that fails after Done
@@ -4897,11 +5678,90 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   (`Support/setup-files.sh`); with none kept it is used at once and checked
   with its ETag like any old copy.
 - **Signing in by email**: the request is polled every 3 s for its 15
-  minutes; a code typed meanwhile ends it. While an anonymous Mac adds an
-  email, a 401 isn't taken as signed out, as the merge can remove the
-  anonymous account just before the new token is handed over (#159). The device name sent is the Mac's model (`macModelName`: the
-  device tree's product name, else the family from `hw.model`, at most 40
-  characters), never the name its owner gave it.
+  minutes; a code typed meanwhile ends it. The server gives the sign-in once,
+  to the code or to a poll, and tells the other "expired", so neither reply
+  says the request has expired while the other is still on its way. A signed-in Mac that adds an email
+  sends the token it holds at the press, whatever its own mark of having no
+  email says, and the server decides whether the two accounts join. A request
+  belongs to the account it was asked for under, or to none. Once that changes
+  (terminus started without an email, a pairing, signing out, another
+  account's token on disk), the request, a code on its way and the question of
+  which setup to keep are dropped (`dropSignIn`, from `forgetAccount`), and a
+  sign-in that still arrives is signed out again: the server was never told of
+  the new account, so finishing would replace it without a question. Dropped
+  while the account stays ("Use a different email"), a sign-in that still
+  arrives is kept if it ended the Mac's own (`cameLate`: any outcome but
+  `choose` and `created`), as it is then the only one that works; a 401 while
+  a reply is out (`signInsOnTheirWay`) isn't taken as signed out. A poll that
+  is out is let finish for the same reason: the server may just have given it
+  the sign-in. Every sign-in the Mac is given and doesn't keep, one that can't
+  be written to disk and the Mac's own on signing out included, is ended on the
+  server (`giveBack`); while the server is busy or can't be reached that is
+  tried again, five times over about an hour, until terminus quits. Before each
+  try the token is compared with the one in `device-token` then, and the Mac's
+  own is never ended (`end`): another copy of terminus may have signed in with
+  it meanwhile. Only signing out ends the Mac's own. A token
+  file that can't be read doesn't block signing in: the new one takes its place
+  (`writePrivately` renames over it, so a link there is replaced, never
+  followed), and while terminus runs the token it last used is written again
+  (`heldToken`). Only a file that is locked stays, and is named in the reason
+  (`TokenStore.inTheWay`). Signing out with the file unreadable ends the
+  sign-in last used (`lastToken`). An
+  account or a pairing that arrives after a sign-in has finished is dropped
+  the same way, and so is the answer to that question once its account has been
+  left. "Delete this account?" drops the request as soon as it is pressed, waits
+  for a code, a poll or an answer still on its way, and only then sends the
+  delete; no email can be asked for until that is answered. If the Mac's setup has gone to an email's account meanwhile, the Mac
+  signs in to that account and says nothing was deleted (`deleteError`): the
+  server lets only the account page delete an account with an email. That goes
+  for an answer whose reply was lost too, once the Mac's own token is refused.
+  A delete whose own reply was lost may have worked: once a second press, a
+  refresh or an email asked for gets a 401, it did, so the Mac resets as after a
+  delete, signs in to nothing and says nothing (`signedOut`). The Mac remembers
+  one lost reply at a time (`lostReply`) and asks `GET /api/me` whether its account is still there before it sends
+  anything that could blur which of two was meant (`isStillThere`). A code or a
+  poll whose reply was lost may have been the one that signed in: when the
+  request turns out to have expired, the Mac asks the same before it says so.
+  Only the request still without an answer counts (`unanswered`): a poll that
+  fails after its code was accepted notes nothing, so it can't hide a lost
+  answer.
+  A card, a list or a button's answer asked for after the note, with nothing
+  about signing in still out, shows the account is there, and the note goes
+  (`stillAnswers`); a lost answer's stays until the question is settled, as
+  only what is done with the email's sign-in depends on it.
+  If its own token is refused, then or at any later press or refresh, the setup
+  is under that email, and the reason says to sign in with it again. Asking for
+  a code for another email then stops there, as that would make a new account. The
+  question of which setup to keep can be cancelled, which keeps this Mac's setup and ends the new
+  sign-in; it goes by itself when the email's account turns out to be gone. An
+  answer whose reply was lost, or got a 5xx, may have joined the accounts
+  (`lostReply`), so Cancel then asks `GET /api/me` with the Mac's own
+  token first. If that is refused and the email's works, the Mac signs in to
+  the email's account; if neither can be asked, the question stays, with the
+  reason. While it is open and unanswered, its sign-in is also in
+  `question-token` beside the token, as private as that. Changing the language
+  or the server settles the question before terminus restarts itself
+  (`settleQuestion`); after any other quit, an update or a crash, the next
+  launch ends that sign-in (`endLeftQuestion`), so quitting waits for nothing.
+  Four ways are left for a sign-in to stay behind on the server: terminus quits
+  before `giveBack` gets through; the server can't be reached for all of its
+  tries; a reply that carries a sign-in is lost, so the Mac never learns it;
+  and terminus quits with the question open and isn't opened again, or quits
+  after an answer whose reply was lost, as that sign-in may be the only one
+  left. Each shows as a device on the account page, and ends when the person
+  removes it there. The email is then asked for again, from the new account. The
+  places added on this Mac go when the server made a new account (`created`).
+  While a signed-in Mac adds an email, a 401 isn't taken as signed out, as the
+  merge can remove the anonymous account just before the new token is handed
+  over (#159); that holds only for the token the sign-in was started with. If
+  the new token can't be written, the old one may have ended: the Mac says so,
+  and the next 401 brings the start screen with the same reason
+  (`signInNotKept`), where signing in again opens the joined account. It says
+  the same, and sends nothing, when a locked token file can't be read as
+  an email is asked for or the account deleted. The
+  device name sent is the Mac's model (`macModelName`: the device tree's
+  product name, else the family from `hw.model`, at most 40 characters), never
+  the name its owner gave it.
 - **The map's files** (`MapFiles`, `CampusStore`). `/api/campus` is kept per
   language (`campus-en.json`, `campus-zh.json`), used at once whatever its
   age, and asked about with its ETag once over an hour old (its
@@ -5332,6 +6192,7 @@ src/types.ts               Env (bindings and secrets) and the API's shared types
 src/async-hooks.d.ts       Types for node:async_hooks, the one Node API used
 src/geo.ts                 Distance (a leaf module)
 src/kvcopies.ts            Two KV settings copied to D1 (`kv_copies`)
+src/cookies.ts             The one reader of the Cookie header (`onlyCookie`)
 src/i18n.ts                Every server string in English and Chinese
 src/origin.ts              Which Worker this is: stable or beta (isBeta); emailed links' origin (linkOrigin)
 
@@ -5374,6 +6235,7 @@ src/timetable/day.ts       /api/me/day, today's timeline
 
 src/accounts/accounts.ts   Sign-in codes and links, sessions, anonymous accounts, pairing codes (D1)
 src/accounts/applogin.ts   App sign-in approved from the email
+src/accounts/mailshare.ts  Sign-in emails' shares: what each may send, and what was turned away
 src/accounts/passkey.ts    Passkeys and sessions for the operator's pages
 src/accounts/access.ts     API keys, and who may call the keyed routes
 src/accounts/me.ts         /api/auth, /api/pair and /api/me routes
@@ -5401,11 +6263,14 @@ src/ops/legacy.ts          Requests on the old address and paths, by app version
                            src/ops/keyuse.ts requests made with each API key
 src/ops/etamodel.ts        The arrival-time model (pure); src/ops/etashadow.ts runs it in shadow
                            beside eta.ts when ETA_MODEL is shadow (docs/eta-model.md)
+src/ops/dbsize.ts          The database's size, the most D1 allows and when to alert
+src/ops/sweeps.ts          Which old rows the cron deletes, in slices, and when
 src/ops/monitor.ts         The cron: feed health, incidents, housekeeping, arming trips,
                            the new-semester reminder
 src/ops/admin.ts           /api/admin/stats; src/ops/feedback.ts "Is this wrong?" reports
 
 src/site/landing.ts        The landing page, with the version and Account written in
+src/site/page.ts           The other pages; the visit counter, and a filled page's ETag
 src/site/pagesky.ts        The hour's sky on /docs's bar
 src/site/seo.ts            robots.txt, the sitemap and /llms.txt (a guide for AI agents); the beta asks not to be crawled
 src/site/mail.ts           Every email's HTML (react-email), beside its plain text

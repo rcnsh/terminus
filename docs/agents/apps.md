@@ -46,6 +46,12 @@ iPhone changes reach users only through a release
   - The unit tests declare the files they read at run time (`fixtures/`,
     the strings, the Kotlin sources' text) as inputs, so a change to one
     reruns them rather than taking a cached pass.
+  - `app/src/test/java/sh/rcn/terminus/phone/` runs the real view model,
+    `Store` and notification code against a fake connection whose every reply
+    the test gives by hand (`RealPhone`), so use it for the order of presses
+    and replies. `WalkTest` tries random orders. It needs Android's stubs to
+    return defaults (`isReturnDefaultValues`) and stands in for a few library
+    classes, in `android/`, `androidx/` and `kotlinx/` beside it.
   - Maven Central answers GitHub's runners with 429 Too Many Requests at
     times, and an Android job that meets it fails in its first seconds
     when Gradle gives up. Gradle retries a 429, but by default only three
@@ -63,6 +69,20 @@ iPhone changes reach users only through a release
   `NearbyAccessibilityTests` reads the app's own accessibility tree, so
   it runs only where the test runner is trusted for accessibility (System
   Settings, Privacy & Security, Accessibility) and is skipped in CI.
+  `swift test` is safe on a Mac with terminus installed: only a process that
+  is terminus gets the real `Application Support` folders and keychain item
+  (`AppData`), and `AppDataTests` runs a plain test run over a home with
+  marker files to show it. It is told apart by its bundle id or executable
+  name, so a test needs no setup of its own for this. With
+  `TERMINUS_API_BASE` set, the keychain move's test is skipped.
+  `swift run` is not safe in the same way: its executable is `Terminus`, so
+  it counts as terminus and, against terminus.run, uses the installed app's
+  folder and keychain item, signed in as its account. Run
+  `TERMINUS_API_BASE=http://localhost:8787 swift run` against the dev stub
+  instead (the same for `TERMINUS_SNAPSHOT`): its token, kept answers and map
+  files are then in `terminus-dev`. Two things are still shared: signing out
+  in it also deletes the installed app's old keychain item, if a version from
+  before the token file left one, and crash reports go to the same folder.
   `MapWindowTests` drives a real `MLNMapView` from the vendored MapLibre.
 - iPhone (CI, macOS runner), in `apps/ios`: `python3 -I scripts/strings.py
   --check`, `scripts/fetch-maplibre.sh`, `xcodegen generate`, the unit tests
@@ -81,11 +101,15 @@ iPhone changes reach users only through a release
   tests run inside the running app, whose own screens are up and react
   beside the test: a screen that watched a shared object a test swaps
   (`Locator.shared`) would act on the swap, so a view keeps such an object
-  in `@State`, not a `let`. CI doesn't
-  run the UI tests: on a Mac, `apps/ios/scripts/ui-tests.sh [simulator]
-  [suite]` starts a stub of its own, runs them against it and leaves
-  screenshots in `apps/ios/build/shots`. Look at them. The whole UI
-  suite takes about 35 minutes.
+  in `@State`, not a `let`. That app would also open a connection to
+  terminus.run from its welcome screen, so both schemes with the unit tests
+  give it `TERMINUS_API_BASE=http://127.0.0.1:9`, where nothing answers, and a
+  test fails if it has any address not on this Mac
+  (`TEST_RUNNER_TERMINUS_API_BASE` sets another). CI doesn't run the UI tests:
+  on a Mac, `apps/ios/scripts/ui-tests.sh [simulator] [suite]` starts a stub of
+  its own, runs them against it and leaves screenshots in
+  `apps/ios/build/shots`. Look at them. The whole UI suite takes about 35
+  minutes.
 - Apple Watch (CI, in the `ios-builds` job): the watch app (`TerminusWatch`) and
   its complications (`TerminusWatchWidgets`) are targets in
   `apps/ios/project.yml`, embedded in the iPhone app, so the Release build

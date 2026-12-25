@@ -39,6 +39,10 @@
   test class N minutes ahead, and `POST /__stub/reset` puts the clock and
   hours back: the iPhone's UI tests set what each suite needs with these.
 
+`WEB_ANALYTICS_TOKEN=<32 hex digits>` puts the visit counter in the pages, as
+a site with a token does (ADR 0037). Use a made-up one and block outside
+requests, or the browser asks Cloudflare for the real script.
+
 It listens on loopback only; `STUB_HOST=0.0.0.0` opens it to the network
 (a phone on the same Wi-Fi), and `PORT` moves it from 8787. It listens on
 127.0.0.1 and ::1 (the first alone without IPv6). `STUB_TLS=<dir with
@@ -113,6 +117,9 @@ each agent its own `PORT` and stop only the stub you started, by its PID.
     `TERMINUS_MAP_STOP` opens a stop's sheet, `TERMINUS_MAP_BUS=1` the
     first bus's; `TERMINUS_ALERTS=1` and `TERMINUS_LIVE=1` turn the leave
     alerts and the Live Activity on.
+
+  In a debug build `terminus://pair?code=<code>` does what a pairing link
+  does: a real one, to the stub, opens Safari on a simulator.
 
   Set them in the simulator's launchd, then launch the app:
 

@@ -85,7 +85,9 @@ node scripts/perf/link.mjs --profile slow4g --listen 8802 --target 127.0.0.1:880
   `ETag`, the `Cache-Control` from `apps/web/public/_headers` or the default,
   and answers 304. HTML has no `ETag` and is sent whole every time: measured
   in production, `/`, `/app/`, `/account/` and `/privacy/` arrive without
-  one. `--raw` turns all of this off.
+  one, as Web Analytics changes them on the way. A page that carries the
+  visit counter itself (`WEB_ANALYTICS_TOKEN` given to the stub, ADR 0037)
+  keeps the Worker's `ETag` and its 304s. `--raw` turns all of this off.
 - Replies on one HTTP/2 connection take turns, one frame (16 kB, HTTP/2's
   default) at a time, and nothing waits in a buffer behind the frame being
   sent. So a small reply beside a big one costs its own time plus what is

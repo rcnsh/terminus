@@ -514,7 +514,8 @@ how long something the user waits for took. One row a sample: `blob2` the
 metric, from the closed list `TIMING_METRICS`
 (`src/timings-contract.ts`), `blob3` the client (`web`, `android`, `ios`,
 `mac`), `blob4` its version (the website's is the Worker's), `blob5` `cold`
-or `warm`, `blob6` the connection (`wifi`, `cellular`, `unknown`),
+or `warm`, `blob6` the connection (`wifi`, `cellular`, `unknown`), `blob7`
+the HTTP version (`http1`, `http2`, `http3`, `unknown`),
 `double1` the ms, at most 120,000. `index1` is the metric. While switched
 off, the apps are told not to send, and what still comes is dropped.
 
@@ -524,6 +525,34 @@ SELECT blob2 AS metric, blob3 AS client, blob5 AS start, blob6 AS connection, SU
   quantileExactWeighted(0.9)(double1, _sample_interval) AS p90_ms
 FROM terminus WHERE blob1 = 'clienttiming' AND timestamp > NOW() - INTERVAL '7' DAY
 GROUP BY metric, client, start, connection ORDER BY metric, client
+```
+
+`blob7` is what the last live `/api/me` or `/api/me/*` answer before the
+sample came by, read by the Worker from `request.cf.httpProtocol` and told to
+the app in `x-terminus-protocol`, since the app's HTTP client doesn't say.
+Only Android sends it. It is `unknown` for the website, the iPhone and the
+Mac, for apps older than 3.13.0-beta.2, and for what a launch showed before
+its first answer. A `request_total` for a path outside `/api/me` takes the
+version of the answer before it.
+
+**HTTP/3 against HTTP/2** (on in the Android beta only, ADR 0031). Two
+readings, because a phone on HTTP/3 is on a network that lets it through, and
+such networks may be better ones:
+
+- *Did the beta get quicker?* Compare the versions, whatever the protocol:
+  `3.13.0-beta.1` has HTTP/3 off, `3.13.0-beta.2` has it on. This is the one
+  to decide by.
+- *How often is HTTP/3 used, and how do its requests do?* Within a version,
+  by `blob7`.
+
+```sql
+SELECT blob4 AS version, blob7 AS protocol, blob2 AS metric, blob5 AS start, blob6 AS connection,
+  SUM(_sample_interval) AS n,
+  quantileExactWeighted(0.5)(double1, _sample_interval) AS p50_ms,
+  quantileExactWeighted(0.9)(double1, _sample_interval) AS p90_ms
+FROM terminus WHERE blob1 = 'clienttiming' AND blob3 = 'android' AND timestamp > NOW() - INTERVAL '30' DAY
+  AND blob2 IN ('request_total', 'launch_fresh_card') AND blob4 LIKE '%-beta.%'
+GROUP BY version, protocol, metric, start, connection ORDER BY metric, start, connection, version
 ```
 
 The dashboard's app versions (Devices) are read from D1 on each load, not
