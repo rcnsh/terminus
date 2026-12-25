@@ -74,7 +74,7 @@ private fun HomeGroup(profile: ProfileDoc, campus: Campus, account: AccountViewM
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val stops = profile.homeStops
-    val residence = campus.residences.firstOrNull { it.stops == stops }
+    val residence = campus.residenceOf(profile)
     var offCampus by rememberSaveable(stops) { mutableStateOf(false) }
     var locating by remember { mutableStateOf<String?>(null) }
     val picking = offCampus || residence == null
@@ -99,10 +99,7 @@ private fun HomeGroup(profile: ProfileDoc, campus: Campus, account: AccountViewM
                     offCampus = true
                 } else {
                     offCampus = false
-                    account.edit {
-                        it.setHomeStops(r.stops)
-                        it.homeWalkMin = r.minutes
-                    }
+                    account.edit { it.setResidence(r) }
                 }
             },
         )
