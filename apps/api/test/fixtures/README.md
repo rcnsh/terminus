@@ -24,6 +24,9 @@ The API's own. Those every client reads are in [/fixtures](../../../../fixtures)
 - `ae-sql.json`: every Analytics Engine query the dashboard and the ETA job
   send, byte for byte, so `analytics-rows.test.js` fails when one
   changes.
+- `ios-test-results.json`: what `xcrun xcresulttool get test-results tests`
+  printed for an iPhone unit test run given five names, two of which ran
+  nothing (26 December 2026), for `ios-test-names.test.js`.
 - `migrations.sha256`: the hash of every migration already applied, so
   `deploy.test.js` fails when one is edited.
 

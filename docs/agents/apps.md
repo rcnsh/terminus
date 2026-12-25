@@ -175,7 +175,14 @@ iPhone changes reach users only through a release
     into `build/unit` and runs them all, or only the suites and tests named
     (`NoteTests`, `OpeningTests/testALinkToThePlanAsksOnce`), then prints
     how many ran and each failure with its line, from
-    `build/unit-tests-1.xcresult`. It finds a simulator leased from Simlock
+    `build/unit-tests-1.xcresult`. xcodebuild passes a name that matches
+    nothing, so the script fails on each name no test ran for
+    (`scripts/test-names.py`; `ios-test-names.test.js` in the API's tests
+    holds it to a real run's results). A Swift Testing test is named with
+    its brackets, and by its name alone when it is in no suite
+    (`'TodayAgeTests/aListOfNoKnownTimeIsOld()'`,
+    `'aSlowAnswerAloneIsNoWrongClock()'`): without them it does not run
+    (December 2026). It finds a simulator leased from Simlock
     in Simlock's own device set, so it runs on a lease as well as on one of
     Xcode's. Given two simulators it runs the suites in its `FIRST` on the
     first and every other suite on the second, both at once: 193 s for the

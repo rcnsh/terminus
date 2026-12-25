@@ -43,12 +43,19 @@ report() {
   echo "xcodebuild said: $PWD/build/unit-tests-$part.log"
 }
 
+named() {
+  local result="build/unit-tests-1.xcresult"
+  if [ ! -d "$result" ]; then return 0; fi
+  python3 -I scripts/test-names.py "$result" "$@"
+}
+
 STATUS=0
 if [ -z "$TWO" ]; then
   ONLY=()
   for suite in "$@"; do ONLY+=("-only-testing:TerminusTests/$suite"); done
   run 1 "$ONE" ${ONLY[@]+"${ONLY[@]}"} || STATUS=$?
   report 1 "$STATUS"
+  if [ $# -gt 0 ] && ! named "$@" && [ "$STATUS" = 0 ]; then STATUS=1; fi
   exit "$STATUS"
 fi
 
