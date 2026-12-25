@@ -2,18 +2,8 @@ import AppKit
 import SwiftUI
 
 extension Color {
-    static let skeleton = skeletonThemed(light: 0xD8D4CF, dark: 0x3A3632)
-    static let skeletonShine = skeletonThemed(light: 0xEAE7E3, dark: 0x4B4640)
-
-    private static func skeletonThemed(light: UInt32, dark: UInt32) -> Color {
-        Color(
-            nsColor: NSColor(name: nil) { appearance in
-                let v = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-                return NSColor(
-                    srgbRed: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1
-                )
-            })
-    }
+    static let skeleton = themed(light: 0xD8D4CF, dark: 0x3A3632)
+    static let skeletonShine = themed(light: 0xEAE7E3, dark: 0x4B4640)
 }
 
 struct SkeletonBar: View {
@@ -68,7 +58,7 @@ enum SkeletonWidths {
 }
 
 extension View {
-    func shimmering(_ active: Bool = true) -> some View { modifier(Shimmer(active: active)) }
+    func shimmering() -> some View { modifier(Shimmer()) }
 
     func skeletonSpoken(_ label: String = L("Checking…")) -> some View {
         accessibilityElement(children: .ignore).accessibilityLabel(label)
@@ -102,16 +92,15 @@ enum ShimmerWave {
 
 private struct Shimmer: ViewModifier {
     static let hold: Duration = .milliseconds(150)
-    let active: Bool
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var frame = CGRect.zero
     @State private var shown = false
     @Environment(\.fixedNow) private var fixedNow
 
     func body(content: Content) -> some View {
-        TimelineView(.animation(minimumInterval: nil, paused: still || !active)) { tl in
+        TimelineView(.animation(minimumInterval: nil, paused: still)) { tl in
             content
-                .environment(\.shimmerAt, still || !active ? nil : ShimmerWave.position(tl.date, across: frame))
+                .environment(\.shimmerAt, still ? nil : ShimmerWave.position(tl.date, across: frame))
                 .environment(\.skeletonShown, shown || fixedNow != nil)
         }
         .onGeometryChange(for: CGRect.self) {

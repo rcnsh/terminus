@@ -47,17 +47,16 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 struct SettingsWindow: View {
     @Bindable var app: AppModel
     @State private var setup: SetupModel
-    @State private var pane: SettingsPane?
+    @State private var pane: SettingsPane? = .trips
     @State private var visited: [SettingsPane] = []
     @State private var going = false
     @State private var window: NSWindow?
     @State private var loaded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(app: AppModel, setup: SetupModel = SetupModel(announces: true), pane: SettingsPane = .trips) {
+    init(app: AppModel, setup: SetupModel = SetupModel(announces: true)) {
         self.app = app
         _setup = State(initialValue: setup)
-        _pane = State(initialValue: pane)
     }
 
     var body: some View {
@@ -395,18 +394,16 @@ private struct FavouriteSearch: View {
                 .compactMap { to in app.destinations.first { $0.kind == "stop" && $0.code == to } }
             let list = q.isEmpty ? timetable : Array(rankDestinations(app.destinations, q))
             if q.isEmpty, !list.isEmpty { Hint(L("In your timetable")) }
-            if !list.isEmpty {
-                ForEach(list, id: \.self) { d in
-                    Button {
-                        query = ""
-                        withAnimation(motion) { note = setup.addPlace(d).map { L("Already a favourite: %@", $0) } }
-                        if note == nil, let key = setup.places.first(where: { $0.to == d.goesTo })?.key { onAdded(key) }
-                    } label: {
-                        DestinationLabel(destination: d)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.vertical, 3)
+            ForEach(list, id: \.self) { d in
+                Button {
+                    query = ""
+                    withAnimation(motion) { note = setup.addPlace(d).map { L("Already a favourite: %@", $0) } }
+                    if note == nil, let key = setup.places.first(where: { $0.to == d.goesTo })?.key { onAdded(key) }
+                } label: {
+                    DestinationLabel(destination: d)
                 }
+                .buttonStyle(.plain)
+                .padding(.vertical, 3)
             }
             if let note { Hint(note) }
         }
@@ -437,7 +434,6 @@ struct TripsPane: View {
     @State private var offCampus = false
     @State private var locating: String?
 
-    private var residence: Campus.Residence? { setup.residence }
     private let paces = WalkPace.all
 
     var body: some View {
@@ -451,12 +447,12 @@ struct TripsPane: View {
 
     @ViewBuilder private var home: some View {
         if let campus = setup.campus {
-            let picking = offCampus || residence == nil
+            let picking = offCampus || setup.residence == nil
             LabeledContent(L("Residence")) {
                 Picker(
                     L("Residence"),
                     selection: Binding(
-                        get: { picking ? "" : residence!.code },
+                        get: { picking ? "" : setup.residence!.code },
                         set: { code in
                             if let r = campus.residences.first(where: { $0.code == code }) {
                                 setup.setResidence(r)
@@ -472,7 +468,7 @@ struct TripsPane: View {
                 .labelsHidden()
                 .fixedSize()
             }
-            if !picking, let r = residence {
+            if !picking, let r = setup.residence {
                 Hint(L("Your stops: %@.", r.stops.map(campus.stopName).joined(separator: ", ")))
             } else {
                 Divider()
@@ -549,36 +545,26 @@ struct TripsPane: View {
             }
         }
         Divider()
-        LabeledContent {
-            Toggle(L("Prefer the bus"), isOn: Binding(get: { setup.preferBus }, set: { setup.setPreferBus($0) }))
-                .toggleStyle(.switch)
-                .labelsHidden()
-        } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L("Prefer the bus"))
-                Hint(L("Wait a few minutes more for a bus rather than walk."))
-            }
-        }
+        switchRow(
+            L("Prefer the bus"), hint: L("Wait a few minutes more for a bus rather than walk."),
+            isOn: Binding(get: { setup.preferBus }, set: { setup.setPreferBus($0) }))
         Divider()
-        LabeledContent {
-            Toggle(L("Allow for packed buses"), isOn: Binding(get: { setup.fullBusMargin }, set: { setup.setFullBusMargin($0) }))
-                .toggleStyle(.switch)
-                .labelsHidden()
-        } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L("Allow for packed buses"))
-                Hint(L("Aim one bus earlier when yours is often packed."))
-            }
-        }
+        switchRow(
+            L("Allow for packed buses"), hint: L("Aim one bus earlier when yours is often packed."),
+            isOn: Binding(get: { setup.fullBusMargin }, set: { setup.setFullBusMargin($0) }))
         Divider()
+        switchRow(
+            L("Public buses"), hint: L("Fares apply. Suggested only when clearly faster."),
+            isOn: Binding(get: { setup.publicBuses }, set: { setup.setPublicBuses($0) }))
+    }
+
+    private func switchRow(_ title: String, hint: String, isOn: Binding<Bool>) -> some View {
         LabeledContent {
-            Toggle(L("Public buses"), isOn: Binding(get: { setup.publicBuses }, set: { setup.setPublicBuses($0) }))
-                .toggleStyle(.switch)
-                .labelsHidden()
+            Toggle(title, isOn: isOn).toggleStyle(.switch).labelsHidden()
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(L("Public buses"))
-                Hint(L("Fares apply. Suggested only when clearly faster."))
+                Text(title)
+                Hint(hint)
             }
         }
     }
