@@ -96,6 +96,15 @@ class WiringTest {
     }
 
     @Test
+    fun nearbyTakesBlockedFromWhatTheLocationDialogDid() {
+        val ask = source("ui/LocationAsk").substringAfter("\ninternal fun rememberLocationAsk(").substringBefore("\n}\n")
+        assertTrue(ask, "dialog = dialog.asked(rationale())\n            launcher.launch(" in ask)
+        assertTrue(ask, "onPauseOrDispose { dialog = dialog.paused() }" in ask)
+        assertTrue(ask, "dialog = dialog.answered(allowed, rationale())" in ask)
+        assertTrue(ask, "        allowed,\n        dialog.blocked,\n" in ask)
+    }
+
+    @Test
     fun aSaveThatSaysNothingStillEndsItsTiming() {
         val saved = source("ui/AccountViewModel").substringAfter("override fun saved(").substringBefore("notes.saved(more)")
         assertTrue(saved, "if (!notes.saysSaved) Waits.drawn(listOfNotNull(saveWait))" in saved)

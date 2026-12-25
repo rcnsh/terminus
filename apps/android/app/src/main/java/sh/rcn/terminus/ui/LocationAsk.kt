@@ -14,12 +14,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import sh.rcn.terminus.Locator
 import sh.rcn.terminus.R
 
@@ -31,23 +33,56 @@ internal class LocationAsk(
     val recheck: () -> Unit,
 )
 
+internal data class LocationDialog(
+    val asking: Boolean = false,
+    val rationaleBefore: Boolean = false,
+    val shown: Boolean = false,
+    val unanswered: Boolean = false,
+    val blocked: Boolean = false,
+) {
+    fun asked(rationale: Boolean) = copy(asking = true, rationaleBefore = rationale, shown = false)
+
+    fun paused() = if (asking) copy(shown = true) else this
+
+    fun answered(allowed: Boolean, rationale: Boolean): LocationDialog {
+        val silent = !allowed && !rationale
+        return copy(asking = false, unanswered = silent, blocked = silent && (!shown || rationaleBefore || unanswered))
+    }
+
+    companion object {
+        val Saver: Saver<LocationDialog, Any> =
+            Saver(
+                save = { d -> listOf(d.asking, d.rationaleBefore, d.shown, d.unanswered, d.blocked) },
+                restore = { saved ->
+                    val (asking, rationaleBefore, shown, unanswered, blocked) = (saved as List<*>).map { it as Boolean }
+                    LocationDialog(asking, rationaleBefore, shown, unanswered, blocked)
+                },
+            )
+    }
+}
+
 @Composable
 internal fun rememberLocationAsk(onAnswered: (allowed: Boolean) -> Unit): LocationAsk {
     val ctx = LocalContext.current
     val answered by rememberUpdatedState(onAnswered)
     var allowed by remember { mutableStateOf(Locator.hasForeground(ctx)) }
-    var blocked by rememberSaveable { mutableStateOf(false) }
+    var dialog by rememberSaveable(stateSaver = LocationDialog.Saver) { mutableStateOf(LocationDialog()) }
+    val activity = ctx as? android.app.Activity
+    val rationale = { activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) == true }
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             allowed = Locator.hasForeground(ctx)
-            val activity = ctx as? android.app.Activity
-            blocked = !allowed && activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) == false
+            dialog = dialog.answered(allowed, rationale())
             answered(allowed)
         }
+    LifecycleResumeEffect(Unit) { onPauseOrDispose { dialog = dialog.paused() } }
     return LocationAsk(
         allowed,
-        blocked,
-        ask = { launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
+        dialog.blocked,
+        ask = {
+            dialog = dialog.asked(rationale())
+            launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        },
         openSettings = { ctx.openAppSettings() },
         recheck = { allowed = Locator.hasForeground(ctx) },
     )
