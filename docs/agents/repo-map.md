@@ -199,6 +199,7 @@ apps/ios/
   Tests/, UITests/    Unit tests on the API's fixtures; XCUITests against the dev stub
   WatchTests/, WatchUITests/  The same for the watch app
   scripts/            strings.py (fills and checks the Chinese), fetch-maplibre.sh, run.sh,
+                      unit-tests.sh (the unit tests, on one simulator or split over two),
                       bench-build.sh (the build docs/performance.md measures),
                       sideload.sh (a free Apple ID's build, on a plugged-in iPhone or as an .ipa; SIDELOAD.md)
   store/              App Store listing (listing.md, English and Chinese), the screenshots and

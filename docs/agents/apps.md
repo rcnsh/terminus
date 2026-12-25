@@ -123,6 +123,13 @@ iPhone changes reach users only through a release
   A test waits for what it needs (`FakeServer.until`) or for the app to go idle
   (`FakeServer.quiet`), never a fixed time before asserting that something
   happened: nearly every flaky iPhone test found in December 2026 did that.
+  `quiet` ends once nothing has been asked or answered for ten turns of
+  10 ms: over a whole run the app asked again after one idle turn at most,
+  except behind a timer (December 2026). So a test that must outlast a timer
+  (the wait before a save, a retry, the wait for a fix) gives `quiet(for:)`
+  that timer's length, since the bare call ends before it. How long a note
+  stays is checked without waiting it out: the test gives
+  `AppModel.noteClock` a `HeldClock` and moves it with `pass`.
   Nothing else runs on a runner while Xcode compiles: booting a simulator
   beside the compile more than doubled the compile on
   GitHub's runners (December 2026), so the Release build also goes before
@@ -185,6 +192,31 @@ iPhone changes reach users only through a release
   - `scripts/run.sh [udid] [server]` builds into `build/dd` and runs the
     app on a simulator against the dev stub (`http://localhost:8787`), or
     `default` for the build's own server.
+  - `scripts/unit-tests.sh [udid[,udid]] [suite …]` builds the unit tests
+    into `build/unit` and runs them all, or only the suites and tests named
+    (`NoteTests`, `OpeningTests/testALinkToThePlanAsksOnce`), then prints
+    how many ran and each failure with its line, from
+    `build/unit-tests-1.xcresult`. xcodebuild passes a name that matches
+    nothing, so the script fails on each name no test ran for
+    (`scripts/test-names.py`; `ios-test-names.test.js` in the API's tests
+    holds it to a real run's results). A Swift Testing test is named with
+    its brackets, and by its name alone when it is in no suite
+    (`'TodayAgeTests/aListOfNoKnownTimeIsOld()'`,
+    `'aSlowAnswerAloneIsNoWrongClock()'`): without them it does not run
+    (December 2026). It finds a simulator leased from Simlock
+    in Simlock's own device set, so it runs on a lease as well as on one of
+    Xcode's. Given two simulators it runs the suites in its `FIRST` on the
+    first and every other suite on the second, both at once: 193 s for the
+    whole run against 345 s on one (December 2026). Lease the second one
+    only for a whole run and give it back after, since the pool is shared,
+    and balance `FIRST` by the times `scripts/test-times.py` prints for the
+    two results. Xcode's own parallel testing would clone the simulator
+    behind Simlock's back, which is why the script takes two leases. It
+    builds the `Terminus Unit` scheme. `Terminus` builds as fast (29 s
+    against 30 s from nothing, 11 s against 10 s after an edit, December
+    2026), but its `test` runs the UI tests as well unless
+    `-only-testing:TerminusTests` is given, so run the unit tests with
+    this script or with `Terminus Unit`.
   - `scripts/ui-tests.sh [udid] [suite]` starts a stub on `PORT` (8799
     unless set), logging to `build/stub.log`, where the sign-in tests read
     their codes (`TERMINUS_STUB_LOG`), stops it by its PID after, and

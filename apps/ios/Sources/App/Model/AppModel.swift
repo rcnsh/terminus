@@ -352,12 +352,13 @@ final class AppModel {
     }
 
     static let longNoteS: TimeInterval = 10
+    @ObservationIgnored var noteClock: any Swift.Clock<Duration> = ContinuousClock()
 
     func say(_ text: String, for s: TimeInterval = 4) {
         note = text
         noteTask?.cancel()
         noteTask = Task {
-            try? await Task.sleep(for: .seconds(s))
+            try? await noteClock.sleep(for: .seconds(s))
             if !Task.isCancelled { note = nil }
         }
     }

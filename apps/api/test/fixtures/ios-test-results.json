@@ -1,0 +1,97 @@
+{
+  "devices" : [
+    {
+      "architecture" : "arm64",
+      "deviceId" : "57F2FECE-FD89-4195-ACFA-D26D829CD803",
+      "deviceName" : "simlock-d414f35e-c4c7-4562-849e-567331d41f7c",
+      "modelName" : "iPhone 17 Pro",
+      "osBuildNumber" : "24A434",
+      "osVersion" : "27.0",
+      "platform" : "iOS Simulator"
+    }
+  ],
+  "testNodes" : [
+    {
+      "children" : [
+        {
+          "children" : [
+            {
+              "duration" : "0.00076s",
+              "durationInSeconds" : 0.0007550716400146484,
+              "name" : "theClockIsReadAtTheMiddleOfTheRequest()",
+              "nodeIdentifier" : "theClockIsReadAtTheMiddleOfTheRequest()",
+              "nodeIdentifierURL" : "test://com.apple.xcode/terminus/TerminusTests/theClockIsReadAtTheMiddleOfTheRequest()",
+              "nodeType" : "Test Case",
+              "result" : "Passed"
+            },
+            {
+              "children" : [
+                {
+                  "duration" : "0.61s",
+                  "durationInSeconds" : 0.6121020317077637,
+                  "name" : "testAListOnScreenWhenTheClockGoesBackStaysOld()",
+                  "nodeIdentifier" : "CorrectedClockTests/testAListOnScreenWhenTheClockGoesBackStaysOld()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/terminus/TerminusTests/CorrectedClockTests/testAListOnScreenWhenTheClockGoesBackStaysOld",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.13s",
+                  "durationInSeconds" : 0.13449501991271973,
+                  "name" : "testAListStaysOldAfterAFastPhonesClockIsPutRight()",
+                  "nodeIdentifier" : "CorrectedClockTests/testAListStaysOldAfterAFastPhonesClockIsPutRight()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/terminus/TerminusTests/CorrectedClockTests/testAListStaysOldAfterAFastPhonesClockIsPutRight",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.12s",
+                  "durationInSeconds" : 0.12472796440124512,
+                  "name" : "testAPhoneThatIsAlwaysWrongKeepsItsListsTime()",
+                  "nodeIdentifier" : "CorrectedClockTests/testAPhoneThatIsAlwaysWrongKeepsItsListsTime()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/terminus/TerminusTests/CorrectedClockTests/testAPhoneThatIsAlwaysWrongKeepsItsListsTime",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                }
+              ],
+              "name" : "CorrectedClockTests",
+              "nodeIdentifierURL" : "test://com.apple.xcode/terminus/TerminusTests/CorrectedClockTests",
+              "nodeType" : "Test Suite",
+              "result" : "Passed"
+            },
+            {
+              "children" : [
+                {
+                  "duration" : "0.000033s",
+                  "durationInSeconds" : 3.314018249511719e-05,
+                  "name" : "aListOfNoKnownTimeIsOld()",
+                  "nodeIdentifier" : "TodayAgeTests/aListOfNoKnownTimeIsOld()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/terminus/TerminusTests/TodayAgeTests/aListOfNoKnownTimeIsOld()",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                }
+              ],
+              "name" : "TodayAgeTests",
+              "nodeIdentifierURL" : "test://com.apple.xcode/terminus/TerminusTests/TodayAgeTests",
+              "nodeType" : "Test Suite",
+              "result" : "Passed"
+            }
+          ],
+          "name" : "TerminusTests",
+          "nodeIdentifierURL" : "test://com.apple.xcode/terminus/TerminusTests",
+          "nodeType" : "Unit test bundle",
+          "result" : "Passed"
+        }
+      ],
+      "name" : "Terminus Unit",
+      "nodeType" : "Test Plan",
+      "result" : "Passed"
+    }
+  ],
+  "testPlanConfigurations" : [
+    {
+      "configurationId" : "1",
+      "configurationName" : "Test Scheme Action"
+    }
+  ]
+}
