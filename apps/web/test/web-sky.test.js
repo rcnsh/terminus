@@ -129,6 +129,31 @@ test('the low horizon hides the sun at every hour, on the website as in the app'
   }
 });
 
+test('the horizon is painted once, by site.css, which a page that draws one loads before its own sheet', () => {
+  const publicDir = new URL('../public/', import.meta.url);
+  const shared = fs.readFileSync(new URL('assets/site.css', publicDir), 'utf8');
+  const painted = [...shared.matchAll(/\n((?:\.horizon|:is\(\.horizon, \.pull\)) [^{}\n]*) \{/g)].map((m) => m[1]);
+  assert.ok(painted.length >= 28, 'found the horizon in site.css');
+  for (const [name, src] of [
+    ['app.css', css],
+    ['sky.css', siteCss],
+  ]) {
+    const again = painted.filter((sel) =>
+      [sel, sel.replace(':is(.horizon, .pull)', '.horizon')].some((s) => src.includes(`\n${s} {`) || src.includes(`\n.sky-panel ${s} {`)),
+    );
+    assert.deepEqual(again, [], `${name} paints these a second time`);
+  }
+  const pages = fs.readdirSync(publicDir, { recursive: true }).filter((f) => f.endsWith('index.html'));
+  const drawing = pages.filter((f) => /href="\/(assets\/sky|app\/app)\.css"/.test(fs.readFileSync(new URL(f, publicDir), 'utf8')));
+  assert.ok(drawing.includes('index.html') && drawing.includes('app/index.html'), 'found the pages that draw a horizon');
+  for (const f of drawing) {
+    const html = fs.readFileSync(new URL(f, publicDir), 'utf8');
+    const at = (href) => html.indexOf(`<link rel="stylesheet" href="${href}">`);
+    const own = Math.max(at('/assets/sky.css'), at('/app/app.css'));
+    assert.ok(at('/assets/site.css') >= 0 && at('/assets/site.css') < own, `${f} loads site.css before its own sheet`);
+  }
+});
+
 test("the website's pages take the hour from the same clock as Now", async () => {
   const { phaseAt } = await import('../public/account/daylight.js');
   const src = fs.readFileSync(new URL('../public/assets/sky-phase.js', import.meta.url), 'utf8');
