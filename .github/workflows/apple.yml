@@ -69,7 +69,7 @@ jobs:
           ! otool -L "$bin" | grep -v ':$' | awk '{ print $1 }' | grep -vE '^(/System/|/usr/lib/|@rpath/)'
         working-directory: apps/macos/Vendor
       - run: scripts/format-swift.sh --check
-      - run: swift build --force-resolved-versions && swift test --force-resolved-versions
+      - run: swift build --build-tests --force-resolved-versions && swift test --skip-build --force-resolved-versions
         working-directory: apps/macos
       - run: swift build -c release --arch arm64 --force-resolved-versions
         working-directory: apps/macos
