@@ -78,6 +78,17 @@ class ResidenceTest {
         assertNull(shown("""{"home":{"stops":["COM3"]}}"""))
     }
 
+    @Test
+    fun `a class or a place set to a food court is named as the food court, not by its code`() {
+        for ((code, name) in listOf("THE-DECK" to "The Deck", "TECHNO-EDGE" to "Techno Edge", "FRONTIER-FOOD" to "Frontier")) {
+            assertEquals(name, campus.placeName(code))
+            assertEquals("it is no stop", code, campus.stopName(code))
+        }
+        assertEquals("COM 3", campus.placeName("COM3"))
+        assertEquals("a building is not where a class is saved", "E1", campus.placeName("E1"))
+        assertEquals("NEW-PLACE", campus.placeName("NEW-PLACE"))
+    }
+
     private fun saved(sent: String, kept: String) = isSaved(JSONObject(sent), JSONObject(kept), "2026-10-07")
 
     @Test

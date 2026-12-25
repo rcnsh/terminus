@@ -549,7 +549,7 @@ private fun Week(classes: List<TimetableClass>, campus: Campus?) {
                                         overflow = TextOverflow.Ellipsis,
                                     )
                             }
-                            StopChip(campus?.stopName(t.to) ?: t.to)
+                            StopChip(campus?.placeName(t.to) ?: t.to)
                         }
                     }
                 }

@@ -100,4 +100,16 @@ class WiringTest {
         val saved = source("ui/AccountViewModel").substringAfter("override fun saved(").substringBefore("notes.saved(more)")
         assertTrue(saved, "if (!notes.saysSaved) Waits.drawn(listOfNotNull(saveWait))" in saved)
     }
+
+    @Test
+    fun aClassOrAPlaceIsNamedByWhereItGoesWhichMayBeNoStop() {
+        for (screen in listOf("ui/Settings", "ui/Onboarding")) {
+            val asStops = Regex("""\bstopName\((\w+\.)?to\)""").findAll(source(screen)).map { it.value }.toList()
+            assertTrue("$screen names $asStops as stops", asStops.isEmpty())
+        }
+        val classes = source("ui/Settings").substringAfter("\nprivate fun Classes(").substringBefore("\n}\n")
+        assertTrue("a class", "L.s(R.string.stop_suffix, it.placeName(t.to))" in classes)
+        assertTrue("a weekly place", "stringResource(R.string.stop_suffix, campus.placeName(place.to))" in classes)
+        assertTrue("a class in setup", "StopChip(campus?.placeName(t.to) ?: t.to)" in source("ui/Onboarding"))
+    }
 }
