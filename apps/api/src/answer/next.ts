@@ -1,4 +1,4 @@
-import type { Env, FeedState, Graph, MeAnswer, PlaceChip, ResolveInput, StopArrivals, Why } from '../types.ts';
+import type { Env, FeedState, MeAnswer, PlaceChip, ResolveInput, StopArrivals, Why } from '../types.ts';
 import type { MeDeps } from './answer.ts';
 import {
   MAX_VENUE_WALK_S,
@@ -317,7 +317,7 @@ function lastBusWarning(a: MeAnswer, nowMs: number): string | null {
   const l = a.leave;
   if (!l?.svc || !l.stop) return null;
   const buses = [
-    { svc: l.svc, route: l.route ?? l.svc, stop: l.stop, graph: graphOf(l) },
+    { svc: l.svc, route: l.route ?? l.svc, stop: l.stop, graph: busGraph(l) },
     ...(l.change ? [{ svc: l.change.svc, route: l.change.svc, stop: l.change.stop, graph: GRAPH }] : []),
   ];
   for (const b of buses) {
