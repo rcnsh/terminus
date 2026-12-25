@@ -24,6 +24,8 @@ To turn it on for a site:
 3. Straight after, Manage site, choose "Enable with JS Snippet installation" and Update.
 4. Check that a page has one script tag and an `etag`, and that visits still arrive. If there is no `etag`, another setting still changes pages: Cloudflare drops a weak ETag while [Email Address Obfuscation, Automatic HTTPS Rewrites or Replace insecure JavaScript libraries](https://developers.cloudflare.com/cache/reference/etag-headers/) is on. Turn those off for the site. On 23 December 2026 the live privacy page, the one with an email address in it, differed from ours by the script alone, so they change nothing there today.
 
+The beta and the stable site are one Cloudflare zone, and a zone has one Web Analytics site and one switch. So the beta has a site of its own, made for the host `beta.terminus.run` with the script added by hand, and a configuration rule on the zone turns the edge's script off for that host alone (`disable_rum`, the zone's only rule in the `http_config_settings` phase). Web Analytics' own rules can't do it: the Free plan allows none. Both tokens are in `cloudflare.config.ts`. From `apps/api`, `pnpm exec cf rum site-info list` shows the sites and each one's `auto_install`, and step 3 is `pnpm exec cf rum site-info update <site_tag> --auto-install false`.
+
 To go back, choose "Enable" first, then deploy with the token emptied.
 
 Rejected: `Cache-Control: no-transform`, which stops the edge adding the script but also stops it compressing the page; and serving a copy of the script ourselves, which Cloudflare does not support and would go stale.

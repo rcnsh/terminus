@@ -7,8 +7,8 @@ const BETA = {
 };
 
 const WEB_ANALYTICS_TOKEN = {
-	stable: "",
-	beta: "",
+	stable: "e469ec8b09f24dc0bd9215334bcdac4a",
+	beta: "0cdeee993bd34ead88023df5d3325f5b",
 };
 
 const moved = () => ({
