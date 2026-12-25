@@ -23,19 +23,8 @@ final class BusesUITests: XCTestCase {
     private func launch(lang: String = "en", theme: String = "light", extra: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication.terminus(signedIn: true, lang: lang, theme: theme, extra: extra)
         app.launch()
-        allowLocation()
+        allowLocationIfAsked()
         return app
-    }
-
-    private func allowLocation() {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for label in ["Allow While Using App", "使用 App 时允许"] {
-            let b = springboard.buttons[label]
-            if b.waitForExistence(timeout: 2) {
-                b.tap()
-                return
-            }
-        }
     }
 
     private func openBuses(_ app: XCUIApplication, lang: String = "en") {
@@ -322,7 +311,7 @@ final class BusesUITests: XCTestCase {
             let app = XCUIApplication.terminus(signedIn: true, lang: lang, theme: theme)
             if big { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
             app.launch()
-            allowLocation()
+            allowLocationIfAsked()
             openBuses(app, lang: lang)
             XCTAssertTrue(app.buttons["service-A1"].waitForExistence(timeout: 10))
             shot("buses-home-empty-\(tag)", app)

@@ -32,9 +32,6 @@ import UserNotifications
         guard TokenStore.read() != nil else { return .noData }
         d.set(Date(), forKey: "push.heardAt")
         switch userInfo["kind"] as? String {
-        case "term":
-            if userInfo["aps"].flatMap({ ($0 as? [String: Any])?["alert"] }) != nil { return .noData }
-            return await postNotice() ? .newData : .noData
         case "card", nil:
             return await TripSync.refresh(force: true) ? .newData : .failed
         default:
@@ -145,16 +142,6 @@ import UserNotifications
 
     static func openSettings() {
         if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
-    }
-
-    static func postNotice() async -> Bool {
-        guard let token = TokenStore.read(), let n = try? await Api(token: token, fast: true).notice() else { return false }
-        let c = UNMutableNotificationContent()
-        c.title = n.title
-        c.body = n.body
-        c.sound = .default
-        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "term", content: c, trigger: nil))
-        return true
     }
 }
 

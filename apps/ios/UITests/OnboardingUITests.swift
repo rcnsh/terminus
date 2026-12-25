@@ -335,35 +335,25 @@ final class OnboardingUITests: XCTestCase {
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "content-type")
         req.httpBody = Data("r=\(r)&n=\(number)".utf8)
-        XCTAssertEqual(send(req).status, 200)
+        XCTAssertEqual(send(req), 200)
     }
 
     private func freshPairCode() -> String {
         let (token, _) = stubSession()
-        var req = URLRequest(url: URL(string: stub + "/api/me/pair-code")!)
-        req.httpMethod = "POST"
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
-        req.setValue("application/json", forHTTPHeaderField: "content-type")
-        req.httpBody = Data("{}".utf8)
-        struct R: Decodable { let code: String }
-        let code = send(req).data.flatMap { try? JSONDecoder().decode(R.self, from: $0) }?.code ?? ""
+        let code = apiJSON("POST", "/api/me/pair-code", token: token, body: [:])?["code"] as? String ?? ""
         XCTAssertEqual(code.count, 6)
         return code
     }
 
-    private func send(_ req: URLRequest) -> (data: Data?, status: Int) {
-        final class Box: @unchecked Sendable {
-            var data: Data?
-            var status = 0
-        }
+    private func send(_ req: URLRequest) -> Int {
+        final class Box: @unchecked Sendable { var status = 0 }
         let box = Box()
         let done = DispatchSemaphore(value: 0)
-        URLSession.shared.dataTask(with: req) { data, resp, _ in
-            box.data = data
+        URLSession.shared.dataTask(with: req) { _, resp, _ in
             box.status = (resp as? HTTPURLResponse)?.statusCode ?? 0
             done.signal()
         }.resume()
         done.wait()
-        return (box.data, box.status)
+        return box.status
     }
 }

@@ -25,13 +25,9 @@ enum MapFiles {
         return name.replacingOccurrences(of: #"[^A-Za-z0-9.\-]"#, with: "-", options: .regularExpression)
     }
 
-    enum CampusRead: Equatable {
-        case kept, keptThenCheck, wait
-
-        static func of(age: TimeInterval?) -> CampusRead {
-            guard let age else { return .wait }
-            return age >= 0 && age < freshS ? .kept : .keptThenCheck
-        }
+    static func isFresh(age: TimeInterval?) -> Bool {
+        guard let age else { return false }
+        return age >= 0 && age < freshS
     }
 
     static func campusFile(zh: Bool, in dir: URL) -> URL { dir.appendingPathComponent("campus-\(zh ? "zh" : "en").json") }
@@ -56,9 +52,8 @@ enum MapFiles {
     }
 
     private static func fresh(_ file: URL) -> Bool {
-        guard let at = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date else { return false }
-        let age = Date().timeIntervalSince(at)
-        return age >= 0 && age < freshS
+        let at = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+        return isFresh(age: at.map { Date().timeIntervalSince($0) })
     }
 
     typealias FetchStyle = @Sendable (_ path: String) async throws -> Data

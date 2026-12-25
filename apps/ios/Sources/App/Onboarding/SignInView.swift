@@ -200,7 +200,7 @@ private struct ChooseStep: View {
             Text(L("Which timetable and settings do you want to keep?"))
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(Color.ink)
-            SetupHint(L("You're signing in as %@.", email))
+            SettingsHint(L("You're signing in as %@.", email))
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 4)

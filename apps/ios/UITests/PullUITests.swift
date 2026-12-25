@@ -17,19 +17,18 @@ final class PullUITests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: by)), withVelocity: 600, thenHoldForDuration: 0.5)
     }
 
-    private func pillSays(_ app: XCUIApplication, _ want: (String) -> Bool, timeout: TimeInterval = 8) -> String? {
+    private func pillSays(_ app: XCUIApplication, _ want: (String) -> Bool, timeout: TimeInterval = 8) {
         let pill = app.descendants(matching: .any)["pull.pill"]
         let end = Date().addingTimeInterval(timeout)
         var seen: String?
         while Date() < end {
             if pill.exists {
                 seen = pill.label
-                if want(pill.label) { return pill.label }
+                if want(pill.label) { return }
             }
             usleep(100_000)
         }
         XCTFail("the pill said \(seen ?? "nothing")")
-        return nil
     }
 
     func testNowsSkyStretchesAndAsksAgain() {
@@ -37,7 +36,7 @@ final class PullUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 15))
         pull(app, by: 320)
-        _ = pillSays(app) { $0.hasPrefix("Up to date") }
+        pillSays(app) { $0.hasPrefix("Up to date") }
         shot("pull-now-up-to-date", app)
         let pill = app.descendants(matching: .any)["pull.pill"]
         XCTAssertTrue(pill.waitForNonExistence(timeout: 6))
@@ -45,7 +44,7 @@ final class PullUITests: XCTestCase {
         XCTAssertTrue(pill.waitForNonExistence(timeout: 4))
         sleep(15)
         pull(app, by: 320)
-        _ = pillSays(app) { $0 == "Updated just now" }
+        pillSays(app) { $0 == "Updated just now" }
         XCTAssertTrue(app.descendants(matching: .any)["now.card"].exists)
     }
 
@@ -59,7 +58,7 @@ final class PullUITests: XCTestCase {
             app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'nearbyRow.COM3.'")).firstMatch
                 .waitForExistence(timeout: 15))
         pull(app, by: 320)
-        _ = pillSays(app) { $0.hasPrefix("Up to date") || $0 == "Updated just now" }
+        pillSays(app) { $0.hasPrefix("Up to date") || $0 == "Updated just now" }
         shot("pull-buses", app)
     }
 }

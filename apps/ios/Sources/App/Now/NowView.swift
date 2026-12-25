@@ -3,7 +3,6 @@ import UIKit
 
 struct NowView: View {
     @Environment(AppModel.self) private var app
-    @Environment(Prefs.self) private var prefs
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -28,8 +27,6 @@ struct NowView: View {
 
     private var skyWidth: CGFloat { beside ? wideColumnWidth : columnWidth }
 
-    private var noticesAt: NoticesAt { NoticesAt.of(short: short) }
-
     var body: some View {
         let phase = sky.phase
         let p = SkyPalette.of(phase, dark: scheme == .dark)
@@ -43,7 +40,7 @@ struct NowView: View {
                             } else {
                                 header
                             }
-                            if noticesAt == .sky { notices }
+                            if !short { notices }
                             chips
                             if searching {
                                 NowSearch { searching = false }
@@ -93,7 +90,7 @@ struct NowView: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 card
                                 goLater
-                                if noticesAt == .underCard { notices(under: true) }
+                                if short { notices(under: true) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             VStack(alignment: .leading, spacing: 0) {
@@ -112,14 +109,14 @@ struct NowView: View {
                     } else {
                         VStack(alignment: .leading, spacing: 0) {
                             card
-                            if noticesAt == .underCard {
+                            if short {
                                 goLater
                                 notices(under: true)
                             }
                             if app.target == .plan, hasDay, let day = app.day {
                                 TodayPart(day: day, top: 20)
                             }
-                            if noticesAt != .underCard { goLater }
+                            if !short { goLater }
                             footer
                         }
                         .column()
@@ -440,12 +437,6 @@ private struct Room: View {
                 .accessibilityHidden(true)
             }
     }
-}
-
-enum NoticesAt {
-    case sky, underCard
-
-    static func of(short: Bool) -> NoticesAt { short ? .underCard : .sky }
 }
 
 private struct LowHorizon: View {

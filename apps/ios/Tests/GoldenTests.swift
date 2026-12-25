@@ -97,11 +97,11 @@ func everyGoldenIsSpokenInSentences(name: String) throws {
 }
 
 @Test func theCountdownSaysAMinuteAgoFromTheStart() {
-    #expect(Countdown.words(left: 61) == "Leaves in 1 min 1 s")
-    #expect(Countdown.words(left: 1) == "Leaves in 1 s")
-    #expect(Countdown.words(left: 0) == "Left 1 min ago")
-    #expect(Countdown.words(left: -1) == "Left 1 min ago")
-    #expect(Countdown.words(left: -61) == "Left 2 min ago")
+    #expect(JourneyText.leaves(left: 61) == "Leaves in 1 min 1 s")
+    #expect(JourneyText.leaves(left: 1) == "Leaves in 1 s")
+    #expect(JourneyText.leaves(left: 0) == "Left 1 min ago")
+    #expect(JourneyText.leaves(left: -1) == "Left 1 min ago")
+    #expect(JourneyText.leaves(left: -61) == "Left 2 min ago")
 }
 
 @Test func theReportSheetOffersTheReasonsThatFit() throws {

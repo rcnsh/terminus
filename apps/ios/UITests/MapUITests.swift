@@ -18,15 +18,9 @@ final class MapUITests: XCTestCase {
             XCTFail("the pills come with the campus")
         }
         let downloading = app.staticTexts.containing(NSPredicate(format: "label CONTAINS '4 MB'")).firstMatch
-        if downloading.exists { _ = waitGone(downloading, 30) }
+        if downloading.exists { _ = downloading.waitForNonExistence(timeout: 30) }
         sleep(3)
         return app
-    }
-
-    @discardableResult
-    private func waitGone(_ e: XCUIElement, _ timeout: TimeInterval) -> Bool {
-        let p = NSPredicate(format: "exists == false")
-        return XCTWaiter().wait(for: [expectation(for: p, evaluatedWith: e)], timeout: timeout) == .completed
     }
 
     func testTheCampusMap() {
@@ -50,7 +44,7 @@ final class MapUITests: XCTestCase {
         sleep(7)
         shot("map-a1-light-en", app)
         app.buttons["map.pill.A1"].tap()
-        XCTAssertTrue(waitGone(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'on A1'")).firstMatch, 5))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'on A1'")).firstMatch.waitForNonExistence(timeout: 5))
     }
 
     func testAStopsSheet() {
@@ -82,7 +76,7 @@ final class MapUITests: XCTestCase {
         let sheetTop = close.frame.minY - 22
         let y = (top + sheetTop) / 2
         close.tap()
-        XCTAssertTrue(waitGone(close, 5))
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
         sleep(1)
         let window = app.windows.firstMatch
         window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.frame.width / 2, dy: y)).tap()
@@ -91,7 +85,7 @@ final class MapUITests: XCTestCase {
         XCTAssertEqual(title.label, "COM 3")
         title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
             forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
-        XCTAssertTrue(waitGone(title, 5))
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5))
     }
 
     func testABusesSheet() {

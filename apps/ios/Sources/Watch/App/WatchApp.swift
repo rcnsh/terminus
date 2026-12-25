@@ -2,8 +2,6 @@ import SwiftUI
 
 @main
 struct TerminusWatchApp: App {
-    @Environment(\.scenePhase) private var phase
-
     init() {
         #if DEBUG
             WatchDevLaunch.apply()

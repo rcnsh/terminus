@@ -3,12 +3,11 @@ import WidgetKit
 
 struct BusWidgetView: View {
     let entry: BusEntry
-    let kind: String
     @Environment(\.widgetFamily) private var family
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let s = Scene(entry: entry, kind: kind, family: family, dark: scheme == .dark)
+        let s = Scene(entry: entry, dark: scheme == .dark)
         Group {
             switch family {
             case .accessoryRectangular: RectangularView(s: s)
@@ -41,13 +40,8 @@ struct BusWidgetView: View {
     }
 }
 
-private struct StandInKey: EnvironmentKey { static let defaultValue: String? = nil }
-
 extension EnvironmentValues {
-    var widgetStandIn: String? {
-        get { self[StandInKey.self] }
-        set { self[StandInKey.self] = newValue }
-    }
+    @Entry var widgetStandIn: String?
 }
 
 extension View {
@@ -97,7 +91,7 @@ struct Scene {
     var stood = false
     private var standInStops: [NearbyStop]?
 
-    init(entry: BusEntry, kind: String, family: WidgetFamily, dark: Bool) {
+    init(entry: BusEntry, dark: Bool) {
         self.entry = entry
         look = WidgetLook(date: entry.date, dark: dark)
         slot = entry.slotID
@@ -193,12 +187,11 @@ private struct HeadRow: View {
 private struct SubLine: View {
     let s: Scene
     let inks: Inks
-    var withSub = true
 
     var body: some View {
         let f = s.face
         HStack(spacing: 6) {
-            if withSub, let sub = f.sub {
+            if let sub = f.sub {
                 small(sub, inks.muted, 12)
             }
             if let pill = f.pill { PillView(pill: pill, inks: inks).layoutPriority(1) }
@@ -459,11 +452,9 @@ struct BoardLayout: View {
                         .accessibilityLabel(v.spoken)
                     }
                 }
+                Spacer(minLength: 0)
                 if chipsH > 0, let slot = s.slot {
-                    Spacer(minLength: 0)
                     ModeChips(chips: s.chips, showing: s.mode, slot: slot, inks: ground, onChosen: s.look.page).frame(height: chipsH)
-                } else {
-                    Spacer(minLength: 0)
                 }
             }
             .padding(.horizontal, pad)

@@ -142,7 +142,7 @@ private struct SetupHomePicker: View {
                     .font(.subheadline.weight(.semibold))
                     .frame(minHeight: 44)
             }
-            if let l = model.locating { SetupHint(l).announced(l) }
+            if let l = model.locating { SettingsHint(l).announced(l) }
         }
     }
 
@@ -167,7 +167,7 @@ private struct SetupHomePicker: View {
                 .accessibilityValue(L("%@ min", "\(model.homeWalkMin)"))
                 .accessibilityIdentifier("home.walk")
             }
-            SetupHint(L("Included in your departure time when your location isn't available."))
+            SettingsHint(L("Included in your departure time when your location isn't available."))
         }
     }
 }

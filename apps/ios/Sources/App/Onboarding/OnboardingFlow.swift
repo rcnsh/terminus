@@ -280,17 +280,6 @@ struct SetupButtons: View {
     }
 }
 
-struct SetupHint: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View {
-        Text(text)
-            .font(.footnote)
-            .foregroundStyle(Color.muted)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
 struct SetupChoiceTile<Content: View>: View {
     let selected: Bool
     var id: String?
