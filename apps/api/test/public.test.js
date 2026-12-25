@@ -509,3 +509,45 @@ test('"On it" for a public bus keeps its fare mark and route, so the ride is fol
   assert.equal(after.card.phase, 'riding');
   assert.equal(after.arriveAt, '2026-08-27T01:10:00Z');
 });
+
+test('the way home on a public bus is warned of its last bus, as a shuttle is', async () => {
+  const late = FROZEN_NOW + (14 * 60 + 10) * 60_000;
+  const fetch = makeFetch({ byStop: {}, publicStops: { 16189: [{ ServiceNo: '95', buses: [{ etaS: 180, dest: '16009' }] }] } });
+  installGlobals(fetch, late);
+  const env = { ...key(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test' };
+  const call = async (path, init = {}) => {
+    const ctx = makeCtx();
+    const res = await worker.fetch(new Request(BASE + path, init), env, ctx);
+    await ctx.settle();
+    return res;
+  };
+  const json = { 'content-type': 'application/json' };
+  await call('/api/auth/login', { method: 'POST', headers: json, body: JSON.stringify({ email: 'you@u.nus.edu' }) });
+  const verify = await call('/auth/verify', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: `t=${env.EMAIL.lastToken()}`,
+  });
+  const cookie = verify.headers.get('set-cookie').split(';')[0];
+  const profile = { home: { stops: ['KR-MRT'] }, publicBuses: true };
+  assert.equal((await call('/api/me/profile', { method: 'PUT', headers: { cookie, ...json }, body: JSON.stringify(profile) })).status, 200);
+  const next = await call(`/api/me/next?lat=${AT_IT.lat}&lon=${AT_IT.lon}`, { headers: { cookie } }).then((r) => r.json());
+  assert.equal(next.dest.why, 'home');
+  assert.equal(next.leave.svc, '95');
+  assert.equal(next.leave.paid, true);
+  assert.equal(inService(GRAPH_PUBLIC, '95', late + 19 * 60_000), true);
+  assert.equal(inService(GRAPH_PUBLIC, '95', late + 20 * 60_000), false);
+  assert.equal(next.warning, 'Last 95 from IT in 20 min');
+  assert.equal(next.card.warning, next.warning);
+  const zh = await call(`/api/me/next?lang=zh&lat=${AT_IT.lat}&lon=${AT_IT.lon}`, { headers: { cookie } }).then((r) => r.json());
+  assert.equal(zh.warning, 'IT 的末班 95 还有 20 分钟');
+
+  const earlier = FROZEN_NOW + (13 * 60 + 35) * 60_000;
+  installGlobals(makeFetch({ byStop: {}, publicStops: { 16189: [{ ServiceNo: '151', buses: [{ etaS: 180, dest: '64009' }] }] } }), earlier);
+  const twoWay = { home: { stops: ['CG'] }, publicBuses: true };
+  assert.equal((await call('/api/me/profile', { method: 'PUT', headers: { cookie, ...json }, body: JSON.stringify(twoWay) })).status, 200);
+  const cg = await call(`/api/me/next?lat=${AT_IT.lat}&lon=${AT_IT.lon}`, { headers: { cookie } }).then((r) => r.json());
+  assert.deepEqual([cg.leave.svc, cg.leave.route], ['151', '151/2']);
+  assert.equal(pub.serviceHours['151/2'].weekday[1], '23:00');
+  assert.equal(cg.warning, 'Last 151 from IT in 25 min');
+});
