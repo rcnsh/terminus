@@ -4,6 +4,7 @@ import nusmods from './fixtures/calendar/nusmods.json' with { type: 'json' };
 import holidays from './fixtures/calendar/holidays.json' with { type: 'json' };
 
 import { FROZEN_NOW, installGlobals, makeAnalytics, makeEnv, makeFetch, makeKV, shuttlePayload } from './_stubs.mjs';
+import { quietly } from './_quiet.mjs';
 import { PLAY_URL, autoUpdateVersion } from '../src/feeds/appversion.ts';
 import { PROBE_STOP, PUBLIC_PROBE, checkPublicFeed, checkUpstream, readPublicFeed, readUpstream, runCron } from '../src/ops/monitor.ts';
 import {
@@ -19,16 +20,6 @@ import { useCalendar } from '../src/timetable/calendar.ts';
 const OLD = 'univus_android_2.59.2_140';
 const NEW = 'univus_android_2.60.0_141';
 const ltaEnv = (kv = makeKV()) => ({ ...makeEnv(kv), LTA_ACCOUNT_KEY: 'test-account-key' });
-
-async function quietly(fn) {
-  const { error, log } = console;
-  console.error = console.log = () => {};
-  try {
-    return await fn();
-  } finally {
-    Object.assign(console, { error, log });
-  }
-}
 
 test('a cron run asks NUS for one stop and LTA for one stop, past the cache, and nothing more', async () => {
   const fetchImpl = makeFetch({ byStop: { [PROBE_STOP]: [] }, publicStops: { [PUBLIC_PROBE[1]]: [] } });

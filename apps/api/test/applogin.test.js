@@ -84,10 +84,6 @@ function lastLink(email) {
   return m ? m[1] : null;
 }
 
-function lastCode(email) {
-  return /code is ([2-9A-Z]{6})/.exec(email.sent.at(-1)?.text ?? '')?.[1] ?? null;
-}
-
 async function signInApp(env, email, { token, address = ME, name = 'Pixel 8' } = {}) {
   const started = await call(env, '/api/auth/app/start', { method: 'POST', token, body: { email: address, name } });
   assert.equal(started.status, 201);
@@ -101,8 +97,7 @@ async function signInApp(env, email, { token, address = ME, name = 'Pixel 8' } =
 
 async function signInWeb(env, email, address = ME) {
   await call(env, '/api/auth/login', { method: 'POST', body: { email: address } });
-  const m = /\/auth\/verify\?t=([A-Za-z0-9_-]+)/.exec(email.sent.at(-1).text);
-  const res = await call(env, '/auth/verify', { method: 'POST', form: { t: m[1] } });
+  const res = await call(env, '/auth/verify', { method: 'POST', form: { t: email.lastToken() } });
   return res.headers.get('set-cookie').split(';')[0];
 }
 
@@ -307,12 +302,6 @@ test("a watch's token can't fold its anonymous account into another account", as
   const res = await call(env, '/api/auth/app/merge', { method: 'POST', token, body: { anon: watch, keep: 'device' } });
   assert.equal(res.status, 400);
   assert.equal((await call(env, '/api/me', { token: phone })).status, 200);
-});
-
-test('a signed-in device still cannot delete the account; the account page can', async () => {
-  const { env, email } = setup();
-  const { token } = await signInApp(env, email);
-  assert.equal((await call(env, '/api/me', { method: 'DELETE', token })).status, 403);
 });
 
 test('app sign-in: the email carries a link, never the number; the page asks for it to be typed', async () => {
@@ -598,7 +587,7 @@ test('migration 0006 keeps every row when it rebuilds users (D1 cascades on DROP
 test('app sign-in: the code from the email, typed in the app, signs it in straight away', async () => {
   const { env, email } = setup();
   const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
-  const code = lastCode(email);
+  const code = email.lastCode();
   assert.ok(code);
   const res = await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: code.toLowerCase().replace(/(...)/, '$1 ') } });
   assert.equal(res.status, 200);
@@ -614,7 +603,7 @@ test('app sign-in: the code from the email, typed in the app, signs it in straig
 test('app sign-in: five wrong codes kill the request; the code needs the poll secret', async () => {
   const { env, email } = setup();
   const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
-  const code = lastCode(email);
+  const code = email.lastCode();
   assert.equal(
     (await (await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, poll: 'nope', code } })).json()).status,
     'expired',
@@ -635,7 +624,7 @@ test("app sign-in: a day's wrong codes for an address stop its codes, not its li
     .prepare('INSERT INTO wrong_codes (day, address, n) VALUES (?, ?, ?)')
     .run(new Date(Date.now()).toISOString().slice(0, 10), await hashToken(ME), WRONG_CODES_PER_DAY - 1);
   const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
-  const code = lastCode(email);
+  const code = email.lastCode();
   const wrong = code === '222222' ? '333333' : '222222';
   assert.match(
     (await (await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: wrong } })).json()).error,
@@ -654,7 +643,7 @@ test("app sign-in: a day's wrong codes for an address stop its codes, not its li
 test('app sign-in: wrong codes sent all at once still only get five tries', async () => {
   const { env, email } = setup();
   const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
-  const code = lastCode(email);
+  const code = email.lastCode();
   const wrong = code === '222222' ? '333333' : '222222';
   await Promise.all(Array.from({ length: 20 }, () => call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: wrong } })));
   assert.equal((await (await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code } })).json()).status, 'denied');

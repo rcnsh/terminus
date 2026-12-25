@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { makeEnv } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
+import { quietly } from './_quiet.mjs';
 import { remindUser } from '../src/push/push.ts';
 import { b64url } from '../src/push/webpush.ts';
 
@@ -64,16 +65,6 @@ async function setup(
   const pushToken = (i) => db._db.prepare('SELECT push_token FROM sessions WHERE token_hash = ?').get(`h${i}`).push_token;
   return { env, db, calls, pushToken };
 }
-
-const quietly = async (fn) => {
-  const err = console.error;
-  console.error = () => {};
-  try {
-    return await fn();
-  } finally {
-    console.error = err;
-  }
-};
 
 test('an FCM 401: the kept access token is dropped from KV, a new one minted, and the push sent again', async () => {
   const { env, calls, pushToken } = await setup(['fcm-phone'], {

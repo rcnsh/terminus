@@ -52,7 +52,6 @@ test('the beta shares no database, store, bucket, limit, dataset, Worker or doma
     const stable = resources(binding);
     const beta = resources(BETA.env[name]);
     assert.equal(beta.length, stable.length, name);
-    for (const r of stable) assert.ok(!beta.includes(r), `${name} is ${r} on both sites`);
   }
   const shared = [...everything(STABLE)].filter((r) => everything(BETA).has(r));
   assert.deepEqual(shared, [], 'nothing on one site is used by any binding on the other');

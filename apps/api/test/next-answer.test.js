@@ -31,6 +31,19 @@ const boards = (codes, fetchedAt, rows = {}, extra = {}) =>
   );
 const FROM_PGP = { lat: null, lon: null, to: 'UTOWN', originCode: 'PGP', originWalkS: 300 };
 const codesOf = (cands) => cands.map((c) => c.stop.code);
+const leaveFor = (options, candidates, byStop, nowMs, atMs, graph = GRAPH) =>
+  leaveBy({ options, candidates, byStop, graph, arriveBy: { atMs, venueWalkS: 0 }, walkAllS: null, nowMs });
+const publicDeps = (asked) => ({
+  graph: GRAPH,
+  answerFor: async () => {
+    throw new Error('not used');
+  },
+  collectArrivals: async (_env, _ctx, codes, at, graph) => {
+    asked.push(graph);
+    const arrivals = [{ svc: '151/1', etaS: 240, crowd: null, plate: null, berth: null }];
+    return new Map(codes.map((code) => [code, { code, arrivals, fetchedAt: at, stale: false, available: true }]));
+  },
+});
 
 test('before the first bus, a class gets the first bus after it starts, not "Services ended"', () => {
   const now = at('2026-08-27T06:30');
@@ -48,15 +61,7 @@ test('before the first bus, a class gets the first bus after it starts, not "Ser
   assert.ok(d2.opensInS > 0);
   assert.equal(walkVerdict(32 * 60, d2), 'lose', 'waiting for it to start is no reason to walk 32 minutes instead');
 
-  const leave = leaveBy({
-    options: opts,
-    candidates: cands,
-    byStop,
-    graph: GRAPH,
-    arriveBy: { atMs: classAt, venueWalkS: 0 },
-    walkAllS: null,
-    nowMs: now,
-  });
+  const leave = leaveFor(opts, cands, byStop, now, classAt);
   assert.equal(leave.svc, 'D2');
   assert.equal(leave.estimated, true);
   assert.ok(Date.parse(leave.board) >= opens);
@@ -94,15 +99,7 @@ test('a leave-by never boards a bus after the service has stopped', () => {
   const cands = candidateStops(GRAPH, { ...FROM_PGP, to: 'SDE3-OPP' });
   const byStop = boards(codesOf(cands), now, { PGP: [{ svc: 'K', etaS: 600 }] });
   const opts = scoreOptions(GRAPH, cands, byStop, now);
-  const leave = leaveBy({
-    options: opts,
-    candidates: cands,
-    byStop,
-    graph: GRAPH,
-    arriveBy: { atMs: at('2026-10-10T20:30'), venueWalkS: 0 },
-    walkAllS: null,
-    nowMs: now,
-  });
+  const leave = leaveFor(opts, cands, byStop, now, at('2026-10-10T20:30'));
   assert.equal(leave.svc, 'K');
   assert.ok(Date.parse(leave.board) <= serviceEndsAt(GRAPH, 'K', now), `boards ${leave.board}; the K stops at 19:04 on Saturdays`);
 });
@@ -112,15 +109,7 @@ test('too late for a bus with no live times: board when you can reach the stop, 
   const cands = candidateStops(GRAPH, FROM_PGP);
   const byStop = boards(codesOf(cands), now);
   const opts = scoreOptions(GRAPH, cands, byStop, now);
-  const leave = leaveBy({
-    options: opts,
-    candidates: cands,
-    byStop,
-    graph: GRAPH,
-    arriveBy: { atMs: at('2026-08-27T10:00'), venueWalkS: 0 },
-    walkAllS: null,
-    nowMs: now,
-  });
+  const leave = leaveFor(opts, cands, byStop, now, at('2026-08-27T10:00'));
   assert.ok(Date.parse(leave.board) >= now + 300_000, `boards ${leave.board}: you can't be there sooner`);
   assert.equal(Date.parse(leave.at), now, 'go now');
   assert.ok(Date.parse(leave.arrive) > at('2026-08-27T10:00'), 'and say you will be late');
@@ -132,15 +121,7 @@ test('late because the service has not started yet: leave for its first bus, not
   const byStop = boards(codesOf(cands), now);
   const classAt = at('2026-10-08T08:30');
   const opts = scoreOptions(GRAPH, cands, byStop, now, undefined, { openBy: classAt });
-  const leave = leaveBy({
-    options: opts,
-    candidates: cands,
-    byStop,
-    graph: GRAPH,
-    arriveBy: { atMs: classAt, venueWalkS: 0 },
-    walkAllS: null,
-    nowMs: now,
-  });
+  const leave = leaveFor(opts, cands, byStop, now, classAt);
   assert.equal(leave.svc, 'P');
   const opens = serviceResumesAt(GRAPH, 'P', now);
   assert.equal(Date.parse(leave.board), opens, 'the first P from Kent Vale, at 08:20');
@@ -289,15 +270,7 @@ test('a leave-by from a stale feed is not shown as live', () => {
   const cands = candidateStops(GRAPH, FROM_PGP);
   const byStop = boards(codesOf(cands), now - 120_000, { PGP: [{ svc: 'D2', etaS: 600 }] }, { stale: true });
   const opts = scoreOptions(GRAPH, cands, byStop, now);
-  const leave = leaveBy({
-    options: opts,
-    candidates: cands,
-    byStop,
-    graph: GRAPH,
-    arriveBy: { atMs: at('2026-08-27T09:25'), venueWalkS: 0 },
-    walkAllS: null,
-    nowMs: now,
-  });
+  const leave = leaveFor(opts, cands, byStop, now, at('2026-08-27T09:25'));
   assert.equal(Date.parse(leave.board), now + 480_000);
   assert.equal(leave.stale, true);
   assert.equal(leave.estimated, false, 'exact, if old');
@@ -316,15 +289,7 @@ test("a timetabled public bus in a class's leave-by is an estimate", () => {
     ],
   });
   const opts = scoreOptions(GRAPH_PUBLIC, cands, byStop, now);
-  const leave = leaveBy({
-    options: opts,
-    candidates: cands,
-    byStop,
-    graph: GRAPH_PUBLIC,
-    arriveBy: { atMs: at('2026-08-27T09:30'), venueWalkS: 0 },
-    walkAllS: null,
-    nowMs: now,
-  });
+  const leave = leaveFor(opts, cands, byStop, now, at('2026-08-27T09:30'), GRAPH_PUBLIC);
   assert.equal(leave.svc, '151');
   assert.equal(leave.estimated, true);
 });
@@ -335,17 +300,7 @@ test('riding a public bus reads its arrival from the public graph, by its route'
   const pidx = indexGraph(GRAPH_PUBLIC);
   const alight = [...pidx.routes.get('151/1').pos.keys()][1];
   const asked = [];
-  const deps = {
-    graph: GRAPH,
-    answerFor: async () => {
-      throw new Error('not used');
-    },
-    collectArrivals: async (_env, _ctx, codes, at, graph) => {
-      asked.push(graph);
-      const arrivals = [{ svc: '151/1', etaS: 240, crowd: null, plate: null, berth: null }];
-      return new Map(codes.map((code) => [code, { code, arrivals, fetchedAt: at, stale: false, available: true }]));
-    },
-  };
+  const deps = publicDeps(asked);
   const b = { svc: '151', route: '151/1', paid: true, stop: 'x', board: null, arrive: null, alightCode: alight };
   assert.equal(await nextArrival({}, {}, deps, b, nowMs), new Date(nowMs + 240_000).toISOString().replace(/\.\d{3}Z$/, 'Z'));
   assert.equal(asked[0], GRAPH_PUBLIC, 'asked of the graph that has LTA, not the shuttle feed');
@@ -361,17 +316,7 @@ test('a public second bus is looked for in the public graph, a shuttle one in th
   const stopCode = [...pidx.routes.get('151/1').pos.keys()][0];
   const board = new Date(nowMs + 240_000).toISOString();
   const asked = [];
-  const deps = {
-    graph: GRAPH,
-    answerFor: async () => {
-      throw new Error('not used');
-    },
-    collectArrivals: async (_env, _ctx, codes, at, graph) => {
-      asked.push(graph);
-      const arrivals = [{ svc: '151/1', etaS: 240, crowd: null, plate: null, berth: null }];
-      return new Map(codes.map((code) => [code, { code, arrivals, fetchedAt: at, stale: false, available: true }]));
-    },
-  };
+  const deps = publicDeps(asked);
   const change = { svc: '151', route: '151/1', paid: true, stop: 'x', stopCode, board, arrive: null };
   const b = { svc: 'D2', stop: 'y', board: null, arrive: null, change };
   const out = await secondBus({}, {}, deps, b, nowMs);

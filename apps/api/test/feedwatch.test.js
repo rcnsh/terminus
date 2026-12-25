@@ -19,6 +19,7 @@ import { getPublicArrivals } from '../src/feeds/lta.ts';
 import { GRAPH_PUBLIC } from '../src/answer/graph.ts';
 import { UpstreamRejected } from '../src/feeds/auth.ts';
 import { makeEmail } from './_d1.mjs';
+import { collected } from './_quiet.mjs';
 
 const BETA_ORIGIN = 'https://beta.terminus.run';
 const VERSION = 'univus_android_3.1.0_310';
@@ -35,18 +36,7 @@ function site(beta, ae = []) {
   };
 }
 
-async function quietly(fn) {
-  const logged = [];
-  const { error, log } = console;
-  console.error = console.log = (...a) => logged.push(a.join(' '));
-  try {
-    await fn();
-  } finally {
-    console.error = error;
-    console.log = log;
-  }
-  return logged;
-}
+const quietly = (fn) => collected(fn, ['error', 'log']);
 
 test('the beta cron makes no feed call to NUS or LTA; the stable one asks each once', async () => {
   for (const beta of [false, true]) {
