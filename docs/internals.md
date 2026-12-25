@@ -5456,7 +5456,9 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   the report whose stack holds that frame address is dropped, which only
   the same launch's crash can match, since the app loads at a new address
   each launch. A report is dropped on any answer from the server, kept on a
-  5xx or none. The OS is sent as its major version only.
+  5xx or none. Sends take turns, so MetricKit arriving while the launch's
+  send waits for its answer doesn't post the same file again. The OS is
+  sent as its major version only.
 - **Timings** (`Sources/App/Timings`). `Timings` marks the start and the end
   of each path a user waits for. Views and models say `begin` and `reached`;
   `PathClock` pairs them and holds the rules, tested without a screen. An end

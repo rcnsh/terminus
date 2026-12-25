@@ -19,6 +19,7 @@ final class AppModel {
     private(set) var setupID = 0
     var inSetup: Bool { starting != nil || (paired && needsSetup) }
     private(set) var note: String?
+    private var noteTask: Task<Void, Never>?
     private var setupSaves: Task<Void, Never>?
 
     var token: String? {
@@ -354,9 +355,10 @@ final class AppModel {
 
     func say(_ text: String, for s: TimeInterval = 4) {
         note = text
-        Task {
+        noteTask?.cancel()
+        noteTask = Task {
             try? await Task.sleep(for: .seconds(s))
-            if note == text { note = nil }
+            if !Task.isCancelled { note = nil }
         }
     }
 

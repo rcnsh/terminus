@@ -66,4 +66,22 @@ import XCTest
         await visit.value
         XCTAssertEqual(model.shownPins, ["COM3", "PGP"], "changed on another device")
     }
+
+    func testAPinThatFailsLeavesTheOneSavedMeanwhile() async {
+        let model = BusesModel.shared
+        let save = "PUT /api/me/profile"
+        FakeServer.hold(save)
+        model.togglePin("PGP")
+        await FakeServer.until("the first pin is being saved") { FakeServer.waiting(save) == 1 }
+        model.togglePin("UTOWN")
+        await FakeServer.until("the second pin is being saved") { FakeServer.waiting(save) == 2 }
+        XCTAssertEqual(model.shownPins, ["COM3", "PGP", "UTOWN"])
+        FakeServer.reply(save, .init(body: #"{"pinnedStops":["COM3","UTOWN"]}"#, headers: ["etag": "\"p2\""]))
+        FakeServer.release(save, nth: 1)
+        await FakeServer.until("the second pin is saved") { model.shownPins == ["COM3", "UTOWN"] }
+        FakeServer.reply(save, .init(status: 400, body: #"{"error":"no"}"#))
+        FakeServer.release(save, nth: 0)
+        await FakeServer.until("the first pin is refused") { model.note == L("Couldn't save. Try again.") }
+        XCTAssertEqual(model.shownPins, ["COM3", "UTOWN"], "the server has the second pin")
+    }
 }

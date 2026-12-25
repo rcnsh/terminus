@@ -167,23 +167,28 @@ enum WidgetStore {
         }
         let api = Api(token: token, fast: true)
         let loc = location
+        let asked = Date()
+        var data: Data?
+        var problem: String?
         do {
-            let data = try await api.next(mode.target!, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc).raw ?? Data()
-            guard TokenStore.read() == token else { return }
-            s = slot(id)
-            guard s.mode == mode.id else { return }
-            s.json = data
-            s.fetchedAt = Date()
-            s.error = nil
+            data = try await api.next(mode.target!, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc).raw ?? Data()
         } catch let e as ApiError where e.status == 401 {
             return refused(token)
         } catch let e as ApiError {
-            s = slot(id)
-            s.error = e.message
+            problem = e.message
         } catch {
-            s = slot(id)
-            s.error = L("Offline")
+            problem = L("Offline")
         }
+        guard TokenStore.read() == token else { return }
+        s = slot(id)
+        guard s.mode == mode.id else { return }
+        if let data {
+            s.json = data
+            s.fetchedAt = Date()
+        } else if let answered = s.fetchedAt, answered >= asked {
+            return
+        }
+        s.error = problem
         save(s, id)
     }
 

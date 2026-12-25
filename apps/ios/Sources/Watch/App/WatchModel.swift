@@ -87,7 +87,7 @@ final class WatchModel {
             guard gen == session else { return }
             if TokenStore.read() != token { return syncSignedOut() }
             plan = WidgetStore.plan()?.0
-            error = WidgetStore.error
+            if view == v { error = WidgetStore.error }
             if Lang.pref != before { lang = Lang.pref }
             if WidgetStore.answerAt != came || Lang.pref != before { WatchPlan.redraw() }
         case .nearby:
@@ -98,16 +98,16 @@ final class WatchModel {
                 nearbyAt = ServerClock.now
                 error = nil
             } catch {
-                handle(error, token: token, gen: gen)
+                handle(error, token: token, gen: gen, on: v)
             }
         case .place(let key, _):
             do {
                 let a = try await Api(token: token).next(.place(key: key), lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
                 guard gen == session else { return }
                 placeAnswers[key] = a
-                error = nil
+                if view == v { error = nil }
             } catch {
-                handle(error, token: token, gen: gen)
+                handle(error, token: token, gen: gen, on: v)
             }
         }
     }
@@ -138,12 +138,12 @@ final class WatchModel {
         }
     }
 
-    private func handle(_ e: Error, token: String, gen: Int) {
+    private func handle(_ e: Error, token: String, gen: Int, on v: View) {
         guard gen == session else { return }
         if let e = e as? ApiError, e.status == 401 {
             WatchSession.rejected(token)
             syncSignedOut()
-        } else if e is CancellationError || (e as? URLError)?.code == .cancelled {
+        } else if e is CancellationError || (e as? URLError)?.code == .cancelled || view != v {
         } else {
             error = failureMessage(e, otherwise: L("Offline"))
         }
@@ -169,7 +169,7 @@ final class WatchModel {
                     WatchPlan.redraw()
                 }
             } catch {
-                handle(error, token: token, gen: gen)
+                handle(error, token: token, gen: gen, on: v)
             }
         }
     }

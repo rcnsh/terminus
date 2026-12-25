@@ -194,7 +194,7 @@ final class BusesModel {
             } catch {
                 guard current(s) else { return }
                 if refused(error, token) { return }
-                setPins(before)
+                setPins(BusPins.untoggled(pins, code, before: before))
                 say(L("Couldn't save. Try again."))
             }
         }

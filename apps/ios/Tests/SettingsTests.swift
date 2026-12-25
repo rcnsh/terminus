@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 
 @testable import Terminus
@@ -490,6 +491,65 @@ private actor SaveGate {
         FakeServer.reply("PUT /api/me/profile", .init(body: #"{"walkPace":"slow"}"#))
         model.edit { $0.walkPace = "slow" }
         await FakeServer.until("saved") { model.message == L("Saved") }
+    }
+}
+
+@MainActor final class SettingsFeedbackTests: XCTestCase {
+    private let send = "POST /api/me/feedback"
+    private var note = ""
+
+    override func setUp() async throws { await FakeServer.signIn() }
+
+    override func tearDown() async throws { await FakeServer.signOut() }
+
+    private func begin(_ typed: String) async -> Task<String?, Never> {
+        note = typed
+        FakeServer.hold(send)
+        let box = Binding {
+            self.note
+        } set: {
+            self.note = $0
+        }
+        let sending = Task { await SettingsFeedbackPane.send(box, with: SettingsModel.shared) }
+        await FakeServer.until("the feedback is on its way") { FakeServer.waiting(send) == 1 }
+        return sending
+    }
+
+    func testFeedbackThatWasSentLeavesTheBox() async {
+        let sending = await begin("The map is slow ")
+        FakeServer.release(send)
+        let failure = await sending.value
+        XCTAssertNil(failure)
+        XCTAssertEqual(note, "")
+        XCTAssertEqual(FakeServer.bodies.count, 1)
+        XCTAssertTrue(FakeServer.bodies[0].contains(#""note":"The map is slow""#), FakeServer.bodies[0])
+    }
+
+    func testFeedbackTypedWhileTheLastIsSendingStays() async {
+        let sending = await begin("The map is slow")
+        note += "\nAnd COM3 is missing"
+        FakeServer.release(send)
+        let failure = await sending.value
+        XCTAssertNil(failure)
+        XCTAssertEqual(note, "And COM3 is missing", "only the first line was sent")
+    }
+
+    func testFeedbackChangedWhileItIsSendingStaysAsTyped() async {
+        let sending = await begin("The map is slow")
+        note = "The map is quick"
+        FakeServer.release(send)
+        let failure = await sending.value
+        XCTAssertNil(failure)
+        XCTAssertEqual(note, "The map is quick")
+    }
+
+    func testFeedbackThatCouldNotBeSentStays() async {
+        let sending = await begin("The map is slow")
+        FakeServer.fail(send, .notConnectedToInternet)
+        FakeServer.release(send)
+        let failure = await sending.value
+        XCTAssertEqual(failure, L("Couldn't send. Try again."))
+        XCTAssertEqual(note, "The map is slow")
     }
 }
 

@@ -98,3 +98,33 @@ import Testing
     store.removeAll()
     #expect(!store.takeException(in: metricKit), "turned off, the marks go with the reports")
 }
+
+@Test func aSendAskedForDuringAnotherPostsEachReportOnce() async {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("crash-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = CrashReportStore(dir: dir)
+    let report = { (type: String) in CrashReport.make(version: "3.1.0", os: "iOS 26", type: type, message: "", stack: "", fatal: true) }
+    let posted = Mutex([String]())
+    let held = Mutex(true)
+    let post: @Sendable (CrashReport) async -> Int? = { r in
+        posted.withLock { $0.append(r.type) }
+        for _ in 0..<2_000 where held.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(5)) }
+        return 204
+    }
+    let soon = { (done: () -> Bool) in
+        for _ in 0..<2_000 where !done() { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    store.add(report("AtLaunch"))
+    let first = Task { await CrashReporter.sendPending(from: store, post: post) }
+    await soon { posted.withLock { $0.count } == 1 }
+    store.add(report("FromMetricKit"))
+    let second = Task { await CrashReporter.sendPending(from: store, post: post) }
+    await FakeServer.whileHeld()
+    held.withLock { $0 = false }
+    await first.value
+    await second.value
+
+    #expect(posted.withLock { $0 } == ["AtLaunch", "FromMetricKit"])
+    #expect(store.pending().isEmpty)
+}
