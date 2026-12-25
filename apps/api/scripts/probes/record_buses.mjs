@@ -2,28 +2,14 @@
 
 import { writeFileSync } from 'node:fs';
 import { haversineM } from '../../src/geo.ts';
+import { cli } from './cli.mjs';
 
-const args = process.argv.slice(2);
 const USAGE = `usage: node scripts/probes/record_buses.mjs [--site https://terminus.run] [--minutes 10] [--out trace.json] [A1 A2 D1 D2]
 
 Reads /api/buses on a live site every 5 s per service for --minutes (at most 60),
 with a throwaway anonymous account, and checks each bus's \`along\` between readings.
 Prints a Markdown report; exits 1 on a flagged move, or when it saw no buses.`;
-const usage = (why) => {
-  console.error(`record_buses: ${why}\n\n${USAGE}`);
-  process.exit(2);
-};
-if (args.includes('--help')) {
-  console.log(USAGE);
-  process.exit(0);
-}
-const opt = (name, fallback) => {
-  const i = args.indexOf(`--${name}`);
-  if (i < 0) return fallback;
-  const v = args.splice(i, 2)[1];
-  if (v === undefined || v.startsWith('--')) usage(`--${name} needs a value`);
-  return v;
-};
+const { args, usage, opt } = cli('record_buses', USAGE);
 const SITE = opt('site', 'https://terminus.run').replace(/\/+$/, '');
 const MINUTES = Number(opt('minutes', '10'));
 if (!(MINUTES > 0 && MINUTES <= 60)) usage('--minutes is a number of minutes, more than 0 and at most 60');

@@ -29,14 +29,7 @@ MAC_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$P
 BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
 [ "$BUILD" = "$ANDROID_BUILD" ] || die "Mac build is $BUILD but Android versionCode is $ANDROID_BUILD; bump both"
 
-grep -q "^TERMINUS_KEYSTORE=" "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" 2>/dev/null || die "Android release key not configured (TERMINUS_KEYSTORE)"
-no_api_base
-export SIGN_IDENTITY=7F3D253947DCB57BE2A97FA83D4D8778BFA6314E
-has_sign_identity
-export NOTARY_PROFILE=terminus-notary
-has_notary_profile
-SPARKLE_KEY="$HOME/.terminus/sparkle-ed25519.key"
-[ -f "$SPARKLE_KEY" ] || die "no Sparkle key at $SPARKLE_KEY"
+has_release_keys
 
 SITE=https://terminus.run
 BUCKET=terminus
@@ -116,32 +109,8 @@ echo "Play bundle: $OUT/terminus-$VERSION.aab"
 
 echo "== mac"
 RELEASES="$RELEASES" PUBLISH=true scripts/release/package-mac.sh
-DMG="$OUT/terminus-$VERSION.dmg"
-sign_update_tool
-SIG=$("$SIGN_UPDATE" --ed-key-file "$SPARKLE_KEY" -p "$DMG")
-[ -n "$SIG" ] || die "sign_update gave no signature"
-sparkle_signed apps/macos/build/terminus.app "$SIG" "$DMG"
-MIN_OS=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$PLIST")
-python3 scripts/release/appcast.py "$VERSION" "$BUILD" "$MIN_OS" "$SIG" "$DMG" "$SITE" stable > "$OUT/appcast.xml"
-sign_appcast "$OUT/appcast.xml"
-
-python3 - "$VERSION" "$OUT" > "$OUT/latest.json" <<'EOF'
-import datetime, hashlib, json, os, sys
-version, out = sys.argv[1:]
-def entry(name):
-    p = os.path.join(out, name)
-    return {'file': f'releases/{version}/{name}', 'sha256': hashlib.sha256(open(p, 'rb').read()).hexdigest(), 'size': os.path.getsize(p)}
-abis = {'arm64-v8a': f'terminus-{version}.apk', 'armeabi-v7a': f'terminus-{version}-armv7.apk', 'x86_64': f'terminus-{version}-x86_64.apk'}
-android = {abi: entry(name) for abi, name in abis.items()}
-print(json.dumps({
-    'version': version,
-    'released': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-    'android': android['arm64-v8a'],
-    'androidAbis': android,
-    'mac': entry(f'terminus-{version}.dmg'),
-}, indent=2))
-EOF
-cat "$OUT/latest.json"
+write_appcast apps/macos/build/terminus.app stable
+write_latest
 
 if [ $DRY -eq 1 ]; then
   echo "== dry run: nothing uploaded or tagged (files in $OUT)"
