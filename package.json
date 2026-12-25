@@ -17,9 +17,9 @@
     "format:all": "pnpm format && pnpm format:swift && pnpm format:kotlin"
   },
   "devDependencies": {
-    "lefthook": "2.2.4",
-    "oxfmt": "0.81.0",
-    "oxlint": "1.96.0",
-    "playwright": "1.65.2"
+    "lefthook": "2.3.3",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "playwright": "1.66.1"
   }
 }
