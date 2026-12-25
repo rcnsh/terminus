@@ -57,7 +57,7 @@ export const SYNTAX = {
   },
   css: { line: [], block: true, quotes: `'"` },
   sql: { line: ['--'], block: true, quotes: `'` },
-  sh: { hash: true, quotes: `'"`, wordStart: true, heredoc: true, directive: /^\s*shellcheck\s/ },
+  sh: { hash: true, quotes: `'"`, multiline: true, literal: `'`, wordStart: true, heredoc: true, directive: /^\s*shellcheck\s/ },
   py: { hash: true, quotes: `'"`, triple: true, directive: /^\s*(noqa|type:|-\*-|pragma)/ },
   yaml: { hash: true, quotes: `'"`, wordStart: true, directive: /^\s*(yaml-language-server|v?\d+(\.\d+)*\s*$)/ },
   html: { html: true },
@@ -122,8 +122,8 @@ export const findComments = (text, syntax) => {
     while (j < n) {
       const c = text[j];
       if (text.startsWith(close, j)) return { end: j + close.length };
-      if (c === '\n' && !triple && quote !== '`') return { end: j };
-      if (c === '\\' && raw === 0) {
+      if (c === '\n' && !triple && quote !== '`' && !syntax.multiline) return { end: j };
+      if (c === '\\' && raw === 0 && !syntax.literal?.includes(quote)) {
         if (syntax.swiftInterp && text[j + 1] === '(') return { end: j + 2, interp: { quote, triple, raw } };
         j += 2;
         continue;
