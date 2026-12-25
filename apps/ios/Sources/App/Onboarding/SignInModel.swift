@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 enum SignInCode {
     static let length = 6
@@ -66,6 +67,16 @@ final class SignInModel {
     private var anonToken: String?
     private var approvedToken: String?
     private var pollTask: Task<Void, Never>?
+    private var codeOut = false
+    private var pollOut = false
+    private var cameBack = false
+    private var closed = false
+    private var sends = 0
+    private var sending: Int?
+    private var answering = false
+    private var answerLost = false
+    private var settling: Task<Void, Never>?
+    private var visit = AppModel.shared.visit
 
     static let requestS: TimeInterval = 15 * 60
     static let pollS: TimeInterval = 3
@@ -86,113 +97,244 @@ final class SignInModel {
         let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !busy, SignInCode.looksLikeEmail(address) else { return }
         busy = true
+        closed = false
         message = nil
         anonToken = AppModel.shared.token
+        visit = AppModel.shared.visit
+        sends += 1
+        let mine = sends
+        sending = mine
         Task {
-            defer { busy = false }
             do {
                 let r = try await Api(token: anonToken).signInStart(email: address, name: deviceName())
+                guard sending == mine else { return }
+                (sending, busy) = (nil, false)
+                guard visit == AppModel.shared.visit else { return }
                 request = r
                 deadline = Date().addingTimeInterval(Self.requestS)
                 step = .waiting(email: address, match: r.match)
                 poll(signedIn: signedIn)
             } catch {
+                guard sending == mine else { return }
+                (sending, busy) = (nil, false)
                 message = failureMessage(error)
             }
         }
+    }
+
+    private func dropSending() {
+        if sending != nil { (sending, busy) = (nil, false) }
     }
 
     func enter(_ code: String, signedIn: @escaping @MainActor () -> Void) {
         guard let r = request, !busy, code.count == SignInCode.length else { return }
         busy = true
+        codeOut = true
         message = nil
         Task {
+            AppModel.shared.signInsOut += 1
+            defer { AppModel.shared.signInsOut -= 1 }
             do {
                 let p = try await Api(token: nil).signInCode(r, code: code)
                 if p.status == "approved", let token = p.token, let email = p.email {
-                    pollTask?.cancel()
+                    stopPolling()
                     await approved(token: token, email: email, outcome: p.outcome, signedIn: signedIn)
-                } else {
-                    busy = false
+                    return
                 }
-            } catch let e as ApiError where e.state == "denied" || e.state == "expired" {
-                restart(e.message)
+                guard request == r else { return }
+                codeOut = false
+                if p.status == "expired" { codeExpired() } else { busy = false }
             } catch {
-                busy = false
-                message = failureMessage(error)
+                guard request == r else { return }
+                codeOut = false
+                switch (error as? ApiError)?.state {
+                case "expired": codeExpired()
+                case "denied": restart(failureMessage(error))
+                default:
+                    busy = false
+                    message = failureMessage(error)
+                }
             }
         }
     }
 
+    private func codeExpired() {
+        if !pollOut { expired() }
+    }
+
+    private func expired() { restart(L("That request expired. Send a new one.")) }
+
     func differentEmail() { restart(nil) }
 
     func cancel() {
+        closed = true
+        dropSending()
+        stopPolling()
+        request = nil
+        guard let token = approvedToken, !busy, settling == nil else { return }
+        if answerLost { settle(token) {} } else { leaveQuestion(token) }
+    }
+
+    private func leaveQuestion(_ token: String) {
+        approvedToken = nil
+        anonToken = nil
+        restart(nil)
+        AppModel.shared.giveUp(token)
+    }
+
+    private func endHeld(for token: String) {
+        guard let held = approvedToken, held != token, !answering, settling == nil else { return }
+        AppModel.shared.giveUp(held)
+    }
+
+    private static weak var lookingUp: SignInModel?
+
+    static func signedOut() { lookingUp?.stopLookingUp() }
+
+    private func stopLookingUp() {
+        guard let settling, let token = approvedToken else { return }
+        settling.cancel()
+        _ = stillWanted(token)
+    }
+
+    private func settle(_ token: String, signedIn: @escaping @MainActor () -> Void) {
+        guard let anon = anonToken else { return }
+        answerLost = true
+        Self.lookingUp = self
+        settling = Task {
+            AppModel.shared.signInsOut += 1
+            defer { AppModel.shared.signInsOut -= 1 }
+            for wait in SignOuts.waitsS {
+                try? await Task.sleep(for: .seconds(wait))
+                if Task.isCancelled { return }
+                guard stillWanted(token) else { return }
+                guard approvedToken == token else {
+                    settling = nil
+                    return AppModel.shared.giveUp(token)
+                }
+                let gone = await isGone(anon)
+                if Task.isCancelled { return }
+                guard let gone else { continue }
+                (answerLost, settling) = (false, nil)
+                if gone { await finish(token: token, email: emailAsked, signedIn: signedIn) } else if closed { leaveQuestion(token) }
+                return
+            }
+            settling = nil
+        }
+    }
+
+    private var emailAsked: String { if case .choose(let email) = step { email } else { "" } }
+
+    private func isGone(_ token: String) async -> Bool? {
+        do {
+            _ = try await Api(token: token).me()
+            return false
+        } catch let e as ApiError where e.status == 401 {
+            return true
+        } catch {
+            return nil
+        }
+    }
+
+    private func stopPolling() {
         pollTask?.cancel()
         pollTask = nil
+        (pollOut, cameBack) = (false, false)
     }
 
     func resume(signedIn: @escaping @MainActor () -> Void) {
         guard case .waiting = step, request != nil else { return }
-        poll(signedIn: signedIn, now: true)
+        if pollOut { cameBack = true } else { poll(signedIn: signedIn, now: true) }
     }
 
     nonisolated static func givesUp(_ status: Int) -> Bool { (400..<500).contains(status) && status != 429 }
 
     private func restart(_ why: String?) {
-        pollTask?.cancel()
+        stopPolling()
         request = nil
         deadline = nil
         busy = false
+        codeOut = false
         step = .email
         message = why
     }
 
     private func poll(signedIn: @escaping @MainActor () -> Void, now: Bool = false) {
-        pollTask?.cancel()
+        stopPolling()
         guard let r = request, let until = deadline else { return }
+        let (held, visit) = (anonToken, visit)
         pollTask = Task {
             var first = now
             while Date() < until {
                 if !first { try? await Task.sleep(for: .seconds(Self.pollS)) }
                 first = false
                 if Task.isCancelled { return }
-                let p: SignInPoll
+                pollOut = true
+                AppModel.shared.signInsOut += 1
+                defer { AppModel.shared.signInsOut -= 1 }
+                let p: SignInPoll?
                 do {
-                    p = try await Api(token: nil).signInPoll(r)
+                    p = try await Task { try await Api(token: nil).signInPoll(r) }.value
                 } catch let e as ApiError where Self.givesUp(e.status) {
-                    restart(e.message)
+                    if !Task.isCancelled { restart(e.message) }
                     return
                 } catch {
-                    continue
+                    p = nil
                 }
-                if Task.isCancelled { return }
-                switch p.status {
-                case "pending":
-                    continue
-                case "expired" where busy:
-                    continue
-                case "approved":
-                    if let token = p.token, let email = p.email {
-                        await approved(token: token, email: email, outcome: p.outcome, signedIn: signedIn)
-                        return
+                if Task.isCancelled {
+                    guard let p else { return }
+                    AppModel.shared.signInsOut += 1
+                    Task {
+                        defer { AppModel.shared.signInsOut -= 1 }
+                        await cameLate(p, held: held, visit: visit, signedIn: signedIn)
                     }
+                    return
+                }
+                first = cameBack
+                (pollOut, cameBack) = (false, false)
+                let codeHasExpired = busy && !codeOut
+                switch p?.status {
+                case "approved":
+                    guard let token = p?.token, let email = p?.email else { return expired() }
+                    await approved(token: token, email: email, outcome: p?.outcome, signedIn: signedIn)
+                    return
                 case "denied":
                     restart(L("The sign-in was cancelled from the email. If that was you, send a new one."))
                     return
+                case _ where codeHasExpired:
+                    return expired()
+                case nil, "pending":
+                    continue
+                case _ where codeOut:
+                    continue
                 default:
-                    break
+                    return expired()
                 }
-                break
             }
-            if !Task.isCancelled { restart(L("That request expired. Send a new one.")) }
+            if !Task.isCancelled { expired() }
         }
+    }
+
+    private func cameLate(_ p: SignInPoll, held: String?, visit: Int, signedIn: @escaping @MainActor () -> Void) async {
+        guard let token = p.token else { return }
+        let endedOurs = held != nil && p.outcome != "choose" && p.outcome != "created"
+        guard visit == AppModel.shared.visit, endedOurs, let email = p.email else { return giveUp(token) }
+        restart(nil)
+        await finish(token: token, email: email, signedIn: signedIn)
     }
 
     private func approved(token: String, email: String, outcome: String?, signedIn: @escaping @MainActor () -> Void) async {
         request = nil
+        codeOut = false
+        dropSending()
+        guard stillWanted(token) else { return }
         if outcome == "choose" {
+            if answering || answerLost { return AppModel.shared.giveUp(token) }
+            if closed { return leaveQuestion(token) }
+            endHeld(for: token)
             approvedToken = token
             busy = false
+            message = nil
             step = .choose(email: email)
             return
         }
@@ -200,31 +342,72 @@ final class SignInModel {
     }
 
     func choose(keepPhone: Bool, signedIn: @escaping @MainActor () -> Void) {
-        guard let token = approvedToken, case .choose(let email) = step, !busy else { return }
+        guard let token = approvedToken, case .choose(let email) = step, !busy, stillWanted(token) else { return }
         busy = true
         message = nil
+        settling?.cancel()
+        settling = nil
+        answering = true
         let anon = anonToken
         Task {
+            AppModel.shared.signInsOut += 1
+            defer { AppModel.shared.signInsOut -= 1 }
             do {
                 if let anon { try await Api(token: token).merge(anon: anon, keepDevice: keepPhone) }
+                answering = false
                 await finish(token: token, email: email, signedIn: signedIn)
             } catch {
+                answering = false
+                guard stillWanted(token) else { return }
+                guard approvedToken == token else { return AppModel.shared.giveUp(token) }
                 busy = false
                 message = failureMessage(error)
+                if answerLost || Api.mayHaveSaved(error) { settle(token, signedIn: signedIn) } else if closed { leaveQuestion(token) }
             }
         }
     }
 
     private func finish(token: String, email: String, signedIn: @escaping @MainActor () -> Void) async {
         busy = true
+        endHeld(for: token)
         approvedToken = nil
         anonToken = nil
+        answerLost = false
+        guard stillWanted(token) else { return }
         let me = try? await Api(token: token).me()
+        guard stillWanted(token) else { return }
         guard
             AppModel.shared.signedIn(token: token, anonymous: false, email: me?.email ?? email, needsSetup: me.map { $0.onboarding != nil })
-        else { return restart(AppModel.notKept) }
+        else {
+            AppModel.shared.giveUp(token)
+            return restart(AppModel.notKept)
+        }
         busy = false
         signedIn()
+    }
+
+    private static var pairedFirst: String {
+        onIPad
+            ? L("This iPad was paired instead of signing in with your email, so to use that email, sign out and sign in again.")
+            : L("This phone was paired instead of signing in with your email, so to use that email, sign out and sign in again.")
+    }
+
+    private func stillWanted(_ token: String) -> Bool {
+        let app = AppModel.shared
+        if visit == app.visit { return true }
+        endHeld(for: token)
+        (answerLost, settling) = (false, nil)
+        approvedToken = nil
+        anonToken = nil
+        restart(nil)
+        giveUp(token)
+        return false
+    }
+
+    private func giveUp(_ token: String) {
+        let app = AppModel.shared
+        app.giveUp(token)
+        if WelcomeModel.shared.pairedIn == app.visit { app.tell(Self.pairedFirst, for: AppModel.longNoteS) }
     }
 }
 
@@ -232,12 +415,51 @@ final class SignInModel {
 final class WelcomeModel {
     static let shared = WelcomeModel()
 
-    private(set) var pairing = false
+    var pairing: Bool { signingIn || checking != nil }
+    private var checking: String?
+    private var checks = 0
+    private(set) var signingIn = false
+    private(set) var pairedIn: Int?
     var pairError: String?
-    var pendingPair: (code: String, account: String)?
+    private var question: (code: String, account: String, visit: Int)?
+
+    var pendingPair: (code: String, account: String)? {
+        get {
+            guard let q = question, q.visit == AppModel.shared.visit, phone == .open else { return nil }
+            return (q.code, q.account)
+        }
+        set { question = newValue.map { ($0.code, $0.account, AppModel.shared.visit) } }
+    }
+
+    private enum Phone { case open, beingSetUp, inUse }
+
+    private var phone: Phone {
+        let app = AppModel.shared
+        guard app.paired else { return .open }
+        guard app.inSetup else { return .inUse }
+        return app.anonymous ? .open : .beingSetUp
+    }
+
+    static var cannotPair: String {
+        onIPad
+            ? L("This iPad is already being set up, so that link can't pair it.")
+            : L("This phone is already being set up, so that link can't pair it.")
+    }
+
+    private static var emailFirst: String {
+        onIPad
+            ? L("This iPad signed in with your email instead of pairing, so to pair it, sign out and use a new link or code.")
+            : L("This phone signed in with your email instead of pairing, so to pair it, sign out and use a new link or code.")
+    }
+
+    private func mayPair() -> Bool {
+        if phone == .beingSetUp { AppModel.shared.tell(Self.cannotPair) }
+        return phone == .open
+    }
 
     func start() {
         guard !AppModel.shared.paired, AppModel.shared.starting == nil else { return }
+        pairError = nil
         Timings.begin(.setupQuestion)
         Timings.begin(.getStarted)
         Timings.begin(.accountReady)
@@ -245,45 +467,72 @@ final class WelcomeModel {
     }
 
     func pair(_ code: String) {
-        guard !pairing, code.count == SignInCode.length else { return }
-        pairing = true
+        guard !pairing, code.count == SignInCode.length, mayPair() else { return }
+        signingIn = true
         pairError = nil
         pendingPair = nil
+        let app = AppModel.shared
+        let visit = app.visit
         Task {
-            defer { pairing = false }
+            defer { signingIn = false }
             do {
                 let token = try await Api(token: nil).pair(code: code, name: deviceName())
+                guard visit == app.visit else { return overtaken(token) }
                 let me = try? await Api(token: token).me()
-                let kept = AppModel.shared.signedIn(
-                    token: token, anonymous: false, email: me?.email, needsSetup: me.map { $0.onboarding != nil })
-                if !kept { refuse(AppModel.notKept) }
+                guard visit == app.visit else { return overtaken(token) }
+                let kept = app.pairedWith(token, email: me?.email, needsSetup: me.map { $0.onboarding != nil })
+                if kept {
+                    pairedIn = app.visit
+                } else {
+                    app.giveUp(token)
+                    app.tell(AppModel.notKept)
+                }
             } catch {
-                refuse(failureMessage(error))
+                app.tell(failureMessage(error))
             }
         }
     }
 
-    private func refuse(_ why: String) {
-        if let setup = AppModel.shared.starting { setup.say(why) } else { pairError = why }
+    private func overtaken(_ token: String) {
+        let app = AppModel.shared
+        app.giveUp(token)
+        guard app.paired else { return }
+        if app.anonymous { app.tell(Self.cannotPair) } else { app.tell(Self.emailFirst, for: AppModel.longNoteS) }
     }
 
     func checkPairLink(_ code: String) {
-        guard !AppModel.shared.paired, !pairing else { return }
-        if let setup = AppModel.shared.starting, setup.accountFailure == nil {
-            return setup.say(
-                onIPad
-                    ? L("This iPad is already being set up, so that link can't pair it.")
-                    : L("This phone is already being set up, so that link can't pair it."))
-        }
-        pairing = true
+        guard !signingIn, code != checking, code != pendingPair?.code, mayPair() else { return }
+        pendingPair = nil
         pairError = nil
+        checking = code
+        checks += 1
+        let mine = checks
+        let visit = AppModel.shared.visit
         Task {
-            defer { pairing = false }
+            let account: Result<String, any Error>
             do {
-                pendingPair = (code, try await Api(token: nil).pairCheck(code: code))
+                account = .success(try await Api(token: nil).pairCheck(code: code))
+                await alertClosed()
             } catch {
-                refuse(failureMessage(error))
+                account = .failure(error)
             }
+            guard mine == checks else { return }
+            checking = nil
+            guard mayPair(), visit == AppModel.shared.visit else { return }
+            switch account {
+            case .success(let account): pendingPair = (code, account)
+            case .failure(let error): AppModel.shared.tell(failureMessage(error))
+            }
+        }
+    }
+
+    private func alertClosed() async {
+        for _ in 0..<40 where Self.alertIsUp { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+
+    private static var alertIsUp: Bool {
+        UIApplication.shared.connectedScenes.contains {
+            ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController is UIAlertController
         }
     }
 }

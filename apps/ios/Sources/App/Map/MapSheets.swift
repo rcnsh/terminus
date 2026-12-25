@@ -393,18 +393,17 @@ struct StopSheet: View {
         IconCircle(symbol: "figure.walk", label: L("Walking directions")) {
             if let u = URL(string: "https://maps.apple.com/?daddr=\(stop.lat),\(stop.lon)&dirflg=w") { openURL(u) }
         }
-        let savedKey = map.savedAs(stop.code)
-        let saved = savedKey != nil
-        let full = !saved && map.placesFull
+        let saved = map.isFavourite(stop.code)
+        let full = !saved && map.favouritesFull
         IconCircle(
             symbol: saved ? "star.fill" : "star",
             label: saved ? L("Remove from favourites") : full ? L("Favourites are full") : L("Add to favourites"),
             tint: saved ? .brand : .ink
         ) {
-            if let savedKey { Task { await map.unsave(key: savedKey) } } else { Task { await map.save(code: stop.code, name: stop.name) } }
+            map.toggleFavourite(stop.code, name: stop.name)
         }
         .accessibilityAddTraits(saved ? .isSelected : [])
-        .disabled(full || map.saving || map.profile == nil)
+        .disabled(full || map.profile == nil)
         .accessibilityIdentifier("map.sheet.save")
     }
 }

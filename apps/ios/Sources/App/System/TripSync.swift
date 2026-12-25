@@ -88,6 +88,7 @@ import WidgetKit
             WidgetCenter.shared.reloadAllTimelines()
             return false
         }
+        guard let token, TokenStore.read() == token else { return false }
         answered(a)
         if before?.dest?.label != a.dest?.label || dayDue() { await keepDay() }
         await WidgetStore.refreshChosen()
@@ -106,9 +107,12 @@ import WidgetKit
 
     static func skip(trip: String, shownAt: Date) async {
         guard let token = AppModel.shared.token, AppModel.shared.accountSince.map({ $0 <= shownAt }) ?? true else { return }
+        let (press, date) = (AppModel.shared.pressed(), AppModel.shared.listDate)
         do {
             let a = try await Api(token: token, fast: true).signal(kind: "skipped", trip: trip)
             guard TokenStore.read() == token else { return }
+            AppModel.shared.leaveOut(trip, on: date)
+            guard AppModel.shared.isNewestCard(from: press) else { return }
             WidgetStore.keep(a)
             Reminders.clear()
             answered(a)
@@ -128,17 +132,18 @@ import WidgetKit
 
     private static func dayDue() -> Bool {
         let at = Shared.defaults.object(forKey: "widget.dayAt") as? Date
-        guard let at, -at.timeIntervalSinceNow < 3600, let day = WidgetStore.day() else { return true }
+        guard let at, -at.timeIntervalSinceNow < TodayAge.widgetRefetch, let day = WidgetStore.day() else { return true }
         return day.date != OfflineDay.sgtDate(ServerClock.now)
     }
 
     private static func keepDay() async {
         guard let token = TokenStore.read() else { return }
+        let asked = KeptDay.ask()
         let loc = WidgetStore.location
         guard let (_, data, _) = try? await Api(token: token, fast: true).day(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc),
             TokenStore.read() == token
         else { return }
-        Shared.lastDay = data
+        KeptDay.keep(data, asked: asked, at: ServerClock.now)
         Shared.defaults.set(Date(), forKey: "widget.dayAt")
     }
 

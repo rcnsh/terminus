@@ -108,11 +108,15 @@
 "The number to choose: %@" = "要选择的数字：%@";
 "The sign-in was cancelled from the email. If that was you, send a new one." = "登录已在邮件中取消。如果是你取消的，请重新发送。";
 "This iPad is already being set up, so that link can't pair it." = "这台 iPad 正在设置，无法用该链接配对。";
+"This iPad signed in with your email instead of pairing, so to pair it, sign out and use a new link or code." = "这台 iPad 已用邮箱登录，没有配对；要配对，请退出登录，再使用新的链接或代码。";
 "This iPad signs in by itself once you do." = "选好后，这台 iPad 会自动登录。";
+"This iPad was paired instead of signing in with your email, so to use that email, sign out and sign in again." = "这台 iPad 已配对，没有用邮箱登录；要使用该邮箱，请退出登录，再重新登录。";
 "This link pairs this iPad with %@. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account." = "此链接会将这台 iPad 与 %@ 配对。仅当这个代码是你在自己的账户页面上创建的才继续。他人的代码会把你的行程和位置发送到他们的账户。";
 "This link pairs this phone with %@. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account." = "此链接会将这部手机与 %@ 配对。仅当这个代码是你在自己的账户页面上创建的才继续。他人的代码会把你的行程和位置发送到他们的账户。";
 "This phone is already being set up, so that link can't pair it." = "这部手机正在设置，无法用该链接配对。";
+"This phone signed in with your email instead of pairing, so to pair it, sign out and use a new link or code." = "这部手机已用邮箱登录，没有配对；要配对，请退出登录，再使用新的链接或代码。";
 "This phone signs in by itself once you do." = "选好后，这部手机会自动登录。";
+"This phone was paired instead of signing in with your email, so to use that email, sign out and sign in again." = "这部手机已配对，没有用邮箱登录；要使用该邮箱，请退出登录，再重新登录。";
 "Thu" = "周四";
 "Try again" = "重试";
 "Tue" = "周二";

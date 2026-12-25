@@ -56,6 +56,7 @@ import UserNotifications
     }
 
     static func forget() {
+        asked += 1
         clear()
         for k in ["soonTrip", "soonAt", "dismissedTrip"] { d.removeObject(forKey: k) }
     }

@@ -19,6 +19,7 @@ final class ProfileSaver {
     @ObservationIgnored var onSaved: (_ saved: ProfileDoc, _ before: ProfileDoc?) -> Void = { _, _ in }
     @ObservationIgnored var onRejected: (_ token: String) -> Void = { _ in }
     @ObservationIgnored var say: (String) -> Void = { _ in }
+    @ObservationIgnored var saying: (any Error) -> String = { L("Not saved. %@", failureMessage($0)) }
 
     @ObservationIgnored private let wire: ProfileWire
     @ObservationIgnored private let wait: Duration
@@ -173,8 +174,6 @@ final class ProfileSaver {
         Timings.drop(.profileSave, .profileShown)
     }
 
-    private static func replyLost(_ e: URLError) -> Bool { [.networkConnectionLost, .timedOut, .cannotParseResponse].contains(e.code) }
-
     private func current(_ mine: Int, _ token: String) -> Bool { mine == epoch && self.token() == token }
 
     private func dropped(_ mine: Int) {
@@ -219,8 +218,11 @@ final class ProfileSaver {
                         for change in changes { change(&latest) }
                         if latest.missed { say(L("A class was changed on another device. Check it and try again.")) }
                         (put, match) = (latest, freshTag)
-                    } catch let e as URLError where Self.replyLost(e) {
-                        guard let (fresh, freshTag) = try? await wire.fetch(token), ProfileDoc(data: fresh)?.holds(put) == true else {
+                    } catch let e where Api.mayHaveSaved(e) {
+                        guard let (fresh, freshTag) = try? await wire.fetch(token), let now = ProfileDoc(data: fresh) else { throw e }
+                        guard current(mine, token) else { return dropped(mine) }
+                        guard now.holds(put) else {
+                            (confirmed, version) = (now, freshTag)
                             throw e
                         }
                         (data, tag) = (fresh, freshTag)
@@ -264,7 +266,7 @@ final class ProfileSaver {
                     for change in pending { change(&shown) }
                     doc = shown
                 }
-                let failure = L("Not saved. %@", failureMessage(error))
+                let failure = saying(error)
                 if let progress { progress(.failed(failure)) } else { say(failure) }
                 resume()
             }

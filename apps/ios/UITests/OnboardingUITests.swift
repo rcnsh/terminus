@@ -7,6 +7,10 @@ final class OnboardingUITests: XCTestCase {
         stubPost("/__stub/reset")
     }
 
+    nonisolated override func tearDown() {
+        stubPost("/__stub/reset")
+    }
+
     func testWelcomeInEveryLook() {
         for (lang, theme) in [("en", "light"), ("en", "dark"), ("zh", "light"), ("zh", "dark")] {
             let app = XCUIApplication.terminus(lang: lang, theme: theme)
@@ -223,6 +227,58 @@ final class OnboardingUITests: XCTestCase {
         shot("pair-3-typing", app)
         field.typeText(String(code.dropFirst(3)))
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+    }
+
+    func testAPairingLinkDuringSetup() { pairByLinkDuringSetup(lang: "en", theme: "light") }
+
+    func testAPairingLinkDuringSetupInChineseAndDark() { pairByLinkDuringSetup(lang: "zh", theme: "dark") }
+
+    private func pairByLinkDuringSetup(lang: String, theme: String) {
+        stubPost("/__stub/at?t=2026-10-07T01:30:00Z")
+        stubPost("/__stub/class?in=50")
+        let zh = lang == "zh"
+        let name = { (state: String) in "setup-pair-\(state)-\(lang)-\(theme)" }
+        let yes = zh ? "配对" : "Pair"
+        let app = XCUIApplication.terminus(lang: lang, theme: theme)
+        app.launch()
+        start(app)
+        let progress = app.descendants(matching: .any)["setup.progress"]
+        XCTAssertTrue(progress.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["setup.later"].waitForExistence(timeout: 10))
+        app.buttons["setup.later"].tap()
+        sleep(1)
+        shot(name("0-before"), app)
+        openPairLink("ZZZZZZ", app)
+        let why = app.staticTexts["setup.pairError"]
+        XCTAssertTrue(why.waitForExistence(timeout: 10), "a wrong code says nothing")
+        shot(name("1-wrong"), app)
+        let first = freshPairCode()
+        openPairLink(first, app)
+        XCTAssertTrue(app.alerts.buttons[yes].waitForExistence(timeout: 10), "no question")
+        XCTAssertFalse(why.exists)
+        shot(name("2-question"), app)
+        app.alerts.buttons[zh ? "取消" : "Cancel"].tap()
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        shot(name("3-cancelled"), app)
+        openPairLink(first, app)
+        XCTAssertTrue(app.alerts.buttons[yes].waitForExistence(timeout: 10), "not asked a second time")
+        let second = freshPairCode()
+        openPairLink(second, app)
+        sleep(3)
+        XCTAssertTrue(app.alerts.buttons[yes].waitForExistence(timeout: 10), "the second link's question")
+        app.alerts.buttons[yes].tap()
+        usleep(700_000)
+        shot(name("4-pairing"), app)
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15), "the first link's code was used up by the second's")
+        XCTAssertTrue(app.descendants(matching: .any)["now.card"].waitForExistence(timeout: 15))
+        shot(name("5-paired"), app)
+    }
+
+    private func openPairLink(_ code: String, _ app: XCUIApplication) {
+        XCUIDevice.shared.system.open(URL(string: "terminus://pair?code=\(code)")!)
+        let open = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Open"]
+        if open.waitForExistence(timeout: 5) { open.tap() }
     }
 
     func testPairAndSignInLooks() {

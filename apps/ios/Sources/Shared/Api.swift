@@ -13,12 +13,18 @@ enum Servers {
         return out
     }
 
-    static func backup(of base: String, in all: [String]) -> String? {
-        isLocal(base) ? nil : all.first { $0 != base && !isLocal($0) }
+    static let own = own(default: defaultBase, backup: backupBase)
+
+    static func own(default base: String, backup: String?) -> [String] {
+        all(default: base, backup: backup, debug: false).filter { !isLocal($0) }
     }
 
-    static func order(_ base: String, in all: [String], detour: String?) -> [String] {
-        guard let other = backup(of: base, in: all) else { return [base] }
+    static func backup(of base: String, in own: [String]) -> String? {
+        own.contains(base) ? own.first { $0 != base } : nil
+    }
+
+    static func order(_ base: String, in own: [String], detour: String?) -> [String] {
+        guard let other = backup(of: base, in: own) else { return [base] }
         return detour == other ? [other, base] : [base, other]
     }
 
@@ -37,7 +43,7 @@ enum Servers {
 
     static func tries(_ base: String, now: Date = Date()) -> [String] {
         let d = lock.withLock { detour }
-        return order(base, in: choices, detour: d.flatMap { now < $0.until ? $0.base : nil })
+        return order(base, in: own, detour: d.flatMap { now < $0.until ? $0.base : nil })
     }
 
     static func answered(_ at: String, base: String, now: Date = Date()) {
@@ -62,8 +68,7 @@ enum Servers {
         throw URLError(.cannotConnectToHost)
     }
 
-    static func reach<T>(method: String, _ attempt: (String) async throws -> T) async throws -> T {
-        let base = Api.base
+    static func reach<T>(_ base: String = Api.base, method: String, _ attempt: (String) async throws -> T) async throws -> T {
         let (at, result) = try await first(tries(base), method: method, attempt)
         answered(at, base: base)
         return result
@@ -129,10 +134,17 @@ struct Api: Sendable {
 
     let token: String?
     var fast = false
+    private let server: String
 
     init(token: String?, fast: Bool = false) {
         self.token = token
         self.fast = fast
+        server = token.flatMap(TokenStore.home) ?? Api.base
+    }
+
+    private func issued(_ token: String) -> String {
+        TokenStore.came(token, from: server)
+        return token
     }
 
     static var stored: Api { Api(token: TokenStore.read()) }
@@ -159,7 +171,7 @@ struct Api: Sendable {
         let o = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         guard let token = o?["token"] as? String else { throw URLError(.cannotParseResponse) }
         let profile = try (o?["profile"] as? [String: Any]).map { try JSONSerialization.data(withJSONObject: $0) }
-        return NewAccount(token: token, profile: profile, version: o?["profileVersion"] as? String)
+        return NewAccount(token: issued(token), profile: profile, version: o?["profileVersion"] as? String)
     }
 
     static func openConnection() {
@@ -173,7 +185,7 @@ struct Api: Sendable {
     func pair(code: String, name: String) async throws -> String {
         struct R: Decodable { let token: String }
         let r: R = try await request("POST", "/api/pair", body: ["code": code, "name": name, "platform": "ios"])
-        return r.token
+        return issued(r.token)
     }
 
     func pairCheck(code: String) async throws -> String {
@@ -187,11 +199,15 @@ struct Api: Sendable {
     }
 
     func signInPoll(_ r: SignInRequest) async throws -> SignInPoll {
-        try await request("POST", "/api/auth/app/poll", body: ["request": r.request, "poll": r.poll])
+        let p: SignInPoll = try await request("POST", "/api/auth/app/poll", body: ["request": r.request, "poll": r.poll])
+        _ = p.token.map(issued)
+        return p
     }
 
     func signInCode(_ r: SignInRequest, code: String) async throws -> SignInPoll {
-        try await request("POST", "/api/auth/app/code", body: ["request": r.request, "poll": r.poll, "code": code])
+        let p: SignInPoll = try await request("POST", "/api/auth/app/code", body: ["request": r.request, "poll": r.poll, "code": code])
+        _ = p.token.map(issued)
+        return p
     }
 
     func merge(anon: String, keepDevice: Bool) async throws {
@@ -325,51 +341,13 @@ struct Api: Sendable {
         try JSONDecoder().decode(Me.self, from: await send("GET", "/api/me"))
     }
 
-    struct ReadProfile: Sendable {
-        let data: Data
-        let tag: String?
-
-        var json: [String: Any]? { (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] }
-    }
-
-    func profile() async throws -> [String: Any] { try await readProfile().json ?? [:] }
-
-    func readProfile() async throws -> ReadProfile {
-        let (data, tag) = try await tagged("GET", "/api/me/profile")
-        return ReadProfile(data: data, tag: tag)
+    func profile() async throws -> [String: Any] {
+        try JSONSerialization.jsonObject(with: await send("GET", "/api/me/profile")) as? [String: Any] ?? [:]
     }
 
     func saveProfile(_ profile: [String: Any]) async throws -> [String: Any] {
         let data = try await send("PUT", "/api/me/profile", json: JSONSerialization.data(withJSONObject: profile))
         return try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
-    }
-
-    func changeProfile(_ change: @Sendable (inout [String: Any]) -> Void) async throws -> [String: Any] {
-        try await changeProfile(from: nil, change).json ?? [:]
-    }
-
-    func changeProfile(from held: ReadProfile?, _ change: @Sendable (inout [String: Any]) -> Void) async throws -> ReadProfile {
-        var known = held.flatMap { $0.tag == nil ? nil : $0 }
-        var reads = 0
-        while true {
-            let read: ReadProfile
-            if let held = known {
-                read = held
-            } else {
-                read = try await readProfile()
-                reads += 1
-            }
-            known = nil
-            var p = try JSONSerialization.jsonObject(with: read.data) as? [String: Any] ?? [:]
-            change(&p)
-            do {
-                let (saved, tag) = try await tagged(
-                    "PUT", "/api/me/profile", json: JSONSerialization.data(withJSONObject: p), ifMatch: read.tag)
-                return ReadProfile(data: saved, tag: tag)
-            } catch let e as ApiError where e.status == 412 && reads < 3 {
-                continue
-            }
-        }
     }
 
     func tagged(_ method: String, _ path: String, json: Data? = nil, ifMatch: String? = nil) async throws -> (Data, String?) {
@@ -503,12 +481,12 @@ struct Api: Sendable {
         var sent = started
         func logged(_ status: Int?, _ error: Error?) {
             RequestLog.record(
-                method, path, base: Api.base, status: status, tookMs: Int(Date().timeIntervalSince(started) * 1000), failure: error)
+                method, path, base: server, status: status, tookMs: Int(Date().timeIntervalSince(started) * 1000), failure: error)
         }
         let data: Data
         let resp: URLResponse
         do {
-            (data, resp) = try await Servers.reach(method: method) { base in
+            (data, resp) = try await Servers.reach(server, method: method) { base in
                 sent = Date()
                 guard sent < deadline else { throw URLError(.timedOut) }
                 return try await Self.session.data(for: urlRequest(base, timeout: max(1, deadline.timeIntervalSince(sent))))

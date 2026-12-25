@@ -6,6 +6,7 @@ private let anon = "POST /api/auth/anon"
 private let save = "PUT /api/me/profile"
 private let pairing = "POST /api/pair"
 private let unregister = "DELETE /api/me/push"
+private let logout = "POST /api/auth/logout"
 private let (first, second) = ("first-token", "second-token")
 
 @MainActor final class RefusedSignInTests: XCTestCase {
@@ -80,7 +81,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertFalse(app.paired)
         XCTAssertTrue(app.inSetup, "still on the same step")
         await FakeServer.quiet()
-        XCTAssertEqual(FakeServer.asked(with: first), [])
+        XCTAssertEqual(FakeServer.asked(with: first), [logout], "it is only ended")
         keepWrites()
         await FakeServer.quiet(for: 0.6)
         XCTAssertNil(TokenStore.read(), "nothing tries again by itself")
@@ -92,7 +93,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(TokenStore.read(), second)
         await FakeServer.until("the choice is sent") { FakeServer.asked(save).count == 1 }
         XCTAssertEqual(FakeServer.asked(save).map(\.token), [second])
-        XCTAssertEqual(FakeServer.asked(with: first), [])
+        XCTAssertEqual(FakeServer.asked(with: first), [logout], "it is only ended")
     }
 
     func testPairingSaysSo() async {
@@ -154,7 +155,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(app.session, session, "nobody signed in")
         XCTAssertTrue(app.starting === setup)
         XCTAssertFalse(Owner.account.isNamed)
-        XCTAssertEqual(FakeServer.asked(with: first), [])
+        XCTAssertEqual(FakeServer.asked(with: first), [logout], "it is only ended")
         keepWrites()
         FakeServer.forget()
         app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)

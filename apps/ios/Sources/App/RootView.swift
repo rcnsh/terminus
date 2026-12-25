@@ -18,11 +18,17 @@ struct RootView: View {
         .readsWindowWidth()
         .environment(app)
         .environment(prefs)
+        .asksToPair()
         .tint(.brand)
         .preferredColorScheme(prefs.colorScheme)
         .onChange(of: app.paired && !app.needsSetup, initial: true) { _, tabs in StatusBar.inTabs = tabs }
         .id(prefs.lang)
-        .onOpenURL { Links.open($0) }
+        .onOpenURL { url in
+            #if DEBUG
+                if DevLaunch.openedPairLink(url) { return }
+            #endif
+            Links.open(url)
+        }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
             guard let url = activity.webpageURL, let code = SignInCode.pairCode(scanned: url.absoluteString) else { return }
             WelcomeModel.shared.checkPairLink(code)

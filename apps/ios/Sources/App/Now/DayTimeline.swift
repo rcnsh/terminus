@@ -1,8 +1,31 @@
 import SwiftUI
 
+struct TodayPart: View {
+    let day: DayPlan
+    let top: CGFloat
+    @Environment(AppModel.self) private var app
+    @State private var turned = 0
+
+    private struct Wait: Equatable {
+        let turns: [Date]
+        let after: Int
+    }
+
+    var body: some View {
+        let wait = Wait(turns: app.todayTurns, after: turned)
+        DayTimeline(day: day, old: app.todayIsOld(at: ServerClock.now), top: top)
+            .task(id: wait) {
+                guard let next = wait.turns.first(where: { $0 > .now }) else { return }
+                guard (try? await Task.sleep(for: .seconds(next.timeIntervalSinceNow))) != nil else { return }
+                turned += 1
+            }
+    }
+}
+
 struct DayTimeline: View {
     let day: DayPlan
-    var top: CGFloat = 20
+    let old: Bool
+    let top: CGFloat
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -17,7 +40,7 @@ struct DayTimeline: View {
                     if i == noteAt, let removed { RemovedRow(note: removed) }
                     if item.removable {
                         SwipeAway(onRemove: { app.removeFromToday(item) }) {
-                            DayRow(item: item) {
+                            DayRow(item: item, old: old) {
                                 Button {
                                     app.removeFromToday(item)
                                 } label: {
@@ -34,7 +57,7 @@ struct DayTimeline: View {
                         }
                         .accessibilityAction(named: L("Remove %@ from today", shortName(item))) { app.removeFromToday(item) }
                     } else {
-                        DayRow(item: item) { EmptyView() }
+                        DayRow(item: item, old: old) { EmptyView() }
                     }
                 }
                 if noteAt == day.items.count, let removed { RemovedRow(note: removed) }
@@ -51,22 +74,24 @@ func shortName(_ item: DayPlan.Item) -> String {
 
 private struct DayRow<End: View>: View {
     let item: DayPlan.Item
+    let old: Bool
     @ViewBuilder var end: End
     @ScaledMetric(relativeTo: .subheadline) private var timeWidth: CGFloat = 72
 
     var body: some View {
         let past = item.status == "done" || item.status == "skipped"
         let current = item.status == "next" || item.status == "now"
+        let ink = past || old ? Color.muted : Color.ink
         HStack(alignment: .center, spacing: 0) {
             HStack(alignment: .top, spacing: 8) {
                 Text(item.starts.map(campusTime) ?? "")
                     .font(.subheadline.weight(current ? .semibold : .regular))
-                    .foregroundStyle(past ? Color.muted : Color.ink)
+                    .foregroundStyle(ink)
                     .frame(minWidth: timeWidth, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
                         .fontWeight(current ? .semibold : .regular)
-                        .foregroundStyle(past ? Color.muted : Color.ink)
+                        .foregroundStyle(ink)
                         .strikethrough(item.status == "skipped")
                     if let sub = subline { Text(sub).font(.footnote).foregroundStyle(Color.muted) }
                 }
@@ -77,6 +102,7 @@ private struct DayRow<End: View>: View {
             end
         }
         .frame(minHeight: 48)
+        .animation(nil, value: old)
     }
 
     private var subline: String? { item.status == "done" ? nil : item.line }

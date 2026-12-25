@@ -58,6 +58,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     @MainActor enum DevLaunch {
         nonisolated(unsafe) static var langPinned = false
 
+        static func openedPairLink(_ url: URL) -> Bool {
+            guard url.scheme == "terminus", url.host == "pair" else { return false }
+            if let code = SignInCode.pairCode(scanned: Servers.stub + "/pair?" + (url.query ?? "")) {
+                WelcomeModel.shared.checkPairLink(code)
+            }
+            return true
+        }
+
         static func apply() {
             let env = ProcessInfo.processInfo.environment
             if env["TERMINUS_RESET"] == "1" {

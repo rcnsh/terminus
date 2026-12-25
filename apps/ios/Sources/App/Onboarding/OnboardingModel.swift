@@ -82,8 +82,12 @@ final class OnboardingModel {
             if account == nil {
                 guard AppModel.shared.starting === self else { return false }
                 let made = try await Api(token: nil).anon(name: deviceName())
-                guard AppModel.shared.starting === self else { return false }
+                guard AppModel.shared.starting === self else {
+                    AppModel.shared.giveUp(made.token)
+                    return false
+                }
                 guard AppModel.shared.signedIn(token: made.token, anonymous: true, needsSetup: true, bySetup: true) else {
+                    AppModel.shared.giveUp(made.token)
                     Timings.drop(.accountReady)
                     accountFailure = AccountFailure(text: AppModel.notKept, outdated: false)
                     return false
@@ -116,8 +120,6 @@ final class OnboardingModel {
         s.onRejected = { AppModel.shared.rejected($0, reason: signedOutHere) }
         return s
     }()
-
-    func say(_ text: String) { message = text }
 
     func load() async {
         message = nil
@@ -168,6 +170,7 @@ final class OnboardingModel {
 
     func next() {
         guard !finishing, step + 1 < Self.steps else { return }
+        WelcomeModel.shared.pairError = nil
         saver.sendNow()
         forward = true
         step += 1
@@ -177,6 +180,7 @@ final class OnboardingModel {
 
     func back() {
         guard !finishing, step > 0 else { return }
+        WelcomeModel.shared.pairError = nil
         saver.sendNow()
         forward = false
         step -= 1
@@ -184,12 +188,13 @@ final class OnboardingModel {
 
     func finish(by leave: Leave = .last) {
         guard !finishing else { return }
+        WelcomeModel.shared.pairError = nil
         leaving = leave
         Timings.drop(.getStarted, .setupQuestion)
         Timings.begin(.setupCard, cards: .notYet)
         Task {
             defer { leaving = nil }
-            guard await waitForAccount() else { return Timings.drop(.setupCard) }
+            guard await waitForAccount(), stillIn else { return Timings.drop(.setupCard) }
             let app = AppModel.shared
             saver.say = { app.say($0) }
             let onlySeen = !saver.saving

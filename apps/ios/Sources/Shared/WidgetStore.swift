@@ -13,13 +13,20 @@ enum WidgetStore {
         set { d.set(newValue, forKey: "widget.error") }
     }
 
+    static var pressCards: Int {
+        get { d.integer(forKey: "widget.pressCards") }
+        set { d.set(newValue, forKey: "widget.pressCards") }
+    }
+
     static func plan() -> (NextAnswer, Date)? {
         guard let data = Shared.lastAnswer, let a = try? NextAnswer.decode(data) else { return nil }
         return (a, answerAt ?? .distantPast)
     }
 
     static func day() -> DayPlan? {
-        Shared.lastDay.flatMap { try? JSONDecoder().decode(DayPlan.self, from: $0) }
+        guard let data = Shared.lastDay, var day = try? JSONDecoder().decode(DayPlan.self, from: data) else { return nil }
+        day.leaveOut(Shared.outOfLastDay)
+        return day
     }
 
     static func keep(_ a: NextAnswer, at: Date = Date()) {
@@ -40,9 +47,11 @@ enum WidgetStore {
             return a
         }
         let loc = location
+        let presses = pressCards
         do {
             let a = try await Api(token: token, fast: true).next(.plan, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
             guard TokenStore.read() == token else { return nil }
+            guard presses == pressCards else { return plan()?.0 }
             keep(a)
             return a
         } catch let e as ApiError {

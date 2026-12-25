@@ -54,10 +54,17 @@ final class MapModel {
     var locateCount = 0
     var notice: String?
     var noticeUndo: (() -> Void)?
+    @ObservationIgnored private var noticeID = 0
 
-    private(set) var profile: [String: Any]?
-    @ObservationIgnored private var read: Api.ReadProfile?
-    private(set) var saving = false
+    var profile: ProfileDoc? { saver.doc }
+    @ObservationIgnored private var changes = 0
+    @ObservationIgnored private lazy var saver: ProfileSaver = {
+        let s = ProfileSaver(wire: .readingFirst)
+        s.say = { [weak self] in self?.say($0) }
+        s.saying = { $0 is ApiError ? L("Not saved. %@", failureMessage($0)) : L("Not saved. Check your connection.") }
+        s.onRejected = { AppModel.shared.rejected($0, reason: signedOutHere) }
+        return s
+    }()
 
     @ObservationIgnored var routesDrawn = false
     @ObservationIgnored var streetsDrawn = false
@@ -302,10 +309,12 @@ final class MapModel {
     func say(_ text: String, undo: (() -> Void)? = nil) {
         notice = text
         noticeUndo = undo
+        noticeID += 1
+        let mine = noticeID
         announce(text)
         Task {
             try? await Task.sleep(for: .seconds(undo == nil ? 4 : 6))
-            if notice == text {
+            if noticeID == mine {
                 notice = nil
                 noticeUndo = nil
             }
@@ -314,127 +323,55 @@ final class MapModel {
 
     func loadProfile() async {
         guard let token = app.token else { return }
-        let session = app.session
-        guard let read = try? await Api(token: token).readProfile() else { return }
-        saved(read, session: session)
+        let (session, changesBefore) = (app.session, changes)
+        guard let (data, tag) = try? await Api(token: token).profileData(), let doc = ProfileDoc(data: data) else { return }
+        guard app.session == session, changes == changesBefore else { return }
+        saver.loaded(doc, tag: tag)
     }
 
     func reset() {
-        profile = nil
-        read = nil
+        saver.reset()
         notice = nil
         noticeUndo = nil
     }
 
-    private func saved(_ read: Api.ReadProfile, session: Int) {
-        guard app.session == session, let json = read.json else { return }
-        profile = json
-        self.read = read
+    var publicBuses: Bool { profile?.publicBuses ?? false }
+
+    func isFavourite(_ code: String) -> Bool { profile?.place(at: code) != nil }
+
+    var favouritesFull: Bool { profile.map { $0.places.count >= $0.limits.places } ?? false }
+
+    private func change(_ edit: @escaping (inout ProfileDoc) -> Void) {
+        changes += 1
+        saver.edit(by: .app, as: .whole, edit)
     }
 
-    var publicBuses: Bool { profile?["publicBuses"] as? Bool ?? false }
-
-    private var places: [[String: Any]] { profile?["places"] as? [[String: Any]] ?? [] }
-
-    func savedAs(_ code: String) -> String? {
-        places.first { $0["to"] as? String == code }?["key"] as? String
-    }
-
-    var placesFull: Bool {
-        guard let limit = (profile?["limits"] as? [String: Any])?["places"] as? Int else { return false }
-        return places.count >= limit
-    }
-
-    func save(code: String, name: String) async {
-        guard let token = app.token, !saving else { return }
+    func toggleFavourite(_ code: String, name: String) {
+        guard isFavourite(code) else {
+            change { if $0.place(at: code) == nil { $0.addPlace(label: name, to: code) } }
+            if isFavourite(code) { announce(L("In your favourites")) }
+            return
+        }
+        var removed: RemovedPlace?
+        change { doc in
+            if let place = doc.place(at: code) { removed = doc.removePlace(key: place.key) }
+        }
+        guard let removed else { return }
         let session = app.session
-        saving = true
-        defer { saving = false }
-        do {
-            saved(try await Self.addPlace(token: token, to: read, code: code, name: name), session: session)
-            announce(L("In your favourites"))
-        } catch let e as ApiError where e.status == 401 {
-            app.rejected(token, reason: signedOutHere)
-        } catch {
-            say(failureMessage(error, otherwise: L("Not saved. Check your connection.")))
+        say(L("%@ removed from favourites", removed.label)) { [weak self] in
+            guard let self, app.session == session else { return }
+            notice = nil
+            noticeUndo = nil
+            change { $0.restorePlace(removed) }
         }
     }
+}
 
-    func unsave(key: String) async {
-        guard let token = app.token, !saving else { return }
-        let session = app.session
-        saving = true
-        defer { saving = false }
-        do {
-            let (data, removed) = try await Self.removePlace(token: token, from: read, key: key)
-            saved(data, session: session)
-            guard let removed, app.session == session else { return }
-            say(L("%@ removed from favourites", removed.label)) { [weak self] in
-                Task { await self?.restore(removed) }
-            }
-        } catch let e as ApiError where e.status == 401 {
-            app.rejected(token, reason: signedOutHere)
-        } catch {
-            say(failureMessage(error, otherwise: L("Not saved. Check your connection.")))
-        }
-    }
-
-    private func restore(_ removed: RemovedPlace) async {
-        guard let token = app.token else { return }
-        let session = app.session
-        notice = nil
-        noticeUndo = nil
-        saving = true
-        defer { saving = false }
-        do {
-            let read = try await Api(token: token).changeProfile(from: read) { p in
-                var doc = ProfileDoc(p)
-                doc.restorePlace(removed)
-                p = doc.json
-            }
-            saved(read, session: session)
-        } catch {
-            say(failureMessage(error, otherwise: L("Not saved. Check your connection.")))
-        }
-    }
-
-    nonisolated private static func removePlace(token: String, from held: Api.ReadProfile?, key: String) async throws -> (
-        Api.ReadProfile, RemovedPlace?
-    ) {
-        let removed = Mutex<RemovedPlace?>(nil)
-        let read = try await Api(token: token).changeProfile(from: held) { p in
-            var doc = ProfileDoc(p)
-            let r = doc.removePlace(key: key)
-            removed.withLock { $0 = r }
-            p = doc.json
-        }
-        return (read, removed.withLock { $0 })
-    }
-
-    nonisolated private static func addPlace(token: String, to held: Api.ReadProfile?, code: String, name: String) async throws
-        -> Api.ReadProfile
-    {
-        try await Api(token: token).changeProfile(from: held) { p in
-            var list = p["places"] as? [[String: Any]] ?? []
-            guard !list.contains(where: { $0["to"] as? String == code }) else { return }
-            let labelMax = ((p["limits"] as? [String: Any])?["placeLabel"] as? Int).flatMap { $0 > 0 ? $0 : nil } ?? 24
-            let label = clippedUTF16(name.trimmingCharacters(in: .whitespaces), labelMax)
-            list.append(["key": placeKey(label, taken: list.compactMap { $0["key"] as? String }), "label": label, "to": code])
-            p["places"] = list
-        }
-    }
-
-    nonisolated static func placeKey(_ label: String, taken: [String]) -> String {
-        var key = String(
-            label.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression)
-                .trimmingCharacters(in: CharacterSet(charactersIn: "-")).prefix(24))
-        if key.isEmpty { key = "place" }
-        let base = String(key.prefix(21))
-        var n = 2
-        while taken.contains(key) {
-            key = "\(base)-\(n)"
-            n += 1
-        }
-        return key
-    }
+extension ProfileWire {
+    static let readingFirst = ProfileWire(
+        fetch: api.fetch,
+        save: { token, profile, tag in
+            guard let tag else { throw ApiError(status: 412, message: "") }
+            return try await api.save(token, profile, tag)
+        })
 }

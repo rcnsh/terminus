@@ -273,6 +273,12 @@ enum WidgetTiming {
         return nextRefreshAt(a, fetchedAt: fetchedAt, now: fetchedAt) <= now
     }
 
+    static func dayEnd(_ day: DayPlan?, now: Date, skew: TimeInterval) -> Date? {
+        let now = now.addingTimeInterval(skew)
+        guard let date = day?.date, date == OfflineDay.sgtDate(now) else { return nil }
+        return OfflineDay.midnight(after: now)?.addingTimeInterval(1 - skew)
+    }
+
     static func redraws(_ a: NextAnswer, now: Date, until: Date) -> [Date] {
         var out = [a.nextChange, a.staleAt, a.mode == "rest" ? nil : a.leaveAt, a.departure, a.card?.journey?.boardDate].compactMap { $0 }
         if a.phase == "riding", let ride = a.card?.ride {

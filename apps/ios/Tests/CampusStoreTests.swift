@@ -221,7 +221,7 @@ private final class Reader {}
     try await Task.sleep(for: .milliseconds(50))
     #expect(await server.asked.isEmpty, "no account to ask with")
     #expect(name(try await s.load(Reader(), token: "t") { _ in }) == "bundled")
-    await soon { MapFiles.readCampus(zh: false, in: dir) != nil }
+    await soon { MapFiles.readCampus(zh: false, in: dir)?.etag != nil }
     #expect(await server.asked == ["\"b1\""])
     #expect(MapFiles.readCampus(zh: false, in: dir)?.data == campus("bundled"), "unchanged: kept as it is")
     #expect(MapFiles.readCampus(zh: false, in: dir)?.etag == "\"b1\"")

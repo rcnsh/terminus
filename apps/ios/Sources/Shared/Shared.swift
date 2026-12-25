@@ -39,8 +39,32 @@ enum Shared {
 
     static var lastDay: Data? {
         get { read("day.json") }
-        set { write(newValue, to: "day.json") }
+        set {
+            write(newValue, to: "day.json")
+            lastDayAt = newValue == nil ? nil : ServerClock.now
+            if newValue == nil { outOfLastDay = [] }
+        }
     }
+
+    static var outOfLastDay: Set<String> {
+        get { Set(defaults.stringArray(forKey: "day.out") ?? []) }
+        set { defaults.set(newValue.isEmpty ? nil : newValue.sorted(), forKey: "day.out") }
+    }
+
+    static var lastDayAt: Date? {
+        get {
+            guard Kept.isMine, let at = defaults.object(forKey: "day.at") as? Date else { return nil }
+            guard TodayAge.isAhead(at, of: Date().addingTimeInterval(lastDaySkew)) else { return at }
+            defaults.removeObject(forKey: "day.at")
+            return nil
+        }
+        set {
+            defaults.set(newValue, forKey: "day.at")
+            defaults.set(ServerClock.skew, forKey: "day.skew")
+        }
+    }
+
+    static var lastDaySkew: TimeInterval { defaults.double(forKey: "day.skew") }
 
     private static func read(_ name: String) -> Data? {
         Kept.isMine ? try? Data(contentsOf: folder.appendingPathComponent(name)) : nil
@@ -59,16 +83,21 @@ enum Shared {
 }
 
 enum TokenStore {
-    private static var account: String { account(for: Api.base) }
+    private static let homes = Mutex<[String: String]>([:])
+
+    static func home(of token: String) -> String? { homes.withLock { $0[token] } }
+
+    static func came(_ token: String, from base: String) { homes.withLock { $0[token] = base } }
+
     private static let service = "sh.rcn.terminus.token"
 
-    static func account(for base: String) -> String { Servers.isLocal(base) ? base : "site" }
+    static func account(for base: String, own: [String] = Servers.own) -> String { own.contains(base) ? "site" : base }
 
-    private static func query(_ extra: [CFString: Any] = [:]) -> [CFString: Any] {
+    private static func query(_ extra: [CFString: Any] = [:], at base: String = Api.base) -> [CFString: Any] {
         var q: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
-            kSecAttrAccount: account,
+            kSecAttrAccount: account(for: base),
         ]
         if accessGroupWorks { q[kSecAttrAccessGroup] = Shared.group }
         return q.merging(extra) { _, b in b }
@@ -109,9 +138,15 @@ enum TokenStore {
     static var gone: Bool { SecItemCopyMatching(query() as CFDictionary, nil) == errSecItemNotFound }
 
     static func lookup() -> Lookup {
+        lookup(at: Api.base)
+    }
+
+    static func lookup(at base: String) -> Lookup {
         var out: CFTypeRef?
-        let status = SecItemCopyMatching(query([kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne]) as CFDictionary, &out)
-        return lookupAnswer(status, data: out as? Data)
+        let one = query([kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne], at: base)
+        let answer = lookupAnswer(SecItemCopyMatching(one as CFDictionary, &out), data: out as? Data)
+        if case .found(let token) = answer { came(token, from: base) }
+        return answer
     }
 
     static func lookupAnswer(_ status: OSStatus, data: Data?) -> Lookup {
@@ -130,10 +165,13 @@ enum TokenStore {
     @discardableResult
     static func save(_ token: String) -> Bool {
         let data = Data(token.utf8)
-        let found = keychain.update(query() as CFDictionary, [kSecValueData: data] as CFDictionary)
+        let base = Api.base
+        came(token, from: base)
+        let found = keychain.update(query(at: base) as CFDictionary, [kSecValueData: data] as CFDictionary)
         guard found == errSecItemNotFound else { return found == errSecSuccess }
         return keychain.add(
-            query([kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) as CFDictionary)
+            query([kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly], at: base)
+                as CFDictionary)
             == errSecSuccess
     }
 
