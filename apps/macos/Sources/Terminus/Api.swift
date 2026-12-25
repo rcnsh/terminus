@@ -722,6 +722,19 @@ struct DayPlan: Decodable {
         date = try? c.decodeIfPresent(String.self, forKey: .date)
     }
 
+    static func row(_ key: String, of raw: Data?) -> [String: Any]? {
+        let day = raw.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+        return (day?["items"] as? [[String: Any]])?.first { $0["key"] as? String == key }
+    }
+
+    static func raw(_ raw: Data, with row: [String: Any], before next: String?) -> Data {
+        guard var day = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any], var items = day["items"] as? [[String: Any]]
+        else { return raw }
+        items.insert(row, at: items.firstIndex { next != nil && $0["key"] as? String == next } ?? items.count)
+        day["items"] = items
+        return (try? JSONSerialization.data(withJSONObject: day)) ?? raw
+    }
+
     static func raw(_ raw: Data, without isOut: (String, Bool) -> Bool) -> Data {
         guard var day = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any], let items = day["items"] as? [[String: Any]]
         else { return raw }

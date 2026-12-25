@@ -134,9 +134,9 @@ extension TokenStoreTests {
         app.undoRemove()
         var out = "bc"
         try await fail("c", &out, in: app)
-        #expect(shown(app) == "ac")
+        #expect(shown(app) == "acd")
         try await fail("b", &out, in: app)
-        #expect(shown(app) == "abc")
+        #expect(shown(app) == "abcd")
     }
 
     @MainActor private func reopened() async -> AppModel {
@@ -537,6 +537,112 @@ extension TokenStoreTests {
         expect("b", in: app, "until the server has taken it")
         try await answerNext(second, in: app)
         expect(second == 200 ? "" : "b", in: app, "skipped again")
+    }
+
+    @MainActor private func removedAndGoneFromTheList(skipping: Bool = false) async throws -> AppModel {
+        let app = await today("abc")
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("ac"))
+        try await remove("b", from: app)
+        try await answerNext(200, in: app)
+        await until(within: 5) { FakeServer.asked.filter { $0 == "/api/me/day" }.count == 2 && !app.loading }
+        FakeServer.answer("/api/me/day", status: 503)
+        guard skipping else { return app }
+        await skipTheDay(in: app)
+        try await answerNext(200, in: app)
+        expect("", in: app, "the day skipped")
+        return app
+    }
+
+    @MainActor @Test(arguments: [(false, 200), (false, 500), (true, 200), (true, 500)])
+    func aClassPutBackShowsThoughTheListLostIt(_ skipping: Bool, _ undoing: Int) async throws {
+        let app = try await removedAndGoneFromTheList(skipping: skipping)
+        defer { quit(app) }
+        await undo(in: app)
+        expect(skipping ? "b" : "abc", in: app, "from the press")
+        try await answerNext(undoing, in: app)
+        let back = skipping ? "b" : "abc"
+        let without = skipping ? "" : "ac"
+        expect(undoing == 200 ? back : without, in: app, "once the undo is answered")
+        #expect((app.error != nil) == (undoing == 500))
+        guard undoing == 200 else { return }
+        FakeServer.answer("/api/me/day", status: 200)
+        app.dayFetched = nil
+        await app.refresh(waiting: false)
+        await until(within: 5) { shown(app) == "ac" }
+        expect("ac", in: app, "a list asked for after the answer decides")
+    }
+
+    @MainActor @Test(arguments: [200, 500]) func aListAskedForBeforeTheUndoIsAnsweredTakesNothingOut(_ undoing: Int) async throws {
+        let app = try await removedAndGoneFromTheList()
+        defer { quit(app) }
+        await undo(in: app)
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("acd"))
+        FakeServer.answer("/api/me/day", status: 200)
+        app.dayFetched = nil
+        await app.refresh(waiting: false)
+        await until(within: 5) { shown(app).contains("d") }
+        expect("abcd", in: app, "an older list landed")
+        FakeServer.answer("/api/me/day", status: 503)
+        try await answerNext(undoing, in: app)
+        expect(undoing == 200 ? "abcd" : "acd", in: app, "once the undo is answered")
+        #expect((app.error != nil) == (undoing == 500))
+    }
+
+    @MainActor @Test(arguments: [true, false]) func aClassTheListLostGoesWithASkipPressedAfterItsUndo(_ undoTaken: Bool) async throws {
+        let app = try await removedAndGoneFromTheList()
+        defer { quit(app) }
+        await undo(in: app)
+        if undoTaken { try await answerNext(200, in: app) }
+        await skipTheDay(in: app)
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list(""))
+        let signal = "/api/me/signal"
+        FakeServer.answer("/api/me/day", status: 200)
+        FakeServer.answer(signal, status: 200)
+        FakeServer.releaseNth(undoTaken ? 0 : 1, signal)
+        await until(within: 5) { !app.signalling }
+        expect("", in: app, "the day skipped")
+        if !undoTaken { try await answerNext(200, in: app) }
+        expect("", in: app, "whichever answer comes last")
+    }
+
+    @MainActor @Test func aClassTheListLostIsRemovedAgain() async throws {
+        let app = try await removedAndGoneFromTheList()
+        defer { quit(app) }
+        await undo(in: app)
+        try await remove("b", from: app)
+        expect("ac", in: app, "removed again")
+        try await answerNext(200, in: app)
+        try await answerNext(200, in: app)
+        expect("ac", in: app, "both answered")
+        await undo(in: app)
+        expect("abc", in: app, "put back again")
+    }
+
+    @MainActor @Test func anUndoThatFailsTakesOutItsClassWhateverWasPutBackSince() async throws {
+        let app = try await removedAndGoneFromTheList()
+        defer { quit(app) }
+        await undo(in: app)
+        try await remove("c", from: app)
+        await undo(in: app)
+        expect("abc", in: app, "both put back")
+        try await answerNext(500, in: app)
+        expect("ac", in: app, "the first undo failed")
+    }
+
+    @MainActor @Test func aClassTheListLostBeforeItsRemovalFailedIsKeptAfterAnUndo() async throws {
+        let app = await today("abc")
+        defer { quit(app) }
+        try await remove("b", from: app)
+        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("acd"))
+        app.dayFetched = nil
+        await app.refresh(waiting: false)
+        await until(within: 5) { shown(app) == "acd" }
+        FakeServer.answer("/api/me/day", status: 503)
+        try await answerNext(500, in: app)
+        #expect(shown(app) == "abcd")
+        try await remove("b", from: app)
+        await undo(in: app)
+        expect("abcd", in: app, "removed again and put back")
     }
 
     private func turnTheServersClock(by days: Double) throws {
