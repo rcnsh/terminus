@@ -34,12 +34,30 @@ struct ProfileDoc: @unchecked Sendable {
         return l
     }
 
-    var homeStops: [String] { (json["home"] as? [String: Any])?["stops"] as? [String] ?? [] }
+    private var home: [String: Any]? { json["home"] as? [String: Any] }
 
-    mutating func setHomeStops(_ stops: [String]) {
+    var homeStops: [String] { home?["stops"] as? [String] ?? [] }
+
+    private var residenceCode: String? { home?["residence"] as? String }
+
+    func residence(in campus: Campus) -> Campus.Residence? {
+        guard let home else { return nil }
+        guard home["residence"] != nil else { return campus.residences.first { $0.stops == homeStops } }
+        return campus.residences.first { $0.code == residenceCode }
+    }
+
+    mutating func setHomeStops(_ stops: [String]) { setHome(stops, residence: nil) }
+
+    mutating func setResidence(_ r: Campus.Residence) {
+        setHome(r.stops, residence: r.code)
+        homeWalkMin = r.minutes
+    }
+
+    private mutating func setHome(_ stops: [String], residence: String?) {
         var unique: [String] = []
         for s in stops where !unique.contains(s) { unique.append(s) }
-        json["home"] = unique.isEmpty ? NSNull() : ["stops": Array(unique.prefix(3))]
+        let code: Any = residence ?? NSNull()
+        json["home"] = unique.isEmpty ? NSNull() : ["stops": Array(unique.prefix(3)), "residence": code]
     }
 
     var lang: String {
@@ -205,7 +223,13 @@ struct ProfileDoc: @unchecked Sendable {
         return rest
     }
 
-    func same(_ key: String, as other: ProfileDoc) -> Bool { Self.tidied(json[key], key) == Self.tidied(other.json[key], key) }
+    func same(_ key: String, as other: ProfileDoc) -> Bool {
+        let residenceIsTheServers = key == "home" && (residenceCode == nil || other.residenceCode == nil)
+        func tidy(_ p: ProfileDoc) -> NSObject {
+            Self.tidied(residenceIsTheServers ? p.home?.filter { $0.key != "residence" } : p.json[key], key)
+        }
+        return tidy(self) == tidy(other)
+    }
 
     private static let sortedByTheServer: Set<String> = ["trips", "manual", "usual", "once"]
     private static let cutByTheServer = ["trips.venue": 40, "manual.venue": 40]

@@ -132,10 +132,16 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
     }
 
     func testTheyStayLongEnoughToRead() async {
+        let (clock, real) = (HeldClock(), app.noteClock)
+        app.noteClock = clock
+        defer { app.noteClock = real }
         app.signedIn(token: third, anonymous: false, email: "mine@u.nus.edu")
         app.tell(emailFirst, for: AppModel.longNoteS)
-        try? await Task.sleep(for: .seconds(5))
-        XCTAssertEqual(app.note, emailFirst)
+        await FakeServer.until("its time begins") { clock.waiting == 1 }
+        clock.pass(.seconds(5))
+        await FakeServer.quiet()
+        XCTAssertEqual(app.note, emailFirst, "still there after a note's usual four seconds")
+        clock.pass(.seconds(AppModel.longNoteS - 5))
         await FakeServer.until("it goes") { app.note == nil }
     }
 

@@ -22,7 +22,12 @@ enum Lang {
 
     static var header: String { zh ? "zh-Hans" : "en" }
 
-    static var locale: Locale { zh ? Locale(identifier: "zh_Hans_SG") : .current }
+    static var locale: Locale { locale(on: .current) }
+
+    static func locale(on phone: Locale) -> Locale {
+        if zh { return Locale(identifier: "zh_Hans_SG") }
+        return phone.language.languageCode == .english ? phone : Locale(identifier: "en_SG")
+    }
 
     private static let cache = Mutex<[String: String]?>(nil)
 

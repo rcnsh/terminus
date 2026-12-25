@@ -19,6 +19,7 @@ final class AppModel {
     private(set) var setupID = 0
     var inSetup: Bool { starting != nil || (paired && needsSetup) }
     private(set) var note: String?
+    private var noteTask: Task<Void, Never>?
     private var setupSaves: Task<Void, Never>?
 
     var token: String? {
@@ -351,12 +352,14 @@ final class AppModel {
     }
 
     static let longNoteS: TimeInterval = 10
+    @ObservationIgnored var noteClock: any Swift.Clock<Duration> = ContinuousClock()
 
     func say(_ text: String, for s: TimeInterval = 4) {
         note = text
-        Task {
-            try? await Task.sleep(for: .seconds(s))
-            if note == text { note = nil }
+        noteTask?.cancel()
+        noteTask = Task {
+            try? await noteClock.sleep(for: .seconds(s))
+            if !Task.isCancelled { note = nil }
         }
     }
 

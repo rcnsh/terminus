@@ -72,7 +72,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertTrue(app.inSetup)
         XCTAssertEqual(setup.step, 1)
         XCTAssertEqual(TokenStore.read(), first)
-        setup.edit { $0["walkPace"] = "fast" }
+        setup.edit { $0.walkPace = "fast" }
         await FakeServer.until("the choice is saved") { FakeServer.asked(save).count == 1 }
         XCTAssertEqual(FakeServer.asked(save).map(\.token), [first])
     }
@@ -95,10 +95,10 @@ private let (first, second) = ("first-token", "second-token")
         FakeServer.hold(FakeServer.me)
         welcome.pair("ABC234")
         await FakeServer.until("the new account is asked about") { !FakeServer.asked(FakeServer.me).isEmpty }
-        setup.edit { $0["walkPace"] = "fast" }
+        setup.edit { $0.walkPace = "fast" }
         FakeServer.release(FakeServer.me)
         await FakeServer.until("paired") { TokenStore.read() == second }
-        setup.edit { $0["walkPace"] = "slow" }
+        setup.edit { $0.walkPace = "slow" }
         setup.finish()
         await FakeServer.quiet(for: 0.8)
         XCTAssertFalse(FakeServer.asked(save).map(\.token).contains(second))
@@ -139,7 +139,7 @@ private let (first, second) = ("first-token", "second-token")
 
     func testThePairedAccountsOwnSetupStartsFromItsOwnProfile() async {
         let setup = await setupWithItsAccount()
-        setup.edit { $0["walkPace"] = "fast" }
+        setup.edit { $0.walkPace = "fast" }
         await FakeServer.quiet(for: 0.6)
         let shown = app.setupID
         FakeServer.reply(FakeServer.me, .init(body: #"{"email":"b@u.nus.edu","anonymous":false,"onboarding":"full"}"#))
@@ -150,7 +150,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertNotEqual(app.setupID, shown)
         let own = OnboardingModel()
         await own.load()
-        XCTAssertEqual(own.profile?["walkPace"] as? String, "slow")
+        XCTAssertEqual(own.profile?.json["walkPace"] as? String, "slow")
         XCTAssertEqual(own.step, 0)
     }
 
@@ -195,7 +195,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertNil(welcome.pendingPair)
         XCTAssertTrue(app.inSetup)
         XCTAssertEqual(TokenStore.read(), first)
-        setup.edit { $0["walkPace"] = "fast" }
+        setup.edit { $0.walkPace = "fast" }
         await FakeServer.until("setup goes on") { FakeServer.asked(save).count == 1 }
         XCTAssertEqual(FakeServer.asked(save).map(\.token), [first])
         XCTAssertNotNil(welcome.pairError, "a save doesn't take the reason away")
@@ -228,7 +228,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(app.token, first)
         XCTAssertTrue(app.anonymous)
         TokenStore.keychain = .init()
-        setup.edit { $0["walkPace"] = "fast" }
+        setup.edit { $0.walkPace = "fast" }
         await FakeServer.until("setup goes on") { FakeServer.asked(save).count == 1 }
         XCTAssertEqual(FakeServer.asked(save).map(\.token), [first])
         XCTAssertEqual(FakeServer.asked(with: second), [FakeServer.me, "POST /api/auth/logout"], "and it is ended")
@@ -237,7 +237,7 @@ private let (first, second) = ("first-token", "second-token")
     func testALinkOpenedWhileTheAccountIsBeingMadeAsksToo() async {
         FakeServer.hold(anon)
         welcome.start()
-        app.starting!.edit { $0["walkPace"] = "fast" }
+        app.starting!.edit { $0.walkPace = "fast" }
         await FakeServer.until("asked for") { FakeServer.asked(anon).count == 1 }
         await openLink()
         await sayYes()
@@ -282,9 +282,9 @@ private let (first, second) = ("first-token", "second-token")
         welcome.pair("ABC234")
         await FakeServer.until("pairing") { FakeServer.waiting(pairing) == 1 }
         FakeServer.hold(save)
-        setup.edit { $0["walkPace"] = "fast" }
+        setup.edit { $0.walkPace = "fast" }
         await FakeServer.until("its choice is being saved") { FakeServer.asked(save).count == 1 }
-        setup.edit { $0["walkPace"] = "slow" }
+        setup.edit { $0.walkPace = "slow" }
         setup.finish()
         await FakeServer.until("Now") { !app.inSetup }
         WidgetStore.keep(try NextAnswer.decode(Data(#"{"label":"Home of A","mode":"trip","places":[]}"#.utf8)))
@@ -302,7 +302,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertNil(app.day)
         XCTAssertNil(WidgetStore.plan())
         XCTAssertNil(WidgetStore.day())
-        setup.edit { $0["walkPace"] = "fast" }
+        setup.edit { $0.walkPace = "fast" }
         FakeServer.reply(save, .init(status: 412, body: #"{"error":"changed"}"#))
         FakeServer.release(save)
         FakeServer.release(FakeServer.next)

@@ -206,7 +206,7 @@ private struct SkyHeading: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            BusChip(svc: svc, color: color, big: true)
+            BusChip(svc: svc, color: color, size: .big)
             if waiting {
                 VStack(alignment: .leading, spacing: 2) {
                     SkeletonLine(font: .title3.weight(.semibold), points: 150)

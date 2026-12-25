@@ -51,7 +51,8 @@ enum JourneyText {
     }
 
     static func inTime(_ left: Int) -> String {
-        left >= 120 ? L("in %@ min", "\((left + 30) / 60)") : L("in %@ min %@ s", "\(left / 60)", "\(left % 60)")
+        if left >= 120 { return L("in %@ min", "\((left + 30) / 60)") }
+        return left >= 60 ? L("in %@ min %@ s", "\(left / 60)", "\(left % 60)") : L("in %@ s", "\(left)")
     }
 
     static func leaves(left: Int) -> String {

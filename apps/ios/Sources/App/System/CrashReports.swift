@@ -277,23 +277,43 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber, @unchecked Senda
         return (200..<500).contains(status)
     }
 
-    static func sendPending() async {
+    private static let sending = Mutex<Task<Void, Never>?>(nil)
+
+    static func sendPending(
+        from store: CrashReportStore = store, post: @escaping @Sendable (CrashReport) async -> Int? = post
+    ) async {
+        let turn = sending.withLock { last in
+            let new = Task.detached(priority: .utility) { [last] in
+                await last?.value
+                await sendEach(from: store, post: post)
+            }
+            last = new
+            return new
+        }
+        await turn.value
+    }
+
+    private static func sendEach(from store: CrashReportStore, post: (CrashReport) async -> Int?) async {
         guard enabled else {
             store.removeAll()
             return
         }
         for (file, report) in store.pending() {
-            let body = try? JSONEncoder().encode(report)
-            let sent = try? await Servers.reach(method: "POST") { base in
-                guard let url = URL(string: base + "/api/errors") else { throw URLError(.badURL) }
-                var req = URLRequest(url: url)
-                req.httpMethod = "POST"
-                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                req.httpBody = body
-                return try await session.data(for: req)
-            }
-            let status = sent.flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
+            let status = await post(report)
             if shouldDrop(status: status) { store.remove(file) } else if status == nil { return }
         }
+    }
+
+    private static func post(_ report: CrashReport) async -> Int? {
+        let body = try? JSONEncoder().encode(report)
+        let sent = try? await Servers.reach(method: "POST") { base in
+            guard let url = URL(string: base + "/api/errors") else { throw URLError(.badURL) }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = body
+            return try await session.data(for: req)
+        }
+        return sent.flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
     }
 }

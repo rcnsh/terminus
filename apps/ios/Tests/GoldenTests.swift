@@ -104,6 +104,14 @@ func everyGoldenIsSpokenInSentences(name: String) throws {
     #expect(JourneyText.leaves(left: -61) == "Left 2 min ago")
 }
 
+@Test func aCountdownUnderAMinuteCountsOnlySeconds() {
+    #expect(JourneyText.inTime(45) == "in 45 s")
+    #expect(JourneyText.inTime(59) == "in 59 s")
+    #expect(JourneyText.inTime(60) == "in 1 min 0 s")
+    #expect(JourneyText.inTime(119) == "in 1 min 59 s")
+    #expect(JourneyText.inTime(120) == "in 2 min")
+}
+
 @Test func theReportSheetOffersTheReasonsThatFit() throws {
     let offered = { (name: String) in
         ReportSheet.reasons(fitting: try NextAnswer.decode(Data(contentsOf: answers.appendingPathComponent("\(name).json"))).card?.reasons)
