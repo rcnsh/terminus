@@ -106,6 +106,8 @@ test('a favourite is called what was picked, keyed from its name, one per place'
   assert.notEqual(p.places[2].key, p.places[0].key);
   P.withPlace(p, 'UTOWN', '大学城');
   assert.equal(p.places[3].key, 'place');
+  P.withPlace(p, 'YIH', `${'x'.repeat(23)}\u{1f68b}`);
+  assert.equal(p.places[4].label, 'x'.repeat(23), 'a character the cut goes through is left out');
   assert.equal(new Set(p.places.map((x) => x.key)).size, p.places.length);
 });
 

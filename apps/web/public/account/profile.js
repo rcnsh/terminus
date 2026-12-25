@@ -1,5 +1,5 @@
 import { html, store, useStore } from '../assets/ui.js';
-import { api, apiTagged, dropTiming, endTiming, setClockPref, startTiming, t } from './dom.js';
+import { api, apiTagged, dropTiming, endTiming, serverNow, setClockPref, sgtDate, startTiming, t, unreadable } from './dom.js';
 
 export const profile = store(null);
 profile.subscribe((p) => p && setClockPref(p.clock));
@@ -70,6 +70,25 @@ let savingTimer = null;
 let savingToast = null;
 let savedOwed = false;
 let edits = 0;
+let accounts = 0;
+let held = null;
+let letGo = null;
+
+export const holdProfile = () => void (held ??= new Promise((done) => (letGo = done)));
+export function freeProfile() {
+  letGo?.();
+  held = letGo = null;
+}
+
+const moved = (isSaved) => Object.assign(new Error('the account changed'), { isMoved: true, isSaved });
+
+async function askFor(account, opts, path = '/api/me/profile') {
+  if (held) await held;
+  if (account !== accounts) throw moved(false);
+  const reply = await apiTagged(path, opts);
+  if (account !== accounts) throw moved(opts?.method === 'PUT');
+  return reply;
+}
 
 const loaded = ({ data, etag }) => {
   confirmed = { doc: data, etag };
@@ -81,6 +100,31 @@ function withChanges(doc, changes) {
   for (const change of changes) change(next);
   return next;
 }
+
+const IN_ANY_ORDER = new Set(['trips', 'manual', 'usual', 'once']);
+const HAS_VENUE = new Set(['trips', 'manual']);
+const VENUE_MAX = 40;
+const wholeText = (text) => text.replace(/\p{Surrogate}/gu, '');
+// oxlint-disable-next-line no-control-regex
+const GAPS = /[\s\x00-\x1f\x7f]+/g;
+const oneLine = (text) => wholeText(text).replace(GAPS, ' ').trim();
+const spelled = (value) =>
+  JSON.stringify(value, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
+
+function asKept(key, value, today) {
+  if (!Array.isArray(value)) return spelled(value ?? null);
+  const rows = value
+    .filter((row) => key !== 'once' || row.date >= today)
+    .map((row) => {
+      if (typeof row?.label !== 'string') return spelled(row);
+      const venue = HAS_VENUE.has(key) ? { venue: oneLine((row.venue ?? '').slice(0, VENUE_MAX)) } : {};
+      return spelled({ ...row, label: oneLine(row.label), ...venue });
+    });
+  return spelled(IN_ANY_ORDER.has(key) ? rows.sort() : rows);
+}
+
+export const holds = (doc, sent, today) =>
+  Object.keys(sent).every((key) => key === 'limits' || asKept(key, doc[key], today) === asKept(key, sent[key], today));
 
 export function startDraft() {
   confirmed = null;
@@ -95,8 +139,23 @@ export function startProfile(doc, etag) {
   sendSave().catch(() => {});
 }
 
+const sayNotSaved = (err) => sayLost(err?.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'));
+
+export function forgetProfile(sayLate = (say) => say()) {
+  const isLost = Boolean(saveTimer || pending.length);
+  if (sending) sending.sayLate = sayLate;
+  accounts++;
+  edits++;
+  clearTimeout(saveTimer);
+  saveTimer = confirmed = sending = importing = null;
+  pending = [];
+  saidEnough();
+  profile.set(null);
+  if (isLost) sayLate(sayNotSaved);
+}
+
 export async function loadProfile() {
-  profile.set(loaded(await apiTagged('/api/me/profile')));
+  profile.set(loaded(await askFor(accounts)));
   return profile.get();
 }
 
@@ -105,7 +164,7 @@ const busy = () => Boolean(saveTimer || sending || pending.length || importing);
 export async function reloadProfile() {
   if (busy()) return;
   const mine = edits;
-  const r = await apiTagged('/api/me/profile');
+  const r = await askFor(accounts);
   if (!busy() && mine === edits) profile.set(loaded(r));
 }
 
@@ -151,26 +210,51 @@ function record(change) {
   edits++;
 }
 
+const isProfile = (doc) => !Array.isArray(doc) && Object.keys(doc).length > 0;
+const mayHaveSaved = (err, wasOnline) => (err.status ? err.status >= 500 : err.replied || wasOnline);
+
+async function putProfile(account, doc, etag) {
+  const reply = await askFor(account, { method: 'PUT', body: doc, ifMatch: etag ?? undefined });
+  if (!isProfile(reply.data)) throw unreadable();
+  return loaded(reply);
+}
+
+async function savedAfterAll(account, sent) {
+  const read = await askFor(account, { evenIfQuiet: true }).catch(() => null);
+  if (!read || !isProfile(read.data)) return null;
+  const doc = loaded(read);
+  return holds(doc, sent, sgtDate(serverNow())) ? doc : null;
+}
+
+async function isLateLost({ sent, wasOnline }, err) {
+  if (err.isMoved) return !err.isSaved;
+  return !(sent && mayHaveSaved(err, wasOnline) && (await savedAfterAll(accounts, sent)));
+}
+
 function sendSave() {
   if (noAccount || sending || importing || !pending.length) return sending?.done ?? Promise.resolve(null);
   const changes = pending;
   pending = [];
   let waiting = false;
   const batch = { changes };
+  const account = accounts;
   sayingSaved(changes);
   batch.done = (async () => {
     try {
       let saved = null;
       for (let tries = 1; !saved; tries++) {
-        if (!confirmed) loaded(await apiTagged('/api/me/profile'));
-        const base = confirmed;
+        if (!confirmed) loaded(await askFor(account));
+        const sent = withChanges(confirmed.doc, changes);
+        const wasOnline = navigator.onLine !== false;
+        Object.assign(batch, { sent, wasOnline });
         try {
-          saved = loaded(
-            await apiTagged('/api/me/profile', { method: 'PUT', body: withChanges(base.doc, changes), ifMatch: base.etag ?? undefined }),
-          );
+          saved = await putProfile(account, sent, confirmed.etag);
         } catch (err) {
-          if (err.status !== 412 || tries >= SAVE_TRIES) throw err;
-          confirmed = null;
+          if (account !== accounts) throw err;
+          const isOutdated = err.status === 412 && tries < SAVE_TRIES;
+          if (isOutdated) confirmed = null;
+          else if (mayHaveSaved(err, wasOnline)) saved = await savedAfterAll(account, sent);
+          if (!isOutdated && !saved) throw err;
         }
       }
       profile.set(withChanges(saved, pending));
@@ -182,17 +266,20 @@ function sendSave() {
       saves.set((n) => n + 1);
       return saved;
     } catch (err) {
+      if (account !== accounts) {
+        if (await isLateLost(batch, err)) batch.sayLate(() => sayNotSaved(err));
+        throw moved();
+      }
       dropTiming('profile_save');
       saidEnough();
       const again = mayWork(err) ? changes.filter((c) => keeping.has(c)) : [];
       waiting = again.length > 0;
       pending = [...again, ...pending];
       if (confirmed) profile.set(withChanges(confirmed.doc, pending));
-      if (!waiting && changes.some((c) => !awaited.has(c) || keeping.has(c)))
-        sayLost(err.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'));
+      if (!waiting && changes.some((c) => !awaited.has(c) || keeping.has(c))) sayNotSaved(err);
       throw err;
     } finally {
-      sending = null;
+      if (account === accounts) sending = null;
       if (!saveTimer && !waiting) sendSave().catch(() => {});
     }
   })();
@@ -212,10 +299,12 @@ const mayWork = (err) => !err.status || err.status === 429 || err.status >= 500;
 export async function saveNow(change) {
   clearTimeout(saveTimer);
   saveTimer = null;
+  const account = accounts;
   const mine = change ?? (() => {});
   awaited.add(mine);
   record(mine);
   for (;;) {
+    if (account !== accounts) throw moved();
     if (sending?.changes.includes(mine)) return sending.done;
     if (sending) await sending.done.catch(() => {});
     else if (importing) await importing.catch(() => {});
@@ -226,17 +315,18 @@ export async function saveNow(change) {
 export async function importTimetable(share) {
   clearTimeout(saveTimer);
   saveTimer = null;
+  const account = accounts;
   while (importing) await importing.catch(() => {});
   sendSave().catch(() => {});
   while (sending) await sending.done.catch(() => {});
   const run = (async () => {
     try {
-      const { data, etag } = await apiTagged('/api/me/import', { method: 'POST', body: { share } });
+      const { data, etag } = await askFor(account, { method: 'POST', body: { share } }, '/api/me/import');
       confirmed = { doc: data.profile, etag };
       profile.set(withChanges(data.profile, pending));
       return data;
     } finally {
-      importing = null;
+      if (account === accounts) importing = null;
       if (!saveTimer) sendSave().catch(() => {});
     }
   })();
@@ -332,7 +422,7 @@ export async function togglePin(code) {
 export function withPlace(p, to, label, keep = {}) {
   const same = p.places.find((x) => x.to === to);
   if (same) return same;
-  label = label.slice(0, 24);
+  label = wholeText(label.slice(0, 24));
   let key =
     label
       .toLowerCase()

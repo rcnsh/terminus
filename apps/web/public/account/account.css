@@ -11,6 +11,7 @@ body:has(.signin) { overflow-x: clip; }
 .signin .form-error:empty { min-height: 0; margin-top: 0; }
 .signin-alt { color: var(--muted); font-size: 0.95rem; margin-top: 16px; }
 #sent-step .form-error:empty + .hint.small { margin-top: 16px; }
+.signin-other { margin-top: 20px; padding-block: 16px; border-block: 1px solid var(--line); }
 .signin-alt .link-btn { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 900px) { .signin .livery { height: 160px; } }
 .form-error { color: var(--bad); font-size: 0.9rem; margin-top: 10px; min-height: 1.4em; }

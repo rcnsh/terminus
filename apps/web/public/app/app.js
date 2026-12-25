@@ -27,6 +27,7 @@ import {
   endTiming,
   hour12,
   isAsking,
+  isLeaving,
   noteKeptDate,
   send,
   serverNow,
@@ -35,7 +36,20 @@ import {
   startTiming,
   t,
 } from '/account/dom.js';
-import { Card, InSky, Message, Report, Say, fromEarlierDay, isStale, signal } from '/account/preview.js';
+import {
+  Card,
+  InSky,
+  Message,
+  Report,
+  Say,
+  fromEarlierDay,
+  isStale,
+  midnightAfter,
+  signal,
+  todayOld,
+  todayTurnsAt,
+  useRedrawAt,
+} from '/account/preview.js';
 import { JourneySkeleton } from '/account/journey.js';
 import { Band, Celestial, Horizon, useNowSky, useSkyPhase } from '/account/sky.js';
 import {
@@ -44,16 +58,43 @@ import {
   campusRefused,
   lists,
   loadCampus,
+  forgetProfile,
+  freeProfile,
+  holdProfile,
   loadProfile,
   profile,
   reloadProfile,
   toast,
+  toastText,
   walkSpeed,
 } from '/account/profile.js';
 import { SearchBox } from '/account/search-box.js';
 import { ServicesSkeleton } from '/app/board.js';
 import { PinnedSkeleton, SignSkeleton, StopSign, anyGuess, keepPinCount, pinAccount } from '/app/sign.js';
 import { offlineNext } from '/app/offline.js';
+import {
+  asShown,
+  beginPressed,
+  believe,
+  dropPressedSince,
+  forgetPressed,
+  holdPressed,
+  isDayOff,
+  isLost,
+  isOurs,
+  isOut,
+  isStillLost,
+  keepPressed,
+  knownRows,
+  markNow,
+  press,
+  pressed,
+  pressFor,
+  readPressed,
+  settle,
+  stamp,
+  today,
+} from '/app/pressed.js';
 import { mapAhead, preloadMap } from '/app/map-files.js';
 import {
   FIX_FRESH_MS,
@@ -84,7 +125,8 @@ const iPhone =
   !/Android/.test(navigator.userAgent) &&
   (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
-const target = store({ kind: 'plan' });
+const PLAN = { kind: 'plan' };
+const target = store(PLAN);
 const places = store([]);
 profile.subscribe((p) => p && places.set(p.places.map(({ key, label }) => ({ key, label }))));
 const me = store(null);
@@ -103,8 +145,8 @@ const updated = store('');
 const finding = store(false);
 const banner = store(null);
 const day = store(null);
+const dayAt = store(null);
 const side = store('awaited');
-const removed = store(new Map());
 const undo = store(null);
 const searching = store(false);
 const tab = store(null);
@@ -180,13 +222,20 @@ function removeAdded(x) {
   focusChosen();
 }
 
-async function get(path, asked = undefined) {
-  const res = await send(path, { asked, credentials: 'same-origin', headers: { 'accept-language': window.i18n?.header ?? 'en' } });
+const headersAt = (at) => ({
+  'accept-language': window.i18n?.header ?? 'en',
+  ...(navigator.serviceWorker?.controller ? { 'x-terminus-asked': String(at) } : {}),
+});
+
+async function get(path, early = undefined) {
+  const at = stamp();
+  const res = await send(path, { asked: early, credentials: 'same-origin', headers: headersAt(at) });
   if (res.status === 401) stopTabs();
   if (res.status === 401) await signedOut();
   if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
   const cached = res.headers.get('x-terminus-cached');
-  return { data: await res.json(), cached: cached ? Number(cached) : null };
+  const asked = cached ? Number(res.headers.get('x-terminus-asked')) : at;
+  return { data: await res.json(), cached: cached ? Number(cached) : null, asked };
 }
 
 const onServerClock = (localMs) => localMs + serverNow() - Date.now();
@@ -301,6 +350,7 @@ function stopFollowing() {
 
 async function refresh({ timed = false, back = false, launch = false } = {}) {
   if (timed && pending && !back) return;
+  if (checks && !me.get()) askWho().catch(() => {});
   if (!launch) for (const metric of CARD_WAITS) dropTiming(metric);
   pending++;
   try {
@@ -333,9 +383,9 @@ const updatedAt = (ms) => t('Updated {0}', clock(new Date(ms).toISOString()));
 const isWide = () => window.matchMedia('(min-width: 800px)').matches;
 const isToday = (plan) => plan?.date === sgtDate(serverNow());
 
-function showAnswer(to, { data, cached }) {
+function showAnswer(to, { data, cached, asked }) {
   card.set({ a: data, failed: cached !== null });
-  seen.set(seenKey(to), data);
+  seen.set(seenKey(to), { data, asked });
   stale(cached);
   if (cached === null) {
     endTiming('launch_fresh_card');
@@ -345,13 +395,29 @@ function showAnswer(to, { data, cached }) {
     if (!aheadTimer) mapAheadSoon();
   } else dropCardWaits();
   updated.set(updatedAt(cached === null ? serverNow() : onServerClock(cached)));
+  takePlaces(data);
+}
+
+function takePlaces(data) {
   if (JSON.stringify(data.places ?? []) !== JSON.stringify(places.get())) places.set(data.places ?? []);
+}
+
+function isRemoved(to, { data, asked }) {
+  const key = data?.card?.actions?.find((x) => x.id === 'skipped')?.trip ?? data?.card?.step?.trip;
+  const date = sgtDate(Date.parse(data?.asOf ?? 0));
+  return to.kind === 'plan' && Boolean(key) && date === today() && isOut(key, date, asked);
 }
 
 async function askNext(to, fix, sentAt = Date.now(), asked = undefined) {
   const where = to.kind === 'place' ? { place: to.key } : to.kind === 'stop' ? { to: to.to } : {};
-  const next = await get(`/api/me/next${query({ ...where, ...(fix && fixQuery(fix, sentAt)) })}`, asked);
+  const got = await get(`/api/me/next${query({ ...where, ...(fix && fixQuery(fix, sentAt)) })}`, asked);
+  const pressAnswer = pressAnswers.get(seenKey(to));
+  const next = got.cached !== null && got.asked < pressAnswer?.asked ? pressAnswer : got;
   if (next.data?.walkSpeedMs) walkSpeed.set(next.data.walkSpeedMs);
+  if (next.cached !== null && isRemoved(to, next)) {
+    takePlaces(next.data);
+    throw Object.assign(new Error('the kept card is for a trip taken off today'), { isRemoved: true, label: next.data.dest?.label });
+  }
   return next;
 }
 
@@ -424,9 +490,20 @@ function holdDay(send) {
   return { asked, send: once(send), drop: once(() => undefined) };
 }
 
+const shownOf = (plan) => plan && asShown({ ...plan.data, asked: plan.asked });
+
+function showDay({ data, cached, asked }, listAt) {
+  const plan = { ...data, asked };
+  if (cached === null) believe(plan);
+  dayAt.set(listAt);
+  day.set(plan);
+  dropUntrue();
+}
+
 async function drawDay({ mine, answers, planAsked, nextAsked, isPlaced, isSecond = false }) {
   const plan = await planAsked;
   if (plan === undefined) return;
+  const listAt = plan?.cached ? onServerClock(plan.cached) : serverNow();
   const isLive = plan?.cached === null;
   const usable = isLive || (plan !== null && isToday(plan.data));
   if (mine === generation && (isLive || isSecond || !answers.isSecondAsked)) countListFailures(isLive, mine);
@@ -434,16 +511,15 @@ async function drawDay({ mine, answers, planAsked, nextAsked, isPlaced, isSecond
     await nextAsked;
     if (!answers.second || (!isLive && day.get())) return;
     answers.secondDay = isLive;
-  } else if (!isWide() || !hasRows(plan?.data)) await nextAsked;
+  } else if (!isWide() || !hasRows(shownOf(plan))) await nextAsked;
   if (mine !== generation || (answers.secondDay && !isSecond)) return;
   if (!isLive) listNeeds = 'day';
   else if (isSecond || !answers.isSecondAsked) listNeeds = isPlaced ? null : 'place';
   if (plan) {
     lastPlan = plan;
     planAt = Date.now();
-    removed.set((m) => new Map([...m].filter(([, at]) => at >= mine)));
   }
-  if (usable) day.set(plan.data);
+  if (usable) showDay(plan, listAt);
   side.set((s) => (usable ? null : s && 'failed'));
 }
 
@@ -483,14 +559,15 @@ async function refreshNow({ timed, waiting, launch }) {
     await dayDrawn;
     if (mine !== generation) return;
     if (live || answers.second) return;
-    const fallback = to.kind === 'plan' && (!next || isStale(next.data)) ? offlineNext(plan?.data, serverNow()) : null;
+    const fallback = to.kind === 'plan' && (!next || isStale(next.data)) ? offlineNext(shownOf(plan), serverNow()) : null;
     if (fallback) {
-      card.set({ offline: fallback });
+      card.set((c) => ({ offline: fallback, under: next?.data ?? c.a ?? c.under ?? null }));
       dropCardWaits();
       stale(plan.cached ?? planAt, !next);
       updated.set('');
       return;
     }
+    if (failure?.isRemoved) return sayRemoved(failure, isToday(plan?.data) ? plan : null);
     if (!next) throw failure;
     if (fromEarlierDay(next.data)) {
       retrySoon();
@@ -512,6 +589,15 @@ async function refreshNow({ timed, waiting, launch }) {
   }
 }
 
+function sayRemoved({ label }, plan) {
+  const step = isDayOff(plan && { ...plan.data, asked: plan.asked }) ? 'away' : plan ? 'over' : 'removed';
+  card.set((c) => ({ offline: { step, label }, under: c.a ?? c.under ?? null }));
+  dropCardWaits();
+  updated.set('');
+  if (plan) return stale(plan.cached ?? planAt, true);
+  banner.set(navigator.onLine ? t("Couldn't update. Trying again soon.") : t("You're offline. This will update when you're back online."));
+}
+
 const seen = new Map();
 const seenKey = (to) => JSON.stringify(to);
 
@@ -522,31 +608,39 @@ async function kept(path, place = null) {
   q.set('lang', window.i18n?.header ?? 'en');
   try {
     const res = await caches.match(`${location.origin}${path}?${q}`);
-    if (!res) return null;
+    if (!isOurs(res?.headers.get('x-terminus-whose'))) return null;
     noteKeptDate(res);
-    return await res.json();
+    return {
+      data: await res.json(),
+      cached: Number(res.headers.get('x-terminus-cached')) || null,
+      asked: Number(res.headers.get('x-terminus-asked')),
+    };
   } catch {
     return null;
   }
 }
 const keptCard = async (to) => (to.kind === 'stop' ? null : kept('/api/me/next', to.kind === 'place' ? to.key : null));
+const usableCard = (to, copy) => (copy && !isRemoved(to, copy) ? copy.data : null);
 
-function drawKeptDay(plan) {
+function drawKeptDay(copy) {
   if (day.get()) return;
-  if (isToday(plan)) day.set(plan);
+  const plan = copy?.data ?? null;
+  if (isToday(plan)) showDay(copy, copy.cached && onServerClock(copy.cached));
   side.set(isToday(plan) || (plan && !hasRows(plan)) ? null : 'awaited');
 }
 
 async function drawKept() {
   const to = target.get();
-  const [known, plan] = await Promise.all([keptCard(to), kept('/api/me/day')]);
-  drawKnown(to, known);
-  drawKeptDay(plan);
+  await beginPressed(() => accountChanged({ isHeard: false }));
+  const copies = Promise.all([keptCard(to), kept('/api/me/day')]);
+  const [[known, copy]] = await Promise.all([copies, readPressed(copies)]);
+  drawKnown(to, usableCard(to, known));
+  drawKeptDay(copy);
 }
 
 async function drawSeen() {
   const to = target.get();
-  drawKnown(to, seen.get(seenKey(to)) ?? (await keptCard(to)));
+  drawKnown(to, usableCard(to, seen.get(seenKey(to))) ?? usableCard(to, await keptCard(to)));
 }
 
 function drawKnown(to, known) {
@@ -688,9 +782,161 @@ function pullTab() {
 }
 const pullable = () => tab.get() === 'now' || tab.get() === 'nearby' || (tab.get() === 'buses' && Boolean(busesModule.get()?.pullRefresh));
 
-function answered(a) {
-  card.set({ a });
-  refresh();
+let accounts = 0;
+const pressAnswers = new Map();
+
+const planToday = () => (day.get()?.date === today() ? day.get() : null);
+const isShown = (key) => Boolean(asShown(planToday())?.items.some((x) => x.key === key));
+
+let lost = null;
+function sayLost(one) {
+  toast(one.isBack ? NOT_PUT_BACK() : NOT_REMOVED(), { error: true });
+  lost = { one, said: toastText.get() };
+}
+function unsayLost() {
+  if (lost && toastText.get() === lost.said) toastText.set(null);
+  lost = null;
+}
+function dropUntrue() {
+  const bar = undo.get();
+  if (bar && (bar.date !== today() || isShown(bar.it.key) === Boolean(bar.undo))) undo.set(null);
+  if (!lost || (lost.one.date === today() && isLost(lost.one, planToday()))) return;
+  unsayLost();
+}
+
+const ACCOUNT_WAIT_MS = 4_000;
+let checks = 0;
+let checked = 0;
+
+async function whoNow() {
+  const mark = await markNow();
+  const res = await send('/api/me', { credentials: 'same-origin', headers: headersAt(stamp()), timeoutMs: ACCOUNT_WAIT_MS }).catch(
+    () => null,
+  );
+  const who = res?.ok ? await res.json().catch(() => null) : null;
+  return { isSignedOut: res?.status === 401, found: isWho(who) ? { who, mark } : null };
+}
+
+const isWho = (who) => who?.email !== undefined;
+const isSameAccount = (was, who, isOnlyChange) => Boolean(was && who?.email) && (was.email ? was.email === who.email : isOnlyChange);
+
+const emails = new Map();
+let unsureFrom = null;
+let lateWords = null;
+
+function sayLate(account, say) {
+  if (isStranger(account)) return;
+  say();
+  lateWords = { account, said: toastText.get() };
+}
+
+function nowKnown({ who, mark }) {
+  emails.set(accounts, who.email);
+  if (lateWords && !isSamePerson(lateWords.account) && toastText.get() === lateWords.said) toastText.set(null);
+  lateWords = null;
+  me.set(who);
+  keepPressed(mark);
+}
+
+const isSamePerson = (account) => [...emails].every(([at, email]) => at <= account || (email && email === emails.get(account)));
+const isStranger = (account) => account !== accounts && !isSamePerson(account);
+
+async function askWho() {
+  if (me.get() || unsureFrom !== null) return;
+  const mine = checks;
+  const found = await askMe();
+  if (mine === checks && !me.get()) nowKnown(found);
+}
+
+async function accountChanged({ isHeard = true } = {}) {
+  const mine = ++checks;
+  const isOnlyChange = isHeard && checked === mine - 1;
+  unsureFrom ??= stamp();
+  holdPressed();
+  holdProfile();
+  meAsked = null;
+  const { isSignedOut, found } = await whoNow();
+  if (mine !== checks) return;
+  checked = mine;
+  const isSame = isSameAccount(me.get(), found?.who, isOnlyChange);
+  if (isSame && !isOnlyChange) dropPressedSince(unsureFrom);
+  unsureFrom = null;
+  freeProfile();
+  const hadProfile = profile.get() !== null;
+  if (!isSame) forgetAccount();
+  if (isSignedOut) return isLeaving() ? undefined : signedOut().catch(() => {});
+  if (found) nowKnown(found);
+  if (settings.get().status !== 'loading' && tab.get() === 'settings') openSettings();
+  else if (hadProfile) reloadProfile().catch(() => {});
+  await refresh();
+}
+
+function forgetAccount() {
+  const left = accounts++;
+  generation++;
+  stopFollowing();
+  forgetPressed();
+  seen.clear();
+  pressAnswers.clear();
+  undo.set(null);
+  dropUntrue();
+  lastPlan = null;
+  target.set(PLAN);
+  me.set(null);
+  if (settings.get().status !== 'loading') settings.set({ status: 'idle', mod: null });
+  forgetProfile((say) => sayLate(left, say));
+  places.set([]);
+  added.set(readAdded());
+  day.set(null);
+  dayAt.set(null);
+  side.set('awaited');
+  card.set({ text: t('Checking…'), loading: true });
+  updated.set('');
+  banner.set(null);
+}
+
+function takeAnswer(to, a, from) {
+  const key = seenKey(to);
+  if (from < (pressAnswers.get(key)?.from ?? 0)) return;
+  pressAnswers.set(key, { from, data: a, cached: Date.now(), asked: stamp() });
+  seen.set(key, pressAnswers.get(key));
+  if (key === seenKey(target.get())) card.set({ a });
+}
+
+async function outcomeOf(asked, one = null) {
+  const from = one?.n ?? stamp();
+  const to = one ? PLAN : target.get();
+  const account = accounts;
+  const { a, err } = await asked.then(
+    (answer) => ({ a: answer }),
+    (failure) => ({ err: failure }),
+  );
+  const isTaken = !err || err.replied === true;
+  const isOver = one !== null && one.date !== today();
+  if (account !== accounts) {
+    if (!one || isStranger(account)) return 'stranger';
+    if (isTaken || isOver || !isStillLost(one, planToday())) return 'gone';
+    sayLate(account, () => sayLost(one));
+    return 'gone';
+  }
+  if (one) settle(one, isTaken || isOver);
+  if (a) takeAnswer(to, a, from);
+  if (!one) return isTaken ? 'taken' : 'failed';
+  dropUntrue();
+  if (isTaken) return 'taken';
+  return !isOver && isLost(one, planToday()) ? 'failed' : 'gone';
+}
+
+const NOT_REMOVED = () => t("Couldn't remove that. Check your connection.");
+const NOT_PUT_BACK = () => t("Couldn't put that back. Check your connection.");
+
+async function answered(asked, action = null) {
+  const one = action && pressFor(action, day.get(), card.get().a);
+  if (one) dropUntrue();
+  const outcome = await outcomeOf(asked, one);
+  if (outcome === 'stranger') return;
+  if (one && outcome === 'failed') sayLost(one);
+  if (one || outcome === 'taken') refresh();
 }
 
 const UNDO_MS = 20_000;
@@ -711,42 +957,37 @@ const focusUndo = (key) =>
       document.querySelector(`.today-item.removed[data-key="${CSS.escape(key)}"]`),
   );
 
-async function removeFromToday(it, at, before) {
-  removed.set((m) => new Map(m).set(it.key, generation + 1));
+async function removeFromToday(it) {
+  const { items, date } = asShown(day.get());
+  if (date !== today()) return refresh();
+  const at = items.findIndex((x) => x.key === it.key);
+  const row = { it, at, before: items[at + 1]?.key ?? null, date };
+  const trip = { rows: [it], order: knownRows(day.get()).map((x) => x.key), date };
+  const removal = press(trip);
+  dropUntrue();
   focusUndo(it.key);
   const name = it.kind === 'home' ? t('The trip home') : it.label.split(' @ ')[0];
   const putBack = async () => {
     undo.set(null);
-    removed.set((m) => {
-      const next = new Map(m);
-      next.delete(it.key);
-      return next;
-    });
+    if (date !== today()) return refresh();
+    const back = press({ ...trip, isBack: true });
+    dropUntrue();
     focusSoon(() => document.querySelector(`.remove-today[data-key="${CSS.escape(it.key)}"]`) ?? document.getElementById('today-title'));
-    try {
-      card.set({ a: await signal({ kind: 'reset', trip: it.key }) });
-    } catch {
-      removed.set((m) => new Map(m).set(it.key, generation + 1));
-      showUndo({ it, at, before, text: t("Couldn't put that back. Check your connection."), undo: putBack });
+    const outcome = await outcomeOf(signal({ kind: 'reset', trip: it.key }), back);
+    if (outcome === 'failed') {
+      showUndo({ ...row, text: NOT_PUT_BACK(), undo: putBack });
       focusUndo(it.key);
-    } finally {
-      refresh();
     }
+    if (outcome !== 'stranger') refresh();
   };
-  showUndo({ it, at, before, text: t('{0} removed from today', name), undo: putBack });
-  try {
-    card.set({ a: await signal({ kind: 'skipped', trip: it.key }) });
-  } catch {
+  showUndo({ ...row, text: t('{0} removed from today', name), undo: putBack });
+  const outcome = await outcomeOf(signal({ kind: 'skipped', trip: it.key }), removal);
+  if (outcome === 'failed') {
     const lost = document.activeElement?.closest?.('.today-item.removed');
-    showUndo({ it, at, before: it.key, text: t("Couldn't remove that. Check your connection.") });
+    showUndo({ ...row, before: it.key, text: NOT_REMOVED() });
     if (lost) focusUndo(it.key);
-    removed.set((m) => {
-      const next = new Map(m);
-      next.delete(it.key);
-      return next;
-    });
   }
-  refresh();
+  if (outcome !== 'stranger') refresh();
 }
 
 const views = {};
@@ -763,13 +1004,13 @@ function markTab(next) {
 
 let meAsked = null;
 const askMe = () =>
-  (meAsked ??= get('/api/me').then(
-    (r) => r.data,
-    (err) => {
+  (meAsked ??= markNow()
+    .then(async (mark) => ({ mark, who: (await get('/api/me')).data }))
+    .then((found) => (isWho(found.who) ? found : Promise.reject(new Error('no account in the answer'))))
+    .catch((err) => {
       meAsked = null;
       throw err;
-    },
-  ));
+    }));
 
 const tabInAddress = () => tabOf(location.hash);
 
@@ -864,8 +1105,9 @@ async function openSettings() {
   }
   if (s.status === 'loading') return;
   settings.set({ status: 'loading', mod: null });
+  const account = accounts;
   try {
-    if (!me.get()) me.set(await askMe());
+    await askWho();
     const isHeld = profile.get() !== null;
     if (isHeld) reloadProfile().catch(() => {});
     const [mod] = await Promise.all([
@@ -874,11 +1116,14 @@ async function openSettings() {
       isHeld ? null : loadProfile(),
       loadCampus(),
     ]);
+    if (account !== accounts || !me.get()) throw new Error('the account changed');
     settings.set({ status: 'ready', mod });
     if (shared) mod.offerImport(shared);
     shared = null;
   } catch (err) {
-    settings.set({ status: err.message === 'signed out' ? 'idle' : 'failed', mod: null });
+    const isAnother = account !== accounts;
+    settings.set({ status: isAnother || err.message === 'signed out' ? 'idle' : 'failed', mod: null });
+    if (isAnother && tab.get() === 'settings') openSettings();
   }
 }
 
@@ -1113,7 +1358,17 @@ function Where() {
   `;
 }
 
-function OfflineCard({ item, step }) {
+const OFF_TODAY = {
+  away: () => t('Not on campus today'),
+  over: () => t('No more classes today'),
+  removed: (label) => t('{0} removed from today', label?.split(' @ ')[0] ?? t('The trip home')),
+};
+
+function OfflineCard({ item, step, label }) {
+  if (OFF_TODAY[step]) {
+    const text = OFF_TODAY[step](label);
+    return html`<div class="widget offline-plan"><h2 class="big">${text}</h2><${Say} text=${text} /></div>`;
+  }
   if (step === 'home') {
     return html`
       <div class="widget offline-plan">
@@ -1207,7 +1462,7 @@ function CardArea() {
       : c.a;
   useNowSky(useSkyPhase());
   const body = a
-    ? html`<${Card} a=${a} failed=${c.failed} sky onAnswer=${answered} onChoice=${refresh} onPlace=${(key) => choose({ kind: 'place', key })} />`
+    ? html`<${Card} a=${a} failed=${c.failed} sky onSend=${answered} onChoice=${refresh} onPlace=${(key) => choose({ kind: 'place', key })} />`
     : c.offline
       ? html`<${InSky} sky><${OfflineCard} ...${c.offline} /><//>`
       : c.loading
@@ -1304,9 +1559,12 @@ function GoLater() {
     const where = to.kind === 'place' ? { place: to.key } : { to: to.to, label: to.label };
     setSending(true);
     try {
+      const account = accounts;
+      const from = stamp();
       const a = await api(`/api/me/once${query(placeQuery(await placeNow()))}`, { method: 'POST', body: { ...where, atMin: at, date } });
-      target.set({ kind: 'plan' });
-      card.set({ a });
+      if (account !== accounts) return;
+      target.set(PLAN);
+      takeAnswer(PLAN, a, from);
       refresh();
       focusChosen();
       const time = clock(`${date}T${hhmmOf(at)}:00+08:00`);
@@ -1367,14 +1625,18 @@ function GoLater() {
   `;
 }
 
-function todayRows(plan, gone, bar) {
-  const items = (plan?.items ?? []).filter((it) => !gone.has(it.key));
-  const rows = items.map((it) => ({ it }));
-  if (bar?.it) {
+function useDay() {
+  useStore(pressed);
+  return asShown(useStore(day));
+}
+
+function todayRows(plan, bar) {
+  const rows = (plan?.items ?? []).map((it) => ({ it }));
+  if (bar?.it && bar.date === plan?.date) {
     const next = bar.before === null ? rows.length : rows.findIndex((r) => r.it.key === bar.before);
     rows.splice(next >= 0 ? next : Math.min(bar.at, rows.length), 0, { note: bar });
   }
-  return { items, rows };
+  return rows;
 }
 
 const TODAY_AWAITED = [
@@ -1383,8 +1645,8 @@ const TODAY_AWAITED = [
   ['4.2em', '56%', '72%'],
 ];
 
-const TodayAwaited = ({ failed }) => html`
-  <section class=${failed ? 'today today-failed' : 'today'} aria-busy=${failed ? undefined : 'true'} aria-hidden=${failed ? 'true' : undefined}>
+const TodayAwaited = () => html`
+  <section class="today" aria-busy="true">
     <h2 class="label">${t('Today')}</h2>
     <div class="today-list" aria-hidden="true">
       ${TODAY_AWAITED.map(([at, title, sub], i) => html`<div class="today-item" key=${i}><span class="at"><${Bar} w=${at} /></span><span class="what"><span class="title"><${Bar} w=${title} /></span><span class="sub"><${Bar} w=${sub} /></span></span></div>`)}
@@ -1392,14 +1654,25 @@ const TodayAwaited = ({ failed }) => html`
   </section>
 `;
 
+function useTodayOld() {
+  const listAt = useStore(dayAt);
+  const { a, under } = useStore(card);
+  const next = useStore(target).kind === 'plan' ? (a ?? under ?? null) : null;
+  const now = serverNow();
+  useRedrawAt(todayTurnsAt(listAt, now, next));
+  return todayOld(listAt, now, next);
+}
+
 function Today({ awaited = null }) {
-  const plan = useStore(day);
-  const gone = useStore(removed);
+  const plan = useDay();
   const bar = useStore(undo);
-  const { items, rows } = todayRows(plan, gone, bar);
-  if (!rows.length) return awaited && html`<${TodayAwaited} failed=${awaited === 'failed'} />`;
+  const old = useTodayOld();
+  useRedrawAt(midnightAfter(serverNow()));
+  const takesPresses = plan?.date === today();
+  const rows = todayRows(plan, bar?.date === today() ? bar : null);
+  if (!rows.length) return awaited === 'awaited' && html`<${TodayAwaited} />`;
   return html`
-    <section class="today" aria-labelledby="today-title">
+    <section class=${old ? 'today old' : 'today'} aria-labelledby="today-title">
       <h2 class="label" id="today-title" tabindex="-1">${t('Today')}</h2>
       <ol class="today-list">
         ${rows.map(({ it, note }) => {
@@ -1426,7 +1699,7 @@ function Today({ awaited = null }) {
             <li class=${`today-item ${it.status}`} key=${it.key}>
               <span class="at">${clock(it.startsAt)}</span>
               <span class="what"><span class="title">${title}</span>${sub && html`<span class="sub">${sub}</span>`}</span>
-              ${it.removable && html`<button type="button" class="remove-today" data-key=${it.key} aria-label=${t('Remove {0} from today', title)} onClick=${() => removeFromToday(it, items.indexOf(it), items[items.indexOf(it) + 1]?.key ?? null)}>×</button>`}
+              ${it.removable && takesPresses && html`<button type="button" class="remove-today" data-key=${it.key} aria-label=${t('Remove {0} from today', title)} onClick=${() => removeFromToday(it)}>×</button>`}
             </li>
           `;
         })}
@@ -1513,9 +1786,10 @@ function SettingsSkeleton() {
 function SettingsArea() {
   const s = useStore(settings);
   const who = useStore(me);
+  const p = useStore(profile);
   const notify = useStore(push);
   if (s.status === 'failed') return html`<p class="hint">${t('Settings need a connection.')}</p>`;
-  if (s.status !== 'ready') return html`<${SettingsSkeleton} />`;
+  if (s.status !== 'ready' || !p) return html`<${SettingsSkeleton} />`;
   const Settings = s.mod.Settings;
   const canNotify = pushable && !(iPhone && !standalone);
   return html`<${Settings} me=${who} inApp sky Notify=${canNotify ? Notify : null} notifyOn=${notify.on} />`;
@@ -1577,10 +1851,9 @@ function TabBar() {
 function useNowSplit() {
   const wide = useMedia('(min-width: 800px)');
   const awaited = useStore(side);
-  const plan = useStore(day);
-  const gone = useStore(removed);
+  const plan = useDay();
   const bar = useStore(undo);
-  const split = wide && (awaited !== null || todayRows(plan, gone, bar).rows.length > 0);
+  const split = wide && (awaited !== null || todayRows(plan, bar).length > 0);
   useLayoutEffect(() => {
     document.body.classList.toggle('now-split', split);
   }, [split]);
@@ -1597,6 +1870,7 @@ function NowSide() {
     if (!el || !tab) return;
     const place = () => {
       tab.style.setProperty('--side-h', `${el.offsetHeight}px`);
+      tab.style.setProperty('--side-gap', el.offsetHeight ? '12px' : '0px');
       tab.style.setProperty('--foot-h', `${foot?.offsetHeight ?? 0}px`);
     };
     place();
@@ -1606,6 +1880,7 @@ function NowSide() {
     return () => {
       seen.disconnect();
       tab.style.removeProperty('--side-h');
+      tab.style.removeProperty('--side-gap');
       tab.style.removeProperty('--foot-h');
     };
   }, []);
@@ -1655,10 +1930,18 @@ function App() {
 
 const KEPT_WAIT_MS = 50;
 
+async function pressedElsewhere() {
+  await readPressed([{ data: day.get(), asked: day.get()?.asked }]);
+  const shown = seen.get(seenKey(target.get()));
+  if (card.get().a && shown && isRemoved(target.get(), shown)) drawSeen();
+  await refresh();
+}
+
 async function start() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   navigator.serviceWorker?.addEventListener('message', (e) => {
-    if (e.data?.kind === 'refresh') refresh();
+    if (e.data?.kind === 'refresh') pressedElsewhere();
+    if (e.data?.kind === 'account') accountChanged(e.data);
   });
   campusRefused.subscribe((refused) => refused && signedOut().catch(() => {}));
   shared = sharedLink();
@@ -1686,7 +1969,7 @@ async function start() {
   await keptDrawn;
   const first = refresh({ launch: true });
   try {
-    me.set(await askMe());
+    await askWho();
   } catch (err) {
     if (err.message === 'signed out') return;
   }

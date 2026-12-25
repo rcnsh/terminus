@@ -12,6 +12,7 @@ import {
   Tile,
   Tiles,
   ago,
+  bytes,
   dayLong,
   dayShort,
   dur,
@@ -105,19 +106,47 @@ export const SECTIONS = [
 ];
 
 const CRON_WARN = 10;
+const CLEAN_UP = 'cron clean-up: ';
+const nearFull = (db) => db?.bytes != null && db.bytes >= db.alertBytes;
 
 export function attention(s, d) {
   const out = [];
   if (s.feed && !s.feed.up) out.push(['bad', `The NUS feed is down, since ${when(s.feed.since)}.`, '#/feed']);
   const open = (s.incidents ?? []).find((i) => !i.end);
   if (open && s.feed?.up) out.push(['warn', `An outage from ${when(open.start)} is still open.`, '#/feed']);
+  if (nearFull(s.database))
+    out.push([
+      'bad',
+      `The database is ${pct(share(s.database.bytes, s.database.maxBytes))} full: ${bytes(s.database.bytes)} of ${bytes(s.database.maxBytes)}.`,
+      '#/accounts',
+    ]);
+  const mails = s.signInMail ?? [];
+  const lastOf = (key) =>
+    mails
+      .map((x) => x[key])
+      .filter(Boolean)
+      .sort()
+      .at(-1);
+  const refused = sum(mails.map((x) => x.refused));
+  const failed = sum(mails.map((x) => x.failed));
+  if (refused)
+    out.push([
+      'warn',
+      `At least ${plural(refused, 'sign-in email')} refused today, the last ${when(lastOf('lastRefused'))}.`,
+      '#/accounts',
+    ]);
+  if (failed)
+    out.push(['warn', `${plural(failed, 'sign-in email')} could not be sent today, the last ${when(lastOf('lastFailed'))}.`, '#/accounts']);
   if (!s.analytics) out.push(['info', 'Analytics Engine isn’t connected: answers, crashes and active accounts are missing.', '#/answers']);
   else if (s.analytics.error) out.push(['bad', `Analytics Engine: ${s.analytics.error}`, '#/answers']);
   if (d.rate7 != null && d.rate7 > 0.02)
     out.push(['warn', `${pct(d.rate7, 1)} as many failed requests as answers this week.`, '#/answers']);
-  for (const e of d.an?.errors ?? [])
-    if (e.route.startsWith('cron ') && Number(e.n) >= CRON_WARN)
-      out.push(['warn', `The cron’s ${e.route.slice(5)} step failed ${plural(Number(e.n), 'time')} this week.`, '#/answers']);
+  const failing = (d.an?.errors ?? []).filter((e) => e.route.startsWith('cron ') && Number(e.n) >= CRON_WARN);
+  const times = (e) => plural(Number(e.n), 'time');
+  for (const e of failing)
+    if (!e.route.startsWith(CLEAN_UP)) out.push(['warn', `The cron’s ${e.route.slice(5)} step failed ${times(e)} this week.`, '#/answers']);
+  const parts = failing.filter((e) => e.route.startsWith(CLEAN_UP)).map((e) => `${e.route.slice(CLEAN_UP.length)} ${times(e)}`);
+  if (parts.length) out.push(['warn', `Parts of the cron’s clean-up failed this week: ${parts.join(', ')}.`, '#/answers']);
   if (d.crashFatal) out.push(['warn', `${plural(d.crashFatal, 'crash', 'crashes')} closed an app this week.`, '#/crashes']);
   else if (d.crashReports) out.push(['info', `${plural(d.crashReports, 'error report')} from the apps this week.`, '#/crashes']);
   if (s.feedback?.last7d) out.push(['info', `${plural(s.feedback.last7d, 'report')} from users this week.`, '#/reports']);
@@ -346,6 +375,38 @@ function ActiveAccounts({ s, d }) {
   `;
 }
 
+const ASKED_FOR_EMAIL = {
+  known: 'Website, with an account',
+  new: 'Website, new',
+  'app-known': 'Apps, with an account',
+  app: 'Apps, new',
+};
+
+function SignInMail({ s }) {
+  const rows = (s.signInMail ?? []).map((x) => ({
+    ...x,
+    key: x.share,
+    who: ASKED_FOR_EMAIL[x.share] ?? x.share,
+    last: [x.lastRefused, x.lastFailed].filter(Boolean).sort().at(-1) ?? null,
+  }));
+  return html`
+    <${Card} title="Sign-in emails today" sub="Since 08:00, when each day’s count starts. More than those shown may have been refused.">
+      <${Table}
+        cols=${[
+          { key: 'who', label: 'Asked for by' },
+          { key: 'sent', label: 'Sent', num: true },
+          { key: 'refused', label: 'Refused', num: true },
+          { key: 'failed', label: 'Could not be sent', num: true },
+          { key: 'last', label: 'Last one not sent', fmt: (v) => (v ? when(v) : '—') },
+        ]}
+        rows=${rows}
+        sort=${{ key: 'sent', dir: 'desc' }}
+        empty="None asked for yet."
+      />
+    <//>
+  `;
+}
+
 export function Accounts({ s, d }) {
   const a = s.accounts ?? {};
   const ap = s.apps ?? {};
@@ -359,7 +420,13 @@ export function Accounts({ s, d }) {
       <${Tile} k="With a timetable" n=${a.withTimetable} sub=${pct(share(a.withTimetable, a.total)) + ' of accounts'} />
       <${Tile} k="With home stops" n=${a.withHome} sub=${pct(share(a.withHome, a.total)) + ' of accounts'} />
       <${Tile} k="Without an email" n=${a.anonymous} sub=${pct(share(a.anonymous, a.total)) + ' of accounts'} />
-      <${Tile} k="Web sessions this week" n=${a.webSessions7d} />
+      <${Tile}
+        k="Database"
+        n=${s.database?.bytes ?? null}
+        show=${bytes}
+        tone=${nearFull(s.database) ? 'bad' : ''}
+        sub=${s.database?.bytes != null ? `of ${bytes(s.database.maxBytes)} at most` : null}
+      />
     <//>
     <div class="grid two">
       <${Card} title="Sign-ups, last 30 days" tools=${html`<${Segmented}
@@ -393,6 +460,7 @@ export function Accounts({ s, d }) {
         />
       <//>
     </div>
+    <${SignInMail} s=${s} />
     <${ActiveAccounts} s=${s} d=${d} />
     <${Settings} s=${s} />
   `;
@@ -768,7 +836,7 @@ export function Answers({ s, d }) {
           sort=${{ key: 'n', dir: 'desc' }}
         />
       <//>
-      <${Card} title="Errors by route, this week" sub="The ten routes with the most.">
+      <${Card} title="Errors by route, this week" sub="The ten routes with the most, and every cron step that failed.">
         <${Table}
           cols=${[
             { key: 'route', label: 'Route', cell: (r) => html`<code>${r.route}</code>` },
@@ -1297,7 +1365,7 @@ export const SWITCHES = [
   [
     'timing',
     'App timings',
-    'How long the apps and the website take to open, change tabs, draw the map and save, by app version and Wi-Fi or mobile data. No account, device or place. Nothing is sent while this is off.',
+    'How long the apps and the website take to open, change tabs, draw the map and save, by app version, Wi-Fi or mobile data, and HTTP version. No account, device or place. Nothing is sent while this is off.',
   ],
 ];
 

@@ -6,6 +6,7 @@ export const DAY = 86_400_000;
 
 export const fmt = (n) => Number(n ?? 0).toLocaleString('en-SG');
 export const pct = (x, digits = 0) => (x == null || Number.isNaN(x) ? '—' : `${(x * 100).toFixed(digits)}%`);
+export const bytes = (n) => (n < 1e9 ? `${Number((n / 1e6).toFixed(1))} MB` : `${Number((n / 1e9).toFixed(1))} GB`);
 export const share = (n, d) => (d ? n / d : null);
 export const when = (iso) =>
   new Date(iso).toLocaleString('en-SG', { ...TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });

@@ -998,6 +998,7 @@ export function Language() {
               try {
                 await saveNow((x) => (x.lang = v));
               } catch (err) {
+                if (err.isMoved) return;
                 toast(err.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'), { error: true });
                 setLangTry((n) => n + 1);
                 return;

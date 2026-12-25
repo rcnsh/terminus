@@ -7,9 +7,47 @@ import { Celestial, Horizon, NightSky } from './sky.js';
 export const showsTiming = (a) =>
   Boolean(a.timing?.text) && !a.card?.ride && !a.detail?.toLowerCase().includes(a.timing.text.toLowerCase());
 
-export const fromEarlierDay = (a) => Boolean(a?.asOf) && sgtDate(Date.parse(a.asOf)) < sgtDate(serverNow());
+export const midnightAfter = (ms) => Date.parse(`${sgtDate(ms + 86_400_000)}T00:00:00+08:00`);
 
-export const isStale = (a) => !a?.card || fromEarlierDay(a) || (a.card.staleAt ? serverNow() >= Date.parse(a.card.staleAt) : false);
+export const fromEarlierDay = (a, now = serverNow()) => Boolean(a?.asOf) && now >= midnightAfter(Date.parse(a.asOf));
+
+function goesOldAt(a) {
+  const times = [a?.card?.staleAt && Date.parse(a.card.staleAt), a?.asOf && midnightAfter(Date.parse(a.asOf))].filter(Boolean);
+  return times.length ? Math.min(...times) : null;
+}
+
+export const isStale = (a, now = serverNow()) => !a?.card || now >= (goesOldAt(a) ?? Infinity);
+
+const LIST_OLD_MS = 15 * 60_000;
+
+export function todayOld(listAt, now, next) {
+  if (listAt === null || now - listAt >= LIST_OLD_MS) return true;
+  if (next === null || !isStale(next, now)) return false;
+  const cardOldAt = goesOldAt(next);
+  return cardOldAt === null || listAt < cardOldAt;
+}
+
+export function todayTurnsAt(listAt, now, next) {
+  const ahead = [listAt === null ? null : listAt + LIST_OLD_MS, goesOldAt(next)].filter((at) => at !== null && at > now);
+  return ahead.length ? Math.min(...ahead) : null;
+}
+
+const SHORTEST_WAIT_MS = 50;
+const LONGEST_WAIT_MS = 2 ** 31 - 1;
+const waitUntil = (at) => Math.min(LONGEST_WAIT_MS, Math.max(0, at - serverNow()) + SHORTEST_WAIT_MS);
+
+export function useRedrawAt(at) {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (!Number.isFinite(at)) return;
+    let timer;
+    const wait = () => {
+      timer = setTimeout(() => (serverNow() < at ? wait() : redraw((n) => n + 1)), waitUntil(at));
+    };
+    wait();
+    return () => clearTimeout(timer);
+  }, [at]);
+}
 
 export const leaveHead = (a) => (a.card.phase !== 'waiting' && serverNow() >= Date.parse(a.leave.at) ? t('Leave now') : a.card.leaveBy);
 
@@ -156,8 +194,9 @@ function Busy({ onClick, class: cls, children, disabled = false, ...props }) {
   `;
 }
 
-function Actions({ a, onAnswer, onChoice }) {
-  const list = a.card?.actions ?? [];
+function Actions({ a, onSend, onChoice }) {
+  useRedrawAt(midnightAfter(serverNow()));
+  const list = fromEarlierDay(a) ? [] : (a.card?.actions ?? []);
   return html`
     ${
       list.length > 0 &&
@@ -166,7 +205,7 @@ function Actions({ a, onAnswer, onChoice }) {
         (x, i) => html`<${Busy}
           key=${x.id}
           class=${`btn small ${i === 0 && x.id !== 'skipped' && x.id !== 'reset' ? 'accent' : 'ghost'}`}
-          onClick=${async () => onAnswer(await signal({ kind: x.id, trip: x.trip }))}
+          onClick=${() => (fromEarlierDay(a) ? onChoice?.() : onSend(signal({ kind: x.id, trip: x.trip }), x))}
         >${x.label}<//>`,
       )}
     </div>`
@@ -177,10 +216,10 @@ function Actions({ a, onAnswer, onChoice }) {
 
 const stepTo = (body) => api(`/api/me/step${hour12() ? '?h12=1' : ''}`, { method: 'POST', body });
 
-function StepBus({ a, onAnswer }) {
+function StepBus({ a, onSend }) {
   const s = a.card?.step ?? null;
   if (!s) return null;
-  const go = (to, dir) => async () => onAnswer(await stepTo({ trip: s.trip, to, ...(dir ? { dir } : {}) }));
+  const go = (to, dir) => () => onSend(stepTo({ trip: s.trip, to, ...(dir ? { dir } : {}) }));
   return html`
     <div class="step-bus">
       <${Busy} class="btn small ghost" disabled=${!s.earlier} onClick=${go(s.earlier, 'earlier')}>‹ ${s.earlierLabel}<//>
@@ -264,16 +303,19 @@ const OldCard = ({ a, sky, failed, children }) => html`
   </div>
 `;
 
-export function Card({ a, onAnswer, onChoice, onPlace = null, chips = false, sky = false, failed = false }) {
-  const [, restale] = useState(0);
-  const staleAt = a.card?.staleAt ? Date.parse(a.card.staleAt) : null;
-  useEffect(() => {
-    if (!staleAt || serverNow() >= staleAt) return;
-    const timer = setTimeout(() => restale((n) => n + 1), staleAt - serverNow() + 50);
-    return () => clearTimeout(timer);
-  }, [staleAt]);
-  const actions = html`<${Actions} a=${a} onAnswer=${onAnswer} onChoice=${onChoice} />`;
-  const steps = html`<${StepBus} a=${a} onAnswer=${onAnswer} />`;
+export function Card({
+  a,
+  onAnswer,
+  onSend = async (asked) => onAnswer(await asked),
+  onChoice,
+  onPlace = null,
+  chips = false,
+  sky = false,
+  failed = false,
+}) {
+  useRedrawAt(isStale(a) ? null : goesOldAt(a));
+  const actions = html`<${Actions} a=${a} onSend=${onSend} onChoice=${onChoice} />`;
+  const steps = html`<${StepBus} a=${a} onSend=${onSend} />`;
   const row = html`${chips && html`<${Chips} a=${a} />`}<${SayCard} a=${a} />`;
   if (isStale(a)) return html`<${OldCard} a=${a} sky=${sky} failed=${failed}>${actions}${row}<//>`;
   if (a.mode === 'rest' || a.mode === 'free')

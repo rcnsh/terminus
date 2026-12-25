@@ -1,5 +1,17 @@
 import { Fill, MARK, Rich, html, render, store, useEffect, useInterval, useRef, useState, useStore } from '../assets/ui.js';
-import { SAY_KEY, api, carryTiming, dropTiming, endTiming, forgetAccountHere, hour12, leaveAccount, startTiming, t } from './dom.js';
+import {
+  SAY_KEY,
+  api,
+  carryTiming,
+  dropTiming,
+  endTiming,
+  forgetAccountHere,
+  hour12,
+  leaveAccount,
+  setClockPref,
+  startTiming,
+  t,
+} from './dom.js';
 import { Card, Message, Report } from './preview.js';
 import { Toast, campusRefused, loadCampus, loadProfile, saves, startDraft, startProfile, toast, walkSpeed } from './profile.js';
 import { Livery } from './livery.js';
@@ -74,8 +86,26 @@ async function createAccount() {
   }
 }
 
+function OtherWays({ adding, busy, error, onNoEmail }) {
+  return html`
+    <div class="signin-other">
+      <h2>${t('If no code comes')}</h2>
+      ${
+        adding
+          ? html`<p class="signin-alt">${t('Your settings are kept. Use terminus as you are and add your email later.')}</p>`
+          : html`<p class="signin-alt"><button type="button" class="link-btn" disabled=${busy} onClick=${onNoEmail}>${t('Use terminus in this browser only')}</button></p>
+            <p class="hint small">${t('Start now and add your email later.')}</p>
+            <p class="form-error" role="alert">${error}</p>
+            <p class="signin-alt">${t('Or use the Android, iPhone or Mac app')}</p>
+            <p class="hint small">${t('Tap “Pair with a code instead”. The code comes from a device that’s already signed in: Settings, then Add a device.')}</p>`
+      }
+    </div>
+  `;
+}
+
 function SignIn({ adding }) {
   const [step, setStep] = useState('login');
+  const [turnedAway, setTurnedAway] = useState(false);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -94,10 +124,11 @@ function SignIn({ adding }) {
     setError('');
     setBusy(true);
     try {
-      await api('/api/auth/login', {
+      const asked = await api('/api/auth/login', {
         method: 'POST',
         body: { email: email.trim(), ...(NEXT ? { next: NEXT } : {}) },
       });
+      setTurnedAway(asked.busy === true);
       setCode('');
       setCodeError('');
       setStep('sent');
@@ -112,8 +143,10 @@ function SignIn({ adding }) {
     setCodeError('');
     setBusy(true);
     try {
-      await api('/api/auth/code', { method: 'POST', body: { email: email.trim(), code: value } });
-      location.reload();
+      const signedIn = await api('/api/auth/code', { method: 'POST', body: { email: email.trim(), code: value } });
+      if (!NEXT || !signedIn.me || signedIn.me.onboarding === 'full') return location.reload();
+      setClockPref(signedIn.profile.clock);
+      location.replace(NEXT);
     } catch (err) {
       setCodeError(err.message);
       setBusy(false);
@@ -204,7 +237,7 @@ function SignIn({ adding }) {
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>
           </div>
           <h1>${t('Check your inbox')}</h1>
-          <p class="hint" id="sent-hint"><${Fill} text=${t('We sent a code to {0}. Type it here, or open the link in the same email on this device. Both work once, for 15 minutes.', MARK)} parts=${[html`<strong>${email}</strong>`]} /></p>
+          <p class="hint" id="sent-hint"><${Fill} text=${turnedAway ? t('Sign-in emails are busy, so a code may not reach {0}. If it does, type it here, or open the link in the same email on this device. Both work once, for 15 minutes.', MARK) : t('We sent a code to {0}. Type it here, or open the link in the same email on this device. Both work once, for 15 minutes.', MARK)} parts=${[html`<strong>${email}</strong>`]} /></p>
         </div>
         <div class="signin-form">
           <form
@@ -238,6 +271,7 @@ function SignIn({ adding }) {
             <button type="submit" class="btn accent wide" disabled=${busy}>${t('Sign in')}</button>
           </form>
           <p class="form-error" id="code-error" role="alert">${codeError}</p>
+          ${turnedAway && html`<${OtherWays} adding=${adding} busy=${busy} error=${error} onNoEmail=${noEmail} />`}
           <p class="hint small">
             <${Fill}
               text=${t('No email after a minute? Check spam, or {0}.', MARK)}

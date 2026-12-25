@@ -1,9 +1,10 @@
 const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+const LONGEST_MS = 2 ** 31 - 1;
 let now = 0;
 let held = [];
 
 globalThis.setTimeout = (f, ms = 0, ...args) => {
-  if (!(ms > 0)) return real.setTimeout(f, 0, ...args);
+  if (!(ms > 0) || ms > LONGEST_MS) return real.setTimeout(f, 0, ...args);
   const timer = { ms, at: now + ms, run: () => f(...args) };
   held.push(timer);
   return timer;
