@@ -1,4 +1,3 @@
-import CoreLocation
 import Foundation
 import Testing
 
@@ -12,7 +11,6 @@ extension TokenStoreTests {
         await until { app.plan != nil && FakeServer.asked.contains("/api/me/day") }
         app.selectNearby()
         await until { app.nearby != nil }
-        #expect(app.nearby != nil)
         app.select(.place(key: "mrt"))
         await until { app.shown != nil }
         #expect(app.shown != nil && app.day == nil)
@@ -34,7 +32,6 @@ extension TokenStoreTests {
         await until { FakeServer.asked.filter { $0 == "/api/me/day" }.count == 2 }
         FakeServer.release("/api/me/day")
         await until { app.day != nil }
-        #expect(app.day != nil)
     }
 
     @MainActor @Test func aKeptDayIsAskedForAgainOnceTheServerIsBack() async throws {
@@ -238,8 +235,7 @@ extension TokenStoreTests {
         FakeServer.answer("/api/me/day", status: 503)
         FakeServer.answer(signal, status: 200)
         FakeServer.answer(signal, to: FakeServer.token, with: #"{"label":"AWAY","mode":"free","places":[]}"#)
-        app.signal(CardAction(id: "away", label: "", trip: "a"))
-        await until(within: 5) { FakeServer.waiting(signal) == 1 }
+        await skipTheDay(in: app)
         #expect(shown(app) == "abc")
         FakeServer.release(signal)
         await until(within: 5) { app.plan?.label == "AWAY" && !app.signalling }
@@ -275,8 +271,7 @@ extension TokenStoreTests {
     @MainActor @Test func aDayThatCouldNotBeSkippedKeepsItsTrips() async throws {
         let app = await today("abc")
         defer { quit(app) }
-        app.signal(CardAction(id: "away", label: "", trip: "a"))
-        await until(within: 5) { FakeServer.waiting("/api/me/signal") == 1 }
+        await skipTheDay(in: app)
         FakeServer.release("/api/me/signal")
         await until(within: 5) { !app.signalling }
         #expect(app.error != nil && shown(app) == "abc" && shown(launchedOfflineAfterQuitting(app)) == "abc")
@@ -291,8 +286,7 @@ extension TokenStoreTests {
         try await remove("b", from: app)
         if takenFirst { FakeServer.releaseNth(0, signal) }
         if takenFirst { await until(within: 5) { app.plan?.label == "WITHOUT B" } }
-        app.undoRemove()
-        await until(within: 5) { FakeServer.waiting(signal) == (takenFirst ? 1 : 2) }
+        await undo(in: app)
         FakeServer.answer(signal, status: 500)
         FakeServer.releaseNth(takenFirst ? 0 : 1, signal)
         await until(within: 5) { app.error != nil }
@@ -376,8 +370,7 @@ extension TokenStoreTests {
         defer { quit(app) }
         FakeServer.answer(signal, status: 200)
         try await remove("b", from: app)
-        app.undoRemove()
-        await until(within: 5) { FakeServer.waiting(signal) == 2 }
+        await undo(in: app)
         FakeServer.releaseNth(1, signal)
         await until(within: 5) { shown(app) == "abc" }
         try await remove("b", from: app)
@@ -395,8 +388,7 @@ extension TokenStoreTests {
         let app = await today("abc")
         defer { quit(app) }
         try await remove("b", from: app)
-        app.undoRemove()
-        await until(within: 5) { FakeServer.waiting("/api/me/signal") == 2 }
+        await undo(in: app)
         if undoTaken {
             FakeServer.answer("/api/me/signal", status: 200)
             FakeServer.releaseNth(1, "/api/me/signal")
@@ -414,8 +406,7 @@ extension TokenStoreTests {
         let app = await today("abc")
         defer { quit(app) }
         try await remove("b", from: app)
-        app.signal(CardAction(id: "away", label: "", trip: "a"))
-        await until(within: 5) { FakeServer.waiting(signal) == 2 }
+        await skipTheDay(in: app)
         FakeServer.answer("/api/me/day", to: FakeServer.token, with: list(""))
         FakeServer.answer("/api/me/day", status: newerList ? 200 : 503)
         FakeServer.answer(signal, status: 200)
@@ -649,8 +640,7 @@ extension TokenStoreTests {
         let app = await today("ab")
         defer { quit(app) }
         FakeServer.answer(signal, status: 200)
-        app.signal(CardAction(id: "away", label: "", trip: "a"))
-        await until(within: 5) { FakeServer.waiting(signal) == 1 }
+        await skipTheDay(in: app)
         try turnTheServersClock(by: 0)
         FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("cd"))
         app.dayFetched = nil
@@ -676,8 +666,7 @@ extension TokenStoreTests {
         app.planFetched = nil
         await app.refresh(waiting: false)
         await until(within: 5) { FakeServer.waiting("/api/me/day") == 1 && !app.loading }
-        app.signal(CardAction(id: "away", label: "", trip: "a"))
-        await until(within: 5) { FakeServer.waiting(signal) == 1 }
+        await skipTheDay(in: app)
         FakeServer.releaseNth(0, "/api/me/day", saying: list("cd"))
         await until(within: 5) { shown(app) == "cd" }
         FakeServer.answer("/api/me/day", status: 503)
@@ -712,8 +701,8 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test(arguments: ["skipped", "away"]) func aListPutAsideBeforeAPressBringsNothingBack(_ press: String) async throws {
-        let place = Moving()
-        let locator = Locator(standIn: place, longestS: 0.2, nearbyS: 0.1)
+        let fake = FakePlace(held: place())
+        let locator = Locator(standIn: fake, longestS: 0.2, nearbyS: 0.1)
         let app = await launched(holding: ["/api/me/next", "/api/me/day"], from: locator)
         defer { quit(app) }
         let (cards, lists) = ({ FakeServer.waiting("/api/me/next") }, { FakeServer.waiting("/api/me/day") })
@@ -723,7 +712,7 @@ extension TokenStoreTests {
         app.stop()
         FakeServer.releaseNth(0, "/api/me/day", saying: "nonsense")
         try await Task.sleep(for: .milliseconds(100))
-        place.metres = 400
+        fake.held = place(400)
         let moved = Task { await app.refresh(waiting: true) }
         await until(within: 5) { cards() == 1 && lists() == 1 }
         FakeServer.answer("/api/me/next", status: 503)
@@ -769,17 +758,6 @@ extension TokenStoreTests {
         await until(within: 5) { app.plan?.label == "NEWEST" }
         #expect(shown(app) == (undoing ? "abc" : "c"))
     }
-}
-
-@MainActor private final class Moving: PlaceStandIn {
-    var status = CLAuthorizationStatus.authorizedAlways
-    var metres = 0.0
-    var held: CLLocation? {
-        CLLocation(
-            coordinate: CLLocationCoordinate2D(latitude: 1.2915 + metres / 111_320, longitude: 103.7828), altitude: 0,
-            horizontalAccuracy: 10, verticalAccuracy: 10, timestamp: Date())
-    }
-    func next() async -> CLLocation? { held }
 }
 
 private func list(_ keys: String) -> String {

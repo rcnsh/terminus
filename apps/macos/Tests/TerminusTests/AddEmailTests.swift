@@ -72,9 +72,7 @@ extension TokenStoreTests {
     @MainActor @Test func aJoinThatFailsLeavesTheAccountThatWasThereAndCanBeTriedAgain() async {
         let app = await withItsMarkLost(ending: "choose")
         defer { leave(app) }
-        await asksForACode(app)
-        app.enterCode("123456")
-        await until(within: 5) { app.chooseSetup != nil }
+        await asksWhichToKeep(app)
         FakeServer.answer("/api/auth/app/merge", status: 503)
         app.keepSetup(mac: true)
         await until(within: 5) { app.signInError != nil && !app.signingIn }
