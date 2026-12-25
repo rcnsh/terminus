@@ -24,6 +24,13 @@ function setup(files) {
 }
 const body = async (res) => new Uint8Array(await res.arrayBuffer());
 
+test('a map file that is not in R2 is a 404, for the tiles and for a font', async () => {
+  const { get } = setup(new Map());
+  assert.equal((await get('/map/campus.pmtiles', { range: 'bytes=0-99' })).status, 404);
+  assert.equal((await get('/map/campus.pmtiles')).status, 404);
+  assert.equal((await get('/map/fonts/Noto%20Sans%20Regular/0-255.pbf')).status, 404);
+});
+
 test('with no edge cache, R2 answers itself: its range, its 304, its 404', async () => {
   const data = bytesOf(3);
   const { get } = setup(new Map([['map/campus.pmtiles', data]]));
