@@ -5,6 +5,8 @@ import { memoryStorage, web } from './_web.mjs';
 
 const { Accounts, attention, derive, keyRows } = await web('admin/views.js');
 const { html, render } = await web('assets/ui.js');
+const { Chart, ticks } = await web('admin/charts.js');
+const { Table } = await web('admin/parts.js');
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -312,4 +314,119 @@ test('Accounts shows today’s sign-in emails by who asked, where the Overview�
     [false, true, true, false],
   );
   for (const none of [[], undefined]) assert.deepEqual(cells(none), [['None asked for yet.']]);
+});
+
+test('a chart of whole counts labels its axis in whole numbers, whatever its highest bar', () => {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  const axis = (top) => {
+    render(null, root);
+    render(
+      html`<${Chart} rows=${[{ label: '23 Oct', short: '23', values: [top] }]} series=${[{ name: 'Sign-ups', color: '#000' }]} />`,
+      root,
+    );
+    return [...root.querySelectorAll('g > text.tick')].map((x) => x.textContent);
+  };
+  assert.deepEqual(axis(8), ['0', '2', '4', '6', '8']);
+  assert.deepEqual(axis(9), ['0', '5', '10']);
+  assert.deepEqual(axis(10), ['0', '5', '10']);
+  for (let top = 1; top <= 1_000; top++) {
+    const ys = ticks(top);
+    assert.ok(ys.every(Number.isInteger), `${top}: ${ys}`);
+    assert.ok(ys[0] === 0 && ys.at(-1) >= top, `${top}: ${ys}`);
+  }
+  assert.deepEqual(ticks(10, 4, false), [0, 2.5, 5, 7.5, 10], 'a chart of seconds or shares may still step by 2.5');
+});
+
+test('sorting a table keeps the rows with no value last, upwards and downwards', async () => {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  const cols = [
+    { key: 'date', label: 'Day' },
+    { key: 'feed', label: 'Feed', num: true, fmt: (v) => v ?? '—' },
+    { key: 'unsent', label: 'Last one not sent' },
+  ];
+  const rows = [
+    { date: '20 Oct', feed: 5, unsent: 'b' },
+    { date: '21 Oct', feed: null, unsent: null },
+    { date: '22 Oct', feed: 9, unsent: 'c' },
+    { date: '23 Oct', feed: undefined, unsent: undefined },
+    { date: '24 Oct', feed: 7, unsent: 'a' },
+  ];
+  render(html`<${Table} cols=${cols} rows=${rows} />`, root);
+  const column = (i) => [...root.querySelectorAll('tbody tr')].map((tr) => tr.querySelectorAll('td')[i].textContent.trim());
+  const click = async (label) => {
+    [...root.querySelectorAll('th button')].find((b) => b.textContent.includes(label)).click();
+    await settle();
+    return root.querySelector('th[aria-sort]:not([aria-sort="none"])').getAttribute('aria-sort');
+  };
+  assert.equal(await click('Feed'), 'descending');
+  assert.deepEqual(column(1), ['9', '7', '5', '—', '—']);
+  assert.equal(await click('Feed'), 'ascending');
+  assert.deepEqual(column(1), ['5', '7', '9', '—', '—']);
+  assert.equal(await click('Last one not sent'), 'ascending');
+  assert.deepEqual(column(2), ['a', 'b', 'c', '—', '—']);
+  assert.equal(await click('Last one not sent'), 'descending');
+  assert.deepEqual(column(2), ['c', 'b', 'a', '—', '—']);
+  assert.deepEqual(column(0), ['22 Oct', '20 Oct', '24 Oct', '21 Oct', '23 Oct'], 'and in the order they came in');
+});
+
+test('the Timelapse: a day that fails to load after another was picked, or after Lock, says nothing', async (t) => {
+  const w = page({ url: 'https://terminus.run/admin/#/timelapse', html: '<div id="root"></div>' });
+  globalThis.Image = w.Image;
+  const [NEWEST, OLDER] = ['2026-11-06', '2026-11-05'];
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    if (String(url) === '/api/timelapse/days')
+      return Response.json({ days: [NEWEST, OLDER].map((date) => ({ date, closed: true, bytes: 1_000 })), recording: null });
+    return new Promise((_, fail) => asked.push({ date: String(url).split('/').at(-1), fail: () => fail(new Error('offline')) }));
+  };
+  const { Timelapse, connect, forget } = await web('admin/timelapse/timelapse.js?stale');
+  connect({ token: () => 'token', signedOut() {} });
+  const root = document.getElementById('root');
+  t.after(() => render(null, root));
+  render(html`<${Timelapse} />`, root);
+  const day = () => root.querySelector('select[aria-label="Day"]');
+  for (let i = 0; i < 100 && !(day() && asked.length); i++) await settle();
+  const pick = async (date) => {
+    day().value = date;
+    day().dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+  };
+  const shown = () => ({
+    loading: /Loading the day…/.test(root.textContent),
+    said: root.querySelector('.timelapse > p.bad')?.textContent ?? null,
+  });
+  assert.deepEqual(shown(), { loading: true, said: null }, 'the newest day loads first');
+
+  await pick(OLDER);
+  assert.deepEqual(
+    asked.map((a) => a.date),
+    [NEWEST, OLDER],
+    'the day picked is asked for while the first still loads',
+  );
+  asked[0].fail();
+  await settle();
+  assert.deepEqual(shown(), { loading: true, said: null }, 'the day picked is still loading');
+
+  await pick(NEWEST);
+  asked[1].fail();
+  await settle();
+  assert.deepEqual(shown(), { loading: true, said: null }, 'and so is the newest, picked again');
+
+  await pick(OLDER);
+  await pick(NEWEST);
+  asked[2].fail();
+  await settle();
+  assert.deepEqual(shown(), { loading: true, said: null }, 'an earlier try at the same day is not this one');
+  asked[4].fail();
+  await settle();
+  assert.deepEqual(shown(), { loading: false, said: `Couldn't load ${NEWEST}: Couldn't reach terminus.` });
+
+  await pick(OLDER);
+  assert.deepEqual(shown(), { loading: true, said: null });
+  forget();
+  asked[5].fail();
+  await settle();
+  assert.equal(root.querySelector('.timelapse > p.bad'), null, 'locked: nothing of the day is left');
 });

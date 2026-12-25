@@ -36,7 +36,7 @@ import {
 const DAY = 86_400_000;
 const HISTORY_DAYS = 28;
 const CATCH_UP_DAYS = HISTORY_DAYS;
-const SHADOW_V = 4;
+export const SHADOW_V = 4;
 const SAME_MODEL = new Set([SHADOW_V]);
 const MAX_ETA_S = 30 * 60;
 

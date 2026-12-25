@@ -8,7 +8,18 @@ import { TEMPS, makeResult, median, p90, writeResults } from './results.mjs';
 import { takeRuns, wholePaths } from './runs.mjs';
 import { OUT, PORTS, ask, askJson, commitNow, inTurns, startLink, startStub } from './stack.mjs';
 import { installProbe, shiftClock } from './web-page.mjs';
-import { NO_FIX, Steps, answered, jobsFor, painted, refused, serviceFor, teachingWednesday } from './web-runs.mjs';
+import {
+  NO_FIX,
+  Steps,
+  USUAL_GROUPS,
+  answered,
+  jobsFor,
+  painted,
+  refused,
+  resultsName,
+  serviceFor,
+  teachingWednesday,
+} from './web-runs.mjs';
 
 const { values: o } = parseArgs({
   options: {
@@ -17,7 +28,7 @@ const { values: o } = parseArgs({
     jobs: { type: 'string' },
     profile: { type: 'string', multiple: true, default: Object.keys(PROFILES) },
     temp: { type: 'string', multiple: true, default: TEMPS },
-    group: { type: 'string', multiple: true, default: ['landing', 'firstRun', 'app', 'app.old', 'map', 'firstRun.nofix', 'app.nofix'] },
+    group: { type: 'string', multiple: true, default: USUAL_GROUPS },
   },
 });
 const RUNS = Number(o.runs);
@@ -418,8 +429,6 @@ async function startPinnedStub() {
 
 const AT_ONCE = { wifi: 4, slow4g: 8 };
 const commit = commitNow();
-const everything = o.group.length === Object.keys(GROUPS).length && o.temp.length === TEMPS.length;
-const part = everything ? '' : `-${[...o.group, ...o.temp].join('-')}`;
 const canary = await startCanary();
 const lost = [];
 for (const profile of o.profile) {
@@ -432,7 +441,7 @@ for (const profile of o.profile) {
   ];
   const { whole, lost: short } = wholePaths(parts, RUNS);
   lost.push(...short);
-  if (whole.length) console.log(writeResults(o.out, `web-${profile}${part}`, whole.map(resultOf)));
+  if (whole.length) console.log(writeResults(o.out, resultsName({ profile, groups: o.group, temps: o.temp }), whole.map(resultOf)));
   await stub.stop();
 }
 canary.stop();
