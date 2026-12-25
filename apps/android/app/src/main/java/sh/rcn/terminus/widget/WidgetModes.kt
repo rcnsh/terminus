@@ -204,10 +204,11 @@ object WidgetModes {
         if (mode is Mode.To) Store(ctx).noteDestination(mode.dest, now)
         if (mode == Mode.Timetable) {
             updateAppWidgetState(ctx, id) { it.remove(MODE_ERROR) }
-            Store(ctx).lastError = UPDATING
-            redrawWidgets(ctx)
-            Refresher.refresh(ctx, fast = true, extras = false)
-            armChosen(ctx)
+            try {
+                Refresher.refreshTapped(ctx)
+            } finally {
+                withContext(NonCancellable) { armChosen(ctx) }
+            }
             return
         }
         try {

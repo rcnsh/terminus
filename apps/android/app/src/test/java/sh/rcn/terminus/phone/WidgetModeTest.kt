@@ -160,6 +160,16 @@ class WidgetModeTest {
     }
 
     @Test
+    fun theTimetableGivenUpStopsSayingItIsUpdating() = widget {
+        taps(Mode.Timetable)
+        assertEquals(UPDATING, Store(app).lastError)
+        assertNull(says)
+        serviceStops()
+        assertNull(Store(app).lastError)
+        assertEquals(Mode.Timetable.id, kept[WidgetModes.MODE])
+    }
+
+    @Test
     fun aRequestThatFailsStillSaysWhy() = widget {
         taps(com3)
         answers("/api/me/next", 500, """{"error":"No buses today"}""")
