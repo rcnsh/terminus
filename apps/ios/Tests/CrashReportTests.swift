@@ -116,10 +116,11 @@ import Testing
     }
 
     store.add(report("AtLaunch"))
-    let first = Task { await CrashReporter.sendPending(from: store, post: post) }
+    let turns = OneAtATime()
+    let first = Task { await CrashReporter.sendPending(from: store, turns: turns, post: post) }
     await soon { posted.withLock { $0.count } == 1 }
     store.add(report("FromMetricKit"))
-    let second = Task { await CrashReporter.sendPending(from: store, post: post) }
+    let second = Task { await CrashReporter.sendPending(from: store, turns: turns, post: post) }
     await FakeServer.whileHeld()
     held.withLock { $0 = false }
     await first.value

@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { classify } from './loc.mjs';
+import { classify, tracked } from './loc.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const BASELINE = join(root, 'scripts/comments-baseline.json');
@@ -380,9 +379,7 @@ export const strip = (text, syntax) => {
 const exempt = (path) => EXEMPT.some((re) => re.test(path));
 
 export const trackedFiles = () =>
-  execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
-    .split('\0')
-    .filter((path) => path && classify(path) && syntaxFor(path) && !exempt(path) && existsSync(join(root, path)));
+  tracked().filter((path) => classify(path) && syntaxFor(path) && !exempt(path) && existsSync(join(root, path)));
 
 export const tally = (files = trackedFiles()) => {
   const counts = {};

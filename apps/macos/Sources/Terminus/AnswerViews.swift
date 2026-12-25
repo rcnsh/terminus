@@ -61,7 +61,7 @@ struct AnswerDetail: View {
                 if let actions = a.card?.actions?.filter({ !($0.id == "reset" && $0.trip == undoShownFor && undoShownFor != nil) }),
                     !actions.isEmpty
                 {
-                    Flow(spacing: 6) {
+                    FlowLayout(spacing: 6, alignment: .top) {
                         ForEach(Array(Self.grouped(actions).enumerated()), id: \.offset) { i, group in
                             if group.count > 1 {
                                 SkipMenu(skips: group, onAction: onAction)

@@ -100,7 +100,7 @@ private let longAgo = 1_577_836_800
             let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".swift") }
             for file in files where !["AppData.swift", "AppDataTests.swift"].contains(file) {
                 let text = try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)
-                for line in text.split(separator: "\n") {
+                for line in linesTheMacCompiles(text) {
                     let shared = line.contains("UserDefaults.standard") && !line.contains(macOSsOwn)
                     let stored = line.contains("@AppStorage(") && !line.contains("store: AppData.settings")
                     if shared || stored { found.append("\(file): \(line.trimmingCharacters(in: .whitespaces))") }
@@ -108,5 +108,47 @@ private let longAgo = 1_577_836_800
             }
         }
         #expect(found == [])
+    }
+
+    @Test func ofAFileBothAppsCompileOnlyTheMacsSideIsRead() {
+        let text = """
+            always
+            #if os(macOS)
+                mac
+            #else
+                phone
+            #endif
+            #if !os(macOS)
+                phone
+            #elseif DEBUG
+                mac
+            #endif
+            #if DEBUG
+                #if os(macOS)
+                    mac
+                #else
+                    phone
+                #endif
+            #else
+                either
+            #endif
+            """
+        let read = linesTheMacCompiles(text).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.hasPrefix("#") }
+        #expect(read == ["always", "mac", "mac", "mac", "either"])
+    }
+}
+
+func linesTheMacCompiles(_ text: String) -> [Substring] {
+    var onTheMac: [Bool?] = []
+    return text.split(separator: "\n").filter { raw in
+        let line = raw.trimmingCharacters(in: .whitespaces)
+        if line.hasPrefix("#if ") {
+            onTheMac.append(line == "#if os(macOS)" ? true : line == "#if !os(macOS)" ? false : nil)
+        } else if line.hasPrefix("#else"), let last = onTheMac.indices.last {
+            onTheMac[last] = onTheMac[last].map { !$0 }
+        } else if line.hasPrefix("#endif") {
+            onTheMac.removeLast()
+        }
+        return !onTheMac.contains(false)
     }
 }

@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 
 struct Place: Decodable, Hashable {
@@ -285,21 +284,6 @@ struct NextAnswer: Decodable {
     var hasLiveTime: Bool { departure != nil && quality != "unknown" && quality != "ended" }
 }
 
-private struct Lossy<T: Decodable>: Decodable {
-    let value: T?
-    init(from d: Decoder) throws { value = try? T(from: d) }
-}
-
-extension KeyedDecodingContainer {
-    func lenientList<T: Decodable>(_ type: T.Type, forKey key: Key) -> [T]? {
-        (try? decodeIfPresent([Lossy<T>].self, forKey: key))?.compactMap(\.value)
-    }
-
-    func lenientInt(forKey key: Key) -> Int? {
-        (try? decodeIfPresent(Double.self, forKey: key))?.flatMap { $0.isFinite ? Int($0.rounded()) : nil }
-    }
-}
-
 enum ServerClock {
     static let ignoreS: TimeInterval = 3
 
@@ -432,6 +416,21 @@ struct BoardRow: Decodable, Hashable {
     }
 }
 
+struct StopBoard {
+    let available: Bool
+    let rows: [BoardRow]
+
+    static func parse(_ data: Data) -> StopBoard? {
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let rows: [BoardRow] = (o["board"] as? [[String: Any]] ?? []).compactMap { r in
+            guard let svc = r["svc"] as? String, let eta = r["etaS"] as? Int else { return nil }
+            return BoardRow(
+                svc: svc, etaS: eta, quality: r["quality"] as? String ?? "", eta: (r["eta"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+        }
+        return StopBoard(available: o["available"] as? Bool ?? false, rows: rows)
+    }
+}
+
 struct NearbyStop: Decodable, Identifiable {
     struct Stop: Decodable {
         let code: String
@@ -487,42 +486,7 @@ struct Destination: Decodable, Hashable {
 }
 
 func rankDestinations(_ all: [Destination], _ query: String, max: Int = 8) -> [Destination] {
-    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    let q = trimmed.lowercased()
-    guard !q.isEmpty else { return [] }
-    let norm = { (s: String) in s.lowercased().replacingOccurrences(of: #"[\s\-_]+"#, with: "", options: .regularExpression) }
-    let nq = norm(q)
-    let kinds = ["timetable", "place", "class", "service", "stop", "landmark", "building", "room"]
-    func kindRank(_ k: String) -> Int { kinds.firstIndex(of: k) ?? kinds.count }
-    func words(_ s: String) -> [Substring] { s.split(whereSeparator: { $0.isWhitespace || "()·,/&-".contains($0) }) }
-    func same(_ a: String, _ b: String) -> Bool { a.utf16.elementsEqual(b.utf16) }
-    func starts(_ a: some StringProtocol, _ p: String) -> Bool { a.utf16.starts(with: p.utf16) }
-    func contains(_ a: String, _ p: String) -> Bool { a.range(of: p, options: .literal) != nil }
-    func score(_ d: Destination) -> Int {
-        let names = [d.code.lowercased(), d.label.lowercased()] + (d.aliases ?? []).map { $0.lowercased() }
-        let code: String? = nq.isEmpty ? nil : norm(d.code)
-        if names.contains(where: { same($0, q) }) || code.map({ same($0, nq) }) == true { return 0 }
-        if names.contains(where: { starts($0, q) }) || code.map({ starts($0, nq) }) == true { return 1 }
-        if names.contains(where: { words($0).contains { starts($0, q) } }) { return 2 }
-        if names.contains(where: { contains($0, q) }) { return 3 }
-        return -1
-    }
-    return all.enumerated()
-        .filter { $0.element.kind != "room" || trimmed.utf16.count >= 2 }
-        .map { (i: $0.offset, d: $0.element, s: score($0.element)) }
-        .filter { $0.s >= 0 }
-        .sorted { a, b in
-            if a.s != b.s { return a.s < b.s }
-            let ka = kindRank(a.d.kind)
-            let kb = kindRank(b.d.kind)
-            if ka != kb { return ka < kb }
-            let la = a.d.label.utf16.count
-            let lb = b.d.label.utf16.count
-            if la != lb { return la < lb }
-            return a.i < b.i
-        }
-        .prefix(max)
-        .map(\.d)
+    SearchRank.rank(all, query, max: max) { SearchRank.Key(kind: $0.kind, code: $0.code, label: $0.label, aliases: $0.aliases ?? []) }
 }
 
 enum Target: Hashable {
@@ -721,22 +685,6 @@ struct DayPlan: Decodable {
     }
 }
 
-extension [DayPlan.Item] {
-    func place(for item: DayPlan.Item, asIn whole: [DayPlan.Item]) -> Int {
-        let its = whole.firstIndex { $0.key == item.key }
-        let last = lastIndex { row in
-            guard let its, let known = whole.firstIndex(where: { $0.key == row.key }) else { return row.startsAt < item.startsAt }
-            return known < its
-        }
-        return last.map { $0 + 1 } ?? 0
-    }
-
-    mutating func putBack(_ item: DayPlan.Item, asIn whole: [DayPlan.Item]) {
-        guard !contains(where: { $0.key == item.key }) else { return }
-        insert(item, at: place(for: item, asIn: whole))
-    }
-}
-
 struct CardAction: Decodable, Hashable {
     let id: String
     let label: String
@@ -805,12 +753,6 @@ enum Quiet {
     static func cap(_ s: TimeInterval) -> TimeInterval { min(max(s, 1), maxS) }
 }
 
-func retryAfterS(_ header: String?, now: Date = Date()) -> TimeInterval? {
-    guard let h = header?.trimmingCharacters(in: .whitespaces), !h.isEmpty else { return nil }
-    if let s = Double(h) { return s > 0 ? s : nil }
-    return ServerClock.parseHTTPDate(h).map { $0.timeIntervalSince(now) }.flatMap { $0 > 0 ? $0 : nil }
-}
-
 enum Outdated {
     static let holdS: TimeInterval = 30 * 60
 
@@ -832,150 +774,10 @@ enum Outdated {
     ]
 }
 
-struct ApiError: LocalizedError {
-    let status: Int
-    let message: String
-    var retryAfter: TimeInterval? = nil
-    var state: String? = nil
-    var errorDescription: String? { message }
-    var updateRequired: Bool { status == 426 }
-}
-
 func failureMessage(_ error: Error, otherwise: String = L("Couldn't reach terminus. Check your connection and try again.")) -> String {
     if let e = error as? ApiError { return e.message }
     if error is DecodingError { return L("terminus sent something this version can't read.") }
     return otherwise
-}
-
-func sentence(_ text: String) -> String {
-    guard let first = text.first else { return text }
-    let s = first.uppercased() + text.dropFirst()
-    if ".!?。！？".contains(s.last!) { return s }
-    return s.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } ? s + "。" : s + "."
-}
-
-enum Servers {
-    static let defaultBase = Bundle.main.object(forInfoDictionaryKey: "TerminusAPI") as? String ?? "https://terminus.run"
-    static let backupBase = Bundle.main.object(forInfoDictionaryKey: "TerminusBackup") as? String
-    static let stub = "http://localhost:8787"
-    private static let key = "server"
-    private static let menuKey = "developerMenu"
-
-    static func all(default base: String, backup: String?, debug: Bool) -> [String] {
-        var out: [String] = []
-        for s in [base] + (backup.map { [$0] } ?? []) + (debug ? [stub] : []) where !out.contains(s) { out.append(s) }
-        return out
-    }
-
-    static func own(default base: String, backup: String?) -> [String] {
-        all(default: base, backup: backup, debug: false).filter { !isLocal($0) }
-    }
-
-    static func backup(of base: String, in own: [String]) -> String? {
-        own.contains(base) ? own.first { $0 != base } : nil
-    }
-
-    static func order(_ base: String, in own: [String], detour: String?) -> [String] {
-        guard let other = backup(of: base, in: own) else { return [base] }
-        return detour == other ? [other, base] : [base, other]
-    }
-
-    static func unreached(_ error: Error, method: String) -> Bool {
-        guard let e = error as? URLError else { return false }
-        switch e.code {
-        case .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .secureConnectionFailed: return true
-        case .networkConnectionLost: return method == "GET"
-        default: return false
-        }
-    }
-
-    static let detourS: TimeInterval = 600
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var detour: (base: String, until: Date)?
-
-    static func tries(_ base: String, now: Date = Date()) -> [String] {
-        let d = lock.withLock { detour }
-        return order(base, in: own, detour: d.flatMap { now < $0.until ? $0.base : nil })
-    }
-
-    static func answered(_ at: String, base: String, now: Date = Date()) {
-        lock.withLock {
-            if at == base {
-                detour = nil
-            } else if let d = detour, d.base == at, now < d.until {
-            } else {
-                detour = (at, now.addingTimeInterval(detourS))
-            }
-        }
-    }
-
-    static func first<T>(
-        _ tries: [String], method: String, _ attempt: (String) async throws -> T
-    ) async throws -> (at: String, result: T) {
-        for (i, base) in tries.enumerated() {
-            do { return (base, try await attempt(base)) } catch {
-                if i == tries.count - 1 || !unreached(error, method: method) { throw error }
-            }
-        }
-        throw URLError(.cannotConnectToHost)
-    }
-
-    static func reach<T>(method: String, _ attempt: (String) async throws -> T) async throws -> T {
-        let (at, result) = try await first(tries(Api.base), method: method, attempt)
-        answered(at, base: Api.base)
-        return result
-    }
-
-    static func pick(_ saved: String?, from all: [String]) -> String {
-        if let saved, all.contains(saved) { return saved }
-        return all[0]
-    }
-
-    static func isLocal(_ base: String) -> Bool {
-        guard let u = URL(string: base), u.scheme == "http", let host = u.host?.lowercased() else { return false }
-        return host == "localhost" || host == "127.0.0.1"
-    }
-
-    static func menuAlways(debug: Bool, beta: Bool) -> Bool { debug || beta }
-    static let unlockClicks = 7
-
-    static var isDebug: Bool {
-        #if DEBUG
-            return true
-        #else
-            return false
-        #endif
-    }
-
-    static var own: [String] { own(default: defaultBase, backup: backupBase) }
-    static var choices: [String] { all(default: defaultBase, backup: backupBase, debug: isDebug) }
-    static var current: String { pick(AppData.settings.string(forKey: key), from: choices) }
-    static var menuShown: Bool { menuAlways(debug: isDebug, beta: Api.isBeta) || AppData.settings.bool(forKey: menuKey) }
-    static func unlockMenu() { AppData.settings.set(true, forKey: menuKey) }
-
-    @MainActor static func choose(_ base: String, failed: @escaping @MainActor () -> Void = {}) {
-        guard choices.contains(base), base != Api.base else { return }
-        AppData.settings.set(base, forKey: key)
-        let app = Bundle.main.bundleURL
-        guard app.pathExtension == "app" else {
-            NSApp.terminate(nil)
-            return
-        }
-        let config = NSWorkspace.OpenConfiguration()
-        config.createsNewApplicationInstance = true
-        let running = Api.base
-        NSWorkspace.shared.openApplication(at: app, configuration: config) { launched, error in
-            let started = launched != nil && error == nil
-            DispatchQueue.main.async {
-                if started {
-                    NSApp.terminate(nil)
-                    return
-                }
-                AppData.settings.set(running, forKey: key)
-                failed()
-            }
-        }
-    }
 }
 
 struct Api {

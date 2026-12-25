@@ -4505,7 +4505,7 @@ clipboard as English text, times in Singapore's; nothing leaves the device
 otherwise.
 
 With more than one server built in, which is a debug build, the menu also
-picks the server (`Servers.kt`, `Servers` in `Api.swift`): the site's
+picks the server (`Servers.kt`, `Servers.swift`, one file for the iPhone and the Mac): the site's
 address or the dev stub (Android: `localhost:8787` through `adb
 reverse`, or `10.0.2.2:8787` from the emulator; Mac: `localhost:8787`).
 Nothing can add a server: a saved choice that isn't
@@ -5415,7 +5415,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   ETag it reads first (`ProfileWire.readingFirst`), and a read asked for
   before a tap is dropped, as it would draw the star as it was. An account
   change drops the taps waiting with the account.
-- **Drawing the map** (`CampusMapView`). Stop names come from a source of
+- **Drawing the map** (`CampusMapView`, with its layers built by
+  `MapLayers.swift`, which the Mac compiles too: ADR 0039). Stop names come from a source of
   their own: a tile waits for every layer from its source, and the names
   wait for their font, which offline may never come. An invisible copy of
   each dot is placed before the names, so no name covers a stop. Routes
@@ -5456,9 +5457,11 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   the report whose stack holds that frame address is dropped, which only
   the same launch's crash can match, since the app loads at a new address
   each launch. A report is dropped on any answer from the server, kept on a
-  5xx or none. Sends take turns, so MetricKit arriving while the launch's
-  send waits for its answer doesn't post the same file again. The OS is
-  sent as its major version only.
+  5xx or none. The launch and each MetricKit delivery ask for a send; one
+  runs at a time (`OneAtATime`), and one asked for meanwhile runs once the
+  first ends, so a report still being posted isn't posted twice. The OS is
+  sent as its major version only. The Mac compiles this same file (ADR
+  0039); `Platform` at its top holds what the two do differently.
 - **Timings** (`Sources/App/Timings`). `Timings` marks the start and the end
   of each path a user waits for. Views and models say `begin` and `reached`;
   `PathClock` pairs them and holds the rules, tested without a screen. An end
@@ -5929,6 +5932,7 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   joins it and raises that. The bench build does it only when told
   (`map ahead`).
 - **The map window** (`MapModel`, `PanLimit`, `Slides` in `MapData.swift`,
+  which is the iPhone's file through a link (ADR 0039),
   as the phone's `MapData.kt`) polls only while it's on screen: buses every
   5 s, the open stop every 15 s, your dot every 20 s (never asking for
   permission), each doubling on failure up to a minute. MapLibre Native
@@ -5942,9 +5946,14 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   `CLOCK_MONOTONIC_RAW` (it counts sleep, so an answer from before one is
   stale); they jump after 15 s without an answer, past 1.5 km, when behind,
   or with Reduce Motion. A bus at a stop sits 22 points to the left of its
-  dot, the kerb side.
-- **Crash reports** (`CrashReports.swift`). `NSApplicationCrashOnExceptions`
-  is set, or AppKit would log an exception on the main thread and carry on
+  dot, the kerb side. The layers are built by `MapLayers.swift`, the
+  iPhone's file through a link, given the Mac's look: line casings in the
+  paper colour at full strength where the iPhone's are ink at 0.6 in light,
+  and stop names from the stops' own source where the iPhone gives them
+  one apart.
+- **Crash reports** (`CrashReports.swift`, the iPhone's file through a
+  link, with the Mac's side in its `Platform`; `MacCrashes.swift`).
+  `NSApplicationCrashOnExceptions` is set, or AppKit would log an exception on the main thread and carry on
   half-broken. An uncaught exception is written to disk as the app dies;
   its first own frame is marked so MetricKit's later SIGABRT report of the
   same crash is dropped. MetricKit hands over the iPhone app's crashes too

@@ -48,8 +48,16 @@ export const classify = (path) => {
 
 export const countLines = (text) => text.split('\n').filter((line) => line.trim() !== '').length;
 
+const LINK = '120000 ';
+
+export const tracked = ({ links = false } = {}) =>
+  execFileSync('git', ['ls-files', '-s', '-z'], { cwd: root, encoding: 'utf8' })
+    .split('\0')
+    .filter((entry) => entry && entry.startsWith(LINK) === links)
+    .map((entry) => entry.slice(entry.indexOf('\t') + 1));
+
 const tally = () => {
-  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
+  const files = tracked();
   const parts = new Map(PARTS.map(([name]) => [name, { code: 0, tests: 0, files: 0 }]));
   const languages = new Map();
   let lines = 0;

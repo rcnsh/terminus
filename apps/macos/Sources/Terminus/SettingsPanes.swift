@@ -387,7 +387,7 @@ struct AboutPane: View {
                         developer = true
                     }
                 }
-            Flow(spacing: 8) {
+            FlowLayout(spacing: 8, alignment: .top) {
                 link(L("Get the apps"), "\(Api.linkBase)/")
                 link(L("Status"), "\(Api.linkBase)/status")
                 link(L("Privacy"), "\(Api.linkBase)/privacy")

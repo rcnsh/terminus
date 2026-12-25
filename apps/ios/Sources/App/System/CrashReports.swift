@@ -1,8 +1,36 @@
 import Foundation
 import MetricKit
 
+#if os(macOS)
+    private enum Platform {
+        static let name = "mac"
+        static let os = "macOS"
+        static var folder: URL { (Bench.folder ?? AppData.support).appendingPathComponent(Bundle.main.bundleIdentifier ?? "terminus") }
+        static var settings: UserDefaults { AppData.settings }
+        static var version: String { Api.version ?? "dev" }
+        static func crashOnExceptions() { UserDefaults.standard.register(defaults: ["NSApplicationCrashOnExceptions": true]) }
+        static func owns(_ crash: MXCrashDiagnostic) -> Bool {
+            CrashReport.isMacCrash(callStackJSON: crash.callStackTree.jsonRepresentation())
+        }
+        static func guarded(_ c: URLSessionConfiguration) -> URLSessionConfiguration { Bench.guarded(c) }
+    }
+#else
+    private enum Platform {
+        static let name = "ios"
+        static let os = "iOS"
+        static var folder: URL {
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+        }
+        static var settings: UserDefaults { UserDefaults.standard }
+        static var version: String { Api.version }
+        static func crashOnExceptions() {}
+        static func owns(_ crash: MXCrashDiagnostic) -> Bool { true }
+        static func guarded(_ c: URLSessionConfiguration) -> URLSessionConfiguration { c }
+    }
+#endif
+
 struct CrashReport: Codable, Equatable, Sendable {
-    var platform = "ios"
+    var platform = Platform.name
     var version: String
     var os: String
     var type: String
@@ -44,7 +72,7 @@ struct CrashReport: Codable, Equatable, Sendable {
         return out
     }
 
-    static func osName(major: Int) -> String { "iOS \(major)" }
+    static func osName(major: Int) -> String { "\(Platform.os) \(major)" }
 
     static func osName(from text: String) -> String? {
         guard let r = text.range(of: #"\d+"#, options: .regularExpression), let major = Int(text[r]) else { return nil }
@@ -146,11 +174,7 @@ struct CrashReportStore: Sendable {
     let dir: URL
     var limit = 5
 
-    static var standard: CrashReportStore {
-        let base =
-            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
-        return CrashReportStore(dir: base.appendingPathComponent("CrashReports"))
-    }
+    static var standard: CrashReportStore { CrashReportStore(dir: Platform.folder.appendingPathComponent("CrashReports")) }
 
     func add(_ report: CrashReport) {
         guard let data = try? JSONEncoder().encode(report) else { return }
@@ -215,21 +239,21 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber, @unchecked Senda
     static let shared = CrashReporter()
     static let key = "sendCrashReports"
 
-    static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+    static var enabled: Bool { Platform.settings.object(forKey: key) as? Bool ?? true }
 
     nonisolated(unsafe) private static var store = CrashReportStore.standard
 
-    private static var version: String { Api.version }
     private static var os: String { CrashReport.osName(major: ProcessInfo.processInfo.operatingSystemVersion.majorVersion) }
 
     func start() {
+        Platform.crashOnExceptions()
         MXMetricManager.shared.add(self)
         NSSetUncaughtExceptionHandler { e in
             guard CrashReporter.enabled else { return }
             let stack = CrashReport.frames(addresses: e.callStackReturnAddresses.map(\.uintValue), image: CrashReport.image(of:))
             CrashReporter.store.add(
                 .make(
-                    version: CrashReporter.version, os: CrashReporter.os,
+                    version: Platform.version, os: CrashReporter.os,
                     type: e.name.rawValue, message: e.reason ?? "", stack: stack, fatal: true
                 ))
             if let app = Bundle.main.executableURL?.lastPathComponent, let frame = CrashReport.ownFrame(in: stack, app: app) {
@@ -242,7 +266,7 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber, @unchecked Senda
     func didReceive(_ payloads: [MXDiagnosticPayload]) {
         guard Self.enabled else { return }
         for payload in payloads {
-            for crash in payload.crashDiagnostics ?? [] {
+            for crash in payload.crashDiagnostics ?? [] where Platform.owns(crash) {
                 let report = Self.report(crash)
                 if !Self.store.takeException(in: report.stack) { Self.store.add(report) }
             }
@@ -254,7 +278,7 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber, @unchecked Senda
         let objc = d.exceptionReason
         let message = objc?.composedMessage ?? d.terminationReason ?? ""
         return .make(
-            version: version,
+            version: Platform.version,
             os: CrashReport.osName(from: d.metaData.osVersion) ?? os,
             type: CrashReport.crashType(exception: d.exceptionType?.intValue, signal: d.signal?.intValue, objcName: objc?.exceptionName),
             message: message,
@@ -269,7 +293,7 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber, @unchecked Senda
         c.httpShouldSetCookies = false
         c.urlCache = nil
         c.timeoutIntervalForRequest = 20
-        return URLSession(configuration: c)
+        return URLSession(configuration: Platform.guarded(c))
     }()
 
     static func shouldDrop(status: Int?) -> Bool {
@@ -277,30 +301,20 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber, @unchecked Senda
         return (200..<500).contains(status)
     }
 
-    private static let sending = Mutex<Task<Void, Never>?>(nil)
+    private static let sending = OneAtATime()
 
-    static func sendPending(
-        from store: CrashReportStore = store, post: @escaping @Sendable (CrashReport) async -> Int? = post
-    ) async {
-        let turn = sending.withLock { last in
-            let new = Task.detached(priority: .utility) { [last] in
-                await last?.value
-                await sendEach(from: store, post: post)
+    static func sendPending() async { await sendPending(from: store, turns: sending, post: post) }
+
+    static func sendPending(from store: CrashReportStore, turns: OneAtATime, post: (CrashReport) async -> Int?) async {
+        await turns.run {
+            guard enabled else {
+                store.removeAll()
+                return
             }
-            last = new
-            return new
-        }
-        await turn.value
-    }
-
-    private static func sendEach(from store: CrashReportStore, post: (CrashReport) async -> Int?) async {
-        guard enabled else {
-            store.removeAll()
-            return
-        }
-        for (file, report) in store.pending() {
-            let status = await post(report)
-            if shouldDrop(status: status) { store.remove(file) } else if status == nil { return }
+            for (file, report) in store.pending() {
+                let status = await post(report)
+                if shouldDrop(status: status) { store.remove(file) } else if status == nil { return }
+            }
         }
     }
 
@@ -315,5 +329,31 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber, @unchecked Senda
             return try await session.data(for: req)
         }
         return sent.flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
+    }
+}
+
+final class OneAtATime: @unchecked Sendable {
+    private let lock = NSLock()
+    private var running = false
+    private var askedAgain = false
+
+    func run(_ pass: () async -> Void) async {
+        guard lock.withLock({ begin() }) else { return }
+        repeat { await pass() } while lock.withLock({ again() })
+    }
+
+    private func begin() -> Bool {
+        if running {
+            askedAgain = true
+            return false
+        }
+        running = true
+        return true
+    }
+
+    private func again() -> Bool {
+        running = askedAgain
+        askedAgain = false
+        return running
     }
 }

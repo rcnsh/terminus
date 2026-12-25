@@ -174,10 +174,14 @@ apps/android/app/src/main/java/sh/rcn/terminus/
   widget/             Glance widgets and their refresh schedule
   LeaveAlerts.kt, LiveService.kt, Push.kt   Notifications and FCM
 apps/macos/
-  Sources/Terminus/   Api.swift (with Servers, the server it calls), AppModel.swift (state/refresh/pairing), views, Updater.swift,
+  Sources/Terminus/   Api.swift (the client and the answer types), AppModel.swift (state/refresh/pairing), views, Updater.swift,
                       AppData.swift (whose folders, keychain item and settings a process gets),
                       MapWindow.swift + MapData.swift + MapFiles.swift (the map window), Marks.swift + Timings.swift
-                      (how long the user waits), Bench.swift (the debug build scripts/perf/mac.mjs drives)
+                      (how long the user waits), Bench.swift (the debug build scripts/perf/mac.mjs drives).
+                      A symbolic link here is the iPhone's file of that name, compiled into both apps (see below):
+                      MapData.swift, MapLayers.swift, CrashReports.swift, Servers.swift (the server it calls),
+                      SearchRank.swift, Lenient.swift, ApiError.swift, DayPlan+PutBack.swift, FlowLayout.swift.
+                      MacCrashes.swift and MacServers.swift (starting again on another server) are the Mac's own part of two
   Vendor/             MapLibre.xcframework.zip, from scripts/vendor/vendor-maplibre-mac.sh
   Support/            Info.plist (version, SUPublicEDKey), zh-Hans strings, app icons
   Tests/              swift test, on the API's answer fixtures
@@ -185,7 +189,8 @@ apps/macos/
   build.sh            Builds terminus.app (CHANNEL=beta for the beta)
 apps/ios/
   project.yml         XcodeGen: the app, widgets, notification service, the watch app, tests; version, bundle ids, app group
-  Sources/Shared/     Shared by the app and its extensions: Api.swift, Answer.swift (types), Account.swift,
+  Sources/Shared/     Shared by the app and its extensions: Api.swift, Servers.swift (the server it calls),
+                      Answer.swift (types), Lenient.swift (reading them), ApiError.swift, SearchRank.swift, Account.swift,
                       JourneyText.swift, Spoken.swift (VoiceOver's sentences), OfflineDay.swift, SkyDraw.swift
   Sources/App/        Now/, Nearby/, Buses/, Map/, Settings/, Onboarding/, Model/ (AppModel), UI/ (Sky, theme),
                       System/ (Push.swift: APNs and Live Activities, TripSync.swift, Links.swift: terminus://),
@@ -231,3 +236,51 @@ marketing/posters/    A3 campus posters (never-run, ticket, board): each .html (
                       record-buses.yml (manual: no bus switches sides after a deploy),
                       android-deps.yml (lockfiles and hashes for Dependabot's Gradle PRs)
 ```
+
+## A file both Apple apps compile
+
+The Mac compiles some of the iPhone's files through symbolic links
+(ADR `0039-mac-compiles-iphone-files-through-links.md`). The iPhone's file
+is the real one: edit it at its path under `apps/ios/Sources`, never
+through the link, since some editors save by replacing a link with a copy.
+`git ls-files -s apps/macos/Sources | grep '^120000'` lists the links.
+
+To share one more file, when the Mac has a copy of code the iPhone has:
+
+1. Read the two side by side (`diff`). Each difference is either kept or
+   is a fault in one of them; say which in the commit.
+2. Make the iPhone's file the one both compile. If only part of a file is
+   shared, move that part to a file of its own first: the Mac takes whole
+   files. A file in `Sources/Shared` also compiles into the widgets, the
+   notification service and the watch app, and one in `Sources/App` into
+   the app alone, so put it where its iPhone targets need it.
+3. Keep what differs under `#if os(macOS)` … `#else` … `#endif`, in one
+   place in the file where it can be (`Platform` in `CrashReports.swift`).
+   The `#else` side is the iPhone and, for a file in `Sources/Shared`, the
+   watch too. Use only names both apps have (the iPhone's `Mutex` and
+   `Shared` are not on the Mac, nor the Mac's `AppData` and `Bench` on the
+   iPhone), and nothing found by `#filePath`, which is the link's path on
+   the Mac. On the Mac's side a setting is read through `AppData.settings`;
+   its `AppDataTests` fails on `UserDefaults.standard` there. An `L("…")`
+   in the file needs its Chinese in both apps' strings. Where the apps
+   only draw differently, give the shared code a parameter and let each
+   caller say how (`MapLayers.Look`, `FlowLayout`'s `alignment`), not an
+   `#if`, and hold what the Mac passes in a Mac test.
+4. Replace the Mac's copy with a link of the same name, by a relative
+   path, and stage it:
+
+       cd apps/macos/Sources/Terminus
+       git rm X.swift
+       ln -s ../../../ios/Sources/<folder>/X.swift X.swift
+       git add X.swift
+
+   `git ls-files -s X.swift` then starts with `120000`. `Package.swift`
+   and `project.yml` need no change.
+5. What only the Mac had goes in a Mac file of another name
+   (`MacCrashes.swift`), as an extension where it can be.
+6. Build and test both: `swift build`, `swift test` and
+   `swift build -c release --arch arm64` in `apps/macos`; the iPhone's
+   unit tests and its Release build, which builds the widgets and the
+   watch app ([apps.md](apps.md)). Each app keeps its own tests of the
+   file. Then `pnpm test`, where `shared-swift.test.js` holds the links to
+   these rules.

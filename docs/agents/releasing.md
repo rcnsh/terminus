@@ -127,6 +127,9 @@ release.
     `T=$(git describe --tags --abbrev=0 --exclude='*-beta*')`. App code
     means `apps/android/app/src/main`, `apps/macos/Sources`,
     `apps/macos/Support`, `apps/ios/Sources` and `apps/ios/Support`.
+    Some of `apps/ios/Sources` is the Mac's code too (the links in
+    `apps/macos/Sources/Terminus`, ADR 0039), so a commit scoped `ios`
+    can change the Mac app.
     1. **No release:** nothing in app code changed
        (`git diff --quiet $T HEAD -- <app code>`). Server and website
        changes only need `pnpm run deploy`; docs, tests, CI and scripts
