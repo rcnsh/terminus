@@ -15,6 +15,8 @@ import { COPIES_COLUMN, carryCopies, copied, copiesOn } from '../kvcopies.ts';
 import { holdsCalendar } from '../timetable/calendarsync.ts';
 import { PROFILE_LIMITS } from '../timetable/profile.ts';
 import { fromStored, wellFormed } from '../text.ts';
+import { compareNums } from '../feeds/appversion.ts';
+import { b64url } from '../push/webpush.ts';
 import {
   type Asked,
   type Hashes,
@@ -66,12 +68,6 @@ export interface SavedProfile {
 
 export function accountsConfigured(env: Env): boolean {
   return Boolean(env.DB);
-}
-
-function b64url(bytes: Uint8Array): string {
-  let s = '';
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 export function newToken(): string {
@@ -479,14 +475,6 @@ export async function redeemCode(
   return link?.opens ? spendLink(db, link.token_hash, nowMs, folding) : null;
 }
 
-export async function ensureUser(db: D1Database, email: string, nowMs: number, via: 'web' | 'app' = 'web'): Promise<User> {
-  await db
-    .prepare('INSERT INTO users (id, email, created, last_seen, via) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING')
-    .bind(crypto.randomUUID(), email, nowMs, nowMs, via)
-    .run();
-  return (await db.prepare('SELECT id, email FROM users WHERE email = ?').bind(email).first<User>())!;
-}
-
 export async function openSession(
   db: D1Database,
   userId: string,
@@ -558,14 +546,6 @@ function versionParts(v: string): { core: number[]; pre: number[] | null } | nul
   if (!m) return null;
   const pre = m[2] ? (m[3] ?? '0').split('.').map(Number) : null;
   return { core: m[1].split('.').map(Number), pre };
-}
-
-function compareNums(a: number[], b: number[]): number {
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const d = (a[i] ?? 0) - (b[i] ?? 0);
-    if (d !== 0) return Math.sign(d);
-  }
-  return 0;
 }
 
 export function versionBelow(version: string, min: string): boolean {
@@ -870,16 +850,13 @@ export async function loadProfileRow(db: D1Database, userId: string): Promise<Sa
 }
 
 export async function saveProfileJson(db: D1Database, userId: string, profile: unknown, nowMs: number): Promise<number> {
-  const row = await profileUpsert(db, userId, profile, nowMs).first<{ updated: number }>();
-  return row?.updated ?? nowMs;
-}
-
-export function profileUpsert(db: D1Database, userId: string, profile: unknown, nowMs: number): D1PreparedStatement {
-  return db
+  const row = await db
     .prepare(
       'INSERT INTO profiles (user_id, json, updated) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET json = excluded.json, updated = MAX(excluded.updated, profiles.updated + 1) RETURNING updated',
     )
-    .bind(userId, profileText(profile), nowMs);
+    .bind(userId, profileText(profile), nowMs)
+    .first<{ updated: number }>();
+  return row?.updated ?? nowMs;
 }
 
 export async function saveProfileIf(

@@ -6,7 +6,7 @@ Stop locations and route order change a few times a year, not a few times a
 minute, so this runs weekly in CI and the result is bundled into the Worker.
 Fetching it per request would add latency and an upstream dependency to every
 answer. The proxy publishes no operating hours: they're kept by hand in
-data/service-hours.json, and `serviceHours` here is always empty.
+data/service-hours.json.
 
 The `routes` ordering is what makes direction resolution work. It is the part
 to get right; everything else in this file is bookkeeping.
@@ -134,8 +134,9 @@ def app_headers() -> dict:
 
 class NoRedirects(urllib.request.HTTPRedirectHandler):
     """urllib sends every header again to wherever a redirect points, http
-    included, and these carry the feed's keys and token. The feed never
-    redirects, so a redirect is refused rather than followed."""
+    included, and these carry the feed's keys and token, or DataMall's
+    AccountKey. Neither redirects, so a redirect is refused rather than
+    followed."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise urllib.error.HTTPError(req.full_url, code, "redirect refused", headers, fp)
@@ -342,8 +343,6 @@ def scrape(session: dict, route_codes: list) -> dict:
     for s in stops:
         s["opposite"] = opposite_of(s, by_name, all_codes)
 
-    hours = {}
-
     routes = {}
     berths = {}
     loops = {}
@@ -374,8 +373,7 @@ def scrape(session: dict, route_codes: list) -> dict:
         routes[svc] = ordered
         berths[svc] = ordered_berths
 
-    known = {s["code"] for s in stops}
-    orphans = sorted({c for seq in routes.values() for c in seq} - known)
+    orphans = sorted({c for seq in routes.values() for c in seq} - all_codes)
     if orphans:
         print(f"warning: {len(orphans)} route codes are not in BusStops: {orphans[:10]}", file=sys.stderr)
 
@@ -387,8 +385,22 @@ def scrape(session: dict, route_codes: list) -> dict:
         "routes": routes,
         "berths": berths,
         "loops": loops,
-        "serviceHours": hours,
     }
+
+
+def write_if_changed(out: pathlib.Path, data: dict, what: str, indent: int) -> None:
+    if out.exists():
+        try:
+            previous = json.loads(out.read_text())
+        except ValueError:
+            previous = None
+        strip = lambda g: {k: v for k, v in g.items() if k != "generated"}
+        if previous is not None and strip(previous) == strip(data):
+            print(f"{what} unchanged; left {out} as is")
+            return
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(data, indent=indent, ensure_ascii=False) + "\n")
+    print(f"wrote {out}")
 
 
 def main() -> int:
@@ -412,19 +424,7 @@ def main() -> int:
     if args.dry_run:
         return 0
 
-    out = pathlib.Path(args.out)
-    if out.exists():
-        try:
-            previous = json.loads(out.read_text())
-        except ValueError:
-            previous = None
-        strip = lambda g: {k: v for k, v in g.items() if k != "generated"}
-        if previous is not None and strip(previous) == strip(graph):
-            print(f"stop graph unchanged; left {out} as is")
-            return 0
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(graph, indent=2, ensure_ascii=False) + "\n")
-    print(f"wrote {out}")
+    write_if_changed(pathlib.Path(args.out), graph, "stop graph", 2)
     return 0
 
 

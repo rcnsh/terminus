@@ -635,10 +635,11 @@ test('app sign-in: the device name in the email is a name, not a message', async
 
 test('merging a device setup into the account is all or nothing', async () => {
   const { mergeAnonymous } = await import('../src/accounts/applogin.ts');
-  const { ensureUser, loadProfileJson, openSession, saveProfileJson } = await import('../src/accounts/accounts.ts');
+  const { loadProfileJson, openSession, saveProfileJson } = await import('../src/accounts/accounts.ts');
   const { env, db } = setup();
   const now = Date.now();
-  const user = await ensureUser(db, ME, now);
+  const user = { id: 'u', email: ME };
+  db._db.prepare('INSERT INTO users (id, email, created, last_seen) VALUES (?, ?, ?, ?)').run(user.id, user.email, now, now);
   await saveProfileJson(db, user.id, { home: { stops: ['COM3'] } }, now);
   const into = { user, tokenHash: await hashToken(await openSession(db, user.id, 'device', 'x', now)) };
   const old = await anon(env);

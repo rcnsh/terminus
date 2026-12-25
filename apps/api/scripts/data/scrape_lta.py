@@ -31,6 +31,8 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
+from scrape_stops import OPENER, load_dev_vars, write_if_changed
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BASE = "https://datamall2.mytransport.sg/ltaodataservice/"
 
@@ -38,33 +40,6 @@ SAME_SHELTER_M = 20
 RADIUS_M = 200
 MAX_PAGES = 200
 MAX_BYTES = 5_000_000
-
-
-def load_dev_vars() -> None:
-    """Fill unset variables from .dev.vars. Values are never echoed."""
-    path = ROOT / ".dev.vars"
-    if not path.exists():
-        return
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        key, value = key.strip(), value.strip().strip('"').strip("'")
-        if value and not os.environ.get(key):
-            os.environ[key] = value
-
-
-class NoRedirects(urllib.request.HTTPRedirectHandler):
-    """urllib sends every header again to wherever a redirect points, http
-    included, and the AccountKey is one of them. DataMall answers its static
-    datasets directly, so a redirect is refused rather than followed."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise urllib.error.HTTPError(req.full_url, code, "redirect refused", headers, fp)
-
-
-OPENER = urllib.request.build_opener(NoRedirects)
 
 
 def get_json(path: str) -> dict:
@@ -205,7 +180,6 @@ def build(shuttle: dict, stops: list, routes: list, services: list) -> dict:
     return {
         "generated": datetime.now(timezone.utc).isoformat(),
         "source": "LTA DataMall (BusStops, BusRoutes, BusServices) via scripts/data/scrape_lta.py; Singapore Open Data Licence",
-        "radiusM": RADIUS_M,
         "stops": out_stops,
         "merged": {c: merged[c] for c in sorted(merged)},
         "routes": out_routes,
@@ -246,19 +220,7 @@ def main() -> int:
     if args.dry_run:
         return 0
 
-    out = pathlib.Path(args.out)
-    if out.exists():
-        try:
-            previous = json.loads(out.read_text())
-        except ValueError:
-            previous = None
-        strip = lambda g: {k: v for k, v in g.items() if k != "generated"}
-        if previous is not None and strip(previous) == strip(data):
-            print(f"public buses unchanged; left {out} as is")
-            return 0
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
-    print(f"wrote {out}")
+    write_if_changed(pathlib.Path(args.out), data, "public buses", 1)
     return 0
 
 
