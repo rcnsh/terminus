@@ -4,7 +4,6 @@ import {
   html,
   noteRow,
   reducedMotion,
-  refocusAfterRemove,
   store,
   useEffect,
   useLayoutEffect,
@@ -118,6 +117,14 @@ function Field({ id, label, sub, children }) {
   `;
 }
 
+function Switch({ id, label, sub, checked, onChange }) {
+  return html`
+    <${Field} id=${id} label=${label} sub=${sub}>
+      <input id=${id} class="switch" type="checkbox" role="switch" checked=${checked} onChange=${(e) => onChange(e.currentTarget.checked)} />
+    <//>
+  `;
+}
+
 function Group({ title, hint, id, children }) {
   return html`
     <section class="trips-group">
@@ -128,9 +135,9 @@ function Group({ title, hint, id, children }) {
   `;
 }
 
-export function Pills({ name, value, options, onChange, labelledBy, full = false }) {
+export function Pills({ name, value, options, onChange, labelledBy }) {
   return html`
-    <div class=${full ? 'segmented full' : 'segmented'} role="radiogroup" aria-labelledby=${labelledBy}>
+    <div class="segmented full" role="radiogroup" aria-labelledby=${labelledBy}>
       ${options.map(
         ([v, label, lang]) => html`<label key=${v}>
           <input type="radio" name=${name} value=${v} checked=${value === v} onChange=${() => onChange(v)} />
@@ -157,6 +164,21 @@ const PACES = () => [
   { value: 'fast', label: t('Fast'), hint: t('400 m in about 4 min') },
 ];
 
+export function locateStop(setMsg, pick) {
+  if (!navigator.geolocation) return setMsg(t('This browser cannot share its location.'));
+  setMsg(t('Finding the nearest stop…'));
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => {
+      const near = stopsNear(coords.latitude, coords.longitude)[0];
+      if (!near) return setMsg('');
+      pick(near.s.code);
+      setMsg(t('Picked {0}. Change it if you use a different stop.', stopName(near.s.code)));
+    },
+    (err) => setMsg(locationError(err)),
+    { enableHighAccuracy: true, timeout: 10_000 },
+  );
+}
+
 export function Trips() {
   const p = useStore(profile);
   const c = useStore(campus);
@@ -175,20 +197,7 @@ export function Trips() {
       x.home = next.length ? { stops: next } : null;
     });
 
-  const locate = () => {
-    if (!navigator.geolocation) return setMsg(t('This browser cannot share its location.'));
-    setMsg(t('Finding the nearest stop…'));
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        const near = stopsNear(coords.latitude, coords.longitude)[0];
-        if (!near) return setMsg('');
-        pickStop(near.s.code);
-        setMsg(t('Picked {0}. Change it if you use a different stop.', stopName(near.s.code)));
-      },
-      (err) => setMsg(locationError(err)),
-      { enableHighAccuracy: true, timeout: 10_000 },
-    );
-  };
+  const locate = () => locateStop(setMsg, pickStop);
 
   const dayTime = (field) => (e) => {
     const v = toMin(e.currentTarget.value);
@@ -283,26 +292,11 @@ export function Trips() {
       <${Group} title=${t('Walking')}>
         <div class="field stack">
           <span class="field-label" id="pace-label">${t('Walking pace')}<span class="field-sub">${pace.hint}</span></span>
-          <${Pills} name="pace" value=${pace.value} options=${PACES().map((x) => [x.value, x.label])} onChange=${(v) => edit((y) => (y.walkPace = v))} labelledBy="pace-label" full />
+          <${Pills} name="pace" value=${pace.value} options=${PACES().map((x) => [x.value, x.label])} onChange=${(v) => edit((y) => (y.walkPace = v))} labelledBy="pace-label" />
         </div>
-        <${Field} id="prefer-bus" label=${t('Prefer the bus')} sub=${t('Wait a few minutes more for a bus rather than walk.')}>
-          <input id="prefer-bus" class="switch" type="checkbox" role="switch" checked=${p.preferBus !== false} onChange=${(e) => {
-            const on = e.currentTarget.checked;
-            edit((x) => (x.preferBus = on));
-          }} />
-        <//>
-        <${Field} id="full-bus" label=${t('Allow for packed buses')} sub=${t('Aim one bus earlier when yours is often packed.')}>
-          <input id="full-bus" class="switch" type="checkbox" role="switch" checked=${p.fullBusMargin !== false} onChange=${(e) => {
-            const on = e.currentTarget.checked;
-            edit((x) => (x.fullBusMargin = on));
-          }} />
-        <//>
-        <${Field} id="public-buses" label=${t('Public buses')} sub=${t('Fares apply. Suggested only when clearly faster.')}>
-          <input id="public-buses" class="switch" type="checkbox" role="switch" checked=${p.publicBuses === true} onChange=${(e) => {
-            const on = e.currentTarget.checked;
-            edit((x) => (x.publicBuses = on));
-          }} />
-        <//>
+        <${Switch} id="prefer-bus" label=${t('Prefer the bus')} sub=${t('Wait a few minutes more for a bus rather than walk.')} checked=${p.preferBus !== false} onChange=${(on) => edit((x) => (x.preferBus = on))} />
+        <${Switch} id="full-bus" label=${t('Allow for packed buses')} sub=${t('Aim one bus earlier when yours is often packed.')} checked=${p.fullBusMargin !== false} onChange=${(on) => edit((x) => (x.fullBusMargin = on))} />
+        <${Switch} id="public-buses" label=${t('Public buses')} sub=${t('Fares apply. Suggested only when clearly faster.')} checked=${p.publicBuses === true} onChange=${(on) => edit((x) => (x.publicBuses = on))} />
       <//>
       <${Choices} />
     </div>
@@ -528,7 +522,7 @@ function ClassRow({ c, list, nth }) {
           class="remove"
           aria-label=${t('Remove {0}', c.label)}
           onClick=${(e) => {
-            refocusAfterRemove(e.currentTarget, e.currentTarget.closest('.trips-group')?.querySelector('h3'));
+            noteRow(e.currentTarget)(e.currentTarget.closest('.trips-group')?.querySelector('h3'));
             edit((x) => {
               const at = x[list].filter((y) => same(y, c))[nth];
               x[list] = x[list].filter((y) => y !== at);
@@ -556,7 +550,7 @@ function UsualRow({ u }) {
           class="remove"
           aria-label=${t('Remove {0}', `${place.label} ${DAYS[u.day]} ${clockMin(u.atMin)}`)}
           onClick=${(e) => {
-            refocusAfterRemove(e.currentTarget, e.currentTarget.closest('.trips-group')?.querySelector('h3'));
+            noteRow(e.currentTarget)(e.currentTarget.closest('.trips-group')?.querySelector('h3'));
             edit((x) => (x.usual = (x.usual ?? []).filter((y) => !(y.place === u.place && y.day === u.day && y.atMin === u.atMin))));
           }}
         >${t('Remove')}</button>
@@ -566,7 +560,6 @@ function UsualRow({ u }) {
 }
 
 function Unresolved({ list, onDone }) {
-  if (!list.length) return null;
   return html`
     <div>
       <p class="warn-text">
@@ -993,7 +986,6 @@ export function Language() {
               ['zh', '中文', 'zh-Hans'],
             ]}
             labelledBy="lang-label"
-            full
             onChange=${async (v) => {
               try {
                 await saveNow((x) => (x.lang = v));
@@ -1016,7 +1008,6 @@ export function Language() {
             value=${p?.clock ?? 'auto'}
             options=${[['auto', t('Auto')], ...CLOCKS().map((c) => [c.value, c.label])]}
             labelledBy="clock-label"
-            full
             onChange=${(v) => edit((x) => (x.clock = v))}
           />
         </div>
@@ -1027,32 +1018,27 @@ export function Language() {
 
 export const theme = store(window.theme?.pref() ?? 'auto');
 
-export function ThemeSwitch({ labelledBy, full = false }) {
-  const now = useStore(theme);
-  return html`
-    <${Pills}
-      name="theme"
-      value=${now}
-      options=${[
-        ['auto', t('Auto')],
-        ['light', t('Light')],
-        ['dark', t('Dark')],
-      ]}
-      labelledBy=${labelledBy}
-      full=${full}
-      onChange=${(v) => {
-        window.theme?.set(v);
-        theme.set(v);
-      }}
-    />
-  `;
-}
-
 export function Appearance() {
+  const now = useStore(theme);
   return html`
     <div class="trips">
       <${Group} title=${t('Theme')} id="theme-label">
-        <div class="field"><${ThemeSwitch} labelledBy="theme-label" full /></div>
+        <div class="field">
+          <${Pills}
+            name="theme"
+            value=${now}
+            options=${[
+              ['auto', t('Auto')],
+              ['light', t('Light')],
+              ['dark', t('Dark')],
+            ]}
+            labelledBy="theme-label"
+            onChange=${(v) => {
+              window.theme?.set(v);
+              theme.set(v);
+            }}
+          />
+        </div>
       <//>
     </div>
   `;
@@ -1231,20 +1217,12 @@ function ErrorReports() {
   const reports = globalThis.terminusErrorReports;
   const [on, setOn] = useState(reports?.on ?? true);
   if (!reports) return null;
+  const turn = (v) => {
+    reports.set(v);
+    setOn(v);
+  };
   return html`
-      <${Field} id="error-reports" label=${t('Send crash and performance reports')} sub=${t('Excludes your identity and location.')}>
-        <input
-          id="error-reports"
-          class="switch"
-          type="checkbox"
-          role="switch"
-          checked=${on}
-          onChange=${(e) => {
-            reports.set(e.currentTarget.checked);
-            setOn(e.currentTarget.checked);
-          }}
-        />
-      <//>
+      <${Switch} id="error-reports" label=${t('Send crash and performance reports')} sub=${t('Excludes your identity and location.')} checked=${on} onChange=${turn} />
   `;
 }
 

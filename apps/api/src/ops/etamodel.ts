@@ -54,16 +54,8 @@ export interface SeenPassing extends Passing {
 }
 
 export function passingsFromReadings(readings: BusReading[]): SeenPassing[] {
-  const byBus = new Map<string, BusReading[]>();
-  for (const r of readings) {
-    const k = `${r.svc}|${r.plate}`;
-    const list = byBus.get(k);
-    if (list) list.push(r);
-    else byBus.set(k, [r]);
-  }
   const out: SeenPassing[] = [];
-  for (const list of byBus.values()) {
-    list.sort((a, b) => a.t - b.t);
+  for (const list of byBusOf(readings).values()) {
     for (let i = 1; i < list.length; i++) {
       const prev = list[i - 1];
       const cur = list[i];
@@ -86,14 +78,9 @@ export interface Segment {
   known: number;
 }
 
-function byBusOf<P extends Passing>(passings: P[]): Map<string, P[]> {
+function byBusOf<P extends { svc: string; plate: string; t: number }>(passings: P[]): Map<string, P[]> {
   const byBus = new Map<string, P[]>();
-  for (const p of passings) {
-    const k = `${p.svc}|${p.plate}`;
-    const list = byBus.get(k);
-    if (list) list.push(p);
-    else byBus.set(k, [p]);
-  }
+  for (const p of passings) push(byBus, `${p.svc}|${p.plate}`, p);
   for (const list of byBus.values()) list.sort((a, b) => a.t - b.t);
   return byBus;
 }
@@ -150,7 +137,7 @@ function spreads(groups: Map<string, number[]>): Record<string, Spread> {
   );
 }
 
-function push(m: Map<string, number[]>, k: string, x: number) {
+function push<T>(m: Map<string, T[]>, k: string, x: T) {
   const xs = m.get(k);
   if (xs) xs.push(x);
   else m.set(k, [x]);
@@ -205,12 +192,7 @@ export type RecentIndex = Map<string, { known: number; s: number }[]>;
 
 export function recentIndex(segments: Segment[]): RecentIndex {
   const out: RecentIndex = new Map();
-  for (const g of segments) {
-    const k = `${g.svc}|${g.from}|${g.to}`;
-    const list = out.get(k);
-    if (list) list.push({ known: g.known, s: g.s });
-    else out.set(k, [{ known: g.known, s: g.s }]);
-  }
+  for (const g of segments) push(out, `${g.svc}|${g.from}|${g.to}`, { known: g.known, s: g.s });
   for (const list of out.values()) list.sort((a, b) => a.known - b.known);
   return out;
 }
@@ -253,12 +235,7 @@ export type StateIndex = Map<string, { known: number; p: Passing }[]>;
 
 export function stateIndex(passings: (Passing & { seen?: number })[], lagMs: number): StateIndex {
   const out: StateIndex = new Map();
-  for (const p of passings) {
-    const list = out.get(p.svc);
-    const entry = { known: p.seen ?? p.t + lagMs, p };
-    if (list) list.push(entry);
-    else out.set(p.svc, [entry]);
-  }
+  for (const p of passings) push(out, p.svc, { known: p.seen ?? p.t + lagMs, p });
   for (const list of out.values()) list.sort((a, b) => a.known - b.known);
   return out;
 }
@@ -281,10 +258,6 @@ export function statesAt(index: StateIndex, svc: string, at: number): BusState[]
     if (!kept || p.t > kept.t) last.set(p.plate, { plate: p.plate, stop: p.stop, t: p.t });
   }
   return [...last.values()];
-}
-
-export function busStates(passings: (Passing & { seen?: number })[], svc: string, at: number, lagMs: number): BusState[] {
-  return statesAt(stateIndex(passings, lagMs), svc, at);
 }
 
 export function historicalEtaS(
@@ -462,9 +435,7 @@ export function readIndex(queries: Query[]): ReadIndex {
   for (const q of queries) {
     if (q.etaS === null) continue;
     const k = q.plate ? `${q.svc}|${q.plate}|${q.stop}` : `${q.svc}|${q.stop}`;
-    const list = out.get(k);
-    if (list) list.push({ t: q.t, etaS: q.etaS });
-    else out.set(k, [{ t: q.t, etaS: q.etaS }]);
+    push(out, k, { t: q.t, etaS: q.etaS });
   }
   for (const list of out.values()) list.sort((a, b) => a.t - b.t);
   return out;
@@ -758,12 +729,7 @@ export interface PairedTest {
   verdict: 'better' | 'worse' | 'unclear' | 'too few days';
 }
 
-export function pairedTest(
-  cases: Case[],
-  dayOf: (c: Case) => string,
-  method: Method,
-  opts: { rounds?: number; seed?: number } = {},
-): PairedTest | null {
+export function pairedTest(cases: Case[], dayOf: (c: Case) => string, method: Method): PairedTest | null {
   const byDay = new Map<string, { m: number[]; f: number[] }>();
   for (const c of cases) {
     const m = c.answers[method];
@@ -789,7 +755,7 @@ export function pairedTest(
     const [mae, p90, early] = point.map((diff) => ({ diff: r(diff), lo: null, hi: null }));
     return { n, days: days.length, mae, p90, early, verdict: 'too few days' };
   }
-  let s = (opts.seed ?? 1) >>> 0;
+  let s = 1;
   const random = () => {
     s = (s + 0x6d2b79f5) >>> 0;
     let t = s;
@@ -798,7 +764,7 @@ export function pairedTest(
     return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
   };
   const draws: number[][] = [[], [], []];
-  for (let round = 0; round < (opts.rounds ?? 2000); round++) {
+  for (let round = 0; round < 2000; round++) {
     const picked = days.map(() => days[Math.floor(random() * days.length)]);
     figures(picked).forEach((x, i) => draws[i].push(x));
   }
