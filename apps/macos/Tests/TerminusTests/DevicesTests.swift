@@ -94,27 +94,23 @@ extension TokenStoreTests {
         #expect(setup.added == "Tab S9")
     }
 
-    @MainActor @Test func aListThatCouldNotBeReloadedIsNotWhatANewDeviceIsToldFrom() async throws {
+    @MainActor @Test func noCodeIsGivenWhileTheListCannotBeRead() async throws {
         let setup = try devicesScreen()
         defer { leave() }
         await setup.loadDevices()
         #expect(setup.devices?.map(\.id) == ["mac"])
-        FakeServer.answer("/api/me/devices", to: FakeServer.token, with: #"{"devices":[\#(thisMac),\#(aPhone)]}"#)
         FakeServer.answer("/api/me/devices", status: 500)
 
         await setup.newPairCode()
-        #expect(setup.pairCode == "K7QX4M")
-        #expect(setup.devices?.map(\.id) == ["mac"], "the reload failed, so the list shown is the old one")
-        let waiting = Task { await setup.waitForNewDevice(every: .milliseconds(20)) }
-        defer { waiting.cancel() }
-        FakeServer.answer("/api/me/devices", status: 200)
-        let before = listsAsked()
-        await until { setup.added != nil || listsAsked() >= before + 4 }
-        #expect(setup.added == nil, "the phone was on the account before the code was asked for")
-        #expect(setup.pairCode == "K7QX4M")
+        #expect(setup.pairCode == nil, "with no list to tell a new device from, no code is shown")
+        #expect(setup.message != nil)
+        #expect(!FakeServer.asked.contains("/api/me/pair-code"))
+        #expect(setup.devices?.map(\.id) == ["mac"], "the list shown is the one it had")
 
-        FakeServer.answer("/api/me/devices", to: FakeServer.token, with: #"{"devices":[\#(thisMac),\#(aPhone),\#(aTablet)]}"#)
-        await until { setup.added != nil }
-        #expect(setup.added == "Tab S9")
+        FakeServer.answer("/api/me/devices", status: 200)
+        FakeServer.answer("/api/me/devices", to: FakeServer.token, with: #"{"devices":[\#(thisMac),\#(aPhone)]}"#)
+        await setup.newPairCode()
+        #expect(setup.pairCode == "K7QX4M")
+        #expect(setup.devices?.map(\.id) == ["mac", "pixel"])
     }
 }

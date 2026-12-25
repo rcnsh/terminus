@@ -804,12 +804,11 @@ final class SetupModel {
         guard let (api, s) = mine() else { return }
         busy = true
         defer { busy = false }
-        let before = await loadDevices()
-        guard current(s) else { return }
+        guard let before = await loadDevices(), current(s) else { return }
         do {
             let code = try await api.pairCode()
             guard current(s) else { return }
-            onAccountBeforeCode = before.map { Set($0.map(\.id)) }
+            onAccountBeforeCode = Set(before.map(\.id))
             pairCode = code
             pairCodeAt = Date()
             message = nil

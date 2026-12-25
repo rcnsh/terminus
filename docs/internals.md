@@ -703,9 +703,9 @@ used ("Paired", "Pixel 9 added") by reading the devices list again and
 comparing it with the list read as the code was made: the website by how
 many devices there are, the Mac by which. The Mac reads the list before
 every code, since the one it holds may be older than a device that joined
-another way. When that read fails, it compares with the first list a later
-poll reads instead, so a device that pairs before then is listed but never
-announced.
+another way. When that read fails, it makes no code and says why: with no
+list to compare with, a device that paired before the next good read would
+be listed but never announced.
 
 A device added with a pairing code emails the account's owner: it's the one
 way in that doesn't go through the inbox, and it's what lets a signed-in app
