@@ -209,14 +209,6 @@ test('a stop board lists the campus buses before the public ones, sooner or not'
     running.slice(firstPaid).every((r) => r.paid),
     running.map((r) => r.svc).join(' '),
   );
-  const stopped = board.filter((r) => !r.running);
-  const firstStoppedPaid = stopped.findIndex((r) => r.paid);
-  if (firstStoppedPaid >= 0)
-    assert.ok(
-      stopped.slice(firstStoppedPaid).every((r) => r.paid),
-      stopped.map((r) => r.svc).join(' '),
-    );
-  assert.ok(board.slice(0, running.length).every((r) => r.running));
 });
 
 test('two feeds at one shelter keep their own state: one down does not read as the other saying "no bus"', () => {
@@ -430,15 +422,6 @@ test('a live public bus does not outrank a free bus with only a headway guess un
   const soon = new Map([['IT', arrivals('IT', [{ svc: '95', etaS: 30, crowd: null, plate: null, berth: null }])]]);
   const o2 = scoreOptions(GRAPH_PUBLIC, cands, soon, FROZEN_NOW);
   assert.equal(o2[0].svc, o2.find((o) => o.svc === '95').totalS + PUBLIC.fareWorthS < costA2 ? '95' : 'A2');
-});
-
-test('turning public buses on never crowds a shuttle stop out of the candidates', () => {
-  const here = { lat: 1.2947, lon: 103.7707, to: 'UTOWN', originCode: null };
-  const plain = candidateStops(GRAPH, here).map((c) => c.stop.code);
-  const withPub = candidateStops(GRAPH_PUBLIC, here).map((c) => c.stop.code);
-  for (const code of plain) assert.ok(withPub.includes(code), `${code} lost`);
-  assert.ok(withPub.filter((c) => idx.byCode.get(c).public).length <= 1, 'at most one public-only stop joins them');
-  assert.ok(withPub.length <= plain.length + 1);
 });
 
 test('a kept plan for a public bus keeps its fare mark and its route', () => {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
+import { vapidKey } from './_keys.mjs';
 import worker from '../src/index.ts';
 import { MAX_DAY_TRIPS, Trip } from '../src/push/tripdo.ts';
 import { MAX_WATCHES } from '../src/accounts/accounts.ts';
@@ -33,11 +34,6 @@ const FEED = {
 };
 const cls = (i, to = 'JP-SCH-16151') => ({ day: TODAY, arriveByMin: i, endMin: 1440, to, label: WIDE, venue: '' });
 const keyOf = (c) => `${c.day}:${c.arriveByMin}:${c.to}`;
-
-async function vapidKey() {
-  const { privateKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  return JSON.stringify(await crypto.subtle.exportKey('jwk', privateKey));
-}
 
 async function subscription(spaces) {
   const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);

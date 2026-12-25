@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { installGlobals, makeEnv, makeKV, shuttlePayload } from './_stubs.mjs';
 import { makeEmail } from './_d1.mjs';
+import { OLD, playPage, refused10009, world as univus } from './_univus.mjs';
 import {
   CODE_GUESSES,
   LOOKUP_EVERY_MS,
-  PLAY_URL,
   autoUpdateVersion,
   candidates,
   compareNames,
@@ -16,10 +15,7 @@ import {
 import { appVersion, getSession } from '../src/feeds/auth.ts';
 import { checkUpstream, readUpstream } from '../src/ops/monitor.ts';
 
-const playPage = (v) => `<script>AF_initDataCallback({data:[["review",null,"2.58.1",null],[[["${v}"]],[[[35]],[[[23,"6.0"]]]]]]})</script>`;
-
 const V = (name, code) => ({ name, code });
-const OLD = 'univus_android_2.59.2_140';
 
 test('reads the version from the page, and nothing from a changed page', () => {
   assert.equal(versionFromPlay(playPage('2.60.0')), '2.60.0', 'not the review version before it');
@@ -47,42 +43,11 @@ test('candidates: likeliest first, only newer than what we send', () => {
   assert.deepEqual(s(candidates(cur, { refusal: [V('2.61.0', 150)], play: '2.60.0' }))[0], '2.61.0_150', 'the refusal wins');
 });
 
-function world({ accepts, play = '2.60.0' } = {}) {
-  const hits = { play: 0, mint: 0, proxy: 0 };
+function world({ accepts, play } = {}) {
   const versionsTried = [];
-  let serial = 0;
-  const jwt = () => {
-    const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-    return [b64({ alg: 'RS256' }), b64({ exp: Math.floor(Date.now() / 1000) + 3600, n: ++serial }), 'sig'].join('.');
-  };
-  const fetchImpl = async (input, init = {}) => {
-    const url = String(typeof input === 'string' ? input : input.url);
-    if (url === PLAY_URL) {
-      hits.play++;
-      return new Response(playPage(play));
-    }
-    const body = JSON.parse(init.body ?? '{}');
-    if (url.includes('get-access-token')) {
-      hits.mint++;
-      return Response.json({ code: '00000', data: { token: jwt(), userid: 'U', domain: 'PUBLIC' } });
-    }
-    if (url.includes('bus-proxy')) {
-      hits.proxy++;
-      versionsTried.push(body.version);
-      if (body.version !== accepts) return Response.json({ code: '10009', msg: 'We have a new release of uNivUS', data: null });
-      return Response.json(shuttlePayload([]));
-    }
-    return new Response('unexpected ' + url, { status: 599 });
-  };
-  installGlobals(fetchImpl);
-  const env = {
-    ...makeEnv(makeKV()),
-    NEXTBUS_APP_VERSION: OLD,
-    EMAIL: makeEmail(),
-    EMAIL_FROM: 'login@example.test',
-    ALERT_EMAIL: 'ops@example.test',
-  };
-  return { env, hits, versionsTried };
+  const w = univus({ play, proxy: (v) => (versionsTried.push(v), v === accepts ? undefined : refused10009()) });
+  Object.assign(w.env, { EMAIL: makeEmail(), EMAIL_FROM: 'login@example.test', ALERT_EMAIL: 'ops@example.test' });
+  return { ...w, versionsTried };
 }
 
 test('a new release on Play: tried with NUS, switched to, and used from then on', async () => {

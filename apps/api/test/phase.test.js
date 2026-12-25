@@ -27,6 +27,7 @@ withoutMeasuredHeadways();
 const MIN = 60_000;
 const nowhere = { lat: null, lon: null };
 const iso = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
+const pgp = GRAPH.stops.find((s) => s.code === 'PGP');
 
 function fixtureFeed({ live = {}, second = null, next = null } = {}) {
   const asked = [];
@@ -60,7 +61,6 @@ test('phases follow the clock until a signal says otherwise, and say when they n
   });
   assert.equal(await phaseAt(tripOf(leaveAt(now - MIN)), now), 'heading');
   assert.equal((await tripPhase(tripOf(leaveAt(now - MIN)), now, fixtureFeed().look)).changesAt, null, 'heading, with no bus to leave');
-  const pgp = GRAPH.stops.find((s) => s.code === 'PGP');
   assert.equal(await phaseAt(tripOf(idle, { at: { lat: pgp.lat, lon: pgp.lon } }), now), 'waiting', 'at the stop');
   assert.equal(await phaseAt(tripOf(leaveAt(now - MIN), { rec: { kind: 'boarded', at: now } }), now), 'riding');
   assert.equal(await phaseAt(tripOf(leaveAt(now - MIN), { rec: { kind: 'missed', at: now } }), now), 'missed');
@@ -69,7 +69,6 @@ test('phases follow the clock until a signal says otherwise, and say when they n
 
 test('at the stop before the leave-by, the card changes when the bus goes; the Trip object, from nowhere, still wakes for due', async () => {
   const now = FROZEN_NOW;
-  const pgp = GRAPH.stops.find((s) => s.code === 'PGP');
   const answer = leaveAt(now + 10 * MIN);
   const bus = { svc: 'D2', board: iso(now + 14 * MIN), arrive: iso(now + 20 * MIN) };
   const there = await tripPhase(tripOf(answer, { bus, at: { lat: pgp.lat, lon: pgp.lon } }), now, fixtureFeed().look);
@@ -125,7 +124,6 @@ test('a rule that throws at a later moment fails the call: it is not taken as a 
     tripPhase(tripOf(leaveAt(now + 10 * MIN), { home: homeByThrowingAfterFirstRead() }), now, fixtureFeed().look),
     TypeError,
   );
-  const pgp = GRAPH.stops.find((s) => s.code === 'PGP');
   const located = tripOf(leaveAt(now + 10 * MIN), { home: homeByThrowingAfterFirstRead(), at: { lat: pgp.lat + 0.01, lon: pgp.lon } });
   await assert.rejects(tripPhase(located, now, fixtureFeed().look), TypeError, "with a location, the object's view from nowhere reads it");
 });
@@ -184,8 +182,7 @@ test('a class trip is over LATE_GRACE_MIN after the class starts: the next trip 
 });
 
 test('a leave-by sliding just ahead of now asks for a refetch no sooner than 30 s; the Trip object keeps the exact time', async () => {
-  const { default: fixture } = await import('../../../fixtures/answers/class-bus.json', { with: { type: 'json' } });
-  const { card: _card, refreshAt: _r, ...answer } = fixture;
+  const { answer } = goldenTrips.find((t) => t.name === 'class-bus');
   const now = Date.parse(answer.asOf);
   const sliding = { ...answer, leave: { ...answer.leave, at: iso(now + 5_000) } };
   const due = await answerPhase(sliding, undefined, nowhere, now);
@@ -203,8 +200,7 @@ test('a leave-by sliding just ahead of now asks for a refetch no sooner than 30 
 });
 
 test('the 30 s a sliding leave-by waits never skips a change that does not slide: the bus going', async () => {
-  const { default: fixture } = await import('../../../fixtures/answers/class-bus.json', { with: { type: 'json' } });
-  const { card: _card, refreshAt: _r, ...answer } = fixture;
+  const { answer } = goldenTrips.find((t) => t.name === 'class-bus');
   const now = Date.parse(answer.asOf);
   const sliding = { ...answer, leave: { ...answer.leave, at: iso(now + 5_000) } };
   const bus = { ...planOfLeave(answer.leave, false, answer.dest.to), board: iso(now + 20_000 - ASSUME_MS) };
@@ -216,8 +212,7 @@ test('the 30 s a sliding leave-by waits never skips a change that does not slide
 });
 
 test('a request whose location decides nothing works out the next change once, as one without a location', async () => {
-  const { default: fixture } = await import('../../../fixtures/answers/class-bus.json', { with: { type: 'json' } });
-  const { card: _card, refreshAt: _r, ...answer } = fixture;
+  const { answer } = goldenTrips.find((t) => t.name === 'class-bus');
   const bus = planOfLeave(answer.leave, false, answer.dest.to);
   const now = Date.parse(bus.board) + 5 * MIN;
   const fresh = { ...answer, leave: { ...answer.leave, at: iso(now + 10 * MIN), board: iso(now + 15 * MIN) } };
@@ -242,7 +237,6 @@ test('a request whose location decides nothing works out the next change once, a
 
 test('the evening trip home, on the bus you said, rides until that bus has got you there, then is over', async () => {
   const now = FROZEN_NOW;
-  const pgp = GRAPH.stops.find((s) => s.code === 'PGP');
   const boarded = { svc: 'D2', board: iso(now - 5 * MIN), arrive: iso(now + 10 * MIN) };
   const rec = { kind: 'boarded', at: now - 5 * MIN, boarded };
   const at = { lat: pgp.lat + 0.01, lon: pgp.lon };
