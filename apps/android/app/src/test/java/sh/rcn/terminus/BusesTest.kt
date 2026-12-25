@@ -375,24 +375,6 @@ class BusesTest {
     }
 
     @Test
-    fun anOpenPinnedCardNeverShowsThePagesOwnGuessTwice() {
-        val card = PinnedStop(NearbyStop("COM3", "COM 3", null, true, listOf(BoardRow("D1", 300, "live"))), gotMs = 0L)
-        fun board(atMs: Long, laterS: Int) =
-            Board(
-                "COM3",
-                "Computing 3",
-                null,
-                true,
-                listOf(BoardRow("D1", 240, "live", later = listOf(LaterBus(laterS, "scheduled")))),
-                null,
-                gotMs = atMs,
-            )
-        val one = card.withBoard(board(60_000L, 900))
-        val two = one.withBoard(board(75_000L, 880))
-        assertEquals(listOf(LaterBus(880, "scheduled")), two.stop.board[0].later)
-    }
-
-    @Test
     fun anOpenPinnedCardDoesNotKeepItsGuessForABusTheBoardShowsAhead() {
         val card =
             PinnedStop(

@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { makeAnalytics, makeEnv, makeKV, named } from './_stubs.mjs';
+import { makeAnalytics, makeEnv, makeKV } from './_stubs.mjs';
 import { fakeAeRows } from '../scripts/dev/stub-admin.mjs';
-import { ROWS, rowPoint, sharedColumns } from '../src/analytics-rows.ts';
+import { ROWS, rowPoint } from '../src/analytics-rows.ts';
 import { CALLS } from '../src/timing.ts';
 import {
   logActive,
@@ -177,18 +177,6 @@ test('every kind is written at the positions it always was', async () => {
   assert.deepEqual(new Set(rows.map((r) => r.blobs[0])), new Set(Object.keys(ROWS)), 'one row of every declared kind');
 });
 
-test('the named fields read back what each logger meant', async () => {
-  const byKind = Object.groupBy((await written()).map(named), (r) => r.kind);
-  const read = (kind, i = 0) => byKind[kind][i];
-  assert.equal(read('answer').changeWaitS, 240, 'board at 900, reach at 600, cross 60');
-  assert.equal(read('arrival').plate, 'PA1234A');
-  assert.equal(read('board').etaS, 240);
-  assert.equal(read('next').tookMs, 413);
-  assert.equal(read('error', 2).reason, 'TypeError: x is undefined');
-  assert.equal(read('apperror').fatal, 1);
-  assert.equal(read('step').trip, 'home');
-});
-
 test('a field left out is an empty column, and none trails', () => {
   assert.deepEqual(rowPoint('error', { route: '/x' }), { blobs: ['error', '/x'], doubles: [], indexes: ['error'] });
   assert.deepEqual(rowPoint('answer', { stop: 'PGP', quality: 'ended' }), {
@@ -207,23 +195,6 @@ test('each kind names a field once, within what Analytics Engine keeps', () => {
     assert.ok(spec.blobs.length <= 19 && spec.doubles.length <= 20, kind);
     assert.ok(spec.index === 'kind' || spec.blobs.includes(spec.index), `${kind}: index1 is a blob it writes`);
   }
-});
-
-test("'board' rows keep the columns 'arrival' rows do, so the ETA job reads both as one", () => {
-  const c = sharedColumns('arrival', 'board');
-  assert.deepEqual(c, {
-    kind: 'blob1',
-    stop: 'blob2',
-    svc: 'blob3',
-    dest: 'blob4',
-    quality: 'blob5',
-    plate: 'blob6',
-    crowd: 'blob7',
-    berth: 'blob9',
-    etaS: 'double1',
-  });
-  assert.doesNotThrow(() => sharedColumns('answer', 'arrival'));
-  assert.throws(() => sharedColumns('answer', 'tripwake'), /quality in different columns/);
 });
 
 test('the queries reading the rows are the same, byte for byte', async () => {

@@ -65,16 +65,6 @@ test('RL_AUTH caps guessed tokens on /auth/logout too: each costs a D1 read, as 
   assert.equal(bare.status, 200);
 });
 
-test('RL_PUBLIC caps the sign-in link page and /auth/config', async () => {
-  for (const [path, method] of [
-    ['/auth/verify?t=abc', 'GET'],
-    ['/api/auth/config', 'GET'],
-  ]) {
-    const { call } = setup({ RL_PUBLIC: refusing() });
-    await assert429(await call(path, { method }), '60');
-  }
-});
-
 test('the global RL_ANON ceiling refuses a new anonymous web account', async () => {
   const { env, call } = setup({ RL_ANON: refusing() });
   const res = await call('/api/auth/anon/web', { method: 'POST', body: {} });

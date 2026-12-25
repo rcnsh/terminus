@@ -12,6 +12,7 @@ import XCTest
         gps.held = fix(ago: 5)
         Locator.shared = Locator(manager: gps)
         FakeServer.start(FakeServer.account)
+        FakeServer.reply(FakeServer.day, .init(body: #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[]}"#))
         FakeServer.hold(FakeServer.next)
         Shared.defaults.set("you@u.nus.edu", forKey: "email")
         Shared.defaults.set(false, forKey: "needsSetup")
@@ -21,6 +22,7 @@ import XCTest
         await FakeServer.until("the card is asked for") { FakeServer.asked.contains(FakeServer.next) }
         FakeServer.release(FakeServer.next)
         await card.value
+        await FakeServer.until("the rest of the launch") { app.day != nil && FakeServer.asked.contains(FakeServer.profile) }
         await FakeServer.quiet()
     }
 

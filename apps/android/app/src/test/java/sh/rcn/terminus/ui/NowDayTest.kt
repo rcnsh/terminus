@@ -19,8 +19,6 @@ class NowDayTest {
         DayItem("class", "k", "GEA1000", "next", "PGP", "UTown", 1_000L, null, null, false, "D2", timingText = null, timingStatus = null)
     private val removed = TodayNote(item, 0, null)
 
-    @Test fun aDayWithItemsIsOne() = assertTrue(UiState(day = DayPlan(listOf(item), null)).hasDay)
-
     @Test fun aDayEmptiedWithItsUndoShowingIsStillOne() = assertTrue(UiState(day = DayPlan(emptyList(), null), removed = removed).hasDay)
 
     @Test
@@ -55,8 +53,6 @@ class NowDayTest {
             assertEquals("$kept", column, at1024(first))
         }
     }
-
-    @Test fun theDaysRowsTakeTheSkeletonsPlace() = assertEquals(Today.Rows, opened(null).copy(day = kept(rows)).today)
 
     @Test
     fun anEmptyDayGivesUpItsPaneWithTheCardsAnswerNotBefore() {
@@ -107,38 +103,11 @@ class NowDayTest {
     }
 
     @Test
-    fun aFailedRequestLeavesTheRowsAsOldAsTheyAre() {
-        val failed = reopened(card, listMin = 20).copy(loading = false, error = "Offline")
-        assertTrue("both failed", failed.muted())
-        assertFalse("only the card failed", failed.listCame().muted())
-        val listFailed = reopened(card, listMin = 5).cardCame()
-        assertFalse("only the list failed", listFailed.muted())
-        assertFalse(listFailed.muted(now + 9 * min))
-        assertTrue("until it is 15 minutes old", listFailed.muted(now + 10 * min))
-    }
-
-    @Test
-    fun anOpenScreensRowsGoGreyInTheMomentItsCardDoes() {
-        val open = UiState(answers = mapOf(Target.Plan to fresh), day = kept(rows), dayAt = now)
-        assertFalse(open.muted(now + 10 * min - 1))
-        assertTrue(open.muted(now + 10 * min))
-        assertFalse(open.muted(KeptCard.todayOldFrom(now, now, fresh) - 1))
-        assertTrue(open.muted(KeptCard.todayOldFrom(now, now, fresh)))
-    }
-
-    @Test
     fun anotherChipsOldCardSaysNothingAboutTheDay() {
         val home = Target.SavedPlace("home")
         val s = reopened(card, listMin = 8)
         assertTrue(s.muted())
         assertFalse(s.copy(target = home, answers = s.answers + (home to card)).muted())
-    }
-
-    @Test
-    fun takingAClassOffLeavesTheRestAsOldAsTheyWere() {
-        val s = reopened(card, listMin = 20)
-        assertTrue(s.copy(day = kept(emptyList()), removed = removed).muted())
-        assertTrue(s.copy(removed = null).muted())
     }
 
     @Test

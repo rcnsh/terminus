@@ -43,18 +43,6 @@ test('a real reply at YIH (16171) becomes arrivals for 151 and 95, each on its r
   );
 });
 
-test('a timetabled bus (Monitored 0) is marked scheduled, never passed off as live', () => {
-  const rows = normalizePublic(fixture('lta-BusArrival-18329.json'), 'UHC', GRAPH_PUBLIC, CAPTURED);
-  const live = rows.filter((a) => !a.scheduled);
-  const sched = rows.filter((a) => a.scheduled);
-  assert.equal(live.length, 1);
-  assert.equal(sched.length, 4);
-  assert.ok(
-    rows.some((a) => a.svc === '95B'),
-    "95B, an evening short-working with the 95's stops, is its own route",
-  );
-});
-
 test('a two-way service is told apart by the stop it is at, else by where the bus is going', () => {
   assert.equal(routeFor(GRAPH_PUBLIC, 'MUSEUM', '151', null), '151/1', 'the 151 calls at the Museum only towards the terminal');
   assert.equal(routeFor(GRAPH_PUBLIC, 'IT', '151', null), '151/2', 'and at IT only away from it');

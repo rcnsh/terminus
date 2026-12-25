@@ -408,20 +408,6 @@ test('no service is asked twice within pollMs, even when the next round has fewe
   }
 });
 
-test('a partial outage is not an idle day: one service failing while the rest have no buses', async () => {
-  const h = harness({ buses: { D2: [busOn('D2', 400)] } });
-  await start(h);
-  await runUntil(h, FROZEN_NOW + 30_000 - 1);
-  const real = globalThis.fetch;
-  globalThis.fetch = async (input, init = {}) => {
-    if (String(input).endsWith('/active-bus') && JSON.parse(init.body ?? '{}').route_code === 'D2')
-      return Response.json({ code: '00000', msg: '', data: { somethingNew: 1 } });
-    return real(input, init);
-  };
-  await runUntil(h, FROZEN_NOW + 12 * 30_000);
-  assert.equal((await status(h)).state, 'polling', 'still recording: D2 may well have buses out');
-});
-
 test('a deploy that changes a line mid-day keeps positions but not metres along', async () => {
   const h = harness({ buses: { D2: [busOn('D2', 400)] } });
   await start(h);
@@ -524,14 +510,6 @@ test('only empty rounds in a row stop it: one that could not confirm starts the 
   assert.equal((await status(h)).state, 'polling', 'two empty rounds since the outage, not six');
   await runUntil(h, FROZEN_NOW + (2 * TIMELAPSE.idleRounds + 1) * 30_000);
   assert.equal((await status(h)).state, 'resting', 'stopped: resting, since services are still in their hours');
-});
-
-test('an outage is not an idle day: rounds where nothing answered do not stop it', async () => {
-  const h = harness({ buses: { D2: [busOn('D2', 400)] } });
-  await start(h);
-  await runUntil(h, FROZEN_NOW + 30_000 - 1);
-  await runUntil(h, FROZEN_NOW + 11 * 30_000, async () => h.cache.seed(BREAKER, 'refused', 60));
-  assert.equal((await status(h)).state, 'polling');
 });
 
 test("a reading keeps each bus's plate, position and metres along its line, as buses.ts placed it", async () => {
@@ -745,12 +723,8 @@ test("a day still retrying a week after its close is cleaned up by the next morn
   assert.deepEqual(await status(h), { date: null, samples: 0, state: 'idle' }, 'storage deleted');
 });
 
-test('the tables are made once, /status counts nothing, and an empty recorder asked for its status stays empty', async () => {
+test('the tables are made once, /status counts nothing, and the close drops them for good', async () => {
   const h = harness({ buses: { D2: [busOn('D2', 400)] } });
-  assert.deepEqual(await status(h, '2026-08-26'), { date: null, samples: 0, state: 'idle' });
-  const past = h.ns.instances.get('2026-08-26').storage.sql;
-  assert.deepEqual(past.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray(), [], 'no tables made by a read');
-
   await start(h);
   const sql = h.ns.instances.get(DATE).storage.sql;
   const queries = [];

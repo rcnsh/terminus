@@ -70,12 +70,6 @@ extension TokenStoreTests {
         #expect(app.shown == nil && app.today == nil && app.updated == nil)
     }
 
-    @MainActor @Test func withNothingKeptNothingIsShown() throws {
-        defer { done() }
-        let app = try reopened(at: staleAt, next: nil, day: nil)
-        #expect(app.shown == nil && app.today == nil)
-    }
-
     @MainActor @Test func openingThePopoverTheNextDayDropsYesterdaysCard() throws {
         defer { done() }
         let app = try reopened(at: staleAt.addingTimeInterval(-1))

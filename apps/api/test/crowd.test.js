@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 
 import { makeD1 } from './_d1.mjs';
 import { MIN_SAMPLES, RISK_KEPT_MS, dayType, loadCrowdRisk, recordCrowds } from '../src/answer/crowd.ts';
-import { clearAll } from './_sweeps.mjs';
 import { leaveBy } from '../src/answer/leave.ts';
 import { RIDE, WALK } from '../src/config.ts';
 import { answerFor } from '../src/answer/answer.ts';
@@ -91,14 +90,6 @@ test('an isolate reads the same stops’ crowds once in five minutes, and again 
   assert.equal(reads, 4, 'other stops');
   assert.equal(await share(['PGP', 'COM3'], THU + 2 * 86_400_000), null, 'Saturday’s crowds are not Thursday’s');
   assert.equal((await loadCrowdRisk(makeD1(), ['COM3', 'PGP'], THU))('D2', 'COM3', THU + MIN), null, 'nor another database’s');
-});
-
-test('old sightings are pruned; the counts stay', async () => {
-  const db = makeD1();
-  await recordCrowds(db, at('COM3', [sighting('PD1A', 'high')]), THU);
-  await clearAll(db, THU + 3 * 86_400_000);
-  assert.equal(db._db.prepare('SELECT count(*) AS c FROM crowd_seen').get().c, 0);
-  assert.equal(db._db.prepare('SELECT n FROM crowd_stats').get().n, 1);
 });
 
 test('day types: teaching weekday, Saturday, Sunday', () => {

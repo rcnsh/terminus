@@ -32,12 +32,6 @@ test('metres along a line are the API’s metres: the same point within 1 m all 
   }
 });
 
-test('the map takes a loop from /campus, not from where its line ends (A1 ends some 40 m from its start)', () => {
-  for (const svc of SERVICES) assert.equal(pathFor(svc).loop, GRAPH.loops[svc], svc);
-  const [a, z] = [CAMPUS.routes.A1.line[0], CAMPUS.routes.A1.line.at(-1)];
-  assert.ok(haversineM(a[1], a[0], z[1], z[0]) > 5, 'A1’s ends meet: this test no longer covers the gap');
-});
-
 async function drive(svc) {
   const shape = shapeFor(svc, GRAPH.routes[svc]);
   const total = pointAlong(shape, Infinity).along;

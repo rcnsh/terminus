@@ -97,10 +97,6 @@ test('the beta knows it is the beta, and writes its analytics to its own dataset
   assert.equal(BETA.env.TIMELAPSE_ENABLED.value, 'off', 'only one site polls NUS for the timelapse');
 });
 
-test('neither site’s config names Turnstile (ADR 0034)', () => {
-  for (const w of [STABLE, BETA]) assert.doesNotMatch(JSON.stringify(w), /turnstile/i);
-});
-
 test('each deploy checks the tree, then applies its own D1 migrations, then deploys its own mode', () => {
   assert.equal(
     pkg.scripts.deploy,

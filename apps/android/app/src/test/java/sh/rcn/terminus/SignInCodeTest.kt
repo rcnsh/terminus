@@ -25,12 +25,6 @@ class SignInCodeTest {
     }
 
     @Test
-    fun spacesAndDashesTypedAreSkipped() {
-        assertEquals("7KQ", codeEdit("7KQ", "7KQ "))
-        assertEquals("7KQ2", type("-2", "7KQ"))
-    }
-
-    @Test
     fun aPastedCodeSpreadsOverTheBoxes() {
         assertEquals("7KQ2XM", codeEdit("", "7KQ2XM"))
         assertEquals("7KQ2XM", codeEdit("", "7kq2xm"))

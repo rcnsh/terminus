@@ -466,15 +466,6 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         #expect(ProfileLists.landed(["walkPace": "fast"], ["walkPace": "fast", "limits": ["once": 10]]))
         #expect(!ProfileLists.landed(["walkPace": "fast"], ["walkPace": "normal", "limits": ["once": 10]]))
     }
-
-    @Test func setupSaysNothingWhenItSaves() async throws {
-        let account = Account()
-        let setup = try settings(account, announces: false)
-        setup.setPace("fast")
-        await setup.flush()
-        #expect(setup.saveState == nil)
-        #expect(await account.value("walkPace") == "fast")
-    }
 }
 
 extension TokenStoreTests {

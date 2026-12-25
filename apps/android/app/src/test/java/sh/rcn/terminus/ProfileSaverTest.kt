@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -81,13 +82,7 @@ class ProfileSaverTest {
 
     private suspend fun rest() = repeat(10) { yield() }
 
-    @Test
-    fun aTapIsSentAtOnceAndSaysSaved() = on {
-        tap { it.preferBus = false }
-        rest()
-        assertEquals(1, puts.size)
-        assertEquals(listOf<SaveNote>(SaveNote.Saved(1)), said)
-    }
+    private suspend fun until(done: () -> Boolean) = withTimeout(5_000) { while (!done()) delay(5) }
 
     @Test
     fun tenQuickTapsMakeTwoSavesTheLastValueWinsAndOneSaved() = on {
@@ -185,7 +180,7 @@ class ProfileSaverTest {
             delay(10)
         }
         assertTrue(puts.isEmpty())
-        delay(60)
+        until { said.isNotEmpty() }
         assertEquals(10, ProfileDoc(puts.single()).homeWalkMin)
         assertEquals(listOf<SaveNote>(SaveNote.Saved(1)), said)
     }
@@ -266,7 +261,7 @@ class ProfileSaverTest {
         on(slowMs = 30) {
             gate = CompletableDeferred()
             tap { it.preferBus = false }
-            delay(60)
+            until { said.isNotEmpty() }
             assertEquals(listOf<SaveNote>(SaveNote.Saving), said)
             gate.complete(Unit)
             rest()

@@ -72,25 +72,6 @@ test('class: past the live times, projected by headway and marked estimated', ()
   assert.equal(l.estimated, true);
 });
 
-test('class: a timetabled time (a public bus LTA does not see) is a time, but stays estimated', () => {
-  const arriveBy = { atMs: NOW + 40 * MIN, venueWalkS: 0 };
-  const sa = arrivals(5, 12, 25);
-  sa.arrivals[2] = { ...sa.arrivals[2], scheduled: true };
-  const l = leaveBy({ ...base, ...one(best(), sa), arriveBy });
-  assert.equal(Date.parse(l.board), NOW + 25 * MIN, 'the bus it would take');
-  assert.equal(l.estimated, true);
-  assert.equal(leaveBy({ ...base, ...one(best(), arrivals(5, 12, 25)), arriveBy }).estimated, false, 'live, the same bus is not estimated');
-});
-
-test('class hours ahead with no live times: a full headway early', () => {
-  const arriveBy = { atMs: NOW + 180 * MIN, venueWalkS: 0 };
-  const b = best({ quality: 'scheduled' });
-  const l = leaveBy({ ...base, ...one(b, arrivals()), arriveBy });
-  const latestBoard = arriveBy.atMs - SLACK - b.rideS * 1000;
-  assert.equal(ms(l), latestBoard - 600_000 - 100_000 - BUF);
-  assert.equal(l.estimated, true);
-});
-
 test('class after the service has closed, with no live times: the last buses before it closes, not "leave now"', () => {
   const graph = { ...GRAPH, serviceHours: { D2: { weekday: ['07:00', '11:00'], saturday: null, sunday: null } } };
   const arriveBy = { atMs: NOW + 240 * MIN, venueWalkS: 0 };

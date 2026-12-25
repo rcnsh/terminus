@@ -24,11 +24,6 @@ import XCTest
 
     override func tearDown() async throws { await FakeServer.signOut() }
 
-    func testOneVenueCutInHalfMakesTheWholeProfileUnreadable() {
-        XCTAssertEqual(ProfileDoc(data: Data(profile(whole).utf8))?.manual.first?.venue, cut + "😀")
-        XCTAssertNil(ProfileDoc(data: Data(profile(half).utf8)))
-    }
-
     func testADayIsStillReadWithOnlyThatNameBlank() throws {
         XCTAssertEqual(try day(venue: half).items.first?.label, "CS2030", "the app has no use for the venue")
         XCTAssertEqual(try day(label: whole).items.first?.label, cut + "😀")

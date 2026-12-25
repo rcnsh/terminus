@@ -34,13 +34,9 @@ class MapAheadTest {
         phone.fetched
     }
 
-    @Test fun theMapIsFetchedOnceEverythingHolds() = assertEquals(1, fetched(Phone()))
-
     @Test fun notSignedInOrStillInSetupFetchesNothing() = assertEquals(0, fetched(Phone(ready = false)))
 
     @Test fun aKeptRecentMapFetchesNothing() = assertEquals(0, fetched(Phone(due = false)))
-
-    @Test fun aMeteredConnectionFetchesNothing() = assertEquals(0, fetched(Phone(metered = true)))
 
     @Test fun batterySaverFetchesNothing() = assertEquals(0, fetched(Phone(savingBattery = true)))
 

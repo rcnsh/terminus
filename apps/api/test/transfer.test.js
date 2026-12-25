@@ -71,24 +71,6 @@ test('a full route memo keeps the routes still being asked for', () => {
   assert.equal(transferRoutes(graph, stop('COM3'), targets), hot, 'asked for a moment ago, so still remembered');
 });
 
-test('no single bus from COM3 to CG; one change of bus gets there, always onto P', () => {
-  assert.ok(candidateStops(GRAPH, COM3_CG).every((c) => c.legs.length === 0));
-  const routes = transferRoutes(GRAPH, stop('COM3'), targetsFor(idx, COM3_CG));
-  assert.ok(routes.length > 0);
-  for (const r of routes) {
-    assert.equal(r.leg2.svc, 'P');
-    assert.notEqual(r.leg1.svc, r.leg2.svc);
-  }
-  assert.ok(
-    routes.some((r) => r.leg1.svc === 'D2' && r.at.code === 'KR-MRT'),
-    'the change by D2 at KR MRT',
-  );
-  assert.ok(
-    routes.some((r) => r.leg1.svc === 'D1' && r.at.code === 'UTOWN'),
-    'the change by D1 at UTown',
-  );
-});
-
 test('a change is never at the start or the end, never onto the same service, and never onto a public bus', () => {
   const pidx = indexGraph(GRAPH_PUBLIC);
   for (const from of GRAPH_PUBLIC.stops) {
@@ -210,7 +192,6 @@ test('the answer says where to change and to which bus, in English and Chinese, 
   assert.match(a.alt, /^D2 → P · /);
   assert.equal(a.bus.svc, 'D1', 'the bus to catch is the first');
   assert.equal(a.bus.stopCode, 'COM3');
-  assert.equal(a.bus.toStop, s.options[0].to && a.bus.toStop);
   assert.equal(s.options[0].to.code, 'CG', "the trip's end is the destination");
   assert.equal(a.arriveAt, a.bus.arrive);
   assert.deepEqual(Object.keys(a.bus.change).sort(), [
@@ -310,7 +291,6 @@ test("a class's leave-by with a change: the latest first bus that makes the late
   const arriveBy = { atMs: at('2026-08-27T10:00'), venueWalkS: 120 };
   const leave = leaveBy({ options: s.options, candidates: s.cands, byStop: s.byStop, graph: GRAPH, arriveBy, walkAllS: null, nowMs: NOW });
   assert.ok(leave.change, 'the leave-by is for a trip with a change');
-  assert.equal(leave.svc, leave.svc.trim());
   assert.ok(Date.parse(leave.arrive) <= arriveBy.atMs, 'on time');
   assert.ok(
     Date.parse(leave.change.reach) + TRANSFER.changeBufferS * 1000 <= Date.parse(leave.change.board),

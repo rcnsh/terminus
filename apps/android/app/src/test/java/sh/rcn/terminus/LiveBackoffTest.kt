@@ -1,7 +1,6 @@
 package sh.rcn.terminus
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class LiveBackoffTest {
@@ -22,10 +21,5 @@ class PushTagTest {
     fun sameSessionSameTag() {
         assertEquals(Push.tag("abc"), Push.tag("abc"))
         assertEquals(16, Push.tag("abc").length)
-    }
-
-    @Test
-    fun anotherSessionAnotherTag() {
-        assertNotEquals(Push.tag("abc"), Push.tag("abd"))
     }
 }

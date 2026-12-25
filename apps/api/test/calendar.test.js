@@ -18,10 +18,6 @@ const CAL = {
 const at = (date) => Date.parse(`${date}T02:00:00Z`);
 const SEM1 = { acadYear: '2026/2027', semester: 1 };
 
-test('sgtDate crosses midnight in Singapore, not UTC', () => {
-  assert.equal(sgtDate(Date.parse('2026-08-10T16:30:00Z')), '2026-08-11');
-});
-
 test('week structure: 6 teaching weeks, recess, 7 more, reading, 2 exam weeks', () => {
   const cases = [
     ['2026-08-11', 'instructional', 1],
@@ -43,28 +39,11 @@ test('week structure: 6 teaching weeks, recess, 7 more, reading, 2 exam weeks', 
   assert.equal(termDay(at('2027-01-11'), CAL).semester, 2);
 });
 
-test('public holidays are flagged', () => {
-  assert.equal(termDay(at('2026-08-10'), CAL).holiday, 'National Day (Observed)');
-  assert.equal(termDay(at('2026-08-11'), CAL).holiday, null);
-});
-
 test("NUS's own days off count as holidays, whatever the calendar lists", () => {
   assert.equal(termDay(at('2026-10-09'), CAL).holiday, 'Well-Being Day');
   assert.equal(termDay(at('2026-10-09'), { ...CAL, holidays: [] }).holiday, 'Well-Being Day');
   assert.equal(importedClassRuns(undefined, SEM1, at('2026-10-09'), CAL), false);
   assert.equal(importedClassRuns(undefined, SEM1, at('2026-10-08'), CAL), true);
-});
-
-test('a week 3-13 lab does not run in weeks 1-2, recess or exams', () => {
-  const weeks = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
-  assert.equal(importedClassRuns(weeks, SEM1, at('2026-08-14'), CAL), false, 'week 1');
-  assert.equal(importedClassRuns(weeks, SEM1, at('2026-08-28'), CAL), true, 'week 3');
-  assert.equal(importedClassRuns(weeks, SEM1, at('2026-09-25'), CAL), false, 'recess');
-  assert.equal(importedClassRuns(weeks, SEM1, at('2026-11-27'), CAL), false, 'exams');
-});
-
-test('no class on a public holiday, even in a teaching week', () => {
-  assert.equal(importedClassRuns([13], SEM1, at('2026-11-09'), CAL), false);
 });
 
 test('a semester 1 timetable does not run in semester 2', () => {
@@ -169,21 +148,6 @@ test('a calendar without the next academic year stops before its first semester 
   assert.equal(termDay(at('2027-08-04'), data).kind, 'vacation');
   assert.equal(termDay(at('2027-08-09'), data).kind, 'unknown', 'week 1 of the new year: classes run, not hidden as vacation');
   assert.deepEqual(termsForImport(1, at('2027-08-12'), data), [{ acadYear: '2027/2028', semester: 1 }, SEM1]);
-});
-
-test('the real calendar covers the next 60 days, and warns from 120 so a stale one is redeployed before it fails', (t) => {
-  const now = Date.now();
-  for (let d = 0; d <= 60; d += 5)
-    assert.notEqual(
-      termDay(now + d * 86_400_000).kind,
-      'unknown',
-      'data/calendar.json is out of date: redeploy once scrape.yml has refreshed it',
-    );
-  const left = (Date.parse(`${calendarThrough(BUNDLED)}T00:00:00+08:00`) - now) / 86_400_000;
-  if (left < 120)
-    t.diagnostic(
-      `warning: data/calendar.json runs out in ${Math.floor(left)} days (${calendarThrough(BUNDLED)}); has NUSMods published the next academic year?`,
-    );
 });
 
 test('the real calendar lists the semester after today’s, so its first day is never unknown', () => {

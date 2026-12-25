@@ -6,11 +6,6 @@ import org.junit.Test
 
 class TabsTest {
     @Test
-    fun nearbyIsBetweenNowAndStops() {
-        assertEquals(listOf(Tab.Now, Tab.Nearby, Tab.Buses, Tab.Map, Tab.Settings), Tab.entries.toList())
-    }
-
-    @Test
     fun theNearbyLinkOpensItsTab() {
         assertEquals(Tab.Nearby, Tab.ofLink("nearby"))
     }

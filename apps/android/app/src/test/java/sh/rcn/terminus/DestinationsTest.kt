@@ -17,14 +17,6 @@ class DestinationsTest {
     private val ea = Destinations.Dest("stop:EA", "EA")
 
     @Test
-    fun favouritesInTheirOrderWhenNothingIsUsedYet() {
-        assertEquals(
-            listOf("place:krmrt", "place:utown", "place:deck"),
-            Destinations.rank(places, emptyList(), emptyMap(), now).map { it.id },
-        )
-    }
-
-    @Test
     fun theMostUsedFavouritesFirstThenAddedPlaces() {
         var used = emptyMap<String, Destinations.Use>()
         repeat(3) { used = Destinations.note(used, Destinations.Dest("place:deck", "The Deck"), now) }

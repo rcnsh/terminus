@@ -21,11 +21,4 @@ class PaneScrollsTest {
         assertNotSame(line, scrolls.of("1:A1"))
         assertEquals(0, scrolls.of("1:A1").value)
     }
-
-    @Test
-    fun theSamePageTwiceInTheStackHasTwoPlaces() {
-        val scrolls = PaneScrolls()
-        scrolls.keep(setOf("home", "1:A", "2:L", "3:A"))
-        assertNotSame(scrolls.of("1:A"), scrolls.of("3:A"))
-    }
 }

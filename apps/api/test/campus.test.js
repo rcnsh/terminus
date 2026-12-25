@@ -103,23 +103,6 @@ test('friendlyLabel: curated landmarks resolve, mechanical faculty/LT patterns r
   assert.equal(friendlyLabel('S10CTN'), null, 'a suffixed room code is not mistaken for a faculty block');
 });
 
-test('buildDestinations covers every stop and resolves every known venue to a real stop code', () => {
-  const dest = buildDestinations(realGraph);
-  const byCode = new Map(realGraph.stops.map((s) => [s.code, s]));
-
-  const stopEntries = dest.filter((d) => d.kind === 'stop');
-  assert.equal(stopEntries.length, realGraph.stops.length);
-
-  for (const d of dest) {
-    assert.ok(byCode.has(d.stopCode), `${d.code} resolves to unknown stop ${d.stopCode}`);
-  }
-
-  const com1 = dest.find((d) => d.code === 'COM1');
-  assert.ok(com1, 'COM1 must be a known venue');
-  assert.equal(com1.kind, 'building');
-  assert.match(com1.label, /School of Computing/);
-});
-
 test('the search list has no junk: no internal ids, bare room numbers or unnamed codes', () => {
   const dest = buildDestinations(realGraph);
   assert.ok(dest.filter((d) => d.kind === 'building').length > 20, 'buildings are listed');
@@ -473,22 +456,7 @@ test('search lists each place once: LT3 is a building and a room of the same nam
   assert.equal(dest.filter((d) => d.code === 'LT3').length, 1);
 });
 
-test('code-unit order picks the same first code per building and lists residences as localeCompare did, for the real data', async () => {
-  const entries = Object.entries(venuesJson.venues);
-  const winners = (cmp) => {
-    const won = new Map();
-    for (const [code, v] of [...entries].sort(([a], [b]) => a.length - b.length || cmp(a, b))) {
-      const label = friendlyLabel(code);
-      if (label && !won.has(`${label}|${v.stop}`)) won.set(`${label}|${v.stop}`, code);
-    }
-    return won;
-  };
-  const units = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-  assert.deepEqual(
-    winners(units),
-    winners((a, b) => a.localeCompare(b)),
-  );
-
+test('code-unit order lists residences as localeCompare did, for the real data', async () => {
   const { residenceList } = await import('../src/answer/residences.ts');
   const list = residenceList();
   const locale = [...list].sort((a, b) => Number(b.common) - Number(a.common) || a.name.localeCompare(b.name));

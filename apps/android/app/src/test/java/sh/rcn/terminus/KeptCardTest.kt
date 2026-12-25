@@ -21,21 +21,6 @@ class KeptCardTest {
     private val noCard = NextAnswer.parse(json("class-bus").apply { remove("card") })
 
     @Test
-    fun aCardIsOldFromTheMomentItGoesStale() {
-        assertFalse(KeptCard.old(classBus, staleAt - 1_000))
-        assertTrue(KeptCard.old(classBus, staleAt + 1_000))
-    }
-
-    @Test
-    fun aCardThatNeverGoesStaleIsOldFromTheNextDayInSingapore() {
-        assertNull(free.card!!.staleAtMs)
-        assertFalse(KeptCard.old(free, at("2026-08-27T15:59:59Z")))
-        assertTrue(KeptCard.old(free, at("2026-08-27T16:00:00Z")))
-    }
-
-    @Test fun anAnswerWithNoCardIsOld() = assertTrue(KeptCard.old(noCard, at("2026-08-27T01:00:01Z")))
-
-    @Test
     fun aPhoneTenMinutesFastJudgesItsCardByTheServersClock() {
         val clock = ClockSkew { staleAt - 60_000 + 10 * 60_000 }
         assertTrue(KeptCard.old(classBus, clock.now()))

@@ -135,6 +135,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertNotNil(app.day)
         XCTAssertEqual(WidgetStore.plan()?.0.label, "Home of A")
         XCTAssertEqual(FakeServer.asked(unregister).count, 0)
+        await FakeServer.until("the refused token is ended") { FakeServer.asked(logout).map(\.token).contains(second) }
         keepWrites()
         FakeServer.forget()
         await app.load(restart: true)

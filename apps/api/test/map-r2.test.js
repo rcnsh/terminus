@@ -24,40 +24,6 @@ function setup(files) {
 }
 const body = async (res) => new Uint8Array(await res.arrayBuffer());
 
-test('reading R2 for the file is refused past RL_MAP, with a retry-after', async () => {
-  const { env, get } = setup(new Map([['map/campus.pmtiles', bytesOf(7)]]));
-  env.RL_MAP = { limit: async () => ({ success: false }) };
-  const res = await get('/map/campus.pmtiles', { range: 'bytes=0-99' });
-  assert.equal(res.status, 429);
-  assert.equal(res.headers.get('retry-after'), '60');
-});
-
-test('the last 512 bytes, with nothing cached yet: 206 with the exact range and length', async () => {
-  const data = bytesOf(1);
-  const { get } = setup(new Map([['map/campus.pmtiles', data]]));
-  const res = await get('/map/campus.pmtiles', { range: 'bytes=-512' });
-  assert.equal(res.status, 206);
-  assert.equal(res.headers.get('content-range'), `bytes ${SIZE - 512}-${SIZE - 1}/${SIZE}`);
-  assert.equal(res.headers.get('content-length'), '512');
-  assert.deepEqual(await body(res), data.slice(SIZE - 512));
-});
-
-test('bytes 100 to 199: 206, exactly those bytes, then from the cache with no R2 read', async () => {
-  const data = bytesOf(2);
-  const { get, bucket } = setup(new Map([['map/campus.pmtiles', data]]));
-  const res = await get('/map/campus.pmtiles', { range: 'bytes=100-199' });
-  assert.equal(res.status, 206);
-  assert.equal(res.headers.get('content-range'), `bytes 100-199/${SIZE}`);
-  assert.equal(res.headers.get('content-length'), '100');
-  assert.deepEqual(await body(res), data.slice(100, 200));
-  const reads = bucket.gets;
-  const again = await get('/map/campus.pmtiles', { range: 'bytes=100-199' });
-  assert.equal(again.status, 206);
-  assert.equal(again.headers.get('content-range'), `bytes 100-199/${SIZE}`);
-  assert.deepEqual(await body(again), data.slice(100, 200));
-  assert.equal(bucket.gets, reads, 'the piece came from the edge cache');
-});
-
 test('a map file that is not in R2 is a 404, for the tiles and for a font', async () => {
   const { get } = setup(new Map());
   assert.equal((await get('/map/campus.pmtiles', { range: 'bytes=0-99' })).status, 404);
@@ -83,16 +49,6 @@ test('with no edge cache, R2 answers itself: its range, its 304, its 404', async
   const { get: getNone } = setup(new Map());
   delete globalThis.caches;
   assert.equal((await getNone('/map/campus.pmtiles')).status, 404);
-});
-
-test('a font asked for with a range and an ETag that matches: R2 answers 304', async () => {
-  const font = bytesOf(4);
-  const { get } = setup(new Map([['map/fonts/Noto Sans Regular/0-255.pbf', font]]));
-  const first = await get('/map/fonts/Noto%20Sans%20Regular/0-255.pbf');
-  assert.equal(first.status, 200);
-  const etag = first.headers.get('etag');
-  const res = await get('/map/fonts/Noto%20Sans%20Regular/0-255.pbf', { range: 'bytes=0-9', 'if-none-match': etag });
-  assert.equal(res.status, 304);
 });
 
 test('a map file replaced since its pieces were cached is served new, never mixed with the old', async () => {

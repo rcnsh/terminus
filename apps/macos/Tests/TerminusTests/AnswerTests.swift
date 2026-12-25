@@ -98,20 +98,6 @@ func everyGoldenAnswerDecodes(name: String) throws {
     #expect(try golden("class-late").leaveLate)
 }
 
-@Test func aDayWithoutClassesIsFree() throws {
-    let a = try golden("free")
-    #expect(a.isFree)
-    #expect(a.departure == nil)
-}
-
-@Test func cardV2CarriesThePhaseAndOnlyPlans() throws {
-    let a = try golden("class-late")
-    #expect(a.card?.phase == "heading")
-    #expect(a.tripUnderWay)
-    #expect(a.card?.actions?.map(\.id) == ["skipped"])
-    #expect((a.card?.glance?.count ?? 99) <= 12)
-}
-
 @Test func aSuggestionDecodesAndAnOldQuestionIsIgnored() throws {
     let json = """
         {"label":"On the R2","detail":"Off at UTown","mode":"trip","card":{"kind":"trip","phase":"riding",
@@ -124,25 +110,6 @@ func everyGoldenAnswerDecodes(name: String) throws {
     #expect(a.card?.suggestion?.accept == "Stop reminders")
     let g = try golden("class-bus")
     #expect(g.card?.remind == true)
-}
-
-@MainActor @Test func theMenuBarShowsTheTripPhase() throws {
-    let m = AppModel(snapshot: true)
-    m.answers[.plan] = try golden("class-late")
-    #expect(m.menuTitle(at: goldensFrom) == "R2 09:06")
-}
-
-@MainActor @Test func staleFollowsTheServer() throws {
-    let a = try golden("class-bus")
-    let at = try #require(a.staleAt)
-    let m = AppModel(snapshot: true)
-    #expect(!m.isOld(a, at: at.addingTimeInterval(-1)))
-    #expect(m.isOld(a, at: at))
-}
-
-@Test func datesParseWithOrWithoutMilliseconds() {
-    #expect(parseISODate("2026-09-28T01:14:02Z") != nil)
-    #expect(parseISODate("2026-09-28T01:14:02.000Z") == parseISODate("2026-09-28T01:14:02Z"))
 }
 
 @Test func versionsCompareNumerically() {

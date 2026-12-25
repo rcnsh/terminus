@@ -88,12 +88,21 @@ iPhone changes reach users only through a release
   --check`, `scripts/fetch-maplibre.sh`, `xcodegen generate`, the unit tests
   (`-scheme "Terminus Unit"`, which leaves the UI tests unbuilt) on an iPhone
   simulator, and an unsigned Release build for `generic/platform=iOS`. The
-  unit tests run as two `ios-tests` jobs: `slowest` runs the suites named in
-  `SLOWEST` in `apple.yml`, `rest` runs every other one, so a new suite runs
-  without being listed. Each prints how many tests it ran and how long
-  its slowest suites took (`scripts/test-times.py`): balance the halves by
-  those times, not the jobs', since one runner can be twice as slow as another.
-  Nothing else runs while a simulator boots or Xcode compiles: booting one
+  unit tests are built once, by `ios-unit-build`, and run by three `ios-tests`
+  jobs: `one` and `two` run the suites named in `ONE` and `TWO` in `apple.yml`,
+  `rest` runs every other one, so a new suite runs without being listed. A test job
+  boots its simulator while the other job compiles, then fetches the built
+  tests (`scripts/ci-built-tests.sh`): a simulator is busy for some three
+  minutes after its first boot, and tests started then took twice as long
+  (December 2026). Each prints how many tests it ran and how long its slowest
+  suites took (`scripts/test-times.py`): balance the three by those times, not
+  the jobs', since one runner can be twice as slow as another. GitHub runs five
+  macOS jobs at once on the free plan, so the Mac job waits for
+  `ios-unit-build` to end and takes its place.
+  A test waits for what it needs (`FakeServer.until`) or for the app to go idle
+  (`FakeServer.quiet`), never a fixed time before asserting that something
+  happened: nearly every flaky iPhone test found in December 2026 did that.
+  Nothing else runs on a runner while Xcode compiles: booting a simulator
   beside the compile more than doubled the compile on
   GitHub's runners (December 2026), so the Release build also goes before
   the watch tests. The generated project, plists

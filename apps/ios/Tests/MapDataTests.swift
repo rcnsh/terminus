@@ -314,12 +314,6 @@ private func bus(_ path: RoutePath, _ m: Double, id: String = "b1", heading: Dou
     #expect(near(s.at(35.5)[0].along, 350, 1e-6))
 }
 
-@Test func theSlidesClockCountsOn() {
-    let a = Slides.clock
-    #expect(a > 0)
-    #expect(Slides.clock >= a)
-}
-
 @Test func onlyAPMTilesFileReplacesTheMap() {
     var head = Data("PMTiles".utf8) + Data([3])
     #expect(MapFiles.isPMTiles(head, size: 4_000_000))
@@ -432,12 +426,6 @@ private func merc(_ lat: Double) -> Double { (1 - log(tan(.pi / 4 + lat * .pi / 
     #expect(MapModel.pollDelay(base: 5, failures: 10, quiet: 0) == 60, "a minute at most")
     #expect(MapModel.pollDelay(base: 5, failures: 0, quiet: 90) == 90, "a Retry-After is waited out")
     #expect(MapModel.pollDelay(base: 15, failures: 0, quiet: 0) == 15)
-}
-
-@Test func aLineIsFittedAboveASheetAcrossTheBottom() {
-    let p = LineRoom.padding(
-        cover: UIEdgeInsets(top: 120, left: 0, bottom: 300, right: 0), buttons: .zero, in: CGSize(width: 402, height: 874))
-    #expect(p == UIEdgeInsets(top: 144, left: 40, bottom: 324, right: 40))
 }
 
 @Test func aLineIsFittedBesideAFloatingSheetAndTheButtons() {

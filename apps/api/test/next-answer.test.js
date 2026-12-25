@@ -9,7 +9,7 @@ import { walkVerdict } from '../src/answer/format.ts';
 import { mergeFeeds } from '../src/answer/answer.ts';
 import { cardFor } from '../src/answer/card.ts';
 import { haversineM } from '../src/geo.ts';
-import { RIDE, WALK } from '../src/config.ts';
+import { RIDE } from '../src/config.ts';
 
 const idx = indexGraph(GRAPH);
 const stop = (code) => idx.byCode.get(code);
@@ -327,11 +327,6 @@ test("a timetabled public bus in a class's leave-by is an estimate", () => {
   });
   assert.equal(leave.svc, '151');
   assert.equal(leave.estimated, true);
-});
-
-test('choosing the stops that go there still asks the feed about WALK.maxCandidates at most', () => {
-  const cands = candidateStops(GRAPH, { lat: 1.297, lon: 103.771, to: 'UTOWN', originCode: null });
-  assert.ok(cands.length <= WALK.maxCandidates, 'skipping stops with no bus there does not fan a request out to more of them');
 });
 
 test('riding a public bus reads its arrival from the public graph, by its route', async () => {

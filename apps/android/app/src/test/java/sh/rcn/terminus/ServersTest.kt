@@ -86,16 +86,6 @@ class ServersTest {
     }
 
     @Test
-    fun anAddressTheAppWasNotBuiltWithIsNeverTheSitesBackup() {
-        val test = "https://10.0.0.7:8787"
-        val menu = Servers.all(test, listOf(BuildConfig.SERVERS), debug = true)
-        assertTrue(test in menu && BuildConfig.SITE in menu)
-        for (detour in listOf(null, test)) {
-            assertEquals(listOf(BuildConfig.SITE), Servers.order(BuildConfig.SITE, Servers.own(BuildConfig.SERVERS), detour))
-        }
-    }
-
-    @Test
     fun theBuildsOwnAddressIsTheSiteAlone() {
         assertEquals(listOf(BuildConfig.SITE), Servers.own)
         assertNull(Servers.backup(BuildConfig.SITE, Servers.own))

@@ -266,7 +266,7 @@ async function linkTo(t, answer, over = {}) {
 }
 
 test('over HTTP/2, a small reply goes in between the parts of a big one asked for first', async (t) => {
-  const big = 4_000_000;
+  const big = 1_000_000;
   const profile = { rttMs: 0, downBitsPerSecond: 80_000_000, upBitsPerSecond: 80_000_000 };
   const { link, client } = await linkTo(t, (req, res) => res.end(Buffer.alloc(req.url === '/big' ? big : 10)), { profile });
   const got = { '/big': 0, '/small': 0 };

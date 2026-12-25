@@ -53,8 +53,8 @@ jobs:
           if passed "$IOS"; then echo "ios=true" >> "$GITHUB_OUTPUT"; fi
 
   mac:
-    needs: changes
-    if: needs.changes.outputs.mac-passed != 'true'
+    needs: [changes, ios-unit-build]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.mac-passed != 'true' }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -79,33 +79,70 @@ jobs:
           path: .ci-passed
           key: ${{ needs.changes.outputs.mac-key }}
 
-  ios-tests:
+  ios-unit-build:
     needs: changes
     if: needs.changes.outputs.ios-passed != 'true'
     runs-on: macos-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        half: [slowest, rest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/fetch-maplibre.sh
         working-directory: apps/ios
       - run: brew install xcodegen && xcodegen generate
         working-directory: apps/ios
-      - name: unit tests
-        id: unit
+      - run: xcodebuild build-for-testing -project terminus.xcodeproj -scheme "Terminus Unit" -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= -quiet
         working-directory: apps/ios
-        env:
-          HALF: ${{ matrix.half }}
-          SLOWEST: OpeningTests AccountSwitchTests CardWaitTests TwoSignInsTests EndedSignInsTests
+      - run: tar -czf "$RUNNER_TEMP/tests.tar.gz" -C "$RUNNER_TEMP/dd/Build/Products" .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-unit-tests
+          path: ${{ runner.temp }}/tests.tar.gz
+          compression-level: 0
+          retention-days: 30
+          overwrite: true
+          if-no-files-found: error
+
+  ios-tests:
+    needs: changes
+    if: needs.changes.outputs.ios-passed != 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [one, two, rest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: boot the simulator
         run: |
           SIM=$(xcrun simctl list devices available -j | python3 -I -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
-          [ "$HALF" = slowest ] && PICK=-only-testing || PICK=-skip-testing
+          echo "SIM=$SIM" >> "$GITHUB_ENV"
+          xcrun simctl boot "$SIM"
+          xcrun simctl bootstatus "$SIM" -b | tail -1
+      - name: the built tests
+        run: apps/ios/scripts/ci-built-tests.sh "$RUNNER_TEMP/tests"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: unit tests
+        id: unit
+        env:
+          PART: ${{ matrix.part }}
+          ONE: LateListTests EndedSignInsTests CardWaitTests MapStarTests
+          TWO: TwoSignInsTests PairInSetupTests OpeningTests AccountSwitchTests ReturnToTabsTests
+        run: |
+          case "$PART" in
+            one) PICK=-only-testing NAMES=$ONE ;;
+            two) PICK=-only-testing NAMES=$TWO ;;
+            rest) PICK=-skip-testing NAMES="$ONE $TWO" ;;
+            *) exit 1 ;;
+          esac
           SUITES=()
-          for s in $SLOWEST; do SUITES+=("$PICK:TerminusTests/$s"); done
-          xcodebuild test -project terminus.xcodeproj -scheme "Terminus Unit" -destination "id=$SIM" "${SUITES[@]}" -resultBundlePath "$RUNNER_TEMP/unit.xcresult" COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= -quiet
+          for s in $NAMES; do SUITES+=("$PICK:TerminusTests/$s"); done
+          RUN=$(find "$RUNNER_TEMP/tests" -maxdepth 1 -name '*.xctestrun')
+          xcodebuild test-without-building -xctestrun "$RUN" -destination "id=$SIM" "${SUITES[@]}" -resultBundlePath "$RUNNER_TEMP/unit.xcresult" -quiet
       - name: how many ran, and for how long
         if: always()
         run: python3 -I scripts/test-times.py "$RUNNER_TEMP/unit.xcresult"
@@ -152,7 +189,7 @@ jobs:
           pkill -9 -x ibtoold || true
 
   ios-passed:
-    needs: [changes, ios-tests, ios-builds]
+    needs: [changes, ios-unit-build, ios-tests, ios-builds]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

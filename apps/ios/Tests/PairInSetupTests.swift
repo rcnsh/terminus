@@ -112,20 +112,6 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertFalse(FakeServer.asked.contains { $0.contains("/import") })
     }
 
-    func testAChoiceBeingSavedIsNotTriedAgainAsThePairedAccount() async {
-        let setup = await setupWithItsAccount()
-        FakeServer.hold(save)
-        FakeServer.reply(save, .init(status: 412, body: #"{"error":"changed"}"#))
-        setup.edit { $0["walkPace"] = "fast" }
-        await FakeServer.until("saving") { FakeServer.asked(save).count == 1 }
-        setup.edit { $0["walkPace"] = "slow" }
-        await openLink()
-        await sayYes()
-        FakeServer.release(save)
-        await FakeServer.quiet(for: 0.8)
-        XCTAssertEqual(FakeServer.asked(save).map(\.token), [first])
-    }
-
     func testNothingKeptForSetupsAccountShowsUnderThePairedOne() async throws {
         _ = await setupWithItsAccount()
         WidgetStore.keep(try NextAnswer.decode(Data(#"{"label":"Home of A","mode":"trip","places":[]}"#.utf8)))

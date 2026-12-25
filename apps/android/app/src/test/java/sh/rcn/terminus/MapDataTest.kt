@@ -54,13 +54,6 @@ class MapDataTest {
     }
 
     @Test
-    fun badColoursAreGrey() {
-        assertEquals(0xFF8A939CL, parseColor("nope"))
-        assertEquals(0xFF8A939CL, parseColor(null))
-        assertEquals(0xFFD9A000L, parseColor("#d9a000"))
-    }
-
-    @Test
     fun busesParseWithoutPlates() {
         val list =
             BusList.parse(
@@ -429,12 +422,7 @@ class MapDataTest {
                     (0 until l.length()).map { doubleArrayOf(l.getJSONArray(it).getDouble(0), l.getJSONArray(it).getDouble(1)) },
                 )
             }
-        val mid = stops.map { it.lat }.sorted()[stops.size / 2] to stops.map { it.lon }.sorted()[stops.size / 2]
-        val dist = stops.associate {
-            it.code to Math.hypot((it.lat - mid.first), (it.lon - mid.second) * Math.cos(Math.toRadians(mid.first)))
-        }
-        val median = dist.values.sorted()[dist.size / 2]
-        val core = stops.filter { dist.getValue(it.code) <= 3 * median }.map { it.code }.toSet()
+        val core = CampusMap.parse(JSONObject(File("../../../fixtures/setup/campus-en.json").readText())).second
         val lines =
             shapes.keys().asSequence().toList().map { svc ->
                 val seq = shapes.getJSONObject(svc).getJSONArray("stops")

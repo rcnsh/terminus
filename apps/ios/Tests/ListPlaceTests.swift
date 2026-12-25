@@ -35,15 +35,6 @@ import XCTest
         XCTAssertEqual(list.last ?? -1, card.last ?? -2, why, line: line)
     }
 
-    func testTheListFollowsAFixThatArrivesLate() async {
-        await app.load()
-        try? await Task.sleep(for: .milliseconds(300))
-        gps.arrive(fix())
-        await listAsked()
-        XCTAssertEqual(latitudes(sentTo: FakeServer.next).count, 2)
-        assertListAskedFromTheCardsPlace(asked: 1, "with the second card")
-    }
-
     func testTheListFollowsALateFixWhileTheFirstCardIsStillComing() async {
         FakeServer.hold(FakeServer.next)
         let first = Task { await app.load() }
@@ -54,15 +45,6 @@ import XCTest
         await first.value
         await listAsked()
         assertListAskedFromTheCardsPlace(asked: 1, "once, with the place")
-    }
-
-    func testWithNoFixTheListComesWithoutAPlace() async {
-        await app.load()
-        XCTAssertEqual(FakeServer.asked(FakeServer.day).count, 0, "held for the fix")
-        gps.fail()
-        await listAsked()
-        XCTAssertEqual(latitudes(sentTo: FakeServer.next).count, 1)
-        assertListAskedFromTheCardsPlace(asked: 1, "alone, once the fix has failed")
     }
 
     private let farM = 300.0

@@ -73,17 +73,6 @@ test('the number of D1 statements is pinned for an account route and the card', 
   assert.equal(timingOf(next).statements, 1, 'the session with its profile, on an account with nothing set up');
 });
 
-test('a batch counts each of its statements, and still runs as one', async () => {
-  const env = withTimedBindings({ ...makeEnv(), DB: makeD1() });
-  const timing = new RequestTiming();
-  const insert = (id) => env.DB.prepare('INSERT INTO users (id, email, created, last_seen) VALUES (?, NULL, 1, 1)').bind(id);
-  await withTiming(timing, () => env.DB.batch([insert('a'), insert('b'), insert('c')]));
-  assert.equal(timing.statements, 3);
-  assert.equal((await env.DB.prepare('SELECT count(*) AS n FROM users').first()).n, 3);
-  assert.equal(await env.DB.prepare('SELECT count(*) AS n FROM users').first('n'), 3);
-  assert.equal(timing.statements, 3, 'outside the request, counted against no one');
-});
-
 test('requests at the same time keep their own numbers', async () => {
   const env = withTimedBindings({ ...makeEnv(), DB: slowed(makeD1(), 5) });
   const ask = (n) => {

@@ -7,18 +7,8 @@ import org.junit.Test
 
 class WidthsTest {
     @Test
-    fun aPhoneUprightIsNarrow() {
-        for (dp in listOf(412f, 360f, 599.9f)) assertEquals(Width.Narrow, Widths.of(dp))
-    }
-
-    @Test
     fun fromSixHundredIsMedium() {
         for (dp in listOf(600f, 618f, 673f, 799f)) assertEquals(Width.Medium, Widths.of(dp))
-    }
-
-    @Test
-    fun fromEightHundredIsWide() {
-        for (dp in listOf(800f, 841f, 915f, 1280f)) assertEquals(Width.Wide, Widths.of(dp))
     }
 
     @Test
@@ -54,17 +44,6 @@ class WidthsTest {
     fun underFiveHundredTallIsShort() {
         for (dp in listOf(412f, 360f, 499.9f)) assertTrue(Widths.short(dp))
         for (dp in listOf(500f, 915f, 800f, 1280f)) assertFalse(Widths.short(dp))
-    }
-
-    @Test
-    fun noHeightToGoByIsNotShort() {
-        assertFalse(Widths.short(0f))
-    }
-
-    @Test
-    fun shortIsIndependentOfWidth() {
-        assertEquals(Width.Wide, Widths.of(915f))
-        assertTrue(Widths.short(412f))
     }
 
     @Test

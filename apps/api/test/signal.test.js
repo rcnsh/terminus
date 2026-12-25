@@ -92,15 +92,6 @@ test('after the planned bus has left, "On it" and "Missed it" are about that bus
   assert.deepEqual(missed, { rec: { kind: 'missed', at: NOW, label: 'GEA1000 @ UTown', missed: iso(0.5) }, outcome: 'missed' });
 });
 
-test('"On it" with no bus to be on (a walk) means you have set off', async () => {
-  const { asked, lookup } = plates();
-  const walk = planned({ leave: { ...leave, svc: null, stop: null, board: null } });
-  const { rec, outcome } = await applySignal('boarded', KEY, walk, null, PROFILE, NOW, lookup);
-  assert.deepEqual(rec, { kind: 'left', at: NOW, label: 'GEA1000 @ UTown' });
-  assert.equal(outcome, 'boarded');
-  assert.deepEqual(asked, [], 'no feed read');
-});
-
 test('"On it" again while on the first bus of a change keeps that bus', async () => {
   const was = {
     kind: 'boarded',

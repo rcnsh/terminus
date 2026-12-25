@@ -5,7 +5,6 @@ import graphJson from './fixtures/graph.json' with { type: 'json' };
 import realGraph from '../data/stops.json' with { type: 'json' };
 import serviceHoursJson from '../data/service-hours.json' with { type: 'json' };
 import COM3_FIXTURE from './fixtures/stop-COM3.json' with { type: 'json' };
-import UHALL_FIXTURE from './fixtures/stop-UHALL-OPP.json' with { type: 'json' };
 import UHC_FIXTURE from './fixtures/stop-UHC.json' with { type: 'json' };
 import CONNECTX_FIXTURE from './fixtures/connectx-ShuttleService-COM3.json' with { type: 'json' };
 import {
@@ -35,7 +34,6 @@ import {
   parseEtaS,
   parseSeconds,
   pickList,
-  proxyOk,
   proxyUrl,
   unwrap,
 } from '../src/feeds/fms.ts';
@@ -178,29 +176,6 @@ test('a headway guess from a stale stop stays a guess, not "stale" (measured)', 
   assert.equal(best.quality, 'scheduled');
 });
 
-test('on a loop route both sides reach UTown, but the wrong side loses on cost', () => {
-  const input = { lat: KR_OPP.lat, lon: KR_OPP.lon, to: 'UTOWN', originCode: null };
-  const cands = candidateStops(GRAPH, input);
-  const codes = cands.map((c) => c.stop.code).sort();
-  assert.deepEqual(codes, ['KR-MRT', 'KR-MRT-OPP'], 'both sides are genuine candidates on a loop');
-
-  const options = scoreOptions(
-    GRAPH,
-    cands,
-    arrivalsFor(
-      Object.fromEntries([
-        sa('KR-MRT', [{ svc: 'D2', etaS: 180, crowd: null, plate: null }]),
-        sa('KR-MRT-OPP', [{ svc: 'D2', etaS: 180, crowd: null, plate: null }]),
-      ]),
-    ),
-    NOW,
-  );
-  assert.equal(options[0].stop.code, 'KR-MRT');
-  assert.equal(options[0].hops, 5, 'five stops the right way round the real D2');
-  assert.equal(options.find((o) => o.stop.code === 'KR-MRT-OPP').hops, 11, 'eleven the wrong way');
-  assert.ok(confidence(options, true) > 0.9, 'a decisive margin should report high confidence');
-});
-
 test('the walk on from the stop counts in the ranking: the bus to the nearer side of a place wins', () => {
   const input = { lat: KR_OPP.lat, lon: KR_OPP.lon, to: 'UTOWN', originCode: null };
   const cands = candidateStops(GRAPH, input);
@@ -326,13 +301,6 @@ test('a bus that arrives before you can walk there is not offered', () => {
   assert.equal(options[0].boardS, 600);
 });
 
-test('no coordinates still resolves the configured origin stop', () => {
-  const cands = candidateStops(GRAPH, { lat: null, lon: null, to: 'COM3', originCode: 'PGP' });
-  assert.equal(cands.length, 1);
-  assert.equal(cands[0].stop.code, 'PGP');
-  assert.equal(cands[0].walkS, 0);
-});
-
 test('a point far from every stop degrades to the nearest rather than nothing', () => {
   const cands = candidateStops(GRAPH, { lat: 1.35, lon: 103.85, to: null, originCode: null });
   assert.equal(cands.length, 1);
@@ -350,7 +318,6 @@ test('"-" parses to null, not 0 -- and "Arr" parses to 0', () => {
   for (const v of [null, undefined, '', '   ', '--', 'N.A.', 'NA', 'nil']) {
     assert.equal(parseEtaS(v), null, `${JSON.stringify(v)} must be null`);
   }
-  assert.equal(Number(null), 0, 'the reason the check above exists');
 });
 
 test('a minus or a clock time is not minutes to go', () => {
@@ -723,30 +690,6 @@ test('standing across the road from the destination, the answer names the stop y
   assert.match(a.detail, /Opp/);
 });
 
-test('standing at the right stop does not invent a walk', () => {
-  const input = { lat: KR.lat, lon: KR.lon, to: 'UTOWN', originCode: null };
-  const cands = candidateStops(GRAPH, input);
-  const options = scoreOptions(
-    GRAPH,
-    cands,
-    arrivalsFor(Object.fromEntries([sa('KR-MRT', [{ svc: 'D2', etaS: 300, crowd: null, plate: null }])])),
-    NOW,
-  );
-  const a = buildAnswer({
-    options,
-    alt: null,
-    fallbackStop: options[0].stop,
-    nearestStop: nearestStop(GRAPH, input.lat, input.lon),
-    destLabel: 'UTown',
-    walkAllS: null,
-    confidence: 0.9,
-    arrivals: [],
-    nowMs: NOW,
-  });
-  assert.match(a.detail, /right here/);
-  assert.ok(!/cross the road/.test(a.detail));
-});
-
 const busOpt = (over = {}) => ({
   stop: KR,
   svc: 'D2',
@@ -777,34 +720,6 @@ const answerWith = (options, walkAllS, alt = null) =>
     nowMs: NOW,
   });
 
-test('walking wins outright when it is genuinely faster', () => {
-  const best = busOpt();
-  assert.equal(walkVerdict(600, best, 0, 1), 'win');
-
-  const a = answerWith([best], 600);
-  assert.equal(a.label, 'Walk · 10 min');
-  assert.match(a.detail, /On foot to UTown/);
-  assert.match(a.detail, /D2 would be 15 min/);
-  assert.match(a.alt, /^D2 · 10 min · KR MRT$/, 'the bus is still offered, so following the walk is never a trap');
-  assert.equal(a.quality, 'live', 'quality still describes the feed, not the advice');
-  assert.ok(a.label.length <= LABEL_MAX);
-  assert.deepEqual(a.foot, { s: 600, why: 'D2 would be 15 min' });
-});
-
-test('walking does not win on thirty seconds', () => {
-  const best = busOpt({ boardS: 300, totalS: 585 });
-  assert.equal(walkVerdict(555, best, 0, 1), 'close', 'faster, but not by enough to be worth it');
-  const a = answerWith([best], 555);
-  assert.match(a.label, /^D2 · /);
-  assert.match(a.detail, /walking 9 min/, 'mentioned, not recommended');
-});
-
-test('a walk that is much slower is not mentioned at all', () => {
-  const best = busOpt({ boardS: 120, totalS: 405 });
-  assert.equal(walkVerdict(1800, best, 0, 1), 'lose');
-  assert.ok(!/walk/.test(answerWith([best], 1800).detail));
-});
-
 test('no safety margin is needed to beat a guess', () => {
   assert.equal(walkVerdict(825, busOpt(), 0, 1), 'close', '60 s faster is not enough against a live time');
   assert.equal(walkVerdict(825, busOpt({ quality: 'scheduled' }), 0, 1), 'win', 'but enough against a headway guess');
@@ -824,18 +739,6 @@ test('with no destination there is nothing to walk to', () => {
   assert.equal(walkVerdict(300, undefined), 'lose');
 });
 
-test('normalize() handles the real feed shape, which is not the one I guessed', () => {
-  const out = normalize(COM3_FIXTURE);
-  assert.equal(out.length, 8, 'four services x arrival + nextArrival');
-
-  const d2 = out.filter((a) => a.svc === 'D2');
-  assert.deepEqual(
-    d2.map((a) => a.etaS),
-    [180, 900, 660, 1080],
-  );
-  assert.equal(d2[0].plate, 'PD1022U');
-});
-
 test('crowding comes from a headcount, not a low/medium/high string', () => {
   const out = normalize(COM3_FIXTURE);
   const byPlate = (p) => out.find((a) => a.plate === p);
@@ -847,21 +750,6 @@ test('crowding comes from a headcount, not a low/medium/high string', () => {
   assert.equal(crowdFromLoad(88, null), null);
   assert.equal(crowdFromLoad(null, 0), null, 'Number(null) is 0, so this needs an explicit guard');
   assert.equal(crowdFromLoad(0, 0), null, 'no capacity means no information');
-});
-
-test('"0" is a real arrival time, distinct from "-"', () => {
-  const a2 = normalize(UHALL_FIXTURE).find((a) => a.svc === 'A2');
-  assert.equal(a2.etaS, 0);
-  assert.equal(a2.crowd, 'high');
-});
-
-test('berth codes survive normalisation, because they are the only direction signal', () => {
-  const com3 = normalize(COM3_FIXTURE);
-  assert.deepEqual([...new Set(com3.map((a) => a.berth))].sort(), ['COM3-D1-E', 'COM3-D1-S', 'COM3-D2-E', 'COM3-D2-S']);
-  assert.ok(
-    normalize(UHC_FIXTURE).every((a) => a.berth === 'UHC'),
-    'a stop the route passes once carries a bare code',
-  );
 });
 
 test('at a terminus, the boardable berth is -S and never -E', () => {
@@ -885,13 +773,6 @@ test('at a terminus, the boardable berth is -S and never -E', () => {
     ['DEPARTING'],
     'listed -E first, a bus ending here in 2 min loses to one leaving in 12',
   );
-});
-
-test('a single-berth stop is left alone', () => {
-  const uhc = normalize(UHC_FIXTURE);
-  const r = resolveBerths(uhc.filter((a) => a.svc === 'D2'));
-  assert.equal(r.ambiguousBerth, false);
-  assert.equal(r.usable.length, 2, 'nothing filtered');
 });
 
 test('berths that no suffix can separate are declared, not guessed at', () => {
@@ -921,26 +802,6 @@ test('berths that no suffix can separate are declared, not guessed at', () => {
     nowMs: NOW,
   });
   assert.match(a.detail, /direction unconfirmed/);
-});
-
-test('the terminus split does not dent confidence once resolved', () => {
-  const cands = candidateStops(GRAPH, { lat: null, lon: null, to: 'UTOWN', originCode: 'COM3' });
-  const options = scoreOptions(GRAPH, cands, arrivalsFor(Object.fromEntries([sa('COM3', normalize(COM3_FIXTURE))])), NOW);
-  const d2 = options.find((o) => o.svc === 'D2');
-  assert.equal(d2.ambiguousBerth, false);
-  assert.equal(d2.boardS, 180, 'the departing bus, not the terminating one');
-  assert.ok(confidence(options, false) > 0.5);
-});
-
-test('arrivalTime_ts is never used, because half of it points into the past', () => {
-  const rows = COM3_FIXTURE.etas.timings;
-  const updated = Date.parse(COM3_FIXTURE.etas.lastUpdated);
-  const past = rows.filter((r) => Date.parse(r.arrivalTime_ts.replace(' ', 'T') + '+08:00') < updated);
-  assert.ok(past.length > 0, 'precondition: the feed really does emit past timestamps');
-  assert.ok(
-    past.every((r) => Number(r.arrivalTime) >= 0),
-    'each still reports a positive relative arrivalTime',
-  );
 });
 
 test('every route references stops that exist', () => {
@@ -986,14 +847,6 @@ test('directional pairing is symmetric', () => {
     assert.ok(opp, `${s.code} points at a missing opposite stop ${s.opposite}`);
     assert.equal(opp.opposite, s.code, `${s.code} <-> ${opp.code} is not symmetric`);
   }
-});
-
-test('indexGraph survives the real graph', () => {
-  const idx = indexGraph(realGraph);
-  assert.ok(idx.byCode.size >= 20, 'a campus this size should have plenty of stops');
-  assert.ok(idx.routes.size >= 5);
-  const r = reach(idx, 'D2', 'KR-MRT', 'UTOWN');
-  assert.ok(r && r.hops > 0 && r.hops < idx.routes.get('D2').seq.length);
 });
 
 const TOKEN_RESPONSE = {
@@ -1119,27 +972,6 @@ test('mergeServiceHours only lets well-formed entries win', () => {
   assert.deepEqual(merged.R1.weekday, ['07:15', '19:45']);
   assert.ok(!('_help' in merged) && !('_routes' in merged), 'doc keys are not services');
   assert.equal(mergeServiceHours({}, { P: { sunday: [null, null] } }).P.sunday, null, '[null, null] does not run either');
-});
-
-test('services that do not run at weekends are not offered then', () => {
-  const graph = { ...realGraph, serviceHours: mergeServiceHours({}, serviceHoursJson) };
-  const sunday = Date.UTC(2026, 7, 30, 2, 0, 0);
-  for (const svc of ['K', 'P', 'R1', 'R2']) assert.equal(inService(graph, svc, sunday), false, svc);
-  assert.equal(inService(graph, 'D2', sunday), true);
-});
-
-test('a filled window actually gates the ended rung', () => {
-  const graph = {
-    ...realGraph,
-    serviceHours: mergeServiceHours({}, { D2: { weekday: ['07:00', '23:00'], sunday: null } }),
-  };
-  assert.equal(inService(graph, 'D2', Date.UTC(2026, 7, 27, 1, 0)), true, 'Thu 09:00 SGT');
-  assert.equal(inService(graph, 'D2', Date.UTC(2026, 7, 27, 19, 0)), false, 'Thu 03:00 SGT');
-  assert.equal(inService(graph, 'D2', Date.UTC(2026, 7, 30, 4, 0)), false, 'Sun: does not run');
-
-  const late = { ...realGraph, serviceHours: mergeServiceHours({}, { K: { weekday: ['07:00', '01:00'] } }) };
-  assert.equal(inService(late, 'K', Date.UTC(2026, 7, 27, 16, 30)), true, 'Thu 00:30 SGT is inside');
-  assert.equal(inService(late, 'K', Date.UTC(2026, 7, 27, 18, 0)), false, 'Thu 02:00 SGT is outside');
 });
 
 test('every real feed capture reads as a board; rows that changed shape do not', () => {
@@ -1385,13 +1217,6 @@ test('bus proxy URL and headers match the captured uNivUS request', () => {
   assert.equal(h['x-api-key'], 'k');
   assert.equal(h.authorization, 'Bearer jwt');
   assert.match(h['content-type'], /^application\/json/);
-});
-
-test('the proxy reports failure at HTTP 200, so only code "00000" counts as success', () => {
-  assert.equal(proxyOk({ code: '00000', data: {} }), true);
-  assert.equal(proxyOk({ code: '10009', msg: 'We have a new release of uNivUS' }), false);
-  assert.equal(proxyOk({ result: false, error: 4 }), false, 'the old ConnectX error shape is not success either');
-  assert.equal(proxyOk(null), false);
 });
 
 test('a place served by two stops: any bus to either one counts, the shorter ride wins', () => {

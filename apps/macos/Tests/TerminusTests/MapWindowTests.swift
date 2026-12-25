@@ -57,7 +57,7 @@ import Testing
         let (w, view, c) = try await window(zoom: 16, lat: 1.30, lon: 103.78)
         defer { close(w, view, c) }
         view.setCenter(CLLocationCoordinate2D(latitude: 1.30, longitude: 103.70), animated: false)
-        try await spin(1)
+        await until(within: 3) { off(view) < 1e-6 }
         #expect(off(view) < 1e-6)
     }
 

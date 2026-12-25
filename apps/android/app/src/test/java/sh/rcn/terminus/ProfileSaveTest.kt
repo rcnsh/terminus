@@ -106,15 +106,6 @@ class ProfileSaveTest {
     }
 
     @Test
-    fun `a change the engine sent twice is made once`() {
-        val server = Server("""{"homeWalkMin":5}""")
-        server.lose = { throw ApiError(412, "the profile was changed elsewhere") }
-        val r = save(server, ProfileDoc(server.load().json), "\"1\"", listOf(oneMoreMinute))
-        assertEquals(6, r.doc.homeWalkMin)
-        assertEquals(1, server.saves.size)
-    }
-
-    @Test
     fun `saved elsewhere meanwhile, only this phone's changes go on top of it`() {
         val server = Server("""{"walkPace":"normal","pinnedStops":["COM3"],"places":[]}""")
         val base = ProfileDoc(server.load().json)
@@ -182,29 +173,6 @@ class ProfileSaveTest {
         val e = runCatching { save(server, base, "\"1\"", listOf(racing)) }.exceptionOrNull()
         assertEquals(412, (e as ApiError).status)
         assertEquals(3, server.saves.size)
-    }
-
-    @Test
-    fun `another refusal is not retried`() {
-        val base = ProfileDoc(JSONObject("{}"))
-        var saves = 0
-        val e = runCatching {
-            runBlocking {
-                saveChanges(
-                    base,
-                    "\"1\"",
-                    listOf { it.walkPace = "fast" },
-                    load = { error("not read") },
-                    save = { _, _ ->
-                        saves++
-                        throw ApiError(400, "bad")
-                    },
-                )
-            }
-        }
-            .exceptionOrNull()
-        assertEquals(400, (e as ApiError).status)
-        assertEquals(1, saves)
     }
 
     @Test

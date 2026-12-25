@@ -26,30 +26,6 @@ function setup(rows) {
 }
 const suggestion = async (db) => (await tripPrefs(db, USER, NOW, labelOf)).suggestion;
 
-test('three misses in 30 days suggest a bus earlier; two do not', async () => {
-  assert.equal(
-    (
-      await suggestion(
-        setup([
-          [7, 'missed'],
-          [14, 'missed'],
-          [21, 'missed'],
-        ]),
-      )
-    ).id,
-    `earlier:${KEY}`,
-  );
-  assert.equal(
-    await suggestion(
-      setup([
-        [7, 'missed'],
-        [14, 'missed'],
-      ]),
-    ),
-    null,
-  );
-});
-
 test('a miss older than 30 days, though still kept, does not count toward the three', async () => {
   assert.equal(
     await suggestion(

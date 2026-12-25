@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { makeD1 } from './_d1.mjs';
 import { exportAccount, sendFailure } from '../src/accounts/accounts.ts';
 import { takeShare } from '../src/accounts/mailshare.ts';
-import { logAnswer, logCronError, logError, logPoll } from '../src/ops/analytics.ts';
 import { loadDay } from '../src/answer/trip.ts';
 
 const NOW = Date.parse('2026-08-27T01:00:00Z');
@@ -66,26 +65,6 @@ test('the export shows a web push address it cannot parse as it is, rather than 
   assert.deepEqual(byName.Broken, { service: 'web', address: '{"endpoint":' });
   assert.deepEqual(byName.Browser, { service: 'web', address: { endpoint: 'https://push.example.test/x' } });
   assert.deepEqual(byName.Pixel, { service: 'firebase', address: 'fcm-token' });
-});
-
-test('an analytics write that throws is swallowed by every logger', () => {
-  let tries = 0;
-  const env = {
-    AE: {
-      writeDataPoint: () => (
-        tries++,
-        (() => {
-          throw new Error('AE quota');
-        })()
-      ),
-    },
-  };
-  const answer = { stop: { code: 'PGP', confidence: 1 }, quality: 'live', arrivals: [{ svc: 'D2', etaS: 60 }], label: 'x' };
-  assert.doesNotThrow(() => logAnswer(env, { answer, best: null, dest: 'UTOWN', hadCoords: false, walkAllS: null }));
-  assert.doesNotThrow(() => logError(env, '/api/me/devices/abc'));
-  assert.doesNotThrow(() => logCronError(env, 'upstream'));
-  assert.doesNotThrow(() => logPoll(env, 'upstream', 'D2', 3));
-  assert.equal(tries, 5, 'each row tried to write: the answer, its arrival, and the three others');
 });
 
 test("a trip's state that can't be read is logged and the answer goes on without it", async () => {

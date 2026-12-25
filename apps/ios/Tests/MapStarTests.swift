@@ -83,11 +83,10 @@ private let (first, second) = ("first-token", "second-token")
     }
 
     func testAnEarlierMessageDoesNotTakeALaterOneAway() async {
+        map.say("COM3 removed", undo: {}, for: 0.2)
         map.say("COM3 removed", undo: {})
-        try? await Task.sleep(for: .seconds(3))
-        map.say("COM3 removed", undo: {})
-        try? await Task.sleep(for: .seconds(4))
-        XCTAssertNotNil(map.noticeUndo, "the second is only 4 s old")
+        try? await Task.sleep(for: .milliseconds(500))
+        XCTAssertNotNil(map.noticeUndo, "only the first's time is up")
         map.reset()
     }
 

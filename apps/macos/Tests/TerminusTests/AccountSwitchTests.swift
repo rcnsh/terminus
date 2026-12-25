@@ -460,7 +460,7 @@ extension TokenStoreTests {
         settings.reset()
         await settings.load()
         #expect(settings.me?.email == "b@example.com")
-        try await Task.sleep(for: .milliseconds(700))
+        await until(within: 5) { window.attachedSheet == nil }
         #expect(window.attachedSheet == nil)
     }
 

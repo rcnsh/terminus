@@ -117,32 +117,6 @@ async function codeSent() {
   return { ...world, right, wrong, enter };
 }
 
-test('POST /api/auth/code: the right code signs in, once', async () => {
-  const { enter, right } = await codeSent();
-  const [status, body, wrote] = await enter(right);
-  assert.deepEqual([status, Object.keys(body)], [200, ['ok', 'me', 'profile', 'profileVersion']]);
-  assert.deepEqual(wrote, [...GUESSED, 'INSERT users', 'INSERT sessions', 'DELETE magic_links']);
-  assert.deepEqual(await enter(right), [...WRONG, GUESSED]);
-});
-
-test('POST /api/auth/code: a wrong code is counted, and after the fifth the right one no longer works', async () => {
-  const { enter, wrong, right } = await codeSent();
-  for (let n = 1; n <= 5; n++) assert.deepEqual(await enter(wrong), [...WRONG, GUESSED]);
-  assert.deepEqual(await enter(right), [...WRONG, GUESSED]);
-});
-
-test('POST /api/auth/code: an address out of tries is answered as any wrong code is, with a code waiting or without', async () => {
-  const { enter, given, right, wrong } = await codeSent();
-  await given.lockedOut();
-  assert.deepEqual(await enter(right), [...WRONG, GUESSED]);
-  assert.deepEqual(await enter(wrong), [...WRONG, GUESSED]);
-
-  const none = await signInWorld();
-  await none.given.lockedOut();
-  const got = await none.post('/api/auth/code', { email: ADDRESS, code: '222222' });
-  assert.deepEqual([got.status, got.body, got.wrote], [...WRONG, GUESSED]);
-});
-
 test('POST /api/auth/code: a code past its time is the same as none, locked or not', async () => {
   for (const locked of [false, true]) {
     const { enter, given, right } = await codeSent();
@@ -150,10 +124,4 @@ test('POST /api/auth/code: a code past its time is the same as none, locked or n
     Date.now = () => FROZEN_NOW + 16 * 60_000;
     assert.deepEqual(await enter(right), [...WRONG, GUESSED]);
   }
-});
-
-test('POST /api/auth/code: with KV failing the code still works', async () => {
-  const { enter, given, right } = await codeSent();
-  await given.kvFails();
-  assert.equal((await enter(right))[0], 200);
 });

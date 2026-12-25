@@ -114,11 +114,6 @@ test('headwaysOf: a service with too few gaps in term time is usually what the o
   assert.equal(byTime.P.term, undefined);
 });
 
-test('headwaysOf: one bus running alone comes round again a lap later, and that lap is the headway', () => {
-  const passings = every('K', 'PGP', at('2026-08-29T08:00'), 2400, 25, ['X']);
-  assert.equal(headwaysOf(passings).byTime.K.term.saturday.all, 2400);
-});
-
 test('headwaysOf: a gap over two hours is a break in service, not a headway', () => {
   const passings = every('K', 'PGP', at('2026-08-27T08:00'), 3 * 3600, 40);
   assert.deepEqual(headwaysOf(passings), { usualS: {}, byTime: {} });

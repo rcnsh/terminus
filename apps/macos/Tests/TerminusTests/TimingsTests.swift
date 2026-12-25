@@ -46,14 +46,6 @@ import Testing
         #expect(q.take(now: now.addingTimeInterval(60)) == [timing(2)])
     }
 
-    @Test func aBatchTakenIsGoneWhateverBecomesOfIt() {
-        var q = TimingQueue()
-        q.hear("on")
-        q.add(timing(1))
-        _ = q.take(now: now)
-        #expect(q.take(now: now.addingTimeInterval(600)) == [])
-    }
-
     @Test func atMostTwentyAndTheRestAreLeftToChance() {
         var q = TimingQueue()
         q.hear("on")

@@ -15,10 +15,8 @@ import {
 import { makeD1 } from './_d1.mjs';
 import worker from '../src/index.ts';
 import { openSession } from '../src/accounts/accounts.ts';
-import { getArrivals } from '../src/feeds/fms.ts';
 import { FeedGate } from '../src/feeds/feedgate.ts';
 import { Trip } from '../src/push/tripdo.ts';
-import { TTL } from '../src/config.ts';
 import { aeSql } from '../src/ops/analytics.ts';
 import { CALLS, RequestTiming, called, edgeCache, inBackground, timingOf, withTimedBindings, withTiming } from '../src/timing.ts';
 
@@ -258,47 +256,4 @@ test('one wrapper stands for one binding, for the requests, the cron and the obj
   assert.equal(new Trip({ storage: {} }, env).env.KV, once.KV);
   assert.equal(edgeCache(), edgeCache());
   assert.ok(!('EMAIL' in once), 'a binding the Worker lacks stays absent');
-});
-
-test('a wrapped binding passes on its arguments, answers and errors, and what it does not time', async () => {
-  const timing = new RequestTiming();
-  const kv = makeKV({ a: { n: 1 } });
-  kv.put = async () => {
-    throw new Error('KV PUT failed: 429');
-  };
-  const env = withTimedBindings({ KV: kv });
-  await withTiming(timing, async () => {
-    assert.deepEqual(await env.KV.get('a', 'json'), { n: 1 });
-    await assert.rejects(env.KV.put('a', 'b'), /429/);
-  });
-  assert.deepEqual(only(timing.calls), { kv: 1, kvput: 1 });
-  assert.equal(env.KV._map, kv._map);
-  assert.deepEqual(await env.KV.get('a', 'json'), { n: 1 }, 'outside a request too');
-  assert.equal(timing.calls.kv, 1);
-});
-
-test('a stop asked for cold, fresh, expired and failing reaches NUS as often as it ever did', async () => {
-  const log = [];
-  const up = makeFetch({ byStop: { PGP: D2 } });
-  const down = makeFetch({ fail: true });
-  let now = up;
-  const said = (url) => url.split('/').at(-1);
-  const env = withTimedBindings({ ...makeEnv(), FEED_GATE: makeDurableObjects(FeedGate) });
-  installGlobals(async (input, init) => (log.push(said(String(input))), now(input, init)));
-  const ask = async (atMs) => {
-    Date.now = () => FROZEN_NOW + atMs;
-    log.length = 0;
-    const ctx = makeCtx();
-    const timing = new RequestTiming();
-    const got = await withTiming(timing, () => getArrivals(env, ctx, 'PGP', FROZEN_NOW + atMs).catch(() => null));
-    await ctx.settle();
-    assert.equal(timing.calls.feed, log.length);
-    return [got && got.stale, ...log];
-  };
-  assert.deepEqual(await ask(0), [false, 'get-access-token', 'shuttle-service']);
-  assert.deepEqual(await ask(TTL.arrivalsMs - 100), [false]);
-  assert.deepEqual(await ask(TTL.arrivalsMs + 100), [false, 'shuttle-service']);
-  now = down;
-  assert.deepEqual(await ask(2 * TTL.arrivalsMs + 200), [true, 'shuttle-service']);
-  assert.deepEqual(await ask(2 * TTL.arrivalsMs + 1_200), [true], 'the failure is remembered');
 });

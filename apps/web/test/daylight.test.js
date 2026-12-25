@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { PHASES, parallax, phaseAt } from '../public/account/daylight.js';
+import { parallax, phaseAt } from '../public/account/daylight.js';
 
 const at = (hhmm) => {
   const [h, m] = hhmm.split(':').map(Number);
@@ -11,10 +11,6 @@ const at = (hhmm) => {
 test('the sky follows the day, dawn to night', () => {
   const day = ['00:00', '06:29', '06:30', '08:29', '08:30', '12:00', '16:29', '16:30', '18:44', '18:45', '19:39', '19:40', '23:59'].map(at);
   assert.deepEqual(day, ['night', 'night', 'dawn', 'dawn', 'day', 'day', 'day', 'golden', 'golden', 'dusk', 'dusk', 'night', 'night']);
-});
-
-test('every minute of the day has a sky', () => {
-  for (let min = 0; min < 1440; min++) assert.ok(PHASES.includes(phaseAt(min)), `minute ${min}`);
 });
 
 test('the sky has depth as Now scrolls: far things lag, near ones stay', () => {

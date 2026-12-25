@@ -85,7 +85,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     }
 
     @MainActor static func until(_ what: String, _ done: () -> Bool) async {
-        for _ in 0..<500 {
+        for _ in 0..<2_000 {
             if done() { return }
             try? await Task.sleep(for: .milliseconds(10))
         }
@@ -94,15 +94,16 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     static func whileHeld() async { try? await Task.sleep(for: .milliseconds(300)) }
 
-    @MainActor static func quiet(for s: TimeInterval = 0.4) async {
+    @MainActor static func quiet(for s: TimeInterval = 0, turns: Int = 25) async {
         var last = asked.count
-        var since = Date()
-        while Date().timeIntervalSince(since) < s {
-            try? await Task.sleep(for: .milliseconds(20))
+        var (since, idleTurns) = (Date(), 0)
+        while idleTurns < turns || Date().timeIntervalSince(since) < s {
+            try? await Task.sleep(for: .milliseconds(10))
             let (now, answering) = state.withLock { ($0.asked.count, $0.open - $0.waiting.count) }
+            idleTurns += 1
             if now != last || answering > 0 {
                 last = now
-                since = Date()
+                (since, idleTurns) = (Date(), 0)
             }
         }
     }

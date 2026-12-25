@@ -80,6 +80,7 @@ final class SignInModel {
 
     static let requestS: TimeInterval = 15 * 60
     static let pollS: TimeInterval = 3
+    var pollEvery = SignInModel.pollS
 
     init(adding: Bool = false) {
         self.adding = adding
@@ -266,7 +267,7 @@ final class SignInModel {
         pollTask = Task {
             var first = now
             while Date() < until {
-                if !first { try? await Task.sleep(for: .seconds(Self.pollS)) }
+                if !first { try? await Task.sleep(for: .seconds(pollEvery)) }
                 first = false
                 if Task.isCancelled { return }
                 pollOut = true

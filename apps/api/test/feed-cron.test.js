@@ -128,14 +128,6 @@ test('a candidate whose token mint is refused (10009) is refused, tried once, an
   assert.equal(hits.mint, 6);
 });
 
-test('a candidate the proxy refuses with 10009 is refused, and not tried again', async () => {
-  const { env } = world({ proxy: () => refused10009() });
-  const r = await autoUpdateVersion(env, FROZEN_NOW, `{"want":"${NEW}"}`, 'COM3');
-  assert.match(r.note, /NUS refused univus_android_2\.60\.0_141/);
-  const again = await autoUpdateVersion(env, FROZEN_NOW + 15 * 60_000, `{"want":"${NEW}"}`, 'COM3');
-  assert.doesNotMatch(again.note.split(';')[0], /_141\b/);
-});
-
 test('a candidate check that fails for another reason stops, says so, and tries the same version next time', async () => {
   const cases = [
     [

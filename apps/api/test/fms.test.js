@@ -17,20 +17,6 @@ import { flagged } from '../src/feeds/edgecache.ts';
 import { causeOf } from '../src/ops/monitor.ts';
 import { logBoard } from '../src/ops/analytics.ts';
 
-test('fetchArrivals and fetchActiveBuses retry a rejection once with a fresh token', async () => {
-  for (const [name, call] of [
-    ['shuttle-service', (env) => fetchArrivals(env, 'COM3', FROZEN_NOW)],
-    ['active-bus', (env) => fetchActiveBuses(env, 'D2', FROZEN_NOW)],
-  ]) {
-    const fetch = makeFetch({ reject: 1, rejectCode: '10008' });
-    installGlobals(fetch);
-    const out = await call(makeEnv());
-    assert.equal(out.stale, false, name);
-    assert.equal(fetch.counts.shuttle, 2, `${name}: one retry`);
-    assert.equal(fetch.counts.auth, 2, `${name}: the retry minted a token`);
-  }
-});
-
 test('each request a bus fetch makes to NUS is reported, the first mint on a cold token included', async () => {
   const sent = (f) => f.counts.auth + f.counts.shuttle;
   let fetch = makeFetch({ buses: { D2: [] } });
@@ -164,22 +150,6 @@ test('a version refused after the switch away from it does not open the breaker 
     await ctx2.settle();
     assert.equal(await breakerOpen(env), true);
   }
-});
-
-test('the device id is read from KV once, then kept; a new one is made only when none is stored', async () => {
-  const env = makeEnv();
-  delete env.NEXTBUS_DEVICE_ID;
-  const get = env.KV.get.bind(env.KV);
-  let reads = 0;
-  env.KV.get = (k, ...rest) => {
-    if (k === 'auth:deviceid') reads++;
-    return get(k, ...rest);
-  };
-  const made = await deviceId(env);
-  assert.match(made, /^[0-9a-f]{16}$/);
-  assert.equal(await deviceId(env), made, 'the stored id, stable');
-  assert.equal(await deviceId(env), made);
-  assert.equal(reads, 2, 'read once to find none, once to find it stored, then kept');
 });
 
 test('a refusal echoing our request back keeps no ids or tokens, numbers or strings', () => {

@@ -215,16 +215,20 @@ test('soonest: the network when it answers in time, else the kept copy, else the
       this.waits.push(p);
     },
   });
-  const late = (res, ms) => new Promise((ok) => setTimeout(ok, ms, res));
   const copy = async () => new Response('kept');
   const none = async () => undefined;
   const text = async (p) => (await p).text();
 
   assert.equal(await text(ctx.soonest(Promise.resolve(new Response('net')), copy, event(), wait)), 'net');
   const e = event();
-  assert.equal(await text(ctx.soonest(late(new Response('net'), 200), copy, e, wait)), 'kept');
+  assert.equal(await text(ctx.soonest(new Promise(() => {}), copy, e, wait)), 'kept');
   assert.equal(e.waits.length, 1);
-  assert.equal(await text(ctx.soonest(late(new Response('net'), 60), none, event(), wait)), 'net');
+  const slowNet = held();
+  const noneThenNet = async () => {
+    slowNet.release(new Response('net'));
+    return undefined;
+  };
+  assert.equal(await text(ctx.soonest(slowNet.promise, noneThenNet, event(), wait)), 'net');
   const started = Date.now();
   assert.equal(await text(ctx.soonest(Promise.reject(new TypeError('offline')), copy, event(), 5_000)), 'kept');
   assert.ok(Date.now() - started < 1_000);

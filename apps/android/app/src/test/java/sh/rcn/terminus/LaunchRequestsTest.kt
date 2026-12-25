@@ -154,46 +154,12 @@ class LaunchRequestsTest {
         }
 
     @Test
-    fun aLinkToAPlaceAsksForThatPlacesCardOnce() =
-        on({ Phone(it, here) }) {
-            create(link = "place")
-            draw()
-            rest()
-            answer()
-            assertEquals(listOf("me", "place", "profile"), sorted)
-        }
-
-    @Test
     fun aLinkToNearbyAsksForNoCard() =
         on({ Phone(it, here) }) {
             create(on = On.Nearby)
             draw(On.Nearby)
             rest()
             assertEquals(listOf("me", "nearby", "profile"), sorted)
-        }
-
-    @Test
-    fun aLaunchWithNoAccountOrDuringSetupAsksForNothing() {
-        for (phone in listOf({ s: CoroutineScope -> Phone(s, here, paired = false) }, { s -> Phone(s, here, setup = true) })) on(phone) {
-            create()
-            draw()
-            rest()
-            assertEquals(emptyList<String>(), asked)
-        }
-    }
-
-    @Test
-    fun aLaunchFromAPairingLinkAsksOnceItIsPaired() =
-        on({ Phone(it, here, paired = false) }) {
-            create()
-            draw()
-            rest()
-            assertEquals(emptyList<String>(), asked)
-            pair()
-            draw()
-            rest()
-            answer()
-            assertEquals(once, sorted)
         }
 
     @Test

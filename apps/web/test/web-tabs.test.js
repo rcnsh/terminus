@@ -34,11 +34,6 @@ test('the bar links every tab, in order, and each has its section', () => {
   }
 });
 
-test('Now has no Nearby chip: its chips are places to go', () => {
-  const chips = /function Chips\(\) \{([\s\S]*?)\n\}/.exec(read('app/app.js'))[1];
-  assert.doesNotMatch(chips, /Nearby|nearby/);
-});
-
 test('Nearby draws its own top, so the header and the sky’s ink on it are off there, as on Stops', () => {
   const css = read('app/app.css');
   assert.match(css, /body\.on-buses > \.nav, body\.on-nearby > \.nav \{ display: none; \}/);

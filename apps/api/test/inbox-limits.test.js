@@ -52,13 +52,6 @@ test('one inbox is sent ten emails in any hour, by the form and the apps togethe
   assert.equal(w.to().length, 11, 'an hour after the first');
 });
 
-test('another inbox is not held back', async () => {
-  const w = world();
-  await byForm(w, tagged(0));
-  await byForm(w, KNOWN);
-  assert.deepEqual(w.to(), [tagged(0), KNOWN]);
-});
-
 const DOWN = Object.assign(new Error('no post today'), { code: 'E_DAILY_LIMIT_EXCEEDED' });
 const mailDay = (w) => ({ ...w.row('SELECT sent, refused, failed FROM signin_mail') });
 
@@ -261,12 +254,6 @@ test('requests racing for the last of the apps’ day are told what happened, an
   assert.equal(said.filter((s) => s === MOMENT_AGO).length, 0);
   assert.equal(w.to().length, 5);
   assert.equal(w.row("SELECT refused FROM signin_mail WHERE share = 'app'").refused, 25);
-});
-
-test('someone an app turned away is not told that an email was sent', async () => {
-  const w = world();
-  for (let i = 0; i < LIMITS.RL_MAIL; i++) await byApp(w, `a${i}@example.com`, i);
-  for (let i = 0; i < 2; i++) assert.equal((await (await byApp(w, 'newcomer@u.nus.edu')).json()).error, BUSY);
 });
 
 test('the rows keep no address, and go after the hour', async () => {

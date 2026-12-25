@@ -13,7 +13,6 @@ const PROFILE = {
   home: { stops: ['PGP'] },
   manual: [{ day: 4, arriveByMin: 600, endMin: 660, to: 'UTOWN', label: 'GEA1000', venue: '' }],
 };
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function world(seed = {}) {
   installGlobals(makeFetch({ byStop: { PGP: D2, PGPR: D2, UTOWN: D2 } }));
@@ -39,8 +38,9 @@ test('two saves in turn leave the notifications in the language saved last, whic
     const { env, call } = await world();
     env.DB._db.exec("UPDATE sessions SET push_token = 'apns:x', push_lang = 'en'");
     const { prepare } = env.DB;
+    const { promise: gate, resolve: release } = Promise.withResolvers();
     let held = false;
-    const late = (s) => ({ bind: (...p) => late(s.bind(...p)), run: () => wait(50).then(() => s.run()) });
+    const late = (s) => ({ bind: (...p) => late(s.bind(...p)), run: () => gate.then(() => s.run()) });
     env.DB.prepare = (sql) => {
       if (held || !sql.startsWith('UPDATE sessions SET push_lang')) return prepare(sql);
       held = true;
@@ -49,6 +49,7 @@ test('two saves in turn leave the notifications in the language saved last, whic
     const a = await call('PUT', '/api/me/profile', { ...PROFILE, lang: first });
     const b = await call('PUT', '/api/me/profile', { ...PROFILE, lang: last });
     await b.ctx.settle();
+    release();
     await a.ctx.settle();
     assert.equal(env.DB._db.prepare('SELECT push_lang FROM sessions').get().push_lang, expected, `${first} then ${last}`);
   }

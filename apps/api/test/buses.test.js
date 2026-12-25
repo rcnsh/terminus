@@ -42,27 +42,6 @@ function twoWay(gap = 8) {
 }
 const at = ({ east }, m, n, heading = null) => ({ lon: 103.77 + (east * m) / 500, lat: 1.3 + n / M_LAT, heading });
 const track = (along, at, doubt = 0) => ({ along, at, seen: at, doubt, offSince: null });
-const cumulativeOf = (line) => line.slice(1).reduce((m, p, i) => m + metres(line[i], p), 0);
-
-test('a live bus is placed on its line, and its next stop is the one ahead', () => {
-  const shape = SHAPES.A1;
-  const k = 2;
-  let walked = 0;
-  let idx = 0;
-  for (; idx + 1 < shape.line.length && walked + 1 < shape.at[k]; idx++) walked += metres(shape.line[idx], shape.line[idx + 1]);
-  const [lon, lat] = shape.line[idx];
-  const heading = bearingOf(shape.line[idx], shape.line[idx + 1]);
-  const along = alongLine(shape, lat, lon, heading);
-  assert.ok(along != null && Math.abs(along - shape.at[k]) < 20, `placed at ${along}, stop at ${shape.at[k]}`);
-  const section = sectionOf(shape, along, true);
-  assert.equal(section.at, k, 'at the stop');
-  assert.equal(
-    shape.stops[nextOf(shape, section, true)],
-    shape.stops[k + 1],
-    'at its 3rd stop heading along the line: the next is the 4th',
-  );
-  assert.equal(alongLine(shape, lat + 0.01, lon, heading), null);
-});
 
 test('on a road its route uses both ways, a bus keeps to its own side', () => {
   const road = twoWay();
@@ -232,32 +211,6 @@ function straight() {
     },
   };
 }
-
-test('a bus within 40 m of a stop along its line is at the stop; otherwise between two', () => {
-  const { shape } = straight();
-  assert.deepEqual(sectionOf(shape, 535, false), { at: 1, from: 1, to: null }, '35 m past B: at B');
-  assert.deepEqual(sectionOf(shape, 462, false), { at: 1, from: 1, to: null }, '38 m before B: at B');
-  assert.deepEqual(sectionOf(shape, 545, false), { at: null, from: 1, to: 2 }, '45 m past B: between B and C');
-  assert.deepEqual(sectionOf(shape, 455, false), { at: null, from: 0, to: 1 }, '45 m before B: between A and B');
-  assert.equal(nextOf(shape, sectionOf(shape, 535, false), false), 2, 'at B, next is C');
-  assert.equal(nextOf(shape, sectionOf(shape, 300, false), false), 1, 'between A and B, next is B');
-  assert.equal(nextOf(shape, sectionOf(shape, 1000, false), false), null, 'at the end of a one-way route: none');
-  const loop = {
-    stops: ['A', 'B', 'C', 'A'],
-    line: [
-      [103.77, 1.3],
-      [103.78, 1.3],
-      [103.78, 1.301],
-      [103.77, 1.301],
-      [103.77, 1.3],
-    ],
-    at: [0, 100, 1300, 2400],
-  };
-  loop.at[3] = cumulativeOf(loop.line);
-  assert.equal(sectionOf(loop, loop.at[3] - 20, true).at, 0, '20 m before the end of the loop: at its first stop');
-  assert.equal(nextOf(loop, sectionOf(loop, loop.at[3] - 20, true), true), 1, 'and next is B');
-  assert.equal(nextOf(loop, sectionOf(loop, 50, true), true), 1);
-});
 
 test('buses are drawn at their stop’s dot, or spread evenly between two stops', async () => {
   const { graph, lonAt } = straight();

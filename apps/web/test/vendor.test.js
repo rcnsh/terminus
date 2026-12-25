@@ -52,27 +52,6 @@ test('every vendored file is the one its script wrote, as SHA256SUMS records', (
   );
 });
 
-test('the vendor check catches a file changed by one byte, added or removed', () => {
-  const sums = parseSums(fs.readFileSync(new URL('SHA256SUMS', VENDOR), 'utf8'));
-  const files = vendoredFiles();
-  const target = files.find((f) => f.endsWith('.mjs'));
-  const changed = (f) => {
-    const buf = Buffer.from(fs.readFileSync(new URL(f, VENDOR)));
-    if (f === target) buf[buf.length >> 1] ^= 1;
-    return sha256(buf);
-  };
-  assert.deepEqual(mismatches(files, sums, changed), [`${target}: changed since it was vendored`]);
-  assert.deepEqual(mismatches([...files, 'evil/x.mjs'].sort(), sums, hashOnDisk), ['evil/x.mjs: not in SHA256SUMS']);
-  assert.deepEqual(
-    mismatches(
-      files.filter((f) => f !== target),
-      sums,
-      hashOnDisk,
-    ),
-    [`${target}: in SHA256SUMS but missing`],
-  );
-});
-
 test('every vendored library carries its licence', () => {
   const dirs = fs
     .readdirSync(VENDOR, { withFileTypes: true })

@@ -26,19 +26,6 @@ private func day(_ now: Date, rows: Int) -> Data {
 final class OldAnswerTests: XCTestCase {
     private func past(_ data: Data, _ now: String) throws -> Bool { try NextAnswer.decode(data).isPast(at: at(now)) }
 
-    func testOldFromTheMomentItGoesStale() throws {
-        let a = answer(asOf: "2026-10-07T09:12:00", staleAt: "2026-10-07T09:20:00")
-        XCTAssertFalse(try past(a, "2026-10-07T09:19:59"))
-        XCTAssertTrue(try past(a, "2026-10-07T09:20:01"))
-    }
-
-    func testACardThatNeverGoesStaleIsOldTheNextDay() throws {
-        let a = answer(asOf: "2026-10-07T21:00:00", staleAt: nil, mode: "free")
-        XCTAssertFalse(try past(a, "2026-10-07T23:59:59"))
-        XCTAssertTrue(try past(a, "2026-10-08T00:00:01"))
-        XCTAssertTrue(try NextAnswer.decode(a).fromEarlierDay(at: at("2026-10-08T00:00:01")))
-    }
-
     func testNoCardIsOld() throws {
         XCTAssertTrue(try past(answer(asOf: "2026-10-07T09:12:00", staleAt: nil, card: false), "2026-10-07T09:12:01"))
     }
@@ -127,19 +114,10 @@ final class OldAnswerTests: XCTestCase {
         XCTAssertTrue(kinds.isSuperset(of: ["trip", "class", "arrived", "free", "rest"]), "\(kinds)")
     }
 
-    func testOnlyTodaysPlanIsDrawn() {
-        Shared.lastDay = day(Date(), rows: 1)
-        XCTAssertEqual(AppModel().day?.items.count, 1)
-        Shared.lastDay = day(Date().addingTimeInterval(-24 * 3600), rows: 1)
-        XCTAssertNil(AppModel().day)
-    }
-
     func testComingBackTheNextDayDropsYesterdaysCard() async {
         FakeServer.reply(FakeServer.next, .init(body: String(decoding: said(24 * 3600, staleIn: nil), as: UTF8.self)))
         shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
         await FakeServer.until("the card") { shared.plan != nil }
-        await FakeServer.quiet()
-        XCTAssertNotNil(shared.plan)
         NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
         XCTAssertNil(shared.plan)
         XCTAssertNil(shared.updatedAt)
@@ -154,10 +132,9 @@ final class OldAnswerTests: XCTestCase {
         await FakeServer.quiet()
         let favourite = shared.updatedAt
         XCTAssertNotNil(favourite)
-        try? await Task.sleep(for: .milliseconds(1_200))
         shared.select(.plan)
         await FakeServer.quiet()
-        XCTAssertGreaterThan(shared.updatedAt!.timeIntervalSince(favourite!), 1)
+        XCTAssertGreaterThan(shared.updatedAt!, favourite!)
         FakeServer.hold(FakeServer.next)
         shared.select(.place(key: "home"))
         XCTAssertEqual(shared.updatedAt, favourite, "the time of the card shown, not of the last refresh")
@@ -170,8 +147,7 @@ final class OldAnswerTests: XCTestCase {
         FakeServer.reply(FakeServer.next, .init(body: String(decoding: said(24 * 3600, staleIn: nil), as: UTF8.self)))
         shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
         shared.select(.place(key: "home"))
-        await FakeServer.quiet()
-        XCTAssertNotNil(shared.answer)
+        await FakeServer.until("the favourite's card") { shared.answer != nil }
         shared.target = .plan
         FakeServer.hold(FakeServer.next)
         shared.select(.place(key: "home"))

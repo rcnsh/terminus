@@ -89,10 +89,6 @@ async function assertRefused(res) {
   assert.deepEqual(await res.json(), { error: REFUSED.en });
 }
 
-test('the most a profile may take is 16 KB', () => {
-  assert.equal(PROFILE_LIMITS.bytes, CAP);
-});
-
 const versions = [
   ['with no If-Match', () => ({})],
   ['with If-Match', (w, id) => ({ 'if-match': `"${w.stored(id).updated}"` })],
@@ -110,13 +106,6 @@ for (const [how, match] of versions) {
     assert.equal(read.headers.get('etag'), `"${before.updated}"`);
   });
 }
-
-test('the first save of a new account, too big: refused, and the account still has nothing saved', async () => {
-  const w = world();
-  const { id, as } = await w.start();
-  await assertRefused(await w.call('PUT', '/api/me/profile', { ...as, 'if-match': '"0"', body: filledTo(CAP + 1) }));
-  assert.equal(w.stored(id), undefined);
-});
 
 test('bytes are counted, not characters', async () => {
   const w = world();

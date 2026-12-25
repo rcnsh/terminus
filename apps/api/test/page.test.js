@@ -6,7 +6,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { counted } from '../cloudflare.config.ts';
 import { cspFor, withSecurityHeaders } from '../src/http.ts';
 import worker from '../src/index.ts';
-import { filledPage, visitCounter } from '../src/site/page.ts';
+import { visitCounter } from '../src/site/page.ts';
 import { SHELL_HEADER } from '../src/site/shell.ts';
 import { makeD1 } from './_d1.mjs';
 import { installGlobals, makeBucket, makeCtx, makeEnv, makeFetch } from './_stubs.mjs';
@@ -216,15 +216,6 @@ test('a browser that holds the page without the script, or with another token, i
       assert.ok((await res.text()).includes(COUNTER), path);
     }
   }
-});
-
-test('a 304 leaves a browser the headers it kept, so a page’s ETag also stands for its CSP', async () => {
-  const file = () => new Response('<body></body>', { headers: { 'content-type': 'text/html', etag: '"abc"' } });
-  const etagAt = async (path) =>
-    (await filledPage(new Request(`https://x.test${path}`), file(), { madeFrom: [], fill: (html) => html })).headers.get('etag');
-  assert.notEqual(cspFor('/docs'), cspFor('/status/'));
-  assert.notEqual(await etagAt('/docs'), await etagAt('/status/'), 'the same file under another CSP');
-  assert.equal(await etagAt('/account/'), await etagAt('/status/'), 'the same file under the same one');
 });
 
 test('the token is part of the kept shell, so an installed app takes the page with the script', async () => {

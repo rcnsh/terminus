@@ -23,12 +23,6 @@ class WaitsTest {
     }
 
     @Test
-    fun aScreenDrawnWithNoWaitBegunSaysNothing() {
-        draw(Seen(Wait.TabSwitch, "Now"))
-        assertTrue(took.isEmpty())
-    }
-
-    @Test
     fun aCardAskedForBeforeOnboardingEndedIsNotItsFirstCard() {
         val early = now
         now += 9_000

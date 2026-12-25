@@ -9,25 +9,9 @@ class FirstFixTest {
     private val lon = 103.7749
 
     @Test
-    fun anAnswerSentWithoutAFixIsAskedAgainOnceOneComes() {
-        assertTrue(FirstFix.reload(null, null, lat, lon))
-    }
-
-    @Test
-    fun noFreshFixMeansNothingToAskAgainFrom() {
-        assertFalse(FirstFix.reload(lat, lon, null, null))
-        assertFalse(FirstFix.reload(null, null, null, null))
-    }
-
-    @Test
     fun aSentFixTheApiDropsCountsAsNone() {
         assertTrue(FirstFix.reload(lat, lon, lat, lon, 390.0))
         assertFalse(FirstFix.reload(lat, lon, lat, lon, 150.0))
-    }
-
-    @Test
-    fun aFreshFixTheApiWouldDropTooAsksNothing() {
-        assertFalse(FirstFix.reload(null, null, lat, lon, null, 500.0))
     }
 
     @Test

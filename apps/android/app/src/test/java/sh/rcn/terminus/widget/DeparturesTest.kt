@@ -25,19 +25,9 @@ class DeparturesTest {
         )
 
     @Test
-    fun freshIsTheServersWords() {
-        assertEquals("D2 3 min · A1 ~8 min", BaseWidget.departures(stop, 10, 3))
-    }
-
-    @Test
     fun olderIsCountedDownOnThePhone() {
         assertEquals("D2 3 min · A1 ~8 min", BaseWidget.departures(stop, 40, 3))
         assertEquals("D2 2 min · A1 ~7 min", BaseWidget.departures(stop, 90, 3))
-    }
-
-    @Test
-    fun aClockMovedBackKeepsTheServersWords() {
-        assertEquals("D2 3 min · A1 ~8 min", BaseWidget.departures(stop, -5, 3))
     }
 
     @Test

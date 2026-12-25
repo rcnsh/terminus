@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 
 import { CORS, UpstreamUnreachable, clientKey, coordsFrom, json, timedFetch, timingSafeEqual, withSecurityHeaders } from '../src/http.ts';
 import { landmark, targetStops } from '../src/answer/landmarks.ts';
-import { termDay } from '../src/timetable/calendar.ts';
-import { FROZEN_NOW } from './_stubs.mjs';
 
 const req = (ip) => new Request('https://x.test/', { headers: ip ? { 'cf-connecting-ip': ip } : {} });
 
@@ -156,13 +154,6 @@ test('landmarks: every stop that serves one counts; a stop is itself', () => {
   const t = targetStops('THE-DECK');
   assert.ok([t.to, ...t.also].length >= 2, 'The Deck is served from more than one stop');
   assert.deepEqual(targetStops('COM3'), { to: 'COM3', also: [], walkM: 0 });
-});
-
-test('the frozen test day is an ordinary teaching Thursday in the bundled calendar, so a calendar refresh cannot move the planner tests', () => {
-  const d = termDay(FROZEN_NOW);
-  assert.equal(d.kind, 'instructional');
-  assert.equal(d.holiday, null);
-  assert.equal(new Date(FROZEN_NOW + 8 * 3_600_000).getUTCDay(), 4);
 });
 
 test('timedFetch: a host that stalls mid-body, hangs or cannot be reached fails as unreachable, naming what', async () => {

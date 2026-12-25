@@ -60,7 +60,8 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
 @Test func theBusGoneCountsToTheNextBusNotToLeaving() throws {
     let (a, now) = try answer("bus-gone")
     let s = try #require(TripAttributes.ContentState.of(a))
-    if let count = s.countdown(now: now) { #expect(count.kind == "bus") }
+    let count = try #require(s.countdown(now: now))
+    #expect(count.kind == "bus")
 }
 
 @Test func theStateEncodesWithTheServersKeys() throws {

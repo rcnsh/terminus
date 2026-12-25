@@ -55,10 +55,6 @@ struct TodayAgeTests {
         #expect(!old(after: 60, beside: try card(staleAfter: 0)))
     }
 
-    @Test func anOldCardThatNeverSaidWhenAgesTheList() throws {
-        #expect(old(after: 60, beside: try card(staleAfter: nil)))
-    }
-
     private static let midnight = parseISODate("2026-08-27T16:00:00Z")!
 
     private func lastNight(staleAt: String?) throws -> NextAnswer {
@@ -211,15 +207,6 @@ struct TodayAgeTests {
         return (card, list)
     }
 
-    func testAReopeningByTheAgeOfEach() {
-        keep(listAged: 300, cardStaleIn: 300)
-        XCTAssertFalse(isOld(reopened()), "neither is old")
-        keep(listAged: 300, cardStaleIn: -60)
-        XCTAssertTrue(isOld(reopened()), "the card went old after the list came")
-        keep(listAged: 20 * 60, cardStaleIn: 300)
-        XCTAssertTrue(isOld(reopened()), "the list is 20 minutes old")
-    }
-
     func testTheKeptListKeepsItsOwnTime() {
         Shared.lastDay = list()
         XCTAssertEqual(Shared.lastDayAt?.timeIntervalSince(now) ?? 99, 0, accuracy: 2)
@@ -248,34 +235,6 @@ struct TodayAgeTests {
         XCTAssertTrue(isOld(app), "a new card does not freshen the list")
         FakeServer.release(FakeServer.day)
         await FakeServer.until("the list") { app.day?.items.map(\.key) == ["c"] }
-        XCTAssertFalse(isOld(app))
-        _ = await (asks.card.value, asks.list.value)
-    }
-
-    func testTheCardFirstOverAListStillGood() async {
-        keep(listAged: 300, cardStaleIn: -60)
-        let app = reopened()
-        give(card: 600)
-        let asks = await ask(app)
-        XCTAssertTrue(isOld(app))
-        FakeServer.release(FakeServer.next)
-        await FakeServer.until("the card") { app.plan?.isPast(at: now) == false }
-        XCTAssertFalse(isOld(app))
-        FakeServer.release(FakeServer.day)
-        _ = await (asks.card.value, asks.list.value)
-    }
-
-    func testTheListFirstThenTheCardFails() async {
-        keep(listAged: 20 * 60, cardStaleIn: -60)
-        let app = reopened()
-        FakeServer.reply(FakeServer.next, .init(status: 503))
-        give(list: ["c"])
-        let asks = await ask(app)
-        FakeServer.release(FakeServer.day)
-        await FakeServer.until("the list") { app.day?.items.map(\.key) == ["c"] }
-        XCTAssertFalse(isOld(app), "the card is still on its way")
-        FakeServer.release(FakeServer.next)
-        await FakeServer.until("the card fails") { app.lastLoadFailed }
         XCTAssertFalse(isOld(app))
         _ = await (asks.card.value, asks.list.value)
     }

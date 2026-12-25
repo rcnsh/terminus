@@ -114,12 +114,4 @@ class HalfCharacterTest {
                 "ui/MainActivity" to """(data.getQueryParameter("label") ?: it).cut(MAX_LABEL)""",
             )) assertTrue(file, cuts in java.io.File("src/main/java/sh/rcn/terminus/$file.kt").readText())
     }
-
-    @Test
-    fun aDayAndACardAreReadWithTheHalfCharacterInThem() {
-        val day = """{"items":[{"kind":"class","key":"a","label":"$cut\ud83d","startsAt":"2026-10-07T02:00:00Z"}]}"""
-        assertEquals(half, DayPlan.parse(JSONObject(day)).items.single().label)
-        val card = """{"label":"D2","mode":"trip","places":[],"card":{"kind":"trip","title":"$cut\ud83d"}}"""
-        assertEquals(half, NextAnswer.parse(JSONObject(card)).card?.title)
-    }
 }

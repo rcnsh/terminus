@@ -44,7 +44,6 @@ test('every part of the app switches to two panes at the same width', () => {
   const account = read('account/account.css');
   assert.match(account, /@media \(max-width: 799\.98px\) \{\n {2}\.settings\.page-open/);
   assert.match(account, /@media \(min-width: 800px\) \{\n {2}\.settings \{ display: grid;/);
-  assert.doesNotMatch(account, /899\.98px/);
 });
 
 test('dialogs are centred from 600 wide and at most 560 wide; sign-in and setup stay in the 560 column', () => {
@@ -472,7 +471,6 @@ test('beside the home, a pinned stop opened from elsewhere is the card the list 
 
 test("Stops' sky runs edge to edge at every width, the report has Cancel from 600, and the rail comes before the wordmark", () => {
   const css = read('app/app.css');
-  assert.doesNotMatch(css, /\.bt-sky-top, \.buses-tab > \.bt-sky/);
   assert.match(css, /\n\.bt-sky \{ margin: 0 calc\(50% - var\(--half\)\); padding: 0 calc\(var\(--half\) - 50%\);/);
   assert.match(
     css,

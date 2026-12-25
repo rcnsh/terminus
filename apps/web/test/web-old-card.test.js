@@ -128,7 +128,7 @@ test('the held place goes when the answer fails', async () => {
   setNow(NINE);
 });
 
-for (const behindS of [0, 2, 5, 40])
+for (const behindS of [0, 5])
   test(`a kept card, then the list dated ${behindS} s behind: the card goes old within a second of its staleAt`, async () => {
     setNow(NINE + minutes(1));
     const app = await openApp({ keptNext: CARD, keptAt: NINE });

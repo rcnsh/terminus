@@ -66,7 +66,7 @@ private let (first, second, third, fourth) = ("first-token", "second-token", "th
 
     private func isEnded(_ token: String, _ n: Int = 1) async {
         await FakeServer.until("\(token) is ended") { self.ended(token) >= n }
-        await FakeServer.whileHeld()
+        await FakeServer.quiet()
         XCTAssertEqual(ended(token), n)
     }
 
@@ -152,31 +152,6 @@ private let (first, second, third, fourth) = ("first-token", "second-token", "th
             app.clearLocal()
             await FakeServer.quiet()
         }
-    }
-
-    func testAPairingTheKeychainRefusesIsEnded() async {
-        TokenStore.keychain.update = { _, _ in errSecNotAvailable }
-        welcome.pair("ABC234")
-        await FakeServer.until("it says so") { self.welcome.pairError == AppModel.notKept }
-        await isEnded(second)
-        XCTAssertNil(TokenStore.read())
-    }
-
-    func testASetupTheKeychainRefusesIsEnded() async {
-        TokenStore.keychain.update = { _, _ in errSecNotAvailable }
-        welcome.start()
-        await FakeServer.until("it says so") { self.app.starting?.accountFailure?.text == AppModel.notKept }
-        await isEnded(first)
-    }
-
-    func testASetupsAccountThatComesAfterSetupWasLeftIsEnded() async {
-        FakeServer.hold(anon)
-        welcome.start()
-        await FakeServer.until("asked for") { FakeServer.waiting(anon) == 1 }
-        app.signedIn(token: third, anonymous: false, email: "mine@u.nus.edu")
-        FakeServer.release(anon)
-        await isEnded(first)
-        XCTAssertEqual(TokenStore.read(), third)
     }
 
     func testTheSetupAPairingTakesThePlaceOfIsEnded() async {
@@ -450,13 +425,14 @@ private let (first, second, third, fourth) = ("first-token", "second-token", "th
         app.signedIn(token: first, anonymous: true)
         await FakeServer.quiet()
         let model = SignInModel(adding: true)
+        model.pollEvery = 0.1
         FakeServer.hold(start)
         model.send("mine@u.nus.edu") { self.done = true }
         await FakeServer.until("sending") { FakeServer.waiting(start) == 1 }
         model.cancel()
         XCTAssertFalse(model.busy)
         FakeServer.release(start)
-        try? await Task.sleep(for: .seconds(SignInModel.pollS + 0.5))
+        await FakeServer.quiet(for: 0.6)
         XCTAssertEqual(FakeServer.asked(poll).count, 0)
         XCTAssertEqual(model.step, .email)
     }

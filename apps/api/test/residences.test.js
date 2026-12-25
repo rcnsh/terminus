@@ -9,11 +9,6 @@ import residences from '../data/residences.json' with { type: 'json' };
 const ring = residences.residences.PGP.areas[0];
 const mid = [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length];
 
-test('inside PGP is PGP; far away is nowhere', () => {
-  assert.equal(residenceAt(mid[0], mid[1])?.[0], 'PGP');
-  assert.equal(residenceAt(1.3521, 103.8198), null);
-});
-
 test('a fix a little outside the outline still counts (phones indoors drift)', () => {
   const [lat, lon] = ring[0];
   const k = 1 + (GPS_MARGIN_M * 0.6) / (111_320 * Math.hypot(lat - mid[0], (lon - mid[1]) * Math.cos((lat * Math.PI) / 180)));

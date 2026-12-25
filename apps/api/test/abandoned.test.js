@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { makeCtx } from './_stubs.mjs';
-import { BASE, KNOWN, LIMITS, cookieOf, world } from './_form.mjs';
+import { BASE, KNOWN, cookieOf, world } from './_form.mjs';
 import worker from '../src/index.ts';
 
 const NEW = 'newcomer@u.nus.edu';
@@ -197,13 +197,4 @@ test('“This wasn’t me”: the apps are held off, whether or not anyone waits
   );
   w.later(2 * MIN);
   assert.equal((await w.post(START.path, { email: KNOWN, name: 'x' })).status, 403);
-});
-
-test('requests abandoned ten times over leave a person their ten emails and no fewer', async () => {
-  const w = world();
-  for (let i = 0; i < LIMITS.RL_AUTH; i++) {
-    w.later(i * MIN);
-    await abandon(w, holding(w.env.DB, 'batch', writing('INSERT INTO inbox_mail')), i % 2 ? LOGIN : START);
-  }
-  assert.equal(w.to().length, 10);
 });

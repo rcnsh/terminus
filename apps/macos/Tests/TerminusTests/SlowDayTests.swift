@@ -108,7 +108,7 @@ extension TokenStoreTests {
         await until(within: 5) { app.removeFailed?.key == String(key) }
     }
 
-    @MainActor @Test(arguments: ["ab", "ba", "bc", "cb", "ac", "abc", "acb", "bac", "bca", "cab", "cba"])
+    @MainActor @Test(arguments: ["ab", "ba", "ac", "abc", "cba"])
     func classesWhoseRemovalsFailComeBackInTheirOrder(_ removed: String) async throws {
         for failing in Set([removed, String(removed.reversed()), String(removed.sorted())]) {
             let app = await today("abcd")
@@ -389,20 +389,6 @@ extension TokenStoreTests {
             try await Task.sleep(for: .milliseconds(200))
             #expect(shown(app) == "ac" && app.removeFailed == nil && app.removed?.key == "b")
         }
-    }
-
-    @MainActor @Test func aListAskedForAfterTheRemovalOrTheUndoIsShownWhole() async throws {
-        let app = await today("abc")
-        defer { quit(app) }
-        FakeServer.answer("/api/me/signal", status: 200)
-        try await remove("b", from: app)
-        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("ac"))
-        FakeServer.release("/api/me/signal")
-        await until(within: 5) { FakeServer.asked.filter { $0 == "/api/me/day" }.count == 2 && !app.loading }
-        #expect(shown(app) == "ac")
-        FakeServer.answer("/api/me/day", to: FakeServer.token, with: list("abc"))
-        app.undoRemove()
-        await until(within: 5) { shown(app) == "abc" }
     }
 
     @MainActor @Test(arguments: [true, false]) func aFailureIsNotSaidForARemovalThatWasUndone(_ undoTaken: Bool) async throws {

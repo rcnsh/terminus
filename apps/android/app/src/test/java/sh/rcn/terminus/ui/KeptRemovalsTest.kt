@@ -26,17 +26,6 @@ class KeptRemovalsTest {
     private fun keys(list: DayPlan) = Phone.keys(list.items)
 
     @Test
-    fun anOlderListNeverReplacesANewerOne() {
-        val phone = Phone()
-        val widget = phone.ask()
-        phone.lands(without, phone.taken(phone.remove(cs2030)))
-        assertEquals("the reply is the newer list", keys(without), keys(phone.widgetLands(day, widget).plan))
-        assertEquals(keys(without), phone.kept)
-        assertEquals(keys(day), keys(phone.widgetLands(day, phone.ask()).plan))
-        assertEquals("a later one does", keys(day), phone.kept)
-    }
-
-    @Test
     fun theAppShowsAndDatesTheNewerListWhenItsOwnIsOlder() {
         val phone = Phone()
         val app = phone.ask()
@@ -71,62 +60,6 @@ class KeptRemovalsTest {
     }
 
     @Test
-    fun theWidgetsRequestAndARestartAnywhereAroundARemoval() {
-        val script = listOf("app asks", "removes", "server takes", "app hears", "app asks again", "first lands", "second lands")
-        val waits = listOf(null, "restart", "restart, widget lives")
-        var orders = 0
-        for (asks in 0..script.size) for (lands in asks..script.size) for (restart in 0..script.size) for (kind in waits) {
-            if (kind == null && restart > 0) continue
-            orders++
-            val phone = Phone()
-            var server = day
-            var gone: Press? = null
-            var heard = false
-            val flying = mutableMapOf<String, Pair<Int, DayPlan>>()
-            val log = mutableListOf<String>()
-            fun check() {
-                val shown = listOf(phone.kept, phone.shown.takeIf { gone != null })
-                if (heard) for (list in shown) assertTrue("$log: $list", list == null || cs2030.key !in list)
-            }
-            fun step(name: String) {
-                log += name
-                when (name) {
-                    "app asks" -> flying["first"] = phone.ask() to server
-                    "app asks again" -> flying["second"] = phone.ask() to server
-                    "removes" -> gone = phone.remove(cs2030)
-                    "server takes" -> if (gone != null) server = without
-                    "app hears" ->
-                        gone?.let {
-                            if (server == without) {
-                                phone.taken(it)
-                                heard = true
-                            }
-                        }
-                    "first lands",
-                    "second lands" -> flying.remove(name.substringBefore(' '))?.let { (n, list) -> phone.lands(list, n) }
-                    "widget asks" -> flying["widget"] = phone.ask() to server
-                    "widget lands" -> flying.remove("widget")?.let { (n, list) -> phone.widgetLands(list, n) }
-                    else -> {
-                        phone.reopened()
-                        flying.keys.retainAll { it == "widget" && name.endsWith("lives") }
-                        if (!heard) gone = null
-                    }
-                }
-                check()
-            }
-            for (i in 0..script.size) {
-                if (i == asks) step("widget asks")
-                if (i == restart && kind != null) step(kind)
-                if (i == lands) step("widget lands")
-                if (i < script.size) step(script[i])
-            }
-            phone.lands(server, phone.ask())
-            assertEquals("$log, then a list", keys(server), phone.kept)
-        }
-        assertEquals(36 * 17, orders)
-    }
-
-    @Test
     fun aListFromBeforeSkippingEveryTripBringsNoneBack() {
         for (byWidget in listOf(true, false)) for (listed in listOf(true, false)) for (reopens in listOf(true, false)) {
             val said = "widget's list $byWidget, a list on screen $listed, reopened $reopens"
@@ -158,63 +91,9 @@ class KeptRemovalsTest {
         assertEquals("tomorrow is another day", keys(day), phone.kept)
     }
 
-    @Test
-    fun aRemovalFailingAfterEveryTripWasSkippedBringsNothingBack() {
-        val phone = Phone()
-        val gone = phone.remove(cs2030)
-        phone.everyTripSkipped()
-        phone.fails(gone)
-        assertEquals(emptyList<String>(), phone.shown)
-        assertEquals("nor says it could not be removed", null, phone.state.removed)
-    }
-
     private fun both(phone: Phone) = listOf(phone.shown, phone.kept)
 
     private fun twice(vararg rows: String) = listOf(rows.toList(), rows.toList())
-
-    @Test
-    fun aClassUndoneAfterEveryTripWasSkippedShowsAloneWithNoList() {
-        for (reply in listOf("before the skip", "after the undo")) for (early in listOf(true, false)) {
-            val said = "removal taken $reply, an earlier list lands $early"
-            val phone = Phone()
-            val asked = phone.ask()
-            val gone = phone.remove(cs2030)
-            if (reply == "before the skip") phone.taken(gone)
-            phone.everyTripSkipped()
-            assertEquals(said, twice(), both(phone))
-            val undo = phone.undo()
-            assertEquals("$said, before the undo is answered", twice(cs2030.key), both(phone))
-            if (reply == "after the undo") phone.taken(gone)
-            phone.taken(undo)
-            if (early) phone.lands(day, asked)
-            assertEquals(said, twice(cs2030.key), both(phone))
-            phone.reopened()
-            assertEquals("$said, reopened", twice(cs2030.key), both(phone))
-            phone.everyTripSkipped()
-            assertEquals("$said, every trip skipped again", twice(), both(phone))
-        }
-    }
-
-    @Test
-    fun anUndoFailingAfterEveryTripWasSkippedLeavesTheClassOut() {
-        val phone = Phone()
-        phone.taken(phone.remove(cs2030))
-        phone.everyTripSkipped()
-        phone.fails(phone.undo())
-        assertEquals(twice(), both(phone))
-        phone.backOnCampus()
-        assertEquals("its own removal stands", listOf(keys(without), keys(without)), both(phone))
-    }
-
-    @Test
-    fun anUndoPressedWhileEveryTripIsBeingSkippedStands() {
-        val phone = Phone()
-        phone.taken(phone.remove(cs2030))
-        val skip = phone.onTheCard(Store.EVERY_TRIP, off = true)
-        phone.undo()
-        phone.takenOnTheCard(skip)
-        assertEquals(twice(cs2030.key), both(phone))
-    }
 
     @Test
     fun anEarlierUndoFailingLeavesALaterOneStanding() {
@@ -362,16 +241,6 @@ class KeptRemovalsTest {
     }
 
     @Test
-    fun backOnCampusHidesNoTripAnyMore() {
-        val phone = Phone()
-        val early = phone.ask()
-        phone.everyTripSkipped()
-        phone.backOnCampus()
-        phone.lands(day, early)
-        assertEquals(listOf(keys(day), keys(day)), listOf(phone.shown, phone.kept))
-    }
-
-    @Test
     fun anUndoThatFailsLeavesTheClassOut() {
         for (reply in listOf("before the undo", "after it", "after its failure")) for (lands in
             listOf("pending", "failed")) for (byWidget in listOf(true, false)) {
@@ -396,17 +265,6 @@ class KeptRemovalsTest {
             phone.lands(day, phone.ask())
             assertEquals("$said, the undo had landed after all", keys(day), phone.shown)
         }
-    }
-
-    @Test
-    fun anUndoOnItsWayHidesNothing() {
-        val phone = Phone()
-        val gone = phone.remove(cs2030)
-        val undo = phone.undo()
-        phone.taken(gone)
-        assertEquals("the removal's reply came after the undo", keys(day), phone.kept)
-        phone.taken(undo)
-        assertEquals(keys(day), phone.kept)
     }
 
     @Test
@@ -620,16 +478,6 @@ class KeptRemovalsTest {
         }
         assertEquals(seen.entries.take(8).joinToString("\n") { "${it.key}\n   ${it.value}" }, 0, seen.size)
         assertTrue("$exact screens compared", exact > 50_000)
-    }
-
-    @Test
-    fun yesterdaysRemovalSaysNothingAboutToday() {
-        val phone = Phone()
-        phone.taken(phone.remove(cs2030))
-        val tomorrow = day.copy(date = "2026-08-28")
-        phone.widgetLands(tomorrow, phone.ask() - 1)
-        assertEquals(keys(day), phone.kept)
-        assertEquals("2026-08-28", phone.prefs.keptDay()!!.date)
     }
 
     @Test

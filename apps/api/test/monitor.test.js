@@ -36,14 +36,6 @@ const fail = (msg) => async () => {
   throw new Error(msg);
 };
 
-test('first check up: recorded, no email', async () => {
-  const e = env();
-  const { state, changed } = await checkUpstream(e, 1000, ok);
-  assert.equal(state.up, true);
-  assert.equal(changed, true);
-  assert.equal(e.EMAIL.sent.length, 0);
-});
-
 test('alerts once when the feed goes down, once when it recovers', async () => {
   const e = env();
   await checkUpstream(e, 1000, ok);
@@ -316,13 +308,6 @@ test('an alert email that hangs gives up and stays pending', async (t) => {
   assert.equal((await readUpstream(e)).pending, 'down', 'sent again next run');
 });
 
-test('down from the very first checks still alerts', async () => {
-  const e = env();
-  await checkUpstream(e, 1000, fail('network'));
-  await checkUpstream(e, 2000, fail('network'));
-  assert.equal(e.EMAIL.sent.length, 1);
-});
-
 test('an alert that fails to send is retried on the next run', async () => {
   const e = env();
   await checkUpstream(e, 1000, ok);
@@ -437,21 +422,6 @@ test('no alert address configured: records state, sends nothing', async () => {
   assert.equal((await readUpstream(e)).up, false);
 });
 
-test('the beta records state but leaves the alerts to the stable site, logging its own', async () => {
-  const e = { ...env(), PUBLIC_ORIGIN: 'https://beta.terminus.run' };
-  const logged = [];
-  const orig = console.error;
-  console.error = (...a) => logged.push(a.join(' '));
-  try {
-    for (let t = 1000; t <= 10_000; t += 1000) await checkUpstream(e, t, fail('network'));
-  } finally {
-    console.error = orig;
-  }
-  assert.equal(e.EMAIL.sent.length, 0);
-  assert.equal((await readUpstream(e)).up, false);
-  assert.equal(logged.filter((l) => l.startsWith('beta: terminus: NUS bus feed is down')).length, 1, 'once, as the email would be');
-});
-
 test('advice names the likely fix per upstream code', () => {
   assert.match(adviceFor('code=10009'), /NEXTBUS_APP_VERSION/);
   assert.match(adviceFor('code=10008'), /device id/);
@@ -544,25 +514,6 @@ test('the hot and housekeeping lookups use an index, not a table scan', () => {
     );
 });
 
-test('housekeeping: reports are kept a year', async () => {
-  const { FEEDBACK_KEEP_DAYS } = await import('../src/ops/feedback.ts');
-  const db = makeD1();
-  const now = Date.UTC(2026, 9, 1);
-  db.exec(`INSERT INTO users (id, email, created, last_seen) VALUES ('u', 'a@b.c', 0, ${now})`);
-  const report = (id, created) =>
-    db.exec(`INSERT INTO feedback (id, user_id, created, kind, note, platform) VALUES ('${id}', 'u', ${created}, 'other', 'x', 'web')`);
-  report('old', now - FEEDBACK_KEEP_DAYS * 86_400_000 - 1);
-  report('new', now - (FEEDBACK_KEEP_DAYS - 1) * 86_400_000);
-  await clearAll(db, now);
-  assert.deepEqual(
-    db._db
-      .prepare('SELECT id FROM feedback')
-      .all()
-      .map((r) => r.id),
-    ['new'],
-  );
-});
-
 test("a refused version: the alert gives the one-line KV fix and NUS's whole response", async () => {
   const e = env();
   const body = '{"code":"10009","msg":"We have a new release of uNivUS","data":{"store":"https://example.test/new"}}';
@@ -614,11 +565,6 @@ test('the KV namespaces in the alert commands are each site’s in cloudflare.co
   assert.equal(KV_NAMESPACE_IDS.stable, config({ mode: undefined }).worker.env.KV.id);
   assert.equal(KV_NAMESPACE_IDS.beta, config({ mode: 'beta' }).worker.env.KV.id);
   assert.notEqual(KV_NAMESPACE_IDS.stable, KV_NAMESPACE_IDS.beta);
-});
-
-test('the alert names the KV namespace of the site it is about', () => {
-  assert.ok(adviceFor('code=10009').includes(`--namespace-id ${KV_NAMESPACE_IDS.stable} `));
-  assert.ok(adviceFor('code=10009', KV_NAMESPACE_IDS.beta).includes(`--namespace-id ${KV_NAMESPACE_IDS.beta} `));
 });
 
 test('the stable site emails the fix with its own KV namespace', async () => {

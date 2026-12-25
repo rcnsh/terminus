@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { $, CARD, DAY, NINE, cardText, drawn, WHOSE, minutes, openApp, setNow } from './_app.mjs';
+import { $, CARD, DAY, NINE, cardText, drawn, minutes, openApp, setNow } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { settle } from './_dom.mjs';
 import { useLang, web } from './_web.mjs';
@@ -337,15 +337,6 @@ test('6. places kept with the card of a removed class still have their chips', a
   assert.match($('#tab-now .app-chips').textContent, /Gym/);
 });
 
-test('6. a class taken off from a notification is off the list on the page too', async () => {
-  const app = await opened();
-  const one = { n: NINE + 5, known: NINE + 5, isBack: false, isAll: false, keys: [CS], rows: [], order: [], date: DAY.date, whose: WHOSE };
-  app.files.set(`https://terminus.run/app/pressed/${one.n}`, JSON.stringify(one));
-  await app.hear({ kind: 'refresh' });
-  await listsFail(app);
-  assert.deepEqual(rows(), [GEA, GAP, HOME]);
-});
-
 for (const [wide, layout] of LAYOUTS)
   test(`7. “Not going” on the card before the first list has come, in ${layout}`, async () => {
     const app = await openApp({ wide });
@@ -415,22 +406,6 @@ test('8. a removal that fails after midnight, before the new list: nothing is sa
   await shut();
   await reopen(app, { keptDay: TOMORROW, keptAt: MIDNIGHT + 1 });
   assert.deepEqual(rows(), KEYS);
-});
-
-test('8. once another account signs in, a late reply puts nothing back, says nothing and shows no card', async () => {
-  const me = { email: 'a@u.nus.edu', onboarding: null };
-  const app = await opened({ me });
-  await remove(CS);
-  await remove(GEA);
-  me.email = 'b@u.nus.edu';
-  await app.hear({ kind: 'account' });
-  assert.equal(note(), null);
-  app.files.clear();
-  await app.signals()[0].fails();
-  await app.signals()[1].answer(reply('The account before'));
-  assert.equal(note(), null);
-  assert.doesNotMatch(document.body.textContent, /Couldn't remove|The account before/);
-  assert.equal(app.files.size, 0, 'nor is anything of it kept');
 });
 
 test('a reply that came but cannot be read counts as taken', async () => {

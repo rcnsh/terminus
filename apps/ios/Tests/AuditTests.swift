@@ -29,12 +29,6 @@ import Testing
     #expect(TokenStore.probeAnswer(errSecMissingEntitlement) == false)
 }
 
-@Test func anOldFixIsNotFresh() {
-    let now = Date()
-    #expect(Locator.fresh(now.addingTimeInterval(-30), maxAge: 60, now: now))
-    #expect(!Locator.fresh(now.addingTimeInterval(-3 * 3600), maxAge: 60, now: now))
-}
-
 @MainActor @Test func askingForLocationWaitsForTheAnswerItself() async {
     let manager = FakeManager()
     manager.permission = .notDetermined

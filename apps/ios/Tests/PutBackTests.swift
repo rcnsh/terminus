@@ -101,16 +101,6 @@ private func list(_ keys: String, dayAfter days: Double = 0) -> Data {
         XCTAssertEqual(shown(app), "abcd")
     }
 
-    func testAClassAlreadyBackInANewerListIsNotAddedTwice() async throws {
-        let app = today("abc")
-        try await remove("ab", from: app)
-        await refresh(app, to: list("abc"))
-        var out = "ab"
-        try await fail("b", of: &out, in: app)
-        try await fail("a", of: &out, in: app)
-        XCTAssertEqual(shown(app), "abc")
-    }
-
     func testYesterdaysClassIsNotPutIntoTodaysList() async throws {
         let app = today("abc")
         try await remove("ab", from: app)

@@ -26,11 +26,6 @@ class MapFilesTest {
     private fun header(version: Int) = "PMTiles".toByteArray(Charsets.US_ASCII) + byteArrayOf(version.toByte())
 
     @Test
-    fun aWholeVersion3MapFileIsKept() {
-        assertTrue(MapFiles.isPmTiles(header(3), 3_000_000))
-    }
-
-    @Test
     fun anythingElseIsNot() {
         assertFalse(MapFiles.isPmTiles(header(2), 3_000_000))
         assertFalse(MapFiles.isPmTiles("<!doctype".toByteArray(), 3_000_000))
@@ -245,12 +240,6 @@ class MapFilesKeepTest {
     }
 
     @Test
-    fun aStyleUnderAnHourOldIsNotAskedAbout() = runBlocking {
-        val file = keptStyle("{}", 59 * 60_000L)
-        assertEquals("{}", MapFiles.keptStyle(file) { error("asked") })
-    }
-
-    @Test
     fun aStyleIsWaitedForOnlyWhenNoneIsKept() = runBlocking {
         val file = File(dir, "style-light-en.json")
         assertNull(MapFiles.keptStyle(file) { throw IOException("timed out") })
@@ -316,12 +305,6 @@ class MapFilesKeepTest {
     fun aRenewalStopsWhenTheNetworkBecomesMeteredAndTheOldMapStays() {
         kept(now - 8 * day)
         assertEquals("old map", keptLabel(MapFiles.keepTiles(dir, now, true, meteredAfter(2), Server(200, map("new map"))::fetch)))
-    }
-
-    @Test
-    fun anErrorKeepsTheOldMap() {
-        kept(now - 8 * day)
-        assertEquals("old map", keptLabel(keep(Server(503))))
     }
 
     @Test

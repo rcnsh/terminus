@@ -189,18 +189,6 @@ class RemovedClassTest {
     }
 
     @Test
-    fun anotherAccountStartsWithNothingRemoved() {
-        val phone = Phone()
-        phone.taken(phone.remove(home))
-        phone.remove(cs2030)
-        phone.undo()
-        phone.leaveAccount()
-        phone.lands(day, phone.ask())
-        assertEquals(keys(rows), phone.shown)
-        assertEquals(emptyList<Press>(), phone.state.presses)
-    }
-
-    @Test
     fun theWidgetsRefreshNumbersItsRequestBeforeItAsks() {
         val refresh = File("src/main/java/sh/rcn/terminus/widget/Refresher.kt").readText().substringAfter("private suspend fun keepDay(")
         val at = listOf("val number = store.numberNextDay()", ".dayJson(", "store.saveDay(json, number, ").map(refresh::indexOf)

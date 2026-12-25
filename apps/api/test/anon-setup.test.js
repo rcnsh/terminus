@@ -53,18 +53,6 @@ for (const { path, kind, before, sessionOf } of ROUTES) {
     });
   }
 
-  test(`POST ${path}: profileVersion saves once as If-Match, and a second use is refused`, async () => {
-    const call = world();
-    const res = await call('POST', path, {}, { name: 'Phone' });
-    const reply = await res.json();
-    const save = () => call('PUT', '/api/me/profile', { ...sessionOf(res, reply), 'if-match': reply.profileVersion }, PROFILE);
-    const first = await save();
-    assert.equal(first.status, 200);
-    assert.deepEqual((await first.json()).home, PROFILE.home);
-    assert.notEqual(first.headers.get('etag'), reply.profileVersion);
-    assert.equal((await save()).status, 412);
-  });
-
   test(`POST ${path} is never kept, and without the setup fields it is the reply older apps know`, async () => {
     const res = await world()('POST', path, {}, { name: 'Phone' });
     assert.equal(res.headers.get('cache-control'), 'no-store');

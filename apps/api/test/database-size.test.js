@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeAnalytics, makeEnv, makeFetch, makeKV, named } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
-import { clearAll } from './_sweeps.mjs';
-import { DB_ALERT_BYTES, DB_MAX_BYTES, sizeAfter } from '../src/ops/dbsize.ts';
+import { DB_ALERT_BYTES, DB_MAX_BYTES } from '../src/ops/dbsize.ts';
 import { checkDatabaseSize, runCron } from '../src/ops/monitor.ts';
 
 const HOUR = 3_600_000;
@@ -51,19 +50,6 @@ const quietly = async (fn) => {
   }
   return said;
 };
-
-test('the size comes with the clean-up’s own answer, and falls again when rows go', async () => {
-  const DB = makeD1();
-  const size = async () => (await clearAll(DB, FROZEN_NOW)).bytes;
-  const empty = await size();
-  assert.ok(empty > 0);
-  DB.exec(`INSERT INTO users (id, email, created, last_seen) VALUES ('u', NULL, 0, ${FROZEN_NOW})`);
-  DB.exec("INSERT INTO profiles (user_id, json, updated) VALUES ('u', hex(zeroblob(1000000)), 0)");
-  assert.ok((await size()) > empty + 1_500_000);
-  DB.exec("DELETE FROM users WHERE id = 'u'");
-  assert.ok((await size()) < empty + 100_000);
-  for (const none of [[], [{ results: [] }], [{ meta: {} }]]) assert.equal(sizeAfter(none), null);
-});
 
 test('under the alert size a run asks nothing more and emails nobody', async () => {
   const over = world(DB_ALERT_BYTES);

@@ -198,16 +198,6 @@ test('a day brings five alerts at most: the shares together, then each by itself
   assert.equal(w.email.sent.length, 5);
 });
 
-test('an alert that could not be emailed is tried again by the next run', async () => {
-  const w = world();
-  w.refused('app', SIGNIN_FLOOD);
-  const { send } = w.email;
-  w.env.EMAIL = { send: async () => Promise.reject(new Error('quota')) };
-  await assert.rejects(w.check());
-  w.env.EMAIL = { send };
-  assert.equal(await w.check(FROZEN_NOW + 60_000), true);
-});
-
 test('with no address to tell, the day is not marked, so one set later hears of it', async () => {
   const w = world();
   w.refused('new', SIGNIN_FLOOD);

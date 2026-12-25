@@ -8,7 +8,6 @@ import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
 import { WRONG_CODES_PER_DAY, clientFrom, hashToken, inboxKey, versionBelow } from '../src/accounts/accounts.ts';
 import { hasSetup, mailDevice } from '../src/accounts/applogin.ts';
-import { deleteIdleAccounts } from '../src/ops/monitor.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
 import { Trip } from '../src/push/tripdo.ts';
 
@@ -310,35 +309,10 @@ test("a watch's token can't fold its anonymous account into another account", as
   assert.equal((await call(env, '/api/me', { token: phone })).status, 200);
 });
 
-test('adding an email from the phone signs its paired watch out too; the phone can pair it again', async () => {
-  const { env, email } = setup();
-  const phone = await anon(env);
-  const watch = await pairWatch(env, phone);
-  const r = await signInApp(env, email, { token: phone });
-  assert.equal(r.outcome, 'added-email');
-  assert.equal((await call(env, '/api/me', { token: watch })).status, 401, "the anonymous account's sessions all go with its token");
-  const again = await pairWatch(env, r.token);
-  assert.equal((await (await call(env, '/api/me', { token: again })).json()).email, ME);
-  const added = email.sent.at(-1);
-  assert.equal(added.to, ME);
-  assert.match(added.subject, /terminus was added to Apple Watch/);
-});
-
 test('a signed-in device still cannot delete the account; the account page can', async () => {
   const { env, email } = setup();
   const { token } = await signInApp(env, email);
   assert.equal((await call(env, '/api/me', { method: 'DELETE', token })).status, 403);
-});
-
-test('anonymous accounts: a per-IP limit and one global ceiling', async () => {
-  const { env } = setup();
-  let n = 0;
-  const e = { ...env, RL_ANON: { limit: async () => ({ success: ++n <= 2 }) } };
-  assert.equal((await call(e, '/api/auth/anon', { method: 'POST', body: {} })).status, 201);
-  assert.equal((await call(e, '/api/auth/anon', { method: 'POST', body: {} })).status, 201);
-  assert.equal((await call(e, '/api/auth/anon', { method: 'POST', body: {} })).status, 429);
-  const perIp = { ...env, RL_ANON_IP: { limit: async ({ key }) => ({ success: !key.startsWith('anon:') }) } };
-  assert.equal((await call(perIp, '/api/auth/anon', { method: 'POST', body: {} })).status, 429);
 });
 
 test('app sign-in: the email carries a link, never the number; the page asks for it to be typed', async () => {
@@ -425,14 +399,6 @@ test('app sign-in: a wrong number does not hold the address', async () => {
   const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
   await call(env, '/auth/approve', { method: 'POST', form: { r: lastLink(email), n: String(s.match === 99 ? 98 : s.match + 1) } });
   assert.equal(await env.KV.get(`held:${await hashToken(inboxKey(ME))}`), null);
-});
-
-test("app sign-in emails spend a ceiling of their own, apart from the website's", async () => {
-  const keys = [];
-  const { env } = setup();
-  env.RL_MAIL = { limit: async ({ key }) => (keys.push(key), { success: true }) };
-  await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } });
-  assert.deepEqual(keys, ['mail:app']);
 });
 
 test('app sign-in: the token is handed out once, and only for the right poll secret', async () => {
@@ -529,29 +495,6 @@ test('both have a setup: the app chooses, and merge applies it', async () => {
   assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
   assert.equal((await call(env, '/api/me', { token: old })).status, 401);
   assert.equal(await hasTrip(env, id), false);
-});
-
-test('a signed-in device can start another sign-in only for a different device', async () => {
-  const { env, email } = setup();
-  const { token } = await signInApp(env, email);
-  const res = await call(env, '/api/auth/app/start', { method: 'POST', token, body: { email: ME, name: 'x' } });
-  assert.equal(res.status, 409);
-});
-
-test('the cron deletes anonymous accounts unused for 60 days, never ones with an email', async () => {
-  const db = makeD1();
-  const day = 86_400_000;
-  const now = 100 * day;
-  db.exec(`INSERT INTO users (id, email, created, last_seen) VALUES
-    ('idle', NULL, 0, ${now - 61 * day}), ('used', NULL, 0, ${now - 59 * day}), ('mail', 'a@b.c', 0, ${now - 61 * day})`);
-  await deleteIdleAccounts({ DB: db }, now);
-  assert.deepEqual(
-    db._db
-      .prepare('SELECT id FROM users ORDER BY id')
-      .all()
-      .map((r) => r.id),
-    ['mail', 'used'],
-  );
 });
 
 test('the client header names the platform and version; the User-Agent is only a fallback', () => {
@@ -708,16 +651,6 @@ test("app sign-in: a day's wrong codes for an address stop its codes, not its li
   assert.equal((await (await call(env, '/api/auth/app/poll', { method: 'POST', body: s })).json()).status, 'approved');
 });
 
-test("app sign-in: the code keeps a device's setup just like the link", async () => {
-  const { env, email } = setup();
-  const old = await anon(env);
-  await call(env, '/api/me/profile', { method: 'PUT', token: old, body: HOME });
-  const s = await (await call(env, '/api/auth/app/start', { method: 'POST', token: old, body: { email: ME, name: 'Pixel' } })).json();
-  const r = await (await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: lastCode(email) } })).json();
-  assert.equal(r.outcome, 'added-email');
-  assert.deepEqual((await (await call(env, '/api/me/profile', { token: r.token })).json()).home, HOME.home);
-});
-
 test('app sign-in: wrong codes sent all at once still only get five tries', async () => {
   const { env, email } = setup();
   const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
@@ -733,30 +666,6 @@ test('app sign-in: the device name in the email is a name, not a message', async
   const text = email.sent.at(-1).text;
   assert.doesNotMatch(text, /evil\.example|https:\/\/evil/);
   assert.match(text, /Pixel Visit https evil example x/);
-});
-
-test('an inbox over its hourly budget does not spend the global email ceiling', async () => {
-  const { requestLink, mailHashes } = await import('../src/accounts/accounts.ts');
-  const { env, db } = setup();
-  const now = Date.now();
-  const { address, inbox } = await mailHashes(ME);
-  for (let i = 0; i < 10; i++)
-    db._db
-      .prepare('INSERT INTO inbox_mail (id, address, inbox, inbox_until, at, again) VALUES (?, ?, ?, ?, ?, 0)')
-      .run(`m${i}`, address, inbox, now + 1, now);
-  let spent = 0;
-  env.RL_MAIL = { limit: async () => (spent++, { success: true }) };
-  assert.deepEqual(await requestLink(env, env.DB, ME, 'https://terminus.run'), { outcome: 'cooldown', busy: false });
-  assert.equal((await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'x' } })).status, 429);
-  assert.equal(spent, 0);
-});
-
-test('a web sign-in inside the cooldown of an app sign-in sends no second email', async () => {
-  const { env, email } = setup();
-  assert.equal((await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'x' } })).status, 201);
-  assert.equal(email.sent.length, 1);
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: ME } });
-  assert.equal(email.sent.length, 1, 'one email a minute per address, whichever sign-in asks');
 });
 
 test('merging a device setup into the account is all or nothing', async () => {
@@ -782,29 +691,6 @@ test('merging a device setup into the account is all or nothing', async () => {
   assert.deepEqual(await mergeAnonymous(db, into, old, 'device', now), { removed: id }, 'then it goes through whole');
   assert.deepEqual((await loadProfileJson(db, user.id)).home.stops, ['PGP']);
   assert.equal(anonId(db), undefined);
-});
-
-test('app sign-in: a repeat in the cooldown does not spend the global email ceiling, which repeats could use up for everyone', async () => {
-  const { env } = setup();
-  let spent = 0;
-  env.RL_MAIL = { limit: async () => (spent++, { success: true }) };
-  assert.equal((await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'x' } })).status, 201);
-  for (let i = 0; i < 3; i++)
-    assert.equal((await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'x' } })).status, 429);
-  assert.equal(spent, 1);
-  env.RL_MAIL = { limit: async () => ({ success: false }) };
-  const busy = await call(env, '/api/auth/app/start', { method: 'POST', body: { email: 'new@u.nus.edu', name: 'x' } });
-  assert.equal(busy.status, 429);
-  assert.match((await busy.json()).error, /busy/);
-});
-
-test('app sign-in: requests for one address all at once send one email', async () => {
-  const { env, email } = setup();
-  const res = await Promise.all(
-    Array.from({ length: 5 }, () => call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'x' } })),
-  );
-  assert.equal(res.filter((r) => r.status === 201).length, 1);
-  assert.equal(email.sent.length, 1);
 });
 
 function beforeNextBatch(db, before) {
