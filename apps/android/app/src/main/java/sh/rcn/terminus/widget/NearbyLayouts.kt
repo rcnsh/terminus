@@ -732,7 +732,8 @@ internal fun shortClock(ctx: Context, deviceMs: Long): String =
         .format(Date(ServerClock.fromDevice(deviceMs)))
 
 internal fun nearbySpoken(ctx: Context, stops: List<NearbyStop>?, fetchedAt: Long?, error: String?): String {
-    val first = stops?.firstOrNull() ?: return L.s(R.string.a11y_nearby_none, error ?: L.s(R.string.a11y_checking))
+    val first =
+        stops?.firstOrNull() ?: return L.s(R.string.a11y_nearby_none, error?.takeIf { it != UPDATING } ?: L.s(R.string.a11y_checking))
     val age = fetchedAt?.let { (System.currentTimeMillis() - it) / 1000 } ?: 0L
     val firsts = { NearbyBoard.buses(first, fetchedAt ?: 0L, System.currentTimeMillis(), ServerClock.skewMs).filter { it.first }.take(3) }
     val due =
