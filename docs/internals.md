@@ -5903,7 +5903,10 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   same crash is dropped. MetricKit hands over the iPhone app's crashes too
   (they share a bundle id), so a stack naming `dyld_sim` or `UIKitCore` is
   ignored. A report is dropped on any answer (2xx or 4xx) and kept for the
-  next launch on a 5xx or none.
+  next launch on a 5xx or none. The launch and each MetricKit delivery ask
+  for a send; one runs at a time (`OneAtATime`), and one asked for
+  meanwhile runs once the first ends, so a report still being posted isn't
+  posted twice.
 - **Leave reminders** (`LeaveNotifier`): the heads-up goes once per trip
   per Singapore day (a weekly class has the same key every week), and a
   leave-by that moves later doesn't bring it back. Each is due on the

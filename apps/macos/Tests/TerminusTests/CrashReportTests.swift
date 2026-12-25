@@ -70,6 +70,40 @@ import Testing
     #expect(!CrashReporter.shouldDrop(status: nil))
 }
 
+private final class Posts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var types: [String] = []
+
+    func add(_ type: String) -> Int {
+        lock.withLock {
+            types.append(type)
+            return types.count
+        }
+    }
+
+    var all: [String] { lock.withLock { types } }
+}
+
+@Test func aSendAskedForWhileAnotherRunsPostsEachReportOnce() async {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("crash-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = CrashReportStore(dir: dir)
+    let report = { @Sendable in CrashReport.make(version: "3.1.0", os: "macOS 26", type: $0, message: "", stack: "", fatal: true) }
+    store.add(report("WaitingAtLaunch"))
+    let turns = OneAtATime()
+    let posts = Posts()
+    @Sendable func post(_ sent: CrashReport) async -> Int? {
+        if posts.add(sent.type) == 1 {
+            store.add(report("FromMetricKit"))
+            await CrashReporter.sendPending(from: store, turns: turns, post: post)
+        }
+        return 204
+    }
+    await CrashReporter.sendPending(from: store, turns: turns, post: post)
+    #expect(posts.all == ["WaitingAtLaunch", "FromMetricKit"], "the report still being posted is not posted again; the new one is")
+    #expect(store.pending().isEmpty)
+}
+
 @Test func atMostFiveWaitTheOldestDroppedFirst() throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("crash-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: dir) }
