@@ -101,6 +101,13 @@ iPhone changes reach users only through a release
   A test that waits for the sign-in poll sets the model's `signInPollS` to
   half a second, since each wait at the shipped 3 s adds 3 s to the run; one
   that must not see a poll leaves it alone.
+  Some files in `Sources/Terminus` are symbolic links to the iPhone's file
+  of the same name (ADR 0039), and SwiftPM compiles what they point at, so
+  a change to one of those can break the Mac's build or tests: build both
+  apps after it. Edit the file under `apps/ios/Sources`, not the link.
+  `AppDataTests` and `LangTests` read a linked file as the Mac's own, the
+  first only its side of each `#if os(macOS)`. Sharing one more file:
+  [repo-map.md](repo-map.md#a-file-both-apple-apps-compile).
 - iPhone (CI, macOS runner), in `apps/ios`: `python3 -I scripts/strings.py
   --check`, `scripts/fetch-maplibre.sh`, `xcodegen generate`, the unit tests
   (`-scheme "Terminus Unit"`, which leaves the UI tests unbuilt) on an iPhone
@@ -250,13 +257,17 @@ iPhone changes reach users only through a release
   branch and on people's pull requests from this repo; ADR 0028 has why no
   others). A file
   either job reads from outside its own app needs adding to that hash.
+  The iPhone's files the Mac compiles through links need none: the Mac's
+  hash takes every Swift file in the repo, and the files themselves are
+  under `apps/ios`, which is all the iPhone's hash has to take.
   Gradle's build cache does this for the Android jobs; `changes`
   runs on Linux, so a skipped job never starts a macOS runner.
 - Why the CI steps are there: the Android release builds are the only
   place R8 and resource shrinking run, so a missing keep rule shows there
   rather than in a released app; a job per flavour, since they share no
   compiled code. The mac job's swift-format check covers every Swift file,
-  the iPhone's too; it checks `MapLibre.xcframework.zip` against its
+  the iPhone's too (a linked file once, through its own path, as
+  `swift format` skips a link); it checks `MapLibre.xcframework.zip` against its
   SHA-256 and that the framework links only macOS's own libraries, and
   builds Release too, since the debug build can pass where it fails. The
   iPhone unit tests are signed ad hoc: an unsigned app has no

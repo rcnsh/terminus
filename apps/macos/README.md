@@ -33,6 +33,7 @@ PNGs and quits, for checking layout without clicking around.
 | `Sources/Terminus/AppModel.swift` | State, refresh timing and pairing |
 | `Sources/Terminus/*View*.swift`, `Header`, `Tabs`, `Search`, `Footer` | The popover |
 | `Sources/Terminus/MapWindow.swift`, `MapData.swift`, `MapFiles.swift` | The map window: MapLibre, live buses, the street map kept on disk |
+| A symbolic link in `Sources/Terminus` (`MapData.swift`, `CrashReports.swift`) | The iPhone app's file of that name, compiled into both apps: edit it under [`apps/ios/Sources`](../ios/Sources) ([ADR 0039](../../docs/adr/0039-mac-compiles-iphone-files-through-links.md)) |
 | `Vendor/MapLibre.xcframework.zip` | MapLibre Native for macOS, built by [`scripts/vendor/vendor-maplibre-mac.sh`](../../scripts/vendor/vendor-maplibre-mac.sh) from a pinned tag and commit; its SHA-256 is in `MapLibre.xcframework.zip.sha256`, which CI checks |
 | `Support/` | `Info.plist`, `Terminus.entitlements`, the app icons (stable and beta, drawn by `make-icon.swift`) and the Chinese strings (`zh-Hans.lproj`) |
 

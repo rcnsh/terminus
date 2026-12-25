@@ -5414,9 +5414,11 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   the report whose stack holds that frame address is dropped, which only
   the same launch's crash can match, since the app loads at a new address
   each launch. A report is dropped on any answer from the server, kept on a
-  5xx or none. Sends take turns, so MetricKit arriving while the launch's
-  send waits for its answer doesn't post the same file again. The OS is
-  sent as its major version only.
+  5xx or none. The launch and each MetricKit delivery ask for a send; one
+  runs at a time (`OneAtATime`), and one asked for meanwhile runs once the
+  first ends, so a report still being posted isn't posted twice. The OS is
+  sent as its major version only. The Mac compiles this same file (ADR
+  0039); `Platform` at its top holds what the two do differently.
 - **Timings** (`Sources/App/Timings`). `Timings` marks the start and the end
   of each path a user waits for. Views and models say `begin` and `reached`;
   `PathClock` pairs them and holds the rules, tested without a screen. An end
@@ -5887,6 +5889,7 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   joins it and raises that. The bench build does it only when told
   (`map ahead`).
 - **The map window** (`MapModel`, `PanLimit`, `Slides` in `MapData.swift`,
+  which is the iPhone's file through a link (ADR 0039),
   as the phone's `MapData.kt`) polls only while it's on screen: buses every
   5 s, the open stop every 15 s, your dot every 20 s (never asking for
   permission), each doubling on failure up to a minute. MapLibre Native
@@ -5901,8 +5904,9 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   stale); they jump after 15 s without an answer, past 1.5 km, when behind,
   or with Reduce Motion. A bus at a stop sits 22 points to the left of its
   dot, the kerb side.
-- **Crash reports** (`CrashReports.swift`). `NSApplicationCrashOnExceptions`
-  is set, or AppKit would log an exception on the main thread and carry on
+- **Crash reports** (`CrashReports.swift`, the iPhone's file through a
+  link, with the Mac's side in its `Platform`; `MacCrashes.swift`).
+  `NSApplicationCrashOnExceptions` is set, or AppKit would log an exception on the main thread and carry on
   half-broken. An uncaught exception is written to disk as the app dies;
   its first own frame is marked so MetricKit's later SIGABRT report of the
   same crash is dropped. MetricKit hands over the iPhone app's crashes too
