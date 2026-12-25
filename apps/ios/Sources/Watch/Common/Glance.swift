@@ -47,7 +47,7 @@ struct Glance: Equatable {
                 g.under = L("from %@", bus.stop) + " " + bus.board
                 g.sure = j.live ? L("Live") : "~"
             } else {
-                g.under = JourneyText.arrive(j)
+                g.under = j.arriveText
             }
             return g
         }

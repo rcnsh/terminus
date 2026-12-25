@@ -5,11 +5,6 @@ struct SignInView: View {
     var done: @MainActor () -> Void
     @Environment(\.scenePhase) private var scenePhase
 
-    init(model: SignInModel, done: @escaping @MainActor () -> Void) {
-        _model = State(initialValue: model)
-        self.done = done
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {

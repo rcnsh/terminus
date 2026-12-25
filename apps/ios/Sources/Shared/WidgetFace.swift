@@ -221,7 +221,7 @@ struct WidgetFace {
                 svc: bus.svc, color: bus.color, paid: bus.paid,
                 text: ([L("from %@", bus.stop) + " " + bus.board] + (there.isEmpty ? [] : [there])).joined(separator: " → "))
         } else {
-            leg = JourneyText.backup(a, j).map {
+            leg = j.backupText.map {
                 WidgetLeg(svc: j.backup?.svc, color: j.backup?.color, paid: j.backup?.paid ?? false, text: $0)
             }
         }
@@ -230,7 +230,7 @@ struct WidgetFace {
             headline: headline,
             accent: j.leave.flatMap { headline.contains($0) ? $0 : nil },
             late: a.leaveLate,
-            sub: problem ?? JourneyText.arrive(j),
+            sub: problem ?? j.arriveText,
             pill: bus.map { _ in j.live ? WidgetPill(text: L("Live"), good: true) : WidgetPill(text: L("Estimate"), good: false) },
             leg: leg,
             road: Road.of(j, now: now),

@@ -47,7 +47,7 @@ struct JourneyGround: View {
         VStack(alignment: .leading, spacing: 0) {
             RoadLine(journey: j, now: now)
             StepsLine(answer: a, journey: j, now: now).padding(.top, 18)
-            if let backup = JourneyText.backup(a, j) {
+            if let backup = j.backupText {
                 Label {
                     Text(backup)
                 } icon: {
@@ -103,14 +103,14 @@ private struct StepsLine: View {
         let j = journey
         VStack(alignment: .leading, spacing: 0) {
             if j.walk != nil {
-                LinePoint(time: j.leave ?? L("now"), dot: .start, line: .walk, below: JourneyText.walk(j)) {
+                LinePoint(time: j.leave ?? L("now"), dot: .start, line: .walk, below: j.walkText) {
                     Text(L("Leave")).font(.headline)
                 }
             }
             if let bus = j.bus {
                 LinePoint(
                     time: bus.board, dot: j.walk == nil ? .start : .stop, line: .ride(serviceColor(bus.color)),
-                    below: j.change?.firstRideText ?? JourneyText.ride(j)
+                    below: j.change?.firstRideText ?? j.rideText
                 ) {
                     HStack(spacing: 8) {
                         Text(bus.stop).font(.headline).lineLimit(2)
@@ -133,7 +133,7 @@ private struct StepsLine: View {
                 }
             }
             if j.walkEnd != nil {
-                LinePoint(time: j.arriveStop ?? "", dot: .stop, line: .walk, below: JourneyText.walkEnd(j)) {
+                LinePoint(time: j.arriveStop ?? "", dot: .stop, line: .walk, below: j.walkEndText) {
                     Text(j.toStop).font(.headline)
                 }
             }

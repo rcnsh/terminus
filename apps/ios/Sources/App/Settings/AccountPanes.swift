@@ -6,6 +6,20 @@ import UniformTypeIdentifiers
     NotificationCenter.default.post(name: .settingsSignIn, object: nil)
 }
 
+private struct SettingsAddEmailGroup: View {
+    var title = L("Not signed in")
+    var hint = L("Add an email to back up your settings and use other devices.")
+
+    var body: some View {
+        SettingsGroup(title: title, hint: hint) {
+            Button(L("Add your email"), action: settingsAddEmail)
+                .buttonStyle(SettingsInkButtonStyle(full: true))
+                .padding(16)
+                .accessibilityIdentifier("settings.addEmail")
+        }
+    }
+}
+
 struct SettingsDevicesPane: View {
     let model: SettingsModel
     @Environment(AppModel.self) private var app
@@ -19,15 +33,7 @@ struct SettingsDevicesPane: View {
 
     @ViewBuilder private var devices: some View {
         if app.email == nil {
-            SettingsGroup(
-                title: L("Not signed in"),
-                hint: L("Add an email to back up your settings and use other devices.")
-            ) {
-                Button(L("Add your email"), action: settingsAddEmail)
-                    .buttonStyle(SettingsInkButtonStyle(full: true))
-                    .padding(16)
-                    .accessibilityIdentifier("settings.addEmail")
-            }
+            SettingsAddEmailGroup()
         } else {
             if let devices = model.devices {
                 if !devices.isEmpty {
@@ -273,15 +279,7 @@ struct SettingsAccountPane: View {
                 .padding(.vertical, 12)
             }
         } else {
-            SettingsGroup(
-                title: L("Not signed in"),
-                hint: L("Add an email to back up your settings and use other devices.")
-            ) {
-                Button(L("Add your email"), action: settingsAddEmail)
-                    .buttonStyle(SettingsInkButtonStyle(full: true))
-                    .padding(16)
-                    .accessibilityIdentifier("settings.addEmail")
-            }
+            SettingsAddEmailGroup()
         }
         SettingsGroup(title: L("Your data")) {
             SettingLink(title: exporting ? L("Preparing your data…") : L("Download my data"), id: "settings.export") {
@@ -366,12 +364,7 @@ struct SettingsFeedbackPane: View {
         if let email = app.email {
             compose(email)
         } else {
-            SettingsGroup(title: L("Add your email to send feedback"), hint: L("So we can reply.")) {
-                Button(L("Add your email"), action: settingsAddEmail)
-                    .buttonStyle(SettingsInkButtonStyle(full: true))
-                    .padding(16)
-                    .accessibilityIdentifier("settings.addEmail")
-            }
+            SettingsAddEmailGroup(title: L("Add your email to send feedback"), hint: L("So we can reply."))
         }
     }
 

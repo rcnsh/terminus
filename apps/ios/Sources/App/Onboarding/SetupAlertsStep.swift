@@ -6,8 +6,6 @@ struct SetupAlertsStep: View {
     private let locator = Locator.shared
     @Environment(\.scenePhase) private var scenePhase
 
-    init(model: OnboardingModel) { self.model = model }
-
     var body: some View {
         SetupPage(title: L("Turn these on?"), model: model) {
             SetupButtons(

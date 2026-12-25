@@ -85,7 +85,7 @@ func nextGoldens() -> [String] {
         let g = Glance.of(paired: true, answer: a, error: nil, now: now)
         #expect(g.svc == nil)
         #expect(g.sure == nil)
-        #expect(g.under == a.card?.journey.flatMap { JourneyText.arrive($0) })
+        #expect(g.under == a.card?.journey?.arriveText)
     }
 
     @Test func onTheBusItSaysWhereToGetOff() throws {

@@ -225,7 +225,7 @@ struct CardGround: View {
                 }
             case .journey(let a, let j):
                 Steps(answer: a, journey: j, now: now).padding(.top, 4)
-                if let backup = JourneyText.backup(a, j) {
+                if let backup = j.backupText {
                     Label(backup, systemImage: "bus").font(.footnote).foregroundStyle(Color.muted)
                 }
                 Small(answer: a, quality: j.bus != nil && !j.live)
@@ -310,14 +310,14 @@ private struct Steps: View {
         let j = journey
         VStack(alignment: .leading, spacing: 0) {
             if j.walk != nil {
-                Point(time: j.leave ?? L("now"), dot: .start, line: .walk, below: JourneyText.walk(j)) {
+                Point(time: j.leave ?? L("now"), dot: .start, line: .walk, below: j.walkText) {
                     Text(L("Leave")).font(.headline)
                 }
             }
             if let bus = j.bus {
                 Point(
                     time: bus.board, dot: j.walk == nil ? .start : .stop, line: .ride(serviceColor(bus.color)),
-                    below: j.change?.firstRideText ?? JourneyText.ride(j)
+                    below: j.change?.firstRideText ?? j.rideText
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(bus.stop).font(.headline)
@@ -342,7 +342,7 @@ private struct Steps: View {
                 }
             }
             if j.walkEnd != nil {
-                Point(time: j.arriveStop ?? "", dot: .stop, line: .walk, below: JourneyText.walkEnd(j)) {
+                Point(time: j.arriveStop ?? "", dot: .stop, line: .walk, below: j.walkEndText) {
                     Text(j.toStop).font(.headline)
                 }
             }
