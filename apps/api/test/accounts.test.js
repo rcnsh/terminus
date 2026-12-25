@@ -736,7 +736,7 @@ test('home keeps stops only: coordinates are dropped on save', async () => {
   await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { home: { lat: 1.2918, lon: 103.7804, stops: ['PGP'] } } });
   const raw = db._db.prepare('SELECT json FROM profiles').get().json;
   assert.doesNotMatch(raw, /103\.78/);
-  assert.deepEqual(JSON.parse(raw).home, { stops: ['PGP'] });
+  assert.deepEqual(JSON.parse(raw).home, { stops: ['PGP'], residence: 'KEVII' });
   const near = await call(env, '/api/me/nearby', { cookie });
   assert.equal(near.status, 200, 'nearby without a location starts from the home stop');
 });
@@ -1631,7 +1631,7 @@ test('a browser can use terminus without an email, and an email added later keep
   const signedIn = res.headers.get('set-cookie').split(';')[0];
   const after = await (await call(env, '/api/me', { cookie: signedIn })).json();
   assert.equal(after.email, INVITED);
-  assert.deepEqual((await (await call(env, '/api/me/profile', { cookie: signedIn })).json()).home, { stops: ['PGP'] });
+  assert.deepEqual((await (await call(env, '/api/me/profile', { cookie: signedIn })).json()).home, { stops: ['PGP'], residence: 'KEVII' });
   assert.equal((await call(env, '/api/me', { cookie })).status, 401);
 });
 
@@ -1649,7 +1649,7 @@ test('an email that has an account already wins over a browser without one', asy
   await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
   const res = await call(env, '/auth/verify', { method: 'POST', form: { t: email.lastToken() }, cookie });
   const signedIn = res.headers.get('set-cookie').split(';')[0];
-  assert.deepEqual((await (await call(env, '/api/me/profile', { cookie: signedIn })).json()).home, { stops: ['KR-MRT'] });
+  assert.deepEqual((await (await call(env, '/api/me/profile', { cookie: signedIn })).json()).home, { stops: ['KR-MRT'], residence: null });
   assert.equal((await call(env, '/api/me', { cookie })).status, 401, 'the browser account is gone');
 });
 

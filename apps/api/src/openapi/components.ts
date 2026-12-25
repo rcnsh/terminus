@@ -967,12 +967,22 @@ export function components(): Record<string, unknown> {
           home: {
             type: ['object', 'null'],
             description: 'Null when no home is set (an empty `stops` is saved as null).',
+            example: { stops: ['UTOWN'], residence: 'TEMBUSU' },
             properties: {
               stops: {
                 type: 'array',
                 maxItems: 3,
                 items: { type: 'string' },
                 description: 'Usual boarding stops near home, best first. Repeats are dropped.',
+              },
+              residence: {
+                type: ['string', 'null'],
+                example: 'TEMBUSU',
+                description:
+                  'The residence picked: a `code` from `/api/campus` `residences`, which a picker shows as chosen. Several residences share their stops (UTown’s colleges, Kent Ridge Hall and Sheares Hall), so the stops alone do not say which. ' +
+                  'Optional on write; anything but a string or null is a 400. A residence fits when its stops and `stops` are the same set, in any order. ' +
+                  'The code sent is kept when it is a known residence that fits; otherwise (absent, null, unknown, or not fitting, which is never an error) it is the first residence in `/api/campus` order that fits, ' +
+                  'and null when none does (off campus, or stops chosen by hand). Always present in a reply when `home` is not null, for profiles saved before it was kept too.',
               },
               lat: {
                 type: 'number',

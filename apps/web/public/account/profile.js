@@ -111,7 +111,15 @@ const oneLine = (text) => wholeText(text).replace(GAPS, ' ').trim();
 const spelled = (value) =>
   JSON.stringify(value, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
 
+const stopSet = (stops) => [...stops].sort().join();
+
+function residenceKept({ stops, residence }) {
+  const fitting = campus.get().residences.filter((r) => stopSet(r.stops) === stopSet(stops));
+  return (fitting.find((r) => r.code === residence) ?? fitting[0])?.code ?? null;
+}
+
 function asKept(key, value, today) {
+  if (key === 'home' && value && campus.get()) return spelled({ stops: value.stops, residence: residenceKept(value) });
   if (!Array.isArray(value)) return spelled(value ?? null);
   const rows = value
     .filter((row) => key !== 'once' || row.date >= today)
@@ -386,9 +394,10 @@ export function stopsNear(lat, lon) {
     .sort((a, b) => a.d - b.d);
 }
 
-export function residenceFor(homeStops) {
-  const key = [...homeStops].sort().join();
-  return residencesByName().find((r) => [...r.stops].sort().join() === key) ?? null;
+export function residenceFor(home) {
+  if (!home) return null;
+  const isPicked = 'residence' in home ? (r) => r.code === home.residence : (r) => stopSet(r.stops) === stopSet(home.stops);
+  return residencesByName().find(isPicked) ?? null;
 }
 
 export const limit = (key, fallback) => profile.get()?.limits?.[key] ?? fallback;
