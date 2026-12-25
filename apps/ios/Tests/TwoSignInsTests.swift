@@ -133,10 +133,13 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
 
     func testTheyStayLongEnoughToRead() async {
         app.signedIn(token: third, anonymous: false, email: "mine@u.nus.edu")
-        app.tell(emailFirst, for: AppModel.longNoteS)
-        try? await Task.sleep(for: .seconds(5))
+        XCTAssertGreaterThan(AppModel.longNoteS, 5)
+        let told = Date()
+        app.tell(emailFirst, for: 1)
+        try? await Task.sleep(for: .milliseconds(400))
         XCTAssertEqual(app.note, emailFirst)
         await FakeServer.until("it goes") { app.note == nil }
+        XCTAssertLessThan(Date().timeIntervalSince(told), 3, "after the time it was given, not a note's usual four seconds")
     }
 
     func testAPairingLeftForSetupSaysThatSetupHasBegun() async {
