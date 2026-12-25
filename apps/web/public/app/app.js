@@ -1825,7 +1825,9 @@ const TABBAR = [
 function mapAgain(e) {
   if (tab.get() !== 'map' || location.hash !== '#map') return;
   e.preventDefault();
-  mapModule.get()?.home();
+  const mod = mapModule.get();
+  if (mod?.failed) loadTab(mapModule, '/app/map.js');
+  else mod?.home();
 }
 
 function TabBar() {
