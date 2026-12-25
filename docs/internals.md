@@ -4780,6 +4780,16 @@ How `apps/android` behaves where the code alone doesn't say why
   of the profile used. Each reply is used only while the token it was
   asked with is the one kept, and a profile asked for before a change on
   the phone is not shown over it (`ProfileSaver.takes`).
+- **A sign-in that is left** (`AccountViewModel`). Back, Cancel and "Use a
+  different email" drop the request: one still being asked for is given
+  up, and its reply starts no wait for an email. A code on its way is let
+  finish, since the server may already have spent the approval on it. What
+  it then brings is ended on the server (`Session.giveBack`, a
+  `LogoutWorker` as for signing out) and says nothing on the screen, unless
+  it ended the phone's own account (`cameLate`: any outcome but `choose`
+  and `created`, with that account's token still the one kept): then the
+  phone signs in with it, as the only one that still works. The iPhone and
+  the Mac do the same.
 - **What setup asks.** The apps ask for home, classes and permissions. Pace,
   packed buses and the clock start at the profile's defaults (normal, on,
   the device's own) and change in Settings. Android's row for exact alarms
