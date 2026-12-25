@@ -105,6 +105,16 @@ class WiringTest {
     }
 
     @Test
+    fun setupsLocationRowAsksThroughTheSameLocationDialogAndLooksAgainOnComingBack() {
+        val step = source("ui/Onboarding").substringAfter("\nprivate fun ColumnScope.PermissionsStep(").substringBefore("\n}\n")
+        assertTrue(step, "val location = rememberLocationAsk {}\n" in step)
+        assertTrue(step, "done = location.allowed,\n" in step)
+        assertTrue(step, "if (location.blocked) location.openSettings() else location.ask()\n" in step)
+        assertTrue(step, "LifecycleResumeEffect(Unit) {\n        location.recheck()\n" in step)
+        assertFalse(step, "ACCESS_FINE_LOCATION" in step)
+    }
+
+    @Test
     fun aSaveThatSaysNothingStillEndsItsTiming() {
         val saved = source("ui/AccountViewModel").substringAfter("override fun saved(").substringBefore("notes.saved(more)")
         assertTrue(saved, "if (!notes.saysSaved) Waits.drawn(listOfNotNull(saveWait))" in saved)

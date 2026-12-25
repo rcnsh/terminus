@@ -51,6 +51,7 @@ import sh.rcn.terminus.Store
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.parseNearby
+import sh.rcn.terminus.pendingBroadcast
 import sh.rcn.terminus.setWhileIdle
 
 sealed interface Mode {
@@ -356,12 +357,7 @@ object WidgetModes {
             .minOrNull()
 
     internal fun alarmIntent(ctx: Context, requestCode: Int = 2): PendingIntent =
-        PendingIntent.getBroadcast(
-            ctx,
-            requestCode,
-            Intent(ctx, RefreshReceiver::class.java).setAction(Refresher.ACTION_REDRAW_CHOSEN),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        ctx.pendingBroadcast(requestCode, Intent(ctx, RefreshReceiver::class.java).setAction(Refresher.ACTION_REDRAW_CHOSEN))
 
     internal fun backstopIntent(ctx: Context): PendingIntent = alarmIntent(ctx, requestCode = 10)
 }

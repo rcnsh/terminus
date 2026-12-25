@@ -666,25 +666,13 @@ private fun ColumnScope.PermissionsStep(
 ) {
     val ctx = LocalContext.current
     val mainState by main.state.collectAsStateWithLifecycle()
-    var hasLocation by remember { mutableStateOf(Locator.hasForeground(ctx)) }
+    val location = rememberLocationAsk {}
     var exact by remember { mutableStateOf(LeaveAlerts.canBeExact(ctx)) }
     val needsExact = rememberSaveable { !exact }
-    var blocked by rememberSaveable { mutableStateOf(false) }
-    val activity = ctx as? android.app.Activity
-    val rationale = { activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) == true }
-    var rationaleBefore by remember { mutableStateOf(false) }
-    var asking by remember { mutableStateOf(false) }
-    var dialogShown by remember { mutableStateOf(false) }
-    val askLocation =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            hasLocation = Locator.hasForeground(ctx)
-            asking = false
-            blocked = !hasLocation && !rationale() && (!dialogShown || rationaleBefore)
-        }
     LifecycleResumeEffect(Unit) {
-        hasLocation = Locator.hasForeground(ctx)
+        location.recheck()
         exact = LeaveAlerts.canBeExact(ctx)
-        onPauseOrDispose { if (asking) dialogShown = true }
+        onPauseOrDispose {}
     }
     val askNotify =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -721,16 +709,10 @@ private fun ColumnScope.PermissionsStep(
             PermissionRow(
                 title = stringResource(R.string.location_title),
                 hint = stringResource(R.string.location_text),
-                done = hasLocation,
+                done = location.allowed,
                 ask = stringResource(R.string.turn_on),
             ) {
-                if (blocked) ctx.openAppSettings()
-                else {
-                    rationaleBefore = rationale()
-                    dialogShown = false
-                    asking = true
-                    askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                }
+                if (location.blocked) location.openSettings() else location.ask()
             }
         }
     }
