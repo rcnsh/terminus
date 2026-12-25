@@ -1,18 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { NINE, PROFILE, drawn, fakePlace, fixAt, setNow, visit } from './_app.mjs';
+import { NINE, PROFILE, drawn, fakePlace, fixAt, openApp, setNow, visit } from './_app.mjs';
+import { pass } from './_clock.mjs';
 
 const FAKE_MAP = `export class Map {
-  constructor({ container }) { this.getContainer = () => container; this.heard = {}; this.jumps = []; this.eases = []; this.touchZoomRotate = this.keyboard = { disableRotation() {} }; globalThis.fakeMap = this; }
+  constructor({ container }) { this.getContainer = () => container; this.heard = {}; this.jumps = []; this.flights = []; this.eases = []; this.touchZoomRotate = this.keyboard = { disableRotation() {} }; globalThis.fakeMap = this; }
   on(type, layer, f = layer) { (this.heard[type] ??= []).push(f); return this; }
   off() {}
   fire(type, event = {}) { for (const f of [...(this.heard[type] ?? [])]) f(event); }
   addControl(control) { if (control.onAdd) this.getContainer().append(control.onAdd(this)); }
   jumpTo(to) { this.jumps.push(to); }
-  flyTo() {}
+  flyTo(to) { this.flights.push(to); }
   easeTo(to) { this.eases.push(to); }
   cameraForBounds() { return this.camera; }
+  getCanvas() { return { style: {}, focus() {} }; }
   getSource() { return { setData() {} }; }
   queryRenderedFeatures() { return this.under ?? []; }
   project() { return { x: 0, y: 0 }; }
@@ -161,3 +163,32 @@ for (const [did, act] of [WHEEL_NOTCH, BOX_ZOOM]) {
     close();
   });
 }
+
+test('the Map tab pressed again while the map is still loading: the map still opens on your nearest stop', async () => {
+  globalThis.fakeMap = null;
+  const place = fakePlace();
+  const app = await openApp({ hash: '#now', place });
+  Object.assign(navigator.geolocation, { watchPosition: () => 1, clearWatch() {} });
+  await drawn();
+  const pen = new Proxy({}, { get: () => () => ({}) });
+  Object.getPrototypeOf(document.createElement('canvas')).getContext = () => pen;
+  location.hash = '#map';
+  await pass(90);
+  for (let i = 0; i < 50 && !document.getElementById('map'); i++) await drawn();
+  assert.ok(document.getElementById('map'), 'the Map tab is drawn');
+  assert.equal(globalThis.fakeMap, null, 'its map is not built yet');
+  const before = place.asked.length;
+  document.querySelector('.tabbar a[data-tab="map"]').click();
+  await drawn();
+  for (let i = 0; i < 200 && !globalThis.fakeMap; i++) {
+    for (const x of app.asked.filter((y) => y.path === '/api/campus' && !y.done)) await x.answer(CAMPUS);
+    await drawn();
+  }
+  const map = globalThis.fakeMap;
+  assert.ok(map, 'the map is built');
+  for (let i = 0; i < 20; i++) await drawn();
+  assert.equal(place.asked.slice(before).filter((o) => o.timeout === 8_000).length, 1, 'the map asks where you are');
+  await place.arrives(fixAt(PGP.lat));
+  assert.deepEqual(map.flights, []);
+  assert.deepEqual(map.jumps, AT_PGP);
+});

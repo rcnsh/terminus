@@ -260,8 +260,9 @@ async function build(container) {
 }
 
 function toCampus() {
+  if (!map) return;
   isMapUsed = true;
-  const to = map?.cameraForBounds(fit, { padding: CAMPUS_PADDING });
+  const to = map.cameraForBounds(fit, { padding: CAMPUS_PADDING });
   if (to) map.flyTo({ ...to, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 600 });
 }
 
