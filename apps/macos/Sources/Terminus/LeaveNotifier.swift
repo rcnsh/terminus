@@ -25,7 +25,6 @@ final class LeaveNotifier: NSObject, UNUserNotificationCenterDelegate {
     func start() {
         guard Self.inAnApp, !Bench.on else { return }
         center.delegate = self
-        center.setNotificationCategories([])
         if enabled { Task { _ = await requestPermission() } }
     }
 
@@ -46,8 +45,7 @@ final class LeaveNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     func turnOff() {
         enabled = false
-        center.removePendingNotificationRequests(withIdentifiers: [Self.soonID, Self.nowID])
-        center.removeDeliveredNotifications(withIdentifiers: [Self.soonID, Self.nowID])
+        clearLeave()
     }
 
     func update(_ plan: NextAnswer?, now: Date = ServerClock.now) {
@@ -102,9 +100,7 @@ final class LeaveNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated static func soonKey(_ plan: NextAnswer, now: Date) -> String? {
         guard let trip = tripKey(plan) else { return nil }
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = .campus
-        let day = cal.dateComponents([.year, .month, .day], from: plan.leaveAt ?? now)
+        let day = Calendar.campus.dateComponents([.year, .month, .day], from: plan.leaveAt ?? now)
         return "\(trip)@\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)"
     }
 

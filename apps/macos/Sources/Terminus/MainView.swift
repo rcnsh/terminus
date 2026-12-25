@@ -138,14 +138,8 @@ struct GoLater: View {
     @State private var message: String?
     @State private var sending = false
 
-    private nonisolated static var calendar: Calendar {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = .campus
-        return cal
-    }
-
     nonisolated static func soon(now: Date) -> Date {
-        let cal = calendar
+        let cal = Calendar.campus
         let d = now.addingTimeInterval(30 * 60)
         guard cal.isDate(d, inSameDayAs: now) else { return cal.date(bySettingHour: 23, minute: 55, second: 0, of: now) ?? now }
         let c = cal.dateComponents([.hour, .minute], from: d)
@@ -171,7 +165,7 @@ struct GoLater: View {
                     Spacer()
                     Button(L("Cancel")) { open = false }.controlSize(.small).keyboardShortcut(.cancelAction)
                     Button(L("Plan it")) {
-                        let c = Self.calendar.dateComponents([.hour, .minute], from: at)
+                        let c = Calendar.campus.dateComponents([.hour, .minute], from: at)
                         sending = true
                         Task {
                             message = await model.goLater(atMin: (c.hour ?? 0) * 60 + (c.minute ?? 0))

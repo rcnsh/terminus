@@ -414,7 +414,7 @@ private struct FavouriteSearch: View {
     }
 }
 
-private struct TripsGroup<Content: View>: View {
+struct TripsGroup<Content: View>: View {
     let title: String
     var hint: String?
     @ViewBuilder let content: Content

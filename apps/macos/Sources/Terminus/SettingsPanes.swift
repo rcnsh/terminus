@@ -330,39 +330,30 @@ struct ChoicesSection: View {
     var body: some View {
         if let r = setup.choices {
             if !r.choices.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L("Your classes")).font(.headline).accessibilityAddTraits(.isHeader)
-                    GroupBox {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(r.choices, id: \.self) { c in
-                                let name = c.label ?? L("A class no longer in your timetable")
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(name)
-                                        Hint(c.pref == "earlier" ? L("One bus earlier") : L("No reminders"))
-                                    }
-                                    Spacer()
-                                    Button(L("Undo")) { Task { await setup.undoChoice(c) } }
-                                        .accessibilityLabel(L("Undo for %@", name))
+                TripsGroup(title: L("Your classes")) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(r.choices, id: \.self) { c in
+                            let name = c.label ?? L("A class no longer in your timetable")
+                            HStack {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(name)
+                                    Hint(c.pref == "earlier" ? L("One bus earlier") : L("No reminders"))
                                 }
+                                Spacer()
+                                Button(L("Undo")) { Task { await setup.undoChoice(c) } }
+                                    .accessibilityLabel(L("Undo for %@", name))
                             }
                         }
-                        .padding(6)
                     }
                 }
             }
             if r.history > 0 {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L("Trip history")).font(.headline).accessibilityAddTraits(.isHeader)
-                    GroupBox {
-                        HStack {
-                            Text(r.history == 1 ? L("1 trip recorded.") : L("%@ trips recorded.", "\(r.history)"))
-                            Spacer()
-                            Button(L("Clear trip history")) { confirmClear = true }
-                        }
-                        .padding(6)
+                TripsGroup(title: L("Trip history"), hint: L("Kept for 35 days.")) {
+                    HStack {
+                        Text(r.history == 1 ? L("1 trip recorded.") : L("%@ trips recorded.", "\(r.history)"))
+                        Spacer()
+                        Button(L("Clear trip history")) { confirmClear = true }
                     }
-                    Hint(L("Kept for 35 days.")).padding(.leading, 4)
                 }
                 .confirmationDialog(L("Clear your trip history? Your settings won't change."), isPresented: $confirmClear) {
                     Button(L("Clear trip history"), role: .destructive) { Task { await setup.clearHistory() } }
@@ -453,7 +444,7 @@ private struct ServerSection: View {
 
 private struct DiagnosticsSection: View {
     let app: AppModel
-    @State private var facts: Diagnostics.Facts?
+    @State private var facts: Diagnostics.Facts
     @State private var copied = false
 
     init(app: AppModel) {
@@ -465,16 +456,14 @@ private struct DiagnosticsSection: View {
         VStack(alignment: .leading, spacing: 8) {
             Divider().padding(.vertical, 4)
             Text(L("Diagnostics")).font(.headline)
-            if let f = facts {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
-                        row(L("Server"), URL(string: f.server)?.host ?? f.server)
-                        row(L("This Mac's clock"), clock(f.skewS))
-                        row(L("Notifications"), f.notifications.map { $0 ? L("Allowed") : L("Not allowed") } ?? L("Not asked yet"))
-                        row(L("Departure reminders"), f.leaveAlerts ? L("On") : L("Off"))
-                        row(L("Next alert"), f.nextReminder.map { $0.formatted(date: .omitted, time: .standard) } ?? L("None"))
-                        row(L("Last answer"), f.answerAt.map { ago($0, now: context.date) } ?? L("Never"))
-                    }
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
+                    row(L("Server"), URL(string: facts.server)?.host ?? facts.server)
+                    row(L("This Mac's clock"), clock(facts.skewS))
+                    row(L("Notifications"), facts.notifications.map { $0 ? L("Allowed") : L("Not allowed") } ?? L("Not asked yet"))
+                    row(L("Departure reminders"), facts.leaveAlerts ? L("On") : L("Off"))
+                    row(L("Next alert"), facts.nextReminder.map { $0.formatted(date: .omitted, time: .standard) } ?? L("None"))
+                    row(L("Last answer"), facts.answerAt.map { ago($0, now: context.date) } ?? L("Never"))
                 }
             }
             HStack {
@@ -590,24 +579,22 @@ struct FeedbackPane: View {
     }
 
     private var compose: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                VStack(spacing: 0) {
-                    from
-                    Divider()
-                    editor
-                    Divider()
-                    footer
-                }
-                .card(padding: 0)
-                if sent {
-                    Text(L("Thanks. Your feedback was sent.")).foregroundStyle(.secondary).padding(.horizontal, 4).announced(
-                        L("Thanks. Your feedback was sent."))
-                }
-                if let result {
-                    Text(result).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).announced(
-                        result)
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            VStack(spacing: 0) {
+                from
+                Divider()
+                editor
+                Divider()
+                footer
+            }
+            .card(padding: 0)
+            if sent {
+                Text(L("Thanks. Your feedback was sent.")).foregroundStyle(.secondary).padding(.horizontal, 4).announced(
+                    L("Thanks. Your feedback was sent."))
+            }
+            if let result {
+                Text(result).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).announced(
+                    result)
             }
         }
     }
