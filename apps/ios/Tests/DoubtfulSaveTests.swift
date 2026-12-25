@@ -75,7 +75,7 @@ final class DoubtfulServer: @unchecked Sendable {
 
     private let doubtful: [any Error] = [
         ApiError(status: 500, message: "It broke"), ApiError(status: 502, message: "It broke"),
-        ApiError(status: 503, message: "It broke", retryAfter: 30), URLError(.timedOut), URLError(.networkConnectionLost),
+        ApiError(status: 503, message: "It broke"), URLError(.timedOut), URLError(.networkConnectionLost),
         URLError(.cannotParseResponse),
     ]
 

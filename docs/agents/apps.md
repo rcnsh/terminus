@@ -192,8 +192,8 @@ iPhone changes reach users only through a release
   watch takes every table but the phone's `InfoPlist.strings`, and
   `NearbyCells.swift` from the app. `Sources/Widgets/LiveIntents.swift`
   is in the app target too (see internals.md, the iPhone app). The tests
-  read `fixtures/` where it is (`FIXTURES`). watchOS 11 is the oldest the
-  watch app supports.
+  read `fixtures/` where it is. watchOS 11 is the oldest the watch app
+  supports.
 - The Mac and iPhone jobs are in `apple.yml`, which `ci.yml` calls, so they
   are part of the ci run the release scripts check. They are skipped when a
   run with exactly the same inputs has already passed (`changes` in

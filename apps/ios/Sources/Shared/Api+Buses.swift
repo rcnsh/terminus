@@ -44,27 +44,7 @@ struct LineCount: Decodable, Equatable, Sendable {
 }
 
 struct BusCampus: Decodable, Sendable {
-    struct Stop: Decodable, Hashable, Sendable {
-        let code: String
-        let name: String
-        let longName: String?
-        let services: [String]
-        enum CodingKeys: String, CodingKey { case code, name, longName, services }
-        init(code: String, name: String, longName: String?, services: [String]) {
-            self.code = code
-            self.name = name
-            self.longName = longName
-            self.services = services
-        }
-        init(from d: Decoder) throws {
-            let c = try d.container(keyedBy: CodingKeys.self)
-            code = try c.decode(String.self, forKey: .code)
-            name = c.string(.name) ?? code
-            longName = c.string(.longName).flatMap { $0.isEmpty ? nil : $0 }
-            services = c.lenientList(String.self, forKey: .services) ?? []
-        }
-        var fullName: String { longName ?? name }
-    }
+    typealias Stop = Campus.Stop
     struct Route: Decodable, Hashable, Sendable {
         let seq: [String]
         let loop: Bool
@@ -72,13 +52,6 @@ struct BusCampus: Decodable, Sendable {
         let name: String?
         let via: String?
         enum CodingKeys: String, CodingKey { case seq, loop, color, name, via }
-        init(seq: [String], loop: Bool, color: String? = nil, name: String? = nil, via: String? = nil) {
-            self.seq = seq
-            self.loop = loop
-            self.color = color
-            self.name = name
-            self.via = via
-        }
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
             seq = c.lenientList(String.self, forKey: .seq) ?? []
@@ -101,14 +74,6 @@ struct BusCampus: Decodable, Sendable {
     let aliases: [String: [String]]
 
     enum CodingKeys: String, CodingKey { case stops, routes, destinations }
-
-    init(stops: [Stop], colors: [String: String], services: [String], aliases: [String: [String]], routes: [String: Route] = [:]) {
-        self.stops = stops
-        self.colors = colors
-        self.services = services
-        self.aliases = aliases
-        self.routes = routes
-    }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)

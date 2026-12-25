@@ -147,8 +147,6 @@ struct Api: Sendable {
         return token
     }
 
-    static var stored: Api { Api(token: TokenStore.read()) }
-
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
 
     static var client: String {
@@ -345,11 +343,6 @@ struct Api: Sendable {
         try JSONSerialization.jsonObject(with: await send("GET", "/api/me/profile")) as? [String: Any] ?? [:]
     }
 
-    func saveProfile(_ profile: [String: Any]) async throws -> [String: Any] {
-        let data = try await send("PUT", "/api/me/profile", json: JSONSerialization.data(withJSONObject: profile))
-        return try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
-    }
-
     func tagged(_ method: String, _ path: String, json: Data? = nil, ifMatch: String? = nil) async throws -> (Data, String?) {
         let tag = Mutex<String?>(nil)
         let data = try await send(method, path, json: json, ifMatch: ifMatch) { http in
@@ -387,10 +380,6 @@ struct Api: Sendable {
         try await send("GET", "/api/me/export")
     }
 
-    func registerPush(_ token: String) async throws {
-        _ = try await send("POST", "/api/me/push", json: JSONSerialization.data(withJSONObject: ["token": token]))
-    }
-
     func unregisterPush() async throws {
         _ = try await send("DELETE", "/api/me/push")
     }
@@ -422,12 +411,6 @@ struct Api: Sendable {
         _ = try await send("POST", "/api/me/feedback", json: try JSONSerialization.data(withJSONObject: body))
     }
 
-    func latestVersion() async throws -> String {
-        struct R: Decodable { let version: String }
-        let r: R = try await request("GET", "/download/latest.json")
-        return r.version
-    }
-
     static func coords(_ lat: Double?, _ lon: Double?, _ acc: Double? = nil) -> [URLQueryItem] {
         guard let lat, let lon else { return [] }
         let f = { (v: Double) in String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), v) }
@@ -457,7 +440,7 @@ struct Api: Sendable {
         }
         let quietUntil = Quiet.until(scope)
         if Date() < quietUntil {
-            throw ApiError(status: 429, message: L("terminus is busy. Try again in a minute."), retryAfter: quietUntil.timeIntervalSinceNow)
+            throw ApiError(status: 429, message: L("terminus is busy. Try again in a minute."))
         }
         func urlRequest(_ base: String, timeout: TimeInterval) -> URLRequest {
             var comps = URLComponents(string: base + path)!
@@ -518,7 +501,6 @@ struct Api: Sendable {
                 status: status,
                 message: status == 426
                     ? L("Update terminus to keep using it.") : msg.map(sentence) ?? L("Couldn't reach terminus. Try again in a moment."),
-                retryAfter: retryAfterS(retryAfter),
                 state: o?["status"] as? String
             )
         }

@@ -8,7 +8,7 @@ struct SettingsAboutPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                SettingsMark()
+                TerminusMark().frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: Api.isBeta ? "terminus beta" : "terminus").font(.headline.weight(.bold)).foregroundStyle(Color.ink)
                     Text(L("Version %@", Api.version))

@@ -96,7 +96,7 @@ private struct SettingsList: View {
             model.open(.account)
         } label: {
             HStack(spacing: 12) {
-                if let email = app.email { AccountInitial(email: email) } else { SettingsMark() }
+                if let email = app.email { AccountInitial(email: email) } else { TerminusMark().frame(width: 44, height: 44) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(app.email ?? L("Not signed in"))
                         .font(.headline)

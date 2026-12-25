@@ -12,12 +12,6 @@ struct SettingsScaffold<Content: View>: View {
     @State private var safeTop: CGFloat = 60
     private let clock = SkyClock.shared
 
-    init(title: String, back: Bool = true, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.back = back
-        self.content = content()
-    }
-
     private var pushed: Bool { back && !paneRoot }
 
     var body: some View {
@@ -324,28 +318,6 @@ struct AccountInitial: View {
     }
 }
 
-struct SettingsMark: View {
-    var size: CGFloat = 44
-
-    var body: some View {
-        Canvas { ctx, box in
-            let u = min(box.width, box.height) / 64
-            let orange = Color(red: 0xFB / 255, green: 0x92 / 255, blue: 0x3C / 255)
-            func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat) -> Path {
-                Path(roundedRect: CGRect(x: x * u, y: y * u, width: w * u, height: h * u), cornerRadius: r * u, style: .continuous)
-            }
-            ctx.fill(rect(0, 0, 64, 64, 15), with: .color(Color(red: 0x1C / 255, green: 0x19 / 255, blue: 0x17 / 255)))
-            ctx.fill(rect(14, 14, 36, 9, 4.5), with: .color(orange))
-            ctx.fill(rect(27.5, 14, 9, 36, 4.5), with: .color(orange))
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: 39.5 * u, y: 32.5 * u, width: 9 * u, height: 9 * u)),
-                with: .color(Color(red: 0xFA / 255, green: 0xFA / 255, blue: 0xF9 / 255)))
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-}
-
 enum SettingsTime {
     static func clock(_ min: Int) -> String {
         clockText(Date(timeIntervalSince1970: TimeInterval(min * 60)), in: TimeZone(identifier: "UTC")!)
@@ -362,9 +334,9 @@ enum SettingsTime {
 
     static func date(_ min: Int) -> Date { Date(timeIntervalSince1970: TimeInterval(min * 60)) }
 
-    static func minutes(_ d: Date) -> Int {
+    static func minutes(_ d: Date, in zone: TimeZone = TimeZone(identifier: "UTC")!) -> Int {
         var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(identifier: "UTC")!
+        cal.timeZone = zone
         let c = cal.dateComponents([.hour, .minute], from: d)
         return (c.hour ?? 0) * 60 + (c.minute ?? 0)
     }

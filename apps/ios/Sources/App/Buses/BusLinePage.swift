@@ -4,7 +4,6 @@ struct BusLinePage: View {
     let svc: String
     let from: String?
     @Environment(BusesModel.self) private var model
-    @Environment(\.inks) private var inks
     @State private var scrolled = false
     @State private var pull = SkyPull()
 
@@ -151,13 +150,7 @@ private struct LineSkeleton: View {
                             }
                             if i == here { BusTag(text: L("Your stop"), color: .brand) }
                         }
-                        .padding(.leading, 48)
-                        .padding(.trailing, 10)
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(alignment: .leading) {
-                            Rail(rgb: rgb, first: i == 0, last: i == seq.count - 1, bus: false, here: i == here).frame(width: 48)
-                        }
+                        .onRail(Rail(rgb: rgb, first: i == 0, last: i == seq.count - 1, bus: false, here: i == here))
                         .background(i == here ? Color.brandSoft : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .id("s\(i)")
                     }
@@ -175,13 +168,7 @@ private struct LineSkeleton: View {
                 VStack(spacing: 0) {
                     ForEach(0..<6, id: \.self) { i in
                         SkeletonLine(font: .headline, fraction: [0.72, 0.3, 0.24, 0.3, 0.42, 0.68][i])
-                            .padding(.leading, 48)
-                            .padding(.trailing, 10)
-                            .padding(.vertical, 10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(alignment: .leading) {
-                                Rail(rgb: rgb, first: i == 0, last: i == 5, bus: false, here: false, faded: true).frame(width: 48)
-                            }
+                            .onRail(Rail(rgb: rgb, first: i == 0, last: i == 5, bus: false, here: false, faded: true))
                     }
                 }
             }
@@ -260,13 +247,7 @@ private struct LineList: View {
                         onStop(stop.code)
                     } label: {
                         stopRow(stop, buses: buses, here: here)
-                            .padding(.leading, 48)
-                            .padding(.trailing, 10)
-                            .padding(.vertical, 10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(alignment: .leading) {
-                                Rail(rgb: rgb, first: first, last: last, bus: !buses.isEmpty, here: here).frame(width: 48)
-                            }
+                            .onRail(Rail(rgb: rgb, first: first, last: last, bus: !buses.isEmpty, here: here))
                             .background(here ? Color.brandSoft : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .contentShape(Rectangle())
                     }
@@ -385,6 +366,16 @@ private struct Rail: View {
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    fileprivate func onRail(_ rail: Rail) -> some View {
+        padding(.leading, 48)
+            .padding(.trailing, 10)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(alignment: .leading) { rail.frame(width: 48) }
     }
 }
 

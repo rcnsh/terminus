@@ -213,11 +213,7 @@ final class BusesModel {
         let s = AppModel.shared.session
         let publicBuses = publicBuses
         await fetching(code) {
-            let answer = await Task { () -> Result<Board, Error> in
-                do { return .success(try await Api(token: token).board(stop: code, publicBuses: publicBuses)) } catch {
-                    return .failure(error)
-                }
-            }.value
+            let answer = await Task { try await Api(token: token).board(stop: code, publicBuses: publicBuses) }.result
             guard current(s) else { return }
             switch answer {
             case .success(let b):
@@ -265,16 +261,11 @@ final class BusesModel {
         }
         defer { for c in codes { asking.remove("pin:" + c) } }
         let s = AppModel.shared.session
-        let answer = await Task { () -> Result<[NearbyStop], Error> in
+        let answer = await Task {
             let (loc, _) = await Locator.shared.now()
-            do {
-                return .success(
-                    try await Api(token: token).pinnedStops(
-                        codes, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc))
-            } catch {
-                return .failure(error)
-            }
-        }.value
+            return try await Api(token: token).pinnedStops(
+                codes, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
+        }.result
         guard current(s) else { return }
         let stops = try? answer.get()
         var failure: Error?
@@ -334,9 +325,7 @@ final class BusesModel {
         linesAskedAt = Date()
         let s = AppModel.shared.session
         linesAsking += 1
-        let answer = await Task.detached { () -> Result<(counts: [String: LineCount], asOf: Date?), Error> in
-            do { return .success(try await Api(token: token).lineCounts()) } catch { return .failure(error) }
-        }.value
+        let answer = await Task.detached { try await Api(token: token).lineCounts() }.result
         linesAsking -= 1
         guard current(s) else { return }
         switch answer {

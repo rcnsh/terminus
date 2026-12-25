@@ -220,7 +220,6 @@ final class NowUITests: XCTestCase {
     func testReportSaysLiveTimesAreNUSs() {
         stubPost("/__stub/freeze")
         stubPost("/__stub/at?t=2026-10-09T01:26:00Z")
-        defer { stubPost("/__stub/reset") }
         let app = launch(sky: "day")
         reveal(app.buttons["report"], in: app)
         app.buttons["report"].tap()
@@ -238,7 +237,6 @@ final class NowUITests: XCTestCase {
     func testReportOnAnEstimateSaysNothingOfNUS() {
         stubPost("/__stub/freeze")
         stubPost("/__stub/at?t=2026-10-07T02:00:00Z")
-        defer { stubPost("/__stub/reset") }
         let app = launch(sky: "day")
         reveal(app.buttons["report"], in: app)
         app.buttons["report"].tap()
@@ -270,7 +268,6 @@ final class NowUITests: XCTestCase {
         let app = launch(sky: "day")
         let card = app.descendants(matching: .any)["now.card"]
         let said = card.label
-        print("card says: \(said)")
         XCTAssertTrue(said.contains(". "), said)
         XCTAssertFalse(said.contains("~"), said)
         XCTAssertFalse(said.contains(" · "), said)
