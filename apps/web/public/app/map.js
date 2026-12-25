@@ -51,6 +51,7 @@ const status = store(null);
 const sheet = store(null);
 let opener = null;
 let centreOn = null;
+let isMapUsed = false;
 
 const BACK_MARK = 'mapBack';
 let onEntry = false;
@@ -84,6 +85,7 @@ if (history.state?.[BACK_MARK]) {
 
 function openSheet(what) {
   const was = sheet.get();
+  if (what) isMapUsed = true;
   if (!what?.from) dropEntry();
   else if (!atEntry()) {
     history.pushState({ ...history.state, [BACK_MARK]: true }, '');
@@ -237,9 +239,15 @@ async function build(container) {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', restyle);
   document.addEventListener('themechange', restyle);
   map.on('click', onClick);
+  const movedByHand = () => {
+    lineFitted = null;
+    isMapUsed = true;
+  };
   map.on('movestart', (e) => {
-    if (e.originalEvent) lineFitted = null;
+    if (e.originalEvent) movedByHand();
   });
+  map.on('wheel', movedByHand);
+  map.on('boxzoomstart', movedByHand);
   map.on('resize', () => {
     if (lineFitted && lineFitted === selected.get()) fitLine(0);
   });
@@ -252,7 +260,9 @@ async function build(container) {
 }
 
 function toCampus() {
-  const to = map?.cameraForBounds(fit, { padding: CAMPUS_PADDING });
+  if (!map) return;
+  isMapUsed = true;
+  const to = map.cameraForBounds(fit, { padding: CAMPUS_PADDING });
   if (to) map.flyTo({ ...to, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 600 });
 }
 
@@ -280,9 +290,10 @@ function boundsOf(points) {
 }
 
 async function startOnMe() {
-  if (!(await allowed())) return;
+  if (isMapUsed || !(await allowed())) return;
   navigator.geolocation.getCurrentPosition(
     (p) => {
+      if (isMapUsed) return;
       const { latitude: lat, longitude: lon } = p.coords;
       let best = null;
       for (const s of campusData.get().stops) {
@@ -552,6 +563,7 @@ function highlight() {
 }
 
 function choose(svc) {
+  isMapUsed = true;
   if (svc) startTiming('map_first_bus');
   else dropTiming('map_first_bus');
   selected.set(svc);

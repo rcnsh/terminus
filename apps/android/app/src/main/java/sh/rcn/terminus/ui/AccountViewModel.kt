@@ -48,6 +48,7 @@ import sh.rcn.terminus.Seen
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.SetupLeave
 import sh.rcn.terminus.SetupList
+import sh.rcn.terminus.SignInPoll
 import sh.rcn.terminus.SignInRequest
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.Tagged
@@ -126,9 +127,9 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         return fail(e)
     }
 
-    private fun attempt(failed: (AccountState) -> AccountState = { it }, session: Boolean = true, block: suspend () -> Unit) {
+    private fun attempt(failed: (AccountState) -> AccountState = { it }, session: Boolean = true, block: suspend () -> Unit): Job {
         val sent = store.token.takeIf { session }
-        viewModelScope.launch(if (session) account else EmptyCoroutineContext) {
+        return viewModelScope.launch(if (session) account else EmptyCoroutineContext) {
             try {
                 block()
             } catch (e: CancellationException) {
@@ -479,70 +480,102 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(setupDone = false) }
     }
 
-    private var pollJob: Job? = null
+    private var startJob: Job? = null
     private var request: SignInRequest? = null
     private var anonToken: String? = null
     private var approvedToken: String? = null
+    private var merging = false
+    internal var pollEveryMs = 3_000L
 
     fun beginSignIn() = _state.update { it.copy(signIn = SignIn.Email, message = null) }
 
     fun enterCode(code: String, onSignedIn: () -> Unit) {
         val r = request ?: return
         if (_state.value.busy) return
+        val held = anonToken
         _state.update { it.copy(busy = true, message = null) }
         attempt({ it.copy(busy = false) }, session = false) {
-            val p = store.tokenRoom.before { Api(null).signInCode(r, code) }
-            if (p.status == "approved" && p.token != null && p.email != null) {
-                pollJob?.cancel()
-                approved(p.token, p.email, p.outcome, onSignedIn)
-            } else _state.update { it.copy(busy = false) }
+            val p =
+                try {
+                    store.tokenRoom.before { Api(null).signInCode(r, code) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (request == r) throw e
+                    return@attempt
+                }
+            if (request != r) return@attempt cameLate(p, held, onSignedIn)
+            if (p.status == "approved" && p.token != null && p.email != null) approved(p.token, p.email, p.outcome, onSignedIn)
+            else _state.update { it.copy(busy = false) }
         }
     }
 
-    fun differentEmail() {
-        pollJob?.cancel()
+    private fun cameLate(p: SignInPoll, held: String?, onSignedIn: () -> Unit) {
+        val token = p.token?.takeIf { p.status == "approved" } ?: return
+        val endedOurs = held != null && held == store.token && p.outcome != "choose" && p.outcome != "created"
+        if (!endedOurs || p.email == null) return Session.giveBack(getApplication(), token)
+        leaveSignIn()
+        signedIn(token, p.email, onSignedIn)
+    }
+
+    private fun leaveSignIn() {
+        startJob?.cancel()
         request = null
+        leaveQuestion()
+    }
+
+    private fun leaveQuestion() {
+        val token = approvedToken?.takeUnless { merging } ?: return
+        approvedToken = null
+        Session.giveBack(getApplication(), token)
+    }
+
+    fun differentEmail() {
+        leaveSignIn()
         _state.update { it.copy(signIn = SignIn.Email, busy = false, message = null) }
     }
 
     fun cancelSignIn() {
-        pollJob?.cancel()
-        request = null
+        leaveSignIn()
         _state.update { it.copy(signIn = null, busy = false) }
     }
 
     fun sendSignIn(email: String, onSignedIn: () -> Unit) {
         if (_state.value.busy) return
         _state.update { it.copy(busy = true, message = null) }
-        attempt({ it.copy(busy = false) }) {
-            anonToken = store.token
-            val r = store.tokenRoom.before { api().signInStart(email.trim(), deviceName()) }
-            request = r
-            _state.update { it.copy(busy = false, signIn = SignIn.Waiting(email.trim(), r.match)) }
-            poll(onSignedIn)
-        }
+        startJob =
+            attempt({ it.copy(busy = false) }) {
+                anonToken = store.token
+                val r = store.tokenRoom.before { api().signInStart(email.trim(), deviceName()) }
+                request = r
+                _state.update { it.copy(busy = false, signIn = SignIn.Waiting(email.trim(), r.match)) }
+                poll(onSignedIn)
+            }
     }
 
     private fun poll(onSignedIn: () -> Unit) {
-        pollJob?.cancel()
-        pollJob = viewModelScope.launch {
-            val r = request ?: return@launch
+        val r = request ?: return
+        val held = anonToken
+        viewModelScope.launch {
             val until = System.currentTimeMillis() + 15 * 60_000L
             var full: String? = null
             while (System.currentTimeMillis() < until) {
-                delay(3_000)
+                delay(pollEveryMs)
+                if (request != r) return@launch
                 val p =
                     try {
                         store.tokenRoom.before { Api(null).signInPoll(r) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: TokenNotKept) {
+                        if (request != r) return@launch
                         full = fail(e)
                         _state.update { it.copy(message = full) }
                         continue
                     } catch (e: Exception) {
                         continue
                     }
+                if (request != r) return@launch cameLate(p, held, onSignedIn)
                 if (full != null) _state.update { if (it.message == full) it.copy(message = null) else it }
                 full = null
                 when (p.status) {
@@ -557,7 +590,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                     else -> break
                 }
             }
-            _state.update { it.copy(signIn = SignIn.Email, message = L.s(R.string.request_expired)) }
+            if (request == r) _state.update { it.copy(signIn = SignIn.Email, message = L.s(R.string.request_expired)) }
         }
     }
 
@@ -576,8 +609,18 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val anon = anonToken
         val email = (state.value.signIn as? SignIn.Choose)?.email ?: return
         _state.update { it.copy(busy = true) }
+        merging = true
         attempt({ it.copy(busy = false) }, session = false) {
-            if (anon != null) store.tokenRoom.before { Api(token).merge(anon, keepPhone) }
+            try {
+                if (anon != null) store.tokenRoom.before { Api(token).merge(anon, keepPhone) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                merging = false
+                if (_state.value.signIn is SignIn.Choose) throw e
+                return@attempt leaveQuestion()
+            }
+            merging = false
             signedIn(token, email, onSignedIn)
         }
     }
@@ -694,7 +737,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     fun setupShown() = _state.update { it.copy(setupDue = false) }
 
     fun reset() {
-        pollJob?.cancel()
+        leaveSignIn()
         endAccount()
         _state.value = AccountState()
     }

@@ -1935,7 +1935,12 @@ map; and Settings. It uses the same routes as the account page, with the session
   `#settings` in the address, so Back and a reload keep the tab). Switching
   fades through as the Android app does (Web Animations: out in 90 ms, in
   over 210 ms from a 0.92 zoom; a plain short fade with reduced motion), and
-  Now and Settings come back where they were scrolled to.
+  Now and Settings come back where they were scrolled to. The tab changes
+  only once the old one has faded out, so an address that returns to that
+  tab meanwhile (Back, or its button) stops the fade and drops the switch;
+  otherwise the screen would end on the other tab with the address on this
+  one. A change to a third tab meanwhile stops the fade before it and
+  starts its own, so one fade runs at a time (web-tab-back.test.js).
 - **When Now asks again** (`app/timing.js`, tested by web-timing.test.js).
   Every 30 s while Now is on screen, with Today at most every 2 minutes
   (`DAY_MS`: each is an answer per class on the server), and sooner at the
@@ -4771,7 +4776,16 @@ How `apps/android` behaves where the code alone doesn't say why
   this version doesn't know survive a save. Saves send `If-Match`; on a 412
   only this phone's changes are made again on the server's profile
   (`saveChanges`), and a change to a class that has gone meanwhile is
-  dropped (`missed`) rather than landing on a neighbour.
+  dropped (`missed`) rather than landing on a neighbour. The class whose
+  stop is being changed in Settings is kept as the class itself
+  (`classKey`: its JSON but for the stop, and which of several alike it
+  is), not as its row number. Removing a class there moves the ones alike
+  after it up by one, so the key is made again for the list without it
+  (`classKeyWithout`): the picker stays with its own class through any
+  other's removal, a twin's included, and closes only when its own is
+  removed. A removal made on another device has no such count to go by, so
+  with several classes alike but for the stop the picker can then land on
+  another of them.
   `ProfileSaver` sends a tap at once and a run (the steppers) 400 ms after
   its last step or when its page is left, with one save in flight: changes
   made meanwhile go together in the next. In Settings a change says
@@ -4787,6 +4801,25 @@ How `apps/android` behaves where the code alone doesn't say why
   of the profile used. Each reply is used only while the token it was
   asked with is the one kept, and a profile asked for before a change on
   the phone is not shown over it (`ProfileSaver.takes`).
+- **A sign-in that is left** (`AccountViewModel`). Back, Cancel and "Use a
+  different email" drop the request: one still being asked for is given
+  up, and its reply starts no wait for an email. A code or a poll on its
+  way is let finish, since the server may already have spent the approval
+  on it: the wait for the email is never cancelled, and stops when its
+  request is no longer the one kept. What a late reply brings is ended on
+  the server (`Session.giveBack`, a `LogoutWorker` as for signing out) and
+  says nothing on the screen, unless it ended the phone's own account
+  (`cameLate`: any outcome but `choose` and `created`, with that account's
+  token still the one kept): then the phone signs in with it, as the only
+  one that still works. The iPhone and the Mac do the same. Leaving the
+  "Two setups" question keeps the phone's setup and ends the email's
+  sign-in the same way (`leaveQuestion`), as on the iPhone and the Mac. An
+  answer already sent is let finish first, as it may have ended the phone's
+  own account: taken, it signs the phone in though the page has closed;
+  if it fails, the email's sign-in is ended then, with nothing said.
+  Signing out leaves a sign-in as Back does. Unlike the other two, the phone
+  doesn't look up whether an answer whose reply was lost joined the
+  accounts, and a 401 while a reply is out still signs it out.
 - **What setup asks.** The apps ask for home, classes and permissions. Pace,
   packed buses and the clock start at the profile's defaults (normal, on,
   the device's own) and change in Settings. Android's row for exact alarms
@@ -6025,7 +6058,19 @@ offset that turns with the road. A stop's `services` property is
 `" A1 D2 "`, spaces round each, so K never matches inside another code.
 The first view frames the stops and the whole line of each service that
 stays on campus, leaving out P's to the Botanic Gardens, the same rule as
-the apps (`coreBounds` in MapData.swift). The view stays on the map file
+the apps (`coreBounds` in MapData.swift). With location already allowed and
+a fix within 3 km of a stop, the map then opens on the nearest stop at zoom
+17, as the apps do. The browser may take seconds to give that fix, so it is
+dropped once the map has been used (`isMapUsed`: a service or stop picked,
+the map moved by hand, "Back to campus"), or the map would jump away from
+what was just opened (web-map-start.test.js). A move by hand is a
+`movestart` with an `originalEvent`, a `wheel` or a `boxzoomstart`:
+MapLibre's `movestart` carries no `originalEvent` for a mouse wheel's notch
+or a shift-drag box zoom (6.11.2 in Chromium, December 2026), nor for a
+resize, a new style or the map's own moves, which don't count. The same
+three stop a picked service's line being fitted again when the window
+changes size. The Map tab pressed again before the map is built moves
+nothing, so it doesn't count either. The view stays on the map file
 (`maxBounds`); with a sheet open the limit reaches past the file on the
 sheet's side (`underSheet`), so a line fitted beside the sheet isn't
 pushed behind it. MapLibre adds the camera's padding (a sheet's) to a
