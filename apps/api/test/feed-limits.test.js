@@ -7,7 +7,6 @@ import { MIN_POLL_MS, TIMELAPSE, TTL, WALK } from '../src/config.ts';
 import { fetchArrivals, getArrivals } from '../src/feeds/fms.ts';
 import { getPublicArrivals } from '../src/feeds/lta.ts';
 import { GRAPH_PUBLIC } from '../src/answer/graph.ts';
-import { cachedFetch } from '../src/feeds/edgecache.ts';
 
 const BASE = 'https://bus.example.test';
 const D2_IN_4 = [{ name: 'D2', arrivalTime: '4', nextArrivalTime: '14', passengers: 'low', arrivalTime_veh_plate: 'PA1234A' }];
@@ -21,6 +20,14 @@ async function at(atMs, path, { fetchImpl, env = makeEnv() } = {}) {
   const res = await worker.fetch(new Request(BASE + path, keyed()), await withApiKey(env), ctx);
   await ctx.settle();
   return res;
+}
+
+async function askPgp(env, nowMs) {
+  Date.now = () => nowMs;
+  const ctx = makeCtx();
+  const out = await getArrivals(env, ctx, 'PGP', nowMs).catch(() => ({ available: false }));
+  await ctx.settle();
+  return out;
 }
 
 function htmlFrom(re, base) {
@@ -81,20 +88,13 @@ test('with the feed down, the last answer is served stale for five minutes, then
   const up = makeFetch({ byStop: { PGP: D2_IN_4 } });
   installGlobals(up);
   const env = makeEnv();
-  const ask = async (nowMs) => {
-    Date.now = () => nowMs;
-    const ctx = makeCtx();
-    const out = await getArrivals(env, ctx, 'PGP', nowMs).catch((err) => ({ available: false, err }));
-    await ctx.settle();
-    return out;
-  };
-  assert.equal((await ask(FROZEN_NOW)).stale, false, 'fetched for real, so the cache keeps it as long as the code says');
+  assert.equal((await askPgp(env, FROZEN_NOW)).stale, false, 'fetched for real, so the cache keeps it as long as the code says');
   globalThis.fetch = makeFetch({ fail: true });
-  const old = await ask(FROZEN_NOW + 200_000);
+  const old = await askPgp(env, FROZEN_NOW + 200_000);
   assert.equal(old.available, true, 'three minutes on, the last answer still serves');
   assert.equal(old.stale, true);
   assert.equal(old.fetchedAt, FROZEN_NOW);
-  const gone = await ask(FROZEN_NOW + (TTL.staleMaxS + 1) * 1000);
+  const gone = await askPgp(env, FROZEN_NOW + (TTL.staleMaxS + 1) * 1000);
   assert.equal(gone.available, false, 'past staleMaxS it is no answer, not a stale one');
 });
 
@@ -168,8 +168,8 @@ test('a 429 from live buses still quiets the whole feed', async () => {
   assert.equal(asked(base, 'shuttle-service'), 0);
 });
 
-test('every 5xx trips the breaker, 500 and 599 as much as 503', async () => {
-  for (const status of [500, 502, 599]) {
+test('a 429 and every 5xx trip the breaker, 500 and 599 as much as 503', async () => {
+  for (const status of [429, 500, 502, 503, 599]) {
     const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4, COM3: D2_IN_4 }, proxyStatus: status });
     installGlobals(fetchImpl);
     const env = makeEnv();
@@ -187,28 +187,21 @@ test('the bus proxy answering 200 with a web page: stale served, one call per st
   const base = makeFetch({ byStop: { PGP: D2_IN_4 } });
   installGlobals(base);
   const env = makeEnv();
-  const ask = async (nowMs) => {
-    Date.now = () => nowMs;
-    const ctx = makeCtx();
-    const out = await getArrivals(env, ctx, 'PGP', nowMs).catch(() => ({ available: false }));
-    await ctx.settle();
-    return out;
-  };
-  await ask(FROZEN_NOW);
+  await askPgp(env, FROZEN_NOW);
   const mints = base.counts.auth;
   const calls = base.counts.shuttle;
   const page = htmlFrom(/bus-proxy/, base);
   globalThis.fetch = page;
   await assert.rejects(fetchArrivals(env, 'PGP', FROZEN_NOW), /non-JSON/);
   const t = FROZEN_NOW + 16_000;
-  const stale = await ask(t);
+  const stale = await askPgp(env, t);
   assert.equal(stale.available, true);
   assert.equal(stale.stale, true, 'the last answer, marked stale');
   assert.equal(base.counts.shuttle, calls + 2, 'one call (and the direct one above)');
-  await ask(t + 10_000);
-  await ask(t + (TTL.failMemoS - 1) * 1000);
+  await askPgp(env, t + 10_000);
+  await askPgp(env, t + (TTL.failMemoS - 1) * 1000);
   assert.equal(base.counts.shuttle, calls + 2, 'not asked again within failMemoS');
-  await ask(t + (TTL.failMemoS + 1) * 1000);
+  await askPgp(env, t + (TTL.failMemoS + 1) * 1000);
   assert.equal(base.counts.shuttle, calls + 3, 'and once more after it');
   assert.equal(base.counts.auth, mints, 'a web page is not a refused token: no mint');
 });
@@ -246,27 +239,4 @@ test('DataMall answering with a web page: the stop is not asked again within fai
   await ask(FROZEN_NOW + 10_000);
   await ask(FROZEN_NOW + (TTL.failMemoS - 1) * 1000);
   assert.equal(base.counts.public, 1, 'one call per stop per failMemoS');
-});
-
-test('a cached answer that is not JSON is a miss, not a crash', async () => {
-  const cache = installGlobals(null);
-  const key = 'https://terminus.internal/test/corrupt';
-  cache._store.set(key, { body: new TextEncoder().encode('{"fetchedAt": 1, trunc').buffer, headers: {}, expiresAt: FROZEN_NOW + 60_000 });
-  let calls = 0;
-  const ctx = makeCtx();
-  const out = await cachedFetch({
-    ctx,
-    nowMs: FROZEN_NOW,
-    key,
-    failKey: 'https://terminus.internal/test-failed/corrupt',
-    fetch: async () => (calls++, { value: 2, fetchedAt: FROZEN_NOW }),
-    freshMs: 15_000,
-    staleMaxS: 300,
-    failMemoS: 20,
-    inflight: new Map(),
-  });
-  await ctx.settle();
-  assert.equal(out.value, 2);
-  assert.equal(out.available, true);
-  assert.equal(calls, 1);
 });

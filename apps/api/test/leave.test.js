@@ -39,6 +39,7 @@ const arrivals = (...etaMin) => ({
 const base = { candidates: [], graph: GRAPH, walkAllS: null, nowMs: NOW };
 const one = (b, sa) => ({ options: b ? [b] : [], byStop: new Map(sa ? [['COM3', sa]] : []) });
 const ms = (l) => Date.parse(l.at);
+const stop = (code) => ({ code, name: code, lat: 0, lon: 0 });
 
 test('no class: the next bus minus the walk', () => {
   const l = leaveBy({ ...base, ...one(best(), arrivals(5)), arriveBy: null });
@@ -135,41 +136,17 @@ test('class: the latest leave across services, naming the bus and stop', () => {
 });
 
 test('for a class, a stop further off must buy back more than its walk: walking counts sunWeight times', () => {
-  const now = Date.UTC(2026, 7, 27, 1, 0);
-  const stop = (code) => ({ code, name: code, lat: 0, lon: 0 });
-  const opt = (code, walkS, boardS) => ({
-    stop: stop(code),
-    svc: 'D2',
-    distM: walkS,
-    walkS,
-    hops: 4,
-    boardS,
-    rideS: 4 * RIDE.secondsPerHop,
-    totalS: boardS + 4 * RIDE.secondsPerHop,
-    quality: 'live',
-    arrival: null,
-    fetchedAt: now,
-    fromMs: now,
-    ambiguousBerth: false,
-  });
-  const arrivals = (code, etaS) => [
-    code,
-    { code, arrivals: [{ svc: 'D2', etaS, crowd: null, plate: null, berth: null }], fetchedAt: now, stale: false, available: true },
-  ];
-  const near = opt('NEAR', 60, 1200);
-  const far = opt('FAR', 400, 1640);
+  const opt = (code, walkS, boardS) => best({ stop: stop(code), walkS, boardS });
+  const board = (code, etaS) => [code, { ...arrivals(etaS / 60), code }];
   const f = {
-    options: [near, far],
-    candidates: [],
-    graph: { stops: [], routes: {}, headwayS: { D2: 3600 } },
-    byStop: new Map([arrivals('NEAR', 1200), arrivals('FAR', 1640)]),
-    walkAllS: null,
-    nowMs: now,
-    arriveBy: { atMs: now + 40 * 60_000, venueWalkS: 0, fullBusMargin: false },
+    ...base,
+    options: [opt('NEAR', 60, 1200), opt('FAR', 400, 1640)],
+    graph: { ...GRAPH, headwayS: { D2: 3600 } },
+    byStop: new Map([board('NEAR', 1200), board('FAR', 1640)]),
+    arriveBy: { atMs: NOW + 40 * MIN, venueWalkS: 0, fullBusMargin: false },
   };
   assert.equal(leaveBy({ ...f, walkWeight: 1 }).stopCode, 'FAR', 'minutes as they are: the later leave');
   assert.equal(leaveBy(f).stopCode, 'NEAR', 'in the heat: 100 s at home is not worth 340 s more walking');
-  assert.equal(WALK.sunWeight, 1.5);
 });
 
 test('for a class in a room two stops serve, the walk on from each stop counts sunWeight times, as in the ranking', () => {
@@ -177,47 +154,18 @@ test('for a class in a room two stops serve, the walk on from each stop counts s
   const walkByStopS = Object.fromEntries(Object.entries(room.walkM).map(([code, m]) => [code, Math.round(m / 1.3)]));
   const extraS = walkByStopS.CLB - walkByStopS.COM3;
   assert.ok(extraS > 20, `CLB is further from COM1: ${extraS} s`);
-  const now = Date.UTC(2026, 7, 27, 1, 0);
-  const stop = (code) => ({ code, name: code, lat: 0, lon: 0 });
-  const rideS = 4 * RIDE.secondsPerHop;
-  const opt = (svc, to, boardS) => ({
-    stop: stop('HOME'),
-    svc,
-    distM: 100,
-    walkS: 100,
-    hops: 4,
-    boardS,
-    rideS,
-    totalS: boardS + rideS,
-    quality: 'live',
-    arrival: null,
-    fetchedAt: now,
-    fromMs: now,
-    ambiguousBerth: false,
-    to: stop(to),
-  });
+  const opt = (svc, to, boardS) => best({ stop: stop('HOME'), svc, boardS, totalS: boardS + best().rideS, to: stop(to) });
   const toCom3 = opt('D1', 'COM3', 1600);
   const toClb = opt('D2', 'CLB', 1610);
   const endWalk = (o) => walkByStopS[o.to.code];
-  const sa = {
-    code: 'HOME',
-    arrivals: [
-      { svc: 'D1', etaS: 1600, crowd: null, plate: null, berth: null },
-      { svc: 'D2', etaS: 1610, crowd: null, plate: null, berth: null },
-    ],
-    fetchedAt: now,
-    stale: false,
-    available: true,
-  };
+  const row = (svc, etaS) => ({ ...arrivals(etaS / 60).arrivals[0], svc });
   const f = {
+    ...base,
     options: [toCom3, toClb],
-    candidates: [],
-    graph: { stops: [], routes: {}, headwayS: { D1: 3600, D2: 3600 } },
-    byStop: new Map([['HOME', sa]]),
-    walkAllS: null,
-    nowMs: now,
+    graph: { ...GRAPH, headwayS: { D1: 3600, D2: 3600 } },
+    byStop: new Map([['HOME', { ...arrivals(), code: 'HOME', arrivals: [row('D1', 1600), row('D2', 1610)] }]]),
     endWalk,
-    arriveBy: { atMs: now + 40 * 60_000, venueWalkS: walkByStopS.COM3, walkByStopS, fullBusMargin: false },
+    arriveBy: { atMs: NOW + 40 * MIN, venueWalkS: walkByStopS.COM3, walkByStopS, fullBusMargin: false },
   };
   assert.equal(leaveBy({ ...f, walkWeight: 1 }).toCode, 'CLB', 'minutes as they are: the later leave');
   const cost = (o) => o.totalS + endWalk(o) + (WALK.sunWeight - 1) * footS(o, endWalk(o));

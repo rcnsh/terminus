@@ -21,6 +21,7 @@ import { GRAPH } from '../src/answer/graph.ts';
 import { FROZEN_NOW } from './_stubs.mjs';
 import { withoutMeasuredHeadways } from './_headways.mjs';
 import { onRide, rideLength } from './_ride.mjs';
+import { TWO_BUS_LEAVE } from './_twobus.mjs';
 
 withoutMeasuredHeadways();
 
@@ -254,31 +255,6 @@ test('the evening trip home, on the bus you said, rides until that bus has got y
   assert.equal((await answerPhase(leaveAt(now - 10 * MIN), rec, at, end)).phase, 'arrived');
 });
 
-const TWO_BUS_LEAVE = {
-  at: '2026-08-27T01:17:40Z',
-  estimated: false,
-  svc: 'K',
-  stop: 'PGP',
-  stopCode: 'PGP',
-  board: '2026-08-27T01:23:00Z',
-  arrive: '2026-08-27T01:55:38Z',
-  note: null,
-  walkS: 300,
-  rideS: 855,
-  toStop: 'College Gr',
-  toCode: 'CG',
-  change: {
-    svc: 'P',
-    from: 'Kent Vale',
-    fromCode: 'KV',
-    stop: 'Kent Vale',
-    stopCode: 'KV',
-    reach: '2026-08-27T01:37:15Z',
-    board: '2026-08-27T01:42:00Z',
-    rideS: 818,
-    estimated: false,
-  },
-};
 const reach = Date.parse(TWO_BUS_LEAVE.change.reach);
 const board = Date.parse(TWO_BUS_LEAVE.change.board);
 const onTwo = (plan) => tripOf(leaveAt(FROZEN_NOW), { rec: { kind: 'boarded', at: FROZEN_NOW, boarded: plan } });

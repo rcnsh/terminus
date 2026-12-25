@@ -337,32 +337,7 @@ test('late whatever you do: the first bus you can catch, then the first second b
 import { laterChange, leaveOf, secondBusOf, tripEnd } from '../src/answer/trip.ts';
 import { planOfLeave, sameBus } from '../src/answer/plan.ts';
 import { secondLeavesMs } from '../src/answer/phase.ts';
-
-const TWO_BUS_LEAVE = {
-  at: '2026-08-27T01:17:40Z',
-  estimated: false,
-  svc: 'K',
-  stop: 'PGP',
-  stopCode: 'PGP',
-  board: '2026-08-27T01:23:00Z',
-  arrive: '2026-08-27T01:55:38Z',
-  note: null,
-  walkS: 300,
-  rideS: 855,
-  toStop: 'College Gr',
-  toCode: 'CG',
-  change: {
-    svc: 'P',
-    from: 'Kent Vale',
-    fromCode: 'KV',
-    stop: 'Kent Vale',
-    stopCode: 'KV',
-    reach: '2026-08-27T01:37:15Z',
-    board: '2026-08-27T01:42:00Z',
-    rideS: 818,
-    estimated: false,
-  },
-};
+import { TWO_BUS_LEAVE } from './_twobus.mjs';
 
 test('a plan that changes buses: the first bus to the change, the second to the end, and back to the same leave-by', () => {
   const plan = planOfLeave(TWO_BUS_LEAVE, true, 'CG');

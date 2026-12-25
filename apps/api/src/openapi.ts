@@ -77,23 +77,28 @@ const BAD_TOKEN_429 = {
 };
 const CROSS_SITE = 'The request came from another site with this browser’s session cookie.';
 
-type Operation = { security?: Record<string, unknown>[]; responses?: Record<string, { description: string }> };
+const UPDATE_REQUIRED_426 = errorResponse(
+  'The app is older than the oldest version still served (`x-terminus-client` names it). It should ask the user to update, and stop asking until then. ' +
+    'A request without that header (the website, API keys) is never refused this way.',
+  { error: 'Update terminus to keep using it.', update: true },
+);
+
+type Operation = { security?: Record<string, unknown>[]; responses: Record<string, { description: string }> };
 
 function withCommonErrors(spec: Record<string, unknown>): Record<string, unknown> {
   const paths = spec.paths as Record<string, Record<string, Operation>>;
   for (const [path, ops] of Object.entries(paths)) {
     const session = path === '/api/me' || path.startsWith('/api/me/') || path === '/api/auth/app/merge';
+    const signIn = path.startsWith('/api/auth/') || path.startsWith('/auth/') || path.startsWith('/api/pair');
     const limitedByIp =
       ['/api/health', '/api/status.json'].includes(path) ||
       path.startsWith('/api/admin/') ||
       path.startsWith('/download/') ||
       path.startsWith('/api/timelapse/');
     for (const [method, op] of Object.entries(ops)) {
-      if (!op || typeof op !== 'object' || !op.responses) continue;
       const r = op.responses;
       const needs = !Array.isArray(op.security) || op.security.length > 0;
-      if (needs || path.startsWith('/api/auth/') || path.startsWith('/auth/') || path.startsWith('/api/pair'))
-        r['503'] ??= ACCOUNTS_DOWN_503;
+      if (needs || signIn) r['503'] ??= ACCOUNTS_DOWN_503;
       if (session) {
         r['401'] ??= NO_SESSION_401;
         r['429'] ??= path === '/api/auth/app/merge' ? BAD_TOKEN_429 : ACCOUNT_429;
@@ -102,27 +107,8 @@ function withCommonErrors(spec: Record<string, unknown>): Record<string, unknown
         }
       }
       if (limitedByIp) r['429'] ??= slowDown('Too many requests from this IP. Wait for `Retry-After`.');
-    }
-  }
-  return withUpdateRequired(spec);
-}
-
-const UPDATE_REQUIRED_426 = errorResponse(
-  'The app is older than the oldest version still served (`x-terminus-client` names it). It should ask the user to update, and stop asking until then. ' +
-    'A request without that header (the website, API keys) is never refused this way.',
-  { error: 'Update terminus to keep using it.', update: true },
-);
-
-function withUpdateRequired(spec: Record<string, unknown>): Record<string, unknown> {
-  const paths = spec.paths as Record<string, Record<string, { security?: { bearer?: unknown }[]; responses?: Record<string, unknown> }>>;
-  for (const [path, ops] of Object.entries(paths)) {
-    const me = path === '/api/me' || path.startsWith('/api/me/');
-    if (!me && (path.startsWith('/api/auth/') || path.startsWith('/auth/') || path.startsWith('/api/pair'))) continue;
-    for (const [method, op] of Object.entries(ops)) {
-      if (!op || typeof op !== 'object' || !op.responses) continue;
-      if (method === 'delete' && (path === '/api/me' || path === '/api/me/push')) continue;
-      const bearer = op.security === undefined || op.security.some((s) => s && 'bearer' in s);
-      if (bearer) op.responses['426'] ??= UPDATE_REQUIRED_426;
+      const updatable = !signIn && !(method === 'delete' && (path === '/api/me' || path === '/api/me/push'));
+      if (updatable && (op.security === undefined || op.security.some((s) => 'bearer' in s))) r['426'] ??= UPDATE_REQUIRED_426;
     }
   }
   return spec;

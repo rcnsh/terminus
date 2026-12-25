@@ -33,6 +33,18 @@ test('a cache that cannot be written to still serves the good answer, and marks 
   assert.equal(await cache.match('https://terminus.internal/test-failed/A'), undefined, 'no failure memo for a good answer');
 });
 
+test('a cached answer that is not JSON is a miss, not a crash', async () => {
+  const cache = installGlobals(null);
+  let calls = 0;
+  const o = options({ fetch: async () => (calls++, { value: 2, fetchedAt: FROZEN_NOW }) });
+  cache._store.set(o.key, { body: new TextEncoder().encode('{"fetchedAt": 1, trunc').buffer, headers: {}, expiresAt: FROZEN_NOW + 60_000 });
+  const out = await cachedFetch(o);
+  await o.ctx.settle();
+  assert.equal(out.value, 2);
+  assert.equal(out.available, true);
+  assert.equal(calls, 1);
+});
+
 const marker = async (cache) => (await cache.match('https://terminus.internal/test/A/pending')).text();
 
 function gate() {
