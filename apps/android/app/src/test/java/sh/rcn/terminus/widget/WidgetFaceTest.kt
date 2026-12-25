@@ -30,7 +30,7 @@ class WidgetFaceTest {
     private fun fresh(a: NextAnswer): Long = a.card?.staleAtMs?.minus(1) ?: Instant.parse("2026-08-27T01:05:00Z").toEpochMilli()
 
     private fun face(a: NextAnswer, error: String? = null, now: Long = fresh(a)) =
-        Face.of(true, Mode.Timetable, a, error, null, now) { "%tR".format(it) }
+        Face.of(true, Mode.Timetable, a, error, null, now) { "%tR".format(Instant.ofEpochMilli(it).atZone(ZoneId.of("Asia/Singapore"))) }
 
     private fun load(name: String, sub: String = "") = NextAnswer.parse(JSONObject(File(File(dir, sub), name).readText()))
 
