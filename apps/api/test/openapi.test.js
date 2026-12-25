@@ -206,6 +206,14 @@ async function startApp(w, address = 'app@u.nus.edu') {
   w.approveLink = /\/auth\/approve\?r=([A-Za-z0-9_-]+)/.exec(w.email.sent.at(-1).text)[1];
 }
 
+const emailed = async (w) => {
+  await w.call('/api/auth/login', { method: 'POST', body: { email: 'new@u.nus.edu' } });
+  w.code = w.email.lastCode();
+  w.t = w.email.lastToken();
+};
+const pairing = async (w) => {
+  w.code = (await (await w.call('/api/me/pair-code', { method: 'POST', auth: 'cookie' })).json()).code;
+};
 const mailFails = (w) => {
   w.email.send = async () => {
     throw new Error('send failed');
@@ -220,6 +228,9 @@ const r2Fails = (w) => {
   w.env.FILES.get = async () => {
     throw new Error('R2 down');
   };
+};
+const noFiles = (w) => {
+  w.env.FILES = downloads({});
 };
 const etagOf = (path) => async (w) => {
   w.etag = (await w.call(path, { auth: 'cookie' })).headers.get('etag');
@@ -384,44 +395,14 @@ const CASES = [
   ['POST /api/auth/login', 403, { headers: cross, body: { email: 'new@u.nus.edu' } }],
   ['POST /api/auth/login', 502, { before: mailFails, body: { email: 'new@u.nus.edu' } }],
   ['POST /api/auth/login', 502, { before: accountsFail, body: { email: 'new@u.nus.edu' }, why: 'the account database is down' }],
-  [
-    'POST /api/auth/code',
-    200,
-    {
-      before: async (w) => {
-        await w.call('/api/auth/login', { method: 'POST', body: { email: 'new@u.nus.edu' } });
-        w.code = w.email.lastCode();
-      },
-      body: (w) => ({ email: 'new@u.nus.edu', code: w.code }),
-    },
-  ],
+  ['POST /api/auth/code', 200, { before: emailed, body: (w) => ({ email: 'new@u.nus.edu', code: w.code }) }],
   ['POST /api/auth/code', 400, { body: { email: 'new@u.nus.edu', code: 'ABCDEF' } }],
   ['POST /api/auth/code', 403, { headers: cross, body: { email: 'new@u.nus.edu', code: 'ABCDEF' } }],
   ['POST /api/auth/code', 429, { block: ['RL_AUTH'], body: { email: 'new@u.nus.edu', code: 'ABCDEF' } }],
-  [
-    'GET /auth/verify',
-    200,
-    {
-      before: async (w) => {
-        await w.call('/api/auth/login', { method: 'POST', body: { email: 'new@u.nus.edu' } });
-        w.t = w.email.lastToken();
-      },
-      path: (w) => `/auth/verify?t=${w.t}`,
-    },
-  ],
+  ['GET /auth/verify', 200, { before: emailed, path: (w) => `/auth/verify?t=${w.t}` }],
   ['GET /auth/verify', 400, { path: '/auth/verify?t=nope' }],
   ['GET /auth/verify', 429, { block: ['RL_PUBLIC'], path: '/auth/verify?t=nope' }],
-  [
-    'POST /auth/verify',
-    303,
-    {
-      before: async (w) => {
-        await w.call('/api/auth/login', { method: 'POST', body: { email: 'new@u.nus.edu' } });
-        w.t = w.email.lastToken();
-      },
-      form: (w) => ({ t: w.t }),
-    },
-  ],
+  ['POST /auth/verify', 303, { before: emailed, form: (w) => ({ t: w.t }) }],
   ['POST /auth/verify', 400, { form: { t: 'nope' } }],
   ['POST /auth/verify', 403, { headers: cross, form: { t: 'nope' } }],
   ['POST /api/auth/anon', 201, { body: { name: 'Pixel 8', platform: 'android' } }],
@@ -482,29 +463,11 @@ const CASES = [
   ['POST /api/auth/logout', 200, { auth: 'cookie' }],
   ['POST /api/auth/logout', 200, { why: 'signed out already' }],
   ['POST /api/auth/logout', 403, { auth: 'cookie', headers: cross }],
-  [
-    'POST /api/pair',
-    200,
-    {
-      before: async (w) => {
-        w.code = (await (await w.call('/api/me/pair-code', { method: 'POST', auth: 'cookie' })).json()).code;
-      },
-      body: (w) => ({ code: w.code, name: 'Tablet' }),
-    },
-  ],
+  ['POST /api/pair', 200, { before: pairing, body: (w) => ({ code: w.code, name: 'Tablet' }) }],
   ['POST /api/pair', 400, { body: { code: 'ZZZZZZ' } }],
   ['POST /api/pair', 429, { block: ['RL_AUTH'], body: { code: 'ZZZZZZ' } }],
   ['POST /api/pair', 429, { block: ['RL_PAIR'], body: { code: 'ZZZZZZ' } }],
-  [
-    'POST /api/pair/check',
-    200,
-    {
-      before: async (w) => {
-        w.code = (await (await w.call('/api/me/pair-code', { method: 'POST', auth: 'cookie' })).json()).code;
-      },
-      body: (w) => ({ code: w.code }),
-    },
-  ],
+  ['POST /api/pair/check', 200, { before: pairing, body: (w) => ({ code: w.code }) }],
   ['POST /api/pair/check', 400, { body: { code: 'ZZZZZZ' } }],
   ['POST /api/pair/check', 429, { block: ['RL_PAIR'], body: { code: 'ZZZZZZ' } }],
 
@@ -658,15 +621,7 @@ const CASES = [
   ['GET /map/campus.pmtiles', 200, {}],
   ['GET /map/campus.pmtiles', 206, { headers: { range: 'bytes=0-9' } }],
   ['GET /map/campus.pmtiles', 304, { before: etagOf('/map/campus.pmtiles'), headers: (w) => ({ 'if-none-match': w.etag }) }],
-  [
-    'GET /map/campus.pmtiles',
-    404,
-    {
-      before: (w) => {
-        w.env.FILES = downloads({});
-      },
-    },
-  ],
+  ['GET /map/campus.pmtiles', 404, { before: noFiles }],
   ['GET /map/campus.pmtiles', 416, { headers: { range: 'bytes=1000-' } }],
   ['GET /map/campus.pmtiles', 429, { block: ['RL_MAP'] }],
   ['GET /map/campus.pmtiles', 503, { before: r2Fails }],
@@ -694,38 +649,14 @@ const CASES = [
 
   ['GET /download/latest.json', 200, {}],
   ['GET /download/latest.json', 304, { before: etagOf('/download/latest.json'), headers: (w) => ({ 'if-none-match': w.etag }) }],
-  [
-    'GET /download/latest.json',
-    404,
-    {
-      before: (w) => {
-        w.env.FILES = downloads({});
-      },
-    },
-  ],
+  ['GET /download/latest.json', 404, { before: noFiles }],
   ['GET /download/latest.json', 429, { block: ['RL_PUBLIC'] }],
   ['GET /download/latest.json', 503, { before: (w) => delete w.env.FILES }],
   ['GET /download/android', 200, {}],
-  [
-    'GET /download/android',
-    404,
-    {
-      before: (w) => {
-        w.env.FILES = downloads({});
-      },
-    },
-  ],
+  ['GET /download/android', 404, { before: noFiles }],
   ['GET /download/mac', 200, {}],
   ['GET /download/appcast.xml', 200, {}],
-  [
-    'GET /download/appcast.xml',
-    404,
-    {
-      before: (w) => {
-        w.env.FILES = downloads({});
-      },
-    },
-  ],
+  ['GET /download/appcast.xml', 404, { before: noFiles }],
   ['GET /download/releases/{version}/{file}', 200, { path: `/download/releases/${API_VERSION}/terminus-${API_VERSION}.apk` }],
   ['GET /download/releases/{version}/{file}', 404, { path: '/download/releases/1.0.0/terminus-1.0.0.apk' }],
 ];

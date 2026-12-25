@@ -15,8 +15,6 @@ import { t } from './dom.js';
 import { PHASES, parallax, phaseAt } from './daylight.js';
 import { STARS, starTop } from '../assets/stars.js';
 
-export { phaseAt } from './daylight.js';
-
 export const NightSky = ({ from = 0 }) => html`
   <span class="night-sky" aria-hidden="true">
     ${STARS.map(([x, y, a], i) => x >= from && html`<span class="star" key=${i} style=${{ left: `${x * 100}%`, top: starTop(y), opacity: a }}></span>`)}
