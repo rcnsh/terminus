@@ -5,6 +5,7 @@ import { allLandmarks } from '../answer/landmarks.ts';
 import { residenceList } from '../answer/residences.ts';
 import { indexGraph } from '../answer/resolve.ts';
 import { lineVia } from '../answer/via.ts';
+import { median } from '../ops/etamodel.ts';
 import { type Tagged, tagged } from '../http.ts';
 import { listOf, m } from '../i18n.ts';
 import type { Graph, Stop } from '../types.ts';
@@ -67,12 +68,6 @@ const PAD = 60;
 const METERS_PER_DEG_LAT = 111_320;
 const CORE_RADIUS_FACTOR = 3;
 
-function median(nums: number[]): number {
-  const s = nums.slice().sort((a, b) => a - b);
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
-}
-
 export function buildCampusMap(graph: Graph): CampusMap {
   const stops = graph.stops;
   const clat = median(stops.map((s) => s.lat));
@@ -112,15 +107,7 @@ export function buildCampusMap(graph: Graph): CampusMap {
     };
   }
 
-  const servicesAt = new Map<string, string[]>();
-  for (const [svc, seq] of Object.entries(graph.routes ?? {})) {
-    for (const code of seq) {
-      const list = servicesAt.get(code) ?? [];
-      if (!list.includes(svc)) list.push(svc);
-      servicesAt.set(code, list);
-    }
-  }
-  const byCode = new Map(stops.map((s) => [s.code, s]));
+  const idx = indexGraph(graph);
 
   const projected: ProjectedStop[] = stops.map((s) => {
     const { x, y } = project(s);
@@ -133,13 +120,12 @@ export function buildCampusMap(graph: Graph): CampusMap {
       y,
       lat: s.lat,
       lon: s.lon,
-      services: servicesAt.get(s.code) ?? [],
+      services: [...(idx.servingStop.get(s.code) ?? [])],
       core: isCore(s.code),
     };
   });
 
-  const idx = indexGraph(graph);
-  const plate = (code: string | undefined) => (code ? (byCode.get(code)?.name ?? code).replaceAll(' ', '\u00a0') : '');
+  const plate = (code: string | undefined) => (code ? (idx.byCode.get(code)?.name ?? code).replaceAll(' ', '\u00a0') : '');
   const routes: Record<string, ProjectedRoute> = {};
   for (const [svc, seq] of Object.entries(graph.routes ?? {})) {
     const closes = seq.length > 2 && seq[0] === seq[seq.length - 1];
@@ -152,7 +138,7 @@ export function buildCampusMap(graph: Graph): CampusMap {
       line:
         shape?.line ??
         seq.flatMap((c) => {
-          const st = byCode.get(c);
+          const st = idx.byCode.get(c);
           return st ? [[st.lon, st.lat] as [number, number]] : [];
         }),
       shaped: Boolean(shape),
@@ -177,7 +163,6 @@ const CURATED_LABELS: Record<string, string> = {
   UTOWN: 'University Town',
   PGP: "Prince George's Park Residences",
   CLB: 'Central Library',
-  CLIB: 'Central Library',
   CNLIB: 'Central Library (C J Koh)',
   MUSEUM: 'NUS Museum',
   UHALL: 'University Hall',
@@ -185,8 +170,6 @@ const CURATED_LABELS: Record<string, string> = {
   YIH: 'Yusof Ishak House',
   LKCNHM: 'Lee Kong Chian Natural History Museum',
   UCC: 'University Cultural Centre',
-  KV: 'Kent Vale',
-  HSSML: 'Hon Sui Sen Memorial Library',
   RH: 'Raffles Hall',
   KEVII: 'King Edward VII Hall',
   TEMB: 'Tembusu College',

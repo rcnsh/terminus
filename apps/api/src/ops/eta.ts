@@ -3,6 +3,7 @@ import { GRAPH } from '../answer/graph.ts';
 import { shapeFor, type RouteShape } from '../map/campus.ts';
 import { type DayFile, dayKey, lineKeys, serviceDate, windowOf } from '../map/timelapse.ts';
 import { collecting } from './collect.ts';
+import { median } from './etamodel.ts';
 import { aeSql } from './analytics.ts';
 import { sharedColumns } from '../analytics-rows.ts';
 import { SGT_MS } from '../config.ts';
@@ -226,7 +227,6 @@ export async function predictionsFor(env: Env, date: string, nowMs: number, fetc
       w: Number(r.w) >= 1 ? Number(r.w) : 1,
       ...(r.berth ? { berth: String(r.berth) } : {}),
     }))
-    .filter((p) => p.t >= open && p.t < close)
     .sort((a, b) => a.t - b.t);
 }
 
@@ -290,9 +290,7 @@ export interface EtaStats {
 export function statsOf(errs: number[]): EtaStats {
   const n = errs.length;
   if (!n) return { n, medianS: null, within1: null, late2: null, early1: null };
-  const sorted = [...errs].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  const medianS = sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+  const medianS = Math.round(median(errs));
   const share = (f: (e: number) => boolean) => Math.round((errs.filter(f).length / n) * 1000) / 1000;
   return { n, medianS, within1: share((e) => Math.abs(e) <= 60), late2: share((e) => e > 120), early1: share((e) => e < -60) };
 }

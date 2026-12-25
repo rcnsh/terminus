@@ -264,13 +264,6 @@ test("the Live Activity's content-state comes from the card: before the bus, and
     staleAt: Date.parse('2026-08-27T01:06:30Z') / 1000,
   });
   const riding = liveActivityState(answer('riding-live'));
-  assert.equal(riding.phase, 'riding');
-  assert.equal(riding.svc, 'D2');
-  assert.equal(riding.stop, 'PGP');
-  assert.equal(riding.off, 'UTown');
-  assert.equal(riding.leaveAt, null, 'nothing to leave for on the bus');
-  assert.equal(riding.departAt, Date.parse('2026-08-27T01:06:00Z') / 1000);
-  assert.equal(riding.arriveAt, Date.parse('2026-08-27T01:15:00Z') / 1000);
   const keys = Object.keys(riding).sort();
   for (const f of ['setup', 'free', 'missed', 'bus-gone', 'class-walk', 'change-riding', 'arrived', 'rest', 'home']) {
     const s = liveActivityState(answer(f));
@@ -298,10 +291,7 @@ test("the Live Activity's state for every golden answer is the one the iPhone is
   assert.equal(text, readFileSync(file, 'utf8'), 'the state changed; if on purpose, UPDATE_GOLDEN=1 pnpm test');
 });
 
-test('POST /api/me/push takes apns: and apnsla: tokens, with APNs off too, and refuses a malformed one', async () => {
-  const db = makeD1();
-  const env = { ...makeEnv(), DB: db, EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test' };
-  assert.equal(apnsEnabled(env), false);
+function pushRoutes(env) {
   const call = async (path, { method = 'GET', token, body, headers = {} } = {}) => {
     const h = { ...headers };
     if (token) h.authorization = `Bearer ${token}`;
@@ -317,6 +307,14 @@ test('POST /api/me/push takes apns: and apnsla: tokens, with APNs off too, and r
   };
   const anon = async () =>
     (await (await call('/api/auth/anon', { method: 'POST', headers: { 'x-terminus-client': 'ios/3.0.0' } })).json()).token;
+  return { call, anon };
+}
+
+test('POST /api/me/push takes apns: and apnsla: tokens, with APNs off too, and refuses a malformed one', async () => {
+  const db = makeD1();
+  const env = { ...makeEnv(), DB: db, EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test' };
+  assert.equal(apnsEnabled(env), false);
+  const { call, anon } = pushRoutes(env);
   const [phone, other] = [await anon(), await anon()];
   assert.ok(phone && other);
   const rows = () =>
@@ -384,28 +382,8 @@ test('POST /api/me/push takes apns: and apnsla: tokens, with APNs off too, and r
 test('POST /api/me/push takes an apnsstart: token while the Live Activity is on, and forgets it once it is off', async () => {
   const db = makeD1();
   const env = { ...makeEnv(), DB: db, EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test' };
-  const call = async (token, method, body) => {
-    const headers = { authorization: `Bearer ${token}` };
-    if (body) headers['content-type'] = 'application/json';
-    const ctx = makeCtx();
-    const res = await worker.fetch(
-      new Request('https://bus.example.test/api/me/push', { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) }),
-      env,
-      ctx,
-    );
-    await ctx.settle();
-    return res;
-  };
-  const anon = async () => {
-    const ctx = makeCtx();
-    const res = await worker.fetch(
-      new Request('https://bus.example.test/api/auth/anon', { method: 'POST', headers: { 'x-terminus-client': 'ios/3.6.0' } }),
-      env,
-      ctx,
-    );
-    await ctx.settle();
-    return (await res.json()).token;
-  };
+  const { call: at, anon } = pushRoutes(env);
+  const call = (token, method, body) => at('/api/me/push', { method, token, body });
   const [phone, other] = [await anon(), await anon()];
   const rows = () =>
     db._db

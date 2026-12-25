@@ -159,17 +159,6 @@ test('when the fresh answer fails, the old card stays and says its times are old
   setNow(NINE);
 });
 
-test('when it fails with something left in today’s kept plan, that plan answers instead', async () => {
-  setNow(NINE + minutes(20));
-  const app = await openApp({ keptNext: CARD, keptDay: DAY, keptAt: NINE });
-  const cached = { headers: { 'x-terminus-cached': String(NINE) } };
-  await app.day()[0].answer(DAY, cached);
-  await app.next()[0].answer(CARD, cached);
-  assert.ok($('#tab-now .offline-plan'));
-  assert.equal(isOldCard(), false);
-  setNow(NINE);
-});
-
 test('a kept answer from yesterday is never shown, even when nothing else comes', async () => {
   setNow(NINE + minutes(24 * 60));
   const app = await openApp({ keptNext: CARD, keptDay: DAY, keptAt: NINE });

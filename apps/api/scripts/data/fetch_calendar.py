@@ -21,9 +21,10 @@ import argparse
 import datetime as dt
 import json
 import pathlib
-import urllib.error
 import urllib.parse
 import urllib.request
+
+from route_shapes import OPENER
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 NUSMODS = (
@@ -36,18 +37,6 @@ HOLIDAYS = (
 )
 
 MAX_BYTES = 5_000_000
-
-
-class HttpsRedirects(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect only to https: what comes back is committed."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if urllib.parse.urlsplit(newurl).scheme != "https":
-            raise urllib.error.HTTPError(req.full_url, code, "redirect to plain http refused", headers, fp)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-OPENER = urllib.request.build_opener(HttpsRedirects)
 
 
 def get_json(url: str):

@@ -40,14 +40,14 @@ Writes:
 
 import heapq
 import json
-import math
 import statistics
 import sys
-import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date
 from pathlib import Path
+
+from route_shapes import MAX_BYTES, OPENER, haversine
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO = ROOT.parent.parent
@@ -107,31 +107,6 @@ def stop_orders(o, at=""):
         for i, v in enumerate(o):
             found.update(stop_orders(v, f"{at}/{i}"))
     return found
-
-
-def haversine(a, b):
-    lat1, lon1 = a
-    lat2, lon2 = b
-    r = 6_371_000
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp, dl = p2 - p1, math.radians(lon2 - lon1)
-    s = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * r * math.asin(min(1, math.sqrt(s)))
-
-
-MAX_BYTES = 100_000_000
-
-
-class HttpsRedirects(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect only to https: what comes back is committed."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if urllib.parse.urlsplit(newurl).scheme != "https":
-            raise urllib.error.HTTPError(req.full_url, code, "redirect to plain http refused", headers, fp)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-OPENER = urllib.request.build_opener(HttpsRedirects)
 
 
 def fetch(url, data=None):
@@ -435,30 +410,29 @@ def main():
     }, indent=1) + "\n")
     print("landmarks:", {c: m["stops"] for c, m in marks.items()})
 
-    if RES_FILE.exists():
-        ways = {e["id"]: e for e in json.loads(RES_FILE.read_text())["elements"] if e["type"] == "way"}
-        res = {}
-        for code, r in RESIDENCES.items():
-            areas = [[[round(p["lat"], 5), round(p["lon"], 5)] for p in ways[w]["geometry"]] for w in r["ways"] if w in ways]
-            if not areas:
-                print(f"  {code}: no outline")
-                continue
-            pts = [pt for a in areas for pt in a]
-            centre = (statistics.fmean(p[0] for p in pts), statistics.fmean(p[1] for p in pts))
-            walks = sorted((m, c) for c in stop_pt if (m := routed(c, centre)) is not None)
-            if not walks:
-                print(f"  {code}: no stop reachable on foot")
-                continue
-            best = walks[0][0]
-            serving = {c: round(m) for m, c in walks if m <= best + 150}
-            serving = dict(list(serving.items())[:2])
-            res[code] = {"name": r["name"], **({"common": True} if r.get("common") else {}), "stops": serving, "areas": areas}
-        emit("residences.json", json.dumps({
-            "generated": date.today().isoformat(),
-            "source": "outlines from OpenStreetMap (ODbL); serving stops by path distance; scripts/data/walk_routes.py",
-            "residences": res,
-        }, separators=(",", ":")) + "\n")
-        print("residences:", {c: r["stops"] for c, r in res.items()})
+    ways = {e["id"]: e for e in json.loads(RES_FILE.read_text())["elements"] if e["type"] == "way"}
+    res = {}
+    for code, r in RESIDENCES.items():
+        areas = [[[round(p["lat"], 5), round(p["lon"], 5)] for p in ways[w]["geometry"]] for w in r["ways"] if w in ways]
+        if not areas:
+            print(f"  {code}: no outline")
+            continue
+        pts = [pt for a in areas for pt in a]
+        centre = (statistics.fmean(p[0] for p in pts), statistics.fmean(p[1] for p in pts))
+        walks = sorted((m, c) for c in stop_pt if (m := routed(c, centre)) is not None)
+        if not walks:
+            print(f"  {code}: no stop reachable on foot")
+            continue
+        best = walks[0][0]
+        serving = {c: round(m) for m, c in walks if m <= best + 150}
+        serving = dict(list(serving.items())[:2])
+        res[code] = {"name": r["name"], **({"common": True} if r.get("common") else {}), "stops": serving, "areas": areas}
+    emit("residences.json", json.dumps({
+        "generated": date.today().isoformat(),
+        "source": "outlines from OpenStreetMap (ODbL); serving stops by path distance; scripts/data/walk_routes.py",
+        "residences": res,
+    }, separators=(",", ":")) + "\n")
+    print("residences:", {c: r["stops"] for c, r in res.items()})
 
     venues_doc["venues"] = dict(sorted(venues.items()))
     venues_doc["generated"] = date.today().isoformat()

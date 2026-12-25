@@ -150,6 +150,7 @@ test('answered from the kept plan, the old answer under that line still mutes th
   await app.day()[0].answer(DAY, keptAt(NINE));
   await app.next()[0].answer(CARD, keptAt(NINE));
   assert.ok($('#tab-now .offline-plan'));
+  assert.equal(isOldCard(), false);
   assert.equal(isOld(), true);
 });
 
