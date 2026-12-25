@@ -948,7 +948,7 @@ private let whole = [morning, gapHome, afternoon, home]
         KeptClock.keep()
         await askForAList(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list(date: "2026-08-26")))
-        XCTAssertEqual(app.day?.date, "2026-08-26")
+        await FakeServer.until("last night's list") { app.day?.date == "2026-08-26" }
         ServerClock.assume(skew: parseISODate("2026-08-27T01:00:00Z")!.timeIntervalSinceNow)
         KeptClock.keep()
         KeptDay.keep(try list(), asked: KeptDay.ask(), at: ServerClock.now)
@@ -968,7 +968,8 @@ private let whole = [morning, gapHome, afternoon, home]
             await out(signal, 1)
             await release(signal, 0, say: reply(try answer("class-walk")))
             await alert?.value
-            XCTAssertEqual(WidgetStore.day()?.items.map(\.key), how == "a skipped day" ? [] : [morning, gapHome, home], how)
+            let left = how == "a skipped day" ? [] : [morning, gapHome, home]
+            await FakeServer.until("\(how) is kept") { WidgetStore.day()?.items.map(\.key) == left }
         }
     }
 
@@ -1064,7 +1065,7 @@ private let whole = [morning, gapHome, afternoon, home]
             assertKept(whole, "at once, kept: \(kept)")
             await release(signal, 0, say: reply(try answer("class-bus")))
             await out(FakeServer.day, 1)
-            XCTAssertEqual(shown(app), whole, "once taken, kept: \(kept)")
+            await FakeServer.until("once taken, kept: \(kept)") { self.shown(app) == whole }
             assertKept(whole, "once taken, kept: \(kept)")
             await release(FakeServer.day, 0, say: reply(try list(without: [afternoon])))
             await FakeServer.until("the next list is the server's") { self.shown(app) == self.without }
@@ -1108,7 +1109,7 @@ private let whole = [morning, gapHome, afternoon, home]
         XCTAssertEqual(shown(app), without)
         await release(signal, 1, say: reply(try answer("class-walk")))
         await release(signal, 0, say: reply(try answer("class-bus")))
-        XCTAssertEqual(shown(app), without, "the undo's reply came last")
+        await FakeServer.until("the undo's reply came last") { self.shown(app) == self.without }
         assertKept(without, "the undo's reply came last")
         app.undoRemove()
         XCTAssertEqual(shown(app), whole, "and back again")
@@ -1124,9 +1125,9 @@ private let whole = [morning, gapHome, afternoon, home]
         await undo(on: app)
         try await skipTheDay(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list(without: whole)))
-        XCTAssertEqual(shown(app), [])
+        await FakeServer.until("the rows") { self.shown(app) == [] }
         await release(signal, 0, say: reply(try answer("class-bus")))
-        XCTAssertEqual(shown(app), [], "the skip was pressed last")
+        await FakeServer.until("the skip was pressed last") { self.shown(app) == [] }
         assertKept([], "the skip was pressed last")
     }
 
@@ -1145,10 +1146,10 @@ private let whole = [morning, gapHome, afternoon, home]
         await out(FakeServer.day, 1)
         try await skipTheDay(app)
         for _ in 0..<2 { await release(FakeServer.day, 0, say: .init(status: 503)) }
-        XCTAssertEqual(shown(app), [])
+        await FakeServer.until("the rows") { self.shown(app) == [] }
         await press(back, on: app)
         await release(signal, 0, say: reply(try answer("class-walk")))
-        XCTAssertEqual(shown(app), whole)
+        await FakeServer.until("the rows") { self.shown(app) == whole }
         assertKept(whole, "back on campus")
     }
 
@@ -1163,7 +1164,7 @@ private let whole = [morning, gapHome, afternoon, home]
         await release(FakeServer.day, 0, say: reply(try list(without: [afternoon])))
         await release(signal, 0, say: reply(try answer("class-bus")))
         await out(FakeServer.day, 1)
-        XCTAssertEqual(shown(app), whole)
+        await FakeServer.until("the rows") { self.shown(app) == whole }
         assertKept(whole, "the undo was taken")
     }
 
