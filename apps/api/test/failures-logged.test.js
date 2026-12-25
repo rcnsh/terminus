@@ -2,22 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { makeD1 } from './_d1.mjs';
+import { logged as loggedBy } from './_quiet.mjs';
 import { exportAccount, sendFailure } from '../src/accounts/accounts.ts';
 import { takeShare } from '../src/accounts/mailshare.ts';
 import { loadDay } from '../src/answer/trip.ts';
 
 const NOW = Date.parse('2026-08-27T01:00:00Z');
 
-async function logged(fn) {
-  const lines = [];
-  const err = console.error;
-  console.error = (...a) => lines.push(a.map(String).join(' '));
-  try {
-    return { value: await fn(), lines };
-  } finally {
-    console.error = err;
-  }
-}
+const logged = (fn) => loggedBy(fn, ['error']);
 
 test('sign-in emails at their overall limit are logged, the sign of a flood no other limit holds', async () => {
   const keys = [];

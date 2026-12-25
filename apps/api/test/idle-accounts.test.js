@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeAnalytics, makeEnv, makeFetch, makeKV, named } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
+import { quietly } from './_quiet.mjs';
 import { IDLE_SWEEP, deleteIdleAccounts, runCron } from '../src/ops/monitor.ts';
 import { SWEEP_BUDGET_MS } from '../src/ops/sweeps.ts';
 
@@ -70,16 +71,6 @@ function world({ clear = async () => Response.json({ ok: true }) } = {}) {
   const env = { ...makeEnv(makeKV(), makeAnalytics()), DB, TRIPS, PUBLIC_ORIGIN: 'https://beta.terminus.run' };
   return { env, DB, slices, cleared, busy };
 }
-
-const quietly = async (fn) => {
-  const { error } = console;
-  console.error = () => {};
-  try {
-    return await fn();
-  } finally {
-    console.error = error;
-  }
-};
 
 const whole = (DB) => {
   const users = count(DB, 'users');

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeAnalytics, makeCtx, makeEnv, makeFetch, makeKV, named } from './_stubs.mjs';
+import { collected } from './_quiet.mjs';
 import { failureReason, getArrivals, noteFailure, renewToken } from '../src/feeds/fms.ts';
 import { scopeCache } from '../src/feeds/edgecache.ts';
 import { GateBusy } from '../src/feeds/feedgate.ts';
@@ -19,18 +20,6 @@ async function keep(kv, leftMs, version = VERSION) {
 }
 
 const kept = async (kv) => JSON.parse(await kv.get('auth:session'));
-
-async function collected(fn) {
-  const lines = [];
-  const { warn, error, log } = console;
-  console.warn = console.error = console.log = (...a) => lines.push(a.map(String).join(' '));
-  try {
-    await fn();
-  } finally {
-    Object.assign(console, { warn, error, log });
-  }
-  return lines;
-}
 
 function jwt(expMs, lifeMs) {
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');

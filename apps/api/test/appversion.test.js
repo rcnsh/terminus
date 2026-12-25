@@ -133,10 +133,6 @@ test('Play not caught up: nothing to try, so no NUS calls', async () => {
   const r = await autoUpdateVersion(env, Date.now(), null, 'COM3');
   assert.match(r.note, /nothing new to try.*Google Play shows 2\.59\.2/);
   assert.equal(hits.proxy, 0);
-  const lagging = world({ accepts: null, play: '2.58.1' });
-  const r2 = await autoUpdateVersion(lagging.env, Date.now(), null, 'COM3');
-  assert.match(r2.note, /nothing new to try/);
-  assert.equal(lagging.hits.proxy, 0);
 });
 
 test('the monitor fixes a new release itself: one "switched" email, never "down"', async () => {

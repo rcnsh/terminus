@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeAnalytics, makeEnv, makeFetch, makeKV, named } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
+import { collected } from './_quiet.mjs';
 import { DB_ALERT_BYTES, DB_MAX_BYTES } from '../src/ops/dbsize.ts';
 import { checkDatabaseSize, runCron } from '../src/ops/monitor.ts';
 
@@ -39,17 +40,7 @@ function world(bytes, { fails = () => false } = {}) {
   return { env, size, asked, keys, mails: () => env.EMAIL.sent.filter((m) => m.subject.includes('database')) };
 }
 
-const quietly = async (fn) => {
-  const { error } = console;
-  const said = [];
-  console.error = (...a) => said.push(a.join(' '));
-  try {
-    await fn();
-  } finally {
-    console.error = error;
-  }
-  return said;
-};
+const quietly = (fn) => collected(fn, ['error']);
 
 test('under the alert size a run asks nothing more and emails nobody', async () => {
   const over = world(DB_ALERT_BYTES);
