@@ -6018,7 +6018,12 @@ offset that turns with the road. A stop's `services` property is
 `" A1 D2 "`, spaces round each, so K never matches inside another code.
 The first view frames the stops and the whole line of each service that
 stays on campus, leaving out P's to the Botanic Gardens, the same rule as
-the apps (`coreBounds` in MapData.swift). The view stays on the map file
+the apps (`coreBounds` in MapData.swift). With location already allowed and
+a fix within 3 km of a stop, the map then opens on the nearest stop at zoom
+17, as the apps do. The browser may take seconds to give that fix, so it is
+dropped once the map has been used (`isMapUsed`: a service or stop picked,
+the map moved by hand, "Back to campus"), or the map would jump away from
+what was just opened (web-map-start.test.js). The view stays on the map file
 (`maxBounds`); with a sheet open the limit reaches past the file on the
 sheet's side (`underSheet`), so a line fitted beside the sheet isn't
 pushed behind it. MapLibre adds the camera's padding (a sheet's) to a
