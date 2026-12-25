@@ -800,6 +800,8 @@ final class SetupModel {
         guard let (api, s) = mine() else { return }
         busy = true
         defer { busy = false }
+        if devices == nil { await loadDevices() }
+        guard current(s) else { return }
         do {
             let code = try await api.pairCode()
             guard current(s) else { return }
@@ -820,8 +822,8 @@ final class SetupModel {
 
     var added: String?
 
-    func waitForNewDevice() async {
-        let known = Set((devices ?? []).map(\.id))
+    func waitForNewDevice(every poll: Duration = .seconds(3)) async {
+        var known = devices.map { Set($0.map(\.id)) }
         let code = pairCode
         let s = session()
         let until = pairCodeAt.addingTimeInterval(Self.pairCodeS)
@@ -832,12 +834,16 @@ final class SetupModel {
                 await loadDevices()
                 return
             }
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: poll)
             guard !Task.isCancelled, pairCode == code else { continue }
             guard let (api, _) = mine() else { return }
             guard let now = try? await api.devices() else { continue }
             guard current(s) else { return }
-            if let added = now.first(where: { !known.contains($0.id) }) {
+            guard let before = known else {
+                known = Set(now.map(\.id))
+                continue
+            }
+            if let added = now.first(where: { !before.contains($0.id) }) {
                 self.added = added.name ?? L("Device")
                 try? await Task.sleep(for: .seconds(1.2))
                 guard current(s) else { return }
