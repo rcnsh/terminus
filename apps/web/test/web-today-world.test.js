@@ -378,6 +378,18 @@ test('an email after two changes at once is not taken for the same person', asyn
   assert.doesNotMatch(nowText(), /GEA1000|CS2030|Home/);
 });
 
+test('what a page kept in browser storage is there when it opens again, until the browser forgets it', async () => {
+  const W = await opened();
+  localStorage.setItem('probe', 'kept');
+  await reopen(W);
+  assert.equal(localStorage.getItem('probe'), 'kept');
+  assert.equal(W.storage.probe, 'kept');
+  W.close();
+  W.storage = {};
+  await W.open();
+  assert.equal(localStorage.getItem('probe'), null);
+});
+
 for (const isStorageKept of [true, false]) {
   const forget = (W) => void (isStorageKept || (W.storage = {}));
   const where = isStorageKept ? '' : ', browser storage empty';
