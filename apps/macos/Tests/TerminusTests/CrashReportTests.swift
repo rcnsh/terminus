@@ -62,6 +62,13 @@ import Testing
     #expect(CrashReport.isMacCrash(callStackJSON: Data("not json".utf8)))
 }
 
+@Test func reportsWaitInTheAppsOwnFolderNotBesideOtherApps() {
+    let dir = CrashReportStore.standard.dir
+    #expect(dir.lastPathComponent == "CrashReports")
+    #expect(dir.deletingLastPathComponent().lastPathComponent == Bundle.main.bundleIdentifier ?? "terminus")
+    #expect(dir.deletingLastPathComponent().deletingLastPathComponent().path == (Bench.folder ?? AppData.support).path)
+}
+
 @Test func anAnswerDropsTheReportNoAnswerKeepsIt() {
     #expect(CrashReporter.shouldDrop(status: 204))
     #expect(CrashReporter.shouldDrop(status: 400))
