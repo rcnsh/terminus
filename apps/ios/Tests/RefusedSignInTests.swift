@@ -18,7 +18,7 @@ private let (first, second) = ("first-token", "second-token")
         keepWrites()
         app.clearLocal()
         await CampusStore.shared.readKept()
-        var all = FakeServer.account
+        var all = FakeServer.account.merging(FakeServer.newAccount(first)) { $1 }
         let today = OfflineDay.sgtDate(ServerClock.now)
         all[FakeServer.next] = .init(
             body: #"{"label":"Home of A","mode":"trip","places":[{"key":"home","label":"Home of A"}]}"#)
@@ -26,14 +26,7 @@ private let (first, second) = ("first-token", "second-token")
             body:
                 #"{"date":"\#(today)","items":[{"kind":"class","key":"trip-of-a","label":"A","title":"A","status":"later","startsAt":"\#(today)T23:00:00+08:00"}]}"#
         )
-        let profile = String(decoding: SetupFiles.profile!.data, as: UTF8.self)
-        all[anon] = .init(
-            status: 201,
-            body:
-                #"{"token":"\#(first)","me":{"email":null,"anonymous":true,"onboarding":"full"},"profile":\#(profile),"profileVersion":"\"0\""}"#
-        )
         all["GET /api/me"] = .init(body: #"{"email":null,"anonymous":true}"#)
-        all[save] = .init(body: profile, headers: ["etag": "\"1\""])
         all[pairing] = .init(body: #"{"token":"\#(second)"}"#)
         all["POST /api/auth/app/start"] = .init(body: #"{"request":"r","poll":"p","match":12}"#)
         all["POST /api/auth/app/poll"] = .init(body: #"{"status":"pending"}"#)

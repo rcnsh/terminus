@@ -18,7 +18,7 @@ struct NowScreen: View {
                         if case .nearby = shows {
                             NearbyList(now: now)
                         } else {
-                            SkyBand(road: road(shows, now)) { inks in
+                            SkyBand(road: shows.road(now: now)) { inks in
                                 CardHead(shows: shows, now: now).environment(\.inks, inks)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -88,20 +88,6 @@ struct NowScreen: View {
         let gone = max(band - SkyBand<EmptyView>.strip, 1)
         let start = gone * 0.5
         return min(1, max(0, 1 - Double((down - start) / (gone - start))))
-    }
-
-    private func road(_ shows: NowShows, _ now: Date) -> Road {
-        let r = shows.road(now: now)
-        return r.stop ? r : Road(stop: false, bus: nil, shuttle: r.shuttle)
-    }
-}
-
-private struct InksKey: EnvironmentKey { static let defaultValue = Inks.page }
-
-extension EnvironmentValues {
-    var inks: Inks {
-        get { self[InksKey.self] }
-        set { self[InksKey.self] = newValue }
     }
 }
 
@@ -200,18 +186,7 @@ private struct LeaveHead: View {
     @Environment(\.inks) private var inks
 
     var body: some View {
-        let text = JourneyText.leaveIn(answer, journey, now: now)
-        let time = JourneyText.leaveTime(answer, journey, now: now)
-        var s = AttributedString(text)
-        s.foregroundColor = answer.leaveLate ? inks.late : inks.ink
-        if !answer.leaveLate {
-            if let time, let r = s.range(of: time) {
-                s[r].foregroundColor = inks.accent
-            } else if time == nil {
-                s.foregroundColor = inks.accent
-            }
-        }
-        return Text(s)
+        Text(JourneyText.leaveHead(answer, journey, now: now, inks: inks))
             .font(.system(.title3, weight: .heavy))
             .monospacedDigit()
             .fixedSize(horizontal: false, vertical: true)
@@ -222,13 +197,11 @@ private struct LeaveHead: View {
 struct SkyPill: View {
     let text: String
     let color: Color
-    @Environment(\.inks) private var inks
 
     var body: some View {
         Text(text)
             .font(.caption2.weight(.semibold))
             .foregroundStyle(color)
-
     }
 }
 

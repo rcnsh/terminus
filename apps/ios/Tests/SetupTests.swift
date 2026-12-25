@@ -11,15 +11,7 @@ private let save = "PUT /api/me/profile"
     override func setUp() async throws {
         app.clearLocal()
         await CampusStore.shared.readKept()
-        let profile = String(decoding: SetupFiles.profile!.data, as: UTF8.self)
-        var replies = FakeServer.account
-        replies[anon] = .init(
-            status: 201,
-            body:
-                #"{"token":"new-token","me":{"email":null,"anonymous":true,"onboarding":"full"},"profile":\#(profile),"profileVersion":"\"0\""}"#
-        )
-        replies[save] = .init(body: profile, headers: ["etag": "\"1\""])
-        FakeServer.start(replies)
+        FakeServer.start(FakeServer.account.merging(FakeServer.newAccount("new-token")) { $1 })
     }
 
     override func tearDown() async throws {

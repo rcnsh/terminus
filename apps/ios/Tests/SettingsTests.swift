@@ -166,55 +166,18 @@ final class SettingsDevicesTests: XCTestCase {
     }
 }
 
-private final class FakeProfileServer: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: [String: Any]
-    private var tag = 1
-    private(set) var puts: [[String: Any]] = []
-    var refuse: (any Error)?
-
-    init(_ profile: [String: Any]) { stored = profile }
-
-    var wire: ProfileWire {
-        ProfileWire(
-            fetch: { _ in self.locked { (try! JSONSerialization.data(withJSONObject: self.stored), "\(self.tag)") } },
-            save: { _, body, ifMatch in
-                try self.locked {
-                    if let e = self.refuse { throw e }
-                    if let ifMatch, ifMatch != "\(self.tag)" { throw ApiError(status: 412, message: "changed") }
-                    let p = try JSONSerialization.jsonObject(with: body) as! [String: Any]
-                    self.puts.append(p)
-                    self.stored = p
-                    self.tag += 1
-                    return (body, "\(self.tag)")
-                }
-            })
-    }
-
-    func changeElsewhere(_ key: String, _ value: Any) {
-        locked {
-            stored[key] = value
-            tag += 1
-        }
-    }
-
-    private func locked<T>(_ f: () throws -> T) rethrows -> T {
-        lock.lock()
-        defer { lock.unlock() }
-        return try f()
-    }
-}
-
 @MainActor final class ProfileSaverTests: XCTestCase {
-    private func saver(_ server: FakeProfileServer) -> ProfileSaver {
-        let s = ProfileSaver(wire: server.wire, wait: .milliseconds(20))
+    private func saver(_ wire: ProfileWire, wait: Duration = .milliseconds(20), slowAfter: Duration = .seconds(1)) -> ProfileSaver {
+        let s = ProfileSaver(wire: wire, wait: wait, slowAfter: slowAfter)
         s.token = { "t" }
         s.loaded(ProfileDoc(["walkPace": "normal", "homeWalkMin": 5]), tag: "1")
         return s
     }
 
+    private func saver(_ server: DoubtfulServer) -> ProfileSaver { saver(server.wire) }
+
     func testAnEditWhileSavingIsSavedNextOnWhatWasSaved() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
         let s = saver(server)
         s.edit { $0.walkPace = "fast" }
         s.sendNow()
@@ -223,13 +186,13 @@ private final class FakeProfileServer: @unchecked Sendable {
         XCTAssertEqual(s.doc?.homeWalkMin, 9)
         try? await Task.sleep(for: .milliseconds(60))
         await s.flush()
-        XCTAssertEqual(server.puts.count, 2)
-        XCTAssertEqual(server.puts.last?["walkPace"] as? String, "fast")
-        XCTAssertEqual(server.puts.last?["homeWalkMin"] as? Int, 9)
+        XCTAssertEqual(server.kept.count, 2)
+        XCTAssertEqual(server.kept.last?["walkPace"] as? String, "fast")
+        XCTAssertEqual(server.kept.last?["homeWalkMin"] as? Int, 9)
     }
 
     func testTwoChangesElsewhereInARowStillSave() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
         let base = server.wire
         let racing = Conflicts(1)
         let wire = ProfileWire(
@@ -239,21 +202,19 @@ private final class FakeProfileServer: @unchecked Sendable {
                 return r
             },
             save: base.save)
-        let s = ProfileSaver(wire: wire, wait: .milliseconds(20))
-        s.token = { "t" }
-        s.loaded(ProfileDoc(["walkPace": "normal", "homeWalkMin": 5]), tag: "1")
+        let s = saver(wire)
         var said: [String] = []
         s.say = { said.append($0) }
         server.changeElsewhere("dayStartMin", 420)
         s.edit { $0.walkPace = "slow" }
         await s.flush()
-        XCTAssertEqual(server.puts.count, 1)
+        XCTAssertEqual(server.kept.count, 1)
         XCTAssertEqual(s.doc?.walkPace, "slow")
         XCTAssertEqual(s.doc?.clock, "24")
         XCTAssertTrue(said.isEmpty)
     }
 
-    private func slowSaver(_ server: FakeProfileServer, _ gate: SaveGate, slowAfter: Duration = .seconds(1)) -> ProfileSaver {
+    private func slowSaver(_ server: DoubtfulServer, _ gate: SaveGate, slowAfter: Duration = .seconds(1)) -> ProfileSaver {
         let base = server.wire
         let wire = ProfileWire(
             fetch: base.fetch,
@@ -261,13 +222,10 @@ private final class FakeProfileServer: @unchecked Sendable {
                 try await gate.pass()
                 return try await base.save(t, d, m)
             })
-        let s = ProfileSaver(wire: wire, wait: .milliseconds(80), slowAfter: slowAfter)
-        s.token = { "t" }
-        s.loaded(ProfileDoc(["walkPace": "normal", "homeWalkMin": 5]), tag: "1")
-        return s
+        return saver(wire, wait: .milliseconds(80), slowAfter: slowAfter)
     }
 
-    private func losingReplies(_ server: FakeProfileServer, _ lost: Conflicts, fetches: Conflicts = Conflicts(0)) -> ProfileSaver {
+    private func losingReplies(_ server: DoubtfulServer, _ lost: Conflicts, fetches: Conflicts = Conflicts(0)) -> ProfileSaver {
         let base = server.wire
         let wire = ProfileWire(
             fetch: { t in
@@ -279,14 +237,11 @@ private final class FakeProfileServer: @unchecked Sendable {
                 if lost.take() { throw URLError(.networkConnectionLost) }
                 return reply
             })
-        let s = ProfileSaver(wire: wire, wait: .milliseconds(20))
-        s.token = { "t" }
-        s.loaded(ProfileDoc(["walkPace": "normal", "homeWalkMin": 5]), tag: "1")
-        return s
+        return saver(wire)
     }
 
     func testASaveWhoseReplyIsLostIsSaved() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
         let s = losingReplies(server, Conflicts(1))
         var said: [ProfileSaver.Progress] = []
         s.progress = { said.append($0) }
@@ -294,16 +249,13 @@ private final class FakeProfileServer: @unchecked Sendable {
         await s.flush()
         XCTAssertEqual(s.doc?.homeWalkMin, 6)
         XCTAssertEqual(said, [.saved])
-        XCTAssertEqual(server.puts.count, 1)
+        XCTAssertEqual(server.kept.count, 1)
     }
 
     func testASaveWhoseReplyIsCutPartwayIsSaved() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
         let base = server.wire
-        let s = ProfileSaver(
-            wire: ProfileWire(fetch: base.fetch, save: { (try await base.save($0, $1, $2).0.prefix(5), nil) }), wait: .milliseconds(20))
-        s.token = { "t" }
-        s.loaded(ProfileDoc(["walkPace": "normal", "homeWalkMin": 5]), tag: "1")
+        let s = saver(ProfileWire(fetch: base.fetch, save: { (try await base.save($0, $1, $2).0.prefix(5), nil) }))
         var said: [ProfileSaver.Progress] = []
         s.progress = { said.append($0) }
         s.edit { $0.homeWalkMin += 1 }
@@ -313,7 +265,7 @@ private final class FakeProfileServer: @unchecked Sendable {
     }
 
     func testATapAfterALostReplyCountsOnce() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
         let s = losingReplies(server, Conflicts(1), fetches: Conflicts(1))
         var said: [String] = []
         s.say = { said.append($0) }
@@ -323,13 +275,13 @@ private final class FakeProfileServer: @unchecked Sendable {
         XCTAssertEqual(s.doc?.homeWalkMin, 5)
         s.edit { $0.homeWalkMin += 1 }
         await s.flush()
-        XCTAssertEqual(server.puts.compactMap { $0["homeWalkMin"] as? Int }, [6])
+        XCTAssertEqual(server.kept.compactMap { $0["homeWalkMin"] as? Int }, [6])
         XCTAssertEqual(s.doc?.homeWalkMin, 6)
     }
 
     func testAnUnsentSaveIsStillNotSaved() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
-        server.refuse = URLError(.networkConnectionLost)
+        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
+        server.fail(URLError(.networkConnectionLost), saves: false)
         let s = saver(server)
         var said: [String] = []
         s.say = { said.append($0) }
@@ -356,18 +308,18 @@ private final class FakeProfileServer: @unchecked Sendable {
     }
 
     func testChangesWaitingAreNotSentWithAnotherToken() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
         let s = saver(server)
         s.edit { $0.walkPace = "fast" }
         s.token = { "someone-else" }
         await s.flush()
-        XCTAssertEqual(server.puts.count, 0)
+        XCTAssertEqual(server.kept.count, 0)
         XCTAssertEqual(s.doc?.walkPace, "normal")
         XCTAssertFalse(s.saving)
     }
 
     func testTenTapsMakeTwoSavesAndTheLastWins() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
         let gate = SaveGate(open: false)
         let s = slowSaver(server, gate)
         var said: [ProfileSaver.Progress] = []
@@ -375,27 +327,27 @@ private final class FakeProfileServer: @unchecked Sendable {
         for i in 1...10 { s.edit(as: .whole) { $0.homeWalkMin = i } }
         await gate.open()
         await s.flush()
-        XCTAssertEqual(server.puts.compactMap { $0["homeWalkMin"] as? Int }, [1, 10])
+        XCTAssertEqual(server.kept.compactMap { $0["homeWalkMin"] as? Int }, [1, 10])
         XCTAssertEqual(said, [.saved], "once, after the last")
     }
 
     func testATapIsSentAtOnceAndAStepperWaits() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
         let gate = SaveGate()
         let s = slowSaver(server, gate)
         s.edit(as: .partOfRun) { $0.homeWalkMin = 6 }
         s.edit(as: .partOfRun) { $0.homeWalkMin = 7 }
         try? await Task.sleep(for: .milliseconds(30))
-        XCTAssertEqual(server.puts.count, 0)
+        XCTAssertEqual(server.kept.count, 0)
         s.edit(as: .whole) { $0.walkPace = "fast" }
-        await FakeServer.until("it takes what was waiting") { server.puts.count == 1 }
-        XCTAssertEqual(server.puts.first?["homeWalkMin"] as? Int, 7)
+        await FakeServer.until("it takes what was waiting") { server.kept.count == 1 }
+        XCTAssertEqual(server.kept.first?["homeWalkMin"] as? Int, 7)
         try? await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(server.puts.count, 1)
+        XCTAssertEqual(server.kept.count, 1)
     }
 
     func testAFailurePutsBackOnlyWhatFailed() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
         let gate = SaveGate(open: false, failFirst: true)
         let s = slowSaver(server, gate)
         var said: [String] = []
@@ -407,12 +359,12 @@ private final class FakeProfileServer: @unchecked Sendable {
         XCTAssertEqual(said.count, 1)
         XCTAssertEqual(s.doc?.walkPace, "normal")
         XCTAssertEqual(s.doc?.homeWalkMin, 9)
-        XCTAssertEqual(server.puts.count, 1)
-        XCTAssertEqual(server.puts.last?["homeWalkMin"] as? Int, 9)
+        XCTAssertEqual(server.kept.count, 1)
+        XCTAssertEqual(server.kept.last?["homeWalkMin"] as? Int, 9)
     }
 
     func testASlowSaveSaysSoAndTheAppsOwnEditsSayNothing() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
         let gate = SaveGate(open: false)
         let s = slowSaver(server, gate, slowAfter: .milliseconds(40))
         var said: [ProfileSaver.Progress] = []

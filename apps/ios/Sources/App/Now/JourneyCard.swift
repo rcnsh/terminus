@@ -28,23 +28,11 @@ private struct LeaveHead: View {
     @Environment(\.inks) private var inks
 
     var body: some View {
-        let text = JourneyText.leaveIn(answer, journey, now: now)
-        let time = JourneyText.leaveTime(answer, journey, now: now)
-        var s = AttributedString(text)
-        s.foregroundColor = answer.leaveLate ? inks.late : inks.ink
-        if !answer.leaveLate {
-            if let time, let r = s.range(of: time) {
-                s[r].foregroundColor = inks.accent
-            } else if time == nil {
-                s.foregroundColor = inks.accent
-            }
-        }
-        return Text(s)
+        Text(JourneyText.leaveHead(answer, journey, now: now, inks: inks))
             .font(.system(size: 34 * scale, weight: .heavy))
             .tracking(-0.5)
             .monospacedDigit()
             .padding(.vertical, 2)
-            .accessibilityIdentifier("now.leave")
     }
 }
 
