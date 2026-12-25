@@ -14,7 +14,7 @@ enum ProfileLists {
         return Set(sent.keys) == Set(held.keys)
             && sent.keys.allSatisfy { key in
                 guard named(key), let a = items(key, sent[key]), let b = items(key, held[key]) else {
-                    return sent[key] as? NSObject == held[key] as? NSObject
+                    return whole(key, sent[key], held[key])
                 }
                 return unordered.contains(key) ? counts(a) == counts(b) : a == b
             }
@@ -29,9 +29,18 @@ enum ProfileLists {
 
     static func same(_ key: String, _ a: Any?, _ b: Any?) -> Bool {
         guard named(key), let a = items(key, a), let b = items(key, b) else {
-            return a as? NSObject == b as? NSObject
+            return whole(key, a, b)
         }
         return Set(a) == Set(b)
+    }
+
+    private static func whole(_ key: String, _ wanted: Any?, _ held: Any?) -> Bool {
+        guard key == "home", let wanted = wanted as? [String: Any], let held = held as? [String: Any] else {
+            return wanted as? NSObject == held as? NSObject
+        }
+        guard wanted["stops"] as? NSObject == held["stops"] as? NSObject else { return false }
+        guard let code = wanted["residence"] as? String, let kept = held["residence"] else { return true }
+        return code == kept as? String
     }
 
     private static func counts(_ list: [NSObject]) -> [NSObject: Int] { list.reduce(into: [:]) { $0[$1, default: 0] += 1 } }
@@ -66,7 +75,7 @@ enum ProfileLists {
 @MainActor
 @Observable
 final class SetupModel {
-    private(set) var profile: [String: Any]? { didSet { if picked?.stops != homeStops { picked = nil } } }
+    private(set) var profile: [String: Any]?
     private(set) var campus: Campus?
     @ObservationIgnored private var campusChanges = 0
     var message: String?
@@ -151,7 +160,6 @@ final class SetupModel {
         devices = nil
         pairCode = nil
         onAccountBeforeCode = nil
-        picked = nil
         added = nil
         me = nil
         choices = nil
@@ -229,11 +237,11 @@ final class SetupModel {
     var share: String? { profile?["share"] as? String }
     var importedClasses: Int { (profile?["trips"] as? [Any])?.count ?? 0 }
 
-    private var picked: Campus.Residence?
-
     var residence: Campus.Residence? {
-        let sharing = campus?.residences.filter { $0.stops == homeStops } ?? []
-        return sharing.first { $0.code == picked?.code } ?? sharing.first
+        guard let named = (profile?["home"] as? [String: Any])?["residence"] else {
+            return campus?.residences.first { $0.stops == homeStops }
+        }
+        return campus?.residences.first { $0.code == named as? String }
     }
 
     struct Limits: Sendable {
@@ -257,8 +265,7 @@ final class SetupModel {
 
     func setHomeStops(_ stops: [String]) {
         let home = Array(stops.prefix(limits.homeStops))
-        picked = nil
-        edit { $0["home"] = home.isEmpty ? NSNull() : ["stops": home] }
+        edit { $0["home"] = home.isEmpty ? NSNull() : ["stops": home, "residence": NSNull()] as [String: Any] }
     }
 
     func setFirstHomeStop(_ code: String) {
@@ -275,12 +282,11 @@ final class SetupModel {
 
     func setResidence(_ r: Campus.Residence) {
         let walk = Self.homeWalk(r, within: limits.homeWalkMin)
-        let stops = r.stops
+        let (stops, code) = (r.stops, r.code)
         edit {
-            $0["home"] = ["stops": stops]
+            $0["home"] = ["stops": stops, "residence": code] as [String: Any]
             $0["homeWalkMin"] = walk
         }
-        picked = homeStops == stops ? r : nil
     }
 
     nonisolated static func homeWalk(_ r: Campus.Residence, within range: ClosedRange<Int>) -> Int {
@@ -992,6 +998,20 @@ struct ResidenceItems: View {
             Section(L("Other residences")) { ForEach(residences.filter { $0.common != true }, id: \.code) { Text($0.name).tag($0.code) } }
         }
     }
+
+    static func choice(of setup: SetupModel, offCampus: Binding<Bool>) -> Binding<String> {
+        Binding(
+            get: { offCampus.wrappedValue ? "" : setup.residence?.code ?? "" },
+            set: { code in
+                if let r = setup.campus?.residences.first(where: { $0.code == code }) {
+                    offCampus.wrappedValue = false
+                    setup.setResidence(r)
+                } else {
+                    offCampus.wrappedValue = true
+                }
+            }
+        )
+    }
 }
 
 struct HomeStep: View {
@@ -1005,20 +1025,7 @@ struct HomeStep: View {
             title: L("Where do you live?"),
             sub: L("Only your bus stops are saved."))
         if let campus = setup.campus {
-            Picker(
-                L("Residence"),
-                selection: Binding(
-                    get: { offCampus || setup.residence == nil ? "" : setup.residence!.code },
-                    set: { code in
-                        if let r = campus.residences.first(where: { $0.code == code }) {
-                            offCampus = false
-                            setup.setResidence(r)
-                        } else {
-                            offCampus = true
-                        }
-                    }
-                )
-            ) {
+            Picker(L("Residence"), selection: ResidenceItems.choice(of: setup, offCampus: $offCampus)) {
                 Text(L("Off campus, or I'll pick a stop")).tag("")
                 ResidenceItems(residences: campus.residences)
             }

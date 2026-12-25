@@ -1,5 +1,6 @@
 package sh.rcn.terminus
 
+import android.content.ContextWrapper
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -8,6 +9,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.widget.UPDATING
+import sh.rcn.terminus.widget.nearbySpoken
 
 class SpokenTest {
     init {
@@ -124,6 +127,26 @@ class SpokenTest {
         assertEquals("about 1 minute, estimated", Spoken.eta(20, "scheduled"))
         assertEquals("about 1 minute", Spoken.eta(20, "scheduled", withQuality = false))
         assertEquals("about 1 minute", Spoken.eta(0, "stale"))
+    }
+
+    @Test
+    fun aWidgetStillLoadingIsSpokenInTheAppsLanguageNotAsTheWordKeptWhileItUpdates() {
+        val phone = ContextWrapper(null)
+        for (lang in listOf("values-zh", "values")) {
+            TestStrings.install(lang)
+            try {
+                val place = Spoken.summary(true, null, UPDATING, 0, clock = clock)
+                assertEquals(lang, Spoken.summary(true, null, null, 0, clock = clock), place)
+                assertEquals(lang, L.s(R.string.a11y_loading, L.s(R.string.a11y_loading_word)), place)
+                val nearby = nearbySpoken(phone, null, null, UPDATING)
+                assertEquals(lang, nearbySpoken(phone, emptyList(), null, null), nearby)
+                assertEquals(lang, L.s(R.string.a11y_nearby_none, L.s(R.string.a11y_checking)), nearby)
+                for (said in listOf(place, nearby)) assertFalse("$lang: $said", UPDATING.trimEnd('…') in said)
+            } finally {
+                TestStrings.install()
+            }
+        }
+        assertEquals("a real problem is still said", "terminus, buses near you. Offline.", nearbySpoken(phone, null, null, "Offline"))
     }
 
     @Test

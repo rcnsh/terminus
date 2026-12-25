@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { makeBucket, makeEnv } from './_stubs.mjs';
+import { makeD1 } from './_d1.mjs';
+import { makeBucket, makeEnv, makeKV } from './_stubs.mjs';
+import { seedAdmin } from '../scripts/dev/stub-admin.mjs';
 import { SHAPES } from '../src/map/campus.ts';
 import { buildDayFile, dayKey, encodeBus, gzip, mapSnapshot, windowOf } from '../src/map/timelapse.ts';
 import { etaKey, passingsOf, recordEta } from '../src/ops/eta.ts';
@@ -134,4 +136,18 @@ test('the dashboard reads the days in shadow, oldest first, without their weight
   );
   assert.equal(summary.days[1].coverage, 1);
   assert.equal((await shadowSummary({ FILES: bucket }, now)).on, false, 'ETA_MODEL unset: off, days still shown');
+});
+
+test('the dev stub seeds days of the model the dashboard shows', async () => {
+  const now = Date.parse('2026-10-20T04:00:00Z');
+  const files = makeBucket(async () => null);
+  await seedAdmin({ db: makeD1(), kv: makeKV(), files, nowMs: now });
+  const seeded = [...files._written.keys()].filter((k) => k.startsWith('eta/model/'));
+  const { days } = await shadowSummary({ FILES: files, ETA_MODEL: 'shadow' }, now);
+  assert.equal(seeded.length, 12);
+  assert.deepEqual(
+    days.map((d) => shadowKey(d.date)),
+    seeded,
+  );
+  assert.ok(days.at(-1).overall.blend.mae > 0, 'with scores to chart');
 });

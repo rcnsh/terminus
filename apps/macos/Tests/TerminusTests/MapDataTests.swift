@@ -45,6 +45,25 @@ private func bus(_ path: RoutePath, _ m: Double, id: String = "b1", heading: Dou
     #expect(near(b[3], 1.2955))
 }
 
+@Test func campusIsFramedByItsStopsAndTheWholeLineOfEachServiceThatStaysOnIt() throws {
+    let data = try Data(
+        contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../fixtures/setup/campus-en.json"))
+    let campus = try #require(CampusMap.parse(data))
+    let seqs = try #require(json(data)["routes"] as? [String: Any]).compactMapValues { ($0 as? [String: Any])?["seq"] as? [String] }
+    let onCampus = seqs.filter { !$0.value.isEmpty && $0.value.allSatisfy(campus.core.contains) }.keys
+    #expect(!onCampus.contains("P") && Set(["A1", "A2", "D1", "D2", "K"]).isSubset(of: onCampus), "P leaves campus; the loops stay")
+    let stops = campus.stops.filter { campus.core.contains($0.code) }.map { [$0.lon, $0.lat] }
+    let lines = try onCampus.flatMap { try #require(campus.routes[$0]).line }
+    let east = try #require(lines.map { $0[0] }.max())
+    #expect(try #require(stops.map { $0[0] }.max()) < east, "the stops alone stop short of the east loops' turn")
+    let pts = stops + lines
+    let b = campus.coreBounds
+    #expect(b == [pts.map { $0[0] }.min(), pts.map { $0[1] }.min(), east, pts.map { $0[1] }.max()])
+    let p = try #require(campus.routes["P"]).line
+    #expect(p.contains { $0[0] < b[0] || $0[0] > b[2] || $0[1] < b[1] || $0[1] > b[3] }, "P's trip to the Botanic Gardens runs outside it")
+}
+
 @Test func aClickTakingInTwoStopsOpensTheNearer() throws {
     let campus = try #require(CampusMap.parse(campusJson))
     #expect(campus.nearest(["COM3", "BG-MRT"], lat: 1.3220, lon: 103.8150) == "BG-MRT")

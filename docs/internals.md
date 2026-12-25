@@ -4760,6 +4760,21 @@ How `apps/android` behaves where the code alone doesn't say why
   so walking doesn't double them. Nearby with no place at all holds its
   first request for those 1.5 s, since it has nothing to show without one.
   While the location question is open Nearby asks for nothing.
+- **Asking for location again** (`LocationDialog` in `ui/LocationAsk.kt`,
+  Nearby's card). Android says the same after a first dialog closed with
+  Back as once it has stopped asking: not allowed, and nothing to explain
+  (`shouldShowRequestPermissionRationale` false). So the card offers the
+  app's settings page only when no dialog came up (the app was never
+  paused during the ask), after a refusal that followed one Android would
+  explain, or when a second ask in a row comes back the same way.
+  Anything else is asked again. The last of these is there because the
+  pause alone can't be trusted: Android's own `Activity.requestPermissions`
+  answers at once, with no pause, only where its
+  `permissionRequestShortCircuitEnabled` flag is on (read in the Android
+  37 sources, December 2026); elsewhere it starts the permission screen
+  even when that shows nothing, and apps report being paused and resumed
+  by it. Not yet checked on a phone. Setup's location row
+  (`PermissionsStep`) has the same rule without the second-ask part.
 - **How long things take** (`Waits.kt`, `ui/Drawn.kt`). A `Wait` begins with
   the tap or launch and ends when a frame with the content has been drawn:
   `WhenDrawn` sits beside that content and asks for the frame's commit
@@ -4957,8 +4972,8 @@ How `apps/android` behaves where the code alone doesn't say why
   screen is full, allowing the part under an open sheet to show past the
   edge (the web's `underSheet`); the Mac's `PanLimit` is the same.
   `coreExtent` frames campus by its stops and the whole line of every
-  service that stays on it, as the iPhone's `coreBounds` and the web's
-  `campusBounds`. Slides time on `elapsedRealtime`, which runs on while
+  service that stays on it, as the Mac's and iPhone's `coreBounds` and the
+  web's `campusBounds`. Slides time on `elapsedRealtime`, which runs on while
   the phone sleeps, so a map left asleep reads as stale.
 - **The Stops tab** (`Buses.kt`). Times count down from when the phone got
   the answer, on the server's clock, never from the feed's `asOf` (the
@@ -5767,7 +5782,9 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   once, before anything is said, and the save is never sent again: if it is
   what was sent, it counts as saved, whatever order the server put the classes
   and one-off trips in, with the names of classes and favourites tidied as it
-  tidies them ("Names are tidied one way" above), and leaving out
+  tidies them ("Names are tidied one way" above), with whichever residence
+  the server names for home stops sent with none (`home.residence`, which a
+  server from before it leaves out), and leaving out
   its `limits` and one-off trips of days gone by (`ProfileLists.landed`). If
   it isn't, what was read is what the window then holds. If that read fails,
   the window goes back to what it held and the reason said is the save's. A
@@ -5925,7 +5942,10 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   same crash is dropped. MetricKit hands over the iPhone app's crashes too
   (they share a bundle id), so a stack naming `dyld_sim` or `UIKitCore` is
   ignored. A report is dropped on any answer (2xx or 4xx) and kept for the
-  next launch on a 5xx or none.
+  next launch on a 5xx or none. The launch and each MetricKit delivery ask
+  for a send; one runs at a time (`OneAtATime`), and one asked for
+  meanwhile runs once the first ends, so a report still being posted isn't
+  posted twice.
 - **Leave reminders** (`LeaveNotifier`): the heads-up goes once per trip
   per Singapore day (a weekly class has the same key every week), and a
   leave-by that moves later doesn't bring it back. Each is due on the

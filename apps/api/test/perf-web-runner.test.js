@@ -4,7 +4,18 @@ import vm from 'node:vm';
 import { termDay } from '../src/timetable/calendar.ts';
 import { takeRuns, wholePaths } from '../../../scripts/perf/runs.mjs';
 import { installProbe, shiftClock } from '../../../scripts/perf/web-page.mjs';
-import { SERVICES, Steps, answered, jobsFor, painted, refused, serviceFor, teachingWednesday } from '../../../scripts/perf/web-runs.mjs';
+import {
+  SERVICES,
+  Steps,
+  USUAL_GROUPS,
+  answered,
+  jobsFor,
+  painted,
+  refused,
+  resultsName,
+  serviceFor,
+  teachingWednesday,
+} from '../../../scripts/perf/web-runs.mjs';
 
 const reply = (status) => ({ status: () => status });
 
@@ -246,6 +257,23 @@ test('every profile and temperature taps the same services as often, the map alo
   }
   assert.equal(new Set(tapped).size, 1);
   assert.deepEqual(new Set(tapped[0].split(',')), new Set(SERVICES));
+});
+
+test('a run of the usual groups at both temperatures is the profile’s own file, and a part of it or more than it says what it holds', () => {
+  const temps = ['cold', 'warm'];
+  assert.ok(!USUAL_GROUPS.includes('map.ahead'));
+  assert.equal(resultsName({ profile: 'wifi', groups: USUAL_GROUPS, temps }), 'web-wifi');
+  assert.equal(resultsName({ profile: 'slow4g', groups: [...USUAL_GROUPS].reverse(), temps: ['warm', 'cold'] }), 'web-slow4g');
+  assert.equal(resultsName({ profile: 'wifi', groups: ['map'], temps }), 'web-wifi-map-cold-warm');
+  assert.equal(resultsName({ profile: 'wifi', groups: USUAL_GROUPS, temps: ['cold'] }), `web-wifi-${USUAL_GROUPS.join('-')}-cold`);
+  assert.equal(
+    resultsName({ profile: 'wifi', groups: ['map.ahead', ...USUAL_GROUPS], temps }),
+    `web-wifi-map.ahead-${USUAL_GROUPS.join('-')}-cold-warm`,
+  );
+  assert.equal(
+    resultsName({ profile: 'wifi', groups: ['map.ahead', ...USUAL_GROUPS.slice(1)], temps }),
+    `web-wifi-map.ahead-${USUAL_GROUPS.slice(1).join('-')}-cold-warm`,
+  );
 });
 
 function pageWith({ opacity, parentOpacity = '1', wanted = 'card', updated = '', banner = null }) {
