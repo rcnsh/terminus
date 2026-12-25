@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -61,6 +61,8 @@ const SETS = {
     scenery: 1,
   },
 };
+
+const captureOf = (name, lang, slide) => join(here, 'captures', name, lang, `${slide.file}.png`);
 
 function panoramaScript(set, device) {
   const phases = SLIDES.map((sl) => SKIES[sl.sky]);
@@ -172,8 +174,7 @@ function page(set, name, index, lang) {
   const device = { top: set.top, left, width: dw };
   const line = set.oneLine ? words.head.replace('|', zh ? '' : ' ') : words.head;
   const devices = SLIDES.map((s, i) => {
-    const shot = join(here, 'captures', name, lang, `${s.file}.png`);
-    return `<div class="device" style="left:${i * set.W + left}px"><div class="screen"><img src="${pathToFileURL(shot)}"></div></div>`;
+    return `<div class="device" style="left:${i * set.W + left}px"><div class="screen"><img src="${pathToFileURL(captureOf(name, lang, s))}"></div></div>`;
   }).join('');
   const w = set.words;
   const crease =
@@ -203,6 +204,15 @@ function page(set, name, index, lang) {
 }
 
 const [onlySet, onlySlide] = process.argv.slice(2);
+const drawn = SLIDES.filter((slide) => !onlySlide || slide.file === onlySlide);
+const missing = Object.keys(SETS)
+  .filter((name) => !onlySet || onlySet === name)
+  .flatMap((name) => ['en', 'zh'].flatMap((lang) => drawn.map((slide) => captureOf(name, lang, slide))))
+  .filter((shot) => !existsSync(shot));
+if (missing.length) {
+  console.error(`Nothing was drawn: ${missing.length} captures to frame are missing.\n${missing.join('\n')}`);
+  process.exit(1);
+}
 const bin = chrome();
 const tmp = mkdtempSync(join(tmpdir(), 'terminus-frames-'));
 try {
