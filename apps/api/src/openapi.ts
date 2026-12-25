@@ -1,4 +1,4 @@
-import { RETRY_AFTER, errorResponse, slowDown } from './openapi/parts.ts';
+import { BAD_TOKEN_429, RETRY_AFTER, errorResponse, slowDown } from './openapi/parts.ts';
 import { paths } from './openapi/paths.ts';
 import { components } from './openapi/components.ts';
 import { type Tagged, tagged } from './http.ts';
@@ -67,12 +67,6 @@ const ACCOUNT_429 = {
   ...errorResponse(
     'Too many requests from this account (over 120 a minute, across its devices); or, with a token that is no session, too many tries from this IP. Wait for `Retry-After`.',
   ),
-  headers: RETRY_AFTER,
-};
-const BAD_TOKEN_429 = {
-  ...errorResponse('A token that is no session, sent too often from this IP. Wait for `Retry-After`.', {
-    error: 'too many attempts, try again in a minute',
-  }),
   headers: RETRY_AFTER,
 };
 const CROSS_SITE = 'The request came from another site with this browser’s session cookie.';

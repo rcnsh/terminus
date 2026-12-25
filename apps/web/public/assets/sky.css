@@ -47,12 +47,10 @@
   --surface: var(--k-surface); --surface-2: var(--k-surface-2); --ink: var(--k-ink); --muted: var(--k-muted); --faint: var(--k-faint);
   --line: var(--k-line); --line-strong: var(--k-line-strong); --accent: var(--k-accent); --accent-soft: var(--k-accent-soft);
   --good: var(--k-good); --good-ink: var(--k-good); --warn: var(--k-warn); --warn-ink: var(--k-warn); --bad: var(--k-bad); --bad-ink: var(--k-bad);
-  color-scheme: var(--k-scheme); color: var(--ink);
+  color-scheme: var(--k-scheme); color: var(--ink); --focus: var(--k-ink);
 }
-.sky-panel { --focus: var(--k-ink); }
 .sky-panel .sky-chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: var(--k-chip); font-size: 0.85rem; font-weight: 600; }
 .sky-panel .accent-small { color: var(--k-accent-small); }
-.sky-panel .btn.accent { background: #fb923c; color: #1c1917; }
 .sky-panel .btn.ghost { background: var(--surface); border-color: var(--line-strong); color: var(--ink); }
 .sky-panel .nav-links a, .sky-panel .nav-menu { color: var(--ink); }
 .sky-panel .nav-links a:hover, .sky-panel .nav-menu:hover { opacity: 0.8; }
@@ -75,8 +73,6 @@
 .sky-panel [data-horizon][data-low]:empty { height: 52px; }
 .sky-panel [data-horizon] > * { animation: horizon-in 0.35s ease-out; }
 @keyframes horizon-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .sky-panel [data-horizon] > * { animation: none; } }
-.sky-panel .horizon svg { display: block; }
 .sky-panel .horizon .far { fill: var(--h-far); }
 .sky-panel .horizon .tree { fill: var(--h-tree); }
 .sky-panel .horizon .city { fill: var(--h-city); }

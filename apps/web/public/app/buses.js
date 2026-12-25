@@ -375,12 +375,12 @@ function Board({ code }) {
 const Sky = ({ children }) =>
   html`<div class="bt-sky"><div class="sky-head"><${Celestial} band />${children}</div><${Horizon} on=${null} low /></div>`;
 
-function Star({ code, name, cls = '' }) {
+function Star({ code, name }) {
   const p = useStore(profile);
   if (!p) return null;
   const pinned = (p?.pinnedStops ?? []).includes(code);
   return html`
-    <button type="button" class=${`bt-star${pinned ? ' on' : ''} ${cls}`} aria-pressed=${String(pinned)} aria-label=${pinned ? t('Unpin {0}', name) : t('Pin {0}', name)} onClick=${() => togglePin(code)}>
+    <button type="button" class=${pinned ? 'bt-star on' : 'bt-star'} aria-pressed=${String(pinned)} aria-label=${pinned ? t('Unpin {0}', name) : t('Pin {0}', name)} onClick=${() => togglePin(code)}>
       <${Icon} paths=${STAR} />
     </button>
   `;
