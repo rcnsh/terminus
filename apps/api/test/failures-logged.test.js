@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { makeD1 } from './_d1.mjs';
-import { exportAccount, sendFailure, takeGlobalMail } from '../src/accounts/accounts.ts';
+import { exportAccount, sendFailure } from '../src/accounts/accounts.ts';
+import { takeShare } from '../src/accounts/mailshare.ts';
 import { logAnswer, logCronError, logError, logPoll } from '../src/ops/analytics.ts';
 import { loadDay } from '../src/answer/trip.ts';
 
@@ -27,11 +28,11 @@ test('sign-in emails at their overall limit are logged, the sign of a flood no o
       return { success: key !== 'mail:global' };
     },
   };
-  const web = await logged(() => takeGlobalMail({ RL_MAIL }));
-  assert.equal(web.value, false);
+  const web = await logged(() => takeShare({ RL_MAIL }, 'known', 0));
+  assert.equal(web.value, 'full');
   assert.deepEqual(web.lines, ['sign-in emails are at their overall limit: mail:global']);
-  const app = await logged(() => takeGlobalMail({ RL_MAIL }, 'app'));
-  assert.equal(app.value, true);
+  const app = await logged(() => takeShare({ RL_MAIL }, 'app', 0));
+  assert.equal(app.value, 'taken');
   assert.deepEqual(app.lines, []);
   assert.deepEqual(keys, ['mail:global', 'mail:app']);
 });

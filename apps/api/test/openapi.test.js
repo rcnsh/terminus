@@ -380,7 +380,8 @@ const CASES = [
   ['POST /api/auth/login', 200, { body: { email: 'new@u.nus.edu' } }],
   ['POST /api/auth/login', 400, { body: { email: 'not an email' } }],
   ['POST /api/auth/login', 429, { block: ['RL_AUTH'], body: { email: 'new@u.nus.edu' } }],
-  ['POST /api/auth/login', 429, { block: ['RL_MAIL'], body: { email: 'new@u.nus.edu' }, why: 'too many emails for everyone' }],
+  ['POST /api/auth/login', 200, { block: ['RL_MAIL'], body: { email: 'new@u.nus.edu' }, why: 'too many emails for everyone' }],
+  ['POST /api/auth/login', 403, { headers: cross, body: { email: 'new@u.nus.edu' } }],
   ['POST /api/auth/login', 502, { before: mailFails, body: { email: 'new@u.nus.edu' } }],
   ['POST /api/auth/login', 502, { before: accountsFail, body: { email: 'new@u.nus.edu' }, why: 'the account database is down' }],
   [

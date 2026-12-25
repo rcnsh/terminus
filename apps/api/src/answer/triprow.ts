@@ -51,6 +51,3 @@ export async function distrustDayRow(db: D1Database, userId: string, date: strin
 export async function endDayRow(db: D1Database, userId: string, date: string): Promise<void> {
   await db.prepare('DELETE FROM trip_days WHERE user_id = ? AND date <= ?').bind(userId, date).run();
 }
-
-export const pastDayRows = (db: D1Database, today: string): D1PreparedStatement =>
-  db.prepare('DELETE FROM trip_days WHERE date < ?').bind(today);

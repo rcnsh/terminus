@@ -10,10 +10,12 @@ import {
   TIMING_CLIENTS,
   TIMING_CONNECTIONS,
   TIMING_METRICS,
+  TIMING_PROTOCOLS,
   TIMING_STARTS,
 } from '../timings-contract.ts';
 
 export const TIMINGS_HEADER = 'x-terminus-timings';
+export const PROTOCOL_HEADER = 'x-terminus-protocol';
 
 const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}(-beta\.\d{1,3})?$/;
 
@@ -22,6 +24,7 @@ export interface TimingSample {
   ms: number;
   start: (typeof TIMING_STARTS)[number];
   connection: (typeof TIMING_CONNECTIONS)[number];
+  protocol: (typeof TIMING_PROTOCOLS)[number];
 }
 
 const oneOf = <T extends string>(allowed: readonly T[], v: unknown): T | undefined => allowed.find((a) => a === v);
@@ -32,9 +35,10 @@ function parseSample(raw: unknown): TimingSample | null {
   const metric = oneOf(TIMING_METRICS, s.metric);
   const start = oneOf(TIMING_STARTS, s.start);
   const connection = s.connection === undefined ? 'unknown' : oneOf(TIMING_CONNECTIONS, s.connection);
-  if (!metric || !start || !connection) return null;
+  const protocol = s.protocol === undefined ? 'unknown' : oneOf(TIMING_PROTOCOLS, s.protocol);
+  if (!metric || !start || !connection || !protocol) return null;
   if (typeof s.ms !== 'number' || !(s.ms >= 0 && s.ms <= MAX_TIMING_MS)) return null;
-  return { metric, start, connection, ms: Math.round(s.ms) };
+  return { metric, start, connection, protocol, ms: Math.round(s.ms) };
 }
 
 function parseSamples(raw: unknown): TimingSample[] | null {
@@ -45,9 +49,16 @@ function parseSamples(raw: unknown): TimingSample[] | null {
 
 const lastKnown = new WeakMap<object, boolean>();
 
-export function sayWhetherTimed(env: Env, ctx: ExecutionContext, res: Response): void {
+function protocolOf(req: Request): TimingSample['protocol'] | undefined {
+  const major = /^HTTP\/(\d)/.exec((req.cf as IncomingRequestCfProperties | undefined)?.httpProtocol ?? '')?.[1];
+  return oneOf(TIMING_PROTOCOLS, `http${major}`);
+}
+
+export function sayWhetherTimed(req: Request, env: Env, ctx: ExecutionContext, res: Response): void {
   const known = lastKnown.get(env.KV);
   if (known !== undefined) res.headers.set(TIMINGS_HEADER, known ? 'on' : 'off');
+  const protocol = known && protocolOf(req);
+  if (protocol) res.headers.set(PROTOCOL_HEADER, protocol);
   ctx.waitUntil(collectingMemo(env, 'timing').then((on) => lastKnown.set(env.KV, on)));
 }
 

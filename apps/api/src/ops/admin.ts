@@ -5,9 +5,11 @@ import { sessionOk } from '../accounts/passkey.ts';
 import { aeSql } from './analytics.ts';
 import { COL } from '../analytics-rows.ts';
 import { collectState } from './collect.ts';
+import { type MailDay, mailOn, utcDay } from '../accounts/mailshare.ts';
 import { json, timingSafeEqual } from '../http.ts';
 import { etaSummary } from './eta.ts';
 import { shadowSummary } from './etashadow.ts';
+import { DB_ALERT_BYTES, DB_MAX_BYTES, sizeAfter } from './dbsize.ts';
 import { sgtDate } from '../timetable/calendar.ts';
 
 const DAY = 86_400_000;
@@ -69,7 +71,7 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
   const d1 = nowMs - DAY;
   const d7 = nowMs - 7 * DAY;
   const d30 = nowMs - 30 * DAY;
-  const [u, p, s, k, f, o, dev, cli, sign, fb, kl] = await db.batch([
+  const counted = await db.batch([
     db
       .prepare(
         `SELECT COUNT(*) AS total, SUM(created > ?1) AS new7, SUM(created > ?2) AS new30,
@@ -126,7 +128,9 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
       `SELECT k.id, k.name, k.hint, k.created, k.last_used AS lastUsed, k.user_id AS userId, u.email
          FROM api_keys k JOIN users u ON u.id = k.user_id ORDER BY k.last_used IS NULL, k.last_used DESC LIMIT ${KEYS_LISTED}`,
     ),
+    mailOn(db, utcDay(nowMs)),
   ]);
+  const [u, p, s, k, f, o, dev, cli, sign, fb, kl, sm] = counted;
   const row = (r: D1Result) => (r.results?.[0] ?? {}) as Record<string, number | null>;
   const n = (v: number | null | undefined) => v ?? 0;
   const [users, profiles, sessions, apiKeys] = [row(u), row(p), row(s), row(k)];
@@ -171,6 +175,7 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
 
   return {
     ...out,
+    database: { bytes: sizeAfter(counted), alertBytes: DB_ALERT_BYTES, maxBytes: DB_MAX_BYTES },
     accounts: {
       total,
       new7d: new7,
@@ -182,6 +187,14 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
       webSessions7d: web7,
       anonymous,
     },
+    signInMail: (sm.results as MailDay[]).map(({ share, sent, refused, refused_at, failed, failed_at }) => ({
+      share,
+      sent,
+      refused,
+      lastRefused: refused_at === null ? null : new Date(refused_at).toISOString(),
+      failed,
+      lastFailed: failed_at === null ? null : new Date(failed_at).toISOString(),
+    })),
     apps: { installs30d: installs30, onboarded30d: onboarded30, addedEmail: upgraded, addedEmail30d: upgraded30 },
     devices,
     clients,
@@ -228,7 +241,21 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
   try {
     const [
       dismissed,
-      [daily, quality, errors, timelapse, active, appErrors, appErrorVersions, legacy, settings, nextMs, keyUse, keyRoutes],
+      [
+        daily,
+        quality,
+        routeErrors,
+        timelapse,
+        active,
+        appErrors,
+        appErrorVersions,
+        legacy,
+        settings,
+        nextMs,
+        keyUse,
+        keyRoutes,
+        cronErrors,
+      ],
     ] = await Promise.all([
       dismissedCrashes(env),
       Promise.all([
@@ -240,7 +267,8 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
         sql(`SELECT ${answer.quality} AS quality, SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${answer.kind} = 'answer' GROUP BY quality ORDER BY n DESC`),
         sql(`SELECT ${error.route} AS route, SUM(_sample_interval) AS n FROM ${dataset}
-           WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${error.kind} = 'error' GROUP BY route ORDER BY n DESC LIMIT 10`),
+           WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${error.kind} = 'error' AND NOT startsWith(${error.route}, 'cron ')
+           GROUP BY route ORDER BY n DESC LIMIT 10`),
         sql(`SELECT ${SG_DAY} AS day, ${poll.outcome} AS outcome, SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '14' DAY AND ${poll.kind} = 'timelapse' GROUP BY day, outcome ORDER BY day`),
         sql(`SELECT ${act.day} AS day, ${act.scope} AS scope, ${act.name} AS name, max(${act.d1}) AS d1, max(${act.d7}) AS d7, max(${act.d30}) AS d30 FROM ${dataset}
@@ -266,12 +294,15 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
         sql(`SELECT ${key.keyId} AS keyId, ${key.route} AS route, SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '9' DAY AND ${key.kind} = 'apikey' AND ${SG_DAY} >= '${keysFrom}'
            GROUP BY keyId, route ORDER BY n DESC LIMIT ${KEY_ROWS}`),
+        sql(`SELECT ${error.route} AS route, SUM(_sample_interval) AS n FROM ${dataset}
+           WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${error.kind} = 'error' AND startsWith(${error.route}, 'cron ')
+           GROUP BY route`),
       ]),
     ]);
     return {
       daily,
       quality,
-      errors,
+      errors: [...cronErrors, ...routeErrors].sort((a, b) => Number(b.n) - Number(a.n)),
       timelapse,
       active,
       appErrors: undismissed(groupErrors(appErrors, appErrorVersions), dismissed).slice(0, CRASHES_SHOWN),

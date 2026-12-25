@@ -1,4 +1,5 @@
 import type { Env } from '../types.ts';
+import { evenIfAbandoned } from '../afterwards.ts';
 import { mailName } from '../site/site.ts';
 import { isBeta, linkOrigin } from '../origin.ts';
 import {
@@ -11,31 +12,30 @@ import {
   hasSetup,
   hashToken,
   inboxKey,
-  mailBudgetLeft,
-  takeMailBudget,
-  takeGlobalMail,
   loadProfileJson,
+  mailHashes,
   profileFits,
   codesLeft,
-  countWrongCode,
+  CODES_LEFT,
+  countGuess,
+  handOver,
   newEmailCode,
   newToken,
   profileFor,
-  removeAnonymous,
-  profileUpsert,
   mail,
   sendMail,
   sessionFor,
   userFor,
   valueOf,
+  whileLive,
 } from './accounts.ts';
+import { type Asked, appAddress, behindTheReply, noteRefused, takeEmail } from './mailshare.ts';
 import { m } from '../i18n.ts';
 
 export { hasSetup } from './accounts.ts';
 
 export const LOGIN_TTL = {
   requestMs: 15 * 60_000,
-  cooldownMs: ACCOUNT_TTL.linkCooldownMs,
   codeTries: ACCOUNT_TTL.codeTries,
   heldMs: 6 * 3_600_000,
 } as const;
@@ -44,6 +44,20 @@ const heldKey = async (email: string) => `held:${await hashToken(inboxKey(email)
 
 export async function holdAppLogins(env: Env, email: string): Promise<void> {
   await env.KV.put(await heldKey(email), '1', { expirationTtl: LOGIN_TTL.heldMs / 1000 }).catch(() => {});
+}
+
+export const HOLD_AGAIN_MS = 1_500;
+const HOLD_STAYS = 'the hold after “This wasn’t me” was not deleted with its account and stays up to 6 hours';
+
+export async function forgetHold(env: Env, email: string): Promise<void> {
+  const key = await heldKey(email);
+  const again = async () => {
+    await new Promise((r) => setTimeout(r, HOLD_AGAIN_MS));
+    await env.KV.delete(key);
+  };
+  await env.KV.delete(key).catch(() =>
+    behindTheReply(again, (err) => console.error(HOLD_STAYS, err instanceof Error ? err.name : typeof err)),
+  );
 }
 
 export interface StartInput {
@@ -69,79 +83,57 @@ export async function startAppLogin(
   db: D1Database,
   input: StartInput,
   origin: string,
-  nowMs: number,
-): Promise<Started | 'cooldown' | 'busy' | 'held'> {
+): Promise<Started | 'cooldown' | 'busy' | 'spent' | 'held'> {
+  const nowMs = Date.now();
   const { email } = input;
   const inbox = inboxKey(email);
-  const holdKey = await heldKey(email);
-  const coolKey = `mail:${await hashToken(inbox)}`;
-  const since = nowMs - LOGIN_TTL.cooldownMs;
-  const [held, recent, cooling, blocklisted, budget] = await Promise.allSettled([
+  const [holdKey, hashes] = await Promise.all([heldKey(email), mailHashes(email)]);
+  const [held, address] = await Promise.allSettled([
     env.KV.get(holdKey).catch(() => null),
-    db
-      .prepare(
-        'SELECT 1 FROM login_requests WHERE email = ? AND created > ? UNION ALL SELECT 1 FROM magic_links WHERE email = ? AND created > ?',
-      )
-      .bind(email, since, email, since)
-      .first(),
-    env.KV.get(coolKey).catch(() => null),
-    db.prepare('SELECT 1 FROM blocklist WHERE email IN (?, ?)').bind(email, inbox).first(),
-    mailBudgetLeft(env, inbox, nowMs),
+    appAddress(env, db, email, inbox, hashes, nowMs),
   ]);
   if (valueOf(held)) return 'held';
-  if (valueOf(recent) || valueOf(cooling)) return 'cooldown';
-  const blocked = valueOf(blocklisted);
-  if (!blocked && !valueOf(budget)) return 'cooldown';
-  if (!(await takeGlobalMail(env, 'app'))) return 'busy';
-  if (!blocked && !(await takeMailBudget(env, inbox, nowMs))) return 'cooldown';
+  const { blocked, room, known, day_left } = valueOf(address)!;
+  if (!room) return 'cooldown';
+  const share = known ? 'app-known' : 'app';
+  if (!known && !day_left) {
+    noteRefused(env, db, share, nowMs);
+    return 'spent';
+  }
 
   const id = crypto.randomUUID();
   const poll = newToken();
   const link = newToken();
   const code = newEmailCode();
   const match = randomMatch();
-  const expires = nowMs + LOGIN_TTL.requestMs;
-  const [, made] = await db.batch([
-    db.prepare('DELETE FROM login_requests WHERE expires < ?').bind(nowMs),
-    db
-      .prepare(
-        `INSERT INTO login_requests (id, email, poll_hash, link_hash, code_hash, match, device_name, platform, anon_user_id, status, created, expires)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-          WHERE NOT EXISTS (SELECT 1 FROM login_requests WHERE email = ? AND created > ?)
-            AND NOT EXISTS (SELECT 1 FROM magic_links WHERE email = ? AND created > ?)
-         RETURNING id`,
-      )
-      .bind(
-        id,
-        email,
-        await hashToken(poll),
-        await hashToken(link),
-        await hashToken(code),
-        match,
-        input.name,
-        input.client.platform,
-        input.anonUserId,
-        blocked ? 'blocked' : 'pending',
-        nowMs,
-        expires,
-        email,
-        since,
-        email,
-        since,
-      ),
-  ]);
-  if (!made?.results?.length) return 'cooldown';
+  const [poll_hash, link_hash, code_hash] = await Promise.all([poll, link, code].map(hashToken));
+  const asked: Asked = {
+    table: 'login_requests',
+    key: 'id',
+    id,
+    hashes,
+    row: {
+      id,
+      email,
+      poll_hash,
+      link_hash,
+      code_hash,
+      match,
+      device_name: input.name,
+      platform: input.client.platform,
+      anon_user_id: input.anonUserId,
+      status: blocked ? 'blocked' : 'pending',
+    },
+    lifeMs: LOGIN_TTL.requestMs,
+    sends: !blocked,
+  };
+  const { got, at } = await takeEmail(env, db, share, asked);
+  if (got !== 'taken') return got === 'failed' ? 'busy' : got;
   if (!blocked) {
-    try {
-      if (!env.EMAIL || !env.EMAIL_FROM) throw new Error('email sending not configured');
-      await sendApproval(env, email, input.name, code, `${origin}/auth/approve?r=${link}`, origin);
-    } catch (err) {
-      await db.prepare('DELETE FROM login_requests WHERE id = ?').bind(id).run();
-      throw err;
-    }
+    const send = () => sendApproval(env, email, input.name, code, `${origin}/auth/approve?r=${link}`, origin);
+    await handOver(env, db, share, asked, at, send);
   }
-  await env.KV.put(coolKey, '1', { expirationTtl: Math.max(60, LOGIN_TTL.cooldownMs / 1000) }).catch(() => {});
-  return { request: id, poll, match, expires };
+  return { request: id, poll, match, expires: at + LOGIN_TTL.requestMs };
 }
 
 export function mailDevice(name: string): string {
@@ -171,41 +163,37 @@ ${why}`,
   });
 }
 
+const WAITING_REQUEST = "SELECT code_hash, code_tries FROM login_requests WHERE id = ? AND status IN ('pending', 'blocked')";
+
 export async function enterCode(
-  env: Env,
   db: D1Database,
   id: string,
   poll: string,
   code: string,
   nowMs: number,
-): Promise<'approved' | 'wrong' | 'locked' | 'denied' | 'expired'> {
+): Promise<'approved' | 'wrong' | 'denied' | 'expired'> {
   const row = await db
-    .prepare('SELECT email, poll_hash, code_hash, code_tries, status, expires FROM login_requests WHERE id = ?')
+    .prepare('SELECT email, poll_hash, status, expires FROM login_requests WHERE id = ?')
     .bind(id)
-    .first<{ email: string; poll_hash: string; code_hash: string; code_tries: number; status: string; expires: number }>();
+    .first<{ email: string; poll_hash: string; status: string; expires: number }>();
   if (!row || row.poll_hash !== (await hashToken(poll)) || row.expires < nowMs) return 'expired';
   if (row.status === 'approved') return 'approved';
   if (row.status === 'denied') return 'denied';
   if (row.status !== 'pending' && row.status !== 'blocked') return 'expired';
-  if (!(await codesLeft(env, row.email, nowMs))) return 'locked';
-  const spent = await db
-    .prepare(
-      "UPDATE login_requests SET code_tries = code_tries + 1 WHERE id = ? AND code_tries < ? AND status IN ('pending', 'blocked') RETURNING code_tries",
-    )
-    .bind(id, LOGIN_TTL.codeTries)
-    .first<{ code_tries: number }>();
-  if (!spent) return 'denied';
-  if (row.status === 'pending' && (await hashToken(code)) === row.code_hash) {
-    const ok = await db
-      .prepare("UPDATE login_requests SET status = 'approved' WHERE id = ? AND status = 'pending' RETURNING id")
-      .bind(id)
-      .first();
-    return ok ? 'approved' : 'expired';
-  }
-  await countWrongCode(env, row.email, nowMs);
-  if (spent.code_tries < LOGIN_TTL.codeTries) return 'wrong';
-  await db.prepare("UPDATE login_requests SET status = 'denied' WHERE id = ? AND status IN ('pending', 'blocked')").bind(id).run();
-  return 'denied';
+  const [codeHash, address] = await Promise.all([hashToken(code), hashToken(row.email)]);
+  const [, tried] = await db.batch<{ status: string }>([
+    countGuess(db, address, nowMs, WAITING_REQUEST, [codeHash, id, LOGIN_TTL.codeTries]),
+    db
+      .prepare(
+        `UPDATE login_requests SET code_tries = code_tries + 1, status = CASE
+           WHEN status = 'pending' AND code_hash = ? AND ${CODES_LEFT} THEN 'approved'
+           WHEN code_tries + 1 >= ? THEN 'denied' ELSE status END
+         WHERE id = ? AND code_tries < ? AND status IN ('pending', 'blocked') RETURNING status`,
+      )
+      .bind(codeHash, ...codesLeft(address, nowMs), LOGIN_TTL.codeTries, id, LOGIN_TTL.codeTries),
+  ]);
+  const status = tried.results[0]?.status ?? 'denied';
+  return status === 'approved' || status === 'denied' ? status : 'wrong';
 }
 
 export interface Approvable {
@@ -250,10 +238,16 @@ export type PollResult =
       outcome: SignInOutcome;
       userId: string;
       device: string;
-      removed?: string;
     };
 
-export async function pollAppLogin(db: D1Database, id: string, poll: string, client: Client, nowMs: number): Promise<PollResult> {
+export async function pollAppLogin(
+  db: D1Database,
+  id: string,
+  poll: string,
+  client: Client,
+  nowMs: number,
+  removed: (userId: string) => Promise<void>,
+): Promise<PollResult> {
   const row = await db
     .prepare('SELECT poll_hash, status, expires FROM login_requests WHERE id = ?')
     .bind(id)
@@ -278,7 +272,7 @@ export async function pollAppLogin(db: D1Database, id: string, poll: string, cli
   const work: D1PreparedStatement[] = [];
   let outcome: SignInOutcome;
   if (!existing && anon) {
-    work.push(...addEmailTo(db, anon.id, req.email, nowMs, live));
+    work.push(...addEmailTo(db, anon.id, req.email, nowMs, live, id));
     outcome = 'added-email';
   } else if (!existing) {
     work.push(userFor(db, req.email, nowMs, 'app', live));
@@ -299,9 +293,10 @@ export async function pollAppLogin(db: D1Database, id: string, poll: string, cli
   }
   const token = newToken();
   const tokenHash = await hashToken(token);
-  let out: D1Result[];
+  const removes = anon && (outcome === 'signed-in' || outcome === 'moved-setup') ? anon.id : null;
+  let userId: string | undefined;
   try {
-    out = await db.batch([
+    const spending = db.batch([
       ...work,
       sessionFor(db, tokenHash, req.email, 'device', req.device_name, nowMs, client, live),
       db
@@ -310,29 +305,49 @@ export async function pollAppLogin(db: D1Database, id: string, poll: string, cli
         )
         .bind(id, tokenHash),
     ]);
+    userId = await evenIfAbandoned(
+      spending.then(async (out) => {
+        const made = (out.at(-2)?.results?.[0] as { user_id: string } | undefined)?.user_id;
+        if (!made || !out.at(-1)?.results?.length) return undefined;
+        if (removes) await removed(removes);
+        return made;
+      }),
+    );
   } catch (err) {
     console.error('app sign-in: could not finish, left for the next poll:', err instanceof Error ? err.message : String(err));
     return { status: 'pending' };
   }
-  const userId = (out.at(-2)?.results?.[0] as { user_id: string } | undefined)?.user_id;
-  if (!userId || !out.at(-1)?.results?.length) return { status: 'pending' };
-  const removed = anon && (outcome === 'signed-in' || outcome === 'moved-setup') ? anon.id : undefined;
-  return { status: 'approved', token, email: req.email, outcome, userId, device: req.device_name, removed };
+  if (!userId) return { status: 'pending' };
+  return { status: 'approved', token, email: req.email, outcome, userId, device: req.device_name };
 }
+
+const STARTED_BY =
+  'SELECT u.id FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND u.email IS NULL AND s.paired = 0';
 
 export async function mergeAnonymous(
   db: D1Database,
-  userId: string,
+  into: { user: User; tokenHash: string },
   anonToken: string,
   keep: 'account' | 'device',
   nowMs: number,
-): Promise<{ removed: string } | 'not-anonymous'> {
-  const anon = await db
-    .prepare('SELECT u.id FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND u.email IS NULL AND s.paired = 0')
-    .bind(await hashToken(anonToken))
-    .first<{ id: string }>();
-  if (!anon || anon.id === userId) return 'not-anonymous';
-  const mine = keep === 'device' ? await loadProfileJson(db, anon.id) : null;
-  await removeAnonymous(db, anon.id, userId, mine ? [profileUpsert(db, userId, mine, nowMs)] : []);
-  return { removed: anon.id };
+): Promise<{ removed: string } | 'joined-before' | 'not-anonymous'> {
+  const userId = into.user.id;
+  const oldHash = await hashToken(anonToken);
+  const answer = `${keep}:${oldHash}`;
+  const anon = await db.prepare(STARTED_BY).bind(oldHash).first<{ id: string }>();
+  if (anon && anon.id !== userId) {
+    const mine = keep === 'device' ? await loadProfileJson(db, anon.id) : null;
+    const live: Live = {
+      sql: `EXISTS (${STARTED_BY}) AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)`,
+      params: [oldHash, into.tokenHash],
+    };
+    const [won] = await db.batch([
+      whileLive(db, 'UPDATE sessions SET joined = ? WHERE token_hash = ? AND {live} RETURNING joined', [answer, into.tokenHash], live),
+      ...(mine ? [profileFor(db, userId, mine, nowMs, live)] : []),
+      ...anonymousGone(db, anon.id, userId, live),
+    ]);
+    if (won.results.length) return { removed: anon.id };
+  }
+  const before = await db.prepare('SELECT 1 FROM sessions WHERE token_hash = ? AND joined = ?').bind(into.tokenHash, answer).first();
+  return before ? 'joined-before' : 'not-anonymous';
 }

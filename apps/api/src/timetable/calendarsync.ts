@@ -5,6 +5,7 @@ import { kvMemo } from '../memo.ts';
 import { lost, noteLost } from '../besteffort.ts';
 import { type CopyEnv, copied, writeCopy } from '../kvcopies.ts';
 import { outliveRequest } from '../afterwards.ts';
+import { called } from '../timing.ts';
 
 export const NUSMODS_CALENDAR =
   'https://raw.githubusercontent.com/nusmodifications/nusmods/master/packages/nusmods-academic-calendar/academic-calendar.json';
@@ -133,7 +134,9 @@ export function fromSources(nusmods: unknown, holidays: unknown, nowMs: number):
 }
 
 async function getJson(url: string): Promise<unknown> {
-  const res = await fetch(url, { headers: { 'user-agent': 'terminus-calendar/1.0' }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  const res = await called('other', () =>
+    fetch(url, { headers: { 'user-agent': 'terminus-calendar/1.0' }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }),
+  );
   if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
   return res.json();
 }

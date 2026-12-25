@@ -29,7 +29,8 @@ import { llmsTxt, robotsTxt, SITEMAP } from './site/seo.ts';
 import { calendarSource, loadCalendar } from './timetable/calendarsync.ts';
 import { handleDownload } from './site/downloads.ts';
 import { landingPage } from './site/landing.ts';
-import { markShell, serviceWorker } from './site/shell.ts';
+import { sitePage, visitCounter, withCounter } from './site/page.ts';
+import { markShell, serviceWorker, shellOn } from './site/shell.ts';
 import { handleMap } from './map/map.ts';
 import { landmark, targetStops } from './answer/landmarks.ts';
 import { ACCOUNTS_DOWN, callerOrDown, d1Unavailable, recentCallerFor } from './accounts/access.ts';
@@ -257,14 +258,6 @@ export function signInFirst(req: Request, url: URL): boolean {
   );
 }
 
-async function sitePage(req: Request, assets: Fetcher): Promise<Response> {
-  const res = await assets.fetch(req);
-  if (res.status !== 404 || !(req.headers.get('accept') ?? '').includes('text/html')) return res;
-  const page = await assets.fetch(new Request(new URL('/not-found/', req.url), { headers: req.headers }));
-  if (!page.ok) return res;
-  return new Response(page.body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
-}
-
 const CRON_STALE_MS = 40 * 60_000;
 
 async function handleStatus(req: Request, env: Env, nowMs: number): Promise<Response> {
@@ -368,7 +361,7 @@ export default {
     if (path.startsWith('/api/')) {
       out.headers.set('content-language', written === 'zh' ? 'zh-Hans' : 'en');
       if (req.method !== 'OPTIONS') {
-        if (path === '/api/me' || path.startsWith('/api/me/')) afterwards(() => sayWhetherTimed(env, ctx, out));
+        if (path === '/api/me' || path.startsWith('/api/me/')) afterwards(() => sayWhetherTimed(req, env, ctx, out));
         noteTiming(env, req, path, out, timing);
       }
     } else noteSiteTiming(env, req, path, out, timing);
@@ -484,7 +477,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
 
     switch (url.pathname) {
       case '/docs':
-        return new Response(docsPageFor(phaseAt(sgtMinute(nowMs))), {
+        return new Response(withCounter(docsPageFor(phaseAt(sgtMinute(nowMs))), visitCounter(env, url.pathname)), {
           headers: {
             'content-type': 'text/html; charset=utf-8',
             'cache-control': 'public, max-age=300',
@@ -564,7 +557,8 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
           if (signInFirst(req, url))
             return new Response(null, { status: 302, headers: { location: '/account/?next=/app/', 'cache-control': 'no-store' } });
           if (url.pathname === '/sw.js') return await serviceWorker(req, env.ASSETS, env);
-          return markBeta(preloadChinese(await markShell(await sitePage(req, env.ASSETS), url.pathname, env)), env);
+          const page = await sitePage(req, env.ASSETS, env, await shellOn(url.pathname, env));
+          return markBeta(preloadChinese(await markShell(page, url.pathname, env)), env);
         }
         return json({ error: 'not found' }, 404);
     }

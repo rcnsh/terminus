@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { onlyCookie } from './cookies.ts';
+
 export type Lang = 'en' | 'zh';
 export type LangPref = Lang | 'auto';
 export const LANG_PREFS: readonly LangPref[] = ['auto', 'en', 'zh'];
@@ -40,7 +42,7 @@ export function langFromHeader(header: string | null | undefined): Lang {
 export function langOfRequest(req: Request): Lang {
   const q = new URL(req.url).searchParams.get('lang');
   if (q === 'en' || q === 'zh') return q;
-  const c = /(?:^|;\s*)terminus-lang=(en|zh)(?:;|$)/.exec(req.headers.get('cookie') ?? '')?.[1];
+  const c = onlyCookie(req.headers.get('cookie'), 'terminus-lang');
   if (c === 'en' || c === 'zh') return c;
   return langFromHeader(req.headers.get('accept-language'));
 }
@@ -693,6 +695,7 @@ export const ERRORS_ZH: Record<string, string> = {
   'that is too much to save: remove some classes or favourites, or shorten their names, then try again':
     '内容太多，无法保存：请删除一些课或收藏，或缩短名称，然后再试',
   "send place (a favourite's key) or to (a stop, place or room code)": '请发送 place（收藏的键）或 to（车站、地点或教室代码）',
+  'label must be 1-60 characters': '名称必须是 1 到 60 个字符',
   'atMin must be minutes past midnight, Singapore time': 'atMin 必须是新加坡时间午夜后的分钟数',
   'date must be today or within the next week (YYYY-MM-DD)': '日期必须是今天或接下来一周内（YYYY-MM-DD）',
   'that time has passed today': '今天这个时间已经过了',
@@ -716,6 +719,8 @@ export const ERRORS_ZH: Record<string, string> = {
   'accounts are not configured': '账户功能未配置',
   'too many attempts, try again in a minute': '尝试次数太多，请一分钟后再试',
   'enter a valid email address': '请输入有效的邮箱',
+  'emails for new sign-ins are used up until 08:00; pair this device with a code from one that is signed in, or start without an email and add it later':
+    '新登录的邮件已用完，08:00 恢复；请用已登录设备上的配对代码配对这台设备，或先不用邮箱开始使用，以后再添加邮箱',
   'sign-in is busy, try again in a minute': '登录繁忙，请一分钟后再试',
   'a sign-in to that address was turned down recently, so the app cannot ask again for a few hours; pair this device from the website instead':
     '最近有人拒绝了用这个邮箱登录的请求，所以应用几小时内不能再请求；请改为在网站上配对这台设备',
@@ -735,12 +740,11 @@ export const ERRORS_ZH: Record<string, string> = {
   'sign in to send feedback': '请先登录再发送反馈',
   'do this from the account page': '请在账户页面进行',
   'too many wrong codes; start again': '验证码错误次数太多，请重新开始',
-  'too many wrong codes for this address today; use the link in the email': '这个邮箱今天输错验证码的次数太多，请用邮件里的链接',
+  'that code did not work: check it, or use the link in the email': '验证码无效，请检查后再试，或使用邮件里的链接',
   'that request expired; start again': '这个请求已失效，请重新开始',
   'turn on location, or add a home stop in Settings': '打开定位，或在设置里添加家附近的车站',
   'profile must be an object': '资料必须是一个对象',
   "platform is 'android', 'mac', 'ios' or 'web'": "platform 必须是 'android'、'mac'、'ios' 或 'web'",
-  "that code isn't right; check the email and try again": '验证码不对，请检查邮件后再试',
   'context is the answer object': 'context 必须是答案对象',
   'context is too large': 'context 太大了',
   'downloads are not configured': '下载未配置',

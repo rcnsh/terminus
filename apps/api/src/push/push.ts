@@ -19,6 +19,7 @@ import {
   sendApns,
 } from './apns.ts';
 import { WEB_PREFIX, type WebSubscription, b64url, parseSubscription, sendWebPush, warnUnusable, webPushEnabled } from './webpush.ts';
+import { OutOfCalls, called } from '../timing.ts';
 
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 const TOKEN_KV = 'fcm:access';
@@ -92,15 +93,18 @@ async function accessToken(env: Env, a: ServiceAccount, nowMs: number): Promise<
     tokenMemo.set(env.KV, { token: cached, until: nowMs + (TOKEN_LIFE_S - TOKEN_TTL_S) * 1000 });
     return cached;
   }
-  const res = await fetch(a.token_uri ?? 'https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion: await signJwt(a, Math.floor(nowMs / 1000)),
+  const assertion = await signJwt(a, Math.floor(nowMs / 1000));
+  const res = await called('other', () =>
+    fetch(a.token_uri ?? 'https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        assertion,
+      }),
+      signal: AbortSignal.timeout(FCM_TIMEOUT_MS),
     }),
-    signal: AbortSignal.timeout(FCM_TIMEOUT_MS),
-  });
+  );
   if (!res.ok) throw new Error(`fcm oauth ${res.status}`);
   const { access_token } = (await res.json()) as { access_token?: string };
   if (!access_token) throw new Error('fcm oauth: no token');
@@ -471,22 +475,24 @@ async function toAndroid(
 ): Promise<PushResult> {
   if (fcm.down) return 'failed';
   const send = (token: string) =>
-    fetch(`https://fcm.googleapis.com/v1/projects/${a.project_id}/messages:send`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        message: {
-          token: to.push_token,
-          data: msg.fcmBare && fetchesNotice(to.client) ? msg.fcmBare : msg.fcm,
-          android: { priority: msg.urgent ? 'HIGH' : 'NORMAL', ttl: `${msg.ttlS}s`, collapse_key: msg.collapse },
-        },
+    called('other', () =>
+      fetch(`https://fcm.googleapis.com/v1/projects/${a.project_id}/messages:send`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          message: {
+            token: to.push_token,
+            data: msg.fcmBare && fetchesNotice(to.client) ? msg.fcmBare : msg.fcm,
+            android: { priority: msg.urgent ? 'HIGH' : 'NORMAL', ttl: `${msg.ttlS}s`, collapse_key: msg.collapse },
+          },
+        }),
+        signal: AbortSignal.timeout(FCM_TIMEOUT_MS),
       }),
-      signal: AbortSignal.timeout(FCM_TIMEOUT_MS),
-    });
+    );
   try {
     fcm.bearer ??= await accessToken(env, a, nowMs);
   } catch (err) {
-    fcm.down = true;
+    fcm.down = !(err instanceof OutOfCalls);
     throw err;
   }
   let res = await send(fcm.bearer);
@@ -497,7 +503,7 @@ async function toAndroid(
     try {
       fcm.bearer = await accessToken(env, a, nowMs);
     } catch (err) {
-      fcm.down = true;
+      fcm.down = !(err instanceof OutOfCalls);
       throw err;
     }
     res = await send(fcm.bearer);

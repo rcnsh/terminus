@@ -59,7 +59,10 @@ type Reported = { meta?: Partial<D1Meta> };
 
 const seenAt = (before: string, now: string | undefined): string => (!now || now === before ? before : before ? 'mixed' : now);
 
+export const CALLS_ALLOWED = 10_000;
+
 export class RequestTiming {
+  sent = 0;
   statements = 0;
   d1Trips = 0;
   readonly calls = perCall(() => 0);
@@ -121,16 +124,42 @@ export class RequestTiming {
   }
 }
 
-const current = new AsyncLocalStorage<{ timing: RequestTiming; waitedFor: boolean }>();
+interface Running {
+  timing: RequestTiming;
+  waitedFor: boolean;
+  most: number;
+}
+
+const current = new AsyncLocalStorage<Running>();
 
 export function withTiming<T>(timing: RequestTiming, fn: () => T): T {
-  return current.run({ timing, waitedFor: true }, fn);
+  return current.run({ timing, waitedFor: true, most: Infinity }, fn);
 }
 
 export function inBackground<T>(fn: () => T): T {
   const at = current.getStore();
-  return at ? current.run({ timing: at.timing, waitedFor: false }, fn) : fn();
+  return at ? current.run({ ...at, waitedFor: false }, fn) : fn();
 }
+
+export function keepingBack<T>(calls: number, fn: () => T): T {
+  const at = current.getStore();
+  return at ? current.run({ ...at, most: Math.min(at.most, CALLS_ALLOWED - calls) }, fn) : fn();
+}
+
+export function callsLeft(): number {
+  const at = current.getStore();
+  return at ? Math.max(0, at.most - at.timing.sent) : Infinity;
+}
+
+function sends(at: Running): boolean {
+  if (at.timing.sent >= at.most) return false;
+  at.timing.sent++;
+  return true;
+}
+
+export class OutOfCalls extends Error {}
+
+const refused = (): Promise<never> => Promise.reject(new OutOfCalls('no calls left for this in this run'));
 
 export async function timed<T>(phase: Phase, work: () => Promise<T>): Promise<T> {
   const at = current.getStore();
@@ -146,6 +175,7 @@ export async function timed<T>(phase: Phase, work: () => Promise<T>): Promise<T>
 export function called<T>(call: Call, work: () => Promise<T>): Promise<T> {
   const at = current.getStore();
   if (!at) return work();
+  if (!sends(at)) return refused();
   at.timing.calls[call]++;
   if (at.waitedFor) at.timing.waitedCalls[call]++;
   return timed(call, work);
@@ -154,6 +184,7 @@ export function called<T>(call: Call, work: () => Promise<T>): Promise<T> {
 function timedD1<T>(statements: number, work: () => Promise<T>, reports: (out: T) => Reported[] = () => []): Promise<T> {
   const at = current.getStore();
   if (!at) return work();
+  if (!sends(at)) return refused();
   at.timing.statements += statements;
   if (at.waitedFor) at.timing.d1Trips++;
   return timed('d1', async () => {

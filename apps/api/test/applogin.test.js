@@ -6,9 +6,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
-import { WRONG_CODES_PER_DAY, clientFrom, countWrongCode, hashToken, inboxKey, versionBelow } from '../src/accounts/accounts.ts';
+import { WRONG_CODES_PER_DAY, clientFrom, hashToken, inboxKey, versionBelow } from '../src/accounts/accounts.ts';
 import { hasSetup, mailDevice } from '../src/accounts/applogin.ts';
-import { housekeeping } from '../src/ops/monitor.ts';
+import { deleteIdleAccounts } from '../src/ops/monitor.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
 import { Trip } from '../src/push/tripdo.ts';
 
@@ -484,9 +484,7 @@ test('signing in to an existing account from a fresh install drops the empty ano
   const old = await anon(env);
   const id = anonId(db);
   await seedTrip(env, id);
-  const webSignInCooldown = [...env.KV._map.keys()].find((k) => k.startsWith('mail:'));
-  await env.KV.delete(webSignInCooldown);
-  db.exec('UPDATE magic_links SET created = 0');
+  db.exec('DELETE FROM inbox_mail');
   const r = await signInApp(env, email, { token: old });
   assert.equal(r.outcome, 'signed-in');
   assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
@@ -498,8 +496,7 @@ test('signing in to an existing account from a fresh install drops the empty ano
 test("the device's setup moves to an account that has none", async () => {
   const { env, email, db } = setup();
   await signInWeb(env, email);
-  env.KV._map.clear();
-  db.exec('UPDATE magic_links SET created = 0');
+  db.exec('DELETE FROM inbox_mail');
   const old = await anon(env);
   await call(env, '/api/me/profile', { method: 'PUT', token: old, body: HOME });
   const r = await signInApp(env, email, { token: old });
@@ -512,8 +509,7 @@ test('both have a setup: the app chooses, and merge applies it', async () => {
   const { env, email, db } = setup();
   const cookie = await signInWeb(env, email);
   await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { home: { stops: ['UTOWN'] } } });
-  env.KV._map.clear();
-  db.exec('UPDATE magic_links SET created = 0');
+  db.exec('DELETE FROM inbox_mail');
   const old = await anon(env);
   await call(env, '/api/me/profile', { method: 'PUT', token: old, body: HOME });
   const id = anonId(db);
@@ -538,18 +534,17 @@ test('both have a setup: the app chooses, and merge applies it', async () => {
 test('a signed-in device can start another sign-in only for a different device', async () => {
   const { env, email } = setup();
   const { token } = await signInApp(env, email);
-  env.KV._map.clear();
   const res = await call(env, '/api/auth/app/start', { method: 'POST', token, body: { email: ME, name: 'x' } });
   assert.equal(res.status, 409);
 });
 
-test('housekeeping deletes anonymous accounts unused for 60 days, never ones with an email', async () => {
+test('the cron deletes anonymous accounts unused for 60 days, never ones with an email', async () => {
   const db = makeD1();
   const day = 86_400_000;
   const now = 100 * day;
   db.exec(`INSERT INTO users (id, email, created, last_seen) VALUES
     ('idle', NULL, 0, ${now - 61 * day}), ('used', NULL, 0, ${now - 59 * day}), ('mail', 'a@b.c', 0, ${now - 61 * day})`);
-  await housekeeping(db, now);
+  await deleteIdleAccounts({ DB: db }, now);
   assert.deepEqual(
     db._db
       .prepare('SELECT id FROM users ORDER BY id')
@@ -693,19 +688,21 @@ test('app sign-in: five wrong codes kill the request; the code needs the poll se
 
 test("app sign-in: a day's wrong codes for an address stop its codes, not its link", async () => {
   const { env, email } = setup();
-  for (let i = 1; i < WRONG_CODES_PER_DAY; i++) await countWrongCode(env, ME, Date.now());
+  env.DB._db
+    .prepare('INSERT INTO wrong_codes (day, address, n) VALUES (?, ?, ?)')
+    .run(new Date(Date.now()).toISOString().slice(0, 10), await hashToken(ME), WRONG_CODES_PER_DAY - 1);
   const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
   const code = lastCode(email);
   const wrong = code === '222222' ? '333333' : '222222';
   assert.match(
     (await (await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: wrong } })).json()).error,
-    /isn't right/,
+    /did not work/,
   );
   const res = await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code } });
   assert.equal(res.status, 400);
   assert.deepEqual(await res.json(), {
     status: 'pending',
-    error: 'too many wrong codes for this address today; use the link in the email',
+    error: 'that code did not work: check it, or use the link in the email',
   });
   assert.equal((await call(env, '/auth/approve', { method: 'POST', form: { r: lastLink(email), n: String(s.match) } })).status, 200);
   assert.equal((await (await call(env, '/api/auth/app/poll', { method: 'POST', body: s })).json()).status, 'approved');
@@ -738,32 +735,24 @@ test('app sign-in: the device name in the email is a name, not a message', async
   assert.match(text, /Pixel Visit https evil example x/);
 });
 
-test('one inbox is sent at most ten sign-in emails an hour', async () => {
-  const { takeMailBudget, MAILS_PER_HOUR } = await import('../src/accounts/accounts.ts');
-  const { env } = setup();
-  const hour = Date.UTC(2026, 9, 1, 3, 0, 0);
-  for (let i = 0; i < MAILS_PER_HOUR; i++) assert.equal(await takeMailBudget(env, 'a@u.nus.edu', hour + i * 60_000), true);
-  assert.equal(await takeMailBudget(env, 'a@u.nus.edu', hour + 30 * 60_000), false);
-  assert.equal(await takeMailBudget(env, 'b@u.nus.edu', hour), true, 'per inbox');
-  assert.equal(await takeMailBudget(env, 'a@u.nus.edu', hour + 3_600_000), true, 'the next hour');
-});
-
 test('an inbox over its hourly budget does not spend the global email ceiling', async () => {
-  const { takeMailBudget, requestLink, inboxKey: inboxOf, MAILS_PER_HOUR } = await import('../src/accounts/accounts.ts');
-  const { env } = setup();
+  const { requestLink, mailHashes } = await import('../src/accounts/accounts.ts');
+  const { env, db } = setup();
   const now = Date.now();
-  for (let i = 0; i < MAILS_PER_HOUR; i++) await takeMailBudget(env, inboxOf(ME), now);
+  const { address, inbox } = await mailHashes(ME);
+  for (let i = 0; i < 10; i++)
+    db._db
+      .prepare('INSERT INTO inbox_mail (id, address, inbox, inbox_until, at, again) VALUES (?, ?, ?, ?, ?, 0)')
+      .run(`m${i}`, address, inbox, now + 1, now);
   let spent = 0;
   env.RL_MAIL = { limit: async () => (spent++, { success: true }) };
-  assert.equal(await requestLink(env, env.DB, ME, 'https://terminus.run', now), 'cooldown');
+  assert.deepEqual(await requestLink(env, env.DB, ME, 'https://terminus.run'), { outcome: 'cooldown', busy: false });
   assert.equal((await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'x' } })).status, 429);
   assert.equal(spent, 0);
 });
 
-test('a web sign-in inside the cooldown of an app sign-in sends no second email, though KV has not yet seen the cooldown', async () => {
+test('a web sign-in inside the cooldown of an app sign-in sends no second email', async () => {
   const { env, email } = setup();
-  const get = env.KV.get.bind(env.KV);
-  env.KV.get = async (k, type) => (String(k).startsWith('mail:') ? null : get(k, type));
   assert.equal((await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'x' } })).status, 201);
   assert.equal(email.sent.length, 1);
   await call(env, '/api/auth/login', { method: 'POST', body: { email: ME } });
@@ -772,11 +761,12 @@ test('a web sign-in inside the cooldown of an app sign-in sends no second email,
 
 test('merging a device setup into the account is all or nothing', async () => {
   const { mergeAnonymous } = await import('../src/accounts/applogin.ts');
-  const { ensureUser, loadProfileJson, saveProfileJson } = await import('../src/accounts/accounts.ts');
+  const { ensureUser, loadProfileJson, openSession, saveProfileJson } = await import('../src/accounts/accounts.ts');
   const { env, db } = setup();
   const now = Date.now();
   const user = await ensureUser(db, ME, now);
   await saveProfileJson(db, user.id, { home: { stops: ['COM3'] } }, now);
+  const into = { user, tokenHash: await hashToken(await openSession(db, user.id, 'device', 'x', now)) };
   const old = await anon(env);
   await call(env, '/api/me/profile', { method: 'PUT', token: old, body: HOME });
   const id = anonId(db);
@@ -786,10 +776,10 @@ test('merging a device setup into the account is all or nothing', async () => {
       throw new Error('D1_ERROR: Network connection lost.');
     },
   };
-  await assert.rejects(mergeAnonymous(failing, user.id, old, 'device', now));
+  await assert.rejects(mergeAnonymous(failing, into, old, 'device', now));
   assert.deepEqual((await loadProfileJson(db, user.id)).home.stops, ['COM3'], "D1 dropping the batch leaves the account's setup as it was");
   assert.equal(anonId(db), id, "and the device's account too");
-  assert.deepEqual(await mergeAnonymous(db, user.id, old, 'device', now), { removed: id }, 'then it goes through whole');
+  assert.deepEqual(await mergeAnonymous(db, into, old, 'device', now), { removed: id }, 'then it goes through whole');
   assert.deepEqual((await loadProfileJson(db, user.id)).home.stops, ['PGP']);
   assert.equal(anonId(db), undefined);
 });

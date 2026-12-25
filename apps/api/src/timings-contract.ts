@@ -13,5 +13,6 @@ export const TIMING_METRICS = [
 ] as const;
 export const TIMING_STARTS = ['cold', 'warm'] as const;
 export const TIMING_CONNECTIONS = ['wifi', 'cellular', 'unknown'] as const;
+export const TIMING_PROTOCOLS = ['http1', 'http2', 'http3', 'unknown'] as const;
 export const MAX_TIMING_SAMPLES = 20;
 export const MAX_TIMING_MS = 120_000;

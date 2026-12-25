@@ -7,16 +7,30 @@ import { mailName } from '../site/site.ts';
 import { isBeta, linkOrigin } from '../origin.ts';
 import { m } from '../i18n.ts';
 import { TTL } from '../config.ts';
+import { onlyCookie } from '../cookies.ts';
 import { kvMemo } from '../memo.ts';
 import { inBackground } from '../timing.ts';
-import { outliveRequest } from '../afterwards.ts';
+import { evenIfAbandoned, outliveRequest } from '../afterwards.ts';
 import { COPIES_COLUMN, carryCopies, copied, copiesOn } from '../kvcopies.ts';
 import { holdsCalendar } from '../timetable/calendarsync.ts';
 import { PROFILE_LIMITS } from '../timetable/profile.ts';
+import { fromStored, wellFormed } from '../text.ts';
+import {
+  type Asked,
+  type Hashes,
+  type MailShare,
+  type Unsent,
+  askForm,
+  behindTheReply,
+  noteRefused,
+  noteSent,
+  notSent,
+  takeEmail,
+  utcDay,
+} from './mailshare.ts';
 
 export const ACCOUNT_TTL = {
   linkMs: 15 * 60_000,
-  linkCooldownMs: 60_000,
   webSessionMs: 30 * 86_400_000,
   webRenewBelowMs: 23 * 86_400_000,
   webSessionMaxMs: 180 * 86_400_000,
@@ -92,7 +106,7 @@ export function normalizeEmail(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const e = raw.trim().toLowerCase();
   if (e.length > 254) return null;
-  return /^[a-z0-9._%+-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(e) ? e : null;
+  return /^(?=.{1,64}@)[a-z0-9_%+-]+(?:\.[a-z0-9_%+-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(e) ? e : null;
 }
 
 export function inboxKey(email: string): string {
@@ -103,21 +117,18 @@ export function inboxKey(email: string): string {
   return `${local}@${domain}`;
 }
 
+export async function mailHashes(email: string): Promise<Hashes> {
+  const [address, inbox] = await Promise.all([email, inboxKey(email)].map(hashToken));
+  return { address, inbox };
+}
+
 export function normalizePairCode(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const c = raw.replace(/[\s-]/g, '').toUpperCase();
   return c.length === 6 && [...c].every((ch) => PAIR_ALPHABET.includes(ch)) ? c : null;
 }
 
-export type LinkOutcome = 'sent' | 'blocked' | 'cooldown' | 'busy';
-
-export async function takeGlobalMail(env: Env, scope: 'web' | 'app' = 'web'): Promise<boolean> {
-  if (!env.RL_MAIL) return true;
-  const key = scope === 'app' ? 'mail:app' : 'mail:global';
-  const { success } = await env.RL_MAIL.limit({ key });
-  if (!success) console.error(`sign-in emails are at their overall limit: ${key}`);
-  return success;
-}
+export type LinkOutcome = 'sent' | 'sending' | 'blocked' | 'cooldown' | 'refused';
 
 export function valueOf<T>(read: PromiseSettledResult<T>): T {
   if (read.status === 'rejected') throw read.reason;
@@ -129,55 +140,51 @@ export async function requestLink(
   db: D1Database,
   email: string,
   origin: string,
-  nowMs: number,
   toApp = false,
-): Promise<LinkOutcome> {
+): Promise<{ outcome: LinkOutcome; busy: boolean }> {
+  const nowMs = Date.now();
   const inbox = inboxKey(email);
-  const since = nowMs - ACCOUNT_TTL.linkCooldownMs;
-  const coolKey = `mail:${await hashToken(inbox)}`;
-  const [blocked, recent, cooling, budget] = await Promise.allSettled([
-    db.prepare('SELECT 1 FROM blocklist WHERE email IN (?, ?)').bind(email, inbox).first(),
-    db
-      .prepare(
-        'SELECT 1 FROM magic_links WHERE email = ? AND created > ? UNION ALL SELECT 1 FROM login_requests WHERE email = ? AND created > ?',
-      )
-      .bind(email, since, email, since)
-      .first(),
-    env.KV.get(coolKey).catch(() => null),
-    mailBudgetLeft(env, inbox, nowMs),
-  ]);
-  if (valueOf(blocked)) return (await takeGlobalMail(env)) ? 'blocked' : 'busy';
-  if (valueOf(recent) || valueOf(cooling) || !valueOf(budget)) return 'cooldown';
-  if (!(await takeGlobalMail(env))) return 'busy';
-  if (!(await takeMailBudget(env, inbox, nowMs))) return 'cooldown';
-
-  const token = newToken();
-  const tokenHash = await hashToken(token);
-  const [, made] = await db.batch([
-    db.prepare('DELETE FROM magic_links WHERE expires < ?').bind(nowMs),
-    db
-      .prepare(
-        'INSERT INTO magic_links (token_hash, email, created, expires) SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM magic_links WHERE email = ? AND created > ?) AND NOT EXISTS (SELECT 1 FROM login_requests WHERE email = ? AND created > ?) RETURNING token_hash',
-      )
-      .bind(tokenHash, email, nowMs, nowMs + ACCOUNT_TTL.linkMs, email, since, email, since),
-  ]);
-  if (!made?.results?.length) return 'cooldown';
-
-  const code = newEmailCode();
-  const codeKey = await signInCodeKey(email);
-  const pending: PendingCode = { c: await hashToken(code), t: tokenHash, e: nowMs + ACCOUNT_TTL.linkMs };
-
-  const link = `${origin}/auth/verify?t=${token}${toApp ? '&next=app' : ''}`;
-  try {
-    if (!env.EMAIL || !env.EMAIL_FROM) throw new Error('email sending not configured');
-    await env.KV.put(codeKey, JSON.stringify(pending), { expirationTtl: ACCOUNT_TTL.linkMs / 1000 });
-    await sendLink(env, email, link, code, origin);
-  } catch (err) {
-    await db.prepare('DELETE FROM magic_links WHERE token_hash = ?').bind(tokenHash).run();
-    await env.KV.delete(codeKey).catch(() => {});
-    throw err;
+  const hashes = await mailHashes(email);
+  const { blocked, room, known, day_left, rushed } = await askForm(env, db, email, inbox, hashes, nowMs);
+  const busy = !day_left || Boolean(rushed);
+  if (blocked) return { outcome: 'blocked', busy };
+  if (!room) return { outcome: 'cooldown', busy };
+  const send = () => sendNewLink(env, db, { email, hashes, share: known ? 'known' : 'new', origin, toApp });
+  if (!known && !day_left) {
+    noteRefused(env, db, 'new', nowMs);
+    return { outcome: 'refused', busy };
   }
-  await env.KV.put(coolKey, '1', { expirationTtl: Math.max(60, ACCOUNT_TTL.linkCooldownMs / 1000) }).catch(() => {});
+  if (!busy) return { outcome: await send(), busy };
+  behindTheReply(send, (err) => console.error('sign-in email failed', sendFailure(err)));
+  return { outcome: 'sending', busy };
+}
+
+interface NewLink {
+  email: string;
+  hashes: Hashes;
+  share: MailShare;
+  origin: string;
+  toApp: boolean;
+}
+
+async function sendNewLink(env: Env, db: D1Database, { email, hashes, share, origin, toApp }: NewLink): Promise<LinkOutcome> {
+  const token = newToken();
+  const code = newEmailCode();
+  const [id, code_hash] = await Promise.all([hashToken(token), hashToken(code)]);
+  const asked: Asked = {
+    table: 'magic_links',
+    key: 'token_hash',
+    id,
+    hashes,
+    row: { token_hash: id, email, code_hash },
+    lifeMs: ACCOUNT_TTL.linkMs,
+    sends: true,
+  };
+  const { got, at } = await takeEmail(env, db, share, asked);
+  if (got === 'failed') throw new Error('the rate limiter failed');
+  if (got !== 'taken') return got === 'cooldown' ? got : 'refused';
+  const link = `${origin}/auth/verify?t=${token}${toApp ? '&next=app' : ''}`;
+  await handOver(env, db, share, asked, at, () => sendLink(env, email, link, code, origin));
   return 'sent';
 }
 
@@ -195,12 +202,43 @@ export function sendFailure(err: unknown): string {
 export const mail = () => import('../site/mail.ts');
 
 export const MAIL_TIMEOUT_MS = 20_000;
+export class MailTimeout extends Error {}
+class LateClaim extends Error {
+  name = 'LateClaim';
+}
+
+const whyUnsent = (err: unknown): Unsent => (err instanceof MailTimeout ? 'unanswered' : err instanceof LateClaim ? 'late' : 'refused');
+
+export const LATEST_SEND_MS = 5_000;
+
+export async function handOver(
+  env: Env,
+  db: D1Database,
+  share: MailShare,
+  asked: Asked,
+  at: number,
+  send: () => Promise<void>,
+): Promise<void> {
+  try {
+    if (!env.EMAIL || !env.EMAIL_FROM) throw new Error('email sending not configured');
+    const waited = Date.now() - at;
+    if (waited > LATEST_SEND_MS) {
+      console.error(`sign-in email not sent, its claim took ${waited} ms`);
+      throw new LateClaim('claimed too long ago');
+    }
+    await send();
+  } catch (err) {
+    await notSent(db, share, asked, whyUnsent(err), at);
+    throw err;
+  }
+  noteSent(db, asked, at);
+}
 
 export async function sendMail(env: Env, msg: EmailMessageBuilder): Promise<void> {
   if (!env.EMAIL) throw new Error('email sending not configured');
   let timer: ReturnType<typeof setTimeout> | null = null;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('email send timed out')), MAIL_TIMEOUT_MS);
+    timer = setTimeout(() => reject(new MailTimeout('email send timed out')), MAIL_TIMEOUT_MS);
   });
   try {
     await Promise.race([env.EMAIL.send(msg), timeout]);
@@ -239,14 +277,20 @@ export async function linkEmail(db: D1Database, token: string, nowMs: number): P
 
 export interface Redeemed {
   token: string;
-  removed?: string;
+  account: { id: string; email: string; json: string | null; updated: number | null };
 }
 
-export async function redeemLink(db: D1Database, token: string, nowMs: number, anonId: string | null = null): Promise<Redeemed | null> {
-  return spendLink(db, await hashToken(token), nowMs, anonId);
+export interface Folding {
+  anonId: string | null;
+  removed: (userId: string) => Promise<void>;
+}
+const NOTHING_TO_FOLD: Folding = { anonId: null, removed: async () => {} };
+
+export async function redeemLink(db: D1Database, token: string, nowMs: number, folding = NOTHING_TO_FOLD): Promise<Redeemed | null> {
+  return spendLink(db, await hashToken(token), nowMs, folding);
 }
 
-async function spendLink(db: D1Database, hash: string, nowMs: number, anonId: string | null): Promise<Redeemed | null> {
+async function spendLink(db: D1Database, hash: string, nowMs: number, { anonId, removed }: Folding): Promise<Redeemed | null> {
   const row = await db
     .prepare('SELECT email FROM magic_links WHERE token_hash = ? AND expires >= ?')
     .bind(hash, nowMs)
@@ -256,15 +300,26 @@ async function spendLink(db: D1Database, hash: string, nowMs: number, anonId: st
   const claim = await claimEmail(db, row.email, anonId, nowMs, live);
   const token = newToken();
   const tokenHash = await hashToken(token);
-  const out = await db.batch([
+  const spending = db.batch([
     ...claim.statements,
     sessionFor(db, tokenHash, row.email, 'web', null, nowMs, NO_CLIENT, live),
     db
       .prepare('DELETE FROM magic_links WHERE token_hash = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?) RETURNING email')
       .bind(hash, tokenHash),
+    db
+      .prepare(
+        'SELECT s.user_id AS id, p.json, p.updated FROM sessions s LEFT JOIN profiles p ON p.user_id = s.user_id WHERE s.token_hash = ?',
+      )
+      .bind(tokenHash),
   ]);
-  if (!out.at(-1)?.results?.length) return null;
-  return { token, ...(claim.removed ? { removed: claim.removed } : {}) };
+  const account = await evenIfAbandoned(
+    spending.then(async (out) => {
+      if (!out.at(-2)?.results?.length) return null;
+      if (claim.removed) await removed(claim.removed);
+      return { ...(out.at(-1)!.results[0] as Omit<Redeemed['account'], 'email'>), email: row.email };
+    }),
+  );
+  return account && { token, account };
 }
 
 export interface Live {
@@ -304,13 +359,25 @@ export function userFor(db: D1Database, email: string, nowMs: number, via: 'web'
   );
 }
 
-export function addEmailTo(db: D1Database, anonId: string, email: string, nowMs: number, live: Live): D1PreparedStatement[] {
+export function addEmailTo(
+  db: D1Database,
+  anonId: string,
+  email: string,
+  nowMs: number,
+  live: Live,
+  request: string | null = null,
+): D1PreparedStatement[] {
+  const added = 'EXISTS (SELECT 1 FROM users WHERE id = ? AND email = ?) AND {live}';
+  const ofAccount = (table: 'sessions' | 'pair_codes') =>
+    whileLive(db, `DELETE FROM ${table} WHERE user_id = ? AND ${added}`, [anonId, anonId, email], live);
   return [
     whileLive(db, 'UPDATE users SET email = ?, email_added = ? WHERE id = ? AND email IS NULL AND {live}', [email, nowMs, anonId], live),
+    ofAccount('sessions'),
+    ofAccount('pair_codes'),
     whileLive(
       db,
-      'DELETE FROM sessions WHERE user_id = ? AND EXISTS (SELECT 1 FROM users WHERE id = ? AND email = ?) AND {live}',
-      [anonId, anonId, email],
+      `DELETE FROM login_requests WHERE email = ? AND status = 'approved' AND id IS NOT ? AND ${added}`,
+      [email, request, anonId, email],
       live,
     ),
   ];
@@ -364,17 +431,6 @@ export function hasSetup(json: unknown): boolean {
   return Boolean(p.home?.stops?.length || p.trips?.length || p.manual?.length || p.places?.length);
 }
 
-export async function removeAnonymous(
-  db: D1Database,
-  anonId: string,
-  intoUserId: string,
-  first: D1PreparedStatement[] = [],
-): Promise<void> {
-  await db.batch([...first, ...anonymousGone(db, anonId, intoUserId, ALWAYS)]);
-}
-
-const ALWAYS: Live = { sql: '1', params: [] };
-
 export function anonymousGone(db: D1Database, anonId: string, intoUserId: string, live: Live): D1PreparedStatement[] {
   return [
     whileLive(db, 'UPDATE feedback SET user_id = ? WHERE user_id = ? AND {live}', [intoUserId, anonId], live),
@@ -382,76 +438,45 @@ export function anonymousGone(db: D1Database, anonId: string, intoUserId: string
   ];
 }
 
-interface PendingCode {
-  c: string;
-  t: string;
-  e: number;
-}
-
-export const MAILS_PER_HOUR = 10;
-
-export async function takeMailBudget(env: Env, inbox: string, nowMs: number): Promise<boolean> {
-  const key = await mailHourKey(inbox, nowMs);
-  const n = Number((await env.KV.get(key).catch(() => null)) ?? 0);
-  if (n >= MAILS_PER_HOUR) return false;
-  await env.KV.put(key, String(n + 1), { expirationTtl: 3_700 }).catch(() => {});
-  return true;
-}
-
-export async function mailBudgetLeft(env: Env, inbox: string, nowMs: number): Promise<boolean> {
-  return Number((await env.KV.get(await mailHourKey(inbox, nowMs)).catch(() => null)) ?? 0) < MAILS_PER_HOUR;
-}
-
-const mailHourKey = async (inbox: string, nowMs: number) => `mailhour:${await hashToken(inbox)}:${Math.floor(nowMs / 3_600_000)}`;
-
 export const WRONG_CODES_PER_DAY = 20;
 
-const wrongCodesKey = async (email: string, nowMs: number) => `wrongcodes:${await hashToken(email)}:${Math.floor(nowMs / 86_400_000)}`;
+const WAITING_CODE =
+  'SELECT token_hash, code_hash, code_tries FROM magic_links WHERE email = ? AND expires >= ? ORDER BY created DESC LIMIT 1';
 
-export async function codesLeft(env: Env, email: string, nowMs: number): Promise<boolean> {
-  return Number((await env.KV.get(await wrongCodesKey(email, nowMs)).catch(() => null)) ?? 0) < WRONG_CODES_PER_DAY;
-}
+export const CODES_LEFT = 'COALESCE((SELECT n FROM wrong_codes WHERE day = ? AND address = ?), 0) < ?';
+export const codesLeft = (address: string, nowMs: number): unknown[] => [utcDay(nowMs), address, WRONG_CODES_PER_DAY];
 
-export async function countWrongCode(env: Env, email: string, nowMs: number): Promise<void> {
-  const key = await wrongCodesKey(email, nowMs);
-  const n = Number((await env.KV.get(key).catch(() => null)) ?? 0);
-  await env.KV.put(key, String(n + 1), { expirationTtl: 2 * 86_400 }).catch(() => {});
-}
-
-async function signInCodeKey(email: string): Promise<string> {
-  return `code:${await hashToken(email)}`;
+export function countGuess(db: D1Database, address: string, nowMs: number, waiting: string, params: unknown[]): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO wrong_codes (day, address, n)
+       SELECT ?, CASE WHEN w.code_hash IS NULL THEN '' ELSE ? END, CASE WHEN w.code_hash = ? THEN 0 ELSE 1 END
+         FROM (SELECT 1) LEFT JOIN (${waiting}) w ON w.code_tries < ? WHERE 1
+       ON CONFLICT(day, address) DO UPDATE SET n = n + excluded.n`,
+    )
+    .bind(utcDay(nowMs), address, ...params);
 }
 
 export async function redeemCode(
-  env: Env,
   db: D1Database,
   email: string,
   code: string,
   nowMs: number,
-  anonId: string | null = null,
-): Promise<Redeemed | 'locked' | null> {
-  const key = await signInCodeKey(email);
-  const [pending, triesLeft] = await Promise.all([env.KV.get<PendingCode>(key, 'json').catch(() => null), codesLeft(env, email, nowMs)]);
-  if (!pending || pending.e < nowMs) return null;
-  if (!triesLeft) return 'locked';
-  const spent = await db
-    .prepare(
-      'UPDATE magic_links SET code_tries = code_tries + 1 WHERE token_hash = ? AND code_tries < ? AND expires >= ? RETURNING code_tries',
-    )
-    .bind(pending.t, ACCOUNT_TTL.codeTries, nowMs)
-    .first<{ code_tries: number }>();
-  if (!spent) {
-    await env.KV.delete(key).catch(() => {});
-    return null;
-  }
-  if ((await hashToken(code)) !== pending.c) {
-    await countWrongCode(env, email, nowMs);
-    if (spent.code_tries >= ACCOUNT_TTL.codeTries) await env.KV.delete(key).catch(() => {});
-    return null;
-  }
-  const redeemed = await spendLink(db, pending.t, nowMs, anonId);
-  await env.KV.delete(key).catch(() => {});
-  return redeemed;
+  folding = NOTHING_TO_FOLD,
+): Promise<Redeemed | null> {
+  const [codeHash, address] = await Promise.all([hashToken(code), hashToken(email)]);
+  const [, tried] = await db.batch<{ token_hash: string; opens: number }>([
+    countGuess(db, address, nowMs, WAITING_CODE, [codeHash, email, nowMs, ACCOUNT_TTL.codeTries]),
+    db
+      .prepare(
+        `UPDATE magic_links SET code_tries = code_tries + 1
+          WHERE token_hash = (SELECT token_hash FROM (${WAITING_CODE})) AND code_tries < ?
+          RETURNING token_hash, code_hash = ? AND ${CODES_LEFT} AS opens`,
+      )
+      .bind(email, nowMs, ACCOUNT_TTL.codeTries, codeHash, ...codesLeft(address, nowMs)),
+  ]);
+  const link = tried.results[0];
+  return link?.opens ? spendLink(db, link.token_hash, nowMs, folding) : null;
 }
 
 export async function ensureUser(db: D1Database, email: string, nowMs: number, via: 'web' | 'app' = 'web'): Promise<User> {
@@ -614,14 +639,7 @@ export function tokenFrom(req: Request): string | null {
   return cookieToken(req);
 }
 
-function cookieToken(req: Request): string | null {
-  const cookie = req.headers.get('cookie') ?? '';
-  for (const part of cookie.split(';')) {
-    const [k, ...v] = part.trim().split('=');
-    if (k === SESSION_COOKIE) return v.join('=') || null;
-  }
-  return null;
-}
+const cookieToken = (req: Request): string | null => onlyCookie(req.headers.get('cookie'), SESSION_COOKIE);
 
 export function hasSessionCookie(req: Request): boolean {
   return cookieToken(req) !== null;
@@ -694,7 +712,7 @@ export async function authenticate(
   const paired = row.email === null && row.paired === 1;
   const session: SessionInfo = { user: { id: row.id, email: row.email }, kind: row.kind, tokenHash: hash, paired, expires: row.expires };
   if (dayOf) session.day = dayFromRow(row.day);
-  if (withProfile) session.profile = row.profile ? { json: JSON.parse(row.profile), updated: row.updated! } : null;
+  if (withProfile) session.profile = row.profile ? { json: fromStored(row.profile), updated: row.updated! } : null;
   return session;
 }
 
@@ -715,14 +733,22 @@ export function sessionCookie(token: string, maxAgeS: number): string {
   return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeS}`;
 }
 
-export async function createPairCode(db: D1Database, userId: string, nowMs: number): Promise<{ code: string; expires: number }> {
+export const SIGNED_IN = 'EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND user_id = ?)';
+
+export async function createPairCode(
+  db: D1Database,
+  { user, tokenHash }: SessionInfo,
+  nowMs: number,
+): Promise<{ code: string; expires: number } | null> {
   const code = newPairCode();
   const expires = nowMs + ACCOUNT_TTL.pairCodeMs;
-  await db.batch([
-    db.prepare('DELETE FROM pair_codes WHERE user_id = ? OR expires < ?').bind(userId, nowMs),
-    db.prepare('INSERT INTO pair_codes (code, user_id, expires) VALUES (?, ?, ?)').bind(code, userId, expires),
+  const [, made] = await db.batch([
+    db.prepare('DELETE FROM pair_codes WHERE user_id = ? OR (code = ? AND expires < ?)').bind(user.id, code, nowMs),
+    db
+      .prepare(`INSERT INTO pair_codes (code, user_id, expires) SELECT ?, ?, ? WHERE ${SIGNED_IN} RETURNING code`)
+      .bind(code, user.id, expires, tokenHash, user.id),
   ]);
-  return { code, expires };
+  return made.results.length ? { code, expires } : null;
 }
 
 export function isWatch(client: Pick<Client, 'client'>): boolean {
@@ -832,7 +858,7 @@ export const profileQuery = (db: D1Database, userId: string) => db.prepare('SELE
 
 export async function loadProfileJson(db: D1Database, userId: string): Promise<unknown | null> {
   const row = await profileQuery(db, userId).first<ProfileRow>();
-  return row ? JSON.parse(row.json) : null;
+  return row ? fromStored(row.json) : null;
 }
 
 export async function loadProfileRow(db: D1Database, userId: string): Promise<SavedProfile | null> {
@@ -840,7 +866,7 @@ export async function loadProfileRow(db: D1Database, userId: string): Promise<Sa
     .prepare('SELECT json, updated FROM profiles WHERE user_id = ?')
     .bind(userId)
     .first<{ json: string; updated: number }>();
-  return row ? { json: JSON.parse(row.json), updated: row.updated } : null;
+  return row ? { json: fromStored(row.json), updated: row.updated } : null;
 }
 
 export async function saveProfileJson(db: D1Database, userId: string, profile: unknown, nowMs: number): Promise<number> {
@@ -887,12 +913,15 @@ export async function endAllSessions(db: D1Database, user: User): Promise<number
   return r.meta?.changes ?? 0;
 }
 
-export async function forgetSignInCode(env: Env, email: string): Promise<void> {
-  await env.KV.delete(await signInCodeKey(email)).catch(() => {});
-}
+const forgetHashes = (db: D1Database, { address, inbox }: Hashes, nowMs: number): D1PreparedStatement[] => [
+  db.prepare('DELETE FROM inbox_mail WHERE inbox = ?').bind(inbox),
+  db.prepare('DELETE FROM wrong_codes WHERE day IN (?, ?) AND address = ?').bind(utcDay(nowMs), utcDay(nowMs - 86_400_000), address),
+];
 
-export async function deleteAccount(db: D1Database, user: User): Promise<void> {
+export async function deleteAccount(db: D1Database, user: User, nowMs: number): Promise<void> {
+  const hashes = user.email === null ? null : await mailHashes(user.email);
   await db.batch([
+    ...(hashes ? forgetHashes(db, hashes, nowMs) : []),
     db.prepare('DELETE FROM magic_links WHERE email = ?').bind(user.email),
     db.prepare('DELETE FROM login_requests WHERE email = ? OR anon_user_id = ?').bind(user.email, user.id),
     db.prepare('DELETE FROM users WHERE id = ?').bind(user.id),
@@ -973,7 +1002,7 @@ export async function exportAccount(db: D1Database, user: User, today: unknown =
     askFrom: iso(row?.askFrom),
     profile,
     ...trips,
-    today,
+    today: wellFormed(today),
     sessions: sessions.map((r) => ({
       kind: r.kind,
       name: r.name,
@@ -1010,7 +1039,7 @@ export async function exportAccount(db: D1Database, user: User, today: unknown =
       platform: f.platform,
       appVersion: f.appVersion,
       replyTo: f.replyTo,
-      answer: f.context ? JSON.parse(f.context) : null,
+      answer: f.context ? fromStored(f.context) : null,
     })),
   };
 }

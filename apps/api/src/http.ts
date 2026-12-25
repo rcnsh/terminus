@@ -162,7 +162,8 @@ export function withSecurityHeaders(res: Response, path: string): Response {
   const h = out.headers;
   h.set('x-content-type-options', 'nosniff');
   h.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
-  h.set('referrer-policy', path.startsWith('/auth/') || path.startsWith('/pair') ? 'no-referrer' : 'strict-origin-when-cross-origin');
+  const carriesSecret = path.startsWith('/auth/') || path.startsWith('/pair') || h.get('referrer-policy') === 'no-referrer';
+  h.set('referrer-policy', carriesSecret ? 'no-referrer' : 'strict-origin-when-cross-origin');
   if ((h.get('content-type') ?? '').includes('text/html')) {
     h.set('content-security-policy', cspFor(path));
     h.set('x-frame-options', 'DENY');
@@ -170,3 +171,6 @@ export function withSecurityHeaders(res: Response, path: string): Response {
   }
   return out;
 }
+
+export const pageHeaders = (path: string): string =>
+  JSON.stringify([...withSecurityHeaders(new Response('', { headers: { 'content-type': 'text/html' } }), path).headers]);

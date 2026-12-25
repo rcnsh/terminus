@@ -16,7 +16,7 @@ import {
   upcomingClass,
 } from '../src/timetable/profile.ts';
 import { withLang } from '../src/i18n.ts';
-import { pinnable } from '../src/accounts/profiles.ts';
+import { pinnable, readProfile } from '../src/accounts/profiles.ts';
 import { GRAPH, GRAPH_PUBLIC } from '../src/answer/graph.ts';
 import { allLandmarks, landmark } from '../src/answer/landmarks.ts';
 
@@ -35,6 +35,46 @@ function profile(trips, extra = {}) {
 }
 
 const cls = (startH, endH, to, label = to) => ({ day: 4, arriveByMin: startH * 60, endMin: endH * 60, to, label, venue: '' });
+
+const HALVES = /\\ud[89a-f]/i;
+const TRAM = '\u{1f68b}';
+
+test('a name or venue is cut and tidied to whole characters', () => {
+  const venueOf = (venue) => parseProfile({ manual: [{ ...cls(10, 12, 'COM3', 'Lab'), venue }] }, isStop).profile.manual[0].venue;
+  const x = 'x'.repeat(39);
+  assert.equal(venueOf(`${x}${TRAM}`), x, 'the character the cut goes through is left out');
+  assert.equal(venueOf(`${x.slice(1)}${TRAM}Y`), `${x.slice(1)}${TRAM}`);
+  assert.equal(venueOf(`LT  15${TRAM.slice(0, 1)}`), 'LT 15');
+  const half = TRAM.slice(0, 1);
+  const r = parseProfile(
+    {
+      trips: [cls(10, 12, 'COM3', `Lab ${half} 2${TRAM}`)],
+      places: [{ key: 'a', label: `Hall${TRAM.slice(1)} 4`, to: 'PGP' }],
+      once: [{ date: '2026-08-27', arriveByMin: 600, to: 'PGP', label: `${half}Gym` }],
+      share: `https://nusmods.com/${half}`,
+    },
+    isStop,
+  );
+  assert.deepEqual(
+    [r.profile.trips[0].label, r.profile.places[0].label, r.profile.once[0].label, r.profile.share],
+    [`Lab 2${TRAM}`, 'Hall 4', 'Gym', 'https://nusmods.com/'],
+  );
+  assert.equal(parseProfile({ manual: [cls(10, 12, 'COM3', half)] }, isStop).ok, false, 'half a character is no name');
+});
+
+test('a saved profile with half a character in it is repaired as it is read, retired stops or not', () => {
+  const saved = (to) => ({
+    ...structuredClone(DEFAULT_PROFILE),
+    manual: [{ ...cls(10, 12, 'COM3', `Lab ${TRAM[0]}`), venue: `${'x'.repeat(39)}${TRAM[0]}` }, cls(13, 14, to)],
+    places: [{ key: 'a', label: `Hall 4${TRAM[1]}`, to: 'PGP' }],
+    share: `https://nusmods.com/${TRAM[0]}`,
+  });
+  for (const to of ['PGP', 'RETIRED']) {
+    const p = readProfile(saved(to), GRAPH);
+    assert.doesNotMatch(JSON.stringify(p), HALVES, to);
+    assert.deepEqual([p.manual[0].label.trim(), p.manual[0].venue, p.places[0].label], ['Lab', 'x'.repeat(39), 'Hall 4']);
+  }
+});
 
 test('before the first class: to it, from home', () => {
   const p = nextTripFor(profile([cls(10, 12, 'COM3'), cls(13, 14, 'LT27')]), thu(8));

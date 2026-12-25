@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { makeD1 } from './_d1.mjs';
-import { MIN_SAMPLES, RISK_KEPT_MS, dayType, loadCrowdRisk, pruneCrowdSeen, recordCrowds } from '../src/answer/crowd.ts';
+import { MIN_SAMPLES, RISK_KEPT_MS, dayType, loadCrowdRisk, recordCrowds } from '../src/answer/crowd.ts';
+import { clearAll } from './_sweeps.mjs';
 import { leaveBy } from '../src/answer/leave.ts';
 import { RIDE, WALK } from '../src/config.ts';
 import { answerFor } from '../src/answer/answer.ts';
 import { makeCtx, makeEnv } from './_stubs.mjs';
+import { until } from './_waits.mjs';
 
 const THU = Date.UTC(2026, 7, 27, 1, 0);
 const MIN = 60_000;
@@ -94,7 +96,7 @@ test('an isolate reads the same stops’ crowds once in five minutes, and again 
 test('old sightings are pruned; the counts stay', async () => {
   const db = makeD1();
   await recordCrowds(db, at('COM3', [sighting('PD1A', 'high')]), THU);
-  await pruneCrowdSeen(db, THU + 3 * 86_400_000);
+  await clearAll(db, THU + 3 * 86_400_000);
   assert.equal(db._db.prepare('SELECT count(*) AS c FROM crowd_seen').get().c, 0);
   assert.equal(db._db.prepare('SELECT n FROM crowd_stats').get().n, 1);
 });
@@ -156,8 +158,7 @@ test("a class's full-bus risk is read from D1 while the arrivals are, not after"
   const env = { ...makeEnv(), DB: db };
   let crowdFirst = null;
   const collect = async (_env, _ctx, codes) => {
-    await new Promise((r) => setTimeout(r, 5));
-    crowdFirst = asked.some((q) => /FROM crowd_stats/.test(q));
+    crowdFirst = await until(() => asked.some((q) => /FROM crowd_stats/.test(q)));
     return new Map(codes.map((c) => [c, { code: c, arrivals: [], fetchedAt: THU, stale: false, available: true }]));
   };
   const ctx = makeCtx();

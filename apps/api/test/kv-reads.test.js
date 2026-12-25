@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
+import { aMoment, heldInRounds, tellingRows, unlessStuck } from './_waits.mjs';
 import worker from '../src/index.ts';
 import { openSession } from '../src/accounts/accounts.ts';
 import { FeedGate } from '../src/feeds/feedgate.ts';
@@ -30,15 +31,18 @@ async function isolate(seed = {}) {
   db._db.prepare("INSERT INTO profiles VALUES ('u', ?, 1)").run(JSON.stringify(PROFILE));
   const token = await openSession(db, 'u', 'device', 'Phone', FROZEN_NOW);
   const reads = [];
-  const state = { stuck: false };
+  const state = { stuck: false, until: null, answered: null, sessionFound: null };
   const get = kv.get.bind(kv);
-  kv.get = (key, ...rest) => {
+  kv.get = async (key, ...rest) => {
     reads.push(key);
-    return state.stuck && key !== NEVER_HELD ? new Promise(() => {}) : get(key, ...rest);
+    if (state.stuck && key !== NEVER_HELD) return new Promise(() => {});
+    if (state.until) await state.until();
+    return get(key, ...rest);
   };
+  let found;
   const env = {
     ...makeEnv(kv),
-    DB: db,
+    DB: tellingRows(db, () => found?.()),
     TRIPS: makeDurableObjects(Trip),
     FEED_GATE: makeDurableObjects(FeedGate),
   };
@@ -47,13 +51,17 @@ async function isolate(seed = {}) {
     reads.length = 0;
     const ctx = makeCtx();
     const headers = { authorization: `Bearer ${token}`, 'x-terminus-client': client };
-    const answered = worker.fetch(new Request(BASE + path, { headers }), env, ctx);
-    const res = await Promise.race([answered, new Promise((r) => setTimeout(r, 1_000, null))]);
+    let answer;
+    state.answered = new Promise((r) => (answer = r));
+    state.sessionFound = new Promise((r) => (found = r));
+    const res = await unlessStuck(worker.fetch(new Request(BASE + path, { headers }), env, ctx));
+    answer();
     if (!state.stuck) {
       await ctx.settle();
       await ctx.settle();
     }
-    return res && { status: res.status, body: await res.json(), waited: timingOf(res).waitedCalls.kv, reads: reads.toSorted() };
+    if (!res) return { status: 'waited for KV' };
+    return { status: res.status, body: await res.json(), waited: timingOf(res).waitedCalls.kv, reads: reads.toSorted() };
   };
   return { env, kv, state, call, fetchImpl };
 }
@@ -70,20 +78,21 @@ test('an isolate that holds its KV values answers without waiting for KV, howeve
     assert.deepEqual([again.waited, again.reads.filter((k) => !k.startsWith('config:collect:'))], [0, []], `${path} inside the minute`);
     state.stuck = true;
     const later = await call(path, 14_000 + MINUTE);
-    assert.ok(later, `${path} waited for KV`);
     assert.deepEqual([later.status, later.waited], [200, forTheFeed], `${path}: only the feed's version is never held`);
   }
 });
 
 test('a raised config:minClient turns an old app away from the second request on, and never waits past the hour', async () => {
-  const { kv, call } = await isolate();
-  inRounds(kv);
+  const { kv, state, call } = await isolate();
   assert.equal((await call('/api/me', 0)).status, 200);
   await kv.put('config:minClient', JSON.stringify({ android: '4.0.0' }));
   assert.equal((await call('/api/me', 59_000)).status, 200);
+  state.until = () => state.answered;
   assert.equal((await call('/api/me', 61_000)).status, 200, 'the held minimum, read again behind this answer');
+  state.until = null;
   assert.equal((await call('/api/me', 62_000)).status, 426);
   await kv.put('config:minClient', JSON.stringify({ android: '3.0.0' }));
+  state.until = () => state.sessionFound.then(aMoment);
   assert.equal((await call('/api/me', 62_000 + 61 * MINUTE)).status, 200, 'held too long: read before answering');
 });
 
@@ -93,22 +102,13 @@ const FOR_ACCOUNTS = ['calendar:data', 'config:minClient'];
 const FOR_THE_FEED = ['auth:deviceid', 'auth:session', 'config:appVersion'];
 
 function inRounds(kv) {
-  const rounds = [];
-  let waiting = null;
+  const held = heldInRounds();
   const get = kv.get.bind(kv);
-  kv.get = (key, ...rest) => {
-    if (key.startsWith('config:collect:')) return get(key, ...rest);
-    if (!waiting) {
-      const now = (waiting = []);
-      setTimeout(() => {
-        waiting = null;
-        rounds.push(now.map((w) => w.key).toSorted());
-        for (const w of now) w.answer();
-      }, 40);
-    }
-    return new Promise((resolve) => waiting.push({ key, answer: () => resolve(get(key, ...rest)) }));
+  kv.get = async (key, ...rest) => {
+    if (!key.startsWith('config:collect:')) await held.turn(key);
+    return get(key, ...rest);
   };
-  return rounds;
+  return held;
 }
 
 test('a new isolate reads all it needs from KV side by side, beside the session lookup, and answers from the real values', async () => {
@@ -118,16 +118,21 @@ test('a new isolate reads all it needs from KV side by side, beside the session 
     ['/api/arrivals?stop=PGP', [...FOR_ACCOUNTS, ...FOR_THE_FEED]],
   ]) {
     const { kv, call, fetchImpl } = await isolate({ 'auth:session': TOKEN });
-    const rounds = inRounds(kv);
+    const { rounds, expect } = inRounds(kv);
+    expect(needs);
     assert.equal((await call(path, 0)).status, 200);
-    assert.deepEqual(rounds, [needs.toSorted()], path);
+    assert.deepEqual(
+      rounds.map((r) => r.toSorted()),
+      [needs.toSorted()],
+      path,
+    );
     assert.equal(fetchImpl.counts.auth, 0, 'the kept token is used, none is minted');
-    rounds.length = 0;
+    expect();
     assert.equal((await call(path, 1_000)).status, 200);
     assert.deepEqual(rounds, [], `${path}: a warm isolate reads nothing`);
   }
   const { kv, call } = await isolate({ 'config:minClient': { android: '9.0.0' } });
-  inRounds(kv);
+  inRounds(kv).expect(FOR_ACCOUNTS);
   assert.equal((await call('/api/me', 0)).status, 426, 'a new isolate judges the app by the real minimum');
 });
 
@@ -154,14 +159,14 @@ test('a token is minted only once KV has none to give, however early it was firs
 test('signing up without an email waits for nothing in KV, and a page reads none of it', async () => {
   const { state, call } = await isolate();
   state.stuck = true;
-  assert.ok(await call('/api/auth/config', 0));
+  assert.equal((await call('/api/auth/config', 0)).status, 200);
   const { env } = await isolate();
   const read = [];
   env.KV.get = (key) => (read.push(key), new Promise(() => {}));
   await worker.fetch(new Request(`${BASE}/robots.txt`), env, makeCtx());
   assert.deepEqual(read, []);
   const anon = worker.fetch(new Request(`${BASE}/api/auth/anon`, { method: 'POST', body: '{}' }), env, makeCtx());
-  assert.equal((await Promise.race([anon, new Promise((r) => setTimeout(r, 1_000, {}))])).status, 201);
+  assert.equal((await unlessStuck(anon))?.status, 201);
 });
 
 test('KV keeps its nearby copy longer for what seldom changes, and never for the feed’s own keys', async () => {

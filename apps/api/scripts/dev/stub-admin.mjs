@@ -50,13 +50,15 @@ export function fakeAeRows(q, nowMs) {
     ];
   }
   if (q.includes(`${COL.error.route} AS route`)) {
-    return [
+    const rows = [
       { route: '/api/me/next', n: 81 },
       { route: '/api/buses', n: 34 },
       { route: '/api/arrivals', n: 22 },
       { route: 'cron eta', n: 6 },
       { route: '/api/campus', n: 3 },
     ];
+    const cron = !q.includes(`NOT startsWith(${COL.error.route}, 'cron ')`);
+    return rows.filter((r) => r.route.startsWith('cron ') === cron);
   }
   if (is('timelapse')) {
     return days(nowMs, 14).flatMap((day) => {

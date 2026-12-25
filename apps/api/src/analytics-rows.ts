@@ -41,7 +41,7 @@ export const ROWS = {
   },
   signal: { index: 'kind', blobs: ['signal'], doubles: ['n'] },
   step: { index: 'kind', blobs: ['dir', 'trip'], doubles: ['n'] },
-  clienttiming: { index: 'metric', blobs: ['metric', 'client', 'version', 'start', 'connection'], doubles: ['ms'] },
+  clienttiming: { index: 'metric', blobs: ['metric', 'client', 'version', 'start', 'connection', 'protocol'], doubles: ['ms'] },
   request: {
     index: 'route',
     blobs: [

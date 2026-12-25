@@ -8,7 +8,7 @@ export type DayType = 'term' | 'exam' | 'break' | 'sat' | 'sun';
 const NEAR_S = 120;
 export const MIN_SAMPLES = 10;
 export const OFTEN_PACKED = 0.5;
-const KEEP_SEEN_DAYS = 2;
+export const KEEP_SEEN_DAYS = 2;
 
 export function dayType(nowMs: number): DayType {
   const t = termDay(nowMs);
@@ -93,11 +93,4 @@ async function packedShares(db: D1Database, stops: string[], nowMs: number): Pro
     console.error('crowd lookup failed', err instanceof Error ? err.name : typeof err);
     return null;
   }
-}
-
-export async function pruneCrowdSeen(db: D1Database, nowMs: number): Promise<void> {
-  await db
-    .prepare('DELETE FROM crowd_seen WHERE day < ?')
-    .bind(sgtDate(nowMs - KEEP_SEEN_DAYS * 86_400_000))
-    .run();
 }

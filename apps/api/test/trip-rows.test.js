@@ -5,7 +5,7 @@ import { FROZEN_NOW } from './_stubs.mjs';
 import { TRIP, tripWorld } from './_tripworld.mjs';
 import { clearTrip, endOfDayMs, loadDay, saveSignals, sgtDate, updateTrip } from '../src/answer/trip.ts';
 import { writeDayRow } from '../src/answer/triprow.ts';
-import { housekeeping } from '../src/ops/monitor.ts';
+import { clearAll } from './_sweeps.mjs';
 import { Trip } from '../src/push/tripdo.ts';
 
 const TODAY = sgtDate(FROZEN_NOW);
@@ -146,9 +146,9 @@ test('midnight takes the row with the record; the cron takes one the object coul
   await env.TRIPS.fireAlarms();
   assert.deepEqual(rowsIn(env), []);
   await writeDayRow(env.DB, 'u', { date: TODAY, trips: {} }, 1);
-  await housekeeping(env.DB, FROZEN_NOW, false);
+  await clearAll(env.DB, FROZEN_NOW);
   assert.equal(rowsIn(env).length, 1, "today's stays");
-  await housekeeping(env.DB, FROZEN_NOW + DAY_MS, false);
+  await clearAll(env.DB, FROZEN_NOW + DAY_MS);
   assert.deepEqual(rowsIn(env), []);
 });
 

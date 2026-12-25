@@ -1,27 +1,33 @@
+import assert from 'node:assert/strict';
+
 import { FROZEN_NOW, installGlobals, makeCtx, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
-import { hashToken, inboxKey } from '../src/accounts/accounts.ts';
+import { hashToken, inboxKey, mailHashes } from '../src/accounts/accounts.ts';
+import { utcDay } from '../src/accounts/mailshare.ts';
 
 export const ADDRESS = 'friend@u.nus.edu';
 
-const HOUR = Math.floor(FROZEN_NOW / 3_600_000);
-const DAY = Math.floor(FROZEN_NOW / 86_400_000);
-const HOLDING = 40;
-const SIGN_IN_KEYS = ['held', 'mail', 'mailhour', 'code', 'wrongcodes'];
+const NEVER_CAME_MS = 15_000;
+const SIGN_IN_KEYS = ['held'];
 
 const kindOf = (key) => key.split(':')[0];
+const labelsOf = (calls) => calls.map((c) => c.label).toSorted();
+const stillComing = (here, due) => {
+  const left = [...due];
+  for (const label of here) {
+    if (!left.includes(label)) return false;
+    left.splice(left.indexOf(label), 1);
+  }
+  return left.length > 0;
+};
 const askedOf = (sql) => {
-  if (/UNION ALL/.test(sql)) return 'recent';
   const [, verb, table] = /^\s*(SELECT|INSERT|UPDATE|DELETE)\b[^]*?\b(?:FROM|INTO|(?<=UPDATE))\s+(\w+)/.exec(sql);
   return `${verb} ${table}`;
 };
 
 export const keys = {
   held: async (email) => `held:${await hashToken(inboxKey(email))}`,
-  cooling: async (email) => `mail:${await hashToken(inboxKey(email))}`,
-  budget: async (email) => `mailhour:${await hashToken(inboxKey(email))}:${HOUR}`,
-  wrongCodes: async (email) => `wrongcodes:${await hashToken(email)}:${DAY}`,
 };
 
 export async function signInWorld() {
@@ -32,21 +38,28 @@ export async function signInWorld() {
   const store = { ...env.KV };
   const wrote = [];
   const rounds = [];
-  const state = { busy: false, mailFails: false, kvFails: false, broken: null, inRounds: false };
+  const state = { busy: false, mailFails: false, kvFails: false, broken: null };
 
+  let due = null;
   let waiting = [];
-  let timer = null;
+  let neverCame = null;
   const release = () => {
+    clearTimeout(neverCame);
     const now = waiting;
     waiting = [];
-    rounds.push(now.map((w) => w.label).toSorted());
+    due.shift();
+    rounds.push(labelsOf(now));
     for (const w of now) w.go();
   };
   const turn = (label) => {
-    if (!state.inRounds) return Promise.resolve();
-    clearTimeout(timer);
-    timer = setTimeout(release, HOLDING);
-    return new Promise((go) => waiting.push({ label, go }));
+    if (!due) return Promise.resolve();
+    return new Promise((go) => {
+      waiting.push({ label, go });
+      const here = waiting;
+      clearTimeout(neverCame);
+      if (stillComing(labelsOf(here), due[0] ?? [])) neverCame = setTimeout(release, NEVER_CAME_MS);
+      else setImmediate(() => waiting === here && release());
+    });
   };
 
   env.KV = {
@@ -58,7 +71,7 @@ export async function signInWorld() {
       return store.get(key, type);
     },
     put: async (key, value) => {
-      wrote.push(kindOf(key) === 'code' ? 'put code' : `put ${kindOf(key)} ${value}`);
+      wrote.push(`put ${kindOf(key)} ${value}`);
       return store.put(key, value);
     },
     delete: async (key) => {
@@ -118,22 +131,39 @@ export async function signInWorld() {
     await ctx.settle();
     return { res, status: res.status, body: await res.json(), wrote: [...wrote], rounds: [...rounds] };
   };
+  const postInRounds = async (expected, path, body) => {
+    due = [...expected];
+    const got = await post(path, body);
+    due = null;
+    assert.deepEqual(got.rounds, expected, 'what is waited for together');
+    return got;
+  };
+  const mailed = async (n, at) => {
+    const { address, inbox } = await mailHashes(ADDRESS);
+    for (let i = 0; i < n; i++)
+      raw._db
+        .prepare('INSERT INTO inbox_mail (id, address, inbox, inbox_until, at, again) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(`${at}-${i}`, address, inbox, at + 3_600_000, at, at + 60_000);
+  };
   const given = {
     held: async () => store.put(await keys.held(ADDRESS), '1'),
-    cooling: async () => store.put(await keys.cooling(ADDRESS), '1'),
-    noBudget: async () => store.put(await keys.budget(ADDRESS), '10'),
-    lockedOut: async () => store.put(await keys.wrongCodes(ADDRESS), '20'),
-    blocked: async () => raw._db.prepare('INSERT INTO blocklist VALUES (?, 0)').run(ADDRESS),
-    recent: async () =>
+    cooling: async () => mailed(1, FROZEN_NOW - 1_000),
+    noBudget: async () => mailed(10, FROZEN_NOW - 30 * 60_000),
+    lockedOut: async () =>
       raw._db
-        .prepare("INSERT INTO magic_links (token_hash, email, created, expires) VALUES ('earlier', ?, ?, ?)")
-        .run(ADDRESS, FROZEN_NOW - 1_000, FROZEN_NOW + 1_000),
+        .prepare('INSERT INTO wrong_codes (day, address, n) VALUES (?, ?, 20)')
+        .run(new Date(FROZEN_NOW).toISOString().slice(0, 10), await hashToken(ADDRESS)),
+    blocked: async () => raw._db.prepare('INSERT INTO blocklist VALUES (?, 0)').run(ADDRESS),
+    known: async () => raw._db.prepare("INSERT INTO users (id, email, created, last_seen) VALUES ('known', ?, 0, 0)").run(ADDRESS),
     busy: async () => (state.busy = true),
+    daySpent: async () => {
+      for (const share of ['new', 'app'])
+        raw._db.prepare('INSERT INTO signin_mail (day, share, sent) VALUES (?, ?, 300)').run(utcDay(FROZEN_NOW), share);
+    },
     mailFails: async () => (state.mailFails = true),
     kvFails: async () => (state.kvFails = true),
     noDatabase: async () => (state.broken = /./),
-    noRecent: async () => (state.broken = /UNION ALL/),
-    noBlocklist: async () => (state.broken = /blocklist/),
+    noAddress: async () => (state.broken = /blocklist/),
   };
-  return { env, email, state, store, post, given };
+  return { env, email, state, store, post, postInRounds, given };
 }

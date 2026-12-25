@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FROZEN_NOW, installGlobals, makeCtx, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
+import { unlessStuck } from './_waits.mjs';
 import worker from '../src/index.ts';
 import { openSession } from '../src/accounts/accounts.ts';
 
@@ -22,8 +23,7 @@ for (const [name, manual] of [
     env.DB._db.prepare("INSERT INTO users (id, email, created, last_seen) VALUES ('u', 'you@u.nus.edu', ?, ?)").run(FROZEN_NOW, FROZEN_NOW);
     env.DB._db.prepare("INSERT INTO profiles VALUES ('u', ?, 1)").run(JSON.stringify(profile(manual)));
     const headers = { authorization: `Bearer ${await openSession(env.DB, 'u', 'device', 'Phone', FROZEN_NOW)}` };
-    const answered = worker.fetch(new Request('https://bus.example.test/api/me/next', { headers }), env, makeCtx());
-    const res = await Promise.race([answered, new Promise((r) => setTimeout(r, 1_000, null))]);
+    const res = await unlessStuck(worker.fetch(new Request('https://bus.example.test/api/me/next', { headers }), env, makeCtx()));
     assert.ok(res, 'waited for monitor:upstream');
     assert.equal((await res.json()).card.notice, null);
   });

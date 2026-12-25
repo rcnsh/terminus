@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
+import { unlessStuck, until } from './_waits.mjs';
 import worker from '../src/index.ts';
 import { openSession } from '../src/accounts/accounts.ts';
 import { Trip } from '../src/push/tripdo.ts';
@@ -12,7 +13,7 @@ const PROFILE = {
   home: { stops: ['PGP'] },
   manual: [{ day: 4, arriveByMin: 600, endMin: 660, to: 'UTOWN', label: 'GEA1000', venue: '' }],
 };
-const wait = (ms, value) => new Promise((r) => setTimeout(r, ms, value));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function world(seed = {}) {
   installGlobals(makeFetch({ byStop: { PGP: D2, PGPR: D2, UTOWN: D2 } }));
@@ -60,9 +61,10 @@ test('a device id read that never ends holds up nobody once its five seconds are
   const { get } = env.KV;
   let reads = 0;
   env.KV.get = (key, ...rest) => (key === 'auth:deviceid' && reads++ === 0 ? new Promise(() => {}) : get(key, ...rest));
-  await Promise.race([call('GET', '/api/arrivals?stop=COM3'), wait(300)]);
+  void call('GET', '/api/arrivals?stop=COM3');
+  assert.ok(await until(() => reads > 0));
   Date.now = () => FROZEN_NOW + 10_000;
-  const later = await Promise.race([call('GET', '/api/arrivals?stop=UTOWN'), wait(1_000, null)]);
+  const later = await unlessStuck(call('GET', '/api/arrivals?stop=UTOWN'));
   assert.equal(later?.res.status, 200);
 });
 

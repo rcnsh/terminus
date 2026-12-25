@@ -5,15 +5,7 @@ import assert from 'node:assert/strict';
 import { FROZEN_NOW, installGlobals, makeCtx, makeEnv, makeFetch, named } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
-import {
-  MAIL_TIMEOUT_MS,
-  WRONG_CODES_PER_DAY,
-  countWrongCode,
-  hashToken,
-  newPairCode,
-  normalizePairCode,
-  sendMail,
-} from '../src/accounts/accounts.ts';
+import { MAIL_TIMEOUT_MS, WRONG_CODES_PER_DAY, hashToken, newPairCode, normalizePairCode, sendMail } from '../src/accounts/accounts.ts';
 import { callerFor, d1Unavailable } from '../src/accounts/access.ts';
 import { WALK } from '../src/config.ts';
 import { GRAPH } from '../src/answer/graph.ts';
@@ -205,14 +197,9 @@ test('a page on a sibling subdomain cannot change the account with the session c
 test('a repeated sign-in request in its cooldown does not spend the global email ceiling', async () => {
   const { env } = setup();
   let spent = 0;
-  env.RL_MAIL = { limit: async ({ key }) => (assert.equal(key, 'mail:global'), spent++, { success: true }) };
+  env.RL_MAIL = { limit: async ({ key }) => (assert.equal(key, 'mail:new'), spent++, { success: true }) };
   for (let i = 0; i < 3; i++) await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
   assert.equal(spent, 1);
-  env.RL_MAIL = { limit: async () => ({ success: false }) };
-  const busy = await call(env, '/api/auth/login', { method: 'POST', body: { email: 'new@u.nus.edu' } });
-  assert.equal(busy.status, 429);
-  const blocked = await call(env, '/api/auth/login', { method: 'POST', body: { email: BLOCKED } });
-  assert.equal(blocked.status, 429, 'a blocked address answers the same as anyone else when busy');
 });
 
 test('pairing codes have one ceiling for everyone, on lookups and redeems', async () => {
@@ -258,7 +245,9 @@ test('the emailed code signs in once, and spends the link with it', async () => 
 
 test("a day's wrong codes for an address stop its codes, not its link", async () => {
   const { env, email } = setup();
-  for (let i = 0; i < WRONG_CODES_PER_DAY; i++) await countWrongCode(env, INVITED, Date.now());
+  env.DB._db
+    .prepare('INSERT INTO wrong_codes (day, address, n) VALUES (?, ?, ?)')
+    .run(new Date(Date.now()).toISOString().slice(0, 10), await hashToken(INVITED), WRONG_CODES_PER_DAY);
   await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
   const res = await call(env, '/api/auth/code', { method: 'POST', body: { email: INVITED, code: email.lastCode() } });
   assert.equal(res.status, 400);
@@ -292,16 +281,17 @@ test('a code only works for its own address, and dies after five wrong guesses',
 test('an expired code is refused', async () => {
   const { env, email } = setup();
   await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  for (const [k, v] of env.KV._map) if (k.startsWith('code:')) env.KV._map.set(k, JSON.stringify({ ...JSON.parse(v), e: 0 }));
+  env.DB._db.prepare('UPDATE magic_links SET expires = 0').run();
   assert.equal((await call(env, '/api/auth/code', { method: 'POST', body: { email: INVITED, code: email.lastCode() } })).status, 400);
 });
 
 test('the code is stored hashed, never raw', async () => {
   const { env, email } = setup();
   await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  const dump = JSON.stringify([...env.KV._map]);
-  assert.ok(!dump.includes(email.lastCode()));
-  assert.ok(!dump.includes(INVITED));
+  assert.ok(!JSON.stringify([...env.KV._map]).includes(INVITED));
+  const { code_hash } = env.DB._db.prepare('SELECT * FROM magic_links').get();
+  assert.equal(code_hash, await hashToken(email.lastCode()));
+  assert.ok(!JSON.stringify([...env.KV._map, env.DB._db.prepare('SELECT * FROM magic_links').all()]).includes(email.lastCode()));
 });
 
 test('a second link inside the cooldown is not sent', async () => {
@@ -754,8 +744,6 @@ test('delete account removes every row for the user', async () => {
   db.exec(`INSERT INTO trip_prefs (user_id, trip_key, pref, label, set_at) VALUES ('${userId}', 'home:1080', 'quiet', 'Home', 0)`);
   db.exec(`INSERT INTO login_requests (id, email, poll_hash, link_hash, code_hash, match, device_name, platform, status, created, expires)
     VALUES ('r', '${INVITED}', 'p', 'l', 'c', 7, 'Pixel', 'android', 'pending', 0, ${Date.now() + 60_000})`);
-  const codeKey = `code:${await hashToken(INVITED)}`;
-  await env.KV.put(codeKey, '{}');
 
   const res = await call(env, '/api/me', { method: 'DELETE', cookie });
   assert.equal(res.status, 200);
@@ -773,7 +761,6 @@ test('delete account removes every row for the user', async () => {
   ]) {
     assert.equal(db._db.prepare(`SELECT count(*) AS n FROM ${t}`).get().n, 0, t);
   }
-  assert.equal(await env.KV.get(codeKey), null, 'the waiting sign-in code');
   assert.equal((await call(env, '/api/me', { token })).status, 401);
 });
 
@@ -1790,6 +1777,8 @@ test('/api/admin/stats: operator only; counts accounts, devices by platform and 
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), 'no-store');
   const s = await res.json();
+  const { n } = env.DB._db.prepare('SELECT page_count AS n FROM pragma_page_count').get();
+  assert.deepEqual(s.database, { bytes: n * 4096, alertBytes: 2_000_000_000, maxBytes: 10_000_000_000 });
   assert.equal(s.accounts.total, 1);
   assert.equal(s.accounts.new7d, 1);
   assert.equal(s.accounts.withHome, 1);
@@ -1853,7 +1842,7 @@ test('an email that has an account already wins over a browser without one', asy
   });
   const cookie = (await call(env, '/api/auth/anon/web', { method: 'POST', body: {} })).headers.get('set-cookie').split(';')[0];
   await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { home: { stops: ['PGP'] }, places: [], trips: [], manual: [] } });
-  for (const k of env.KV._map.keys()) if (k.startsWith('mail:')) env.KV._map.delete(k);
+  env.DB._db.exec('DELETE FROM inbox_mail');
   await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
   const res = await call(env, '/auth/verify', { method: 'POST', form: { t: email.lastToken() }, cookie });
   const signedIn = res.headers.get('set-cookie').split(';')[0];
@@ -2126,6 +2115,46 @@ test('a one-off trip on a date that does not exist is a 400, not a server error'
     const res = await call(env, '/api/me/once', { method: 'POST', cookie, body: { to: 'COM3', atMin: 600, date } });
     assert.equal(res.status, 400, date);
   }
+});
+
+test('no client is sent half a character, from a profile saved with one or from a cut', async () => {
+  const { env, email, db } = setup();
+  const cookie = await signIn(env, email);
+  const tram = '\u{1f68b}';
+  const halves = /\\ud[89a-f]/i;
+  const day = new Date(Date.now() + 8 * 3_600_000).getUTCDay();
+  const manual = [
+    { day, arriveByMin: 1439, to: 'COM3', label: `${'L'.repeat(18)}${tram}${'L'.repeat(18)}${tram}ab`, venue: 'x'.repeat(39) + tram },
+  ];
+  const put = await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { home: { stops: ['PGP'] }, manual } });
+  assert.equal(put.status, 200);
+  assert.equal((await put.clone().json()).manual[0].venue, 'x'.repeat(39));
+  assert.doesNotMatch(await put.text(), halves);
+
+  const tomorrow = new Date(Date.now() + 8 * 3_600_000 + 86_400_000).toISOString().slice(0, 10);
+  const label = `${'g'.repeat(59)}${tram}`;
+  const once = await call(env, '/api/me/once', { method: 'POST', cookie, body: { to: 'COM3', atMin: 600, date: tomorrow, label } });
+  assert.equal(once.status, 200);
+
+  const read = async (path) => {
+    const res = await call(env, path, { cookie });
+    assert.equal(res.status, 200, path);
+    const text = await res.text();
+    assert.doesNotMatch(text, halves, path);
+    return JSON.parse(text);
+  };
+  for (const path of ['/api/me/profile', '/api/me/next', '/api/me/day']) await read(path);
+  assert.equal((await read('/api/me/profile')).once[0].label, 'g'.repeat(59));
+
+  const row = JSON.parse(db._db.prepare('SELECT json FROM profiles').get().json);
+  row.manual[0].venue += tram[0];
+  row.manual[0].label = `Lab ${tram[0]}`;
+  db._db.prepare('UPDATE profiles SET json = ?').run(JSON.stringify(row));
+  assert.match(db._db.prepare('SELECT json FROM profiles').get().json, halves);
+  for (const path of ['/api/me/next', '/api/me/day', '/api/me'])
+    await call(env, path, { cookie }).then(async (r) => assert.doesNotMatch(await r.text(), halves, path));
+  const p = await read('/api/me/profile');
+  assert.deepEqual([p.manual[0].label, p.manual[0].venue], ['Lab', 'x'.repeat(39)]);
 });
 
 test('deleting an account, or signing out everywhere, reads no whole table', async () => {

@@ -370,7 +370,7 @@ export async function saveSignals(
   return updateTrip(env, userId, { items }, nowMs);
 }
 
-export async function clearTrip(env: Env, userId: string): Promise<void> {
+export async function clearTrip(env: Env, userId: string, tries = 2): Promise<void> {
   const s = stub(env, userId);
   if (!s) return;
   for (let attempt = 1; ; attempt++) {
@@ -379,7 +379,7 @@ export async function clearTrip(env: Env, userId: string): Promise<void> {
       if (!res.ok) throw new Error(`status ${res.status}`);
       return;
     } catch (err) {
-      if (attempt < 2) continue;
+      if (attempt < tries) continue;
       console.error('trip state not cleared', err instanceof Error ? err.message : typeof err);
       return;
     }
