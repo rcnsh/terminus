@@ -138,6 +138,28 @@ class ProfileDoc(json: JSONObject) {
     fun classAt(imported: Boolean, index: Int): JSONObject? =
         json.optJSONArray(if (imported) "trips" else "manual")?.optJSONObject(index)?.let { JSONObject(it.toString()) }
 
+    fun classKey(imported: Boolean, index: Int): String? {
+        val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return null
+        val seen = list.optJSONObject(index) ?: return null
+        return JSONObject().put("imported", imported).put("seen", seen).put("nth", alike(list, seen).indexOf(index)).toString()
+    }
+
+    fun classWithKey(key: String): Pair<Boolean, Int>? {
+        val named = runCatching { JSONObject(key) }.getOrNull() ?: return null
+        val seen = named.optJSONObject("seen") ?: return null
+        val imported = named.optBoolean("imported")
+        val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return null
+        return alike(list, seen).getOrNull(named.optInt("nth"))?.let { imported to it }
+    }
+
+    fun classKeyWithout(key: String, imported: Boolean, index: Int): String? {
+        val (inImported, at) = classWithKey(key) ?: return null
+        if (inImported != imported) return key
+        if (at == index) return null
+        val removed = classAt(imported, index) ?: return key
+        return copy().also { it.removeClass(imported, index, removed) }.classKey(imported, if (index < at) at - 1 else at)
+    }
+
     fun setClassStop(imported: Boolean, index: Int, seen: JSONObject, to: String) {
         val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return run { missed = true }
         find(list, index, seen)?.let { list.getJSONObject(it).put("to", to) }
@@ -151,10 +173,13 @@ class ProfileDoc(json: JSONObject) {
     var missed = false
         private set
 
+    private fun alike(list: JSONArray, seen: JSONObject): List<Int> =
+        (0 until list.length()).filter { i -> list.optJSONObject(i)?.let { sameJson(it, seen, except = "to") } == true }
+
     private fun find(list: JSONArray, index: Int, seen: JSONObject): Int? {
-        fun same(i: Int) = list.optJSONObject(i)?.let { sameJson(it, seen, except = "to") } == true
-        if (same(index)) return index
-        return (0 until list.length()).firstOrNull(::same)
+        val same = alike(list, seen)
+        if (index in same) return index
+        return same.firstOrNull()
             ?: run {
                 missed = true
                 null
