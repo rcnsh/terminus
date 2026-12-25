@@ -149,6 +149,7 @@ final class SetupModel {
         unplaced = []
         devices = nil
         pairCode = nil
+        pickedResidence = nil
         added = nil
         me = nil
         choices = nil
@@ -226,7 +227,12 @@ final class SetupModel {
     var share: String? { profile?["share"] as? String }
     var importedClasses: Int { (profile?["trips"] as? [Any])?.count ?? 0 }
 
-    var residence: Campus.Residence? { campus?.residences.first { $0.stops == homeStops } }
+    private var pickedResidence: String?
+
+    var residence: Campus.Residence? {
+        let sharing = campus?.residences.filter { $0.stops == homeStops } ?? []
+        return sharing.first { $0.code == pickedResidence } ?? sharing.first
+    }
 
     struct Limits: Sendable {
         var homeStops = 3
@@ -269,6 +275,7 @@ final class SetupModel {
     func setResidence(_ r: Campus.Residence) {
         let walk = Self.homeWalk(r, within: limits.homeWalkMin)
         let stops = r.stops
+        pickedResidence = r.code
         edit {
             $0["home"] = ["stops": stops]
             $0["homeWalkMin"] = walk
