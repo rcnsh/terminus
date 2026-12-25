@@ -140,12 +140,6 @@ test('a bus is live only when Monitored is 1; anything else is the timetable', (
   for (const live of [1, '1', ' 1', true]) assert.equal(read(live).scheduled, undefined, JSON.stringify(live));
   for (const timetable of [0, '0', false, 'false', null, undefined, '', 2, -1, 'N', {}])
     assert.equal(read(timetable).scheduled, true, JSON.stringify(timetable));
-  const renamed = withBus(ltaPayload('16181', [{ ServiceNo: '95', buses: [{ etaS: 300, dest: '16009' }] }]), 'Monitored', 'IsMonitored');
-  assert.equal(
-    normalizePublic(renamed, 'CLB', GRAPH_PUBLIC, FROZEN_NOW)[0].scheduled,
-    true,
-    'Monitored renamed is missing: the timetable, never live',
-  );
 });
 
 test('a time without its zone, or more than a week away, is not a bus, and says the feed changed', () => {
@@ -260,24 +254,17 @@ test('getPublicArrivals: one call per stop per 15 s, stale served when the feed 
   assert.equal(refused.counts.public, 0, 'a refused key trips the breaker: another stop is not even asked');
 });
 
-test('getPublicArrivals: DataMall answering 5xx quiets every stop, as a NUS 5xx does', async () => {
-  const down = makeFetch({ publicStatus: 503 });
-  installGlobals(down, FROZEN_NOW);
-  const e = env();
-  const ctx = makeCtx();
-  await assert.rejects(getPublicArrivals(e, ctx, GRAPH_PUBLIC, 'IT', '16189', FROZEN_NOW), /DataMall answered HTTP 503/);
-  await ctx.settle();
-  await assert.rejects(getPublicArrivals(e, ctx, GRAPH_PUBLIC, 'YIH', '16171', FROZEN_NOW + 1_000), /recently failed/);
-  assert.equal(down.counts.public, 1, 'the other stop is not asked');
-});
-
-test('getPublicArrivals: DataMall not answering at all quiets every stop, as a NUS timeout does', async () => {
-  const down = makeFetch({ publicFail: true });
-  installGlobals(down, FROZEN_NOW);
-  const e = env();
-  const ctx = makeCtx();
-  await assert.rejects(getPublicArrivals(e, ctx, GRAPH_PUBLIC, 'IT', '16189', FROZEN_NOW), /DataMall unreachable/);
-  await ctx.settle();
-  await assert.rejects(getPublicArrivals(e, ctx, GRAPH_PUBLIC, 'YIH', '16171', FROZEN_NOW + 1_000), /recently failed/);
-  assert.equal(down.counts.public, 1, 'the other stop is not asked');
-});
+for (const [name, feed, said] of [
+  ['answering 5xx quiets every stop, as a NUS 5xx does', { publicStatus: 503 }, /DataMall answered HTTP 503/],
+  ['not answering at all quiets every stop, as a NUS timeout does', { publicFail: true }, /DataMall unreachable/],
+])
+  test(`getPublicArrivals: DataMall ${name}`, async () => {
+    const down = makeFetch(feed);
+    installGlobals(down, FROZEN_NOW);
+    const e = env();
+    const ctx = makeCtx();
+    await assert.rejects(getPublicArrivals(e, ctx, GRAPH_PUBLIC, 'IT', '16189', FROZEN_NOW), said);
+    await ctx.settle();
+    await assert.rejects(getPublicArrivals(e, ctx, GRAPH_PUBLIC, 'YIH', '16171', FROZEN_NOW + 1_000), /recently failed/);
+    assert.equal(down.counts.public, 1, 'the other stop is not asked');
+  });

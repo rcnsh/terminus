@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { passingsOf } from '../../src/ops/eta.ts';
+import { median } from '../../src/ops/etamodel.ts';
 import { dayKindOf } from '../../src/answer/hours.ts';
 import { termDay } from '../../src/timetable/calendar.ts';
 import { sgt } from '../../src/config.ts';
@@ -11,11 +12,6 @@ import { sgt } from '../../src/config.ts';
 export const MIN_GAPS = 20;
 const MAX_GAP_S = 2 * 3600;
 const MIN_GAP_S = 30;
-
-const median = (xs) => {
-  const s = [...xs].sort((a, b) => a - b);
-  return s.length % 2 ? s[s.length >> 1] : (s[(s.length >> 1) - 1] + s[s.length >> 1]) / 2;
-};
 
 export function periodOf(ms) {
   const kind = termDay(ms).kind;
@@ -62,12 +58,9 @@ export function headwaysOf(passings) {
   for (const [k, xs] of [...gaps].sort(([a], [b]) => (a < b ? -1 : 1))) {
     if (xs.length < MIN_GAPS) continue;
     const [svc, period, day, hour] = k.split('|');
-    if (!hour) (((byTime[svc] ??= {})[period] ??= {})[day] ??= { all: 0, hours: {} }).all = Math.round(median(xs));
-  }
-  for (const [k, xs] of gaps) {
-    const [svc, period, day, hour] = k.split('|');
-    const d = byTime[svc]?.[period]?.[day];
-    if (hour && d && xs.length >= MIN_GAPS) d.hours[hour] = Math.round(median(xs));
+    const d = (((byTime[svc] ??= {})[period] ??= {})[day] ??= { all: 0, hours: {} });
+    if (hour) d.hours[hour] = Math.round(median(xs));
+    else d.all = Math.round(median(xs));
   }
   return { usualS, byTime };
 }

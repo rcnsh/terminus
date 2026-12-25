@@ -2,32 +2,19 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeCtx, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
+import { heldInRounds } from './_waits.mjs';
 import worker from '../src/index.ts';
 import { hashToken, inboxKey, mailHashes } from '../src/accounts/accounts.ts';
 import { utcDay } from '../src/accounts/mailshare.ts';
 
 export const ADDRESS = 'friend@u.nus.edu';
 
-const NEVER_CAME_MS = 15_000;
 const SIGN_IN_KEYS = ['held'];
 
 const kindOf = (key) => key.split(':')[0];
-const labelsOf = (calls) => calls.map((c) => c.label).toSorted();
-const stillComing = (here, due) => {
-  const left = [...due];
-  for (const label of here) {
-    if (!left.includes(label)) return false;
-    left.splice(left.indexOf(label), 1);
-  }
-  return left.length > 0;
-};
 const askedOf = (sql) => {
   const [, verb, table] = /^\s*(SELECT|INSERT|UPDATE|DELETE)\b[^]*?\b(?:FROM|INTO|(?<=UPDATE))\s+(\w+)/.exec(sql);
   return `${verb} ${table}`;
-};
-
-export const keys = {
-  held: async (email) => `held:${await hashToken(inboxKey(email))}`,
 };
 
 export async function signInWorld() {
@@ -37,30 +24,11 @@ export async function signInWorld() {
   const env = { ...makeEnv(), EMAIL_FROM: 'terminus@example.test' };
   const store = { ...env.KV };
   const wrote = [];
-  const rounds = [];
   const state = { busy: false, mailFails: false, kvFails: false, broken: null };
 
-  let due = null;
-  let waiting = [];
-  let neverCame = null;
-  const release = () => {
-    clearTimeout(neverCame);
-    const now = waiting;
-    waiting = [];
-    due.shift();
-    rounds.push(labelsOf(now));
-    for (const w of now) w.go();
-  };
-  const turn = (label) => {
-    if (!due) return Promise.resolve();
-    return new Promise((go) => {
-      waiting.push({ label, go });
-      const here = waiting;
-      clearTimeout(neverCame);
-      if (stillComing(labelsOf(here), due[0] ?? [])) neverCame = setTimeout(release, NEVER_CAME_MS);
-      else setImmediate(() => waiting === here && release());
-    });
-  };
+  const { rounds, turn: held, expect } = heldInRounds();
+  let inRounds = false;
+  const turn = (label) => (inRounds ? held(label) : Promise.resolve());
 
   env.KV = {
     ...store,
@@ -129,12 +97,13 @@ export async function signInWorld() {
     });
     const res = await worker.fetch(req, env, ctx);
     await ctx.settle();
-    return { res, status: res.status, body: await res.json(), wrote: [...wrote], rounds: [...rounds] };
+    return { res, status: res.status, body: await res.json(), wrote: [...wrote], rounds: rounds.map((r) => r.toSorted()) };
   };
   const postInRounds = async (expected, path, body) => {
-    due = [...expected];
+    expect(...expected);
+    inRounds = true;
     const got = await post(path, body);
-    due = null;
+    inRounds = false;
     assert.deepEqual(got.rounds, expected, 'what is waited for together');
     return got;
   };
@@ -146,7 +115,7 @@ export async function signInWorld() {
         .run(`${at}-${i}`, address, inbox, at + 3_600_000, at, at + 60_000);
   };
   const given = {
-    held: async () => store.put(await keys.held(ADDRESS), '1'),
+    held: async () => store.put(`held:${await hashToken(inboxKey(ADDRESS))}`, '1'),
     cooling: async () => mailed(1, FROZEN_NOW - 1_000),
     noBudget: async () => mailed(10, FROZEN_NOW - 30 * 60_000),
     lockedOut: async () =>

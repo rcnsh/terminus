@@ -113,6 +113,12 @@ export async function loadSigns(codes) {
   if (!codes.length) return;
   const asked = Date.now();
   const newer = (code) => signs.get().get(code)?.at > asked;
+  const put = (entry) =>
+    signs.set((m) => {
+      const next = new Map(m);
+      for (const code of codes) if (!newer(code)) next.set(code, entry(code, m.get(code)));
+      return next;
+    });
   try {
     const fix = await locate().catch(() => null);
     const q = new URLSearchParams({ codes: codes.join(','), ...fix });
@@ -120,26 +126,13 @@ export async function loadSigns(codes) {
     q.set('stopped', '1');
     const data = await getJSON(`/api/me/stops?${q}`);
     const got = serverNow();
-    signs.set((m) => {
-      const next = new Map(m);
-      for (const code of codes) {
-        if (newer(code)) continue;
-        const s = data.stops.find((x) => x.stop.code === code);
-        next.set(code, s ? { s, at: Date.now(), got } : { gone: true, at: Date.now(), got });
-      }
-      return next;
+    put((code) => {
+      const s = data.stops.find((x) => x.stop.code === code);
+      return s ? { s, at: Date.now(), got } : { gone: true, at: Date.now(), got };
     });
   } catch (err) {
     if (err.message === 'signed out') return;
-    signs.set((m) => {
-      const next = new Map(m);
-      for (const code of codes) {
-        if (newer(code)) continue;
-        const was = m.get(code);
-        next.set(code, { ...was, error: failedWords(Boolean(was?.s)) });
-      }
-      return next;
-    });
+    put((code, was) => ({ ...was, error: failedWords(Boolean(was?.s)) }));
   }
 }
 
