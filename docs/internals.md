@@ -39,7 +39,11 @@ the web app's sky: `assets/sky.css` is app.css's palette on an element,
 `assets/sky-phase.js` puts the hour on `<html data-sky>` before the page is
 drawn, and `assets/sky-page.js` draws the horizon and the night with the
 app's own `sky.js` (web-sky.test.js keeps the colours and the hours the
-same). A page asks for the horizon in its markup (`<div data-horizon>`,
+same). The horizon's paint (the fills and strokes of its hills, flag, sign
+and buses) is written once, in `assets/site.css`, for the app and the
+site; which sun and lights show at an hour stays in each one's own sheet,
+since the app puts the hour on `body.sky-<hour>` and the site on `<html
+data-sky>`. A page asks for the horizon in its markup (`<div data-horizon>`,
 with `data-low`, `data-stop`, `data-bus="<colour> <far> live"`,
 `data-shuttle="no"` and `data-drive`) and the night with `<div
 data-stars>`. The beta's pages (`data-site="beta"`) are under a
