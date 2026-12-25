@@ -64,6 +64,7 @@ export const SYNTAX = {
     literal: `'`,
     escape: true,
     ansiC: true,
+    substitution: true,
     wordStart: true,
     heredoc: true,
     directive: /^\s*shellcheck\s/,
@@ -141,6 +142,10 @@ export const findComments = (text, syntax) => {
       if (raw > 0 && text.startsWith('\\' + '#'.repeat(raw) + '(', j)) return { end: j + raw + 2, interp: { quote, triple, raw } };
       if (syntax.template && quote === '`' && text.startsWith('${', j)) return { end: j + 2, interp: { quote } };
       if (syntax.dollarTemplate && quote === '"' && text.startsWith('${', j)) return { end: j + 2, interp: { quote, triple } };
+      if (syntax.substitution && quote === '"') {
+        if (c === '`') return { end: j + 1, interp: { quote, tick: true } };
+        if (text.startsWith('$(', j) && text[j + 2] !== '(') return { end: j + 2, interp: { quote } };
+      }
       j++;
     }
     return { end: n };
@@ -172,6 +177,8 @@ export const findComments = (text, syntax) => {
     }
     return j;
   };
+
+  const startsCommand = (at) => /(^|[;&|(){`]|\b(then|do|else))[ \t]*$/.test(text.slice(text.lastIndexOf('\n', at - 1) + 1, at));
 
   const regexAllowed = () => {
     if (!lastToken) return true;
@@ -284,10 +291,12 @@ export const findComments = (text, syntax) => {
       continue;
     }
 
+    const top = stack.at(-1);
+    const closes = top?.tick ? c === '`' : c === '}' || (c === ')' && top?.kind !== 'case');
     if (c === '{' || c === '(') {
       stack.push({ kind: c });
-    } else if (c === '}' || c === ')') {
-      const top = stack.pop();
+    } else if (closes) {
+      stack.pop();
       if (top?.kind === 'interp') {
         i = resumeString(i + 1, top);
         lastToken = { type: 'string' };
@@ -302,7 +311,10 @@ export const findComments = (text, syntax) => {
     if (isIdentChar(c)) {
       let j = i;
       while (j < n && isIdentChar(text[j])) j++;
-      lastToken = { type: /^\d/.test(c) ? 'number' : 'word', value: text.slice(i, j) };
+      const word = text.slice(i, j);
+      if (syntax.substitution && word === 'case' && /\s/.test(text[j]) && startsCommand(i)) stack.push({ kind: 'case' });
+      if (word === 'esac' && top?.kind === 'case') stack.pop();
+      lastToken = { type: /^\d/.test(c) ? 'number' : 'word', value: word };
       i = j;
       continue;
     }
