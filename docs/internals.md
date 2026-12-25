@@ -4787,14 +4787,23 @@ How `apps/android` behaves where the code alone doesn't say why
   the phone is not shown over it (`ProfileSaver.takes`).
 - **A sign-in that is left** (`AccountViewModel`). Back, Cancel and "Use a
   different email" drop the request: one still being asked for is given
-  up, and its reply starts no wait for an email. A code on its way is let
-  finish, since the server may already have spent the approval on it. What
-  it then brings is ended on the server (`Session.giveBack`, a
-  `LogoutWorker` as for signing out) and says nothing on the screen, unless
-  it ended the phone's own account (`cameLate`: any outcome but `choose`
-  and `created`, with that account's token still the one kept): then the
-  phone signs in with it, as the only one that still works. The iPhone and
-  the Mac do the same.
+  up, and its reply starts no wait for an email. A code or a poll on its
+  way is let finish, since the server may already have spent the approval
+  on it: the wait for the email is never cancelled, and stops when its
+  request is no longer the one kept. What a late reply brings is ended on
+  the server (`Session.giveBack`, a `LogoutWorker` as for signing out) and
+  says nothing on the screen, unless it ended the phone's own account
+  (`cameLate`: any outcome but `choose` and `created`, with that account's
+  token still the one kept): then the phone signs in with it, as the only
+  one that still works. The iPhone and the Mac do the same. Leaving the
+  "Two setups" question keeps the phone's setup and ends the email's
+  sign-in the same way (`leaveQuestion`), as on the iPhone and the Mac. An
+  answer already sent is let finish first, as it may have ended the phone's
+  own account: taken, it signs the phone in though the page has closed;
+  if it fails, the email's sign-in is ended then, with nothing said.
+  Signing out leaves a sign-in as Back does. Unlike the other two, the phone
+  doesn't look up whether an answer whose reply was lost joined the
+  accounts, and a 401 while a reply is out still signs it out.
 - **What setup asks.** The apps ask for home, classes and permissions. Pace,
   packed buses and the clock start at the profile's defaults (normal, on,
   the device's own) and change in Settings. Android's row for exact alarms

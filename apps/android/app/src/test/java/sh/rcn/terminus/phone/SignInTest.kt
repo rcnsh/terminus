@@ -11,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.LogoutWorker
+import sh.rcn.terminus.Session
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.ui.AccountViewModel
 import sh.rcn.terminus.ui.SignIn
@@ -68,6 +69,44 @@ class SignInTest {
 
         fun approves(code: FakeConn, outcome: String) =
             answer(code, 200, """{"status":"approved","token":"B","email":"$EMAIL","outcome":"$outcome"}""")
+
+        fun next(path: String): FakeConn {
+            val end = System.nanoTime() + 5_000_000_000
+            while (Net.open().none { it.path == path }) {
+                check(System.nanoTime() < end) { "no $path was asked for" }
+                Pump.run(10)
+            }
+            Net.settle()
+            return asked(path)
+        }
+
+        fun waits(pollEveryMs: Long) {
+            vm.pollEveryMs = pollEveryMs
+            answer(sends(), 200, """{"request":"R","poll":"P","match":42}""")
+            assertEquals(SignIn.Waiting(EMAIL, 42), state.signIn)
+        }
+
+        fun polls(): FakeConn {
+            waits(pollEveryMs = 20)
+            return next("/api/auth/app/poll")
+        }
+
+        fun rests(ms: Long) {
+            val end = System.nanoTime() + ms * 1_000_000
+            while (System.nanoTime() < end) Pump.run(10)
+            Net.settle()
+        }
+
+        fun asksWhichSetup() {
+            approves(entersCode(), "choose")
+            assertEquals(SignIn.Choose(EMAIL), state.signIn)
+        }
+
+        fun keepsThisPhones(): FakeConn {
+            vm.choose(keepPhone = true) { signedIn++ }
+            Net.settle()
+            return asked("/api/auth/app/merge")
+        }
 
         fun answersTheRest() {
             var n = 0
@@ -180,6 +219,152 @@ class SignInTest {
             assertEquals(EMAIL, state.email)
             assertEquals(1, signedIn)
             assertEquals(emptyList<String>(), givenBack)
+        }
+
+    @Test
+    fun aPollAnsweredAfterBackingOutSignsInWhenItEndedThisPhonesAccount() =
+        phone(account = "A") {
+            val poll = polls()
+            vm.cancelSignIn()
+            Net.settle()
+            approves(poll, "signed-in")
+            answersTheRest()
+            assertEquals("B", token)
+            assertEquals(EMAIL, state.email)
+            assertNull(state.signIn)
+            assertEquals(1, signedIn)
+            assertEquals(emptyList<String>(), givenBack)
+        }
+
+    @Test
+    fun aPollAnsweredAfterBackingOutAsksNoQuestion() =
+        phone(account = "A") {
+            val poll = polls()
+            vm.cancelSignIn()
+            Net.settle()
+            approves(poll, "choose")
+            assertNull(state.signIn)
+            assertFalse(state.busy)
+            assertEquals("A", token)
+            assertEquals(0, signedIn)
+            assertEquals("the sign-in nobody uses is ended", listOf("B"), givenBack)
+        }
+
+    @Test
+    fun aPollAnsweredAfterAskingForADifferentEmailSignsNobodyIn() =
+        phone(account = null) {
+            val poll = polls()
+            vm.differentEmail()
+            Net.settle()
+            approves(poll, "created")
+            assertEquals(SignIn.Email, state.signIn)
+            assertNull(token)
+            assertEquals(0, signedIn)
+            assertEquals(listOf("B"), givenBack)
+        }
+
+    @Test
+    fun aRequestBackedOutOfIsPolledNoMore() =
+        phone(account = "A") {
+            val poll = polls()
+            vm.cancelSignIn()
+            Net.settle()
+            answer(poll, 200, """{"status":"pending"}""")
+            rests(200)
+            assertEquals(emptyList<FakeConn>(), Net.open())
+            assertNull(state.signIn)
+            assertNull(state.message)
+        }
+
+    @Test
+    fun aRequestBackedOutOfBetweenPollsIsNotPolled() =
+        phone(account = "A") {
+            waits(pollEveryMs = 300)
+            vm.cancelSignIn()
+            rests(600)
+            assertEquals(emptyList<FakeConn>(), Net.open())
+            assertNull(state.signIn)
+            assertNull(state.message)
+        }
+
+    @Test
+    fun aPollAnsweredAfterSigningOutSignsNobodyIn() =
+        phone(account = "A") {
+            val poll = polls()
+            Session.signOut(app)
+            vm.reset()
+            Net.settle()
+            approves(poll, "signed-in")
+            assertNull(token)
+            assertNull(state.email)
+            assertEquals(0, signedIn)
+            assertEquals(listOf("A", "B"), givenBack)
+        }
+
+    @Test
+    fun signingOutWhileTheTwoSetupsQuestionIsAskedEndsTheSignInItBrought() =
+        phone(account = "A") {
+            asksWhichSetup()
+            Session.signOut(app)
+            vm.reset()
+            Net.settle()
+            assertEquals(listOf("A", "B"), givenBack)
+        }
+
+    @Test
+    fun backingOutOfTheTwoSetupsQuestionEndsTheSignInItBrought() =
+        phone(account = "A") {
+            asksWhichSetup()
+            vm.cancelSignIn()
+            Net.settle()
+            assertNull(state.signIn)
+            assertEquals("A", token)
+            assertEquals(0, signedIn)
+            assertEquals(listOf("B"), givenBack)
+        }
+
+    @Test
+    fun backingOutWhileASetupIsBeingKeptLetsItFinish() =
+        phone(account = "A") {
+            asksWhichSetup()
+            val merge = keepsThisPhones()
+            vm.cancelSignIn()
+            Net.settle()
+            assertEquals("the sign-in may be the only one that still works", emptyList<String>(), givenBack)
+            answer(merge, 200, "{}")
+            answersTheRest()
+            assertEquals("B", token)
+            assertEquals(1, signedIn)
+            assertEquals(emptyList<String>(), givenBack)
+        }
+
+    @Test
+    fun aSetupNotKeptAfterBackingOutEndsTheSignIn() =
+        phone(account = "A") {
+            asksWhichSetup()
+            val merge = keepsThisPhones()
+            vm.cancelSignIn()
+            Net.settle()
+            answer(merge, 400, """{"error":"That did not work."}""")
+            assertEquals("A", token)
+            assertNull(state.signIn)
+            assertNull(state.message)
+            assertEquals(0, signedIn)
+            assertEquals(listOf("B"), givenBack)
+        }
+
+    @Test
+    fun aSetupNotKeptWhileAskedSaysSoAndKeepsTheQuestion() =
+        phone(account = "A") {
+            asksWhichSetup()
+            answer(keepsThisPhones(), 400, """{"error":"That did not work."}""")
+            assertEquals(SignIn.Choose(EMAIL), state.signIn)
+            assertEquals("That did not work.", state.message)
+            assertFalse(state.busy)
+            assertEquals(emptyList<String>(), givenBack)
+            vm.cancelSignIn()
+            Net.settle()
+            assertEquals(listOf("B"), givenBack)
         }
 
     private companion object {

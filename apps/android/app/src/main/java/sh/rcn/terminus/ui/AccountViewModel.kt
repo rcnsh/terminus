@@ -481,10 +481,11 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var startJob: Job? = null
-    private var pollJob: Job? = null
     private var request: SignInRequest? = null
     private var anonToken: String? = null
     private var approvedToken: String? = null
+    private var merging = false
+    internal var pollEveryMs = 3_000L
 
     fun beginSignIn() = _state.update { it.copy(signIn = SignIn.Email, message = null) }
 
@@ -504,10 +505,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                     return@attempt
                 }
             if (request != r) return@attempt cameLate(p, held, onSignedIn)
-            if (p.status == "approved" && p.token != null && p.email != null) {
-                pollJob?.cancel()
-                approved(p.token, p.email, p.outcome, onSignedIn)
-            } else _state.update { it.copy(busy = false) }
+            if (p.status == "approved" && p.token != null && p.email != null) approved(p.token, p.email, p.outcome, onSignedIn)
+            else _state.update { it.copy(busy = false) }
         }
     }
 
@@ -521,8 +520,14 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun leaveSignIn() {
         startJob?.cancel()
-        pollJob?.cancel()
         request = null
+        leaveQuestion()
+    }
+
+    private fun leaveQuestion() {
+        val token = approvedToken?.takeUnless { merging } ?: return
+        approvedToken = null
+        Session.giveBack(getApplication(), token)
     }
 
     fun differentEmail() {
@@ -549,25 +554,28 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun poll(onSignedIn: () -> Unit) {
-        pollJob?.cancel()
-        pollJob = viewModelScope.launch {
-            val r = request ?: return@launch
+        val r = request ?: return
+        val held = anonToken
+        viewModelScope.launch {
             val until = System.currentTimeMillis() + 15 * 60_000L
             var full: String? = null
             while (System.currentTimeMillis() < until) {
-                delay(3_000)
+                delay(pollEveryMs)
+                if (request != r) return@launch
                 val p =
                     try {
                         store.tokenRoom.before { Api(null).signInPoll(r) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: TokenNotKept) {
+                        if (request != r) return@launch
                         full = fail(e)
                         _state.update { it.copy(message = full) }
                         continue
                     } catch (e: Exception) {
                         continue
                     }
+                if (request != r) return@launch cameLate(p, held, onSignedIn)
                 if (full != null) _state.update { if (it.message == full) it.copy(message = null) else it }
                 full = null
                 when (p.status) {
@@ -582,7 +590,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                     else -> break
                 }
             }
-            _state.update { it.copy(signIn = SignIn.Email, message = L.s(R.string.request_expired)) }
+            if (request == r) _state.update { it.copy(signIn = SignIn.Email, message = L.s(R.string.request_expired)) }
         }
     }
 
@@ -601,8 +609,18 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val anon = anonToken
         val email = (state.value.signIn as? SignIn.Choose)?.email ?: return
         _state.update { it.copy(busy = true) }
+        merging = true
         attempt({ it.copy(busy = false) }, session = false) {
-            if (anon != null) store.tokenRoom.before { Api(token).merge(anon, keepPhone) }
+            try {
+                if (anon != null) store.tokenRoom.before { Api(token).merge(anon, keepPhone) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                merging = false
+                if (_state.value.signIn is SignIn.Choose) throw e
+                return@attempt leaveQuestion()
+            }
+            merging = false
             signedIn(token, email, onSignedIn)
         }
     }
@@ -719,7 +737,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     fun setupShown() = _state.update { it.copy(setupDue = false) }
 
     fun reset() {
-        pollJob?.cancel()
+        leaveSignIn()
         endAccount()
         _state.value = AccountState()
     }
