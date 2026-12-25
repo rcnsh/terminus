@@ -38,6 +38,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import sh.rcn.terminus.DayPlan
+import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.L
 import sh.rcn.terminus.Locator
 import sh.rcn.terminus.NearbyStop
@@ -90,7 +91,13 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         val error = store.lastError
         val live = store.liveUpdates
         val added = store.addedPlaces
-        val day by lazy { store.lastDay()?.first }
+        private val keptDay by lazy { store.lastDay() }
+        val day
+            get() = keptDay?.first
+
+        val dayAt
+            get() = keptDay?.second?.let(KeptCard::listAt)
+
         val nearbyAt = store.nearbyFetchedAt.takeIf { it > 0L }
         val nearbyStops by lazy { store.nearbyJson?.let { runCatching { parseNearby(JSONObject(it)) }.getOrNull() } }
         val uses by lazy { store.destinationUses() }
@@ -160,6 +167,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                 showing = mode,
                 chipAction = { chipAction(ctx, it, appWidgetId) },
                 day = { snap.day },
+                dayOld = { KeptCard.widgetTodayOld(snap.dayAt, it, next = plan.takeIf { onTimetable }) },
                 nearby = {
                     snap.nearbyAt
                         ?.takeIf { now0 - it in 0..WidgetModes.KEEP_MS }

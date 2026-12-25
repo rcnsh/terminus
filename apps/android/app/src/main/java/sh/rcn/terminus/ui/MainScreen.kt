@@ -98,36 +98,46 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.delay
 import sh.rcn.terminus.BuildConfig
 import sh.rcn.terminus.LeaveAlerts
+import sh.rcn.terminus.OfflineDay
 import sh.rcn.terminus.Pull
 import sh.rcn.terminus.PullScene
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Seen
+import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Target
 import sh.rcn.terminus.Wait
+import sh.rcn.terminus.cut
 import sh.rcn.terminus.soonOnCampus
 import sh.rcn.terminus.whileCardShows
 import sh.rcn.terminus.widget.clock
 
-private fun minuteOfDay(): Int = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+private fun minuteOfDay(at: Long): Int =
+    Instant.ofEpochMilli(ServerClock.toDevice(at)).atZone(ZoneId.systemDefault()).let { it.hour * 60 + it.minute }
+
+internal fun untilNextMinute(now: Long): Long = 60_000 - now % 60_000
 
 @Composable
-internal fun skyPhase(): Phase {
-    val minute by
-        produceState(minuteOfDay()) {
+private fun minutely(): Long {
+    val now by
+        produceState(ServerClock.now()) {
             while (true) {
-                delay(60_000 - System.currentTimeMillis() % 60_000)
-                value = minuteOfDay()
+                delay(untilNextMinute(ServerClock.now()))
+                value = ServerClock.now()
             }
         }
-    return phaseAt(minute)
+    return now
 }
+
+@Composable internal fun skyPhase(minute: Long = minutely()): Phase = phaseAt(minuteOfDay(minute))
 
 @Composable
 internal fun MainScreen(
-    state: UiState,
+    held: UiState,
     vm: MainViewModel,
     insets: PaddingValues,
     email: String?,
@@ -135,6 +145,11 @@ internal fun MainScreen(
 ) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val minute = minutely()
+    val now = ServerClock.now()
+    val date = OfflineDay.sgtDate(now)
+    val state = remember(held, date) { held.withoutEarlierDay(now) }
+    LaunchedEffect(date) { vm.dayEnded() }
     val old = oldNow(state.answer)
     if (state.answer != null) {
         ReportDrawn()
@@ -161,7 +176,7 @@ internal fun MainScreen(
     }
 
     val scroll = rememberScrollState()
-    val sky = rememberSky(scroll, skyPhase())
+    val sky = rememberSky(scroll, skyPhase(minute))
     val page = MaterialTheme.colorScheme.background
     val shown = sky.end != null
     val light = sky.palette.lightInk
@@ -378,7 +393,10 @@ internal fun MainScreen(
                         }
                     }
                     val today: @Composable () -> Unit = {
-                        state.day?.let { DayTimeline(it, state.removed, vm::removeFromToday, vm::undoRemove, vm::dismissRemoved) }
+                        state.day?.let { day ->
+                            val old = todayOldNow(state.dayAt, state.nextAnswer)
+                            DayTimeline(day, old, state.removed, vm::removeFromToday, vm::undoRemove, vm::dismissRemoved)
+                        }
                     }
                     when {
                         !wide -> {
@@ -390,7 +408,14 @@ internal fun MainScreen(
                             BesideToday(
                                 sky,
                                 card,
-                                { if (state.today == Today.Rows) today() else TodayToCome(blank = state.today == Today.Blank) },
+                                {
+                                    when (state.today) {
+                                        Today.Rows -> today()
+                                        Today.Waiting -> TodayToCome()
+                                        Today.Blank,
+                                        Today.None -> {}
+                                    }
+                                },
                                 footerRow,
                             )
                         else -> {
@@ -621,7 +646,7 @@ private fun ReportSheet(
                     val noteLabel = stringResource(R.string.report_note)
                     TextField(
                         value = note,
-                        onValueChange = { note = it.take(1000) },
+                        onValueChange = { note = it.cut(1000) },
                         placeholder = { Text(stringResource(R.string.report_placeholder)) },
                         minLines = 3,
                         maxLines = 6,

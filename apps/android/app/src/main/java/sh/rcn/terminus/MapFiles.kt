@@ -2,6 +2,7 @@ package sh.rcn.terminus
 
 import android.content.Context
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
@@ -394,11 +395,13 @@ object MapFiles {
 
     private fun wrote(file: File, text: String) = runCatching { writeWhole(file, text) }.isSuccess
 
-    private fun writeWhole(file: File, text: String) {
+    private fun writeWhole(file: File, text: String) = writeWhole(file, text.toByteArray())
+
+    internal fun writeWhole(file: File, bytes: ByteArray) {
         val tmp = File.createTempFile(file.name, ".tmp", file.parentFile)
         try {
-            tmp.writeText(text)
-            if (!tmp.renameTo(file)) error("couldn't keep ${file.name}")
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(file)) throw IOException("couldn't keep ${file.name}")
         } finally {
             tmp.delete()
         }

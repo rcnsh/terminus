@@ -3,6 +3,9 @@ package sh.rcn.terminus
 import java.time.Instant
 import java.time.ZoneOffset
 
+internal val DayItem.toCome: Boolean
+    get() = status == "now" || status == "next" || status == "later"
+
 object OfflineDay {
     const val CLASS_GRACE_MS = 15 * 60_000L
     const val HOME_FOR_MS = 60 * 60_000L

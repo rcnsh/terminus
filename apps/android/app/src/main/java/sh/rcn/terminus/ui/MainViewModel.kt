@@ -33,6 +33,7 @@ import sh.rcn.terminus.FirstFix
 import sh.rcn.terminus.Fix
 import sh.rcn.terminus.Fixes
 import sh.rcn.terminus.KeptCard
+import sh.rcn.terminus.KeptDay
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LaunchAsk
 import sh.rcn.terminus.LeaveAlerts
@@ -41,6 +42,7 @@ import sh.rcn.terminus.Locator
 import sh.rcn.terminus.MapFiles
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.NextAnswer
+import sh.rcn.terminus.OfflineDay
 import sh.rcn.terminus.Outdated
 import sh.rcn.terminus.ParseError
 import sh.rcn.terminus.Place
@@ -64,6 +66,7 @@ import sh.rcn.terminus.Waits
 import sh.rcn.terminus.deviceName
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.isNewer
+import sh.rcn.terminus.onceTaken
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.redrawWidgets
 
@@ -97,14 +100,19 @@ data class UiState(
     val reportResult: String? = null,
     val reportSent: Boolean = false,
     val day: DayPlan? = null,
+    val dayAt: Long? = null,
     val dayExpected: Boolean = false,
     val dayFailed: Boolean = false,
     val removed: TodayNote? = null,
+    val presses: List<Press> = emptyList(),
     val signalling: Boolean = false,
     val updateRequired: Boolean = false,
 ) {
     val answer: NextAnswer?
         get() = answers[target]
+
+    val nextAnswer: NextAnswer?
+        get() = answer.takeIf { target == Target.Plan }
 
     val hasDay: Boolean
         get() = day != null && (day.items.isNotEmpty() || removed != null)
@@ -120,6 +128,27 @@ data class UiState(
             }
         }
 
+    fun withoutEarlierDay(now: Long): UiState {
+        val earlier = answers.values.any { KeptCard.toShow(it, now) == null } || (day != null && KeptCard.today(day, now) == null)
+        return if (earlier) onlyTodays(now) else this
+    }
+
+    fun onlyTodays(now: Long): UiState {
+        val current = answers.filterValues { KeptCard.toShow(it, now) != null }
+        val gone = target !in current
+        return copy(
+            answers = current,
+            rawAnswers = rawAnswers.filterKeys { it in current },
+            fetchedAt = fetchedAt.takeIf { !gone },
+            askedAt = askedAt.takeIf { !gone },
+            day = KeptCard.today(day, now),
+            removed = removed.takeIf { KeptCard.today(day, now) != null },
+            dayAt = dayAt?.takeIf { !KeptCard.ahead(it, now) },
+            dayExpected = if (day == null) dayExpected else KeptCard.dayExpected(day, now),
+            error = error.takeIf { !gone },
+        )
+    }
+
     fun withoutAccount() =
         copy(
             answers = emptyMap(),
@@ -130,9 +159,11 @@ data class UiState(
             nearbyAskedAt = null,
             places = emptyList(),
             day = null,
+            dayAt = null,
             dayExpected = true,
             dayFailed = false,
             removed = null,
+            presses = emptyList(),
             fetchedAt = null,
             askedAt = null,
         )
@@ -163,7 +194,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!paired && store.hasLeftovers()) Session.clearLocal(app)
         val last = if (paired) store.lastAnswer() else null
         val now = ServerClock.now()
-        val keptDay = store.lastDay()?.first
+        val (keptDay, keptDayAt) = store.lastDay() ?: (null to 0L)
         _state =
             MutableStateFlow(
                 UiState(
@@ -173,6 +204,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         leaveAlerts = store.leaveAlerts && LeaveAlerts.canNotify(app, LeaveAlerts.CHANNEL),
                         liveUpdates = store.liveUpdates && LeaveAlerts.canNotify(app, LiveService.CHANNEL),
                         day = KeptCard.today(keptDay, now),
+                        dayAt = KeptCard.listAt(keptDayAt),
                         dayExpected = KeptCard.dayExpected(keptDay, now),
                         pairError = signedOut,
                         updateRequired = Outdated.required,
@@ -200,19 +232,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun forgetEarlierDays() {
         val now = ServerClock.now()
-        _state.update { s ->
-            val answers = s.answers.filterValues { KeptCard.toShow(it, now) != null }
-            val gone = s.target !in answers
-            s.copy(
-                answers = answers,
-                rawAnswers = s.rawAnswers.filterKeys { it in answers },
-                fetchedAt = s.fetchedAt.takeIf { !gone },
-                askedAt = s.askedAt.takeIf { !gone },
-                day = KeptCard.today(s.day, now),
-                dayExpected = if (s.day == null) s.dayExpected else KeptCard.dayExpected(s.day, now),
-                error = s.error.takeIf { !gone },
-            )
-        }
+        _state.update { it.onlyTodays(now) }
+    }
+
+    fun dayEnded() {
+        val now = ServerClock.now()
+        _state.update { it.withoutEarlierDay(now) }
     }
 
     val state: StateFlow<UiState> = _state
@@ -373,7 +398,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val now = System.currentTimeMillis()
                 Refresher.scheduleNext(ctx, store.saveAnswer(json, now, sentWith = token) ?: return@launch, now)
                 select(Target.Plan)
-                loadDay()
+                newList()
                 redrawLater(ctx)
             } catch (e: CancellationException) {
                 throw e
@@ -486,7 +511,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     removeFromToday(it)
                     return
                 }
-        send(token, Target.Plan) { api, _ -> api.signal(action.id, action.trip) }
+        if (_state.value.signalling) return
+        val place = place(action, token)
+        if (action.id == "reset") _state.update { it.withoutFailure(action.trip) }
+        send(token, Target.Plan, taken = { took(action, place, token) }, fails = { stillMatters(place, token) }) { api, _ ->
+            api.signal(action.id, action.trip)
+        }
+    }
+
+    private fun place(action: CardAction, token: String): Int? {
+        val today = OfflineDay.sgtDate(ServerClock.now())
+        return when (action.id) {
+            "away" -> store.press(today, Store.EVERY_TRIP, off = true, token)
+            "back" -> store.press(today, Store.EVERY_TRIP, off = false, token)
+            "skipped" -> store.press(today, action.trip, off = true, token)
+            "reset" -> store.press(today, action.trip, off = false, token)
+            else -> null
+        }
+    }
+
+    private fun took(action: CardAction, place: Int?, token: String) {
+        if (place != null) store.taken(place, token)
+        showKept(token)
+    }
+
+    private fun stillMatters(place: Int?, token: String): Boolean {
+        if (place == null) return true
+        return store.isNewest(place, token).also { store.failed(place, token) }
     }
 
     fun step(step: Step, to: StepTarget?, dir: String?) {
@@ -497,14 +548,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun send(token: String, target: Target, call: suspend (Api, Application) -> org.json.JSONObject) {
+    private fun send(
+        token: String,
+        target: Target,
+        taken: () -> Unit = {},
+        fails: () -> Boolean = { true },
+        call: suspend (Api, Application) -> org.json.JSONObject,
+    ) {
         if (_state.value.signalling) return
         dropSecondAsks()
         _state.update { it.copy(signalling = true, error = null) }
         viewModelScope.launch(account) {
             val ctx = getApplication<Application>()
             try {
-                val json = call(Api(token, hour12 = hour12(ctx)), ctx)
+                val json = onceTaken(taken) { call(Api(token, hour12 = hour12(ctx)), ctx) }
                 val now = System.currentTimeMillis()
                 val plan = target == Target.Plan
                 val answer =
@@ -524,17 +581,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 if (plan) {
-                    loadDay()
+                    newList()
                     redrawLater(ctx)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
-                if (!rejected(e, token)) _state.update { it.copy(signalling = false, error = e.message) }
+                if (rejected(e, token)) return@launch
+                val matters = fails()
+                _state.update { it.copy(signalling = false, error = e.message.takeIf { matters }) }
             } catch (e: ParseError) {
                 _state.update { it.copy(signalling = false, error = L.s(R.string.unexpected_answer)) }
             } catch (e: Exception) {
-                _state.update { it.copy(signalling = false, error = L.s(R.string.offline)) }
+                val matters = fails()
+                _state.update { it.copy(signalling = false, error = if (matters) L.s(R.string.offline) else null) }
             }
         }
     }
@@ -560,54 +620,66 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeFromToday(item: DayItem) {
         val token = store.token ?: return
-        val items = _state.value.day?.items.orEmpty()
-        val at = items.indexOfFirst { it.key == item.key }.takeIf { it >= 0 } ?: return
+        val gone = _state.value.toRemove(item) { store.press(it, item.key, off = true, token) } ?: return
         dropSecondAsks()
         doubted.clear()
-        _state.update { s ->
-            s.copy(
-                day = s.day?.let { d -> d.copy(items = d.items.filter { it.key != item.key }) },
-                removed = TodayNote(item, at, items.getOrNull(at + 1)?.key),
-            )
-        }
+        _state.update { it.removing(gone) }
         viewModelScope.launch(account) {
             val ctx = getApplication<Application>()
             try {
-                applyPlan(ctx, Api(token, hour12 = hour12(ctx)).signal("skipped", item.key), token)
+                val json =
+                    try {
+                        Api(token, hour12 = hour12(ctx)).signal("skipped", item.key)
+                    } catch (_: ParseError) {
+                        null
+                    }
+                _state.update { it.taken(gone) }
+                store.taken(gone.place, token)
+                json?.let { applyPlan(ctx, it, token) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ParseError) {} catch (e: Exception) {
                 if (e is ApiError && rejected(e, token)) return@launch
-                _state.update { s ->
-                    val back =
-                        s.day?.let { d ->
-                            if (d.items.any { it.key == item.key }) d
-                            else d.copy(items = d.items.toMutableList().apply { add(at.coerceAtMost(size), item) })
-                        }
-                    s.copy(day = back, removed = TodayNote(item, at, before = item.key, failed = true))
-                }
-                doubted.failed(item.key)
+                val newest = store.isNewest(gone.place, token)
+                if (newest) doubted.failed(item.key)
+                store.failed(gone.place, token)
+                _state.update { it.failed(gone, newest) }
+                showKept(token)
             }
-            dayJob?.cancel()
-            loadDay()
+            newList()
         }
     }
 
     fun undoRemove() {
-        val item = _state.value.removed?.takeIf { !it.failed }?.item ?: return
+        val note = _state.value.removed?.takeIf { !it.failed } ?: return
+        val key = note.item.key
         val token = store.token ?: return
+        val undo = _state.value.toUndo(note) { store.press(it, key, off = false, token, countsAtOnce = true) } ?: return
         dropSecondAsks()
-        _state.update { it.copy(removed = null) }
+        _state.update { it.undoing(undo) }
+        showKept(token)
         viewModelScope.launch(account) {
             val ctx = getApplication<Application>()
-            runCatching { applyPlan(ctx, Api(token, hour12 = hour12(ctx)).signal("reset", item.key), token) }
-                .onFailure { e ->
-                    if (e is CancellationException) throw e
-                    if (e is ApiError && rejected(e, token)) return@launch
-                    _state.update { it.copy(error = L.s(R.string.cant_put_back)) }
-                }
-            dayJob?.cancel()
-            loadDay()
+            try {
+                val json =
+                    try {
+                        Api(token, hour12 = hour12(ctx)).signal("reset", key)
+                    } catch (_: ParseError) {
+                        null
+                    }
+                _state.update { it.taken(undo) }
+                store.taken(undo.place, token)
+                json?.let { applyPlan(ctx, it, token) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: ParseError) {} catch (e: Exception) {
+                if (e is ApiError && rejected(e, token)) return@launch
+                val newest = store.isNewest(undo.place, token)
+                store.failed(undo.place, token)
+                _state.update { it.failed(undo, newest).copy(error = if (newest) L.s(R.string.cant_put_back) else it.error) }
+                showKept(token)
+            }
+            newList()
         }
     }
 
@@ -641,6 +713,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun dayDue() =
         _state.value.day == null || System.currentTimeMillis() - store.dayFetchedAt > DAY_MAX_AGE_MS || store.dayLang != L.header()
 
+    private fun show(kept: KeptDay) = _state.update {
+        it.listed(kept).copy(dayAt = KeptCard.listAt(kept.fetchedAtMs), dayFailed = false).withoutEarlierDay(ServerClock.now())
+    }
+
+    private fun showKept(token: String) {
+        store.keptList(token)?.let(::show)
+    }
+
+    private fun newList() {
+        dayJob?.cancel()
+        loadDay()
+    }
+
     private fun loadDay() = loadDay(Locator.lastKnown(getApplication(), maxAgeMs = 60_000)?.let(Locator::fixOf))
 
     private fun loadDay(place: Fix?) {
@@ -653,15 +738,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         dayJobLang = lang
         dayJobPlace = place
+        val number = store.numberNextDay()
         dayJob =
             viewModelScope.launch(account) {
                 try {
                     val (json, written) = Api(token, hour12 = hour12(getApplication())).dayJson(place?.lat, place?.lon, place?.accM)
                     val now = System.currentTimeMillis()
-                    val plan = store.saveDay(json, now, sentWith = token, lang = written, place = place) ?: return@launch
+                    val kept = store.saveDay(json, number, now, sentWith = token, lang = written, place = place) ?: return@launch
                     day.landed(ok = true)
-                    _state.update { it.copy(day = plan, dayFailed = false) }
-                    if (doubted.taken(plan)) skipWasTaken(token)
+                    show(kept)
+                    if (doubted.taken(kept.plan)) skipWasTaken(token)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

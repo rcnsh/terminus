@@ -3,7 +3,12 @@ package sh.rcn.terminus
 import java.io.IOException
 import java.net.SocketException
 import java.net.UnknownHostException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,6 +28,7 @@ class ProfileSaveTest {
         val saves = mutableListOf<String?>()
         var loads = 0
         var lose: (() -> Unit)? = null
+        var refuse: Exception? = null
 
         fun load(): Tagged {
             loads++
@@ -31,6 +37,7 @@ class ProfileSaveTest {
 
         fun save(json: JSONObject, ifMatch: String?): Tagged {
             saves += ifMatch
+            refuse?.also { refuse = null }?.let { throw it }
             if (ifMatch != null && ifMatch != "\"$version\"") throw ApiError(412, "the profile was changed elsewhere")
             profile = JSONObject(json.toString())
             version++
@@ -358,5 +365,206 @@ class ProfileSaveTest {
         val r = save(server, base, "\"1\"", listOf(gym))
         assertEquals(2, server.saves.size)
         assertEquals(3, r.doc.manual.size)
+    }
+
+    private class Settings(scope: CoroutineScope, private val server: Server) : ProfileServer {
+        var token = "mine"
+        var shown = ProfileDoc(server.load().json)
+        val refusals = mutableListOf<Exception>()
+        var saves = 0
+        var beforeRead: suspend () -> Unit = {}
+        private val events =
+            object : ProfileSaver.Events {
+                override fun sent() = Unit
+
+                override fun shown(doc: ProfileDoc) {
+                    shown = doc
+                }
+
+                override fun saved(save: SavedProfile, before: ProfileDoc?, more: Boolean) {
+                    saves++
+                }
+
+                override suspend fun refused(e: Exception, by: ProfileServer) {
+                    refusals += e
+                }
+            }
+        val saver = ProfileSaver(scope, scope, { token }, { this }, events).also { it.adopt(shown, "\"${server.version}\"", token) }
+
+        init {
+            server.loads = 0
+        }
+
+        fun tap(change: ProfileChange) = saver.edit(shown, change = change)
+
+        override suspend fun load(): Tagged {
+            beforeRead()
+            return server.load()
+        }
+
+        override suspend fun save(json: JSONObject, version: String?) = server.save(json, version)
+    }
+
+    private fun with(server: Server, test: suspend Settings.() -> Unit): Unit = runBlocking {
+        val job = Job(coroutineContext[Job])
+        Settings(CoroutineScope(coroutineContext + job), server).test()
+        job.cancel()
+    }
+
+    private suspend fun rest() = repeat(10) { yield() }
+
+    private val unsure = listOf(ApiError(500, "broken"), ApiError(502, "bad gateway"), ApiError(503, "busy"), ParseError("not JSON"))
+
+    @Test
+    fun `an error from a server that made the save is read back once and is saved`() {
+        for (error in unsure) {
+            val server = Server("""{"homeWalkMin":5}""")
+            with(server) {
+                server.lose = { throw error }
+                tap(oneMoreMinute)
+                rest()
+                assertEquals("$error", listOf(1, 1), listOf(server.saves.size, server.loads))
+                assertEquals("$error", 1 to emptyList<Exception>(), saves to refusals)
+                assertEquals(6, shown.homeWalkMin)
+                tap(oneMoreMinute)
+                rest()
+                assertEquals("the next goes from the version read", "\"2\"", server.saves.last())
+            }
+        }
+    }
+
+    @Test
+    fun `an error from a server that did not make it is not saved, and what was read is kept`() {
+        for (error in unsure) {
+            val server = Server("""{"homeWalkMin":5,"walkPace":"normal"}""")
+            with(server) {
+                server.elsewhere { it.put("walkPace", "fast") }
+                server.refuse = error
+                tap(oneMoreMinute)
+                rest()
+                assertEquals("$error", listOf(1, 1), listOf(server.saves.size, server.loads))
+                assertEquals(0 to listOf(error), saves to refusals)
+                assertEquals("another device's change shows", 5 to "fast", shown.homeWalkMin to shown.walkPace)
+                tap(oneMoreMinute)
+                rest()
+                assertEquals(listOf<String?>("\"1\"", "\"2\""), server.saves)
+                assertEquals(1, server.loads)
+                assertEquals(6, shown.homeWalkMin)
+            }
+        }
+    }
+
+    @Test
+    fun `when the read fails too it says why the save did, and keeps what it had`() {
+        for (error in unsure) for (read in
+            listOf(UnknownHostException("offline"), ApiError(500, "read broke"), ApiError(401, "out"), ParseError("half"))) {
+            val server = Server("""{"homeWalkMin":5}""")
+            with(server) {
+                server.refuse = error
+                var reads = 0
+                beforeRead = {
+                    reads++
+                    throw read
+                }
+                tap(oneMoreMinute)
+                rest()
+                assertEquals("$error, $read", listOf(1, 1), listOf(server.saves.size, reads))
+                assertEquals(listOf(error), refusals)
+                assertEquals(5, shown.homeWalkMin)
+                beforeRead = {}
+                tap(oneMoreMinute)
+                rest()
+                assertEquals("\"1\"", server.saves.last())
+            }
+        }
+    }
+
+    @Test
+    fun `a refusal, or a save that never left, is not looked for`() {
+        for (error in listOf(ApiError(400, "bad"), ApiError(413, "big"), ApiError(429, "slow down"), UnknownHostException("offline"))) {
+            val server = Server("""{"homeWalkMin":5}""")
+            with(server) {
+                server.refuse = error
+                tap(oneMoreMinute)
+                rest()
+                assertEquals("$error", listOf(1, 0), listOf(server.saves.size, server.loads))
+                assertEquals(listOf(error), refusals)
+                assertEquals(5, shown.homeWalkMin)
+            }
+        }
+    }
+
+    @Test
+    fun `an error after a clash is read back once too`() {
+        val server = Server("""{"homeWalkMin":5,"walkPace":"normal"}""")
+        with(server) {
+            server.elsewhere { it.put("walkPace", "fast") }
+            server.lose = { throw ApiError(502, "bad gateway") }
+            tap(oneMoreMinute)
+            rest()
+            assertEquals(listOf(2, 2), listOf(server.saves.size, server.loads))
+            assertEquals(1 to emptyList<Exception>(), saves to refusals)
+            assertEquals(6 to "fast", shown.homeWalkMin to shown.walkPace)
+        }
+    }
+
+    @Test
+    fun `a change made while the read is on its way is sent once, after it`() {
+        val server = Server("""{"homeWalkMin":5,"walkPace":"normal"}""")
+        with(server) {
+            server.refuse = ApiError(500, "broken")
+            val gate = CompletableDeferred<Unit>()
+            beforeRead = { gate.await() }
+            tap(oneMoreMinute)
+            rest()
+            tap { it.walkPace = "slow" }
+            rest()
+            assertEquals(1, server.saves.size)
+            gate.complete(Unit)
+            rest()
+            assertEquals(listOf(2, 1), listOf(server.saves.size, server.loads))
+            assertEquals(5 to "slow", shown.homeWalkMin to shown.walkPace)
+            assertEquals("slow", server.profile.getString("walkPace"))
+        }
+    }
+
+    @Test
+    fun `an account changed during the read keeps, shows and says nothing of the first`() {
+        for (adopted in listOf(true, false)) for (made in listOf(true, false)) {
+            val server = Server("""{"homeWalkMin":5}""")
+            with(server) {
+                if (made) server.lose = { throw ApiError(500, "broken") } else server.refuse = ApiError(500, "broken")
+                val gate = CompletableDeferred<Unit>()
+                beforeRead = { gate.await() }
+                tap(oneMoreMinute)
+                rest()
+                token = "another"
+                val theirs = ProfileDoc(JSONObject("""{"homeWalkMin":2}"""))
+                if (adopted) saver.adopt(theirs, "\"7\"", "another")
+                shown = theirs
+                gate.complete(Unit)
+                rest()
+                assertEquals(2, shown.homeWalkMin)
+                assertEquals(0 to emptyList<Exception>(), saves to refusals)
+                assertFalse(saver.saving)
+                assertEquals(1, server.saves.size)
+            }
+        }
+    }
+
+    @Test
+    fun `yesterday's one-off trip, gone from the server, does not make a save look lost`() {
+        val yesterday = OfflineDay.sgtDate(System.currentTimeMillis() - 86_400_000)
+        val once = """[{"date":"$yesterday","arriveByMin":600,"to":"COM3","label":"Quiz"}]"""
+        val server = Server("""{"homeWalkMin":5,"once":$once}""")
+        with(server) {
+            server.lose = {
+                server.profile.put("once", JSONArray())
+                throw SocketException("reset")
+            }
+            tap(oneMoreMinute)
+            rest()
+            assertEquals(listOf(1, 1, 1), listOf(server.saves.size, server.loads, saves))
+        }
     }
 }

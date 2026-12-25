@@ -30,6 +30,7 @@ import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.OfflineDay
 import sh.rcn.terminus.R
 import sh.rcn.terminus.ServerClock
+import sh.rcn.terminus.toCome
 
 internal enum class WidgetShape {
     BAR,
@@ -60,6 +61,7 @@ internal class Scene(
     val showing: Mode,
     val chipAction: (Mode) -> Action,
     val day: () -> DayPlan?,
+    val dayOld: (Long) -> Boolean,
     val nearby: () -> NearbyView? = { null },
 )
 
@@ -131,8 +133,7 @@ internal fun DayLayout(s: Scene, w: Float, h: Float) {
     val nearby = if (left >= NEARBY_PAIR_HEAD_DP + NEARBY_PAIR_DP) s.nearby()?.takeIf { it.buses(wall).isNotEmpty() } else null
     if (nearby != null) left -= NEARBY_PAIR_HEAD_DP + NEARBY_PAIR_DP
     val now = ServerClock.now()
-    val upcoming =
-        s.day()?.takeIf { it.date == null || it.date == OfflineDay.sgtDate(now) }?.items?.filter { it.status in UPCOMING }.orEmpty()
+    val upcoming = s.day()?.takeIf { it.date == null || it.date == OfflineDay.sgtDate(now) }?.items?.filter { it.toCome }.orEmpty()
     val rows = ((left - 30f) / 30f).toInt().coerceIn(0, 6)
     val today = upcoming.take(rows)
     val nearbyRows = if (nearby != null && today.isEmpty() && left >= NEARBY_PAIR_DP && nearby.buses(wall).size > 2) 2 else 1
@@ -161,16 +162,15 @@ internal fun DayLayout(s: Scene, w: Float, h: Float) {
                 face.leg != null -> LegRow(face.leg, ground)
             }
             nearby?.let { NearbyPair(it, ground, wall, nearbyRows) }
-            if (today.isNotEmpty()) Today(today, ground)
+            if (today.isNotEmpty()) Today(today, s.dayOld(now), ground)
         }
     }
 }
 
-private val UPCOMING = setOf("now", "next", "later")
-
 @Composable
-private fun Today(items: List<DayItem>, inks: Inks) {
+private fun Today(items: List<DayItem>, old: Boolean, inks: Inks) {
     val ctx = LocalContext.current
+    val ink = if (old) inks.muted else inks.ink
     Column(GlanceModifier.fillMaxWidth().padding(top = 8.dp)) {
         Text(
             L.s(R.string.today_heading).uppercase(),
@@ -182,11 +182,11 @@ private fun Today(items: List<DayItem>, inks: Inks) {
             Row(GlanceModifier.fillMaxWidth().height(29.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     clock(ctx, item.startsAtMs),
-                    style = TextStyle(color = inks.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold),
                     maxLines = 1,
                     modifier = GlanceModifier.width(58.dp),
                 )
-                Text(item.title ?: item.label, style = TextStyle(color = inks.ink, fontSize = 13.sp), maxLines = 1)
+                Text(item.title ?: item.label, style = TextStyle(color = ink, fontSize = 13.sp), maxLines = 1)
                 item.line?.let { Text("  $it", style = TextStyle(color = inks.muted, fontSize = 12.sp), maxLines = 1) }
             }
         }

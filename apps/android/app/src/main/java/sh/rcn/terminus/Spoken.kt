@@ -15,7 +15,8 @@ object Spoken {
         if (!paired) return L.s(DeviceKind.word(R.string.a11y_not_paired))
         if (answer == null) return L.s(R.string.a11y_loading, (error ?: L.s(R.string.a11y_loading_word)).trimEnd('.', '。'))
         val old = isOld(answer, now)
-        val ride = answer.card?.ride?.takeIf { answer.card.phase == "riding" }
+        val riding = answer.card?.phase == "riding"
+        val ride = answer.card?.ride?.takeIf { riding && !old }
         if (ride != null) {
             return sentences(
                 answer.destLabel?.let { L.s(R.string.a11y_on_the_to, ride.svc, it) } ?: L.s(R.string.on_the, ride.svc),
@@ -38,7 +39,7 @@ object Spoken {
             )
         }
         return sentences(
-            answer.phaseText?.takeIf { withHead },
+            answer.phaseText?.takeIf { withHead && !(riding && old) },
             answer.destLabel?.takeIf { withHead }?.let { L.s(R.string.a11y_to, it) },
             if (answer.mode == "rest") answer.label else answer.clockLabel(clock).replace(" · ", L.s(R.string.a11y_leaves)),
             if (old) L.s(R.string.a11y_old) else answer.detail,

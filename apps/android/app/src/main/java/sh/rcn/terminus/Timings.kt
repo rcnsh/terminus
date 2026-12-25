@@ -29,7 +29,13 @@ internal enum class Metric(val wire: String) {
     RequestTotal("request_total"),
 }
 
-internal data class Timing(val metric: Metric, val ms: Long, val warm: Boolean, val connection: String? = null)
+internal data class Timing(
+    val metric: Metric,
+    val ms: Long,
+    val warm: Boolean,
+    val connection: String? = null,
+    val protocol: String? = null,
+)
 
 internal class TimingQueue(
     private val now: () -> Long,
@@ -38,6 +44,7 @@ internal class TimingQueue(
     private val connection: () -> String,
 ) {
     private var on: Boolean? = null
+    private var protocol: String? = null
     private var sentAt: Long? = null
     private var offered = 0
     private val waiting = mutableListOf<Timing>()
@@ -57,9 +64,14 @@ internal class TimingQueue(
     }
 
     @Synchronized
+    fun cameBy(said: String?) {
+        if (said in PROTOCOLS) protocol = said
+    }
+
+    @Synchronized
     fun add(metric: Metric, ms: Long, warm: Boolean) {
         if (on == false || ms !in 0..MAX_MS || !allowed()) return
-        val timing = Timing(metric, ms, warm, if (on == true) connection() else null)
+        val timing = Timing(metric, ms, warm, if (on == true) connection() else null, protocol)
         offered++
         if (waiting.size < MAX_SAMPLES) waiting += timing else random.nextInt(offered).let { if (it < MAX_SAMPLES) waiting[it] = timing }
     }
@@ -93,6 +105,7 @@ internal class TimingQueue(
         const val MAX_MS = 120_000L
         const val GAP_MS = 60_000L
         const val REQUESTS_PER_SAMPLE = 10
+        val PROTOCOLS = setOf("http1", "http2", "http3")
     }
 }
 
@@ -128,6 +141,7 @@ internal suspend fun <T> timedAnswer(
 internal object Timings {
     private const val PATH = "/api/timings"
     private const val HEADER = "x-terminus-timings"
+    private const val PROTOCOL_HEADER = "x-terminus-protocol"
 
     @Volatile private var app: Context? = null
     private val requested = AtomicBoolean(false)
@@ -150,7 +164,9 @@ internal object Timings {
     }
 
     fun answered(path: String, conn: HttpURLConnection, cached: Boolean) {
-        if (countsForSwitch(path, cached)) queue.heard(conn.getHeaderField(HEADER))
+        if (!countsForSwitch(path, cached)) return
+        queue.cameBy(conn.getHeaderField(PROTOCOL_HEADER))
+        queue.heard(conn.getHeaderField(HEADER))
     }
 
     val inFront = InFront()
@@ -182,6 +198,7 @@ internal object Timings {
                             .put("ms", it.ms)
                             .put("start", if (it.warm) "warm" else "cold")
                             .put("connection", it.connection ?: "unknown")
+                            .put("protocol", it.protocol ?: "unknown")
                     }
                 ),
             )

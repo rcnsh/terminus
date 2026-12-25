@@ -70,8 +70,15 @@ internal data class Face(
             }
             val old = isOld(answer, now)
             val card = answer.card
-            val ride = card?.ride?.takeIf { card.phase == "riding" }
+            val riding = card?.phase == "riding"
+            val ride = card?.ride?.takeIf { riding && !old }
             val journey = card?.journey
+            val aged =
+                when {
+                    problem == null -> L.s(R.string.old_times)
+                    error == UPDATING -> problem
+                    else -> "$problem · ${L.s(R.string.a11y_old)}"
+                }
             return when {
                 answer.arrived || answer.mode == "rest" || answer.isFree -> {
                     val next = card?.upcoming
@@ -104,7 +111,15 @@ internal data class Face(
                         headline = answer.leaveHeadline(now).orEmpty(),
                         late = answer.leaveLate && !old,
                         dim = old,
-                        sub = problem ?: if (old) L.s(R.string.old_times) else answer.catchLine,
+                        sub = if (old) aged else problem ?: answer.catchLine,
+                        road = IDLE,
+                    )
+                riding && old ->
+                    Face(
+                        heading = card?.heading ?: localHeading(answer),
+                        headline = answer.clockLabel(clock),
+                        dim = true,
+                        sub = aged,
                         road = IDLE,
                     )
                 else ->
@@ -113,7 +128,7 @@ internal data class Face(
                             listOfNotNull(answer.phaseText, card?.heading ?: localHeading(answer)).joinToString(" · ").ifEmpty { null },
                         headline = answer.clockLabel(clock),
                         dim = old,
-                        sub = problem ?: if (old) L.s(R.string.old_times) else answer.detail,
+                        sub = if (old) aged else problem ?: answer.detail,
                         leg = answer.leaveText(now)?.takeIf { !old }?.let { Leg(null, 0, false, it) },
                         road = IDLE,
                     )

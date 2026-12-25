@@ -1,6 +1,5 @@
 package sh.rcn.terminus
 
-import android.content.SharedPreferences
 import java.io.File
 import java.time.Instant
 import org.json.JSONObject
@@ -108,52 +107,116 @@ class KeptCardTest {
         assertEquals(at("2026-08-27T16:00:00Z"), KeptCard.oldFrom(free, now))
     }
 
-    private class FakePrefs : SharedPreferences {
-        val values = mutableMapOf<String, Any?>()
+    private val listAt = staleAt - 60_000
 
-        override fun getAll(): MutableMap<String, *> = values
+    @Test
+    fun aListIsOldFifteenMinutesAfterItWasAnswered() {
+        assertFalse(KeptCard.todayOld(listAt, listAt + 15 * 60_000 - 1_000, next = null))
+        assertTrue(KeptCard.todayOld(listAt, listAt + 15 * 60_000, next = null))
+        assertTrue("no time kept with it", KeptCard.todayOld(null, listAt, next = null))
+    }
 
-        override fun getString(key: String, default: String?) = values[key] as String? ?: default
+    @Test
+    fun aListGoesOldWithTheCardAboveItUnlessItCameAfter() {
+        assertFalse(KeptCard.todayOld(listAt, staleAt - 1_000, classBus))
+        assertTrue(KeptCard.todayOld(staleAt - 1_000, staleAt, classBus))
+        assertFalse(KeptCard.todayOld(staleAt + 1_000, staleAt + 2_000, classBus))
+        assertTrue("an old card with no time of its own", KeptCard.todayOld(listAt, listAt + 1_000, noCard))
+    }
 
-        override fun getStringSet(key: String, default: MutableSet<String>?) = default
+    @Test
+    fun aListAnsweredAfterMidnightIsNotOldBecauseLastNightsCardIs() {
+        val midnight = at("2026-08-27T16:00:00Z")
+        val staleInTheMorning = NextAnswer.parse(json("sgt-midnight").put("asOf", "2026-08-27T15:50:00Z"))
+        assertTrue("goes stale after midnight", staleInTheMorning.card!!.staleAtMs!! > midnight + hour)
+        val neverStale = free.copy(asOf = "2026-08-27T15:50:00Z")
+        for (card in listOf(staleInTheMorning, neverStale)) for (old in listOf(KeptCard::todayOld, KeptCard::widgetTodayOld)) {
+            assertFalse("the card is good until midnight", old(midnight - 2_000, midnight - 1_000, card))
+            assertTrue("answered before the day ended", old(midnight - 1_000, midnight, card))
+            assertFalse("answered as the day began", old(midnight, midnight + 1_000, card))
+            assertFalse("a minute old", old(midnight + 300_000, midnight + 360_000, card))
+        }
+        assertTrue("and it ages as any list", KeptCard.todayOld(midnight, midnight + hour / 4, staleInTheMorning))
+    }
 
-        override fun getInt(key: String, default: Int) = values[key] as Int? ?: default
+    @Test
+    fun aCardThatWentStaleBeforeMidnightStillDecidesByThatTime() {
+        val now = at("2026-08-27T16:01:00Z")
+        assertTrue(KeptCard.widgetTodayOld(staleAt - 1_000, staleAt + hour, classBus))
+        val late = classBus.copy(asOf = "2026-08-27T15:30:00Z", card = classBus.card!!.copy(staleAtMs = at("2026-08-27T15:55:00Z")))
+        assertFalse(KeptCard.todayOld(at("2026-08-27T15:56:00Z"), now, late))
+        assertTrue(KeptCard.todayOld(at("2026-08-27T15:54:00Z"), now, late))
+    }
 
-        override fun getLong(key: String, default: Long) = values[key] as Long? ?: default
+    @Test
+    fun aPhoneTenMinutesFastJudgesItsListByTheServersClock() {
+        val phone = listAt + 10 * 60_000
+        val clock = ClockSkew { phone + 6 * 60_000 }.apply { observe("Thu, 27 Aug 2026 01:00:00 GMT", at("2026-08-27T01:10:00Z")) }
+        val kept = KeptCard.listAt(phone, clock)
+        assertEquals(listAt, kept)
+        assertFalse(KeptCard.todayOld(kept, clock.now(), next = null))
+        assertNull(KeptCard.listAt(0, clock))
+    }
 
-        override fun getFloat(key: String, default: Float) = default
+    private val hour = 3_600_000L
 
-        override fun getBoolean(key: String, default: Boolean) = values[key] as Boolean? ?: default
+    @Test
+    fun aListFromTheFutureIsOldButAClockAFewSecondsOutIsNot() {
+        for (old in listOf(KeptCard::todayOld, KeptCard::widgetTodayOld)) {
+            assertTrue(old(listAt, listAt - 2 * hour, null))
+            assertTrue(old(listAt, listAt - 61_000, null))
+            assertFalse(old(listAt, listAt - 5_000, null))
+        }
+    }
 
-        override fun contains(key: String) = key in values
+    @Test
+    fun aListKeptByAFastPhoneIsOfNoKnownTimeOnceItsClockIsPutRight() {
+        val prefs = FakePrefs().apply { edit().putLong(Store.KEY_DAY_AT, listAt + 3 * hour).commit() }
+        assertEquals("while the clock is still fast", listAt + 3 * hour, prefs.dayFetchedAt(listAt + 3 * hour))
+        assertEquals("a few seconds of drift", listAt + 3 * hour, prefs.dayFetchedAt(listAt + 3 * hour - 5_000))
+        assertEquals(0L, prefs.dayFetchedAt(listAt + hour))
+        assertEquals("nor is it new when the clock catches up", 0L, prefs.dayFetchedAt(listAt + 3 * hour + 60_000))
+        assertNull(KeptCard.listAt(prefs.dayFetchedAt(listAt + 3 * hour)))
+    }
 
-        override fun registerOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener) = Unit
+    @Test
+    fun theLargeWidgetsListHasAnHourToBeReadAgainAndTwoToSpare() {
+        assertTrue("the app's own", KeptCard.todayOld(listAt, listAt + hour / 4, next = null))
+        assertFalse(KeptCard.widgetTodayOld(listAt, listAt + hour / 4, next = null))
+        assertFalse(KeptCard.widgetTodayOld(listAt, listAt + hour + 15 * 60_000, next = null))
+        assertFalse(KeptCard.widgetTodayOld(listAt, listAt + 3 * hour - 1, next = null))
+        assertTrue(KeptCard.widgetTodayOld(listAt, listAt + 3 * hour, next = null))
+        assertTrue(KeptCard.widgetTodayOld(null, listAt, next = null))
+        assertTrue("an old card still ages a list from before it", KeptCard.widgetTodayOld(listAt, staleAt, classBus))
+        assertFalse(KeptCard.widgetTodayOld(staleAt + 1_000, staleAt + 2_000, classBus))
+    }
 
-        override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener) = Unit
+    @Test
+    fun theListIsLookedAtAgainAtTheNextMomentThatCanTurnIt() {
+        val aged = listAt + 15 * 60_000
+        assertEquals(staleAt, KeptCard.todayOldFrom(listAt, listAt, classBus))
+        assertEquals("a card already old turns nothing more", aged, KeptCard.todayOldFrom(listAt, staleAt + 1_000, classBus))
+        assertEquals(aged, KeptCard.todayOldFrom(listAt, listAt, next = null))
+    }
 
-        override fun edit() =
-            object : SharedPreferences.Editor {
-                private fun put(key: String, value: Any?) = apply { values[key] = value }
-
-                override fun putString(key: String, value: String?) = put(key, value)
-
-                override fun putStringSet(key: String, value: MutableSet<String>?) = put(key, value)
-
-                override fun putInt(key: String, value: Int) = put(key, value)
-
-                override fun putLong(key: String, value: Long) = put(key, value)
-
-                override fun putFloat(key: String, value: Float) = put(key, value)
-
-                override fun putBoolean(key: String, value: Boolean) = put(key, value)
-
-                override fun remove(key: String) = apply { values.remove(key) }
-
-                override fun clear() = apply { values.clear() }
-
-                override fun commit() = true
-
-                override fun apply() = Unit
-            }
+    @Test
+    fun aClassTakenOffTodayIsNotOnTheWidgetOrAtTheNextStart() {
+        val raw = JSONObject(File("../../../fixtures/answers/day.json").readText())
+        val all = DayPlan.parse(raw).items.map { it.key }
+        val prefs = FakePrefs()
+        fun kept() = prefs.keptDay()?.items?.map { it.key }
+        assertNull(kept())
+        prefs.keepDay(raw, prefs.numberNextDay(), listAt, "en")
+        assertEquals(all, kept())
+        assertEquals(2, prefs.nextDay)
+        prefs.taken(prefs.press("2026-08-27", all[2], off = true))
+        assertEquals(all - all[2], kept())
+        prefs.taken(prefs.press("2026-08-27", all[2], off = false))
+        assertEquals("undone", all, kept())
+        prefs.taken(prefs.press("2026-08-26", all[1], off = true))
+        assertEquals("another day's walk home", all, kept())
+        prefs.taken(prefs.press("2026-08-27", all[2], off = true))
+        prefs.keepDay(raw, prefs.numberNextDay(), listAt, "en")
+        assertEquals("a new list is whole", all, kept())
     }
 }

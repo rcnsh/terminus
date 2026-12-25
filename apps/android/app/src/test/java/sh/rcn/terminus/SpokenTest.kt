@@ -72,11 +72,20 @@ class SpokenTest {
     @Test
     fun onTheBusItSaysWhereToGetOff() {
         val a = golden("riding")
-        val ride = a.card!!.ride!!
-        val said = Spoken.summary(true, a, null, ride.arriveMs - 60_000, clock = clock)
+        val said = Spoken.summary(true, a, null, a.card!!.staleAtMs!! - 60_000, clock = clock)
         assertTrue(said, said.startsWith("On the R2, to "))
         assertTrue(said, said.contains("Off at UTown"))
         assertTrue(said, said.contains("Estimated time"))
+    }
+
+    @Test
+    fun anOldRideIsSpokenAsOldAndNamesNoStopToGetOffAt() {
+        val a = golden("riding")
+        val said = Spoken.summary(true, a, null, a.card!!.staleAtMs!!, clock = clock)
+        assertTrue(said, said.contains(L.s(R.string.a11y_old).trimEnd('.')))
+        assertTrue(said, said.contains(a.card.title!!))
+        assertFalse(said, said.contains(clock(a.card.ride!!.arriveMs)))
+        assertFalse(said, said.contains(a.phaseText!!))
     }
 
     @Test

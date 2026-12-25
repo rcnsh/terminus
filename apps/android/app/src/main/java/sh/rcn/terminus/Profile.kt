@@ -31,7 +31,9 @@ data class Limits(
     }
 }
 
-class ProfileDoc(val json: JSONObject) {
+class ProfileDoc(json: JSONObject) {
+    val json = json.apply { makeWhole(this) }
+
     fun copy() = ProfileDoc(JSONObject(json.toString()))
 
     val limits: Limits
@@ -171,7 +173,7 @@ class ProfileDoc(val json: JSONObject) {
         if (places.any { it.to == to }) return
         val list = json.optJSONArray("places") ?: JSONArray()
         list.put(
-            JSONObject().put("key", placeKey(label, places.map { it.key })).put("label", label.trim().take(limits.placeLabel)).put("to", to)
+            JSONObject().put("key", placeKey(label, places.map { it.key })).put("label", label.trim().cut(limits.placeLabel)).put("to", to)
         )
         json.put("places", list)
     }
@@ -246,9 +248,31 @@ internal fun sameJson(a: Any?, b: Any?, except: String? = null): Boolean =
         else -> a == b
     }
 
-private val BLANKS = Regex("[\\s\\p{Z}\\uFEFF\\u0000-\\u001F\\u007F]+")
+private val GAPS = Regex("[\\u0000-\\u0020\\u007F\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+")
 
-private fun oneLine(text: String) = text.replace(BLANKS, " ").trim(' ')
+private const val VENUE_MAX = 40
+
+private fun wholeText(text: String) = text.filterIndexed { i, c ->
+    when {
+        c.isHighSurrogate() -> text.getOrNull(i + 1)?.isLowSurrogate() == true
+        c.isLowSurrogate() -> text.getOrNull(i - 1)?.isHighSurrogate() == true
+        else -> true
+    }
+}
+
+internal fun String.cut(max: Int) = wholeText(take(max))
+
+private fun makeWhole(value: Any?) {
+    fun whole(v: Any?, put: (String) -> Unit) {
+        if (v is String) wholeText(v).let { if (it != v) put(it) } else makeWhole(v)
+    }
+    when (value) {
+        is JSONObject -> value.keys().asSequence().toList().forEach { k -> whole(value.opt(k)) { value.put(k, it) } }
+        is JSONArray -> for (i in 0 until value.length()) whole(value.opt(i)) { value.put(i, it) }
+    }
+}
+
+private fun oneLine(text: String) = wholeText(text).replace(GAPS, " ").trim(' ')
 
 private fun asServerKeeps(profile: JSONObject, today: String): JSONObject {
     val out = JSONObject(profile.toString())
@@ -260,7 +284,7 @@ private fun asServerKeeps(profile: JSONObject, today: String): JSONObject {
     }
     fun label(row: JSONObject) = row.put("label", oneLine(row.optString("label")))
     for (field in listOf("trips", "manual")) tidy(field, "arriveByMin") {
-        label(it).put("venue", oneLine(it.optString("venue").take(40)))
+        label(it).put("venue", oneLine(it.optString("venue").take(VENUE_MAX)))
     }
     tidy("places") { label(it) }
     tidy("once", "arriveByMin") { label(it) }
@@ -285,6 +309,15 @@ private suspend fun loadOrNull(load: suspend () -> Tagged): Tagged? =
         load()
     } catch (e: IOException) {
         null
+    } catch (e: ParseError) {
+        null
+    }
+
+private fun mayHaveSaved(failed: Exception) =
+    when (failed) {
+        is ParseError -> true
+        is ApiError -> failed.status >= 500
+        else -> !Servers.unreached(failed, "PUT")
     }
 
 suspend fun saveChanges(
@@ -295,6 +328,7 @@ suspend fun saveChanges(
     save: suspend (JSONObject, String?) -> Tagged,
     tries: Int = 3,
     today: String = OfflineDay.sgtDate(ServerClock.now()),
+    notThere: (Tagged) -> Unit = {},
 ): SavedProfile {
     var missed = false
     fun on(json: JSONObject) = ProfileDoc(json).also { d -> changes.forEach { it(d) } }
@@ -318,13 +352,18 @@ suspend fun saveChanges(
                 return SavedProfile(ProfileDoc(saved.json), saved.version, missed)
             } catch (e: IOException) {
                 e
+            } catch (e: ParseError) {
+                e
             }
-        val lostReply = failed !is ApiError && !Servers.unreached(failed, "PUT")
-        if (!lostReply && ((failed as? ApiError)?.status != 412 || attempt >= tries)) throw failed
+        val unsure = mayHaveSaved(failed)
+        if (!unsure && ((failed as? ApiError)?.status != 412 || attempt >= tries)) throw failed
         attempt++
-        val fresh = if (lostReply) loadOrNull(load) ?: throw failed else load()
+        val fresh = if (unsure) loadOrNull(load) ?: throw failed else load()
         if (isSaved(doc.json, fresh.json, today)) return SavedProfile(ProfileDoc(fresh.json), fresh.version, missed)
-        if (lostReply) throw failed
+        if (unsure) {
+            notThere(fresh)
+            throw failed
+        }
         doc = on(fresh.json)
         missed = missed || doc.missed
         from = fresh.version

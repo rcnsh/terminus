@@ -219,6 +219,7 @@ import sh.rcn.terminus.MapFiles
 import sh.rcn.terminus.MapGeoJson
 import sh.rcn.terminus.MapStop
 import sh.rcn.terminus.PanLimit
+import sh.rcn.terminus.PhoneLetters
 import sh.rcn.terminus.Quiet
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Seen
@@ -528,6 +529,7 @@ private fun CampusMapView(ui: MapUi, campus: CampusMap, style: String, dark: Boo
     val busSize = interpolate(linear(), zoom(), 13 to const(0.64f), 17 to const(1f))
     val busOpacity = const(if (ui.busesStale) 0.4f else 1f)
     val selected = ui.selected
+    PhoneLetters.use(ctx)
     val state =
         rememberMapState(baseStyle = BaseStyle.Json(style)) {
             val routeSource = rememberGeoJsonSource(GeoJsonData.JsonString(routes))

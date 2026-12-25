@@ -124,7 +124,7 @@ internal object CrashReports {
             .put("version", version)
             .put("os", "Android ${release.substringBefore('.')}")
             .put("type", e.javaClass.name)
-            .put("message", (e.message ?: "").take(MAX_MESSAGE))
+            .put("message", (e.message ?: "").cut(MAX_MESSAGE))
             .put("stack", stack(e))
             .put("fatal", fatal)
 
@@ -138,7 +138,7 @@ internal object CrashReports {
         val frames = (maxLines / chain.size - 2).coerceAtLeast(2)
         val lines = mutableListOf<String>()
         chain.forEachIndexed { i, c ->
-            val header = c.toString().take(MAX_HEADER).replace('\n', ' ')
+            val header = c.toString().cut(MAX_HEADER).replace('\n', ' ')
             lines += if (i == 0) header else "Caused by: $header"
             val trace = c.stackTrace
             trace.take(frames).forEach { lines += "\tat $it" }

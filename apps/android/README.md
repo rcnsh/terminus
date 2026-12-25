@@ -78,7 +78,8 @@ push them.
 
 A release build without the `TERMINUS_*` key properties comes out unsigned,
 never signed with the debug key, so a build that missed the key can't pass
-for a release. `-PapiBase` only changes debug builds, so a stray property in
+for a release. A build made with `-PapiBase` uses that address alone,
+whatever was chosen before. `-PapiBase` only changes debug builds, so a stray property in
 `~/.gradle/gradle.properties` can never ship a release that talks to a
 laptop. The beta's `versionName` comes from release-beta.sh (`-PbetaVersion`,
 the next stable version's pre-release, numbered by commit).

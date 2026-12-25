@@ -28,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.layout
@@ -36,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +50,7 @@ import sh.rcn.terminus.widget.clock
 @Composable
 internal fun DayTimeline(
     day: DayPlan,
+    old: Boolean,
     removed: TodayNote?,
     onRemove: (DayItem) -> Unit,
     onUndo: () -> Unit,
@@ -68,7 +67,8 @@ internal fun DayTimeline(
         for ((i, item) in day.items.withIndex()) {
             if (i == noteAt && removed != null) RemovedRow(removed, fmt, onUndo, onDismiss)
             key(item.key) {
-                if (item.removable) Swipeable(item, onRemove) { DayRow(item, fmt) { RemoveButton(item, onRemove) } } else DayRow(item, fmt)
+                if (item.removable) Swipeable(item, onRemove) { DayRow(item, old, fmt) { RemoveButton(item, onRemove) } }
+                else DayRow(item, old, fmt)
             }
         }
         if (noteAt == day.items.size && removed != null) RemovedRow(removed, fmt, onUndo, onDismiss)
@@ -88,8 +88,8 @@ private fun TodayHeading() {
 private const val ROWS_TO_COME = 3
 
 @Composable
-internal fun TodayToCome(blank: Boolean) {
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp).then(if (blank) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier)) {
+internal fun TodayToCome() {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
         TodayHeading()
         Skeleton(stringResource(R.string.checking), Modifier.fillMaxWidth()) { repeat(ROWS_TO_COME) { DayRowToCome(it) } }
     }
@@ -199,9 +199,10 @@ private fun Swipeable(item: DayItem, onRemove: (DayItem) -> Unit, content: @Comp
 }
 
 @Composable
-private fun DayRow(item: DayItem, fmt: (Long) -> String, end: (@Composable () -> Unit)? = null) {
+private fun DayRow(item: DayItem, old: Boolean, fmt: (Long) -> String, end: (@Composable () -> Unit)? = null) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val past = item.status == "done" || item.status == "skipped"
+    val ink = if (past || old) muted else MaterialTheme.colorScheme.onSurface
     val current = item.status == "next" || item.status == "now"
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
@@ -209,7 +210,7 @@ private fun DayRow(item: DayItem, fmt: (Long) -> String, end: (@Composable () ->
                 fmt(item.startsAtMs),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (past) muted else MaterialTheme.colorScheme.onSurface,
+                color = ink,
                 modifier = Modifier.widthIn(min = 72.dp).padding(end = 8.dp),
             )
             Column(Modifier.weight(1f)) {
@@ -221,7 +222,7 @@ private fun DayRow(item: DayItem, fmt: (Long) -> String, end: (@Composable () ->
                 Text(
                     title,
                     fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (past) muted else MaterialTheme.colorScheme.onSurface,
+                    color = ink,
                     textDecoration = if (item.status == "skipped") TextDecoration.LineThrough else null,
                 )
                 val sub =

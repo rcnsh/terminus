@@ -58,11 +58,12 @@ object Session {
 
     fun signOut(ctx: Context) {
         val token = Store(ctx).token
+        val server = Servers.session
         clearLocal(ctx)
         if (token == null) return
         val work =
             OneTimeWorkRequestBuilder<LogoutWorker>()
-                .setInputData(workDataOf(LogoutWorker.TOKEN to token))
+                .setInputData(LogoutWorker.input(token, server))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
@@ -84,8 +85,10 @@ object Session {
 class LogoutWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val token = inputData.getString(TOKEN) ?: return Result.success()
+        val servers = Servers.triesFor(inputData.getString(SERVER))
+        if (servers.isEmpty()) return Result.success()
         return try {
-            Api(token).logout()
+            Api(token).logout(servers)
             Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -100,6 +103,9 @@ class LogoutWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
     companion object {
         const val TOKEN = "token"
+        const val SERVER = "server"
         private const val MAX_TRIES = 10
+
+        fun input(token: String, server: String) = workDataOf(TOKEN to token, SERVER to server)
     }
 }
