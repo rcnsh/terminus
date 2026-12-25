@@ -32,10 +32,11 @@ try {
   const storageState = await signIn.storageState();
   await signIn.close();
 
-  const webp = (png, to) => execFileSync('cwebp', ['-quiet', '-q', '85', png, '-o', join(root, to)]);
+  const webp = (png, to, width) =>
+    execFileSync('cwebp', ['-quiet', '-q', '85', ...(width ? ['-resize', String(width), '0'] : []), png, '-o', join(root, to)]);
   const HOME_ROOM =
     '.tabbar { padding-bottom: 28px; min-height: calc(var(--tabbar-h) + 28px); } body.app { padding-bottom: calc(var(--tabbar-h) + 28px); }';
-  const shoot = async (scheme, { name, to, viewport, path, signedIn = true, at = process.env.SHOTS_AT, act, clip, css }) => {
+  const shoot = async (scheme, { name, to, viewport, path, signedIn = true, at = process.env.SHOTS_AT, act, clip, css, narrower = [] }) => {
     const ctx = await browser.newContext({
       viewport,
       deviceScaleFactor: 2,
@@ -52,6 +53,7 @@ try {
     const png = join(tmp, `${name}-${scheme}.png`);
     await page.screenshot({ path: png, clip: clip && (await clip(page)) });
     webp(png, `${to}/${name}-${scheme}.webp`);
+    for (const width of narrower) webp(png, `${to}/${name}-${scheme}-${width}.webp`, width);
     await ctx.close();
   };
   const tab = (name, then) => async (page) => {
@@ -68,6 +70,7 @@ try {
       name: 'map',
       to: 'apps/web/public/assets/shots',
       viewport: { width: 1200, height: 700 },
+      narrower: [1200],
       path: '/app/',
       act: tab('Map', async (page) => {
         await page.locator('.map-tab').getByText('D2', { exact: true }).first().click();
