@@ -1,6 +1,6 @@
 import type { Env } from '../types.ts';
 import { collecting } from './collect.ts';
-import { json } from '../http.ts';
+import { json, shortDigest } from '../http.ts';
 import { logAppError } from './analytics.ts';
 import { readJson } from '../accounts/me.ts';
 import { API_VERSION } from '../openapi.ts';
@@ -48,8 +48,7 @@ export async function fingerprintOf(platform: string, type: string, message: str
   const bare = top.length > 0 && top.every((f) => BARE_FRAME.test(f));
   const said = bare ? message.replace(/0x[0-9a-f]+/gi, '#').replace(/\d+/g, '#') : message.replace(/\d+/g, '#');
   const basis = [platform, type, ...frames, ...(frames.length && !bare ? [] : [said])].join('\n');
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(basis));
-  return [...new Uint8Array(digest).slice(0, 6)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return shortDigest(basis, 6);
 }
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');

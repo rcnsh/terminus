@@ -7,6 +7,7 @@ import {
   loadCampus,
   profile,
   ResidenceOptions,
+  residenceFor,
   residencesByName,
   saveNow,
   saveSoon,
@@ -278,18 +279,23 @@ function ListAwaited({ nav }) {
 function Home({ nav }) {
   const c = useStore(campus);
   const residences = useMemo(() => residencesByName(c), [c]);
-  const current = profile.get().home?.stops ?? [];
+  const home = profile.get().home;
+  const current = home?.stops ?? [];
   const [stop, setStop] = useState(current[0] ?? '');
   const [walk, setWalk] = useState(String(profile.get().homeWalkMin ?? 5));
-  const [picked, setPicked] = useState(() => residences.find((r) => r.stops[0] === current[0]) ?? null);
+  const [picked, setPicked] = useState(
+    () => (home && 'residence' in home ? residenceFor(home) : residences.find((r) => r.stops[0] === current[0])) ?? null,
+  );
   const [mode, setMode] = useState(picked ? 'hall' : current.length ? 'off' : null);
+  const [pickedHere, setPickedHere] = useState(false);
   const [msg, setMsg] = useState('');
   const range = limit('homeWalkMin', { min: 0, max: 30 });
   const stopsMax = limit('homeStops', 3);
   const pick = (r) => {
+    setPickedHere(true);
     setPicked(r);
     setMode(r ? 'hall' : 'off');
-    if (!r) return;
+    if (!r) return setMsg('');
     setStop(r.stops[0]);
     setWalk(String(r.walkMin));
     setMsg(t("Stops for {0} added. The app won't direct you home when you're already there.", r.name));
@@ -304,7 +310,9 @@ function Home({ nav }) {
   const tabStop = (key) => (key === (chosen ?? first) ? 0 : -1);
   const tile = (r) =>
     html`<${Tile} key=${r.code} on=${mode === 'hall' && picked === r} tab=${tabStop(r.code)} onClick=${() => pick(r)}><strong>${r.name}</strong><//>`;
-  const yours = mode === 'hall' && picked ? picked.stops : stop ? [stop] : [];
+  const asSaved = picked && !pickedHere && [...picked.stops].sort().join() === [...current].sort().join();
+  const pickedStops = asSaved ? current : picked?.stops;
+  const yours = picked ? pickedStops : stop ? [stop] : [];
   return html`
     <${Heading} text=${t('Where your day starts')} sub=${t('Only your bus stops are saved.')} />
     ${
@@ -355,8 +363,8 @@ function Home({ nav }) {
       onNext=${() =>
         saveSoon((x) => {
           const v = walk.trim() === '' ? NaN : Number(walk);
-          if (mode === 'hall' && picked) x.home = { stops: [...picked.stops] };
-          else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax) };
+          if (picked) x.home = { stops: [...pickedStops], residence: picked.code };
+          else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax), residence: null };
           if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
         })}
     />

@@ -219,6 +219,14 @@ test('soonest: the network when it answers in time, else the kept copy, else the
   assert.equal(await text(ctx.soonest(Promise.reject(new TypeError('offline')), copy, event(), 5_000)), 'kept');
   assert.ok(Date.now() - started < 1_000);
   await assert.rejects(ctx.soonest(Promise.reject(new TypeError('offline')), none, event(), wait), { message: 'offline' });
+  const noCopyOfTheirs = async () => null;
+  await assert.rejects(ctx.soonest(Promise.reject(new TypeError('offline')), noCopyOfTheirs, event(), wait), { message: 'offline' });
+  const lateNet = held();
+  const nullThenNet = async () => {
+    lateNet.release(new Response('late'));
+    return null;
+  };
+  assert.equal(await text(ctx.soonest(lateNet.promise, nullThenNet, event(), wait)), 'late');
 });
 
 test('/api/me/next: kept with when it was fetched, and served after SLOW_MS when the network hangs', async () => {

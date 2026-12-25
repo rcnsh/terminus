@@ -23,7 +23,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import sh.rcn.terminus.ui.MainActivity
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.clock
 import sh.rcn.terminus.widget.isOld
@@ -157,12 +156,7 @@ class LiveService : Service() {
         }
 
         private fun startIntent(ctx: Context): PendingIntent =
-            PendingIntent.getBroadcast(
-                ctx,
-                3,
-                Intent(ctx, LiveReceiver::class.java).setAction(ACTION_START),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            ctx.pendingBroadcast(3, Intent(ctx, LiveReceiver::class.java).setAction(ACTION_START))
 
         internal fun betweenTripsWakeAt(answer: NextAnswer?, now: Long): Long? =
             listOfNotNull(answer?.card?.remindAtMs, answer?.refreshAtMs).filter { it > now }.minOrNull()?.coerceAtLeast(now + MIN_WAKE_MS)
@@ -187,13 +181,7 @@ class LiveService : Service() {
                 }
             )
             val now = ServerClock.now()
-            val open =
-                PendingIntent.getActivity(
-                    ctx,
-                    0,
-                    MainActivity.intentFor(ctx),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
+            val open = ctx.pendingOpenApp()
             val stop =
                 PendingIntent.getService(
                     ctx,

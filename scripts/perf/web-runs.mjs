@@ -1,4 +1,5 @@
 import { calendarThrough, sgtDate, sgtMidnight, termDay } from '../../apps/api/src/timetable/calendar.ts';
+import { TEMPS } from './results.mjs';
 
 export const NO_FIX = '.nofix';
 export const SERVICES = ['D2', 'A1', 'K', 'R1'];
@@ -115,4 +116,13 @@ export function jobsFor({ profile, temps, groups, runs }) {
   );
   jobs.sort((a, b) => SLOWEST_FIRST.indexOf(a.group) - SLOWEST_FIRST.indexOf(b.group));
   return { together: jobs.filter((job) => job.group !== 'map'), alone: jobs.filter((job) => job.group === 'map') };
+}
+
+export const USUAL_GROUPS = ['landing', 'firstRun', 'app', 'app.old', 'map', 'firstRun.nofix', 'app.nofix'];
+
+const sameSet = (a, b) => a.every((x) => b.includes(x)) && b.every((x) => a.includes(x));
+
+export function resultsName({ profile, groups, temps }) {
+  const usual = sameSet(groups, USUAL_GROUPS) && sameSet(temps, TEMPS);
+  return `web-${profile}${usual ? '' : `-${[...groups, ...temps].join('-')}`}`;
 }

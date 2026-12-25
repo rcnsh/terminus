@@ -3,8 +3,8 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cli } from './cli.mjs';
 
-const args = process.argv.slice(2);
 const USAGE = `usage: node scripts/probes/record_eta.mjs [--site https://terminus.run] [--until 11:00] [--every 20] [--board-every 15]
          [--out ../../dev/eta/<date>.jsonl] [A1 A2 D1 D2 K]
 
@@ -12,21 +12,7 @@ Records what eta_backtest.mjs needs from a live site's own API, as JSON lines:
 each service's buses (/api/buses) every --every seconds (20 at least) and one
 stop's board (/api/arrivals) every --board-every seconds, the stops in turn.
 --until is a Singapore clock time today, or tomorrow once it's past.`;
-const usage = (why) => {
-  console.error(`record_eta: ${why}\n\n${USAGE}`);
-  process.exit(2);
-};
-if (args.includes('--help')) {
-  console.log(USAGE);
-  process.exit(0);
-}
-const opt = (name, fallback) => {
-  const i = args.indexOf(`--${name}`);
-  if (i < 0) return fallback;
-  const v = args.splice(i, 2)[1];
-  if (v === undefined || v.startsWith('--')) usage(`--${name} needs a value`);
-  return v;
-};
+const { args, usage, opt } = cli('record_eta', USAGE);
 
 const SGT_MS = 8 * 3_600_000;
 const sgtDate = (ms) => new Date(ms + SGT_MS).toISOString().slice(0, 10);

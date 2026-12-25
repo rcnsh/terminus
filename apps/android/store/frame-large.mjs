@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { SKIES, chrome, head, shoot } from './frame.mjs';
+import { SKIES, chrome, head, panoramaScript, shoot } from './frame.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fonts = join(here, '../../web/public/assets/fonts');
@@ -35,7 +35,7 @@ const SLIDES = [
   },
 ];
 
-const SETS = {
+export const SETS = {
   tablet: {
     W: 1920,
     H: 1080,
@@ -62,99 +62,45 @@ const SETS = {
   },
 };
 
-function panoramaScript(set, device) {
-  const phases = SLIDES.map((sl) => SKIES[sl.sky]);
-  return `(() => {
-  const P = ${JSON.stringify(phases)};
-  const W = ${set.W}, H = ${set.H}, N = P.length, PW = W * N, s = ${set.scenery};
-  const D = ${JSON.stringify(device)}, WORDS = ${set.words.top + 260 * set.scenery};
-  const c = document.getElementById('pano');
-  const g = c.getContext('2d');
-  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const mix = (a, b, t) => { const x = hex(a), y = hex(b); return 'rgb(' + x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(',') + ')'; };
-  const at = (x) => {
-    const f = Math.min(N - 1, Math.max(0, x / W - 0.5));
-    const i = Math.min(N - 2, Math.floor(f)), t = f - i;
-    const e = t < 0.25 ? 0 : t > 0.75 ? 1 : (t - 0.25) / 0.5;
-    return [i, e * e * (3 - 2 * e)];
-  };
-  const col = (x, key, k) => { const [i, t] = at(x); const a = k === undefined ? P[i][key] : P[i][key][k], b = k === undefined ? P[i + 1][key] : P[i + 1][key][k]; return mix(a, b, t); };
-  const dark = (x) => { const [i, t] = at(x); return (P[i].dark ? 1 : 0) * (1 - t) + (P[i + 1].dark ? 1 : 0) * t; };
-  const up = (y) => H - y * s;
-  for (let x = 0; x < PW; x += 4) {
-    const gr = g.createLinearGradient(0, 0, 0, H);
-    [0, 0.35, 0.62, 0.8].forEach((o, k) => gr.addColorStop(o, col(x + 2, 's', k)));
-    g.fillStyle = gr;
-    g.fillRect(x, 0, 5, H);
-  }
-  // Stars where it's dark, clear of the words and the device.
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let n = 0; n < 420; n++) {
-    const x = rnd() * PW, y = rnd() * up(540), local = x % W;
-    const words = y < WORDS && local > 40 && local < W - 40;
-    const dev = y > D.top - 30 && local > D.left - 30 && local < D.left + D.width + 30;
-    const a = dark(x) * (0.35 + rnd() * 0.6);
-    if (words || dev || a < 0.05) continue;
-    g.fillStyle = 'rgba(255,255,255,' + a.toFixed(2) + ')';
-    g.beginPath(); g.arc(x, y, (rnd() < 0.15 ? 2.8 : 1.7) * s, 0, 7); g.fill();
-  }
-  const disc = (x, y, r, fill, glow) => {
-    const gl = g.createRadialGradient(x, y, r * 0.6, x, y, r * 2.6);
-    gl.addColorStop(0, glow); gl.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gl; g.beginPath(); g.arc(x, y, r * 2.6, 0, 7); g.fill();
-    g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-  };
-  disc(78 * s, up(670), 58 * s, '#fff1d6', 'rgba(255,241,214,0.45)');
-  disc(3 * W - 30 * s, up(480), 84 * s, '#ffb37a', 'rgba(255,179,122,0.42)');
-  disc(4 * W - 100 * s, up(710), 40 * s, '#fde9c9', 'rgba(253,233,201,0.25)');
-  const farY = (x) => up(442) + s * (26 * Math.sin(x / 233 / s) + 14 * Math.sin(x / 91 / s + 1.3) + 10 * Math.sin(x / 611 / s + 0.4));
-  const nearY = (x) => up(268) + s * (16 * Math.sin(x / 377 / s + 2) + 9 * Math.sin(x / 143 / s));
-  const band = (key) => { const gr = g.createLinearGradient(0, 0, PW, 0); for (let x = 0; x <= PW; x += 90) gr.addColorStop(x / PW, col(x, key)); return gr; };
-  g.fillStyle = band('city');
-  const sands = (cx) => {
-    const cy = farY(cx) + 6 * s;
-    for (const dx of [-52, -8, 36]) { g.beginPath(); g.moveTo(cx + dx * s, cy); g.lineTo(cx + (dx + 4) * s, cy - 110 * s); g.lineTo(cx + (dx + 20) * s, cy - 110 * s); g.lineTo(cx + (dx + 24) * s, cy); g.fill(); }
-    g.beginPath(); g.moveTo(cx - 62 * s, cy - 118 * s); g.lineTo(cx + 104 * s, cy - 124 * s); g.lineTo(cx + 96 * s, cy - 110 * s); g.lineTo(cx - 58 * s, cy - 110 * s); g.fill();
-  };
-  sands(3 * W - 60 * s);
-  for (const [f, w, h] of [[0.06, 46, 70], [0.96, 60, 96], [1.04, 34, 58], [1.9, 50, 80], [2.55, 70, 110], [2.62, 36, 64], [3.4, 54, 84]]) { const x = f * W; g.fillRect(x, farY(x) - (h - 8) * s, w * s, h * s); }
-  g.fillStyle = band('far');
-  g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= PW; x += 6) g.lineTo(x, farY(x)); g.lineTo(PW, H); g.fill();
-  g.fillStyle = band('tree');
-  const tree = (cx, k) => {
-    const gy = nearY(cx) + 4 * s;
-    g.save(); g.translate(cx, gy); g.scale(k * s, k * s);
-    g.beginPath(); g.moveTo(-1.5, 2); g.lineTo(-1.5, -7); g.lineTo(-7, -13); g.lineTo(-4.5, -13); g.lineTo(0, -9); g.lineTo(4.5, -13); g.lineTo(7, -13); g.lineTo(1.5, -7); g.lineTo(1.5, 2); g.fill();
-    for (const [x, y, rx, ry] of [[0, -18, 21, 5.5], [-8, -21.5, 11, 4.5], [8, -22, 12, 4.5]]) { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); }
-    g.restore();
-  };
-  for (const [f, k] of [[0.06, 3.4], [0.94, 2.6], [1.06, 3.2], [1.95, 3], [2.08, 2.4], [2.9, 2.8], [3.08, 3.6], [3.95, 3]]) tree(f * W, k);
-  { const fx = W - 80 * s, fy = nearY(fx); g.fillStyle = band('tree'); g.fillRect(fx - 2 * s, fy - 120 * s, 4 * s, 124 * s); g.fillStyle = '#ef3340'; g.fillRect(fx + 2 * s, fy - 120 * s, 52 * s, 17 * s); g.fillStyle = '#f2efeb'; g.fillRect(fx + 2 * s, fy - 103 * s, 52 * s, 17 * s); }
-  g.fillStyle = band('ground');
-  g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= PW; x += 6) g.lineTo(x, nearY(x)); g.lineTo(PW, H); g.fill();
-  g.fillStyle = band('road');
-  for (let x = 12 * s; x < PW; x += 84 * s) { g.beginPath(); g.roundRect(x, up(54), 46 * s, 7 * s, 3.5 * s); g.fill(); }
-  const bus = (x, lit) => {
-    g.save(); g.translate(x, up(54)); g.scale(0.82 * s, 0.82 * s); g.translate(0, -84);
-    const w = 300, h = 82;
-    if (lit) { const b = g.createLinearGradient(w, 0, w + 260, 0); b.addColorStop(0, 'rgba(254,243,199,0.55)'); b.addColorStop(1, 'rgba(254,243,199,0)'); g.fillStyle = b; g.beginPath(); g.moveTo(w - 4, 46); g.lineTo(w + 260, 20); g.lineTo(w + 260, 82); g.closePath(); g.fill(); }
-    g.fillStyle = '#24211e'; g.beginPath(); g.roundRect(0, 0, w, h, [16, 26, 10, 10]); g.fill();
-    g.fillStyle = '#d32f2f'; g.fillRect(6, 50, w - 12, 10);
-    g.fillStyle = lit ? '#fde9c9' : '#cfe0f0';
-    for (let i = 0; i < 6; i++) { g.beginPath(); g.roundRect(18 + i * 42, 12, 32, 28, 5); g.fill(); }
-    g.beginPath(); g.roundRect(w - 34, 12, 24, 34, [5, 14, 5, 5]); g.fill();
-    g.fillStyle = lit ? '#fef3c7' : '#8a847d'; g.beginPath(); g.arc(w - 6, 66, 6, 0, 7); g.fill();
-    g.fillStyle = lit ? '#ef4444' : '#7f1d1d'; g.fillRect(1, 62, 6, 10);
-    for (const cx of [62, w - 64]) { g.fillStyle = '#151311'; g.beginPath(); g.arc(cx, h, 20, 0, 7); g.fill(); g.fillStyle = '#8a847d'; g.beginPath(); g.arc(cx, h, 8, 0, 7); g.fill(); }
-    g.restore();
-  };
-  bus(W - 123 * s, false);
-  bus(3 * W - 123 * s, true);
-})();`;
+const captureOf = (name, lang, slide) => join(here, 'captures', name, lang, `${slide.file}.png`);
+
+const TOWERS = [
+  [0.06, 46, 70],
+  [0.96, 60, 96],
+  [1.04, 34, 58],
+  [1.9, 50, 80],
+  [2.55, 70, 110],
+  [2.62, 36, 64],
+  [3.4, 54, 84],
+];
+const TREES = [
+  [0.06, 3.4],
+  [0.94, 2.6],
+  [1.06, 3.2],
+  [1.95, 3],
+  [2.08, 2.4],
+  [2.9, 2.8],
+  [3.08, 3.6],
+  [3.95, 3],
+];
+
+function panorama(set, device) {
+  return panoramaScript({
+    skies: SLIDES.map((sl) => SKIES[sl.sky]),
+    W: set.W,
+    H: set.H,
+    s: set.scenery,
+    clear: [
+      [-1, set.words.top + 260 * set.scenery, 40, set.W - 40],
+      [device.top - 30, set.H, device.left - 30, device.left + device.width + 30],
+    ],
+    towers: TOWERS.map(([f, w, h]) => [f * set.W, w, h]),
+    trees: TREES.map(([f, k]) => [f * set.W, k]),
+    dayBus: 1,
+  });
 }
 
-function page(set, name, index, lang) {
+export function page(set, name, index, lang) {
   const slide = SLIDES[index];
   const k = SKIES[slide.sky];
   const words = slide[lang];
@@ -172,8 +118,7 @@ function page(set, name, index, lang) {
   const device = { top: set.top, left, width: dw };
   const line = set.oneLine ? words.head.replace('|', zh ? '' : ' ') : words.head;
   const devices = SLIDES.map((s, i) => {
-    const shot = join(here, 'captures', name, lang, `${s.file}.png`);
-    return `<div class="device" style="left:${i * set.W + left}px"><div class="screen"><img src="${pathToFileURL(shot)}"></div></div>`;
+    return `<div class="device" style="left:${i * set.W + left}px"><div class="screen"><img src="${pathToFileURL(captureOf(name, lang, s))}"></div></div>`;
   }).join('');
   const w = set.words;
   const crease =
@@ -198,29 +143,40 @@ function page(set, name, index, lang) {
   </style></head><body>
     <div class="world"><canvas id="pano" width="${Math.round(set.W * SLIDES.length * SCALE)}" height="${Math.round(set.H * SCALE)}"></canvas>${devices}</div>
     <div class="words"><h1>${head(line)}</h1><p>${words.sub}</p></div>
-    <script>document.getElementById('pano').getContext('2d').scale(${SCALE}, ${SCALE});${panoramaScript(set, device)}</script>
+    <script>document.getElementById('pano').getContext('2d').scale(${SCALE}, ${SCALE});${panorama(set, device)}</script>
   </body></html>`;
 }
 
-const [onlySet, onlySlide] = process.argv.slice(2);
-const bin = chrome();
-const tmp = mkdtempSync(join(tmpdir(), 'terminus-frames-'));
-try {
-  for (const [name, set] of Object.entries(SETS)) {
-    if (onlySet && onlySet !== name) continue;
-    SLIDES.forEach((slide, index) => {
-      if (onlySlide && slide.file !== onlySlide) return;
-      for (const lang of ['en', 'zh']) {
-        const outDir = join(here, 'screenshots', name, lang === 'en' ? '' : 'zh');
-        mkdirSync(outDir, { recursive: true });
-        const html = join(tmp, `${name}-${lang}-${slide.file}.html`);
-        writeFileSync(html, page(set, name, index, lang));
-        const out = join(outDir, `${slide.file}.png`);
-        shoot(bin, html, out, set.W, set.H, SCALE);
-        console.log(`wrote ${out}`);
-      }
-    });
+if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [onlySet, onlySlide] = process.argv.slice(2);
+  const drawn = SLIDES.filter((slide) => !onlySlide || slide.file === onlySlide);
+  const missing = Object.keys(SETS)
+    .filter((name) => !onlySet || onlySet === name)
+    .flatMap((name) => ['en', 'zh'].flatMap((lang) => drawn.map((slide) => captureOf(name, lang, slide))))
+    .filter((shot) => !existsSync(shot));
+  if (missing.length) {
+    console.error(`Nothing was drawn: ${missing.length} captures to frame are missing.\n${missing.join('\n')}`);
+    process.exit(1);
   }
-} finally {
-  rmSync(tmp, { recursive: true, force: true });
+  const bin = chrome();
+  const tmp = mkdtempSync(join(tmpdir(), 'terminus-frames-'));
+  try {
+    for (const [name, set] of Object.entries(SETS)) {
+      if (onlySet && onlySet !== name) continue;
+      SLIDES.forEach((slide, index) => {
+        if (onlySlide && slide.file !== onlySlide) return;
+        for (const lang of ['en', 'zh']) {
+          const outDir = join(here, 'screenshots', name, lang === 'en' ? '' : 'zh');
+          mkdirSync(outDir, { recursive: true });
+          const html = join(tmp, `${name}-${lang}-${slide.file}.html`);
+          writeFileSync(html, page(set, name, index, lang));
+          const out = join(outDir, `${slide.file}.png`);
+          shoot(bin, html, out, set.W, set.H, SCALE);
+          console.log(`wrote ${out}`);
+        }
+      });
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 }

@@ -79,8 +79,56 @@ class WiringTest {
     }
 
     @Test
+    fun bothResidencePickersShowTheResidenceTheProfileNamesAndSaveItsCode() {
+        val pickers =
+            mapOf(
+                "setup" to source("ui/Onboarding").substringAfter("\ninternal fun HomePicker(").substringBefore("\n}\n"),
+                "Settings" to source("ui/TripsSettings").substringAfter("\nprivate fun HomeGroup(").substringBefore("\n}\n"),
+            )
+        for ((where, picker) in pickers) {
+            assertTrue("$where shows the profile's residence", "val residence = campus.residenceOf(profile)\n" in picker)
+            assertTrue("$where saves the residence picked", "pick.residence(r)\n" in picker)
+            assertFalse("$where finds no residence by its stops", Regex("""\.stops\s*==|==\s*stops\b""").containsMatchIn(picker))
+            assertFalse("$where saves no residence as stops alone", "setHomeStops(r.stops)" in picker)
+        }
+        val picked = source("ui/HomePick").substringAfter("fun residence(r: Residence) {").substringBefore("\n    }\n")
+        assertTrue(picked, picked.endsWith("account.edit { it.setResidence(r) }"))
+    }
+
+    @Test
+    fun nearbyTakesBlockedFromWhatTheLocationDialogDid() {
+        val ask = source("ui/LocationAsk").substringAfter("\ninternal fun rememberLocationAsk(").substringBefore("\n}\n")
+        assertTrue(ask, "dialog = dialog.asked(rationale())\n            launcher.launch(" in ask)
+        assertTrue(ask, "onPauseOrDispose { dialog = dialog.paused() }" in ask)
+        assertTrue(ask, "dialog = dialog.answered(allowed, rationale())" in ask)
+        assertTrue(ask, "        allowed,\n        dialog.blocked,\n" in ask)
+    }
+
+    @Test
+    fun setupsLocationRowAsksThroughTheSameLocationDialogAndLooksAgainOnComingBack() {
+        val step = source("ui/Onboarding").substringAfter("\nprivate fun ColumnScope.PermissionsStep(").substringBefore("\n}\n")
+        assertTrue(step, "val location = rememberLocationAsk {}\n" in step)
+        assertTrue(step, "done = location.allowed,\n" in step)
+        assertTrue(step, "if (location.blocked) location.openSettings() else location.ask()\n" in step)
+        assertTrue(step, "LifecycleResumeEffect(Unit) {\n        location.recheck()\n" in step)
+        assertFalse(step, "ACCESS_FINE_LOCATION" in step)
+    }
+
+    @Test
     fun aSaveThatSaysNothingStillEndsItsTiming() {
         val saved = source("ui/AccountViewModel").substringAfter("override fun saved(").substringBefore("notes.saved(more)")
         assertTrue(saved, "if (!notes.saysSaved) Waits.drawn(listOfNotNull(saveWait))" in saved)
+    }
+
+    @Test
+    fun aClassOrAPlaceIsNamedByWhereItGoesWhichMayBeNoStop() {
+        for (screen in listOf("ui/Settings", "ui/Onboarding")) {
+            val asStops = Regex("""\bstopName\((\w+\.)?to\)""").findAll(source(screen)).map { it.value }.toList()
+            assertTrue("$screen names $asStops as stops", asStops.isEmpty())
+        }
+        val classes = source("ui/Settings").substringAfter("\nprivate fun Classes(").substringBefore("\n}\n")
+        assertTrue("a class", "L.s(R.string.stop_suffix, it.placeName(t.to))" in classes)
+        assertTrue("a weekly place", "stringResource(R.string.stop_suffix, campus.placeName(place.to))" in classes)
+        assertTrue("a class in setup", "StopChip(campus?.placeName(t.to) ?: t.to)" in source("ui/Onboarding"))
     }
 }

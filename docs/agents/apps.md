@@ -49,7 +49,11 @@ iPhone changes reach users only through a release
   - `app/src/test/java/sh/rcn/terminus/phone/` runs the real view model,
     `Store` and notification code against a fake connection whose every reply
     the test gives by hand (`RealPhone`), so use it for the order of presses
-    and replies. `WalkTest` tries random orders. It needs Android's stubs to
+    and replies. `WalkTest` tries random orders, its 300 seeds shared between
+    four classes (`WalkTest1` to `WalkTest4`, all of them with
+    `--tests '*.WalkTest*'`): Gradle gives a fork whole classes, and as one
+    class it kept one fork busy for 8 s after the others were done
+    (December 2026). The folder needs Android's stubs to
     return defaults (`isReturnDefaultValues`) and stands in for a few library
     classes, in `android/`, `androidx/` and `kotlinx/` beside it.
   - Maven Central answers GitHub's runners with 429 Too Many Requests at

@@ -13,7 +13,8 @@ object Spoken {
         clock: (Long) -> String,
     ): String {
         if (!paired) return L.s(DeviceKind.word(R.string.a11y_not_paired))
-        if (answer == null) return L.s(R.string.a11y_loading, (error ?: L.s(R.string.a11y_loading_word)).trimEnd('.', '。'))
+        val problem = error?.takeIf { it != UPDATING }
+        if (answer == null) return L.s(R.string.a11y_loading, (problem ?: L.s(R.string.a11y_loading_word)).trimEnd('.', '。'))
         val old = isOld(answer, now)
         val riding = answer.card?.phase == "riding"
         val ride = answer.card?.ride?.takeIf { riding && !old }
@@ -46,7 +47,7 @@ object Spoken {
             answer.leaveText(now)?.takeIf { !old },
             answer.timingText?.takeIf { !old && answer.card?.ride == null },
             answer.qualityText?.takeIf { !old },
-            error?.takeIf { it != UPDATING },
+            problem,
         )
     }
 

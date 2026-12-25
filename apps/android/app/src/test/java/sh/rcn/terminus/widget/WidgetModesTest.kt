@@ -128,6 +128,19 @@ class WidgetModesTest {
     }
 
     @Test
+    fun aRequestGivenUpLeavesANewerTapsWordAndARealProblemAlone() {
+        val newer = mutablePreferencesOf(WidgetModes.MODE_AT to now + 5, WidgetModes.MODE_ERROR to UPDATING)
+        WidgetModes.gaveUp(newer, now)
+        assertEquals(UPDATING, newer[WidgetModes.MODE_ERROR])
+        val failed = mutablePreferencesOf(WidgetModes.MODE_AT to now, WidgetModes.MODE_ERROR to "Offline")
+        WidgetModes.gaveUp(failed, now)
+        assertEquals("Offline", failed[WidgetModes.MODE_ERROR])
+        val own = mutablePreferencesOf(WidgetModes.MODE_AT to now, WidgetModes.MODE_ERROR to UPDATING)
+        WidgetModes.gaveUp(own, now)
+        assertEquals("Couldn't load", own[WidgetModes.MODE_ERROR])
+    }
+
+    @Test
     fun forgetLeavesNothingOfTheOldAccount() {
         val keys =
             listOf(WidgetModes, NearbySwap).flatMap { o ->
