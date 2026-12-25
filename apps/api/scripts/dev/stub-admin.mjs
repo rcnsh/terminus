@@ -1,6 +1,7 @@
 import { COL } from '../../src/analytics-rows.ts';
 import { HORIZONS } from '../../src/ops/eta.ts';
 import { CAUSES, METHODS } from '../../src/ops/etamodel.ts';
+import { SHADOW_V } from '../../src/ops/etashadow.ts';
 
 const DAY = 86_400_000;
 
@@ -270,7 +271,7 @@ function shadowDay(date, i) {
   const none = { n: 0, mae: null, p50: null, p90: null, bias: null, miss: null };
   const empty = Object.fromEntries(METHODS.map((m) => [m, none]));
   return {
-    v: 3,
+    v: SHADOW_V,
     date,
     built: { days: i, pairs: Math.round(Math.min(105, i * 30)) },
     predictions,

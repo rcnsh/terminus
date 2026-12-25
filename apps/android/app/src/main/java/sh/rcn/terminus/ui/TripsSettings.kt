@@ -14,8 +14,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -26,7 +24,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import sh.rcn.terminus.Campus
 import sh.rcn.terminus.L
 import sh.rcn.terminus.Locator
@@ -72,11 +69,10 @@ private fun StepButton(sign: String, says: String, enabled: Boolean, onClick: ()
 @Composable
 private fun HomeGroup(profile: ProfileDoc, campus: Campus, account: AccountViewModel) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val pick = rememberHomePick(account)
     val stops = profile.homeStops
-    val residence = campus.residences.firstOrNull { it.stops == stops }
+    val residence = campus.residenceOf(profile)
     var offCampus by rememberSaveable(stops) { mutableStateOf(false) }
-    var locating by remember { mutableStateOf<String?>(null) }
     val picking = offCampus || residence == null
 
     Group(stringResource(R.string.where_live), stringResource(R.string.only_stops_saved)) {
@@ -99,10 +95,7 @@ private fun HomeGroup(profile: ProfileDoc, campus: Campus, account: AccountViewM
                     offCampus = true
                 } else {
                     offCampus = false
-                    account.edit {
-                        it.setHomeStops(r.stops)
-                        it.homeWalkMin = r.minutes
-                    }
+                    pick.residence(r)
                 }
             },
         )
@@ -117,16 +110,9 @@ private fun HomeGroup(profile: ProfileDoc, campus: Campus, account: AccountViewM
             )
             Column(Modifier.padding(horizontal = 4.dp)) {
                 if (Locator.hasForeground(ctx)) {
-                    TextButton(
-                        onClick = {
-                            locating = L.s(R.string.finding_stop)
-                            scope.launch { locating = pickNearestHome(ctx, campus, account) }
-                        }
-                    ) {
-                        Text(stringResource(R.string.pick_nearest))
-                    }
+                    TextButton(onClick = { pick.nearest(campus) }) { Text(stringResource(R.string.pick_nearest)) }
                 }
-                locating?.let { Hint(it, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) }
+                pick.locating?.let { Hint(it, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) }
             }
         }
         RowDivider()
