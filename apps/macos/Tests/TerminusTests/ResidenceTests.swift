@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Terminus
@@ -185,6 +186,34 @@ private func json(_ stops: [String]) throws -> String { String(decoding: try JSO
     await setup.flush()
     #expect(setup.residence == nil)
     #expect(await account.homesSent.last == #"{"residence":null,"stops":["COM3","KR-MRT"]}"#)
+}
+
+@MainActor private final class Flag {
+    var on = false
+}
+
+@MainActor @Test func theResidenceSavedCanBePickedAgainAfterOffCampus() async throws {
+    let campus = try serversList()
+    let tembusu = try #require(campus.residences.first { $0.code == "TEMBUSU" })
+    let account = Account(campus)
+    let setup = try await settings(campus, reading: account)
+    let offCampus = Flag()
+    let choice = ResidenceItems.choice(of: setup, offCampus: Binding(get: { offCampus.on }, set: { offCampus.on = $0 }))
+    #expect(choice.wrappedValue == "")
+
+    choice.wrappedValue = "TEMBUSU"
+    await setup.flush()
+    #expect(choice.wrappedValue == "TEMBUSU" && !offCampus.on)
+
+    choice.wrappedValue = ""
+    #expect(choice.wrappedValue == "" && offCampus.on, "Off campus shows the stop picker")
+    #expect(setup.homeStops == tembusu.stops, "and saves nothing until a stop is chosen")
+
+    choice.wrappedValue = "TEMBUSU"
+    #expect(choice.wrappedValue == "TEMBUSU" && !offCampus.on, "the residence whose stops are still the saved ones")
+    await setup.flush()
+    #expect(choice.wrappedValue == "TEMBUSU" && setup.homeStops == tembusu.stops)
+    #expect(await account.homesSent.last == #"{"residence":"TEMBUSU","stops":\#(try json(tembusu.stops))}"#)
 }
 
 @MainActor @Test func aResidencesOwnStopChosenByHandIsSavedWithNoResidenceAndTheServerNamesOne() async throws {

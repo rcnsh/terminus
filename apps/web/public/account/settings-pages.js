@@ -184,7 +184,7 @@ export function Trips() {
   const c = useStore(campus);
   const now = p.home?.stops ?? [];
   const residences = useMemo(() => residencesByName(c), [c]);
-  const residence = residenceFor(now);
+  const residence = residenceFor(p.home);
   const [offCampus, setOffCampus] = useState(false);
   useEffect(() => setOffCampus(false), [now.join()]);
   const [msg, setMsg] = useState('');
@@ -194,7 +194,7 @@ export function Trips() {
     edit((x) => {
       const rest = (x.home?.stops ?? []).slice(1).filter((s) => s !== code);
       const next = code ? [code, ...rest] : rest;
-      x.home = next.length ? { stops: next } : null;
+      x.home = next.length ? { stops: next, residence: null } : null;
     });
 
   const locate = () => locateStop(setMsg, pickStop);
@@ -225,9 +225,10 @@ export function Trips() {
             value=${picking ? '' : residence.code}
             onChange=${(e) => {
               const r = residences.find((x) => x.code === e.currentTarget.value);
-              if (!r) return setOffCampus(true);
+              setOffCampus(!r);
+              if (!r) return;
               edit((x) => {
-                x.home = { stops: [...r.stops] };
+                x.home = { stops: [...r.stops], residence: r.code };
                 x.homeWalkMin = r.walkMin;
               });
             }}

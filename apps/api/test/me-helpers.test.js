@@ -31,7 +31,7 @@ test('a vanished stop drops only what used it, not the hours or usual times', ()
   );
   assert.equal(p.dayStartMin, 420);
   assert.equal(p.dayEndMin, 1200);
-  assert.deepEqual(p.home, { stops: ['PGP'] });
+  assert.deepEqual(p.home, { stops: ['PGP'], residence: 'KEVII' });
   assert.deepEqual(
     p.places.map((x) => x.key),
     ['gym'],

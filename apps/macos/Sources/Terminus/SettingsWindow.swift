@@ -449,19 +449,7 @@ struct TripsPane: View {
         if let campus = setup.campus {
             let picking = offCampus || setup.residence == nil
             LabeledContent(L("Residence")) {
-                Picker(
-                    L("Residence"),
-                    selection: Binding(
-                        get: { picking ? "" : setup.residence!.code },
-                        set: { code in
-                            if let r = campus.residences.first(where: { $0.code == code }) {
-                                setup.setResidence(r)
-                            } else {
-                                offCampus = true
-                            }
-                        }
-                    )
-                ) {
+                Picker(L("Residence"), selection: ResidenceItems.choice(of: setup, offCampus: $offCampus)) {
                     Text(L("Off campus")).tag("")
                     ResidenceItems(residences: campus.residences)
                 }

@@ -750,6 +750,7 @@ export const ERRORS_ZH: Record<string, string> = {
   'pinnedStops must be up to 8 known stop codes': 'pinnedStops 最多只能有 8 个已知的车站代码',
   'gapHours must be between 0.5 and 12': 'gapHours 必须在 0.5 到 12 之间',
   'home must be {stops: [...]}': 'home 必须是 {stops: [...]}',
+  'home.residence must be a residence code or null': 'home.residence 必须是宿舍代码或 null',
   'homeWalkMin must be 0 to 30 minutes': 'homeWalkMin 必须是 0 到 30 分钟',
   'lang must be auto, en or zh': 'lang 必须是 auto、en 或 zh',
   'clock must be auto, 12 or 24': 'clock 必须是 auto、12 或 24',

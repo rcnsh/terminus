@@ -39,11 +39,13 @@ struct MapRoute {
     let color: String
     let line: [[Double]]
     let path: RoutePath
+    let seq: [String]
 
-    init(svc: String, color: String, line: [[Double]], loop: Bool = false) {
+    init(svc: String, color: String, line: [[Double]], loop: Bool = false, seq: [String] = []) {
         self.svc = svc
         self.color = color
         self.line = line
+        self.seq = seq
         path = RoutePath(line, loop: loop)
     }
 
@@ -140,8 +142,11 @@ struct CampusMap {
 
     var coreBounds: [Double] {
         let inCore = stops.filter { core.contains($0.code) }
-        let pts = inCore.isEmpty ? stops : inCore
-        return [pts.map(\.lon).min()!, pts.map(\.lat).min()!, pts.map(\.lon).max()!, pts.map(\.lat).max()!]
+        var pts = (inCore.isEmpty ? stops : inCore).map { [$0.lon, $0.lat] }
+        if !inCore.isEmpty {
+            for r in routes.values where !r.seq.isEmpty && r.seq.allSatisfy(core.contains) { pts += r.line }
+        }
+        return [pts.map { $0[0] }.min()!, pts.map { $0[1] }.min()!, pts.map { $0[0] }.max()!, pts.map { $0[1] }.max()!]
     }
 
     static func parse(_ data: Data) -> CampusMap? {
@@ -168,7 +173,9 @@ struct CampusMap {
                 return [lon, lat]
             }
             if line.count >= 2 {
-                routes[svc] = MapRoute(svc: svc, color: mapColor(x["color"] as? String), line: line, loop: x["loop"] as? Bool ?? false)
+                routes[svc] = MapRoute(
+                    svc: svc, color: mapColor(x["color"] as? String), line: line, loop: x["loop"] as? Bool ?? false,
+                    seq: x["seq"] as? [String] ?? [])
             }
         }
         guard !stops.isEmpty else { return nil }

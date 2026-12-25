@@ -998,6 +998,20 @@ struct ResidenceItems: View {
             Section(L("Other residences")) { ForEach(residences.filter { $0.common != true }, id: \.code) { Text($0.name).tag($0.code) } }
         }
     }
+
+    static func choice(of setup: SetupModel, offCampus: Binding<Bool>) -> Binding<String> {
+        Binding(
+            get: { offCampus.wrappedValue ? "" : setup.residence?.code ?? "" },
+            set: { code in
+                if let r = setup.campus?.residences.first(where: { $0.code == code }) {
+                    offCampus.wrappedValue = false
+                    setup.setResidence(r)
+                } else {
+                    offCampus.wrappedValue = true
+                }
+            }
+        )
+    }
 }
 
 struct HomeStep: View {
@@ -1011,20 +1025,7 @@ struct HomeStep: View {
             title: L("Where do you live?"),
             sub: L("Only your bus stops are saved."))
         if let campus = setup.campus {
-            Picker(
-                L("Residence"),
-                selection: Binding(
-                    get: { offCampus || setup.residence == nil ? "" : setup.residence!.code },
-                    set: { code in
-                        if let r = campus.residences.first(where: { $0.code == code }) {
-                            offCampus = false
-                            setup.setResidence(r)
-                        } else {
-                            offCampus = true
-                        }
-                    }
-                )
-            ) {
+            Picker(L("Residence"), selection: ResidenceItems.choice(of: setup, offCampus: $offCampus)) {
                 Text(L("Off campus, or I'll pick a stop")).tag("")
                 ResidenceItems(residences: campus.residences)
             }
