@@ -27,6 +27,15 @@ export const publicParam = {
   schema: { type: 'string', enum: ['1'] },
 };
 
+export const toParam = {
+  name: 'to',
+  in: 'query',
+  description:
+    'A stop code such as `UTOWN`, a place such as a food court (a `landmark` code from `/api/campus`, served by its quickest stop), or a NUSMods venue code such as `COM1-0212`. Case-insensitive.',
+  schema: { type: 'string' },
+  example: 'UTOWN',
+};
+
 export const coordParams = [
   {
     name: 'lat',
@@ -82,6 +91,13 @@ export const slowDown = (description: string) => ({
   ...errorResponse(description, { error: 'too many requests, slow down' }),
   headers: RETRY_AFTER,
 });
+
+export const BAD_TOKEN_429 = {
+  ...errorResponse('A token that is no session, sent too often from this IP. Wait for `Retry-After`.', {
+    error: 'too many attempts, try again in a minute',
+  }),
+  headers: RETRY_AFTER,
+};
 
 export const langParam = {
   name: 'lang',

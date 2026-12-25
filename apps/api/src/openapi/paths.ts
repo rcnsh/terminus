@@ -1,6 +1,7 @@
 import {
   stoppedParam,
   publicParam,
+  toParam,
   coordParams,
   errorResponse,
   ok,
@@ -8,6 +9,7 @@ import {
   jsonBody,
   RETRY_AFTER,
   slowDown,
+  BAD_TOKEN_429,
   langParam,
   h12Param,
   KEYED_ERRORS,
@@ -15,6 +17,7 @@ import {
   answerExample,
 } from './parts.ts';
 import { DEFAULT_PROFILE, profileReply } from '../timetable/profile.ts';
+import { COLLECTORS } from '../ops/collect.ts';
 
 const TOO_BIG = errorResponse(
   'The profile would be over 16 KB (16,384 bytes) as it is stored. Nothing was saved: the profile is as it was.',
@@ -93,6 +96,7 @@ const PROBED = {
 };
 
 export function paths(): Record<string, unknown> {
+  const collectSwitches = Object.fromEntries(COLLECTORS.map((c) => [c, { type: 'boolean' }]));
   return {
     '/api/next': {
       get: {
@@ -108,14 +112,7 @@ export function paths(): Record<string, unknown> {
         operationId: 'getNext',
         parameters: [
           ...coordParams,
-          {
-            name: 'to',
-            in: 'query',
-            description:
-              'A stop code such as `UTOWN`, a place such as a food court (a `landmark` code from `/api/campus`, served by its quickest stop), or a NUSMods venue code such as `COM1-0212`. Case-insensitive.',
-            schema: { type: 'string' },
-            example: 'UTOWN',
-          },
+          toParam,
           {
             name: 'from',
             in: 'query',
@@ -172,15 +169,7 @@ export function paths(): Record<string, unknown> {
         description: 'The same answer as `/api/next`, for an explicit destination. Send your location, or `from` to start at a stop.',
         operationId: 'getTrip',
         parameters: [
-          {
-            name: 'to',
-            in: 'query',
-            required: true,
-            description:
-              'A stop code such as `UTOWN`, a place such as a food court (a `landmark` code from `/api/campus`, served by its quickest stop), or a NUSMods venue code such as `COM1-0212`. Case-insensitive.',
-            schema: { type: 'string' },
-            example: 'UTOWN',
-          },
+          { ...toParam, required: true },
           {
             name: 'from',
             in: 'query',
@@ -2122,12 +2111,7 @@ export function paths(): Record<string, unknown> {
         responses: {
           '200': ok({ type: 'object', properties: { ok: { type: 'boolean' } } }),
           '403': errorResponse('The form was posted from another site.'),
-          '429': {
-            ...errorResponse('A token that is no session, sent too often from this IP. Wait for `Retry-After`.', {
-              error: 'too many attempts, try again in a minute',
-            }),
-            headers: RETRY_AFTER,
-          },
+          '429': BAD_TOKEN_429,
         },
       },
     },
@@ -2291,15 +2275,7 @@ export function paths(): Record<string, unknown> {
               collect: {
                 type: 'object',
                 description: 'Which of the extra statistics are being collected: set with POST /api/admin/collect.',
-                properties: {
-                  active: { type: 'boolean' },
-                  eta: { type: 'boolean' },
-                  errors: { type: 'boolean' },
-                  legacy: { type: 'boolean' },
-                  settings: { type: 'boolean' },
-                  keys: { type: 'boolean' },
-                  timing: { type: 'boolean' },
-                },
+                properties: collectSwitches,
               },
               eta: {
                 type: ['object', 'null'],
@@ -2383,23 +2359,12 @@ export function paths(): Record<string, unknown> {
           type: 'object',
           required: ['name', 'on'],
           properties: {
-            name: { type: 'string', enum: ['active', 'eta', 'errors', 'legacy', 'settings', 'keys', 'timing'] },
+            name: { type: 'string', enum: COLLECTORS },
             on: { type: 'boolean' },
           },
         }),
         responses: {
-          '200': ok({
-            type: 'object',
-            properties: {
-              active: { type: 'boolean' },
-              eta: { type: 'boolean' },
-              errors: { type: 'boolean' },
-              legacy: { type: 'boolean' },
-              settings: { type: 'boolean' },
-              keys: { type: 'boolean' },
-              timing: { type: 'boolean' },
-            },
-          }),
+          '200': ok({ type: 'object', properties: collectSwitches }),
           '400': errorResponse('No such switch, or `on` is not true or false.'),
           '404': errorResponse('No operator token, or the wrong one.'),
         },
