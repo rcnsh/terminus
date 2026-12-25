@@ -1945,7 +1945,12 @@ map; and Settings. It uses the same routes as the account page, with the session
   `#settings` in the address, so Back and a reload keep the tab). Switching
   fades through as the Android app does (Web Animations: out in 90 ms, in
   over 210 ms from a 0.92 zoom; a plain short fade with reduced motion), and
-  Now and Settings come back where they were scrolled to.
+  Now and Settings come back where they were scrolled to. The tab changes
+  only once the old one has faded out, so an address that returns to that
+  tab meanwhile (Back, or its button) stops the fade and drops the switch;
+  otherwise the screen would end on the other tab with the address on this
+  one. A change to a third tab meanwhile stops the fade before it and
+  starts its own, so one fade runs at a time (web-tab-back.test.js).
 - **When Now asks again** (`app/timing.js`, tested by web-timing.test.js).
   Every 30 s while Now is on screen, with Today at most every 2 minutes
   (`DAY_MS`: each is an answer per class on the server), and sooner at the
@@ -6035,7 +6040,19 @@ offset that turns with the road. A stop's `services` property is
 `" A1 D2 "`, spaces round each, so K never matches inside another code.
 The first view frames the stops and the whole line of each service that
 stays on campus, leaving out P's to the Botanic Gardens, the same rule as
-the apps (`coreBounds` in MapData.swift). The view stays on the map file
+the apps (`coreBounds` in MapData.swift). With location already allowed and
+a fix within 3 km of a stop, the map then opens on the nearest stop at zoom
+17, as the apps do. The browser may take seconds to give that fix, so it is
+dropped once the map has been used (`isMapUsed`: a service or stop picked,
+the map moved by hand, "Back to campus"), or the map would jump away from
+what was just opened (web-map-start.test.js). A move by hand is a
+`movestart` with an `originalEvent`, a `wheel` or a `boxzoomstart`:
+MapLibre's `movestart` carries no `originalEvent` for a mouse wheel's notch
+or a shift-drag box zoom (6.11.2 in Chromium, December 2026), nor for a
+resize, a new style or the map's own moves, which don't count. The same
+three stop a picked service's line being fitted again when the window
+changes size. The Map tab pressed again before the map is built moves
+nothing, so it doesn't count either. The view stays on the map file
 (`maxBounds`); with a sheet open the limit reaches past the file on the
 sheet's side (`underSheet`), so a line fitted beside the sheet isn't
 pushed behind it. MapLibre adds the camera's padding (a sheet's) to a
