@@ -126,8 +126,6 @@ import sh.rcn.terminus.Spoken
 import sh.rcn.terminus.Stopped
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.busesTabIndex
-import sh.rcn.terminus.hhmm
-import sh.rcn.terminus.hhmm12
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.parseColor
 import sh.rcn.terminus.runningFirst
@@ -233,12 +231,12 @@ private fun Refreshing(vararg keys: Any?, next: (Long) -> Unit, refresh: suspend
 }
 
 @Composable
-private fun ticking(): Long {
+internal fun ticking(time: () -> Long = ServerClock::now): Long {
     val now by
-        produceState(ServerClock.now()) {
+        produceState(time()) {
             while (true) {
                 delay(1_000)
-                value = ServerClock.now()
+                value = time()
             }
         }
     return now
@@ -283,7 +281,7 @@ private fun Home(
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 TitleBand(stringResource(R.string.tab_buses), phase, top)
-                SearchBox(query, onQuery, Modifier.column().padding(horizontal = 16.dp).padding(top = 12.dp))
+                SearchBox(query, onQuery, clear, Modifier.column().padding(horizontal = 16.dp).padding(top = 12.dp))
                 if (query.isNotBlank()) {
                     SearchResults(state, query) { hit ->
                         clear()
@@ -330,9 +328,7 @@ private fun LinesPolling(vm: BusesViewModel) {
 internal fun hillScene(width: Float) = PullScene(width, Pull.hillSign(width))
 
 private fun boardLivery(state: BusesUi, code: String): Long? {
-    val opposite = state.boards[code]?.opposite
-    val shown = if (code in state.across && opposite != null) opposite else code
-    val row = state.boards[shown]?.rows?.let(::runningFirst)?.firstOrNull() ?: return null
+    val row = state.boards[state.shown(code)]?.rows?.let(::runningFirst)?.firstOrNull() ?: return null
     return row.color?.let(::parseColor) ?: state.campus?.routes?.get(row.svc)?.color
 }
 
@@ -626,8 +622,7 @@ internal fun PinStar(
 private fun stopName(state: BusesUi, code: String) = state.boards[code]?.name ?: state.campus?.stop(code)?.fullName ?: code
 
 @Composable
-private fun SearchBox(query: String, onQuery: (String) -> Unit, modifier: Modifier) {
-    val focus = LocalFocusManager.current
+private fun SearchBox(query: String, onQuery: (String) -> Unit, onClear: () -> Unit, modifier: Modifier) {
     TextField(
         value = query,
         onValueChange = onQuery,
@@ -637,12 +632,7 @@ private fun SearchBox(query: String, onQuery: (String) -> Unit, modifier: Modifi
             if (query.isEmpty()) null
             else {
                 {
-                    IconButton(
-                        onClick = {
-                            onQuery("")
-                            focus.clearFocus()
-                        }
-                    ) {
+                    IconButton(onClick = onClear) {
                         Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.close))
                     }
                 }
@@ -804,10 +794,7 @@ private fun StopHeader(
     pinsKnown: Boolean,
     onPin: (String) -> Unit,
 ) {
-    val own = state.boards[code]
-    val opposite = own?.opposite
-    val across = opposite != null && code in state.across
-    val shownCode = if (across) opposite else code
+    val shownCode = state.shown(code)
     val board = state.boards[shownCode]
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
@@ -864,20 +851,8 @@ private fun StopBody(state: BusesUi, vm: BusesViewModel, code: String) {
 }
 
 @Composable
-internal fun Segmented(
-    options: List<String>,
-    selected: Int,
-    modifier: Modifier = Modifier,
-    label: String? = null,
-    onSelect: (Int) -> Unit,
-) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .segments()
-            .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
-    ) {
+internal fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min).segments()) {
         for ((i, text) in options.withIndex()) {
             Box(Modifier.weight(1f).fillMaxHeight().segment(i == selected) { onSelect(i) }, contentAlignment = Alignment.Center) {
                 SegmentText(text, i == selected, maxLines = 2)
@@ -1033,9 +1008,16 @@ internal class Picked(val svc: String?)
 
 private class RowLook(val chevron: Boolean, val picked: Boolean?)
 
-private fun Modifier.rowGround(look: RowLook, color: Long, base: Color): Modifier =
-    background(if (look.picked == true) Color(color.toInt()).copy(alpha = 0.16f) else base)
+private fun Modifier.rowGround(look: RowLook, color: Long, onClick: (() -> Unit)?, label: String, compact: Boolean, pad: Dp): Modifier =
+    background(if (look.picked == true) Color(color.toInt()).copy(alpha = 0.16f) else Color.Transparent)
         .then(if (look.picked != null) Modifier.semantics { selected = look.picked } else Modifier)
+        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onClick) else Modifier)
+        .padding(
+            start = if (compact) 16.dp else 14.dp,
+            end = if (look.chevron) 8.dp else if (compact) 16.dp else 14.dp,
+            top = pad,
+            bottom = pad,
+        )
 
 @Composable
 private fun RowScope.RowChevron(look: RowLook) {
@@ -1053,15 +1035,7 @@ private fun BoardRowView(row: BoardRow, color: Long, onClick: (() -> Unit)?, cli
     val c = MaterialTheme.colorScheme
     val arriving = BusTimes.arriving(row.etaS, row.quality)
     Row(
-        Modifier.fillMaxWidth()
-            .rowGround(look, color, Color.Transparent)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier)
-            .padding(
-                start = if (compact) 16.dp else 14.dp,
-                end = if (look.chevron) 8.dp else if (compact) 16.dp else 14.dp,
-                top = if (compact) 10.dp else 14.dp,
-                bottom = if (compact) 10.dp else 14.dp,
-            ),
+        Modifier.fillMaxWidth().rowGround(look, color, onClick, clickLabel, compact, if (compact) 10.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1132,15 +1106,7 @@ private fun StoppedRowView(
     val ctx = LocalContext.current
     val (why, back) = stopped.lines(remember { hour12(ctx) })
     Row(
-        Modifier.fillMaxWidth()
-            .rowGround(look, color, Color.Transparent)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier)
-            .padding(
-                start = if (compact) 16.dp else 14.dp,
-                end = if (look.chevron) 8.dp else if (compact) 16.dp else 14.dp,
-                top = if (compact) 8.dp else 12.dp,
-                bottom = if (compact) 8.dp else 12.dp,
-            ),
+        Modifier.fillMaxWidth().rowGround(look, color, onClick, clickLabel, compact, if (compact) 8.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1335,7 +1301,7 @@ private fun updated(asOfMs: Long, now: Long): String {
     }
 }
 
-private fun clock(ms: Long, h12: Boolean): String = BusTimes.campusMinute(ms).let { if (h12) hhmm12(it) else hhmm(it) }
+private fun clock(ms: Long, h12: Boolean): String = minuteClock(BusTimes.campusMinute(ms), h12)
 
 @Composable
 private fun SvcChip(svc: String, color: Long, paid: Boolean = false, big: Boolean = false, small: Boolean = false) {
@@ -1672,9 +1638,7 @@ private fun HereTimeWaiting() {
 private fun HereTime(row: BoardRow) {
     Column(horizontalAlignment = Alignment.End) {
         BigTime(row.etaS, row.quality, BusTimes.arriving(row.etaS, row.quality), row.eta)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            QualityTag(row)
-        }
+        QualityTag(row)
         thenText(row)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }

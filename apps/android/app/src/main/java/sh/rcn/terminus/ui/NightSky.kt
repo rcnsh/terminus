@@ -122,9 +122,8 @@ internal class SkyState {
         get() = palette(phase, dark)
 }
 
-internal val LocalSky = staticCompositionLocalOf<SkyState?> { null }
+internal val LocalSky = staticCompositionLocalOf<SkyState> { error("no sky was provided") }
 
-internal val NIGHT = listOf(Color(0xFF121A33), Color(0xFF181A30), Color(0xFF1C1B26))
 internal val MOON = Color(0xFFFDE9C9)
 
 internal class Palette(
@@ -285,10 +284,6 @@ internal fun shuttleX(w: Float): Float = (w * 0.58f).roundToInt().toFloat() - 19
 @Composable
 internal fun SkyHead(room: Dp = 34.dp, content: @Composable ColumnScope.() -> Unit) {
     val sky = LocalSky.current
-    if (sky == null) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
-        return
-    }
     val pull = LocalPull.current
     SkyInk(true, sky.palette.lightInk) {
         Column(
@@ -304,7 +299,7 @@ internal fun SkyHead(room: Dp = 34.dp, content: @Composable ColumnScope.() -> Un
 
 @Composable
 internal fun SkyGround(road: Road = Road()) {
-    val sky = LocalSky.current ?: return
+    val sky = LocalSky.current
     SideEffect { sky.road = road }
     Spacer(
         Modifier.fillMaxWidth().height(10.dp + if (sky.short) LOW else HORIZON).onGloballyPositioned {
@@ -570,14 +565,6 @@ internal fun DrawScope.crescent(c: Offset, r: Float, alpha: Float = 1f) {
     val moon = Path().apply { addOval(Rect(c, r)) }
     val bite = Path().apply { addOval(Rect(c + Offset(r * 0.46f, -r * 0.3f), r * 0.9f)) }
     drawPath(Path.combine(PathOperation.Difference, moon, bite), MOON, alpha = alpha)
-}
-
-@Composable
-internal fun NightTheme(on: Boolean, content: @Composable () -> Unit) {
-    val scheme = if (on) BrandDark else MaterialTheme.colorScheme
-    MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
-        CompositionLocalProvider(LocalContentColor provides if (on) scheme.onBackground else LocalContentColor.current, content = content)
-    }
 }
 
 internal class SkyTones(val good: Color, val chip: Color, val smallAccent: Color)

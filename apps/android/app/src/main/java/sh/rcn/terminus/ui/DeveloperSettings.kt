@@ -13,10 +13,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -28,7 +26,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import sh.rcn.terminus.DeviceKind
 import sh.rcn.terminus.Diagnostics
@@ -92,22 +89,10 @@ private fun android.content.Context.restartApp() {
 }
 
 @Composable
-private fun ticking(): Long {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1_000)
-            now = System.currentTimeMillis()
-        }
-    }
-    return now
-}
-
-@Composable
 private fun DiagnosticsGroup() {
     val ctx = LocalContext.current
     val changes by RequestLog.changes.collectAsState()
-    val now = ticking()
+    val now = ticking(System::currentTimeMillis)
     val facts by produceState<Diagnostics.Facts?>(null, changes) { value = withContext(Dispatchers.IO) { Diagnostics.facts(ctx) } }
     val f = facts ?: return
     val allowed = stringResource(R.string.diag_allowed)

@@ -343,7 +343,6 @@ class AnswerTest {
     @Test
     fun theJourneyIsWordedByTheServer() {
         val j = golden("class-bus").card!!.journey!!
-        assertEquals("arrive ~09:51 · R2 ~09:42 at PGP", j.text.summary)
         assertEquals("To GEA1000 @ UTown · starts 10:00", j.text.title)
         assertEquals("by ~09:36", j.text.by)
         assertEquals("5 min walk", JourneyText.walk(j))
@@ -377,7 +376,6 @@ class AnswerTest {
         assertEquals(ms("2026-08-27T01:42:00Z"), c.boardAtMs)
         assertEquals("14 min ride · off at Kent Vale", c.firstRideText)
         assertEquals("Change at Kent Vale · 5 min wait", c.changeText)
-        assertNull(c.walk)
         assertNull(golden("class-bus").card!!.journey!!.change)
     }
 
@@ -542,8 +540,6 @@ class AnswerTest {
         val later = step.later!!
         assertEquals("D2", earlier.svc)
         assertEquals("PGP", earlier.stop)
-        assertEquals(ms("2026-08-27T01:38:00Z"), earlier.boardMs)
-        assertEquals(ms("2026-08-27T01:50:00Z"), later.boardMs)
         assertFalse(step.moved)
         assertEquals("Earlier bus", step.earlierLabel)
         assertEquals("Later bus", step.laterLabel)

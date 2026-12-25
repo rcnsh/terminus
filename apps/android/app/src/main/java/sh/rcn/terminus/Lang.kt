@@ -19,8 +19,6 @@ object Lang {
     private const val KEY = "lang"
     private const val KEY_APPLIED = "lang_applied"
 
-    private fun prefs(ctx: Context) = terminusPrefs(ctx)
-
     fun pref(ctx: Context): String {
         if (Build.VERSION.SDK_INT >= 33) {
             val tags = ctx.getSystemService(LocaleManager::class.java)?.applicationLocales?.toLanguageTags().orEmpty()
@@ -30,11 +28,11 @@ object Lang {
                 else -> EN
             }
         }
-        return prefs(ctx).getString(KEY, AUTO) ?: AUTO
+        return terminusPrefs(ctx).getString(KEY, AUTO) ?: AUTO
     }
 
     fun set(ctx: Context, pref: String) {
-        prefs(ctx).edit { putString(KEY, pref) }
+        terminusPrefs(ctx).edit { putString(KEY, pref) }
         if (Build.VERSION.SDK_INT >= 33) {
             ctx.getSystemService(LocaleManager::class.java)?.applicationLocales =
                 if (pref == AUTO) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag(pref))
@@ -44,7 +42,7 @@ object Lang {
 
     fun followAccount(ctx: Context, accountLang: String?): Boolean {
         val lang = accountLang?.takeIf { it in PREFS } ?: return false
-        val p = prefs(ctx)
+        val p = terminusPrefs(ctx)
         if (p.getString(KEY_APPLIED, null) == lang) return false
         p.edit { putString(KEY_APPLIED, lang) }
         if (pref(ctx) == lang) return false
@@ -52,15 +50,15 @@ object Lang {
         return true
     }
 
-    fun applied(ctx: Context): String? = prefs(ctx).getString(KEY_APPLIED, null)
+    fun applied(ctx: Context): String? = terminusPrefs(ctx).getString(KEY_APPLIED, null)
 
-    fun noteAccount(ctx: Context, lang: String) = prefs(ctx).edit { putString(KEY_APPLIED, lang) }
+    fun noteAccount(ctx: Context, lang: String) = terminusPrefs(ctx).edit { putString(KEY_APPLIED, lang) }
 
     private fun tag(pref: String) = if (pref == ZH) "zh-Hans" else "en"
 
     fun wrap(base: Context): Context {
         if (Build.VERSION.SDK_INT >= 33) return base
-        val pref = prefs(base).getString(KEY, AUTO) ?: AUTO
+        val pref = terminusPrefs(base).getString(KEY, AUTO) ?: AUTO
         if (pref == AUTO) return base
         val config = Configuration(base.resources.configuration)
         config.setLocales(LocaleList(Locale.forLanguageTag(tag(pref))))
@@ -70,8 +68,6 @@ object Lang {
     fun current(ctx: Context): String = if (isZh(wrap(ctx).resources)) ZH else EN
 
     fun isZh(res: Resources): Boolean = res.configuration.locales[0].language == "zh"
-
-    fun header(ctx: Context): String = if (current(ctx) == ZH) "zh-Hans" else "en"
 }
 
 object L {

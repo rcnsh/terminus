@@ -42,8 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -111,7 +109,7 @@ internal fun AnswerCard(
                 return@Column
             }
             if (answer.mode == "rest" || answer.isFree || answer.arrived) {
-                DayDone(answer, night = answer.mode == "rest", aged, onPlace)
+                DayDone(answer, aged, onPlace)
                 Actions(answer, onAction, busy, onSuggestion)
                 return@Column
             }
@@ -121,21 +119,18 @@ internal fun AnswerCard(
                 answer.card?.ride?.let { RideProgress(it) }
                 answer.card?.warning?.let { ToneText(it, MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold) }
             }
-            answer.card
-                ?.journey
-                ?.takeIf { !answer.arrived }
-                ?.let { journey ->
-                    val said = spokenCard(answer, withLead = true)
-                    Column(
-                        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said },
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        JourneyCard(answer, journey, lead)
-                    }
-                    StepBus(answer, onStep, busy)
-                    Actions(answer, onAction, busy, onSuggestion)
-                    return@Column
+            answer.card?.journey?.let { journey ->
+                val said = spokenCard(answer, withLead = true)
+                Column(
+                    Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said },
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    JourneyCard(answer, journey, lead)
                 }
+                StepBus(answer, onStep, busy)
+                Actions(answer, onAction, busy, onSuggestion)
+                return@Column
+            }
             if (answer.isClassPlan && !old) {
                 val said = spokenCard(answer, withLead = true)
                 Column(
@@ -452,92 +447,32 @@ internal fun ClassPlan(answer: NextAnswer) {
 }
 
 @Composable
-private fun DayDone(answer: NextAnswer, night: Boolean, aged: String?, onPlace: (String) -> Unit) {
+private fun DayDone(answer: NextAnswer, aged: String?, onPlace: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
     val upcoming = answer.card?.upcoming
     val sub = aged ?: upcoming?.off ?: answer.detail.takeIf { upcoming == null && it.isNotEmpty() }
     val places = answer.places.isNotEmpty()
-    val sky = LocalSky.current
-    if (sky != null) {
-        SkyHead(72.dp) {
+    SkyHead(72.dp) {
+        Text(
+            answer.label,
+            color = MaterialTheme.colorScheme.run { if (aged != null) onSurfaceVariant else onSurface },
+            fontSize = 46.sp,
+            lineHeight = 48.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-1).sp,
+        )
+        sub?.let {
             Text(
-                answer.label,
-                color = MaterialTheme.colorScheme.run { if (aged != null) onSurfaceVariant else onSurface },
-                fontSize = 46.sp,
-                lineHeight = 48.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-1).sp,
+                it,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(top = 4.dp),
             )
-            sub?.let {
-                Text(
-                    it,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-            upcoming?.let { UpcomingCard(it, glass = true) }
         }
-        SkyGround()
-        if (places) Label(stringResource(R.string.going_anyway), Modifier.padding(top = 4.dp, bottom = 10.dp))
-    } else if (night) {
-        NightTheme(true) {
-            Column(
-                Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(Brush.verticalGradient(NIGHT))
-                    .padding(horizontal = 22.dp)
-                    .drawBehind { starsAndMoon(108.dp.toPx()) }
-                    .padding(top = 108.dp, bottom = if (!places) 24.dp else 0.dp)
-            ) {
-                val ink = MaterialTheme.colorScheme
-                Text(
-                    answer.label,
-                    color = if (aged != null) ink.onSurfaceVariant else ink.onSurface,
-                    fontSize = 46.sp,
-                    lineHeight = 48.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-1).sp,
-                )
-                sub?.let {
-                    Text(
-                        it,
-                        color = ink.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-                upcoming?.let { UpcomingCard(it, glass = true) }
-                if (places)
-                    Label(
-                        stringResource(R.string.going_anyway),
-                        Modifier.padding(top = 24.dp, bottom = 10.dp),
-                        color = ink.onSurfaceVariant,
-                    )
-            }
-        }
-    } else {
-        Column(
-            Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .background(c.surfaceVariant)
-                .padding(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 24.dp)
-        ) {
-            Text(
-                answer.label,
-                color = if (aged != null) c.onSurfaceVariant else c.onSurface,
-                fontSize = 38.sp,
-                lineHeight = 42.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.5).sp,
-            )
-            sub?.let {
-                Text(it, color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
-            }
-        }
-        upcoming?.let { UpcomingCard(it, glass = false) }
-        if (places) Label(stringResource(R.string.going_anyway), Modifier.padding(top = 22.dp, bottom = 10.dp))
+        upcoming?.let { UpcomingCard(it) }
     }
+    SkyGround()
+    if (places) Label(stringResource(R.string.going_anyway), Modifier.padding(top = 4.dp, bottom = 10.dp))
     if (places) {
         for (row in answer.places.chunked(3)) {
             Row(
@@ -564,16 +499,16 @@ private fun DayDone(answer: NextAnswer, night: Boolean, aged: String?, onPlace: 
 }
 
 @Composable
-private fun UpcomingCard(u: Upcoming, glass: Boolean) {
+private fun UpcomingCard(u: Upcoming) {
     val c = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(22.dp)
-    val light = LocalSky.current?.palette?.lightInk ?: true
+    val light = LocalSky.current.palette.lightInk
     Column(
         Modifier.padding(top = 18.dp)
             .fillMaxWidth()
             .clip(shape)
-            .background(if (!glass) c.surface else if (light) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.5f))
-            .border(1.dp, if (!glass) c.outlineVariant else if (light) Color.White.copy(alpha = 0.14f) else Color(0x291C1917), shape)
+            .background(if (light) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.5f))
+            .border(1.dp, if (light) Color.White.copy(alpha = 0.14f) else Color(0x291C1917), shape)
             .padding(18.dp)
     ) {
         Label(u.whenText, color = smallAccent())
@@ -612,14 +547,7 @@ internal fun LeaveLine(answer: NextAnswer) {
 @Composable
 internal fun Countdown(answer: NextAnswer) {
     val at = answer.departsAtMs ?: return
-    val now by
-        produceState(ServerClock.now(), at) {
-            while (true) {
-                value = ServerClock.now()
-                delay(1_000)
-            }
-        }
-    val left = (at - now) / 1000
+    val left = (at - ticking()) / 1000
     val text =
         when {
             left > 60 -> stringResource(R.string.leaves_in_min_s, (left / 60).toInt(), (left % 60).toInt())

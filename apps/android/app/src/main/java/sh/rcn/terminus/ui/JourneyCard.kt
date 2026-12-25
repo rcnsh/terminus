@@ -275,7 +275,6 @@ internal fun roadWords(stop: String, left: Int, live: Boolean): String {
 
 @Composable
 private fun RoadLine(journey: Journey, now: Long) {
-    if (LocalSky.current == null) return
     val bus = journey.bus ?: return
     val text = roadWords(bus.stop, dueIn(journey, now), journey.live)
     Row(

@@ -12,7 +12,6 @@ data class Board(
     val available: Boolean,
     val rows: List<BoardRow>,
     val asOfMs: Long?,
-    val distM: Int? = null,
     val oppositeAcross: Boolean = true,
     val oppositeName: String? = null,
     val gotMs: Long? = null,
@@ -37,13 +36,13 @@ data class Board(
         }
 
         fun of(s: NearbyStop, asOfMs: Long?) =
-            Board(s.code, s.longName ?: s.name, s.opposite, s.available, s.board, asOfMs, s.distM, s.oppositeAcross, s.oppositeName)
+            Board(s.code, s.longName ?: s.name, s.opposite, s.available, s.board, asOfMs, s.oppositeAcross, s.oppositeName)
     }
 }
 
 data class LineStop(val code: String, val name: String, val services: List<String>)
 
-data class LineBus(val id: String, val plate: String?, val crowd: String?, val at: Int?, val after: Int?)
+data class LineBus(val plate: String?, val crowd: String?, val at: Int?, val after: Int?)
 
 data class LineHere(val code: String, val index: Int, val row: BoardRow?)
 
@@ -113,7 +112,6 @@ data class Line(
                     (0 until b.length()).mapNotNull { i ->
                         val x = b.optJSONObject(i) ?: return@mapNotNull null
                         LineBus(
-                            id = x.optString("id", "$i"),
                             plate = x.optStringOrNull("plate")?.ifEmpty { null },
                             crowd = x.optStringOrNull("crowd")?.takeIf { it == "low" || it == "medium" || it == "high" },
                             at = x.index("at")?.takeIf { it in stops.indices },
@@ -229,8 +227,6 @@ data class Stopped(val why: String, val back: Back?) {
 }
 
 object Pins {
-    fun toggle(pins: List<String>, code: String, max: Int = Limits.DEFAULT.pinnedStops): List<String> = set(pins, code, code !in pins, max)
-
     fun set(pins: List<String>, code: String, on: Boolean, max: Int = Limits.DEFAULT.pinnedStops): List<String> =
         when {
             !on -> pins - code

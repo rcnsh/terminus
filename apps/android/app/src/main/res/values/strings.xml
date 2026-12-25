@@ -236,7 +236,6 @@
     <string name="min_walk_comma">, %1$d min walk</string>
     <string name="mode_show">Show %1$s</string>
     <string name="mode_showing">%1$s, showing</string>
-    <string name="module_at_venue">%1$s at %2$s</string>
     <string name="monday">Monday</string>
     <string name="monday_short">Mon</string>
     <string name="more_options">More options</string>

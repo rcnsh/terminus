@@ -40,7 +40,7 @@ class ProfileDoc(json: JSONObject) {
         get() = Limits.parse(json.optJSONObject("limits"))
 
     val homeStops: List<String>
-        get() = json.optJSONObject("home")?.optJSONArray("stops")?.strings().orEmpty()
+        get() = json.optJSONObject("home")?.optJSONArray("stops").stringList()
 
     fun setHomeStops(stops: List<String>) {
         val unique = stops.distinct().take(3)
@@ -48,7 +48,7 @@ class ProfileDoc(json: JSONObject) {
     }
 
     var pinnedStops: List<String>
-        get() = json.optJSONArray("pinnedStops")?.strings().orEmpty()
+        get() = json.optJSONArray("pinnedStops").stringList()
         set(v) {
             json.put("pinnedStops", JSONArray(v.distinct().take(limits.pinnedStops)))
         }
@@ -117,7 +117,7 @@ class ProfileDoc(json: JSONObject) {
         get() = json.optStringOrNull("share")
 
     val seen: List<String>
-        get() = json.optJSONArray("seen")?.strings().orEmpty()
+        get() = json.optJSONArray("seen").stringList()
 
     fun markSeen(name: String) {
         json.put("seen", JSONArray((seen + name).distinct()))
@@ -232,9 +232,6 @@ class ProfileDoc(json: JSONObject) {
         val a = json.optJSONArray(field) ?: return emptyList()
         return (0 until a.length()).map { TimetableClass.parse(a.getJSONObject(it)) }
     }
-
-    val hasSetup: Boolean
-        get() = homeStops.isNotEmpty() || trips.isNotEmpty() || manual.isNotEmpty() || places.isNotEmpty()
 }
 
 internal fun sameJson(a: Any?, b: Any?, except: String? = null): Boolean =
@@ -330,20 +327,11 @@ suspend fun saveChanges(
     today: String = OfflineDay.sgtDate(ServerClock.now()),
     notThere: (Tagged) -> Unit = {},
 ): SavedProfile {
-    var missed = false
     fun on(json: JSONObject) = ProfileDoc(json).also { d -> changes.forEach { it(d) } }
-    var doc: ProfileDoc
-    var from: String?
-    if (version != null) {
-        doc = base.copy().also { d -> changes.forEach { it(d) } }
-        missed = doc.missed
-        from = version
-    } else {
-        val fresh = load()
-        doc = on(fresh.json)
-        missed = doc.missed
-        from = fresh.version
-    }
+    val first = if (version != null) Tagged(base.copy().json, version) else load()
+    var doc = on(first.json)
+    var missed = doc.missed
+    var from = first.version
     var attempt = 1
     while (true) {
         val failed =
@@ -449,8 +437,6 @@ fun hhmm12(min: Int): String {
     val time = if (m == 0) "$h12" else "$h12:%02d".format(java.util.Locale.ROOT, m)
     return L.s(if (h < 12) R.string.time_am else R.string.time_pm, time)
 }
-
-private fun JSONArray.strings(): List<String> = (0 until length()).map { getString(it) }
 
 fun nusmodsLink(text: String?): String? = text?.let {
     Regex("""https?://(?:www\.)?nusmods\.com/timetable/\S+""").find(it)?.value?.trimEnd('.', ',', ')')
