@@ -868,7 +868,7 @@ struct SetupView: View {
     @State private var setup: SetupModel
     @State private var step: Int
     @Environment(\.dismissWindow) private var dismissWindow
-    private let steps = 4
+    private let steps = 3
 
     init(app: AppModel, setup: SetupModel = SetupModel(), step: Int = 0) {
         self.app = app
@@ -902,7 +902,6 @@ struct SetupView: View {
                             switch step {
                             case 0: HomeStep(setup: setup, app: app)
                             case 1: TimetableStep(setup: setup)
-                            case 2: PaceStep(setup: setup)
                             default: PermissionsStep(app: app)
                             }
                             if let m = setup.message { Text(m).font(.callout).foregroundStyle(Color.bad).announced(m) }
@@ -1115,68 +1114,47 @@ enum WalkPace {
     }
 }
 
-struct PaceStep: View {
-    let setup: SetupModel
-    private let paces = WalkPace.all
-
-    var body: some View {
-        StepTitle(title: L("How you get around"))
-        ForEach(paces, id: \.0) { value, title, hint in
-            let on = setup.walkPace == value
-            Button {
-                setup.setPace(value)
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
-                    Hint(hint)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 10).fill(on ? Color.brand.opacity(0.12) : Color.primary.opacity(0.04)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Color.brand : Color.primary.opacity(0.1), lineWidth: on ? 2 : 1)
-                )
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(on ? [.isSelected] : [])
-        }
-        Toggle(isOn: Binding(get: { setup.fullBusMargin }, set: { setup.setFullBusMargin($0) })) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L("Allow for packed buses"))
-                Hint(L("Aim one bus earlier when yours is often packed."))
-            }
-        }
-        .padding(.top, 6)
-        Picker(
-            L("Show times as"),
-            selection: Binding(get: { setup.clock != "auto" ? setup.clock : (usesHour12 ? "12" : "24") }, set: { setup.setClock($0) })
-        ) {
-            Text(L("12-hour (%@)", L("6:36 PM"))).tag("12")
-            Text(L("24-hour (%@)", "18:36")).tag("24")
-        }
-        .pickerStyle(.radioGroup)
-        .padding(.top, 6)
-    }
-}
-
 private struct PermissionsStep: View {
     @Bindable var app: AppModel
 
     var body: some View {
-        StepTitle(title: L("Two more things"))
-        Text(L("Departure reminders")).font(.headline).accessibilityAddTraits(.isHeader)
-        Text(L("5 minutes before you need to leave for class"))
-            .fixedSize(horizontal: false, vertical: true)
-        if app.leaveAlerts { Hint(L("On.")) } else { Button(L("Turn on reminders")) { app.setLeaveAlerts(true) } }
-        Text(L("Start from my nearest stop")).font(.headline).accessibilityAddTraits(.isHeader).padding(.top, 10)
-        if app.needsLocation {
-            Button(L("Allow location")) { app.askLocation() }
-        } else if app.locationDenied {
-            Button(L("Open Location settings")) { app.openLocationSettings() }
-        } else {
-            Hint(L("Allowed."))
+        StepTitle(title: L("Turn these on?"))
+        PermissionRow(
+            title: L("Departure reminders"), hint: L("5 min before you leave"), done: app.leaveAlerts, ask: L("Turn on")
+        ) {
+            app.setLeaveAlerts(true)
         }
+        Divider()
+        PermissionRow(
+            title: L("Your location"), hint: L("Finds your nearest stop"), done: !app.needsLocation && !app.locationDenied,
+            ask: app.needsLocation ? L("Turn on") : L("Open Settings")
+        ) {
+            if app.needsLocation { app.askLocation() } else { app.openLocationSettings() }
+        }
+    }
+}
+
+private struct PermissionRow: View {
+    let title: String
+    let hint: String
+    let done: Bool
+    let ask: String
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Hint(hint)
+            }
+            Spacer()
+            if done {
+                Label(L("On"), systemImage: "checkmark").foregroundStyle(Color.good)
+            } else {
+                Button(ask, action: action).accessibilityLabel("\(ask), \(title)")
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 

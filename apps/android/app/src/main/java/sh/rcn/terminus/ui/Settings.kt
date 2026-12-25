@@ -35,7 +35,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
@@ -817,7 +816,7 @@ private fun AccountSection(
                     )
                     state.devices?.let { Hint(deviceCount(it.size)) }
                 }
-                OutlinedButton(onClick = { confirm = "signout" }) { Text(stringResource(R.string.sign_out)) }
+                LineButton(onClick = { confirm = "signout" }) { Text(stringResource(R.string.sign_out)) }
             }
         }
     }
@@ -1292,7 +1291,7 @@ private fun NearbyWidgetSettings() {
             sub = stringResource(if (exact) R.string.allowed else R.string.widget_minutes_off),
         ) {
             if (!exact)
-                OutlinedButton(onClick = { runCatching { ctx.startActivity(LeaveAlerts.exactAlarmSettings(ctx)) } }) {
+                LineButton(onClick = { runCatching { ctx.startActivity(LeaveAlerts.exactAlarmSettings(ctx)) } }) {
                     Text(stringResource(R.string.allow))
                 }
         }

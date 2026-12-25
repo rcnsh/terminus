@@ -22,9 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -32,9 +29,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,18 +46,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -72,7 +60,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -80,15 +67,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import sh.rcn.terminus.Campus
-import sh.rcn.terminus.Clock
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.Leaving
@@ -106,7 +90,7 @@ import sh.rcn.terminus.Waits
 import sh.rcn.terminus.dayShort
 import sh.rcn.terminus.hour12
 
-private const val STEPS = 4
+private const val STEPS = 3
 
 @Composable
 internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, main: MainViewModel, pairError: String?) {
@@ -186,7 +170,6 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
         when (step) {
             0 -> HomeStep(profile, state, account, next)
             1 -> TimetableStep(state, account, next, back)
-            2 -> PaceStep(profile, state, account, next, back)
             else -> PermissionsStep(state, account, main, next, back)
         }
     }
@@ -207,7 +190,7 @@ private fun Modifier.outOfUse(on: Boolean): Modifier {
 
 @Composable
 private fun StepLine(step: Int, modifier: Modifier = Modifier) {
-    val names = listOf(R.string.step_home, R.string.step_classes, R.string.step_pace, R.string.step_alerts)
+    val names = listOf(R.string.step_home, R.string.step_classes, R.string.step_alerts)
     val c = MaterialTheme.colorScheme
     val said = stringResource(R.string.step_of, step + 1, STEPS)
     Box(modifier.semantics(mergeDescendants = true) { contentDescription = said }) {
@@ -302,7 +285,7 @@ private fun StepButtons(
     ) {
         if (back != null) TextButton(onClick = back, modifier = Modifier.outOfUse(leaving != null)) { Text(stringResource(R.string.back)) }
         if (skip != null) {
-            OutlinedButton(onClick = next, modifier = Modifier.weight(1f).heightIn(min = 52.dp).outOfUse(leaving != null)) { Text(skip) }
+            LineButton(onClick = next, modifier = Modifier.weight(1f).heightIn(min = 52.dp).outOfUse(leaving != null)) { Text(skip) }
         } else {
             Button(
                 onClick = next,
@@ -482,7 +465,7 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
         }
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.home_walk), modifier = Modifier.weight(1f))
-            OutlinedButton(
+            LineButton(
                 onClick = { account.edit(inARun = true) { it.homeWalkMin = profile.homeWalkMin - 1 } },
                 enabled = profile.homeWalkMin > profile.limits.homeWalkMin.first,
                 modifier = Modifier.semantics { contentDescription = L.s(R.string.walk_one_less) },
@@ -490,7 +473,7 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
                 Text("−")
             }
             Text(stringResource(R.string.n_min, profile.homeWalkMin), modifier = Modifier.padding(horizontal = 12.dp))
-            OutlinedButton(
+            LineButton(
                 onClick = { account.edit(inARun = true) { it.homeWalkMin = profile.homeWalkMin + 1 } },
                 enabled = profile.homeWalkMin < profile.limits.homeWalkMin.last,
                 modifier = Modifier.semantics { contentDescription = L.s(R.string.walk_one_more) },
@@ -702,180 +685,6 @@ internal fun TimetableImport(
 }
 
 @Composable
-private fun ColumnScope.PaceStep(profile: ProfileDoc, state: AccountState, account: AccountViewModel, next: () -> Unit, back: () -> Unit) {
-    StepPage(state, account, { StepButtons(state.leaving, next = next, back = back) }) {
-        Title(stringResource(R.string.get_around))
-        PacePicker(profile, account)
-        Spacer(Modifier.height(20.dp))
-        ClockSwitch(profile, account)
-    }
-}
-
-private val PACES =
-    listOf(
-        Triple("slow", R.string.pace_slow, 6),
-        Triple("normal", R.string.pace_normal, 5),
-        Triple("fast", R.string.pace_fast, 4),
-    )
-
-@Composable
-private fun PacePicker(profile: ProfileDoc, account: AccountViewModel) {
-    val lap = PACES.firstOrNull { it.first == profile.walkPace }?.third ?: 5
-    Track(lap)
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((value, title, min) in PACES) {
-            ChoiceTile(profile.walkPace == value, { account.edit { it.walkPace = value } }, Modifier.weight(1f)) {
-                Text(stringResource(title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(
-                    stringResource(R.string.pace_lap_min, min),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-    BusyBuses(profile, account)
-}
-
-@Composable
-private fun Track(lapMin: Int) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val infield = if (dark) Color(0xFF1E3A26) else Color(0xFFCFE5C3)
-    val onInfield = if (dark) Color(0xFFBBF7D0) else Color(0xFF14532D)
-    val accent = MaterialTheme.colorScheme.primary
-    Box(Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.matchParentSize()) {
-            val r = size.height / 2
-            val lane = 15.dp.toPx()
-            drawRoundRect(TRACK, cornerRadius = CornerRadius(r))
-            drawRoundRect(
-                Color.White.copy(alpha = 0.45f),
-                Offset(lane / 2, lane / 2),
-                Size(size.width - lane, size.height - lane),
-                CornerRadius(r - lane / 2),
-                style = Stroke(1.dp.toPx()),
-            )
-            drawRoundRect(infield, Offset(lane, lane), Size(size.width - 2 * lane, size.height - 2 * lane), CornerRadius(r - lane))
-            drawLine(Color.White, Offset(size.width / 2, 0f), Offset(size.width / 2, lane), 3.dp.toPx())
-            val bend = Math.toRadians(-50.0)
-            val you = Offset(size.width - r + (r - lane / 2) * Math.cos(bend).toFloat(), r + (r - lane / 2) * Math.sin(bend).toFloat())
-            drawCircle(Color.White, 9.dp.toPx(), you)
-            drawCircle(accent, 6.dp.toPx(), you)
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                stringResource(R.string.n_min, lapMin),
-                fontSize = 40.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = onInfield,
-                letterSpacing = (-1).sp,
-            )
-            Text(
-                stringResource(R.string.pace_lap_yours),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = onInfield,
-            )
-        }
-    }
-}
-
-private val TRACK = Color(0xFFB4533A)
-
-@Composable
-private fun BusyBuses(profile: ProfileDoc, account: AccountViewModel) {
-    val c = MaterialTheme.colorScheme
-    val h12 = hour12(LocalContext.current)
-    val at = { min: Int -> minuteClock(min, h12) }
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        Modifier.padding(top = 14.dp)
-            .fillMaxWidth()
-            .clip(shape)
-            .border(1.dp, c.outlineVariant, shape)
-            .padding(horizontal = 14.dp, vertical = 6.dp)
-    ) {
-        SwitchRow(stringResource(R.string.packed), stringResource(R.string.busy_hint_short), profile.fullBusMargin) { on ->
-            account.edit { it.fullBusMargin = on }
-        }
-        if (profile.fullBusMargin) {
-            Row(
-                Modifier.padding(bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    Modifier.background(c.primaryContainer, RoundedCornerShape(10.dp))
-                        .border(2.dp, c.primary, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    BusBadge("R2", 0xFF34A853, 12.sp)
-                    Text(at(9 * 60 + 38), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                }
-                Text(stringResource(R.string.packed_instead), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                Row(
-                    Modifier.background(c.surfaceVariant, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    BusBadge("R2", 0xFF34A853, 12.sp)
-                    Text(
-                        "${at(9 * 60 + 46)} · ${stringResource(R.string.packed_word)}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = c.onSurfaceVariant,
-                        textDecoration = TextDecoration.LineThrough,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun SwitchRow(title: String, hint: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().toggleable(value = on, role = Role.Switch, onValueChange = onChange).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title)
-            Hint(hint)
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = on, onCheckedChange = null)
-    }
-}
-
-@Composable
-private fun ClockSwitch(profile: ProfileDoc, account: AccountViewModel) {
-    val ctx = LocalContext.current
-    val c = MaterialTheme.colorScheme
-    val shown = if (profile.clock != Clock.AUTO) profile.clock else if (hour12(ctx)) Clock.H12 else Clock.H24
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.show_times_as), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Row(Modifier.background(c.surfaceVariant, RoundedCornerShape(12.dp)).padding(3.dp).selectableGroup()) {
-            for ((value, example) in listOf(Clock.H12 to stringResource(R.string.clock_12_eg), Clock.H24 to "18:36")) {
-                val on = shown == value
-                Text(
-                    example,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (on) c.onSurface else c.onSurfaceVariant,
-                    modifier =
-                        Modifier.clip(RoundedCornerShape(9.dp))
-                            .background(if (on) c.surface else Color.Transparent)
-                            .selectable(on, role = Role.RadioButton) { account.setClock(value) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun ColumnScope.PermissionsStep(
     state: AccountState,
     account: AccountViewModel,
@@ -887,6 +696,7 @@ private fun ColumnScope.PermissionsStep(
     val mainState by main.state.collectAsStateWithLifecycle()
     var hasLocation by remember { mutableStateOf(Locator.hasForeground(ctx)) }
     var exact by remember { mutableStateOf(LeaveAlerts.canBeExact(ctx)) }
+    val needsExact = rememberSaveable { !exact }
     var blocked by rememberSaveable { mutableStateOf(false) }
     val activity = ctx as? android.app.Activity
     val rationale = { activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) == true }
@@ -916,185 +726,55 @@ private fun ColumnScope.PermissionsStep(
         },
     ) {
         Title(stringResource(R.string.last_things))
-        PermissionCard(
-            preview = { AlertPreview() },
-            title = stringResource(R.string.notify_leave),
-            text = stringResource(R.string.notify_leave_short),
-            done = mainState.leaveAlerts,
-            doneText = stringResource(R.string.on_),
-            ask = stringResource(R.string.turn_on_alerts),
-        ) {
-            when {
-                LeaveAlerts.canNotify(ctx, LeaveAlerts.CHANNEL) -> main.setLeaveAlerts(true)
-                LeaveAlerts.needsPermission(ctx) -> @Suppress("InlinedApi") askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                else -> ctx.openAppSettings()
+        Group(null) {
+            PermissionRow(
+                title = stringResource(R.string.notify_leave),
+                hint = stringResource(R.string.notify_leave_short),
+                done = mainState.leaveAlerts,
+                ask = stringResource(R.string.turn_on),
+            ) {
+                when {
+                    LeaveAlerts.canNotify(ctx, LeaveAlerts.CHANNEL) -> main.setLeaveAlerts(true)
+                    LeaveAlerts.needsPermission(ctx) -> @Suppress("InlinedApi") askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    else -> ctx.openAppSettings()
+                }
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        PermissionCard(
-            preview = { LocationPreview() },
-            title = stringResource(R.string.location_title),
-            text = stringResource(R.string.location_text),
-            done = hasLocation,
-            doneText = stringResource(R.string.allowed),
-            ask = stringResource(R.string.allow_location),
-        ) {
-            if (blocked) ctx.openAppSettings()
-            else {
-                rationaleBefore = rationale()
-                dialogShown = false
-                asking = true
-                askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            if (mainState.leaveAlerts && needsExact) {
+                RowDivider()
+                PermissionRow(title = stringResource(R.string.on_time_title), done = exact, ask = stringResource(R.string.allow)) {
+                    runCatching { ctx.startActivity(LeaveAlerts.exactAlarmSettings(ctx)) }
+                }
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        PermissionCard(
-            preview = { MinutesPreview() },
-            title = stringResource(R.string.on_time_title),
-            text = stringResource(R.string.on_time_text),
-            done = exact,
-            doneText = stringResource(R.string.allowed),
-            ask = stringResource(R.string.allow_exact),
-        ) {
-            runCatching { ctx.startActivity(LeaveAlerts.exactAlarmSettings(ctx)) }
-        }
-    }
-}
-
-@Composable
-private fun PermissionCard(
-    preview: @Composable () -> Unit,
-    title: String,
-    text: String,
-    done: Boolean,
-    doneText: String,
-    ask: String,
-    onAsk: () -> Unit,
-) {
-    val c = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(20.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).border(1.dp, c.outlineVariant, shape)) {
-        preview()
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(text, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-            if (done) {
-                Text(
-                    "✓ $doneText",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = goodColor(),
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-            } else {
-                OutlinedButton(onClick = onAsk, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text(ask) }
+            RowDivider()
+            PermissionRow(
+                title = stringResource(R.string.location_title),
+                hint = stringResource(R.string.location_text),
+                done = hasLocation,
+                ask = stringResource(R.string.turn_on),
+            ) {
+                if (blocked) ctx.openAppSettings()
+                else {
+                    rationaleBefore = rationale()
+                    dialogShown = false
+                    asking = true
+                    askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun AlertPreview() {
-    val c = MaterialTheme.colorScheme
-    val h12 = hour12(LocalContext.current)
-    Column(
-        Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)
-            .fillMaxWidth()
-            .background(c.surfaceVariant, RoundedCornerShape(18.dp))
-            .padding(14.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            BrandMark(Modifier.size(16.dp))
+private fun PermissionRow(title: String, done: Boolean, ask: String, hint: String? = null, onAsk: () -> Unit) {
+    FieldRow(title, Modifier.heightIn(min = 68.dp), sub = hint) {
+        if (done)
             Text(
-                "${stringResource(R.string.app_name)} · ${stringResource(R.string.journey_now)}",
-                style = MaterialTheme.typography.labelMedium,
-                color = c.onSurfaceVariant,
+                "✓ ${stringResource(R.string.on_)}",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = goodColor(),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
-        }
-        Text(
-            stringResource(R.string.alert_preview_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        Text(
-            stringResource(R.string.alert_preview_text, minuteClock(9 * 60 + 42, h12)),
-            style = MaterialTheme.typography.bodySmall,
-            color = c.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun MinutesPreview() {
-    val c = MaterialTheme.colorScheme
-    val h12 = hour12(LocalContext.current)
-    Column(
-        Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)
-            .fillMaxWidth()
-            .background(c.surfaceVariant, RoundedCornerShape(18.dp))
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-    ) {
-        for ((svc, at) in listOf("A1" to 9 * 60 + 43, "D2" to 9 * 60 + 47)) {
-            val color = LIVERY.first { it.first == svc }.second
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                BusBadge(svc, color, 13.sp, even = true)
-                Text(
-                    if (h12) "%d:%02d".format((at / 60 + 11) % 12 + 1, at % 60) else "%02d:%02d".format(at / 60, at % 60),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 10.dp).weight(1f),
-                )
-                Text(
-                    stringResource(R.string.nearby_min, at - (9 * 60 + 41)),
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.background(c.surface, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LocationPreview() {
-    val c = MaterialTheme.colorScheme
-    Canvas(Modifier.fillMaxWidth().height(110.dp).background(c.surfaceVariant)) {
-        val w = size.width
-        val h = size.height
-        val road = c.outlineVariant
-        drawPath(
-            Path().apply {
-                moveTo(-10f, h * 0.62f)
-                cubicTo(w * 0.25f, h * 0.5f, w * 0.45f, h * 0.85f, w * 0.65f, h * 0.65f)
-                cubicTo(w * 0.8f, h * 0.5f, w * 0.9f, h * 0.4f, w + 10, h * 0.45f)
-            },
-            road,
-            style = Stroke(12.dp.toPx()),
-        )
-        drawPath(
-            Path().apply {
-                moveTo(w * 0.33f, -10f)
-                cubicTo(w * 0.36f, h * 0.35f, w * 0.3f, h * 0.7f, w * 0.42f, h + 10)
-            },
-            road,
-            style = Stroke(10.dp.toPx()),
-        )
-        drawPath(
-            Path().apply {
-                moveTo(-10f, h * 0.82f)
-                cubicTo(w * 0.25f, h * 0.7f, w * 0.45f, h * 1.02f, w * 0.65f, h * 0.82f)
-                cubicTo(w * 0.8f, h * 0.68f, w * 0.9f, h * 0.6f, w + 10, h * 0.64f)
-            },
-            Color(0xFF2B9AD6),
-            style = Stroke(4.dp.toPx(), cap = StrokeCap.Round),
-        )
-        val stop = Offset(w * 0.6f, h * 0.84f)
-        val you = Offset(w * 0.47f, h * 0.36f)
-        drawLine(c.primary, you, stop, 2.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
-        drawCircle(Color.White, 6.dp.toPx(), stop)
-        drawCircle(c.onSurface, 6.dp.toPx(), stop, style = Stroke(2.dp.toPx()))
-        drawCircle(Color(0xFF3B82F6).copy(alpha = 0.18f), 22.dp.toPx(), you)
-        drawCircle(Color.White, 9.dp.toPx(), you)
-        drawCircle(Color(0xFF3B82F6), 6.5.dp.toPx(), you)
+        else Button(onClick = onAsk) { Text(ask, Modifier.clearAndSetSemantics { contentDescription = "$ask, $title" }) }
     }
 }

@@ -401,7 +401,6 @@ async function onboard(phone, open, suffix, temp) {
   }
   [taken.home] = await phone.tap(LATER, step(1));
   [taken.timetable] = await phone.tap(LATER, step(2));
-  [taken.pace] = await phone.tap('Continue', step(3));
   [taken.finish] = await phone.tap('Start using terminus', { wait: 'onboarding_first_card' });
   const sums = Object.fromEntries(['ms', 'requests', 'connections', 'bytes'].map((field) => [field, sumOf(taken, field)]));
   const spans = Object.values(taken).map(({ from, to }) => ({ from, to }));

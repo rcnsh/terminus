@@ -606,7 +606,6 @@ private fun ReportSheet(
                         }
                     }
                     Spacer(Modifier.height(16.dp))
-                    Text(stringResource(R.string.report_pick), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         reasons.forEach { (key, label) ->
                             val on = reason == key
@@ -615,6 +614,7 @@ private fun ReportSheet(
                                 onClick = { reason = if (on) null else key },
                                 label = { Text(stringResource(label)) },
                                 colors = chosenChip(),
+                                border = FilterChipDefaults.filterChipBorder(enabled = true, selected = on, borderColor = colors.outline),
                             )
                         }
                     }
@@ -714,7 +714,11 @@ private fun withEmail(text: String, email: String, ink: Color) = buildAnnotatedS
 @Composable
 private fun chosenChip() =
     MaterialTheme.colorScheme.let {
-        FilterChipDefaults.filterChipColors(selectedContainerColor = it.onSurface, selectedLabelColor = it.background)
+        FilterChipDefaults.filterChipColors(
+            labelColor = it.onSurface,
+            selectedContainerColor = it.onSurface,
+            selectedLabelColor = it.background,
+        )
     }
 
 @Composable

@@ -88,7 +88,7 @@ final class SignInModel {
     var title: String {
         switch step {
         case .waiting: L("Check your email")
-        case .choose: L("Which setup?")
+        case .choose: L("Two setups")
         case .email: adding ? L("Add your email") : L("Sign in")
         }
     }

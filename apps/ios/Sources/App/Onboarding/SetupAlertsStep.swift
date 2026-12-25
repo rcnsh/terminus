@@ -9,29 +9,29 @@ struct SetupAlertsStep: View {
     init(model: OnboardingModel) { self.model = model }
 
     var body: some View {
-        SetupPage(title: L("Two more things"), model: model) {
+        SetupPage(title: L("Turn these on?"), model: model) {
             SetupButtons(
                 back: model.back, nextLabel: model.leaving == .last ? L("Starting…") : L("Start using terminus"),
                 leaving: model.leaving == .last,
                 next: { model.finish() }
             )
         } content: {
-            VStack(spacing: 12) {
-                SetupPermissionCard(
+            VStack(spacing: 0) {
+                SetupPermissionRow(
                     title: L("Departure reminders"),
-                    text: L("5 minutes before you need to leave for class"),
-                    done: model.alertsOn ? L("On.") : nil,
-                    ask: model.notificationsRefused ? L("Turn on in Settings") : L("Turn on reminders"),
+                    hint: L("5 min before you leave"),
+                    done: model.alertsOn,
+                    ask: model.notificationsRefused ? L("Open Settings") : L("Continue"),
                     id: "alerts.notify"
                 ) {
                     Task { await model.turnOnAlerts() }
-                } preview: {
-                    SetupAlertPreview()
                 }
-                SetupPermissionCard(
-                    title: L("Start from where you are"),
-                    done: locator.allowed ? L("Allowed.") : nil,
-                    ask: locator.denied ? L("Turn on in Settings") : L("Use my location"),
+                Divider().overlay(Color.line)
+                SetupPermissionRow(
+                    title: L("Your location"),
+                    hint: L("Finds your nearest stop"),
+                    done: locator.allowed,
+                    ask: locator.denied ? L("Open Settings") : L("Continue"),
                     id: "alerts.location"
                 ) {
                     if locator.denied {
@@ -39,116 +39,47 @@ struct SetupAlertsStep: View {
                     } else {
                         locator.ask()
                     }
-                } preview: {
-                    SetupLocationPreview()
                 }
             }
+            .background(Color.surface, in: SetupPermissionRow.card)
+            .overlay(SetupPermissionRow.card.strokeBorder(Color.line))
         }
         .onChange(of: scenePhase) { _, p in if p == .active { Task { await model.refreshAlerts() } } }
     }
 }
 
-private struct SetupPermissionCard<Preview: View>: View {
+private struct SetupPermissionRow: View {
+    static let card = RoundedRectangle(cornerRadius: 20, style: .continuous)
+
     let title: String
-    var text: String?
-    let done: String?
+    let hint: String
+    let done: Bool
     let ask: String
     let id: String
     let action: () -> Void
-    @ViewBuilder var preview: Preview
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        VStack(alignment: .leading, spacing: 0) {
-            preview.accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline).foregroundStyle(Color.ink)
-                if let text { Text(text).font(.footnote).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true) }
-                if let done {
-                    Label(done, systemImage: "checkmark")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color.good)
-                        .padding(.top, 8)
-                        .accessibilityIdentifier("\(id).done")
-                } else {
-                    Button(ask, action: action)
-                        .buttonStyle(.secondary)
-                        .padding(.top, 10)
-                        .accessibilityIdentifier(id)
-                }
+                SetupHint(hint)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-        }
-        .background(Color.surface, in: shape)
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(Color.line))
-    }
-}
-
-private struct SetupAlertPreview: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 7) {
-                TerminusMark().frame(width: 18, height: 18)
-                Text(verbatim: "terminus").font(.footnote.weight(.semibold)).foregroundStyle(Color.ink)
-                Spacer()
-                Text(L("now")).font(.footnote).foregroundStyle(Color.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if done {
+                Label(L("On"), systemImage: "checkmark")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Color.good)
+                    .accessibilityIdentifier("\(id).done")
+            } else {
+                Button(ask, action: action)
+                    .buttonStyle(ChipButtonStyle(filled: true))
+                    .accessibilityLabel("\(ask), \(title)")
+                    .accessibilityIdentifier(id)
             }
-            .padding(.bottom, 4)
-            Text(L("Leave in 5 min for GEA1000")).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-            Text(L("R2 from PGP at %@", setupClock(9 * 60 + 42))).font(.subheadline).foregroundStyle(Color.ink.opacity(0.8))
         }
-        .padding(14)
-        .background(Color.surface2, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .padding([.horizontal, .top], 12)
-    }
-}
-
-private struct SetupLocationPreview: View {
-    var body: some View {
-        Canvas { g, size in
-            let w = size.width
-            let h = size.height
-            func curve(
-                _ from: CGPoint, _ c1: CGPoint, _ c2: CGPoint, _ to: CGPoint, _ c3: CGPoint? = nil, _ c4: CGPoint? = nil,
-                _ to2: CGPoint? = nil
-            ) -> Path {
-                var p = Path()
-                p.move(to: from)
-                p.addCurve(to: to, control1: c1, control2: c2)
-                if let c3, let c4, let to2 { p.addCurve(to: to2, control1: c3, control2: c4) }
-                return p
-            }
-            let road = Color.line
-            g.stroke(
-                curve(
-                    CGPoint(x: -10, y: h * 0.62), CGPoint(x: w * 0.25, y: h * 0.5), CGPoint(x: w * 0.45, y: h * 0.85),
-                    CGPoint(x: w * 0.65, y: h * 0.65), CGPoint(x: w * 0.8, y: h * 0.5), CGPoint(x: w * 0.9, y: h * 0.4),
-                    CGPoint(x: w + 10, y: h * 0.45)), with: .color(road), lineWidth: 12)
-            g.stroke(
-                curve(
-                    CGPoint(x: w * 0.33, y: -10), CGPoint(x: w * 0.36, y: h * 0.35), CGPoint(x: w * 0.3, y: h * 0.7),
-                    CGPoint(x: w * 0.42, y: h + 10)), with: .color(road), lineWidth: 10)
-            g.stroke(
-                curve(
-                    CGPoint(x: -10, y: h * 0.82), CGPoint(x: w * 0.25, y: h * 0.7), CGPoint(x: w * 0.45, y: h * 1.02),
-                    CGPoint(x: w * 0.65, y: h * 0.82), CGPoint(x: w * 0.8, y: h * 0.68), CGPoint(x: w * 0.9, y: h * 0.6),
-                    CGPoint(x: w + 10, y: h * 0.64)), with: .color(Color(rgb: 0x2B9AD6)), style: StrokeStyle(lineWidth: 4, lineCap: .round))
-            let stop = CGPoint(x: w * 0.6, y: h * 0.84)
-            let you = CGPoint(x: w * 0.47, y: h * 0.36)
-            var walk = Path()
-            walk.move(to: you)
-            walk.addLine(to: stop)
-            g.stroke(walk, with: .color(.brand), style: StrokeStyle(lineWidth: 2.5, dash: [4, 4]))
-            func dot(_ c: CGPoint, _ r: CGFloat) -> Path { Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)) }
-            g.fill(dot(stop, 6), with: .color(.white))
-            g.stroke(dot(stop, 6), with: .color(.ink), lineWidth: 2)
-            g.fill(dot(you, 22), with: .color(Color(rgb: 0x3B82F6).opacity(0.18)))
-            g.fill(dot(you, 9), with: .color(.white))
-            g.fill(dot(you, 6.5), with: .color(Color(rgb: 0x3B82F6)))
-        }
-        .frame(height: 110)
-        .background(Color.surface2)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(minHeight: 68)
     }
 }

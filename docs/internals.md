@@ -4770,6 +4770,10 @@ How `apps/android` behaves where the code alone doesn't say why
   of the profile used. Each reply is used only while the token it was
   asked with is the one kept, and a profile asked for before a change on
   the phone is not shown over it (`ProfileSaver.takes`).
+- **What setup asks.** The apps ask for home, classes and permissions. Pace,
+  packed buses and the clock start at the profile's defaults (normal, on,
+  the device's own) and change in Settings. Android's row for exact alarms
+  shows only once reminders are on, on a phone that doesn't allow them yet.
 - **Setup before the account.** "Get started" shows "Where do you live?" in
   the next frame, drawn from the copy of `/api/campus` and the empty
   profile shipped in the APK (`fixtures/setup/`, bundled by the Gradle
@@ -4795,7 +4799,7 @@ How `apps/android` behaves where the code alone doesn't say why
 - **Leave alerts** (`LeaveAlerts.kt`). The server says when (`remindAt`).
   An exact alarm two minutes before fetches a fresh answer, and that
   answer decides: with exact alarms allowed the heads-up posts at
-  `remindAt` (so "5 minutes before you need to leave" is true); without,
+  `remindAt` (so "5 min before you leave" is true); without,
   it posts as the check lands, since an inexact post after an inexact
   check could miss the leave time. With nothing to say yet (no bus) it
   checks every couple of minutes until 10 minutes past `remindAt`, then
@@ -5202,7 +5206,7 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   won't take, setup's account when it comes after setup was left, and the
   account a pairing replaces included. It belongs to the visit it was asked for
   in (`AppModel.visit`): signing out, or leaving the page for Get started,
-  drops one still on its way, "Which setup?" included, and signs its token out
+  drops one still on its way, "Two setups" included, and signs its token out
   (`giveUp`). Closing the email sheet alone doesn't, since the server may have
   joined the two accounts by then. A poll that is out is always let finish, as
   its answer may be the only copy of the sign-in. Coming back to the app starts
@@ -5210,7 +5214,7 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   nothing. A sign-in it brings after its request was dropped (`cameLate`) is
   signed out on the server, unless it ended the phone's own (any outcome but
   `choose` and `created`) and nobody has signed in or out since: then it is
-  used, as the only one that still works. Closing the page at "Which setup?"
+  used, as the only one that still works. Closing the page at "Two setups"
   keeps the phone's setup and ends the email's sign-in, as does a question that
   comes once the page has closed; an answer already sent is let finish. If that
   answer's reply is lost, the accounts may have been joined: the app asks `GET
@@ -5222,7 +5226,7 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   sign-in, or a newer question, takes its place, while one whose answer is out
   stays and the newer question is ended. An email still being sent when a
   sign-in comes, or when the page closes, is dropped (`dropSending`). While a
-  poll, a code or the answer to "Which setup?" is out, and until its account is
+  poll, a code or the answer to "Two setups" is out, and until its account is
   looked up, a 401 doesn't sign the phone out (`signInsOut`): the server may
   just have ended the old sign-in for the new one, and coming back asks for the
   card and the sign-in together. With none out, the next 401 does. A pairing

@@ -1134,7 +1134,7 @@ function sharedLink() {
 }
 
 const pushable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-const reminder = t('5 minutes before you need to leave for class');
+const reminder = t('5 min before you leave');
 const push = store({ on: false, text: reminder, button: true });
 
 function b64urlBytes(s) {

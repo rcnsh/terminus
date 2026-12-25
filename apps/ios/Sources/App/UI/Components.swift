@@ -72,7 +72,7 @@ struct SecondaryButtonStyle: ButtonStyle {
             .frame(maxWidth: full ? .infinity : nil, minHeight: 48)
             .padding(.horizontal, 18)
             .background(Color.surface.opacity(configuration.isPressed ? 0.6 : 1), in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.line, lineWidth: 1))
+            .overlay(Capsule().strokeBorder(enabled ? Color.lineStrong : Color.line, lineWidth: 1))
             .contentShape(Capsule())
     }
 }

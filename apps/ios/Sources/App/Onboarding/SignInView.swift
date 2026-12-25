@@ -83,7 +83,6 @@ private struct SignInAction: View {
     let text: String
     let enabled: Bool
     let message: String?
-    var id = "signIn.action"
     let action: () -> Void
 
     var body: some View {
@@ -91,7 +90,7 @@ private struct SignInAction: View {
             Button(text, action: action)
                 .buttonStyle(.primary)
                 .disabled(!enabled)
-                .accessibilityIdentifier(id)
+                .accessibilityIdentifier("signIn.action")
             if let message {
                 Text(message)
                     .font(.subheadline)
@@ -202,31 +201,68 @@ private struct ChooseStep: View {
     let done: @MainActor () -> Void
 
     var body: some View {
-        Text(
-            (onIPad
-                ? L("%@ already has a timetable and settings, and so does this iPad. Keep one:", email)
-                : L("%@ already has a timetable and settings, and so does this phone. Keep one:", email))
-        )
-        .font(.body)
-        .foregroundStyle(Color.ink)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L("Which timetable and settings do you want to keep?"))
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Color.ink)
+            SetupHint(L("You're signing in as %@.", email))
+        }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 4)
         VStack(alignment: .leading, spacing: 10) {
-            SignInAction(text: L("Keep my account's setup"), enabled: !model.busy, message: model.message, id: "signIn.keepAccount") {
+            SetupChoice(
+                title: L("Keep my account's"),
+                hint: onIPad ? L("Replaces what's on this iPad") : L("Replaces what's on this phone"),
+                filled: true, id: "signIn.keepAccount"
+            ) {
                 model.choose(keepPhone: false, signedIn: done)
             }
-            Button((onIPad ? L("Replace it with this iPad's") : L("Replace it with this phone's"))) {
+            SetupChoice(
+                title: onIPad ? L("Keep this iPad's") : L("Keep this phone's"),
+                hint: L("Replaces your account's on all your devices"),
+                filled: false, id: "signIn.keepPhone"
+            ) {
                 model.choose(keepPhone: true, signedIn: done)
             }
-            .buttonStyle(.secondary)
-            .disabled(model.busy)
-            .accessibilityIdentifier("signIn.keepPhone")
-            Text(L("Replacing changes it on every device signed in to %@.", email))
-                .font(.footnote)
-                .foregroundStyle(Color.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+            if let message = model.message {
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.bad)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                    .announced(message)
+                    .accessibilityIdentifier("signIn.message")
+            }
         }
+        .disabled(model.busy)
+        .opacity(model.busy ? 0.5 : 1)
+    }
+}
+
+private struct SetupChoice: View {
+    let title: String
+    let hint: String
+    let filled: Bool
+    let id: String
+    let action: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline)
+                Text(hint).font(.footnote).opacity(0.8)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .foregroundStyle(filled ? Color.onBrand : Color.ink)
+            .background(filled ? Color.brand : Color.surface, in: shape)
+            .overlay(shape.strokeBorder(filled ? Color.clear : Color.lineStrong))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 }
 

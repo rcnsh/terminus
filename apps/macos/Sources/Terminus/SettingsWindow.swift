@@ -193,7 +193,7 @@ struct SettingsPaneView: View {
                 Toggle(isOn: Binding(get: { app.leaveAlerts }, set: { app.setLeaveAlerts($0) })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("Departure reminders"))
-                        Hint(L("5 minutes before you need to leave for class"))
+                        Hint(L("5 min before you leave"))
                     }
                 }
             case .devices:

@@ -75,7 +75,7 @@ private let (first, second) = ("first-token", "second-token")
         refuseWrites()
         WelcomeModel.shared.start()
         let setup = app.starting!
-        setup.setPace("fast")
+        setup.edit { $0["walkPace"] = "fast" }
         await FakeServer.until("it says so") { setup.accountFailure != nil }
         XCTAssertEqual(setup.accountFailure, .init(text: said, outdated: false))
         XCTAssertFalse(app.paired)
@@ -149,7 +149,7 @@ private let (first, second) = ("first-token", "second-token")
         let session = app.session
         WelcomeModel.shared.start()
         let setup = app.starting!
-        setup.setPace("fast")
+        setup.edit { $0["walkPace"] = "fast" }
         await FakeServer.until("asked") { FakeServer.asked(anon).count == 1 }
         await FakeServer.quiet(for: 0.6)
         XCTAssertEqual(app.session, session, "nobody signed in")
@@ -159,7 +159,7 @@ private let (first, second) = ("first-token", "second-token")
         keepWrites()
         FakeServer.forget()
         app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)
-        setup.setPace("slow")
+        setup.edit { $0["walkPace"] = "slow" }
         setup.finish()
         await FakeServer.quiet(for: 0.8)
         XCTAssertEqual(TokenStore.read(), second)

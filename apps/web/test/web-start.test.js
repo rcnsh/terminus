@@ -143,13 +143,12 @@ test('what is chosen before the reply goes in one save, made on the new account'
   assert.equal(s.heading(), 'Where your day starts');
   assert.ok(s.$('[aria-busy="true"] .ob-tile'), 'the list is still on its way');
   await s.next();
-  await s.click([...document.querySelectorAll('.ob-pace')][2]);
-  await s.next();
+  assert.equal(s.heading(), 'Get the app');
   assert.equal(s.puts().length, 0);
   await landed(s);
   assert.equal(s.puts().length, 1);
   assert.equal(s.puts()[0].ifMatch, '"0"');
-  assert.deepEqual([s.puts()[0].body.clock, s.puts()[0].body.walkPace, s.puts()[0].body.version], ['24', 'fast', 1]);
+  assert.deepEqual([s.puts()[0].body.clock, s.puts()[0].body.walkPace, s.puts()[0].body.version], ['24', 'normal', 1]);
   assert.equal(
     s.pages().some((p) => /\/me\/(next|day)/.test(p)),
     false,
@@ -165,11 +164,10 @@ test('a step does not wait for its save, and the last tap saves with what is sti
   await s.next();
   await s.pickHome();
   await s.next();
-  assert.equal(s.heading(), 'How you get around', 'moved on with the save on its way');
+  assert.equal(s.heading(), 'Get the app', 'moved on with the save on its way');
   assert.equal(s.puts().length, 1);
   await s.next();
   assert.equal(s.puts().length, 1, 'one at a time');
-  await s.next();
   await saved(s.puts()[0]);
   assert.equal(s.puts().length, 2);
   assert.deepEqual(s.puts()[1].body.seen, ['onboarding']);
@@ -265,7 +263,7 @@ const stepsInert = (s) => s.$('.ob-card').hasAttribute('inert');
 const clock24 = () => document.querySelector('input[name="ob-clock"][value="24"]');
 const lastButton = () => document.querySelector('.ob-actions .btn.accent');
 const toLastStep = async (s) => {
-  for (let i = 0; i < 4; i++) await s.next();
+  for (let i = 0; i < 3; i++) await s.next();
   assert.equal(s.heading(), 'Get the app');
 };
 

@@ -1,5 +1,5 @@
 import { Skeleton, html, reducedMotion, widthOf, useEffect, useMemo, useRef, useState, useStore } from '../assets/ui.js';
-import { browserHour12, clock, dropTiming, inkOn, locationError, startTiming, t } from './dom.js';
+import { browserHour12, dropTiming, inkOn, locationError, startTiming, t } from './dom.js';
 import {
   campus,
   importTimetable,
@@ -16,18 +16,12 @@ import {
 } from './profile.js';
 import { CLOCKS, StopSelect } from './settings-pages.js';
 
-const PACES = [
-  { value: 'slow', title: t('Slow'), min: 6 },
-  { value: 'normal', title: t('Normal'), min: 5 },
-  { value: 'fast', title: t('Fast'), min: 4 },
-];
-
 const EXIT_MS = 240;
 const SAVE_SHOWS_MS = 1_000;
 const WAIT_SHOWS_MS = 3_000;
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-const STEPS = [Welcome, TimetableStep, Home, Travel, Apps];
+const STEPS = [Welcome, TimetableStep, Home, Apps];
 
 const shown = (err) => Object.assign(err, { shown: true });
 const quietly = (work) => work.catch((err) => err.shown || toast(err.message, { error: true }));
@@ -151,7 +145,7 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   `;
 }
 
-const STOPS = () => [t('Classes'), t('Your stop'), t('Pace'), t('Apps')];
+const STOPS = () => [t('Classes'), t('Your stop'), t('Apps')];
 
 function StepLine({ n }) {
   const stops = STOPS();
@@ -410,93 +404,6 @@ function StopSign({ code }) {
           return html`<span class="svc-tag" key=${svc} style=${`--svc:${color};--svc-ink:${inkOn(color)}`}>${svc}</span>`;
         })}
       </div>
-    </div>
-  `;
-}
-
-function Travel({ nav }) {
-  const [pace, setPace] = useState(profile.get().walkPace ?? 'normal');
-  const [full, setFull] = useState(profile.get().fullBusMargin !== false);
-  return html`
-    <${Heading} text=${t('How you get around')} />
-    <${Track} min=${PACES.find((x) => x.value === pace)?.min ?? 5} />
-    <${PacePicker} value=${pace} onChange=${setPace} />
-    <div class="ob-busy">
-      <label class="ob-busy-row">
-        <span>
-          <strong>${t('Allow for packed buses')}</strong>
-          <span class="hint">${t('Aim one bus earlier when yours is often packed.')}</span>
-        </span>
-        <input type="checkbox" class="switch" checked=${full} onChange=${(e) => setFull(e.currentTarget.checked)} />
-      </label>
-      ${
-        full &&
-        html`<div class="ob-busy-eg">
-        <span class="ob-bus on"><span class="svc-tag" style=${R2_TAG}>R2</span>${clock('2026-01-05T09:38:00+08:00')}</span>
-        <span class="hint">${t('instead of')}</span>
-        <span class="ob-bus off"><span class="svc-tag" style=${R2_TAG}>R2</span><s>${`${clock('2026-01-05T09:46:00+08:00')} · ${t('busy')}`}</s></span>
-      </div>`
-      }
-    </div>
-    <${Actions}
-      nav=${nav}
-      onNext=${() =>
-        saveSoon((x) => {
-          x.walkPace = pace;
-          x.fullBusMargin = full;
-        })}
-    />
-  `;
-}
-
-const R2_TAG = `--svc:#34a853;--svc-ink:${inkOn('#34a853')}`;
-
-const RUNNER = [325 + 67.5 * Math.cos((-50 * Math.PI) / 180), 75 + 67.5 * Math.sin((-50 * Math.PI) / 180)];
-
-const Track = ({ min }) => html`
-  <div class="ob-track">
-    <svg viewBox="0 0 400 150" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-      <rect x="0" y="0" width="400" height="150" rx="75" fill="#b4533a" />
-      <rect x="7.5" y="7.5" width="385" height="135" rx="67.5" fill="none" stroke="rgb(255 255 255 / 0.45)" stroke-width="1" />
-      <rect x="15" y="15" width="370" height="120" rx="60" class="infield" />
-      <line x1="200" y1="0" x2="200" y2="15" stroke="#fff" stroke-width="3" />
-      <circle cx=${RUNNER[0]} cy=${RUNNER[1]} r="7.5" fill="#fff" />
-      <circle cx=${RUNNER[0]} cy=${RUNNER[1]} r="5" class="you" />
-    </svg>
-    <div class="ob-track-text"><strong>${t('{0} min', min)}</strong><span>${t('a lap at your pace')}</span></div>
-  </div>
-`;
-
-function PacePicker({ value, onChange }) {
-  const cards = useRef([]);
-  const keys = (e) => {
-    const k = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (!k) return;
-    e.preventDefault();
-    const i = (PACES.findIndex((x) => x.value === value) + k + PACES.length) % PACES.length;
-    onChange(PACES[i].value);
-    cards.current[i]?.focus();
-  };
-  return html`
-    <div class="ob-paces" role="radiogroup" aria-label=${t('Walking pace')}>
-      ${PACES.map(
-        (x, i) => html`
-          <button
-            type="button"
-            key=${x.value}
-            class=${x.value === value ? 'ob-pace on' : 'ob-pace'}
-            role="radio"
-            aria-checked=${String(x.value === value)}
-            tabindex=${x.value === value ? 0 : -1}
-            ref=${(node) => (cards.current[i] = node)}
-            onClick=${() => onChange(x.value)}
-            onKeyDown=${keys}
-          >
-            <strong>${x.title}</strong>
-            <span class="ob-pace-eg">${t('{0} min a lap', x.min)}</span>
-          </button>
-        `,
-      )}
     </div>
   `;
 }

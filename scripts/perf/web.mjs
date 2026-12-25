@@ -207,7 +207,6 @@ async function firstRun(v) {
     waits.welcome = await v.tap(CONTINUE, ['step1']);
     waits.timetable = await v.tap(CONTINUE, ['step2']);
     waits.home = await v.tap(CONTINUE, ['step3']);
-    waits.pace = await v.tap(CONTINUE, ['step4']);
     waits.finish = await v.tap(CONTINUE, ['card'], 'onboarding_first_card');
     const sum = (field) => Object.values(waits).reduce((total, wait) => total + wait[field], 0);
     return {

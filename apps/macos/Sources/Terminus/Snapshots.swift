@@ -475,7 +475,7 @@
                     current: false),
             ]
             let app = AppModel(snapshot: true)
-            var views: [(String, AnyView)] = (0..<4).map {
+            var views: [(String, AnyView)] = (0..<3).map {
                 ("setup-\($0 + 1)", AnyView(SetupView(app: app, setup: SetupModel(profile: profile, campus: campus), step: $0)))
             }
             views.append(
