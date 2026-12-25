@@ -5,7 +5,7 @@ import XCTest
 final class PullTests: XCTestCase {
     private let width: CGFloat = 393 / 1.25
     private var sign: CGFloat { roadSign(width) }
-    private var road: PullScene { PullScene(width: width, sign: sign, home: Pull.roadBus(sign, 0.5)) }
+    private var road: PullScene { PullScene(width: width, sign: sign, home: roadBusX(sign, 0.5)) }
 
     private let hill = PullScene.hill(393)
 
@@ -75,14 +75,14 @@ final class PullTests: XCTestCase {
 
     func testTheHorizonsPlacesAreTheOnesItDraws() {
         XCTAssertLessThan(sign, width * 0.76 - 6)
-        XCTAssertEqual(Pull.roadBus(sign, 0), sign - Pull.shortOfSign, accuracy: 0.5)
-        XCTAssertLessThan(Pull.roadBus(sign, 1), Pull.roadBus(sign, 0.5))
+        XCTAssertEqual(roadBusX(sign, 0), sign - Pull.shortOfSign, accuracy: 0.5)
+        XCTAssertLessThan(roadBusX(sign, 1), roadBusX(sign, 0.5))
         XCTAssertEqual(road.from, road.home)
         XCTAssertEqual(road.rest, road.home)
         XCTAssertEqual(hill.from, Pull.start)
         XCTAssertEqual(hill.rest, hill.stop)
         let bus = Road(stop: true, bus: RoadBus(color: 0xFF0000, far: 0.5, live: true), shuttle: false)
-        XCTAssertEqual(PullScene.road(width, bus).home, Pull.roadBus(sign, 0.5))
+        XCTAssertEqual(PullScene.road(width, bus).home, roadBusX(sign, 0.5))
         XCTAssertEqual(PullScene.road(width, Road()).home, shuttleX(width))
         XCTAssertNil(PullScene.road(width, Road(shuttle: false)).home)
     }
@@ -192,10 +192,10 @@ final class PullTests: XCTestCase {
         m.drag(400)
         _ = m.release()
         m.done(.updated)
-        m.scene = PullScene(width: width, sign: sign, home: Pull.roadBus(sign, 0.1))
+        m.scene = PullScene(width: width, sign: sign, home: roadBusX(sign, 0.1))
         m.run(3_000)
         XCTAssertEqual(m.phase, .idle)
-        XCTAssertEqual(m.busX, Pull.roadBus(sign, 0.1), accuracy: 0.5)
+        XCTAssertEqual(m.busX, roadBusX(sign, 0.1), accuracy: 0.5)
     }
 
     func testASlowAnswerIsSaidAsSoonAsItsIn() {

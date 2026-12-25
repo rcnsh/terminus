@@ -100,8 +100,6 @@ struct WelcomeView: View {
         }
     }
 
-    private var busy: Bool { model.pairing }
-
     @ViewBuilder private var actions: some View {
         VStack(spacing: 0) {
             if Outdated.required {
@@ -119,12 +117,12 @@ struct WelcomeView: View {
             }
             Button(L("Get started")) { model.start() }
                 .buttonStyle(.primary)
-                .disabled(busy)
+                .disabled(model.pairing)
                 .accessibilityIdentifier("welcome.start")
                 .padding(.bottom, 12)
             Button(L("Sign in")) { open(.signIn) }
                 .buttonStyle(.secondary)
-                .disabled(busy)
+                .disabled(model.pairing)
                 .accessibilityIdentifier("welcome.signIn")
             HStack(spacing: 4) {
                 Button(L("Pair with a code instead")) { open(.pair) }

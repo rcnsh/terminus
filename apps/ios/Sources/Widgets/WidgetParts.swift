@@ -49,7 +49,6 @@ struct Headline: View {
     let face: WidgetFace
     let inks: Inks
     let size: CGFloat
-    var lines = 1
 
     var body: some View {
         let base = face.dim ? inks.muted : face.late ? inks.late : inks.ink
@@ -61,7 +60,7 @@ struct Headline: View {
                 + Text(verbatim: big).foregroundColor(inks.accent)
                 + Text(verbatim: String(face.headline[r.upperBound...])).foregroundColor(base)
         }()
-        text.font(.system(size: size, weight: .bold)).lineLimit(lines).minimumScaleFactor(0.7).standInSpoken()
+        text.font(.system(size: size, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7).standInSpoken()
     }
 }
 
