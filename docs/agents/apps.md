@@ -102,6 +102,11 @@ iPhone changes reach users only through a release
   A test waits for what it needs (`FakeServer.until`) or for the app to go idle
   (`FakeServer.quiet`), never a fixed time before asserting that something
   happened: nearly every flaky iPhone test found in December 2026 did that.
+  `quiet` ends once nothing has been asked or answered for ten turns of
+  10 ms: over a whole run the app asked again after one idle turn at most,
+  except behind a timer (December 2026). So a test that must outlast a timer
+  (the wait before a save, a retry, the wait for a fix) gives `quiet(for:)`
+  that timer's length, since the bare call ends before it.
   Nothing else runs on a runner while Xcode compiles: booting a simulator
   beside the compile more than doubled the compile on
   GitHub's runners (December 2026), so the Release build also goes before
