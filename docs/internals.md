@@ -1406,7 +1406,9 @@ The planner ([src/timetable/profile.ts](../apps/api/src/timetable/profile.ts), `
 - An hour after the last class, with no location, you're taken to be home.
 - Outside your day, a location on campus but not at home gets the trip home.
 - On the trip home, `card.warning` says "Last D2 from UTown in 18 min" from
-  45 minutes before the service's published end (`data/service-hours.json`).
+  45 minutes before the service's published end (`data/service-hours.json`;
+  for a public bus, its route's last bus in `data/public.json`, so a 151
+  is warned by the direction it is taken in).
 - In a gap longer than `gapHours` the trip is home, until `GAP_RETURN_MIN`
   (an hour) before the next class. Not when the next class is at the home
   stop: "Home" is no trip then.

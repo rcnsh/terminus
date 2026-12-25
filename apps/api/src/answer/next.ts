@@ -313,12 +313,15 @@ function onCampus(lat: number, lon: number): boolean {
   return GRAPH.stops.some((s) => haversineM(lat, lon, s.lat, s.lon) <= ON_CAMPUS_M);
 }
 
-function lastBusWarning(graph: Graph, a: MeAnswer, nowMs: number): string | null {
+function lastBusWarning(a: MeAnswer, nowMs: number): string | null {
   const l = a.leave;
   if (!l?.svc || !l.stop) return null;
-  const buses = [{ svc: l.svc, stop: l.stop }, ...(l.change ? [{ svc: l.change.svc, stop: l.change.stop }] : [])];
+  const buses = [
+    { svc: l.svc, route: l.route ?? l.svc, stop: l.stop, graph: graphOf(l) },
+    ...(l.change ? [{ svc: l.change.svc, route: l.change.svc, stop: l.change.stop, graph: GRAPH }] : []),
+  ];
   for (const b of buses) {
-    const ends = serviceEndsAt(graph, b.svc, nowMs);
+    const ends = serviceEndsAt(b.graph, b.route, nowMs);
     if (ends === null || ends <= nowMs || ends - nowMs > LAST_BUS_WARN_MS) continue;
     return m().lastBus(b.svc, b.stop, Math.max(1, Math.round((ends - nowMs) / 60_000)));
   }
@@ -572,7 +575,7 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
       const dest: Dest = { to: homeStop, label: m().home, why: 'home', from: null };
       const answer = await tripAnswer(env, ctx, nowMs, deps, profile, dest, at, places, h12, false, stepOf('home:evening'));
       const r = day?.trips['home:evening'];
-      const shown = { ...answer, warning: lastBusWarning(GRAPH, answer, nowMs) };
+      const shown = { ...answer, warning: lastBusWarning(answer, nowMs) };
       const { phase, changesAt, wakesAt } = await answerPhase(shown, r, at, nowMs);
       return { answer: shown, trip: { key: 'home:evening', phase, rec: r, undo, changesAt, wakesAt } };
     }
@@ -679,7 +682,7 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
   }
 
   const { fresh, answer, bus, save, drop } = await planned();
-  const warned = (a: MeAnswer) => (home ? { ...a, warning: lastBusWarning(GRAPH, a, nowMs) } : a);
+  const warned = (a: MeAnswer) => (home ? { ...a, warning: lastBusWarning(a, nowMs) } : a);
   if (v.kind === 'held') return { answer: warned(answer), trip: { key, phase: 'idle', rec, undo, changesAt, wakesAt } };
   const flags = { ...(save ? { planChanged: true } : {}), ...(drop ? { planDropped: true } : {}) };
   switch (v.kind) {
