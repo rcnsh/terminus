@@ -108,6 +108,21 @@ test("the website's sky has app.css's colours, rule for rule", () => {
   }
 });
 
+test('the low horizon hides the sun at every hour, on the website as in the app', () => {
+  const weight = (sel) => sel.match(/\.[\w-]+|\[[^\]]+\]/g).length;
+  for (const [name, src] of [
+    ['app.css', css],
+    ['sky.css', siteCss],
+  ]) {
+    const shown = src.match(/\n([^\n{}]*\.horizon \.sun\.dawn[^\n{}]*) \{ display: inline; \}\n/);
+    const hidden = src.match(/\n([^\n{}]*\.horizon\.low \.sun) \{ display: none( !important)?; \}\n/);
+    assert.ok(shown && hidden, `${name} shows the sun of the hour, and hides it on the low horizon`);
+    assert.ok(shown.index < hidden.index, `${name} hides the sun after showing it`);
+    const stronger = hidden[2] ? [] : shown[1].split(', ').filter((sel) => weight(sel) > weight(hidden[1]));
+    assert.deepEqual(stronger, [], `${name} shows these on the low horizon too`);
+  }
+});
+
 test("the website's pages take the hour from the same clock as Now", async () => {
   const { phaseAt } = await import('../public/account/daylight.js');
   const src = fs.readFileSync(new URL('../public/assets/sky-phase.js', import.meta.url), 'utf8');

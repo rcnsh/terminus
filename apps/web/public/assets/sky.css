@@ -83,7 +83,7 @@
 .sky-panel .horizon .road { stroke: var(--h-road); stroke-width: 1.5; stroke-dasharray: 6 6; }
 .sky-panel .horizon .sun { display: none; fill: var(--sun); }
 [data-sky="dawn"] .sky-panel .horizon .sun.dawn, [data-sky="golden"] .sky-panel .horizon .sun.golden, [data-sky="dusk"] .sky-panel .horizon .sun.dusk { display: inline; }
-.sky-panel .horizon.low .sun { display: none; }
+.sky-panel .horizon.low .sun { display: none !important; }
 .sky-panel .horizon :is(.lit, .beam) { display: none; fill: #fde9c9; }
 [data-sky="dusk"] .sky-panel .horizon :is(.lit, .beam), [data-sky="night"] .sky-panel .horizon :is(.lit, .beam) { display: inline; }
 .sky-panel .horizon .beam { opacity: 0.12; }
