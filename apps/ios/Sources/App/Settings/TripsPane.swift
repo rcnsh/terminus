@@ -26,7 +26,7 @@ private struct HomeGroup: View {
 
     var body: some View {
         let stops = profile.homeStops
-        let residence = profile.residence(in: campus)
+        let residence = model.residence
         let picking = offCampus || residence == nil
         SettingsGroup(title: L("Where you live"), hint: L("Only your stops are saved.")) {
             SettingRow(
@@ -85,7 +85,7 @@ private struct HomeGroup: View {
     private func residenceButton(_ r: Campus.Residence) -> some View {
         Button(r.name) {
             offCampus = false
-            model.edit { $0.setResidence(r) }
+            model.setResidence(r)
         }
     }
 

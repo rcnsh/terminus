@@ -154,7 +154,7 @@ final class ResidenceInProfileTests: XCTestCase {
 @MainActor final class ResidenceInSettingsTests: XCTestCase {
     private let model = SettingsModel.shared
 
-    private func signIn(home: [String: Any]) async throws -> Campus {
+    @discardableResult private func signIn(home: [String: Any]) async throws -> Campus {
         var replies = FakeServer.account
         for line in [save, FakeServer.profile] { replies[line] = kept(home: home) }
         await FakeServer.signIn(replies)
@@ -167,30 +167,30 @@ final class ResidenceInProfileTests: XCTestCase {
 
     func testTheResidenceShownIsTheProfilesAndAPickStays() async throws {
         let campus = try await signIn(home: ["stops": ["HSSML-OPP", "BIZ2"], "residence": "SHEARES"])
-        XCTAssertEqual(model.profile?.residence(in: campus)?.name, "Sheares Hall")
+        XCTAssertEqual(model.residence?.name, "Sheares Hall")
         let tembusu = try XCTUnwrap(campus.residences.first { $0.code == "TEMBUSU" })
         for line in [save, FakeServer.profile] {
             FakeServer.reply(line, kept(home: ["stops": ["UTOWN"], "residence": "TEMBUSU"], walk: 4))
         }
-        model.edit { $0.setResidence(tembusu) }
-        XCTAssertEqual(model.profile?.residence(in: campus), tembusu, "before the server answers")
+        model.setResidence(tembusu)
+        XCTAssertEqual(model.residence, tembusu, "before the server answers")
         await FakeServer.until("it is saved") { FakeServer.asked(save).count == 1 }
         XCTAssertEqual(try sentHome() as NSDictionary, ["stops": ["UTOWN"], "residence": "TEMBUSU"])
         await FakeServer.quiet()
-        XCTAssertEqual(model.profile?.residence(in: campus), tembusu, "once the server answered")
+        XCTAssertEqual(model.residence, tembusu, "once the server answered")
         let reads = FakeServer.asked(FakeServer.profile).count
         await model.refresh()
         XCTAssertEqual(FakeServer.asked(FakeServer.profile).count, reads + 1)
-        XCTAssertEqual(model.profile?.residence(in: campus), tembusu, "once the profile is read again")
+        XCTAssertEqual(model.residence, tembusu, "once the profile is read again")
         XCTAssertEqual(model.profile?.homeWalkMin, 4)
     }
 
     func testAStopChosenByHandSendsNoResidence() async throws {
-        let campus = try await signIn(home: ["stops": ["UTOWN"], "residence": "TEMBUSU"])
-        XCTAssertEqual(model.profile?.residence(in: campus)?.name, "Tembusu College")
+        try await signIn(home: ["stops": ["UTOWN"], "residence": "TEMBUSU"])
+        XCTAssertEqual(model.residence?.name, "Tembusu College")
         FakeServer.hold(save)
         model.edit { $0.setHomeStops(["UTOWN"]) }
-        XCTAssertNil(model.profile?.residence(in: campus), "before the server answers")
+        XCTAssertNil(model.residence, "before the server answers")
         await FakeServer.until("it is sent") { FakeServer.asked(save).count == 1 }
         let home = try sentHome()
         XCTAssertEqual(home["stops"] as? [String], ["UTOWN"])
@@ -199,7 +199,7 @@ final class ResidenceInProfileTests: XCTestCase {
     }
 
     func testAProfileWithoutTheKeyShowsTheFirstResidenceWithItsStops() async throws {
-        let campus = try await signIn(home: ["stops": ["HSSML-OPP", "BIZ2"]])
-        XCTAssertEqual(model.profile?.residence(in: campus)?.name, "Kent Ridge Hall")
+        try await signIn(home: ["stops": ["HSSML-OPP", "BIZ2"]])
+        XCTAssertEqual(model.residence?.name, "Kent Ridge Hall")
     }
 }
