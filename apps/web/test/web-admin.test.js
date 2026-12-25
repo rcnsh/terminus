@@ -430,3 +430,130 @@ test('the Timelapse: a day that fails to load after another was picked, or after
   await settle();
   assert.equal(root.querySelector('.timelapse > p.bad'), null, 'locked: nothing of the day is left');
 });
+
+test('the Collection switch, Dismiss and Delete each send one signed POST, and say when it was not sent or was refused', async (t) => {
+  page({ url: 'https://terminus.run/admin/#/collection', html: '<div id="admin"></div>' });
+  globalThis.sessionStorage = memoryStorage({ 'terminus-operator-token': 'op' });
+  globalThis.confirm = () => true;
+  const report = (id, note) => ({
+    id,
+    created: '2026-10-22T02:00:00Z',
+    platform: 'web',
+    reason: 'Wrong stop',
+    note,
+    answer: 'D2',
+    kind: 'wrong',
+  });
+  const crash = { fingerprint: 'f1', platform: 'android', type: 'Boom', message: 'went', stack: '', n: 2, fatal: 0, versions: [] };
+  const stats = {
+    now: '2026-10-23T02:00:00Z',
+    accounts: { total: 3 },
+    collect: { active: false },
+    feedback: { last7d: 3, latest: [report('r1', 'first'), report('r2', 'second'), report('r3', 'third')] },
+    analytics: { daily: [], appErrors: [{ ...crash, last: '2026-10-22 02:00:00' }] },
+  };
+  const posts = [];
+  let answer = null;
+  globalThis.fetch = async (url, init) => {
+    if (String(url) === '/api/admin/stats') return Response.json(stats);
+    posts.push([String(url), init]);
+    return answer();
+  };
+  const offline = () => Promise.reject(new TypeError('offline'));
+  const status =
+    (code, body = {}) =>
+    () =>
+      Response.json(body, { status: code });
+  const sent = (path, body) => {
+    assert.deepEqual(posts.splice(0), [
+      [path, { method: 'POST', headers: { 'x-health-token': 'op', 'content-type': 'application/json' }, body: JSON.stringify(body) }],
+    ]);
+  };
+  await web('admin/admin.js?actions');
+  const root = document.getElementById('admin');
+  t.after(() => render(null, root));
+  for (let i = 0; i < 100 && !root.querySelector('.switches'); i++) await settle();
+  const go = async (hash) => {
+    location.hash = hash;
+    await settle(10);
+  };
+  const press = async (button, how) => {
+    answer = how;
+    button().click();
+    await settle(10);
+  };
+  const button = (text) => () => [...root.querySelectorAll('.page button')].find((b) => b.textContent.trim() === text);
+
+  const active = () => root.querySelector('button[aria-label="Active accounts"]');
+  const said = () => root.querySelector('.switches ~ p[role="status"]').textContent;
+  await press(active, offline);
+  sent('/api/admin/collect', { name: 'active', on: true });
+  assert.equal(said(), "Couldn't reach terminus.");
+  await press(active, status(503));
+  sent('/api/admin/collect', { name: 'active', on: true });
+  assert.equal(said(), 'The switch answered 503.');
+  assert.equal(active().getAttribute('aria-checked'), 'false');
+  await press(active, status(200, { active: true }));
+  sent('/api/admin/collect', { name: 'active', on: true });
+  assert.equal(active().getAttribute('aria-checked'), 'true');
+  assert.equal(said(), 'The cron counts and scores once a day, after midnight.');
+  await press(active, status(200, { active: false }));
+  sent('/api/admin/collect', { name: 'active', on: false });
+  assert.equal(active().getAttribute('aria-checked'), 'false');
+
+  await go('#/crashes?open=f1');
+  const refused = () => root.querySelector('.page p.bad[role="status"]')?.textContent;
+  await press(button('Dismiss'), offline);
+  sent('/api/admin/crashes/dismiss', { fingerprint: 'f1' });
+  assert.equal(refused(), "Couldn't reach terminus.");
+  await press(button('Dismiss'), status(500));
+  sent('/api/admin/crashes/dismiss', { fingerprint: 'f1' });
+  assert.equal(refused(), 'Dismissing answered 500.');
+  await press(button('Dismiss'), status(200, { ok: true }));
+  sent('/api/admin/crashes/dismiss', { fingerprint: 'f1' });
+  assert.match(root.querySelector('.page').textContent, /No reports this week\./);
+
+  await go('#/reports?open=r1');
+  const notes = () => [...root.querySelectorAll('.page .items .note')].map((n) => n.textContent);
+  const first = () => root.querySelector('.page .items .btn');
+  await press(first, offline);
+  sent('/api/admin/reports/delete', { id: 'r1' });
+  assert.equal(refused(), "Couldn't reach terminus.");
+  await press(first, status(500));
+  sent('/api/admin/reports/delete', { id: 'r1' });
+  assert.equal(refused(), 'Deleting answered 500.');
+  assert.deepEqual(notes(), ['first', 'second', 'third']);
+  await press(first, status(200, { ok: true }));
+  sent('/api/admin/reports/delete', { id: 'r1' });
+  assert.deepEqual(notes(), ['second', 'third']);
+
+  const late = deferred();
+  await press(first, () => late.promise);
+  sent('/api/admin/reports/delete', { id: 'r2' });
+  [...root.querySelectorAll('.side-foot button')].find((b) => b.textContent.trim() === 'Lock').click();
+  await settle();
+  late.answer(404);
+  await settle(10);
+  assert.equal(root.querySelector('.gate-msg').textContent, '', 'a refusal that arrives after Lock is not a second sign-out');
+});
+
+test('a Delete refused as signed out locks the dashboard and says so', async (t) => {
+  page({ url: 'https://terminus.run/admin/#/reports?open=r1', html: '<div id="admin"></div>' });
+  globalThis.sessionStorage = memoryStorage({ 'terminus-operator-token': 'op' });
+  globalThis.confirm = () => true;
+  const latest = [
+    { id: 'r1', created: '2026-10-22T02:00:00Z', platform: 'web', reason: 'Wrong stop', note: 'first', answer: 'D2', kind: 'wrong' },
+  ];
+  globalThis.fetch = async (url) =>
+    String(url) === '/api/admin/stats'
+      ? Response.json({ now: '2026-10-23T02:00:00Z', accounts: { total: 3 }, feedback: { last7d: 1, latest } })
+      : Response.json({}, { status: 404 });
+  await web('admin/admin.js?delete-signed-out');
+  const root = document.getElementById('admin');
+  t.after(() => render(null, root));
+  for (let i = 0; i < 100 && !root.querySelector('.page .items .btn'); i++) await settle();
+  root.querySelector('.page .items .btn').click();
+  await settle(10);
+  assert.equal(root.querySelector('.gate-msg').textContent, 'Signed out. Sign in again.');
+  assert.equal(sessionStorage.getItem('terminus-operator-token'), null);
+});

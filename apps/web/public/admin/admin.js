@@ -74,25 +74,25 @@ async function load() {
   }
 }
 
-async function flip(name, on) {
-  const res = await fetch('/api/admin/collect', {
+async function post(path, body) {
+  const res = await fetch(path, {
     method: 'POST',
     headers: { 'x-health-token': memory ?? token(), 'content-type': 'application/json' },
-    body: JSON.stringify({ name, on }),
+    body: JSON.stringify(body),
   }).catch(() => null);
   if (!res) throw new Error("Couldn't reach terminus.");
+  return res;
+}
+
+async function flip(name, on) {
+  const res = await post('/api/admin/collect', { name, on });
   if (!res.ok) throw new Error(`The switch answered ${res.status}.`);
   const collect = await res.json();
   view.set((v) => ({ ...v, stats: v.stats && { ...v.stats, collect } }));
 }
 
 async function dismiss(fingerprint) {
-  const res = await fetch('/api/admin/crashes/dismiss', {
-    method: 'POST',
-    headers: { 'x-health-token': memory ?? token(), 'content-type': 'application/json' },
-    body: JSON.stringify({ fingerprint }),
-  }).catch(() => null);
-  if (!res) throw new Error("Couldn't reach terminus.");
+  const res = await post('/api/admin/crashes/dismiss', { fingerprint });
   if (!res.ok) throw new Error(`Dismissing answered ${res.status}.`);
   view.set((v) => ({
     ...v,
@@ -123,12 +123,7 @@ function withoutDeleted(stats) {
 async function remove(id) {
   const asked = session;
   const t = memory ?? token();
-  const res = await fetch('/api/admin/reports/delete', {
-    method: 'POST',
-    headers: { 'x-health-token': t, 'content-type': 'application/json' },
-    body: JSON.stringify({ id }),
-  }).catch(() => null);
-  if (!res) throw new Error("Couldn't reach terminus.");
+  const res = await post('/api/admin/reports/delete', { id });
   const stale = asked !== session || (memory ?? token()) !== t;
   if (res.status === 404) {
     if (stale) return undefined;
