@@ -19,20 +19,12 @@ test("the page's sky keeps the web app's hours", () => {
   assert.equal(sgtMinute(Date.UTC(2026, 9, 7, 17, 0)), 60);
 });
 
-test("the page's sky has app.css's colours, on a light page and a dark one", () => {
+test("the page's sky has app.css's colours on a light page", () => {
   const night = vars('body.sky');
-  const darkNight = vars(':root[data-theme="dark"] body.sky');
   for (const phase of PHASES) {
-    const light = phase === 'night' ? night : { ...night, ...vars(`body.sky-${phase}`) };
-    const dark =
-      phase === 'night' ? { ...night, ...darkNight } : { ...night, ...darkNight, ...vars(`:root[data-theme="dark"] body.sky-${phase}`) };
-    for (const [theme, want] of [
-      ['light', light],
-      ['dark', dark],
-    ]) {
-      const got = PAGE_SKIES[theme][phase];
-      assert.deepEqual(got.sky, [want.s0, want.s1, want.s2, want.s3], `${theme} ${phase} sky`);
-      assert.deepEqual([got.far, got.tree, got.city], [want['h-far'], want['h-tree'], want['h-city']], `${theme} ${phase} horizon`);
-    }
+    const want = phase === 'night' ? night : { ...night, ...vars(`body.sky-${phase}`) };
+    const got = PAGE_SKIES[phase];
+    assert.deepEqual(got.sky, [want.s0, want.s1, want.s2, want.s3], `${phase} sky`);
+    assert.deepEqual([got.far, got.tree, got.city], [want['h-far'], want['h-tree'], want['h-city']], `${phase} horizon`);
   }
 });

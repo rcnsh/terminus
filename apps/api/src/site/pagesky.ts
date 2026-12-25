@@ -17,21 +17,12 @@ export interface PageSky {
   city: string;
 }
 
-export const PAGE_SKIES: Record<'light' | 'dark', Record<Phase, PageSky>> = {
-  light: {
-    dawn: { sky: ['#8fc1e8', '#b7d6ee', '#f1d6c2', '#f7c9a4'], far: '#b3b0c3', tree: '#6a7568', city: '#cfc8d8' },
-    day: { sky: ['#5ea8e5', '#8ec4ec', '#c7e2f4', '#e3f0f8'], far: '#9fbcae', tree: '#4f6f58', city: '#b7cbd9' },
-    golden: { sky: ['#78aadb', '#a7c3dc', '#f0cf9c', '#f4b46c'], far: '#c4a983', tree: '#5e5a42', city: '#dcc6a2' },
-    dusk: { sky: ['#2c3566', '#4a4275', '#6c4260', '#e08a62'], far: '#4b3f62', tree: '#2c2440', city: '#7d6a90' },
-    night: { sky: ['#121a33', '#181a30', '#24243a', '#2e2a44'], far: '#3a3550', tree: '#5b5568', city: '#45405f' },
-  },
-  dark: {
-    dawn: { sky: ['#1d3550', '#2a465f', '#5c4d58', '#8a6656'], far: '#2a3446', tree: '#151c24', city: '#3d4658' },
-    day: { sky: ['#173350', '#1f4262', '#2d5674', '#3f6b86'], far: '#20384a', tree: '#132330', city: '#35506a' },
-    golden: { sky: ['#1f3550', '#334356', '#5e4a37', '#9a6a3c'], far: '#3a3326', tree: '#1a1712', city: '#4d4536' },
-    dusk: { sky: ['#1a1c3a', '#322b54', '#6c4260', '#b8644f'], far: '#2b2340', tree: '#17121f', city: '#4f4266' },
-    night: { sky: ['#121a33', '#181a30', '#24243a', '#2e2a44'], far: '#191826', tree: '#121110', city: '#45405f' },
-  },
+export const PAGE_SKIES: Record<Phase, PageSky> = {
+  dawn: { sky: ['#8fc1e8', '#b7d6ee', '#f1d6c2', '#f7c9a4'], far: '#b3b0c3', tree: '#6a7568', city: '#cfc8d8' },
+  day: { sky: ['#5ea8e5', '#8ec4ec', '#c7e2f4', '#e3f0f8'], far: '#9fbcae', tree: '#4f6f58', city: '#b7cbd9' },
+  golden: { sky: ['#78aadb', '#a7c3dc', '#f0cf9c', '#f4b46c'], far: '#c4a983', tree: '#5e5a42', city: '#dcc6a2' },
+  dusk: { sky: ['#2c3566', '#4a4275', '#6c4260', '#e08a62'], far: '#4b3f62', tree: '#2c2440', city: '#7d6a90' },
+  night: { sky: ['#121a33', '#181a30', '#24243a', '#2e2a44'], far: '#3a3550', tree: '#5b5568', city: '#45405f' },
 };
 
 const LIGHT_INK: ReadonlySet<Phase> = new Set(['dusk', 'night']);
@@ -101,10 +92,9 @@ ${flags.join('')}
 <path class="near" d="${ridge(W, nearY)}"/></svg>`;
 }
 
-const vars = (s: PageSky, lightInk: boolean) =>
-  `--s0:${s.sky[0]};--s1:${s.sky[1]};--s2:${s.sky[2]};--s3:${s.sky[3]};--h-far:${s.far};--h-tree:${s.tree};--h-city:${s.city};--band-ink:${lightInk ? '#f5f3f0' : '#1c1917'}`;
-
 export const lightInkAt = (phase: Phase) => LIGHT_INK.has(phase);
 
-export const skyVars = (phase: Phase, page: 'light' | 'dark' = 'light') =>
-  vars(PAGE_SKIES[page][phase], page === 'dark' || LIGHT_INK.has(phase));
+export const skyVars = (phase: Phase) => {
+  const s = PAGE_SKIES[phase];
+  return `--s0:${s.sky[0]};--s1:${s.sky[1]};--s2:${s.sky[2]};--s3:${s.sky[3]};--h-far:${s.far};--h-tree:${s.tree};--h-city:${s.city};--band-ink:${lightInkAt(phase) ? '#f5f3f0' : '#1c1917'}`;
+};

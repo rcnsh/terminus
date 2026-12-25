@@ -4,12 +4,11 @@ import assert from 'node:assert/strict';
 import { installGlobals, makeAnalytics, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { Trip } from '../src/push/tripdo.ts';
 import { makeD1, makeEmail } from './_d1.mjs';
-import worker from '../src/index.ts';
+import { cookieFor, send } from './_caller.mjs';
 import { answerFor } from '../src/answer/answer.ts';
 import { answerWake, loadWake } from '../src/answer/rider.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 
-const BASE = 'https://bus.example.test';
 const THU = 4;
 const FEED = {};
 for (const code of ['PGP', 'PGPR', 'COM3', 'UTOWN', 'KR-MRT', 'CLB']) {
@@ -23,30 +22,8 @@ async function setup() {
   installGlobals(fetchImpl);
   const ae = makeAnalytics();
   const env = { ...makeEnv(makeKV(), ae), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test', TRIPS: makeDurableObjects(Trip) };
-  const call = async (path, { method = 'GET', cookie, body } = {}) => {
-    const headers = {};
-    if (cookie) headers.cookie = cookie;
-    if (body !== undefined) headers['content-type'] = 'application/json';
-    const ctx = makeCtx();
-    const res = await worker.fetch(
-      new Request(BASE + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }),
-      env,
-      ctx,
-    );
-    await ctx.settle();
-    return res;
-  };
-  await call('/api/auth/login', { method: 'POST', body: { email: 'you@u.nus.edu' } });
-  const verify = await worker.fetch(
-    new Request(`${BASE}/auth/verify`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: `t=${env.EMAIL.lastToken()}`,
-    }),
-    env,
-    makeCtx(),
-  );
-  const cookie = verify.headers.get('set-cookie').split(';')[0];
+  const call = (path, options) => send(env, path, options);
+  const cookie = await cookieFor(env);
   assert.equal((await call('/api/me/profile', { method: 'PUT', cookie, body: PROFILE })).status, 200);
   ae.events.length = 0;
   return { env, ae, call, cookie };

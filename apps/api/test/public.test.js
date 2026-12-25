@@ -5,6 +5,7 @@ import { installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, FROZEN
 import { Trip } from '../src/push/tripdo.ts';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
+import { BASE, cookieFor, send } from './_caller.mjs';
 import { GRAPH, GRAPH_PUBLIC } from '../src/answer/graph.ts';
 import { isPublic, publicCodeOf, rideMetres, shuttleCalls, svcName } from '../src/answer/public.ts';
 import { boardAt, candidateStops, indexGraph, legRideS, reach, scoreOptions } from '../src/answer/resolve.ts';
@@ -280,8 +281,6 @@ test('collectArrivals asks each stop of the feeds that call there', async () => 
   assert.equal(plain.counts.public, 0);
 });
 
-const BASE = 'https://bus.example.test';
-
 test('/api/next?public=1 names the public bus, says it is one, and marks its leg paid; without it nothing changes', async () => {
   const fetch = makeFetch({
     byStop: { IT: [{ name: 'A2', arrivalTime: '9', nextArrivalTime: '19' }] },
@@ -371,26 +370,9 @@ test('an account with publicBuses on gets public buses on /me/next and /me/nearb
   });
   installGlobals(fetch, FROZEN_NOW);
   const env = { ...key(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test' };
-  const call = async (path, init = {}) => {
-    const ctx = makeCtx();
-    const res = await worker.fetch(new Request(BASE + path, init), env, ctx);
-    await ctx.settle();
-    return res;
-  };
-  await call('/api/auth/login', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: 'you@u.nus.edu' }),
-  });
-  const verify = await call('/auth/verify', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: `t=${env.EMAIL.lastToken()}`,
-  });
-  const cookie = verify.headers.get('set-cookie').split(';')[0];
-  const put = async (profile) =>
-    call('/api/me/profile', { method: 'PUT', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(profile) });
-  const get = (path) => call(path, { headers: { cookie } }).then((r) => r.json());
+  const cookie = await cookieFor(env);
+  const put = async (profile) => send(env, '/api/me/profile', { method: 'PUT', cookie, body: profile });
+  const get = (path) => send(env, path, { cookie }).then((r) => r.json());
   const places = [{ key: 'mrt', label: 'KR MRT', to: 'KR-MRT' }];
 
   assert.equal((await put({ home: { stops: ['PGP'] }, places, publicBuses: 'yes' })).status, 400);
@@ -473,31 +455,18 @@ test('"On it" for a public bus keeps its fare mark and route, so the ride is fol
   const fetch = makeFetch({ byStop: { IT: [{ name: 'A2', arrivalTime: '9', nextArrivalTime: '19' }] }, publicStops });
   installGlobals(fetch, FROZEN_NOW);
   const env = { ...key(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test', TRIPS: makeDurableObjects(Trip) };
-  const call = async (path, init = {}) => {
-    const ctx = makeCtx();
-    const res = await worker.fetch(new Request(BASE + path, init), env, ctx);
-    await ctx.settle();
-    return res;
-  };
-  const json = { 'content-type': 'application/json' };
-  await call('/api/auth/login', { method: 'POST', headers: json, body: JSON.stringify({ email: 'you@u.nus.edu' }) });
-  const verify = await call('/auth/verify', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: `t=${env.EMAIL.lastToken()}`,
-  });
-  const cookie = verify.headers.get('set-cookie').split(';')[0];
+  const cookie = await cookieFor(env);
   const manual = [{ day: 4, arriveByMin: 560, endMin: 620, to: 'KR-MRT', label: 'Lunch @ KR MRT', venue: '' }];
   const profile = { home: { stops: ['PGP'] }, manual, publicBuses: true };
-  assert.equal((await call('/api/me/profile', { method: 'PUT', headers: { cookie, ...json }, body: JSON.stringify(profile) })).status, 200);
+  assert.equal((await send(env, '/api/me/profile', { method: 'PUT', cookie, body: profile })).status, 200);
   const q = `?lat=${AT_IT.lat}&lon=${AT_IT.lon}`;
-  const before = await call(`/api/me/next${q}`, { headers: { cookie } }).then((r) => r.json());
+  const before = await send(env, `/api/me/next${q}`, { cookie }).then((r) => r.json());
   assert.equal(before.leave.svc, '95');
   assert.equal(before.leave.paid, true);
-  const on = await call(`/api/me/signal${q}`, {
+  const on = await send(env, `/api/me/signal${q}`, {
     method: 'POST',
-    headers: { cookie, ...json },
-    body: JSON.stringify({ kind: 'boarded', lat: AT_IT.lat, lon: AT_IT.lon }),
+    cookie,
+    body: { kind: 'boarded', lat: AT_IT.lat, lon: AT_IT.lon },
   }).then((r) => r.json());
   assert.equal(on.card.phase, 'riding');
   assert.equal(on.card.ride?.svc, '95');
@@ -505,7 +474,7 @@ test('"On it" for a public bus keeps its fare mark and route, so the ride is fol
 
   publicStops[18339] = [{ ServiceNo: '95', buses: [{ etaS: 600, dest: '16009' }] }];
   installGlobals(fetch, FROZEN_NOW + 8 * 60_000);
-  const after = await call('/api/me/next', { headers: { cookie } }).then((r) => r.json());
+  const after = await send(env, '/api/me/next', { cookie }).then((r) => r.json());
   assert.equal(after.card.phase, 'riding');
   assert.equal(after.arriveAt, '2026-08-27T01:10:00Z');
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
-import worker from '../src/index.ts';
+import { cookieFor, pairPhone, send } from './_caller.mjs';
 import {
   HOME_GRACE_MS,
   TRIP_TIMEOUT_MS,
@@ -28,7 +28,6 @@ import { withoutMeasuredHeadways } from './_headways.mjs';
 
 withoutMeasuredHeadways();
 
-const BASE = 'https://bus.example.test';
 const THU = 4;
 const FEED = {};
 for (const code of ['PGP', 'PGPR', 'COM3', 'UTOWN', 'KR-MRT', 'CLB']) {
@@ -48,37 +47,10 @@ async function setup(profile = PROFILE, { trips = true, feed = FEED } = {}) {
   const clock = (ms) => installGlobals(fetchImpl, ms);
   const TRIPS = makeDurableObjects(Trip, () => env);
   const env = { ...makeEnv(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test', ...(trips ? { TRIPS } : {}) };
-  const call = async (path, { method = 'GET', token, cookie, body, headers: extra = {} } = {}) => {
-    const headers = { ...extra };
-    if (token) headers.authorization = `Bearer ${token}`;
-    if (cookie) headers.cookie = cookie;
-    if (body !== undefined) headers['content-type'] = 'application/json';
-    const ctx = makeCtx();
-    const res = await worker.fetch(
-      new Request(BASE + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }),
-      env,
-      ctx,
-    );
-    await ctx.settle();
-    await env.TRIPS?.settle();
-    return res;
-  };
-  await call('/api/auth/login', { method: 'POST', body: { email: 'you@u.nus.edu' } });
-  const verify = await worker.fetch(
-    new Request(`${BASE}/auth/verify`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: `t=${env.EMAIL.lastToken()}`,
-    }),
-    env,
-    makeCtx(),
-  );
-  const cookie = verify.headers.get('set-cookie').split(';')[0];
+  const call = (path, options) => send(env, path, options);
+  const cookie = await cookieFor(env);
   assert.equal((await call('/api/me/profile', { method: 'PUT', cookie, body: profile })).status, 200);
-  const pair = async (name) => {
-    const { code } = await (await call('/api/me/pair-code', { method: 'POST', cookie })).json();
-    return (await (await call('/api/pair', { method: 'POST', body: { code, name } })).json()).token;
-  };
+  const pair = (name) => pairPhone(env, cookie, name);
   const phone = await pair('Pixel');
   const mac = await pair('MacBook');
   const next = async (token, q = '') => (await call(`/api/me/next${q}`, { token })).json();
