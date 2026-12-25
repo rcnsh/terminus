@@ -1928,7 +1928,8 @@ map; and Settings. It uses the same routes as the account page, with the session
   only once the old one has faded out, so an address that returns to that
   tab meanwhile (Back, or its button) stops the fade and drops the switch;
   otherwise the screen would end on the other tab with the address on this
-  one (web-tab-back.test.js).
+  one. A change to a third tab meanwhile stops the fade before it and
+  starts its own, so one fade runs at a time (web-tab-back.test.js).
 - **When Now asks again** (`app/timing.js`, tested by web-timing.test.js).
   Every 30 s while Now is on screen, with Today at most every 2 minutes
   (`DAY_MS`: each is an answer per class on the server), and sooner at the

@@ -1043,6 +1043,7 @@ async function showTab(event) {
   const animate = from !== null && document.visibilityState === 'visible';
   if (from !== null) scrolled[from] = window.scrollY;
   if (animate) {
+    leaving?.cancel();
     const out = fadeOut(views[from]);
     leaving = out;
     await out.finished.catch(() => {});
