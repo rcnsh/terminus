@@ -66,7 +66,7 @@ enum ProfileLists {
 @MainActor
 @Observable
 final class SetupModel {
-    private(set) var profile: [String: Any]?
+    private(set) var profile: [String: Any]? { didSet { if picked?.stops != homeStops { picked = nil } } }
     private(set) var campus: Campus?
     @ObservationIgnored private var campusChanges = 0
     var message: String?
@@ -75,6 +75,7 @@ final class SetupModel {
     private(set) var devices: [Device]?
     private(set) var pairCode: String?
     private var pairCodeAt = Date()
+    private var onAccountBeforeCode: Set<String>?
     static let pairCodeS: TimeInterval = 10 * 60
     private(set) var busy = false
     private(set) var unplaced: [Unplaced] = []
@@ -149,6 +150,8 @@ final class SetupModel {
         unplaced = []
         devices = nil
         pairCode = nil
+        onAccountBeforeCode = nil
+        picked = nil
         added = nil
         me = nil
         choices = nil
@@ -226,7 +229,12 @@ final class SetupModel {
     var share: String? { profile?["share"] as? String }
     var importedClasses: Int { (profile?["trips"] as? [Any])?.count ?? 0 }
 
-    var residence: Campus.Residence? { campus?.residences.first { $0.stops == homeStops } }
+    private var picked: Campus.Residence?
+
+    var residence: Campus.Residence? {
+        let sharing = campus?.residences.filter { $0.stops == homeStops } ?? []
+        return sharing.first { $0.code == picked?.code } ?? sharing.first
+    }
 
     struct Limits: Sendable {
         var homeStops = 3
@@ -249,6 +257,7 @@ final class SetupModel {
 
     func setHomeStops(_ stops: [String]) {
         let home = Array(stops.prefix(limits.homeStops))
+        picked = nil
         edit { $0["home"] = home.isEmpty ? NSNull() : ["stops": home] }
     }
 
@@ -271,6 +280,7 @@ final class SetupModel {
             $0["home"] = ["stops": stops]
             $0["homeWalkMin"] = walk
         }
+        picked = homeStops == stops ? r : nil
     }
 
     nonisolated static func homeWalk(_ r: Campus.Residence, within range: ClosedRange<Int>) -> Int {
@@ -761,15 +771,18 @@ final class SetupModel {
         await flush()
     }
 
-    func loadDevices() async {
-        guard let (api, s) = mine() else { return }
+    @discardableResult
+    func loadDevices() async -> [Device]? {
+        guard let (api, s) = mine() else { return nil }
         do {
             let d = try await api.devices()
-            guard current(s) else { return }
+            guard current(s) else { return nil }
             devices = d
+            return d
         } catch {
-            guard current(s) else { return }
+            guard current(s) else { return nil }
             message = failureMessage(error)
+            return nil
         }
     }
 
@@ -791,9 +804,12 @@ final class SetupModel {
         guard let (api, s) = mine() else { return }
         busy = true
         defer { busy = false }
+        let before = await loadDevices()
+        guard current(s) else { return }
         do {
             let code = try await api.pairCode()
             guard current(s) else { return }
+            onAccountBeforeCode = before.map { Set($0.map(\.id)) }
             pairCode = code
             pairCodeAt = Date()
             message = nil
@@ -811,8 +827,8 @@ final class SetupModel {
 
     var added: String?
 
-    func waitForNewDevice() async {
-        let known = Set((devices ?? []).map(\.id))
+    func waitForNewDevice(every poll: Duration = .seconds(3)) async {
+        var known = onAccountBeforeCode
         let code = pairCode
         let s = session()
         let until = pairCodeAt.addingTimeInterval(Self.pairCodeS)
@@ -823,12 +839,16 @@ final class SetupModel {
                 await loadDevices()
                 return
             }
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: poll)
             guard !Task.isCancelled, pairCode == code else { continue }
             guard let (api, _) = mine() else { return }
             guard let now = try? await api.devices() else { continue }
             guard current(s) else { return }
-            if let added = now.first(where: { !known.contains($0.id) }) {
+            guard let before = known else {
+                known = Set(now.map(\.id))
+                continue
+            }
+            if let added = now.first(where: { !before.contains($0.id) }) {
                 self.added = added.name ?? L("Device")
                 try? await Task.sleep(for: .seconds(1.2))
                 guard current(s) else { return }

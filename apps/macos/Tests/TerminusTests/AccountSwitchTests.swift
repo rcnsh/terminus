@@ -368,6 +368,32 @@ extension TokenStoreTests {
         await until { app.plan?.label == "CARD OF B" }
     }
 
+    @MainActor @Test func aResidencePickedUnderOneAccountIsNotShownForAnotherWithTheSameStops() async throws {
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        app.popoverOpen = false
+        for token in [tokenA, tokenB] {
+            FakeServer.answer("/api/campus", to: token, with: try campusReply())
+            FakeServer.answer("/api/me/profile", to: token, with: #"{"lang":"auto","home":{"stops":["UTOWN"]}}"#)
+        }
+        let settings = SetupModel(app: app)
+        await settings.load()
+        #expect(settings.residence?.code == "UTR")
+        let tembusu = try #require(settings.campus?.residences.first { $0.code == "TEMBUSU" })
+        settings.setResidence(tembusu)
+        await settings.flush()
+        #expect(settings.residence?.code == "TEMBUSU")
+        try await Task.sleep(for: .milliseconds(200))
+        try replaceOnDisk(with: tokenB)
+        FakeServer.hold("/api/me/next", "/api/me/day")
+        await settings.load()
+        #expect(!settings.stale && settings.homeStops == ["UTOWN"] && app.session == 2)
+        #expect(settings.residence?.code == "UTR", "the other account never picked Tembusu")
+        FakeServer.release("/api/me/next")
+        FakeServer.release("/api/me/day")
+        await until { app.plan?.label == "CARD OF B" }
+    }
+
     @MainActor @Test(arguments: ["undo", "clear", "feedback", "import", "code", "device"])
     func aButtonInSettingsIsNotSentWithTheNewToken(_ button: String) async throws {
         let (app, settings) = try await settingsOfA()
