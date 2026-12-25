@@ -11,7 +11,6 @@ import {
   endOfDayMs,
   loadDay,
   needsWatch,
-  saveSignals,
   seenOnBus,
   sgtDate,
   updateTrip,
@@ -1312,7 +1311,7 @@ test('a Trip object that never answers costs the card its trip state, not the ca
   console.error = () => {};
   t.after(() => (console.error = error));
   const day = loadDay(env, 'u1', FROZEN_NOW);
-  const save = saveSignals(env, 'u1', [{ key: 'k', rec: null }], FROZEN_NOW);
+  const save = updateTrip(env, 'u1', { items: [{ key: 'k', rec: null }] }, FROZEN_NOW);
   const clear = clearTrip(env, 'u1');
   t.mock.timers.tick(TRIP_TIMEOUT_MS);
   assert.equal(await day, null, 'no state, as when the object fails');
@@ -1500,7 +1499,7 @@ test('the Trip object answers a request without waiting for KV: no request to it
   kv.get = (key, ...rest) => (reads.push(key), get(key, ...rest));
   const trips = makeDurableObjects(Trip, { ...makeEnv(kv), DB: makeD1() });
   const env = { TRIPS: trips };
-  await saveSignals(env, 'u', [{ key: 'home:1080', rec: { kind: 'skipped', at: FROZEN_NOW } }], FROZEN_NOW);
+  await updateTrip(env, 'u', { items: [{ key: 'home:1080', rec: { kind: 'skipped', at: FROZEN_NOW } }] }, FROZEN_NOW);
   assert.equal((await loadDay(env, 'u', FROZEN_NOW)).trips['home:1080'].kind, 'skipped');
   await clearTrip(env, 'u');
   assert.deepEqual(reads, []);

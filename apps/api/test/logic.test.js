@@ -10,7 +10,6 @@ import CONNECTX_FIXTURE from './fixtures/connectx-ShuttleService-COM3.json' with
 import {
   candidateStops,
   confidence,
-  haversineM,
   indexGraph,
   pickAlt,
   reach,
@@ -20,7 +19,8 @@ import {
   walkAllTheWayS,
   nearStopWalks,
 } from '../src/answer/resolve.ts';
-import { hhmmToMin, mergeServiceHours, inService } from '../src/answer/hours.ts';
+import { haversineM } from '../src/geo.ts';
+import { hhmmToMin, mergeServiceHours, inService, serviceEndsAt } from '../src/answer/hours.ts';
 import { resolveBerths } from '../src/answer/departures.ts';
 import {
   arrivalsProblem,
@@ -1199,8 +1199,7 @@ test('normalize handles the raw ConnectX ShuttleService shape', () => {
 
   const d2s = out.filter((a) => a.svc === 'D2' && a.berth === 'COM3-D2-S');
   assert.ok(d2s.length >= 2, 'the full upcoming list, not just first+next');
-  assert.equal(d2s[0].etaS, 24055);
-  assert.notEqual(d2s[0].etaS, 24060, 'the rounded minutes value would be 24060');
+  assert.equal(d2s[0].etaS, 24055, 'the rounded minutes value would be 24060');
   assert.ok(
     d2s.every((a) => a.plate && a.plate.startsWith('PD')),
     'plates carry through',
@@ -1232,23 +1231,20 @@ test('a place served by two stops: any bus to either one counts, the shorter rid
   }
 });
 
-test('inside a residence, only its own stops are offered, walked by the paths (PGP, not KR MRT over the hill)', async () => {
-  const { candidateStops, walkAllTheWayS } = await import('../src/answer/resolve.ts');
-  const { default: g } = await import('../data/stops.json', { with: { type: 'json' } });
+test('inside a residence, only its own stops are offered, walked by the paths (PGP, not KR MRT over the hill)', () => {
   const dorm = { lat: 1.291519, lon: 103.782764, originCode: null };
-  const codes = candidateStops(g, { ...dorm, to: 'UTOWN' }).map((c) => c.stop.code);
+  const codes = candidateStops(realGraph, { ...dorm, to: 'UTOWN' }).map((c) => c.stop.code);
   assert.ok(!codes.includes('KR-MRT') && !codes.includes('KR-MRT-OPP'), codes.join());
   assert.ok(codes.includes('PGPR'));
   assert.ok(
-    walkAllTheWayS(g, { ...dorm, to: 'KR-MRT' }, null) / 60 >= 10,
+    walkAllTheWayS(realGraph, { ...dorm, to: 'KR-MRT' }, null) / 60 >= 10,
     'out through the hall: well over the 6 min a straight line gives',
   );
-  const out = candidateStops(g, { lat: 1.2935, lon: 103.7838, originCode: null, to: 'UTOWN' }).map((c) => c.stop.code);
+  const out = candidateStops(realGraph, { lat: 1.2935, lon: 103.7838, originCode: null, to: 'UTOWN' }).map((c) => c.stop.code);
   assert.ok(out.includes('KR-MRT'), 'outside every residence nothing changes');
 });
 
-test("a window that crosses midnight still runs after it, by yesterday's hours", async () => {
-  const { serviceEndsAt } = await import('../src/answer/hours.ts');
+test("a window that crosses midnight still runs after it, by yesterday's hours", () => {
   const graph = { ...realGraph, serviceHours: { X: { weekday: ['07:00', '01:00'], saturday: ['08:00', '23:00'], sunday: null } } };
   const sgt = (d, h, m) => Date.UTC(2026, 7, d, h - 8, m);
   assert.equal(inService(graph, 'X', sgt(29, 0, 30)), true, "Sat 00:30: Friday's service");

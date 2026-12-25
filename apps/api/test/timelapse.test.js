@@ -631,7 +631,7 @@ test('at the close the day goes to R2 and the recorder is emptied', async () => 
   assert.equal(file.samples.length, samples);
   assert.equal(file.date, DATE);
   assert.equal(h.ns.alarms.has(DATE), false, 'no alarm left');
-  assert.deepEqual(await status(h), { date: null, samples: 0, state: 'idle' }, 'storage cleared');
+  assert.deepEqual(await status(h), { samples: 0, state: 'idle' }, 'storage cleared');
   await ensureRecorder(h.env, sgt('2026-08-28', '06:30'));
   assert.deepEqual([...h.ns.alarms.keys()], ['2026-08-28'], "the next morning's cron starts the next day, not this one");
 });
@@ -639,7 +639,7 @@ test('at the close the day goes to R2 and the recorder is emptied', async () => 
 test('asking about a day nobody recorded leaves no storage behind', async () => {
   const h = harness();
   const date = '2026-08-20';
-  assert.deepEqual(await status(h, date), { date: null, samples: 0, state: 'idle' });
+  assert.deepEqual(await status(h, date), { samples: 0, state: 'idle' });
   assert.equal((await h.ns.get(date).fetch(`https://timelapse.internal/day?date=${date}`)).status, 404);
   assert.equal((await (await start(h, date)).json()).state, 'closed', "a past day's start has nothing to begin");
   const tables = h.ns.instances.get(date).storage.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray();
@@ -676,7 +676,7 @@ test('a close that fails anywhere keeps the day and tries again, for a week; the
   assert.equal((await status(g)).samples, RUNNING.length, 'still held after six days');
   await runUntil(g, close + 8 * 86_400_000);
   assert.equal(g.ns.alarms.has(DATE), false);
-  assert.deepEqual(await status(g), { date: null, samples: 0, state: 'idle' }, 'storage deleted');
+  assert.deepEqual(await status(g), { samples: 0, state: 'idle' }, 'storage deleted');
 });
 
 test("a past day whose alarm is gone is woken by the next morning's cron and written", async () => {
@@ -720,7 +720,7 @@ test("a day still retrying a week after its close is cleaned up by the next morn
   assert.equal(h.ns.alarms.get(DATE), morning, 'the morning after the give-up deadline still asks this day');
   await h.ns.fireDue(morning);
   assert.equal(h.ns.alarms.has(DATE), false);
-  assert.deepEqual(await status(h), { date: null, samples: 0, state: 'idle' }, 'storage deleted');
+  assert.deepEqual(await status(h), { samples: 0, state: 'idle' }, 'storage deleted');
 });
 
 test('the tables are made once, /status counts nothing, and the close drops them for good', async () => {
@@ -741,7 +741,7 @@ test('the tables are made once, /status counts nothing, and the close drops them
   Date.now = () => close;
   await h.ns.fireDue(close);
   assert.ok(h.bucket._written.has(`timelapse/${DATE}.json.gz`));
-  assert.deepEqual(await status(h), { date: null, samples: 0, state: 'idle' });
+  assert.deepEqual(await status(h), { samples: 0, state: 'idle' });
   assert.deepEqual(
     exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray(),
     [],

@@ -16,6 +16,7 @@ apps/api/
     timing.ts         Where a request's time goes: phases, every binding call timed and counted (Server-Timing); how many calls a run of the cron has left
     timings-contract.ts  What a client timing may be: metrics, limits (route and spec read it)
     whereabouts.ts    Which data centre code runs in, and what an object answers a probe
+    within.ts         Giving up on a promise after so many ms, with the caller's own error
     routes.ts         Every API route's label, and what its Server-Timing may say
     openapi.ts        OpenAPI 3.1 spec (a test fails if routes drift from it); its paths,
                       schemas, shared parts and the /docs page are in openapi/

@@ -5,6 +5,7 @@ import { json } from '../http.ts';
 import { buildCampusMap } from './campus.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { sgtDate, sgtMidnight as midnightOf } from '../timetable/calendar.ts';
+import { within } from '../within.ts';
 
 export interface Hours {
   start: string;
@@ -67,7 +68,6 @@ export const Q = 100_000;
 export const ORIGIN = { lat: 1.29, lon: 103.77 };
 
 export interface SampleBus {
-  plate: string;
   lat: number;
   lon: number;
   along: number | null;
@@ -162,11 +162,11 @@ const CRON_MS = 15 * 60_000;
 const RECORDER_WAIT_MS = 10_000;
 
 function askRecorder(stub: DurableObjectStub, path: string, init?: RequestInit): Promise<Response> {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('the timelapse recorder did not answer')), RECORDER_WAIT_MS);
-  });
-  return Promise.race([stub.fetch(`https://timelapse.internal${path}`, init), late]).finally(() => clearTimeout(timer));
+  return within(
+    RECORDER_WAIT_MS,
+    stub.fetch(`https://timelapse.internal${path}`, init),
+    () => new Error('the timelapse recorder did not answer'),
+  );
 }
 
 export function recorderFor(env: Env, date: string): DurableObjectStub | null {
@@ -188,7 +188,6 @@ export async function ensureRecorder(env: Env, nowMs: number): Promise<void> {
 const DAY_PATH = /^\/api\/timelapse\/days\/(\d{4}-\d{2}-\d{2})$/;
 
 export interface RecorderStatus {
-  date: string | null;
   samples: number;
   state: string;
 }

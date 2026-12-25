@@ -12,6 +12,7 @@ import { STEP } from '../config.ts';
 import { answerFor, collectArrivals } from '../answer/answer.ts';
 import { withTimedBindings } from '../timing.ts';
 import { probeAnswer } from '../whereabouts.ts';
+import { within } from '../within.ts';
 import { type Rowed, type RowedAsk, endDayRow, readsDayRows, writeDayRow } from '../answer/triprow.ts';
 
 export const MAX_DAY_TRIPS = 32;
@@ -63,13 +64,7 @@ const owedAfter = (last?: Row): Row => ({ rev: Math.max((last?.rev ?? 0) + 1, Da
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-function within<T>(ms: number, work: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('trip row timed out')), ms);
-  });
-  return Promise.race([work, late]).finally(() => timer && clearTimeout(timer));
-}
+const rowLate = () => new Error('trip row timed out');
 
 export class Trip {
   private rowQueue: Promise<unknown> = Promise.resolve();
@@ -432,7 +427,7 @@ export class Trip {
     if (!row?.owed) return true;
     if (!db || !day || !userId) return false;
     try {
-      await within(ROW_TIMEOUT_MS, writeDayRow(db, userId, day, row.rev));
+      await within(ROW_TIMEOUT_MS, writeDayRow(db, userId, day, row.rev), rowLate);
     } catch (err) {
       console.error('trip row not written', err instanceof Error ? err.message : typeof err);
       return false;
@@ -474,7 +469,7 @@ export class Trip {
     const db = this.env?.DB;
     if (!db) return;
     try {
-      await within(ROW_TIMEOUT_MS, endDayRow(db, userId, date));
+      await within(ROW_TIMEOUT_MS, endDayRow(db, userId, date), rowLate);
     } catch (err) {
       console.error('trip row not ended', err instanceof Error ? err.message : typeof err);
     }

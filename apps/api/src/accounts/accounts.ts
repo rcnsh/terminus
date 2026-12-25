@@ -2,7 +2,7 @@ import type { DayRecord } from '../answer/trip.ts';
 import { dayFromRow } from '../answer/triprow.ts';
 import { exportOutcomes } from './outcomes.ts';
 import type { Env } from '../types.ts';
-import { DEVICE_IDLE_MS } from '../ops/monitor.ts';
+import { DEVICE_IDLE_MS } from '../ops/sweeps.ts';
 import { mailName } from '../site/site.ts';
 import { isBeta, linkOrigin } from '../origin.ts';
 import { m } from '../i18n.ts';
@@ -10,6 +10,7 @@ import { TTL } from '../config.ts';
 import { onlyCookie } from '../cookies.ts';
 import { kvMemo } from '../memo.ts';
 import { inBackground } from '../timing.ts';
+import { within } from '../within.ts';
 import { evenIfAbandoned, outliveRequest } from '../afterwards.ts';
 import { COPIES_COLUMN, carryCopies, copied, copiesOn } from '../kvcopies.ts';
 import { holdsCalendar } from '../timetable/calendarsync.ts';
@@ -232,15 +233,7 @@ export async function handOver(
 
 export async function sendMail(env: Env, msg: EmailMessageBuilder): Promise<void> {
   if (!env.EMAIL) throw new Error('email sending not configured');
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new MailTimeout('email send timed out')), MAIL_TIMEOUT_MS);
-  });
-  try {
-    await Promise.race([env.EMAIL.send(msg), timeout]);
-  } finally {
-    if (timer !== null) clearTimeout(timer);
-  }
+  await within(MAIL_TIMEOUT_MS, env.EMAIL.send(msg), () => new MailTimeout('email send timed out'));
 }
 
 async function sendLink(env: Env, email: string, link: string, code: string, origin: string): Promise<void> {

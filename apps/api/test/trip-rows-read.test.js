@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW } from './_stubs.mjs';
 import { LATER, PROFILE, TRIP, tripWorld } from './_tripworld.mjs';
-import { endOfDayMs, loadDay, saveSignals, sgtDate, updateTrip } from '../src/answer/trip.ts';
+import { endOfDayMs, loadDay, sgtDate, updateTrip } from '../src/answer/trip.ts';
 
 const NEXT = '/api/me/next';
 const on = (over = {}) => tripWorld({ ...over, extra: { TRIP_ROWS: 'on', ...over.extra } });
@@ -258,7 +258,7 @@ test('a card that read the object before a tap cannot put the older day back in 
 test('an object that does not answer leaves no row, so the next card asks again', async (t) => {
   quiet(t);
   const { env, call, phone } = await on();
-  await saveSignals(env, 'u', [{ key: TRIP, rec: { kind: 'skipped', at: FROZEN_NOW } }], FROZEN_NOW);
+  await updateTrip(env, 'u', { items: [{ key: TRIP, rec: { kind: 'skipped', at: FROZEN_NOW } }] }, FROZEN_NOW);
   await env.TRIPS.settle();
   env.DB._db.exec('DELETE FROM trip_days');
   const { get } = env.TRIPS;
@@ -288,8 +288,8 @@ test('a change from before midnight that lands after it leaves the new day reada
   const { env, clock } = await on();
   const midnight = endOfDayMs(FROZEN_NOW);
   clock(midnight + 1_000);
-  await saveSignals(env, 'u', [{ key: 'new', rec: { kind: 'skipped', at: midnight } }], midnight + 1_000);
-  await saveSignals(env, 'u', [{ key: 'old', rec: { kind: 'skipped', at: midnight } }], midnight - 1_000);
+  await updateTrip(env, 'u', { items: [{ key: 'new', rec: { kind: 'skipped', at: midnight } }] }, midnight + 1_000);
+  await updateTrip(env, 'u', { items: [{ key: 'old', rec: { kind: 'skipped', at: midnight } }] }, midnight - 1_000);
   await env.TRIPS.settle();
   assert.deepEqual(Object.keys(JSON.parse(rowOf(env).day).trips), ['new']);
 });

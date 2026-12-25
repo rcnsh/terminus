@@ -26,8 +26,6 @@ import { type StoppedReason, headwayFor, inService, serviceClosedAt, serviceEnds
 import { type HomeWalk, atHome, residenceStops } from './residences.ts';
 import { ON_TIME_SLACK_S } from '../timetable/profile.ts';
 
-export { haversineM };
-
 const indexCache = new WeakMap<Graph, GraphIndex>();
 
 export function indexGraph(graph: Graph): GraphIndex {
@@ -414,15 +412,11 @@ export interface BoardRow {
   toText: string;
 }
 
-interface NearbyTimes {
-  at: string;
-}
-
 export type NearbyRow = Omit<BoardRow, 'later'> & {
   dest?: string;
   destPlace?: string | null;
   at: string | null;
-  later: (BoardRow['later'][number] & NearbyTimes)[];
+  later: (BoardRow['later'][number] & { at: string })[];
 };
 
 export const NEARBY_LATER = 2;
@@ -686,13 +680,12 @@ export function scoreOptions(
   opts: { openBy?: number; transfers?: TransferRoute[]; walkWeight?: number } = {},
 ): ScoredOption[] {
   const out: ScoredOption[] = [];
-  const legOpts = opts.openBy !== undefined ? { openBy: opts.openBy } : {};
 
   for (const r of opts.transfers ?? []) {
-    const s1 = scoreLeg(graph, r.leg1, arrivalsByStop.get(r.origin.code), nowMs, readyS(r), legOpts);
+    const s1 = scoreLeg(graph, r.leg1, arrivalsByStop.get(r.origin.code), nowMs, readyS(r), opts);
     if (!s1) continue;
     const reachS = s1.boardS + s1.rideS;
-    const s2 = scoreLeg(graph, r.leg2, arrivalsByStop.get(r.board.code), nowMs, reachS + r.crossS + TRANSFER.changeBufferS, legOpts);
+    const s2 = scoreLeg(graph, r.leg2, arrivalsByStop.get(r.board.code), nowMs, reachS + r.crossS + TRANSFER.changeBufferS, opts);
     if (!s2) continue;
     out.push({
       stop: r.origin,
@@ -733,7 +726,7 @@ export function scoreOptions(
   for (const c of candidates) {
     const sa = arrivalsByStop.get(c.stop.code);
     for (const leg of c.legs) {
-      const s = scoreLeg(graph, leg, sa, nowMs, readyS(c), legOpts);
+      const s = scoreLeg(graph, leg, sa, nowMs, readyS(c), opts);
       if (!s) continue;
       out.push({
         stop: c.stop,
