@@ -182,9 +182,7 @@ final class SettingsUITests: XCTestCase {
         field.tap()
         field.typeText("not a link")
         app.buttons["settings.import"].tap()
-        XCTAssertTrue(
-            app.otherElements["settings.toast"].waitForExistence(timeout: 8)
-                || app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'NUSMods'")).count > 1)
+        XCTAssertTrue(app.staticTexts["Not a valid NUSMods share link."].waitForExistence(timeout: 8))
         shot("settings-timetable-import-refused", app)
     }
 
