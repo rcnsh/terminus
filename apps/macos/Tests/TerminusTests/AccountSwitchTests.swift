@@ -372,15 +372,17 @@ extension TokenStoreTests {
         let app = await signedInWithoutAnEmail()
         defer { quit(app) }
         app.popoverOpen = false
+        let home = { (residence: String) in #"{"lang":"auto","home":{"stops":["UTOWN"],"residence":"\#(residence)"}}"# }
         for token in [tokenA, tokenB] {
             FakeServer.answer("/api/campus", to: token, with: try campusReply())
-            FakeServer.answer("/api/me/profile", to: token, with: #"{"lang":"auto","home":{"stops":["UTOWN"]}}"#)
+            FakeServer.answer("/api/me/profile", to: token, with: home("UTR"))
         }
         let settings = SetupModel(app: app)
         await settings.load()
         #expect(settings.residence?.code == "UTR")
         let tembusu = try #require(settings.campus?.residences.first { $0.code == "TEMBUSU" })
         settings.setResidence(tembusu)
+        FakeServer.answer("/api/me/profile", to: tokenA, with: home("TEMBUSU"))
         await settings.flush()
         #expect(settings.residence?.code == "TEMBUSU")
         try await Task.sleep(for: .milliseconds(200))

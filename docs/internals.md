@@ -5743,7 +5743,9 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   once, before anything is said, and the save is never sent again: if it is
   what was sent, it counts as saved, whatever order the server put the classes
   and one-off trips in, with the names of classes and favourites tidied as it
-  tidies them ("Names are tidied one way" above), and leaving out
+  tidies them ("Names are tidied one way" above), with whichever residence
+  the server names for home stops sent with none (`home.residence`, which a
+  server from before it leaves out), and leaving out
   its `limits` and one-off trips of days gone by (`ProfileLists.landed`). If
   it isn't, what was read is what the window then holds. If that read fails,
   the window goes back to what it held and the reason said is the save's. A
