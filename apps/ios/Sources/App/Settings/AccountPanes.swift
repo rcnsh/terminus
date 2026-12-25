@@ -353,12 +353,25 @@ struct SettingsFeedbackPane: View {
     @State private var sending = false
     @State private var result: String?
     @State private var sent = false
+    @State private var left = ""
     @FocusState private var focused: Bool
 
     static let limit = 1000
     static let near = 900
     static func length(_ s: String) -> Int { s.utf16.count }
     static func clipped(_ s: String) -> String { clippedUTF16(s, limit) }
+
+    static func send(_ note: Binding<String>, with model: SettingsModel) async -> String? {
+        let sent = note.wrappedValue
+        let failure = await model.sendFeedback(sent)
+        if failure == nil { note.wrappedValue = left(note.wrappedValue, after: sent) }
+        return failure
+    }
+
+    static func left(_ note: String, after sent: String) -> String {
+        guard note.hasPrefix(sent) else { return note }
+        return String(note.dropFirst(sent.count).drop(while: \.isWhitespace))
+    }
 
     var body: some View {
         if let email = app.email {
@@ -398,7 +411,7 @@ struct SettingsFeedbackPane: View {
                         .frame(minHeight: 160)
                         .onChange(of: note) { _, v in
                             if Self.length(v) > Self.limit { note = Self.clipped(v) }
-                            if !v.isEmpty { sent = false }
+                            if v != left { sent = false }
                         }
                         .accessibilityLabel(L("Ideas or problems"))
                         .accessibilityIdentifier("settings.feedbackNote")
@@ -415,9 +428,9 @@ struct SettingsFeedbackPane: View {
                         result = nil
                         focused = false
                         Task {
-                            result = await model.sendFeedback(note)
+                            result = await Self.send($note, with: model)
                             sent = result == nil
-                            if sent { note = "" }
+                            if sent { left = note }
                             sending = false
                         }
                     }
