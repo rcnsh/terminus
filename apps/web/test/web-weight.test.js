@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PUBLIC, read, web } from './_web.mjs';
+import { PUBLIC, importsOf, read, web } from './_web.mjs';
 import { shellPaths } from '../../api/scripts/deploy/shell.mjs';
 
 const MOST = {
@@ -26,12 +26,6 @@ const MAP_FILES = {
 
 const kB = (bytes) => Math.ceil(bytes / 1_000);
 const attr = (tag, name) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
-
-function importsOf(file) {
-  return [...read(file).matchAll(/(?:^|[;\s])import\s*(?:[\w$*{}\s,]+?\s*from\s*)?(['"])([^'"]+)\1/gm)].map((m) =>
-    m[2].startsWith('/') ? m[2] : path.posix.join(path.posix.dirname(file), m[2]),
-  );
-}
 
 function filesOf(page) {
   const files = new Set();

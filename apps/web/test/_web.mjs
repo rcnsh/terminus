@@ -1,10 +1,17 @@
 import { registerHooks } from 'node:module';
 import fs from 'node:fs';
+import path from 'node:path';
 import vm from 'node:vm';
 import { Window } from 'happy-dom';
 
 export const PUBLIC = new URL('../public/', import.meta.url);
 export const read = (p) => fs.readFileSync(new URL(p.replace(/^\//, ''), PUBLIC), 'utf8');
+
+export function importsOf(file) {
+  return [...read(file).matchAll(/(?:^|[;\s])import\s*(?:[\w$*{}\s,]+?\s*from\s*)?(['"])([^'"]+)\1/gm)].map((m) =>
+    m[2].startsWith('/') ? m[2] : path.posix.join(path.posix.dirname(file), m[2]),
+  );
+}
 
 registerHooks({
   resolve(spec, ctx, next) {

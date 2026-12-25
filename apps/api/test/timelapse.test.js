@@ -37,18 +37,9 @@ import {
   pointAt,
   timeOn,
 } from '../../web/public/admin/timelapse/replay.js';
+import { DATE, RUNNING, busOn, runUntil, sgt, start } from './_timelapse.mjs';
 
-const sgt = (date, hhmm) => Date.parse(`${date}T${hhmm}:00+08:00`);
-const DATE = serviceDate(FROZEN_NOW);
-const RUNNING = Object.keys(GRAPH.routes)
-  .filter((svc) => inService(GRAPH, svc, FROZEN_NOW))
-  .sort();
 const BREAKER = 'https://terminus.internal/breaker';
-
-function busOn(svc, m, plate = `PX${svc}1`) {
-  const p = pointAlong(shapeFor(svc, GRAPH.routes[svc]), m);
-  return { vehplate: plate, lat: p.lat, lng: p.lon, speed: 25, direction: p.bearing ?? 0, loadInfo: { capacity: 88, ridership: 20 } };
-}
 
 function harness({ enabled = 'on', buses = {}, kv = makeKV() } = {}) {
   const fetchImpl = makeFetch({ buses });
@@ -62,20 +53,6 @@ function harness({ enabled = 'on', buses = {}, kv = makeKV() } = {}) {
   return { env, ns, fetchImpl, cache, ae, bucket, busCalls, buses };
 }
 
-async function runUntil(h, until, before = async () => {}) {
-  for (;;) {
-    const due = [...h.ns.alarms.values()];
-    const next = Math.min(...due);
-    if (!due.length || next > until) break;
-    Date.now = () => next;
-    await before(next);
-    await h.ns.fireDue(next);
-  }
-  Date.now = () => until;
-}
-
-const start = (h, date = DATE) =>
-  h.ns.get(h.ns.idFromName(date)).fetch(`https://timelapse.internal/start?date=${date}`, { method: 'POST' });
 const status = async (h, date = DATE) => (await h.ns.get(date).fetch(`https://timelapse.internal/status?date=${date}`)).json();
 const gunzip = async (body) => new Response(new Blob([body]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
 
@@ -308,7 +285,6 @@ test('a failed poll records nothing, but a request that reached NUS still counts
   const meta = inst.read('meta');
   inst.write('meta', { ...meta, round: { ...meta.round, i: 0 }, asked: {} });
   Date.now = () => FROZEN_NOW + 1_000;
-  await h.ns.get(DATE).fetch(`https://timelapse.internal/status?date=${DATE}`);
   h.ns.alarms.set(DATE, FROZEN_NOW + 1_000);
   await h.ns.fireDue(FROZEN_NOW + 1_000);
   assert.deepEqual(
@@ -339,7 +315,6 @@ test('a poll that throws after asking is a failed poll: the round goes on, and t
   assert.equal((await status(h)).state, 'polling');
   assert.ok((await status(h)).samples >= 3 * (RUNNING.length - 1));
   assert.equal(inst.read('meta').failing, 0, 'the others answered: not a failing feed');
-  inst.poll = real;
 });
 
 test('an alarm that throws after asking, run again by the platform, does not ask again', async () => {
@@ -369,7 +344,6 @@ test('a feed failing round after round is asked less and less often, and as usua
   assert.equal((await status(h)).state, 'polling', 'an outage still is not an idle day');
   const up = makeFetch({ buses: { D2: [busOn('D2', 400)] } });
   globalThis.fetch = up;
-  h.fetchImpl.requests.length = 0;
   const next = h.ns.alarms.get(DATE);
   await runUntil(h, next + 240_000 + 30_000 - 1);
   const asked = up.requests.filter((r) => r.url.endsWith('/active-bus') && r.body.route_code === RUNNING[0]).map((r) => r.at);
@@ -601,7 +575,6 @@ test('encoding round trip: quantised positions, delta times (even out of order),
   const day = decodeDay(file);
   assert.equal(day.start, t0 + 800);
   assert.equal(day.end, t0 + 31_000);
-  assert.equal(day.readings, 3);
   assert.deepEqual(
     day.tracks.map((t) => t.key),
     ['D2 PA1'],

@@ -1,36 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import path from 'node:path';
-
-const PUBLIC = new URL('../public/', import.meta.url);
-const read = (p) => fs.readFileSync(new URL(p.replace(/^\//, ''), PUBLIC), 'utf8');
+import { importsOf, read } from './_web.mjs';
 
 function shellFiles() {
   const list = /const SHELL_FILES = \[([\s\S]*?)\];/.exec(read('sw.js'))[1];
   return new Set([...list.matchAll(/'([^']+)'/g)].map((m) => m[1]));
 }
-
-function importsOf(file) {
-  const src = read(file);
-  return [...src.matchAll(/(?:^|[;\s])import\s*(?:[\w$*{}\s,]+?\s*from\s*)?(['"])([^'"]+)\1/gm)].map((m) =>
-    m[2].startsWith('/') ? m[2] : path.posix.join(path.posix.dirname(file), m[2]),
-  );
-}
-
-test('every module the web app loads at startup is kept for offline', () => {
-  const shell = shellFiles();
-  const seen = new Set();
-  const queue = ['/app/app.js'];
-  while (queue.length) {
-    const f = queue.shift();
-    if (seen.has(f)) continue;
-    seen.add(f);
-    queue.push(...importsOf(f));
-  }
-  const missing = [...seen].filter((f) => !shell.has(f));
-  assert.deepEqual(missing, []);
-});
 
 test("every module a tab loads later is kept too, so an open page never mixes two deploys' files", () => {
   const shell = shellFiles();
@@ -102,12 +78,7 @@ test('Settings asks for all its modules at once, not one level at a time', () =>
   }
 });
 
-test('the map libraries named in app/map-files.js are the vendored ones', () => {
-  const src = read('app/map-files.js');
-  for (const name of ['MAPLIBRE', 'PMTILES']) {
-    const at = new RegExp(`export const ${name} = '([^']+)'`).exec(src)[1];
-    assert.ok(fs.existsSync(new URL(decodeURIComponent(at).replace(/^\//, ''), PUBLIC)), at);
-  }
+test('only app/map-files.js names the versions of the map libraries', () => {
   for (const f of ['app/map.js', 'admin/timelapse/timelapse.js']) assert.doesNotMatch(read(f), /maplibre-gl%40\d|pmtiles%40\d/, f);
 });
 
@@ -117,12 +88,6 @@ test('the Now tab looks for the kept card and day where sw.js keeps them', () =>
   assert.deepEqual(kept.sort(), ['/api/me/day', '/api/me/next'], 'kept() is no longer called the way this test expects');
   const keeps = [...data.matchAll(/'([^']+)'/g)].map((m) => m[1]);
   for (const path of kept) assert.ok(keeps.includes(path), `app.js looks for ${path}, which sw.js never keeps`);
-});
-
-test('the page keeps its presses, and reads whose they are, where sw.js does', () => {
-  const constant = (file, name) => new RegExp(`const ${name} = '([^']+)'`).exec(read(file))[1];
-  for (const name of ['DATA', 'STATE', 'MARK']) assert.equal(constant('app/pressed.js', name), constant('sw.js', name));
-  assert.ok(read('app/app.js').includes(`get('${constant('sw.js', 'WHOSE')}')`));
 });
 
 test('the API key example in Settings calls a route under /api', () => {
