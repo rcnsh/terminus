@@ -432,6 +432,21 @@ struct BoardRow: Decodable, Hashable {
     }
 }
 
+struct StopBoard {
+    let available: Bool
+    let rows: [BoardRow]
+
+    static func parse(_ data: Data) -> StopBoard? {
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let rows: [BoardRow] = (o["board"] as? [[String: Any]] ?? []).compactMap { r in
+            guard let svc = r["svc"] as? String, let eta = r["etaS"] as? Int else { return nil }
+            return BoardRow(
+                svc: svc, etaS: eta, quality: r["quality"] as? String ?? "", eta: (r["eta"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+        }
+        return StopBoard(available: o["available"] as? Bool ?? false, rows: rows)
+    }
+}
+
 struct NearbyStop: Decodable, Identifiable {
     struct Stop: Decodable {
         let code: String
