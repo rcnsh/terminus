@@ -6,6 +6,7 @@ import { memoryStorage, web } from './_web.mjs';
 const { Accounts, attention, derive, keyRows } = await web('admin/views.js');
 const { html, render } = await web('assets/ui.js');
 const { Chart, ticks } = await web('admin/charts.js');
+const { Table } = await web('admin/parts.js');
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -335,4 +336,37 @@ test('a chart of whole counts labels its axis in whole numbers, whatever its hig
     assert.ok(ys[0] === 0 && ys.at(-1) >= top, `${top}: ${ys}`);
   }
   assert.deepEqual(ticks(10, 4, false), [0, 2.5, 5, 7.5, 10], 'a chart of seconds or shares may still step by 2.5');
+});
+
+test('sorting a table keeps the rows with no value last, upwards and downwards', async () => {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  const cols = [
+    { key: 'date', label: 'Day' },
+    { key: 'feed', label: 'Feed', num: true, fmt: (v) => v ?? '—' },
+    { key: 'unsent', label: 'Last one not sent' },
+  ];
+  const rows = [
+    { date: '20 Oct', feed: 5, unsent: 'b' },
+    { date: '21 Oct', feed: null, unsent: null },
+    { date: '22 Oct', feed: 9, unsent: 'c' },
+    { date: '23 Oct', feed: undefined, unsent: undefined },
+    { date: '24 Oct', feed: 7, unsent: 'a' },
+  ];
+  render(html`<${Table} cols=${cols} rows=${rows} />`, root);
+  const column = (i) => [...root.querySelectorAll('tbody tr')].map((tr) => tr.querySelectorAll('td')[i].textContent.trim());
+  const click = async (label) => {
+    [...root.querySelectorAll('th button')].find((b) => b.textContent.includes(label)).click();
+    await settle();
+    return root.querySelector('th[aria-sort]:not([aria-sort="none"])').getAttribute('aria-sort');
+  };
+  assert.equal(await click('Feed'), 'descending');
+  assert.deepEqual(column(1), ['9', '7', '5', '—', '—']);
+  assert.equal(await click('Feed'), 'ascending');
+  assert.deepEqual(column(1), ['5', '7', '9', '—', '—']);
+  assert.equal(await click('Last one not sent'), 'ascending');
+  assert.deepEqual(column(2), ['a', 'b', 'c', '—', '—']);
+  assert.equal(await click('Last one not sent'), 'descending');
+  assert.deepEqual(column(2), ['c', 'b', 'a', '—', '—']);
+  assert.deepEqual(column(0), ['22 Oct', '20 Oct', '24 Oct', '21 Oct', '23 Oct'], 'and in the order they came in');
 });
