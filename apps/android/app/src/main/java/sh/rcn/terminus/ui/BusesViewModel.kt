@@ -112,7 +112,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
             Pull.shouldFetch(answeredAt[key], start) -> fetch()
             else -> return PullOutcome.UpToDate
         }
-        return Pull.outcome(fetched = true, ok = (answeredAt[key] ?: 0) >= start)
+        return Pull.outcome(ok = (answeredAt[key] ?: 0) >= start)
     }
 
     var pinsTimedAt: Long? = null

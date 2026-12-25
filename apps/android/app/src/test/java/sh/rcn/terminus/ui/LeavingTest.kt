@@ -14,9 +14,6 @@ class LeavingTest {
     private val rows = day.items
     private val open = UiState(day = day)
 
-    private fun <T> orders(of: List<T>): List<List<T>> =
-        if (of.size < 2) listOf(of) else of.flatMap { first -> orders(of - first).map { listOf(first) + it } }
-
     private fun picked(n: Int, from: List<DayItem> = rows): List<List<DayItem>> =
         if (n == 0) listOf(emptyList()) else from.flatMapIndexed { i, row -> picked(n - 1, from.drop(i + 1)).map { listOf(row) + it } }
 

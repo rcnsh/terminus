@@ -538,8 +538,6 @@ class Store(context: Context) {
         private const val KEY_NEARBY = "nearby"
         private const val KEY_NEARBY_AT = "nearby-fetched"
         private const val KEY_NEARBY_ERROR = "nearby-error"
-        private const val KEY_LANG = "lang"
-        private const val KEY_THEME = "theme"
         private const val KEY_ANSWER = "answer"
         private const val KEY_FETCHED = "fetched"
         private const val KEY_ERROR = "error"
@@ -564,8 +562,8 @@ class Store(context: Context) {
 
         internal val OUTLASTS_SESSION =
             listOf(
-                KEY_LANG,
-                KEY_THEME,
+                Lang.KEY,
+                Theme.KEY,
                 NewToNus.KEY,
                 KEY_INTENT,
                 Servers.KEY_SERVER,

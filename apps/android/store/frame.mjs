@@ -318,6 +318,24 @@ export function chrome() {
   throw new Error('no Chromium: set CHROME to one');
 }
 
+export function shoot(bin, html, out, w, h, scale) {
+  execFileSync(
+    bin,
+    [
+      '--headless',
+      '--disable-gpu',
+      '--hide-scrollbars',
+      `--force-device-scale-factor=${scale}`,
+      '--allow-file-access-from-files',
+      '--virtual-time-budget=3000',
+      `--window-size=${w},${h}`,
+      `--screenshot=${out}`,
+      pathToFileURL(html).href,
+    ],
+    { stdio: 'ignore' },
+  );
+}
+
 if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const only = process.argv[2];
   const bin = chrome();
@@ -331,21 +349,7 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
         const html = join(tmp, `${lang}-${slide.file}.html`);
         writeFileSync(html, page(index, lang));
         const out = join(outDir, `${slide.file}.png`);
-        execFileSync(
-          bin,
-          [
-            '--headless',
-            '--disable-gpu',
-            '--hide-scrollbars',
-            '--force-device-scale-factor=1',
-            '--allow-file-access-from-files',
-            '--virtual-time-budget=3000',
-            `--window-size=${W},${H}`,
-            `--screenshot=${out}`,
-            pathToFileURL(html).href,
-          ],
-          { stdio: 'ignore' },
-        );
+        shoot(bin, html, out, W, H, 1);
         console.log(`wrote ${out}`);
       }
     });

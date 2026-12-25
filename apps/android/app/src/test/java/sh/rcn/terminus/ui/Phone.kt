@@ -122,3 +122,6 @@ internal class Phone(list: DayPlan = whole) {
         }
     }
 }
+
+internal fun <T> orders(of: List<T>): List<List<T>> =
+    if (of.size < 2) listOf(of) else of.flatMap { first -> orders(of - first).map { listOf(first) + it } }

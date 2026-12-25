@@ -9,7 +9,7 @@ object Theme {
     const val LIGHT = "light"
     const val DARK = "dark"
 
-    private const val KEY = "theme"
+    internal const val KEY = "theme"
 
     private fun prefs(ctx: Context) = terminusPrefs(ctx)
 

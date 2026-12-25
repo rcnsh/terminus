@@ -61,7 +61,7 @@ class MapDataTest {
                     """{"svc": "D2", "color": "#8e44c9", "available": true, "stale": false, "asOf": "2026-10-02T01:00:00Z",
                    "buses": [
                      {"id": "3f9a1c0b7e21", "lat": 1.295, "lon": 103.775, "heading": 92, "moving": true, "crowd": "high", "nextStop": {"code": "COM3", "name": "COM 3"}},
-                     {"id": "aa", "lat": 1.3, "lon": 103.76, "heading": null, "moving": false, "crowd": null, "nextStop": null}
+                     {"id": "aa", "lat": 1.3, "lon": 103.76, "along": null, "heading": null, "moving": false, "crowd": null, "nextStop": null}
                    ]}"""
                 )
             )
@@ -71,6 +71,7 @@ class MapDataTest {
         assertNull(list.buses[1].heading)
         assertNull(list.buses[1].crowd)
         assertNull(list.buses[1].nextStop)
+        assertNull(list.buses[1].along)
         assertFalse(BusList.parse(JSONObject("""{"svc": "K", "available": false, "buses": []}""")).available)
     }
 
@@ -216,6 +217,7 @@ class MapDataTest {
         assertNull("an older API: no plate", list.buses[1].plate)
         assertNull("at a stop: no stretch", list.buses[0].stretch)
         assertEquals(Stretch(812.5, 1100.0, "COM 3"), list.buses[1].stretch)
+        assertEquals(812.5, list.buses[0].along!!, 1e-9)
     }
 
     @Test
@@ -320,20 +322,6 @@ class MapDataTest {
     }
 
     @Test
-    fun busesSayHowFarAlongTheirLineTheyAre() {
-        val list =
-            BusList.parse(
-                JSONObject(
-                    """{"svc": "D2", "available": true, "buses": [
-            {"id": "a", "lat": 1.0, "lon": 103.0, "along": 812.5, "heading": 90, "moving": true, "crowd": null, "nextStop": null},
-            {"id": "b", "lat": 1.0, "lon": 103.0, "along": null, "heading": null, "moving": false, "crowd": null, "nextStop": null}]}"""
-                )
-            )
-        assertEquals(812.5, list.buses[0].along!!, 1e-9)
-        assertNull(list.buses[1].along)
-    }
-
-    @Test
     fun withoutTheMapFileOnlyTheBackgroundStays() {
         val style =
             """{"version": 8, "glyphs": "g", "sources": {"protomaps": {"type": "vector", "url": "pmtiles://https://x/map/campus.pmtiles"}},
@@ -434,9 +422,6 @@ class MapDataTest {
         val east = onCampus.maxOf { svc -> routes.getValue(svc).line.maxOf { it[0] } }
         assertTrue("the stops alone stop short of the east loops' turn", campus.coreBounds(core)[2] < east)
         val (w, s, e, n) = campus.coreExtent(core).toList()
-        for (svc in onCampus) {
-            assertTrue("every point of $svc is in", routes.getValue(svc).line.all { (lon, lat) -> lon in w..e && lat in s..n })
-        }
         val pts = stops.filter { it.code in core }.map { doubleArrayOf(it.lon, it.lat) } + onCampus.flatMap { routes.getValue(it).line }
         val want = listOf(pts.minOf { it[0] }, pts.minOf { it[1] }, pts.maxOf { it[0] }, pts.maxOf { it[1] })
         assertEquals(want, listOf(w, s, e, n))

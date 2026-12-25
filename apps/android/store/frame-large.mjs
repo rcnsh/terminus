@@ -1,9 +1,8 @@
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { SKIES, chrome, head } from './frame.mjs';
+import { SKIES, chrome, head, shoot } from './frame.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fonts = join(here, '../../web/public/assets/fonts');
@@ -217,21 +216,7 @@ try {
         const html = join(tmp, `${name}-${lang}-${slide.file}.html`);
         writeFileSync(html, page(set, name, index, lang));
         const out = join(outDir, `${slide.file}.png`);
-        execFileSync(
-          bin,
-          [
-            '--headless',
-            '--disable-gpu',
-            '--hide-scrollbars',
-            `--force-device-scale-factor=${SCALE}`,
-            '--allow-file-access-from-files',
-            '--virtual-time-budget=3000',
-            `--window-size=${set.W},${set.H}`,
-            `--screenshot=${out}`,
-            pathToFileURL(html).href,
-          ],
-          { stdio: 'ignore' },
-        );
+        shoot(bin, html, out, set.W, set.H, SCALE);
         console.log(`wrote ${out}`);
       }
     });

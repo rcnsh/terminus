@@ -1,7 +1,6 @@
 package sh.rcn.terminus.widget
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,8 +35,6 @@ internal fun stepRows(journey: Journey): Int =
     (if (journey.walk != null) 1 else 0) + (if (journey.bus != null) 1 else 0) + (if (journey.change != null) 1 else 0) + 1
 
 private fun lastUnder(journey: Journey): String? = journey.walkEnd?.let { JourneyText.arriveWhere(journey) } ?: journey.slack
-
-private fun solid(argb: Long) = ColorProvider(Color(argb))
 
 @Composable internal fun headLines(): Int = if (LocalContext.current.resources.configuration.fontScale > 1.15f) 2 else 1
 
@@ -138,7 +135,7 @@ private fun Step(
                             .width(3.dp)
                             .height(STEP - 17.dp)
                             .cornerRadius(1.5.dp)
-                            .background(solid(rail.color))
+                            .background(fixed(rail.color))
                     ) {}
                 null -> {}
             }
