@@ -5,7 +5,7 @@ import { FROZEN_NOW, installGlobals, makeAnalytics, makeCtx, makeDurableObjects,
 import { makeD1, makeEmail } from './_d1.mjs';
 import { unlessStuck } from './_waits.mjs';
 import { serviceAccount } from './_keys.mjs';
-import worker from '../src/index.ts';
+import { cookieFor, pairPhone, send } from './_caller.mjs';
 import { Trip } from '../src/push/tripdo.ts';
 import { armTrips, deleteIdleAccounts, remindTerm } from '../src/ops/monitor.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
@@ -20,7 +20,6 @@ import { withoutMeasuredHeadways } from './_headways.mjs';
 
 withoutMeasuredHeadways();
 
-const BASE = 'https://bus.example.test';
 const THU = 4;
 const at = (h, m) => FROZEN_NOW + ((h - 9) * 60 + m) * 60_000;
 const times = (first, every) => Array.from({ length: 30 }, (_, i) => first + i * every * 60_000);
@@ -57,37 +56,10 @@ async function setup({ push = true, wrap = (f) => f, extra = {}, ae } = {}) {
     ...(push ? { FCM_SERVICE_ACCOUNT: await serviceAccount() } : {}),
     ...extra,
   };
-  const call = async (path, { method = 'GET', token, cookie, body, lang } = {}) => {
-    const headers = lang ? { 'accept-language': lang } : {};
-    if (token) headers.authorization = `Bearer ${token}`;
-    if (cookie) headers.cookie = cookie;
-    if (body !== undefined) headers['content-type'] = 'application/json';
-    const ctx = makeCtx();
-    const res = await worker.fetch(
-      new Request(BASE + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }),
-      env,
-      ctx,
-    );
-    await ctx.settle();
-    await env.TRIPS?.settle();
-    return res;
-  };
-  await call('/api/auth/login', { method: 'POST', body: { email: 'you@u.nus.edu' } });
-  const verify = await worker.fetch(
-    new Request(`${BASE}/auth/verify`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: `t=${env.EMAIL.lastToken()}`,
-    }),
-    env,
-    makeCtx(),
-  );
-  const cookie = verify.headers.get('set-cookie').split(';')[0];
+  const call = (path, { lang, ...options } = {}) => send(env, path, { ...options, headers: lang ? { 'accept-language': lang } : {} });
+  const cookie = await cookieFor(env);
   await call('/api/me/profile', { method: 'PUT', cookie, body: PROFILE });
-  const pair = async (name) => {
-    const { code } = await (await call('/api/me/pair-code', { method: 'POST', cookie })).json();
-    return (await (await call('/api/pair', { method: 'POST', body: { code, name } })).json()).token;
-  };
+  const pair = (name) => pairPhone(env, cookie, name);
   const phone = await pair('Pixel');
   const mac = await pair('MacBook');
   const tablet = await pair('Galaxy Tab');

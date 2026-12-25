@@ -3,15 +3,14 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 
-import { installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
+import { installGlobals, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
-import worker from '../src/index.ts';
+import { BASE, send as call } from './_caller.mjs';
 import { WRONG_CODES_PER_DAY, clientFrom, hashToken, inboxKey, versionBelow } from '../src/accounts/accounts.ts';
 import { hasSetup, mailDevice } from '../src/accounts/applogin.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
 import { Trip } from '../src/push/tripdo.ts';
 
-const BASE = 'https://bus.example.test';
 const ME = 'student@u.nus.edu';
 const HOME = { home: { stops: ['PGP'] } };
 
@@ -21,29 +20,6 @@ function setup() {
   const email = makeEmail();
   const env = { ...makeEnv(), DB: db, EMAIL: email, EMAIL_FROM: 'terminus@example.test', TRIPS: makeDurableObjects(Trip) };
   return { db, email, env };
-}
-
-async function call(env, path, { method = 'GET', body, token, form, cookie, headers: extra = {} } = {}) {
-  const headers = { ...extra };
-  let payload;
-  if (body !== undefined) {
-    headers['content-type'] = 'application/json';
-    payload = JSON.stringify(body);
-  }
-  if (form) {
-    headers['content-type'] = 'application/x-www-form-urlencoded';
-    payload = new URLSearchParams(form).toString();
-  }
-  if (token) headers.authorization = `Bearer ${token}`;
-  if (cookie) headers.cookie = cookie;
-  const ctx = makeCtx();
-  const res = await worker.fetch(
-    new Request(BASE + path, { method, headers, ...(payload === undefined ? {} : { body: payload }) }),
-    env,
-    ctx,
-  );
-  await ctx.settle();
-  return res;
 }
 
 async function anon(env, name = 'Pixel 8') {

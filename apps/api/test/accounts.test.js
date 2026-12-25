@@ -11,8 +11,8 @@ import { WALK } from '../src/config.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import venuesJson from '../data/venues.json' with { type: 'json' };
 import residencesJson from '../data/residences.json' with { type: 'json' };
+import { BASE, send } from './_caller.mjs';
 
-const BASE = 'https://bus.example.test';
 const INVITED = 'friend@u.nus.edu';
 const BLOCKED = 'spammer@example.com';
 
@@ -25,30 +25,9 @@ function setup() {
   return { db, email, env };
 }
 
-async function call(env, path, { method = 'GET', body, token, form, cookie, key, accept, ifMatch } = {}) {
-  const headers = {};
-  if (ifMatch) headers['if-match'] = ifMatch;
-  if (key) headers['x-api-key'] = key;
-  if (accept) headers.accept = accept;
-  let payload;
-  if (body !== undefined) {
-    headers['content-type'] = 'application/json';
-    payload = JSON.stringify(body);
-  }
-  if (form) {
-    headers['content-type'] = 'application/x-www-form-urlencoded';
-    payload = new URLSearchParams(form).toString();
-  }
-  if (token) headers.authorization = `Bearer ${token}`;
-  if (cookie) headers.cookie = cookie;
-  const ctx = makeCtx();
-  const res = await worker.fetch(
-    new Request(BASE + path, { method, headers, ...(payload === undefined ? {} : { body: payload }) }),
-    env,
-    ctx,
-  );
-  await ctx.settle();
-  return res;
+function call(env, path, { key, accept, ifMatch, ...options } = {}) {
+  const headers = { ...(ifMatch ? { 'if-match': ifMatch } : {}), ...(key ? { 'x-api-key': key } : {}), ...(accept ? { accept } : {}) };
+  return send(env, path, { ...options, headers });
 }
 
 async function signIn(env, email) {

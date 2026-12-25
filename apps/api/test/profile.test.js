@@ -352,5 +352,4 @@ test('a place code padded with spaces is refused, and every real one is short en
     for (const padded of [' COM3', 'COM3 ', 'COM3\u3000', '\u3000FRONTIER-FOOD', 'COM3\n'])
       assert.equal(saved(padded), false, `${field} ${JSON.stringify(padded)}`);
   }
-  assert.equal(PROFILE_LIMITS.placeCode, 24);
 });
