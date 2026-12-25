@@ -11,6 +11,8 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlin.math.abs
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal fun terminusPrefs(ctx: Context): SharedPreferences = ctx.applicationContext.getSharedPreferences("terminus", Context.MODE_PRIVATE)
@@ -24,14 +26,14 @@ internal fun SharedPreferences.dayFetchedAt(now: Long): Long {
 
 internal fun SharedPreferences.keptDay(): DayPlan? {
     val raw = getString(Store.KEY_DAY, null) ?: return null
-    return runCatching { DayPlan.parse(JSONObject(raw)) }.getOrNull()?.let(::withoutTakenOff)
+    return runCatching { DayPlan.parse(JSONObject(raw)) }.getOrNull()?.let(::asPressed)
 }
 
 class KeptDay(val plan: DayPlan, val number: Int, val fetchedAtMs: Long, val places: Set<Int>)
 
 private data class Said(val place: Int, val knownFrom: Int, val date: String, val off: Boolean, val key: String) {
     val counts
-        get() = knownFrom > 0
+        get() = knownFrom != 0
 
     fun kept() = "$place $knownFrom $date ${if (off) "off" else "on"} $key"
 
@@ -54,6 +56,48 @@ private val SharedPreferences.places: Set<Int>
 
 private fun SharedPreferences.Editor.putSaid(all: List<Said>) {
     if (all.isEmpty()) remove(Store.KEY_DAY_OUT) else putStringSet(Store.KEY_DAY_OUT, all.map { it.kept() }.toSet())
+}
+
+private fun SharedPreferences.asPressed(day: DayPlan) = withoutTakenOff(withUndone(day))
+
+private fun SharedPreferences.takenRows(date: String): JSONObject =
+    runCatching { JSONObject(getString(Store.KEY_DAY_ROWS, null).orEmpty()) }
+        .getOrNull()
+        ?.takeIf { it.optString("date") == date }
+        ?.optJSONObject("rows") ?: JSONObject()
+
+private fun SharedPreferences.listedRow(date: String, key: String): JSONObject? {
+    val list = runCatching { JSONObject(getString(Store.KEY_DAY, null).orEmpty()) }.getOrNull() ?: return null
+    if ("${list.optStringOrNull("date")}" != date) return null
+    val items = list.optJSONArray("items") ?: return null
+    val rows = (0 until items.length()).mapNotNull(items::optJSONObject)
+    val row = rows.firstOrNull { it.optString("key") == key } ?: return null
+    val ahead =
+        rows.drop(rows.indexOf(row) + 1).filter { it.optString("startsAt") == row.optString("startsAt") }.map { it.optString("key") }
+    return JSONObject(row.toString()).put("aheadOf", JSONArray(ahead))
+}
+
+private fun List<DayItem>.withRow(kept: JSONObject): List<DayItem> {
+    val row = DayPlan.parse(JSONObject().put("items", JSONArray().put(kept))).items.firstOrNull() ?: return this
+    val ahead = kept.optJSONArray("aheadOf")?.let { keys -> (0 until keys.length()).map(keys::optString) }.orEmpty()
+    val at = indexOfFirst { it.startsAtMs > row.startsAtMs || it.key in ahead }.takeIf { it >= 0 } ?: size
+    return take(at) + row + drop(at)
+}
+
+private fun SharedPreferences.lastSkip(date: String): Int =
+    getString(Store.KEY_DAY_SKIP, null)?.split(' ', limit = 2)?.takeIf { it.last() == date }?.first()?.toIntOrNull() ?: 0
+
+private fun SharedPreferences.withUndone(day: DayPlan): DayPlan {
+    val number = getInt(Store.KEY_DAY_NUMBER, 0)
+    val listed = day.items.map { it.key }.toSet()
+    val skip = lastSkip("${day.date}")
+    val newest = said.filter { it.counts && it.date == "${day.date}" }.sortedBy { it.place }.associateBy { it.key }.values
+    val undone = newest.filter {
+        !it.off && it.key !in listed && it.place > skip && it.knownFrom != Int.MAX_VALUE && number < abs(it.knownFrom)
+    }
+    if (undone.isEmpty()) return day
+    val rows = takenRows("${day.date}")
+    return day.copy(items = undone.mapNotNull { rows.optJSONObject(it.key) }.fold(day.items) { items, row -> items.withRow(row) })
 }
 
 private fun SharedPreferences.withoutTakenOff(day: DayPlan): DayPlan {
@@ -91,21 +135,30 @@ internal fun SharedPreferences.keepDay(json: JSONObject, number: Int, fetchedAtM
         putString(Store.KEY_DAY_LANG, lang)
         putSaid(said.unknownTo(number, asked.date))
     }
-    return KeptDay(withoutTakenOff(asked), number, fetchedAtMs, places)
+    return KeptDay(asPressed(asked), number, fetchedAtMs, places)
 }
 
 internal fun SharedPreferences.press(date: String?, key: String, off: Boolean, countsAtOnce: Boolean = false): Int {
     val place = getInt(Store.KEY_DAY_PRESSES, 0) + 1
+    val row = if (off) listedRow("$date", key) else null
     edit {
+        if (row != null) {
+            putString(Store.KEY_DAY_ROWS, JSONObject().put("date", "$date").put("rows", takenRows("$date").put(key, row)).toString())
+        }
         putInt(Store.KEY_DAY_PRESSES, place)
-        putSaid(said + Said(place, if (countsAtOnce) Int.MAX_VALUE else 0, "$date", off, key))
+        putSaid(said + Said(place, if (countsAtOnce) -nextDay else 0, "$date", off, key))
     }
     return place
 }
 
 internal fun SharedPreferences.taken(place: Int) {
     val press = said.firstOrNull { it.place == place } ?: return
-    edit { putSaid(said.filterNot { it.sameTrip(press) && it.place <= place } + press.copy(knownFrom = nextDay)) }
+    edit {
+        putSaid(said.filterNot { it.sameTrip(press) && it.place <= place } + press.copy(knownFrom = nextDay))
+        if (press.key == Store.EVERY_TRIP) {
+            if (press.off) putString(Store.KEY_DAY_SKIP, "$place ${press.date}") else remove(Store.KEY_DAY_SKIP)
+        }
+    }
 }
 
 internal fun SharedPreferences.failed(place: Int) = edit { putSaid(said.filterNot { it.place == place }) }
@@ -116,7 +169,7 @@ internal fun SharedPreferences.isNewest(place: Int): Boolean {
 }
 
 private fun List<Said>.unknownTo(number: Int, day: String?): List<Said> {
-    val left = filter { (!it.counts || number < it.knownFrom) && (day == null || it.date >= day) }
+    val left = filter { (it.knownFrom <= 0 || number < it.knownFrom) && (day == null || it.date >= day) }
     val skips = left.filter { it.key == Store.EVERY_TRIP && it.off }
     return filter { it in left || (!it.off && skips.any { skip -> skip.date == it.date && skip.place < it.place }) }
 }
@@ -475,6 +528,8 @@ class Store(context: Context) {
         private const val KEY_INTENT = "intent-key"
         internal const val KEY_DAY = "day"
         internal const val KEY_DAY_OUT = "day-out"
+        internal const val KEY_DAY_ROWS = "day-rows"
+        internal const val KEY_DAY_SKIP = "day-skip"
         internal const val KEY_DAY_PRESSES = "day-presses"
         internal const val KEY_DAY_ASKS = "day-asks"
         internal const val KEY_DAY_NUMBER = "day-number"
@@ -527,6 +582,8 @@ class Store(context: Context) {
                 KEY_DAY,
                 KEY_DAY_AT,
                 KEY_DAY_OUT,
+                KEY_DAY_ROWS,
+                KEY_DAY_SKIP,
                 KEY_DAY_NUMBER,
                 KEY_DAY_LANG,
                 KEY_NEARBY,

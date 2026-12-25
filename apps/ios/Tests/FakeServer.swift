@@ -23,6 +23,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         var asked: [Asked] = []
         var replies: [String: Reply] = [:]
         var held: Set<String> = []
+        var heldFrom = ""
         var failing: [String: URLError.Code] = [:]
         var refused: Set<String> = []
         var waiting: [FakeServer] = []
@@ -57,6 +58,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     static func refuse(_ token: String) { _ = state.withLock { $0.refused.insert(token) } }
     static func accept(_ token: String) { _ = state.withLock { $0.refused.remove(token) } }
     static func hold(_ line: String) { _ = state.withLock { $0.held.insert(line) } }
+    static func holdOnly(tokensStarting prefix: String) { state.withLock { $0.heldFrom = prefix } }
 
     static func release(_ line: String) {
         let ready = state.withLock { s in
@@ -118,7 +120,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         let wait = Self.state.withLock { s in
             s.asked.append(asked)
             s.open += 1
-            guard s.held.contains(line) else { return false }
+            guard s.held.contains(line), (asked.token ?? "").hasPrefix(s.heldFrom) else { return false }
             s.waiting.append(self)
             return true
         }

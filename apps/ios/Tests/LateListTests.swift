@@ -7,7 +7,11 @@ private let (morning, gapHome, afternoon, home) = ("4:600:UTOWN", "gap-home:UTOW
 private let whole = [morning, gapHome, afternoon, home]
 
 @MainActor final class LateListTests: XCTestCase {
+    private static var made = 0
+    private static var token: String { "\(made)-first" }
+    private static var secondToken: String { "\(made)-second" }
     private let real = Locator.shared
+    private var last: AppModel?
 
     override func setUp() async throws {
         AppModel.shared.clearLocal()
@@ -15,6 +19,7 @@ private let whole = [morning, gapHome, afternoon, home]
     }
 
     override func tearDown() async throws {
+        last?.clearLocal()
         for line in [signal, FakeServer.day] { FakeServer.release(line) }
         await FakeServer.signOut()
         Locator.shared = real
@@ -35,10 +40,13 @@ private let whole = [morning, gapHome, afternoon, home]
     private func reply(_ data: Data) -> FakeServer.Reply { .init(body: String(decoding: data, as: UTF8.self)) }
 
     private func today(kept: Bool = true) async throws -> AppModel {
+        for old in [last, AppModel.shared] { old?.clearLocal() }
         for line in [signal, FakeServer.day] { FakeServer.release(line) }
         await FakeServer.quiet(for: 0.1)
         FakeServer.start(FakeServer.account)
-        TokenStore.save("test-token")
+        Self.made += 1
+        FakeServer.holdOnly(tokensStarting: "\(Self.made)-")
+        TokenStore.save(Self.token)
         ServerClock.assume(skew: parseISODate("2026-08-27T01:00:00Z")!.timeIntervalSinceNow)
         KeptClock.keep()
         Shared.lastDay = nil
@@ -47,6 +55,7 @@ private let whole = [morning, gapHome, afternoon, home]
         FakeServer.reply(signal, reply(try answer("class-walk")))
         FakeServer.reply(FakeServer.day, reply(try list()))
         let app = AppModel()
+        last = app
         XCTAssertEqual(shown(app), kept ? whole : nil)
         return app
     }
@@ -221,7 +230,7 @@ private let whole = [morning, gapHome, afternoon, home]
     func testTheNextAccountsListIsWhole() async throws {
         let app = try await today()
         try await remove(afternoon, from: app)
-        app.signedIn(token: "second-token", anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
         await askForAList(app)
         await release(FakeServer.day, FakeServer.waiting(FakeServer.day) - 1, say: reply(try list()))
         XCTAssertEqual(shown(app), whole)
@@ -369,7 +378,7 @@ private let whole = [morning, gapHome, afternoon, home]
         let other = try await today()
         try await remove(afternoon, from: other)
         await release(signal, 0, say: reply(try answer("class-walk")))
-        other.signedIn(token: "second-token", anonymous: false, email: "b@u.nus.edu")
+        other.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
         KeptClock.keep()
         Shared.lastDay = try list()
         assertKept(whole, "the next account's")
@@ -385,7 +394,7 @@ private let whole = [morning, gapHome, afternoon, home]
 
         _ = try await today()
         let shared = AppModel.shared
-        shared.signedIn(token: "test-token", anonymous: true)
+        shared.signedIn(token: Self.token, anonymous: true)
         await askForAList(shared)
         await release(FakeServer.day, FakeServer.waiting(FakeServer.day) - 1, say: reply(try list()))
         XCTAssertEqual(shown(shared), whole)
@@ -620,7 +629,7 @@ private let whole = [morning, gapHome, afternoon, home]
     func testTheNextAccountsDayIsNotSkipped() async throws {
         let app = try await today()
         try await skipTheDay(app)
-        app.signedIn(token: "second-token", anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
         KeptClock.keep()
         await askForAList(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -631,7 +640,7 @@ private let whole = [morning, gapHome, afternoon, home]
     func testTheLastAccountsSkipThatComesLateSkipsNothing() async throws {
         let other = try await today()
         await press(away, on: other)
-        other.signedIn(token: "second-token", anonymous: false, email: "b@u.nus.edu")
+        other.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
         KeptClock.keep()
         await askForAList(other)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -827,7 +836,7 @@ private let whole = [morning, gapHome, afternoon, home]
         await release(signal, 0, say: reply(try answer("class-walk")))
         await out(FakeServer.day, 1)
         await undo(on: app)
-        app.signedIn(token: "second-token", anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
         KeptClock.keep()
         await askForAList(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -881,7 +890,7 @@ private let whole = [morning, gapHome, afternoon, home]
             FakeServer.hold(FakeServer.next)
             defer { FakeServer.release(FakeServer.next) }
             let app = AppModel.shared
-            app.signedIn(token: "test-token", anonymous: true)
+            app.signedIn(token: Self.token, anonymous: true)
             KeptClock.keep()
             await askForAList(app)
             await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -907,7 +916,7 @@ private let whole = [morning, gapHome, afternoon, home]
             let app = AppModel.shared
             FakeServer.hold(FakeServer.next)
             defer { FakeServer.release(FakeServer.next) }
-            app.signedIn(token: "test-token", anonymous: true)
+            app.signedIn(token: Self.token, anonymous: true)
             KeptClock.keep()
             await askForAList(app)
             let lists = FakeServer.waiting(FakeServer.day)
@@ -944,11 +953,11 @@ private let whole = [morning, gapHome, afternoon, home]
         _ = try await today(kept: false)
         let app = AppModel.shared
         ServerClock.assume(skew: parseISODate("2026-08-26T14:00:00Z")!.timeIntervalSinceNow)
-        app.signedIn(token: "test-token", anonymous: true)
+        app.signedIn(token: Self.token, anonymous: true)
         KeptClock.keep()
         await askForAList(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list(date: "2026-08-26")))
-        XCTAssertEqual(app.day?.date, "2026-08-26")
+        await FakeServer.until("last night's list") { app.day?.date == "2026-08-26" }
         ServerClock.assume(skew: parseISODate("2026-08-27T01:00:00Z")!.timeIntervalSinceNow)
         KeptClock.keep()
         KeptDay.keep(try list(), asked: KeptDay.ask(), at: ServerClock.now)
@@ -968,7 +977,8 @@ private let whole = [morning, gapHome, afternoon, home]
             await out(signal, 1)
             await release(signal, 0, say: reply(try answer("class-walk")))
             await alert?.value
-            XCTAssertEqual(WidgetStore.day()?.items.map(\.key), how == "a skipped day" ? [] : [morning, gapHome, home], how)
+            let left = how == "a skipped day" ? [] : [morning, gapHome, home]
+            await FakeServer.until("\(how) is kept") { WidgetStore.day()?.items.map(\.key) == left }
         }
     }
 
@@ -978,7 +988,7 @@ private let whole = [morning, gapHome, afternoon, home]
             FakeServer.hold(FakeServer.next)
             defer { FakeServer.release(FakeServer.next) }
             let app = AppModel.shared
-            app.signedIn(token: "test-token", anonymous: true)
+            app.signedIn(token: Self.token, anonymous: true)
             KeptClock.keep()
             await askForAList(app)
             await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -1011,7 +1021,7 @@ private let whole = [morning, gapHome, afternoon, home]
         FakeServer.hold(FakeServer.next)
         defer { FakeServer.release(FakeServer.next) }
         let app = AppModel.shared
-        app.signedIn(token: "test-token", anonymous: true)
+        app.signedIn(token: Self.token, anonymous: true)
         await FakeServer.until("Now asks") { FakeServer.waiting(FakeServer.next) >= 1 }
         let skip = Task { await TripSync.skip(trip: afternoon, shownAt: Date()) }
         await out(signal, 1)
@@ -1038,6 +1048,147 @@ private let whole = [morning, gapHome, afternoon, home]
         await release(signal, 0, say: .init(status: 500))
         XCTAssertEqual(shown(app), [morning, gapHome, home])
         XCTAssertNil(app.error)
+    }
+
+    private func removedThenListed(kept: Bool = true) async throws -> AppModel {
+        let app = try await today(kept: kept)
+        if !kept {
+            await askForAList(app)
+            await release(FakeServer.day, 0, say: reply(try list()))
+        }
+        try await remove(afternoon, from: app)
+        await release(signal, 0, say: reply(try answer("class-walk")))
+        await out(FakeServer.day, 1)
+        await release(FakeServer.day, 0, say: reply(try list(without: [afternoon])))
+        await FakeServer.until("the list without it") { self.shown(app) == self.without }
+        return app
+    }
+
+    private var without: [String] { whole.filter { $0 != afternoon } }
+
+    func testAnUndoShowsTheClassAtOnceThoughTheListLostIt() async throws {
+        for kept in [true, false] {
+            let app = try await removedThenListed(kept: kept)
+            await undo(on: app)
+            XCTAssertEqual(shown(app), whole, "at once, kept: \(kept)")
+            assertKept(whole, "at once, kept: \(kept)")
+            await release(signal, 0, say: reply(try answer("class-bus")))
+            await out(FakeServer.day, 1)
+            await FakeServer.until("once taken, kept: \(kept)") { self.shown(app) == whole }
+            assertKept(whole, "once taken, kept: \(kept)")
+            await release(FakeServer.day, 0, say: reply(try list(without: [afternoon])))
+            await FakeServer.until("the next list is the server's") { self.shown(app) == self.without }
+            assertKept(without, "the next list is the server's, kept: \(kept)")
+        }
+    }
+
+    func testAnUndoShowsTheClassAtOnceThoughNoListCame() async throws {
+        let app = try await today()
+        try await remove(afternoon, from: app)
+        await undo(on: app)
+        XCTAssertEqual(shown(app), whole)
+        assertKept(whole, "undone before the removal was taken")
+    }
+
+    func testAnUndoThatFailsTakesTheClassTheListLostOutAgain() async throws {
+        let app = try await removedThenListed()
+        await undo(on: app)
+        await release(signal, 0, say: .init(status: 500))
+        await FakeServer.until("out again") { self.shown(app) == self.without }
+        assertKept(without, "the undo failed")
+        XCTAssertNotNil(app.error)
+    }
+
+    func testAnUnansweredUndoGivesWayToAListAskedForSinceUntilItIsTaken() async throws {
+        let app = try await removedThenListed()
+        await undo(on: app)
+        await askForAList(app)
+        await release(FakeServer.day, newest(FakeServer.day), say: reply(try list(without: [afternoon])))
+        await FakeServer.until("the server may never hear of it") { self.shown(app) == self.without }
+        assertKept(without, "the server may never hear of it")
+        await release(signal, 0, say: reply(try answer("class-bus")))
+        await FakeServer.until("taken after all") { self.shown(app) == whole }
+        assertKept(whole, "taken after all")
+    }
+
+    func testAClassPutBackAndRemovedAgainStaysOut() async throws {
+        let app = try await removedThenListed()
+        await undo(on: app)
+        try await remove(afternoon, from: app)
+        XCTAssertEqual(shown(app), without)
+        await release(signal, 1, say: reply(try answer("class-walk")))
+        await release(signal, 0, say: reply(try answer("class-bus")))
+        await FakeServer.until("the undo's reply came last") { self.shown(app) == self.without }
+        assertKept(without, "the undo's reply came last")
+        app.undoRemove()
+        XCTAssertEqual(shown(app), whole, "and back again")
+        assertKept(whole, "and back again")
+        let rows = Shared.folder.appendingPathComponent("day-back.json").path
+        XCTAssertTrue(FileManager.default.fileExists(atPath: rows))
+        app.clearLocal()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: rows), "kept for this account alone")
+    }
+
+    func testADaySkippedSinceStandsThoughTheUndoIsAnsweredLast() async throws {
+        let app = try await removedThenListed()
+        await undo(on: app)
+        try await skipTheDay(app)
+        await release(FakeServer.day, newest(FakeServer.day), say: reply(try list(without: whole)))
+        await FakeServer.until("the rows") { self.shown(app) == [] }
+        await release(signal, 0, say: reply(try answer("class-bus")))
+        await FakeServer.until("the skip was pressed last") { self.shown(app) == [] }
+        assertKept([], "the skip was pressed last")
+    }
+
+    func testAClassTheListLostIsKeptWhenPutBackAfterASkip() async throws {
+        let app = try await removedThenListed()
+        try await skipTheDay(app)
+        await undo(on: app)
+        XCTAssertEqual(shown(app), [afternoon])
+        assertKept([afternoon], "put back after the skip")
+    }
+
+    func testBackOnCampusKeepsAClassThatWasPutBack() async throws {
+        let app = try await removedThenListed()
+        await undo(on: app)
+        await release(signal, 0, say: reply(try answer("class-bus")))
+        await out(FakeServer.day, 1)
+        try await skipTheDay(app)
+        for _ in 0..<2 { await release(FakeServer.day, 0, say: .init(status: 503)) }
+        await FakeServer.until("the rows") { self.shown(app) == [] }
+        await press(back, on: app)
+        await release(signal, 0, say: reply(try answer("class-walk")))
+        await FakeServer.until("the rows") { self.shown(app) == whole }
+        assertKept(whole, "back on campus")
+    }
+
+    func testAnUndoStandsThoughItsRemovalTimedOut() async throws {
+        let app = try await today()
+        try await remove(afternoon, from: app)
+        await askForAList(app)
+        await release(FakeServer.day, 0, say: reply(try list(without: [afternoon])))
+        await undo(on: app)
+        await release(signal, 0, say: .init(status: 500))
+        await out(FakeServer.day, 1)
+        await release(FakeServer.day, 0, say: reply(try list(without: [afternoon])))
+        await release(signal, 0, say: reply(try answer("class-bus")))
+        await out(FakeServer.day, 1)
+        await FakeServer.until("the rows") { self.shown(app) == whole }
+        assertKept(whole, "the undo was taken")
+    }
+
+    func testAClassGoesBackBeforeTheOneItClashesWith() throws {
+        var day = try XCTUnwrap(JSONSerialization.jsonObject(with: answer("day")) as? [String: Any])
+        let first = try XCTUnwrap((day["items"] as? [[String: Any]])?.first { $0["key"] as? String == afternoon })
+        var second = first
+        second["key"] = "4:840:AS6"
+        day["items"] = [first, second]
+        let date = try XCTUnwrap(day["date"] as? String)
+        let row = try XCTUnwrap(DayPlan.row(afternoon, on: date, in: JSONSerialization.data(withJSONObject: day)))
+        day["items"] = [second]
+        var left = try JSONDecoder().decode(DayPlan.self, from: JSONSerialization.data(withJSONObject: day))
+        left.putBack([DayPlan.datedKey(afternoon, on: date): row])
+        XCTAssertEqual(left.items.map(\.key), [afternoon, "4:840:AS6"])
     }
 
     func testARemovalsNoteGoesWithItsDay() async throws {

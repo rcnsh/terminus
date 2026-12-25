@@ -75,6 +75,8 @@ final class AppModel {
     private var leaving: [(item: DayPlan.Item, whole: [DayPlan.Item])] = []
     private var gone: [String: Gone] = [:]
     private var undone: [String: Gone] = [:]
+    private var takenOut: [String: PutBack] = [:]
+    private var putBack: [String: PutBack] = [:]
     private var newestRemoval: [String: Int] = [:]
     private var newestUndo: [String: Int] = [:]
     private var skipped: Skipped?
@@ -92,6 +94,15 @@ final class AppModel {
         var fromListsBefore = Int.max
 
         func counts(in list: DayAnswer) -> Bool { date == list.day.date && fromListsBefore > list.asked }
+    }
+
+    private struct PutBack {
+        let item: DayPlan.Item
+        let whole: [DayPlan.Item]
+        let date: String?
+        var fromListsBefore = 0
+        var isAnswered = false
+        var removalFailed = false
     }
 
     private struct Skipped {
@@ -318,6 +329,7 @@ final class AppModel {
         removed = nil
         leaving = []
         (gone, undone, newestRemoval, newestUndo, newestList, skipped) = ([:], [:], [:], [:], [], nil)
+        (takenOut, putBack) = ([:], [:])
         openBuses = nil
         answers = [:]
         day = nil
@@ -587,10 +599,26 @@ final class AppModel {
         listShown = list.asked
         var shown = list.day
         shown.items.removeAll { gone[$0.key] != nil || isSkipped($0, on: shown.date) }
+        putBack = putBack.filter { !$0.value.isAnswered || $0.value.fromListsBefore > list.asked }
+        shown.items = withPutBack(shown.items, on: shown.date)
         (day, dayAt, dayFrom) = (shown, list.at, list.from)
         dayPane.dayAnswered(rows: !shown.items.isEmpty, cardToCome: fetchedAt == nil && error == nil)
         if list.askedOn < OfflineDay.sgtDate(ServerClock.now) { dropEarlierList(at: ServerClock.now) }
         if token != nil { KeptDay.keep(list.data, asked: list.asked, at: list.at) }
+    }
+
+    private func withPutBack(_ rows: [DayPlan.Item], on date: String?) -> [DayPlan.Item] {
+        var rows = rows
+        for (key, back) in putBack where back.date == date && back.fromListsBefore > listShown {
+            guard gone[key] == nil, !isSkippedSince(back) else { continue }
+            let listed = newestList.first { $0.key == key }
+            rows.putBack(listed ?? back.item, asIn: listed == nil ? back.whole : newestList)
+        }
+        return rows
+    }
+
+    private func isSkippedSince(_ back: PutBack) -> Bool {
+        skipped.map { $0.date == back.date && back.item.removable && !$0.putBack.contains(back.item.key) } ?? false
     }
 
     private func isSkipped(_ item: DayPlan.Item, on date: String?) -> Bool {
@@ -621,6 +649,7 @@ final class AppModel {
             back.items = newestList
         }
         back.items.removeAll { gone[$0.key] != nil }
+        back.items = withPutBack(back.items, on: back.date)
         day = back
     }
 
@@ -796,6 +825,9 @@ final class AppModel {
         day = d
         gone[item.key] = Gone(date: date)
         undone[item.key] = nil
+        takenOut[item.key] = PutBack(item: item, whole: whole, date: date)
+        putBack[item.key] = nil
+        KeptDay.removing(item.key, on: date)
         removed = Removed(item: item, at: at, before: before)
         let mine = pressed()
         newestRemoval[item.key] = mine
@@ -825,6 +857,7 @@ final class AppModel {
     private func bringBack(_ item: DayPlan.Item, at: Int, date: String?, whole: [DayPlan.Item], askedSoFar: Int) {
         let putBack = newestUndo[item.key, default: 0] > newestRemoval[item.key, default: 0]
         (gone[item.key], undone[item.key]) = (nil, nil)
+        self.putBack[item.key]?.removalFailed = true
         leaving.removeAll { $0.item.key == item.key }
         guard var back = day, back.date == date else {
             if removed?.item.key == item.key { removed = nil }
@@ -849,7 +882,7 @@ final class AppModel {
 
     func leaveOut(_ key: String, on date: String) {
         gone[key] = Gone(date: date, fromListsBefore: dayAsks + 1)
-        undone[key] = nil
+        (undone[key], putBack[key]) = (nil, nil)
         KeptDay.leaveOut(key, on: date)
         if day?.date == date { day?.items.removeAll { $0.key == key } }
     }
@@ -860,16 +893,22 @@ final class AppModel {
         removed = nil
         let key = r.item.key
         undone[key] = gone.removeValue(forKey: key)
-        KeptDay.putBack(key, on: undone[key]?.date)
+        KeptDay.putBack(key, on: undone[key]?.date ?? takenOut[key]?.date)
         let mine = pressed()
         newestUndo[key] = mine
         skipped?.putBack.insert(key)
+        putBack[key] = takenOut[key]
+        showPutBack(key)
         let (gen, removal) = (session, newestRemoval[key])
         Task {
             do {
                 let a = try await Api(token: token).signal(kind: "reset", trip: key)
                 guard gen == session else { return }
-                if newestRemoval[key] == removal { undone[key] = nil }
+                if newestRemoval[key] == removal {
+                    undone[key] = nil
+                    putBack[key]?.isAnswered = true
+                    showPutBack(key)
+                }
                 applyPlan(a, from: mine)
             } catch {
                 guard gen == session else { return }
@@ -882,14 +921,27 @@ final class AppModel {
         }
     }
 
+    private func showPutBack(_ key: String) {
+        guard let back = putBack[key], !isSkippedSince(back) else { return }
+        putBack[key]?.fromListsBefore = dayAsks + 1
+        KeptDay.undone(key, on: back.date)
+        if let shown = day { day?.items = withPutBack(shown.items, on: shown.date) }
+    }
+
     private func undoFailed(_ key: String) {
         let removal = undone.removeValue(forKey: key)
+        let back = putBack.removeValue(forKey: key)
+        let onlyHere =
+            back.map { it in
+                day?.date == it.date && !newestList.contains { $0.key == key } && !(it.removalFailed && newestList.isEmpty)
+            } ?? false
         if let removal { gone[key] = removal }
         KeptDay.undoFailed(
-            key, on: removal?.date ?? skipped?.date, fromListsBefore: removal?.fromListsBefore == .max ? nil : removal?.fromListsBefore)
+            key, on: removal?.date ?? back?.date ?? skipped?.date,
+            fromListsBefore: removal?.fromListsBefore == .max ? nil : removal?.fromListsBefore)
         skipped?.putBack.remove(key)
         guard var left = day else { return }
-        left.items.removeAll { $0.key == key && (removal?.date == left.date || isSkipped($0, on: left.date)) }
+        left.items.removeAll { $0.key == key && (removal?.date == left.date || onlyHere || isSkipped($0, on: left.date)) }
         day = left
     }
 
