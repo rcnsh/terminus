@@ -70,7 +70,7 @@ function importKey(pem: string): Promise<CryptoKey> {
   return k;
 }
 
-const b64urlText = (s: string) => b64url(new TextEncoder().encode(s));
+export const b64urlText = (s: string) => b64url(new TextEncoder().encode(s));
 
 export async function signProviderJwt(pem: string, keyId: string, teamId: string, nowS: number): Promise<string> {
   const head = b64urlText(JSON.stringify({ alg: 'ES256', kid: keyId }));

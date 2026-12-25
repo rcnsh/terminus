@@ -1,6 +1,6 @@
 import type { Env } from '../types.ts';
 import { json, timingSafeEqual } from '../http.ts';
-import { b64url, fromB64url } from '../push/webpush.ts';
+import { b64url, concat, fromB64url } from '../push/webpush.ts';
 
 export const PASSKEYS_KEY = 'operator:passkeys';
 export const SESSION_MS = 12 * 3_600_000;
@@ -226,14 +226,4 @@ function decode(s: unknown): Uint8Array | null {
   } catch {
     return null;
   }
-}
-
-function concat(...parts: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const p of parts) {
-    out.set(p, at);
-    at += p.length;
-  }
-  return out;
 }

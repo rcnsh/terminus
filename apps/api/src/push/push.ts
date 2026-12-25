@@ -9,6 +9,7 @@ import {
   alertPush,
   apnsEnabled,
   backgroundPush,
+  b64urlText,
   livePush,
   liveActivityState,
   liveActivityTrip,
@@ -60,8 +61,6 @@ function account(env: Env): ServiceAccount | null {
 export const fcmEnabled = (env: Env) => account(env) !== null;
 
 export const pushEnabled = (env: Env) => fcmEnabled(env) || webPushEnabled(env) || apnsEnabled(env);
-
-const b64urlText = (s: string) => b64url(new TextEncoder().encode(s));
 
 async function signJwt(a: ServiceAccount, nowS: number): Promise<string> {
   const pem = a.private_key.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
