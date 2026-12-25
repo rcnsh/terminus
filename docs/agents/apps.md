@@ -116,7 +116,8 @@ iPhone changes reach users only through a release
   above builds them; the job also runs their unit tests
   (`-scheme "Terminus Watch Unit"`) on an
   Apple Watch simulator, and prints each failure with its line when one fails
-  (`scripts/test-failures.py`, which reads any result bundle). watchOS never
+  (`scripts/test-failures.py`, which reads any result bundle; the iPhone's
+  `ios-tests` jobs print theirs the same way). watchOS never
   calls a custom `URLProtocol` (Apple's `NSURLProtocol.h` says so), so the
   iPhone tests' `FakeServer` can't work there: the watch tests replace
   `Api.load` instead. What it shows and why: ADR 0016. They build
