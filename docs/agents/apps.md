@@ -181,7 +181,12 @@ iPhone changes reach users only through a release
     only for a whole run and give it back after, since the pool is shared,
     and balance `FIRST` by the times `scripts/test-times.py` prints for the
     two results. Xcode's own parallel testing would clone the simulator
-    behind Simlock's back, which is why the script takes two leases.
+    behind Simlock's back, which is why the script takes two leases. It
+    builds the `Terminus Unit` scheme. `Terminus` builds as fast (29 s
+    against 30 s from nothing, 11 s against 10 s after an edit, December
+    2026), but its `test` runs the UI tests as well unless
+    `-only-testing:TerminusTests` is given, so run the unit tests with
+    this script or with `Terminus Unit`.
   - `scripts/ui-tests.sh [udid] [suite]` starts a stub on `PORT` (8799
     unless set), logging to `build/stub.log`, where the sign-in tests read
     their codes (`TERMINUS_STUB_LOG`), stops it by its PID after, and
