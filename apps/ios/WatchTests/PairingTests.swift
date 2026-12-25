@@ -5,6 +5,7 @@ import Testing
 
 private let pairing = "POST /api/pair"
 private let logout = "POST /api/auth/logout"
+private let next = "GET /api/me/next"
 
 private enum PairServer {
     private struct Reply: Sendable {
@@ -16,9 +17,12 @@ private enum PairServer {
         var asked: [(line: String, token: String?)] = []
         var waiting: [UUID] = []
         var replies: [UUID: Reply] = [:]
+        var holdsPlan = false
     }
 
     private static let state = Mutex(State())
+    private static let unreached = 0
+    private static let favourite = #"{"label":"Home","mode":"trip","places":[]}"#
 
     static func start() { state.withLock { $0 = State() } }
 
@@ -32,15 +36,22 @@ private enum PairServer {
         }
     }
 
+    static func holdPlan() { state.withLock { $0.holdsPlan = true } }
+    static func losePlan() { answerPairing(unreached, "") }
+
     @Sendable static func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
         let line = "\(request.httpMethod ?? "GET") \(request.url?.path ?? "")"
         let token = request.value(forHTTPHeaderField: "authorization")?.replacingOccurrences(of: "Bearer ", with: "")
         let id = UUID()
-        state.withLock { s in
+        let place = request.url?.query?.contains("place=") == true
+        let holds = state.withLock { s in
             s.asked.append((line, token))
-            if line == pairing { s.waiting.append(id) }
+            let holds = line == pairing || (line == next && !place && s.holdsPlan)
+            if holds { s.waiting.append(id) }
+            return holds
         }
-        let reply = line == pairing ? try await held(id) : Reply(status: 200, body: "{}")
+        let reply = holds ? try await held(id) : Reply(status: 200, body: line == next && place ? favourite : "{}")
+        guard reply.status != unreached else { throw URLError(.notConnectedToInternet) }
         let http = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: nil)!
         return (Data(reply.body.utf8), http)
     }
@@ -151,6 +162,37 @@ private enum PairServer {
             #expect(!model.paired)
             #expect(model.pairError == L("Couldn't save. Try again."))
             #expect(await until { Set(PairServer.asked(logout)) == ["old-token", "new-token"] })
+        }
+    }
+
+    @Test func aPlanThatFailsLateLeavesAFavouritesCardAlone() async throws {
+        try await signedInWatch { model in
+            Kept.forget()
+            defer { WidgetStore.error = nil }
+            PairServer.holdPlan()
+            let plan = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            model.choose(.place(key: "home", label: "Home"))
+            await model.load()
+            #expect(model.answer?.label == "Home")
+            #expect(model.error == nil)
+            PairServer.losePlan()
+            await plan.value
+            #expect(WidgetStore.error != nil)
+            #expect(model.error == nil)
+        }
+    }
+
+    @Test func aPlanThatFailsSaysSoOnNext() async throws {
+        try await signedInWatch { model in
+            Kept.forget()
+            defer { WidgetStore.error = nil }
+            PairServer.holdPlan()
+            let plan = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.losePlan()
+            await plan.value
+            #expect(model.error == L("Offline"))
         }
     }
 
