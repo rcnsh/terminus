@@ -1012,6 +1012,13 @@ struct ResidenceItems: View {
             }
         )
     }
+
+    static func picker(of setup: SetupModel, offCampus: Binding<Bool>, offCampusRow: String) -> some View {
+        Picker(L("Residence"), selection: choice(of: setup, offCampus: offCampus)) {
+            Text(offCampusRow).tag("")
+            ResidenceItems(residences: setup.campus?.residences ?? [])
+        }
+    }
 }
 
 struct HomeStep: View {
@@ -1025,10 +1032,7 @@ struct HomeStep: View {
             title: L("Where do you live?"),
             sub: L("Only your bus stops are saved."))
         if let campus = setup.campus {
-            Picker(L("Residence"), selection: ResidenceItems.choice(of: setup, offCampus: $offCampus)) {
-                Text(L("Off campus, or I'll pick a stop")).tag("")
-                ResidenceItems(residences: campus.residences)
-            }
+            ResidenceItems.picker(of: setup, offCampus: $offCampus, offCampusRow: L("Off campus, or I'll pick a stop"))
             if let r = setup.residence, !offCampus {
                 Hint(
                     L(
