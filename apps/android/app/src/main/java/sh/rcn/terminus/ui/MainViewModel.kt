@@ -669,6 +669,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 _state.update { it.taken(undo) }
                 store.taken(undo.place, token)
+                showKept(token)
                 json?.let { applyPlan(ctx, it, token) }
             } catch (e: CancellationException) {
                 throw e

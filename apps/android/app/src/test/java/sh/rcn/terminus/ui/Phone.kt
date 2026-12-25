@@ -13,6 +13,7 @@ import sh.rcn.terminus.isNewest
 import sh.rcn.terminus.keepDay
 import sh.rcn.terminus.keptDay
 import sh.rcn.terminus.keptList
+import sh.rcn.terminus.nextDay
 import sh.rcn.terminus.numberNextDay
 import sh.rcn.terminus.press
 import sh.rcn.terminus.taken
@@ -27,6 +28,12 @@ internal class Phone(list: DayPlan = whole) {
 
     val kept
         get() = prefs.keptDay()?.let { keys(it.items) }
+
+    val listed
+        get() = keys(DayPlan.parse(JSONObject(prefs.values["day"] as String)).items)
+
+    val nextList
+        get() = prefs.nextDay
 
     fun ask() = prefs.numberNextDay()
 
@@ -52,6 +59,7 @@ internal class Phone(list: DayPlan = whole) {
     fun taken(press: Press): Int {
         state = state.taken(press)
         prefs.taken(press.place)
+        if (!press.off) show()
         return ask()
     }
 

@@ -16,7 +16,7 @@ enum class Fate {
     Refused,
 }
 
-class Did(val kind: String, val key: String?, val seq: Int, val by: String) {
+class Did(val kind: String, val key: String?, val seq: Int, val by: String, val before: Int = 0) {
     var from: Int? = null
     var failed = false
     var conn: FakeConn? = null
@@ -36,6 +36,7 @@ internal class RealPhone(val log: MutableList<String> = mutableListOf()) {
     var drawnKeys: List<String> = emptyList()
 
     private val behind = mutableSetOf<String>()
+    private val rowsSeen = mutableSetOf<String>()
 
     private fun drew() {
         drawn = landed
@@ -141,13 +142,14 @@ internal class RealPhone(val log: MutableList<String> = mutableListOf()) {
         Net.settle()
         if (d != null) if (fate == Fate.Taken || fate == Fate.Cut) d.from = next else d.failed = true
         if (d?.by == "note" && !d.failed) behind += d.key!!
-        if (d != null && d.by != "note" && (d.failed && d.by == "app" || !d.failed && d.by == "card")) drew()
+        if (d != null && d.by != "note" && (d.failed && d.by == "app" || !d.failed && (d.by == "card" || d.kind == "on"))) drew()
         log += "$fate ${d ?: c.body}"
     }
 
     private fun sent(d: Did, before: List<FakeConn>) {
         Net.settle()
         d.conn = signals().firstOrNull { it !in before } ?: return
+        if (d.kind == "off" && d.key in landedKeys) rowsSeen += d.key!!
         dids += d
         log += "$d"
     }
@@ -162,9 +164,10 @@ internal class RealPhone(val log: MutableList<String> = mutableListOf()) {
     fun undo() {
         val key = vm.state.value.removed?.takeIf { !it.failed }?.item?.key ?: return
         val b = signals()
+        val before = asks + 1
         vm.undoRemove()
         drew()
-        sent(Did("on", key, ++seq, "app"), b)
+        sent(Did("on", key, ++seq, "app", before = before), b)
     }
 
     fun press(a: CardAction) {
@@ -241,7 +244,6 @@ internal class RealPhone(val log: MutableList<String> = mutableListOf()) {
     fun wanted(key: String, onScreen: Boolean): Boolean? {
         val keys = if (onScreen) drawnKeys else landedKeys
         val list = if (onScreen) drawn else landed
-        if (key !in keys) return false
         val away =
             dids
                 .lastOrNull { (it.kind == "away" || it.kind == "back") && it.from != null }
@@ -249,6 +251,9 @@ internal class RealPhone(val log: MutableList<String> = mutableListOf()) {
         val its = dids.filter { it.key == key && !it.failed }.filter { it.from != null || it.by == "app" && (onScreen || it.kind == "on") }
         if (onScreen && key in behind) return null
         val last = its.lastOrNull()
+        if (key !in keys) {
+            if (last?.kind != "on" || key !in rowsSeen || list >= (last.from?.takeIf { it != Int.MAX_VALUE } ?: last.before)) return false
+        }
         val open = last?.takeIf { d -> d.from.let { it == null || it > list } }
         if (open?.kind == "off") return false
         if (away != null) return last?.kind == "on" && last.seq > away.seq

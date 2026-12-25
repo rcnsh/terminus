@@ -4647,8 +4647,12 @@ How `apps/android` behaves where the code alone doesn't say why
   (`keptDay`). The open screen does too (`showKept`, after a press, and
   `listed`, which forgets a press the log has dropped), and also hides a class
   whose removal is still being sent. So an undone class shows at once, with or
-  without a new list, unless the kept list is from after the removal and lacks
-  it: then it comes with the next one. After any answer to a press in the app a
+  without a new list. A list from after the removal lacks it, so a removal
+  keeps the class's row as the server sent it (`KEY_DAY_ROWS`, for that day
+  only), and an undo that stands puts it back by its start time (`withUndone`)
+  until a list that knows of the undo is kept. An undo not answered yet does so
+  only for lists asked for before it was pressed: one lost with the app must
+  not show the class all day. After any answer to a press in the app a
   new list is asked for, and one on its way is dropped. A press in the
   notification redraws the widget; an open screen shows it with its next list
   or press. The notification's button carries the day of its class and a mark

@@ -1,10 +1,8 @@
 package sh.rcn.terminus.ui
 
 import kotlin.random.Random
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 import sh.rcn.terminus.DayPlan
 import sh.rcn.terminus.Store
@@ -253,12 +251,69 @@ class KeptRemovalsTest {
     }
 
     @Test
-    @Ignore("Known: the kept list no longer has the class, so it comes back with the next list")
     fun aClassUndoneAfterAListWithoutItShowsWithNoList() {
+        for (byWidget in listOf(true, false)) {
+            val phone = Phone()
+            val next = phone.taken(phone.remove(cs2030))
+            if (byWidget) phone.widgetLands(without, next) else phone.lands(without, next)
+            val undo = phone.undo()
+            assertEquals("widget's list $byWidget, at once", listOf(keys(day), keys(day)), both(phone))
+            val after = phone.taken(undo)
+            assertEquals("widget's list $byWidget, once taken", listOf(keys(day), keys(day)), both(phone))
+            phone.reopened()
+            assertEquals("widget's list $byWidget, reopened", listOf(keys(day), keys(day)), both(phone))
+            phone.lands(without, after)
+            assertEquals("the next list is the server's", listOf(keys(without), keys(without)), both(phone))
+        }
+    }
+
+    @Test
+    fun anUndoThatFailsAfterAListWithoutTheClassLeavesItOut() {
+        val phone = Phone()
+        phone.lands(without, phone.taken(phone.remove(cs2030)))
+        phone.fails(phone.undo())
+        assertEquals(listOf(keys(without), keys(without)), both(phone))
+    }
+
+    @Test
+    fun aClassUndoneOnTheCardAfterAListWithoutItShowsOnceTaken() {
+        val phone = Phone()
+        phone.skippedOnTheCard(cs2030.key)
+        phone.lands(without, phone.ask())
+        phone.undoneOnTheCard(cs2030.key)
+        assertEquals(listOf(keys(day), keys(day)), both(phone))
+    }
+
+    @Test
+    fun aClassUndoneAfterAListWithoutItIsRemovedAgain() {
         val phone = Phone()
         phone.lands(without, phone.taken(phone.remove(cs2030)))
         phone.taken(phone.undo())
-        assertEquals(listOf(keys(day), keys(day)), both(phone))
+        phone.lands(without, phone.taken(phone.remove(cs2030)))
+        assertEquals("out again", listOf(keys(without), keys(without)), both(phone))
+        phone.undo()
+        assertEquals("and back again", listOf(keys(day), keys(day)), both(phone))
+    }
+
+    @Test
+    fun anUndoThatWasNeverSentGivesWayToTheNextList() {
+        val phone = Phone()
+        phone.lands(without, phone.taken(phone.remove(cs2030)))
+        phone.undo()
+        phone.reopened()
+        assertEquals("until then", listOf(keys(day), keys(day)), both(phone))
+        phone.lands(without, phone.ask())
+        assertEquals(listOf(keys(without), keys(without)), both(phone))
+    }
+
+    @Test
+    fun aRowKeptForAnUndoIsNotShownOnAnotherDay() {
+        val phone = Phone()
+        phone.lands(without, phone.taken(phone.remove(cs2030)))
+        phone.undo()
+        val tomorrow = without.copy(date = "2026-08-28")
+        phone.lands(tomorrow, phone.ask())
+        assertEquals(listOf(keys(without), keys(without)), both(phone))
     }
 
     @Test
@@ -357,7 +412,7 @@ class KeptRemovalsTest {
             get() = press!!.item.key
     }
 
-    private class Word(val sent: Sent, var knownFrom: Int? = null) {
+    private class Word(val sent: Sent, val pressedBefore: Int, var knownFrom: Int? = null) {
         val key
             get() = sent.key
     }
@@ -372,6 +427,7 @@ class KeptRemovalsTest {
             val skipped = mutableSetOf<String>()
             val awayed = mutableSetOf<String>()
             val words = mutableListOf<Word>()
+            val rowsSeen = mutableSetOf<String>()
             var everyTrip: Int? = null
             val lists = mutableListOf<Asked>()
             val sends = mutableListOf<Sent>()
@@ -411,6 +467,10 @@ class KeptRemovalsTest {
                 val undone = its.drop(its.indexOf(taken) + 1).any { it.sent.kind == "undo" }
                 return taken.sent.kind == "remove" && !undone && newest < taken.knownFrom!!
             }
+            fun backOnDisk(key: String): Boolean {
+                val last = words.lastOrNull { it.key == key && (it.sent.kind == "undo" || it.knownFrom != null) } ?: return false
+                return last.sent.kind == "undo" && key in rowsSeen && newest < (last.knownFrom ?: last.pressedBefore)
+            }
             fun outOnScreen(key: String): Boolean {
                 val last = lastWord(key) ?: return false
                 return last.sent.kind == "remove" && last.knownFrom.let { it == null || newest < it }
@@ -448,14 +508,23 @@ class KeptRemovalsTest {
                     0,
                     1 ->
                         phone.state.day!!.items.randomOrNull(r)?.let { item ->
-                            sends += phone.remove(item).let { gone -> Sent("remove", gone, fate, gone.place) }.also { words += Word(it) }
+                            if (item.key in phone.listed) rowsSeen += item.key
+                            sends +=
+                                phone
+                                    .remove(item)
+                                    .let { gone -> Sent("remove", gone, fate, gone.place) }
+                                    .also { words += Word(it, phone.nextList) }
                             log += "remove ${item.key}"
                         }
                     2 ->
                         phone.state.removed
                             ?.takeIf { !it.failed }
                             ?.let {
-                                sends += phone.undo().let { undo -> Sent("undo", undo, fate, undo.place) }.also { s -> words += Word(s) }
+                                sends +=
+                                    phone
+                                        .undo()
+                                        .let { undo -> Sent("undo", undo, fate, undo.place) }
+                                        .also { s -> words += Word(s, phone.nextList) }
                                 log += "undo ${it.item.key}"
                                 drawn = newest
                             }
@@ -485,8 +554,8 @@ class KeptRemovalsTest {
                         sends.clear()
                     }
                 }
-                val listed = Phone.keys(DayPlan.parse(JSONObject(phone.prefs.values["day"] as String)).items)
-                val disk = listed.filterNot { outWithEvery(it) || outOnDisk(it) }
+                val listed = phone.listed
+                val disk = keys(day).filter { it in listed || backOnDisk(it) }.filterNot { outWithEvery(it) || outOnDisk(it) }
                 val screen = disk.filterNot(::outOnScreen)
                 val after = log.lastOrNull()?.replace(Regex("[0-9]+.*? "), "")
                 if (phone.kept != disk) seen.getOrPut("kept list has ${phone.kept}, not $disk, after $after") { "seed $seed: $log" }
