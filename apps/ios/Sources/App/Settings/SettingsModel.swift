@@ -204,6 +204,10 @@ final class SettingsModel {
 
     func edit(as kind: ProfileSaver.Change = .whole, _ change: @escaping (inout ProfileDoc) -> Void) { saver.edit(as: kind, change) }
 
+    var residence: Campus.Residence? { campus.flatMap { profile?.residence(in: $0) } }
+
+    func setResidence(_ r: Campus.Residence) { edit { $0.setResidence(r) } }
+
     func leftPage() { saver.sendNow() }
 
     private func show(_ progress: ProfileSaver.Progress) {

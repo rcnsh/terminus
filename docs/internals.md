@@ -5252,8 +5252,10 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   one cut short, any 5xx: `Api.mayHaveSaved`) the profile is read once, never
   again, and the save is not sent again. On that read, or on the 412's, the
   profile may already hold what was sent (`ProfileDoc.holds`, which allows for
-  the server sorting classes, tidying names ("Names are tidied one way" above)
-  and dropping one-off trips of earlier days): then it was saved, and a tap on a stepper is not counted
+  the server sorting classes, tidying names ("Names are tidied one way" above),
+  dropping one-off trips of earlier days, and naming the residence itself
+  when the home sent had none, or naming none when it is a server from before
+  `home.residence`): then it was saved, and a tap on a stepper is not counted
   twice. If it doesn't, the save failed, and what was read is what the app
   shows and starts the next save from; if the read fails too, it keeps what it
   had and gives the save's reason. Pinned stops follow the same rule
