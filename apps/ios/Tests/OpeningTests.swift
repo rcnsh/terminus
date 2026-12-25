@@ -385,7 +385,6 @@ private let (first, second) = ("first-token", "second-token")
         FakeServer.forget()
         app.setupDone(saves: nil)
         becomeActive()
-        await FakeServer.until("the card is asked for") { cards.count >= 1 }
-        XCTAssertEqual(app.plan?.label, "B")
+        await FakeServer.until("the second account's card") { app.plan?.label == "B" }
     }
 }

@@ -8,6 +8,7 @@ private let whole = [morning, gapHome, afternoon, home]
 
 @MainActor final class LateListTests: XCTestCase {
     private let real = Locator.shared
+    private var opened: [AppModel] = []
 
     override func setUp() async throws {
         AppModel.shared.clearLocal()
@@ -16,6 +17,8 @@ private let whole = [morning, gapHome, afternoon, home]
 
     override func tearDown() async throws {
         for line in [signal, FakeServer.day] { FakeServer.release(line) }
+        for app in opened { app.clearLocal() }
+        opened = []
         await FakeServer.signOut()
         Locator.shared = real
         ServerClock.assume(skew: 0)
@@ -46,8 +49,14 @@ private let whole = [morning, gapHome, afternoon, home]
         for line in [signal, FakeServer.day] { FakeServer.hold(line) }
         FakeServer.reply(signal, reply(try answer("class-walk")))
         FakeServer.reply(FakeServer.day, reply(try list()))
-        let app = AppModel()
+        let app = open()
         XCTAssertEqual(shown(app), kept ? whole : nil)
+        return app
+    }
+
+    private func open() -> AppModel {
+        let app = AppModel()
+        opened.append(app)
         return app
     }
 
@@ -406,7 +415,7 @@ private let whole = [morning, gapHome, afternoon, home]
         KeptDay.asked = .init(last: KeptDay.asked.last)
         FakeServer.release(FakeServer.day)
         FakeServer.hold(FakeServer.day)
-        return AppModel()
+        return open()
     }
 
     func testARemovedClassStaysOutWhicheverWritersListLandsLast() async throws {

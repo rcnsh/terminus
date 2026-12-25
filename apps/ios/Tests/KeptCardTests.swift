@@ -118,8 +118,6 @@ final class OldAnswerTests: XCTestCase {
         FakeServer.reply(FakeServer.next, .init(body: String(decoding: said(24 * 3600, staleIn: nil), as: UTF8.self)))
         shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
         await FakeServer.until("the card") { shared.plan != nil }
-        await FakeServer.quiet()
-        XCTAssertNotNil(shared.plan)
         NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
         XCTAssertNil(shared.plan)
         XCTAssertNil(shared.updatedAt)
@@ -150,7 +148,6 @@ final class OldAnswerTests: XCTestCase {
         shared.signedIn(token: "test-token", anonymous: false, email: "you@u.nus.edu")
         shared.select(.place(key: "home"))
         await FakeServer.until("the favourite's card") { shared.answer != nil }
-        await FakeServer.quiet()
         shared.target = .plan
         FakeServer.hold(FakeServer.next)
         shared.select(.place(key: "home"))
