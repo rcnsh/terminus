@@ -4,6 +4,7 @@ import { CLOCK_PREFS, DEFAULT_PROFILE, PROFILE_LIMITS, type Profile, nameOr, par
 import { wellFormed } from '../text.ts';
 import { indexGraph } from '../answer/resolve.ts';
 import { landmark } from '../answer/landmarks.ts';
+import { homeResidence } from '../answer/residences.ts';
 import { GRAPH_PUBLIC } from '../answer/graph.ts';
 import { LANG_PREFS, useProfileLang } from '../i18n.ts';
 
@@ -44,6 +45,7 @@ export function salvageProfile(p: Profile, ok: (code: string) => boolean, pinnab
   });
   const places = (p.places ?? []).filter((x) => ok(x.to)).map((x) => named(x, PROFILE_LIMITS.placeLabel));
   const placeKeys = new Set(places.map((x) => x.key));
+  const homeStops = (p.home?.stops ?? []).filter(ok);
   return {
     ...structuredClone(DEFAULT_PROFILE),
     gapHours: typeof p.gapHours === 'number' ? p.gapHours : DEFAULT_PROFILE.gapHours,
@@ -54,7 +56,7 @@ export function salvageProfile(p: Profile, ok: (code: string) => boolean, pinnab
     preferBus: p.preferBus !== false,
     ...(hours ? { dayStartMin: p.dayStartMin, dayEndMin: p.dayEndMin } : {}),
     seen: Array.isArray(p.seen) ? p.seen : [],
-    home: p.home?.stops?.some(ok) ? { stops: p.home.stops.filter(ok) } : null,
+    home: homeStops.length ? { stops: homeStops, residence: homeResidence(homeStops, p.home?.residence) } : null,
     trips: (p.trips ?? []).filter((t) => ok(t.to)).map((t) => named(t)),
     manual: (p.manual ?? []).filter((t) => ok(t.to)).map((t) => named(t)),
     places,

@@ -6,6 +6,7 @@ import type { Upcoming } from '../answer/card.ts';
 import { isoSeconds } from '../answer/format.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
 import { PACES, type Pace } from '../answer/walk.ts';
+import { homeResidence } from '../answer/residences.ts';
 import { type LessonWeeks, type Term, dayOffReason, importedClassRuns, sgtDate, termEnded, termName } from './calendar.ts';
 import { isDate } from './calendarsync.ts';
 import { LANG_PREFS, type LangPref, m } from '../i18n.ts';
@@ -33,6 +34,7 @@ export const PLACE_STAY_MIN = 60;
 
 export interface Home {
   stops: string[];
+  residence: string | null;
 }
 
 export interface Profile {
@@ -145,8 +147,11 @@ export function parseProfile(
     if (!Array.isArray(stops) || stops.length > PROFILE_LIMITS.homeStops || !stops.every((s) => typeof s === 'string' && isStop(s))) {
       return { ok: false, error: `home.stops must be up to ${PROFILE_LIMITS.homeStops} known stop codes` };
     }
+    if (h.residence !== undefined && h.residence !== null && typeof h.residence !== 'string') {
+      return { ok: false, error: 'home.residence must be a residence code or null' };
+    }
     const unique = [...new Set(stops as string[])];
-    p.home = unique.length ? { stops: unique } : null;
+    p.home = unique.length ? { stops: unique, residence: homeResidence(unique, h.residence) } : null;
   }
 
   if (raw.gapHours !== undefined) {

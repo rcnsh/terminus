@@ -110,3 +110,13 @@ export function residenceList() {
     }))
     .sort((a, b) => Number(b.common) - Number(a.common) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
+
+const stopSet = (stops: string[]): string => [...new Set(stops)].sort().join();
+
+const LISTED = residenceList().map((r) => ({ code: r.code, stops: stopSet(r.stops) }));
+
+export function homeResidence(homeStops: string[], sent: unknown): string | null {
+  const stops = stopSet(homeStops);
+  const fitting = LISTED.filter((r) => r.stops === stops);
+  return (fitting.find((r) => r.code === sent) ?? fitting[0])?.code ?? null;
+}
