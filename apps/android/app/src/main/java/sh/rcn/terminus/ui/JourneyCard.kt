@@ -66,16 +66,7 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable
                 delay(if (soonest != null && soonest - value < 150_000) 1_000 else 15_000)
             }
         }
-    val road = roadFor(journey, now)
-    val top: Top = { head ->
-        SkyHead {
-            lead()
-            head()
-        }
-        SkyGround(road)
-        RoadLine(journey, now)
-    }
-    Steps(answer, journey, now, top)
+    Steps(answer, journey, now, lead)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     listOfNotNull(answer.leaveNote, answer.card?.estimate)
         .takeIf { it.isNotEmpty() }
@@ -89,9 +80,10 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable
 }
 
 @Composable
-private fun Steps(answer: NextAnswer, journey: Journey, now: Long, top: Top) {
+private fun Steps(answer: NextAnswer, journey: Journey, now: Long, lead: @Composable ColumnScope.() -> Unit) {
     val late = answer.leaveLate
-    top {
+    SkyHead {
+        lead()
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
         Text(JourneyText.to(answer, journey, clockOf()), color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         LeaveHead(answer, journey, now)
@@ -106,6 +98,8 @@ private fun Steps(answer: NextAnswer, journey: Journey, now: Long, top: Top) {
             if (!answer.isClassPlan) answer.card?.crowd?.let { Pill(it, muted) }
         }
     }
+    SkyGround(roadFor(journey, now))
+    RoadLine(journey, now)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val bus = journey.bus
     Column(Modifier.padding(top = 18.dp)) {
@@ -253,8 +247,6 @@ private fun LinePoint(time: String, dot: Dot, line: Line?, below: String?, title
         }
     }
 }
-
-private typealias Top = @Composable (@Composable ColumnScope.() -> Unit) -> Unit
 
 private fun dueIn(journey: Journey, now: Long): Int = journey.boardAtMs?.let { ((it - now) / 1000).toInt() } ?: 0
 

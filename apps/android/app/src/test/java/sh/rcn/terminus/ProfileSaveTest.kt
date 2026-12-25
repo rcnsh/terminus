@@ -5,14 +5,12 @@ import java.net.SocketException
 import java.net.UnknownHostException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -163,13 +161,10 @@ class ProfileSaveTest {
     fun `a clash every time gives up after the tries, saying so`() {
         val server = Server("""{"walkPace":"normal"}""")
         val base = ProfileDoc(server.load().json)
-        val racing =
-            object : (ProfileDoc) -> Unit {
-                override fun invoke(p: ProfileDoc) {
-                    p.walkPace = "fast"
-                    server.elsewhere {}
-                }
-            }
+        val racing: ProfileChange = {
+            it.walkPace = "fast"
+            server.elsewhere {}
+        }
         val e = runCatching { save(server, base, "\"1\"", listOf(racing)) }.exceptionOrNull()
         assertEquals(412, (e as ApiError).status)
         assertEquals(3, server.saves.size)
@@ -250,7 +245,6 @@ class ProfileSaveTest {
         p.removeClass(imported = false, 0, gym)
         assertEquals(listOf("Choir"), p.manual.map { it.label })
         assertTrue(p.missed)
-        assertNull(p.manual.firstOrNull { it.label == "Gym" })
     }
 
     private val wednesday = """[{"day":3,"arriveByMin":650,"to":"UTOWN","label":"GEA1000","venue":""}]"""
@@ -373,11 +367,7 @@ class ProfileSaveTest {
         override suspend fun save(json: JSONObject, version: String?) = server.save(json, version)
     }
 
-    private fun with(server: Server, test: suspend Settings.() -> Unit): Unit = runBlocking {
-        val job = Job(coroutineContext[Job])
-        Settings(CoroutineScope(coroutineContext + job), server).test()
-        job.cancel()
-    }
+    private fun with(server: Server, test: suspend Settings.() -> Unit) = onScope({ Settings(it, server) }, test)
 
     private suspend fun rest() = repeat(10) { yield() }
 

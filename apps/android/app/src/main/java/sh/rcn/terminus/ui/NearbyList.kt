@@ -1,7 +1,6 @@
 package sh.rcn.terminus.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +25,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -76,15 +74,20 @@ internal fun NearbyList(stops: List<NearbyStop>?, loading: Boolean, act: NearbyA
             val signs = nearbySigns(stops, maxWidth)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { for (i in stops.indices) NearbySign(signs, i, act) }
         }
-        NearbyText.foot(stops.flatMap { s -> s.board.flatMap(NearbyText::cells) })?.let {
-            Text(
-                it,
-                Modifier.padding(horizontal = 6.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-            )
-        }
+        EstimateFoot(stops.flatMap { s -> s.board.flatMap(NearbyText::cells) })
+    }
+}
+
+@Composable
+internal fun EstimateFoot(cells: List<NearbyText.Cell>) {
+    NearbyText.foot(cells)?.let {
+        Text(
+            it,
+            Modifier.padding(horizontal = 6.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+        )
     }
 }
 
@@ -117,7 +120,7 @@ internal fun NearbySign(
             Text(stringResource(R.string.buses_none_here), color = muted, modifier = Modifier.padding(14.dp))
             BoardRows(stopped, emptyMap(), dividerFirst = true) { act.openLine(it.svc, s.code) }
         }
-        if (s.board.isNotEmpty()) Heads(grid)
+        if (s.board.isNotEmpty()) Heads(grid.gap, grid.cols)
         for ((j, row) in s.board.withIndex()) {
             if (j > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             key(row.svc, row.dest ?: row.toText) {
@@ -194,18 +197,18 @@ private fun nearbyGrid(stops: List<NearbyStop>, cells: List<List<List<NearbyText
 private fun heads() = listOf(R.string.chip_next, R.string.nearby_then_bus, R.string.nearby_after_bus).map { stringResource(it).uppercase() }
 
 @Composable
-private fun Heads(grid: NearbyGrid) {
+private fun Heads(gap: Dp, cols: List<Dp>) {
     Row(Modifier.fillMaxWidth().clearAndSetSemantics {}.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 2.dp)) {
         Spacer(Modifier.weight(1f))
         for ((k, head) in heads().withIndex()) {
-            Spacer(Modifier.width(grid.gap))
+            Spacer(Modifier.width(gap))
             Text(
                 head,
                 style = HEAD,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.width(grid.cols[k]),
+                modifier = Modifier.width(cols[k]),
             )
         }
     }
@@ -322,9 +325,8 @@ private fun timeText(
     }
 }
 
-internal fun eta(s: Int?, quality: String) =
+internal fun eta(s: Int, quality: String) =
     when {
-        s == null -> if (quality == "ended") L.s(R.string.eta_ended) else "–"
         quality != "live" -> L.s(R.string.approx, L.s(R.string.n_min, maxOf(1, (s + 30) / 60)))
         s < 45 -> L.s(R.string.now)
         else -> L.s(R.string.n_min, (s + 30) / 60)
@@ -334,13 +336,7 @@ internal fun eta(s: Int?, quality: String) =
 private fun NearbySkeleton() {
     Skeleton(stringResource(R.string.checking), Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for (sign in 0 until 2) {
-            val shape = RoundedCornerShape(14.dp)
-            Column(
-                Modifier.fillMaxWidth()
-                    .clip(shape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            ) {
+            Column(Modifier.fillMaxWidth().outlined(14.dp)) {
                 PlateSkeleton(barFraction(sign + 2))
                 SkeletonBoardLines(List(3) { null }, first = sign * 3)
             }
@@ -371,20 +367,7 @@ internal fun PlateSkeleton(name: Float) {
 internal fun SkeletonBoardLines(services: List<Pair<String, Color>?>, first: Int = 0) {
     val labels = services.mapNotNull { it?.first }
     val badge = if (labels.isEmpty()) 32.dp else badgeWidth(labels)
-    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 2.dp)) {
-        Spacer(Modifier.weight(1f))
-        for (head in heads()) {
-            Spacer(Modifier.width(SKELETON_GAP))
-            Text(
-                head,
-                style = HEAD,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.width(SKELETON_COL),
-            )
-        }
-    }
+    Heads(SKELETON_GAP, List(3) { SKELETON_COL })
     for ((j, svc) in services.withIndex()) {
         if (j > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(

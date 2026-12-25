@@ -3,9 +3,7 @@ package sh.rcn.terminus
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.json.JSONObject
@@ -74,11 +72,7 @@ class ProfileSaverTest {
         }
     }
 
-    private fun on(slowMs: Long = 1_000, test: suspend Settings.() -> Unit): Unit = runBlocking {
-        val job = Job(coroutineContext[Job])
-        Settings(CoroutineScope(coroutineContext + job), slowMs).test()
-        job.cancel()
-    }
+    private fun on(slowMs: Long = 1_000, test: suspend Settings.() -> Unit) = onScope({ Settings(it, slowMs) }, test)
 
     private suspend fun rest() = repeat(10) { yield() }
 

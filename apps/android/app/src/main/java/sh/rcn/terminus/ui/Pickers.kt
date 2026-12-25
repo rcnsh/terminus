@@ -49,11 +49,14 @@ internal fun <T> Choice(
     selected: T?,
     onSelect: (T?) -> Unit,
     blank: String? = null,
-    modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val shown = options.firstOrNull { it.first == selected }?.second ?: blank.orEmpty()
-    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = modifier) {
+    val pick = { v: T? ->
+        onSelect(v)
+        open = false
+    }
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = shown,
             onValueChange = {},
@@ -63,23 +66,8 @@ internal fun <T> Choice(
             modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (blank != null)
-                DropdownMenuItem(
-                    text = { Text(blank) },
-                    onClick = {
-                        onSelect(null)
-                        open = false
-                    },
-                )
-            for ((value, text) in options) {
-                DropdownMenuItem(
-                    text = { Text(text) },
-                    onClick = {
-                        onSelect(value)
-                        open = false
-                    },
-                )
-            }
+            if (blank != null) DropdownMenuItem(text = { Text(blank) }, onClick = { pick(null) })
+            for ((value, text) in options) DropdownMenuItem(text = { Text(text) }, onClick = { pick(value) })
         }
     }
 }
@@ -207,9 +195,4 @@ internal fun minuteClock(min: Int, h12: Boolean): String = if (h12) hhmm12(min) 
 @Composable
 internal fun Hint(text: String, modifier: Modifier = Modifier) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
-}
-
-@Composable
-internal fun Heading(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.titleMedium, modifier = modifier.padding(top = 20.dp, bottom = 6.dp))
 }

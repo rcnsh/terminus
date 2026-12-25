@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -234,11 +232,7 @@ internal fun Modifier.pullLead(pv: PullView?): Modifier =
 
 @Composable
 internal fun PullRoom(base: Dp = 0.dp, above: Dp = 0.dp, below: Dp = 0.dp) {
-    val pv = LocalPull.current
-    if (pv == null) {
-        if (base > 0.dp) Spacer(Modifier.height(base))
-        return
-    }
+    val pv = LocalPull.current ?: return
     val hint = pv.hint
     Layout(content = { if (hint != null) Pill(hint, pv.motion.calm, pv.nextInS) }, modifier = Modifier.fillMaxWidth()) {
         measurables,
