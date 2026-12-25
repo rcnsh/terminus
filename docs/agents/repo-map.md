@@ -172,12 +172,14 @@ apps/android/app/src/main/java/sh/rcn/terminus/
   widget/             Glance widgets and their refresh schedule
   LeaveAlerts.kt, LiveService.kt, Push.kt   Notifications and FCM
 apps/macos/
-  Sources/Terminus/   Api.swift (with Servers, the server it calls), AppModel.swift (state/refresh/pairing), views, Updater.swift,
+  Sources/Terminus/   Api.swift (the client and the answer types), AppModel.swift (state/refresh/pairing), views, Updater.swift,
                       AppData.swift (whose folders, keychain item and settings a process gets),
                       MapWindow.swift + MapData.swift + MapFiles.swift (the map window), Marks.swift + Timings.swift
                       (how long the user waits), Bench.swift (the debug build scripts/perf/mac.mjs drives).
-                      A symbolic link here is the iPhone's file of that name, compiled into both apps
-                      (MapData.swift, CrashReports.swift; see below); MacCrashes.swift is the Mac's own part of the second
+                      A symbolic link here is the iPhone's file of that name, compiled into both apps (see below):
+                      MapData.swift, MapLayers.swift, CrashReports.swift, Servers.swift (the server it calls),
+                      SearchRank.swift, Lenient.swift, ApiError.swift, DayPlan+PutBack.swift, FlowLayout.swift.
+                      MacCrashes.swift and MacServers.swift (starting again on another server) are the Mac's own part of two
   Vendor/             MapLibre.xcframework.zip, from scripts/vendor/vendor-maplibre-mac.sh
   Support/            Info.plist (version, SUPublicEDKey), zh-Hans strings, app icons
   Tests/              swift test, on the API's answer fixtures
@@ -185,7 +187,8 @@ apps/macos/
   build.sh            Builds terminus.app (CHANNEL=beta for the beta)
 apps/ios/
   project.yml         XcodeGen: the app, widgets, notification service, the watch app, tests; version, bundle ids, app group
-  Sources/Shared/     Shared by the app and its extensions: Api.swift, Answer.swift (types), Account.swift,
+  Sources/Shared/     Shared by the app and its extensions: Api.swift, Servers.swift (the server it calls),
+                      Answer.swift (types), Lenient.swift (reading them), ApiError.swift, SearchRank.swift, Account.swift,
                       JourneyText.swift, Spoken.swift (VoiceOver's sentences), OfflineDay.swift, SkyDraw.swift
   Sources/App/        Now/, Nearby/, Buses/, Map/, Settings/, Onboarding/, Model/ (AppModel), UI/ (Sky, theme),
                       System/ (Push.swift: APNs and Live Activities, TripSync.swift, Links.swift: terminus://),
@@ -257,7 +260,10 @@ To share one more file, when the Mac has a copy of code the iPhone has:
    iPhone), and nothing found by `#filePath`, which is the link's path on
    the Mac. On the Mac's side a setting is read through `AppData.settings`;
    its `AppDataTests` fails on `UserDefaults.standard` there. An `L("…")`
-   in the file needs its Chinese in both apps' strings.
+   in the file needs its Chinese in both apps' strings. Where the apps
+   only draw differently, give the shared code a parameter and let each
+   caller say how (`MapLayers.Look`, `FlowLayout`'s `alignment`), not an
+   `#if`, and hold what the Mac passes in a Mac test.
 4. Replace the Mac's copy with a link of the same name, by a relative
    path, and stage it:
 

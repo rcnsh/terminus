@@ -4481,7 +4481,7 @@ clipboard as English text, times in Singapore's; nothing leaves the device
 otherwise.
 
 With more than one server built in, which is a debug build, the menu also
-picks the server (`Servers.kt`, `Servers` in `Api.swift`): the site's
+picks the server (`Servers.kt`, `Servers.swift`, one file for the iPhone and the Mac): the site's
 address or the dev stub (Android: `localhost:8787` through `adb
 reverse`, or `10.0.2.2:8787` from the emulator; Mac: `localhost:8787`).
 Nothing can add a server: a saved choice that isn't
@@ -5373,7 +5373,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   ETag it reads first (`ProfileWire.readingFirst`), and a read asked for
   before a tap is dropped, as it would draw the star as it was. An account
   change drops the taps waiting with the account.
-- **Drawing the map** (`CampusMapView`). Stop names come from a source of
+- **Drawing the map** (`CampusMapView`, with its layers built by
+  `MapLayers.swift`, which the Mac compiles too: ADR 0039). Stop names come from a source of
   their own: a tile waits for every layer from its source, and the names
   wait for their font, which offline may never come. An invisible copy of
   each dot is placed before the names, so no name covers a stop. Routes
@@ -5903,7 +5904,11 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   `CLOCK_MONOTONIC_RAW` (it counts sleep, so an answer from before one is
   stale); they jump after 15 s without an answer, past 1.5 km, when behind,
   or with Reduce Motion. A bus at a stop sits 22 points to the left of its
-  dot, the kerb side.
+  dot, the kerb side. The layers are built by `MapLayers.swift`, the
+  iPhone's file through a link, given the Mac's look: line casings in the
+  paper colour at full strength where the iPhone's are ink at 0.6 in light,
+  and stop names from the stops' own source where the iPhone gives them
+  one apart.
 - **Crash reports** (`CrashReports.swift`, the iPhone's file through a
   link, with the Mac's side in its `Platform`; `MacCrashes.swift`).
   `NSApplicationCrashOnExceptions` is set, or AppKit would log an exception on the main thread and carry on

@@ -106,7 +106,10 @@ iPhone changes reach users only through a release
   a change to one of those can break the Mac's build or tests: build both
   apps after it. Edit the file under `apps/ios/Sources`, not the link.
   `AppDataTests` and `LangTests` read a linked file as the Mac's own, the
-  first only its side of each `#if os(macOS)`. Sharing one more file:
+  first only its side of each `#if os(macOS)`. `MapWindowTests` holds the
+  map's layers to what the Mac passes `MapLayers.build` (casings in the
+  paper colour, stop names from the stops' own source), which the iPhone
+  passes otherwise. Sharing one more file:
   [repo-map.md](repo-map.md#a-file-both-apple-apps-compile).
 - iPhone (CI, macOS runner), in `apps/ios`: `python3 -I scripts/strings.py
   --check`, `scripts/fetch-maplibre.sh`, `xcodegen generate`, the unit tests

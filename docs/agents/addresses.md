@@ -19,7 +19,7 @@ address offline at once. The
 apps' developer menu (Settings, About: always in debug and beta builds,
 after seven taps on the version in a stable release) shows diagnostics and
 the recent requests, for a bug report, and in debug builds switches to the
-dev stub, never a typed server (`Servers.kt`, `Servers` in `Api.swift`).
+dev stub, never a typed server (`Servers.kt`, `Servers.swift`).
 
 Pages opened on the old address go to the same page on terminus.run
 (`movedPage` in `src/site/site.ts`, on with `MOVE_PAGES`), and emailed links use
