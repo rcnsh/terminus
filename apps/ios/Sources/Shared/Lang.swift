@@ -45,13 +45,13 @@ func L(_ en: String, _ args: String...) -> String {
     return args.isEmpty ? s : String(format: s, locale: Lang.locale, arguments: args)
 }
 
-let onIPad: Bool = {
-    if let sim = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return sim.hasPrefix("iPad") }
-    var u = utsname()
-    uname(&u)
-    let machine = withUnsafeBytes(of: &u.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-    return machine.hasPrefix("iPad")
-}()
+func machineIdentifier() -> String {
+    var info = utsname()
+    uname(&info)
+    return withUnsafeBytes(of: &info.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+}
+
+let onIPad = (ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? machineIdentifier()).hasPrefix("iPad")
 
 var signedOutHere: String {
     #if os(watchOS)

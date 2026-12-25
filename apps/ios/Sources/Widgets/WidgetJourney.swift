@@ -22,12 +22,12 @@ struct JourneyView: View {
         let there = j.bus != nil ? (j.toStop.isEmpty ? j.place : j.toStop) : j.place
         return VStack(alignment: .leading, spacing: 0) {
             if j.walk != nil {
-                stepRow(time: j.leave ?? L("Now"), dot: .you, rail: .walk, name: L("Leave"), under: JourneyText.walk(j), bus: nil)
+                stepRow(time: j.leave ?? L("Now"), dot: .you, rail: .walk, name: L("Leave"), under: j.walkText, bus: nil)
             }
             if let bus = j.bus {
                 stepRow(
                     time: bus.board, dot: .stop, rail: .ride(bus.color), name: bus.stop,
-                    under: j.change?.firstRideText ?? JourneyText.ride(j), bus: bus)
+                    under: j.change?.firstRideText ?? j.rideText, bus: bus)
             }
             if let c = j.change {
                 stepRow(

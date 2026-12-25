@@ -32,7 +32,6 @@ final class AppModel {
     private(set) var accountSince = Shared.defaults.object(forKey: "account.since") as? Date {
         didSet { Shared.defaults.set(accountSince, forKey: "account.since") }
     }
-    var api: Api { Api(token: token) }
 
     var target: Target = .plan
     private(set) var answers: [Target: NextAnswer] = [:]
@@ -1092,10 +1091,7 @@ final class AppModel {
 }
 
 @MainActor func deviceName() -> String {
-    var info = utsname()
-    uname(&info)
-    let id = withUnsafeBytes(of: &info.machine) { b in String(decoding: b.prefix(while: { $0 != 0 }), as: UTF8.self) }
-    let model = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? id
+    let model = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? machineIdentifier()
     return iPhoneNames[model] ?? UIDevice.current.model
 }
 

@@ -2,32 +2,28 @@ import XCTest
 
 @MainActor
 final class SettingsUITests: XCTestCase {
-    private var saved: Data?
+    private var saved: [String: Any]?
 
     override func setUp() async throws {
         continueAfterFailure = false
         stubPost("/__stub/reset")
         let (t, _) = stubSession()
-        var req = URLRequest(url: URL(string: stub + "/api/me/profile")!)
-        req.setValue("Bearer \(t)", forHTTPHeaderField: "authorization")
-        saved = stubFetch(req)
+        saved = apiJSON("GET", "/api/me/profile", token: t)
         token = t
     }
 
     override func tearDown() async throws {
         guard let saved, let t = token else { return }
-        var put = URLRequest(url: URL(string: stub + "/api/me/profile")!)
-        put.httpMethod = "PUT"
-        put.setValue("Bearer \(t)", forHTTPHeaderField: "authorization")
-        put.setValue("application/json", forHTTPHeaderField: "content-type")
-        put.httpBody = saved
-        _ = stubFetch(put)
+        apiJSON("PUT", "/api/me/profile", token: t, body: saved)
     }
 
     private static let pages = ["trips", "timetable", "favourites", "notifications", "language", "appearance", "devices", "feedback"]
 
-    private func open(lang: String = "en", theme: String = "light", extra: [String: String] = [:]) -> XCUIApplication {
-        let app = XCUIApplication.terminus(signedIn: true, lang: lang, theme: theme, extra: extra)
+    private func open(
+        lang: String = "en", theme: String? = "light", signedIn: Bool = true, textSize: String? = nil, extra: [String: String] = [:]
+    ) -> XCUIApplication {
+        let app = XCUIApplication.terminus(signedIn: signedIn, lang: lang, theme: theme, extra: extra)
+        if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         app.launch()
         let tab = app.tabBars.buttons.element(boundBy: 4)
         XCTAssertTrue(tab.waitForExistence(timeout: 15))
@@ -84,13 +80,7 @@ final class SettingsUITests: XCTestCase {
     func testEveryPageChineseDark() { walk(lang: "zh", theme: "dark") }
 
     func testLargeText() throws {
-        let app = XCUIApplication.terminus(signedIn: true)
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
-        app.launch()
-        let tab = app.tabBars.buttons.element(boundBy: 4)
-        XCTAssertTrue(tab.waitForExistence(timeout: 15))
-        tab.tap()
-        XCTAssertTrue(app.buttons["settings.account"].waitForExistence(timeout: 10))
+        let app = open(theme: nil, textSize: "UICTContentSizeCategoryAccessibilityL")
         sleep(1)
         shot("settings-large-list", app)
         for page in ["trips", "devices", "appearance"] {
@@ -102,8 +92,7 @@ final class SettingsUITests: XCTestCase {
             shot("settings-large-\(page)", app)
             app.swipeUp()
             shot("settings-large-\(page)-more", app)
-            app.buttons["settings.back"].firstMatch.tap()
-            XCTAssertTrue(app.buttons["settings.account"].waitForExistence(timeout: 5))
+            back(app)
         }
     }
 
@@ -286,13 +275,7 @@ final class SettingsUITests: XCTestCase {
     }
 
     func testAnonymous() throws {
-        let token = anonToken()
-        let app = XCUIApplication.terminus(signedIn: false, extra: ["TERMINUS_TOKEN": token])
-        app.launch()
-        let tab = app.tabBars.buttons.element(boundBy: 4)
-        XCTAssertTrue(tab.waitForExistence(timeout: 15))
-        tab.tap()
-        XCTAssertTrue(app.buttons["settings.account"].waitForExistence(timeout: 10))
+        let app = open(theme: nil, signedIn: false, extra: ["TERMINUS_TOKEN": stubAnonToken()])
         shot("settings-anon-list", app)
         app.buttons["settings.account"].tap()
         XCTAssertTrue(app.buttons["settings.addEmail"].waitForExistence(timeout: 5))
@@ -309,17 +292,9 @@ final class SettingsUITests: XCTestCase {
 
     private var token: String?
 
-    private func profile() -> [String: Any] {
-        let t = token ?? ""
-        var req = URLRequest(url: URL(string: stub + "/api/me/profile")!)
-        req.setValue("Bearer \(t)", forHTTPHeaderField: "authorization")
-        return (try? JSONSerialization.jsonObject(with: stubFetch(req))) as? [String: Any] ?? [:]
-    }
+    private func profile() -> [String: Any] { apiJSON("GET", "/api/me/profile", token: token) ?? [:] }
 
     private func places() -> [String] { (profile()["places"] as? [[String: Any]] ?? []).compactMap { $0["label"] as? String } }
 
     private func classes() -> [String] { (profile()["manual"] as? [[String: Any]] ?? []).compactMap { $0["label"] as? String } }
-
-    private func anonToken() -> String { stubAnonToken() }
-
 }

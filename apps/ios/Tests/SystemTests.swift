@@ -136,7 +136,7 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
     let f = WidgetFace.of(paired: true, mode: .timetable, answer: a, error: nil, offline: nil, now: now)
     #expect(f.headline == a.card?.leaveBy)
     #expect(f.leg?.svc == "R2")
-    #expect(f.sub == a.card?.journey.flatMap { JourneyText.arrive($0) })
+    #expect(f.sub == a.card?.journey?.arriveText)
 }
 
 @Test func onTheBusTheWidgetSaysWhereToGetOff() throws {
