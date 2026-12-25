@@ -20,8 +20,6 @@ data class Place(val key: String, val label: String)
 data class NextAnswer(
     val label: String,
     val detail: String,
-    val alt: String?,
-    val stopName: String,
     val quality: String,
     val asOf: String,
     val mode: String,
@@ -34,7 +32,6 @@ data class NextAnswer(
     val refreshAtMs: Long? = null,
     val arrived: Boolean = false,
     val leaveAtMs: Long? = null,
-    val leaveEstimated: Boolean = false,
     val leaveNote: String? = null,
     val classAtMs: Long? = null,
     val destPlace: Boolean = false,
@@ -106,8 +103,6 @@ data class NextAnswer(
             return NextAnswer(
                 label = o.getString("label"),
                 detail = o.optStringOrNull("detail").orEmpty(),
-                alt = o.optStringOrNull("alt"),
-                stopName = o.optJSONObject("stop")?.optStringOrNull("name").orEmpty(),
                 quality = o.optString("quality", "unknown"),
                 asOf = o.optStringOrNull("asOf").orEmpty(),
                 mode = o.optString("mode", "trip"),
@@ -122,7 +117,6 @@ data class NextAnswer(
                 refreshAtMs = o.optStringOrNull("refreshAt")?.let(::parseInstant),
                 arrived = o.optBoolean("arrived", false),
                 leaveAtMs = o.optJSONObject("leave")?.optStringOrNull("at")?.let(::parseInstant),
-                leaveEstimated = o.optJSONObject("leave")?.optBoolean("estimated", false) ?: false,
                 leaveNote = o.optJSONObject("leave")?.optStringOrNull("note"),
                 classAtMs = o.optJSONObject("timing")?.optStringOrNull("classAt")?.let(::parseInstant),
                 destPlace = dest?.optBoolean("place", false) ?: false,
@@ -147,7 +141,6 @@ data class Card(
     val catchLine: String?,
     val late: Boolean,
     val goNow: String?,
-    val note: String?,
     val estimate: String?,
     val phase: String = "idle",
     val phaseText: String? = null,
@@ -185,7 +178,6 @@ data class Card(
                 catchLine = o.optStringOrNull("catchLine"),
                 late = o.optBoolean("late", false),
                 goNow = o.optStringOrNull("goNow"),
-                note = o.optStringOrNull("note"),
                 estimate = o.optStringOrNull("estimate"),
                 fromNus = o.optBoolean("fromNus", false),
                 reasons = o.optJSONArray("reasons")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).ifEmpty { null } } },
@@ -283,14 +275,11 @@ data class Ride(
     }
 }
 
-data class RideChange(val svc: String, val color: Long, val stop: String, val board: String?, val text: String) {
+data class RideChange(val svc: String, val text: String) {
     companion object {
         fun parse(o: JSONObject): RideChange? =
             RideChange(
                 svc = o.optStringOrNull("svc") ?: return null,
-                color = parseColor(o.optStringOrNull("color")),
-                stop = o.optStringOrNull("stop").orEmpty(),
-                board = o.optStringOrNull("board"),
                 text = o.optStringOrNull("text") ?: return null,
             )
     }
@@ -352,7 +341,6 @@ data class Journey(
                         arrive = o.optStringOrNull("arriveText"),
                         arriveWhere = o.optStringOrNull("arriveWhere"),
                         backup = o.optStringOrNull("backupText"),
-                        summary = o.optStringOrNull("summary"),
                     ),
                 change = o.optJSONObject("change")?.takeIf { bus != null }?.let { lenient { JourneyChange.parse(it) } },
             )
@@ -370,19 +358,13 @@ data class JourneyWords(
     val arrive: String? = null,
     val arriveWhere: String? = null,
     val backup: String? = null,
-    val summary: String? = null,
 )
 
 data class JourneyChange(
     val from: String,
     val stop: String,
-    val reach: String,
-    val walk: String?,
-    val wait: String?,
     val bus: JourneyBus,
     val boardAtMs: Long,
-    val ride: String,
-    val firstRide: String,
     val firstRideText: String,
     val changeText: String,
     val rideText: String,
@@ -392,13 +374,8 @@ data class JourneyChange(
             JourneyChange(
                 from = o.optStringOrNull("from") ?: return null,
                 stop = o.optStringOrNull("stop") ?: return null,
-                reach = o.optStringOrNull("reach").orEmpty(),
-                walk = o.optStringOrNull("walk"),
-                wait = o.optStringOrNull("wait"),
                 bus = o.optJSONObject("bus")?.let(JourneyBus::parse) ?: return null,
                 boardAtMs = o.optStringOrNull("boardAt")?.let(::parseInstant) ?: return null,
-                ride = o.optStringOrNull("ride").orEmpty(),
-                firstRide = o.optStringOrNull("firstRide").orEmpty(),
                 firstRideText = o.optStringOrNull("firstRideText").orEmpty(),
                 changeText = o.optStringOrNull("changeText") ?: return null,
                 rideText = o.optStringOrNull("rideText").orEmpty(),
@@ -468,13 +445,12 @@ data class Step(
     }
 }
 
-data class StepTarget(val svc: String, val stop: String, val boardMs: Long?, val json: String) {
+data class StepTarget(val svc: String, val stop: String, val json: String) {
     companion object {
         fun parse(o: JSONObject): StepTarget? =
             StepTarget(
                 o.optStringOrNull("svc") ?: return null,
                 o.optStringOrNull("stop") ?: return null,
-                o.optStringOrNull("board")?.let(::parseInstant),
                 o.toString(),
             )
     }
@@ -499,7 +475,6 @@ data class DayItem(
     val label: String,
     val status: String,
     val fromName: String?,
-    val toName: String,
     val startsAtMs: Long,
     val endsAtMs: Long?,
     val leaveAtMs: Long?,
@@ -516,7 +491,7 @@ data class DayItem(
 
 data class OnBus(val svc: String, val off: String?, val arriveMs: Long?)
 
-data class DayPlan(val items: List<DayItem>, val note: String?, val date: String? = null) {
+data class DayPlan(val items: List<DayItem>, val date: String? = null) {
     companion object {
         fun parse(o: JSONObject): DayPlan = parsing {
             val a = o.optJSONArray("items") ?: JSONArray()
@@ -534,7 +509,6 @@ data class DayPlan(val items: List<DayItem>, val note: String?, val date: String
                             label = x.optString("label"),
                             status = x.optString("status"),
                             fromName = x.optStringOrNull("fromName"),
-                            toName = x.optString("toName"),
                             startsAtMs = startsAtMs,
                             endsAtMs = x.optStringOrNull("endsAt")?.let(::parseInstant),
                             leaveAtMs = leave?.optStringOrNull("at")?.let(::parseInstant),
@@ -552,7 +526,6 @@ data class DayPlan(val items: List<DayItem>, val note: String?, val date: String
                             title = x.optStringOrNull("title"),
                         )
                     },
-                note = o.optStringOrNull("note"),
                 date = o.optStringOrNull("date"),
             )
         }
@@ -630,7 +603,6 @@ data class NearbyStop(
     val available: Boolean,
     val board: List<BoardRow>,
     val opposite: String? = null,
-    val distM: Int? = null,
     val longName: String? = null,
     val oppositeAcross: Boolean = true,
     val oppositeName: String? = null,
@@ -812,7 +784,6 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
                     d.getString("id"),
                     d.optStringOrNull("name") ?: L.s(R.string.device_unnamed),
                     d.optStringOrNull("platform"),
-                    d.optLong("created"),
                     d.optLong("lastSeen"),
                     d.optBoolean("current", false),
                     d.optBoolean("watch", false),
@@ -829,16 +800,9 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
         request("DELETE", "/api/me")
     }
 
-    suspend fun next(target: Target, lat: Double?, lon: Double?, acc: Double? = null): NextAnswer =
-        NextAnswer.parse(nextJson(target, lat, lon, acc))
-
     suspend fun nextJson(target: Target, lat: Double?, lon: Double?, acc: Double? = null): JSONObject {
         val q = buildList {
-            if (lat != null && lon != null) {
-                add("lat=${coord(lat)}")
-                add("lon=${coord(lon)}")
-                acc?.let { add("acc=${Math.round(it)}") }
-            }
+            addAll(here(lat, lon, acc))
             when (target) {
                 Target.Plan -> {}
                 is Target.SavedPlace -> add("place=${enc(target.key)}")
@@ -852,17 +816,12 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
     suspend fun nearby(lat: Double?, lon: Double?, acc: Double? = null): List<NearbyStop> = parseNearby(nearbyJson(lat, lon, acc))
 
     suspend fun nearbyJson(lat: Double?, lon: Double?, acc: Double? = null, stopped: Boolean = false): JSONObject {
-        val q =
-            (if (lat != null && lon != null) listOfNotNull("lat=${coord(lat)}", "lon=${coord(lon)}", acc?.let { "acc=${Math.round(it)}" })
-            else emptyList()) + listOfNotNull("stopped=1".takeIf { stopped })
+        val q = here(lat, lon, acc) + listOfNotNull("stopped=1".takeIf { stopped })
         return request("GET", "/api/me/nearby" + query(q))
     }
 
     suspend fun stops(codes: List<String>, lat: Double?, lon: Double?): Pair<List<NearbyStop>, Long?> {
-        val q =
-            listOf("codes=" + codes.joinToString(",") { enc(it) }) +
-                (if (lat != null && lon != null) listOf("lat=${coord(lat)}", "lon=${coord(lon)}") else emptyList()) +
-                "stopped=1"
+        val q = listOf("codes=" + codes.joinToString(",") { enc(it) }) + here(lat, lon) + "stopped=1"
         val json = request("GET", "/api/me/stops" + query(q))
         return parseNearby(json) to json.optStringOrNull("asOf")?.let(::parseInstant)
     }
@@ -892,11 +851,7 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
             Target.Plan -> {}
         }
         val q = buildList {
-            if (lat != null && lon != null) {
-                add("lat=${coord(lat)}")
-                add("lon=${coord(lon)}")
-                acc?.let { add("acc=${Math.round(it)}") }
-            }
+            addAll(here(lat, lon, acc))
             if (hour12) add("h12=1")
         }
         return request("POST", "/api/me/once" + query(q), body)
@@ -941,19 +896,12 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
 
     suspend fun dayJson(lat: Double? = null, lon: Double? = null, acc: Double? = null): Pair<JSONObject, String> {
         val q = buildList {
-            if (lat != null && lon != null) {
-                add("lat=${coord(lat)}")
-                add("lon=${coord(lon)}")
-                acc?.let { add("acc=${Math.round(it)}") }
-            }
+            addAll(here(lat, lon, acc))
             if (hour12) add("h12=1")
         }
         val asked = L.header()
         var written: String? = null
-        val json =
-            request("GET", "/api/me/day" + if (q.isEmpty()) "" else "?" + q.joinToString("&")) {
-                written = it.getHeaderField("content-language")
-            }
+        val json = request("GET", "/api/me/day" + query(q)) { written = it.getHeaderField("content-language") }
         return json to (written?.let { if (it.startsWith("zh")) "zh-Hans" else "en" } ?: asked)
     }
 
@@ -1092,6 +1040,10 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
     }
 
     private fun query(parts: List<String>) = if (parts.isEmpty()) "" else "?" + parts.joinToString("&")
+
+    private fun here(lat: Double?, lon: Double?, acc: Double? = null): List<String> =
+        if (lat == null || lon == null) emptyList()
+        else listOfNotNull("lat=${coord(lat)}", "lon=${coord(lon)}", acc?.let { "acc=${Math.round(it)}" })
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 }
@@ -1240,7 +1192,6 @@ data class Device(
     val id: String,
     val name: String,
     val platform: String?,
-    val createdMs: Long,
     val lastSeenMs: Long,
     val current: Boolean,
     val watch: Boolean = false,
@@ -1307,11 +1258,10 @@ data class Campus(
                     (0 until r.length())
                         .map {
                             val x = r.getJSONObject(it)
-                            val st = x.getJSONArray("stops")
                             Residence(
                                 x.getString("code"),
                                 x.getString("name"),
-                                (0 until st.length()).map { i -> st.getString(i) },
+                                x.getJSONArray("stops").stringList(),
                                 x.optInt("walkM"),
                                 x.optBoolean("common"),
                                 x.optInt("walkMin", 0).takeIf { it >= 1 },
@@ -1332,7 +1282,6 @@ class Imported(val result: ImportResult, val version: String?)
 data class ImportResult(
     val profile: JSONObject,
     val classes: Int,
-    val unresolved: List<String>,
     val missing: List<String>,
     val term: String,
     val unplaced: List<Unplaced> = emptyList(),
@@ -1341,15 +1290,10 @@ data class ImportResult(
         fun parse(o: JSONObject): ImportResult = parsing {
             val profile = o.getJSONObject("profile")
             val un = o.optJSONArray("unresolved") ?: JSONArray()
-            val miss = o.optJSONArray("missing") ?: JSONArray()
             ImportResult(
                 profile = profile,
                 classes = profile.optJSONArray("trips")?.length() ?: 0,
-                unresolved =
-                    (0 until un.length()).map {
-                        un.getJSONObject(it).let { u -> L.s(R.string.module_at_venue, u.optString("module"), u.optString("venue")) }
-                    },
-                missing = (0 until miss.length()).map { miss.getString(it) },
+                missing = o.optJSONArray("missing").stringList(),
                 term = o.optString("term"),
                 unplaced =
                     (0 until un.length()).map {
@@ -1382,8 +1326,8 @@ private fun parseDestination(d: JSONObject) =
         d.getString("stopCode"),
         d.optString("kind"),
         walkM = if (d.has("walkM")) d.optInt("walkM") else null,
-        aliases = d.optJSONArray("aliases")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
-        stops = d.optJSONArray("stops")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
+        aliases = d.optJSONArray("aliases").stringList(),
+        stops = d.optJSONArray("stops").stringList(),
         detail = d.optStringOrNull("detail"),
     )
 
@@ -1402,13 +1346,10 @@ object Clock {
     const val H24 = "24"
     private const val KEY = "clock"
 
-    private fun prefs(ctx: android.content.Context) =
-        ctx.applicationContext.getSharedPreferences("terminus", android.content.Context.MODE_PRIVATE)
-
-    fun pref(ctx: android.content.Context): String = prefs(ctx).getString(KEY, AUTO) ?: AUTO
+    fun pref(ctx: android.content.Context): String = terminusPrefs(ctx).getString(KEY, AUTO) ?: AUTO
 
     fun keep(ctx: android.content.Context, pref: String) {
-        prefs(ctx).edit().putString(KEY, if (pref == H12 || pref == H24) pref else AUTO).apply()
+        terminusPrefs(ctx).edit().putString(KEY, if (pref == H12 || pref == H24) pref else AUTO).apply()
     }
 }
 
@@ -1451,7 +1392,6 @@ fun parseNearby(json: JSONObject): List<NearbyStop> = parsing {
             longName = s.getJSONObject("stop").optStringOrNull("longName")?.ifEmpty { null },
             oppositeAcross = (s.getJSONObject("stop").takeIf { it.has("oppositeAcross") } ?: s).optBoolean("oppositeAcross", true),
             oppositeName = (s.getJSONObject("stop").optStringOrNull("oppositeName") ?: s.optStringOrNull("oppositeName"))?.ifEmpty { null },
-            distM = if (s.has("distM") && !s.isNull("distM")) s.optInt("distM") else null,
             viaText = s.optStringOrNull("viaText")?.ifEmpty { null },
             board = (0 until board.length()).map { j -> parseBoardRow(board.getJSONObject(j)) },
         )

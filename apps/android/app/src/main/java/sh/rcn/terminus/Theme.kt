@@ -11,12 +11,10 @@ object Theme {
 
     private const val KEY = "theme"
 
-    private fun prefs(ctx: Context) = terminusPrefs(ctx)
-
-    fun pref(ctx: Context): String = prefs(ctx).getString(KEY, AUTO) ?: AUTO
+    fun pref(ctx: Context): String = terminusPrefs(ctx).getString(KEY, AUTO) ?: AUTO
 
     fun set(ctx: Context, pref: String) {
-        prefs(ctx).edit { putString(KEY, pref) }
+        terminusPrefs(ctx).edit { putString(KEY, pref) }
         ctx.getSystemService(UiModeManager::class.java)
             ?.setApplicationNightMode(
                 when (pref) {

@@ -114,8 +114,6 @@ function panoramaScript() {
   const g = c.getContext('2d');
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const mix = (a, b, t) => { const x = hex(a), y = hex(b); return 'rgb(' + x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(',') + ')'; };
-  // How far along the day at x: whole numbers at the slides' middles, easing
-  // from one to the next across the join.
   const at = (x) => {
     const f = Math.min(N - 1, Math.max(0, x / W - 0.5));
     const i = Math.min(N - 2, Math.floor(f)), t = f - i;
@@ -124,14 +122,12 @@ function panoramaScript() {
   };
   const col = (x, key, k) => { const [i, t] = at(x); const a = k === undefined ? P[i][key] : P[i][key][k], b = k === undefined ? P[i + 1][key] : P[i + 1][key][k]; return mix(a, b, t); };
   const dark = (x) => { const [i, t] = at(x); return (P[i].dark ? 1 : 0) * (1 - t) + (P[i + 1].dark ? 1 : 0) * t; };
-  // The sky, in strips.
   for (let x = 0; x < PW; x += 4) {
     const gr = g.createLinearGradient(0, 0, 0, H);
     [0, 0.35, 0.62, 0.8].forEach((o, k) => gr.addColorStop(o, col(x + 2, 's', k)));
     g.fillStyle = gr;
     g.fillRect(x, 0, 4, H);
   }
-  // Stars where it's dark: above the words, or beside the phones, never among them.
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let n = 0; n < 420; n++) {
@@ -143,7 +139,6 @@ function panoramaScript() {
     g.fillStyle = 'rgba(255,255,255,' + a.toFixed(2) + ')';
     g.beginPath(); g.arc(x, y, rnd() < 0.15 ? 2.8 : 1.7, 0, 7); g.fill();
   }
-  // The sun rising beside the first phone, setting behind Marina Bay Sands across the fourth join; the moon over the last.
   const disc = (x, y, r, fill, glow) => {
     const gl = g.createRadialGradient(x, y, r * 0.6, x, y, r * 2.6);
     gl.addColorStop(0, glow); gl.addColorStop(1, 'rgba(255,255,255,0)');
@@ -153,11 +148,9 @@ function panoramaScript() {
   disc(78, 1250, 58, '#fff1d6', 'rgba(255,241,214,0.45)');
   disc(4 * W - 30, 1440, 84, '#ffb37a', 'rgba(255,179,122,0.42)');
   disc(4 * W + 980, 1210, 40, '#fde9c9', 'rgba(253,233,201,0.25)');
-  // The far hills, one ridge the whole way, in each hour's colour.
   const farY = (x) => 1478 + 26 * Math.sin(x / 233) + 14 * Math.sin(x / 91 + 1.3) + 10 * Math.sin(x / 611 + 0.4);
   const nearY = (x) => 1652 + 16 * Math.sin(x / 377 + 2) + 9 * Math.sin(x / 143);
   const band = (key) => { const gr = g.createLinearGradient(0, 0, PW, 0); for (let x = 0; x <= PW; x += 90) gr.addColorStop(x / PW, col(x, key)); return gr; };
-  // The city on the far hills: Marina Bay Sands across the fourth join, clear of the towers here and there.
   g.fillStyle = band('city');
   const sands = (cx) => {
     const cy = farY(cx) + 6;
@@ -168,7 +161,6 @@ function panoramaScript() {
   for (const [x, w, h] of [[70, 46, 70], [1150, 60, 96], [1230, 34, 58], [3120, 50, 80], [4440, 70, 110], [4520, 36, 64], [5330, 54, 84]]) g.fillRect(x, farY(x) - h + 8, w, h);
   g.fillStyle = band('far');
   g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= PW; x += 6) g.lineTo(x, farY(x)); g.lineTo(PW, H); g.fill();
-  // Rain trees beside the phones.
   g.fillStyle = band('tree');
   const tree = (cx, s) => {
     const gy = nearY(cx) + 4;
@@ -178,14 +170,11 @@ function panoramaScript() {
     g.restore();
   };
   for (const [x, s] of [[64, 3.4], [1010, 2.6], [1150, 3.2], [2100, 3], [2250, 2.4], [3330, 3.4], [4180, 2.8], [4340, 3.6], [5320, 3]]) tree(x, s);
-  // The flag beside the first phone, as on Now.
   { const fx = 1000, fy = nearY(fx); g.fillStyle = band('tree'); g.fillRect(fx - 2, fy - 120, 4, 124); g.fillStyle = '#ef3340'; g.fillRect(fx + 2, fy - 120, 52, 17); g.fillStyle = '#f2efeb'; g.fillRect(fx + 2, fy - 103, 52, 17); }
-  // The near hill and the road along it.
   g.fillStyle = band('ground');
   g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= PW; x += 6) g.lineTo(x, nearY(x)); g.lineTo(PW, H); g.fill();
   g.fillStyle = band('road');
   for (let x = 12; x < PW; x += 84) { g.beginPath(); g.roundRect(x, 1866, 46, 7, 3.5); g.fill(); }
-  // Two shuttles on the road, each across a join: the morning's, and the night's with its lights on.
   const bus = (x, lit) => {
     g.save(); g.translate(x, 1866); g.scale(0.82, 0.82); g.translate(-x, -1866);
     const y = 1782, w = 300, h = 82;
@@ -281,7 +270,6 @@ function page(index, lang) {
     h1 { font-family: ${face}; font-weight: 700; font-size: ${zh ? 84 : 88}px; line-height: 1.08; letter-spacing: ${zh ? '0.01em' : '-0.025em'}; margin: 0; }
     h1 em { font-style: normal; color: ${accent}; }
     p { font-family: ${body}; font-weight: 500; font-size: ${zh ? 36 : 37}px; line-height: 1.35; color: ${muted}; margin: 24px auto 0; max-width: 940px; text-wrap: pretty; }
-    /* A phone a little like the Pixel the captures are from: a thin dark bezel, round corners, the camera's punch hole, the keys on the right. */
     .phone { position: absolute; top: ${PHONE_TOP}px; width: ${SCREEN_W}px; padding: 16px; border-radius: 80px;
       background: linear-gradient(145deg, #3a3a3e, #121214 45%, #26262a); box-shadow: 0 0 0 2px rgba(255,255,255,0.10) inset, 0 50px 90px rgba(10,12,30,0.35), 0 12px 30px rgba(10,12,30,0.22); }
     .phone::before, .phone::after { content: ''; position: absolute; right: -5px; width: 6px; border-radius: 0 4px 4px 0; background: linear-gradient(90deg, #1a1a1c, #3c3c40); }

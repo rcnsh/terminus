@@ -5,7 +5,7 @@ import org.junit.Test
 import sh.rcn.terminus.ui.deviceIcon
 
 class DevicesTest {
-    private fun device(platform: String?, watch: Boolean = false) = Device("a", "Apple Watch", platform, 0, 0, false, watch)
+    private fun device(platform: String?, watch: Boolean = false) = Device("a", "Apple Watch", platform, 0, false, watch)
 
     @Test
     fun aWatchIsNamedAWatch() {

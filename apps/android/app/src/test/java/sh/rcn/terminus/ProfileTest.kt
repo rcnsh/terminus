@@ -2,7 +2,6 @@ package sh.rcn.terminus
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,16 +70,14 @@ class ProfileTest {
     }
 
     @Test
-    fun `no stops means no home, and a setup needs somewhere to go or start`() {
+    fun `no stops means no home, and a class added by hand can be removed`() {
         val p = ProfileDoc(JSONObject())
-        assertFalse(p.hasSetup)
         p.setHomeStops(emptyList())
         assertTrue(p.json.isNull("home"))
         p.addManual(TimetableClass(1, 9 * 60, 10 * 60, "COM3", "Gym", ""))
-        assertTrue(p.hasSetup)
         assertEquals(600, p.manual.single().endMin)
         p.removeClass(imported = false, 0, p.classAt(imported = false, 0)!!)
-        assertFalse(p.hasSetup)
+        assertTrue(p.manual.isEmpty())
     }
 
     @Test

@@ -233,7 +233,6 @@
     <string name="min_walk_comma">，步行 %1$d 分钟</string>
     <string name="mode_show">查看 %1$s</string>
     <string name="mode_showing">%1$s，正在显示</string>
-    <string name="module_at_venue">%1$s（在 %2$s）</string>
     <string name="monday">星期一</string>
     <string name="monday_short">周一</string>
     <string name="more_options">更多选项</string>
