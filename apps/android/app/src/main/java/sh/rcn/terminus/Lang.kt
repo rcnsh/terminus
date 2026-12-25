@@ -16,7 +16,7 @@ object Lang {
     const val ZH = "zh"
     val PREFS = listOf(AUTO, EN, ZH)
 
-    private const val KEY = "lang"
+    internal const val KEY = "lang"
     private const val KEY_APPLIED = "lang_applied"
 
     fun pref(ctx: Context): String {

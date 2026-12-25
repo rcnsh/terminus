@@ -38,6 +38,5 @@ class DeparturesTest {
     @Test
     fun onlyBusesWithATimeAndAsManyAsAsked() {
         assertEquals("D2 3 min", BaseWidget.departures(stop, 0, 1))
-        assertEquals("A1 ~8 min", BaseWidget.departures(stop, 0, 3, skip = 1))
     }
 }

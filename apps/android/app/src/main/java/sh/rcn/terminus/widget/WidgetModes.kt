@@ -441,7 +441,6 @@ class WidgetModeService : Service() {
         fun nearbyIntent(ctx: Context, appWidgetId: Int): Intent =
             Intent(ctx, WidgetModeService::class.java)
                 .setData("terminus-widget://$appWidgetId/nearby-shared".toUri())
-                .putExtra(EXTRA_WIDGET, appWidgetId)
                 .putExtra(EXTRA_SHARED, true)
     }
 }

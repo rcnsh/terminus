@@ -41,7 +41,7 @@ internal class Inks(
     val line: ColorProvider,
 )
 
-private fun fixed(argb: Long) = ColorProvider(Color(argb))
+internal fun fixed(argb: Long) = ColorProvider(Color(argb))
 
 private fun fixed(c: Color) = ColorProvider(c)
 

@@ -17,9 +17,6 @@ class RemovedClassTest {
 
     private fun keys(items: List<DayItem>) = Phone.keys(items)
 
-    private fun <T> orders(of: List<T>): List<List<T>> =
-        if (of.size < 2) listOf(of) else of.flatMap { first -> orders(of - first).map { listOf(first) + it } }
-
     @Test
     fun aListAskedForBeforeARemovalDoesNotBringTheClassBack() {
         val before =

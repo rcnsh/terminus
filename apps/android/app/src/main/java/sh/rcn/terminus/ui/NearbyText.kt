@@ -2,12 +2,11 @@ package sh.rcn.terminus.ui
 
 import sh.rcn.terminus.BoardRow
 import sh.rcn.terminus.L
+import sh.rcn.terminus.LaterBus
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Spoken
 
 internal object NearbyText {
-    data class Bus(val etaS: Int?, val quality: String, val eta: String?)
-
     data class Cell(
         val figure: String,
         val mark: String = "",
@@ -36,13 +35,13 @@ internal object NearbyText {
         return if (at < 0) Dest(words) else Dest(words, at until at + row.destPlace!!.length)
     }
 
-    fun buses(row: BoardRow): List<Bus?> =
-        listOf(Bus(row.etaS, row.quality, row.eta)) + (0..1).map { k -> row.later.getOrNull(k)?.let { Bus(it.etaS, it.quality, it.eta) } }
+    fun buses(row: BoardRow): List<LaterBus?> =
+        listOf(row.etaS?.let { LaterBus(it, row.quality, row.eta) }) + (0..1).map { k -> row.later.getOrNull(k) }
 
     fun cells(row: BoardRow): List<Cell> = buses(row).mapIndexed { i, bus -> cell(bus, first = i == 0) }
 
-    fun cell(bus: Bus?, first: Boolean): Cell {
-        if (bus?.etaS == null) return NONE
+    fun cell(bus: LaterBus?, first: Boolean): Cell {
+        if (bus == null) return NONE
         val guess = bus.quality == "scheduled" || bus.quality == "stale"
         val words = bus.eta?.takeUnless { guess && DIGITS.find(it) == null } ?: eta(bus.etaS, bus.quality)
         val said = Spoken.eta(bus.etaS, bus.quality, withQuality = first) ?: Spoken.spell(words)

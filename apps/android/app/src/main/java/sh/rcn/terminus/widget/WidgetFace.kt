@@ -41,8 +41,6 @@ internal data class Face(
         get() = big?.let { headline.trimStart().startsWith(it) } ?: false
 
     companion object {
-        private val IDLE = Road()
-
         fun of(
             paired: Boolean,
             mode: Mode,
@@ -86,7 +84,6 @@ internal data class Face(
                         heading = answer.phaseText,
                         headline = answer.label,
                         sub = problem ?: answer.detail.takeIf { next == null && it.isNotEmpty() },
-                        road = IDLE,
                         tile = next?.let { Tile(it.whenText, it.title, it.where.ifEmpty { null }) },
                     )
                 }
@@ -112,7 +109,6 @@ internal data class Face(
                         late = answer.leaveLate && !old,
                         dim = old,
                         sub = if (old) aged else problem ?: answer.catchLine,
-                        road = IDLE,
                     )
                 riding && old ->
                     Face(
@@ -120,7 +116,6 @@ internal data class Face(
                         headline = answer.clockLabel(clock),
                         dim = true,
                         sub = aged,
-                        road = IDLE,
                     )
                 else ->
                     Face(
@@ -130,7 +125,6 @@ internal data class Face(
                         dim = old,
                         sub = if (old) aged else problem ?: answer.detail,
                         leg = answer.leaveText(now)?.takeIf { !old }?.let { Leg(null, 0, false, it) },
-                        road = IDLE,
                     )
             }
         }

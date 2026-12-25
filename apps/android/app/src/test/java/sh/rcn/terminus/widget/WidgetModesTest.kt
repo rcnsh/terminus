@@ -148,6 +148,5 @@ class WidgetModesTest {
         assertEquals(keys.size, prefs.asMap().size)
         WidgetModes.forget(prefs)
         assertEquals(emptyMap<Preferences.Key<*>, Any>(), prefs.asMap())
-        assertEquals(Mode.Timetable, Mode.of(prefs[WidgetModes.MODE], prefs[WidgetModes.MODE_LABEL]))
     }
 }

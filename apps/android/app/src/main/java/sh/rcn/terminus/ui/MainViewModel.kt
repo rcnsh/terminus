@@ -968,7 +968,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!cards.asking && !cards.settling && !Pull.shouldFetch(answeredAt[_state.value.target], start)) return PullOutcome.UpToDate
         load()
         cards.answered()
-        return Pull.outcome(fetched = true, ok = (answeredAt[_state.value.target] ?: 0) >= start)
+        return Pull.outcome(ok = (answeredAt[_state.value.target] ?: 0) >= start)
     }
 
     suspend fun pullNearby(): PullOutcome {
@@ -976,7 +976,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!boards.asking && !boards.settling && !Pull.shouldFetch(nearbyAnsweredAt, start)) return PullOutcome.UpToDate
         loadNearby()
         boards.answered()
-        return Pull.outcome(fetched = true, ok = (nearbyAnsweredAt ?: 0) >= start)
+        return Pull.outcome(ok = (nearbyAnsweredAt ?: 0) >= start)
     }
 
     private var destinationsJob: Job? = null
