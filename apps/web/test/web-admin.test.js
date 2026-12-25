@@ -370,3 +370,63 @@ test('sorting a table keeps the rows with no value last, upwards and downwards',
   assert.deepEqual(column(2), ['c', 'b', 'a', '—', '—']);
   assert.deepEqual(column(0), ['22 Oct', '20 Oct', '24 Oct', '21 Oct', '23 Oct'], 'and in the order they came in');
 });
+
+test('the Timelapse: a day that fails to load after another was picked, or after Lock, says nothing', async (t) => {
+  const w = page({ url: 'https://terminus.run/admin/#/timelapse', html: '<div id="root"></div>' });
+  globalThis.Image = w.Image;
+  const [NEWEST, OLDER] = ['2026-11-06', '2026-11-05'];
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    if (String(url) === '/api/timelapse/days')
+      return Response.json({ days: [NEWEST, OLDER].map((date) => ({ date, closed: true, bytes: 1_000 })), recording: null });
+    return new Promise((_, fail) => asked.push({ date: String(url).split('/').at(-1), fail: () => fail(new Error('offline')) }));
+  };
+  const { Timelapse, connect, forget } = await web('admin/timelapse/timelapse.js?stale');
+  connect({ token: () => 'token', signedOut() {} });
+  const root = document.getElementById('root');
+  t.after(() => render(null, root));
+  render(html`<${Timelapse} />`, root);
+  const day = () => root.querySelector('select[aria-label="Day"]');
+  for (let i = 0; i < 100 && !(day() && asked.length); i++) await settle();
+  const pick = async (date) => {
+    day().value = date;
+    day().dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+  };
+  const shown = () => ({
+    loading: /Loading the day…/.test(root.textContent),
+    said: root.querySelector('.timelapse > p.bad')?.textContent ?? null,
+  });
+  assert.deepEqual(shown(), { loading: true, said: null }, 'the newest day loads first');
+
+  await pick(OLDER);
+  assert.deepEqual(
+    asked.map((a) => a.date),
+    [NEWEST, OLDER],
+    'the day picked is asked for while the first still loads',
+  );
+  asked[0].fail();
+  await settle();
+  assert.deepEqual(shown(), { loading: true, said: null }, 'the day picked is still loading');
+
+  await pick(NEWEST);
+  asked[1].fail();
+  await settle();
+  assert.deepEqual(shown(), { loading: true, said: null }, 'and so is the newest, picked again');
+
+  await pick(OLDER);
+  await pick(NEWEST);
+  asked[2].fail();
+  await settle();
+  assert.deepEqual(shown(), { loading: true, said: null }, 'an earlier try at the same day is not this one');
+  asked[4].fail();
+  await settle();
+  assert.deepEqual(shown(), { loading: false, said: `Couldn't load ${NEWEST}: Couldn't reach terminus.` });
+
+  await pick(OLDER);
+  assert.deepEqual(shown(), { loading: true, said: null });
+  forget();
+  asked[5].fail();
+  await settle();
+  assert.equal(root.querySelector('.timelapse > p.bad'), null, 'locked: nothing of the day is left');
+});
