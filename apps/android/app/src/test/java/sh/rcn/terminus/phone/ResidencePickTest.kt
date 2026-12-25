@@ -2,8 +2,13 @@
 
 package sh.rcn.terminus.phone
 
+import android.location.Location
 import androidx.lifecycle.ViewModel
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.internal.Pump
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,8 +17,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.Campus
+import sh.rcn.terminus.L
+import sh.rcn.terminus.R
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.ui.AccountViewModel
+import sh.rcn.terminus.ui.HomePick
 
 class ResidencePickTest {
     private val campus = Campus.parse(JSONObject(File("../../../fixtures/setup/campus-en.json").readText()))
@@ -79,6 +87,15 @@ class ResidencePickTest {
             others()
         }
 
+        fun savesAll(home: String) {
+            Net.settle()
+            others()
+            while (true) {
+                tagged(asked("PUT").firstOrNull() ?: return, home)
+                others()
+            }
+        }
+
         fun close() {
             val clear = ViewModel::class.java.declaredMethods.first { it.name.startsWith("clear") && it.parameterCount == 0 }
             clear.isAccessible = true
@@ -142,5 +159,78 @@ class ResidencePickTest {
         assertEquals("UTown Residence", shown)
         reads("""{"stops":["HSSML-OPP","BIZ2"]}""")
         assertEquals("Kent Ridge Hall", shown)
+    }
+
+    private fun at(stop: String): Location {
+        val s = campus.stop(stop)!!
+        return object : Location("test") {
+            override fun getLatitude() = s.lat
+
+            override fun getLongitude() = s.lon
+        }
+    }
+
+    private fun Phone.looking(test: (HomePick, CompletableDeferred<Location?>) -> Unit) {
+        val fix = CompletableDeferred<Location?>()
+        val scope = CoroutineScope(Dispatchers.Main)
+        val pick = HomePick(scope, vm) { fix.await() }
+        try {
+            pick.nearest(campus)
+            Net.settle()
+            assertEquals(L.s(R.string.finding_stop), pick.locating)
+            test(pick, fix)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun aResidencePickedWhileTheNearestStopIsLookedUpStaysTheHome() {
+        val tembusu = residence("TEMBUSU")
+        for (before in listOf(home(listOf("COM3"), null), home(tembusu.stops, "TEMBUSU"), home(tembusu.stops, "UTR"))) {
+            for (fixFirst in listOf(false, true)) phone {
+                reads(before)
+                looking { pick, fix ->
+                    if (fixFirst) fix.complete(at("KR-MRT"))
+                    pick.residence(tembusu)
+                    fix.complete(at("KR-MRT"))
+                    Net.settle()
+                    val told = "from $before, the fix ${if (fixFirst) "before" else "after"} the pick"
+                    assertEquals(told, tembusu.stops, vm.state.value.profile?.homeStops)
+                    assertEquals(told, tembusu.name, shown)
+                    assertNull(told, pick.locating)
+                    savesAll(home(tembusu.stops, "TEMBUSU"))
+                    assertEquals("$told, as the server answers", tembusu.name, shown)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun theNearestStopBecomesTheFirstHomeStopWithNoResidence() = phone {
+        reads(home(listOf("UTOWN"), "TEMBUSU"))
+        looking { pick, fix ->
+            assertEquals("Tembusu College", shown)
+            fix.complete(at("KR-MRT"))
+            Net.settle()
+            assertNull(shown)
+            assertEquals(L.s(R.string.picked_stop, campus.stopName("KR-MRT")), pick.locating)
+            val sent = saving().getJSONObject("home")
+            assertTrue("residence is sent as null", sent.has("residence") && sent.isNull("residence"))
+            assertEquals("""["KR-MRT"]""", sent.getJSONArray("stops").toString())
+            saves(home(listOf("KR-MRT"), null))
+            assertNull(shown)
+        }
+    }
+
+    @Test
+    fun withNoFixTheHomeStaysAndThePickerSaysSo() = phone {
+        reads(home(listOf("UTOWN"), "TEMBUSU"))
+        looking { pick, fix ->
+            fix.complete(null)
+            Net.settle()
+            assertEquals("Tembusu College", shown)
+            assertEquals(L.s(R.string.no_location), pick.locating)
+        }
     }
 }

@@ -87,15 +87,38 @@ class WiringTest {
             )
         for ((where, picker) in pickers) {
             assertTrue("$where shows the profile's residence", "val residence = campus.residenceOf(profile)\n" in picker)
-            assertTrue("$where saves the residence picked", "account.edit { it.setResidence(r) }\n" in picker)
+            assertTrue("$where saves the residence picked", "pick.residence(r)\n" in picker)
             assertFalse("$where finds no residence by its stops", Regex("""\.stops\s*==|==\s*stops\b""").containsMatchIn(picker))
             assertFalse("$where saves no residence as stops alone", "setHomeStops(r.stops)" in picker)
         }
+        val picked = source("ui/HomePick").substringAfter("fun residence(r: Residence) {").substringBefore("\n    }\n")
+        assertTrue(picked, picked.endsWith("account.edit { it.setResidence(r) }"))
+    }
+
+    @Test
+    fun nearbyTakesBlockedFromWhatTheLocationDialogDid() {
+        val ask = source("ui/LocationAsk").substringAfter("\ninternal fun rememberLocationAsk(").substringBefore("\n}\n")
+        assertTrue(ask, "dialog = dialog.asked(rationale())\n            launcher.launch(" in ask)
+        assertTrue(ask, "onPauseOrDispose { dialog = dialog.paused() }" in ask)
+        assertTrue(ask, "dialog = dialog.answered(allowed, rationale())" in ask)
+        assertTrue(ask, "        allowed,\n        dialog.blocked,\n" in ask)
     }
 
     @Test
     fun aSaveThatSaysNothingStillEndsItsTiming() {
         val saved = source("ui/AccountViewModel").substringAfter("override fun saved(").substringBefore("notes.saved(more)")
         assertTrue(saved, "if (!notes.saysSaved) Waits.drawn(listOfNotNull(saveWait))" in saved)
+    }
+
+    @Test
+    fun aClassOrAPlaceIsNamedByWhereItGoesWhichMayBeNoStop() {
+        for (screen in listOf("ui/Settings", "ui/Onboarding")) {
+            val asStops = Regex("""\bstopName\((\w+\.)?to\)""").findAll(source(screen)).map { it.value }.toList()
+            assertTrue("$screen names $asStops as stops", asStops.isEmpty())
+        }
+        val classes = source("ui/Settings").substringAfter("\nprivate fun Classes(").substringBefore("\n}\n")
+        assertTrue("a class", "L.s(R.string.stop_suffix, it.placeName(t.to))" in classes)
+        assertTrue("a weekly place", "stringResource(R.string.stop_suffix, campus.placeName(place.to))" in classes)
+        assertTrue("a class in setup", "StopChip(campus?.placeName(t.to) ?: t.to)" in source("ui/Onboarding"))
     }
 }
