@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import nusmods from './fixtures/calendar/nusmods.json' with { type: 'json' };
 import holidays from './fixtures/calendar/holidays.json' with { type: 'json' };
 
-import { FROZEN_NOW, installGlobals, makeAnalytics, makeEnv, makeFetch, makeKV, shuttlePayload } from './_stubs.mjs';
+import { FROZEN_NOW, installGlobals, makeAnalytics, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { quietly } from './_quiet.mjs';
-import { PLAY_URL, autoUpdateVersion } from '../src/feeds/appversion.ts';
+import { OLD, refused10009, world } from './_univus.mjs';
+import { autoUpdateVersion } from '../src/feeds/appversion.ts';
 import { PROBE_STOP, PUBLIC_PROBE, checkPublicFeed, checkUpstream, readPublicFeed, readUpstream, runCron } from '../src/ops/monitor.ts';
 import {
   CALENDAR_DATA_KEY,
@@ -17,7 +18,6 @@ import {
 } from '../src/timetable/calendarsync.ts';
 import { useCalendar } from '../src/timetable/calendar.ts';
 
-const OLD = 'univus_android_2.59.2_140';
 const NEW = 'univus_android_2.60.0_141';
 const ltaEnv = (kv = makeKV()) => ({ ...makeEnv(kv), LTA_ACCOUNT_KEY: 'test-account-key' });
 
@@ -69,42 +69,6 @@ test('the public feed is not checked at all without an LTA key', async () => {
   assert.equal(fetchImpl.counts.public, 0);
   assert.equal(await readPublicFeed(env), null);
 });
-
-function world({ mint = () => undefined, proxy = () => undefined } = {}) {
-  const hits = { mint: 0, proxy: 0, pages: 0 };
-  let serial = 0;
-  const jwt = () => {
-    const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-    return [b64({ alg: 'RS256' }), b64({ exp: Math.floor(Date.now() / 1000) + 3600, n: ++serial }), 'sig'].join('.');
-  };
-  const fetchImpl = async (input, init = {}) => {
-    const url = String(typeof input === 'string' ? input : input.url);
-    if (url === PLAY_URL) {
-      hits.pages++;
-      return new Response('<script>[[["2.60.0"]],[[[35]],[[[23,"6.0"]]]]]</script>');
-    }
-    const body = JSON.parse(init.body ?? '{}');
-    if (url.includes('get-access-token')) {
-      hits.mint++;
-      return mint(body.version) ?? Response.json({ code: '00000', data: { token: jwt(), userid: 'U', domain: 'PUBLIC' } });
-    }
-    if (url.includes('bus-proxy')) {
-      hits.proxy++;
-      return (
-        proxy(body.version) ??
-        (body.version === OLD
-          ? Response.json({ code: '10009', msg: 'We have a new release of uNivUS', data: null })
-          : Response.json(shuttlePayload([])))
-      );
-    }
-    return new Response('unexpected ' + url, { status: 599 });
-  };
-  installGlobals(fetchImpl);
-  const env = { ...makeEnv(makeKV()), NEXTBUS_APP_VERSION: OLD };
-  return { env, hits };
-}
-
-const refused10009 = () => Response.json({ code: '10009', msg: 'We have a new release of uNivUS', data: null });
 
 test('a candidate whose token mint is refused (10009) is refused, tried once, and costs no call', async () => {
   const { env, hits } = world({ mint: (v) => (v === OLD ? undefined : refused10009()) });

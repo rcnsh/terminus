@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { makeEnv } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
 import { quietly } from './_quiet.mjs';
+import { serviceAccount, vapidKey } from './_keys.mjs';
 import { remindUser } from '../src/push/push.ts';
 import { b64url } from '../src/push/webpush.ts';
 
@@ -13,26 +14,10 @@ const MINT = 'https://oauth2.googleapis.com/token';
 const SEND = 'https://fcm.googleapis.com/';
 const PUSH = 'https://web.push.apple.com/send/abc123';
 
-async function serviceAccount() {
-  const { privateKey } = await crypto.subtle.generateKey(
-    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
-    true,
-    ['sign', 'verify'],
-  );
-  const der = Buffer.from(await crypto.subtle.exportKey('pkcs8', privateKey)).toString('base64');
-  const pem = `-----BEGIN PRIVATE KEY-----\n${der.match(/.{1,64}/g).join('\n')}\n-----END PRIVATE KEY-----\n`;
-  return JSON.stringify({ project_id: 'terminus-test', client_email: 'push@terminus-test.iam.gserviceaccount.com', private_key: pem });
-}
-
 async function subscription() {
   const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
   const raw = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
   return { endpoint: PUSH, keys: { p256dh: b64url(raw), auth: b64url(crypto.getRandomValues(new Uint8Array(16))) } };
-}
-
-async function vapidKey() {
-  const { privateKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  return JSON.stringify(await crypto.subtle.exportKey('jwk', privateKey));
 }
 
 async function setup(
@@ -117,17 +102,7 @@ test('the database failing is one failure, not a thrown error', async () => {
   assert.equal(calls.sends.length, 0);
 });
 
-test('a web push service answering 5xx counts as failed and keeps the subscription', async () => {
-  const sub = `web:${JSON.stringify(await subscription())}`;
-  const { env, calls, pushToken } = await setup([sub], { push: () => new Response('down', { status: 503 }) });
-  env.VAPID_PRIVATE_KEY = await vapidKey();
-  delete env.FCM_SERVICE_ACCOUNT;
-  assert.deepEqual(await quietly(() => remindUser(env, 'u1', NOTICE, NOW)), { sent: 0, failed: 1 });
-  assert.equal(calls.pushes, 1);
-  assert.equal(pushToken(0), sub, 'still subscribed');
-});
-
-for (const status of [401, 403]) {
+for (const status of [401, 403, 503]) {
   test(`a web push service answering ${status} counts as failed and keeps the subscription`, async () => {
     const sub = `web:${JSON.stringify(await subscription())}`;
     const { env, calls, pushToken } = await setup([sub], { push: () => new Response('forbidden', { status }) });

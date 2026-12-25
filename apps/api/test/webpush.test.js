@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { installGlobals, makeCtx, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
+import { vapidKey } from './_keys.mjs';
 import worker from '../src/index.ts';
 import { nudgeUser } from '../src/push/push.ts';
 import { b64url, fromB64url } from '../src/push/webpush.ts';
@@ -10,11 +11,6 @@ import { b64url, fromB64url } from '../src/push/webpush.ts';
 const BASE = 'https://bus.example.test';
 const ENDPOINT = 'https://web.push.apple.com/send/abc123';
 const enc = new TextEncoder();
-
-async function vapidKey() {
-  const { privateKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  return JSON.stringify(await crypto.subtle.exportKey('jwk', privateKey));
-}
 
 async function browser() {
   const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
