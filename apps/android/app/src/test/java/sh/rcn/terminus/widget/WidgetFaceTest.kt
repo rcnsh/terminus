@@ -10,8 +10,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
+import sh.rcn.terminus.R
 import sh.rcn.terminus.TestStrings
+import sh.rcn.terminus.ui.Road
 
 class WidgetFaceTest {
     private val dir = listOf("../../../fixtures/answers", "../../fixtures/answers").map(::File).first { it.isDirectory }
@@ -84,7 +87,7 @@ class WidgetFaceTest {
     @Test
     fun ridingShowsWhereYouGetOffAndTheBusNearingIt() {
         TestStrings.install()
-        val a = load("riding.json")
+        val a = load("riding-live.json")
         val f = face(a, now = a.card!!.ride!!.boardMs + 1)
         assertNotNull(f.accent)
         assertTrue(f.headline.contains(f.accent!!))
@@ -92,6 +95,64 @@ class WidgetFaceTest {
         val bus = f.road.bus
         assertNotNull(bus)
         assertTrue("just boarded: far from the stop", bus!!.far > 0.9f)
+    }
+
+    @Test
+    fun anOldRideIsItsTitleDimmedWithNothingThatReadsAsNow() {
+        for ((words, folder) in listOf("values" to "", "values-zh" to "zh")) {
+            TestStrings.install(words)
+            val rides = answers(folder).filterValues { it.card?.phase == "riding" }
+            assertEquals("$words: ${rides.keys}", 5, rides.size)
+            for ((name, a) in rides) {
+                val f = face(a, now = a.card!!.staleAtMs!!)
+                assertEquals("$name: headline", a.card.title, f.headline)
+                assertTrue("$name: dimmed", f.dim)
+                assertEquals("$name: heading", a.card.heading, f.heading)
+                assertEquals("$name: under it", L.s(R.string.old_times), f.sub)
+                assertNull("$name: a time in the accent colour", f.accent)
+                assertNull("$name: the next stop", f.leg)
+                assertEquals("$name: the bus on the road", Road(), f.road)
+            }
+        }
+        TestStrings.install()
+    }
+
+    @Test
+    fun aRideIsCurrentUntilTheServersTimeForIt() {
+        TestStrings.install()
+        val a = load("riding-live.json")
+        val f = face(a, now = a.card!!.staleAtMs!! - 1)
+        assertFalse(f.dim)
+        assertEquals("Off at UTown 09:15", f.headline)
+        assertNotNull(f.leg)
+    }
+
+    @Test
+    fun anOldRideSaysWhyItIsNotRefreshedAndThatItIsOld() {
+        TestStrings.install()
+        val a = load("riding-live.json")
+        val old = a.card!!.staleAtMs!!
+        assertEquals("Updating…", face(a, error = UPDATING, now = old).sub)
+        assertEquals("Offline · These times are old", face(a, error = "Offline", now = old).sub)
+    }
+
+    @Test
+    fun anOldTripSaysWhyItIsNotRefreshedAndThatItIsOld() {
+        for ((words, folder, said) in
+            listOf(Triple("values", "", "Offline · These times are old"), Triple("values-zh", "zh", "离线 · 这些时间已过时"))) {
+            TestStrings.install(words)
+            val offline = L.s(R.string.offline)
+            val trips = answers(folder).filterValues { it.card?.phase != "riding" && it.card?.journey != null }
+            assertTrue(trips.size > 5 && trips.values.any { it.isClassPlan } && trips.values.any { !it.isClassPlan })
+            for ((name, a) in trips) {
+                val old = a.card!!.staleAtMs!!
+                assertEquals(name, said, face(a, error = offline, now = old).sub)
+                assertEquals(name, L.s(R.string.old_times), face(a, now = old).sub)
+                assertEquals(name, L.s(R.string.updating), face(a, error = UPDATING, now = old).sub)
+                assertEquals("$name: still good", offline, face(a, error = offline, now = old - 1).sub)
+            }
+        }
+        TestStrings.install()
     }
 
     @Test

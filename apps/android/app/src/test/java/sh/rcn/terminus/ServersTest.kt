@@ -15,6 +15,21 @@ import org.junit.Test
 class ServersTest {
     private val site = listOf("https://terminus.run", "https://terminus.rcn.sh")
 
+    private val notOurs =
+        listOf(
+            "http://localhost:8787",
+            "http://127.0.0.1:8787",
+            "http://10.0.2.2:8787",
+            "http://192.168.1.5:8787",
+            "http://locahost:8787",
+            "localhost:8787",
+            "https://localhost:8787",
+            "http://terminus.run",
+            "https://terminus.run/",
+            "https://beta.terminus.run",
+            "https://evil.example",
+        )
+
     @Test
     fun theSitesOwnAddressIsTheDefaultAndTheStubOnlyInDebug() {
         assertEquals(site, Servers.all("https://terminus.run", site, debug = false))
@@ -30,7 +45,8 @@ class ServersTest {
         val only = Servers.all(stub, listOf(stub), debug = false)
         assertEquals(listOf(stub), only)
         assertEquals(stub, Servers.pick("https://terminus.run", only))
-        assertEquals(listOf(stub), Servers.order(stub, only, "https://terminus.run"))
+        assertEquals(emptyList<String>(), Servers.own(stub))
+        assertEquals(listOf(stub), Servers.order(stub, Servers.own(stub), "https://terminus.run"))
     }
 
     @Test
@@ -52,25 +68,53 @@ class ServersTest {
     }
 
     @Test
-    fun eachSiteAddressIsTheOthersBackupAndTheStubHasNone() {
-        val debug = Servers.all("https://terminus.run", site, debug = true)
-        assertEquals("https://terminus.rcn.sh", Servers.backup("https://terminus.run", debug))
-        assertEquals("https://terminus.run", Servers.backup("https://terminus.rcn.sh", debug))
-        assertNull(Servers.backup("http://localhost:8787", debug))
-        assertEquals(listOf("https://terminus.run", "https://terminus.rcn.sh"), Servers.order("https://terminus.run", debug, null))
-        assertEquals(
-            listOf("https://terminus.rcn.sh", "https://terminus.run"),
-            Servers.order("https://terminus.run", debug, "https://terminus.rcn.sh"),
-        )
-        assertEquals(listOf("http://localhost:8787"), Servers.order("http://localhost:8787", debug, "https://terminus.rcn.sh"))
+    fun eachOfTheAppsOwnAddressesIsTheOthersBackup() {
+        val own = Servers.own(site.joinToString(" "))
+        assertEquals(site, own)
+        assertEquals("https://terminus.rcn.sh", Servers.backup("https://terminus.run", own))
+        assertEquals("https://terminus.run", Servers.backup("https://terminus.rcn.sh", own))
+        assertEquals(site, Servers.order("https://terminus.run", own, null))
+        assertEquals(site.reversed(), Servers.order("https://terminus.run", own, "https://terminus.rcn.sh"))
     }
 
     @Test
-    fun theSiteAloneHasNoBackup() {
-        assertEquals(BuildConfig.SITE, BuildConfig.SERVERS)
-        val built = Servers.all(BuildConfig.SITE, listOf(BuildConfig.SERVERS), debug = true)
-        assertNull(Servers.backup(BuildConfig.SITE, built))
-        assertEquals(listOf(BuildConfig.SITE), Servers.order(BuildConfig.SITE, built, null))
+    fun anAddressTheAppWasNotBuiltWithIsOnItsOwn() {
+        for (own in listOf(site, site.take(1))) for (other in notOurs) for (detour in listOf(null, "https://terminus.run", other)) {
+            assertNull(other, Servers.backup(other, own))
+            assertEquals(listOf(other), Servers.order(other, own, detour))
+        }
+    }
+
+    @Test
+    fun anAddressTheAppWasNotBuiltWithIsNeverTheSitesBackup() {
+        val test = "https://10.0.0.7:8787"
+        val menu = Servers.all(test, listOf(BuildConfig.SERVERS), debug = true)
+        assertTrue(test in menu && BuildConfig.SITE in menu)
+        for (detour in listOf(null, test)) {
+            assertEquals(listOf(BuildConfig.SITE), Servers.order(BuildConfig.SITE, Servers.own(BuildConfig.SERVERS), detour))
+        }
+    }
+
+    @Test
+    fun theBuildsOwnAddressIsTheSiteAlone() {
+        assertEquals(listOf(BuildConfig.SITE), Servers.own)
+        assertNull(Servers.backup(BuildConfig.SITE, Servers.own))
+        for (detour in listOf(null, "https://terminus.rcn.sh")) {
+            assertEquals(listOf(BuildConfig.SITE), Servers.order(BuildConfig.SITE, Servers.own, detour))
+        }
+    }
+
+    @Test
+    fun aMadeUpAddressThatFailsIsTriedOnceAndSaysWhy() {
+        val asked = mutableListOf<String>()
+        val failure = runCatching {
+            Servers.through(Servers.order("https://nowhere.invalid", Servers.own, BuildConfig.SITE), "GET", "/api/me", {}, { it }) { base ->
+                asked += base
+                throw UnknownHostException("nowhere.invalid")
+            }
+        }
+        assertTrue(failure.exceptionOrNull() is UnknownHostException)
+        assertEquals(listOf("https://nowhere.invalid"), asked)
     }
 
     @Test

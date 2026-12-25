@@ -33,6 +33,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import sh.rcn.terminus.Api
 import sh.rcn.terminus.ApiError
 import sh.rcn.terminus.CrashReports
+import sh.rcn.terminus.KeptCard
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.LiveService
@@ -62,7 +63,6 @@ object Refresher {
     private const val MIN_LOCAL_GAP_MS = 60_000L
     private const val RECENT_MS = 15_000L
     private const val FALLBACK_MS = 15 * 60_000L
-    private const val DAY_MAX_AGE_MS = 60 * 60_000L
     private const val EXTRAS = "terminus-refresh-extras"
 
     private val running = Mutex()
@@ -163,7 +163,7 @@ object Refresher {
     private fun dayDue(store: Store, now: Long): Boolean {
         val at = store.dayFetchedAt
         return at == 0L ||
-            now - at > DAY_MAX_AGE_MS ||
+            now - at > KeptCard.WIDGET_REFETCH_MS ||
             store.dayLang != L.header() ||
             store.lastDay()?.first?.date != OfflineDay.sgtDate(now)
     }
@@ -174,8 +174,9 @@ object Refresher {
     private suspend fun keepDay(token: String, api: Api, store: Store, loc: android.location.Location?, now: Long) {
         if (dayDue(store, now)) {
             try {
+                val number = store.numberNextDay()
                 val (json, lang) = api.dayJson(loc?.latitude, loc?.longitude, Locator.accOf(loc))
-                store.saveDay(json, now, sentWith = token, lang = lang, place = loc?.let(Locator::fixOf))
+                store.saveDay(json, number, now, sentWith = token, lang = lang, place = loc?.let(Locator::fixOf))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {}

@@ -15,6 +15,145 @@ import org.json.JSONObject
 
 internal fun terminusPrefs(ctx: Context): SharedPreferences = ctx.applicationContext.getSharedPreferences("terminus", Context.MODE_PRIVATE)
 
+internal fun SharedPreferences.dayFetchedAt(now: Long): Long {
+    val at = getLong(Store.KEY_DAY_AT, 0)
+    if (!KeptCard.ahead(at, now)) return at
+    edit { remove(Store.KEY_DAY_AT) }
+    return 0
+}
+
+internal fun SharedPreferences.keptDay(): DayPlan? {
+    val raw = getString(Store.KEY_DAY, null) ?: return null
+    return runCatching { DayPlan.parse(JSONObject(raw)) }.getOrNull()?.let(::withoutTakenOff)
+}
+
+class KeptDay(val plan: DayPlan, val number: Int, val fetchedAtMs: Long, val places: Set<Int>)
+
+private data class Said(val place: Int, val knownFrom: Int, val date: String, val off: Boolean, val key: String) {
+    val counts
+        get() = knownFrom > 0
+
+    fun kept() = "$place $knownFrom $date ${if (off) "off" else "on"} $key"
+
+    fun sameTrip(other: Said) = key == other.key && date == other.date
+
+    companion object {
+        fun read(kept: String): Said? {
+            val parts = kept.split(' ', limit = 5)
+            if (parts.size < 5) return null
+            return Said(parts[0].toIntOrNull() ?: return null, parts[1].toIntOrNull() ?: return null, parts[2], parts[3] == "off", parts[4])
+        }
+    }
+}
+
+private val SharedPreferences.said: List<Said>
+    get() = getStringSet(Store.KEY_DAY_OUT, null).orEmpty().mapNotNull(Said::read)
+
+private val SharedPreferences.places: Set<Int>
+    get() = said.map { it.place }.toSet()
+
+private fun SharedPreferences.Editor.putSaid(all: List<Said>) {
+    if (all.isEmpty()) remove(Store.KEY_DAY_OUT) else putStringSet(Store.KEY_DAY_OUT, all.map { it.kept() }.toSet())
+}
+
+private fun SharedPreferences.withoutTakenOff(day: DayPlan): DayPlan {
+    val newest = said.filter { it.counts && it.date == "${day.date}" }.sortedBy { it.place }.associateBy { it.key }
+    val every = newest[Store.EVERY_TRIP]?.takeIf { it.off }
+    return day.copy(
+        items =
+            day.items.filterNot { row ->
+                val its = newest[row.key]
+                its?.off == true || (every != null && row.toCome && (its == null || its.place < every.place))
+            }
+    )
+}
+
+internal val SharedPreferences.nextDay: Int
+    get() = getInt(Store.KEY_DAY_ASKS, 0) + 1
+
+internal fun SharedPreferences.numberNextDay(): Int = nextDay.also { edit { putInt(Store.KEY_DAY_ASKS, it) } }
+
+internal fun SharedPreferences.keptList(): KeptDay? =
+    keptDay()?.let {
+        KeptDay(it, getInt(Store.KEY_DAY_NUMBER, 0), dayFetchedAt(System.currentTimeMillis()), places)
+    }
+
+internal fun SharedPreferences.keepDay(json: JSONObject, number: Int, fetchedAtMs: Long, lang: String): KeptDay {
+    val asked = DayPlan.parse(json)
+    if (number < getInt(Store.KEY_DAY_NUMBER, 0))
+        keptList()?.let {
+            return it
+        }
+    edit {
+        putString(Store.KEY_DAY, json.toString())
+        putInt(Store.KEY_DAY_NUMBER, number)
+        putLong(Store.KEY_DAY_AT, fetchedAtMs)
+        putString(Store.KEY_DAY_LANG, lang)
+        putSaid(said.unknownTo(number, asked.date))
+    }
+    return KeptDay(withoutTakenOff(asked), number, fetchedAtMs, places)
+}
+
+internal fun SharedPreferences.press(date: String?, key: String, off: Boolean, countsAtOnce: Boolean = false): Int {
+    val place = getInt(Store.KEY_DAY_PRESSES, 0) + 1
+    edit {
+        putInt(Store.KEY_DAY_PRESSES, place)
+        putSaid(said + Said(place, if (countsAtOnce) Int.MAX_VALUE else 0, "$date", off, key))
+    }
+    return place
+}
+
+internal fun SharedPreferences.taken(place: Int) {
+    val press = said.firstOrNull { it.place == place } ?: return
+    edit { putSaid(said.filterNot { it.sameTrip(press) && it.place <= place } + press.copy(knownFrom = nextDay)) }
+}
+
+internal fun SharedPreferences.failed(place: Int) = edit { putSaid(said.filterNot { it.place == place }) }
+
+internal fun SharedPreferences.isNewest(place: Int): Boolean {
+    val press = said.firstOrNull { it.place == place } ?: return false
+    return said.none { it.sameTrip(press) && it.place > place }
+}
+
+private fun List<Said>.unknownTo(number: Int, day: String?): List<Said> {
+    val left = filter { (!it.counts || number < it.knownFrom) && (day == null || it.date >= day) }
+    val skips = left.filter { it.key == Store.EVERY_TRIP && it.off }
+    return filter { it in left || (!it.off && skips.any { skip -> skip.date == it.date && skip.place < it.place }) }
+}
+
+internal fun SharedPreferences.forgetSession(then: SharedPreferences.Editor.() -> Unit = {}) {
+    val texts = Store.OUTLASTS_SESSION + all.keys.filter { it.startsWith(Store.KEY_TOKEN_AT) }
+    val keep = texts.associateWith { getString(it, null) }
+    val menu = getBoolean(Servers.KEY_MENU, false)
+    val crashReports = getBoolean(CrashReports.KEY_ENABLED, true)
+    edit(commit = true) {
+        clear()
+        for ((k, v) in keep) if (v != null) putString(k, v)
+        if (menu) putBoolean(Servers.KEY_MENU, true)
+        if (!crashReports) putBoolean(CrashReports.KEY_ENABLED, false)
+        then()
+    }
+}
+
+internal fun SharedPreferences.sessionFor(server: String, site: String): Boolean {
+    fun slot(of: String) = if (of == site) Store.KEY_TOKEN_SITE else Store.KEY_TOKEN_AT + of
+    val known = getString(Store.KEY_TOKEN_OF, null)
+    val from = known ?: getString(Servers.KEY_SERVER, null)?.takeIf(Servers::isLocal) ?: site
+    if (from == server) {
+        if (known == null) edit(commit = true) { putString(Store.KEY_TOKEN_OF, server) }
+        return false
+    }
+    val mine = getString(Store.KEY_TOKEN, null)
+    val theirs = getString(slot(server), null)
+    forgetSession {
+        if (mine != null) putString(slot(from), mine)
+        remove(slot(server))
+        if (theirs != null) putString(Store.KEY_TOKEN, theirs)
+        putString(Store.KEY_TOKEN_OF, server)
+    }
+    return true
+}
+
 class Store(context: Context) {
     private val app = context.applicationContext
     private val prefs = terminusPrefs(context)
@@ -96,31 +235,32 @@ class Store(context: Context) {
         return answer
     }
 
-    fun saveDay(json: JSONObject, fetchedAtMs: Long, sentWith: String, lang: String, place: Fix?): DayPlan? {
-        val day = DayPlan.parse(json)
+    fun numberNextDay(): Int = synchronized(Store) { prefs.numberNextDay() }
+
+    fun saveDay(json: JSONObject, number: Int, fetchedAtMs: Long, sentWith: String, lang: String, place: Fix?): KeptDay? =
         synchronized(Store) {
-            if (token != sentWith) return null
-            prefs.edit {
-                putString(KEY_DAY, json.toString())
-                putLong(KEY_DAY_AT, fetchedAtMs)
-                putString(KEY_DAY_LANG, lang)
-            }
-            dayAt = place?.takeIf { it.usable }
+            if (token != sentWith) return@synchronized null
+            prefs.keepDay(json, number, fetchedAtMs, lang).also { if (it.number == number) dayAt = place?.takeIf(Fix::usable) }
         }
-        return day
-    }
 
     val dayFetchedAt: Long
-        get() = prefs.getLong(KEY_DAY_AT, 0)
+        get() = synchronized(Store) { prefs.dayFetchedAt(System.currentTimeMillis()) }
 
     val dayLang: String?
         get() = prefs.getString(KEY_DAY_LANG, null)
 
-    fun lastDay(): Pair<DayPlan, Long>? {
-        val raw = prefs.getString(KEY_DAY, null) ?: return null
-        val day = runCatching { DayPlan.parse(JSONObject(raw)) }.getOrNull() ?: return null
-        return day to prefs.getLong(KEY_DAY_AT, 0)
-    }
+    fun press(date: String?, key: String, off: Boolean, sentWith: String, countsAtOnce: Boolean = false): Int? =
+        synchronized(Store) { if (token == sentWith) prefs.press(date, key, off, countsAtOnce) else null }
+
+    fun taken(place: Int, sentWith: String) = synchronized(Store) { if (token == sentWith) prefs.taken(place) }
+
+    fun failed(place: Int, sentWith: String) = synchronized(Store) { if (token == sentWith) prefs.failed(place) }
+
+    fun isNewest(place: Int, sentWith: String) = synchronized(Store) { token == sentWith && prefs.isNewest(place) }
+
+    fun keptList(sentWith: String): KeptDay? = synchronized(Store) { if (token == sentWith) prefs.keptList() else null }
+
+    fun lastDay(): Pair<DayPlan, Long>? = prefs.keptDay()?.let { it to dayFetchedAt }
 
     fun saveNearby(json: JSONObject, fetchedAtMs: Long, sentWith: String): List<NearbyStop>? {
         val stops = parseNearby(json)
@@ -264,45 +404,19 @@ class Store(context: Context) {
 
     fun clear() =
         synchronized(Store) {
-            val keep =
-                listOf(
-                        KEY_LANG,
-                        KEY_THEME,
-                        NewToNus.KEY,
-                        KEY_INTENT,
-                        Servers.KEY_SERVER,
-                        KEY_TOKEN_SITE,
-                        KEY_TOKEN_LOCAL,
-                    )
-                    .associateWith {
-                        prefs.getString(it, null)
-                    }
-            val menu = prefs.getBoolean(Servers.KEY_MENU, false)
-            val crashReports = prefs.getBoolean(CrashReports.KEY_ENABLED, true)
-            prefs.edit(commit = true) {
-                clear()
-                for ((k, v) in keep) if (v != null) putString(k, v)
-                if (menu) putBoolean(Servers.KEY_MENU, true)
-                if (!crashReports) putBoolean(CrashReports.KEY_ENABLED, false)
-            }
+            prefs.forgetSession()
             cached = null
             loaded = true
             runCatching { Shortcuts.update(app, emptyList()) }
         }
 
-    fun swapSession(toLocal: Boolean) =
+    fun sessionFor(server: String): Boolean =
         synchronized(Store) {
-            val (away, back) = if (toLocal) KEY_TOKEN_SITE to KEY_TOKEN_LOCAL else KEY_TOKEN_LOCAL to KEY_TOKEN_SITE
-            val mine = prefs.getString(KEY_TOKEN, null)
-            val theirs = prefs.getString(back, null)
-            clear()
-            prefs.edit(commit = true) {
-                if (mine != null) putString(away, mine) else remove(away)
-                remove(back)
-                if (theirs != null) putString(KEY_TOKEN, theirs)
-            }
+            if (!prefs.sessionFor(server, BuildConfig.SITE)) return@synchronized false
             cached = null
             loaded = false
+            runCatching { Shortcuts.update(app, emptyList()) }
+            true
         }
 
     private fun key(): SecretKey =
@@ -345,6 +459,7 @@ class Store(context: Context) {
         internal var dayAt: Fix? = null
             private set
 
+        const val EVERY_TRIP = "*"
         const val SIGNED_OUT_REMOVED = "removed"
         const val SIGNED_OUT_UNUSED = "unused"
         const val SIGNED_OUT_KEY_LOST = "key-lost"
@@ -353,13 +468,18 @@ class Store(context: Context) {
         private const val KEY_UPDATE_CHECK = "update-check"
         private const val KEY_LATEST = "latest-version"
         private const val ALIAS = "terminus-token"
-        private const val KEY_TOKEN = "token"
-        private const val KEY_TOKEN_SITE = "token-site"
-        private const val KEY_TOKEN_LOCAL = "token-local"
+        internal const val KEY_TOKEN = "token"
+        internal const val KEY_TOKEN_OF = "token-of"
+        internal const val KEY_TOKEN_SITE = "token-site"
+        internal const val KEY_TOKEN_AT = "token-at "
         private const val KEY_INTENT = "intent-key"
-        private const val KEY_DAY = "day"
-        private const val KEY_DAY_AT = "day-fetched"
-        private const val KEY_DAY_LANG = "day-lang"
+        internal const val KEY_DAY = "day"
+        internal const val KEY_DAY_OUT = "day-out"
+        internal const val KEY_DAY_PRESSES = "day-presses"
+        internal const val KEY_DAY_ASKS = "day-asks"
+        internal const val KEY_DAY_NUMBER = "day-number"
+        internal const val KEY_DAY_AT = "day-fetched"
+        internal const val KEY_DAY_LANG = "day-lang"
         private const val KEY_NEARBY = "nearby"
         private const val KEY_NEARBY_AT = "nearby-fetched"
         private const val KEY_NEARBY_ERROR = "nearby-error"
@@ -387,6 +507,17 @@ class Store(context: Context) {
         private const val KEY_ANON = "anonymous"
         private const val KEY_SIGNED_OUT = "signed-out"
 
+        internal val OUTLASTS_SESSION =
+            listOf(
+                KEY_LANG,
+                KEY_THEME,
+                NewToNus.KEY,
+                KEY_INTENT,
+                Servers.KEY_SERVER,
+                KEY_TOKEN_OF,
+                KEY_TOKEN_SITE,
+            )
+
         private val ANSWER_KEYS =
             listOf(
                 KEY_ANSWER,
@@ -395,6 +526,8 @@ class Store(context: Context) {
                 KEY_ERROR,
                 KEY_DAY,
                 KEY_DAY_AT,
+                KEY_DAY_OUT,
+                KEY_DAY_NUMBER,
                 KEY_DAY_LANG,
                 KEY_NEARBY,
                 KEY_NEARBY_AT,

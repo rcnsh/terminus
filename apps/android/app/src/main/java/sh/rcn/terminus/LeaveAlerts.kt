@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import kotlinx.coroutines.Dispatchers
+import org.json.JSONObject
 import sh.rcn.terminus.ui.MainActivity
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.clock
@@ -29,7 +30,18 @@ object LeaveAlerts {
     const val ACTION_POST = "sh.rcn.terminus.LEAVE_POST"
     const val ACTION_RIDE = "sh.rcn.terminus.LEAVE_RIDE"
     const val ACTION_SKIP = "sh.rcn.terminus.LEAVE_SKIP"
-    const val EXTRA_TRIP = "trip"
+    private const val EXTRA_TRIP = "trip"
+    private const val EXTRA_DATE = "date"
+    private const val EXTRA_SESSION = "session"
+
+    internal class Skip(val trip: String, val date: String?, val session: String?) {
+        fun into(intent: Intent): Intent = intent.putExtra(EXTRA_TRIP, trip).putExtra(EXTRA_DATE, date).putExtra(EXTRA_SESSION, session)
+
+        companion object {
+            fun of(intent: Intent): Skip? =
+                intent.getStringExtra(EXTRA_TRIP)?.let { Skip(it, intent.getStringExtra(EXTRA_DATE), intent.getStringExtra(EXTRA_SESSION)) }
+        }
+    }
 
     fun canNotify(ctx: Context, channel: String? = null): Boolean {
         if (needsPermission(ctx)) return false
@@ -216,7 +228,7 @@ object LeaveAlerts {
                 .setOnlyAlertOnce(!alert)
                 .apply { answer.classAtMs?.let { setTimeoutAfter((it - now).coerceAtLeast(60_000)) } }
                 .apply { ride?.let { RideStyle.apply(ctx, this, card, it, now) } }
-                .apply { skipAction(ctx, answer)?.let { addAction(it) } }
+                .apply { skipAction(ctx, answer, now)?.let { addAction(it) } }
                 .build()
         nm.notify(NOTIFICATION_ID, n)
         val redraw = ride?.let { RideStyle.nextRedrawAt(it, now) }?.plus(1_000)
@@ -224,25 +236,40 @@ object LeaveAlerts {
         return true
     }
 
-    private fun skipAction(ctx: Context, answer: NextAnswer): android.app.Notification.Action? {
+    private fun skipAction(ctx: Context, answer: NextAnswer, now: Long): android.app.Notification.Action? {
         val card = answer.card ?: return null
         if (card.phase == "riding" || card.phase == "missed") return null
         val skip = card.actions.firstOrNull { it.id == "skipped" } ?: return null
+        val press = Skip(skip.trip, sgDate(answer.classAtMs ?: now), Store(ctx).token?.let(Push::tag))
         val pi =
             PendingIntent.getBroadcast(
                 ctx,
                 6,
-                Intent(ctx, LeaveReceiver::class.java).setAction(ACTION_SKIP).putExtra(EXTRA_TRIP, skip.trip),
+                press.into(Intent(ctx, LeaveReceiver::class.java).setAction(ACTION_SKIP)),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         return android.app.Notification.Action.Builder(null, skip.label, pi).build()
     }
 
-    suspend fun skip(ctx: Context, trip: String) {
+    internal suspend fun press(store: Store, token: String, skip: Skip, send: suspend () -> JSONObject): JSONObject {
+        val counts = skip.date == sgDate(ServerClock.now()) && skip.session == Push.tag(token)
+        val place = if (counts) store.press(skip.date, skip.trip, off = true, token) else null
+        return try {
+            onceTaken({ if (place != null) store.taken(place, token) }, send)
+        } catch (e: ParseError) {
+            throw e
+        } catch (e: Exception) {
+            if (place != null) store.failed(place, token)
+            throw e
+        }
+    }
+
+    internal suspend fun skip(ctx: Context, skip: Skip) {
         val store = Store(ctx)
         val token = store.token ?: return
+        if (skip.session != null && skip.session != Push.tag(token)) return cancel(ctx)
         try {
-            val json = Api(token, fast = true, hour12 = hour12(ctx)).signal("skipped", trip)
+            val json = press(store, token, skip) { Api(token, fast = true, hour12 = hour12(ctx)).signal("skipped", skip.trip) }
             val now = System.currentTimeMillis()
             val answer = store.saveAnswer(json, now, sentWith = token) ?: return
             ctx.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
@@ -252,7 +279,9 @@ object LeaveAlerts {
             throw e
         } catch (e: ApiError) {
             if (e.status == 401) Session.rejected(ctx, token)
-        } catch (_: java.io.IOException) {} catch (_: ParseError) {} catch (e: Exception) {
+        } catch (_: java.io.IOException) {} catch (_: ParseError) {
+            sh.rcn.terminus.widget.redrawWidgets(ctx)
+        } catch (e: Exception) {
             CrashReports.caught(ctx, e)
         }
     }
@@ -302,8 +331,8 @@ class LeaveReceiver : BroadcastReceiver() {
             LeaveAlerts.ACTION_NOW -> LeaveAlerts.leaveNow(context)
             LeaveAlerts.ACTION_RIDE -> LeaveAlerts.redrawRide(context)
             LeaveAlerts.ACTION_SKIP -> {
-                val trip = intent.getStringExtra(LeaveAlerts.EXTRA_TRIP) ?: return
-                finishAsync(context, Dispatchers.IO) { LeaveAlerts.skip(context, trip) }
+                val skip = LeaveAlerts.Skip.of(intent) ?: return
+                finishAsync(context, Dispatchers.IO) { LeaveAlerts.skip(context, skip) }
             }
         }
     }

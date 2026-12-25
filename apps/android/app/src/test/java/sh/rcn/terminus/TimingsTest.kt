@@ -134,13 +134,39 @@ class TimingsTest {
     }
 
     @Test
+    fun aSampleSaysWhichHttpTheLastAnswerCameBy() {
+        queue.heard("on")
+        add(1)
+        queue.cameBy("http2")
+        add(1)
+        queue.cameBy("http3")
+        add(1)
+        queue.cameBy(null)
+        add(1)
+        assertEquals(listOf(null, "http2", "http3", "http3"), queue.take().map { it.protocol })
+    }
+
+    @Test
+    fun whatTheContractDoesNotNameIsNotSent() {
+        queue.heard("on")
+        queue.cameBy("http9")
+        add(1)
+        assertEquals(listOf(null), queue.take().map { it.protocol })
+    }
+
+    @Test
     fun aBatchHoldsOnlyWhatTheContractNames() {
-        val o = Timings.body(listOf(Timing(Metric.LaunchFirstCard, 690, warm = false, connection = "wifi")), "3.13.0")
+        val o = Timings.body(listOf(Timing(Metric.LaunchFirstCard, 690, warm = false, connection = "wifi", protocol = "http3")), "3.13.0")
         assertEquals(setOf("client", "version", "samples"), o.keys().asSequence().toSet())
         assertEquals("android", o.getString("client"))
         val sample = o.getJSONArray("samples").getJSONObject(0)
-        assertEquals(setOf("metric", "ms", "start", "connection"), sample.keys().asSequence().toSet())
-        assertEquals(listOf("launch_first_card", "cold", "wifi"), listOf("metric", "start", "connection").map(sample::getString))
+        assertEquals(setOf("metric", "ms", "start", "connection", "protocol"), sample.keys().asSequence().toSet())
+        assertEquals(
+            listOf("launch_first_card", "cold", "wifi", "http3"),
+            listOf("metric", "start", "connection", "protocol").map(sample::getString),
+        )
+        val before = Timings.body(listOf(Timing(Metric.LaunchFirstFrame, 90, warm = false)), "3.13.0")
+        assertEquals("unknown", before.getJSONArray("samples").getJSONObject(0).getString("protocol"))
     }
 
     @Test
@@ -149,6 +175,8 @@ class TimingsTest {
         val list = contract.substringAfter("TIMING_METRICS = [").substringBefore("]")
         assertEquals(Regex("'([a-z_]+)'").findAll(list).map { it.groupValues[1] }.toList(), Metric.entries.map { it.wire })
         assertTrue("MAX_TIMING_SAMPLES = ${TimingQueue.MAX_SAMPLES};" in contract)
+        val protocols = contract.substringAfter("TIMING_PROTOCOLS = [").substringBefore("]")
+        assertEquals(Regex("'([a-z0-9]+)'").findAll(protocols).map { it.groupValues[1] }.toSet(), TimingQueue.PROTOCOLS + "unknown")
     }
 
     private val inFront = InFront()

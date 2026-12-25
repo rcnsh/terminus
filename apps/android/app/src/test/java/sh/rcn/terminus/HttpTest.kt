@@ -29,12 +29,20 @@ class HttpTest {
         assertTrue(plain("ERR_INTERNET_DISCONNECTED") is UnknownHostException)
         assertTrue(plain("ERR_NETWORK_CHANGED") is NetworkChanged)
         assertTrue(plain("ERR_CONNECTION_ABORTED") is NetworkChanged)
+        assertTrue(plain("ERR_QUIC_PROTOCOL_ERROR") is NetworkChanged)
+        assertTrue(plain("ERR_QUIC_HANDSHAKE_FAILED") is NetworkChanged)
         assertTrue(plain("ERR_TIMED_OUT") is SocketTimeoutException)
         assertTrue(plain("ERR_CONNECTION_TIMED_OUT") is SocketTimeoutException)
         assertTrue(plain("ERR_CONNECTION_RESET") is SocketException)
         assertTrue(plain("ERR_CONNECTION_CLOSED") is SocketException)
         assertTrue(plain("ERR_CERT_AUTHORITY_INVALID") is SSLHandshakeException)
         assertTrue(plain("ERR_SSL_PROTOCOL_ERROR") is SSLHandshakeException)
+    }
+
+    @Test
+    fun onlyTheBetaAsksForHttp3() {
+        assertEquals(BuildConfig.APPLICATION_ID.endsWith(".beta"), BuildConfig.HTTP3)
+        assertEquals(BuildConfig.SITE == "https://beta.terminus.run", BuildConfig.HTTP3)
     }
 
     @Test
@@ -66,7 +74,10 @@ class HttpTest {
         }
         assertEquals(2, asks("GET", 1))
         assertEquals(2, asks("GET", 5))
-        for (save in listOf("PUT", "POST", "DELETE")) assertEquals(1, asks(save, 1))
+        for (save in listOf("PUT", "POST", "DELETE")) {
+            assertEquals(1, asks(save, 1))
+            assertFalse("$save may have arrived", Servers.unreached(plain("ERR_QUIC_PROTOCOL_ERROR"), save))
+        }
         assertThrows(NetworkChanged::class.java) {
             runBlocking { Http.steady("GET") { throw NetworkChanged(IOException("changed")) } }
         }

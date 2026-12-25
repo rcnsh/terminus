@@ -16,15 +16,18 @@ internal object Servers {
         return base.startsWith("http://") && (host == "localhost" || host == "10.0.2.2")
     }
 
-    fun all(default: String, others: List<String>, debug: Boolean): List<String> =
-        (listOf(default) + others + if (debug) listOf("http://localhost:8787", "http://10.0.2.2:8787") else emptyList()).distinct()
+    fun all(default: String, others: List<String>, debug: Boolean, fixed: Boolean = false): List<String> =
+        if (fixed) listOf(default)
+        else (listOf(default) + others + if (debug) listOf("http://localhost:8787", "http://10.0.2.2:8787") else emptyList()).distinct()
 
     fun pick(saved: String?, all: List<String>): String = saved?.takeIf { it in all } ?: all.first()
 
-    fun backup(base: String, all: List<String>): String? = if (isLocal(base)) null else all.firstOrNull { it != base && !isLocal(it) }
+    fun own(servers: String): List<String> = servers.split(' ').filter { it.isNotEmpty() && !isLocal(it) }
 
-    fun order(base: String, all: List<String>, detour: String?): List<String> {
-        val other = backup(base, all) ?: return listOf(base)
+    fun backup(base: String, own: List<String>): String? = if (base in own) own.firstOrNull { it != base } else null
+
+    fun order(base: String, own: List<String>, detour: String?): List<String> {
+        val other = backup(base, own) ?: return listOf(base)
         return if (detour == other) listOf(other, base) else listOf(base, other)
     }
 
@@ -42,8 +45,10 @@ internal object Servers {
     const val UNLOCK_TAPS = 7
 
     val choices: List<String> by lazy {
-        all(BuildConfig.API_BASE, BuildConfig.SERVERS.split(' ').filter { it.isNotEmpty() }, BuildConfig.DEBUG)
+        all(BuildConfig.API_BASE, BuildConfig.SERVERS.split(' ').filter { it.isNotEmpty() }, BuildConfig.DEBUG, BuildConfig.FIXED_SERVER)
     }
+
+    val own: List<String> by lazy { own(BuildConfig.SERVERS) }
 
     val siteHosts: Set<String> by lazy {
         choices.filterNot(::isLocal).map { it.substringAfter("://").substringBefore('/') }.toSet()
@@ -56,7 +61,7 @@ internal object Servers {
 
     @Volatile private var detour: Pair<String, Long>? = null
 
-    fun tries(now: Long = System.currentTimeMillis()): List<String> = order(base, choices, detour?.takeIf { now < it.second }?.first)
+    fun tries(now: Long = System.currentTimeMillis()): List<String> = order(base, own, detour?.takeIf { now < it.second }?.first)
 
     fun answered(at: String, now: Long = System.currentTimeMillis()) {
         val d = detour
@@ -101,7 +106,22 @@ internal object Servers {
 
     fun init(ctx: Context) {
         current = pick(terminusPrefs(ctx).getString(KEY_SERVER, null), choices)
+        if (BuildConfig.DEBUG || BuildConfig.FIXED_SERVER) Store(ctx).sessionFor(sessionOf(base))
     }
+
+    private fun sessionOf(base: String) = if (base in own) BuildConfig.SITE else base
+
+    val session: String
+        get() = sessionOf(base)
+
+    fun triesFor(session: String?): List<String> = triesFor(session ?: BuildConfig.SITE, this.session, tries(), choices, own)
+
+    fun triesFor(session: String, current: String, tries: List<String>, choices: List<String>, own: List<String>): List<String> =
+        when (session) {
+            current -> tries
+            in choices -> order(session, own, null)
+            else -> emptyList()
+        }
 
     fun menuUnlocked(ctx: Context): Boolean =
         menuAlways(BuildConfig.DEBUG, BuildConfig.FLAVOR) || terminusPrefs(ctx).getBoolean(KEY_MENU, false)
@@ -110,10 +130,8 @@ internal object Servers {
 
     fun choose(ctx: Context, to: String): Boolean {
         require(to in choices) { "not one of this app's servers" }
-        val from = base
-        if (to == from) return false
-        val swap = isLocal(from) != isLocal(to)
-        if (swap) Store(ctx).swapSession(toLocal = isLocal(to))
+        if (to == base) return false
+        val swap = Store(ctx).sessionFor(sessionOf(to))
         terminusPrefs(ctx).edit(commit = true) { putString(KEY_SERVER, to) }
         current = to
         detour = null

@@ -111,6 +111,7 @@ import sh.rcn.terminus.Theme
 import sh.rcn.terminus.TimetableClass
 import sh.rcn.terminus.WEEKDAYS
 import sh.rcn.terminus.Wait
+import sh.rcn.terminus.cut
 import sh.rcn.terminus.dayShort
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.id
@@ -641,7 +642,7 @@ private fun FeedbackPage(state: AccountState, account: AccountViewModel, onAddEm
         RowDivider()
         TextField(
             value = note,
-            onValueChange = { note = it.take(FEEDBACK_MAX) },
+            onValueChange = { note = it.cut(FEEDBACK_MAX) },
             placeholder = { Text(stringResource(R.string.feedback_placeholder)) },
             minLines = 6,
             maxLines = 10,

@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.ext.SdkExtensions
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresExtension
+import androidx.core.net.toUri
 import java.io.IOException
 import java.net.ConnectException
 import java.net.HttpURLConnection
@@ -122,7 +123,9 @@ internal object Http {
             when (name) {
                 null -> return e
                 "ERR_NETWORK_CHANGED",
-                "ERR_CONNECTION_ABORTED" -> return NetworkChanged(e)
+                "ERR_CONNECTION_ABORTED",
+                "ERR_QUIC_PROTOCOL_ERROR",
+                "ERR_QUIC_HANDSHAKE_FAILED" -> return NetworkChanged(e)
                 "ERR_NAME_NOT_RESOLVED",
                 "ERR_INTERNET_DISCONNECTED" -> UnknownHostException(e.message)
                 "ERR_TIMED_OUT",
@@ -149,6 +152,7 @@ internal object Http {
         }
 
     private const val ENGINE_EXTENSION = 7
+    private const val HTTPS_PORT = 443
     private const val RELEASE_AFTER_S = 10L
     private const val SETTLE_MS = 250L
     private val ENGINE_ERROR = Regex("net::(ERR_\\w+)")
@@ -159,8 +163,11 @@ internal object Http {
             HttpEngine.Builder(ctx)
                 .setEnableHttp2(true)
                 .setEnableBrotli(true)
-                .setEnableQuic(false)
-                .apply { System.getProperty("http.agent")?.let(::setUserAgent) }
+                .setEnableQuic(BuildConfig.HTTP3)
+                .apply {
+                    if (BuildConfig.HTTP3) addQuicHint(BuildConfig.SITE.toUri().host!!, HTTPS_PORT, HTTPS_PORT)
+                    System.getProperty("http.agent")?.let(::setUserAgent)
+                }
                 .build()
 
         fun open(url: URL): HttpURLConnection = engine.openConnection(url) as HttpURLConnection

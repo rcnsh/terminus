@@ -232,6 +232,20 @@ internal fun oldNow(answer: NextAnswer?): Boolean {
     return old
 }
 
+@Composable
+internal fun todayOldNow(listAt: Long?, next: NextAnswer?): Boolean {
+    if (listAt == null) return true
+    var old by remember(listAt, next) { mutableStateOf(KeptCard.todayOld(listAt, ServerClock.now(), next)) }
+    LaunchedEffect(listAt, next) {
+        while (!old) {
+            val now = ServerClock.now()
+            delay((KeptCard.todayOldFrom(listAt, now, next) - now).coerceIn(50, 60_000))
+            old = KeptCard.todayOld(listAt, ServerClock.now(), next)
+        }
+    }
+    return old
+}
+
 internal fun withoutLocalUndo(answer: NextAnswer?, undoing: String?): NextAnswer? {
     val card = answer?.card ?: return answer
     if (undoing == null || card.actions.none { it.id == "reset" && it.trip == undoing }) return answer

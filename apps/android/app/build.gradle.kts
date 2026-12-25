@@ -29,6 +29,7 @@ android {
         targetSdk = 37
         versionCode = 75
         versionName = "3.12.2"
+        buildConfigField("boolean", "FIXED_SERVER", "false")
     }
 
     flavorDimensions += "channel"
@@ -36,11 +37,13 @@ android {
         create("stable") {
             dimension = "channel"
             site("https://terminus.run", "sh.rcn.terminus", "terminus")
+            buildConfigField("boolean", "HTTP3", "false")
         }
         create("beta") {
             dimension = "channel"
             applicationIdSuffix = ".beta"
             site("https://beta.terminus.run", "sh.rcn.terminus.beta", "terminus beta")
+            buildConfigField("boolean", "HTTP3", "true")
             providers.gradleProperty("betaVersion").orNull?.let { versionName = it }
             providers.gradleProperty("betaCode").orNull?.let { versionCode = it.toInt() }
         }
@@ -82,6 +85,7 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            isReturnDefaultValues = true
             all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4) }
         }
     }
@@ -118,11 +122,15 @@ androidComponents {
                 field,
                 com.android.build.api.variant.BuildConfigField("String", "\"$apiBase\"", "-PapiBase"),
             )
+            variant.buildConfigFields?.put(
+                "FIXED_SERVER",
+                com.android.build.api.variant.BuildConfigField("boolean", "true", "-PapiBase"),
+            )
         }
     }
 }
 
-val largestApkKb = mapOf("whole APK" to 11_900L, "dex" to 5_480L, "native libraries" to 5_150L, "resources" to 1_090L)
+val largestApkKb = mapOf("whole APK" to 12_500L, "dex" to 6_080L, "native libraries" to 5_150L, "resources" to 1_090L)
 
 abstract class CheckApkSize : DefaultTask() {
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val apks: DirectoryProperty

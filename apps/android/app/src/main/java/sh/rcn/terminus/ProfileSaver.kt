@@ -100,6 +100,10 @@ internal class ProfileSaver(
         held = false
     }
 
+    private fun leave(token: String) {
+        if (owns(token)) clear()
+    }
+
     private fun withPending(doc: ProfileDoc) = doc.copy().also { d -> pending.forEach { it(d) } }
 
     private fun send() {
@@ -113,8 +117,10 @@ internal class ProfileSaver(
         val from = version
         events.sent()
         sending = saves.launch {
+            var read: Tagged? = null
             try {
-                val saved = saveChanges(base, from, changes, load = to::load, save = to::save)
+                val saved = saveChanges(base, from, changes, load = to::load, save = to::save, notThere = { read = it })
+                if (token() != now) return@launch leave(now)
                 sending = null
                 revision++
                 version = saved.version
@@ -126,7 +132,13 @@ internal class ProfileSaver(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (token() != now) return@launch leave(now)
                 sending = null
+                read?.let {
+                    revision++
+                    confirmed = ProfileDoc(it.json)
+                    version = it.version
+                }
                 events.refused(e, to)
                 events.shown(withPending(confirmed ?: return@launch))
                 if (timer == null) send()

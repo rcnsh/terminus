@@ -686,6 +686,15 @@ internal fun sentence(text: String): String {
 
 class ParseError(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+internal suspend fun <T> onceTaken(taken: () -> Unit, press: suspend () -> T): T =
+    try {
+            press()
+        } catch (e: ParseError) {
+            taken()
+            throw e
+        }
+        .also { taken() }
+
 class NotModified : Exception("not modified")
 
 private val POSTS_HARMLESS_TWICE =
@@ -968,8 +977,8 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
 
     suspend fun export(): JSONObject = request("GET", "/api/me/export")
 
-    suspend fun logout() {
-        request("POST", "/api/auth/logout", JSONObject())
+    suspend fun logout(servers: List<String>) {
+        request("POST", "/api/auth/logout", JSONObject(), servers = servers)
     }
 
     private suspend fun request(
@@ -978,6 +987,7 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
         body: JSONObject? = null,
         ifNoneMatch: String? = null,
         ifMatch: String? = null,
+        servers: List<String>? = null,
         seen: ((HttpURLConnection) -> Unit)? = null,
     ): JSONObject =
         withContext(Dispatchers.IO) {
@@ -985,7 +995,7 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
             if (Quiet.blocked(path)) throw ApiError(429, L.s(R.string.busy_try_again))
             try {
                 withTimeout(if (fast) FAST_DEADLINE_MS else DEADLINE_MS) {
-                    val tries = Servers.tries()
+                    val tries = servers ?: Servers.tries()
                     for ((i, base) in tries.withIndex()) {
                         try {
                             return@withTimeout Asking.during {
@@ -1359,7 +1369,9 @@ data class ImportResult(
     }
 }
 
-fun deviceName(): String = "${android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${android.os.Build.MODEL}".take(40)
+fun deviceName(): String = deviceName(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
+
+internal fun deviceName(maker: String, model: String): String = "${maker.replaceFirstChar { it.uppercase() }} $model".cut(40)
 
 private fun coord(v: Double) = "%.4f".format(java.util.Locale.ROOT, v)
 

@@ -39,9 +39,9 @@ class DoubtedSkipTest {
     fun theListAfterAFailureDropsTheMessageAndAsksForTheCard() {
         val source = File("src/main/java/sh/rcn/terminus/ui/MainViewModel.kt").readText()
         val remove = source.substringAfter("fun removeFromToday(").substringBefore("\n    }\n")
-        assertTrue(remove.indexOf("doubted.failed(item.key)") in 0 until remove.lastIndexOf("loadDay()"))
+        assertTrue(remove.indexOf("doubted.failed(item.key)") in 0 until remove.lastIndexOf("newList()"))
         val load = source.substringAfter("private fun loadDay(place: Fix?)").substringBefore("\n    }\n")
-        assertTrue("if (doubted.taken(plan)) skipWasTaken(token)" in load)
+        assertTrue("if (doubted.taken(kept.plan)) skipWasTaken(token)" in load)
         val taken = source.substringAfter("private fun skipWasTaken(").substringBefore("\n    }\n")
         assertTrue("copy(removed = null)" in taken)
         assertEquals("one card and no list", 1, Regex("""\bApi\(|\bload\w*\(""").findAll(taken).count())

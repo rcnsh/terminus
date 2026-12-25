@@ -95,6 +95,7 @@ import sh.rcn.terminus.Target
 import sh.rcn.terminus.Timings
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
+import sh.rcn.terminus.cut
 import sh.rcn.terminus.nusmodsLink
 
 class MainActivity : ComponentActivity() {
@@ -209,7 +210,7 @@ class MainActivity : ComponentActivity() {
                 "to" ->
                     data.lastPathSegment
                         ?.takeIf { intent.getStringExtra(EXTRA_KEY) == Store(this).intentKey }
-                        ?.let { Target.Code(it, (data.getQueryParameter("label") ?: it).take(MAX_LABEL)) }
+                        ?.let { Target.Code(it, (data.getQueryParameter("label") ?: it).cut(MAX_LABEL)) }
                 else -> null
             }
         target?.let(vm::select)
