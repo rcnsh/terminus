@@ -157,7 +157,7 @@ apps/web/public/
                       send-timings.js (sends the marks, loaded only while they are wanted),
                       tabbar.css (the app's bar), fonts.css + fonts/ (self-hosted), shots/;
                       sky.css + sky-phase.js + sky-page.js: the app's sky on the site's pages;
-                      privacy.css (/privacy/, English and Chinese)
+                      privacy.css (/privacy/) and policy.css (/privacy/policy/), each for English and Chinese
   vendor/             Preact + htm (scripts/vendor/vendor-preact.sh), MapLibre GL + PMTiles
                       (scripts/vendor/vendor-map.sh), Mediabunny (scripts/vendor/vendor-mediabunny.sh):
                       never hand-edited, not linted

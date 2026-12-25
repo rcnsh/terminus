@@ -186,7 +186,10 @@ test('the privacy summary and the full policy each have a Chinese translation th
 });
 
 test('a privacy page in Chinese is styled by the sheet its English page uses, after the sky, and by nothing of its own', () => {
-  for (const [dir, sheet] of [['privacy/', '/assets/privacy.css']]) {
+  for (const [dir, sheet] of [
+    ['privacy/', '/assets/privacy.css'],
+    ['privacy/policy/', '/assets/policy.css'],
+  ]) {
     assert.match(read(sheet), /\{/, sheet);
     for (const page of [`${dir}index.html`, `${dir}zh/index.html`]) {
       const src = read(page);
