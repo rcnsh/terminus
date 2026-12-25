@@ -62,13 +62,9 @@
       if (hit != null) node.nodeValue = raw.match(/^\s*/)[0] + hit + raw.match(/\s*$/)[0];
       return;
     }
-    if (node.nodeType !== Node.ELEMENT_NODE || node.hasAttribute('data-no-t')) return;
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
     if (node.dataset.t) {
-      let args = [];
-      try {
-        args = JSON.parse(node.dataset.tArgs || '[]');
-      } catch {}
-      node.textContent = t(node.dataset.t, ...args);
+      node.textContent = t(node.dataset.t, ...JSON.parse(node.dataset.tArgs));
       return;
     }
     for (const a of ATTRS) {
@@ -86,11 +82,6 @@
     for (const c of Array.from(node.childNodes)) walk(c);
   }
 
-  function translate(root = document.body) {
-    if (lang !== 'zh' || !root) return;
-    walk(root);
-  }
-
   function cookie(p) {
     document.cookie = p === 'auto' ? `${KEY}=; path=/; max-age=0; samesite=lax` : `${KEY}=${p}; path=/; max-age=31536000; samesite=lax`;
   }
@@ -103,11 +94,9 @@
 
   function addSwitch() {
     const nav = document.querySelector('footer nav');
-    if (!nav || nav.querySelector('[data-lang-switch]')) return;
+    if (!nav) return;
     const a = document.createElement('a');
     a.href = '#';
-    a.dataset.langSwitch = '';
-    a.dataset.noT = '';
     a.lang = lang === 'zh' ? 'en' : 'zh-Hans';
     a.textContent = lang === 'zh' ? 'English' : '中文';
     a.addEventListener('click', (e) => {
@@ -128,7 +117,7 @@
       document.title = t(norm(document.title));
       const desc = document.querySelector('meta[name="description"]');
       if (desc) desc.content = t(norm(desc.content));
-      translate();
+      if (document.body) walk(document.body);
     }
     addSwitch();
     document.documentElement.classList.remove('i18n-wait');
@@ -147,7 +136,6 @@
     lang,
     pref,
     t,
-    translate,
     setLang,
     locale: lang === 'zh' ? 'zh-CN' : undefined,
     header: lang === 'zh' ? 'zh-Hans' : 'en',

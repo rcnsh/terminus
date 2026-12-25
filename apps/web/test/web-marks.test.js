@@ -14,6 +14,10 @@ let frames = [];
 let copies = 0;
 globalThis.sessionStorage = memoryStorage();
 globalThis.setInterval = () => 0;
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  disconnect() {}
+};
 const FAKE_MAP = `export class Map {
   constructor({ container }) { this.getContainer = () => container; this.heard = {}; this.sources = {}; this.touchZoomRotate = this.keyboard = { disableRotation() {} }; globalThis.fakeMap = this; }
   on(type, layer, f = layer) { (this.heard[type] ??= []).push(f); return this; }
@@ -248,7 +252,6 @@ async function openApp({
     open: async () => state,
     match: async () => (kept ? Response.json(kept, { headers: { 'x-terminus-whose': 'one' } }) : undefined),
   };
-  window.caches = globalThis.caches;
   globalThis.fetch = (path) => {
     asked.push(path);
     if (String(path).startsWith('/api/me/next')) return new Promise((answer) => answers.push(answer));
@@ -265,10 +268,6 @@ async function openApp({
     Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
     Object.defineProperty(navigator, 'permissions', { value: state ? { query: async () => ({ state }) } : undefined, configurable: true });
   }
-  globalThis.ResizeObserver ??= class {
-    observe() {}
-    disconnect() {}
-  };
   const D = await load('account/dom.js');
   await load('app/app.js');
   await settle(20);
@@ -431,7 +430,6 @@ for (const [name, bad] of [
 ])
   test(`Stops whose ${name} failed time nothing, nor when opened again before the next try`, async () => {
     const { load } = visit('https://terminus.run/app/#buses', '<div id="root"></div>');
-    globalThis.matchMedia = window.matchMedia;
     const good = { '/api/lines': { lines: { D2: 1 } }, '/api/campus': { stops: [], routes: {} }, '/api/me/profile': PROFILE };
     globalThis.fetch = async (path) => Response.json(good[path] ?? {}, { status: path === bad ? 500 : 200 });
     const D = await load('account/dom.js');
@@ -459,7 +457,6 @@ const CAMPUS = {
 
 async function openMap(answer) {
   const { load } = visit('https://terminus.run/app/#map', '<div id="root"></div>');
-  globalThis.matchMedia = window.matchMedia;
   globalThis.fetch = async (path) => answer(String(path));
   const D = await load('account/dom.js');
   const { MapTab } = await load('app/map.js');
@@ -619,10 +616,6 @@ async function openWithPush() {
   globalThis.PushManager = window.PushManager = class {};
   globalThis.Notification = window.Notification = { permission: 'granted' };
   globalThis.caches = window.caches = { match: async () => undefined };
-  globalThis.ResizeObserver ??= class {
-    observe() {}
-    disconnect() {}
-  };
   const asked = [];
   globalThis.fetch = async (path, init) => {
     if (init?.method === 'POST') posted.push(path);

@@ -66,6 +66,9 @@ export function world() {
   return { env, db, email, post, login, get, to, row, flood, later, spend, settling };
 }
 
+export const byForm = (w, email, i = 0) => w.login(email, { ip: `10.3.${i}.1` });
+export const byApp = (w, email, i = 0) => w.post('/api/auth/app/start', { email, name: 'x' }, { ip: `10.2.${i}.1` });
+
 export const cookieOf = (res) => res.headers.get('set-cookie')?.split(';')[0] ?? null;
 export const shown = async (res) => ({
   status: res.status,

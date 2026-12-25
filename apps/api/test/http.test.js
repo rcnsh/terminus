@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 
 import { CORS, UpstreamUnreachable, clientKey, coordsFrom, json, timedFetch, timingSafeEqual, withSecurityHeaders } from '../src/http.ts';
 import { landmark, targetStops } from '../src/answer/landmarks.ts';
@@ -88,7 +89,6 @@ test('security headers: every response; CSP on HTML only; /docs may load unpkg',
 });
 
 test('the CSP: blob: workers only on the dashboard, whose Timelapse section’s video encoder starts them', async () => {
-  const { readFile } = await import('node:fs/promises');
   const workers = (path) => {
     const page = withSecurityHeaders(new Response('<p>', { headers: { 'content-type': 'text/html' } }), path);
     return page.headers
@@ -125,7 +125,6 @@ test('the CSP: blob: workers only on the dashboard, whose Timelapse section’s 
 });
 
 test('the CSP allows the CDNs only for the files the site loads from them, not whole hosts', async () => {
-  const { readFile } = await import('node:fs/promises');
   const page = withSecurityHeaders(new Response('<p>', { headers: { 'content-type': 'text/html' } }), '/account/');
   const docs = withSecurityHeaders(new Response('<p>', { headers: { 'content-type': 'text/html' } }), '/docs');
   const sources = (h) => h.get('content-security-policy').split(/[; ]+/);
@@ -173,7 +172,6 @@ test('timedFetch: a host that stalls mid-body, hangs or cannot be reached fails 
       );
     await assert.rejects(timedFetch('feed', 'https://x.test/', {}, 50), (err) => {
       assert.ok(err instanceof UpstreamUnreachable);
-      assert.equal(err.timedOut, true);
       assert.equal(err.message, 'feed timeout after 50ms');
       return true;
     });
@@ -188,7 +186,7 @@ test('timedFetch: a host that stalls mid-body, hangs or cannot be reached fails 
       };
       await assert.rejects(
         timedFetch('feed', 'https://x.test/', {}, 50),
-        (err) => err instanceof UpstreamUnreachable && !err.timedOut && /feed unreachable/.test(err.message),
+        (err) => err instanceof UpstreamUnreachable && /feed unreachable/.test(err.message),
       );
     }
 

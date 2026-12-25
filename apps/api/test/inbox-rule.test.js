@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FROZEN_NOW, installGlobals, makeFetch } from './_stubs.mjs';
-import { world } from './_form.mjs';
+import { byApp, byForm, world } from './_form.mjs';
+import { at } from './_held.mjs';
 import { LATEST_SEND_MS, MAIL_TIMEOUT_MS } from '../src/accounts/accounts.ts';
 import { UNDECIDED_MS } from '../src/accounts/mailshare.ts';
 
@@ -21,8 +21,6 @@ const spelling = (i) =>
     `m.yfriend+${i}@googlemail.com`,
   ][i % 5];
 
-const byForm = (w, email, i = 0) => w.login(email, { ip: `10.3.${i}.1` });
-const byApp = (w, email, i = 0) => w.post('/api/auth/app/start', { email, name: 'x' }, { ip: `10.2.${i}.1` });
 const ROUTES = { 'the form': [byForm, 'mail:new', 'mail:global', 'new'], 'an app': [byApp, 'mail:app', 'mail:app-known', 'app'] };
 
 const account = (w, email) =>
@@ -32,7 +30,6 @@ const withOwner = () => {
   account(w, OWNER);
   return w;
 };
-const at = (ms) => installGlobals(makeFetch(), FROZEN_NOW + ms);
 const never = () => new Promise(() => {});
 
 const instead = (of, method, other) => {

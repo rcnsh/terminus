@@ -97,13 +97,7 @@ export function clientKey(req: Request): string {
   return `${prefix.join(':')}::/64`;
 }
 
-export class UpstreamUnreachable extends Error {
-  readonly timedOut: boolean;
-  constructor(message: string, timedOut: boolean) {
-    super(message);
-    this.timedOut = timedOut;
-  }
-}
+export class UpstreamUnreachable extends Error {}
 
 const NO_BODY = new Set([204, 205, 304]);
 
@@ -113,8 +107,8 @@ export async function timedFetch(what: string, url: string, init: RequestInit, m
     const body = NO_BODY.has(res.status) ? null : await res.arrayBuffer();
     return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
   } catch (err) {
-    if ((err as Error)?.name === 'TimeoutError') throw new UpstreamUnreachable(`${what} timeout after ${ms}ms`, true);
-    throw new UpstreamUnreachable(`${what} unreachable: ${(err as Error)?.message ?? String(err)}`, false);
+    if ((err as Error)?.name === 'TimeoutError') throw new UpstreamUnreachable(`${what} timeout after ${ms}ms`);
+    throw new UpstreamUnreachable(`${what} unreachable: ${(err as Error)?.message ?? String(err)}`);
   }
 }
 

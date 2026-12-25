@@ -1,4 +1,6 @@
 import { COL } from '../../src/analytics-rows.ts';
+import { HORIZONS } from '../../src/ops/eta.ts';
+import { CAUSES, METHODS } from '../../src/ops/etamodel.ts';
 
 const DAY = 86_400_000;
 
@@ -28,6 +30,7 @@ const SERVICES = ['A1', 'A2', 'D1', 'D2', 'BTC', 'E', 'K', 'L'];
 const VERSIONS = ['android/3.5.0', 'android/3.4.3', 'android/3.4.2', 'mac/3.5.0', 'mac/3.4.3', 'android/3.5.1-beta.1'];
 
 export function fakeAeRows(q, nowMs) {
+  const ago = (h) => new Date(nowMs - h * 3_600_000).toISOString().replace('T', ' ').slice(0, 19);
   const is = (kind) => q.includes(`${COL[kind].kind} = '${kind}'`);
   if (q.includes(`${COL.answer.kind} IN ('answer', 'error')`)) {
     return days(nowMs, 15).flatMap((day) => {
@@ -98,7 +101,6 @@ export function fakeAeRows(q, nowMs) {
     });
   }
   if (q.includes(`${COL.apperror.stack} AS stack`)) {
-    const ago = (h) => new Date(nowMs - h * 3_600_000).toISOString().replace('T', ' ').slice(0, 19);
     return [
       {
         fingerprint: 'a1f3',
@@ -144,14 +146,13 @@ export function fakeAeRows(q, nowMs) {
     ];
   }
   if (is('legacy')) {
-    const at = (h) => new Date(nowMs - h * 3_600_000).toISOString().replace('T', ' ').slice(0, 19);
     return [
-      { what: 'address', client: 'android/3.2.0', route: '/api/me/next', n: 412, last: at(3) },
-      { what: 'address', client: 'android/3.2.0', route: '/download/latest.json', n: 38, last: at(5) },
-      { what: 'address', client: 'mac/3.1.2', route: '/download/appcast.xml', n: 29, last: at(30) },
-      { what: 'address', client: 'browser', route: '/', n: 17, last: at(50) },
-      { what: 'path', client: 'android/2.5.0', route: '/me/next', n: 6, last: at(200) },
-      { what: 'outdated', client: 'android/2.6.3', route: '/api/me/next', n: 3, last: at(400) },
+      { what: 'address', client: 'android/3.2.0', route: '/api/me/next', n: 412, last: ago(3) },
+      { what: 'address', client: 'android/3.2.0', route: '/download/latest.json', n: 38, last: ago(5) },
+      { what: 'address', client: 'mac/3.1.2', route: '/download/appcast.xml', n: 29, last: ago(30) },
+      { what: 'address', client: 'browser', route: '/', n: 17, last: ago(50) },
+      { what: 'path', client: 'android/2.5.0', route: '/me/next', n: 6, last: ago(200) },
+      { what: 'outdated', client: 'android/2.6.3', route: '/api/me/next', n: 3, last: ago(400) },
     ];
   }
   if (is('apikey')) {
@@ -213,10 +214,6 @@ function etaDay(date) {
   };
 }
 
-const METHODS = ['feed', 'corrected', 'checked', 'history', 'gated', 'recent', 'blend'];
-const CAUSES = ['wentBy', 'atStop', 'stuck', 'unseen', 'firstStop', 'held', 'other'];
-const HORIZONS = ['under 2 min', '2 to 5 min', '5 to 10 min', '10 to 30 min'];
-
 function shadowDay(date, i) {
   const learnt = Math.min(1, i / 10);
   const stats = (h, m) => {
@@ -241,7 +238,7 @@ function shadowDay(date, i) {
       miss: Math.round([0.04, 0.055, 0.007, 0.065][h] * by * (0.8 + rand(`m${date}${h}${m}`) * 0.4) * 1000) / 1000,
     };
   };
-  const horizons = HORIZONS.map((label, h) => ({ label, stats: Object.fromEntries(METHODS.map((m) => [m, stats(h, m)])) }));
+  const horizons = HORIZONS.map(({ label }, h) => ({ label, stats: Object.fromEntries(METHODS.map((m) => [m, stats(h, m)])) }));
   const overall = Object.fromEntries(
     METHODS.map((m) => {
       const hs = horizons.map((x) => x.stats[m]);
@@ -271,6 +268,7 @@ function shadowDay(date, i) {
   const predictions = 520 + Math.round(rand(`p${date}`) * 200);
   const cases = Math.round(predictions * 0.86);
   const none = { n: 0, mae: null, p50: null, p90: null, bias: null, miss: null };
+  const empty = Object.fromEntries(METHODS.map((m) => [m, none]));
   return {
     v: 3,
     date,
@@ -279,13 +277,8 @@ function shadowDay(date, i) {
     cases,
     coverage: i ? Math.round(Math.min(0.88, 0.25 + learnt * 0.6) * 1000) / 1000 : 0,
     weights: HORIZONS.map((_, h) => (i ? Math.round(learnt * [0.6, 0.4, 0.2, 0.1][h] * 10) / 10 : 0)),
-    overall: i ? overall : Object.fromEntries(METHODS.map((m) => [m, none])),
-    horizons: i
-      ? horizons
-      : horizons.map((x) => ({
-          label: x.label,
-          stats: Object.fromEntries(METHODS.map((m) => [m, none])),
-        })),
+    overall: i ? overall : empty,
+    horizons: i ? horizons : horizons.map((x) => ({ label: x.label, stats: empty })),
     ...(i ? { misses } : {}),
     grid: { sums: [], n: [] },
   };
