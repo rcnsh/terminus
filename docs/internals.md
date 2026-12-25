@@ -5616,7 +5616,11 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   server's answer until a list asked for after it, except a class put back
   since the skip was pressed (`newestUndo`, `awayPress`): the server marks only
   classes with no record of their own, so that one shows alone. An undo puts the
-  row back at the press, if the newest list has it. Both count only on the day
+  row back at the press, on screen and in the list kept. A list asked for before
+  the server answered the undo may not have the class, so it goes in there too
+  (`putBack`, the row as the removal found it); the first one asked for after
+  that, or after a skip pressed later, decides. If the undo fails, a row no list
+  had goes again. Both presses count only on the day
   they were pressed (the day in Singapore for the card's skip, the list's own
   for a row): answered after midnight, they leave the new day's list alone (a
   way home has the same key every day). Removed

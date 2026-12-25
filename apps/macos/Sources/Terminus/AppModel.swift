@@ -116,6 +116,16 @@ final class AppModel {
     private var dayPresses = 0
     private var newestRemoval: [String: Int] = [:]
     private var newestUndo: [String: Int] = [:]
+    private struct PutBack {
+        let item: DayPlan.Item
+        let row: [String: Any]?
+        let whole: [DayPlan.Item]
+        let date: String?
+        var asked = Int.max
+        var isOnlyHere = false
+    }
+    private var takenOut: [String: PutBack] = [:]
+    private var putBack: [String: PutBack] = [:]
     private var listsAsked = 0
     private var dayAsked = 0
     private var newestList: [DayPlan.Item] = []
@@ -383,8 +393,9 @@ final class AppModel {
 
     private func took(_ d: DayPlan, from here: Here, token: String, asked: Int) {
         dayAsked = asked
-        newestList = d.items
-        day = d
+        putBack = putBack.filter { $0.value.asked > asked }
+        day = withWhatWasPutBack(d)
+        newestList = day?.items ?? []
         hideWhatIsOut()
         dayPlace = here
         listIsForElsewhere = false
@@ -392,6 +403,27 @@ final class AppModel {
         dayFailed = false
         dayKept = false
         keepDay(for: token)
+    }
+
+    private func withWhatWasPutBack(_ list: DayPlan, only pressed: String? = nil) -> DayPlan {
+        var list = list
+        for (key, back) in putBack where pressed == nil || key == pressed {
+            let isMissing = back.date == list.date && !list.items.contains { $0.key == key }
+            putBack[key]?.isOnlyHere = isMissing
+            guard isMissing else { continue }
+            list.items.putBack(back.item, asIn: back.whole)
+            let next = list.items.drop { $0.key != key }.dropFirst().first?.key
+            if let raw = list.raw, let row = back.row { list.raw = DayPlan.raw(raw, with: row, before: next) }
+        }
+        return list
+    }
+
+    private func takeOutAgain(_ key: String) {
+        newestUndo[key] = nil
+        guard putBack.removeValue(forKey: key)?.isOnlyHere == true else { return }
+        newestList.removeAll { $0.key == key }
+        day?.items.removeAll { $0.key == key }
+        if let raw = day?.raw { day?.raw = DayPlan.raw(raw) { gone, _ in gone == key } }
     }
 
     private func isOut(_ key: String, _ removable: Bool) -> Bool {
@@ -412,6 +444,9 @@ final class AppModel {
         let wasAway = awayToday
         awayBefore = action.id == "away" ? (date, listsAsked + 1) : nil
         awayPress = press
+        if awayBefore != nil {
+            for key in putBack.keys where newestUndo[key, default: 0] <= press { putBack[key]?.asked = listsAsked + 1 }
+        }
         if wasAway, !awayToday { day?.items = newestList }
         hideWhatIsOut()
         keepDay(for: token)
@@ -519,6 +554,9 @@ final class AppModel {
         removedBefore = day.flatMap { $0.items.indices.contains(removedAt + 1) ? $0.items[removedAt + 1].key : nil }
         day?.items.removeAll { $0.key == item.key }
         keepDay(for: token)
+        let earlier = takenOut[item.key].flatMap { $0.date == date ? $0.row : nil }
+        takenOut[item.key] = PutBack(item: item, row: DayPlan.row(item.key, of: day?.raw) ?? earlier, whole: whole, date: date)
+        putBack[item.key] = nil
         removed = item
         removedTask?.cancel()
         removedTask = Task {
@@ -570,15 +608,28 @@ final class AppModel {
         putBackByHand.insert(item.key)
         dayPresses += 1
         newestUndo[item.key] = dayPresses
+        putBack[item.key] = takenOut[item.key]
+        if var list = day {
+            list.items = newestList
+            list = withWhatWasPutBack(list, only: item.key)
+            newestList = list.items
+            day?.raw = list.raw
+        }
         if !isOut(item), let row = newestList.first(where: { $0.key == item.key }) { day?.items.putBack(row, asIn: newestList) }
         keepDay(for: token)
         let (gen, mine) = (session, newestRemoval[item.key])
         Task {
-            let failed = await send(CardAction(id: "reset", label: "", trip: item.key), token: token)
+            let failed = await send(token: token) { api in
+                let a = try await api.signal(CardAction(id: "reset", label: "", trip: item.key))
+                let isNewest = gen == self.session && self.newestRemoval[item.key] == mine
+                if isNewest, self.awayBefore == nil || self.newestUndo[item.key, default: 0] > self.awayPress {
+                    self.putBack[item.key]?.asked = self.listsAsked + 1
+                }
+                return a
+            }
             guard gen == session, newestRemoval[item.key] == mine else { return }
             undone.remove(item.key)
-            if failed == nil { goneBefore[item.key] = nil } else { newestUndo[item.key] = nil }
-            guard isOut(item) else { return }
+            if failed == nil { goneBefore[item.key] = nil } else { takeOutAgain(item.key) }
             hideWhatIsOut()
             keepDay(for: token)
         }
@@ -1274,6 +1325,8 @@ final class AppModel {
         awayBefore = nil
         newestRemoval = [:]
         newestUndo = [:]
+        takenOut = [:]
+        putBack = [:]
         newestList = []
         reporting = false
         reported = nil
