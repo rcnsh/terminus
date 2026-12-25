@@ -23,7 +23,6 @@
 "Wait a few minutes more for a bus rather than walk." = "宁可多等几分钟巴士，也不想步行。";
 "Public buses" = "公共巴士";
 "Fares apply. Suggested only when clearly faster." = "需另付车费，明显更快时才会推荐。";
-"Public bus, fare applies" = "公共巴士，需付车费";
 "Allow terminus in System Settings → General → Login Items" = "请在“系统设置”→“通用”→“登录项”中允许 terminus";
 "Allow terminus in System Settings → Notifications" = "请在“系统设置”→“通知”中允许 terminus";
 "Already a favourite: %@" = "已经收藏了：%@";

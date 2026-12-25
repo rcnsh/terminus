@@ -256,9 +256,7 @@ final class SetupModel {
     var limits: Limits { Limits(profile?["limits"] as? [String: Any]) }
 
     func setHomeStops(_ stops: [String]) {
-        var unique: [String] = []
-        for s in stops where !unique.contains(s) { unique.append(s) }
-        let home = Array(unique.prefix(limits.homeStops))
+        let home = Array(stops.prefix(limits.homeStops))
         picked = nil
         edit { $0["home"] = home.isEmpty ? NSNull() : ["stops": home] }
     }
@@ -350,21 +348,14 @@ final class SetupModel {
         }
     }
 
-    func setHomeWalk(_ min: Int) {
-        let range = limits.homeWalkMin
-        let walk = Swift.min(range.upperBound, Swift.max(range.lowerBound, min))
-        edit(.run) { $0["homeWalkMin"] = walk }
-    }
+    func setHomeWalk(_ min: Int) { edit(.run) { $0["homeWalkMin"] = min } }
     func setPace(_ pace: String) { edit { $0["walkPace"] = pace } }
     func setFullBusMargin(_ on: Bool) { edit { $0["fullBusMargin"] = on } }
     func setPublicBuses(_ on: Bool) { edit { $0["publicBuses"] = on } }
     func setPreferBus(_ on: Bool) { edit { $0["preferBus"] = on } }
     func setDayStart(_ min: Int) { if min < dayEndMin { edit(.run) { $0["dayStartMin"] = min } } }
     func setDayEnd(_ min: Int) { if min > dayStartMin { edit(.run) { $0["dayEndMin"] = min } } }
-    func setGapHours(_ h: Double) {
-        let hours = Swift.min(12, Swift.max(0.5, h))
-        edit(.run) { $0["gapHours"] = hours }
-    }
+    func setGapHours(_ h: Double) { edit(.run) { $0["gapHours"] = h } }
     func setClock(_ pref: String) {
         Clock.pref = pref
         edit { $0["clock"] = pref }
@@ -1009,8 +1000,6 @@ struct HomeStep: View {
     @State private var offCampus = false
     @State private var locating: String?
 
-    private var residence: Campus.Residence? { setup.residence }
-
     var body: some View {
         StepTitle(
             title: L("Where do you live?"),
@@ -1019,7 +1008,7 @@ struct HomeStep: View {
             Picker(
                 L("Residence"),
                 selection: Binding(
-                    get: { offCampus || residence == nil ? "" : residence!.code },
+                    get: { offCampus || setup.residence == nil ? "" : setup.residence!.code },
                     set: { code in
                         if let r = campus.residences.first(where: { $0.code == code }) {
                             offCampus = false
@@ -1033,7 +1022,7 @@ struct HomeStep: View {
                 Text(L("Off campus, or I'll pick a stop")).tag("")
                 ResidenceItems(residences: campus.residences)
             }
-            if let r = residence, !offCampus {
+            if let r = setup.residence, !offCampus {
                 Hint(
                     L(
                         "Stops for %@: %@. terminus won't direct you home when you're already there.", r.name,
@@ -1178,10 +1167,8 @@ private struct PermissionRow: View {
 }
 
 struct DevicesView: View {
-    @State private var setup: SetupModel
+    let setup: SetupModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    init(setup: SetupModel = SetupModel()) { _setup = State(initialValue: setup) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

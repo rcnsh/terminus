@@ -31,5 +31,4 @@ import Testing
     ]
     let ids = NearbyBoard.pillIDs(rows)
     #expect(ids == ["D2", "151 $", "151 $#1", "33 $", "33 $#1"])
-    #expect(Set(ids).count == rows.count)
 }

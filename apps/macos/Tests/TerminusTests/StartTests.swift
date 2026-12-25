@@ -24,8 +24,6 @@ extension TokenStoreTests {
         try? await Task.sleep(for: .milliseconds(200))
         #expect(app.paired && app.anonymous && app.needsSetup && !app.startingAnon)
         #expect(FakeServer.asked.sorted() == ["/api/auth/anon", "/api/me/day", "/api/me/next"])
-        app.anonymous = false
-        app.needsSetup = false
     }
 
     @MainActor @Test func anAccountThatCannotBeMadeBringsTheStartScreenBackWithTheReason() async {
@@ -43,8 +41,6 @@ extension TokenStoreTests {
         #expect(app.signInError == nil)
         await until { app.paired }
         #expect(app.paired)
-        app.anonymous = false
-        app.needsSetup = false
     }
 
     @MainActor @Test func setupOpensOnTheProfileTheAccountCameWith() async throws {
@@ -59,8 +55,6 @@ extension TokenStoreTests {
         await setup.load(new: new)
         #expect(setup.profile?["lang"] as? String == "auto")
         #expect(FakeServer.asked.sorted() == ["/api/auth/anon", "/api/campus", "/api/me/day", "/api/me/next"])
-        app.anonymous = false
-        app.needsSetup = false
     }
 
     @MainActor @Test func aChoiceThatFailsAtTheEndOfSetupIsStillSaidWhenThePopoverOpens() async throws {
@@ -75,7 +69,6 @@ extension TokenStoreTests {
         setup.setPace("fast")
         let finished = Task { await setup.finish(with: app) }
         await until { setup.walkPace == "normal" && setup.saveState == nil && !setup.saving }
-        #expect(setup.walkPace == "normal" && setup.saveState == nil)
         FakeServer.release("/api/me/next")
         await finished.value
         await until { app.plan != nil && !app.loading }

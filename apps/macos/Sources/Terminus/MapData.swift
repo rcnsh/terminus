@@ -132,10 +132,8 @@ struct CampusMap {
 
     func color(_ svc: String?) -> String { svc.flatMap { routes[$0]?.color } ?? noServiceColor }
 
-    func nearest(_ codes: [String], lat: Double?, lon: Double?) -> String? {
-        var seen = Set<String>()
-        let known = codes.filter { seen.insert($0).inserted }.compactMap(stop)
-        guard let lat, let lon else { return known.first?.code ?? codes.first }
+    func nearest(_ codes: [String], lat: Double, lon: Double) -> String? {
+        let known = codes.compactMap(stop)
         let k = cos(lat * .pi / 180)
         return known.min { a, b in
             pow(a.lat - lat, 2) + pow((a.lon - lon) * k, 2) < pow(b.lat - lat, 2) + pow((b.lon - lon) * k, 2)
@@ -292,10 +290,6 @@ enum MapGeoJson {
             campus.stops.map { s in
                 point(s.lon, s.lat, ["code": s.code, "name": s.name, "services": " \(s.services.joined(separator: " ")) "])
             })
-    }
-
-    static func buses(svc: String, color: String, _ buses: [LiveBus]) -> Data {
-        collection(buses.map { b in point(b.lon, b.lat, busProperties(svc: svc, color: color, b)) })
     }
 
     static func busProperties(svc: String, color: String, _ b: LiveBus) -> [String: Any] {

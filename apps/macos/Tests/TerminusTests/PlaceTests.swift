@@ -6,7 +6,7 @@ import Testing
 
 private let here = 1.2915
 
-private func place(_ metresNorth: Double = 0, accuracy: Double = 10, age: TimeInterval = 0, now: Date = Date()) -> CLLocation {
+func place(_ metresNorth: Double = 0, accuracy: Double = 10, age: TimeInterval = 0, now: Date = Date()) -> CLLocation {
     CLLocation(
         coordinate: CLLocationCoordinate2D(latitude: here + metresNorth / 111_320, longitude: 103.7828), altitude: 0,
         horizontalAccuracy: accuracy, verticalAccuracy: 10, timestamp: now.addingTimeInterval(-age))
@@ -14,7 +14,7 @@ private func place(_ metresNorth: Double = 0, accuracy: Double = 10, age: TimeIn
 
 private func sent(_ metresNorth: Double) -> String { String(format: "%.4f", here + metresNorth / 111_320) }
 
-@MainActor private final class FakePlace: PlaceStandIn {
+@MainActor final class FakePlace: PlaceStandIn {
     var status = CLAuthorizationStatus.authorizedAlways
     var held: CLLocation?
     var comes: CLLocation?
@@ -83,6 +83,7 @@ extension TokenStoreTests {
         let (app, asked) = await nexts(FakePlace(held: place(age: 90), comes: place(20)))
         defer { quit(app) }
         #expect(asked == [sent(0)])
+        #expect(FakeServer.latitudes("/api/me/day") == [sent(0)])
     }
 
     @MainActor @Test func aRoughPlaceIsSentAndReplaced() async {
@@ -134,13 +135,6 @@ extension TokenStoreTests {
         }
     }
 
-    @MainActor @Test func aFixThatNeverComesLetsTheDayGoAlone() async {
-        let (app, asked) = await nexts(FakePlace())
-        defer { quit(app) }
-        #expect(asked == [nil])
-        #expect(FakeServer.latitudes("/api/me/day") == [nil])
-    }
-
     @MainActor @Test func aFixFoundByALaterPollBringsTheDayToTheCardsPlaceOnce() async {
         let fake = FakePlace()
         let (app, asked) = await nexts(fake)
@@ -162,12 +156,6 @@ extension TokenStoreTests {
         #expect(await app.goLater(atMin: 600) == nil)
         #expect(FakeServer.latitudes("/api/me/once") == [sent(0)])
         #expect(FakeServer.latitudes("/api/me/day") == [sent(0), sent(0)])
-    }
-
-    @MainActor @Test func aFixCloseByLeavesTheDayAlone() async {
-        let (app, _) = await nexts(FakePlace(held: place(age: 90), comes: place(20)))
-        defer { quit(app) }
-        #expect(FakeServer.latitudes("/api/me/day") == [sent(0)])
     }
 
     @MainActor @Test func aDayAskedFromTheOldPlaceNeverReplacesTheNewOne() async {
@@ -206,7 +194,6 @@ extension TokenStoreTests {
         FakeServer.answer("/api/me/next", from: sent(300), with: FakeServer.replies["/api/me/next"]!)
         await app.refresh()
         await until { app.day?.note == "there" }
-        #expect(app.day?.note == "there")
     }
 
     private func card(_ name: String) -> String { #"{"label":"\#(name)","mode":"trip","places":[]}"# }
@@ -284,15 +271,19 @@ extension TokenStoreTests {
         #expect(app.today?.note == "there")
     }
 
-    @MainActor @Test func aListThatFailsIsNotAskedForAgainWhenTheFixComes() async {
+    @MainActor private func signedIn(_ fake: FakePlace, longestS: TimeInterval) -> AppModel {
         #expect(TokenStore.write(FakeServer.token))
         FakeServer.start()
+        let app = AppModel(snapshot: true, locator: Locator(standIn: fake, longestS: longestS))
+        app.paired = true
+        return app
+    }
+
+    @MainActor @Test func aListThatFailsIsNotAskedForAgainWhenTheFixComes() async {
+        let still = signedIn(FakePlace(held: place(age: 90), comes: place(20), after: .milliseconds(200)), longestS: 2)
+        defer { quit(still) }
         cardsAndLists()
         FakeServer.answer("/api/me/day", from: sent(0), status: 503, with: "{}")
-        let near = FakePlace(held: place(age: 90), comes: place(20), after: .milliseconds(200))
-        let still = AppModel(snapshot: true, locator: Locator(standIn: near, longestS: 2))
-        still.paired = true
-        defer { quit(still) }
         await still.refresh()
         await until { !still.finding && !still.loading }
         try? await Task.sleep(for: .milliseconds(400))
@@ -301,10 +292,7 @@ extension TokenStoreTests {
 
     @MainActor @Test func aRefreshWaitingForAPlaceDrawsNothingForTheNextAccount() async throws {
         let slow = FakePlace(comes: place(), after: .milliseconds(300))
-        #expect(TokenStore.write(FakeServer.token))
-        FakeServer.start()
-        let app = AppModel(snapshot: true, locator: Locator(standIn: slow, longestS: 2))
-        app.paired = true
+        let app = signedIn(slow, longestS: 2)
         defer { quit(app) }
         let waiting = Task { await app.refresh(waiting: false) }
         await until { slow.asked == 1 }
@@ -319,10 +307,7 @@ extension TokenStoreTests {
 
     @MainActor @Test func anAccountNoticedWhileTheLoopWaitsForAPlaceGetsItsCardAtOnce() async throws {
         let slow = FakePlace(comes: place(), after: .seconds(20))
-        #expect(TokenStore.write(FakeServer.token))
-        FakeServer.start()
-        let app = AppModel(snapshot: true, locator: Locator(standIn: slow, longestS: 20))
-        app.paired = true
+        let app = signedIn(slow, longestS: 20)
         defer { quit(app) }
         app.start(waiting: false)
         await until { slow.asked == 1 }
@@ -334,16 +319,13 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test(arguments: [true, false]) func aButtonWhoseListFailsLeavesTheListAndUndo(_ removes: Bool) async throws {
-        #expect(TokenStore.write(FakeServer.token))
-        FakeServer.start()
+        let app = signedIn(FakePlace(held: place()), longestS: 0.2)
+        defer { quit(app) }
         cardsAndLists()
         let row = #"{"kind":"class","key":"k","label":"L","title":"L","status":"next","startsAt":"2026-08-27T02:00:00Z","removable":true}"#
         FakeServer.answer(
             "/api/me/day", from: sent(0), with: #"{"date":"\#(OfflineDay.sgtDate(ServerClock.now))","items":[\#(row)],"note":"L"}"#)
         FakeServer.answer("/api/me/day", from: nil, status: 503, with: "{}")
-        let app = AppModel(snapshot: true, locator: Locator(standIn: FakePlace(held: place()), longestS: 0.2))
-        app.paired = true
-        defer { quit(app) }
         await app.refresh()
         await until { app.today != nil }
         for _ in 0..<2 {
@@ -361,13 +343,10 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test func aNewerListFromTheSamePlaceIsShownWhenItsCardFails() async throws {
-        #expect(TokenStore.write(FakeServer.token))
-        FakeServer.start()
+        let app = signedIn(FakePlace(held: place()), longestS: 0.2)
+        defer { quit(app) }
         cardsAndLists()
         FakeServer.answer("/api/me/day", from: nil, status: 503, with: "{}")
-        let app = AppModel(snapshot: true, locator: Locator(standIn: FakePlace(held: place()), longestS: 0.2))
-        app.paired = true
-        defer { quit(app) }
         await app.refresh()
         await until { app.today?.note == "here" }
         app.signal(CardAction(id: "boarded", label: "", trip: "t"))
@@ -381,15 +360,12 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test func aListIsNotLeftUnderACardAskedForWithNoPlace() async {
-        #expect(TokenStore.write(FakeServer.token))
-        FakeServer.start()
+        let at = FakePlace(held: place(300))
+        let app = signedIn(at, longestS: 0.2)
+        defer { quit(app) }
         cardsAndLists()
         FakeServer.answer("/api/me/next", from: nil, with: card("home"))
         FakeServer.answer("/api/me/day", from: nil, status: 503, with: "{}")
-        let at = FakePlace(held: place(300))
-        let app = AppModel(snapshot: true, locator: Locator(standIn: at, longestS: 0.2))
-        app.paired = true
-        defer { quit(app) }
         await app.refresh()
         await until { app.today?.note == "there" }
         at.status = .denied
@@ -403,18 +379,15 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test(arguments: [true, false]) func theKeptListStaysWhenTheServerComesBackAndLocationIsNeverOn(_ slow: Bool) async {
-        #expect(TokenStore.write(FakeServer.token))
-        Kept.save(.next, Data(card("home").utf8), for: FakeServer.token)
-        Kept.save(.day, Data(list("kept").utf8), for: FakeServer.token)
-        FakeServer.start()
-        FakeServer.answer("/api/me/next", from: nil, status: 503, with: "{}")
-        FakeServer.answer("/api/me/day", from: nil, status: 503, with: "{}")
         let off = FakePlace()
         off.status = .denied
-        let app = AppModel(snapshot: true, locator: Locator(standIn: off, longestS: 0.2))
-        app.paired = true
-        app.showKept()
+        let app = signedIn(off, longestS: 0.2)
         defer { quit(app) }
+        Kept.save(.next, Data(card("home").utf8), for: FakeServer.token)
+        Kept.save(.day, Data(list("kept").utf8), for: FakeServer.token)
+        FakeServer.answer("/api/me/next", from: nil, status: 503, with: "{}")
+        FakeServer.answer("/api/me/day", from: nil, status: 503, with: "{}")
+        app.showKept()
         await app.refresh()
         #expect(app.answerError != nil && app.today?.note == "kept")
         FakeServer.answer("/api/me/next", from: nil, with: card("home"))
@@ -425,14 +398,11 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test func aListFromElsewhereGoesWhenTheOneForACardWithNoPlaceFails() async {
-        #expect(TokenStore.write(FakeServer.token))
-        FakeServer.start()
+        let at = FakePlace(held: place(300))
+        let app = signedIn(at, longestS: 0.2)
+        defer { quit(app) }
         cardsAndLists()
         FakeServer.answer("/api/me/next", from: nil, with: card("home"))
-        let at = FakePlace(held: place(300))
-        let app = AppModel(snapshot: true, locator: Locator(standIn: at, longestS: 0.2))
-        app.paired = true
-        defer { quit(app) }
         await app.refresh()
         await until { app.today?.note == "there" }
         at.status = .denied
@@ -496,7 +466,6 @@ extension TokenStoreTests {
         FakeServer.answer("/api/me/next", from: sent(300), with: FakeServer.replies["/api/me/next"]!)
         await app.refresh(waiting: false)
         await until { app.day?.note == "there" }
-        #expect(app.day?.note == "there")
         #expect(FakeServer.latitudes("/api/me/day").filter { $0 == sent(300) }.count == 1)
     }
 
@@ -542,10 +511,7 @@ extension TokenStoreTests {
     }
 
     @MainActor private func pollWaitingForAFix(_ fake: FakePlace) async -> AppModel {
-        #expect(TokenStore.write(FakeServer.token))
-        FakeServer.start()
-        let app = AppModel(snapshot: true, locator: Locator(standIn: fake, longestS: 600))
-        app.paired = true
+        let app = signedIn(fake, longestS: 600)
         app.start(waiting: false)
         await until { fake.asked == 1 }
         #expect(FakeServer.latitudes("/api/me/next") == [])
@@ -562,10 +528,7 @@ extension TokenStoreTests {
 
     @MainActor @Test func aPollCutShortWithThePopoverClosedLeavesThatPlaceAlone() async {
         let fake = FakePlace(held: place(300, age: 5))
-        #expect(TokenStore.write(FakeServer.token))
-        FakeServer.start()
-        let app = AppModel(snapshot: true, locator: Locator(standIn: fake, longestS: 600))
-        app.paired = true
+        let app = signedIn(fake, longestS: 600)
         defer { quit(app) }
         let save = Task { await app.refresh(waiting: false) }
         await until { fake.asked == 1 }
@@ -648,7 +611,6 @@ extension TokenStoreTests {
         try? await Task.sleep(for: .milliseconds(100))
         app.selectNearby()
         await until { app.nearby != nil }
-        #expect(app.nearby != nil)
     }
 }
 

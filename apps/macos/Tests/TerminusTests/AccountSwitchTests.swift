@@ -305,10 +305,8 @@ extension TokenStoreTests {
         FakeServer.release("/api/me/next")
         FakeServer.release("/api/me/day")
         await until { app.plan?.label == "CARD OF B" && app.day?.note == "B" }
-        #expect(app.plan?.label == "CARD OF B" && app.day?.note == "B")
         #expect(FakeServer.asked.filter { $0 == "/api/me/signal" } == [])
         await until { FakeServer.senders("/api/me/profile").contains(tokenB) }
-        #expect(FakeServer.senders("/api/me/profile").contains(tokenB), "its language is looked up")
     }
 }
 

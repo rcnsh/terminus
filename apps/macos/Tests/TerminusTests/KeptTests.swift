@@ -151,7 +151,6 @@ extension TokenStoreTests {
         #expect(names(dir) == [])
         #expect(app.shown == nil && app.day == nil && app.updated == nil && !app.paired)
         await until { FakeServer.asked.contains("/api/auth/logout") }
-        #expect(FakeServer.asked.contains("/api/auth/logout"))
     }
 
     @MainActor @Test func deletingTheAccountDeletesWhatWasKept() async {

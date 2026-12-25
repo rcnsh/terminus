@@ -12,16 +12,12 @@ enum OfflineDay {
     }
 
     static func sgtDate(_ now: Date) -> String {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
-        let c = cal.dateComponents([.year, .month, .day], from: now)
+        let c = Calendar.campus.dateComponents([.year, .month, .day], from: now)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
     static func midnight(after now: Date) -> Date? {
-        var singapore = Calendar(identifier: .gregorian)
-        singapore.timeZone = .campus
-        return singapore.dateInterval(of: .day, for: now)?.end
+        Calendar.campus.dateInterval(of: .day, for: now)?.end
     }
 
     static func next(_ day: DayPlan?, now: Date) -> Pick? {
