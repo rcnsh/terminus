@@ -106,24 +106,13 @@ private struct HomeGroup: View {
 
     private func pickNearest(_ stops: [String]) async {
         locating = L("Finding the nearest stop…")
-        guard let loc = await Locator.shared.fix(maxAge: 120), let near = settingsNearestStop(campus.stops, to: loc.coordinate) else {
+        guard let loc = await Locator.shared.fix(maxAge: 120), let near = OnboardingModel.nearest(campus.stops, to: loc.coordinate) else {
             locating = L("Couldn't get your location. Choose your stop instead.")
             return
         }
         model.edit { $0.setHomeStops([near.code] + stops.filter { $0 != near.code }) }
         locating = L("Picked %@. Change it if you use a different stop.", near.name)
     }
-}
-
-func settingsNearestStop(_ stops: [Campus.Stop], to c: CLLocationCoordinate2D) -> Campus.Stop? {
-    let here = CLLocation(latitude: c.latitude, longitude: c.longitude)
-    return
-        stops
-        .compactMap { s -> (Campus.Stop, CLLocationDistance)? in
-            guard let lat = s.lat, let lon = s.lon else { return nil }
-            return (s, here.distance(from: CLLocation(latitude: lat, longitude: lon)))
-        }
-        .min { $0.1 < $1.1 }?.0
 }
 
 struct SettingsMenuValue: View {

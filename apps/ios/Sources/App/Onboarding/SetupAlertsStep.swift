@@ -62,7 +62,7 @@ private struct SetupPermissionRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline).foregroundStyle(Color.ink)
-                SetupHint(hint)
+                SettingsHint(hint)
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)

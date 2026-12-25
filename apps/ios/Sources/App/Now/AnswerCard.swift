@@ -14,7 +14,6 @@ extension NowShows {
 struct NowHead: View {
     let shows: NowShows
     let now: Date
-    @Environment(\.inks) private var inks
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -181,12 +180,11 @@ struct Countdown: View {
     var body: some View {
         if let at = answer.departure {
             let left = Int(at.timeIntervalSince(now))
-            Text(Self.words(left: left)).font(.subheadline.weight(.semibold)).foregroundStyle(left > 0 ? inks.smallAccent : inks.muted)
+            Text(JourneyText.leaves(left: left)).font(.subheadline.weight(.semibold))
+                .foregroundStyle(left > 0 ? inks.smallAccent : inks.muted)
                 .monospacedDigit()
         }
     }
-
-    nonisolated static func words(left: Int) -> String { JourneyText.leaves(left: left) }
 }
 
 struct ClassPlan: View {
@@ -288,7 +286,6 @@ struct UpcomingCard: View {
 struct NowGround: View {
     let shows: NowShows
     let now: Date
-    @Environment(AppModel.self) private var app
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

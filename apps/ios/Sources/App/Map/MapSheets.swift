@@ -593,16 +593,6 @@ struct BusSheet: View {
     @State var open: Bool
     @State var all: Bool
 
-    init(bus: LiveBus, svc: String, hex: String, campus: CampusMap, map: MapModel, open: Bool, all: Bool) {
-        self.bus = bus
-        self.svc = svc
-        self.hex = hex
-        self.campus = campus
-        self.map = map
-        _open = State(initialValue: open)
-        _all = State(initialValue: all)
-    }
-
     private var now: MapModel.Sheet.Bus { MapModel.Sheet.Bus(id: bus.id, stops: open, all: all) }
 
     private var hidden: Int {

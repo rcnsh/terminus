@@ -99,7 +99,7 @@ private func bus(_ path: RoutePath, _ m: Double, id: String = "b1", heading: Dou
     let lines = try features(MapGeoJson.routes(campus)).map { ($0["properties"] as? [String: Any])?["svc"] as? String }
     #expect(lines == ["A1", "D2"])
     let placed = LiveBus(id: "b1", lat: 1, lon: 103, heading: nil, moving: true, at: "COM 3", slot: 1).placed()
-    let props = try #require(try features(MapGeoJson.buses(svc: "D2", color: "#8e44c9", [placed]))[0]["properties"] as? [String: Any])
+    let props = MapGeoJson.busProperties(svc: "D2", color: "#8e44c9", placed)
     #expect(props["color"] as? String == "#8e44c9")
     #expect(props["heading"] as? Double == 0)
     let offset = try #require(props["offset"] as? [Double])

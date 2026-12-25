@@ -40,7 +40,6 @@ struct MapRoute {
     let svc: String
     let color: String
     let line: [[Double]]
-    let loop: Bool
     let seq: [String]
     let path: RoutePath
 
@@ -48,7 +47,6 @@ struct MapRoute {
         self.svc = svc
         self.color = color
         self.line = line
-        self.loop = loop
         self.seq = seq
         path = RoutePath(line, loop: loop)
     }
@@ -232,22 +230,18 @@ struct LiveBus: Hashable {
         if at != nil {
             b.ox = -Self.atStopSide
             b.oy = Self.atStopStep * Double(slot)
-        } else {
-            b.ox = 0
-            b.oy = 0
         }
         return b
     }
 }
 
 struct BusList {
-    let svc: String
     let available: Bool
     var stale = false
     let buses: [LiveBus]
 
     static func parse(_ data: Data) -> BusList? {
-        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let svc = o["svc"] as? String else { return nil }
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], o["svc"] is String else { return nil }
         func num(_ x: Any?) -> Double? { (x as? NSNumber)?.doubleValue }
         func name(_ x: Any?) -> String? { ((x as? [String: Any])?["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } }
         func code(_ x: Any?) -> String? { ((x as? [String: Any])?["code"] as? String).flatMap { $0.isEmpty ? nil : $0 } }
@@ -269,7 +263,7 @@ struct BusList {
                 upcomingCodes: ahead.map(code)
             )
         }
-        return BusList(svc: svc, available: o["available"] as? Bool ?? false, stale: o["stale"] as? Bool ?? false, buses: buses)
+        return BusList(available: o["available"] as? Bool ?? false, stale: o["stale"] as? Bool ?? false, buses: buses)
     }
 }
 
@@ -322,10 +316,6 @@ enum MapGeoJson {
             campus.stops.map { s in
                 point(s.lon, s.lat, ["code": s.code, "name": s.name, "services": " \(s.services.joined(separator: " ")) "])
             })
-    }
-
-    static func buses(svc: String, color: String, _ buses: [LiveBus]) -> Data {
-        collection(buses.map { b in point(b.lon, b.lat, busProperties(svc: svc, color: color, b)) })
     }
 
     static func busProperties(svc: String, color: String, _ b: LiveBus) -> [String: Any] {

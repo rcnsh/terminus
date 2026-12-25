@@ -53,7 +53,7 @@ private struct SetupTimetableImport: View {
                 }
                 if model.link.isEmpty {
                     PasteButton(payloadType: String.self) { strings in
-                        if let s = strings.first { model.link = Self.nusmodsLink(in: s) ?? s }
+                        if let s = strings.first { model.link = settingsNusmodsLink(in: s) ?? s }
                     }
                     .labelStyle(.titleOnly)
                     .buttonBorderShape(.capsule)
@@ -67,7 +67,7 @@ private struct SetupTimetableImport: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(
                     focused ? Color.brand : Color.line, lineWidth: focused ? 2 : 1))
-            SetupHint(L("In NUSMods: Timetable, then Share/Sync. Copy the link and paste it here."))
+            SettingsHint(L("In NUSMods: Timetable, then Share/Sync. Copy the link and paste it here."))
             Button(model.importing ? L("Importing…") : L("Import")) {
                 focused = false
                 Task { await model.importTimetable() }
@@ -85,17 +85,12 @@ private struct SetupTimetableImport: View {
                     .announced(r.summary)
                     .accessibilityIdentifier("classes.summary")
                 SetupUnplaced(model: model)
-                if let m = r.missingText { SetupHint(m) }
+                if let m = r.missingText { SettingsHint(m) }
             } else if model.importedClasses > 0 {
-                SetupHint(model.importedClasses == 1 ? L("1 class imported.") : L("%@ classes imported.", "\(model.importedClasses)"))
+                SettingsHint(model.importedClasses == 1 ? L("1 class imported.") : L("%@ classes imported.", "\(model.importedClasses)"))
                     .padding(.top, 6)
             }
         }
-    }
-
-    static func nusmodsLink(in text: String) -> String? {
-        guard let r = text.range(of: #"https?://(www\.)?nusmods\.com/timetable/\S+"#, options: .regularExpression) else { return nil }
-        return String(text[r]).trimmingCharacters(in: CharacterSet(charactersIn: ".,)"))
     }
 }
 
@@ -167,7 +162,7 @@ private struct SetupWherePicker: View {
             let found = rankDestinations(destinations, query, max: 6)
             if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                 if found.isEmpty && !destinations.isEmpty {
-                    SetupHint(L("No stop, building or room by that name")).padding(.vertical, 8)
+                    SettingsHint(L("No stop, building or room by that name")).padding(.vertical, 8)
                 }
                 ForEach(found, id: \.kindCode) { d in
                     Button {
@@ -176,7 +171,7 @@ private struct SetupWherePicker: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(d.label).font(.body).foregroundStyle(Color.ink)
-                            Text(Self.kind(d)).font(.footnote).foregroundStyle(Color.muted)
+                            Text(WhereItem(d).kindText).font(.footnote).foregroundStyle(Color.muted)
                         }
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
@@ -185,15 +180,6 @@ private struct SetupWherePicker: View {
                     Divider()
                 }
             }
-        }
-    }
-
-    static func kind(_ d: Destination) -> String {
-        switch d.kind {
-        case "stop": L("Bus stop")
-        case "landmark": d.detail ?? L("Place")
-        case "building": L("Building")
-        default: L("Room %@", d.code)
         }
     }
 }

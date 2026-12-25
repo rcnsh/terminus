@@ -3,7 +3,6 @@ import XCTest
 
 @testable import Terminus
 
-private let nearbyLine = "GET /api/me/nearby"
 private let (first, second) = ("first-token", "second-token")
 
 @MainActor final class StopsAccountTests: XCTestCase {
@@ -19,10 +18,8 @@ private let (first, second) = ("first-token", "second-token")
         gps.held = fix(ago: 5)
         Locator.shared = Locator(manager: gps, grace: .milliseconds(150), longest: .seconds(5))
         var all = FakeServer.account
-        all[FakeServer.next] = card("A")
-        all[FakeServer.profile] = profile(["HOMEOFA"], pins: ["COM3"], "a1")
+        all[FakeServer.profile] = profile(pins: ["COM3"], "a1")
         all[FakeServer.stops] = pinned("Stop of A")
-        all[nearbyLine] = .init(body: #"{"stops":[{"stop":{"code":"PGP","name":"PGP"},"walkS":60,"board":[]}]}"#)
         FakeServer.start(all)
         post(UIApplication.didBecomeActiveNotification)
         await FakeServer.untilNowIsUp { app.signedIn(token: first, anonymous: false, email: "a@u.nus.edu") }
@@ -33,7 +30,7 @@ private let (first, second) = ("first-token", "second-token")
 
     override func tearDown() async throws {
         TokenStore.keychain = .init()
-        for line in [FakeServer.profile, FakeServer.next, FakeServer.stops, FakeServer.lines, nearbyLine] { FakeServer.release(line) }
+        for line in [FakeServer.profile, FakeServer.next, FakeServer.stops, FakeServer.lines] { FakeServer.release(line) }
         post(UIApplication.didBecomeActiveNotification)
         Locator.shared = real
         app.tab = .now
@@ -42,27 +39,21 @@ private let (first, second) = ("first-token", "second-token")
 
     private func post(_ name: Notification.Name) { NotificationCenter.default.post(name: name, object: nil) }
 
-    private func card(_ name: String) -> FakeServer.Reply {
-        .init(body: #"{"label":"\#(name)","mode":"trip","places":[{"key":"home","label":"Home of \#(name)"}]}"#)
-    }
-
     private func pinned(_ name: String) -> FakeServer.Reply {
         .init(body: #"{"stops":[{"stop":{"code":"COM3","name":"\#(name)"},"walkS":60,"board":[]}]}"#)
     }
 
-    private func profile(_ places: [String], pins: [String] = [], _ tag: String?) -> FakeServer.Reply {
-        let list = places.map { #"{"key":"\#($0.lowercased())","label":"\#($0)","to":"\#($0)"}"# }.joined(separator: ",")
+    private func profile(pins: [String] = [], _ tag: String?) -> FakeServer.Reply {
         let pinned = pins.map { "\"\($0)\"" }.joined(separator: ",")
         return .init(
             body:
-                #"{"lang":"\#(Prefs.shared.lang)","clock":"\#(Prefs.shared.clock)","places":[\#(list)],"pinnedStops":[\#(pinned)]}"#,
+                #"{"lang":"\#(Prefs.shared.lang)","clock":"\#(Prefs.shared.clock)","places":[],"pinnedStops":[\#(pinned)]}"#,
             headers: tag.map { ["etag": "\"\($0)\""] } ?? [:])
     }
 
     private func beB(needsSetup: Bool = false) {
-        FakeServer.reply(FakeServer.next, card("B"))
         FakeServer.reply(FakeServer.stops, pinned("Stop of B"))
-        FakeServer.reply(FakeServer.profile, profile([], pins: [], "b1"))
+        FakeServer.reply(FakeServer.profile, profile(pins: [], "b1"))
         app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: needsSetup)
     }
 
@@ -87,7 +78,7 @@ private let (first, second) = ("first-token", "second-token")
     func testStopsPinsDroppedWhenOnlyTheKeychainChanged() async {
         await holdPins()
         TokenStore.save(second)
-        FakeServer.reply(FakeServer.profile, profile([], pins: [], "b1"))
+        FakeServer.reply(FakeServer.profile, profile(pins: [], "b1"))
         FakeServer.release(FakeServer.stops)
         await FakeServer.quiet()
         XCTAssertNil(stops.pinned["COM3"])

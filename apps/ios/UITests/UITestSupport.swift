@@ -57,17 +57,8 @@ func stubSession() -> (String, String) {
 }
 
 func stubAnonToken() -> String {
-    var req = URLRequest(url: URL(string: stub + "/api/auth/anon")!)
-    req.httpMethod = "POST"
-    req.setValue("application/json", forHTTPHeaderField: "content-type")
-    req.httpBody = Data(#"{"name":"iPhone","platform":"ios"}"#.utf8)
-    let t = ((try? JSONSerialization.jsonObject(with: stubFetch(req))) as? [String: Any])?["token"] as? String ?? ""
-    var put = URLRequest(url: URL(string: stub + "/api/me/profile")!)
-    put.httpMethod = "PUT"
-    put.setValue("Bearer \(t)", forHTTPHeaderField: "authorization")
-    put.setValue("application/json", forHTTPHeaderField: "content-type")
-    put.httpBody = Data(#"{"home":{"stops":["PGP"]},"seen":["onboarding"]}"#.utf8)
-    _ = stubFetch(put)
+    let t = apiJSON("POST", "/api/auth/anon", token: nil, body: ["name": "iPhone", "platform": "ios"])?["token"] as? String ?? ""
+    apiJSON("PUT", "/api/me/profile", token: t, body: ["home": ["stops": ["PGP"]], "seen": ["onboarding"]])
     return t
 }
 

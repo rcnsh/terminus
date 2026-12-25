@@ -449,8 +449,7 @@ private struct ServiceList: View {
                     .accessibilityIdentifier("service-\(svc)")
                 }
             }
-            .background(Color.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.line))
+            .cardStyle(padding: 0)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .onGeometryChange(for: Bool.self) {
                 let f = $0.frame(in: .global)
@@ -484,8 +483,7 @@ private struct ServiceList: View {
             }
         }
         .shimmering()
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.line))
+        .cardStyle(padding: 0)
         .skeletonSpoken()
     }
 
@@ -696,9 +694,7 @@ struct BusStopHeader: View {
     @Environment(\.inks) private var inks
 
     var body: some View {
-        let opposite = model.boards[code]?.opposite
-        let across = opposite != nil && model.across.contains(code)
-        let shown = across ? opposite! : code
+        let shown = model.pageBoard(code)
         let starred = model.pins.contains(shown)
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {

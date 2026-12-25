@@ -55,9 +55,7 @@ struct BusBoardCard: View {
                     BoardSkeleton(services: services, colors: colors)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.line))
+            .cardStyle(padding: 0)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
@@ -318,11 +316,10 @@ struct BusBigTime: View {
     let etaS: Int?
     let quality: String
     let eta: String?
-    var size: CGFloat = 34
     @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
 
     var body: some View {
-        let size = self.size * scale
+        let size = 34 * scale
         let arriving = (etaS ?? .max) < BusTimes.arrivingS && quality == "live"
         let color: Color = arriving ? .brand : (quality == "live" ? .ink : .muted)
         Group {

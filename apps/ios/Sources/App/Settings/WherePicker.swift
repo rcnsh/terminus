@@ -71,23 +71,13 @@ struct SettingsWherePicker: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(d.label).foregroundStyle(Color.ink)
-                Text(kind(d)).font(.footnote).foregroundStyle(Color.muted)
+                Text(d.kindText).font(.footnote).foregroundStyle(Color.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .listRowBackground(Color.surface)
         .accessibilityIdentifier("where.\(d.code)")
-    }
-
-    private func kind(_ d: WhereItem) -> String {
-        switch d.kind {
-        case "timetable": d.detail ?? ""
-        case "stop": L("Bus stop")
-        case "landmark": d.detail ?? L("Place")
-        case "building": L("Building")
-        default: L("Room %@", d.code)
-        }
     }
 }
 
@@ -111,6 +101,16 @@ struct WhereItem: Hashable, Identifiable {
     }
 
     var id: String { "\(kind):\(code)" }
+
+    var kindText: String {
+        switch kind {
+        case "timetable": detail ?? ""
+        case "stop": L("Bus stop")
+        case "landmark": detail ?? L("Place")
+        case "building": L("Building")
+        default: L("Room %@", code)
+        }
+    }
 
     func isPlace(of row: WhereItem) -> Bool { (kind == "stop" || kind == "landmark") && code == row.code }
 }
