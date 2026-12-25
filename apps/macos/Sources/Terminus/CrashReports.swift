@@ -230,7 +230,7 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber, @unchecked Senda
     static let shared = CrashReporter()
     static let key = "sendCrashReports"
 
-    static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+    static var enabled: Bool { AppData.settings.object(forKey: key) as? Bool ?? true }
 
     nonisolated(unsafe) private static var store = CrashReportStore.standard
 
@@ -294,23 +294,59 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber, @unchecked Senda
         return (200..<500).contains(status)
     }
 
-    static func sendPending() async {
-        guard enabled else {
-            store.removeAll()
-            return
-        }
-        for (file, report) in store.pending() {
-            let body = try? JSONEncoder().encode(report)
-            let sent = try? await Servers.reach(method: "POST") { base in
-                guard let url = URL(string: base + "/api/errors") else { throw URLError(.badURL) }
-                var req = URLRequest(url: url)
-                req.httpMethod = "POST"
-                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                req.httpBody = body
-                return try await session.data(for: req)
+    private static let sending = OneAtATime()
+
+    static func sendPending() async { await sendPending(from: store, turns: sending, post: post) }
+
+    static func sendPending(from store: CrashReportStore, turns: OneAtATime, post: (CrashReport) async -> Int?) async {
+        await turns.run {
+            guard enabled else {
+                store.removeAll()
+                return
             }
-            let status = sent.flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
-            if shouldDrop(status: status) { store.remove(file) } else if status == nil { return }
+            for (file, report) in store.pending() {
+                let status = await post(report)
+                if shouldDrop(status: status) { store.remove(file) } else if status == nil { return }
+            }
         }
+    }
+
+    private static func post(_ report: CrashReport) async -> Int? {
+        let body = try? JSONEncoder().encode(report)
+        let sent = try? await Servers.reach(method: "POST") { base in
+            guard let url = URL(string: base + "/api/errors") else { throw URLError(.badURL) }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = body
+            return try await session.data(for: req)
+        }
+        return sent.flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
+    }
+}
+
+final class OneAtATime: @unchecked Sendable {
+    private let lock = NSLock()
+    private var running = false
+    private var askedAgain = false
+
+    func run(_ pass: () async -> Void) async {
+        guard lock.withLock({ begin() }) else { return }
+        repeat { await pass() } while lock.withLock({ again() })
+    }
+
+    private func begin() -> Bool {
+        if running {
+            askedAgain = true
+            return false
+        }
+        running = true
+        return true
+    }
+
+    private func again() -> Bool {
+        running = askedAgain
+        askedAgain = false
+        return running
     }
 }

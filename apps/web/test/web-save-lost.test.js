@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DEFAULT_PROFILE, parseProfile, profileReply } from '../../api/src/timetable/profile.ts';
 import { dropTimers, tick } from './_clock.mjs';
 import { useLang, web } from './_web.mjs';
+import { CAMPUS } from './_campus.mjs';
 
 const P = await web('account/profile.js');
 useLang('en');
@@ -264,6 +265,41 @@ test('a profile the server tidied and sorted, with a trip of yesterday it droppe
     },
     { once: [ONE_OFF(YESTERDAY), ONE_OFF(TODAY)] },
   ));
+
+for (const [name, sent, kept] of [
+  ['stops chosen by hand that the server names a residence for', { stops: ['KV'], residence: null }, 'KENT-VALE'],
+  ['a residence picked among those that share its stops', { stops: ['UTOWN'], residence: 'TEMBUSU' }, 'TEMBUSU'],
+  ['stops chosen by hand that are no residence’s', { stops: ['KR-MRT'], residence: null }, null],
+]) {
+  test(`a lost save of ${name}, which the server has: saved`, async (t) => {
+    P.campus.set(CAMPUS);
+    t.after(() => P.campus.set(null));
+    await withServer(
+      async (s) => {
+        s.answers.push(s.made(offline));
+        P.edit((p) => (p.home = sent));
+        await until(says('Saved'));
+        assert.deepEqual(s.asked, ['PUT', 'GET']);
+        assert.deepEqual(P.profile.get().home, { stops: sent.stops, residence: kept });
+      },
+      { home: { stops: ['UTOWN'], residence: 'UTR' } },
+    );
+  });
+}
+
+test('a lost save of another residence with the same stops, which the server has not: "Not saved"', async (t) => {
+  P.campus.set(CAMPUS);
+  t.after(() => P.campus.set(null));
+  await withServer(
+    async (s) => {
+      s.answers.push(offline);
+      P.edit((p) => (p.home = { stops: ['UTOWN'], residence: 'TEMBUSU' }));
+      await until(says('Not saved. Check your connection.'));
+      assert.deepEqual(P.profile.get().home, { stops: ['UTOWN'], residence: 'UTR' });
+    },
+    { home: { stops: ['UTOWN'], residence: 'UTR' } },
+  );
+});
 
 test('names are compared as the server tidies them, to whole characters', () => {
   const tram = '\u{1f68b}';

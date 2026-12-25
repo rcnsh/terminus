@@ -606,10 +606,14 @@ test('setup goes on when its last save fails, saying so, and comes back while on
   slow.close();
 });
 
-async function openWithPush() {
+async function openWithPush({ key = 'AAAA', madeWith = null } = {}) {
   const posted = [];
-  const made = { toJSON: () => ({ endpoint: 'https://push.example/1' }) };
-  const pushManager = { getSubscription: async () => made, subscribe: async () => made };
+  const remade = [];
+  let ended = 0;
+  const sub = { toJSON: () => ({ endpoint: 'https://push.example/1' }) };
+  const made = { ...sub, options: { applicationServerKey: madeWith?.buffer }, unsubscribe: async () => ++ended };
+  const subscribe = async ({ applicationServerKey }) => (remade.push([...applicationServerKey]), sub);
+  const pushManager = { getSubscription: async () => made, subscribe };
   const { w, load } = visit('https://terminus.run/app/', '<div id="rail"></div><div id="root"></div>');
   const worker = { register: async () => {}, addEventListener() {}, ready: Promise.resolve({ pushManager }) };
   Object.defineProperty(navigator, 'serviceWorker', { value: worker, configurable: true });
@@ -620,7 +624,7 @@ async function openWithPush() {
   globalThis.fetch = async (path, init) => {
     if (init?.method === 'POST') posted.push(path);
     else asked.push(String(path).split('?')[0]);
-    if (path === '/api/me/push/key') return Response.json({ key: 'AAAA' });
+    if (path === '/api/me/push/key') return Response.json({ key });
     if (String(path).startsWith('/api/me/next')) return Response.json(LIVE);
     if (path === '/api/me/profile') return Response.json(PROFILE);
     if (path === '/api/campus') return Response.json(CAMPUS);
@@ -633,7 +637,7 @@ async function openWithPush() {
     delete globalThis.Notification;
     w.close?.();
   };
-  return { asked, posted, close };
+  return { asked, posted, remade, ended: () => ended, close };
 }
 
 test('a launch with notifications on sends its subscription again, and asks for the card and the day once', async () => {
@@ -641,6 +645,20 @@ test('a launch with notifications on sends its subscription again, and asks for 
   assert.deepEqual(posted, ['/api/me/push']);
   assert.deepEqual(asked.sort(), ['/api/me', '/api/me/day', '/api/me/next', '/api/me/push/key']);
   close();
+});
+
+test("notifications made with the server's key are kept, and ones made with any other key are made again with it", async () => {
+  const bytes = Uint8Array.from({ length: 65 }, (_, i) => (i ? (i * 37 + 214) % 256 : 4));
+  const key = Buffer.from(bytes).toString('base64url');
+  assert.ok(key.includes('-') && key.includes('_'));
+  const same = await openWithPush({ key, madeWith: bytes });
+  assert.deepEqual([same.ended(), same.remade, same.posted], [0, [], ['/api/me/push']]);
+  same.close();
+  for (const madeWith of [bytes.with(64, bytes[64] ^ 1), bytes.with(0, 5), bytes.slice(0, 64), Uint8Array.of(...bytes, 0)]) {
+    const other = await openWithPush({ key, madeWith });
+    assert.deepEqual([other.ended(), other.remade, other.posted], [1, [[...bytes]], ['/api/me/push']]);
+    other.close();
+  }
 });
 
 test('a live card is drawn as soon as it comes, and today when its own answer does', async () => {

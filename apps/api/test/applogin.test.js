@@ -12,7 +12,7 @@ import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
 import { Trip } from '../src/push/tripdo.ts';
 
 const ME = 'student@u.nus.edu';
-const HOME = { home: { stops: ['PGP'] } };
+const HOME = { home: { stops: ['PGP'], residence: 'KEVII' } };
 
 function setup() {
   installGlobals(makeFetch());
