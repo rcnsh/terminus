@@ -129,12 +129,6 @@ enum Quiet {
     static func cap(_ s: TimeInterval) -> TimeInterval { min(max(s, 1), maxS) }
 }
 
-func retryAfterS(_ header: String?, now: Date = Date()) -> TimeInterval? {
-    guard let h = header?.trimmingCharacters(in: .whitespaces), !h.isEmpty else { return nil }
-    if let s = Double(h) { return s > 0 ? s : nil }
-    return ServerClock.parseHTTPDate(h).map { $0.timeIntervalSince(now) }.flatMap { $0 > 0 ? $0 : nil }
-}
-
 enum Outdated {
     static let holdS: TimeInterval = 30 * 60
 
@@ -168,23 +162,8 @@ enum Outdated {
     ]
 }
 
-struct ApiError: LocalizedError {
-    let status: Int
-    let message: String
-    var state: String? = nil
-    var errorDescription: String? { message }
-    var updateRequired: Bool { status == 426 }
-}
-
 func failureMessage(_ error: Error, otherwise: String? = nil) -> String {
     if let e = error as? ApiError { return e.message }
     if error is DecodingError { return L("terminus sent something this version can't read.") }
     return otherwise ?? L("Couldn't reach terminus. Check your connection and try again.")
-}
-
-func sentence(_ text: String) -> String {
-    guard let first = text.first else { return text }
-    let s = first.uppercased() + text.dropFirst()
-    if ".!?。！？".contains(s.last!) { return s }
-    return s.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } ? s + "。" : s + "."
 }

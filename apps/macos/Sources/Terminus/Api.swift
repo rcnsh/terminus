@@ -285,21 +285,6 @@ struct NextAnswer: Decodable {
     var hasLiveTime: Bool { departure != nil && quality != "unknown" && quality != "ended" }
 }
 
-private struct Lossy<T: Decodable>: Decodable {
-    let value: T?
-    init(from d: Decoder) throws { value = try? T(from: d) }
-}
-
-extension KeyedDecodingContainer {
-    func lenientList<T: Decodable>(_ type: T.Type, forKey key: Key) -> [T]? {
-        (try? decodeIfPresent([Lossy<T>].self, forKey: key))?.compactMap(\.value)
-    }
-
-    func lenientInt(forKey key: Key) -> Int? {
-        (try? decodeIfPresent(Double.self, forKey: key))?.flatMap { $0.isFinite ? Int($0.rounded()) : nil }
-    }
-}
-
 enum ServerClock {
     static let ignoreS: TimeInterval = 3
 
@@ -736,22 +721,6 @@ struct DayPlan: Decodable {
     }
 }
 
-extension [DayPlan.Item] {
-    func place(for item: DayPlan.Item, asIn whole: [DayPlan.Item]) -> Int {
-        let its = whole.firstIndex { $0.key == item.key }
-        let last = lastIndex { row in
-            guard let its, let known = whole.firstIndex(where: { $0.key == row.key }) else { return row.startsAt < item.startsAt }
-            return known < its
-        }
-        return last.map { $0 + 1 } ?? 0
-    }
-
-    mutating func putBack(_ item: DayPlan.Item, asIn whole: [DayPlan.Item]) {
-        guard !contains(where: { $0.key == item.key }) else { return }
-        insert(item, at: place(for: item, asIn: whole))
-    }
-}
-
 struct CardAction: Decodable, Hashable {
     let id: String
     let label: String
@@ -820,12 +789,6 @@ enum Quiet {
     static func cap(_ s: TimeInterval) -> TimeInterval { min(max(s, 1), maxS) }
 }
 
-func retryAfterS(_ header: String?, now: Date = Date()) -> TimeInterval? {
-    guard let h = header?.trimmingCharacters(in: .whitespaces), !h.isEmpty else { return nil }
-    if let s = Double(h) { return s > 0 ? s : nil }
-    return ServerClock.parseHTTPDate(h).map { $0.timeIntervalSince(now) }.flatMap { $0 > 0 ? $0 : nil }
-}
-
 enum Outdated {
     static let holdS: TimeInterval = 30 * 60
 
@@ -847,26 +810,10 @@ enum Outdated {
     ]
 }
 
-struct ApiError: LocalizedError {
-    let status: Int
-    let message: String
-    var retryAfter: TimeInterval? = nil
-    var state: String? = nil
-    var errorDescription: String? { message }
-    var updateRequired: Bool { status == 426 }
-}
-
 func failureMessage(_ error: Error, otherwise: String = L("Couldn't reach terminus. Check your connection and try again.")) -> String {
     if let e = error as? ApiError { return e.message }
     if error is DecodingError { return L("terminus sent something this version can't read.") }
     return otherwise
-}
-
-func sentence(_ text: String) -> String {
-    guard let first = text.first else { return text }
-    let s = first.uppercased() + text.dropFirst()
-    if ".!?。！？".contains(s.last!) { return s }
-    return s.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } ? s + "。" : s + "."
 }
 
 enum Servers {
