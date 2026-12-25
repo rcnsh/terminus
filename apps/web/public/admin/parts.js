@@ -118,8 +118,8 @@ export function Table({ cols, rows, sort: initial, empty = 'None.', limit = 0, o
     return [...rows].sort((a, b) => {
       const x = val(a);
       const y = val(b);
-      const d =
-        x == null ? 1 : y == null ? -1 : typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true });
+      if (x == null || y == null) return (x == null) - (y == null);
+      const d = typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true });
       return sort.dir === 'asc' ? d : -d;
     });
   }, [rows, sort, cols]);
