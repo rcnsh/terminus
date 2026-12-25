@@ -711,6 +711,7 @@ struct NearbyBoard: View {
 
 struct TodayList: View {
     let day: DayPlan
+    var old = false
     var removed: DayPlan.Item? = nil
     var removedAt = 0
     var removedBefore: String? = nil
@@ -724,7 +725,7 @@ struct TodayList: View {
             SectionLabel(text: L("Today"))
             ForEach(Array(day.items.enumerated()), id: \.element.id) { i, item in
                 if i == at, let r = removed { RemovedRow(item: r, onUndo: onUndo) }
-                TodayRow(item: item, onRemove: onRemove)
+                TodayRow(item: item, old: old, onRemove: onRemove)
                 if let f = failed, f.key == item.key {
                     Label(f.message, systemImage: "exclamationmark.circle")
                         .font(.caption)
@@ -793,6 +794,7 @@ private struct TodayRow: View {
     }
 
     let item: DayPlan.Item
+    let old: Bool
     let onRemove: (DayPlan.Item) -> Void
     @State private var hovering = false
     @FocusState private var removeFocused: Bool
@@ -800,12 +802,14 @@ private struct TodayRow: View {
 
     var body: some View {
         let past = item.status == "done" || item.status == "skipped"
+        let ink: HierarchicalShapeStyle = old && !past ? .secondary : .primary
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(parseISODate(item.startsAt).map(campusTime) ?? "")
                 .font(.callout.monospacedDigit().weight(item.status == "next" || item.status == "now" ? .semibold : .regular))
+                .foregroundStyle(ink)
                 .frame(width: 58, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.title).font(.callout).strikethrough(item.status == "skipped")
+                Text(item.title).font(.callout).strikethrough(item.status == "skipped").foregroundStyle(ink)
                 if let line = item.line { Text(line).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 0)

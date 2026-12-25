@@ -287,6 +287,10 @@ struct NextAnswer: Decodable {
 
     func isOld(at now: Date) -> Bool { card == nil || staleAt.map { now >= $0 } ?? false || fromEarlierDay(at: now) }
 
+    var wentOldAt: Date? {
+        [staleAt, asOf.flatMap(parseISODate).flatMap(OfflineDay.midnight)].compactMap { $0 }.min()
+    }
+
     var isClassPlan: Bool { card?.kind == "class" }
     var isFree: Bool { mode == "free" }
     var tripUnderWay: Bool { ["heading", "waiting", "riding", "missed"].contains(card?.phase ?? "idle") }
@@ -707,6 +711,7 @@ struct DayPlan: Decodable {
     let note: String?
     let date: String?
     var raw: Data? = nil
+    var answeredAt: Date? = nil
 
     enum CodingKeys: String, CodingKey { case items, note, date }
 
@@ -715,6 +720,31 @@ struct DayPlan: Decodable {
         items = c.lenientList(Item.self, forKey: .items) ?? []
         note = try? c.decodeIfPresent(String.self, forKey: .note)
         date = try? c.decodeIfPresent(String.self, forKey: .date)
+    }
+
+    static func raw(_ raw: Data, without isOut: (String, Bool) -> Bool) -> Data {
+        guard var day = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any], let items = day["items"] as? [[String: Any]]
+        else { return raw }
+        let left = items.filter { !isOut($0["key"] as? String ?? "", $0["removable"] as? Bool == true) }
+        guard left.count < items.count else { return raw }
+        day["items"] = left
+        return (try? JSONSerialization.data(withJSONObject: day)) ?? raw
+    }
+}
+
+extension [DayPlan.Item] {
+    func place(for item: DayPlan.Item, asIn whole: [DayPlan.Item]) -> Int {
+        let its = whole.firstIndex { $0.key == item.key }
+        let last = lastIndex { row in
+            guard let its, let known = whole.firstIndex(where: { $0.key == row.key }) else { return row.startsAt < item.startsAt }
+            return known < its
+        }
+        return last.map { $0 + 1 } ?? 0
+    }
+
+    mutating func putBack(_ item: DayPlan.Item, asIn whole: [DayPlan.Item]) {
+        guard !contains(where: { $0.key == item.key }) else { return }
+        insert(item, at: place(for: item, asIn: whole))
     }
 }
 
@@ -848,12 +878,16 @@ enum Servers {
         return out
     }
 
-    static func backup(of base: String, in all: [String]) -> String? {
-        isLocal(base) ? nil : all.first { $0 != base && !isLocal($0) }
+    static func own(default base: String, backup: String?) -> [String] {
+        all(default: base, backup: backup, debug: false).filter { !isLocal($0) }
     }
 
-    static func order(_ base: String, in all: [String], detour: String?) -> [String] {
-        guard let other = backup(of: base, in: all) else { return [base] }
+    static func backup(of base: String, in own: [String]) -> String? {
+        own.contains(base) ? own.first { $0 != base } : nil
+    }
+
+    static func order(_ base: String, in own: [String], detour: String?) -> [String] {
+        guard let other = backup(of: base, in: own) else { return [base] }
         return detour == other ? [other, base] : [base, other]
     }
 
@@ -872,7 +906,7 @@ enum Servers {
 
     static func tries(_ base: String, now: Date = Date()) -> [String] {
         let d = lock.withLock { detour }
-        return order(base, in: choices, detour: d.flatMap { now < $0.until ? $0.base : nil })
+        return order(base, in: own, detour: d.flatMap { now < $0.until ? $0.base : nil })
     }
 
     static func answered(_ at: String, base: String, now: Date = Date()) {
@@ -924,6 +958,7 @@ enum Servers {
         #endif
     }
 
+    static var own: [String] { own(default: defaultBase, backup: backupBase) }
     static var choices: [String] { all(default: defaultBase, backup: backupBase, debug: isDebug) }
     static var current: String { pick(UserDefaults.standard.string(forKey: key), from: choices) }
     static var menuShown: Bool { menuAlways(debug: isDebug, beta: Api.isBeta) || UserDefaults.standard.bool(forKey: menuKey) }
@@ -1094,6 +1129,7 @@ struct Api {
         let data = try await send("GET", "/api/me/day", query: Self.coords(lat, lon, acc) + Self.h12)
         var day = try JSONDecoder().decode(DayPlan.self, from: data)
         day.raw = data
+        day.answeredAt = ServerClock.now
         return day
     }
 

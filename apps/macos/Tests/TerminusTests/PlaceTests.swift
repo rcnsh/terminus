@@ -259,7 +259,7 @@ extension TokenStoreTests {
         await app.refresh()
         FakeServer.release("/api/me/day")
         try? await Task.sleep(for: .milliseconds(400))
-        #expect(app.today?.note == (kept ? "kept" : "here"))
+        #expect(app.today?.note == "here")
         FakeServer.hold("/api/me/day")
         await app.refresh(waiting: false)
         #expect(app.plan?.label == "there" && app.today == nil)
@@ -359,6 +359,26 @@ extension TokenStoreTests {
             #expect(app.today?.note == "L")
             #expect((app.removed != nil) == removes)
         }
+    }
+
+    @MainActor @Test func aNewerListFromTheSamePlaceIsShownWhenItsCardFails() async throws {
+        #expect(TokenStore.write(FakeServer.token))
+        FakeServer.start()
+        cardsAndLists()
+        FakeServer.answer("/api/me/day", from: nil, status: 503, with: "{}")
+        let app = AppModel(snapshot: true, locator: Locator(standIn: FakePlace(held: place()), longestS: 0.2))
+        app.paired = true
+        defer { quit(app) }
+        await app.refresh()
+        await until { app.today?.note == "here" }
+        app.signal(CardAction(id: "boarded", label: "", trip: "t"))
+        await until { FakeServer.latitudes("/api/me/day") == [sent(0), nil] && !app.signalling }
+        FakeServer.answer("/api/me/next", from: sent(0), status: 503, with: "{}")
+        FakeServer.answer("/api/me/day", from: sent(0), with: list("newer"))
+        app.dayFetched = nil
+        await app.refresh()
+        await until(within: 5) { app.today?.note == "newer" }
+        #expect(app.error != nil)
     }
 
     @MainActor @Test func aListIsNotLeftUnderACardAskedForWithNoPlace() async {

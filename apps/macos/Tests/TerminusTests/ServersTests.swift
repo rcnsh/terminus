@@ -19,14 +19,54 @@ private let site = ["https://terminus.run", "https://terminus.rcn.sh"]
     #expect(Servers.pick("http://localhost:8787", from: site) == "https://terminus.run")
 }
 
-@Test func eachSiteAddressIsTheOthersBackupAndTheStubHasNone() {
-    let debug = site + ["http://localhost:8787"]
-    #expect(Servers.backup(of: "https://terminus.run", in: debug) == "https://terminus.rcn.sh")
-    #expect(Servers.backup(of: "https://terminus.rcn.sh", in: debug) == "https://terminus.run")
-    #expect(Servers.backup(of: "http://localhost:8787", in: debug) == nil)
-    #expect(Servers.order("https://terminus.run", in: debug, detour: nil) == site)
-    #expect(Servers.order("https://terminus.run", in: debug, detour: "https://terminus.rcn.sh") == site.reversed())
-    #expect(Servers.order("http://localhost:8787", in: debug, detour: "https://terminus.rcn.sh") == ["http://localhost:8787"])
+private let elsewhere = [
+    "http://localhost:8787", "http://127.0.0.1:8787", "http://10.0.2.2:8787", "http://192.168.1.5:8787", "http://locahost:8787",
+    "localhost:8787", "https://localhost:8787", "http://terminus.run", "https://terminus.run/", "https://beta.terminus.run",
+    "https://evil.example",
+]
+
+@Test func eachOfTheAppsOwnAddressesIsTheOthersBackup() {
+    #expect(Servers.own(default: site[0], backup: site[1]) == site)
+    #expect(Servers.backup(of: site[0], in: site) == site[1])
+    #expect(Servers.backup(of: site[1], in: site) == site[0])
+    #expect(Servers.order(site[0], in: site, detour: nil) == site)
+    #expect(Servers.order(site[0], in: site, detour: site[1]) == site.reversed())
+}
+
+@Test(arguments: elsewhere) func anAddressThatIsNotTheAppsOwnHasNoBackupAndIsNobodys(_ base: String) {
+    for own in [site, [site[0]]] {
+        #expect(Servers.backup(of: base, in: own) == nil)
+        for detour in [nil, site[0], site[1], base] {
+            #expect(Servers.order(base, in: own, detour: detour) == [base])
+            #expect(!Servers.order(site[0], in: own, detour: detour).contains(base))
+        }
+    }
+}
+
+@Test func aLocalAddressBuiltInIsNotTheAppsOwn() {
+    #expect(Servers.own(default: "http://localhost:8787", backup: site[0]) == [site[0]])
+    #expect(Servers.own(default: site[0], backup: "http://127.0.0.1:8787") == [site[0]])
+}
+
+@Test func thisBuildsOwnAddressIsItsOneSite() {
+    #expect(Servers.own == ["https://terminus.run"])
+    for detour in [nil, "https://terminus.rcn.sh"] { #expect(Servers.order(site[0], in: Servers.own, detour: detour) == [site[0]]) }
+}
+
+@Test func aRequestToAMadeUpAddressIsTriedOnceAndSaysWhy() async {
+    actor Asked {
+        var list: [String] = []
+        func add(_ s: String) { list.append(s) }
+    }
+    let asked = Asked()
+    let made = "https://nowhere.example"
+    await #expect(throws: URLError(.cannotFindHost)) {
+        try await Servers.first(Servers.tries(made), method: "GET") { base -> String in
+            await asked.add(base)
+            throw URLError(.cannotFindHost)
+        }
+    }
+    #expect(await asked.list == [made])
 }
 
 @Test func onlyAServerNeverReachedIsTriedAgainElsewhere() {

@@ -12,6 +12,10 @@ private actor Account {
     var gets = 0
     var refuse: Set<Int> = []
     var losing: Loss?
+    var saveFails: (error: any Error & Sendable, kept: Bool, from: Int)?
+    var readFails: (any Error & Sendable)?
+    private var reads: [CheckedContinuation<Void, Never>] = []
+    private var holdingReads = false
     private var held: [CheckedContinuation<Void, Never>] = []
     private var holding = false
 
@@ -20,8 +24,10 @@ private actor Account {
         self.holding = holding
     }
 
-    func read() throws -> (Data, String?) {
+    func read() async throws -> (Data, String?) {
         gets += 1
+        if holdingReads { await withCheckedContinuation { reads.append($0) } }
+        if let readFails { throw readFails }
         if losing == .read, !puts.isEmpty { throw URLError(.timedOut) }
         return (try JSONSerialization.data(withJSONObject: profile), "\"\(version)\"")
     }
@@ -34,25 +40,42 @@ private actor Account {
         if refuse.contains(n) { throw ApiError(status: 500, message: "Broken.") }
         guard tag == "\"\(version)\"" else { throw ApiError(status: 412, message: "changed") }
         if losing == .request { throw URLError(.timedOut) }
+        if let saveFails, n >= saveFails.from, !saveFails.kept { throw saveFails.error }
         if losing == .halfAndMissing { return (body.prefix(body.count / 2), nil) }
         profile = try JSONSerialization.jsonObject(with: body) as? [String: Any] ?? [:]
-        tidyClasses()
+        tidy()
         version += 1
+        if let saveFails, n >= saveFails.from { throw saveFails.error }
         if losing == .half { return (body.prefix(body.count / 2), "\"\(version)\"") }
         if losing != nil { throw URLError(.networkConnectionLost) }
         return (body, "\"\(version)\"")
     }
 
     func lose(_ what: Loss) { losing = what }
+    func failSaves(_ error: any Error & Sendable, kept: Bool, from n: Int = 1) { saveFails = (error, kept, n) }
+    func mend() { (saveFails, readFails) = (nil, nil) }
+    func failReads(_ error: any Error & Sendable) { readFails = error }
+    func holdReads() { holdingReads = true }
+    func readBegins() async {
+        for _ in 0..<300 where reads.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+    func releaseReads() {
+        holdingReads = false
+        reads.forEach { $0.resume() }
+        reads = []
+    }
 
     func start(_ key: String, _ value: [[String: any Sendable]]) { profile[key] = value }
 
-    private func tidyClasses() {
+    private func tidy() {
+        if let list = profile["places"] as? [[String: Any]] {
+            profile["places"] = list.map { $0.merging(["label": oneLine($0["label"])]) { $1 } }
+        }
         guard let list = profile["manual"] as? [[String: Any]] else { return }
         let at = { (c: [String: Any]) in (c["day"] as? Int ?? 0) * 1_440 + (c["arriveByMin"] as? Int ?? 0) }
         profile["manual"] = list.sorted { at($0) < at($1) }.map { c in
-            let words = (c["label"] as? String ?? "").split(whereSeparator: \.isWhitespace)
-            return c.merging(["label": words.joined(separator: " ")]) { $1 }
+            let venue = String((c["venue"] as? String ?? "").prefix(40))
+            return c.merging(["label": oneLine(c["label"]), "venue": oneLine(venue)]) { $1 }
         }
     }
 
@@ -72,10 +95,20 @@ private actor Account {
     func value(_ key: String) -> String { "\(profile[key] ?? "nothing")" }
 }
 
-@MainActor private func settings(_ account: Account, announces: Bool = true, version: String? = "\"1\"") throws -> SetupModel {
+private func oneLine(_ text: Any?) -> String {
+    let text = (text as? String ?? "").replacingOccurrences(of: #"[\s\uFEFF\x00-\x1f\x7f]+"#, with: " ", options: .regularExpression)
+    return text.trimmingCharacters(in: CharacterSet(charactersIn: " "))
+}
+
+private func broken(_ status: Int) -> ApiError { ApiError(status: status, message: "Broken.", retryAfter: status == 503 ? 30 : nil) }
+
+@MainActor private func settings(
+    _ account: Account, announces: Bool = true, version: String? = "\"1\"", session: @escaping @MainActor () -> Int = { 0 }
+) throws -> SetupModel {
     let campus = try JSONDecoder().decode(Campus.self, from: Data(#"{"stops":[],"residences":[]}"#.utf8))
     return SetupModel(
-        profile: ["walkPace": "normal", "homeWalkMin": 5, "fullBusMargin": false], campus: campus, announces: announces, version: version,
+        profile: ["walkPace": "normal", "homeWalkMin": 5, "fullBusMargin": false], campus: campus, session: session, announces: announces,
+        version: version,
         server: { .init(read: { try await account.read() }, save: { try await account.save($0, $1) }) })
 }
 
@@ -251,6 +284,52 @@ private actor Account {
         #expect(await account.puts.count == 1)
     }
 
+    @Test(arguments: [
+        ("  CS2030  Lab ", " LT  15 "), ("CS2030\tLab\r\n", "LT\u{a0}\u{a0}15"), ("CS2030", String(repeating: "LT  1 ", count: 9)),
+        ("CS2030", String(repeating: "x", count: 39) + " LT 15"),
+    ])
+    func aClassNamedWithSpacesToSpareIsSavedThoughTheReplyWasLost(_ label: String, _ venue: String) async throws {
+        let account = Account()
+        await account.lose(.reply)
+        let setup = try settings(account)
+        setup.addManual(day: 2, at: 600, end: nil, to: "UTOWN", label: label, venue: venue)
+        await setup.flush()
+        #expect(setup.saveState == .saved)
+        #expect(setup.classes.first?.label.contains("  ") == false && setup.classes.count == 1)
+    }
+
+    @Test(arguments: ["Kent Ridge  MRT", " Hall 4 ", "Kent Ridge Vale Library Annexe", "Block\u{a0}\u{3000}E4"])
+    func aFavouriteNamedWithSpacesToSpareIsSavedThoughTheReplyWasLost(_ name: String) async throws {
+        let account = Account()
+        await account.lose(.reply)
+        let setup = try settings(account)
+        let place = try JSONDecoder().decode(
+            Destination.self, from: JSONEncoder().encode(["code": "UTOWN", "label": name, "stopCode": "UTOWN", "kind": "stop"]))
+        #expect(setup.addPlace(place) == nil)
+        await setup.flush()
+        #expect(setup.saveState == .saved)
+        #expect(setup.places.map(\.label) == [oneLine(String(name.prefix(24)))])
+    }
+
+    @Test func namesAreComparedAsTheServerTidiesThem() {
+        let landed = { (key: String, sent: [[String: Any]], held: [[String: Any]]) in ProfileLists.landed([key: sent], [key: held]) }
+        let place = { (key: String, label: String) in ["key": key, "label": label, "to": "COM3"] as [String: Any] }
+        #expect(landed("places", [place("a", "Kent  Ridge\u{feff} ")], [place("a", "Kent Ridge")]))
+        #expect(!landed("places", [place("a", "Kent Ridge")], [place("a", "KentRidge")]))
+        #expect(!landed("places", [place("a", "A"), place("b", "B")], [place("b", "B"), place("a", "A")]))
+        let long = String(repeating: "a", count: 40)
+        #expect(landed("manual", [["label": "Lab", "venue": long + "b"]], [["label": "Lab", "venue": long]]))
+        #expect(landed("manual", [["label": "Lab"]], [["label": "Lab", "venue": ""]]))
+        let (cut, tram) = (String(long.dropLast()), "\u{1f68b}")
+        #expect(landed("manual", [["label": "Lab", "venue": cut + tram]], [["label": "Lab", "venue": cut]]))
+        #expect(
+            landed("manual", [["label": "Lab", "venue": cut.dropLast() + tram + "Y"]], [["label": "Lab", "venue": cut.dropLast() + tram]]))
+        #expect(
+            !landed("manual", [["label": "Lab", "venue": cut.dropLast() + tram]], [["label": "Lab", "venue": String(cut.dropLast())]]))
+        #expect(!landed("manual", [["label": "Lab", "venue": "LT1"]], [["label": "Lab", "venue": ""]]))
+        #expect(!landed("once", [["label": "Lab", "venue": long + "b"]], [["label": "Lab", "venue": long]]))
+    }
+
     @Test func aClassThatIsNotQuiteWhatWasSentIsNotSaved() {
         let a = ["day": 1, "arriveByMin": 600, "to": "UTOWN", "label": "Lab", "venue": ""] as [String: Any]
         let same = { (sent: [[String: Any]], held: [[String: Any]]) in ProfileLists.landed(["manual": sent], ["manual": held]) }
@@ -264,6 +343,128 @@ private actor Account {
         #expect(!ProfileLists.landed(["walkPace": "fast"], ["walkPace": "normal"]))
         #expect(!ProfileLists.landed(["walkPace": "fast"], ["walkPace": "fast", "clock": "24"]))
         #expect(!ProfileLists.landed(["home": ["stops": ["PGP", "UTOWN"]]], ["home": ["stops": ["UTOWN", "PGP"]]]))
+    }
+
+    @Test(arguments: [500, 502, 503]) func aSaveTheServerKeptThoughItFailedIsSaved(_ status: Int) async throws {
+        let account = Account()
+        await account.failSaves(broken(status), kept: true)
+        let setup = try settings(account)
+        setup.setHomeWalk(6)
+        await setup.flush()
+        #expect(setup.homeWalkMin == 6 && setup.saveState == .saved)
+        #expect(await account.puts == ["\"1\""])
+        #expect(await account.gets == 1)
+    }
+
+    @Test(arguments: [500, 502, 503]) func aSaveTheServerDroppedShowsWhatItHasAfterOneRead(_ status: Int) async throws {
+        let account = Account()
+        await account.changedElsewhere()
+        await account.failSaves(broken(status), kept: false)
+        let setup = try settings(account, version: "\"2\"")
+        setup.setHomeWalk(6)
+        await setup.flush()
+        #expect(setup.homeWalkMin == 5 && setup.clock == "24" && setup.saveState == .failed("Broken."))
+        #expect(await account.puts.count == 1)
+        #expect(await account.gets == 1)
+        await account.mend()
+        setup.setHomeWalk(7)
+        await setup.flush()
+        #expect(await account.puts == ["\"2\"", "\"2\""])
+        #expect(await account.gets == 1)
+    }
+
+    @Test(arguments: [URLError(.notConnectedToInternet), ApiError(status: 500, message: "The read broke.")] as [any Error & Sendable])
+    func aReadThatFailsLeavesTheSavesOwnWords(_ why: any Error & Sendable) async throws {
+        let account = Account()
+        await account.failSaves(broken(502), kept: true)
+        await account.failReads(why)
+        let setup = try settings(account)
+        setup.setHomeWalk(6)
+        await setup.flush()
+        #expect(setup.homeWalkMin == 5 && setup.saveState == .failed("Broken."))
+        #expect(await account.puts.count == 1)
+        #expect(await account.gets == 1)
+        await account.mend()
+        setup.setPace("fast")
+        await setup.flush()
+        #expect(setup.homeWalkMin == 6 && setup.walkPace == "fast")
+        #expect(await account.puts == ["\"1\"", "\"2\""])
+        #expect(await account.gets == 2)
+    }
+
+    @Test(
+        arguments: [
+            broken(400), broken(413), broken(429), URLError(.notConnectedToInternet), URLError(.cannotFindHost),
+            URLError(.cannotConnectToHost),
+        ] as [any Error & Sendable])
+    func aSaveRefusedOrNeverSentIsNotReadAfter(_ why: any Error & Sendable) async throws {
+        let account = Account()
+        await account.failSaves(why, kept: false)
+        let setup = try settings(account)
+        setup.setHomeWalk(6)
+        await setup.flush()
+        #expect(setup.homeWalkMin == 5 && setup.saveState?.failed == true)
+        #expect(await account.puts.count == 1)
+        #expect(await account.gets == 0)
+    }
+
+    @Test func aSaveMadeAgainAfterAnotherDevicesAndThenBrokenIsReadOnce() async throws {
+        let account = Account()
+        await account.changedElsewhere()
+        await account.failSaves(broken(502), kept: true, from: 2)
+        let setup = try settings(account)
+        setup.setHomeWalk(6)
+        await setup.flush()
+        #expect(setup.homeWalkMin == 6 && setup.clock == "24" && setup.saveState == .saved)
+        #expect(await account.puts.count == 2)
+        #expect(await account.gets == 2)
+    }
+
+    @Test func aChangeMadeDuringTheReadIsKeptAndSentOnceAfterIt() async throws {
+        let account = Account()
+        await account.failSaves(broken(502), kept: true)
+        await account.holdReads()
+        let setup = try settings(account)
+        setup.setHomeWalk(6)
+        setup.sendNow()
+        await account.readBegins()
+        await account.mend()
+        setup.setPace("fast")
+        await account.releaseReads()
+        await setup.flush()
+        #expect(setup.homeWalkMin == 6 && setup.walkPace == "fast" && setup.saveState == .saved)
+        #expect(await account.puts == ["\"1\"", "\"2\""])
+        #expect(await account.gets == 1)
+    }
+
+    @Test(arguments: [true, false]) func nothingIsKeptOrSaidOnceTheAccountHasChanged(_ readFails: Bool) async throws {
+        let account = Account()
+        await account.changedElsewhere()
+        await account.failSaves(broken(502), kept: false)
+        await account.holdReads()
+        var session = 0
+        let setup = try settings(account, version: "\"2\"", session: { session })
+        setup.setHomeWalk(6)
+        setup.sendNow()
+        await account.readBegins()
+        if readFails { await account.failReads(URLError(.timedOut)) }
+        session = 1
+        await account.releaseReads()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(setup.clock != "24" && setup.saveState == nil)
+        #expect(await account.puts.count == 1)
+    }
+
+    @Test func aTripThatIsOverAndTheServersLimitsDoNotMakeASaveLookLost() {
+        let trip = { (date: String) in ["date": date, "arriveByMin": 600, "to": "UTOWN", "label": "Talk"] as [String: Any] }
+        let (past, today, later) = (trip("2026-08-26"), trip("2026-08-27"), trip("2026-08-28"))
+        let same = { (sent: [[String: Any]], held: [[String: Any]]) in
+            ProfileLists.landed(["once": sent], ["once": held], today: "2026-08-27")
+        }
+        #expect(same([past, today, later], [later, today]))
+        #expect(!same([today], []) && !same([today, later], [today]) && !same([today], [today, today]))
+        #expect(ProfileLists.landed(["walkPace": "fast"], ["walkPace": "fast", "limits": ["once": 10]]))
+        #expect(!ProfileLists.landed(["walkPace": "fast"], ["walkPace": "normal", "limits": ["once": 10]]))
     }
 
     @Test func setupSaysNothingWhenItSaves() async throws {

@@ -266,6 +266,7 @@ struct SettingsPaneView: View {
             HStack {
                 Button(L("Download my data")) { Task { await setup.export() } }
                 Button(L("Delete account"), role: .destructive) { (askedIn, confirmDelete) = (app.session, true) }
+                    .disabled(app.deleting)
             }
             .padding(.top, 8)
             .confirmationDialog(L("Delete this account?"), isPresented: $confirmDelete) {
@@ -276,7 +277,9 @@ struct SettingsPaneView: View {
                         "Your timetable and settings will be deleted immediately and this Mac will reset. Without an email on the account, they can't be recovered."
                     ))
             }
+            deleteFailure
         } else {
+            deleteFailure
             if let email = setup.me?.email { Text(L("Signed in as %@", email)).fontWeight(.medium) }
             HStack {
                 Button(L("Download my data")) { Task { await setup.export() } }
@@ -295,7 +298,14 @@ struct SettingsPaneView: View {
         }
     }
 
-    private func openAccountPage() { NSWorkspace.shared.open(URL(string: "\(Api.linkBase)/account/#account")!) }
+    @ViewBuilder private var deleteFailure: some View {
+        if let e = app.deleteError { Text(e).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(e) }
+    }
+
+    private func openAccountPage() {
+        app.deleteError = nil
+        NSWorkspace.shared.open(URL(string: "\(Api.linkBase)/account/#account")!)
+    }
 }
 
 private struct FavouritesPane: View {

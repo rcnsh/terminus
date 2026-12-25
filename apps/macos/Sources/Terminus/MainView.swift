@@ -87,7 +87,8 @@ struct Main: View {
                 switch model.todayShows {
                 case .rows(let day):
                     TodayList(
-                        day: day, removed: model.removed, removedAt: model.removedAt, removedBefore: model.removedBefore,
+                        day: day, old: model.listIsOld(at: model.clock), removed: model.removed, removedAt: model.removedAt,
+                        removedBefore: model.removedBefore,
                         failed: model.removeFailed, onRemove: model.removeFromToday, onUndo: model.undoRemove
                     ).padding(.horizontal, 4)
                 case .skeleton: TodaySkeleton().padding(.horizontal, 4)
