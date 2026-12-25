@@ -9,6 +9,7 @@ import { routeColor, shapeFor } from '../map/campus.ts';
 import { alongNear } from '../map/buses.ts';
 import { isoSeconds, shortStop } from './format.ts';
 import { inBackground, timed } from '../timing.ts';
+import { within } from '../within.ts';
 import { type Rowed, type RowedAsk, SEED_REV, distrustDayRow, readsDayRows, writeDayRow } from './triprow.ts';
 
 export type Phase = 'idle' | 'due' | 'heading' | 'waiting' | 'riding' | 'missed' | 'arrived';
@@ -86,7 +87,7 @@ export function leaveOf(b: Plan): Leave {
   };
 }
 
-const busGraph = (b: Pick<Plan, 'paid'>): Graph => (b.paid ? GRAPH_PUBLIC : GRAPH);
+export const busGraph = (b: Pick<Plan, 'paid'>): Graph => (b.paid ? GRAPH_PUBLIC : GRAPH);
 
 export function offStop(b: Plan): string | null {
   if (b.off) return b.off;
@@ -215,10 +216,6 @@ export function endOfDayMs(nowMs: number): number {
   return nowMs - (sgt(nowMs).minutes * 60_000 + (nowMs % 60_000)) + 86_400_000;
 }
 
-export function signalOf(day: DayRecord | null, key: string): TripRecord | undefined {
-  return day?.trips[key];
-}
-
 export const HOME_GRACE_MS = 10 * 60_000;
 
 export function dayState(day: DayRecord | null): {
@@ -257,11 +254,7 @@ function stub(env: Env, userId: string): DurableObjectStub | null {
 export const TRIP_TIMEOUT_MS = 3_000;
 
 function ask(s: DurableObjectStub, path: string, init?: RequestInit): Promise<Response> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('trip object timed out')), TRIP_TIMEOUT_MS);
-  });
-  return Promise.race([s.fetch(`https://trip/${path}`, init), late]).finally(() => timer && clearTimeout(timer));
+  return within(TRIP_TIMEOUT_MS, s.fetch(`https://trip/${path}`, init), () => new Error('trip object timed out'));
 }
 
 function post(s: DurableObjectStub, path: string, body: unknown): Promise<Response> {
@@ -359,15 +352,6 @@ export async function updateTrip(
   const res = await post(s, 'update', { ...u, user: userId, date: sgtDate(nowMs), deleteAt: endOfDayMs(nowMs) } satisfies TripUpdate);
   if (!res.ok) throw new Error(`trip update failed: ${res.status}`);
   return timed('trip', () => res.json<DayRecord>());
-}
-
-export async function saveSignals(
-  env: Env,
-  userId: string,
-  items: { key: string; rec: TripRecord | null }[],
-  nowMs: number,
-): Promise<DayRecord | null> {
-  return updateTrip(env, userId, { items }, nowMs);
 }
 
 export async function clearTrip(env: Env, userId: string, tries = 2): Promise<void> {

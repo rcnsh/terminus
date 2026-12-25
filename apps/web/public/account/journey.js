@@ -19,7 +19,6 @@ export function leaveIn(a, j, now) {
 }
 
 export function leaveTime(a, j, now) {
-  if (a.card.phase === 'waiting') return null;
   const left = secondsToLeave(a, j, now);
   if (left === null) return null;
   if (left >= 120) return t('{0} min', Math.round(left / 60));

@@ -1,20 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { installGlobals, makeCtx, makeEnv, makeFetch } from './_stubs.mjs';
+import { installGlobals, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
-import worker from '../src/index.ts';
+import { vapidKey } from './_keys.mjs';
+import { cookieFor, send } from './_caller.mjs';
 import { nudgeUser } from '../src/push/push.ts';
 import { b64url, fromB64url } from '../src/push/webpush.ts';
 
-const BASE = 'https://bus.example.test';
 const ENDPOINT = 'https://web.push.apple.com/send/abc123';
 const enc = new TextEncoder();
-
-async function vapidKey() {
-  const { privateKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  return JSON.stringify(await crypto.subtle.exportKey('jwk', privateKey));
-}
 
 async function browser() {
   const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
@@ -59,30 +54,8 @@ async function setup() {
   };
   installGlobals(fetchImpl);
   const env = { ...makeEnv(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test', VAPID_PRIVATE_KEY: await vapidKey() };
-  const call = async (path, { method = 'GET', cookie, body } = {}) => {
-    const headers = {};
-    if (cookie) headers.cookie = cookie;
-    if (body !== undefined) headers['content-type'] = 'application/json';
-    const ctx = makeCtx();
-    const res = await worker.fetch(
-      new Request(BASE + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }),
-      env,
-      ctx,
-    );
-    await ctx.settle();
-    return res;
-  };
-  await call('/api/auth/login', { method: 'POST', body: { email: 'you@u.nus.edu' } });
-  const verify = await worker.fetch(
-    new Request(`${BASE}/auth/verify`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: `t=${env.EMAIL.lastToken()}`,
-    }),
-    env,
-    makeCtx(),
-  );
-  const cookie = verify.headers.get('set-cookie').split(';')[0];
+  const call = (path, options) => send(env, path, options);
+  const cookie = await cookieFor(env);
   const userId = (await env.DB.prepare('SELECT id FROM users').first()).id;
   const pushToken = async () => (await env.DB.prepare('SELECT push_token FROM sessions').first()).push_token;
   return { env, call, cookie, pushes, status, userId, pushToken };

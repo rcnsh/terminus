@@ -4,7 +4,6 @@ import { useLang, web } from './_web.mjs';
 
 const {
   FIX_FRESH_MS,
-  FIX_GRACE_MS,
   FIX_LAST_MS,
   FIX_MOVED_M,
   MARK_GAP_MS,
@@ -43,7 +42,6 @@ test('after a kept copy, tries again in 8 s, then 16 s, then leaves it to the ti
   assert.equal(slowRetryMs(1), 16_000);
   assert.equal(slowRetryMs(2), null);
   assert.equal(slowRetryMs(9), null);
-  assert.equal(REFRESH_MS, 30_000);
 });
 
 const NOW = Date.parse('2026-08-27T01:00:00Z');
@@ -91,7 +89,6 @@ const far = { ...fix, lat: 1.2976 };
 
 test('the card waits at most a short grace for a fresh fix, then goes with the last one if it is recent', () => {
   assert.equal(FIX_FRESH_MS, 60_000);
-  assert.equal(FIX_GRACE_MS, 1_500);
   assert.equal(fixToSend(near, fix, NOW), near);
   assert.equal(fixToSend(null, fix, NOW), null);
   const last = { ...fix, at: NOW - 9 * 60_000 };

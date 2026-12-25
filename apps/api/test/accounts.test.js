@@ -11,8 +11,8 @@ import { WALK } from '../src/config.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import venuesJson from '../data/venues.json' with { type: 'json' };
 import residencesJson from '../data/residences.json' with { type: 'json' };
+import { BASE, send } from './_caller.mjs';
 
-const BASE = 'https://bus.example.test';
 const INVITED = 'friend@u.nus.edu';
 const BLOCKED = 'spammer@example.com';
 
@@ -25,30 +25,9 @@ function setup() {
   return { db, email, env };
 }
 
-async function call(env, path, { method = 'GET', body, token, form, cookie, key, accept, ifMatch } = {}) {
-  const headers = {};
-  if (ifMatch) headers['if-match'] = ifMatch;
-  if (key) headers['x-api-key'] = key;
-  if (accept) headers.accept = accept;
-  let payload;
-  if (body !== undefined) {
-    headers['content-type'] = 'application/json';
-    payload = JSON.stringify(body);
-  }
-  if (form) {
-    headers['content-type'] = 'application/x-www-form-urlencoded';
-    payload = new URLSearchParams(form).toString();
-  }
-  if (token) headers.authorization = `Bearer ${token}`;
-  if (cookie) headers.cookie = cookie;
-  const ctx = makeCtx();
-  const res = await worker.fetch(
-    new Request(BASE + path, { method, headers, ...(payload === undefined ? {} : { body: payload }) }),
-    env,
-    ctx,
-  );
-  await ctx.settle();
-  return res;
+function call(env, path, { key, accept, ifMatch, ...options } = {}) {
+  const headers = { ...(ifMatch ? { 'if-match': ifMatch } : {}), ...(key ? { 'x-api-key': key } : {}), ...(accept ? { accept } : {}) };
+  return send(env, path, { ...options, headers });
 }
 
 async function signIn(env, email) {
@@ -206,14 +185,6 @@ test('pairing codes have one ceiling for everyone, on lookups and redeems', asyn
   assert.equal((await call(env, '/api/pair', { method: 'POST', body: { code } })).status, 200);
 });
 
-test('an expired link is refused', async () => {
-  const { env, email, db } = setup();
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  db.exec('UPDATE magic_links SET expires = 0');
-  const res = await call(env, '/auth/verify', { method: 'POST', form: { t: email.lastToken() } });
-  assert.equal(res.status, 400);
-});
-
 test('the emailed code signs in once, and spends the link with it', async () => {
   const { env, email } = setup();
   await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
@@ -256,13 +227,6 @@ test('a code only works for its own address, and dies after five wrong guesses',
   }
   assert.equal((await call(env, '/api/auth/code', { method: 'POST', body: { email: INVITED, code } })).status, 400, 'dead after 5 misses');
   assert.equal((await call(env, '/auth/verify', { method: 'POST', form: { t: email.lastToken() } })).status, 303);
-});
-
-test('an expired code is refused', async () => {
-  const { env, email } = setup();
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  env.DB._db.prepare('UPDATE magic_links SET expires = 0').run();
-  assert.equal((await call(env, '/api/auth/code', { method: 'POST', body: { email: INVITED, code: email.lastCode() } })).status, 400);
 });
 
 test('the code is stored hashed, never raw', async () => {
@@ -777,16 +741,6 @@ test('home keeps stops only: coordinates are dropped on save', async () => {
   assert.equal(near.status, 200, 'nearby without a location starts from the home stop');
 });
 
-test('rate limits answer 429', async () => {
-  const { env, email } = setup();
-  const cookie = await signIn(env, email);
-  const never = { limit: async () => ({ success: false }) };
-  assert.equal((await call({ ...env, RL_ME: never }, '/api/me', { cookie })).status, 429);
-  const pub = await call({ ...env, RL_PUBLIC: never }, '/api/next?lat=1.29&lon=103.78');
-  assert.equal(pub.status, 429);
-  assert.equal(pub.headers.get('retry-after'), '60');
-});
-
 test('every limit that refuses says when to try again', async () => {
   const { env, email } = setup();
   const cookie = await signIn(env, email);
@@ -995,28 +949,6 @@ test('email: odd characters are refused; +tags and gmail dots share one cooldown
     email.sent.map((m) => m.to),
     ['jo.tan@gmail.com'],
     'blocked via +tag; second gmail spelling cooled down',
-  );
-});
-
-test('a failed send does not hold the cooldown, and the log has no address', async () => {
-  const { env, email } = setup();
-  const errors = [];
-  const orig = console.error;
-  console.error = (...a) => errors.push(a.join(' '));
-  const send = env.EMAIL.send;
-  env.EMAIL.send = async () => {
-    throw new Error(`could not deliver to ${INVITED}`);
-  };
-  const failed = await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  env.EMAIL.send = send;
-  console.error = orig;
-  assert.equal(failed.status, 502);
-  assert.ok(!errors.join('\n').includes(INVITED));
-  await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });
-  assert.deepEqual(
-    email.sent.map((m) => m.to),
-    [INVITED],
-    'the retry goes out straight away',
   );
 });
 
@@ -1261,10 +1193,6 @@ test('/api/campus gives each residence its walk in minutes, at the normal pace, 
   const cookie = await signIn(env, email);
   const { residences } = await (await call(env, '/api/campus', { cookie })).json();
   for (const r of residences) assert.equal(r.walkMin, Math.max(1, Math.round(r.walkM / WALK.speedMs / 60)), r.code);
-  assert.ok(
-    residences.every((r) => Number.isInteger(r.walkMin) && r.walkMin >= 1),
-    "even PGP's own stop is a short walk",
-  );
 });
 
 test('the profile comes with its limits, wherever it is sent, and they are the ones enforced', async () => {

@@ -4,12 +4,13 @@ import assert from 'node:assert/strict';
 import { FROZEN_NOW, installGlobals, makeAnalytics, makeCtx, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import { unlessStuck } from './_waits.mjs';
-import worker from '../src/index.ts';
+import { serviceAccount } from './_keys.mjs';
+import { cookieFor, pairPhone, send } from './_caller.mjs';
 import { Trip } from '../src/push/tripdo.ts';
 import { armTrips, deleteIdleAccounts, remindTerm } from '../src/ops/monitor.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
 import { DUE_MS } from '../src/answer/phase.ts';
-import { remindUser } from '../src/push/push.ts';
+import { fetchesNotice, remindUser } from '../src/push/push.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import { indexGraph } from '../src/answer/resolve.ts';
 import { answerRequest, loadRider } from '../src/answer/rider.ts';
@@ -19,7 +20,6 @@ import { withoutMeasuredHeadways } from './_headways.mjs';
 
 withoutMeasuredHeadways();
 
-const BASE = 'https://bus.example.test';
 const THU = 4;
 const at = (h, m) => FROZEN_NOW + ((h - 9) * 60 + m) * 60_000;
 const times = (first, every) => Array.from({ length: 30 }, (_, i) => first + i * every * 60_000);
@@ -40,17 +40,6 @@ const PROFILE = {
   manual: [{ day: THU, arriveByMin: 600, endMin: 660, to: 'UTOWN', label: 'GEA1000 @ UTown', venue: '' }],
 };
 
-async function serviceAccount() {
-  const { privateKey } = await crypto.subtle.generateKey(
-    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
-    true,
-    ['sign', 'verify'],
-  );
-  const der = Buffer.from(await crypto.subtle.exportKey('pkcs8', privateKey)).toString('base64');
-  const pem = `-----BEGIN PRIVATE KEY-----\n${der.match(/.{1,64}/g).join('\n')}\n-----END PRIVATE KEY-----\n`;
-  return JSON.stringify({ project_id: 'terminus-test', client_email: 'push@terminus-test.iam.gserviceaccount.com', private_key: pem });
-}
-
 async function setup({ push = true, wrap = (f) => f, extra = {}, ae } = {}) {
   const fcm = { sent: [], dead: new Set() };
   const fetchImpl = wrap(makeFetch({ byStop: FEED, fcm }));
@@ -67,37 +56,10 @@ async function setup({ push = true, wrap = (f) => f, extra = {}, ae } = {}) {
     ...(push ? { FCM_SERVICE_ACCOUNT: await serviceAccount() } : {}),
     ...extra,
   };
-  const call = async (path, { method = 'GET', token, cookie, body, lang } = {}) => {
-    const headers = lang ? { 'accept-language': lang } : {};
-    if (token) headers.authorization = `Bearer ${token}`;
-    if (cookie) headers.cookie = cookie;
-    if (body !== undefined) headers['content-type'] = 'application/json';
-    const ctx = makeCtx();
-    const res = await worker.fetch(
-      new Request(BASE + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }),
-      env,
-      ctx,
-    );
-    await ctx.settle();
-    await env.TRIPS?.settle();
-    return res;
-  };
-  await call('/api/auth/login', { method: 'POST', body: { email: 'you@u.nus.edu' } });
-  const verify = await worker.fetch(
-    new Request(`${BASE}/auth/verify`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: `t=${env.EMAIL.lastToken()}`,
-    }),
-    env,
-    makeCtx(),
-  );
-  const cookie = verify.headers.get('set-cookie').split(';')[0];
+  const call = (path, { lang, ...options } = {}) => send(env, path, { ...options, headers: lang ? { 'accept-language': lang } : {} });
+  const cookie = await cookieFor(env);
   await call('/api/me/profile', { method: 'PUT', cookie, body: PROFILE });
-  const pair = async (name) => {
-    const { code } = await (await call('/api/me/pair-code', { method: 'POST', cookie })).json();
-    return (await (await call('/api/pair', { method: 'POST', body: { code, name } })).json()).token;
-  };
+  const pair = (name) => pairPhone(env, cookie, name);
   const phone = await pair('Pixel');
   const mac = await pair('MacBook');
   const tablet = await pair('Galaxy Tab');
@@ -345,34 +307,39 @@ function heldFeed() {
   };
 }
 
+const tripUpdate = (TRIPS, body) =>
+  TRIPS.get([...TRIPS.instances.keys()][0]).fetch('https://trip/update', {
+    method: 'POST',
+    body: JSON.stringify({ date: sgtDate(Date.now()), deleteAt: endOfDayMs(Date.now()), ...body }),
+  });
+
 test('a step made while the Trip object wakes is kept: the wake does not save the plan it worked out before it', async () => {
   const feed = heldFeed();
-  const { call, phone, next, TRIPS, clock } = await setup({ wrap: feed.wrap });
+  const { call, phone, next, fcm, TRIPS, clock, alarm } = await setup({ wrap: feed.wrap });
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
   const first = await next(phone);
   assert.equal(first.card.phase, 'idle', 'no plan yet: the wake at time to go saves one');
   const key = first.card.step?.trip;
   const to = first.card.step?.later;
   assert.ok(key && to, 'the card offers a later bus');
-  const storage = () => [...TRIPS.instances.values()][0].storage._map;
 
   clock(Date.parse(first.leave.at) - 2 * 60_000);
-  storage().set('wakeAt', Date.now());
+  stored(TRIPS).set('wakeAt', Date.now());
   feed.hold();
   const woke = TRIPS.fireAlarms();
   await feed.asked('the wake');
-  const res = await TRIPS.get([...TRIPS.instances.keys()][0]).fetch('https://trip/update', {
-    method: 'POST',
-    body: JSON.stringify({ date: sgtDate(Date.now()), steps: { [key]: to }, deleteAt: endOfDayMs(Date.now()) }),
-  });
+  const res = await tripUpdate(TRIPS, { steps: { [key]: to } });
   assert.equal(res.status, 200);
-  assert.equal(storage().get('day').plans?.[key], undefined, 'the step drops the old plan');
+  assert.equal(stored(TRIPS).get('day').plans?.[key], undefined, 'the step drops the old plan');
   feed.release();
   await woke;
 
-  const day = storage().get('day');
+  const day = stored(TRIPS).get('day');
   assert.deepEqual(day.steps?.[key], to, 'the step is kept');
   assert.equal(day.plans?.[key], undefined, 'and the plan from before it is not put back');
+  assert.equal(fcm.sent.length, 0, 'the card for the old bus is not pushed');
+  assert.equal(stored(TRIPS).get('pushed'), undefined, 'nor noted as pushed');
+  assert.equal(alarm(), Date.now() + 30_000, 'it wakes again after the shortest gap');
 });
 
 test('a signal made while the Trip object wakes is kept: the wake does not save the plan it worked out before it', async () => {
@@ -382,52 +349,21 @@ test('a signal made while the Trip object wakes is kept: the wake does not save 
   const first = await next(phone);
   const key = first.card.step?.trip;
   assert.ok(key);
-  const storage = () => [...TRIPS.instances.values()][0].storage._map;
 
   clock(Date.parse(first.leave.at) - 2 * 60_000);
-  storage().set('wakeAt', Date.now());
+  stored(TRIPS).set('wakeAt', Date.now());
   feed.hold();
   const woke = TRIPS.fireAlarms();
   await feed.asked('the wake');
   const boarded = { svc: 'R2', stop: 'PGP', stopCode: 'PGP', board: new Date(Date.now() - 60_000).toISOString(), alightCode: 'UTOWN' };
   const rec = { kind: 'boarded', at: Date.now(), boarded };
-  await TRIPS.get([...TRIPS.instances.keys()][0]).fetch('https://trip/update', {
-    method: 'POST',
-    body: JSON.stringify({ date: sgtDate(Date.now()), items: [{ key, rec }], deleteAt: endOfDayMs(Date.now()) }),
-  });
+  await tripUpdate(TRIPS, { items: [{ key, rec }] });
   feed.release();
   await woke;
 
-  const day = storage().get('day');
+  const day = stored(TRIPS).get('day');
   assert.deepEqual(day.trips[key], rec, 'the signal is kept');
   assert.equal(day.plans?.[key], undefined, 'and the plan worked out before it is not saved');
-});
-
-test('a wake whose plan a step made stale pushes nothing from it, and wakes again soon to work out the card afresh', async () => {
-  const feed = heldFeed();
-  const { call, phone, next, fcm, TRIPS, clock, alarm } = await setup({ wrap: feed.wrap });
-  await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
-  const first = await next(phone);
-  const key = first.card.step?.trip;
-  const to = first.card.step?.later;
-  assert.ok(key && to, 'the card offers a later bus');
-  const storage = () => [...TRIPS.instances.values()][0].storage._map;
-
-  clock(Date.parse(first.leave.at) - 2 * 60_000);
-  storage().set('wakeAt', Date.now());
-  feed.hold();
-  const woke = TRIPS.fireAlarms();
-  await feed.asked('the wake');
-  await TRIPS.get([...TRIPS.instances.keys()][0]).fetch('https://trip/update', {
-    method: 'POST',
-    body: JSON.stringify({ date: sgtDate(Date.now()), steps: { [key]: to }, deleteAt: endOfDayMs(Date.now()) }),
-  });
-  feed.release();
-  await woke;
-
-  assert.equal(fcm.sent.length, 0, 'the card for the old bus is not pushed');
-  assert.equal(storage().get('pushed'), undefined, 'nor noted as pushed');
-  assert.equal(alarm(), Date.now() + 30_000, 'it wakes again after the shortest gap');
 });
 
 test('a wake made stale is logged as pushing nothing, and keeps the leave-by the wake before it saw', async () => {
@@ -439,28 +375,24 @@ test('a wake made stale is logged as pushing nothing, and keeps the leave-by the
   const key = first.card.step?.trip;
   const to = first.card.step?.later;
   assert.ok(key && to, 'the card offers a later bus');
-  const storage = () => [...TRIPS.instances.values()][0].storage._map;
 
   clock(Date.parse(first.leave.at) - 4 * 60_000);
-  storage().set('wakeAt', Date.now());
+  stored(TRIPS).set('wakeAt', Date.now());
   await TRIPS.fireAlarms();
-  const seen = storage().get('lastWake');
+  const seen = stored(TRIPS).get('lastWake');
   assert.ok(seen.leaveAt, 'the wake saw a leave-by');
   assert.equal(ae.rows('tripwake').length, 1);
 
   clock(Date.now() + 40_000);
-  storage().set('wakeAt', Date.now());
+  stored(TRIPS).set('wakeAt', Date.now());
   feed.hold();
   const woke = TRIPS.fireAlarms();
   await feed.asked('the wake');
-  await TRIPS.get([...TRIPS.instances.keys()][0]).fetch('https://trip/update', {
-    method: 'POST',
-    body: JSON.stringify({ date: sgtDate(Date.now()), steps: { [key]: to }, deleteAt: endOfDayMs(Date.now()) }),
-  });
+  await tripUpdate(TRIPS, { steps: { [key]: to } });
   feed.release();
   await woke;
 
-  assert.deepEqual(storage().get('lastWake'), { at: Date.now(), leaveAt: seen.leaveAt }, 'the leave-by last seen stays');
+  assert.deepEqual(stored(TRIPS).get('lastWake'), { at: Date.now(), leaveAt: seen.leaveAt }, 'the leave-by last seen stays');
   const rows = ae.rows('tripwake');
   assert.equal(rows.length, 2, 'the stale wake is logged');
   assert.equal(rows[1].blobs[1], 'same', 'as pushing nothing');
@@ -478,25 +410,21 @@ test('a step made while the Trip object wakes, with its plan already saved, stop
   const key = first.card.step?.trip;
   const to = first.card.step?.later;
   assert.ok(key && to, 'the card offers a later bus');
-  const storage = () => [...TRIPS.instances.values()][0].storage._map;
 
   clock(Date.parse(first.leave.at) - 2 * 60_000);
   await next(phone);
-  assert.ok(storage().get('day').plans?.[key], 'the request saved the plan');
+  assert.ok(stored(TRIPS).get('day').plans?.[key], 'the request saved the plan');
   clock(Date.now() + 20_000);
-  storage().set('wakeAt', Date.now());
+  stored(TRIPS).set('wakeAt', Date.now());
   feed.hold();
   const woke = TRIPS.fireAlarms();
   await feed.asked('the wake');
-  await TRIPS.get([...TRIPS.instances.keys()][0]).fetch('https://trip/update', {
-    method: 'POST',
-    body: JSON.stringify({ date: sgtDate(Date.now()), steps: { [key]: to }, deleteAt: endOfDayMs(Date.now()) }),
-  });
+  await tripUpdate(TRIPS, { steps: { [key]: to } });
   feed.release();
   await woke;
 
   assert.equal(fcm.sent.length, 0, 'the card for the old bus is not pushed');
-  assert.equal(storage().get('pushed'), undefined, 'nor noted as pushed');
+  assert.equal(stored(TRIPS).get('pushed'), undefined, 'nor noted as pushed');
   assert.equal(alarm(), Date.now() + 30_000, 'it wakes again after the shortest gap');
 });
 
@@ -507,21 +435,17 @@ test('a step made while a request waits for the feed is kept: the request does n
   const key = first.card.step?.trip;
   const to = first.card.step?.later;
   assert.ok(key && to, 'the card offers a later bus');
-  const storage = () => [...TRIPS.instances.values()][0].storage._map;
 
   clock(Date.parse(first.leave.at) - 2 * 60_000);
   feed.hold();
   const asked = call('/api/me/next', { token: phone });
   await feed.asked('the request');
-  const res = await TRIPS.get([...TRIPS.instances.keys()][0]).fetch('https://trip/update', {
-    method: 'POST',
-    body: JSON.stringify({ date: sgtDate(Date.now()), steps: { [key]: to }, deleteAt: endOfDayMs(Date.now()) }),
-  });
+  const res = await tripUpdate(TRIPS, { steps: { [key]: to } });
   assert.equal(res.status, 200);
   feed.release();
   assert.equal((await asked).status, 200);
 
-  const day = storage().get('day');
+  const day = stored(TRIPS).get('day');
   assert.deepEqual(day.steps?.[key], to, 'the step is kept');
   assert.equal(day.plans?.[key], undefined, 'and the plan from before it is not put back');
 });
@@ -540,15 +464,14 @@ test('a step made while the Trip object wakes is pushed once: by the step, not a
   const key = now.card.step?.trip;
   const to = now.card.step?.later;
   assert.ok(key && to, 'the card offers a later bus');
-  const storage = () => [...TRIPS.instances.values()][0].storage._map;
 
   clock(Date.now() + 30_000);
-  storage().set('wakeAt', Date.now());
+  stored(TRIPS).set('wakeAt', Date.now());
   feed.hold();
   const woke = TRIPS.fireAlarms();
   await feed.asked('the wake');
   const stepped = call('/api/me/step', { method: 'POST', token: mac, body: { trip: key, to } });
-  while (!storage().get('day').steps?.[key]) await new Promise((r) => setImmediate(r));
+  while (!stored(TRIPS).get('day').steps?.[key]) await new Promise((r) => setImmediate(r));
   feed.release();
   await woke;
   const out = await (await stepped).json();
@@ -587,7 +510,6 @@ test('a tap whose nudge lands after a wake pushed time to go does not make the w
   const first = await next(mac);
   const key = first.card.step?.trip;
   assert.ok(key);
-  const storage = () => [...TRIPS.instances.values()][0].storage._map;
 
   clock(Date.parse(first.leave.at) - DUE_MS - 20_000);
   let release = () => {};
@@ -595,15 +517,15 @@ test('a tap whose nudge lands after a wake pushed time to go does not make the w
   const tapped = call('/api/me/step', { method: 'POST', token: mac, body: { trip: key, to: null } });
   await reachedP;
   clock(Date.parse((await next(mac)).leave.at) - DUE_MS + 5_000);
-  storage().set('wakeAt', Date.now());
+  stored(TRIPS).set('wakeAt', Date.now());
   await TRIPS.fireAlarms();
-  assert.equal(storage().get('pushed').phase, 'due');
+  assert.equal(stored(TRIPS).get('pushed').phase, 'due');
   release();
   assert.equal((await tapped).status, 200);
-  assert.equal(storage().get('pushed').phase, 'due', "the tap's older card is not noted over it");
+  assert.equal(stored(TRIPS).get('pushed').phase, 'due', "the tap's older card is not noted over it");
 
   clock(Date.now() + 30_000);
-  storage().set('wakeAt', Date.now());
+  stored(TRIPS).set('wakeAt', Date.now());
   await TRIPS.fireAlarms();
   assert.equal(fcm.sent.filter((m) => m.data.phase === 'due').length, 1, 'time to go is pushed once');
 });
@@ -616,25 +538,21 @@ test('a request whose plan a step made stale does not arm its wake either', asyn
   const key = first.card.step?.trip;
   const to = first.card.step?.later;
   assert.ok(key && to, 'the card offers a later bus');
-  const storage = () => [...TRIPS.instances.values()][0].storage._map;
-  storage().delete('wakeAt');
-  const { watch: _w, ...rest } = storage().get('day');
-  storage().set('day', rest);
+  stored(TRIPS).delete('wakeAt');
+  const { watch: _w, ...rest } = stored(TRIPS).get('day');
+  stored(TRIPS).set('day', rest);
 
   clock(Date.parse(first.leave.at) - 2 * 60_000);
   feed.hold();
   const asked = call('/api/me/next', { token: phone });
   await feed.asked('the request');
-  await TRIPS.get([...TRIPS.instances.keys()][0]).fetch('https://trip/update', {
-    method: 'POST',
-    body: JSON.stringify({ date: sgtDate(Date.now()), steps: { [key]: to }, deleteAt: endOfDayMs(Date.now()) }),
-  });
+  await tripUpdate(TRIPS, { steps: { [key]: to } });
   feed.release();
   assert.equal((await asked).status, 200);
 
-  assert.equal(storage().get('day').plans?.[key], undefined, 'the plan from before the step is dropped');
-  assert.equal(storage().get('wakeAt'), undefined, 'and so is the wake worked out with it');
-  assert.equal(storage().get('day').watch, undefined);
+  assert.equal(stored(TRIPS).get('day').plans?.[key], undefined, 'the plan from before the step is dropped');
+  assert.equal(stored(TRIPS).get('wakeAt'), undefined, 'and so is the wake worked out with it');
+  assert.equal(stored(TRIPS).get('day').watch, undefined);
 });
 
 test('the Trip object saves a plan only from the revision of the trip it reads: every write moves it on', async () => {
@@ -675,40 +593,19 @@ test('a trip reset to nothing still has its plan saved: the request reads the re
   const first = await next(phone);
   const key = first.card.step?.trip;
   assert.ok(key);
-  const storage = () => [...TRIPS.instances.values()][0].storage._map;
-  const TRIP = TRIPS.get([...TRIPS.instances.keys()][0]);
-  const post = (body) =>
-    TRIP.fetch('https://trip/update', {
-      method: 'POST',
-      body: JSON.stringify({ date: sgtDate(Date.now()), deleteAt: endOfDayMs(Date.now()), ...body }),
-    });
-  await post({ items: [{ key, rec: { kind: 'waiting', at: Date.now() } }] });
-  await post({ items: [{ key, rec: null }] });
-  storage().delete('wakeAt');
-  const { watch: _w, ...rest } = storage().get('day');
-  storage().set('day', rest);
+  await tripUpdate(TRIPS, { items: [{ key, rec: { kind: 'waiting', at: Date.now() } }] });
+  await tripUpdate(TRIPS, { items: [{ key, rec: null }] });
+  stored(TRIPS).delete('wakeAt');
+  const { watch: _w, ...rest } = stored(TRIPS).get('day');
+  stored(TRIPS).set('day', rest);
 
   clock(Date.parse(first.leave.at) - 2 * 60_000);
   await next(phone);
-  assert.ok(storage().get('day').plans?.[key], 'time to go saves the plan');
+  assert.ok(stored(TRIPS).get('day').plans?.[key], 'time to go saves the plan');
 });
 
 test("the Trip object tells an iPhone too: the notification in the account's words, and its Live Activity", async () => {
-  const { privateKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  const der = Buffer.from(await crypto.subtle.exportKey('pkcs8', privateKey)).toString('base64');
-  const apple = [];
-  const wrap = (f) => async (input, init) => {
-    const url = String(typeof input === 'string' ? input : input.url);
-    if (!url.startsWith('https://api.push.apple.com/')) return f(input, init);
-    apple.push({ url, type: init.headers['apns-push-type'], body: JSON.parse(init.body) });
-    return new Response(null);
-  };
-  const extra = {
-    APNS_KEY: `-----BEGIN PRIVATE KEY-----\n${der}\n-----END PRIVATE KEY-----`,
-    APNS_KEY_ID: 'K',
-    APNS_TEAM_ID: 'T',
-    APNS_TOPIC: 'sh.rcn.terminus',
-  };
+  const { apple, wrap, extra } = await fakeApple();
   const { call, cookie, phone, next, wakeUntil } = await setup({ push: false, wrap, extra });
   await call('/api/me/profile', { method: 'PUT', cookie, body: { ...PROFILE, lang: 'zh' } });
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: `apns:${'ab'.repeat(32)}` } });
@@ -768,13 +665,12 @@ test("time to go starts an iPhone's Live Activity by push, once per trip; with i
     apple.some((p) => p.type === 'alert' && p.body.phase === 'due'),
     'the leave alert goes as before',
   );
-  const storage = () => [...TRIPS.instances.values()][0].storage._map;
-  assert.equal(storage().get('pushed').started.key, trip);
-  assert.equal(storage().get('pushed').started.sessions.length, 1, 'the phone it went to');
+  assert.equal(stored(TRIPS).get('pushed').started.key, trip);
+  assert.equal(stored(TRIPS).get('pushed').started.sessions.length, 1, 'the phone it went to');
 
-  storage().set('pushed', { ...storage().get('pushed'), phase: 'idle' });
+  stored(TRIPS).set('pushed', { ...stored(TRIPS).get('pushed'), phase: 'idle' });
   apple.length = 0;
-  storage().set('wakeAt', Date.now());
+  stored(TRIPS).set('wakeAt', Date.now());
   await TRIPS.fireAlarms();
   assert.ok(
     apple.some((p) => p.type === 'alert' && p.body.phase === 'due'),
@@ -783,9 +679,9 @@ test("time to go starts an iPhone's Live Activity by push, once per trip; with i
   assert.deepEqual(starts(), [], 'but not started again');
 
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: APNS, alerts: true, live: false } });
-  storage().set('pushed', { ...storage().get('pushed'), phase: 'idle', started: undefined });
+  stored(TRIPS).set('pushed', { ...stored(TRIPS).get('pushed'), phase: 'idle', started: undefined });
   apple.length = 0;
-  storage().set('wakeAt', Date.now());
+  stored(TRIPS).set('wakeAt', Date.now());
   await TRIPS.fireAlarms();
   assert.ok(apple.some((p) => p.type === 'alert' && p.body.phase === 'due'));
   assert.deepEqual(starts(), [], 'turned off on the phone: its token goes, and a new trip starts nothing');
@@ -839,19 +735,18 @@ test("a Live Activity's start that didn't go is tried again at the next wake, wi
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: START } });
   await next(phone);
   await wakeUntil(() => apple.some((p) => p.type === 'alert' && p.body.phase === 'due'));
-  const storage = () => [...TRIPS.instances.values()][0].storage._map;
-  assert.equal(storage().get('pushed').phase, 'due', 'the alert went, so the phase counts as pushed');
-  assert.equal(storage().get('pushed').started.retry, true);
-  assert.deepEqual(storage().get('pushed').started.sessions, []);
+  assert.equal(stored(TRIPS).get('pushed').phase, 'due', 'the alert went, so the phase counts as pushed');
+  assert.equal(stored(TRIPS).get('pushed').started.retry, true);
+  assert.deepEqual(stored(TRIPS).get('pushed').started.sessions, []);
 
   refuse = false;
   apple.length = 0;
-  storage().set('wakeAt', Date.now());
+  stored(TRIPS).set('wakeAt', Date.now());
   await TRIPS.fireAlarms();
   assert.equal(apple.filter((p) => p.body.aps?.event === 'start').length, 1, 'started now');
   assert.ok(!apple.some((p) => p.type === 'alert'), 'the alert not sent again');
-  assert.equal(storage().get('pushed').started.retry, undefined);
-  assert.equal(storage().get('pushed').started.sessions.length, 1);
+  assert.equal(stored(TRIPS).get('pushed').started.retry, undefined);
+  assert.equal(stored(TRIPS).get('pushed').started.sessions.length, 1);
 });
 
 test('with APNs off and Android push on, an iPhone alone is nobody to tell: the Trip object stops waking', async () => {
@@ -861,11 +756,10 @@ test('with APNs off and Android push on, an iPhone alone is nobody to tell: the 
   await next(phone);
   const at = alarm();
   assert.ok(at !== undefined);
-  const day = () => [...TRIPS.instances.values()][0].storage._map;
   clock(at);
   await TRIPS.fireAlarms();
-  assert.equal(day().get('wakeAt'), undefined, 'no wake left: only midnight');
-  assert.equal(alarm(), day().get('deleteAt'));
+  assert.equal(stored(TRIPS).get('wakeAt'), undefined, 'no wake left: only midnight');
+  assert.equal(alarm(), stored(TRIPS).get('deleteAt'));
   assert.equal(fcm.sent.length, 0);
 });
 
@@ -1010,14 +904,13 @@ test('a Live Activity whose end could not be sent is ended at a later wake', asy
   const at = alarm();
   clock(at);
   await errorsOf(() => TRIPS.fireAlarms());
-  const storage = () => [...TRIPS.instances.values()][0].storage._map;
-  assert.ok(storage().get('pushed').live, 'Apple down for the end: not noted as ended');
-  assert.ok(alarm() < storage().get('deleteAt'), 'a wake before midnight');
+  assert.ok(stored(TRIPS).get('pushed').live, 'Apple down for the end: not noted as ended');
+  assert.ok(alarm() < stored(TRIPS).get('deleteAt'), 'a wake before midnight');
   down = false;
   clock(at + 15 * 60_000);
   await wakeUntil(() => apple.some((p) => p.type === 'liveactivity'), 10);
   assert.equal(apple.find((p) => p.type === 'liveactivity').body.aps.event, 'end');
-  assert.equal(storage().get('pushed').live, undefined, 'back up, the pause over: the end goes');
+  assert.equal(stored(TRIPS).get('pushed').live, undefined, 'back up, the pause over: the end goes');
 });
 
 test('each wake logs how fresh its card was: the gap since the last, the feed age, the leave-by moving', async () => {
@@ -1188,15 +1081,20 @@ test('the week before a semester, push users with an older timetable are reminde
   assert.equal(await remindTerm(env, Date.now()), 0, 'no timetable to bring up to date');
 });
 
-test('a semester reminder for someone with no device left to reach is not tried again', async () => {
-  const { call, phone, env, clock } = await setup();
-  await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
+function oldTimetable(env) {
   const p = {
     ...JSON.parse(env.DB._db.prepare('SELECT json FROM profiles').get().json),
     trips: [{ day: THU, arriveByMin: 600, to: 'UTOWN', label: 'GEA1000' }],
     term: { acadYear: '2025/2026', semester: 2 },
   };
   env.DB._db.prepare('UPDATE profiles SET json = ?').run(JSON.stringify(p));
+  return p;
+}
+
+test('a semester reminder for someone with no device left to reach is not tried again', async () => {
+  const { call, phone, env, clock } = await setup();
+  await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
+  oldTimetable(env);
   clock(Date.parse('2026-08-04T10:30:00+08:00'));
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init) =>
@@ -1214,12 +1112,7 @@ test('a semester reminder for someone with no device left to reach is not tried 
 test('a semester reminder that reaches nobody is tried again; one whose mark cannot be saved is not sent', async () => {
   const { call, phone, fcm, env, clock } = await setup();
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
-  const p = {
-    ...JSON.parse(env.DB._db.prepare('SELECT json FROM profiles').get().json),
-    trips: [{ day: THU, arriveByMin: 600, to: 'UTOWN', label: 'GEA1000' }],
-    term: { acadYear: '2025/2026', semester: 2 },
-  };
-  env.DB._db.prepare('UPDATE profiles SET json = ?').run(JSON.stringify(p));
+  oldTimetable(env);
   clock(Date.parse('2026-08-04T10:30:00+08:00'));
   const quiet = console.error;
   console.error = () => {};
@@ -1249,12 +1142,7 @@ test('a semester reminder that never gets through holds up no one after it, and 
   const { call, phone, fcm, env, clock } = await setup();
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-broken' } });
   const db = env.DB._db;
-  const p = {
-    ...JSON.parse(db.prepare('SELECT json FROM profiles').get().json),
-    trips: [{ day: THU, arriveByMin: 600, to: 'UTOWN', label: 'GEA1000' }],
-    term: { acadYear: '2025/2026', semester: 2 },
-  };
-  db.prepare('UPDATE profiles SET json = ?').run(JSON.stringify(p));
+  const p = oldTimetable(env);
   const later = 'zzzz-later';
   db.prepare("INSERT INTO users (id, email, created, last_seen, via) VALUES (?, 'later@u.nus.edu', 0, 0, 'web')").run(later);
   db.prepare('INSERT INTO profiles (user_id, json, updated) VALUES (?, ?, 0)').run(later, JSON.stringify(p));
@@ -1301,12 +1189,7 @@ test('a run whose retried and new semester reminders all fail keeps every one of
   const { call, phone, env, clock } = await setup();
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
   const db = env.DB._db;
-  const p = {
-    ...JSON.parse(db.prepare('SELECT json FROM profiles').get().json),
-    trips: [{ day: THU, arriveByMin: 600, to: 'UTOWN', label: 'GEA1000' }],
-    term: { acadYear: '2025/2026', semester: 2 },
-  };
-  db.prepare('UPDATE profiles SET json = ?').run(JSON.stringify(p));
+  const p = oldTimetable(env);
   for (let i = 0; i < 400; i++) {
     const id = `zzzz-${String(i).padStart(3, '0')}`;
     db.prepare("INSERT INTO users (id, email, created, last_seen, via) VALUES (?, ?, 0, 0, 'web')").run(id, `${id}@u.nus.edu`);
@@ -1341,12 +1224,7 @@ test('a run whose retried and new semester reminders all fail keeps every one of
 test('a retried semester reminder is not sent twice when the retry list cannot be saved', async () => {
   const { call, phone, fcm, env, clock } = await setup();
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
-  const p = {
-    ...JSON.parse(env.DB._db.prepare('SELECT json FROM profiles').get().json),
-    trips: [{ day: THU, arriveByMin: 600, to: 'UTOWN', label: 'GEA1000' }],
-    term: { acadYear: '2025/2026', semester: 2 },
-  };
-  env.DB._db.prepare('UPDATE profiles SET json = ?').run(JSON.stringify(p));
+  oldTimetable(env);
   const start = Date.parse('2026-08-04T10:30:00+08:00');
   clock(start);
   const quiet = console.error;
@@ -1377,13 +1255,8 @@ test('a retried semester reminder is not sent twice when the retry list cannot b
 test('a retried semester reminder reads the profile again: imported since, nothing; a new language, in that one', async () => {
   const { call, phone, fcm, env, clock } = await setup();
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
-  const p = {
-    ...JSON.parse(env.DB._db.prepare('SELECT json FROM profiles').get().json),
-    trips: [{ day: THU, arriveByMin: 600, to: 'UTOWN', label: 'GEA1000' }],
-    term: { acadYear: '2025/2026', semester: 2 },
-  };
+  const p = oldTimetable(env);
   const setProfile = (extra) => env.DB._db.prepare('UPDATE profiles SET json = ?').run(JSON.stringify({ ...p, ...extra }));
-  setProfile({});
   const start = Date.parse('2026-08-04T10:30:00+08:00');
   const quiet = console.error;
   console.error = () => {};
@@ -1420,8 +1293,7 @@ test('a retried semester reminder reads the profile again: imported since, nothi
   }
 });
 
-test('which apps fetch the reminder words themselves: Android from 2.5.0', async () => {
-  const { fetchesNotice } = await import('../src/push/push.ts');
+test('which apps fetch the reminder words themselves: Android from 2.5.0', () => {
   for (const c of ['android/2.5.0', 'android/2.5.0-beta.1', 'android/2.10.0', 'android/3.0.0']) assert.equal(fetchesNotice(c), true, c);
   for (const c of ['android/2.4.2', 'android/2.4.10', 'android/1.9.9', 'mac/3.0.0', 'web', null, ''])
     assert.equal(fetchesNotice(c), false, String(c));

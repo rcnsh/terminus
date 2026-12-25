@@ -24,7 +24,7 @@ import { type DayRecord, dayState, leaveOf, offStop, sgtDate } from '../answer/t
 import { ASSUME_MS } from '../answer/phase.ts';
 import { m } from '../i18n.ts';
 
-export type DayStatus = 'done' | 'now' | 'next' | 'later' | 'skipped';
+export type DayStatus = 'done' | 'now' | 'next' | 'later';
 
 export interface DayItem {
   kind: 'class' | 'home';
@@ -197,7 +197,6 @@ export async function dayPlan(
 }
 
 export function dayLine(it: DayItem, h12: boolean): string | null {
-  if (it.status === 'skipped') return m().notGoing;
   if (it.status === 'done') return null;
   const at = (iso: string) => clockAt(Date.parse(iso), h12);
   if (it.onBus) {

@@ -158,10 +158,6 @@ export function forgetAppVersion(env: Env): void {
   versionMemo.clear(env);
 }
 
-export function mintWith(env: Env, version: string, nowMs: number = Date.now()): Promise<Session> {
-  return mint(env, nowMs, version);
-}
-
 export async function getSession(
   env: Env,
   nowMs: number = Date.now(),
@@ -252,7 +248,7 @@ export async function renewSession(env: Env, nowMs: number, rejected: Session, o
   return getSession(env, nowMs, { force: true, onMint }).catch(() => null);
 }
 
-async function mint(env: Env, nowMs: number, version: string): Promise<Session> {
+export async function mint(env: Env, nowMs: number, version: string): Promise<Session> {
   const sent = JSON.stringify({
     deviceid: await deviceId(env),
     ipaddr: PLACEHOLDER_IP,

@@ -247,7 +247,6 @@ test("wide Settings keeps the phone's grouped cards and chevrons, and Now's foot
 
 test("a kept older /app/ without the rail's place still starts: the app makes it, ahead of the header", () => {
   const src = read('app/app.js');
-  assert.doesNotMatch(src, /render\([^\n]*getElementById\('rail'\)\)/);
   assert.match(src, /render\(html`<\$\{Rail\} \/>`, railRoot\(\)\);/);
   const fn = src.slice(src.indexOf('function railRoot() {'), src.indexOf('\n}\n', src.indexOf('function railRoot() {')) + 2);
   const railRoot = new Function(`${fn}; return railRoot;`)();

@@ -2,15 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import NEW_PROFILE from '../../../fixtures/setup/profile.json' with { type: 'json' };
-import { buildCampusMap, buildDestinations } from '../../api/src/map/campus.ts';
-import { GRAPH } from '../../api/src/answer/graph.ts';
-import { residenceList } from '../../api/src/answer/residences.ts';
+import { CAMPUS } from './_campus.mjs';
 import { CARD, drawn, visit } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { settle } from './_dom.mjs';
 
-const map = buildCampusMap(GRAPH);
-const CAMPUS = { stops: map.stops, routes: map.routes, destinations: buildDestinations(GRAPH), residences: residenceList() };
 const MADE = {
   ok: true,
   me: { email: null, anonymous: true, onboarding: 'full' },
@@ -29,9 +25,7 @@ const unhandled = [];
 process.on('unhandledRejection', (err) => unhandled.push(err));
 
 async function openAccount({ search = '?next=/app/', me = null, tab = {} } = {}) {
-  globalThis.sessionStorage?.clear?.();
   const { load } = visit(`https://terminus.run/account/${search}`, '<main id="root"></main><nav id="who"></nav>');
-  sessionStorage.clear();
   for (const [key, value] of Object.entries(tab)) sessionStorage.setItem(key, value);
   Object.defineProperty(document, 'readyState', { value: 'complete', configurable: true });
   const registered = [];
@@ -78,7 +72,6 @@ async function openAccount({ search = '?next=/app/', me = null, tab = {} } = {})
   let left = null;
   let reloads = 0;
   Object.defineProperty(location, 'reload', { value: () => reloads++, configurable: true });
-  const replace = location.replace.bind(location);
   Object.defineProperty(location, 'replace', { value: (to) => (left = to), configurable: true });
   return {
     asked,
@@ -97,7 +90,6 @@ async function openAccount({ search = '?next=/app/', me = null, tab = {} } = {})
       for (const f of heard) f({ data: { kind: 'campus', status: 401 } });
       await settle(20);
     },
-    replace,
     tapStart: () => click($('.signin-alt .link-btn')),
     next: () => click($('.ob-actions .btn.accent')),
     skipLink: () => $('.ob-top .link-btn'),
@@ -176,6 +168,7 @@ test('a step does not wait for its save, and the last tap saves with what is sti
   await saved(s.puts()[1], 2);
   await pass(240);
   assert.equal(s.left(), '/app/');
+  assert.equal(s.say(), null);
 });
 
 for (const [name, fail, reason] of [
@@ -244,21 +237,6 @@ test('the list of halls: a skeleton while it comes, gone after a failure, and as
   assert.match(s.$('.ob-common').textContent, /UTown Residence/);
 });
 
-test('Skip setup before the reply waits, busy, then saves and goes to the app', async () => {
-  const s = await openAccount();
-  await s.tapStart();
-  await s.click(s.skipLink());
-  assert.equal(s.skipLink().disabled, true);
-  assert.equal(s.accounts().length, 1);
-  await landed(s);
-  assert.equal(s.puts().length, 1);
-  assert.deepEqual(s.puts()[0].body.seen, ['onboarding']);
-  await saved(s.puts()[0]);
-  await pass(240);
-  assert.equal(s.left(), '/app/');
-  assert.equal(s.say(), null);
-});
-
 const stepsInert = (s) => s.$('.ob-card').hasAttribute('inert');
 const clock24 = () => document.querySelector('input[name="ob-clock"][value="24"]');
 const lastButton = () => document.querySelector('.ob-actions .btn.accent');
@@ -302,6 +280,7 @@ for (const [name, reach, button, saves] of [
     for (let i = 0; i < s.puts().length; i++) await saved(s.puts()[i], i + 1);
     await pass(500);
     assert.equal(s.left(), '/app/');
+    assert.equal(s.say(), null);
     assert.equal(s.accounts().length, 1);
     assert.deepEqual(
       s.puts().map((put) => put.body.seen),

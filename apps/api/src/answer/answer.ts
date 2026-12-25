@@ -3,18 +3,8 @@ import { STEP, WALK } from '../config.ts';
 import { getArrivals } from '../feeds/fms.ts';
 import { getPublicArrivals } from '../feeds/lta.ts';
 import { publicCodeOf, shuttleCalls, svcName } from './public.ts';
-import { buildAnswer, shortStop } from './format.ts';
-import {
-  candidateStops,
-  confidence,
-  endWalkFromS,
-  haversineM,
-  indexGraph,
-  nearestStop,
-  pickAlt,
-  scoreOptions,
-  wholeWalk,
-} from './resolve.ts';
+import { blankAnswer, buildAnswer, shortStop } from './format.ts';
+import { candidateStops, confidence, endWalkFromS, indexGraph, nearestStop, pickAlt, scoreOptions, wholeWalk } from './resolve.ts';
 import { logAnswer, logBoard } from '../ops/analytics.ts';
 import { type LeaveInput, departureOf, departures, leaveBy, publicLeave } from './leave.ts';
 import { stepFrom } from './step.ts';
@@ -23,6 +13,7 @@ import { planTransfers } from './transfer.ts';
 import { GRAPH, GRAPH_PUBLIC } from './graph.ts';
 import { m } from '../i18n.ts';
 import { inBackground } from '../timing.ts';
+import { haversineM } from '../geo.ts';
 
 export interface MeDeps {
   answerFor: (env: Env, ctx: ExecutionContext, input: ResolveInput, label: string | null, nowMs: number) => Promise<Answer>;
@@ -110,9 +101,7 @@ export async function answerFor(
   const atVenue =
     input.lat != null && input.destAt != null && haversineM(input.lat, input.lon!, input.destAt.lat, input.destAt.lon) <= WALK.atVenueM;
   if (dest && (atDest || atVenue)) return arrivedAnswer(atDest ?? dest, destLabel, nowMs);
-  if (!cands.length) {
-    return { ...needsSetupAnswer(nowMs), label: m().noStartPoint, detail: m().noStartPointHint };
-  }
+  if (!cands.length) return blankAnswer(nowMs, m().noStartPoint, m().noStartPointHint);
 
   const transfers = planTransfers(graph, input, cands);
   const crowdLoad =
@@ -239,13 +228,5 @@ export function arrivedAnswer(stop: Stop, destLabel: string | null, nowMs: numbe
 }
 
 export function needsSetupAnswer(nowMs: number): Answer {
-  return {
-    label: m().setUp,
-    detail: m().setUpHint,
-    alt: null,
-    stop: { code: '', name: '', confidence: 0 },
-    quality: 'unknown',
-    asOf: new Date(nowMs).toISOString(),
-    arrivals: [],
-  };
+  return blankAnswer(nowMs, m().setUp, m().setUpHint);
 }

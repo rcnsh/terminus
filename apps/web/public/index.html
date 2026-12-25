@@ -52,7 +52,6 @@
     background: var(--k-bg); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow), 0 20px 50px -20px rgb(0 0 0 / 0.5); }
   .install[open] ol { animation: install-in 0.16s ease-out; }
   @keyframes install-in { from { opacity: 0; transform: translateY(-4px); } }
-  @media (prefers-reduced-motion: reduce) { .install[open] ol { animation: none; } }
   .install strong, .install a { color: var(--ink); }
   .hero-phone { display: grid; justify-items: center; margin-bottom: -170px; position: relative; z-index: 1; }
   .ground { margin-top: -24px; }
@@ -163,7 +162,6 @@
   .places figcaption { padding: 0 4px; }
   .places h3 { font-size: 1.05rem; margin-bottom: 4px; }
   .places figcaption p { color: var(--muted); font-size: 0.93rem; }
-  .shot { display: block; }
   .shot img { display: block; width: 100%; height: auto; }
   .home-screen { border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); }
   .themed > * { grid-area: 1 / 1; min-width: 0; }
@@ -209,7 +207,6 @@
   @media (max-width: 520px) {
     .setup { grid-template-columns: minmax(0, 1fr); }
   }
-  .nav-links .gh svg { display: block; }
 </style>
 <link rel="modulepreload" href="/assets/ui.js">
 <link rel="modulepreload" href="/vendor/preact-10.29.8/preact.mjs">

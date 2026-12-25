@@ -179,11 +179,7 @@ export async function notSent(db: D1Database, share: MailShare, { table, key, id
   ]);
 }
 
-export interface FormAddress {
-  blocked: number | null;
-  room: number;
-  known: number | null;
-  day_left: number;
+export interface FormAddress extends AppAddress {
   rushed: number;
 }
 

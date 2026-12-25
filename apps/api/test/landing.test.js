@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { makeBucket } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
 import { APK_BUTTON, WEB_APP_LINK, fillLanding, landingPage } from '../src/site/landing.ts';
-import { ensureUser, openSession, SESSION_COOKIE } from '../src/accounts/accounts.ts';
+import { openSession, SESSION_COOKIE } from '../src/accounts/accounts.ts';
 
 const INDEX = await readFile(new URL('../../web/public/index.html', import.meta.url), 'utf8');
 const NOW = 1_790_000_000_000;
@@ -60,8 +60,8 @@ test('landing: the version and Account are in the page as sent', () => {
 
 test("landing: signed in by a live session only, never the file's own 304, private", async () => {
   const db = makeD1();
-  const user = await ensureUser(db, 'you@u.nus.edu', NOW);
-  const token = await openSession(db, user.id, 'web', null, NOW);
+  db._db.prepare("INSERT INTO users (id, email, created, last_seen) VALUES ('u', 'you@u.nus.edu', ?, ?)").run(NOW, NOW);
+  const token = await openSession(db, 'u', 'web', null, NOW);
   const env = { DB: db, FILES: downloads({ version: '2.4.2' }) };
   const get = (cookie) =>
     landingPage(
@@ -91,8 +91,8 @@ test('landing: no release yet leaves the version to the page', async () => {
 
 test('landing: a copy that is still what would be sent gets a 304; a change to anything in it, the page', async () => {
   const db = makeD1();
-  const user = await ensureUser(db, 'you@u.nus.edu', NOW);
-  const token = await openSession(db, user.id, 'web', null, NOW);
+  db._db.prepare("INSERT INTO users (id, email, created, last_seen) VALUES ('u', 'you@u.nus.edu', ?, ?)").run(NOW, NOW);
+  const token = await openSession(db, 'u', 'web', null, NOW);
   const cookie = `${SESSION_COOKIE}=${token}`;
   const env = { DB: db, FILES: downloads({ version: '2.4.2' }) };
   const get = (headers = {}, e = env, now = NOW) =>

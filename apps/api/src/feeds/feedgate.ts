@@ -2,6 +2,7 @@ import type { Env } from '../types.ts';
 import { TTL } from '../config.ts';
 import { inBackground } from '../timing.ts';
 import { probeAnswer } from '../whereabouts.ts';
+import { within } from '../within.ts';
 
 export class GateBusy extends Error {}
 
@@ -23,6 +24,7 @@ export async function throughGate<T>(env: Env, ctx: ExecutionContext, key: strin
       ask('/claim', { freshMs, askedAt: Date.now() }).then((r) =>
         r.ok ? (r.json() as Promise<Claim<T>>) : Promise.reject(new Error(`gate ${r.status}`)),
       ),
+      () => new Error('the gate did not answer'),
     );
   } catch {
     return fetch();
@@ -34,28 +36,12 @@ export async function throughGate<T>(env: Env, ctx: ExecutionContext, key: strin
   const { claimed } = claim;
   try {
     const value = await fetch();
-    ctx.waitUntil(
-      inBackground(() => ask('/put', { claimed, value })).then(
-        () => {},
-        () => {},
-      ),
-    );
+    ctx.waitUntil(inBackground(() => ask('/put', { claimed, value })).catch(() => {}));
     return value;
   } catch (err) {
-    ctx.waitUntil(
-      inBackground(() => ask('/put', { claimed, value: null })).then(
-        () => {},
-        () => {},
-      ),
-    );
+    ctx.waitUntil(inBackground(() => ask('/put', { claimed, value: null })).catch(() => {}));
     throw err;
   }
-}
-
-function within<T>(ms: number, p: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('the gate did not answer')), ms)));
-  return Promise.race([p, late]).finally(() => clearTimeout(timer!));
 }
 
 interface Held {

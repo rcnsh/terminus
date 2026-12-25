@@ -53,6 +53,25 @@ which is wider. An address the website doesn't have, asked for by a browser, get
 plain 404. `/docs` takes its bar's band from pagesky.ts, at Singapore's
 hour.
 
+On a wide screen the `/docs` page never scrolls: only Stoplight Elements
+scrolls inside it, beside its menu. Under 768 px, where Elements turns its
+menu into a drawer, the page itself scrolls. Chrome's toolbar lies over a
+page rather than shrinking it and moves away only when the page scrolls, so
+docs scrolling inside a fixed page end under the toolbar. Our bar and
+Elements' own (76 + 60 px) stay fixed over the top, and `scroll-padding-top`
+is their sum, so a menu entry scrolled into view stops below them. Elements'
+mobile bar has no `z-index` and no `top`, so docs.ts gives it both: over the
+sticky schema headings (z-index 10) and right under our bar. Elements leaves
+64 px under the docs, and 40 more under the overview, for a box that scrolls
+inside a tall screen; on a phone that is cut to 16 px. Inputs are 16 px,
+since iOS Safari zooms in on a smaller one and stays zoomed. The menu drawer
+is fixed and `100vh` tall, which Chrome measures with its toolbar hidden,
+and it scrolls inside itself, so the toolbar never moves: the drawer ends
+with padding as tall as the browser's bars (large viewport minus small) and
+the phone's own bar, plus 16 px. The hills along the bar's foot are drawn
+at their own size, 4000 px wide, so a wider bar shows more of them, not
+bigger ones.
+
 The landing page is sent with the current release's version (from
 `latest.json`, read from R2 on every request, so a release shows at once) and, for someone with a live
 session, Account in place of Sign in, both written in by `src/site/landing.ts`
@@ -3610,8 +3629,8 @@ tally or lookup is logged and the answer goes on without it.
   cut of "No bus · walk 27 min" would garble. `shortClock` makes "9:38p",
   and `clockAt` puts a no-break space before AM/PM so a line never ends
   between them.
-- `LABEL_TARGET` (16): the answer's `label` is capped at 40 characters,
-  but a small home-screen widget shows about 12 to 16 (`fitsTile`).
+- The answer's `label` is capped at 40 characters, but a small
+  home-screen widget shows about 12 to 16.
   `isoSeconds` writes whole-second ISO times: Swift's default
   `ISO8601DateFormatter` rejects the `.000` `toISOString` adds. The whole
   walk is worded "walking 18 min", since "walk" reads as the walk to a bus.

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { installGlobals, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
+import { quietly } from './_quiet.mjs';
 import { getArrivals, renewToken } from '../src/feeds/fms.ts';
 import { getPublicArrivals } from '../src/feeds/lta.ts';
 import { GRAPH_PUBLIC } from '../src/answer/graph.ts';
@@ -23,16 +24,6 @@ const rsa = { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: ne
 const GOOGLE = { FCM_SERVICE_ACCOUNT: JSON.stringify({ project_id: 'p', client_email: 'a@b.c', private_key: await pem(rsa) }) };
 const iphone = (i) => `apns:${String(i).padStart(64, '0')}`;
 const android = (i) => `fcm:${i}`;
-
-const quietly = async (fn) => {
-  const { error, warn, log } = console;
-  console.error = console.warn = console.log = () => {};
-  try {
-    return await fn();
-  } finally {
-    Object.assign(console, { error, warn, log });
-  }
-};
 
 const withCalls = (calls, fn) => withTiming(new RequestTiming(), () => keepingBack(CALLS_ALLOWED - calls, fn));
 

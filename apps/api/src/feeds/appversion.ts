@@ -25,15 +25,15 @@ export function versionString(v: Version): string {
   return `univus_android_${v.name}_${v.code}`;
 }
 
-export function compareNames(a: string, b: string): number {
-  const pa = a.split('.').map(Number);
-  const pb = b.split('.').map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+export function compareNums(a: number[], b: number[]): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
     if (d) return d;
   }
   return 0;
 }
+
+export const compareNames = (a: string, b: string): number => compareNums(a.split('.').map(Number), b.split('.').map(Number));
 
 const newer = (v: Version, than: Version) => compareNames(v.name, than.name) > 0 || (v.name === than.name && v.code > than.code);
 

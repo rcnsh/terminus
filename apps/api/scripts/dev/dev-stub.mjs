@@ -300,84 +300,77 @@ async function serve(req, res) {
         req.on('data', (c) => chunks.push(c));
         req.on('end', () => r(Buffer.concat(chunks)));
       });
+  const say = (status, reply, indent) => {
+    const text = typeof reply === 'string';
+    res.writeHead(status, { 'content-type': text ? 'text/plain' : 'application/json' });
+    res.end(text ? reply : JSON.stringify(reply, null, indent));
+  };
   if (req.method === 'GET' && req.url === '/__stub/trips') {
     const out = [...TRIPS.instances.entries()].map(([id, o]) => ({
       id,
       alarm: TRIPS.alarms.has(id) ? new Date(TRIPS.alarms.get(id)).toISOString() : null,
       storage: Object.fromEntries(o.storage._map.entries()),
     }));
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(out, null, 1));
-    return;
+    return say(200, out, 1);
   }
   if (req.method === 'GET' && req.url === '/__stub/feeds') {
-    res.writeHead(200, { 'content-type': 'application/json' });
-    return res.end(JSON.stringify(feedCalls));
+    return say(200, feedCalls);
   }
   if (req.method === 'GET' && req.url === '/__stub/push') {
     const rows = db._db.prepare('SELECT name, push_token FROM sessions WHERE push_token IS NOT NULL').all();
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(rows.map((r) => ({ name: r.name, token: `${r.push_token.slice(0, 8)}…` }))));
-    return;
+    return say(
+      200,
+      rows.map((r) => ({ name: r.name, token: `${r.push_token.slice(0, 8)}…` })),
+    );
   }
   if (req.method === 'POST' && req.url === '/__stub/session') {
     const token = await openSession(db, 'test-user', 'device', 'Stub device', stubNow(), { platform: null, client: null });
-    res.writeHead(200, { 'content-type': 'application/json' });
-    return res.end(JSON.stringify({ token, email: 'you@u.nus.edu' }));
+    return say(200, { token, email: 'you@u.nus.edu' });
   }
   if (req.method === 'POST' && req.url.startsWith('/__stub/timelapse')) {
     const minutes = Number(new URL(req.url, 'http://x').searchParams.get('minutes') ?? 60);
     const polls = await fastForward(minutes);
-    res.writeHead(200, { 'content-type': 'text/plain' });
-    return res.end(`recorded ${minutes} min (${polls} polls); now ${new Date(stubNow()).toISOString()}\n`);
+    return say(200, `recorded ${minutes} min (${polls} polls); now ${new Date(stubNow()).toISOString()}\n`);
   }
   if (req.method === 'POST' && req.url.startsWith('/__stub/hours')) {
     realHours(new URL(req.url, 'http://x').searchParams.get('real') === '1');
     forgetFeeds();
-    res.writeHead(200, { 'content-type': 'text/plain' });
-    return res.end('ok\n');
+    return say(200, 'ok\n');
   }
   if (req.method === 'POST' && req.url === '/__stub/reset') {
     skipMs = process.env.STUB_NOW ? Date.parse(process.env.STUB_NOW) - realNow() : 0;
     frozenAt = null;
     realHours(process.env.STUB_HOURS === 'real');
     forgetFeeds();
-    res.writeHead(200, { 'content-type': 'text/plain' });
-    return res.end(`now ${new Date(stubNow()).toISOString()}\n`);
+    return say(200, `now ${new Date(stubNow()).toISOString()}\n`);
   }
   if (req.method === 'POST' && req.url.startsWith('/__stub/class')) {
     const inMin = Number(new URL(req.url, 'http://x').searchParams.get('in') ?? 50);
     const row = db._db.prepare('SELECT json FROM profiles WHERE user_id = ?').get('test-user');
     const saved = { ...(row ? JSON.parse(row.json) : profile), manual: [classIn(inMin)] };
     db._db.prepare('UPDATE profiles SET json = ? WHERE user_id = ?').run(JSON.stringify(saved), 'test-user');
-    res.writeHead(200, { 'content-type': 'text/plain' });
-    return res.end(`class at ${saved.manual[0].arriveByMin} min past midnight\n`);
+    return say(200, `class at ${saved.manual[0].arriveByMin} min past midnight\n`);
   }
   if (req.method === 'POST' && req.url.startsWith('/__stub/skip')) {
     const min = Number(new URL(req.url, 'http://x').searchParams.get('min') ?? 0);
     if (!Number.isFinite(min)) {
-      res.writeHead(400, { 'content-type': 'text/plain' });
-      return res.end('min must be a number of minutes\n');
+      return say(400, 'min must be a number of minutes\n');
     }
     skipMs += min * 60_000;
-    res.writeHead(200, { 'content-type': 'text/plain' });
-    return res.end(`now ${new Date(stubNow()).toISOString()}\n`);
+    return say(200, `now ${new Date(stubNow()).toISOString()}\n`);
   }
   if (req.method === 'POST' && req.url.startsWith('/__stub/at')) {
     const at = Date.parse(new URL(req.url, 'http://x').searchParams.get('t') ?? '');
     if (Number.isNaN(at)) {
-      res.writeHead(400, { 'content-type': 'text/plain' });
-      return res.end('t must be an ISO time, such as 2026-10-07T13:30:00Z\n');
+      return say(400, 't must be an ISO time, such as 2026-10-07T13:30:00Z\n');
     }
     skipMs = at - (frozenAt ?? realNow());
     forgetFeeds();
-    res.writeHead(200, { 'content-type': 'text/plain' });
-    return res.end(`now ${new Date(stubNow()).toISOString()}\n`);
+    return say(200, `now ${new Date(stubNow()).toISOString()}\n`);
   }
   if (req.method === 'POST' && (req.url === '/__stub/freeze' || req.url === '/__stub/thaw')) {
     frozenAt = req.url.endsWith('freeze') ? realNow() : null;
-    res.writeHead(200, { 'content-type': 'text/plain' });
-    return res.end(frozenAt ? `frozen at ${new Date(frozenAt).toISOString()}\n` : 'running\n');
+    return say(200, frozenAt ? `frozen at ${new Date(frozenAt).toISOString()}\n` : 'running\n');
   }
   const headers = { ...req.headers };
   if (headers.cookie) headers.cookie = headers.cookie.replace(/(^|;\s*)tm_dev=/, `$1${DEV_COOKIE}=`);

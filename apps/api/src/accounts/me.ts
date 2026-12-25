@@ -65,7 +65,6 @@ import {
   dayRowCurrent,
   knownDay,
   loadDay,
-  saveSignals,
   sgtDate,
   updateTrip,
 } from '../answer/trip.ts';
@@ -73,12 +72,12 @@ import { readsDayRows } from '../answer/triprow.ts';
 import { type PlateLookup, applySignal } from '../answer/signal.ts';
 import { setLiveToken, setPushToken, setStartToken } from '../push/push.ts';
 import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
-import { WEB_PREFIX, parseSubscription, vapidPublicKey, webPushEnabled } from '../push/webpush.ts';
+import { WEB_PREFIX, concat, parseSubscription, vapidPublicKey, webPushEnabled } from '../push/webpush.ts';
 import { NO_PREFS, type PrefKind, clearHistory, choicesAndHistory, listPrefs, outcomeWrite, setPref } from './outcomes.ts';
 import { ImportInputError, parseShareUrl, resolveTrips } from '../timetable/nusmods.ts';
 import { fromStored } from '../text.ts';
 import { termName } from '../timetable/calendar.ts';
-import { loadCalendar } from '../timetable/calendarsync.ts';
+import { isDate, loadCalendar } from '../timetable/calendarsync.ts';
 import { NEARBY_LATER, boardAsOf, boardAt, displayName, indexGraph, nearbyDest, nearbyRow } from '../answer/resolve.ts';
 import { type ServiceBoard, departuresFrom } from '../answer/departures.ts';
 import { stopVia, viaText } from '../answer/via.ts';
@@ -230,13 +229,7 @@ export async function readCapped(req: Request, max: number): Promise<string | nu
     }
     parts.push(value);
   }
-  const all = new Uint8Array(size);
-  let at = 0;
-  for (const p of parts) {
-    all.set(p, at);
-    at += p.byteLength;
-  }
-  return new TextDecoder().decode(all);
+  return new TextDecoder().decode(concat(...parts));
 }
 
 const DAY_SPENT =
@@ -254,10 +247,7 @@ const limited = (env: Env, req: Request, scope: string) => refuses(env.RL_AUTH, 
 
 const startsLimited = (env: Env, req: Request) => refuses(env.RL_ANON_IP, `anon:${clientKey(req)}`);
 
-async function pairBusy(env: Env): Promise<boolean> {
-  if (!env.RL_PAIR) return false;
-  return !(await env.RL_PAIR.limit({ key: 'pair:global' })).success;
-}
+const pairBusy = (env: Env) => refuses(env.RL_PAIR, 'pair:global');
 
 async function pushLang(db: D1Database, userId: string): Promise<Lang> {
   const chosen = ((await loadProfileJson(db, userId).catch(() => null)) as { lang?: unknown } | null)?.lang;
@@ -504,16 +494,14 @@ export const ME_ROUTES: MeRoute[] = [
       const body = await readJson(req);
       const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => {
         const saved = typeof body?.place === 'string' ? profile.places.find((p) => p.key === body.place) : undefined;
-        const dest = saved ? { to: saved.to, label: saved.label } : typeof body?.to === 'string' ? resolveTo(GRAPH, body.to) : null;
+        const dest = saved ? { to: saved.to, label: saved.label } : typeof body?.to === 'string' ? resolveTo(body.to) : null;
         if (!dest) return json({ error: "send place (a favourite's key) or to (a stop, place or room code)" }, 400);
         const atMin = body?.atMin;
         if (typeof atMin !== 'number' || !Number.isInteger(atMin) || atMin < 0 || atMin > 1439)
           return json({ error: 'atMin must be minutes past midnight, Singapore time' }, 400);
         const today = sgtDate(nowMs);
         const date = typeof body?.date === 'string' ? body.date : today;
-        const day = Date.parse(`${date}T00:00:00Z`);
-        const real = /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(day) && new Date(day).toISOString().slice(0, 10) === date;
-        if (!real || date < today || date > sgtDate(nowMs + 7 * 86_400_000))
+        if (!isDate(date) || date < today || date > sgtDate(nowMs + 7 * 86_400_000))
           return json({ error: 'date must be today or within the next week (YYYY-MM-DD)' }, 400);
         if (date === today && atMin <= sgt(nowMs).minutes) return json({ error: 'that time has passed today' }, 400);
         const given = typeof body?.label === 'string' && body.label.trim() ? body.label : dest.label;
@@ -708,7 +696,7 @@ export const ME_ROUTES: MeRoute[] = [
             : Object.entries(day?.trips ?? {})
                 .filter(([, r]) => r.away)
                 .map(([key]) => ({ key, rec: null }));
-        const changed = items.length ? saveSignals(env, session.user.id, items, nowMs) : null;
+        const changed = items.length ? updateTrip(env, session.user.id, { items }, nowMs) : null;
         const readable = changed ? onceReadable(env, session.user.id, changed, nowMs) : undefined;
         const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed ?? day });
         logSignal(env, kind);
@@ -954,10 +942,8 @@ export async function handleMe(
   if (path === '/api/auth/logout' && !fetchSite && origin && origin !== url.origin)
     return json({ error: 'that request came from another site' }, 403);
 
-  if ((path === '/auth/verify' || path === '/api/auth/config') && env.RL_PUBLIC) {
-    if (!(await env.RL_PUBLIC.limit({ key: `pub:${clientKey(req)}` })).success)
-      return json({ error: 'too many requests, slow down' }, 429, retryAfter());
-  }
+  if ((path === '/auth/verify' || path === '/api/auth/config') && (await refuses(env.RL_PUBLIC, `pub:${clientKey(req)}`)))
+    return json({ error: 'too many requests, slow down' }, 429, retryAfter());
 
   if (path === '/api/auth/config' && req.method === 'GET') {
     return json({ turnstileSiteKey: null });
@@ -1025,9 +1011,7 @@ export async function handleMe(
 
   if (path === '/api/auth/anon' && req.method === 'POST') {
     if (await startsLimited(env, req)) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-    if (env.RL_ANON && !(await env.RL_ANON.limit({ key: 'anon:global' })).success) {
-      return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
-    }
+    if (await refuses(env.RL_ANON, 'anon:global')) return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
     const { sent: body, nowMs } = await onArrival(readJson(req));
     const token = await createAnonymous(db, deviceName(body), clientWith(req, body), nowMs);
     return json({ token, ...newAccountSetup('device', nowMs) }, 201);
@@ -1037,9 +1021,7 @@ export async function handleMe(
     if (await startsLimited(env, req)) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
     const { sent: body, nowMs } = await onArrival(readJson(req));
     if (!body) return json({ error: 'that request came from another site' }, 403);
-    if (env.RL_ANON && !(await env.RL_ANON.limit({ key: 'anon:global' })).success) {
-      return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
-    }
+    if (await refuses(env.RL_ANON, 'anon:global')) return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
     const token = await createAnonymousWeb(db, nowMs);
     return json({ ok: true, ...newAccountSetup('web', nowMs) }, 201, {
       'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000),
@@ -1080,9 +1062,7 @@ export async function handleMe(
   }
 
   if ((path === '/api/auth/app/poll' || path === '/api/auth/app/code') && req.method === 'POST') {
-    if (env.RL_PUBLIC && !(await env.RL_PUBLIC.limit({ key: `poll:${clientKey(req)}` })).success) {
-      return json({ error: 'too many requests, slow down' }, 429, retryAfter(10));
-    }
+    if (await refuses(env.RL_PUBLIC, `poll:${clientKey(req)}`)) return json({ error: 'too many requests, slow down' }, 429, retryAfter(10));
     if (path === '/api/auth/app/code' && (await limited(env, req, 'appcode')))
       return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
     const { sent: body, nowMs } = await onArrival(readJson(req));
@@ -1211,10 +1191,7 @@ export async function handleMe(
   const leaving = req.method === 'DELETE' && (path === '/api/me/push' || path === '/api/me');
   if (!leaving && (await clientOutdated(env, req, nowMs))) return json(UPDATE_REQUIRED, 426);
 
-  if (env.RL_ME) {
-    const { success } = await env.RL_ME.limit({ key: `me:${session.user.id}` });
-    if (!success) return json({ error: 'too many requests, slow down' }, 429, retryAfter());
-  }
+  if (await refuses(env.RL_ME, `me:${session.user.id}`)) return json({ error: 'too many requests, slow down' }, 429, retryAfter());
   if (!route) return json({ error: 'not found' }, 404);
   if (route.access === 'web' && session.kind !== 'web') return json({ error: 'do this from the account page' }, 403);
   const rest = route.path.endsWith('/') ? path.slice(route.path.length) : '';
@@ -1287,6 +1264,9 @@ function nearbyStop<T extends object>(
 
 const STOPS_MAX = 8;
 
+const stopsReply = (stops: unknown[], arrivals: (StopArrivals | undefined)[], nowMs: number) =>
+  json({ stops, asOf: new Date(boardAsOf(arrivals, nowMs)).toISOString() });
+
 async function stopsFor(url: URL, env: Env, ctx: ExecutionContext, nowMs: number, deps: MeDeps, profile: Profile) {
   const asked = (url.searchParams.get('codes') ?? '')
     .split(',')
@@ -1326,15 +1306,8 @@ async function stopsFor(url: URL, env: Env, ctx: ExecutionContext, nowMs: number
       walkS: m === null ? null : Math.round(m / paceSpeed(profile.walkPace)),
     });
   });
-  return json({
-    stops,
-    asOf: new Date(
-      boardAsOf(
-        found.map((f) => byStop.get(f.stop.code)),
-        nowMs,
-      ),
-    ).toISOString(),
-  });
+  const arrivals = found.map((f) => byStop.get(f.stop.code));
+  return stopsReply(stops, arrivals, nowMs);
 }
 
 async function nearbyFor(url: URL, env: Env, ctx: ExecutionContext, nowMs: number, deps: MeDeps, profile: Profile) {
@@ -1370,13 +1343,6 @@ async function nearbyFor(url: URL, env: Env, ctx: ExecutionContext, nowMs: numbe
       walkS: Math.round(foot / paceSpeed(profile.walkPace)),
     }),
   );
-  return json({
-    stops,
-    asOf: new Date(
-      boardAsOf(
-        picked.map((c) => byStop.get(c.stop.code)),
-        nowMs,
-      ),
-    ).toISOString(),
-  });
+  const arrivals = picked.map((c) => byStop.get(c.stop.code));
+  return stopsReply(stops, arrivals, nowMs);
 }

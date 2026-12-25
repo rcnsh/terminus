@@ -13,10 +13,6 @@ export class Lru<K, V> {
     return this.#entries.size;
   }
 
-  has(key: K): boolean {
-    return this.#entries.has(key);
-  }
-
   get(key: K): V | undefined {
     if (!this.#entries.has(key)) return undefined;
     const value = this.#entries.get(key) as V;
@@ -30,14 +26,6 @@ export class Lru<K, V> {
     this.#entries.set(key, value);
     while (this.#entries.size > this.max) this.#entries.delete(this.#entries.keys().next().value as K);
     return this;
-  }
-
-  delete(key: K): boolean {
-    return this.#entries.delete(key);
-  }
-
-  clear(): void {
-    this.#entries.clear();
   }
 }
 

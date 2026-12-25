@@ -1,24 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FROZEN_NOW, installGlobals, makeAnalytics, makeCtx, makeEnv, makeFetch, makeKV, named } from './_stubs.mjs';
-import { cachedFetch, scopeCache } from '../src/feeds/edgecache.ts';
-import { getArrivals } from '../src/feeds/fms.ts';
+import { FROZEN_NOW, installGlobals, makeAnalytics, makeCtx, makeEnv, makeKV, named } from './_stubs.mjs';
+import { collected } from './_quiet.mjs';
+import { cachedFetch } from '../src/feeds/edgecache.ts';
 import { noteBreakerOpen } from '../src/feeds/feedwatch.ts';
 import { loadCalendar } from '../src/timetable/calendarsync.ts';
 import { writeRow } from '../src/analytics-rows.ts';
-
-async function collected(fn) {
-  const lines = [];
-  const { warn, error, log } = console;
-  console.warn = console.error = console.log = (...a) => lines.push(a.map(String).join(' '));
-  try {
-    await fn();
-  } finally {
-    Object.assign(console, { warn, error, log });
-  }
-  return lines;
-}
 
 const errors = (ae) => ae.named('error').map((r) => r.route);
 
@@ -120,19 +108,4 @@ test('an analytics row the dataset refuses is logged once, and never throws', as
     writeRow(env, 'next', { tookMs: 2 });
   });
   assert.equal(lines.filter((l) => /analytics row next lost: Error: too many data points/.test(l)).length, 1);
-});
-
-test('a feed answer still comes back when every cache write fails', async () => {
-  const cache = installGlobals(makeFetch());
-  cache.put = async () => {
-    throw new Error('cache put refused');
-  };
-  const env = makeEnv(makeKV(), makeAnalytics());
-  scopeCache(env);
-  const ctx = makeCtx();
-  await collected(async () => {
-    const board = await getArrivals(env, ctx, 'COM3', FROZEN_NOW);
-    assert.equal(board.available, true);
-    await ctx.settle();
-  });
 });

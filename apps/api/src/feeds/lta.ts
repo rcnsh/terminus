@@ -14,10 +14,8 @@ export function ltaConfigured(env: Env): boolean {
 }
 
 export class LtaRefused extends Error {
-  readonly status: number;
   constructor(status: number) {
     super(status >= 500 ? `DataMall answered HTTP ${status}` : `DataMall refused: HTTP ${status}`);
-    this.status = status;
   }
 }
 

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FROZEN_NOW, installGlobals, makeFetch } from './_stubs.mjs';
-import { KNOWN, LIMITS, world } from './_form.mjs';
+import { FROZEN_NOW } from './_stubs.mjs';
+import { KNOWN, LIMITS, byApp, byForm, world } from './_form.mjs';
+import { at } from './_held.mjs';
 import { clearAll } from './_sweeps.mjs';
 import { MAIL_TIMEOUT_MS } from '../src/accounts/accounts.ts';
 
@@ -13,9 +14,6 @@ const BUSY = 'sign-in is busy, try again in a minute';
 const UNSENT = 'could not send the email, try again later';
 const NEWCOMER = 'newcomer@u.nus.edu';
 const tagged = (i) => `victim+${i}@example.com`;
-
-const byForm = (w, email, i = 0) => w.login(email, { ip: `10.3.${i}.1` });
-const byApp = (w, email, i = 0) => w.post('/api/auth/app/start', { email, name: 'x' }, { ip: `10.2.${i}.1` });
 
 for (const [name, ask] of [
   ['the form', byForm],
@@ -185,7 +183,6 @@ test('once a share for new addresses is full, its refusals claim no inbox for a 
     const asked = () => [claims.length, w.env.RL_MAIL.used.get(key)];
     for (let i = 0; i < LIMITS.RL_MAIL + 1; i++) await ask(w, `stranger${i}@example.com`, i);
     assert.deepEqual(asked(), [31, 31], 'the first refusal has to ask');
-    const at = (ms) => installGlobals(makeFetch(), FROZEN_NOW + ms);
     at(4_999);
     const said = await Promise.all(Array.from({ length: 10 }, (_, i) => ask(w, KNOWN.replace('@', `+${i}@`), 40 + i)));
     assert.deepEqual(asked(), [31, 31]);

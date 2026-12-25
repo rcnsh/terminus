@@ -28,7 +28,6 @@ export interface Track {
   seen: number;
   doubt: number;
   offSince: number | null;
-  held?: boolean;
   shown?: { key: string; along: number };
 }
 
@@ -143,7 +142,7 @@ export function alongNear(shape: RouteShape, lat: number, lon: number, withinM: 
   return candidates(shape, { lat, lon, heading: null }, withinM).map((c) => c.along);
 }
 
-const onward = (kept: Track | null, fix: Fix, along: number, now: number, doubt = 0, held = false): Track => ({
+const onward = (kept: Track | null, fix: Fix, along: number, now: number, doubt = 0): Track => ({
   along,
   at: kept && kept.lat === fix.lat && kept.lon === fix.lon ? kept.at : now,
   lat: fix.lat,
@@ -151,7 +150,6 @@ const onward = (kept: Track | null, fix: Fix, along: number, now: number, doubt 
   seen: now,
   doubt,
   offSince: null,
-  held,
 });
 
 const best = <T>(xs: T[], better: (a: T, b: T) => boolean): T | null =>
@@ -187,7 +185,7 @@ export function follow(
       if (kept.offSince == null || now - kept.offSince < HOLD_OFF_MS) {
         return {
           place: pointAlong(shape, kept.along),
-          track: { ...kept, offSince: kept.offSince ?? now, held: true, seen: now },
+          track: { ...kept, offSince: kept.offSince ?? now, seen: now },
           kept: true,
         };
       }
@@ -216,7 +214,7 @@ export function follow(
       if (!against || doubt < DOUBT_FIXES) {
         const back = gone(c.along) < 0;
         const place = back ? pointAlong(shape, kept.along) : c;
-        return { place, track: onward(kept, fix, place.along, now, doubt, back), kept: true };
+        return { place, track: onward(kept, fix, place.along, now, doubt), kept: true };
       }
       return { place: against, track: onward(kept, fix, against.along, now), kept: false };
     }
@@ -226,7 +224,7 @@ export function follow(
       now - kept.at < (atLoopEnd ? TRACK_MS : HOLD_BACK_MS) &&
       found.every((c) => back(c.along) > TRACK_BACK_M && back(c.along) <= HOLD_BACK_M)
     ) {
-      return { place: pointAlong(shape, kept.along), track: { ...kept, held: true, seen: now }, kept: true };
+      return { place: pointAlong(shape, kept.along), track: { ...kept, seen: now }, kept: true };
     }
   }
 
@@ -247,10 +245,6 @@ export function follow(
   };
   const c = best(found, (a, b) => (a.fits !== b.fits ? a.fits : byStop(a, b) !== 0 ? byStop(a, b) > 0 : a.d < b.d))!;
   return { place: c, track: onward(null, fix, c.along, now), kept: false };
-}
-
-export function alongLine(shape: RouteShape, lat: number, lon: number, heading: number | null): number | null {
-  return follow(shape, { lat, lon, heading }, null, 0).place?.along ?? null;
 }
 
 export interface Section {

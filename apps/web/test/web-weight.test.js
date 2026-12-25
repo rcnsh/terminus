@@ -2,15 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PUBLIC, read, web } from './_web.mjs';
+import { PUBLIC, importsOf, read, web } from './_web.mjs';
 import { shellPaths } from '../../api/scripts/deploy/shell.mjs';
 
 const MOST = {
-  '/app/': { files: 35, js: 228, css: 116 },
-  '/': { files: 18, js: 62, css: 29 },
-  '/account/': { files: 20, js: 120, css: 57 },
+  '/app/': { files: 35, js: 227, css: 112 },
+  '/': { files: 18, js: 62, css: 28 },
+  '/account/': { files: 20, js: 119, css: 56 },
 };
-const MOST_KEPT = { files: 42, js: 384, css: 116 };
+const MOST_KEPT = { files: 42, js: 381, css: 112 };
 
 const FONTS = {
   '/assets/fonts/inter-latin.woff2': 48_432,
@@ -26,12 +26,6 @@ const MAP_FILES = {
 
 const kB = (bytes) => Math.ceil(bytes / 1_000);
 const attr = (tag, name) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
-
-function importsOf(file) {
-  return [...read(file).matchAll(/(?:^|[;\s])import\s*(?:[\w$*{}\s,]+?\s*from\s*)?(['"])([^'"]+)\1/gm)].map((m) =>
-    m[2].startsWith('/') ? m[2] : path.posix.join(path.posix.dirname(file), m[2]),
-  );
-}
 
 function filesOf(page) {
   const files = new Set();

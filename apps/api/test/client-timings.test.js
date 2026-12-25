@@ -5,29 +5,15 @@ import { installGlobals, makeAnalytics, makeCtx, makeEnv, makeFetch, makeKV } fr
 import { makeD1 } from './_d1.mjs';
 import worker from '../src/index.ts';
 import { API_VERSION } from '../src/openapi.ts';
+import { BASE, send } from './_caller.mjs';
 
-const BASE = 'https://bus.example.test';
 const SAMPLE = { metric: 'launch_first_card', ms: 690.4, start: 'cold', connection: 'cellular' };
 const BATCH = { client: 'android', version: '3.13.0-beta.1', samples: [SAMPLE] };
 
 function setup() {
   installGlobals(makeFetch());
   const env = { ...makeEnv(makeKV(), makeAnalytics()), DB: makeD1(), HEALTH_TOKEN: 'op' };
-  const call = async (path, { method = 'GET', body, headers = {} } = {}) => {
-    const ctx = makeCtx();
-    const type = body === undefined ? {} : { 'content-type': 'application/json' };
-    const res = await worker.fetch(
-      new Request(BASE + path, {
-        method,
-        headers: { ...type, ...headers },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      }),
-      env,
-      ctx,
-    );
-    await ctx.settle();
-    return res;
-  };
+  const call = (path, options) => send(env, path, options);
   const flip = (on) => call('/api/admin/collect', { method: 'POST', body: { name: 'timing', on }, headers: { 'x-health-token': 'op' } });
   const post = (body, headers) => call('/api/timings', { method: 'POST', body, headers });
   return { env, call, flip, post };

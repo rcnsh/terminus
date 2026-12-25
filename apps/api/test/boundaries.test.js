@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { GRAPH, GRAPH_PUBLIC } from '../src/answer/graph.ts';
 import { SHAPES } from '../src/map/campus.ts';
-import { alongLine, sectionOf } from '../src/map/buses.ts';
+import { follow, sectionOf } from '../src/map/buses.ts';
 import { walkVerdict } from '../src/answer/format.ts';
 import { WALK } from '../src/config.ts';
 import { indexGraph, reach } from '../src/answer/resolve.ts';
@@ -57,8 +57,8 @@ test('a fix 60 m off the line is no bus on it; 40 m off still is', () => {
   const far = sideways(60);
   const near = sideways(40);
   assert.ok(far && near, 'a clear side of the road');
-  assert.equal(alongLine(D2, far.lat, far.lon, null), null);
-  assert.notEqual(alongLine(D2, near.lat, near.lon, null), null);
+  assert.equal(follow(D2, { ...far, heading: null }, null, 0).place, null);
+  assert.notEqual(follow(D2, { ...near, heading: null }, null, 0).place, null);
 });
 
 const live = (totalS) => ({ quality: 'live', totalS, boardS: 120, walkS: 60, svc: 'D2', stop: { code: 'KR-MRT', name: 'KR MRT' } });

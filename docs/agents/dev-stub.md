@@ -167,11 +167,11 @@ site's own tokens and fonts.
 - Then the pictures composed from them: `node docs/readme/hero.mjs`
   (`hero.html`, the banner: every client on the campus map under the
   sky) and `sh docs/readme/features.sh` (`clients.html` and `knows.html`,
-  on a transparent background so they sit on GitHub's).
-- `sh docs/readme/diagram.sh` (`diagram.html`, "How it fits together"),
-  `sh docs/readme/loc.sh` (`loc.html`: the lines of code from
+  on a transparent background so they sit on GitHub's, and `diagram.html`,
+  "How it fits together", which paints its own).
+- `sh docs/readme/loc.sh` (`loc.html`: the lines of code from
   `pnpm loc --json`, passed in the address as base64, so the page holds no
-  counts of its own) and `sh docs/readme/render.sh` (`banner.html#og`, the
+  counts of its own) and `sh docs/readme/render.sh` (`banner.html`, the
   site's 1280x672 link preview, `apps/web/public/assets/og.png`).
 - `pnpm loc` counts the non-blank lines of the files git tracks, by part
   and language, leaving out vendored code, lockfiles, test fixtures and

@@ -38,18 +38,8 @@ function memoryCache() {
     async keys() {
       return [...kept.keys()].map((u) => new Request(u));
     },
-    async add(req) {
-      const res = await scope.fetch(new Request(new URL(req, ORIGIN)));
-      if (!res.ok) throw new TypeError('not ok');
-      kept.set(keyOf(req), res);
-    },
-    async addAll(list) {
-      for (const r of list) await this.add(r);
-    },
   };
 }
-
-let scope;
 
 const SHIPPED = { id: 'one', hashes: shellHashes().split(' ') };
 
@@ -119,7 +109,6 @@ function worker({
   };
   vm.createContext(ctx);
   vm.runInContext(SOURCE, ctx);
-  scope = ctx;
   const dispatch = (path, { from = '', opens = '', navigate = false, ...init } = {}) => {
     let responded = null;
     const waits = [];
@@ -154,11 +143,8 @@ function within(p, ms = 2_000) {
   return Promise.race([p, late]).finally(() => clearTimeout(timer));
 }
 function held() {
-  let release;
-  const p = new Promise((ok) => {
-    release = ok;
-  });
-  return { promise: p, release: (res) => release(res) };
+  const { promise, resolve: release } = Promise.withResolvers();
+  return { promise, release };
 }
 
 test('each address gets its way of fetching, and the live ones are left alone', () => {

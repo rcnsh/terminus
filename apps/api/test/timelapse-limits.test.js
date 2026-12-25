@@ -4,22 +4,10 @@ import assert from 'node:assert/strict';
 import { FROZEN_NOW, installGlobals, makeAnalytics, makeBucket, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { TimelapseRecorder, backoffOf } from '../src/map/timelapsedo.ts';
 import { TIMELAPSE } from '../src/config.ts';
-import { pollInterval, serviceDate, windowOf } from '../src/map/timelapse.ts';
-import { pointAlong } from '../src/map/buses.ts';
-import { shapeFor } from '../src/map/campus.ts';
+import { pollInterval, windowOf } from '../src/map/timelapse.ts';
 import { inService } from '../src/answer/hours.ts';
 import { GRAPH } from '../src/answer/graph.ts';
-
-const sgt = (date, hhmm) => Date.parse(`${date}T${hhmm}:00+08:00`);
-const DATE = serviceDate(FROZEN_NOW);
-const RUNNING = Object.keys(GRAPH.routes)
-  .filter((svc) => inService(GRAPH, svc, FROZEN_NOW))
-  .sort();
-
-function busOn(svc, m, plate = `PX${svc}1`) {
-  const p = pointAlong(shapeFor(svc, GRAPH.routes[svc]), m);
-  return { vehplate: plate, lat: p.lat, lng: p.lon, speed: 25, direction: p.bearing ?? 0, loadInfo: { capacity: 88, ridership: 20 } };
-}
+import { DATE, RUNNING, busOn, runUntil, sgt, start } from './_timelapse.mjs';
 
 function logged(base) {
   const log = [];
@@ -29,7 +17,6 @@ function logged(base) {
     return base(input, init);
   };
   fn.log = log;
-  fn.counts = base.counts;
   return fn;
 }
 
@@ -43,20 +30,6 @@ function harness({ fetchImpl = makeFetch() } = {}) {
   return { env, ns, feed, cache, ae };
 }
 
-async function runUntil(h, until, before = async () => {}) {
-  for (;;) {
-    const due = [...h.ns.alarms.values()];
-    const next = Math.min(...due);
-    if (!due.length || next > until) break;
-    Date.now = () => next;
-    await before(next);
-    await h.ns.fireDue(next);
-  }
-  Date.now = () => until;
-}
-
-const start = (h, date = DATE) =>
-  h.ns.get(h.ns.idFromName(date)).fetch(`https://timelapse.internal/start?date=${date}`, { method: 'POST' });
 const busAsks = (h) => h.feed.log.filter((r) => r.url.endsWith('/active-bus'));
 
 test('backoffOf: 1, then 2, 4 and 8 rounds, and never longer', () => {

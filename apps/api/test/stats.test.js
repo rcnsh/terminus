@@ -16,24 +16,9 @@ import { legacyUses, routeOf, senderOf } from '../src/ops/legacy.ts';
 import { countSettings, readSettings, recordSettings, settingsOf } from '../src/ops/settings.ts';
 import { API_VERSION } from '../src/openapi.ts';
 import { hashToken } from '../src/accounts/accounts.ts';
+import { send } from './_caller.mjs';
 
-const BASE = 'https://bus.example.test';
 const DAY = 86_400_000;
-
-async function send(env, path, { method = 'GET', body, headers = {} } = {}) {
-  const ctx = makeCtx();
-  const res = await worker.fetch(
-    new Request(BASE + path, {
-      method,
-      headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    }),
-    env,
-    ctx,
-  );
-  await ctx.settle();
-  return res;
-}
 
 test('every collector is off until the operator turns it on, and only the operator can', async () => {
   const env = { ...makeEnv(), HEALTH_TOKEN: 'op' };

@@ -15,23 +15,17 @@ const THEMES = {
   light: { paper: '#fafaf9', ink: '#1c1917', muted: '#6b6560', casing: '#ffffff' },
 };
 
+const EMPTY = { days: null, recording: null, date: '', day: null, loading: false, scrub: 0, playing: false, job: null, note: '' };
+
 const view = store({
-  days: null,
-  recording: null,
-  date: '',
-  day: null,
-  loading: false,
+  ...EMPTY,
   preset: 'story',
   theme: 'dark',
   overlay: true,
   seconds: 60,
   from: null,
   to: null,
-  scrub: 0,
-  playing: false,
-  job: null,
   preparing: false,
-  note: '',
 });
 
 let session = { token: () => null, signedOut: () => {} };
@@ -44,18 +38,7 @@ export function forget() {
   const { job } = view.get();
   if (job?.running) job.cancelled = true;
   if (job?.url) URL.revokeObjectURL(job.url);
-  view.set((v) => ({
-    ...v,
-    days: null,
-    recording: null,
-    date: '',
-    day: null,
-    loading: false,
-    job: null,
-    note: '',
-    scrub: 0,
-    playing: false,
-  }));
+  view.set((v) => ({ ...v, ...EMPTY }));
 }
 
 async function api(path) {
@@ -460,7 +443,6 @@ async function preview() {
     drawing = null;
     wanted = null;
   }
-  view.set((v) => ({ ...v }));
 }
 
 async function exportVideo() {

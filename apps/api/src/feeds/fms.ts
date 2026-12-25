@@ -14,7 +14,7 @@ import {
   NO_REMINT_CODES,
   getSession,
   markIfOutdated,
-  mintWith,
+  mint,
   proxyEnvelope,
   proxyHeaders,
   redactDetail,
@@ -261,15 +261,11 @@ function rowsRead(raw: unknown): { svc: string; read: boolean; garbled: boolean 
     .map((t) => ({ svc: t.svc, ...rowTimes(t.row) }));
 }
 
-export function arrivalsProblem(
-  raw: unknown,
-  arrivals: Arrival[] = normalize(raw),
-  known: ReadonlySet<string> = KNOWN_SERVICES,
-): string | null {
+export function arrivalsProblem(raw: unknown, arrivals: Arrival[] = normalize(raw)): string | null {
   const rows = objects(pickList(raw, ARRIVAL_LIST_KEYS));
   if (!rows.length) return null;
   if (!arrivals.length) return 'no row names a service';
-  if (!arrivals.some((a) => known.has(a.svc)))
+  if (!arrivals.some((a) => KNOWN_SERVICES.has(a.svc)))
     return `no service it names is known (${[...new Set(arrivals.map((a) => a.svc))].slice(0, 4).join(', ')})`;
   const times = rowsRead(raw);
   if (times.some((t) => t.read && !t.garbled)) return null;
@@ -412,7 +408,7 @@ export async function fetchArrivals(env: Env, code: string, nowMs: number = Date
 export async function tryVersion(env: Env, version: string, stop: string, nowMs: number = Date.now()): Promise<boolean> {
   let session;
   try {
-    session = await mintWith(env, version, nowMs);
+    session = await mint(env, nowMs, version);
   } catch (err) {
     if (err instanceof UpstreamRejected && err.code === '10009') return false;
     throw err;

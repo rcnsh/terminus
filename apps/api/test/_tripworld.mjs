@@ -19,6 +19,14 @@ export const PROFILE = {
   ],
 };
 
+export const quiet = (t) => {
+  const error = console.error;
+  const said = [];
+  console.error = (...args) => said.push(args.join(' '));
+  t.after(() => (console.error = error));
+  return said;
+};
+
 export async function tripWorld({ profile = PROFILE, extra = {} } = {}) {
   const feed = makeFetch({ byStop: Object.fromEntries(['PGP', 'PGPR', 'UTOWN', 'COM3', 'KR-MRT', 'CLB'].map((s) => [s, BUSES])) });
   installGlobals(feed);

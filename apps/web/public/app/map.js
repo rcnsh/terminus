@@ -12,7 +12,7 @@ import {
   useState,
   useStore,
 } from '/assets/ui.js';
-import { dropTiming, endTiming, inkOn, quietMs, send, signedOut, startTiming, t } from '/account/dom.js';
+import { dropTiming, endTiming, quietMs, send, signedOut, startTiming, t } from '/account/dom.js';
 import {
   campus as campusStore,
   haversineM,
@@ -21,12 +21,13 @@ import {
   reloadProfile,
   restorePlace,
   saveNow,
+  stopsNear,
   toast,
   withPlace,
   withoutPlace,
 } from '/account/profile.js';
 import { MAPLIBRE, PMTILES, isDark, styleUrl } from '/app/map-files.js';
-import { Row, WaitingRows } from '/app/board.js';
+import { NEXT, Row, WaitingRows, colorOf, svcVars } from '/app/board.js';
 
 const BUSES_MS = 5_000;
 const BUSES_MAX_MS = 60_000;
@@ -139,8 +140,6 @@ let fit = null;
 const pageInk = () => (isDark() ? '#f2efeb' : '#1c1917');
 const pagePaper = () => (isDark() ? '#1a1816' : '#ffffff');
 const edgeOf = () => (isDark() ? pagePaper() : '#57534e');
-const colorOf = (svc) => campusData.get()?.routes[svc]?.color ?? '#8a939c';
-const svcVars = (svc) => `--svc:${colorOf(svc)};--svc-ink:${inkOn(colorOf(svc))}`;
 
 async function getJSON(path, timeoutMs) {
   const res = await send(path, { credentials: 'same-origin', headers: { 'accept-language': window.i18n?.header ?? 'en' }, timeoutMs });
@@ -295,11 +294,7 @@ async function startOnMe() {
     (p) => {
       if (isMapUsed) return;
       const { latitude: lat, longitude: lon } = p.coords;
-      let best = null;
-      for (const s of campusData.get().stops) {
-        const d = haversineM(lat, lon, s.lat, s.lon);
-        if (!best || d < best.d) best = { s, d };
-      }
+      const best = stopsNear(lat, lon)[0];
       if (best && best.d < NEAR_CAMPUS_M) map.jumpTo({ center: [best.s.lon, best.s.lat], zoom: 17 });
     },
     () => {},
@@ -656,8 +651,7 @@ export function freePadding(box, covers, margin = 24) {
       left: rect.right - box.left,
       right: box.right - rect.left,
     };
-    const edge = side ?? Object.keys(clear).reduce((a, b) => (clear[b] < clear[a] ? b : a));
-    pad[edge] = Math.max(pad[edge], clear[edge] + margin);
+    pad[side] = Math.max(pad[side], clear[side] + margin);
   }
   const fit = (a, b, size) => {
     const most = size * 0.85;
@@ -891,7 +885,7 @@ function directions(s) {
 }
 
 const SvcTag = ({ svc, onClick }) =>
-  html`<button type="button" class="svc-tag" style=${svcVars(svc)} aria-label=${t('Show {0} on the map', svc)} onClick=${onClick}>${svc}</button>`;
+  html`<button type="button" class="svc-tag" style=${svcVars(colorOf(svc))} aria-label=${t('Show {0} on the map', svc)} onClick=${onClick}>${svc}</button>`;
 
 function Pills() {
   const campus = useStore(campusData);
@@ -903,7 +897,7 @@ function Pills() {
         .sort()
         .map(
           (s) => html`
-            <button type="button" key=${s} style=${svcVars(s)} aria-pressed=${String(s === svc)} aria-label=${t('{0}: show its line and live buses', s)} onClick=${() => choose(s === svc ? null : s)}>
+            <button type="button" key=${s} style=${svcVars(colorOf(s))} aria-pressed=${String(s === svc)} aria-label=${t('{0}: show its line and live buses', s)} onClick=${() => choose(s === svc ? null : s)}>
               <span class="dot"></span>${s}
             </button>
           `,
@@ -1078,7 +1072,6 @@ function CrowdMeter({ crowd }) {
 
 const AHEAD_SHOWN = 4;
 const CHEVRON_DOWN = '<path d="m6 9 6 6 6-6" />';
-const CHEVRON_END = '<path d="m9 6 6 6-6 6" />';
 
 function StopStrip({ b, all, onStop }) {
   const ahead = stopsAhead(b);
@@ -1102,7 +1095,7 @@ function StopStrip({ b, all, onStop }) {
   const grey = 'var(--line-strong)';
   const svc = 'var(--svc)';
   return html`
-    <ol class="bus-strip" id="bus-strip" style=${svcVars(b.svc)}>
+    <ol class="bus-strip" id="bus-strip" style=${svcVars(colorOf(b.svc))}>
       ${rows.map((r, i) => {
         const top = i === 0 ? 'transparent' : rows[i - 1].kind === 'passed' ? grey : svc;
         const bottom = i === rows.length - 1 && !fades ? 'transparent' : r.kind === 'passed' ? grey : svc;
@@ -1115,7 +1108,7 @@ function StopStrip({ b, all, onStop }) {
                 ? html`<div class="bus-row">${rail}${name}</div>`
                 : html`
                   <button type="button" class="bus-row" onClick=${() => onStop(r.code)}>
-                    ${rail}${name}<span class="sr-only">. ${t('Show this stop')}</span><${Icon} paths=${CHEVRON_END} class="go" />
+                    ${rail}${name}<span class="sr-only">. ${t('Show this stop')}</span><${Icon} paths=${NEXT} class="go" />
                   </button>
                 `
             }
@@ -1149,7 +1142,7 @@ function BusSheet({ id, box, stops = false, all: allAtFirst = false }) {
   useEffect(() => () => markOpen(null), []);
   if (!b) return null;
   const more = hiddenAhead(b);
-  const tile = html`<span class="sheet-tile bus-svc" style=${svcVars(b.svc)} aria-hidden="true">${b.svc}</span>`;
+  const tile = html`<span class="sheet-tile bus-svc" style=${svcVars(colorOf(b.svc))} aria-hidden="true">${b.svc}</span>`;
   const where = b.at ? t('At {0}', b.at.name) : b.nextStop ? t('Next: {0}', b.nextStop.name) : null;
   const head = b.towards ? t('Towards {0}', b.towards.name) : where;
   const title = head ? html`<span class="sr-only">${t('{0} bus', b.svc)} </span>${head}` : t('{0} bus', b.svc);

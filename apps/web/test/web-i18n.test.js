@@ -1,26 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import vm from 'node:vm';
-
-const PUBLIC = new URL('../public/', import.meta.url);
-const read = (p) => fs.readFileSync(new URL(p, PUBLIC), 'utf8');
-
-function zh() {
-  const box = { window: {} };
-  vm.runInNewContext(read('assets/zh.js'), box);
-  return box.window.TERMINUS_ZH;
-}
+import { PUBLIC, read, zh } from './_web.mjs';
 
 const PAGES = ['index.html', 'account/index.html', 'app/index.html', 'pair/index.html', 'status/index.html', 'not-found/index.html'];
-function scriptsOf(dir = '') {
+function scriptsOf(dir = '', skip = ['vendor', 'admin']) {
   return fs.readdirSync(new URL(dir, PUBLIC), { withFileTypes: true }).flatMap((e) => {
     const path = `${dir}${e.name}`;
-    if (e.isDirectory()) return ['vendor', 'admin'].includes(e.name) && !dir ? [] : scriptsOf(`${path}/`);
+    if (e.isDirectory()) return skip.includes(e.name) && !dir ? [] : scriptsOf(`${path}/`, skip);
     return path.endsWith('.js') && path !== 'assets/zh.js' ? [path] : [];
   });
 }
 const SCRIPTS = scriptsOf();
+const ALL_SCRIPTS = scriptsOf('', ['vendor']);
 
 const SAME =
   /^(terminus|termi|nus|API|Android|Mac|English|中文|Apple|iPhone|PGP|UTown|KR MRT|[A-Z]{2,3}\d{4}[A-Z]?|x-api-key|you@u\.nus\.edu|terminus\.run\/account|------|https:\/\/nusmods\.com\/\S*|[-–·…×↻→\d\s:&;©]+)$/;
@@ -94,8 +86,6 @@ function skipQuoted(src, i) {
       else if (src[j] === c) return j + 1;
     }
   }
-  if (c === '/' && src[i + 1] === '/') return src.indexOf('\n', i) + 1 || src.length;
-  if (c === '/' && src[i + 1] === '*') return src.indexOf('*/', i + 2) + 2;
   if (c === '`') return readTemplate(src, i + 1).end;
   return i;
 }
@@ -163,16 +153,8 @@ test('the Chinese is Chinese', () => {
 
 test('every translation is still used', () => {
   const dict = zh();
-  const scripts = [];
-  const walk = (dir) => {
-    for (const e of fs.readdirSync(new URL(dir, PUBLIC), { withFileTypes: true })) {
-      if (e.isDirectory() && e.name !== 'vendor') walk(`${dir}${e.name}/`);
-      else if (e.name.endsWith('.js') && `${dir}${e.name}` !== 'assets/zh.js') scripts.push(`${dir}${e.name}`);
-    }
-  };
-  walk('');
   const used = new Set();
-  for (const f of scripts) {
+  for (const f of ALL_SCRIPTS) {
     for (const [, q, s] of read(f).matchAll(/(['"])((?:\\.|(?!\1)[^\\\n])*)\1/g))
       used.add(q === '"' ? JSON.parse(`"${s}"`) : s.replace(/\\(.)/g, '$1'));
   }
@@ -204,17 +186,9 @@ test('the privacy summary and the full policy each have a Chinese translation th
 });
 
 test('Rich is only ever given t() of a constant, never a value', () => {
-  const files = [];
-  const walk = (dir) => {
-    for (const e of fs.readdirSync(new URL(dir, PUBLIC), { withFileTypes: true })) {
-      if (e.isDirectory() && e.name !== 'vendor') walk(`${dir}${e.name}/`);
-      else if (e.name.endsWith('.js')) files.push(`${dir}${e.name}`);
-    }
-  };
-  walk('');
   const bad = [];
   let uses = 0;
-  for (const f of files) {
+  for (const f of ALL_SCRIPTS) {
     const src = read(f)
       .replace(/^import\b[\s\S]*?\bfrom\s*'[^']+';?/gm, '')
       .replace(/^export const Rich = /m, '');

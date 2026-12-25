@@ -2,8 +2,8 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { FROZEN_NOW } from './_stubs.mjs';
-import { TRIP, tripWorld } from './_tripworld.mjs';
-import { clearTrip, endOfDayMs, loadDay, saveSignals, sgtDate, updateTrip } from '../src/answer/trip.ts';
+import { TRIP, quiet, tripWorld } from './_tripworld.mjs';
+import { clearTrip, endOfDayMs, loadDay, sgtDate, updateTrip } from '../src/answer/trip.ts';
 import { writeDayRow } from '../src/answer/triprow.ts';
 import { clearAll } from './_sweeps.mjs';
 import { Trip } from '../src/push/tripdo.ts';
@@ -18,14 +18,6 @@ const rowsIn = (env) =>
     .all()
     .map((r) => ({ ...r, day: JSON.parse(r.day) }));
 const rowOf = (env, id = 'u') => rowsIn(env).find((r) => r.user_id === id);
-
-const quiet = (t) => {
-  const error = console.error;
-  const said = [];
-  console.error = (...args) => said.push(args.join(' '));
-  t.after(() => (console.error = error));
-  return said;
-};
 
 const failRows = (env, times) => {
   const prepare = env.DB.prepare;
@@ -42,7 +34,7 @@ const failRows = (env, times) => {
 
 test('every change the Trip object keeps is copied to its own row in D1', async () => {
   const { env } = await tripWorld();
-  await saveSignals(env, 'u', skipped(), FROZEN_NOW);
+  await updateTrip(env, 'u', { items: skipped() }, FROZEN_NOW);
   await env.TRIPS.settle();
   assert.deepEqual(rowOf(env).day, await loadDay(env, 'u', FROZEN_NOW));
   const { rev } = rowOf(env);
@@ -55,7 +47,7 @@ test('every change the Trip object keeps is copied to its own row in D1', async 
 
 test('two devices changing the day at once: the row ends as the object has it, with both', async () => {
   const { env } = await tripWorld();
-  await Promise.all(['a', 'b', 'c', 'd'].map((key) => saveSignals(env, 'u', skipped(key), FROZEN_NOW)));
+  await Promise.all(['a', 'b', 'c', 'd'].map((key) => updateTrip(env, 'u', { items: skipped(key) }, FROZEN_NOW)));
   await env.TRIPS.settle();
   assert.deepEqual(Object.keys(rowOf(env).day.trips).sort(), ['a', 'b', 'c', 'd']);
   assert.deepEqual(rowOf(env).day, await loadDay(env, 'u', FROZEN_NOW));
@@ -77,7 +69,7 @@ test('a failed row write keeps the change, sets no alarm of its own, and is trie
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { env } = await tripWorld();
   failRows(env, 1);
-  await saveSignals(env, 'u', skipped(), FROZEN_NOW);
+  await updateTrip(env, 'u', { items: skipped() }, FROZEN_NOW);
   await new Promise((r) => setImmediate(r));
   assert.equal(rowOf(env), undefined);
   assert.equal((await loadDay(env, 'u', FROZEN_NOW)).trips[TRIP].kind, 'skipped');
@@ -95,7 +87,7 @@ test('the object says whether its row is written, and which revision is not', as
   const rowed = async () => (await env.TRIPS.get('u').fetch('https://trip/rowed', { method: 'POST', body: '{}' })).json();
   assert.deepEqual(await rowed(), { written: true, rev: 0 }, 'nothing to write');
   const heal = failRows(env, Infinity);
-  await saveSignals(env, 'u', skipped(), FROZEN_NOW);
+  await updateTrip(env, 'u', { items: skipped() }, FROZEN_NOW);
   const { rev } = env.TRIPS.instances.get('u').storage._map.get('row');
   assert.deepEqual(await rowed(), { written: false, rev });
   heal();
@@ -108,7 +100,7 @@ test('a row still owed when the object left memory is written at its next contac
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { env } = await tripWorld();
   const heal = failRows(env, Infinity);
-  await saveSignals(env, 'u', skipped(), FROZEN_NOW);
+  await updateTrip(env, 'u', { items: skipped() }, FROZEN_NOW);
   await new Promise((r) => setImmediate(r));
   heal();
   const { storage } = env.TRIPS.instances.get('u');
@@ -128,7 +120,7 @@ test('a row still owed when the object left memory is written at its next contac
 
 test('midnight takes the row with the record; the cron takes one the object could not', async () => {
   const { env, clock } = await tripWorld();
-  await saveSignals(env, 'u', skipped(), FROZEN_NOW);
+  await updateTrip(env, 'u', { items: skipped() }, FROZEN_NOW);
   await env.TRIPS.settle();
   clock(endOfDayMs(FROZEN_NOW));
   await env.TRIPS.fireAlarms();
@@ -142,15 +134,15 @@ test('midnight takes the row with the record; the cron takes one the object coul
 
 test("a deleted account's row goes with it, and a change still under way cannot bring it back", async () => {
   const { env } = await tripWorld();
-  await saveSignals(env, 'u', skipped(), FROZEN_NOW);
+  await updateTrip(env, 'u', { items: skipped() }, FROZEN_NOW);
   await env.TRIPS.settle();
   env.DB._db.prepare("DELETE FROM users WHERE id = 'u'").run();
   assert.deepEqual(rowsIn(env), []);
-  await saveSignals(env, 'u', skipped('b'), FROZEN_NOW);
+  await updateTrip(env, 'u', { items: skipped('b') }, FROZEN_NOW);
   await env.TRIPS.settle();
   assert.deepEqual(rowsIn(env), []);
   await clearTrip(env, 'u');
-  await saveSignals(env, 'u', skipped('c'), FROZEN_NOW);
+  await updateTrip(env, 'u', { items: skipped('c') }, FROZEN_NOW);
   await env.TRIPS.settle();
   assert.deepEqual(rowsIn(env), []);
 });
@@ -167,7 +159,7 @@ test('a Worker from before the rows still has its change kept, and copied once t
   await new Promise((r) => setImmediate(r));
   mock.timers.reset();
   assert.deepEqual(rowsIn(env), []);
-  await saveSignals(env, 'u', skipped('b'), FROZEN_NOW);
+  await updateTrip(env, 'u', { items: skipped('b') }, FROZEN_NOW);
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(Object.keys(rowOf(env).day.trips).sort(), [TRIP, 'b'].sort());
 });
@@ -175,7 +167,7 @@ test('a Worker from before the rows still has its change kept, and copied once t
 test('one failed read of its own storage does not stop an object writing its row afterwards', async (t) => {
   quiet(t);
   const { env } = await tripWorld();
-  await saveSignals(env, 'u', skipped(), FROZEN_NOW);
+  await updateTrip(env, 'u', { items: skipped() }, FROZEN_NOW);
   await env.TRIPS.settle();
   const { storage } = env.TRIPS.instances.get('u');
   const get = storage.get;

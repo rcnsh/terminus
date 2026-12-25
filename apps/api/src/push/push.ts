@@ -9,6 +9,7 @@ import {
   alertPush,
   apnsEnabled,
   backgroundPush,
+  b64urlText,
   livePush,
   liveActivityState,
   liveActivityTrip,
@@ -60,8 +61,6 @@ function account(env: Env): ServiceAccount | null {
 export const fcmEnabled = (env: Env) => account(env) !== null;
 
 export const pushEnabled = (env: Env) => fcmEnabled(env) || webPushEnabled(env) || apnsEnabled(env);
-
-const b64urlText = (s: string) => b64url(new TextEncoder().encode(s));
 
 async function signJwt(a: ServiceAccount, nowS: number): Promise<string> {
   const pem = a.private_key.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
@@ -489,24 +488,20 @@ async function toAndroid(
         signal: AbortSignal.timeout(FCM_TIMEOUT_MS),
       }),
     );
-  try {
-    fcm.bearer ??= await accessToken(env, a, nowMs);
-  } catch (err) {
-    fcm.down = !(err instanceof OutOfCalls);
-    throw err;
-  }
-  let res = await send(fcm.bearer);
-  if (res.status === 401) {
-    tokenMemo.delete(env.KV);
-    await env.KV.delete(TOKEN_KV).catch(() => {});
-    fcm.bearer = null;
+  const bearer = async () => {
     try {
-      fcm.bearer = await accessToken(env, a, nowMs);
+      return (fcm.bearer ??= await accessToken(env, a, nowMs));
     } catch (err) {
       fcm.down = !(err instanceof OutOfCalls);
       throw err;
     }
-    res = await send(fcm.bearer);
+  };
+  let res = await send(await bearer());
+  if (res.status === 401) {
+    tokenMemo.delete(env.KV);
+    await env.KV.delete(TOKEN_KV).catch(() => {});
+    fcm.bearer = null;
+    res = await send(await bearer());
   }
   if (res.ok) return 'sent';
   const why = await fcmError(res);
@@ -623,15 +618,4 @@ export async function setStartToken(db: D1Database, tokenHash: string, startToke
     db.prepare('UPDATE sessions SET start_token = NULL WHERE start_token = ?').bind(startToken),
     db.prepare('UPDATE sessions SET start_token = ? WHERE token_hash = ?').bind(startToken, tokenHash),
   ]);
-}
-
-export async function iphoneLang(env: Env, userId: string): Promise<Lang> {
-  if (!env.DB) return 'en';
-  const r = await env.DB.prepare(
-    "SELECT push_lang FROM sessions WHERE user_id = ? AND push_token LIKE 'apns:%' ORDER BY last_seen DESC LIMIT 1",
-  )
-    .bind(userId)
-    .first<{ push_lang: string | null }>()
-    .catch(() => null);
-  return r?.push_lang === 'zh' ? 'zh' : 'en';
 }

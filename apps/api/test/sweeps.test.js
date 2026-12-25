@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { FROZEN_NOW, installGlobals, makeAnalytics, makeEnv, makeFetch, makeKV, named } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import { SCALE, accounts, clearAll, refusingLargeDeletes, upTo } from './_sweeps.mjs';
+import { quietly } from './_quiet.mjs';
 import { runCron } from '../src/ops/monitor.ts';
 import { DAILY, EVERY_RUN, SLICES, clearOld } from '../src/ops/sweeps.ts';
 import { sgtDate } from '../src/answer/trip.ts';
@@ -19,16 +20,6 @@ function world(limits) {
   const env = { ...makeEnv(makeKV(), makeAnalytics()), DB: makeD1(), EMAIL: makeEmail(), PUBLIC_ORIGIN: 'https://beta.terminus.run' };
   return { env, db: env.DB, seen: refusingLargeDeletes(env.DB, limits) };
 }
-
-const quietly = async (fn) => {
-  const { error } = console;
-  console.error = () => {};
-  try {
-    return await fn();
-  } finally {
-    console.error = error;
-  }
-};
 
 const count = (db, table, where = '1') => db._db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).get().n;
 const mark = (env) => env.KV.get('housekeeping:day');

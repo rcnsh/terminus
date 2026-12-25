@@ -1,18 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SHAPES } from '../src/map/campus.ts';
-import {
-  alongLine,
-  busesOnLine,
-  follow,
-  indexOnLine,
-  lineStops,
-  nextOf,
-  placeBuses,
-  pointAlong,
-  sectionOf,
-  trackedBuses,
-} from '../src/map/buses.ts';
+import { busesOnLine, follow, indexOnLine, lineStops, nextOf, placeBuses, pointAlong, sectionOf, trackedBuses } from '../src/map/buses.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import { indexGraph } from '../src/answer/resolve.ts';
 import { makeCache } from './_stubs.mjs';
@@ -47,7 +36,7 @@ test('on a road its route uses both ways, a bus keeps to its own side', () => {
   const road = twoWay();
   const { shape } = road;
   const fix = at(road, 280, 5);
-  assert.ok(alongLine(shape, fix.lat, fix.lon, null) > 500, 'with nothing to go on, the nearer side');
+  assert.ok(follow(shape, fix, null, 0).place.along > 500, 'with nothing to go on, the nearer side');
   const kept = follow(shape, fix, track(270, 0), 10_000);
   assert.ok(Math.abs(kept.place.along - 280) < 2, `standing, kept its side: ${kept.place.along}`);
   const odd = follow(shape, { ...fix, heading: 270 }, track(270, 0), 10_000);

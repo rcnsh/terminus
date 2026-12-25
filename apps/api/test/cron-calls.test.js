@@ -5,6 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { installGlobals, makeAnalytics, makeEnv, makeFetch, makeKV, named } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import { upTo } from './_sweeps.mjs';
+import { quietly } from './_quiet.mjs';
 import { CALLS_KEPT, IDLE_SWEEP, runCron } from '../src/ops/monitor.ts';
 import { recordActive } from '../src/ops/usage.ts';
 import { recordSettings } from '../src/ops/settings.ts';
@@ -33,16 +34,6 @@ const FCM_SERVICE_ACCOUNT = JSON.stringify({
   client_email: 'a@b.c',
   private_key: `-----BEGIN PRIVATE KEY-----\n${der}\n-----END PRIVATE KEY-----\n`,
 });
-
-const quietly = async (fn) => {
-  const { error } = console;
-  console.error = () => {};
-  try {
-    return await fn();
-  } finally {
-    console.error = error;
-  }
-};
 
 async function worstRun({ tripsAnswer = true, phones = 1 } = {}) {
   installGlobals(makeFetch(), NOW);

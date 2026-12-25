@@ -5,10 +5,6 @@ import type { Phase } from '../answer/trip.ts';
 import { b64url, warnUnusable } from './webpush.ts';
 import { OutOfCalls, called } from '../timing.ts';
 
-export const APNS_PREFIX = 'apns:';
-export const LIVE_PREFIX = 'apnsla:';
-export const START_PREFIX = 'apnsstart:';
-
 export type ApnsTokenKind = 'device' | 'live' | 'start';
 
 const KIND_OF: Record<string, ApnsTokenKind> = { apns: 'device', apnsla: 'live', apnsstart: 'start' };
@@ -70,7 +66,7 @@ function importKey(pem: string): Promise<CryptoKey> {
   return k;
 }
 
-const b64urlText = (s: string) => b64url(new TextEncoder().encode(s));
+export const b64urlText = (s: string) => b64url(new TextEncoder().encode(s));
 
 export async function signProviderJwt(pem: string, keyId: string, teamId: string, nowS: number): Promise<string> {
   const head = b64urlText(JSON.stringify({ alg: 'ES256', kid: keyId }));

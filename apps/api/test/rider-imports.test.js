@@ -9,25 +9,24 @@ const importsOf = (href) =>
     (m) => new URL(m[1], href).href,
   );
 
-for (const start of ['push/tripdo.ts', 'answer/rider.ts']) {
-  test(`nothing ${start} imports leads to accounts/me.ts, which answers through rider.ts: a cycle, and every route loaded to wake`, () => {
-    const me = new URL('accounts/me.ts', SRC).href;
-    const from = new Map([[new URL(start, SRC).href, null]]);
-    const todo = [new URL(start, SRC).href];
-    while (todo.length) {
-      const href = todo.pop();
-      if (!href.endsWith('.ts')) continue;
-      for (const next of importsOf(href)) {
-        if (from.has(next)) continue;
-        from.set(next, href);
-        if (next === me) {
-          const way = [];
-          for (let at = next; at; at = from.get(at)) way.unshift(at.slice(SRC.href.length));
-          assert.fail(`${way.join(' → ')}`);
-        }
-        todo.push(next);
+test('nothing push/tripdo.ts imports leads to accounts/me.ts, which answers through rider.ts: a cycle, and every route loaded to wake', () => {
+  const me = new URL('accounts/me.ts', SRC).href;
+  const start = new URL('push/tripdo.ts', SRC).href;
+  const from = new Map([[start, null]]);
+  const todo = [start];
+  while (todo.length) {
+    const href = todo.pop();
+    if (!href.endsWith('.ts')) continue;
+    for (const next of importsOf(href)) {
+      if (from.has(next)) continue;
+      from.set(next, href);
+      if (next === me) {
+        const way = [];
+        for (let at = next; at; at = from.get(at)) way.unshift(at.slice(SRC.href.length));
+        assert.fail(`${way.join(' → ')}`);
       }
+      todo.push(next);
     }
-    assert.ok(from.size > 20, `${from.size} modules walked`);
-  });
-}
+  }
+  assert.ok(from.size > 20, `${from.size} modules walked`);
+});

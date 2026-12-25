@@ -1,5 +1,5 @@
 import { Skeleton, html, reducedMotion, widthOf, useEffect, useMemo, useRef, useState, useStore } from '../assets/ui.js';
-import { browserHour12, dropTiming, inkOn, locationError, startTiming, t } from './dom.js';
+import { browserHour12, dropTiming, inkOn, startTiming, t } from './dom.js';
 import {
   campus,
   importTimetable,
@@ -11,10 +11,9 @@ import {
   saveNow,
   saveSoon,
   stopName,
-  stopsNear,
   toast,
 } from './profile.js';
-import { CLOCKS, StopSelect } from './settings-pages.js';
+import { CLOCKS, StopSelect, locateStop } from './settings-pages.js';
 
 const EXIT_MS = 240;
 const SAVE_SHOWS_MS = 1_000;
@@ -295,19 +294,7 @@ function Home({ nav }) {
     setWalk(String(r.walkMin));
     setMsg(t("Stops for {0} added. The app won't direct you home when you're already there.", r.name));
   };
-  const locate = () => {
-    if (!navigator.geolocation) return setMsg(t('This browser cannot share its location.'));
-    setMsg(t('Finding the nearest stop…'));
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        const s = stopsNear(coords.latitude, coords.longitude)[0].s;
-        setStop(s.code);
-        setMsg(t('Picked {0}. Change it if you use a different stop.', s.name));
-      },
-      (err) => setMsg(locationError(err)),
-      { enableHighAccuracy: true, timeout: 10_000 },
-    );
-  };
+  const locate = () => locateStop(setMsg, setStop);
   const common = residences.filter((r) => r.common);
   const others = residences.filter((r) => !r.common);
   const tiles = others.slice(0, SHOWN);

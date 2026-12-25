@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 import { installGlobals, makeCtx, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
-
-const BASE = 'https://bus.example.test';
+import { BASE, send } from './_caller.mjs';
 
 function refusing() {
   const keys = [];
@@ -15,17 +14,7 @@ function refusing() {
 function setup(bindings) {
   installGlobals(makeFetch());
   const env = { ...makeEnv(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test', ...bindings };
-  const call = async (path, { method = 'GET', body } = {}) => {
-    const headers = body === undefined ? {} : { 'content-type': 'application/json' };
-    const ctx = makeCtx();
-    const res = await worker.fetch(
-      new Request(BASE + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }),
-      env,
-      ctx,
-    );
-    await ctx.settle();
-    return res;
-  };
+  const call = (path, options) => send(env, path, options);
   return { env, call };
 }
 

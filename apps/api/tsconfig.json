@@ -6,12 +6,9 @@
     "moduleResolution": "bundler",
     "types": ["@cloudflare/workers-types"],
     "allowImportingTsExtensions": true,
-    "resolveJsonModule": true,
     "strict": true,
-    "noUncheckedIndexedAccess": false,
     "noEmit": true,
     "skipLibCheck": true,
-    "isolatedModules": true,
     "verbatimModuleSyntax": true
   },
   "include": ["src/**/*.ts", "cloudflare.config.ts", "wrangler.config.ts"]

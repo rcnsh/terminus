@@ -1,9 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import SETUP from '../../../fixtures/setup/profile.json' with { type: 'json' };
-import { GRAPH } from '../../api/src/answer/graph.ts';
-import { residenceList } from '../../api/src/answer/residences.ts';
-import { buildCampusMap, buildDestinations } from '../../api/src/map/campus.ts';
+import { CAMPUS } from './_campus.mjs';
 import { NINE, drawn, setNow } from './_app.mjs';
 import { settle } from './_dom.mjs';
 import { KEYS, ORIGIN, cardOf, listOf, nowText, off, opened, refreshed, remove, reopen, rows, said, sgt, world } from './_world.mjs';
@@ -23,14 +21,6 @@ const whoFails = async (W) => {
   for (let i = 0; i < 4; i++) for (const x of W.waiting('/api/me')) await x.fails();
 };
 const markIn = async (W) => (await W.caches.match(`${ORIGIN}/whose`)).text();
-const openedBy = async (who) => {
-  setNow(NINE);
-  const W = world();
-  W.who = who;
-  await W.open();
-  await W.lands(none);
-  return W;
-};
 
 test('two failed looks at who is signed in: a press of the account between is not carried to the first one', async () => {
   const W = await opened();
@@ -126,7 +116,7 @@ test('a page that never heard of the change keeps no press for the new account, 
 });
 
 test('a page of an account without an email that missed the change does not take an email for the same person', async () => {
-  const W = await openedBy('');
+  const W = await opened({ who: '' });
   await W.changesAccount(B, '/api/auth/code', { isHeard: false });
   await remove(CS);
   await drawn();
@@ -140,7 +130,7 @@ for (const [before, after] of [
   [A, ''],
 ])
   test(`the server names someone else and no change was seen (${before || 'no email'}, then ${after || 'no email'}): nothing kept is used`, async () => {
-    const W = await openedBy(before);
+    const W = await opened({ who: before });
     await remove(CS);
     W.close();
     W.who = after;
@@ -255,8 +245,6 @@ test('a failure said before the page knew who is signed in goes when it is someo
   assert.doesNotMatch(said(), /Couldn't/);
 });
 
-const { stops, routes } = buildCampusMap(GRAPH);
-const CAMPUS = { stops, routes, destinations: buildDestinations(GRAPH), residences: residenceList() };
 const profileOf = (label) => ({ version: 1, ...SETUP, lang: 'en', places: [{ key: 'one', label, to: 'UTOWN' }] });
 const withSettings = async () => {
   setNow(NINE);

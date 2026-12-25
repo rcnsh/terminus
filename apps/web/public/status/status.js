@@ -70,7 +70,6 @@ function now(s) {
         dateTime(s.since),
       ),
       chip: t('Maintenance'),
-      bus: null,
       empty: true,
     };
   } else if (s.feed === 'down') {

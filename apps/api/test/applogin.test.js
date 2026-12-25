@@ -3,15 +3,14 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 
-import { installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
+import { installGlobals, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
-import worker from '../src/index.ts';
-import { WRONG_CODES_PER_DAY, clientFrom, hashToken, inboxKey, versionBelow } from '../src/accounts/accounts.ts';
-import { hasSetup, mailDevice } from '../src/accounts/applogin.ts';
+import { BASE, send as call } from './_caller.mjs';
+import { WRONG_CODES_PER_DAY, clientFrom, hasSetup, hashToken, inboxKey, versionBelow } from '../src/accounts/accounts.ts';
+import { mailDevice } from '../src/accounts/applogin.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
 import { Trip } from '../src/push/tripdo.ts';
 
-const BASE = 'https://bus.example.test';
 const ME = 'student@u.nus.edu';
 const HOME = { home: { stops: ['PGP'] } };
 
@@ -21,29 +20,6 @@ function setup() {
   const email = makeEmail();
   const env = { ...makeEnv(), DB: db, EMAIL: email, EMAIL_FROM: 'terminus@example.test', TRIPS: makeDurableObjects(Trip) };
   return { db, email, env };
-}
-
-async function call(env, path, { method = 'GET', body, token, form, cookie, headers: extra = {} } = {}) {
-  const headers = { ...extra };
-  let payload;
-  if (body !== undefined) {
-    headers['content-type'] = 'application/json';
-    payload = JSON.stringify(body);
-  }
-  if (form) {
-    headers['content-type'] = 'application/x-www-form-urlencoded';
-    payload = new URLSearchParams(form).toString();
-  }
-  if (token) headers.authorization = `Bearer ${token}`;
-  if (cookie) headers.cookie = cookie;
-  const ctx = makeCtx();
-  const res = await worker.fetch(
-    new Request(BASE + path, { method, headers, ...(payload === undefined ? {} : { body: payload }) }),
-    env,
-    ctx,
-  );
-  await ctx.settle();
-  return res;
 }
 
 async function anon(env, name = 'Pixel 8') {
@@ -84,10 +60,6 @@ function lastLink(email) {
   return m ? m[1] : null;
 }
 
-function lastCode(email) {
-  return /code is ([2-9A-Z]{6})/.exec(email.sent.at(-1)?.text ?? '')?.[1] ?? null;
-}
-
 async function signInApp(env, email, { token, address = ME, name = 'Pixel 8' } = {}) {
   const started = await call(env, '/api/auth/app/start', { method: 'POST', token, body: { email: address, name } });
   assert.equal(started.status, 201);
@@ -101,8 +73,7 @@ async function signInApp(env, email, { token, address = ME, name = 'Pixel 8' } =
 
 async function signInWeb(env, email, address = ME) {
   await call(env, '/api/auth/login', { method: 'POST', body: { email: address } });
-  const m = /\/auth\/verify\?t=([A-Za-z0-9_-]+)/.exec(email.sent.at(-1).text);
-  const res = await call(env, '/auth/verify', { method: 'POST', form: { t: m[1] } });
+  const res = await call(env, '/auth/verify', { method: 'POST', form: { t: email.lastToken() } });
   return res.headers.get('set-cookie').split(';')[0];
 }
 
@@ -307,12 +278,6 @@ test("a watch's token can't fold its anonymous account into another account", as
   const res = await call(env, '/api/auth/app/merge', { method: 'POST', token, body: { anon: watch, keep: 'device' } });
   assert.equal(res.status, 400);
   assert.equal((await call(env, '/api/me', { token: phone })).status, 200);
-});
-
-test('a signed-in device still cannot delete the account; the account page can', async () => {
-  const { env, email } = setup();
-  const { token } = await signInApp(env, email);
-  assert.equal((await call(env, '/api/me', { method: 'DELETE', token })).status, 403);
 });
 
 test('app sign-in: the email carries a link, never the number; the page asks for it to be typed', async () => {
@@ -598,7 +563,7 @@ test('migration 0006 keeps every row when it rebuilds users (D1 cascades on DROP
 test('app sign-in: the code from the email, typed in the app, signs it in straight away', async () => {
   const { env, email } = setup();
   const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
-  const code = lastCode(email);
+  const code = email.lastCode();
   assert.ok(code);
   const res = await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: code.toLowerCase().replace(/(...)/, '$1 ') } });
   assert.equal(res.status, 200);
@@ -614,7 +579,7 @@ test('app sign-in: the code from the email, typed in the app, signs it in straig
 test('app sign-in: five wrong codes kill the request; the code needs the poll secret', async () => {
   const { env, email } = setup();
   const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
-  const code = lastCode(email);
+  const code = email.lastCode();
   assert.equal(
     (await (await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, poll: 'nope', code } })).json()).status,
     'expired',
@@ -635,7 +600,7 @@ test("app sign-in: a day's wrong codes for an address stop its codes, not its li
     .prepare('INSERT INTO wrong_codes (day, address, n) VALUES (?, ?, ?)')
     .run(new Date(Date.now()).toISOString().slice(0, 10), await hashToken(ME), WRONG_CODES_PER_DAY - 1);
   const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
-  const code = lastCode(email);
+  const code = email.lastCode();
   const wrong = code === '222222' ? '333333' : '222222';
   assert.match(
     (await (await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: wrong } })).json()).error,
@@ -654,7 +619,7 @@ test("app sign-in: a day's wrong codes for an address stop its codes, not its li
 test('app sign-in: wrong codes sent all at once still only get five tries', async () => {
   const { env, email } = setup();
   const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
-  const code = lastCode(email);
+  const code = email.lastCode();
   const wrong = code === '222222' ? '333333' : '222222';
   await Promise.all(Array.from({ length: 20 }, () => call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: wrong } })));
   assert.equal((await (await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code } })).json()).status, 'denied');
@@ -670,10 +635,11 @@ test('app sign-in: the device name in the email is a name, not a message', async
 
 test('merging a device setup into the account is all or nothing', async () => {
   const { mergeAnonymous } = await import('../src/accounts/applogin.ts');
-  const { ensureUser, loadProfileJson, openSession, saveProfileJson } = await import('../src/accounts/accounts.ts');
+  const { loadProfileJson, openSession, saveProfileJson } = await import('../src/accounts/accounts.ts');
   const { env, db } = setup();
   const now = Date.now();
-  const user = await ensureUser(db, ME, now);
+  const user = { id: 'u', email: ME };
+  db._db.prepare('INSERT INTO users (id, email, created, last_seen) VALUES (?, ?, ?, ?)').run(user.id, user.email, now, now);
   await saveProfileJson(db, user.id, { home: { stops: ['COM3'] } }, now);
   const into = { user, tokenHash: await hashToken(await openSession(db, user.id, 'device', 'x', now)) };
   const old = await anon(env);

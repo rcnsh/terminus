@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { ERRORS_ZH, errorText, langFromHeader, langOfRequest, msgsFor, useProfileLang, withLang, lang } from '../src/i18n.ts';
+import { ERRORS_ZH, errorText, langFromHeader, langOfRequest, m, useProfileLang, withLang, lang } from '../src/i18n.ts';
 import { parseProfile } from '../src/timetable/profile.ts';
 import { json } from '../src/http.ts';
 
@@ -44,8 +44,8 @@ function say(v) {
 const PASSED_THROUGH_WHEN_UNTRANSLATED = new Set(['holiday', 'landmarkKind']);
 
 test('every message is translated, and reads as Chinese', () => {
-  const en = msgsFor('en');
-  const zh = msgsFor('zh');
+  const en = withLang('en', m);
+  const zh = withLang('zh', m);
   assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort());
   for (const key of Object.keys(en)) {
     if (PASSED_THROUGH_WHEN_UNTRANSLATED.has(key)) continue;
@@ -61,14 +61,14 @@ test('every message is translated, and reads as Chinese', () => {
 
 test('every landmark kind has a Chinese name', async () => {
   const { allLandmarks } = await import('../src/answer/landmarks.ts');
-  for (const [code, l] of allLandmarks()) assert.match(msgsFor('zh').landmarkKind(l.kind), /[一-鿿]/, code);
+  for (const [code, l] of allLandmarks()) assert.match(withLang('zh', m).landmarkKind(l.kind), /[一-鿿]/, code);
 });
 
 test('every public holiday in the calendar has a Chinese name', () => {
   const cal = fs.readFileSync(new URL('../data/calendar.json', import.meta.url), 'utf8');
   const names = new Set([...cal.matchAll(/"name":\s*"([^"]+)"/g)].map((x) => x[1]));
   assert.ok(names.size > 5);
-  for (const n of names) assert.match(msgsFor('zh').holiday(n), /[一-鿿]/, n);
+  for (const n of names) assert.match(withLang('zh', m).holiday(n), /[一-鿿]/, n);
 });
 
 const DEVELOPER_ONLY_ERRORS_KEPT_ENGLISH = [/^\$\{field\}/, /^home\.stops must/, /^(once|usual|places)(\[|\s)/];
@@ -115,7 +115,7 @@ function literalsIn(expr) {
 }
 
 test('Chinese spacing: Latin text keeps its space, two Chinese words touch', () => {
-  const zh = msgsFor('zh');
+  const zh = withLang('zh', m);
   assert.equal(zh.startsAt('CS2030 @ COM1', '09:41'), 'CS2030 @ COM1 09:41 开始', 'two values side by side stay apart');
   assert.equal(zh.offAt('Kent Ridge Ter (Clementi Rd)'), '在 Kent Ridge Ter (Clementi Rd) 下车', 'a bracket counts as Latin');
   assert.match(zh.codeTypeApp('<strong>Pixel 8</strong>'), /^请在 <strong>Pixel 8<\/strong> 上的/, 'so does a tag');

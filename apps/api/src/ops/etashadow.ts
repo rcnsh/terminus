@@ -69,7 +69,7 @@ export interface ShadowDay {
 
 let rung: Record<string, Route> | null = null;
 
-function routes(): Record<string, Route> {
+export function routes(): Record<string, Route> {
   return (rung ??= Object.fromEntries(
     Object.entries(GRAPH.routes ?? {}).map(([svc, seq]) => [
       svc,

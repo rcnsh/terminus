@@ -34,14 +34,7 @@ export function pointAt(path, m) {
   const [bLon, bLat] = line[hi];
   const seg = cum[hi] - cum[lo];
   const k = seg > 0 ? (m - cum[lo]) / seg : 0;
-  return { lat: aLat + (bLat - aLat) * k, lon: aLon + (bLon - aLon) * k, heading: bearing(aLat, aLon, bLat, bLon) };
-}
-
-function bearing(aLat, aLon, bLat, bLon) {
-  const r = Math.PI / 180;
-  const y = Math.sin((bLon - aLon) * r) * Math.cos(bLat * r);
-  const x = Math.cos(aLat * r) * Math.sin(bLat * r) - Math.sin(aLat * r) * Math.cos(bLat * r) * Math.cos((bLon - aLon) * r);
-  return (((Math.atan2(y, x) / r) % 360) + 360) % 360;
+  return { lat: aLat + (bLat - aLat) * k, lon: aLon + (bLon - aLon) * k };
 }
 
 export function decodeDay(file) {
@@ -54,13 +47,11 @@ export function decodeDay(file) {
   let t = file.t0;
   let start = Infinity;
   let end = -Infinity;
-  let readings = 0;
   for (const s of file.samples) {
     t += s[0];
     const svc = file.services[s[1]];
     start = Math.min(start, t);
     end = Math.max(end, t);
-    readings++;
     for (let i = 2; i + 3 < s.length; i += 4) {
       const along = s[i + 3];
       if (along < 0) continue;
@@ -81,7 +72,6 @@ export function decodeDay(file) {
     date: file.date,
     start: Number.isFinite(start) ? start : file.t0,
     end: Number.isFinite(end) ? end : file.t0,
-    readings,
     pollMs: file.pollMs,
     services: Object.keys(file.routes).sort(),
     routes,
@@ -162,13 +152,10 @@ export function busesAt(day, t) {
     if (!place) continue;
     const p = pointAt(route.path, place.along);
     out.push({
-      key: track.key,
       svc: track.svc,
-      plate: track.plate,
       color: route.color,
       lat: p.lat,
       lon: p.lon,
-      heading: p.heading,
       alpha: place.alpha,
       jumping: place.jumping === true,
     });

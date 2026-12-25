@@ -76,7 +76,6 @@ export function derive(s) {
     rate,
     answers7: week(answers15),
     answersChange: change(week(answers15), before(answers15)),
-    errors7: week(errors15),
     rate7: share(week(failed15), week(answers15)),
     rateChange: change(share(week(failed15), week(answers15)) ?? 0, share(before(failed15), before(answers15)) ?? 0),
     signups,
@@ -578,9 +577,7 @@ function ApiKeys({ s, d }) {
   const { rows, unlisted, counted } = useMemo(() => keyRows(s, d.d14), [s, d.d14]);
   const counting = Boolean(d.an && (s.collect?.keys || counted));
   const needle = q.trim().toLowerCase();
-  const shown = rows.filter(
-    (r) => !needle || [r.name, r.email ?? 'no email', r.userId.slice(0, 8), r.hint].some((x) => String(x).toLowerCase().includes(needle)),
-  );
+  const shown = rows.filter((r) => matches(needle, r.name, r.email ?? 'no email', r.userId.slice(0, 8), r.hint));
   const sub = !s.analytics
     ? 'Requests per key need Analytics Engine connected.'
     : s.analytics.error
@@ -1120,21 +1117,26 @@ const matches = (q, ...fields) =>
       .includes(q),
   );
 
-export function Crashes({ s, d, query, dismiss }) {
-  const [plat, setPlat] = useState('');
+function useAction(act) {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
-  const hide = async (fingerprint) => {
-    setBusy(fingerprint);
+  const run = async (key) => {
+    setBusy(key);
     setMsg('');
     try {
-      await dismiss(fingerprint);
+      await act(key);
     } catch (err) {
       setMsg(err.message);
     } finally {
       setBusy('');
     }
   };
+  return { busy, msg, run };
+}
+
+export function Crashes({ s, d, query, dismiss }) {
+  const [plat, setPlat] = useState('');
+  const { busy, msg, run: hide } = useAction(dismiss);
   const [q, setQ] = useState('');
   const [order, setOrder] = useState('n');
   if (!s.analytics) return NEEDS_AE;
@@ -1370,19 +1372,7 @@ export const SWITCHES = [
 ];
 
 export function Collection({ s, flip }) {
-  const [busy, setBusy] = useState('');
-  const [msg, setMsg] = useState('');
-  const go = async (name) => {
-    setBusy(name);
-    setMsg('');
-    try {
-      await flip(name, !s.collect?.[name]);
-    } catch (err) {
-      setMsg(err.message);
-    } finally {
-      setBusy('');
-    }
-  };
+  const { busy, msg, run: go } = useAction((name) => flip(name, !s.collect?.[name]));
   return html`
     <${Card}>
       <ul class="switches">
