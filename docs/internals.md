@@ -211,7 +211,7 @@ anything else (a script with an API key, a page open since before) gets a
 | `GET /api/arrivals?stop=<code>` | One stop's board, through the same per-stop cache, with the stop across the road (`stop.opposite`, as `/api/me/nearby` gives it). See "Board rows" below. |
 | `GET /api/buses?svc=<service>` | One service's live buses for the map: the stop each is at (within 40 m along its route) or the two it's between, where to draw it (the stop's dot, or a point on the route line between the stops), the road's heading there, crowding and the next stop; between stops, the stretch of route it's on. A bus away from its route is left out. One upstream call per service per 5 s; each bus with its number plate. |
 | `GET /api/line?svc=<service>[&stop=<code>]` | One service's whole line, for the Stops tab's service page: its stops in route order (a loop's first stop listed again at the end, where its buses finish; a bus standing there is shown at the top), each with the other shuttle services there; its buses from `/api/buses`, each by index into that list (`at` a stop, or `after` the stop it passed); with `stop`, that stop's index and the service's board row there (a stopped row too); whether the service is running now, and if not why and when it's back (`running`, `stopped`, `resumesAt`); its buses out as `/api/lines` words them (`out`, null when the feed wasn't reached), which the list of services takes in place of its own, older count. One `/api/buses` read, plus one `/api/arrivals` read with `stop`, both through their caches. No times are worked out for the other stops. 400 for an unknown service or a stop it doesn't call at. |
-| `GET /api/campus` | Stops (with the services that call there), each route's path along the roads, the services' colours, destination search data, and the residences for "Where do you live?" (PGP and UTown Residence, where most students live, first and marked `common`; the pickers show them in their own group), each with its walk to its nearest stop in metres (`walkM`) and in whole minutes at the normal pace (`walkMin`, never under 1). A landmark's `detail` ("Food court") is in the request's language. Written once per isolate and language, with an ETag: a client revalidating gets a 304. The apps' saved copy keeps the old language's landmark `detail` after a language switch, until their next fetch. `fixtures/setup/` holds a copy of both languages' bodies and ETags (see "Setup's list is kept as files"). |
+| `GET /api/campus` | Stops (with the services that call there), each route's path along the roads, the services' colours, destination search data, and the residences for "Where do you live?" (PGP and UTown Residence, where most students live, first and marked `common`; the pickers show them in their own group), each with its walk to its nearest stop in metres (`walkM`) and in whole minutes at the normal pace (`walkMin`, never under 1). Some residences share their stops (UTown's colleges with UTown Residence, Sheares Hall with Kent Ridge Hall) and the profile keeps only the stops, so a client shows the first residence with the saved stops; the website's setup and the Mac show the one just picked instead, for as long as that screen stays open. The Mac forgets the pick as soon as the stops it holds are no longer that residence's (changed on another device, or another account's) or are chosen by hand, so stops that come back later show the first residence again. A landmark's `detail` ("Food court") is in the request's language. Written once per isolate and language, with an ETag: a client revalidating gets a 304. The apps' saved copy keeps the old language's landmark `detail` after a language switch, until their next fetch. `fixtures/setup/` holds a copy of both languages' bodies and ETags (see "Setup's list is kept as files"). |
 | `GET /map/campus.pmtiles` | The campus street map from R2, by byte range (PMTiles). Open, like the website. Each piece is kept in the edge cache under the file's ETag and its byte range, so R2 is read once per piece per data centre; the ETag itself is looked up at most every 5 minutes per data centre, so a new upload is seen within 5 minutes. Fonts and icons never change at their path (new icons get a new folder, like `v4`), so they're kept by path alone, with no look at R2. When R2 fails, cached pieces are still served (the last ETag R2 gave stays in the edge cache, and R2 is asked again every 30 s) and the rest are 503 with `Retry-After: 60`; 416 is only for a range past the file's end. |
 | `GET /map/style.json?theme=&lang=` | The map's MapLibre style, light or dark, English or Chinese: Protomaps' map without its points of interest, every URL on this domain. |
 | `GET /map/fonts/…`, `/map/sprites/…` | The map's label glyphs and icons, from R2. |
@@ -716,6 +716,15 @@ get one of three ways:
   `/api/pair` and `/api/pair/check`) there's one ceiling for everyone (`RL_PAIR`,
   60 a minute): an attacker with an IPv6 range can't spread guesses over
   thousands of addresses.
+
+While a code is on screen, the website and the Mac say when it has been
+used ("Paired", "Pixel 9 added") by reading the devices list again and
+comparing it with the list read as the code was made: the website by how
+many devices there are, the Mac by which. The Mac reads the list before
+every code, since the one it holds may be older than a device that joined
+another way. When that read fails, it makes no code and says why: with no
+list to compare with, a device that paired before the next good read would
+be listed but never announced.
 
 A device added with a pairing code emails the account's owner: it's the one
 way in that doesn't go through the inbox, and it's what lets a signed-in app
@@ -4786,7 +4795,16 @@ How `apps/android` behaves where the code alone doesn't say why
   this version doesn't know survive a save. Saves send `If-Match`; on a 412
   only this phone's changes are made again on the server's profile
   (`saveChanges`), and a change to a class that has gone meanwhile is
-  dropped (`missed`) rather than landing on a neighbour.
+  dropped (`missed`) rather than landing on a neighbour. The class whose
+  stop is being changed in Settings is kept as the class itself
+  (`classKey`: its JSON but for the stop, and which of several alike it
+  is), not as its row number. Removing a class there moves the ones alike
+  after it up by one, so the key is made again for the list without it
+  (`classKeyWithout`): the picker stays with its own class through any
+  other's removal, a twin's included, and closes only when its own is
+  removed. A removal made on another device has no such count to go by, so
+  with several classes alike but for the stop the picker can then land on
+  another of them.
   `ProfileSaver` sends a tap at once and a run (the steppers) 400 ms after
   its last step or when its page is left, with one save in flight: changes
   made meanwhile go together in the next. In Settings a change says
@@ -4802,6 +4820,25 @@ How `apps/android` behaves where the code alone doesn't say why
   of the profile used. Each reply is used only while the token it was
   asked with is the one kept, and a profile asked for before a change on
   the phone is not shown over it (`ProfileSaver.takes`).
+- **A sign-in that is left** (`AccountViewModel`). Back, Cancel and "Use a
+  different email" drop the request: one still being asked for is given
+  up, and its reply starts no wait for an email. A code or a poll on its
+  way is let finish, since the server may already have spent the approval
+  on it: the wait for the email is never cancelled, and stops when its
+  request is no longer the one kept. What a late reply brings is ended on
+  the server (`Session.giveBack`, a `LogoutWorker` as for signing out) and
+  says nothing on the screen, unless it ended the phone's own account
+  (`cameLate`: any outcome but `choose` and `created`, with that account's
+  token still the one kept): then the phone signs in with it, as the only
+  one that still works. The iPhone and the Mac do the same. Leaving the
+  "Two setups" question keeps the phone's setup and ends the email's
+  sign-in the same way (`leaveQuestion`), as on the iPhone and the Mac. An
+  answer already sent is let finish first, as it may have ended the phone's
+  own account: taken, it signs the phone in though the page has closed;
+  if it fails, the email's sign-in is ended then, with nothing said.
+  Signing out leaves a sign-in as Back does. Unlike the other two, the phone
+  doesn't look up whether an answer whose reply was lost joined the
+  accounts, and a 401 while a reply is out still signs it out.
 - **What setup asks.** The apps ask for home, classes and permissions. Pace,
   packed buses and the clock start at the profile's defaults (normal, on,
   the device's own) and change in Settings. Android's row for exact alarms
