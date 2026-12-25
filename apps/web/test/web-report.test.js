@@ -8,12 +8,6 @@ import { useLang, web } from './_web.mjs';
 
 useLang('en');
 page({ url: 'https://terminus.run/app/', html: '<div id="root"></div>' });
-HTMLElement.prototype.showModal ??= function () {
-  this.setAttribute('open', '');
-};
-HTMLElement.prototype.close ??= function () {
-  this.removeAttribute('open');
-};
 const sent = [];
 globalThis.fetch = async (_url, init) => {
   sent.push(JSON.parse(init.body));

@@ -30,15 +30,10 @@ export interface StopPairs {
 
 const isOpp = (s: Stop) => /-OPP$/i.test(s.code) || /^opp(osite)?\b/i.test(s.name);
 
-function isLoop(graph: Graph, svc: string, seq: string[]): boolean {
-  return graph.loops?.[svc] ?? (seq.length > 1 && seq[0] === seq[seq.length - 1]);
-}
-
 function servicesByStop(graph: Graph): Map<string, PairService[]> {
   const out = new Map<string, PairService[]>();
   for (const [svc, seq] of Object.entries(graph.routes).sort(([a], [b]) => a.localeCompare(b))) {
-    const loop = isLoop(graph, svc, seq);
-    const calls = loop && seq[0] === seq[seq.length - 1] ? seq.length - 1 : seq.length;
+    const calls = seq.length > 1 && seq[0] === seq[seq.length - 1] ? seq.length - 1 : seq.length;
     for (let i = 0; i < calls; i++) {
       const next = i + 1 < seq.length ? seq[i + 1] : null;
       const list = out.get(seq[i]) ?? [];

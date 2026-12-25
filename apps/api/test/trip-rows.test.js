@@ -2,7 +2,7 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { FROZEN_NOW } from './_stubs.mjs';
-import { TRIP, tripWorld } from './_tripworld.mjs';
+import { TRIP, quiet, tripWorld } from './_tripworld.mjs';
 import { clearTrip, endOfDayMs, loadDay, saveSignals, sgtDate, updateTrip } from '../src/answer/trip.ts';
 import { writeDayRow } from '../src/answer/triprow.ts';
 import { clearAll } from './_sweeps.mjs';
@@ -18,14 +18,6 @@ const rowsIn = (env) =>
     .all()
     .map((r) => ({ ...r, day: JSON.parse(r.day) }));
 const rowOf = (env, id = 'u') => rowsIn(env).find((r) => r.user_id === id);
-
-const quiet = (t) => {
-  const error = console.error;
-  const said = [];
-  console.error = (...args) => said.push(args.join(' '));
-  t.after(() => (console.error = error));
-  return said;
-};
 
 const failRows = (env, times) => {
   const prepare = env.DB.prepare;

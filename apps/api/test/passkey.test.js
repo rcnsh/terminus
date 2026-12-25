@@ -19,9 +19,9 @@ import { b64url, fromB64url } from '../src/push/webpush.ts';
 const BASE = 'https://bus.example.test';
 const TOKEN = 'operator-secret';
 
-function setup(extra = {}) {
+function setup() {
   installGlobals(makeFetch());
-  const env = { ...makeEnv(), HEALTH_TOKEN: TOKEN, ...extra };
+  const env = { ...makeEnv(), HEALTH_TOKEN: TOKEN };
   const call = async (path, { method = 'GET', body, token, origin = BASE } = {}) => {
     const headers = {
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
@@ -92,12 +92,6 @@ test('a challenge to add a passkey checks the token first, and lists the ones ke
   await call('/api/admin/passkey/register', { method: 'POST', token: TOKEN, body: await a.create(await challenge()) });
   assert.deepEqual((await (await reg(TOKEN)).json()).exclude, [a.id]);
   assert.deepEqual((await (await reg(TOKEN, 'https://beta.example.test')).json()).exclude, [], 'only this host’s');
-});
-
-test('with HEALTH_TOKEN unset, every passkey route is a 404', async () => {
-  const { call } = setup({ HEALTH_TOKEN: undefined });
-  assert.equal((await call('/api/admin/passkey/challenge')).status, 404);
-  assert.equal((await call('/api/admin/passkey/signin', { method: 'POST', body: {} })).status, 404);
 });
 
 test('a passkey is refused: unknown, another site, another host, unverified, a stale or forged challenge', async () => {

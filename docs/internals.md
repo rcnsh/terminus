@@ -3594,8 +3594,8 @@ tally or lookup is logged and the answer goes on without it.
   cut of "No bus · walk 27 min" would garble. `shortClock` makes "9:38p",
   and `clockAt` puts a no-break space before AM/PM so a line never ends
   between them.
-- `LABEL_TARGET` (16): the answer's `label` is capped at 40 characters,
-  but a small home-screen widget shows about 12 to 16 (`fitsTile`).
+- The answer's `label` is capped at 40 characters, but a small
+  home-screen widget shows about 12 to 16.
   `isoSeconds` writes whole-second ISO times: Swift's default
   `ISO8601DateFormatter` rejects the `.000` `toISOString` adds. The whole
   walk is worded "walking 18 min", since "walk" reads as the walk to a bus.

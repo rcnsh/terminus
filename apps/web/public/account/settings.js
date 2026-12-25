@@ -11,7 +11,7 @@ import {
   useState,
   useStore,
 } from '../assets/ui.js';
-import { api, leaveAccount, t } from './dom.js';
+import { signOut, t } from './dom.js';
 import { edit, lists, profile, reloadProfile, stopName } from './profile.js';
 import {
   About,
@@ -57,11 +57,6 @@ const TITLES = {
   about: t('About'),
   feedback: t('Send feedback'),
 };
-
-async function signOut() {
-  await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
-  await leaveAccount();
-}
 
 const addEmailFromApp = () => location.assign('/account/?add=1&next=/app/');
 
@@ -286,18 +281,17 @@ export function Settings({
 
   const shown = view.shown;
   const leaving = view.leaving;
-  const skyHere = sky;
   useEffect(() => {
-    document.body.classList.toggle('set-sky', skyHere);
+    document.body.classList.toggle('set-sky', sky);
     return () => document.body.classList.remove('set-sky');
-  }, [skyHere]);
+  }, [sky]);
   const sum = summaries({ p, me, notifyOn, devices, imported });
   const todo = {
     trips: !p.home?.stops?.length,
     timetable: (me.needsReimport && !imported) || p.trips.length + p.manual.length === 0,
   };
   const page = (id, body) => html`
-    <${Page} id=${id} title=${TITLES[id]} nodes=${nodes} onBack=${closePage} shown=${shown === id} leaving=${leaving?.node === id ? leaving : null} sky=${skyHere}>${body}<//>
+    <${Page} id=${id} title=${TITLES[id]} nodes=${nodes} onBack=${closePage} shown=${shown === id} leaving=${leaving?.node === id ? leaving : null} sky=${sky}>${body}<//>
   `;
   const onSide = leaving?.node === 'side';
   const account = html`
@@ -320,9 +314,7 @@ export function Settings({
       <div class=${onSide ? 'settings-side leaving' : 'settings-side'} style=${onSide ? { top: `${leaving.shift}px` } : undefined} ref=${side_}>
         ${!rail && side}
         ${
-          skyHere
-            ? html`<${Band}><h1 class="settings-title">${t('Settings')}</h1><//>`
-            : html`<h1 class="settings-title">${t('Settings')}</h1>`
+          sky ? html`<${Band}><h1 class="settings-title">${t('Settings')}</h1><//>` : html`<h1 class="settings-title">${t('Settings')}</h1>`
         }
         <nav class="settings-groups" aria-label=${t('Settings')}>
           ${account}
