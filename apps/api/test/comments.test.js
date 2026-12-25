@@ -80,6 +80,17 @@ test('shell: a quoted string runs over its lines, and a backslash does not escap
   assert.deepEqual(lines("x = 'one\n# real\ny = 'two'\n", 'py'), [2]);
 });
 
+test('shell: a backslash escapes a quote outside a string and inside an ANSI-C string', () => {
+  const apostrophe = "echo don\\'t\necho 'a # b'\n";
+  assert.deepEqual(lines(apostrophe, 'sh'), []);
+  assert.equal(strip(apostrophe, SYNTAX.sh), apostrophe);
+  assert.deepEqual(lines('echo \\"\n# real\necho "a # b"\n', 'sh'), [2]);
+  assert.deepEqual(lines("x=$'can\\'t' # real\n# real\necho done\n", 'sh'), [1, 2]);
+  assert.deepEqual(lines("echo it$'\\'s' # real\necho 'a # b'\n", 'sh'), [1]);
+  assert.deepEqual(lines("x=\\$'a\\' # real\necho 'a # b'\n", 'sh'), [1]);
+  assert.deepEqual(lines('echo a \\\n# real\n', 'sh'), [2]);
+});
+
 test('strip leaves blank lines inside strings and keeps tokens apart', () => {
   assert.equal(strip('const s = `a\n\n\n\nb`;\n', SYNTAX.js), 'const s = `a\n\n\n\nb`;\n');
   assert.equal(strip('x = a+/**/+b;\nreturn/**/x;\n', SYNTAX.js), 'x = a+ +b;\nreturn x;\n');

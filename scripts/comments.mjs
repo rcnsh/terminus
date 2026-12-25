@@ -57,7 +57,17 @@ export const SYNTAX = {
   },
   css: { line: [], block: true, quotes: `'"` },
   sql: { line: ['--'], block: true, quotes: `'` },
-  sh: { hash: true, quotes: `'"`, multiline: true, literal: `'`, wordStart: true, heredoc: true, directive: /^\s*shellcheck\s/ },
+  sh: {
+    hash: true,
+    quotes: `'"`,
+    multiline: true,
+    literal: `'`,
+    escape: true,
+    ansiC: true,
+    wordStart: true,
+    heredoc: true,
+    directive: /^\s*shellcheck\s/,
+  },
   py: { hash: true, quotes: `'"`, triple: true, directive: /^\s*(noqa|type:|-\*-|pragma)/ },
   yaml: { hash: true, quotes: `'"`, wordStart: true, directive: /^\s*(yaml-language-server|v?\d+(\.\d+)*\s*$)/ },
   html: { html: true },
@@ -116,14 +126,14 @@ export const findComments = (text, syntax) => {
     return j;
   };
 
-  const scanString = (from, quote, { triple = false, raw = 0 } = {}) => {
+  const scanString = (from, quote, { triple = false, raw = 0, ansiC = false } = {}) => {
     const close = triple ? quote.repeat(3) + '#'.repeat(raw) : quote + '#'.repeat(raw);
     let j = from;
     while (j < n) {
       const c = text[j];
       if (text.startsWith(close, j)) return { end: j + close.length };
       if (c === '\n' && !triple && quote !== '`' && !syntax.multiline) return { end: j };
-      if (c === '\\' && raw === 0 && !syntax.literal?.includes(quote)) {
+      if (c === '\\' && raw === 0 && (ansiC || !syntax.literal?.includes(quote))) {
         if (syntax.swiftInterp && text[j + 1] === '(') return { end: j + 2, interp: { quote, triple, raw } };
         j += 2;
         continue;
@@ -189,6 +199,7 @@ export const findComments = (text, syntax) => {
   }
 
   let heredocs = [];
+  let escapeEnd = -1;
 
   while (i < n) {
     const c = text[i];
@@ -214,6 +225,12 @@ export const findComments = (text, syntax) => {
       }
       heredocs = [];
       i = j;
+      continue;
+    }
+
+    if (syntax.escape && c === '\\') {
+      i += 2;
+      escapeEnd = i;
       continue;
     }
 
@@ -255,7 +272,8 @@ export const findComments = (text, syntax) => {
 
     if (syntax.quotes?.includes(c) || (syntax.template && c === '`')) {
       const triple = syntax.triple && text.startsWith(c.repeat(3), i);
-      i = resumeString(i + (triple ? 3 : 1), { quote: c, triple, raw: 0 });
+      const ansiC = syntax.ansiC && c === "'" && text[i - 1] === '$' && escapeEnd !== i;
+      i = resumeString(i + (triple ? 3 : 1), { quote: c, triple, raw: 0, ansiC });
       lastToken = { type: 'string' };
       continue;
     }
