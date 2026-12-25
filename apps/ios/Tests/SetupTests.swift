@@ -191,11 +191,16 @@ private let save = "PUT /api/me/profile"
     func testWithNothingElseToSaveTheCardGoesWithTheMark() async {
         let setup = start()
         await FakeServer.quiet(for: 0.6)
-        FakeServer.hold(save)
+        for line in [save, FakeServer.next] { FakeServer.hold(line) }
         FakeServer.forget()
         setup.finish()
+        await FakeServer.until("the save, the card and the list are asked for together") {
+            Set(asked).isSuperset(of: [save, FakeServer.next, FakeServer.day])
+        }
+        XCTAssertNil(app.plan)
+        FakeServer.release(FakeServer.next)
         await FakeServer.until("the card while the save is held") { app.plan != nil }
-        XCTAssertEqual(Set(asked).intersection([save, FakeServer.next, FakeServer.day]), [save, FakeServer.next, FakeServer.day])
+        XCTAssertEqual(FakeServer.waiting(save), 1)
         FakeServer.release(save)
     }
 
