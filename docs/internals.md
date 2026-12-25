@@ -4933,8 +4933,8 @@ How `apps/android` behaves where the code alone doesn't say why
   screen is full, allowing the part under an open sheet to show past the
   edge (the web's `underSheet`); the Mac's `PanLimit` is the same.
   `coreExtent` frames campus by its stops and the whole line of every
-  service that stays on it, as the iPhone's `coreBounds` and the web's
-  `campusBounds`. Slides time on `elapsedRealtime`, which runs on while
+  service that stays on it, as the Mac's and iPhone's `coreBounds` and the
+  web's `campusBounds`. Slides time on `elapsedRealtime`, which runs on while
   the phone sleeps, so a map left asleep reads as stale.
 - **The Stops tab** (`Buses.kt`). Times count down from when the phone got
   the answer, on the server's clock, never from the feed's `asOf` (the
