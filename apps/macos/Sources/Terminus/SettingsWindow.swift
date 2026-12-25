@@ -449,12 +449,9 @@ struct TripsPane: View {
         if let campus = setup.campus {
             let picking = offCampus || setup.residence == nil
             LabeledContent(L("Residence")) {
-                Picker(L("Residence"), selection: ResidenceItems.choice(of: setup, offCampus: $offCampus)) {
-                    Text(L("Off campus")).tag("")
-                    ResidenceItems(residences: campus.residences)
-                }
-                .labelsHidden()
-                .fixedSize()
+                ResidenceItems.picker(of: setup, offCampus: $offCampus, offCampusRow: L("Off campus"))
+                    .labelsHidden()
+                    .fixedSize()
             }
             if !picking, let r = setup.residence {
                 Hint(L("Your stops: %@.", r.stops.map(campus.stopName).joined(separator: ", ")))
