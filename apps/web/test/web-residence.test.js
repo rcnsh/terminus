@@ -1,0 +1,229 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import SETUP from '../../../fixtures/setup/profile.json' with { type: 'json' };
+import { homeResidence } from '../../api/src/answer/residences.ts';
+import { CAMPUS } from './_campus.mjs';
+import { drawn, fakePlace, visit } from './_app.mjs';
+import { pass } from './_clock.mjs';
+import { settle } from './_dom.mjs';
+
+const UTOWN_COLLEGES = ['TEMBUSU', 'CAPT', 'RC4', 'ACACIA'];
+const named = (code) => CAMPUS.residences.find((r) => r.code === code);
+const homeOf = (code) => ({ stops: [...named(code).stops], residence: code });
+
+const asServed = (body) => ({
+  ...body,
+  home: body.home && { stops: body.home.stops, residence: homeResidence(body.home.stops, body.home.residence) },
+});
+const asServedBefore = (body) => ({ ...body, home: body.home && { stops: body.home.stops } });
+
+async function open(home, { serves = asServed, part }) {
+  const { load } = visit('https://terminus.run/account/', '<main id="root"></main>');
+  const puts = [];
+  globalThis.fetch = (path, init = {}) =>
+    new Promise((ok) => {
+      if (init.method !== 'PUT') return;
+      const put = { body: JSON.parse(init.body), done: false };
+      put.answer = async () => {
+        put.done = true;
+        ok(Response.json(serves(put.body), { headers: { etag: `"${puts.length + 1}"` } }));
+        await drawn();
+      };
+      puts.push(put);
+    });
+  const P = await load('account/profile.js');
+  const { html, render } = await load('assets/ui.js');
+  P.campus.set(CAMPUS);
+  P.startProfile({ ...SETUP, home }, '"1"');
+  const { [part]: Part } = await load(part === 'Trips' ? 'account/settings-pages.js' : 'account/onboarding.js');
+  render(html`<${Part} onDone=${() => {}} />`, document.getElementById('root'));
+  await drawn();
+  const $ = (s) => document.querySelector(s);
+  const choose = async (select, value) => {
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await drawn();
+  };
+  const click = async (el) => {
+    el.click();
+    await settle(20);
+    await pass(160);
+    await drawn();
+  };
+  const answered = async () => {
+    for (const put of puts) if (!put.done) await put.answer();
+  };
+  return { P, $, choose, click, puts, answered, home: () => P.profile.get().home };
+}
+
+const settings = (home, options) => open(home, { ...options, part: 'Trips' });
+const shown = (s) => s.$('#residence').value;
+const byHand = (s) => Boolean(s.$('#home-1'));
+
+async function setup(home, options) {
+  const s = await open(home, { ...options, part: 'Onboarding' });
+  const next = () => s.click(s.$('.ob-actions .btn.accent'));
+  await next();
+  await next();
+  assert.equal(s.$('.onboard h1').textContent, 'Where your day starts');
+  const tile = (text) => [...document.querySelectorAll('.ob-tile')].find((el) => el.textContent.startsWith(text));
+  const chosen = () => [...document.querySelectorAll('.ob-tile[aria-checked="true"]')].map((el) => el.querySelector('strong').textContent);
+  const fromAll = async (code) => {
+    await s.click(tile('All '));
+    await s.choose(s.$('#ob-residence'), code);
+  };
+  return { ...s, next, tile, chosen, fromAll, back: () => s.click(s.$('.ob-actions .btn.ghost')) };
+}
+
+test('Settings shows the residence the profile names, not the first one with the same stops', async () => {
+  for (const code of [...UTOWN_COLLEGES, 'UTR', 'SHEARES', 'KRH', 'PGP', 'KEVII']) {
+    const s = await settings(homeOf(code));
+    assert.equal(shown(s), code);
+    assert.equal(byHand(s), false, 'and no stop to choose by hand');
+  }
+});
+
+test('Settings: a residence picked shows at once and stays after the server answers, for every residence', async () => {
+  for (const r of CAMPUS.residences) {
+    const before = CAMPUS.residences.find((x) => x.code !== r.code && x.stops.join() === r.stops.join()) ?? named('PGP');
+    const s = await settings(homeOf(before.code === r.code ? 'UTR' : before.code));
+    await s.choose(s.$('#residence'), r.code);
+    assert.equal(shown(s), r.code, `${r.name} at once`);
+    assert.deepEqual(
+      [s.puts.length, s.puts[0].body.home, s.puts[0].body.homeWalkMin],
+      [1, { stops: r.stops, residence: r.code }, r.walkMin],
+    );
+    await s.answered();
+    assert.equal(shown(s), r.code, `${r.name} after the reply`);
+    assert.deepEqual(s.home(), { stops: r.stops, residence: r.code });
+  }
+});
+
+test('Settings: Tembusu College does not become UTown Residence, nor Sheares Hall Kent Ridge Hall, when read again', async () => {
+  for (const [code, first] of [
+    ['TEMBUSU', 'UTR'],
+    ['SHEARES', 'KRH'],
+  ]) {
+    const picking = await settings(homeOf(first));
+    await picking.choose(picking.$('#residence'), code);
+    await picking.answered();
+    const again = await settings(picking.home());
+    assert.equal(shown(again), code);
+    assert.equal(again.$('#residence').selectedOptions[0].textContent, named(code).name);
+  }
+});
+
+test('Settings: a stop chosen by hand saves no residence', async () => {
+  const s = await settings(homeOf('TEMBUSU'));
+  await s.choose(s.$('#residence'), '');
+  assert.equal(s.puts.length, 0, 'Off campus alone saves nothing');
+  await s.choose(s.$('#home-1'), 'KR-MRT');
+  assert.deepEqual(s.puts[0].body.home, { stops: ['KR-MRT'], residence: null });
+  await s.answered();
+  assert.deepEqual([shown(s), s.$('#home-1').value, s.home()], ['', 'KR-MRT', { stops: ['KR-MRT'], residence: null }]);
+});
+
+test('Settings: after Off campus, a residence picked shows, the one left and one that shares its stops alike', async () => {
+  for (const code of ['TEMBUSU', 'CAPT', 'KRH']) {
+    const s = await settings(homeOf('TEMBUSU'));
+    await s.choose(s.$('#residence'), '');
+    assert.equal(byHand(s), true);
+    await s.choose(s.$('#residence'), code);
+    assert.deepEqual([shown(s), byHand(s), s.puts[0].body.home], [code, false, homeOf(code)]);
+    await s.answered();
+    assert.deepEqual([shown(s), byHand(s)], [code, false]);
+  }
+});
+
+test('Settings: the nearest stop saves no residence', async () => {
+  const s = await settings(homeOf('SHEARES'));
+  const place = fakePlace();
+  place.install();
+  await s.choose(s.$('#residence'), '');
+  await s.click([...document.querySelectorAll('.link-btn')].find((el) => el.textContent === 'Pick the stop nearest me'));
+  const kr = CAMPUS.stops.find((x) => x.code === 'KR-MRT');
+  await place.arrives({ coords: { latitude: kr.lat, longitude: kr.lon, accuracy: 10 }, timestamp: Date.now() });
+  await drawn();
+  assert.deepEqual(s.puts[0].body.home, { stops: ['KR-MRT', 'BIZ2'], residence: null });
+});
+
+test('Settings: a stop chosen by hand that is a residence’s own shows as that residence once the server says so', async () => {
+  const s = await settings({ stops: ['KR-MRT'], residence: null });
+  assert.equal(shown(s), '');
+  await s.choose(s.$('#home-1'), 'KV');
+  assert.deepEqual(s.puts[0].body.home, { stops: ['KV'], residence: null });
+  assert.equal(shown(s), '', 'the page does not work it out');
+  await s.answered();
+  assert.equal(shown(s), 'KENT-VALE');
+});
+
+test('Settings: a profile with no residence in it shows the first residence with its stops, as before', async () => {
+  for (const [stops, code] of [
+    [['UTOWN'], 'UTR'],
+    [['BIZ2', 'HSSML-OPP'], 'KRH'],
+    [['PGP', 'PGPR'], 'PGP'],
+    [['PGP'], 'KEVII'],
+    [['KR-MRT'], ''],
+    [['PGPR'], ''],
+  ]) {
+    assert.equal(shown(await settings({ stops }, { serves: asServedBefore })), code, stops.join());
+  }
+  const s = await settings({ stops: ['PGPR', 'PGP'] }, { serves: asServedBefore });
+  await s.choose(s.$('#residence'), 'TEMBUSU');
+  assert.equal(shown(s), 'TEMBUSU');
+  await s.answered();
+  assert.equal(shown(s), 'UTR', 'a server that keeps no residence still shows the first');
+});
+
+test('Settings: a residence the campus list no longer has shows as none', async () => {
+  const s = await settings({ stops: ['UTOWN'], residence: 'GONE-HALL' });
+  assert.deepEqual([shown(s), s.$('#home-1').value], ['', 'UTOWN']);
+});
+
+test('setup saves the residence picked with its stops, and shows it on coming back', async () => {
+  for (const code of ['TEMBUSU', 'SHEARES', 'RC4']) {
+    const s = await setup(null);
+    await s.fromAll(code);
+    assert.deepEqual(s.chosen(), [named(code).name]);
+    await s.next();
+    const { home, homeWalkMin } = s.puts.at(-1).body;
+    assert.deepEqual([home, homeWalkMin], [homeOf(code), named(code).walkMin]);
+    await s.answered();
+    await s.back();
+    assert.deepEqual(s.chosen(), [named(code).name], 'before and after the server answers');
+  }
+});
+
+test('setup: a tile saves its residence, and the one shown is the one saved', async () => {
+  const s = await setup(null);
+  await s.click(s.tile('Kent Ridge Hall'));
+  await s.next();
+  assert.deepEqual(s.puts.at(-1).body.home, homeOf('KRH'));
+  await s.back();
+  assert.deepEqual(s.chosen(), ['Kent Ridge Hall']);
+});
+
+test('setup: Off campus with a stop chosen by hand saves no residence', async () => {
+  const s = await setup(null);
+  await s.click(s.tile('Off campus'));
+  await s.choose(s.$('#ob-stop'), 'KR-MRT');
+  await s.next();
+  assert.deepEqual(s.puts.at(-1).body.home, { stops: ['KR-MRT'], residence: null });
+  await s.answered();
+  await s.back();
+  assert.deepEqual(s.chosen(), ['Off campus']);
+});
+
+test('setup opens on the residence the profile names', async () => {
+  assert.deepEqual((await setup(homeOf('TEMBUSU'))).chosen(), ['Tembusu College']);
+  assert.deepEqual((await setup(homeOf('SHEARES'))).chosen(), ['Sheares Hall']);
+  assert.deepEqual((await setup(homeOf('UTR'))).chosen(), ['UTown Residence']);
+  assert.deepEqual((await setup({ stops: ['KR-MRT'], residence: null })).chosen(), ['Off campus']);
+});
+
+test('setup: a profile with no residence in it opens as before, on the first residence with its first stop', async () => {
+  assert.deepEqual((await setup({ stops: ['UTOWN'] })).chosen(), ['UTown Residence']);
+  assert.deepEqual((await setup({ stops: ['HSSML-OPP', 'BIZ2'] })).chosen(), ['Kent Ridge Hall']);
+  assert.deepEqual((await setup({ stops: ['PGPR', 'PGP'] })).chosen(), ["Prince George's Park (PGP)"]);
+  assert.deepEqual((await setup({ stops: ['KR-MRT'] })).chosen(), ['Off campus']);
+});

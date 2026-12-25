@@ -7,6 +7,7 @@ import {
   loadCampus,
   profile,
   ResidenceOptions,
+  residenceFor,
   residencesByName,
   saveNow,
   saveSoon,
@@ -278,10 +279,13 @@ function ListAwaited({ nav }) {
 function Home({ nav }) {
   const c = useStore(campus);
   const residences = useMemo(() => residencesByName(c), [c]);
-  const current = profile.get().home?.stops ?? [];
+  const home = profile.get().home;
+  const current = home?.stops ?? [];
   const [stop, setStop] = useState(current[0] ?? '');
   const [walk, setWalk] = useState(String(profile.get().homeWalkMin ?? 5));
-  const [picked, setPicked] = useState(() => residences.find((r) => r.stops[0] === current[0]) ?? null);
+  const [picked, setPicked] = useState(
+    () => (home && 'residence' in home ? residenceFor(home) : residences.find((r) => r.stops[0] === current[0])) ?? null,
+  );
   const [mode, setMode] = useState(picked ? 'hall' : current.length ? 'off' : null);
   const [msg, setMsg] = useState('');
   const range = limit('homeWalkMin', { min: 0, max: 30 });
@@ -355,8 +359,8 @@ function Home({ nav }) {
       onNext=${() =>
         saveSoon((x) => {
           const v = walk.trim() === '' ? NaN : Number(walk);
-          if (mode === 'hall' && picked) x.home = { stops: [...picked.stops] };
-          else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax) };
+          if (mode === 'hall' && picked) x.home = { stops: [...picked.stops], residence: picked.code };
+          else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax), residence: null };
           if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
         })}
     />
