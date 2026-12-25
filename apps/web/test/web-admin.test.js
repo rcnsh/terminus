@@ -5,6 +5,8 @@ import { memoryStorage, web } from './_web.mjs';
 
 const { Accounts, attention, derive, keyRows } = await web('admin/views.js');
 const { html, render } = await web('assets/ui.js');
+const { Chart, ticks } = await web('admin/charts.js');
+const { Table } = await web('admin/parts.js');
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -312,4 +314,246 @@ test('Accounts shows today’s sign-in emails by who asked, where the Overview�
     [false, true, true, false],
   );
   for (const none of [[], undefined]) assert.deepEqual(cells(none), [['None asked for yet.']]);
+});
+
+test('a chart of whole counts labels its axis in whole numbers, whatever its highest bar', () => {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  const axis = (top) => {
+    render(null, root);
+    render(
+      html`<${Chart} rows=${[{ label: '23 Oct', short: '23', values: [top] }]} series=${[{ name: 'Sign-ups', color: '#000' }]} />`,
+      root,
+    );
+    return [...root.querySelectorAll('g > text.tick')].map((x) => x.textContent);
+  };
+  assert.deepEqual(axis(8), ['0', '2', '4', '6', '8']);
+  assert.deepEqual(axis(9), ['0', '5', '10']);
+  assert.deepEqual(axis(10), ['0', '5', '10']);
+  for (let top = 1; top <= 1_000; top++) {
+    const ys = ticks(top);
+    assert.ok(ys.every(Number.isInteger), `${top}: ${ys}`);
+    assert.ok(ys[0] === 0 && ys.at(-1) >= top, `${top}: ${ys}`);
+  }
+  assert.deepEqual(ticks(10, 4, false), [0, 2.5, 5, 7.5, 10], 'a chart of seconds or shares may still step by 2.5');
+});
+
+test('sorting a table keeps the rows with no value last, upwards and downwards', async () => {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  const cols = [
+    { key: 'date', label: 'Day' },
+    { key: 'feed', label: 'Feed', num: true, fmt: (v) => v ?? '—' },
+    { key: 'unsent', label: 'Last one not sent' },
+  ];
+  const rows = [
+    { date: '20 Oct', feed: 5, unsent: 'b' },
+    { date: '21 Oct', feed: null, unsent: null },
+    { date: '22 Oct', feed: 9, unsent: 'c' },
+    { date: '23 Oct', feed: undefined, unsent: undefined },
+    { date: '24 Oct', feed: 7, unsent: 'a' },
+  ];
+  render(html`<${Table} cols=${cols} rows=${rows} />`, root);
+  const column = (i) => [...root.querySelectorAll('tbody tr')].map((tr) => tr.querySelectorAll('td')[i].textContent.trim());
+  const click = async (label) => {
+    [...root.querySelectorAll('th button')].find((b) => b.textContent.includes(label)).click();
+    await settle();
+    return root.querySelector('th[aria-sort]:not([aria-sort="none"])').getAttribute('aria-sort');
+  };
+  assert.equal(await click('Feed'), 'descending');
+  assert.deepEqual(column(1), ['9', '7', '5', '—', '—']);
+  assert.equal(await click('Feed'), 'ascending');
+  assert.deepEqual(column(1), ['5', '7', '9', '—', '—']);
+  assert.equal(await click('Last one not sent'), 'ascending');
+  assert.deepEqual(column(2), ['a', 'b', 'c', '—', '—']);
+  assert.equal(await click('Last one not sent'), 'descending');
+  assert.deepEqual(column(2), ['c', 'b', 'a', '—', '—']);
+  assert.deepEqual(column(0), ['22 Oct', '20 Oct', '24 Oct', '21 Oct', '23 Oct'], 'and in the order they came in');
+});
+
+test('the Timelapse: a day that fails to load after another was picked, or after Lock, says nothing', async (t) => {
+  const w = page({ url: 'https://terminus.run/admin/#/timelapse', html: '<div id="root"></div>' });
+  globalThis.Image = w.Image;
+  const [NEWEST, OLDER] = ['2026-11-06', '2026-11-05'];
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    if (String(url) === '/api/timelapse/days')
+      return Response.json({ days: [NEWEST, OLDER].map((date) => ({ date, closed: true, bytes: 1_000 })), recording: null });
+    return new Promise((_, fail) => asked.push({ date: String(url).split('/').at(-1), fail: () => fail(new Error('offline')) }));
+  };
+  const { Timelapse, connect, forget } = await web('admin/timelapse/timelapse.js?stale');
+  connect({ token: () => 'token', signedOut() {} });
+  const root = document.getElementById('root');
+  t.after(() => render(null, root));
+  render(html`<${Timelapse} />`, root);
+  const day = () => root.querySelector('select[aria-label="Day"]');
+  for (let i = 0; i < 100 && !(day() && asked.length); i++) await settle();
+  const pick = async (date) => {
+    day().value = date;
+    day().dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+  };
+  const shown = () => ({
+    loading: /Loading the day…/.test(root.textContent),
+    said: root.querySelector('.timelapse > p.bad')?.textContent ?? null,
+  });
+  assert.deepEqual(shown(), { loading: true, said: null }, 'the newest day loads first');
+
+  await pick(OLDER);
+  assert.deepEqual(
+    asked.map((a) => a.date),
+    [NEWEST, OLDER],
+    'the day picked is asked for while the first still loads',
+  );
+  asked[0].fail();
+  await settle();
+  assert.deepEqual(shown(), { loading: true, said: null }, 'the day picked is still loading');
+
+  await pick(NEWEST);
+  asked[1].fail();
+  await settle();
+  assert.deepEqual(shown(), { loading: true, said: null }, 'and so is the newest, picked again');
+
+  await pick(OLDER);
+  await pick(NEWEST);
+  asked[2].fail();
+  await settle();
+  assert.deepEqual(shown(), { loading: true, said: null }, 'an earlier try at the same day is not this one');
+  asked[4].fail();
+  await settle();
+  assert.deepEqual(shown(), { loading: false, said: `Couldn't load ${NEWEST}: Couldn't reach terminus.` });
+
+  await pick(OLDER);
+  assert.deepEqual(shown(), { loading: true, said: null });
+  forget();
+  asked[5].fail();
+  await settle();
+  assert.equal(root.querySelector('.timelapse > p.bad'), null, 'locked: nothing of the day is left');
+});
+
+test('the Collection switch, Dismiss and Delete each send one signed POST, and say when it was not sent or was refused', async (t) => {
+  page({ url: 'https://terminus.run/admin/#/collection', html: '<div id="admin"></div>' });
+  globalThis.sessionStorage = memoryStorage({ 'terminus-operator-token': 'op' });
+  globalThis.confirm = () => true;
+  const report = (id, note) => ({
+    id,
+    created: '2026-10-22T02:00:00Z',
+    platform: 'web',
+    reason: 'Wrong stop',
+    note,
+    answer: 'D2',
+    kind: 'wrong',
+  });
+  const crash = { fingerprint: 'f1', platform: 'android', type: 'Boom', message: 'went', stack: '', n: 2, fatal: 0, versions: [] };
+  const stats = {
+    now: '2026-10-23T02:00:00Z',
+    accounts: { total: 3 },
+    collect: { active: false },
+    feedback: { last7d: 3, latest: [report('r1', 'first'), report('r2', 'second'), report('r3', 'third')] },
+    analytics: { daily: [], appErrors: [{ ...crash, last: '2026-10-22 02:00:00' }] },
+  };
+  const posts = [];
+  let answer = null;
+  globalThis.fetch = async (url, init) => {
+    if (String(url) === '/api/admin/stats') return Response.json(stats);
+    posts.push([String(url), init]);
+    return answer();
+  };
+  const offline = () => Promise.reject(new TypeError('offline'));
+  const status =
+    (code, body = {}) =>
+    () =>
+      Response.json(body, { status: code });
+  const sent = (path, body) => {
+    assert.deepEqual(posts.splice(0), [
+      [path, { method: 'POST', headers: { 'x-health-token': 'op', 'content-type': 'application/json' }, body: JSON.stringify(body) }],
+    ]);
+  };
+  await web('admin/admin.js?actions');
+  const root = document.getElementById('admin');
+  t.after(() => render(null, root));
+  for (let i = 0; i < 100 && !root.querySelector('.switches'); i++) await settle();
+  const go = async (hash) => {
+    location.hash = hash;
+    await settle(10);
+  };
+  const press = async (button, how) => {
+    answer = how;
+    button().click();
+    await settle(10);
+  };
+  const button = (text) => () => [...root.querySelectorAll('.page button')].find((b) => b.textContent.trim() === text);
+
+  const active = () => root.querySelector('button[aria-label="Active accounts"]');
+  const said = () => root.querySelector('.switches ~ p[role="status"]').textContent;
+  await press(active, offline);
+  sent('/api/admin/collect', { name: 'active', on: true });
+  assert.equal(said(), "Couldn't reach terminus.");
+  await press(active, status(503));
+  sent('/api/admin/collect', { name: 'active', on: true });
+  assert.equal(said(), 'The switch answered 503.');
+  assert.equal(active().getAttribute('aria-checked'), 'false');
+  await press(active, status(200, { active: true }));
+  sent('/api/admin/collect', { name: 'active', on: true });
+  assert.equal(active().getAttribute('aria-checked'), 'true');
+  assert.equal(said(), 'The cron counts and scores once a day, after midnight.');
+  await press(active, status(200, { active: false }));
+  sent('/api/admin/collect', { name: 'active', on: false });
+  assert.equal(active().getAttribute('aria-checked'), 'false');
+
+  await go('#/crashes?open=f1');
+  const refused = () => root.querySelector('.page p.bad[role="status"]')?.textContent;
+  await press(button('Dismiss'), offline);
+  sent('/api/admin/crashes/dismiss', { fingerprint: 'f1' });
+  assert.equal(refused(), "Couldn't reach terminus.");
+  await press(button('Dismiss'), status(500));
+  sent('/api/admin/crashes/dismiss', { fingerprint: 'f1' });
+  assert.equal(refused(), 'Dismissing answered 500.');
+  await press(button('Dismiss'), status(200, { ok: true }));
+  sent('/api/admin/crashes/dismiss', { fingerprint: 'f1' });
+  assert.match(root.querySelector('.page').textContent, /No reports this week\./);
+
+  await go('#/reports?open=r1');
+  const notes = () => [...root.querySelectorAll('.page .items .note')].map((n) => n.textContent);
+  const first = () => root.querySelector('.page .items .btn');
+  await press(first, offline);
+  sent('/api/admin/reports/delete', { id: 'r1' });
+  assert.equal(refused(), "Couldn't reach terminus.");
+  await press(first, status(500));
+  sent('/api/admin/reports/delete', { id: 'r1' });
+  assert.equal(refused(), 'Deleting answered 500.');
+  assert.deepEqual(notes(), ['first', 'second', 'third']);
+  await press(first, status(200, { ok: true }));
+  sent('/api/admin/reports/delete', { id: 'r1' });
+  assert.deepEqual(notes(), ['second', 'third']);
+
+  const late = deferred();
+  await press(first, () => late.promise);
+  sent('/api/admin/reports/delete', { id: 'r2' });
+  [...root.querySelectorAll('.side-foot button')].find((b) => b.textContent.trim() === 'Lock').click();
+  await settle();
+  late.answer(404);
+  await settle(10);
+  assert.equal(root.querySelector('.gate-msg').textContent, '', 'a refusal that arrives after Lock is not a second sign-out');
+});
+
+test('a Delete refused as signed out locks the dashboard and says so', async (t) => {
+  page({ url: 'https://terminus.run/admin/#/reports?open=r1', html: '<div id="admin"></div>' });
+  globalThis.sessionStorage = memoryStorage({ 'terminus-operator-token': 'op' });
+  globalThis.confirm = () => true;
+  const latest = [
+    { id: 'r1', created: '2026-10-22T02:00:00Z', platform: 'web', reason: 'Wrong stop', note: 'first', answer: 'D2', kind: 'wrong' },
+  ];
+  globalThis.fetch = async (url) =>
+    String(url) === '/api/admin/stats'
+      ? Response.json({ now: '2026-10-23T02:00:00Z', accounts: { total: 3 }, feedback: { last7d: 1, latest } })
+      : Response.json({}, { status: 404 });
+  await web('admin/admin.js?delete-signed-out');
+  const root = document.getElementById('admin');
+  t.after(() => render(null, root));
+  for (let i = 0; i < 100 && !root.querySelector('.page .items .btn'); i++) await settle();
+  root.querySelector('.page .items .btn').click();
+  await settle(10);
+  assert.equal(root.querySelector('.gate-msg').textContent, 'Signed out. Sign in again.');
+  assert.equal(sessionStorage.getItem('terminus-operator-token'), null);
 });

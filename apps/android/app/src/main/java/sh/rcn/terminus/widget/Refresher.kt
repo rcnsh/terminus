@@ -27,8 +27,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sh.rcn.terminus.Api
 import sh.rcn.terminus.ApiError
@@ -87,6 +89,21 @@ object Refresher {
             }
         if (more) extras(ctx)
         return answer
+    }
+
+    suspend fun refreshTapped(ctx: Context) {
+        val store = Store(ctx)
+        store.lastError = UPDATING
+        redrawWidgets(ctx)
+        try {
+            refresh(ctx, fast = true, extras = false)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            withContext(NonCancellable) {
+                if (store.lastError == UPDATING) store.lastError = null
+                redrawWidgets(ctx)
+            }
+            throw e
+        }
     }
 
     private suspend fun refreshNow(ctx: Context, fast: Boolean, extras: Boolean, force: Boolean): Pair<NextAnswer?, Boolean> {

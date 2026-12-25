@@ -42,9 +42,17 @@ class ProfileDoc(json: JSONObject) {
     val homeStops: List<String>
         get() = json.optJSONObject("home")?.optJSONArray("stops").stringList()
 
-    fun setHomeStops(stops: List<String>) {
+    fun setHomeStops(stops: List<String>) = setHome(stops, residence = null)
+
+    fun setResidence(r: Residence) {
+        setHome(r.stops, r.code)
+        homeWalkMin = r.minutes
+    }
+
+    private fun setHome(stops: List<String>, residence: String?) {
         val unique = stops.distinct().take(3)
-        json.put("home", if (unique.isEmpty()) JSONObject.NULL else JSONObject().put("stops", JSONArray(unique)))
+        val home = JSONObject().put("stops", JSONArray(unique)).put("residence", residence ?: JSONObject.NULL)
+        json.put("home", if (unique.isEmpty()) JSONObject.NULL else home)
     }
 
     var pinnedStops: List<String>
@@ -314,10 +322,19 @@ private fun asServerKeeps(profile: JSONObject, today: String): JSONObject {
     return out
 }
 
+private fun sameHome(sent: Any?, kept: Any?): Boolean {
+    if (sent !is JSONObject || kept !is JSONObject) return sameJson(sent, kept)
+    val picked = sent.optStringOrNull("residence")
+    return sameJson(sent, kept, except = "residence") &&
+        (picked == null || !kept.has("residence") || picked == kept.optStringOrNull("residence"))
+}
+
 internal fun isSaved(sent: JSONObject, kept: JSONObject, today: String): Boolean {
     val a = asServerKeeps(sent, today)
     val b = asServerKeeps(kept, today)
-    return a.keys().asSequence().all { it == "limits" || sameJson(a.opt(it), b.opt(it)) }
+    return a.keys().asSequence().all {
+        it == "limits" || if (it == "home") sameHome(a.opt(it), b.opt(it)) else sameJson(a.opt(it), b.opt(it))
+    }
 }
 
 class Tagged(val json: JSONObject, val version: String?)

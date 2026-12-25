@@ -611,9 +611,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 load()
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                if (e is ApiError && rejected(e, token)) return@launch
+            } catch (e: ApiError) {
+                if (rejected(e, token)) return@launch
                 _state.update { it.copy(signalling = false, error = e.message ?: L.s(R.string.cant_save)) }
+            } catch (e: ParseError) {
+                _state.update { it.copy(signalling = false, error = L.s(R.string.unexpected_answer)) }
+            } catch (e: Exception) {
+                _state.update { it.copy(signalling = false, error = L.s(R.string.cant_save)) }
             }
         }
     }

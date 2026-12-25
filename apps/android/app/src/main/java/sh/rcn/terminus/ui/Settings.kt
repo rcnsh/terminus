@@ -1021,7 +1021,7 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
                     Text("${dayShort(t.day)} ${time(t.arriveByMin)} · ${t.label}", style = MaterialTheme.typography.bodyLarge)
                     val about =
                         listOfNotNull(
-                            campus?.let { L.s(R.string.stop_suffix, it.stopName(t.to)) },
+                            campus?.let { L.s(R.string.stop_suffix, it.placeName(t.to)) },
                             if (imported) null else stringResource(R.string.added_by_hand),
                         )
                     if (about.isNotEmpty()) Hint(about.joinToString(" · "))
@@ -1068,7 +1068,7 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("${dayShort(u.day)} ${time(u.atMin)} · ${place.label}", style = MaterialTheme.typography.bodyLarge)
-                        if (campus != null) Hint(stringResource(R.string.stop_suffix, campus.stopName(place.to)))
+                        if (campus != null) Hint(stringResource(R.string.stop_suffix, campus.placeName(place.to)))
                     }
                     RemoveButton({ account.edit { it.removeUsual(u) } })
                 }
@@ -1135,11 +1135,7 @@ private fun AddClass(destinations: List<Destination>, account: AccountViewModel,
 
 @Composable
 private fun Favourites(profile: ProfileDoc, campus: Campus?, account: AccountViewModel) {
-    val stopName = { code: String ->
-        campus?.stops?.firstOrNull { it.code == code }?.name
-            ?: campus?.destinations?.firstOrNull { it.code == code && it.kind == "landmark" }?.label
-            ?: code
-    }
+    val placeName = { code: String -> campus?.placeName(code) ?: code }
     var note by remember { mutableStateOf<String?>(null) }
     val drawn = rememberDrawn()
     var leaving by remember { mutableStateOf(setOf<String>()) }
@@ -1157,7 +1153,8 @@ private fun Favourites(profile: ProfileDoc, campus: Campus?, account: AccountVie
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(p.label, style = MaterialTheme.typography.bodyLarge)
-                                if (campus != null && p.label != stopName(p.to)) Hint(stringResource(R.string.stop_suffix, stopName(p.to)))
+                                if (campus != null && p.label != placeName(p.to))
+                                    Hint(stringResource(R.string.stop_suffix, placeName(p.to)))
                             }
                             RemoveButton({
                                 if (p.key in leaving) return@RemoveButton
@@ -1191,7 +1188,7 @@ private fun Favourites(profile: ProfileDoc, campus: Campus?, account: AccountVie
                     .map { (to, classes) ->
                         Destination(
                             to,
-                            stopName(to),
+                            placeName(to),
                             to,
                             "timetable",
                             detail = classes.map { it.label.substringBefore(" @ ") }.distinct().joinToString(L.s(R.string.list_sep)),

@@ -28,11 +28,14 @@ import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import sh.rcn.terminus.Api
 import sh.rcn.terminus.ApiError
@@ -201,15 +204,30 @@ object WidgetModes {
         if (mode is Mode.To) Store(ctx).noteDestination(mode.dest, now)
         if (mode == Mode.Timetable) {
             updateAppWidgetState(ctx, id) { it.remove(MODE_ERROR) }
-            Store(ctx).lastError = UPDATING
-            redrawWidgets(ctx)
-            Refresher.refresh(ctx, fast = true, extras = false)
-            armChosen(ctx)
+            try {
+                Refresher.refreshTapped(ctx)
+            } finally {
+                withContext(NonCancellable) { armChosen(ctx) }
+            }
             return
         }
-        request(ctx, mode, fresh)?.let { (token, result) -> record(ctx, id, mode, token, result) }
+        try {
+            request(ctx, mode, fresh)?.let { (token, result) -> record(ctx, id, mode, token, result) }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) {
+                updateAppWidgetState(ctx, id) { gaveUp(it, now) }
+                redrawWidgets(ctx)
+                armChosen(ctx)
+            }
+            throw e
+        }
         redrawWidgets(ctx)
         armChosen(ctx)
+    }
+
+    internal fun gaveUp(prefs: MutablePreferences, askedAt: Long) {
+        if (prefs[MODE_AT] != askedAt || prefs[MODE_ERROR] != UPDATING) return
+        if (prefs[MODE_JSON] == null) prefs[MODE_ERROR] = L.s(R.string.couldnt_load) else prefs.remove(MODE_ERROR)
     }
 
     private suspend fun request(ctx: Context, mode: Mode, fresh: Boolean): Pair<String, Result<JSONObject>>? {
@@ -225,7 +243,7 @@ object WidgetModes {
             }
         }
         when (val e = result.exceptionOrNull()) {
-            is kotlinx.coroutines.CancellationException -> throw e
+            is CancellationException -> throw e
             is ApiError -> if (e.status == 401 && sh.rcn.terminus.Session.rejected(ctx, token)) return null
         }
         return token to result
