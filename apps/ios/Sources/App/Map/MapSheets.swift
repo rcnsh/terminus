@@ -386,21 +386,24 @@ struct StopSheet: View {
     }
 }
 
-private struct IconCircle: View {
+struct IconCircle: View {
     let symbol: String
     let label: String
     var tint: Color = .ink
+    var size: CGFloat = 17
+    var raised = false
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(size: size, weight: .medium))
                 .foregroundStyle(enabled || tint == .brand ? tint : Color.faint)
                 .frame(width: 44, height: 44)
                 .background(Color.surface, in: Circle())
                 .overlay(Circle().strokeBorder(Color.line))
+                .shadow(color: .black.opacity(raised ? 0.15 : 0), radius: 4, y: 1)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
