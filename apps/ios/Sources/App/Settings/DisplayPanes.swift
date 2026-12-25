@@ -17,7 +17,7 @@ struct SettingsNotificationsPane: View {
         }
         SettingsGroup {
             SettingSwitch(
-                label: L("Departure reminders"), sub: L("5 minutes before you need to leave for class"),
+                label: L("Departure reminders"), sub: L("5 min before you leave"),
                 isOn: Binding(get: { leave }, set: { setLeave($0) }), id: "settings.leaveAlerts")
             if LiveTrip.supported {
                 GroupDivider()

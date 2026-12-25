@@ -55,7 +55,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
@@ -1196,7 +1195,7 @@ private fun BusSheet(bus: LiveBus, svc: String, color: Color, campus: CampusMap,
         footer =
             stop?.let { s ->
                 {
-                    OutlinedButton(onClick = { open(s) }, modifier = Modifier.weight(1f)) {
+                    LineButton(onClick = { open(s) }, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.map_show_stop, s.name))
                     }
                 }

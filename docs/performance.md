@@ -285,7 +285,7 @@ connection.
 
 | Id | From | Until |
 | --- | --- | --- |
-| P1 | the sum of the waits of a first visit: opening `/app/`, P2, and the taps on Get started, Continue ×3 and Go to my account, with nothing typed or chosen | each next step's button drawn; the last until `.app-card` shows a card that isn't the skeleton |
+| P1 | the sum of the waits of a first visit: opening `/app/`, P2, and the taps on Get started, Continue ×2 and Go to my account, with nothing typed or chosen | each next step's button drawn; the last until `.app-card` shows a card that isn't the skeleton |
 | P2 | tapping "Use terminus in this browser only" | `Welcome` and its button drawn |
 | P3 | opening `/app/`, signed in | a card, kept or fresh, not the skeleton nor one marked old |
 | P3.old | opening `/app/`, signed in, the kept card made 20 minutes older | a card, the old one or a fresh one |
@@ -446,7 +446,7 @@ frame showing the content has been drawn.
 | --- | --- | --- |
 | `start.cold.*` | Android starting the process | its own `Displayed` time: the app's first frame. `card` in the result is the saved card's frame, from the process starting |
 | `start.warm.*` | the activity starting again, after Home | the app's next frame (Android logs no `Displayed` for it) |
-| P1 | the sum of the waits of a first run: opening the app, P2, and the taps on I'll do this later ×2, Continue and Start using terminus | each next step drawn; the last until the first card asked for after that tap |
+| P1 | the sum of the waits of a first run: opening the app, P2, and the taps on I'll do this later ×2 and Start using terminus | each next step drawn; the last until the first card asked for after that tap |
 | P2 | tapping Get started | the picker for where you live, with its places |
 | `P2.frame` | tapping Get started | the first frame of the next screen, skeleton or not |
 | P3 | opening the app, signed in | a card, saved or fresh |
@@ -593,7 +593,7 @@ tick after the content was set: a frame that has it has been drawn.
 | Id | From | Until |
 | --- | --- | --- |
 | start | `didFinishLaunching` | the first frame |
-| P1 | the sum of the waits of a first run, on a cleared app: the launch (cold only), Get started, I'll do this later ×2, Continue and Start using terminus, with nothing chosen | the welcome, the list of homes, each next step; the last until a card whose answer was asked for after setup's last save |
+| P1 | the sum of the waits of a first run, on a cleared app: the launch (cold only), Get started, I'll do this later ×2 and Start using terminus, with nothing chosen | the welcome, the list of homes, each next step; the last until a card whose answer was asked for after setup's last save |
 | P2 | tapping Get started | "Where do you live?" with its list of homes |
 | P2.question | the same tap | "Where do you live?", with or without its list |
 | P3 | `didFinishLaunching`, signed in | a card, kept or fresh |

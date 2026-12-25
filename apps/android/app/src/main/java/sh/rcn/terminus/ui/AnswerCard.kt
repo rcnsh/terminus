@@ -30,7 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -258,7 +257,7 @@ private fun StepBus(answer: NextAnswer, onStep: (Step, StepTarget?, String?) -> 
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val wide = Modifier.weight(1f).heightIn(min = 48.dp)
         val pad = PaddingValues(horizontal = 8.dp)
-        OutlinedButton(
+        LineButton(
             onClick = { onStep(step, step.earlier, "earlier") },
             enabled = !busy && step.earlier != null,
             modifier = wide,
@@ -268,10 +267,10 @@ private fun StepBus(answer: NextAnswer, onStep: (Step, StepTarget?, String?) -> 
             Text(step.earlierLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (step.moved)
-            OutlinedButton(onClick = { onStep(step, null, null) }, enabled = !busy, modifier = wide, contentPadding = pad) {
+            LineButton(onClick = { onStep(step, null, null) }, enabled = !busy, modifier = wide, contentPadding = pad) {
                 Text(step.bestLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        OutlinedButton(
+        LineButton(
             onClick = { onStep(step, step.later, "later") },
             enabled = !busy && step.later != null,
             modifier = wide,
@@ -309,7 +308,7 @@ internal fun Actions(
             if (skips.isNotEmpty()) SkipMenu(skips, onAction, busy, label = null)
             else
                 actions.firstOrNull()?.let { a ->
-                    OutlinedButton(onClick = { onAction(a) }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                    LineButton(onClick = { onAction(a) }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(a.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -326,7 +325,7 @@ internal fun Actions(
                 if (i == 0 && walkTo == null && a.id != "skipped" && a.id != "reset") {
                     Button(onClick = { onAction(a) }, enabled = !busy) { Text(a.label) }
                 } else {
-                    OutlinedButton(onClick = { onAction(a) }, enabled = !busy) { Text(a.label) }
+                    LineButton(onClick = { onAction(a) }, enabled = !busy) { Text(a.label) }
                 }
             }
             if (skipButton) SkipMenu(skips, onAction, busy, label = skips.first().label)
@@ -338,7 +337,7 @@ internal fun Actions(
                 Text(s.text, style = MaterialTheme.typography.bodyMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                     Button(onClick = { onSuggestion(s, true) }, enabled = !busy) { Text(s.accept) }
-                    OutlinedButton(onClick = { onSuggestion(s, false) }, enabled = !busy) { Text(s.dismiss) }
+                    LineButton(onClick = { onSuggestion(s, false) }, enabled = !busy) { Text(s.dismiss) }
                 }
             }
         }
@@ -350,7 +349,7 @@ private fun SkipMenu(skips: List<CardAction>, onAction: (CardAction) -> Unit, bu
     var open by remember { mutableStateOf(false) }
     Box {
         if (label == null) {
-            OutlinedButton(
+            LineButton(
                 onClick = { open = true },
                 enabled = !busy,
                 modifier = Modifier.size(48.dp),
@@ -363,7 +362,7 @@ private fun SkipMenu(skips: List<CardAction>, onAction: (CardAction) -> Unit, bu
                 )
             }
         } else {
-            OutlinedButton(onClick = { open = true }, enabled = !busy) { Text(label) }
+            LineButton(onClick = { open = true }, enabled = !busy) { Text(label) }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             skips.forEach { a ->

@@ -1,5 +1,6 @@
 package sh.rcn.terminus.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -34,9 +36,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -145,7 +147,7 @@ internal fun WelcomeScreen(
                     Text(if (busy) stringResource(R.string.starting) else stringResource(R.string.get_started))
                 }
                 Spacer(Modifier.height(12.dp))
-                OutlinedButton(onClick = onSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                LineButton(onClick = onSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                     Text(stringResource(R.string.sign_in))
                 }
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -407,13 +409,56 @@ private fun CodeBoxes(field: TextFieldValue, onChange: (TextFieldValue) -> Unit,
 
 @Composable
 private fun Choose(s: SignIn.Choose, busy: Boolean, message: String?, onChoose: (Boolean) -> Unit) {
-    Text(stringResource(DeviceKind.word(R.string.which_setup_text), s.email), modifier = Modifier.padding(horizontal = 4.dp))
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.which_setup_text), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Hint(stringResource(R.string.which_setup_email, s.email))
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Action(stringResource(R.string.keep_account), !busy, message) { onChoose(false) }
-        OutlinedButton(onClick = { onChoose(true) }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(stringResource(DeviceKind.word(R.string.replace_with_phone)))
+        SetupChoice(
+            stringResource(R.string.keep_account),
+            stringResource(DeviceKind.word(R.string.keep_account_hint)),
+            ButtonDefaults.buttonColors(containerColor = c.onSurface, contentColor = c.background),
+            null,
+            !busy,
+        ) {
+            onChoose(false)
         }
-        Hint(stringResource(R.string.replace_hint, s.email), Modifier.padding(horizontal = 4.dp))
+        SetupChoice(
+            stringResource(DeviceKind.word(R.string.keep_phone)),
+            stringResource(R.string.keep_phone_hint),
+            ButtonDefaults.outlinedButtonColors(contentColor = c.onSurface),
+            BorderStroke(1.dp, c.outline),
+            !busy,
+        ) {
+            onChoose(true)
+        }
+        message?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.error,
+                modifier = Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Assertive },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SetupChoice(title: String, hint: String, colors: ButtonColors, border: BorderStroke?, enabled: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(18.dp),
+        colors = colors,
+        border = border,
+        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(hint, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

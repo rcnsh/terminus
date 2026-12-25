@@ -676,10 +676,19 @@ struct AddEmail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let c = app.chooseSetup {
-                Text(L("%@ already has a setup. Which do you want to keep?", c.email)).fixedSize(horizontal: false, vertical: true)
-                ViewThatFits(in: .horizontal) {
-                    HStack { choices }
-                    VStack(alignment: .leading) { choices }
+                Text(L("Which timetable and settings do you want to keep?")).font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Hint(L("You're signing in as %@.", c.email))
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Button(L("Keep my account's")) { app.keepSetup(mac: false) }
+                        Hint(L("Replaces what's on this Mac"))
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Button(L("Keep this Mac's")) { app.keepSetup(mac: true) }
+                        Hint(L("Replaces your account's on all your devices"))
+                    }
+                    Button(L("Cancel")) { app.cancelSignIn() }
                 }
                 .disabled(app.signingIn)
             } else if let w = app.signInWaiting {
@@ -710,9 +719,4 @@ struct AddEmail: View {
         }
     }
 
-    @ViewBuilder private var choices: some View {
-        Button(L("Keep the account's")) { app.keepSetup(mac: false) }
-        Button(L("Keep this Mac's")) { app.keepSetup(mac: true) }
-        Button(L("Cancel")) { app.cancelSignIn() }
-    }
 }

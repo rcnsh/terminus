@@ -6,7 +6,7 @@ import UserNotifications
 
 @MainActor @Observable
 final class OnboardingModel {
-    static let steps = 4
+    static let steps = 3
 
     var step = 0
     private(set) var forward = true
@@ -226,9 +226,6 @@ final class OnboardingModel {
 
     var homeStops: [String] { (profile?["home"] as? [String: Any])?["stops"] as? [String] ?? [] }
     var homeWalkMin: Int { profile?["homeWalkMin"] as? Int ?? 5 }
-    var walkPace: String { profile?["walkPace"] as? String ?? "normal" }
-    var fullBusMargin: Bool { profile?["fullBusMargin"] as? Bool ?? true }
-    var clock: String { profile?["clock"] as? String ?? "auto" }
     var share: String? { profile?["share"] as? String }
 
     var residence: Campus.Residence? { campus?.residences.first { $0.stops == homeStops } }
@@ -265,14 +262,6 @@ final class OnboardingModel {
     func setHomeWalk(_ min: Int) {
         let walk = Swift.min(walkRange.upperBound, Swift.max(walkRange.lowerBound, min))
         edit { $0["homeWalkMin"] = walk }
-    }
-
-    func setPace(_ pace: String) { edit { $0["walkPace"] = pace } }
-    func setFullBusMargin(_ on: Bool) { edit { $0["fullBusMargin"] = on } }
-
-    func setClock(_ pref: String) {
-        Prefs.shared.clock = pref
-        edit { $0["clock"] = pref }
     }
 
     func pickNearest() async {

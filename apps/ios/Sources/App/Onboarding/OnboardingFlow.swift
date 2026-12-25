@@ -89,7 +89,6 @@ struct OnboardingFlow: View {
         switch model.step {
         case 0: SetupHomeStep(model: model)
         case 1: SetupClassesStep(model: model)
-        case 2: SetupPaceStep(model: model)
         default: SetupAlertsStep(model: model)
         }
     }
@@ -112,7 +111,7 @@ private struct SetupStatus: View {
 
 private struct SetupStepLine: View {
     let step: Int
-    private var names: [String] { [L("Home"), L("Classes"), L("Pace"), L("Alerts")] }
+    private var names: [String] { [L("Home"), L("Classes"), L("Alerts")] }
 
     var body: some View {
         let n = OnboardingModel.steps

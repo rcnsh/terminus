@@ -150,7 +150,6 @@ struct ReportSheet: View {
                 .background(Color.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.top, 14)
             }
-            Text(L("Pick one, or say what happened")).font(.footnote).foregroundStyle(Color.muted).padding(.top, 16).padding(.bottom, 8)
             FlowLayout(spacing: 8) {
                 ForEach(reasons, id: \.0) { key, label in
                     let on = reason == key
@@ -164,6 +163,7 @@ struct ReportSheet: View {
                     .accessibilityIdentifier("reason.\(key)")
                 }
             }
+            .padding(.top, 16)
             if aboutNus {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L("Bus times come from NUS")).font(.subheadline.weight(.semibold))
@@ -184,7 +184,7 @@ struct ReportSheet: View {
                 .padding(.top, 12)
                 .accessibilityIdentifier("report.nus")
             }
-            TextField(text: $note, prompt: Text(L("What happened? A time or a stop helps.")), axis: .vertical) { Text(L("Your note")) }
+            TextField(text: $note, prompt: Text(L("What happened?")), axis: .vertical) { Text(L("Your note")) }
                 .lineLimit(3...6)
                 .frame(minHeight: width == .narrow ? nil : threeLines, alignment: .topLeading)
                 .focused($noteFocused)
@@ -195,7 +195,7 @@ struct ReportSheet: View {
                 .accessibilityIdentifier("report.note")
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "envelope").foregroundStyle(Color.muted)
-                Text(withEmail(L("We'll reply to %@. This answer is sent with your report.", email), email))
+                Text(withEmail(L("We'll reply to %@", email), email))
                     .font(.footnote)
                     .foregroundStyle(Color.muted)
             }

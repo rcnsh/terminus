@@ -43,7 +43,6 @@
 "now" = "现在";
 "OK" = "确定";
 "Open settings to allow location" = "打开设置以允许定位";
-"Pick one, or say what happened" = "选一个，或者说说发生了什么";
 "Plan a trip" = "规划行程";
 "Public bus %@, fare applies" = "公共巴士 %@，需付车费";
 "reaches %@ in %@ min" = "%2$@ 分钟后到达 %1$@";
@@ -73,10 +72,10 @@
 "Walk is longer" = "步行更久";
 "We can't fix late or missing buses." = "巴士晚点或没来，我们无法解决。";
 "We'll reply to %@ if needed." = "如有需要，我们会回复到 %@。";
-"We'll reply to %@. This answer is sent with your report." = "我们会回复到 %@。这个答案会随反馈一起发送。";
-"What happened? A time or a stop helps." = "发生了什么？写上时间或车站会更有帮助。";
 "What was wrong?" = "哪里不对？";
 "Wrong class" = "课不对";
 "Wrong stop" = "车站不对";
 "Your note" = "你的说明";
 "~ is a guess from the timetable, not a live time." = "~ 是按时刻表估计的，不是实时时间。";
+"What happened?" = "发生了什么？";
+"We'll reply to %@" = "我们会回复到 %@";

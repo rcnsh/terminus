@@ -111,8 +111,7 @@
     <string name="allow_exact">Allow alarms &amp; reminders</string>
     <string name="allow">Allow</string>
     <!-- Setup's last step: the card asking for "Alarms & reminders". -->
-    <string name="on_time_title">On time, to the minute</string>
-    <string name="on_time_text">For on-time reminders and widget countdowns.</string>
+    <string name="on_time_title">On-time reminders</string>
     <!-- Settings › Appearance › Buses near you widget: its minutes, which need "Alarms & reminders". -->
     <string name="widget_minutes">Show countdowns</string>
     <string name="widget_minutes_off">Requires “Alarms &amp; reminders” permission.</string>
@@ -179,7 +178,6 @@
     <string name="friday">Friday</string>
     <string name="friday_short">Fri</string>
     <string name="gap_home">Go home in gaps longer than</string>
-    <string name="get_around">How you get around</string>
     <string name="get_started">Get started</string>
     <string name="getting_off_at">Getting off at %1$s</string>
     <string name="go_later">Go later today at…</string>
@@ -213,9 +211,7 @@
     <string name="is_this_wrong">Is this wrong?</string>
     <string name="language">Language</string>
     <string name="time_format">Time format</string>
-    <string name="show_times_as">Show times as</string>
     <string name="clock_12">12-hour</string>
-    <string name="clock_12_eg">6:36 PM</string>
     <string name="clock_24">24-hour</string>
     <string name="all_off">All off</string>
     <string name="devices_need_email">Add an email to use other devices</string>
@@ -224,7 +220,7 @@
     <string name="heading_appearance">Appearance</string>
     <string name="heading_your_trips">Your trips</string>
     <string name="just_now">just now</string>
-    <string name="keep_account">Keep my account\'s setup</string>
+    <string name="keep_account">Keep my account\'s</string>
     <string name="later">I\'ll do this later</string>
     <string name="leave_by">Leave by %1$s</string>
     <string name="leave_now">Leave now</string>
@@ -233,7 +229,7 @@
     <string name="left_ago">Left %1$d min ago</string>
     <string name="live_notification">Live trip notifications</string>
     <string name="loading">Loading…</string>
-    <string name="location_text">terminus uses your location to find your nearest bus stop.</string>
+    <string name="location_text">Finds your nearest stop</string>
     <string name="long_gap">%1$s · long gap</string>
     <string name="long_gap_short">long gap</string>
     <string name="min_walk">%1$d min walk</string>
@@ -287,7 +283,7 @@
     <string name="ok">OK</string>
     <string name="old_times">Times may be out of date · tap ↻ to refresh</string>
     <string name="unconfirmed_checked">Not confirmed · last checked %1$s</string>
-    <string name="on_">On.</string>
+    <string name="on_">On</string>
     <string name="on_mac_enter">On your Mac, open terminus and enter:</string>
     <string name="on_the">On the %1$s</string>
     <string name="on_the_map">%1$s on the map</string>
@@ -340,13 +336,10 @@
     <string name="remove_other">It will be signed out, and you\'ll receive an email confirming this.</string>
     <string name="remove_tab">Remove %1$s</string>
     <string name="remove_this_phone">This phone will be signed out.</string>
-    <string name="replace_hint">Replacing changes it on every device signed in to %1$s.</string>
-    <string name="replace_with_phone">Replace it with this phone\'s</string>
     <string name="report_failed">Couldn\'t send it. Check your connection and try again.</string>
-    <string name="report_hint">We\'ll reply to %1$s. This answer is sent with your report.</string>
-    <string name="report_placeholder">What happened? A time or a stop helps.</string>
+    <string name="report_hint">We\'ll reply to %1$s</string>
+    <string name="report_placeholder">What happened?</string>
     <string name="report_sent_title">Thanks, it\'s sent</string>
-    <string name="report_pick">Pick one, or say what happened</string>
     <string name="report_never_came">Bus never came</string>
     <string name="report_times_off">Times were off</string>
     <string name="report_wrong_stop">Wrong stop</string>
@@ -415,9 +408,8 @@
     <string name="tuesday">Tuesday</string>
     <string name="tuesday_short">Tue</string>
     <string name="turn_off">Turn off</string>
-    <string name="turn_on_alerts">Turn on reminders</string>
     <string name="turn_on_location">Turn on location, or set a home</string>
-    <string name="last_things">A few more things</string>
+    <string name="last_things">Turn these on?</string>
     <string name="undo">Undo</string>
     <string name="unexpected_answer">Unexpected response from terminus</string>
     <string name="update">Update</string>
@@ -436,8 +428,8 @@
     <string name="wednesday_short">Wed</string>
     <string name="where">Where</string>
     <string name="where_live">Where do you live?</string>
-    <string name="which_setup">Which setup?</string>
-    <string name="which_setup_text">%1$s already has a timetable and settings, and so does this phone. Keep one:</string>
+    <string name="which_setup">Two setups</string>
+    <string name="which_setup_text">Which timetable and settings do you want to keep?</string>
     <string name="works_once">Works once, for 10 minutes.</string>
     <string name="your_classes">Your classes</string>
     <string name="your_last_class">your last class</string>
@@ -552,20 +544,13 @@
     <string name="journey_backup_now">Or go now: %1$s at %2$s from %3$s</string>
     <string name="step_home">Home</string>
     <string name="step_classes">Classes</string>
-    <string name="step_pace">Pace</string>
     <string name="step_alerts">Alerts</string>
     <string name="all_residences">All %1$d halls and colleges</string>
     <string name="most_common">Most common</string>
     <string name="elsewhere">Elsewhere</string>
     <string name="other_residences">Other residences</string>
-    <string name="pace_lap_min">%1$d min a lap</string>
-    <string name="pace_lap_yours">a lap at your pace</string>
-    <string name="packed_instead">instead of</string>
-    <string name="packed_word">busy</string>
     <string name="start_using">Start using terminus</string>
-    <string name="location_title">Start from where you are</string>
-    <string name="alert_preview_title">Leave in 5 min for GEA1000</string>
-    <string name="alert_preview_text">R2 from PGP at %1$s</string>
+    <string name="location_title">Your location</string>
     <string name="your_stops_heading">Your stops</string>
     <string name="pair_title">Pair this phone</string>
     <string name="pair_sub">Type the code from a phone or computer that\'s already signed in.</string>
@@ -582,7 +567,7 @@
     <!-- Settings' pages as one family (SettingsParts.kt) -->
     <string name="heading_from_nusmods">From NUSMods</string>
     <string name="heading_your_favourites">Your favourites</string>
-    <string name="notify_leave_short">5 minutes before you need to leave for class</string>
+    <string name="notify_leave_short">5 min before you leave</string>
     <string name="live_notification_short">Next bus and countdown until arrival</string>
     <string name="heading_your_devices">Your devices</string>
     <string name="this_phone_tag">This phone</string>
@@ -670,17 +655,22 @@
     <string name="pair_phone_text_tablet">This link pairs this tablet with %1$s. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account.</string>
     <string name="pair_phone_title_tablet">Pair this tablet?</string>
     <string name="remove_this_phone_tablet">This tablet will be signed out.</string>
-    <string name="replace_with_phone_tablet">Replace it with this tablet\'s</string>
     <string name="sign_out_title_tablet">Sign out of this tablet?</string>
     <string name="signed_out_key_lost_tablet">This tablet could no longer read its sign-in, so it was signed out. Sign in again, or start again.</string>
     <string name="signed_out_removed_tablet">This tablet was signed out of your account. Sign in again with your email.</string>
     <string name="signed_out_unused_tablet">This tablet\'s setup was removed after a long time unused. Start again or sign in.</string>
     <string name="tap_to_pair_tablet">Tap to pair this tablet</string>
-    <string name="which_setup_text_tablet">%1$s already has a timetable and settings, and so does this tablet. Keep one:</string>
     <string name="diag_push_unavailable_tablet">Not on this tablet</string>
     <string name="no_space_left_tablet">This tablet has no space left. Free some space, then try again.</string>
     <string name="no_browser_tablet">No app on this tablet opens web links.</string>
     <string name="pair_title_tablet">Pair this tablet</string>
     <string name="pair_scan_tablet">Or scan the QR code with your tablet\'s camera.</string>
     <string name="this_phone_tag_tablet">This tablet</string>
+    <string name="turn_on">Turn on</string>
+    <string name="which_setup_email">You\'re signing in as %1$s.</string>
+    <string name="keep_account_hint">Replaces what\'s on this phone</string>
+    <string name="keep_account_hint_tablet">Replaces what\'s on this tablet</string>
+    <string name="keep_phone">Keep this phone\'s</string>
+    <string name="keep_phone_tablet">Keep this tablet\'s</string>
+    <string name="keep_phone_hint">Replaces your account\'s on all your devices</string>
 </resources>

@@ -422,8 +422,7 @@ export function Report({ answer, anonymous = false, email = null, onAddEmail = (
       : html`<form onSubmit=${send}>
           <h2 id="report-title">${t('What was wrong?')}</h2>
           ${line && html`<div class="report-quote"><span class="report-quote-line">${line}</span></div>`}
-          <p class="hint report-pick" id="report-pick">${t('Pick one, or say what happened')}</p>
-          <div class="report-chips" role="group" aria-labelledby="report-pick">
+          <div class="report-chips" role="group" aria-labelledby="report-title">
             ${offered.map(
               ([key, label]) => html`<button
                 type="button"
@@ -446,11 +445,11 @@ export function Report({ answer, anonymous = false, email = null, onAddEmail = (
             rows="3"
             maxlength="1000"
             aria-label=${t('Your note')}
-            placeholder=${t('What happened? A time or a stop helps.')}
+            placeholder=${t('What happened?')}
             value=${note}
             onInput=${(e) => setNote(e.currentTarget.value)}
           ></textarea>
-          ${email && html`<p class="hint report-who"><${Fill} text=${t('We’ll reply to {0}. This answer is sent with your report.', MARK)} parts=${[html`<strong>${email}</strong>`]} /></p>`}
+          ${email && html`<p class="hint report-who"><${Fill} text=${t('We’ll reply to {0}', MARK)} parts=${[html`<strong>${email}</strong>`]} /></p>`}
           <button type="submit" class="btn accent report-send" disabled=${!ready}>${sending ? t('Sending…') : aboutNus ? t('Send anyway') : t('Send')}</button>
           <p class="hint report-error" role="status">${msg}</p>
         </form>`;

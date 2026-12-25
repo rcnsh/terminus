@@ -245,7 +245,6 @@ struct ReportForm: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("What was wrong?")).font(.callout.weight(.semibold))
-            Text(L("Pick one, or say what happened")).font(.caption).foregroundStyle(.secondary)
             Flow(spacing: 6) {
                 ForEach(Self.offered(model.reportReasons), id: \.id) { r in
                     let on = model.reportReason == r.id
@@ -274,12 +273,12 @@ struct ReportForm: View {
                 .accessibilityElement(children: .combine)
                 .announced(L("Bus times come from NUS"))
             }
-            TextField(L("What happened? A time or a stop helps."), text: $model.reportNote, axis: .vertical)
+            TextField(L("What happened?"), text: $model.reportNote, axis: .vertical)
                 .lineLimit(2...4)
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)
                 .onSubmit { model.sendReport() }
-            Text(L("Sends the answer above and your note, with your email so you can get a reply."))
+            Text(L("We'll reply by email"))
                 .font(.caption).foregroundStyle(.secondary)
             if let r = model.reportResult { Text(r).font(.caption).foregroundStyle(Color.bad).announced(r) }
             HStack {

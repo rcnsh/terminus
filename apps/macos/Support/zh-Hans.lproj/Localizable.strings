@@ -24,10 +24,8 @@
 "Public buses" = "公共巴士";
 "Fares apply. Suggested only when clearly faster." = "需另付车费，明显更快时才会推荐。";
 "Public bus, fare applies" = "公共巴士，需付车费";
-"Allow location" = "允许定位";
 "Allow terminus in System Settings → General → Login Items" = "请在“系统设置”→“通用”→“登录项”中允许 terminus";
 "Allow terminus in System Settings → Notifications" = "请在“系统设置”→“通知”中允许 terminus";
-"Allowed." = "已允许。";
 "Already a favourite: %@" = "已经收藏了：%@";
 "%@ removed from favourites" = "已取消收藏 %@";
 "Appearance" = "外观";
@@ -69,7 +67,6 @@
 "Follow this Mac" = "跟随 Mac 设置";
 "Go somewhere else" = "去别的地方";
 "Home stop" = "家附近的车站";
-"How you get around" = "你怎么出行";
 "Import" = "导入";
 "Imported %@ classes for %@." = "已导入 %2$@ 的 %1$@ 节课。";
 "Imported 1 class for %@." = "已导入 %@ 的 1 节课。";
@@ -122,8 +119,6 @@
 "Finding where you are…" = "正在确定你的位置…";
 "On the other device, open terminus and enter:" = "在另一台设备上打开 terminus，输入：";
 "On your phone: Settings, then Add a device. Or on %@/account: Add a device. Then enter the 6-character code here." = "在你的手机上：进入“设置”，然后选“添加设备”。或在 %@/account 选择“添加设备”。然后在这里输入 6 位配对代码。";
-"On." = "已开启。";
-"Open Location settings" = "打开定位设置";
 "Open at login" = "登录时打开";
 "Open at login (move to Applications first)" = "登录时打开（请先移到“应用程序”）";
 "Or scan this with a phone's camera:" = "或用手机相机扫描：";
@@ -146,7 +141,6 @@
 "Residence" = "宿舍";
 "Send" = "发送";
 "Sending…" = "正在发送…";
-"Sends the answer above and your note, with your email so you can get a reply." = "会发送上面的答案和你的说明，以及你的邮箱，方便回复你。";
 "Set up" = "开始设置";
 "Set up terminus" = "设置 terminus";
 "Settings" = "设置";
@@ -160,8 +154,6 @@
 "Stops for %@: %@. terminus won't direct you home when you're already there." = "%@ 的车站：%@。你已经在那里时，terminus 不会再引导你回家。";
 "Reported, thanks" = "已反馈，谢谢";
 "That request expired. Send a new one." = "请求已失效。请重新发送。";
-"What happened? A time or a stop helps." = "发生了什么？写上时间或车站会更有帮助。";
-"Pick one, or say what happened" = "选一个，或者说说发生了什么";
 "Bus never came" = "车一直没来";
 "Times were off" = "时间不准";
 "Bus times come from NUS" = "巴士时间来自 NUS";
@@ -177,7 +169,6 @@
 "This Mac was signed out of your account. Sign in again to carry on." = "这台 Mac 已从你的账户退出登录。请重新登录以继续使用。";
 "Today" = "今天";
 "Try again" = "重试";
-"Two more things" = "最后两项";
 "Undo" = "撤销";
 "terminus sent something this version can't read." = "terminus 返回的内容这个版本无法读取。";
 "Update" = "更新";
@@ -206,7 +197,6 @@
 
 "Language and time" = "语言和时间";
 "Time format" = "时间格式";
-"Show times as" = "时间显示为";
 "12-hour (%@)" = "12 小时制（%@）";
 "24-hour (%@)" = "24 小时制（%@）";
 "6:36 PM" = "下午 6:36";
@@ -295,8 +285,6 @@
 "Thanks. Your feedback was sent." = "谢谢，你的反馈已发送。";
 "From" = "发件人";
 "Ideas or problems" = "想法或问题";
-"%@ already has a setup. Which do you want to keep?" = "%@ 已经有设置。你想保留哪一个？";
-"Keep the account's" = "保留账户的";
 "Keep this Mac's" = "保留这台 Mac 的";
 "Or open the link in the email and choose %@." = "或者打开邮件里的链接，选择 %@。";
 "Add an email to back up your settings and use other devices." = "添加邮箱，即可备份设置，并在其他设备上使用。";
@@ -409,8 +397,8 @@
 "Allowed" = "已允许";
 "Not allowed" = "未允许";
 "Not asked yet" = "还没询问";
-"On" = "开";
-"Off" = "关";
+"On" = "已开启";
+"Off" = "已关闭";
 "Next alert" = "下次提醒";
 "None" = "无";
 "Last answer" = "上次回答";
@@ -428,10 +416,21 @@
 "%@ h ago" = "%@ 小时前";
 "%@ d ago" = "%@ 天前";
 "Departure reminders" = "出发提醒";
-"5 minutes before you need to leave for class" = "出发去上课前 5 分钟提醒你";
-"Turn on reminders" = "开启提醒";
 "Diagnostics exclude your account and location." = "诊断信息不包含你的账户和位置。";
 "Send crash and performance reports" = "发送崩溃和性能报告";
 "Excludes your identity and location." = "不含你的身份信息和位置。";
 "Manage account" = "管理账户";
 "Only your bus stops are saved." = "只保存你的车站。";
+"Replaces your account's on all your devices" = "会替换账户的，你的所有设备都会更改";
+"You're signing in as %@." = "你正在登录 %@。";
+"What happened?" = "发生了什么？";
+"Finds your nearest stop" = "找到离你最近的车站";
+"Turn on" = "开启";
+"Open Settings" = "打开设置";
+"We'll reply by email" = "我们会通过邮件回复";
+"Turn these on?" = "要开启这些吗？";
+"5 min before you leave" = "出发前 5 分钟";
+"Which timetable and settings do you want to keep?" = "你想保留哪份课表和设置？";
+"Replaces what's on this Mac" = "会替换这台 Mac 上的";
+"Keep my account's" = "保留账户的";
+"Your location" = "你的位置";

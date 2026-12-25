@@ -385,7 +385,6 @@ const setup = {
     waits.start = await b.took(await b.phone.mark('start_tap_next_screen', began));
     waits.home = await b.tapped(id('setup.later'), 'setup_step_1');
     waits.classes = await b.tapped(id('setup.later'), 'setup_step_2');
-    waits.pace = await b.tapped(id('setup.next'), 'setup_step_3');
     waits.alerts = await b.tapped(id('setup.next'), 'onboarding_first_card');
     await b.checkFix(began);
     const whole = { P1: sumOfWaits(waits) };

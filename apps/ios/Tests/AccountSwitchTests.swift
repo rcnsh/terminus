@@ -153,12 +153,12 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.until("the account") { app.paired }
         await FakeServer.quiet(for: 0.6)
         let shown = app.setupID
-        setup.setPace("fast")
+        setup.edit { $0["walkPace"] = "fast" }
         signInAsSecond(needsSetup: true)
         FakeServer.forget()
         XCTAssertNotEqual(app.setupID, shown, "a setup of its own")
         await FakeServer.quiet(for: 0.8)
-        setup.setPace("slow")
+        setup.edit { $0["walkPace"] = "slow" }
         setup.finish()
         await FakeServer.quiet(for: 0.8)
         XCTAssertEqual(FakeServer.asked(save).count, 0)
@@ -171,9 +171,9 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.until("the account") { app.paired }
         await FakeServer.quiet(for: 0.6)
         FakeServer.hold(save)
-        setup.setPace("fast")
+        setup.edit { $0["walkPace"] = "fast" }
         await FakeServer.until("saving") { FakeServer.asked(save).count == 1 }
-        setup.setPace("slow")
+        setup.edit { $0["walkPace"] = "slow" }
         signInAsSecond(needsSetup: true)
         FakeServer.release(save)
         await FakeServer.quiet(for: 0.8)
@@ -184,7 +184,7 @@ private let (first, second) = ("first-token", "second-token")
         FakeServer.hold(anon)
         WelcomeModel.shared.start()
         let setup = app.starting!
-        setup.setPace("fast")
+        setup.edit { $0["walkPace"] = "fast" }
         await FakeServer.until("asked") { FakeServer.asked(anon).count == 1 }
         app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu")
         XCTAssertFalse(app.inSetup)
