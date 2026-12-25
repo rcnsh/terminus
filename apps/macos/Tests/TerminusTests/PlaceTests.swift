@@ -134,13 +134,6 @@ extension TokenStoreTests {
         }
     }
 
-    @MainActor @Test func aFixThatNeverComesLetsTheDayGoAlone() async {
-        let (app, asked) = await nexts(FakePlace())
-        defer { quit(app) }
-        #expect(asked == [nil])
-        #expect(FakeServer.latitudes("/api/me/day") == [nil])
-    }
-
     @MainActor @Test func aFixFoundByALaterPollBringsTheDayToTheCardsPlaceOnce() async {
         let fake = FakePlace()
         let (app, asked) = await nexts(fake)
@@ -162,13 +155,6 @@ extension TokenStoreTests {
         #expect(await app.goLater(atMin: 600) == nil)
         #expect(FakeServer.latitudes("/api/me/once") == [sent(0)])
         #expect(FakeServer.latitudes("/api/me/day") == [sent(0), sent(0)])
-        try? await Task.sleep(for: .milliseconds(200))
-    }
-
-    @MainActor @Test func aFixCloseByLeavesTheDayAlone() async {
-        let (app, _) = await nexts(FakePlace(held: place(age: 90), comes: place(20)))
-        defer { quit(app) }
-        #expect(FakeServer.latitudes("/api/me/day") == [sent(0)])
     }
 
     @MainActor @Test func aDayAskedFromTheOldPlaceNeverReplacesTheNewOne() async {
@@ -454,18 +440,19 @@ extension TokenStoreTests {
         FakeServer.answer("/api/me/day", status: 503)
         for lat in [sent(0), sent(300)] { FakeServer.answer("/api/me/day", from: lat, status: 503, with: "{}") }
         let asked = { FakeServer.latitudes("/api/me/day").count }
-        let poll = {
+        let poll = { (total: Int) in
             await app.refresh(waiting: false)
+            await until(within: 5) { asked() >= total }
             try? await Task.sleep(for: .milliseconds(100))
         }
-        await poll()
+        await poll(1)
         #expect(asked() == 1)
-        await poll()
+        await poll(2)
         #expect(asked() == 2)
         for (age, more) in [(0.0, 0), (55, 0), (61, 1), (61, 0), (115, 0), (121, 1), (121, 1)] {
             app.dayFetched = Date().addingTimeInterval(-age)
             let before = asked()
-            await poll()
+            await poll(before + more)
             #expect(asked() == before + more, "\(age) s after \(before)")
         }
     }

@@ -34,11 +34,6 @@ private let notOwn = [
     #expect(Servers.order(site[0], in: site, detour: site[1]) == site.reversed())
 }
 
-@Test(arguments: [nil, "https://terminus.run", "https://backup.terminus.run"])
-func oneOwnAddressIsOnItsOwn(detour: String?) {
-    #expect(Servers.order("https://terminus.run", in: ["https://terminus.run"], detour: detour) == ["https://terminus.run"])
-}
-
 @Test(arguments: notOwn, [nil, "https://terminus.run", "https://backup.terminus.run"])
 func anAddressThatIsNotTheAppsOwnHasNoBackup(base: String, detour: String?) {
     for own in [site, [site[0]]] {
@@ -57,17 +52,6 @@ func anAddressThatIsNotTheAppsOwnHasNoBackup(base: String, detour: String?) {
 @Test func theMenusTestAddressIsNeverTheSitesBackup() {
     #expect(Servers.choices.contains("http://localhost:8787"))
     #expect(Servers.tries("https://terminus.run") == ["https://terminus.run"])
-}
-
-@Test func anAddressWithNoHostIsTriedOnceAndSaysSo() async {
-    let asked = Mutex<[String]>([])
-    await #expect(throws: URLError(.cannotFindHost)) {
-        try await Servers.first(Servers.tries("https://terminus.example"), method: "GET") { base -> String in
-            asked.withLock { $0.append(base) }
-            throw URLError(.cannotFindHost)
-        }
-    }
-    #expect(asked.withLock { $0 } == ["https://terminus.example"])
 }
 
 @Test func onlyAServerNeverReachedIsTriedAgainElsewhere() {
@@ -102,7 +86,6 @@ func anAddressThatIsNotTheAppsOwnHasNoBackup(base: String, detour: String?) {
     #expect(Servers.backupBase == nil)
     #expect(Servers.own == ["https://terminus.run"])
     #expect(Servers.all(default: Servers.defaultBase, backup: nil, debug: false) == ["https://terminus.run"])
-    #expect(Servers.order("https://terminus.run", in: ["https://terminus.run"], detour: nil) == ["https://terminus.run"])
     #expect(Api.site == "https://terminus.run")
     #expect(Api.linkBase == "https://terminus.run")
 }

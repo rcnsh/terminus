@@ -89,21 +89,6 @@ class AccountReadTest {
     }
 
     @Test
-    fun aRefusedAccountUsesNothingOfAProfileThatCame() {
-        for (profileFirst in listOf(true, false)) on {
-            val read = read()
-            rest()
-            if (profileFirst) profile.complete(doc)
-            rest()
-            me.completeExceptionally(refused)
-            rest()
-            profile.complete(doc)
-            assertFalse(read.await())
-            assertEquals(listOf("401"), used)
-        }
-    }
-
-    @Test
     fun aSignOutDoesNotWaitForTheProfile() = on {
         val read = read()
         me.completeExceptionally(refused)

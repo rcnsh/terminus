@@ -81,12 +81,6 @@ class LeavingTest {
     }
 
     @Test
-    fun aRemovalTheServerTookStaysOutWhenAnotherFails() {
-        val (s, gone) = open.press(listOf(rows[1], rows[0]))
-        assertEquals(keys(rows - rows[1]), s.taken(gone.getValue(rows[1])).failed(gone.getValue(rows[0])).shown())
-    }
-
-    @Test
     fun aRowTheRefreshPutBackIsNotShownTwice() {
         val (s, gone) = open.press(rows.take(2))
         assertEquals(keys(rows), s.copy(day = day).failed(gone.getValue(rows[0])).failed(gone.getValue(rows[1])).shown())

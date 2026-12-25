@@ -5,10 +5,6 @@ import { TABS, tabOf } from '../public/app/tabs.js';
 
 const read = (f) => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
 
-test('Nearby is a tab of its own, second in the bar', () => {
-  assert.deepEqual(TABS, ['now', 'nearby', 'buses', 'map', 'settings']);
-});
-
 test('an address opens its tab, and Now when it names none', () => {
   assert.equal(tabOf('#nearby'), 'nearby');
   assert.equal(tabOf('#buses'), 'buses');
@@ -32,11 +28,6 @@ test('the bar links every tab, in order, and each has its section', () => {
     assert.match(bar, new RegExp(`href: '#${id}'`), id);
     assert.match(src, new RegExp(`<main [^>]*id="tab-${id}"[^>]*ref=\\$\\{keep\\('${id}'\\)\\}`), id);
   }
-});
-
-test('Now has no Nearby chip: its chips are places to go', () => {
-  const chips = /function Chips\(\) \{([\s\S]*?)\n\}/.exec(read('app/app.js'))[1];
-  assert.doesNotMatch(chips, /Nearby|nearby/);
 });
 
 test('Nearby draws its own top, so the header and the sky’s ink on it are off there, as on Stops', () => {

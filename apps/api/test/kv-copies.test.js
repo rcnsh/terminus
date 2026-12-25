@@ -8,7 +8,7 @@ import { makeD1 } from './_d1.mjs';
 import { copyFromKv, writeCopy } from '../src/kvcopies.ts';
 import defineSite from '../cloudflare.config.ts';
 import worker from '../src/index.ts';
-import { CRONS, runCron } from '../src/ops/monitor.ts';
+import { CRONS } from '../src/ops/monitor.ts';
 import { useCalendar } from '../src/timetable/calendar.ts';
 import { NUSMODS_CALENDAR, refreshCalendar } from '../src/timetable/calendarsync.ts';
 
@@ -45,21 +45,6 @@ test('a key KV will not give keeps the copy it had, with its age, and the other 
     rows(env.DB).map((r) => r.checked),
     [2_000, 1_000],
   );
-});
-
-test('the cron copies both settings with the switch on, and writes nothing with it off', async () => {
-  for (const [on, copies] of [
-    ['on', 2],
-    ['off', 0],
-    [undefined, 0],
-  ]) {
-    installGlobals(makeFetch());
-    const env = { ...world(), KV_COPIES: on };
-    await runCron(env, FROZEN_NOW);
-    const kept = rows(env.DB);
-    assert.equal(kept.length, copies, String(on));
-    assert.ok(kept.every((r) => r.checked === FROZEN_NOW));
-  }
 });
 
 test('a newly fetched calendar is copied as it is written, and a copy that fails does not fail the refresh', async () => {

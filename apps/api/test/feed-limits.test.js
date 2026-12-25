@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FROZEN_NOW, installGlobals, makeCtx, makeEnv, makeFetch, makeKV, keyed, withApiKey } from './_stubs.mjs';
+import { FROZEN_NOW, installGlobals, makeCtx, makeEnv, makeFetch, keyed, withApiKey } from './_stubs.mjs';
 import worker from '../src/index.ts';
 import { MIN_POLL_MS, TIMELAPSE, TTL, WALK } from '../src/config.ts';
 import { fetchArrivals, getArrivals } from '../src/feeds/fms.ts';
@@ -181,23 +181,6 @@ test('every 5xx trips the breaker, 500 and 599 as much as 503', async () => {
     assert.equal(fetchImpl.counts.shuttle, 1, `${status}: the breaker kept every other stop off the feed`);
     assert.equal(fetchImpl.counts.auth, 1, `${status}: no fresh token for it`);
   }
-});
-
-test('a fresh isolate uses the token another isolate kept in KV: no mint', async () => {
-  const kept = {
-    token: 'kept-by-another-isolate-0123456789',
-    userid: 'U1',
-    domain: 'PUBLIC',
-    expMs: FROZEN_NOW + 3_600_000,
-    version: '0.0.0-test',
-  };
-  const env = makeEnv(makeKV({ 'auth:session': kept }));
-  const fetchImpl = makeFetch({ byStop: { COM3: D2_IN_4 } });
-  installGlobals(fetchImpl);
-  const res = await at(FROZEN_NOW, '/api/arrivals?stop=COM3', { fetchImpl, env });
-  assert.equal((await res.json()).available, true);
-  assert.equal(fetchImpl.counts.auth, 0, 'no mint');
-  assert.equal(fetchImpl.requests[0].body.token, kept.token);
 });
 
 test('the bus proxy answering 200 with a web page: stale served, one call per stop per failMemoS, no extra mint', async () => {

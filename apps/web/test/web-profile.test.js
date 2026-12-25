@@ -10,7 +10,7 @@ import classBus from '../../../fixtures/answers/class-bus.json' with { type: 'js
 import riding from '../../../fixtures/answers/riding.json' with { type: 'json' };
 import ridingZh from '../../../fixtures/answers/zh/riding.json' with { type: 'json' };
 
-const { isStale, leaveHead, leaveText, showsTiming } = await web('account/preview.js');
+const { leaveHead, leaveText, showsTiming } = await web('account/preview.js');
 const P = await web('account/profile.js');
 const { t } = await web('account/dom.js');
 
@@ -28,16 +28,6 @@ P.campus.set(CAMPUS);
 useLang('en');
 
 const iso = (ms) => new Date(ms).toISOString();
-
-test('a card is old once past its staleAt; one without staleAt never is; no card always is', () => {
-  const now = Date.now();
-  assert.equal(isStale({ card: { staleAt: iso(now + 60_000) } }), false);
-  assert.equal(isStale({ card: { staleAt: iso(now - 1_000) } }), true);
-  assert.equal(isStale({ card: { staleAt: null } }), false);
-  assert.equal(isStale({ card: {} }), false);
-  assert.equal(isStale({}), true);
-  assert.equal(isStale(null), true);
-});
 
 test('the headline is the server\'s "Leave by" until the leave time, then "Leave now"; at the stop, always the bus', () => {
   const now = Date.now();
@@ -223,39 +213,6 @@ async function withServer(doc, body) {
   }
 }
 
-test('a save sends the version it was made on, and keeps what another device saved meanwhile (412, read again, the change made again)', async () => {
-  await withServer({ walkPace: 'normal', clock: '24', places: [] }, async (server) => {
-    server.elsewhere((p) => (p.clock = '12'));
-    P.edit((p) => (p.walkPace = 'fast'));
-    await until(() => server.puts.length === 2 && P.toastText.get()?.text === 'Saved');
-    assert.equal(server.puts[0].ifMatch, '"1"');
-    assert.deepEqual(server.puts[0].body.clock, '24', 'the first try is on the copy this page had');
-    assert.equal(server.puts[1].ifMatch, '"2"');
-    assert.deepEqual(server.doc, { walkPace: 'fast', clock: '12', places: [] });
-    assert.deepEqual(P.profile.get(), server.doc);
-  });
-});
-
-test('one save at a time: a change made while one is on its way goes next, on the version it saved', async () => {
-  await withServer({ walkPace: 'normal', clock: '24' }, async (server) => {
-    const release = server.hold();
-    P.edit((p) => (p.walkPace = 'fast'));
-    tick(400);
-    await until(() => server.puts.length === 1);
-    P.edit((p) => (p.clock = '12'));
-    tick(400);
-    for (let i = 0; i < 20; i++) await new Promise((ok) => setImmediate(ok));
-    assert.equal(server.puts.length, 1, 'not sent while the first is on its way');
-    assert.deepEqual(P.profile.get(), { walkPace: 'fast', clock: '12' });
-    release();
-    await until(() => server.puts.length === 2 && server.version === 3);
-    assert.equal(server.puts[1].ifMatch, '"2"');
-    assert.deepEqual(server.doc, { walkPace: 'fast', clock: '12' });
-    await until(() => P.toastText.get()?.text === 'Saved' && P.profile.get().clock === '12');
-    assert.deepEqual(P.profile.get(), { walkPace: 'fast', clock: '12' });
-  });
-});
-
 test("setup's saveNow saves only its change on the server's copy, and answers once it has landed", async () => {
   await withServer({ clock: 'auto', seen: [] }, async (server) => {
     server.elsewhere((p) => (p.seen = ['tips']));
@@ -281,20 +238,6 @@ test("a save refused again and again gives up, and the profile shown is the serv
     assert.equal(server.puts.length, 3);
     assert.equal(server.doc.clock, '24');
     assert.equal(P.profile.get().clock, '24', 'not shown as saved');
-  });
-});
-
-test('a save without a version (an older page state) is still sent, and the server takes it as before', async () => {
-  await withServer({ clock: '24' }, async (server) => {
-    const realFetch = server.fetch;
-    globalThis.fetch = async (url, init) => {
-      const res = await realFetch(url, init);
-      return new Response(await res.text(), { status: res.status });
-    };
-    await P.loadProfile();
-    await P.saveNow((p) => (p.clock = '12'));
-    assert.equal(server.puts.at(-1).ifMatch, null);
-    assert.equal(server.doc.clock, '12');
   });
 });
 

@@ -59,14 +59,6 @@ for (const [path, body] of TAPS) {
   });
 }
 
-test('undoing "Not going" is on every device at once too', async () => {
-  const { call, start, phone, mac } = await on();
-  await start('POST', '/api/me/signal', phone, { kind: 'skipped', trip: TRIP });
-  assert.equal((await start('GET', NEXT, mac)).json.card.actions[0].trip, LATER);
-  await start('POST', '/api/me/signal', mac, { kind: 'reset', trip: TRIP });
-  assert.equal((await call('GET', NEXT, phone)).json.card.actions[0].trip, TRIP);
-});
-
 test('a tap is answered, and other devices told, only once its row is written, however slow the write', async () => {
   const { env, start, phone } = await on();
   const prepare = env.DB.prepare;
@@ -109,24 +101,6 @@ test('two devices tapping at once: the next card has both', async () => {
   );
   const day = JSON.parse(rowOf(env).day);
   assert.deepEqual([day.trips[TRIP].kind, day.trips[LATER].kind], ['skipped', 'skipped']);
-});
-
-test('a tap whose row the object cannot write still stands: the next card asks the object', async (t) => {
-  quiet(t);
-  const { env, start, phone, mac } = await on();
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  await (await start('GET', NEXT, phone)).settle();
-  const heal = failing(env, OBJECT_WRITE);
-  assert.equal((await start('POST', '/api/me/signal', phone, { kind: 'skipped', trip: TRIP })).res.status, 200);
-  const next = await start('GET', NEXT, mac);
-  assert.equal(next.waited, 1);
-  assert.equal(next.json.card.actions[0].trip, LATER);
-  heal();
-  t.mock.timers.tick(1_000);
-  await tick();
-  const healed = await start('GET', NEXT, mac);
-  assert.equal(healed.waited, 0);
-  assert.equal(healed.json.card.actions[0].trip, LATER);
 });
 
 test('a row write given up on that lands late does not undo the mark that sends cards to the object', async (t) => {

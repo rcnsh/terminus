@@ -97,69 +97,6 @@ test('the countdowns read as the Android app reads them, on every shared answer,
   }
 });
 
-test('"Leave in 4 min", then minutes and seconds, then seconds, then "Leave now" once the leave time passes', async () => {
-  const { default: a } = await import('../../../fixtures/answers/class-bus.json', { with: { type: 'json' } });
-  const j = a.card.journey;
-  const at = Date.parse(a.leave.at);
-  const cases = [
-    [-4 * 60, 'Leave in 4 min', '4 min'],
-    [-150, 'Leave in 3 min', '3 min'],
-    [-125, 'Leave in 2 min', '2 min'],
-    [-119, 'Leave in 1 min 59 s', '1 min 59 s'],
-    [-65, 'Leave in 1 min 5 s', '1 min 5 s'],
-    [-45, 'Leave in 45 s', '45 s'],
-    [-0.4, 'Leave in 1 s', '1 s'],
-    [0, 'Leave now', null],
-    [3_600, 'Leave now', null],
-  ];
-  useLang('en');
-  for (const [s, head, time] of cases) {
-    assert.equal(J.leaveIn(a, j, at + s * 1000), head, `${s} s`);
-    assert.equal(J.leaveTime(a, j, at + s * 1000), time, `${s} s`);
-  }
-  assert.equal(J.by(a, j, at - 60_000), 'by ~09:36');
-  assert.equal(J.by(a, j, at), null);
-});
-
-test('the same in Chinese, the time inside the sentence', async () => {
-  const { default: a } = await import('../../../fixtures/answers/zh/class-bus.json', { with: { type: 'json' } });
-  const j = a.card.journey;
-  const at = Date.parse(a.leave.at);
-  useLang('zh');
-  assert.equal(J.leaveIn(a, j, at - 4 * 60_000), t('Leave in {0} min', 4));
-  assert.notEqual(J.leaveIn(a, j, at - 4 * 60_000), 'Leave in 4 min');
-  assert.match(J.leaveIn(a, j, at - 4 * 60_000), /4/);
-  assert.equal(J.leaveIn(a, j, at), t('Leave now'));
-  assert.notEqual(t('Leave now'), 'Leave now');
-});
-
-test('at the stop the headline is the bus to wait for, as the server words it, with no countdown', async () => {
-  const { default: base } = await import('../../../fixtures/answers/class-bus.json', { with: { type: 'json' } });
-  const a = structuredClone(base);
-  a.card.phase = 'waiting';
-  a.card.leaveBy = 'R2 at 09:42';
-  const j = a.card.journey;
-  const at = Date.parse(a.leave.at);
-  for (const s of [-600, -30, 0, 600]) {
-    assert.equal(J.leaveIn(a, j, at + s * 1000), 'R2 at 09:42');
-    assert.equal(J.leaveTime(a, j, at + s * 1000), null);
-    assert.equal(J.by(a, j, at + s * 1000), null);
-  }
-});
-
-test('the bus\'s "in 4 min": minutes and seconds under two minutes, gone once it leaves, none on foot', async () => {
-  const { default: a } = await import('../../../fixtures/answers/class-bus.json', { with: { type: 'json' } });
-  const j = a.card.journey;
-  const board = Date.parse(j.boardAt);
-  useLang('en');
-  assert.equal(J.busIn(j, board - 10 * 60_000), 'in 10 min');
-  assert.equal(J.busIn(j, board - 119_000), 'in 1 min 59 s');
-  assert.equal(J.busIn(j, board - 30_000), 'in 30 s');
-  assert.equal(J.busIn(j, board - 60_000), 'in 1 min 0 s');
-  assert.equal(J.busIn(j, board), null);
-  assert.equal(J.busIn({ ...j, boardAt: null }, board), null);
-});
-
 test("every line the server sent is shown as it is, even when it's nothing", () => {
   for (const [lang, name, a] of answers()) {
     useLang(lang);

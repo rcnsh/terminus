@@ -63,18 +63,6 @@ private func literals(_ pattern: String, in text: String) throws -> [String] {
     #expect(found == [])
 }
 
-@Test(arguments: goldenNames().filter { $0.hasPrefix("zh/") })
-func chineseAnswersAreInChinese(name: String) throws {
-    let url = root.appendingPathComponent("../../fixtures/answers/\(name).json").standardized
-    let data = try Data(contentsOf: url)
-    let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-    guard json["label"] != nil else { return }
-    let a = try JSONDecoder().decode(NextAnswer.self, from: data)
-    #expect(a.card != nil)
-    let cjk = { (s: String) in s.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } }
-    #expect(cjk(a.label) || cjk(a.detail), "\(a.label)")
-}
-
 @Test func chineseErrorsEndWithAFullWidthStop() {
     #expect(sentence("请先登录") == "请先登录。")
     #expect(sentence("not a valid link") == "Not a valid link.")

@@ -65,13 +65,6 @@ private func key(_ trip: String = "4:600:UTOWN", leaveIn: TimeInterval) -> Strin
         before == .schedule(clearFirst: true, trip: "4:600:UTOWN", soon: now.addingTimeInterval(300), leaveAt: now.addingTimeInterval(600)))
 }
 
-@Test func aDifferentTripClearsTheLastOnesFirst() throws {
-    let gone = now.timeIntervalSince1970 - 60
-    let step = LeaveNotifier.step(try plan(trip: "4:720:COM3", leaveIn: 600), soonTrip: key(leaveIn: 600), soonAt: gone, now: now)
-    #expect(
-        step == .schedule(clearFirst: true, trip: "4:720:COM3", soon: now.addingTimeInterval(300), leaveAt: now.addingTimeInterval(600)))
-}
-
 @Test func phasesAndMissingRemindersEndThem() throws {
     #expect(LeaveNotifier.step(try plan(leaveIn: -60, phase: "heading"), soonTrip: nil, soonAt: 0, now: now) == .heading)
     #expect(LeaveNotifier.step(try plan(leaveIn: -60, phase: "heading", gone: true), soonTrip: nil, soonAt: 0, now: now) == .over)

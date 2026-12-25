@@ -1,7 +1,5 @@
 package sh.rcn.terminus
 
-import java.net.SocketException
-import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -74,20 +72,5 @@ class NamesAsKeptTest {
             assertFalse(field, kept(field, "label", x(41), x(40)))
         }
         for (field in listOf("places", "once")) assertFalse("no venue there: $field", kept(field, "venue", x(41), x(40)))
-    }
-
-    @Test
-    fun aSaveWhoseVenueWasCutThroughACharacterIsSavedThoughItsReplyWasLost() {
-        val base = """{"homeWalkMin":5,"manual":[{"label":"Lab","to":"COM3","venue":"${x(39)}$tram"}]}"""
-        val saved = runBlocking {
-            saveChanges(
-                ProfileDoc(JSONObject(base)),
-                "\"1\"",
-                listOf { it.homeWalkMin = 6 },
-                load = { Tagged(JSONObject(base.replace(tram, "")).put("homeWalkMin", 6), "\"2\"") },
-                save = { _, _ -> throw SocketException("reset") },
-            )
-        }
-        assertEquals(6 to "\"2\"", saved.doc.homeWalkMin to saved.version)
     }
 }

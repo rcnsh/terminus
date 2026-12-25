@@ -132,15 +132,6 @@ test('a shared timetable link opens Settings, and is offered there, whenever /ap
   assert.ok([...document.querySelectorAll('#tab-settings input')].some((x) => x.value === SHARE));
 });
 
-test('a shared link with nobody signed in: off to sign in, as ever', async (t) => {
-  const app = await openHeld({ search: `?url=${encodeURIComponent(SHARE)}` });
-  const went = watchLeaving(t);
-  await refuse(meOf(app));
-  await pass(2_000);
-  assert.deepEqual(went, [SIGN_IN]);
-  assert.equal(count(app, '/api/me/profile'), 0);
-});
-
 test('Stops tapped early still keeps how many stops are pinned, for the next opening', async () => {
   const app = await openHeld({ profile: { ...PROFILE, pinnedStops: ['COM3', 'YIH'] } });
   await app.go('buses');

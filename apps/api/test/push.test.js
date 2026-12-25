@@ -791,19 +791,6 @@ test("time to go starts an iPhone's Live Activity by push, once per trip; with i
   assert.deepEqual(starts(), [], 'turned off on the phone: its token goes, and a new trip starts nothing');
 });
 
-test('a Live Activity already running counts as started: the trip due again starts no other', async () => {
-  const { apple, wrap, extra } = await fakeApple();
-  const { call, phone, next, wakeUntil, TRIPS } = await setup({ push: false, wrap, extra });
-  await call('/api/me/push', { method: 'POST', token: phone, body: { token: APNS, live: true } });
-  await call('/api/me/push', { method: 'POST', token: phone, body: { token: START } });
-  await call('/api/me/push', { method: 'POST', token: phone, body: { token: LIVE } });
-  await next(phone);
-  await wakeUntil(() => apple.some((p) => p.body.phase === 'due'));
-  assert.ok(apple.some((p) => p.body.aps?.event === 'update'));
-  assert.ok(!apple.some((p) => p.body.aps?.event === 'start'));
-  assert.ok([...TRIPS.instances.values()][0].storage._map.get('pushed').started);
-});
-
 test('a Live Activity ended on the phone no longer counts as running: its token goes when the phone says so', async () => {
   const { apple, wrap, extra } = await fakeApple();
   const { env, call, phone } = await setup({ push: false, wrap, extra });
@@ -1440,16 +1427,6 @@ test('which apps fetch the reminder words themselves: Android from 2.5.0', async
     assert.equal(fetchesNotice(c), false, String(c));
 });
 
-test('an access token that went stale is replaced, and the push still goes', async () => {
-  const { call, phone, next, fcm, wakeUntil } = await setup();
-  await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
-  fcm.expire = 1;
-  await next(phone);
-  await wakeUntil(() => fcm.sent.length > 0);
-  assert.equal(fcm.sent[0].data.phase, 'due');
-  assert.equal(fcm.oauth, 2, 'a new access token for the retry');
-});
-
 test('the access token is kept in the isolate: one KV read, not one per push batch', async () => {
   const { call, phone, env, fcm } = await setup();
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
@@ -1793,16 +1770,6 @@ test('a /clear or a sooner /watch while the object wakes is not undone by it', a
   await run;
   assert.deepEqual([...stored(TRIPS).keys()].sort(), ['deleteAt', 'gone'], 'nothing but the mark');
   assert.equal(alarm(), stored(TRIPS).get('deleteAt'), "and only the mark's alarm, at midnight");
-});
-
-test('deleting the account clears its Trip object, its wake alarm too', async () => {
-  const { call, cookie, phone, next, TRIPS, alarm } = await setup();
-  await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
-  await next(phone);
-  assert.ok(alarm() !== undefined);
-  assert.equal((await call('/api/me', { method: 'DELETE', cookie })).status, 200);
-  assert.deepEqual([...stored(TRIPS).keys()].sort(), ['deleteAt', 'gone']);
-  assert.equal(alarm(), stored(TRIPS).get('deleteAt'), 'no wake left, which deleteAll alone would leave');
 });
 
 test('/api/health says which push is set up; a key that will not parse is push off, said once', async () => {

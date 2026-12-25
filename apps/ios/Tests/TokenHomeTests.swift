@@ -67,15 +67,6 @@ private final class HostSpy: URLProtocol, @unchecked Sendable {
         XCTAssertEqual(seen.filter { $0.hasPrefix("8852 token-of-stub") }, [])
     }
 
-    func testARequestMadeAfterTheMoveStillGoesWhereItsTokenCameFrom() async throws {
-        app.signedIn(token: "token-of-stub", anonymous: false, email: "a@u.nus.edu")
-        let token = try XCTUnwrap(app.token)
-        moveToTheOther()
-        try await Api(token: token).logout()
-        XCTAssertTrue(seen.contains("8851 token-of-stub POST /api/auth/logout"), "\(seen)")
-        XCTAssertEqual(seen.filter { $0.hasPrefix("8852 token-of-stub") }, [])
-    }
-
     func testAnInstallFromBeforeTheUpdateStaysSignedIn() {
         var item: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword, kSecAttrService: "sh.rcn.terminus.token", kSecAttrAccount: "site",

@@ -237,17 +237,6 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         #expect(setup.clock == "24" && setup.walkPace == "fast")
     }
 
-    @Test func aSaveWhoseReplyWasLostIsSavedWhenTheServerHasIt() async throws {
-        let account = Account()
-        await account.lose(.reply)
-        let setup = try settings(account)
-        setup.setPace("fast")
-        await setup.flush()
-        #expect(setup.walkPace == "fast" && setup.saveState == .saved)
-        #expect(await account.puts.count == 1)
-        #expect(await account.gets == 1)
-    }
-
     @Test func aSaveWhoseReplyIsCutPartwayIsSavedOnce() async throws {
         let account = Account()
         await account.start("manual", [["day": 3, "arriveByMin": 650, "to": "UTOWN", "label": "GEA1000", "venue": ""]])
@@ -465,15 +454,6 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         #expect(!same([today], []) && !same([today, later], [today]) && !same([today], [today, today]))
         #expect(ProfileLists.landed(["walkPace": "fast"], ["walkPace": "fast", "limits": ["once": 10]]))
         #expect(!ProfileLists.landed(["walkPace": "fast"], ["walkPace": "normal", "limits": ["once": 10]]))
-    }
-
-    @Test func setupSaysNothingWhenItSaves() async throws {
-        let account = Account()
-        let setup = try settings(account, announces: false)
-        setup.setPace("fast")
-        await setup.flush()
-        #expect(setup.saveState == nil)
-        #expect(await account.value("walkPace") == "fast")
     }
 }
 

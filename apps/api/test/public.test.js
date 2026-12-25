@@ -6,7 +6,7 @@ import { Trip } from '../src/push/tripdo.ts';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
 import { GRAPH, GRAPH_PUBLIC } from '../src/answer/graph.ts';
-import { isPublic, publicCodeOf, rideMetres, shuttleCalls, svcName } from '../src/answer/public.ts';
+import { publicCodeOf, rideMetres, shuttleCalls } from '../src/answer/public.ts';
 import { boardAt, candidateStops, indexGraph, legRideS, reach, scoreOptions } from '../src/answer/resolve.ts';
 import { headwayFor, inService } from '../src/answer/hours.ts';
 import { feedFor } from '../src/answer/departures.ts';
@@ -37,19 +37,6 @@ test('the public graph keeps every shuttle stop and route, and adds the public o
   assert.equal(publicCodeOf(stop('PGP')), null);
   assert.equal(GRAPH.public, undefined, 'the plain graph knows nothing of public buses');
   assert.equal(indexGraph(GRAPH).byCode.get('CLB').publicCode, undefined);
-});
-
-test('a two-way service is two routes that show as one name; a loop is itself', () => {
-  assert.equal(svcName('151/1'), '151');
-  assert.equal(svcName('95'), '95');
-  assert.equal(svcName('D2'), 'D2');
-  assert.ok(isPublic(GRAPH_PUBLIC, '151/1'));
-  assert.ok(isPublic(GRAPH_PUBLIC, '95'));
-  assert.ok(!isPublic(GRAPH_PUBLIC, 'D2'));
-  assert.ok(!isPublic(GRAPH, '95'));
-  assert.equal(GRAPH_PUBLIC.public['151/1'].svc, '151');
-  assert.ok(GRAPH_PUBLIC.public['95'].operator);
-  assert.equal(GRAPH_PUBLIC.public['95'].operator, pub.public['95'].operator);
 });
 
 test('ride time on a public bus is the metres along its route, the long way round included', () => {

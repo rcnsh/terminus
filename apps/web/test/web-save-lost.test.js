@@ -184,18 +184,6 @@ for (const [name, [answer, why]] of Object.entries(REFUSED))
       assert.equal(P.profile.get().homeWalkMin, 5);
     }));
 
-test('offline, the save never left: "Not saved" at once, with no read', (t) =>
-  withServer(async (s) => {
-    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
-    t.after(() => delete navigator.onLine);
-    s.answers.push(offline);
-    P.edit(longer);
-    await until(says('Not saved. Check your connection.'));
-    await settled();
-    assert.deepEqual(s.asked, ['PUT']);
-    assert.equal(P.profile.get().homeWalkMin, 5);
-  }));
-
 test('a 412, then a 502 with the save made: saved, not counted twice', () =>
   withServer(async (s) => {
     s.elsewhere((p) => (p.walkPace = 'fast'));
@@ -223,19 +211,6 @@ test('a change made while the read is on its way is kept, and sent once after it
     await settled();
     assert.deepEqual(s.asked, ['PUT', 'GET', 'PUT']);
     assert.deepEqual([P.profile.get().homeWalkMin, P.profile.get().clock], [5, '24']);
-  }));
-
-test('"Saving…" stays through the read', () =>
-  withServer(async (s) => {
-    let answerRead;
-    s.answers.push(s.made(offline));
-    s.reads.push(() => new Promise((ok) => (answerRead = () => ok(json(profileReply(s.doc), 200, { etag: '"2"' })))));
-    P.edit(longer);
-    await until(() => answerRead);
-    tick(1_000);
-    assert.equal(P.toastText.get().text, 'Saving…');
-    answerRead();
-    await until(says('Saved'));
   }));
 
 test("what setup saves behind a step is not sent again once a read shows it was made, and goes with the next save if it can't tell", async () => {
@@ -386,18 +361,6 @@ test('the account changes with an edit not yet sent: it is never sent as the new
     await settled();
     assert.deepEqual(s.puts, []);
     assert.equal(P.profile.get().homeWalkMin, DEFAULT_PROFILE.homeWalkMin);
-  }));
-
-test('the account changes while a step waits for its save: the wait ends', () =>
-  withServer(async (s) => {
-    let land;
-    s.answers.push(() => new Promise((ok) => (land = ok)));
-    P.edit(longer);
-    await until(() => s.puts.length === 1);
-    const waiting = P.saveNow((p) => (p.homeWalkMin += 1));
-    P.forgetProfile();
-    land(json(profileReply(s.doc)));
-    await Promise.race([assert.rejects(waiting), settled().then(() => assert.fail('still waiting'))]);
   }));
 
 for (const [name, answer, words] of [

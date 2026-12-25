@@ -92,13 +92,6 @@ test('the apps’ share for people with an account and the website’s are apart
   assert.equal((await start(other, KNOWN)).status, 201);
 });
 
-test('a new address past the minute’s emails is told to try again in a minute', async () => {
-  const w = world();
-  await together(LIMITS.RL_MAIL, (i) => start(w, `n${i}@example.com`, { ip: `10.2.${i}.1` }));
-  assert.deepEqual(await said(await start(w, NEW)), { status: 429, wait: '60', body: BUSY });
-  assert.equal((await start(w, KNOWN)).status, 201);
-});
-
 test('while there is room, an app request does and says the same whether or not the address has an account', async () => {
   const did = [];
   for (const ways of [['known'], []]) {

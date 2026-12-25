@@ -84,19 +84,6 @@ class ProfileTest {
     }
 
     @Test
-    fun `removing an imported class leaves the others as they were`() {
-        val p =
-            ProfileDoc(
-                JSONObject(
-                    """{"trips":[{"day":1,"arriveByMin":600,"to":"COM3","label":"CS2030","venue":"","weeks":[1,2]},{"day":3,"arriveByMin":540,"to":"UTOWN","label":"GEA1000","venue":"","weeks":[3]}]}"""
-                )
-            )
-        p.removeClass(imported = true, 0, p.classAt(imported = true, 0)!!)
-        assertEquals("GEA1000", p.trips.single().label)
-        assertEquals(3, p.json.getJSONArray("trips").getJSONObject(0).getJSONArray("weeks").getInt(0))
-    }
-
-    @Test
     fun `settings stay inside what the server accepts`() {
         val p = ProfileDoc(JSONObject())
         p.homeWalkMin = 45

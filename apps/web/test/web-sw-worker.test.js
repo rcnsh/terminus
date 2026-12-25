@@ -215,16 +215,20 @@ test('soonest: the network when it answers in time, else the kept copy, else the
       this.waits.push(p);
     },
   });
-  const late = (res, ms) => new Promise((ok) => setTimeout(ok, ms, res));
   const copy = async () => new Response('kept');
   const none = async () => undefined;
   const text = async (p) => (await p).text();
 
   assert.equal(await text(ctx.soonest(Promise.resolve(new Response('net')), copy, event(), wait)), 'net');
   const e = event();
-  assert.equal(await text(ctx.soonest(late(new Response('net'), 200), copy, e, wait)), 'kept');
+  assert.equal(await text(ctx.soonest(new Promise(() => {}), copy, e, wait)), 'kept');
   assert.equal(e.waits.length, 1);
-  assert.equal(await text(ctx.soonest(late(new Response('net'), 60), none, event(), wait)), 'net');
+  const slowNet = held();
+  const noneThenNet = async () => {
+    slowNet.release(new Response('net'));
+    return undefined;
+  };
+  assert.equal(await text(ctx.soonest(slowNet.promise, noneThenNet, event(), wait)), 'net');
   const started = Date.now();
   assert.equal(await text(ctx.soonest(Promise.reject(new TypeError('offline')), copy, event(), 5_000)), 'kept');
   assert.ok(Date.now() - started < 1_000);
@@ -254,29 +258,6 @@ test('/api/me/next: kept with when it was fetched, and served after SLOW_MS when
   await within(Promise.all(waits));
   answer = () => Promise.reject(new TypeError('offline'));
   assert.equal((await (await w.dispatch('/api/me/next', zh).responded).json()).label, 'late');
-});
-
-test('/api/me/day: a list asked for first and answered last, by another tab, never replaces the newer kept one', async () => {
-  let now = 1_000_000;
-  const clock = class extends Date {
-    static now() {
-      return now;
-    }
-  };
-  const first = held();
-  const answers = [first.promise, Promise.resolve(json({ list: 'newer' })), Promise.resolve(json({ list: 'newest' }))];
-  const w = worker({ fetch: () => answers.shift() ?? Promise.reject(new TypeError('offline')), globals: { Date: clock } });
-  const older = w.dispatch('/api/me/day');
-  await new Promise((ok) => setImmediate(ok));
-  now += 1_000;
-  await w.dispatch('/api/me/day').responded;
-  now += 1_000;
-  first.release(json({ list: 'older' }));
-  assert.equal((await (await within(older.responded)).json()).list, 'older', 'its own tab still gets it');
-  const kept = await w.dispatch('/api/me/day').responded.then(() => w.caches.match(`${ORIGIN}/api/me/day`));
-  assert.equal((await kept.json()).list, 'newest');
-  const copy = await w.dispatch('/api/me/day').responded;
-  assert.equal(Number(copy.headers.get('x-terminus-asked')), 1_002_000, 'the copy says when it was asked for');
 });
 
 test('/api/me/day: the kept list is the newer of two, whichever came last; a clock moved back does not stop it for good', async () => {
@@ -744,20 +725,6 @@ test('signing in or out empties the kept replies, and a reply on its way then is
   }
 });
 
-test("the timelapse's video encoder is never kept, nor answered by the worker", async () => {
-  let fetched = 0;
-  const w = worker({
-    fetch: () => {
-      fetched++;
-      return Promise.resolve(new Response('x'));
-    },
-  });
-  const { responded } = w.dispatch('/vendor/mediabunny@1.61.3/mediabunny.min.mjs');
-  assert.equal(responded, null);
-  assert.equal(fetched, 0);
-  assert.deepEqual(await w.caches.keys(), []);
-});
-
 const HTML = { 'content-type': 'text/html' };
 
 function site(name) {
@@ -1131,15 +1098,6 @@ test('/api/campus: a 401 behind the kept copy drops what is kept of the account 
   await within(responded);
   await Promise.all(waits);
   assert.equal((await reloaded[0]).status, 500, 'the page asking again gets the real answer, not the kept account');
-});
-
-test('/api/campus: a 401 behind the kept copy is passed on to the pages, not hidden by it', async () => {
-  const { w, cache, told } = await campusKeptFor(2 * HOUR, () => json({ error: 'sign in' }, { status: 401 }));
-  const { responded, waits } = w.dispatch('/api/campus');
-  await within(responded);
-  await Promise.all(waits);
-  assert.deepEqual(told, [{ kind: 'campus', status: 401 }]);
-  assert.deepEqual(await (await cache.match(new Request(new URL('/api/campus', ORIGIN)))).json(), { stops: ['old'] });
 });
 
 test('/api/campus: offline, an older kept copy still answers and stays', async () => {

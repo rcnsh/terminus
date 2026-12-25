@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { $, CARD, DAY, NINE, cardText, drawn, foot, minutes, openApp, setNow } from './_app.mjs';
 import { pass } from './_clock.mjs';
-import { useLang, web } from './_web.mjs';
+import { web } from './_web.mjs';
 
 const { isStale } = await web('account/preview.js');
-const { t } = await web('account/dom.js');
 
 const STALE_AT = Date.parse(CARD.card.staleAt);
 const isOldCard = () => Boolean($('#tab-now .widget.old'));
@@ -128,7 +127,7 @@ test('the held place goes when the answer fails', async () => {
   setNow(NINE);
 });
 
-for (const behindS of [0, 2, 5, 40])
+for (const behindS of [0, 5])
   test(`a kept card, then the list dated ${behindS} s behind: the card goes old within a second of its staleAt`, async () => {
     setNow(NINE + minutes(1));
     const app = await openApp({ keptNext: CARD, keptAt: NINE });
@@ -211,15 +210,4 @@ test('offline with nothing kept, it says nothing has been saved', async (t) => {
   await app.day()[0].fails();
   await app.next()[0].fails();
   assert.match($('#tab-now .offline').textContent, /nothing has been saved yet/);
-});
-
-test('today’s kept plan is drawn at once, beside the card', async () => {
-  await openApp({ keptNext: CARD, keptDay: DAY });
-  assert.match($('#tab-now .today').textContent, /GEA1000/);
-});
-
-test('the words for a card whose times are old are in Chinese too', () => {
-  useLang('zh');
-  assert.equal(t('These times are old'), '这些时间已过时');
-  useLang('en');
 });

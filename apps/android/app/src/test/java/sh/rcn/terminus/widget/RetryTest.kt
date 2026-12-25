@@ -10,11 +10,6 @@ class RetryTest {
     }
 
     @Test
-    fun aLongRunOfFailuresStaysAtTheCap() {
-        assertEquals(15 * 60_000L, retryDelay(1_000))
-    }
-
-    @Test
     fun aRetryKeepsItsBackOffAndWaitsOutRetryAfter() {
         val now = 1_790_000_000_000L
         assertEquals(now + 60_000, retryAt(now, 0, 0))

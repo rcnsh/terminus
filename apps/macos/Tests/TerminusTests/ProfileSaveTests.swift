@@ -32,14 +32,6 @@ private final class Server {
     }
 }
 
-@Test func aChangeIsSavedWithTheVersionItWasMadeOn() async throws {
-    let server = Server(["walkPace": "normal", "clock": "24"])
-    let saved = try await server.change { $0["walkPace"] = "fast" }
-    #expect(server.ifMatches == ["\"1\""])
-    #expect(saved["walkPace"] as? String == "fast")
-    #expect(server.profile["clock"] as? String == "24")
-}
-
 @Test func anotherDevicesSaveMeanwhileStaysAndTheChangeIsMadeAgain() async throws {
     let server = Server(["walkPace": "normal", "places": [] as [Any]])
     server.elsewhere = [

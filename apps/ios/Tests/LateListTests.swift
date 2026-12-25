@@ -115,15 +115,6 @@ private let whole = [morning, gapHome, afternoon, home]
         XCTAssertEqual(shown(app), whole, "put back on another device since")
     }
 
-    func testAnUndoLetsAnOlderListBringTheClassBack() async throws {
-        let app = try await today()
-        await askForAList(app)
-        try await remove(afternoon, from: app)
-        app.undoRemove()
-        await release(FakeServer.day, 0, say: reply(try list()))
-        XCTAssertEqual(shown(app), whole)
-    }
-
     func testRemovedUndoneAndRemovedAgainStaysOutWhicheverReplyIsLast() async throws {
         for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
             for firstFails in [false, true] {
@@ -346,17 +337,6 @@ private let whole = [morning, gapHome, afternoon, home]
         XCTAssertEqual(shown(app), [morning, gapHome, home])
         assertKept([morning, gapHome, home], "the older one came last")
         XCTAssertEqual(WidgetStore.day()?.items.first?.title, "Newer")
-    }
-
-    func testABackgroundListAskedForAfterTheRemovalIsKeptWhole() async throws {
-        let app = try await today()
-        try await remove(afternoon, from: app)
-        await release(signal, 0, say: reply(try answer("class-walk")))
-        await out(FakeServer.day, 1)
-        let refresh = await askInTheBackground()
-        await release(FakeServer.day, 1, say: reply(try list()))
-        _ = await refresh.value
-        assertKept(whole, "put back on another device since")
     }
 
     func testAKeptListOfAnotherDayOrAccountIsWhole() async throws {

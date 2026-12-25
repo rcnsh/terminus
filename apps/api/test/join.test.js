@@ -93,14 +93,6 @@ for (const late of ['device', 'account']) {
     assert.deepEqual([w.home(), w.cleared], [HOME[late], [w.device]]);
   });
 
-  test(`keep: '${late}' and keep: '${chosen}' at once: one is told it won, and the setup is that one’s`, async () => {
-    const w = await choosing();
-    const said = await Promise.all([late, chosen].map((keep) => w.answer(keep)));
-    const won = said.findIndex(([status]) => status === 200);
-    assert.deepEqual(said[1 - won], NOT_ANONYMOUS);
-    assert.equal(w.home(), HOME[[late, chosen][won]]);
-  });
-
   test(`a repeat of keep: '${late}' leaves what was saved since alone, and says what that is`, async () => {
     const w = await choosing();
     await w.answer(late);

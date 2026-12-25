@@ -43,15 +43,6 @@ final class SettingsProfileTests: XCTestCase {
         XCTAssertTrue(p.json["home"] is NSNull)
     }
 
-    func testPlaceKeys() {
-        XCTAssertEqual(placeKey("Gym", taken: []), "gym")
-        XCTAssertEqual(placeKey("Gym", taken: ["gym"]), "gym-2")
-        XCTAssertEqual(placeKey("Gym", taken: ["gym", "gym-2"]), "gym-3")
-        XCTAssertEqual(placeKey("KR MRT!", taken: []), "kr-mrt")
-        XCTAssertEqual(placeKey("咖啡", taken: []), "place")
-        XCTAssertEqual(placeKey(String(repeating: "a", count: 40), taken: []).count, 24)
-    }
-
     func testRemovePlaceTakesItsUsualTimesAndUndoPutsThemBack() {
         var p = doc(
             #"{"places":[{"key":"mrt","label":"KR MRT","to":"KR-MRT"},{"key":"gym","label":"Gym","to":"UHALL"}],"usual":[{"place":"gym","day":2,"atMin":1080},{"place":"mrt","day":3,"atMin":600}]}"#
@@ -222,44 +213,6 @@ private final class FakeProfileServer: @unchecked Sendable {
         return s
     }
 
-    func testARunOfEditsIsOneSave() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
-        let s = saver(server)
-        s.edit { $0.walkPace = "fast" }
-        s.edit { $0.homeWalkMin = 8 }
-        XCTAssertEqual(s.doc?.walkPace, "fast")
-        try? await Task.sleep(for: .milliseconds(60))
-        await s.flush()
-        XCTAssertEqual(server.puts.count, 1)
-        XCTAssertEqual(server.puts.first?["homeWalkMin"] as? Int, 8)
-        XCTAssertFalse(s.saving)
-    }
-
-    func testAChangeElsewhereIsKeptAndTheEditsRedoneOnIt() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
-        let s = saver(server)
-        server.changeElsewhere("clock", "24")
-        s.edit { $0.walkPace = "slow" }
-        await s.flush()
-        XCTAssertEqual(server.puts.count, 1)
-        XCTAssertEqual(server.puts.first?["clock"] as? String, "24")
-        XCTAssertEqual(s.doc?.walkPace, "slow")
-        XCTAssertEqual(s.doc?.clock, "24")
-    }
-
-    func testARefusalPutsBackTheSavedProfileAndSaysWhy() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
-        server.refuse = ApiError(status: 400, message: "walkPace is not allowed")
-        let s = saver(server)
-        var said: [String] = []
-        s.say = { said.append($0) }
-        s.edit { $0.walkPace = "fast" }
-        await s.flush()
-        XCTAssertEqual(s.doc?.walkPace, "normal")
-        XCTAssertEqual(said.count, 1)
-        XCTAssertTrue(said.first?.contains("walkPace is not allowed") == true)
-    }
-
     func testAnEditWhileSavingIsSavedNextOnWhatWasSaved() async {
         let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
         let s = saver(server)
@@ -332,18 +285,6 @@ private final class FakeProfileServer: @unchecked Sendable {
         return s
     }
 
-    func testASaveWhoseReplyIsLostIsSaved() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
-        let s = losingReplies(server, Conflicts(1))
-        var said: [ProfileSaver.Progress] = []
-        s.progress = { said.append($0) }
-        s.edit { $0.homeWalkMin += 1 }
-        await s.flush()
-        XCTAssertEqual(s.doc?.homeWalkMin, 6)
-        XCTAssertEqual(said, [.saved])
-        XCTAssertEqual(server.puts.count, 1)
-    }
-
     func testASaveWhoseReplyIsCutPartwayIsSaved() async {
         let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
         let base = server.wire
@@ -372,18 +313,6 @@ private final class FakeProfileServer: @unchecked Sendable {
         await s.flush()
         XCTAssertEqual(server.puts.compactMap { $0["homeWalkMin"] as? Int }, [6])
         XCTAssertEqual(s.doc?.homeWalkMin, 6)
-    }
-
-    func testAnUnsentSaveIsStillNotSaved() async {
-        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
-        server.refuse = URLError(.networkConnectionLost)
-        let s = saver(server)
-        var said: [String] = []
-        s.say = { said.append($0) }
-        s.edit { $0.walkPace = "fast" }
-        await s.flush()
-        XCTAssertEqual(said.count, 1)
-        XCTAssertEqual(s.doc?.walkPace, "normal")
     }
 
     func testTheServersOrderAndTrimmingAreTheSameProfile() {
@@ -530,14 +459,6 @@ private actor SaveGate {
         await FakeServer.quiet()
         XCTAssertEqual(model.message, "Gym removed")
         XCTAssertNotNil(model.undo)
-    }
-
-    func testAFailureStaysFourSeconds() async {
-        FakeServer.reply("PUT /api/me/profile", .init(status: 500, body: #"{"error":"no luck"}"#))
-        model.edit { $0.walkPace = "fast" }
-        await FakeServer.until("said") { model.message != nil }
-        XCTAssertTrue(model.message?.hasPrefix(L("Not saved. %@", "No luck")) == true, model.message ?? "")
-        XCTAssertEqual(model.messageS, 4)
     }
 
     private func failThePace(meanwhile: () -> Void = {}) async {

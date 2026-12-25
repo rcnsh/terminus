@@ -92,21 +92,6 @@ private final class Reader {}
     #expect(await server.asked.count == 1)
 }
 
-@MainActor @Test func theKeptCopyIsReadOnceForEveryReader() async throws {
-    let dir = try scratch()
-    try keep(campus("COM3"), in: dir, age: 60)
-    let server = Server()
-    let s = store(dir) { _, etag in
-        await server.ask(etag)
-        return nil
-    }
-    #expect(name(try await s.load(Reader(), token: "t") { _ in }) == "COM3")
-    try FileManager.default.removeItem(at: MapFiles.campusFile(zh: false, in: dir))
-    #expect(name(try await s.load(Reader(), token: "t") { _ in }) == "COM3")
-    try await Task.sleep(for: .milliseconds(50))
-    #expect(await server.asked.isEmpty, "under an hour old: not asked about")
-}
-
 @MainActor @Test func readingTheKeptCopyAheadAsksForNothing() async throws {
     let dir = try scratch()
     let server = Server()

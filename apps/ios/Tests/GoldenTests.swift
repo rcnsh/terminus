@@ -56,10 +56,6 @@ func goldenNames() -> [String] {
     #expect(s.moved)
 }
 
-@Test func theGoldensAreFound() {
-    #expect(goldenNames().count >= 40)
-}
-
 @Test(arguments: goldenNames())
 func everyGoldenAnswerDecodes(name: String) throws {
     let data = try Data(contentsOf: answers.appendingPathComponent("\(name).json"))

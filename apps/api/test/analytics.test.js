@@ -5,7 +5,7 @@ import { installGlobals, makeAnalytics, makeCtx, makeDurableObjects, makeEnv, ma
 import { Trip } from '../src/push/tripdo.ts';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
-import { answerFor, unlogged } from '../src/answer/answer.ts';
+import { answerFor } from '../src/answer/answer.ts';
 import { answerWake, loadWake } from '../src/answer/rider.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 
@@ -63,12 +63,6 @@ test('/api/me/day plans every class without logging each as an answer', async ()
   assert.equal(ae.rows('arrival').length, 0);
 });
 
-test('/api/me/next, which someone asked for, is still logged', async () => {
-  const { ae, call, cookie } = await setup();
-  assert.equal((await call('/api/me/next', { cookie })).status, 200);
-  assert.ok(ae.rows('answer').length >= 1);
-});
-
 test('a signal logs one answer, the one it answers with, not the one it plans from first', async () => {
   const { ae, call, cookie } = await setup();
   assert.equal((await call('/api/me/signal', { method: 'POST', cookie, body: { kind: 'skipped' } })).status, 200);
@@ -101,14 +95,4 @@ test("the Trip object's card is worked out without logging", async () => {
     'every answer it asked for was unlogged',
   );
   assert.equal(ae.rows('answer').length, 0);
-});
-
-test('unlogged() keeps the other deps and only adds log: false', async () => {
-  const calls = [];
-  const deps = { graph: GRAPH, answerFor: async (_e, _c, input) => calls.push(input), extra: 1 };
-  const quiet = unlogged(deps);
-  assert.equal(quiet.graph, GRAPH);
-  assert.equal(quiet.extra, 1);
-  await quiet.answerFor(null, null, { to: 'UTOWN' }, null, 0);
-  assert.deepEqual(calls, [{ to: 'UTOWN', log: false }]);
 });

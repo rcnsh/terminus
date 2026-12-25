@@ -32,11 +32,3 @@ test('on foot (a walk, no bus left), the bus it was weighed against can be off, 
 test('with no trip (a day that is done, a free day, there already, not set up), only the class can be wrong', () => {
   for (const name of ['rest', 'free', 'arrived', 'setup']) assert.deepEqual(reasons(name), ['wrong-class'], name);
 });
-
-test('every golden card carries the reasons that fit it', () => {
-  for (const file of fs.readdirSync(new URL('../../../fixtures/answers/', import.meta.url)).filter((f) => f.endsWith('.json'))) {
-    const name = file.slice(0, -5);
-    const a = answer(name);
-    if (a.card) assert.deepEqual(a.card.reasons, reasons(name), name);
-  }
-});

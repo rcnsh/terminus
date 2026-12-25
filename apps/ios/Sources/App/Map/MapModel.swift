@@ -306,14 +306,14 @@ final class MapModel {
         locateCount += 1
     }
 
-    func say(_ text: String, undo: (() -> Void)? = nil) {
+    func say(_ text: String, undo: (() -> Void)? = nil, for seconds: Double? = nil) {
         notice = text
         noticeUndo = undo
         noticeID += 1
         let mine = noticeID
         announce(text)
         Task {
-            try? await Task.sleep(for: .seconds(undo == nil ? 4 : 6))
+            try? await Task.sleep(for: .seconds(seconds ?? (undo == nil ? 4 : 6)))
             if noticeID == mine {
                 notice = nil
                 noticeUndo = nil

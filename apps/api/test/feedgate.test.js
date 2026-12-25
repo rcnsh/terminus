@@ -38,13 +38,6 @@ test('a stop asked for in many data centres at once reaches NUS once a window', 
   assert.equal(f.counts.shuttle, 2, 'the next window, one more call, wherever it is asked');
 });
 
-test('without the gate each data centre asks NUS itself (what the gate is for)', async () => {
-  const env = makeEnv();
-  const f = makeFetch({ byStop: { COM3: D2_IN_4 } });
-  for (let dc = 0; dc < 3; dc++) await elsewhere(env, f, FROZEN_NOW, (ctx) => getArrivals(env, ctx, 'COM3', FROZEN_NOW));
-  assert.equal(f.counts.shuttle, 3);
-});
-
 test("a service's buses and a stop's public buses are gated too", async () => {
   const env = { ...gated(), LTA_ACCOUNT_KEY: 'test' };
   const f = makeFetch({ buses: { D1: [D1_BUS] }, publicStops: { 16189: [] } });

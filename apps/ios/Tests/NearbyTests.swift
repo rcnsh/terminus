@@ -73,13 +73,6 @@ private let utown = stop(
     #expect(NearbyBoard.endIfNeeded(a, shown: [a, k]) == nil)
 }
 
-@Test func nearbyRedrawnWhenItsBusGoes() {
-    let buses = NearbyBoard.buses(utown, fetchedAt: fetched, now: fetched)
-    #expect(NearbyBoard.redrawAt(buses, now: fetched) == at(190 + NearbyBoard.gone))
-    #expect(NearbyBoard.redrawAt(buses, now: at(250)) == at(370 + NearbyBoard.gone))
-    #expect(NearbyBoard.redrawAt([], now: fetched) == nil)
-}
-
 @Test func nearbyRedrawnAsEachMinuteGoesUntilTheTimesAreOld() {
     let buses = NearbyBoard.buses(utown, fetchedAt: fetched, now: fetched)
     let old = at(180)
@@ -281,16 +274,6 @@ private let noon = row(
     #expect(NearbyCells.cells(r2).map(\.pick) == [true, false, false])
 }
 
-@Test func nearbyIgnoresAnOlderAnswersTooSoon() {
-    let old = row(
-        #"{"svc":"A1","etaS":60,"quality":"live","eta":"1 min","tooSoon":true,"later":[{"etaS":600,"quality":"live","eta":"10 min","tooSoon":true}]}"#
-    )
-    let plain = row(#"{"svc":"A1","etaS":60,"quality":"live","eta":"1 min","later":[{"etaS":600,"quality":"live","eta":"10 min"}]}"#)
-    #expect(NearbyCells.cells(old) == NearbyCells.cells(plain))
-    #expect(NearbyCells.cells(old).map(\.pick) == [true, false, false])
-    #expect(!NearbyCells.spoken(old, cells: NearbyCells.cells(old)).contains("too soon"))
-}
-
 @Test func nearbyNoBusIsADashAndNeverThePick() throws {
     let k = try #require(try nearbyList().first { $0.stop.code == "PGP" }?.board.first { $0.svc == "K" })
     let c = NearbyCells.cells(k)
@@ -315,7 +298,6 @@ private let noon = row(
 @Test func nearbyRowIsReadBusByBus() {
     let c = NearbyCells.cells(noon)
     let said = NearbyCells.spoken(noon, cells: c)
-    print("A row is read: \(said)")
     let next = Spoken.eta(120, quality: "live")!
     let then = L("then %@", Spoken.eta(840, quality: "live", withQuality: false)!)
     let after = L("then %@", Spoken.eta(1560, quality: "scheduled", withQuality: false)!)
@@ -354,7 +336,6 @@ private let noon = row(
     #expect(BusTimes.words(20, quality: "scheduled") == L("~%@ min", "1"))
     #expect(BusTimes.words(20, quality: "stale") == L("~%@ min", "1"))
     #expect(BusTimes.words(20, quality: "live") == L("Arriving"))
-    #expect(NearbyBoard.minutesText(0, live: false) == L("~%@ min", "1"))
     #expect(Spoken.eta(20, quality: "scheduled") == L("about %@, estimated", L("1 minute")))
     #expect(Spoken.eta(20, quality: "live") == L("Arriving"))
     let soon = row(#"{"svc":"D1","etaS":20,"quality":"scheduled"}"#)

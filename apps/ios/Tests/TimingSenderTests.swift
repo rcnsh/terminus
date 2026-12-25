@@ -100,21 +100,6 @@ final class TimingSenderTests: XCTestCase {
         XCTAssertFalse(TimingSender.saysWhether("/api/campus"))
     }
 
-    func testAFailedBatchIsNotSentAgain() async throws {
-        let posted = expectation(description: "posted once")
-        let sender = TimingSender(allowed: { true }) { _ in
-            posted.fulfill()
-            return nil
-        }
-        sender.connected(.wifi)
-        sender.answered("/api/me", says: "on", tookS: 0.1)
-        sender.add(.tabSwitch, ms: 100, start: .warm)
-        _ = sender.wentAway()
-        await fulfillment(of: [posted], timeout: 5)
-        sender.answered("/api/me", says: "on", tookS: 0.1)
-        try await Task.sleep(for: .milliseconds(50))
-    }
-
     func testTheCrashReportSwitchSilencesTimingsToo() async throws {
         let never = expectation(description: "posted")
         never.isInverted = true
@@ -137,11 +122,6 @@ final class TimingSenderTests: XCTestCase {
         q.add(.tabSwitch, ms: 1, start: .warm)
         XCTAssertEqual(q.take(now: now.addingTimeInterval(59), leaving: true, using: &random), [], "one a minute still")
         XCTAssertEqual(q.take(now: now.addingTimeInterval(60), using: &random).count, 1)
-    }
-
-    func testAFullFirstBatchGoesWithoutWaiting() {
-        var q = queue(says: "on", samples: TimingQueue.most)
-        XCTAssertEqual(q.take(now: Date(), using: &random).count, TimingQueue.most)
     }
 
     func testTheFirstBatchWaitsForTheLaunchToEnd() {

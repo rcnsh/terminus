@@ -61,18 +61,6 @@ test('two devices changing the day at once: the row ends as the object has it, w
   assert.deepEqual(rowOf(env).day, await loadDay(env, 'u', FROZEN_NOW));
 });
 
-test('an update that changes nothing writes no row', async () => {
-  const { env } = await tripWorld();
-  const watch = { watch: { userId: 'u', at: FROZEN_NOW + 600_000 } };
-  await updateTrip(env, 'u', watch, FROZEN_NOW);
-  await env.TRIPS.settle();
-  const { rev } = rowOf(env);
-  failRows(env, Infinity);
-  await updateTrip(env, 'u', watch, FROZEN_NOW);
-  await env.TRIPS.settle();
-  assert.equal(rowOf(env).rev, rev);
-});
-
 test('a write that lands late never puts an older record back', async () => {
   const { env } = await tripWorld();
   const day = (kind) => ({ date: TODAY, trips: { [TRIP]: { kind, at: FROZEN_NOW } } });

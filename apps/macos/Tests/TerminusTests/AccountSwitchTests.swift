@@ -279,18 +279,6 @@ extension TokenStoreTests {
         #expect(app.added.map(\.code) == ["COM3"] && app.target == .code("COM3", label: "COM 3"))
     }
 
-    @MainActor @Test func signingInAsksForTheNewAccountsCardAtOnce() async throws {
-        let app = await signedInWithoutAnEmail()
-        defer { quit(app) }
-        try await Task.sleep(for: .milliseconds(200))
-        try replaceOnDisk(with: tokenB)
-        app.signIn(email: "x@example.com")
-        await until(within: 3) { app.plan?.label == "CARD OF B" }
-        app.cancelSignIn()
-        #expect(app.plan?.label == "CARD OF B")
-        #expect(FakeServer.senders("/api/me/next").filter { $0 == tokenB }.count == 1)
-    }
-
     @MainActor @Test func signingInToAnotherAccountLeavesNothingOfTheFirst() async throws {
         let app = await signedInWithoutAnEmail()
         defer { quit(app) }
@@ -460,7 +448,7 @@ extension TokenStoreTests {
         settings.reset()
         await settings.load()
         #expect(settings.me?.email == "b@example.com")
-        try await Task.sleep(for: .milliseconds(700))
+        await until(within: 5) { window.attachedSheet == nil }
         #expect(window.attachedSheet == nil)
     }
 

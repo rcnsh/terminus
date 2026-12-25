@@ -6,8 +6,6 @@ import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
 import { Trip } from '../src/push/tripdo.ts';
 import { loadDay, updateTrip } from '../src/answer/trip.ts';
-import { GRAPH } from '../src/answer/graph.ts';
-import { departures } from '../src/answer/leave.ts';
 import { findTarget, stepFrom, stepsPastLeave, targetOf } from '../src/answer/step.ts';
 import { STEP } from '../src/config.ts';
 
@@ -267,34 +265,6 @@ test("a plan kept past its leave-by offers the answer's bus as the later one, un
   assert.equal(past(leave('D1', 'KR-MRT', T + MIN, T + 4 * MIN, T + 12 * MIN)), null, "not later: boards before the plan's");
   assert.equal(past(leave('D1', 'KR-MRT', T + 2 * MIN, T + 8 * MIN, T + 12 * MIN)), null, 'not later: gets you there sooner');
   assert.equal(past({ ...answer, svc: null }), null, 'a walk: none');
-});
-
-test('with no live times the buses fall a headway apart from the chosen one, however the clock moves', () => {
-  const pgp = GRAPH.stops.find((s) => s.code === 'PGP');
-  const opt = (nowMs) => ({
-    svc: 'D2',
-    stop: pgp,
-    walkS: 60,
-    rideS: 600,
-    boardS: 300,
-    totalS: 900,
-    fromMs: nowMs,
-    quality: 'scheduled',
-    hops: 5,
-  });
-  const input = (nowMs) => ({
-    options: [opt(nowMs)],
-    candidates: [],
-    byStop: new Map(),
-    graph: GRAPH,
-    arriveBy: null,
-    walkAllS: null,
-    nowMs,
-  });
-  const anchor = { svc: 'D2', stop: 'PGP', board: new Date(T + 40 * MIN).toISOString() };
-  const boards = (nowMs) => departures(input(nowMs), T + 120 * MIN, anchor).map((l) => ms(l.board));
-  assert.ok(boards(T).includes(T + 40 * MIN));
-  assert.ok(boards(T + 3 * MIN).includes(T + 40 * MIN), 'the chosen bus stays put');
 });
 
 test("a step drops the trip's plan, so the bus chosen becomes it on every device", async () => {

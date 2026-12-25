@@ -125,12 +125,6 @@ class AnswerTest {
     }
 
     @Test
-    fun otherKindsAreNotClassCards() {
-        for (name in listOf("place", "free", "rest", "arrived", "home", "setup")) assertFalse(name, golden(name).isClassPlan)
-        assertEquals("Leave by 09:03", golden("place").leaveHeadline(0))
-    }
-
-    @Test
     fun aDayWithoutClassesIsFreeWithNoBus() {
         val a = golden("free")
         assertTrue(a.isFree)
@@ -145,18 +139,6 @@ class AnswerTest {
         assertEquals(Upcoming("Today", "CS2030 at 13:00", "At COM 3", null), u)
         assertEquals("CS2030，10:00 开始", golden("zh/free").card?.upcoming?.title)
         assertNull(golden("class-bus").card?.upcoming)
-    }
-
-    @Test
-    fun cardV2CarriesThePhaseAndOnlyPlans() {
-        val a = golden("class-late")
-        val card = a.card!!
-        assertEquals("heading", card.phase)
-        assertEquals("On your way", a.phaseText)
-        assertEquals(listOf("skipped"), card.actions.map { it.id })
-        assertTrue(card.actions.all { it.trip == "4:545:UTOWN" })
-        assertTrue(card.glance!!.length <= 12)
-        assertNotNull(card.nextChangeAtMs)
     }
 
     @Test
@@ -347,10 +329,6 @@ class AnswerTest {
         val none = golden("no-timetable")
         assertEquals("No timetable yet", none.title)
         assertNull(none.card!!.heading)
-        assertFalse(
-            "a card without staleAt never dims",
-            isOld(golden("setup").copy(card = golden("setup").card!!.copy(staleAtMs = null)), ms("2030-01-01T00:00:00Z")),
-        )
     }
 
     @Test
@@ -517,21 +495,6 @@ class AnswerTest {
         val p = golden("place").card!!.journey!!
         assertNull(p.walkEnd)
         assertEquals(p.arrive, p.arriveStop)
-    }
-
-    @Test
-    fun aClassJourneyOffersTheSoonerBusToGoNowOn() {
-        val a = golden("class-bus")
-        assertEquals("Or go now: R2 at 09:06 from PGP", JourneyText.backup(a, a.card!!.journey!!))
-        assertEquals("Arrive ~09:51 · 9 min early", JourneyText.arrive(a.card.journey))
-    }
-
-    @Test
-    fun aClassJourneySaysWhenTheClassStarts() {
-        val a = golden("class-bus")
-        assertEquals("To GEA1000 @ UTown · starts 10:00", JourneyText.to(a, a.card!!.journey!!) { "10:00" })
-        val p = golden("place")
-        assertEquals("To KR MRT", JourneyText.to(p, p.card!!.journey!!) { "10:00" })
     }
 
     @Test

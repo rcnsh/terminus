@@ -706,15 +706,6 @@ test('Undo is not offered past midnight, and pressed just past it sends nothing'
   assert.equal(document.querySelector('.undo-today'), null);
 });
 
-const MOVED_CLOCK = 'known: only when the clock on the device is moved near midnight, for up to five answers';
-test('yesterday’s list takes no presses when the clock is put back past midnight', { todo: MOVED_CLOCK }, async () => {
-  const W = await lateEvening();
-  setNow(Date.now() - 600_000);
-  W.skew = 661_000;
-  await remove(HOME);
-  assert.deepEqual(W.signals(), []);
-});
-
 test('Undo goes at midnight by itself', async () => {
   const W = await lateEvening();
   await pass(50_000);

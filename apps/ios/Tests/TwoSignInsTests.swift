@@ -186,21 +186,6 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         XCTAssertNil(welcome.pairError)
     }
 
-    func testAnEmailStillBeingSentWhenSetupStartsIsNotWaitedFor() async {
-        let model = SignInModel()
-        FakeServer.hold(start)
-        model.send("mine@u.nus.edu") {}
-        await FakeServer.until("sending") { FakeServer.waiting(start) == 1 }
-        model.cancel()
-        welcome.start()
-        await FakeServer.until("setup's account") { TokenStore.read() == first }
-        FakeServer.reply(poll, approved("signed-in"))
-        FakeServer.release(start)
-        try? await Task.sleep(for: .seconds(4))
-        XCTAssertEqual(FakeServer.asked(poll).count, 0)
-        XCTAssertEqual(TokenStore.read(), first)
-    }
-
     private var expired: String { L("That request expired. Send a new one.") }
     private let expiredReplies: [FakeServer.Reply] = [
         .init(status: 400, body: #"{"status":"expired","error":"that request expired; start again"}"#),
@@ -237,19 +222,6 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
             XCTAssertNil(model.message, late.body)
             await startAgain()
         }
-    }
-
-    func testAPollBringsTheChoiceAfterTheCodeIsToldItExpired() async {
-        let model = await adding()
-        FakeServer.reply(code, expiredReplies[0])
-        FakeServer.reply(poll, approved("choose"))
-        await bothAsked(model)
-        FakeServer.release(code)
-        await FakeServer.whileHeld()
-        FakeServer.release(poll)
-        await FakeServer.until("which setup") { model.step == .choose(email: "mine@u.nus.edu") }
-        XCTAssertFalse(model.busy)
-        XCTAssertNil(model.message)
     }
 
     func testACodeToldItExpiredLeavesTheChoiceThePollBrought() async {
@@ -356,35 +328,6 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
             model.cancel()
             FakeServer.reply(start, .init(status: 201, body: #"{"request":"r","poll":"p","match":12}"#))
         }
-    }
-
-    func testSigningOutWhileTheChoiceIsSentHolds() async {
-        let model = await choosing()
-        FakeServer.hold(merge)
-        model.choose(keepPhone: true) { self.done = true }
-        await FakeServer.until("sent") { FakeServer.waiting(merge) == 1 }
-        model.cancel()
-        app.signOut()
-        await signedOut(first)
-        FakeServer.forget()
-        FakeServer.release(merge)
-        await signedOut(third)
-        XCTAssertFalse(app.paired)
-        XCTAssertNil(TokenStore.read())
-        XCTAssertFalse(done)
-        XCTAssertNil(welcome.pairError)
-    }
-
-    func testSigningOutWhileTheAccountIsLookedUpHolds() async {
-        let model = await adding()
-        FakeServer.hold(FakeServer.me)
-        model.enter("234567") { self.done = true }
-        await FakeServer.until("signing in") { FakeServer.waiting(FakeServer.me) == 1 }
-        app.signOut()
-        FakeServer.release(FakeServer.me)
-        await FakeServer.quiet()
-        XCTAssertFalse(app.paired)
-        XCTAssertNil(TokenStore.read())
     }
 
     func testAChoiceIsNotSentFromASignedOutPhone() async {

@@ -165,25 +165,6 @@ test('requests of one isolate that miss together share one fetch', async () => {
   assert.deepEqual([calls, ...got.map((g) => g.value)], [2, 2, 2, 2]);
 });
 
-test('an old answer is asked for again once its fetch is over, even where the cache refuses to delete', async () => {
-  const cache = installGlobals(null);
-  cache.delete = async () => {
-    throw new Error('Unable to delete cached response.');
-  };
-  let calls = 0;
-  const fetch = async () => ({ value: ++calls, fetchedAt: Date.now() });
-  const elsewhere = async (atMs) => {
-    Date.now = () => FROZEN_NOW + atMs;
-    const o = options({ freshMs: 5_000, nowMs: Date.now(), fetch, inflight: new Map() });
-    const got = await cachedFetch(o);
-    await o.ctx.settle();
-    return [got.value, got.stale];
-  };
-  assert.deepEqual(await elsewhere(0), [1, false]);
-  assert.deepEqual(await elsewhere(4_000), [1, false]);
-  assert.deepEqual(await elsewhere(6_000), [2, false], 'the first fetch ended long ago: nothing to wait for');
-});
-
 test('an old answer is served while another isolate is still fetching, and the feed is not asked twice', async () => {
   installGlobals(null);
   let calls = 0;

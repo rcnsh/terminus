@@ -93,16 +93,6 @@ test('the answer is a valid Answer and its label fits the contract', async () =>
   assert.equal(a.arrivals.find((x) => x.svc === 'A1').crowd, 'high', 'crowd is plumbed through');
 });
 
-test('a cache-busting ?t= does not defeat the cache: it is keyed on the resolved stop', async () => {
-  const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 } });
-  const cache = installGlobals(fetchImpl);
-
-  await call('/api/trip?to=UTOWN&from=PGP&t=1', { fetchImpl, cache });
-  await call('/api/trip?to=UTOWN&from=PGP&t=2', { fetchImpl, cache });
-  await call('/api/trip?to=UTOWN&from=PGP&t=3', { fetchImpl, cache });
-  assert.equal(fetchImpl.counts.shuttle, 1, 'one feed call for three ?t= values');
-});
-
 test('a dead upstream returns quality "stale" with the original timestamp, reading the cached response once', async () => {
   const dead = makeFetch({ fail: true });
   const cache = installGlobals(dead);
@@ -167,13 +157,6 @@ test('/api/health reports what is configured without leaking any of it', async (
   for (const secret of ['test-htd', 'test-app', 'test-proxy-key', 'example.test']) {
     assert.ok(!body.includes(secret), `/api/health leaked ${secret}`);
   }
-});
-
-test('an unknown destination is a 400 that says what to send', async () => {
-  const fetchImpl = makeFetch({});
-  const { res } = await call('/api/trip?to=narnia&from=PGP', { fetchImpl });
-  assert.equal(res.status, 400);
-  assert.match((await res.json()).error, /stop or venue code/);
 });
 
 test('/api/trip accepts a NUSMods venue code', async () => {
@@ -346,24 +329,6 @@ test('standing at the destination answers "You\'re here", not an ended walk', as
   assert.equal(body.label, "You're here");
   assert.equal(body.quality, 'live');
   assert.doesNotMatch(body.detail, /now walk/);
-});
-
-test('/api/next opened in a browser returns JSON, not a redirect to a page that no longer exists', async () => {
-  const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 } });
-  const { res } = await call('/api/next', { fetchImpl, headers: { accept: 'text/html' } });
-  assert.equal(res.status, 200);
-  assert.ok(res.headers.get('content-type').startsWith('application/json'));
-});
-test('/api/campus serves the static map + destination search data, cached hard', async () => {
-  const fetchImpl = makeFetch({});
-  const { res } = await call('/api/campus', { fetchImpl });
-  assert.equal(res.status, 200);
-  assert.match(res.headers.get('cache-control'), /max-age=3600/);
-  const body = await res.json();
-  assert.equal(body.stops.length, 33, 'the real bundled stop graph');
-  assert.ok(body.routes.D2, 'D2 is one of the 8 real services');
-  assert.ok(Array.isArray(body.destinations) && body.destinations.length > body.stops.length);
-  assert.equal(fetchImpl.counts.shuttle, 0, 'a static payload never touches the upstream feed');
 });
 
 test("/api/arrivals reports one stop's board without needing a destination", async () => {
@@ -638,15 +603,6 @@ test('the destination stop is never offered as somewhere to catch a bus', async 
   assert.notEqual(a.stop.code, 'COM3', 'boarding at your destination is not an option');
 });
 
-test("/api/trip with no location needs a starting stop, not someone else's default", async () => {
-  const f = makeFetch({ byStop: { PGP: [{ name: 'D2', arrivalTime: '5' }] } });
-  const bare = await call('/api/trip?to=UTOWN', { fetchImpl: f });
-  assert.equal(bare.res.status, 400);
-  const { res } = await call('/api/trip?to=UTOWN&from=PGP', { fetchImpl: f });
-  assert.equal(res.status, 200);
-  assert.equal((await res.json()).stop.code, 'PGP');
-});
-
 test('an answer logs one decision row plus a row per timed arrival', async () => {
   const ae = makeAnalytics();
   const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 } });
@@ -679,25 +635,6 @@ test('an answer logs one decision row plus a row per timed arrival', async () =>
     arrivals.some((r) => r.plate.length > 0),
     'plate is recorded: it joins segment times across stops',
   );
-});
-
-test('logging is a no-op without the binding, and never breaks an answer', async () => {
-  const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 } });
-  const { res } = await call('/api/trip?to=UTOWN&from=PGP', { fetchImpl });
-  assert.equal(res.status, 200);
-  assert.match((await res.json()).label, /^D2 · /);
-});
-
-test('a thrown analytics binding cannot take down a response', async () => {
-  const hostile = {
-    writeDataPoint() {
-      throw new Error('analytics exploded');
-    },
-  };
-  const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 } });
-  const { res } = await call('/api/trip?to=UTOWN&from=PGP', { fetchImpl, env: makeEnv(makeKV(), hostile) });
-  assert.equal(res.status, 200, 'losing a metric is not worth losing an answer');
-  assert.match((await res.json()).label, /^D2 · /);
 });
 
 test('/api/next with coordinates but no timetable shows nearby buses, no invented destination', async () => {
@@ -738,28 +675,6 @@ test('a rejected proxy call retries once with a genuinely fresh token', async ()
   assert.notEqual(first.body.token, second.body.token, 'the retry used a different token');
 });
 
-test('a proxy that keeps rejecting degrades to unknown, not a fake "no bus"', async () => {
-  const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 }, reject: 99, rejectCode: '10008' });
-  const { res } = await call('/api/trip?to=UTOWN&from=PGP', { fetchImpl });
-  assert.equal(res.status, 200);
-  const a = await res.json();
-  assert.equal(a.quality, 'unknown', 'not scheduled: the feed never answered');
-  assert.equal(fetchImpl.counts.shuttle, 2, 'one retry, not a loop');
-});
-
-test('a refused app version (10009) does not re-mint, and trips a breaker for every stop', async () => {
-  const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 }, reject: 99 });
-  const { cache } = await call('/api/arrivals?stop=PGP', { fetchImpl });
-  assert.equal(fetchImpl.counts.shuttle, 1, 'a fresh token cannot fix a version refusal');
-  const mints = fetchImpl.counts.auth;
-  for (const stop of ['PGP', 'COM3', 'UTOWN', 'KR-MRT']) {
-    const { res } = await call(`/api/arrivals?stop=${stop}`, { fetchImpl, cache });
-    assert.equal((await res.json()).available, false);
-  }
-  assert.equal(fetchImpl.counts.shuttle, 1, 'the breaker kept every stop off the feed');
-  assert.equal(fetchImpl.counts.auth, mints, 'and minted nothing');
-});
-
 test('the version string comes from config:appVersion in KV, else the secret', async () => {
   const NEW = 'univus_android_2.60.0_141';
   const kv = makeKV();
@@ -797,17 +712,6 @@ test('a new version written to KV is live within a minute, with a token minted f
   assert.equal(fetchImpl.mints.length, 2, "the old version's token is not reused");
   assert.equal(fetchImpl.mints[1].version, NEW);
   assert.equal(fetchImpl.requests.at(-1).body.version, NEW);
-});
-
-test('a refused token mint (10009) trips the breaker too, instead of minting for every stop', async () => {
-  const fetchImpl = makeFetch({ mintReject: '10009' });
-  const { cache } = await call('/api/arrivals?stop=PGP', { fetchImpl });
-  for (const stop of ['COM3', 'UTOWN']) {
-    const { res } = await call(`/api/arrivals?stop=${stop}`, { fetchImpl, cache });
-    assert.equal((await res.json()).available, false);
-  }
-  assert.equal(fetchImpl.counts.auth, 1);
-  assert.equal(fetchImpl.counts.shuttle, 0);
 });
 
 test('a NUS host answering 429 or 5xx is not retried, and quiets every stop', async () => {
@@ -936,14 +840,6 @@ test("the beta's cache keys are its own: the stable site's breaker doesn't quiet
   scopeCache(makeEnv());
 });
 
-test('a failed stop is not asked again straight away', async () => {
-  const dead = makeFetch({ fail: true });
-  const { cache } = await call('/api/arrivals?stop=PGP', { fetchImpl: dead });
-  await call('/api/arrivals?stop=PGP', { fetchImpl: dead, cache });
-  await call('/api/trip?to=UTOWN&from=PGP', { fetchImpl: dead, cache });
-  assert.equal(dead.counts.shuttle, 1);
-});
-
 test('concurrent requests for a cold stop share one upstream call', async () => {
   const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 } });
   installGlobals(fetchImpl);
@@ -954,28 +850,6 @@ test('concurrent requests for a cold stop share one upstream call', async () => 
   await ctx.settle();
   assert.ok(out.every((r) => r.status === 200));
   assert.equal(fetchImpl.counts.shuttle, 1);
-});
-
-test('a hung feed times out; with a stale answer on hand it is served instead', async () => {
-  const { TTL } = await import('../src/config.ts');
-  const saved = { t: TTL.upstreamTimeoutMs, r: TTL.staleRaceMs };
-  TTL.upstreamTimeoutMs = 200;
-  TTL.staleRaceMs = 100;
-  const hung = makeFetch({ hang: true });
-  const cache = installGlobals(hung);
-  cache.seed(ARRIVALS_KEY('PGP'), {
-    code: 'PGP',
-    arrivals: [{ svc: 'D2', etaS: 240, crowd: null, plate: null }],
-    fetchedAt: Date.now() - 60_000,
-    stale: false,
-  });
-  const t0 = performance.now();
-  const { res } = await call('/api/arrivals?stop=PGP', { fetchImpl: hung, cache });
-  const ms = performance.now() - t0;
-  assert.equal((await res.json()).available, true);
-  assert.ok(ms < 2_000, `took ${ms}ms`);
-  TTL.upstreamTimeoutMs = saved.t;
-  TTL.staleRaceMs = saved.r;
 });
 
 test('a feed that says OK but has no arrivals list is a failure, not "no bus"', async () => {

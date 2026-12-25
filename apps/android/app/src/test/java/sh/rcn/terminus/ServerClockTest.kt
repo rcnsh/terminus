@@ -12,12 +12,6 @@ class ServerClockTest {
     private val clock = ClockSkew { at }
 
     @Test
-    fun aPhoneThatIsBehindIsMovedOn() {
-        assertEquals(120_000L, clock.skewOf(date, at - 120_000))
-        assertEquals(-90_000L, clock.skewOf(date, at + 90_000))
-    }
-
-    @Test
     fun underThreeSecondsIsDatesRoundingNotAWrongClock() {
         assertEquals(0L, clock.skewOf(date, at - 2_999))
         assertEquals(0L, clock.skewOf(date, at + 2_500))

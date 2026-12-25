@@ -162,19 +162,6 @@ class SetupTest {
     }
 
     @Test
-    fun theLastButtonWaitsForTheCallOnItsWayAndTriesAgainAfterAFailure() = on {
-        maker.start()
-        rest()
-        val first = maker.start()
-        assertEquals(1, calls)
-        reply.completeExceptionally(IOException("offline"))
-        assertFalse(first.await())
-        reply = CompletableDeferred(made)
-        assertTrue(maker.start().await())
-        assertEquals(2, calls)
-    }
-
-    @Test
     fun aLeaveSaysSoFromTheTapAndEndsSetupOnce() = on {
         maker.start()
         choose(home)

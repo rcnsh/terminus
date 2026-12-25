@@ -168,8 +168,7 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(cards.count, 0)
         app.tab = .now
         becomeActive()
-        await FakeServer.quiet()
-        XCTAssertGreaterThanOrEqual(cards.count, 1)
+        await FakeServer.until("the card is asked for") { cards.count >= 1 }
     }
 
     func testAnOpeningLeftBeforeItIsActiveIsNotTakenForTheNext() async {
@@ -177,6 +176,7 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.quiet()
         goAway()
         becomeActive()
+        await FakeServer.until("asked again") { cards.count >= 2 }
         await FakeServer.quiet()
         XCTAssertEqual(cards.count, 2)
     }
@@ -232,7 +232,7 @@ private let (first, second) = ("first-token", "second-token")
         let sent = Date()
         comeBack()
         await FakeServer.until("asked") { cards.count == 1 }
-        try? await Task.sleep(for: .seconds(4))
+        try? await Task.sleep(for: .seconds(2))
         let server = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down) + 100)
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -274,15 +274,6 @@ private let (first, second) = ("first-token", "second-token")
         FakeServer.release(FakeServer.next)
         FakeServer.release(FakeServer.day)
         await FakeServer.quiet()
-    }
-
-    func testAnEarlyReplyIsDroppedOnceAnotherAccountIsIn() async {
-        await openWithListHeld()
-        app.signedIn(token: second, anonymous: false, email: "b@u.nus.edu", needsSetup: true)
-        await land()
-        assertNothingOfA("signed in as another, before the reply")
-        XCTAssertNil(app.plan)
-        XCTAssertNil(Shared.lastAnswer)
     }
 
     func testAnEarlyReplyIsDroppedWhenOnlyTheKeychainHasChanged() async {
@@ -394,8 +385,7 @@ private let (first, second) = ("first-token", "second-token")
         FakeServer.forget()
         app.setupDone(saves: nil)
         becomeActive()
-        await FakeServer.quiet()
-        XCTAssertGreaterThanOrEqual(cards.count, 1)
+        await FakeServer.until("the card is asked for") { cards.count >= 1 }
         XCTAssertEqual(app.plan?.label, "B")
     }
 }

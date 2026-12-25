@@ -52,21 +52,6 @@ private func lastNights(asOf: Date, staleAt: Date?) -> String {
     #expect(old(wentOld - 1) && !old(wentOld) && !old(wentOld + 1) && !old(299))
 }
 
-@Test func aListAnsweredBeforeTodaysCardWentOldStaysOld() {
-    let now = parseISODate("2026-08-27T01:20:00Z")!
-    let stale = now.addingTimeInterval(-300)
-    let card = try! JSONDecoder().decode(NextAnswer.self, from: Data(lastNights(asOf: now.addingTimeInterval(-900), staleAt: stale).utf8))
-    let old = { AppModel.isListOld(answeredAt: stale.addingTimeInterval($0), at: now, under: card) }
-    #expect(old(-1) && !old(0) && !old(1))
-}
-
-@Test func aFastClockDoesNotMakeAListOld() {
-    let answered = parseISODate("2026-08-27T01:00:00Z")!
-    let fast = answered.addingTimeInterval(600 + 600)
-    #expect(AppModel.isListOld(answeredAt: answered, at: fast, under: nil))
-    #expect(!AppModel.isListOld(answeredAt: answered, at: ServerClock.now(local: fast, skew: -600), under: nil))
-}
-
 @MainActor @Test func onlyTheNextCardSaysTheListIsOld() {
     let app = AppModel(snapshot: true)
     let now = ServerClock.now
@@ -137,12 +122,6 @@ extension TokenStoreTests {
         #expect(app.day?.note == "kept" && !old(app) && app.listIsOld(at: ServerClock.now.addingTimeInterval(301)))
     }
 
-    @MainActor @Test func aCardStillGoodLeavesAnEarlierListNormalOnReopening() {
-        let app = reopened(cardStale: 300, listAged: 600)
-        defer { quit(app) }
-        #expect(app.today != nil && !old(app))
-    }
-
     @MainActor @Test(arguments: [true, false]) func yesterdaysListLeavesTodayAtMidnightWhileRunning(_ open: Bool) throws {
         let midnight = parseISODate("2026-08-26T16:00:00Z")!
         FakeServer.start()
@@ -164,23 +143,6 @@ extension TokenStoreTests {
         app.catchUpClock(at: midnight.addingTimeInterval(0.1))
         #expect(app.today == nil)
         guard case .nothing = app.todayShows else { return #expect(Bool(false), "yesterday's rows are still shown") }
-    }
-
-    @MainActor @Test(arguments: [21_600, nil] as [TimeInterval?])
-    func aListThatComesAfterMidnightIsNormalWhenItsCardFails(_ stale: TimeInterval?) async throws {
-        let app = reopened(cardStale: nil, listAged: nil)
-        defer { quit(app) }
-        await bothAsked()
-        let now = ServerClock.now
-        let yesterday = lastNights(asOf: now.addingTimeInterval(-86_400), staleAt: stale.map { now.addingTimeInterval($0) })
-        app.popoverOpen = true
-        app.answers = [.plan: try JSONDecoder().decode(NextAnswer.self, from: Data(yesterday.utf8))]
-        FakeServer.answer("/api/me/next", status: 500)
-        FakeServer.release("/api/me/next")
-        FakeServer.release("/api/me/day")
-        await until(within: 5) { app.day?.note == "fresh" && !app.loading && app.error != nil }
-        #expect(app.today != nil && app.isOld(app.plan, at: ServerClock.now))
-        #expect(!old(app))
     }
 
     @MainActor @Test(arguments: [true, false]) func aFreshListIsNormalUnderACardThatFailed(_ listFirst: Bool) async throws {

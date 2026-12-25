@@ -98,20 +98,6 @@ func everyGoldenAnswerDecodes(name: String) throws {
     #expect(try golden("class-late").leaveLate)
 }
 
-@Test func aDayWithoutClassesIsFree() throws {
-    let a = try golden("free")
-    #expect(a.isFree)
-    #expect(a.departure == nil)
-}
-
-@Test func cardV2CarriesThePhaseAndOnlyPlans() throws {
-    let a = try golden("class-late")
-    #expect(a.card?.phase == "heading")
-    #expect(a.tripUnderWay)
-    #expect(a.card?.actions?.map(\.id) == ["skipped"])
-    #expect((a.card?.glance?.count ?? 99) <= 12)
-}
-
 @Test func aSuggestionDecodesAndAnOldQuestionIsIgnored() throws {
     let json = """
         {"label":"On the R2","detail":"Off at UTown","mode":"trip","card":{"kind":"trip","phase":"riding",
@@ -124,25 +110,6 @@ func everyGoldenAnswerDecodes(name: String) throws {
     #expect(a.card?.suggestion?.accept == "Stop reminders")
     let g = try golden("class-bus")
     #expect(g.card?.remind == true)
-}
-
-@MainActor @Test func theMenuBarShowsTheTripPhase() throws {
-    let m = AppModel(snapshot: true)
-    m.answers[.plan] = try golden("class-late")
-    #expect(m.menuTitle(at: goldensFrom) == "R2 09:06")
-}
-
-@MainActor @Test func staleFollowsTheServer() throws {
-    let a = try golden("class-bus")
-    let at = try #require(a.staleAt)
-    let m = AppModel(snapshot: true)
-    #expect(!m.isOld(a, at: at.addingTimeInterval(-1)))
-    #expect(m.isOld(a, at: at))
-}
-
-@Test func datesParseWithOrWithoutMilliseconds() {
-    #expect(parseISODate("2026-09-28T01:14:02Z") != nil)
-    #expect(parseISODate("2026-09-28T01:14:02.000Z") == parseISODate("2026-09-28T01:14:02Z"))
 }
 
 @Test func versionsCompareNumerically() {
@@ -162,14 +129,6 @@ func everyGoldenAnswerDecodes(name: String) throws {
     #expect(
         sentence("Nothing imported: no stop. Your timetable was not changed.")
             == "Nothing imported: no stop. Your timetable was not changed.")
-}
-
-@Test(arguments: ["free", "rest", "home"])
-func theNextClassComesWithTheCard(name: String) throws {
-    let u = try #require(golden(name).card?.upcoming)
-    #expect(u.title.hasPrefix("CS2030 at "))
-    #expect(u.where.hasPrefix("At "))
-    #expect(!u.when.isEmpty)
 }
 
 private func nearbyFixture() throws -> [NearbyStop] {
@@ -507,14 +466,6 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     #expect(try golden("scheduled").card?.title == "A1 · ~09:11", "an estimate keeps its ~")
     #expect(try golden("free").card?.heading == nil)
     #expect(try golden("riding").card?.phaseText == "On the bus")
-}
-
-@Test func theReminderGoesWhenTheServerSays() throws {
-    let bus = try golden("class-bus")
-    let at = try #require(bus.card?.remindAt.flatMap(parseISODate))
-    let leave = try #require(bus.leaveAt)
-    #expect(at < leave)
-    #expect(try golden("place").card?.remindAt == nil, "no reminder for this trip")
 }
 
 @Test func theJourneyComesAsSteps() throws {

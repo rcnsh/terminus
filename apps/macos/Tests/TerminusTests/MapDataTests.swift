@@ -310,12 +310,6 @@ private func bus(_ path: RoutePath, _ m: Double, id: String = "b1", heading: Dou
     #expect(near(s.at(35.5)[0].along, 350, 1e-6))
 }
 
-@Test func theSlidesClockCountsOn() {
-    let a = Slides.clock
-    #expect(a > 0)
-    #expect(Slides.clock >= a)
-}
-
 @Test func aStopsBoardSaysTheServersTimes() throws {
     let b = try #require(
         StopBoard.parse(

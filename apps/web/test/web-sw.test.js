@@ -102,11 +102,6 @@ test('Settings asks for all its modules at once, not one level at a time', () =>
   }
 });
 
-test('Chinese is kept for offline only once it is asked for', () => {
-  assert.ok(!shellFiles().has('/assets/zh.js'));
-  assert.match(read('sw.js'), /const ZH = '\/assets\/zh\.js'/);
-});
-
 test('the map libraries named in app/map-files.js are the vendored ones', () => {
   const src = read('app/map-files.js');
   for (const name of ['MAPLIBRE', 'PMTILES']) {

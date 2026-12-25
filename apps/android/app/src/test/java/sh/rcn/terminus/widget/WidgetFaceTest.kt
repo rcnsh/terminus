@@ -160,19 +160,9 @@ class WidgetFaceTest {
         TestStrings.install()
         val a = load("free.json")
         val f = face(a)
-        if (a.card?.upcoming != null) {
-            assertEquals(a.card.upcoming!!.title, f.tile?.title)
-            assertNull(f.sub)
-        }
+        assertEquals(a.card!!.upcoming!!.title, f.tile?.title)
+        assertNull(f.sub)
         assertNull(f.leg)
-    }
-
-    @Test
-    fun aProblemTakesTheLineUnderTheHeadline() {
-        TestStrings.install()
-        val a = load("class-bus.json")
-        assertEquals("No connection", face(a, error = "No connection").sub)
-        assertEquals("Updating…", face(a, error = UPDATING).sub)
     }
 
     @Test

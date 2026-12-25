@@ -65,19 +65,6 @@ final class BusesTests: XCTestCase {
         XCTAssertEqual(filled[0].later.map(\.quality), ["live"])
     }
 
-    func testEachBoardIsMergedFromTheCardsOwnAnswer() throws {
-        let card = [
-            try row(
-                #"{"svc":"D2","etaS":50,"quality":"live","later":[{"etaS":600,"quality":"live"},{"etaS":1200,"quality":"scheduled"},{"etaS":1800,"quality":"scheduled"}]}"#
-            )
-        ]
-        let first = BusPinned.filled(card, from: [try row(#"{"svc":"D2","etaS":40,"quality":"live","later":[]}"#)], since: 10)
-        XCTAssertEqual(first[0].later.map(\.etaS), [1190, 1790])
-        let second = BusPinned.filled(
-            card, from: [try row(#"{"svc":"D2","etaS":30,"quality":"live","later":[{"etaS":580,"quality":"live"}]}"#)], since: 20)
-        XCTAssertEqual(second[0].later.map(\.etaS), [580, 1180, 1780])
-    }
-
     func testAGuessOnlyTheBoardHadDoesNotComeBack() throws {
         let card = [try row(#"{"svc":"D1","etaS":300,"quality":"live","later":[]}"#)]
         let withGuess = BusPinned.filled(

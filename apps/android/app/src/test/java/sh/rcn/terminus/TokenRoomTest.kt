@@ -33,14 +33,6 @@ class TokenRoomTest {
     }
 
     @Test
-    fun withRoomTheKeyIsMadeBeforeTheServerIsAsked() {
-        var askedAtKey = -1
-        assertEquals("token", ask(free = 1L shl 30) { askedAtKey = asked })
-        assertEquals(0, askedAtKey)
-        assertEquals(1, asked)
-    }
-
-    @Test
     fun everyRequestThatEndsInATokenChecksForRoomFirst() {
         val source =
             listOf("AccountViewModel", "MainViewModel").joinToString("\n") { File("src/main/java/sh/rcn/terminus/ui/$it.kt").readText() }

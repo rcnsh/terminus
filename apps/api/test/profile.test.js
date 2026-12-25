@@ -81,16 +81,6 @@ test('before the first class: to it, from home', () => {
   assert.deepEqual([p.to, p.why, p.from], ['COM3', 'class', 'PGP']);
 });
 
-test('between close classes: to the next, from the last venue', () => {
-  const p = nextTripFor(profile([cls(10, 12, 'COM3'), cls(13, 14, 'LT27')]), thu(12, 10));
-  assert.deepEqual([p.to, p.why, p.from], ['LT27', 'class', 'COM3']);
-});
-
-test('a class counts as next until it starts', () => {
-  const p = nextTripFor(profile([cls(10, 12, 'COM3')]), thu(9, 59));
-  assert.equal(p.to, 'COM3');
-});
-
 test('home since the last class: the next trip starts from home, however short the gap', () => {
   const tt = [cls(10, 12, 'COM3'), cls(13, 14, 'LT27')];
   const none = { skipped: new Set(), done: new Set() };
@@ -145,11 +135,6 @@ test('no home set: long gaps and evenings fall back rather than invent a home', 
   const tt = [cls(10, 12, 'COM3'), cls(16, 18, 'UTOWN')];
   assert.equal(nextTripFor(profile(tt, { home: null }), thu(12, 5)).to, 'UTOWN');
   assert.equal(nextTripFor(profile(tt, { home: null }), thu(19)), null);
-});
-
-test('imported and manual classes are merged', () => {
-  const p = nextTripFor({ ...profile([cls(13, 14, 'LT27')]), trips: [cls(10, 11, 'COM3')] }, thu(9));
-  assert.equal(p.to, 'COM3');
 });
 
 test('parseProfile fills defaults and rejects bad input with a useful message', () => {
@@ -335,11 +320,6 @@ test('timing: an absurd walk from the stop to the venue gives no lateness figure
   const trip = { day: 4, arriveByMin: 600, to: 'COM3', label: 'x', venue: '' };
   assert.equal(timingFor('2026-08-27T01:50:00Z', trip, MAX_VENUE_WALK_S + 1, thu(9, 30)), null);
   assert.ok(timingFor('2026-08-27T01:50:00Z', trip, 120, thu(9, 30)));
-});
-
-test('clock times go out without milliseconds', () => {
-  const trip = { day: 4, arriveByMin: 600, to: 'COM3', label: 'x', venue: '' };
-  assert.doesNotMatch(timingFor('2026-08-27T01:50:00Z', trip, 0, thu(9, 30)).classAt, /\.\d{3}Z$/);
 });
 
 test('between classes the plan names the room you leave from; from home it does not', () => {

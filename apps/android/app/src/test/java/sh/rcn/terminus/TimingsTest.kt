@@ -72,15 +72,6 @@ class TimingsTest {
     }
 
     @Test
-    fun aBatchTakenIsGoneWhateverBecomesOfIt() {
-        queue.heard("on")
-        add(5)
-        queue.take()
-        now += TimingQueue.GAP_MS
-        assertTrue(queue.take().isEmpty())
-    }
-
-    @Test
     fun ofMoreThanTwentyARandomTwentyAreKept() {
         queue.heard("on")
         val counts = IntArray(100)

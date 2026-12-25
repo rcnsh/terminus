@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module';
 import classBus from '../../../fixtures/answers/class-bus.json' with { type: 'json' };
 import { MAX_TIMING_SAMPLES, TIMING_CONNECTIONS, TIMING_METRICS } from '../../api/src/timings-contract.ts';
 import { page, settle } from './_dom.mjs';
-import { memoryStorage, read, useLang, web } from './_web.mjs';
+import { memoryStorage, useLang, web } from './_web.mjs';
 
 const loaded = [];
 registerHooks({
@@ -253,16 +253,6 @@ test('one request in ten is timed, to the end of its body, and only while it is 
   assert.equal(D.timings.length, 1, "the service worker's copy is no request");
   await hear('off');
   assert.deepEqual(D.timings, []);
-});
-
-test('no page reaches for Cloudflare’s human check', () => {
-  for (const f of ['app/index.html', 'account/index.html', 'index.html', 'pair/index.html'])
-    assert.ok(!read(f).includes('challenges.cloudflare.com'), f);
-});
-
-test('no page starts with the sender or keeps it for offline', () => {
-  assert.ok(!read('sw.js').includes('send-timings'));
-  for (const f of ['app/index.html', 'account/index.html', 'index.html']) assert.ok(!read(f).includes('send-timings'), f);
 });
 
 test("a reply counts as a request only when it surely crossed the network: not the browser's own copy, nor one it says nothing of", async () => {

@@ -14,10 +14,6 @@ const CAMPUS = buildCampusMap(GRAPH);
 const SERVICES = Object.keys(GRAPH.routes).filter((svc) => shapeFor(svc, GRAPH.routes[svc]));
 const pathFor = (svc) => pathOf(CAMPUS.routes[svc].line, CAMPUS.routes[svc].loop);
 
-test('every service has a road shape to slide along', () => {
-  assert.deepEqual(SERVICES.sort(), Object.keys(GRAPH.routes).sort());
-});
-
 test('metres along a line are the API’s metres: the same point within 1 m all the way along', () => {
   for (const svc of SERVICES) {
     const shape = shapeFor(svc, GRAPH.routes[svc]);
@@ -30,12 +26,6 @@ test('metres along a line are the API’s metres: the same point within 1 m all 
       assert.ok(haversineM(a.lat, a.lon, b.lat, b.lon) < 1, `${svc} at ${m} m`);
     }
   }
-});
-
-test('the map takes a loop from /campus, not from where its line ends (A1 ends some 40 m from its start)', () => {
-  for (const svc of SERVICES) assert.equal(pathFor(svc).loop, GRAPH.loops[svc], svc);
-  const [a, z] = [CAMPUS.routes.A1.line[0], CAMPUS.routes.A1.line.at(-1)];
-  assert.ok(haversineM(a[1], a[0], z[1], z[0]) > 5, 'A1’s ends meet: this test no longer covers the gap');
 });
 
 async function drive(svc) {

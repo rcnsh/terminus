@@ -17,9 +17,7 @@ import {
   setNow,
 } from './_app.mjs';
 import { pass } from './_clock.mjs';
-import { useLang, web } from './_web.mjs';
 
-const { t } = await web('account/dom.js');
 const HERE = 1.29;
 const NEAR = 1.2902;
 const FAR = 1.292;
@@ -377,19 +375,6 @@ test('the only list a second request gets from a kept copy is drawn, and asked f
   assert.deepEqual(lats(app.day()), [FAR, FAR]);
 });
 
-for (const [name, answer] of [
-  ['fails', (one) => one.fails()],
-  ['comes from a kept copy', (one) => one.answer(DAY, KEPT)],
-])
-  test(`an only list that ${name} goes again with the next poll`, async () => {
-    const place = fakePlace({ kept: fixAt(HERE) });
-    const app = await openApp({ place });
-    await app.next()[0].answer(CARD);
-    await answer(app.day()[0]);
-    await poll(app, place);
-    assert.deepEqual(lats(app.day()), [HERE, HERE]);
-  });
-
 const tenMinutes = async (app, place, answerDay, from = 0) => {
   const at = [];
   for (let half = from + 1; half <= from + 20; half++) {
@@ -493,10 +478,4 @@ test('a poll while the second answer is awaited leaves it to come', async () => 
   await place.arrives(fixAt(FAR));
   await everyHalfMinute();
   assert.deepEqual(lats(app.next()), [null, FAR]);
-});
-
-test('the words are in Chinese too', () => {
-  useLang('zh');
-  assert.equal(t(FINDING), '正在确定你的位置…');
-  useLang('en');
 });

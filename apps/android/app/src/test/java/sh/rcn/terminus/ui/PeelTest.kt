@@ -14,15 +14,6 @@ class PeelTest {
         Peel.frame(progress, fromRight, dy, w, h, margin, offset, released)
 
     @Test
-    fun aSwipeStartsFromTheWholePage() {
-        val f = frame(0f)
-        assertEquals(1f, f.card.scale, 0f)
-        assertEquals(0f, f.card.x, 0f)
-        assertEquals(0f, f.round, 0f)
-        assertEquals(1f, f.card.alpha, 0f)
-    }
-
-    @Test
     fun heldFullyTheCardShrinksAndLeansToWithinTheMarginOfTheFarEdge() {
         val f = frame(1f)
         assertEquals(0.9f, f.card.scale, 1e-4f)

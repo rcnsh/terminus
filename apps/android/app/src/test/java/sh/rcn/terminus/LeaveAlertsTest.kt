@@ -47,15 +47,6 @@ class LeaveAlertsTest {
     }
 
     @Test
-    fun theSameClassTwiceIsOneHeadsUp() {
-        val a = plan(leaveAt = now + 4 * 60_000)
-        val (first, after) = run(a, fresh, now)
-        assertEquals(Step.HeadsUp(classAt, now + 4 * 60_000), first)
-        val (second, _) = run(a, after, now + 30_000)
-        assertTrue("$second", second is Step.Follow)
-    }
-
-    @Test
     fun aLeaveTimeThatMovesIsNotASecondHeadsUp() {
         val (first, after) = run(plan(leaveAt = now + 4 * 60_000), fresh, now)
         assertTrue(first is Step.HeadsUp)

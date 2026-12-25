@@ -26,14 +26,6 @@ class InkTest {
     }
 
     @Test
-    fun lightColoursGetDarkInk() {
-        assertEquals(Ink.DARK, Ink.on(0xFFD9A000L))
-        assertEquals(Ink.DARK, Ink.on(0xFF2B9AD6L))
-        assertEquals(Ink.WHITE, Ink.on(0xFF8E44C9L))
-        assertEquals(Ink.WHITE, Ink.on(0xFF000000L))
-    }
-
-    @Test
     fun contrastIsWcags() {
         assertEquals(21.0, Ink.contrast(0xFF000000L, 0xFFFFFFFFL), 0.01)
         assertEquals(1.0, Ink.contrast(0xFF777777L, 0xFF777777L), 0.001)

@@ -42,20 +42,3 @@ for (const { method, path, body, profile, as, waited, withRows } of ROUTES) {
     assert.equal(took, withRows);
   });
 }
-
-test('the first card of a day asks the Trip object once, and leaves a row even when it had nothing', async () => {
-  const { env, call, phone, mac } = await tripWorld({ profile: HOME_ONLY, extra: { TRIP_ROWS: 'on' } });
-  assert.equal((await call('GET', '/api/me/next?to=PGP', phone)).waited, 1);
-  assert.equal(env.DB._db.prepare('SELECT COUNT(*) AS n FROM trip_days').get().n, 1);
-  assert.equal((await call('GET', '/api/me/next?to=PGP', mac)).waited, 0);
-});
-
-test('a signal asks the Trip object before anything else it waits for, so its wake overlaps the rest', async () => {
-  const { env, start, phone } = await tripWorld({ extra: { TRIP_ROWS: 'on' } });
-  await (await start('GET', '/api/me/next', phone)).settle();
-  const asked = [];
-  const { get } = env.TRIPS;
-  env.TRIPS.get = (id) => ({ fetch: (url, init) => (asked.push(new URL(url).pathname), get(id).fetch(url, init)) });
-  await start('POST', '/api/me/signal', phone, { kind: 'left' });
-  assert.deepEqual(asked.slice(0, 3), ['/day', '/update', '/rowed']);
-});

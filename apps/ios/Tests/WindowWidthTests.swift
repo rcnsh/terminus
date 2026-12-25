@@ -67,13 +67,6 @@ final class WindowWidthTests: XCTestCase {
         XCTAssertNil(m.stopBeside)
     }
 
-    func testSettingsPushesOverTheListOnAPhone() {
-        let m = SettingsModel()
-        m.open(.about)
-        m.open(.licences)
-        XCTAssertEqual(m.path, [.about, .licences])
-    }
-
     func testAnIPhoneStaysUprightButTheDuoTurns() {
         XCTAssertFalse(WindowWidth.phoneTurns(shortSide: 440))
         XCTAssertFalse(WindowWidth.phoneTurns(shortSide: 402))

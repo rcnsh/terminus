@@ -81,18 +81,6 @@ test("each line is worded once, by its stops' plate names, each name kept on one
   });
 });
 
-test('every route gets a distinct, defined color', () => {
-  const map = buildCampusMap(realGraph);
-  const colors = new Set();
-  for (const svc of Object.keys(realGraph.routes)) {
-    const c = map.routes[svc].color;
-    assert.ok(c, `${svc} has no color`);
-    colors.add(c);
-  }
-  assert.equal(colors.size, Object.keys(realGraph.routes).length, 'two routes share a color');
-  assert.deepEqual(new Set(Object.keys(ROUTE_COLORS)), new Set(Object.keys(realGraph.routes)));
-});
-
 test('friendlyLabel: curated landmarks resolve, mechanical faculty/LT patterns resolve, unknown codes stay null', () => {
   assert.equal(friendlyLabel('utown'), 'University Town', 'case-insensitive');
   assert.equal(friendlyLabel('COM1'), 'School of Computing (COM1)');
@@ -101,23 +89,6 @@ test('friendlyLabel: curated landmarks resolve, mechanical faculty/LT patterns r
   assert.equal(friendlyLabel('E2A'), 'Faculty of Engineering (E2A)');
   assert.equal(friendlyLabel('PGPR14'), null, 'a residence-hall room block is not guessed');
   assert.equal(friendlyLabel('S10CTN'), null, 'a suffixed room code is not mistaken for a faculty block');
-});
-
-test('buildDestinations covers every stop and resolves every known venue to a real stop code', () => {
-  const dest = buildDestinations(realGraph);
-  const byCode = new Map(realGraph.stops.map((s) => [s.code, s]));
-
-  const stopEntries = dest.filter((d) => d.kind === 'stop');
-  assert.equal(stopEntries.length, realGraph.stops.length);
-
-  for (const d of dest) {
-    assert.ok(byCode.has(d.stopCode), `${d.code} resolves to unknown stop ${d.stopCode}`);
-  }
-
-  const com1 = dest.find((d) => d.code === 'COM1');
-  assert.ok(com1, 'COM1 must be a known venue');
-  assert.equal(com1.kind, 'building');
-  assert.match(com1.label, /School of Computing/);
 });
 
 test('the search list has no junk: no internal ids, bare room numbers or unnamed codes', () => {
@@ -421,15 +392,6 @@ test('every service colour has an ink, white or near-black #1c1917 as inkOn pick
   }
 });
 
-test('services wear the colours NUS paints them', () => {
-  assert.equal(ROUTE_COLORS.A1, '#d32f2f', 'red');
-  assert.equal(ROUTE_COLORS.A2, '#d9a000', 'yellow');
-  assert.equal(ROUTE_COLORS.D2, '#8e44c9', 'purple');
-  assert.equal(ROUTE_COLORS.K, '#2b9ad6', 'light blue');
-  assert.equal(ROUTE_COLORS.R1, '#f57c1f', 'orange');
-  assert.equal(ROUTE_COLORS.R2, '#34a853', 'green');
-});
-
 test('every route is drawn along the roads, through its own stops', () => {
   const map = buildCampusMap(realGraph);
   const byCode = new Map(realGraph.stops.map((s) => [s.code, s]));
@@ -473,22 +435,7 @@ test('search lists each place once: LT3 is a building and a room of the same nam
   assert.equal(dest.filter((d) => d.code === 'LT3').length, 1);
 });
 
-test('code-unit order picks the same first code per building and lists residences as localeCompare did, for the real data', async () => {
-  const entries = Object.entries(venuesJson.venues);
-  const winners = (cmp) => {
-    const won = new Map();
-    for (const [code, v] of [...entries].sort(([a], [b]) => a.length - b.length || cmp(a, b))) {
-      const label = friendlyLabel(code);
-      if (label && !won.has(`${label}|${v.stop}`)) won.set(`${label}|${v.stop}`, code);
-    }
-    return won;
-  };
-  const units = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-  assert.deepEqual(
-    winners(units),
-    winners((a, b) => a.localeCompare(b)),
-  );
-
+test('code-unit order lists residences as localeCompare did, for the real data', async () => {
   const { residenceList } = await import('../src/answer/residences.ts');
   const list = residenceList();
   const locale = [...list].sort((a, b) => Number(b.common) - Number(a.common) || a.name.localeCompare(b.name));

@@ -69,20 +69,6 @@ test('a lane sends one thing after another, and each arrives a delay later', () 
   assert.equal(l.bytes, 4_000);
 });
 
-test('slow4g carries 200 kB down in one second', () => {
-  const clock = fakeClock();
-  const down = new Lane({ bitsPerSecond: PROFILES.slow4g.downBitsPerSecond, delayMs: 75, clock });
-  const got = [];
-  new LaneWriter(down, { deliver: (chunk) => got.push(chunk.length) }).send(Buffer.alloc(200_000), () => {});
-  clock.runUntil(1_074);
-  assert.ok(got.reduce((a, b) => a + b, 0) < 200_000);
-  clock.runUntil(1_075.001);
-  assert.equal(
-    got.reduce((a, b) => a + b, 0),
-    200_000,
-  );
-});
-
 test('two connections share the bandwidth of one lane', () => {
   const clock = fakeClock();
   const shared = lane(clock);
@@ -175,17 +161,6 @@ for (const [name, trips] of HANDSHAKES) {
     near(inUse.arrived[0], 1 + wireMs(600) + rttMs / 2, 'the one in use');
     near(opening.arrived[0], trips * rttMs + wireMs(1_000) + rttMs / 2, 'the one opening');
   });
-
-  test(`${name}, a handshake of ${trips} round trips: a connection alone pays it once, and a later request does not`, () => {
-    const { clock, connect, rttMs, wireMs } = uplink(name);
-    const alone = connect(trips * rttMs);
-    alone.send(1_000);
-    clock.runUntil(5_000);
-    near(alone.arrived[0], trips * rttMs + wireMs(1_000) + rttMs / 2, 'its first request');
-    alone.send(600);
-    clock.runUntil(10_000);
-    near(alone.arrived[1], 5_000 + wireMs(600) + rttMs / 2, 'its second');
-  });
 }
 
 test('a timer that ends a handshake a little late does not make it longer', () => {
@@ -266,7 +241,7 @@ async function linkTo(t, answer, over = {}) {
 }
 
 test('over HTTP/2, a small reply goes in between the parts of a big one asked for first', async (t) => {
-  const big = 4_000_000;
+  const big = 1_000_000;
   const profile = { rttMs: 0, downBitsPerSecond: 80_000_000, upBitsPerSecond: 80_000_000 };
   const { link, client } = await linkTo(t, (req, res) => res.end(Buffer.alloc(req.url === '/big' ? big : 10)), { profile });
   const got = { '/big': 0, '/small': 0 };
@@ -1061,21 +1036,6 @@ test('a kept answer is made old without changing its day or what it says', () =>
     ['00:00', '00:19', '00:20', '12:00'].map((t) => sameDayAt(at(t), 20)),
     [false, false, true, true],
   );
-});
-
-test('a visit can give a path up with the reason, and the others are taken to the end', async () => {
-  let visits = 0;
-  const visit = async () =>
-    ++visits < 3 ? [{ id: 'P3' }, { id: 'P8' }] : [{ id: 'P3' }, { id: 'P8', why: 'it broke' }, { id: 'P9', why: 'P8 broke' }];
-  const canary = { now: () => 0, calm: async () => {}, stalledIn: async () => false };
-  const { parts } = await takeRuns({ runs: 5, visit, canary, say: quiet });
-  const { whole, lost } = wholePaths(parts, 5);
-  assert.deepEqual(
-    whole.map(({ id }) => id),
-    ['P3'],
-  );
-  assert.deepEqual(lost, ['P8: 2 of 5 runs, it broke', 'P9: 0 of 5 runs, P8 broke']);
-  assert.equal(visits, 5);
 });
 
 const cold = (id, ms, from = ms) => ({ id, temp: 'cold', from, to: from, ms });

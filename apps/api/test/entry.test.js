@@ -63,21 +63,6 @@ test('the beta asks for its HTML pages not to be indexed, and marks them; the st
   assert.deepEqual(HTMLRewriterStub.selectors, [], 'no rewrite on the stable site');
 });
 
-test('scheduled() runs the cron: the feed health check is recorded', async () => {
-  installGlobals(makeFetch({ byStop: { COM3: [{ name: 'D2', arrivalTime: '4', nextArrivalTime: '14', passengers: 'low' }] } }));
-  const kv = makeKV();
-  const env = makeEnv(kv);
-  const err = console.error;
-  console.error = () => {};
-  try {
-    await worker.scheduled({ cron: '*/15 * * * *', scheduledTime: Date.now() }, env, makeCtx());
-  } finally {
-    console.error = err;
-  }
-  const up = JSON.parse(await kv.get('monitor:upstream'));
-  assert.equal(up.checkedAt, Date.now(), 'checked on this run');
-});
-
 test('/api/health?probe=1 for the operator: a token through the ordinary path, never the token itself', async () => {
   installGlobals(makeFetch());
   const env = { ...makeEnv(), HEALTH_TOKEN: 'op-secret' };

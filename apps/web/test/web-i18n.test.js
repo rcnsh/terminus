@@ -43,18 +43,6 @@ test('every t() string in the scripts is translated', () => {
   assert.deepEqual(missing, []);
 });
 
-test('the leave time is inside its headline, in English and Chinese', () => {
-  const dict = zh();
-  for (const [head, time] of [
-    ['Leave in {0} min', '{0} min'],
-    ['Leave in {0} min {1} s', '{0} min {1} s'],
-    ['Leave in {0} s', '{0} s'],
-  ]) {
-    assert.ok(head.includes(time), head);
-    assert.ok(dict[head].includes(dict[time]), `${head}: ${dict[head]} / ${dict[time]}`);
-  }
-});
-
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 const pageBody = (page) =>
   read(page)

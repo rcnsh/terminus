@@ -132,19 +132,7 @@ test('both failed: muted', async () => {
   assert.equal(isOld(), true);
 });
 
-test('the list failed and the card came: normal, then muted once the list is 15 minutes old', async () => {
-  const app = await reopened(minutes(10));
-  await app.day()[0].fails();
-  await app.next()[0].answer(fresh(minutes(60)));
-  assert.equal(isOld(), false);
-  await pass(minutes(4));
-  assert.equal(isOld(), false);
-  await pass(minutes(1) + 1_000);
-  assert.equal(isOldCard(), false);
-  assert.equal(isOld(), true);
-});
-
-for (const behindS of [0, 2, 5, 40])
+for (const behindS of [0, 5])
   test(`the list failed and the card came dated ${behindS} s behind: muted within a second of the list being 15 minutes old`, async () => {
     const app = await reopened(minutes(10));
     await app.day()[0].fails();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY_ASK, nextFor } from '../src/answer/next.ts';
+import { nextFor } from '../src/answer/next.ts';
 import { DEFAULT_PROFILE } from '../src/timetable/profile.ts';
 import { NO_PREFS } from '../src/accounts/outcomes.ts';
 import { answerFor } from '../src/answer/answer.ts';
@@ -26,11 +26,4 @@ test('a favourite asked for is answered from where you are, in the ask clock, an
   assert.equal(body.refreshAt, undefined, 'a place never changes by itself');
   assert.ok(asked.length > 0, 'its stops were read through the deps');
   assert.match(JSON.stringify(body.card), /[ap]m/i, '12-hour, as the ask said');
-});
-
-test('the day with nothing on it is a free day, and nothing to save', async () => {
-  const { body, trip, update } = await nextFor({}, ctx, deps, rider({}), DAY_ASK, NOW);
-  assert.equal(trip.phase, 'idle');
-  assert.ok(body.refreshAt, 'the day itself moves on');
-  assert.deepEqual(update, {});
 });

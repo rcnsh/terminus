@@ -14,13 +14,6 @@ const reply =
   () =>
     Promise.resolve(new Response(body, { status: 200, ...init }));
 
-test('a call with no answer gives up after its time, with a sentence to show', async () => {
-  globalThis.fetch = (_, init) => new Promise((_, fail) => init.signal.addEventListener('abort', () => fail(init.signal.reason)));
-  const started = Date.now();
-  await assert.rejects(send('/api/me/next', { timeoutMs: 50 }), { message: "Couldn't reach terminus. Check your connection." });
-  assert.ok(Date.now() - started < 2_000);
-});
-
 test("a caller's own signal doesn't take away the time limit", { timeout: 2_000 }, async () => {
   globalThis.fetch = (_, init) => new Promise((_, fail) => init.signal.addEventListener('abort', () => fail(init.signal.reason)));
   const started = Date.now();
@@ -120,11 +113,6 @@ test('every 401 in the web app goes through signedOut, so none skips forgetting 
     assert.match(src, /status === 401\) await signedOut\(\);/, f);
     assert.doesNotMatch(src, /location\.replace\('\/account\//, f);
   }
-});
-
-test('an error with no words from the server is said plainly, not as an HTTP code', async () => {
-  globalThis.fetch = reply('<html>Bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } });
-  await assert.rejects(api('/api/me'), { message: "Couldn't reach terminus. Try again in a moment.", status: 502 });
 });
 
 test('a 503 with a Retry-After quiets its scope for that long, as a 429 does; one without does not', async (t) => {

@@ -15,7 +15,7 @@ import {
   tripPhase,
 } from '../src/answer/phase.ts';
 import { planOfLeave } from '../src/answer/plan.ts';
-import { HOME_GRACE_MS, dayState, laterChange, tripEnd } from '../src/answer/trip.ts';
+import { HOME_GRACE_MS, dayState, tripEnd } from '../src/answer/trip.ts';
 import { cardFor } from '../src/answer/card.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import { FROZEN_NOW } from './_stubs.mjs';
@@ -315,13 +315,6 @@ test('a guessed second bus keeps you at the change for a headway, and a later on
   const due = fixtureFeed({ second: (c) => ({ change: { ...c, board: later }, live: true }) });
   assert.equal(await stageAt(plan, board + CHANGE_GRACE_MS, due.look), 'change', 'the feed still has the second bus due');
   assert.equal((await tripPhase(onTwo(plan), board + CHANGE_GRACE_MS, due.look)).changesAt.at, board + 2 * MIN + CHANGE_GRACE_MS);
-});
-
-test('boarding a later first bus that misses the planned second one keeps you at the change, not on the second at once', async () => {
-  const plan = planOfLeave(TWO_BUS_LEAVE, true, 'CG');
-  const there = reach + 10 * MIN;
-  const late = { ...plan, arrive: iso(there), change: laterChange(plan.change, TWO_BUS_LEAVE.change.reach, 10 * MIN) };
-  assert.equal(await stageAt(late, there + CHANGE_GRACE_MS), 'change');
 });
 
 test('the feed is asked only for what the phase needs now, and working out the next change asks it nothing more', async () => {

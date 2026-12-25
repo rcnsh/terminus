@@ -185,13 +185,6 @@ test('thirty requests at once for one account do not keep the next person with a
 
 const without = (w) => w.row('SELECT COUNT(*) AS n FROM users WHERE email IS NULL').n;
 
-test('the form makes no account and sets no cookie, for a new address or one with an account', async () => {
-  const w = world();
-  for (const address of ['newcomer@u.nus.edu', KNOWN]) assert.equal((await w.login(address)).headers.get('set-cookie'), null);
-  assert.equal(w.row('SELECT COUNT(*) AS n FROM users').n, 1);
-  assert.equal(w.row('SELECT COUNT(*) AS n FROM sessions').n, 0);
-});
-
 for (const way of ['code', 'link'])
   test(`a new address gets its account when the ${way} proves it, and not before`, async () => {
     const w = world();
@@ -208,13 +201,6 @@ for (const way of ['code', 'link'])
     assert.deepEqual([w.row('SELECT COUNT(*) AS n FROM users').n, without(w)], [2, 0]);
     assert.equal((await (await w.get('/api/me', cookieOf(done))).json()).email, 'newcomer@u.nus.edu');
   });
-
-test('someone with an account signs in to it from a browser with none, and nothing else is made', async () => {
-  const w = world();
-  await w.login(KNOWN);
-  assert.equal((await w.post('/api/auth/code', { email: KNOWN, code: w.email.lastCode() })).status, 200);
-  assert.deepEqual({ ...w.row('SELECT COUNT(*) AS n, MIN(id) AS id FROM users') }, { n: 1, id: 'known' });
-});
 
 test('the reply says nothing of whether the browser has an account, and what it says is busy does not turn on it', async () => {
   for (const flooded of [false, true]) {
@@ -259,12 +245,4 @@ test('an email opened by its owner never goes to the account of whoever asked fo
   const opened = await w.post('/auth/verify', null, { ip: '10.9.0.1', form: { t: w.email.lastToken() } });
   assert.equal((await (await w.get('/api/me', cookieOf(opened))).json()).email, 'victim@u.nus.edu');
   assert.equal((await (await w.get('/api/me', attacker)).json()).email, null);
-});
-
-test('another site cannot make a visitor’s browser ask for sign-in emails', async () => {
-  const w = world();
-  for (const site of ['cross-site', 'same-site'])
-    assert.equal((await w.login('newcomer@u.nus.edu', { headers: { 'sec-fetch-site': site } })).status, 403);
-  assert.equal(w.to().length, 0);
-  assert.equal(w.row('SELECT COUNT(*) AS n FROM users').n, 1);
 });

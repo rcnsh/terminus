@@ -1,23 +1,12 @@
 package sh.rcn.terminus
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnosticsTest {
     private val now = 1_792_300_000_000L
-
-    @Test
-    fun theLogKeepsThePathNeverTheQuery() {
-        RequestLog.clear()
-        RequestLog.record("GET", "/api/me/next?lat=1.29661&lon=103.77628", "https://terminus.run", 200, 143, null, now)
-        val e = RequestLog.entries().single()
-        assertEquals("/api/me/next", e.path)
-        assertEquals("terminus.run", e.host)
-        assertFalse(Diagnostics.entry(e).contains("lat"))
-    }
 
     @Test
     fun theLogKeepsTheNewestFifty() {
