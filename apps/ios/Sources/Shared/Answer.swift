@@ -483,6 +483,27 @@ struct DayPlan: Decodable, Sendable {
     static let everyTrip = "*"
     static func sinceSkipped(_ key: String) -> String { "+\(key)" }
 
+    mutating func putBack(_ rows: [String: Data]) {
+        struct Kept: Decodable { let aheadOf: [String]? }
+        for (dated, data) in rows.sorted(by: { $0.key < $1.key }) {
+            guard let row = try? JSONDecoder().decode(Item.self, from: data), dated == Self.datedKey(row.key, on: date) else { continue }
+            guard !items.contains(where: { $0.key == row.key }) else { continue }
+            let ahead = (try? JSONDecoder().decode(Kept.self, from: data))?.aheadOf ?? []
+            items.insert(row, at: items.firstIndex { $0.startsAt > row.startsAt || ahead.contains($0.key) } ?? items.endIndex)
+        }
+    }
+
+    static func row(_ key: String, on date: String?, in list: Data) -> Data? {
+        guard let day = try? JSONSerialization.jsonObject(with: list) as? [String: Any], day["date"] as? String == date,
+            let items = day["items"] as? [[String: Any]], let at = items.firstIndex(where: { $0["key"] as? String == key })
+        else { return nil }
+        var row = items[at]
+        row["aheadOf"] = items[(at + 1)...].filter { $0["startsAt"] as? String == row["startsAt"] as? String }.compactMap {
+            $0["key"] as? String
+        }
+        return try? JSONSerialization.data(withJSONObject: row)
+    }
+
     mutating func leaveOut(_ out: Set<String>) {
         func says(_ key: String) -> Bool { out.contains(Self.datedKey(key, on: date)) }
         let skipped = says(Self.everyTrip)

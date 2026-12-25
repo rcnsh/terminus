@@ -1,13 +1,21 @@
 package sh.rcn.terminus.ui
 
+import java.io.File
 import kotlin.random.Random
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.DayPlan
+import sh.rcn.terminus.FakePrefs
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.failed
+import sh.rcn.terminus.keepDay
 import sh.rcn.terminus.keptDay
+import sh.rcn.terminus.numberNextDay
+import sh.rcn.terminus.press
+import sh.rcn.terminus.taken
 
 class KeptRemovalsTest {
     private val day = Phone.whole
@@ -307,6 +315,43 @@ class KeptRemovalsTest {
     }
 
     @Test
+    fun everyTripSkippedSinceStandsThoughTheUndoIsAnsweredLast() {
+        val phone = Phone()
+        phone.lands(without, phone.taken(phone.remove(cs2030)))
+        val undo = phone.undo()
+        phone.everyTripSkipped()
+        phone.lands(day.copy(items = emptyList()), phone.ask())
+        phone.taken(undo)
+        assertEquals(twice(), both(phone))
+    }
+
+    @Test
+    fun anUndoTheLastVersionLeftUnansweredBringsNothingBack() {
+        val phone = Phone()
+        phone.prefs.values["day-presses"] = 1
+        phone.prefs.values["day-out"] = setOf("1 ${Int.MAX_VALUE} ${day.date} on ${cs2030.key}")
+        phone.reopened()
+        phone.remove(cs2030)
+        phone.reopened()
+        phone.lands(without, phone.ask())
+        assertEquals(listOf(keys(without), keys(without)), both(phone))
+    }
+
+    @Test
+    fun aClassGoesBackBeforeTheOneItClashesWith() {
+        val raw = JSONObject(File("../../../fixtures/answers/day.json").readText())
+        val first = raw.getJSONArray("items").getJSONObject(2)
+        val second = JSONObject(first.toString()).put("key", "4:840:AS6")
+        fun list(vararg rows: JSONObject) = JSONObject(raw.toString()).put("items", JSONArray(rows.toList()))
+        val prefs = FakePrefs()
+        prefs.keepDay(list(first, second), prefs.numberNextDay(), 1_000, "en")
+        prefs.taken(prefs.press(day.date, cs2030.key, off = true))
+        prefs.keepDay(list(second), prefs.numberNextDay(), 2_000, "en")
+        prefs.press(day.date, cs2030.key, off = false, countsAtOnce = true)
+        assertEquals(listOf(cs2030.key, "4:840:AS6"), Phone.keys(prefs.keptDay()!!.items))
+    }
+
+    @Test
     fun aRowKeptForAnUndoIsNotShownOnAnotherDay() {
         val phone = Phone()
         phone.lands(without, phone.taken(phone.remove(cs2030)))
@@ -435,6 +480,7 @@ class KeptRemovalsTest {
             var newest = 1
             var drawn = 1
             var everyPlace = 0
+            var skipPlace = 0
             fun server() = day.copy(items = rows.filter { it.key !in skipped && it.key !in awayed })
             fun serverHears(upTo: Sent) {
                 for (s in sends.takeWhile { it !== upTo } + upTo) if (!s.atServer && s.fate != Fate.NeverSent) {
@@ -469,7 +515,10 @@ class KeptRemovalsTest {
             }
             fun backOnDisk(key: String): Boolean {
                 val last = words.lastOrNull { it.key == key && (it.sent.kind == "undo" || it.knownFrom != null) } ?: return false
-                return last.sent.kind == "undo" && key in rowsSeen && newest < (last.knownFrom ?: last.pressedBefore)
+                return last.sent.kind == "undo" &&
+                    last.sent.press!!.place > skipPlace &&
+                    key in rowsSeen &&
+                    newest < (last.knownFrom ?: last.pressedBefore)
             }
             fun outOnScreen(key: String): Boolean {
                 val last = lastWord(key) ?: return false
@@ -490,6 +539,7 @@ class KeptRemovalsTest {
                             phone.takenOnTheCard(s.place)
                             everyTrip = from.takeIf { s.kind == "away" }
                             everyPlace = s.place
+                            skipPlace = if (s.kind == "away") s.place else 0
                         } else phone.prefs.failed(s.place)
                     else -> {
                         val word = words.firstOrNull { it.sent === s }

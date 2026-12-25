@@ -6,6 +6,8 @@ import WidgetKit
         var last = 0
         var newestKept = 0
         var knownFrom: [String: Int] = [:]
+        var undoKnownFrom: [String: Int] = [:]
+        var taken: [String: Data] = [:]
     }
 
     static var asked = Asked()
@@ -25,13 +27,29 @@ import WidgetKit
         change {
             (Shared.lastDay, Shared.lastDayAt) = (data, at)
             Shared.outOfLastDay = Shared.outOfLastDay.filter { asked.knownFrom[$0, default: 0] > number }
+            Shared.backInLastDay = Shared.backInLastDay.filter { asked.undoKnownFrom[$0.key, default: 0] > number }
         }
+    }
+
+    static func removing(_ key: String, on date: String?) {
+        let row = DayPlan.datedKey(key, on: date)
+        asked.taken[row] = Shared.lastDay.flatMap { DayPlan.row(key, on: date, in: $0) } ?? Shared.backInLastDay[row]
     }
 
     static func leaveOut(_ key: String, on date: String?) {
         let row = DayPlan.datedKey(key, on: date)
         asked.knownFrom[row] = asked.last + 1
-        change { Shared.outOfLastDay.insert(row) }
+        change {
+            Shared.outOfLastDay.insert(row)
+            Shared.backInLastDay[row] = nil
+        }
+    }
+
+    static func undone(_ key: String, on date: String?) {
+        let row = DayPlan.datedKey(key, on: date)
+        guard let taken = asked.taken[row] else { return }
+        asked.undoKnownFrom[row] = asked.last + 1
+        change { Shared.backInLastDay[row] = taken }
     }
 
     static func putBack(_ key: String, on date: String?) {
@@ -56,6 +74,7 @@ import WidgetKit
                 out.insert(row)
             }
             Shared.outOfLastDay = out
+            Shared.backInLastDay[row] = nil
         }
     }
 

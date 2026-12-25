@@ -4652,7 +4652,9 @@ How `apps/android` behaves where the code alone doesn't say why
   only), and an undo that stands puts it back by its start time (`withUndone`)
   until a list that knows of the undo is kept. An undo not answered yet does so
   only for lists asked for before it was pressed: one lost with the app must
-  not show the class all day. After any answer to a press in the app a
+  not show the class all day. Nor does an undo from before the last skipped day
+  (`KEY_DAY_SKIP`), however late its answer. A class goes back before those it
+  clashes with, as it was (`aheadOf`). After any answer to a press in the app a
   new list is asked for, and one on its way is dropped. A press in the
   notification redraws the widget; an open screen shows it with its next list
   or press. The notification's button carries the day of its class and a mark
@@ -5009,6 +5011,11 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   app's processes share (`WidgetStore.pressCards`), and a card that lands on
   another count than it left on gives way to the press's, which the reminders
   are then set by. A removal that fails after its undo says nothing. An undo
+  shows the class at once, though the newest list has lost it: a removal keeps
+  its row (`takenOut`), and an undo that stands puts it back into every list
+  asked for before the undo was pressed, then before the server took it
+  (`putBack`). A list asked for in between shows what the server says, as an
+  undo may never reach it. The undo
   only sets the removal aside until the server has taken it (`undone`): if it
   fails, the class goes out again, from the same lists as before, and says so
   unless it was removed again since. "Not on campus today", once the server has
@@ -5022,7 +5029,10 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   read it through `WidgetStore.day()`, which drops them. A class goes in once
   the server has taken its removal, or "Not going" on the card or an alert, not
   before: a removal lost with the app must not hide a class. It comes out at an
-  undo, and goes in again if that fails, or with a list asked for since. A
+  undo, and goes in again if that fails, or with a list asked for since. The
+  undone class's own row is kept beside the list, as the server sent it
+  (`Shared.backInLastDay`, in `day-back.json`), and put in while the list lacks
+  it, under the same limits as on the screen. A
   skipped day goes in as one entry (`DayPlan.everyTrip`), with one for each
   class put back since (`sinceSkipped`), so "Back on campus" after a restart
   still knows which classes were removed one by one. The app's lists and the

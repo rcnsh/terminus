@@ -25,6 +25,7 @@ enum WidgetStore {
 
     static func day() -> DayPlan? {
         guard let data = Shared.lastDay, var day = try? JSONDecoder().decode(DayPlan.self, from: data) else { return nil }
+        day.putBack(Shared.backInLastDay)
         day.leaveOut(Shared.outOfLastDay)
         return day
     }

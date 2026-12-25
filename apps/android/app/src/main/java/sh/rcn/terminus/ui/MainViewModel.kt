@@ -658,6 +658,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         dropSecondAsks()
         _state.update { it.undoing(undo) }
         showKept(token)
+        redrawLater(getApplication())
         viewModelScope.launch(account) {
             val ctx = getApplication<Application>()
             try {
@@ -670,7 +671,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.taken(undo) }
                 store.taken(undo.place, token)
                 showKept(token)
-                json?.let { applyPlan(ctx, it, token) }
+                if (json == null || !applyPlan(ctx, json, token)) redrawLater(ctx)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ParseError) {} catch (e: Exception) {
@@ -679,6 +680,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 store.failed(undo.place, token)
                 _state.update { it.failed(undo, newest).copy(error = if (newest) L.s(R.string.cant_put_back) else it.error) }
                 showKept(token)
+                redrawLater(ctx)
             }
             newList()
         }

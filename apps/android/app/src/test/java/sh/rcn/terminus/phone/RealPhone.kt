@@ -252,6 +252,8 @@ internal class RealPhone(val log: MutableList<String> = mutableListOf()) {
         if (onScreen && key in behind) return null
         val last = its.lastOrNull()
         if (key !in keys) {
+            val skip = dids.lastOrNull { (it.kind == "away" || it.kind == "back") && it.from != null }?.takeIf { it.kind == "away" }
+            if (skip != null && (last?.seq ?: 0) < skip.seq) return false
             if (last?.kind != "on" || key !in rowsSeen || list >= (last.from?.takeIf { it != Int.MAX_VALUE } ?: last.before)) return false
         }
         val open = last?.takeIf { d -> d.from.let { it == null || it > list } }
