@@ -197,3 +197,38 @@ extension KeepOnMapTests {
         #expect(Marks.waiting(.mapFirstBus))
     }
 }
+
+extension KeepOnMapTests {
+    private func sRGB(_ color: NSColor?) -> [Double] {
+        guard let c = color?.usingColorSpace(.sRGB) else { return [] }
+        return [c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent].map { ($0 * 255).rounded() }
+    }
+
+    @Test(arguments: [false, true]) func theMapsLayersAreInOrderAndInTheMacsLook(dark: Bool) async throws {
+        let (w, view, c) = try await window(zoom: 15, lat: 1.30, lon: 103.78)
+        defer { close(w, view, c) }
+        c.campus = try #require(CampusMap.parse(Data(Self.campus.utf8)))
+        c.dark = dark
+        let style = try #require(view.style)
+        c.mapView(view, didFinishLoading: style)
+
+        let drawn = style.layers.map(\.identifier).drop { $0 != "route-casing" }
+        #expect(
+            Array(drawn) == [
+                "route-casing", "routes", "route-on", "stretch-casing", "stretch", "stops", "stop-names", "stop-marks", "me-halo", "me",
+                "bus-on", "buses", "bus-heading",
+            ])
+        #expect(style.source(withIdentifier: "stop-labels") == nil)
+        for id in ["stop-names", "stop-marks"] {
+            #expect((style.layer(withIdentifier: id) as? MLNVectorStyleLayer)?.sourceIdentifier == "stops")
+        }
+        let paper: [Double] = dark ? [0x1A, 0x18, 0x16, 255] : [255, 255, 255, 255]
+        for id in ["route-casing", "stretch-casing"] {
+            let casing = try #require(style.layer(withIdentifier: id) as? MLNLineStyleLayer)
+            #expect(sRGB(casing.lineColor.constantValue as? NSColor) == paper)
+        }
+        let stretchCasing = try #require(style.layer(withIdentifier: "stretch-casing") as? MLNLineStyleLayer)
+        #expect(stretchCasing.lineOpacity.constantValue as? Double == 1)
+        for name in ["stop-mark", "bus-on", "heading", "bus"] { #expect(style.image(forName: name) != nil) }
+    }
+}

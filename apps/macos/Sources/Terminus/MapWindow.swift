@@ -977,18 +977,6 @@ struct StopCard: View {
 
 private let nearCampusDeg = 0.027
 
-private func E(_ json: Any) -> NSExpression { NSExpression(mglJSONObject: json) }
-
-private func zoomed(_ stops: Double...) -> NSExpression {
-    var j: [Any] = ["interpolate", ["linear"], ["zoom"]]
-    for s in stops { j.append(s) }
-    return E(j)
-}
-
-private func shape(_ data: Data) -> MLNShape? { try? MLNShape(data: data, encoding: String.Encoding.utf8.rawValue) }
-
-private let meBlue = NSColor(rgb: 0x2B7BF3)
-
 struct CampusMapView: NSViewRepresentable {
     let map: MapModel
     let campus: CampusMap
@@ -1194,30 +1182,6 @@ struct CampusMapView: NSViewRepresentable {
             max(box[0] - c.longitude, c.longitude - box[2], box[1] - c.latitude, c.latitude - box[3], 0)
         }
 
-        private func source(_ id: String, _ data: Data) -> MLNShapeSource {
-            MLNShapeSource(identifier: id, shape: shape(data), options: nil)
-        }
-
-        private func line(_ id: String, _ src: MLNSource, color: NSExpression, width: NSExpression) -> MLNLineStyleLayer {
-            let l = MLNLineStyleLayer(identifier: id, source: src)
-            l.lineColor = color
-            l.lineWidth = width
-            l.lineCap = NSExpression(forConstantValue: "round")
-            l.lineJoin = NSExpression(forConstantValue: "round")
-            return l
-        }
-
-        private func busIcon(_ id: String, image: String, _ src: MLNSource) -> MLNSymbolStyleLayer {
-            let l = MLNSymbolStyleLayer(identifier: id, source: src)
-            l.iconImageName = NSExpression(forConstantValue: image)
-            l.iconScale = zoomed(13, 0.64, 17, 1)
-            l.iconRotation = E(["get", "heading"])
-            l.iconRotationAlignment = NSExpression(forConstantValue: "map")
-            l.iconOffset = E(["get", "offset"])
-            l.iconAllowsOverlap = NSExpression(forConstantValue: true)
-            return l
-        }
-
         private func build(_ style: MLNStyle) {
             streets = style.source(withIdentifier: "protomaps") != nil
             if style.source(withIdentifier: "protomaps") != nil,
@@ -1226,75 +1190,9 @@ struct CampusMapView: NSViewRepresentable {
                 if let c = bg.backgroundColor.constantValue as? NSColor { view?.layer?.backgroundColor = c.cgColor }
                 style.removeLayer(bg)
             }
-            let routes = source("routes", MapGeoJson.routes(campus))
-            let stops = source("stops", MapGeoJson.stops(campus))
-            let stretch = source("stretch", MapGeoJson.empty)
-            let me = source("me", MapGeoJson.empty)
-            let buses = source("buses", MapGeoJson.empty)
-            for s in [routes, stops, stretch, me, buses] { style.addSource(s) }
-            let byColor = E(["to-color", ["get", "color"]])
-
-            style.addLayer(line("route-casing", routes, color: NSExpression(forConstantValue: paper), width: zoomed(13, 3, 16, 7, 18, 11)))
-            style.addLayer(line("routes", routes, color: byColor, width: zoomed(13, 1.5, 16, 4, 18, 7)))
-            let on = line("route-on", routes, color: byColor, width: zoomed(13, 3, 16, 6, 18, 9))
-            on.predicate = NSPredicate(format: "svc == %@", "")
-            style.addLayer(on)
-            style.addLayer(
-                line("stretch-casing", stretch, color: NSExpression(forConstantValue: paper), width: zoomed(13, 7, 16, 13, 18, 18)))
-            style.addLayer(line("stretch", stretch, color: byColor, width: zoomed(13, 5, 16, 9, 18, 13)))
-
-            let dots = MLNCircleStyleLayer(identifier: "stops", source: stops)
-            dots.circleRadius = zoomed(13, 2.5, 16, 5.5, 18, 8)
-            dots.circleColor = NSExpression(forConstantValue: paper)
-            dots.circleStrokeColor = NSExpression(forConstantValue: ink)
-            dots.circleStrokeWidth = zoomed(13, 1, 16, 2)
-            style.addLayer(dots)
-
-            let names = MLNSymbolStyleLayer(identifier: "stop-names", source: stops)
-            names.minimumZoomLevel = 15
-            names.text = E(["get", "name"])
-            names.textFontNames = NSExpression(forConstantValue: ["Noto Sans Medium"])
-            names.textFontSize = zoomed(15, 11, 18, 14)
-            names.textColor = NSExpression(forConstantValue: ink)
-            names.textHaloColor = NSExpression(forConstantValue: paper)
-            names.textHaloWidth = NSExpression(forConstantValue: 2.5)
-            names.textVariableAnchor = NSExpression(forConstantValue: ["top", "bottom", "right", "left"])
-            names.textRadialOffset = NSExpression(forConstantValue: 0.9)
-            names.textOptional = NSExpression(forConstantValue: true)
-            names.maximumTextWidth = NSExpression(forConstantValue: 8)
-            style.addLayer(names)
-            style.setImage(NSImage(size: NSSize(width: 16, height: 16), flipped: false) { _ in true }, forName: "stop-mark")
-            let marks = MLNSymbolStyleLayer(identifier: "stop-marks", source: stops)
-            marks.minimumZoomLevel = 15
-            marks.iconImageName = NSExpression(forConstantValue: "stop-mark")
-            marks.iconScale = zoomed(15, 0.6, 18, 1)
-            marks.iconAllowsOverlap = NSExpression(forConstantValue: true)
-            marks.iconOpacity = NSExpression(forConstantValue: 0)
-            style.addLayer(marks)
-
-            let halo = MLNCircleStyleLayer(identifier: "me-halo", source: me)
-            halo.circleRadius = NSExpression(forConstantValue: 14)
-            halo.circleColor = NSExpression(forConstantValue: meBlue)
-            halo.circleOpacity = NSExpression(forConstantValue: 0.18)
-            style.addLayer(halo)
-            let dot = MLNCircleStyleLayer(identifier: "me", source: me)
-            dot.circleRadius = NSExpression(forConstantValue: 6.5)
-            dot.circleColor = NSExpression(forConstantValue: meBlue)
-            dot.circleStrokeColor = NSExpression(forConstantValue: NSColor.white)
-            dot.circleStrokeWidth = NSExpression(forConstantValue: 2.5)
-            style.addLayer(dot)
-
-            let ring = busIcon("bus-on", image: "bus-on", buses)
-            ring.iconIgnoresPlacement = NSExpression(forConstantValue: true)
-            ring.predicate = NSPredicate(format: "id == %@", "")
-            style.addLayer(ring)
-            for (id, image) in [("buses", "bus"), ("bus-heading", "heading")] {
-                let l = busIcon(id, image: image, buses)
-                l.iconIgnoresPlacement = NSExpression(forConstantValue: id == "bus-heading")
-                style.addLayer(l)
-            }
-            style.setImage(Self.ringImage(ink), forName: "bus-on")
-            style.setImage(Self.headingImage(), forName: "heading")
+            let look = MapLayers.Look(
+                paper: paper, ink: ink, edge: paper, edgeAlpha: 1, ring: Self.ringImage(ink), heading: Self.headingImage())
+            MapLayers.build(style, campus: campus, look: look, labelsOwnSource: false)
         }
 
         func apply() {
@@ -1316,12 +1214,12 @@ struct CampusMapView: NSViewRepresentable {
                     on.lineOpacity = NSExpression(forConstantValue: stretchOn ? 0.2 : 1)
                 }
                 let onRoute: Any = selected.map { ["in", " \($0) ", ["get", "services"]] } ?? true
-                let fade = E(["case", onRoute, 1, 0.35])
+                let fade = MapLayers.E(["case", onRoute, 1, 0.35])
                 if let dots = style.layer(withIdentifier: "stops") as? MLNCircleStyleLayer {
                     dots.circleOpacity = fade
                     dots.circleStrokeOpacity = fade
                 }
-                (style.layer(withIdentifier: "stop-names") as? MLNSymbolStyleLayer)?.textOpacity = E(["case", onRoute, 1, 0.4])
+                (style.layer(withIdentifier: "stop-names") as? MLNSymbolStyleLayer)?.textOpacity = MapLayers.E(["case", onRoute, 1, 0.4])
                 (style.layer(withIdentifier: "bus-on") as? MLNSymbolStyleLayer)?.predicate = NSPredicate(format: "id == %@", open?.id ?? "")
                 style.setImage(Self.busImage(fill: NSColor(hex: color), ring: paper), forName: "bus")
                 for id in ["buses", "bus-heading", "bus-on"] {
@@ -1330,12 +1228,12 @@ struct CampusMapView: NSViewRepresentable {
             }
             if stretchData != drawnStretch {
                 drawnStretch = stretchData
-                (style.source(withIdentifier: "stretch") as? MLNShapeSource)?.shape = shape(stretchData)
+                (style.source(withIdentifier: "stretch") as? MLNShapeSource)?.shape = MapLayers.shape(stretchData)
             }
             let meData = map.me.map { MapGeoJson.me(lat: $0.lat, lon: $0.lon) } ?? MapGeoJson.empty
             if meData != drawnMe {
                 drawnMe = meData
-                (style.source(withIdentifier: "me") as? MLNShapeSource)?.shape = shape(meData)
+                (style.source(withIdentifier: "me") as? MLNShapeSource)?.shape = MapLayers.shape(meData)
             }
 
             if slidesFor != selected {
