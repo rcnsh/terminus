@@ -155,7 +155,7 @@ test('a release takes the scrape commit for the same data files and bot that scr
   const lib = readFileSync(new URL('../../../scripts/release/release-lib.sh', import.meta.url), 'utf8');
   const yml = readFileSync(new URL('../../../.github/workflows/scrape.yml', import.meta.url), 'utf8');
   const words = (s) => s.split(/\s+/).filter(Boolean).sort();
-  const data = yml.match(/^\s*DATA="([^"]+)"/m);
+  const data = yml.match(/^\s*DATA: (.+)$/m);
   assert.ok(data, 'scrape.yml commits a DATA list');
   assert.deepEqual(words(lib.match(/^SCRAPE_DATA="([^"]+)"/m)[1]), words(data[1]), 'SCRAPE_DATA in scripts/release/release-lib.sh');
   const name = yml.match(/user\.name="([^"]+)"/)[1];
