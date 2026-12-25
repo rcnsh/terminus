@@ -1183,11 +1183,13 @@ final class AppModel {
         return gen == session && (anonToken == nil || TokenStore.exists)
     }
 
+    @ObservationIgnored var signInPollS: TimeInterval = 3
+
     private func pollSignIn(_ r: SignInRequest, for held: String?, in gen: Int) async {
         let until = Date().addingTimeInterval(15 * 60)
         let email = signInWaiting?.email ?? ""
         while Date() < until || codeOnItsWay {
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(signInPollS))
             if Task.isCancelled || signInRequest != r { return }
             pollOnItsWay = true
             signInsOnTheirWay += 1

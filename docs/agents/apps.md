@@ -84,6 +84,9 @@ iPhone changes reach users only through a release
   in it also deletes the installed app's old keychain item, if a version from
   before the token file left one, and crash reports go to the same folder.
   `MapWindowTests` drives a real `MLNMapView` from the vendored MapLibre.
+  A test that waits for the sign-in poll sets the model's `signInPollS` to
+  half a second, since each wait at the shipped 3 s adds 3 s to the run; one
+  that must not see a poll leaves it alone.
 - iPhone (CI, macOS runner), in `apps/ios`: `python3 -I scripts/strings.py
   --check`, `scripts/fetch-maplibre.sh`, `xcodegen generate`, the unit tests
   (`-scheme "Terminus Unit"`, which leaves the UI tests unbuilt) on an iPhone
