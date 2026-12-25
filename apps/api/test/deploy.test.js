@@ -198,6 +198,39 @@ test('a release takes APKs signed with the release key, as apksigner 36 and 37 p
   assert.ok(!unsigned.ok && unsigned.said.includes('has no signer'), unsigned.said);
 });
 
+test('a release and a beta write the same latest.json: each APK and the DMG by name, hash and size', () => {
+  const root = fileURLToPath(new URL('../../../', import.meta.url));
+  for (const version of ['2.1.0', '2.1.1-beta.2']) {
+    const out = mkdtempSync(join(tmpdir(), 'release-'));
+    try {
+      const entry = (name) => {
+        writeFileSync(join(out, name), name);
+        return { file: `releases/${version}/${name}`, sha256: createHash('sha256').update(name).digest('hex'), size: name.length };
+      };
+      const android = {
+        'arm64-v8a': entry(`terminus-${version}.apk`),
+        'armeabi-v7a': entry(`terminus-${version}-armv7.apk`),
+        x86_64: entry(`terminus-${version}-x86_64.apk`),
+      };
+      const mac = entry(`terminus-${version}.dmg`);
+      const run = spawnSync('bash', ['-c', 'set -euo pipefail; source scripts/release/release-lib.sh; write_latest'], {
+        cwd: root,
+        env: { ...process.env, VERSION: version, OUT: out },
+        encoding: 'utf8',
+      });
+      assert.equal(run.status, 0, run.stderr);
+      const written = readFileSync(join(out, 'latest.json'), 'utf8');
+      assert.equal(run.stdout, written, 'the release prints what it wrote');
+      const { released, ...latest } = JSON.parse(written);
+      assert.match(released, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+      assert.deepEqual(latest, { version, android: android['arm64-v8a'], androidAbis: android, mac });
+      assert.deepEqual(Object.keys(JSON.parse(written)), ['version', 'released', 'android', 'androidAbis', 'mac']);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }
+});
+
 const MIGRATIONS = new URL('../migrations/', import.meta.url);
 const migrationFiles = () =>
   readdirSync(MIGRATIONS)
