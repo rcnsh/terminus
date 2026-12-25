@@ -90,7 +90,7 @@ internal object NearbyBoard {
         when {
             !live -> L.s(R.string.nearby_min_approx, maxOf(1, left))
             left == 0 -> L.s(R.string.now)
-            else -> L.s(R.string.nearby_min, left)
+            else -> L.s(R.string.n_min, left)
         }
 
     fun redrawAt(buses: List<StopBus>, now: Long, minutesUntil: Long? = null): Long? {

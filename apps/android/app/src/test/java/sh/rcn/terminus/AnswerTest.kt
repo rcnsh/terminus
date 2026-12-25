@@ -15,17 +15,17 @@ import sh.rcn.terminus.ui.withoutLocalUndo
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.isOld
 
+internal fun goldenJson(name: String): JSONObject {
+    val dir = listOf("../../../fixtures/answers", "../../fixtures/answers").map(::File).first { it.isDirectory }
+    return JSONObject(File(dir, "$name.json").readText())
+}
+
+internal fun golden(name: String): NextAnswer = NextAnswer.parse(goldenJson(name))
+
 class AnswerTest {
     init {
         TestStrings.install()
     }
-
-    private fun goldenJson(name: String): JSONObject {
-        val dir = listOf("../../../fixtures/answers", "../../fixtures/answers").map(::File).first { it.isDirectory }
-        return JSONObject(File(dir, "$name.json").readText())
-    }
-
-    private fun golden(name: String): NextAnswer = NextAnswer.parse(goldenJson(name))
 
     private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
 
@@ -84,6 +84,7 @@ class AnswerTest {
         assertThrows(ParseError::class.java) { Campus.parse(JSONObject("{}")) }
         assertThrows(ParseError::class.java) { DayPlan.parse(JSONObject("""{"items":[1]}""")) }
         assertThrows(ParseError::class.java) { ImportResult.parse(JSONObject("{}")) }
+        assertThrows(ParseError::class.java) { NextAnswer.parse(JSONObject("""{"detail":"no label"}""")) }
     }
 
     @Test
@@ -186,14 +187,6 @@ class AnswerTest {
         val golden = golden("class-bus").card!!
         assertNull(golden.suggestion)
         assertTrue(golden.remind)
-    }
-
-    @Test
-    fun notJsonIsAParseErrorNotOffline() {
-        try {
-            NextAnswer.parse(JSONObject("""{"detail":"no label"}"""))
-            throw AssertionError("should not parse")
-        } catch (_: ParseError) {}
     }
 
     @Test

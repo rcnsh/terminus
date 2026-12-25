@@ -1,6 +1,5 @@
 package sh.rcn.terminus
 
-import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -12,11 +11,6 @@ import org.junit.Test
 class LiveServiceTest {
     init {
         TestStrings.install()
-    }
-
-    private fun golden(name: String): NextAnswer {
-        val dir = listOf("../../../fixtures/answers", "../../fixtures/answers").map(::File).first { it.isDirectory }
-        return NextAnswer.parse(JSONObject(File(dir, "$name.json").readText()))
     }
 
     @Test
@@ -42,14 +36,7 @@ class LiveServiceTest {
 
     @Test
     fun atTheStopItIsTheBusNotTheLeaveTime() {
-        val json =
-            JSONObject(
-                File(
-                        listOf("../../../fixtures/answers", "../../fixtures/answers").map(::File).first { it.isDirectory },
-                        "class-bus.json",
-                    )
-                    .readText()
-            )
+        val json = goldenJson("class-bus")
         json.getJSONObject("card").put("phase", "waiting")
         val a = NextAnswer.parse(json)
         val board = a.card?.journey?.boardAtMs

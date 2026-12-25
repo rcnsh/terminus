@@ -1189,7 +1189,7 @@ private fun QualityTag(row: BoardRow) {
 @Composable
 private fun LiveDot(said: Boolean = true) {
     val good = goodColor()
-    val live = stringResource(R.string.buses_live)
+    val live = stringResource(R.string.journey_live)
     Canvas(Modifier.size(10.dp).then(if (said) Modifier.semantics { contentDescription = live } else Modifier)) {
         drawCircle(good.copy(alpha = 0.25f))
         drawCircle(good, radius = size.minDimension / 3.2f)
@@ -1595,7 +1595,7 @@ private fun LineList(
                             if (here && waiting) HereTimeWaiting()
                             if (here) line.here?.row?.takeIf { it.running }?.let { HereTime(it) }
                         }
-                        if (here) Box(Modifier.padding(top = 6.dp)) { Tag(stringResource(R.string.buses_your_stop), c.primary) }
+                        if (here) Box(Modifier.padding(top = 6.dp)) { Tag(stringResource(R.string.your_stop), c.primary) }
                         if (item.buses.isNotEmpty()) BusesOnLine(item.buses, stringResource(R.string.buses_at_stop))
                     }
                 }

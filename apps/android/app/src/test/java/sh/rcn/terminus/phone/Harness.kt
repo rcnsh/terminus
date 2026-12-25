@@ -37,15 +37,9 @@ class FakeConn(url: URL) : HttpURLConnection(url) {
     val path: String
         get() = url.path
 
-    val auth: String?
-        get() = props["authorization"]
-
     val props = java.util.concurrent.ConcurrentHashMap<String, String>()
     val body: JSONObject
         get() = JSONObject(out.toString())
-
-    val method2: String
-        get() = method
 
     override fun setRequestProperty(k: String, v: String) {
         props[k] = v
@@ -224,9 +218,8 @@ val ROWS: List<JSONObject> = rawDay.getJSONArray("items").let { a -> (0 until a.
 val KEYS = ROWS.map { it.getString("key") }
 
 class Server {
-    var skew = 0L
     val now
-        get() = System.currentTimeMillis() + skew
+        get() = System.currentTimeMillis()
 
     val date
         get() = OfflineDay.sgtDate(now)
@@ -270,7 +263,6 @@ class Server {
 
     fun list(): JSONObject =
         JSONObject(rawDay.toString())
-            .put("date", day.also { turn() })
             .put("date", date)
             .put("items", JSONArray(ROWS.filter { it.getString("key") in keys() }))
 

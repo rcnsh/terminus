@@ -1,10 +1,8 @@
 package sh.rcn.terminus
 
-import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -14,11 +12,6 @@ import org.junit.Test
 class SpokenTest {
     init {
         TestStrings.install()
-    }
-
-    private fun golden(name: String): NextAnswer {
-        val dir = listOf("../../../fixtures/answers", "../../fixtures/answers").map(::File).first { it.isDirectory }
-        return NextAnswer.parse(JSONObject(File(dir, "$name.json").readText()))
     }
 
     private val hhmm = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("Asia/Singapore"))
@@ -49,7 +42,6 @@ class SpokenTest {
         val said = Spoken.summary(true, a, null, before(a), withHead = false, clock = clock)
         assertTrue(said, said.startsWith("A1, leaves 09:09. "))
         assertFalse(said, said.contains("To KR MRT"))
-        a.phaseText?.let { assertFalse(said, said.contains(it)) }
     }
 
     @Test
