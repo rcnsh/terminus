@@ -34,7 +34,6 @@ SPARKLE_KEY="$HOME/.terminus/sparkle-ed25519.key"
 BETA=0
 case "$VERSION" in *-beta.*) BETA=1 ;; esac
 
-TAG_LOCAL=0 TAG_REMOTE=0 GH_RELEASE=0
 if [ $DRY -eq 0 ]; then
   [ -z "$(git status --porcelain)" ] || die "uncommitted changes; commit them before releasing"
   git fetch -q origin main

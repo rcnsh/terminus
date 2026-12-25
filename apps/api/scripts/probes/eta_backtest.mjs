@@ -2,7 +2,6 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { GRAPH } from '../../src/answer/graph.ts';
 import { HORIZONS, aeTime, askedOnce, departs, passingsOf } from '../../src/ops/eta.ts';
 import { serviceDate, windowOf } from '../../src/map/timelapse.ts';
 import { SGT_MS } from '../../src/config.ts';
@@ -27,6 +26,7 @@ import {
   scoreCases,
   segmentsOf,
 } from '../../src/ops/etamodel.ts';
+import { routes as shadowRoutes } from '../../src/ops/etashadow.ts';
 
 const args = process.argv.slice(2);
 const USAGE = `usage: node scripts/probes/eta_backtest.mjs [--recording f.jsonl]... [--day d.json.gz --predictions p.jsonl]...
@@ -99,12 +99,7 @@ const jsonLines = (path) =>
     .filter((l) => l.trim())
     .map((l) => JSON.parse(l));
 
-const routes = Object.fromEntries(
-  Object.entries(GRAPH.routes ?? {}).map(([svc, seq]) => [
-    svc,
-    ringOf(seq, GRAPH.loops?.[svc] ?? (seq.length > 2 && seq[0] === seq[seq.length - 1])),
-  ]),
-);
+const routes = { ...shadowRoutes() };
 
 const units = [];
 
@@ -135,9 +130,7 @@ function predictionsIn(path) {
   let whole = null;
   try {
     whole = JSON.parse(text);
-  } catch {
-    whole = null;
-  }
+  } catch {}
   if (Array.isArray(whole?.data)) {
     return askedOnce(whole.data).map((r) => ({
       t: aeTime(r.timestamp),
@@ -375,24 +368,18 @@ const row = (name, errs) => {
 };
 p('| method | n | MAE | p50 abs | p90 abs | mean signed |');
 p('|---|---|---|---|---|---|');
-p(
-  row(
-    'feed',
-    open.map((c) => c.actualS - c.feedS),
-  ),
-);
-p(
-  row(
-    'history+gate',
-    open.map((c) => c.actualS - c.hist.gated),
-  ),
-);
-p(
-  row(
-    'history+gate+recent',
-    open.map((c) => c.actualS - c.hist.recent),
-  ),
-);
+for (const [name, answer] of [
+  ['feed', (c) => c.feedS],
+  ['history+gate', (c) => c.hist.gated],
+  ['history+gate+recent', (c) => c.hist.recent],
+]) {
+  p(
+    row(
+      name,
+      open.map((c) => c.actualS - answer(c)),
+    ),
+  );
+}
 for (const h of result.horizons) {
   p();
   p(`### Feed said ${h.label}`);
@@ -438,8 +425,7 @@ for (const c of CAUSES) {
       `${mean('feed')} | ${mean('checked')} | ${mean('blend')} | ${mean('gated')} |`,
   );
 }
-const scoredCases = cases.filter((c) => METHODS.every((m) => c.answers[m] !== null));
-const missed = scoredCases.filter((c) => Math.abs(c.actualS - c.feedS) > MISS_S);
+const missed = full.filter((c) => Math.abs(c.actualS - c.feedS) > MISS_S);
 p();
 p('### By how far ahead');
 p();
@@ -455,7 +441,7 @@ for (const c of CAUSES) {
 }
 p(
   `| all questions | ${HORIZONS.map((_, i) => {
-    const all = scoredCases.filter((x) => horizonOf(x.feedS) === i);
+    const all = full.filter((x) => horizonOf(x.feedS) === i);
     const miss = all.filter((x) => Math.abs(x.actualS - x.feedS) > MISS_S).length;
     return `${all.length} (${share(miss / (all.length || 1))} off)`;
   }).join(' | ')} |`,
@@ -471,12 +457,11 @@ p(
     `${flag(missed, (x) => x.why.seenS !== null && x.why.seenS > CHECK.maxAgeS)} with the bus last seen at a stop over ${CHECK.maxAgeS} s before (too long for the check).`,
 );
 const unscored = cases.filter((c) => !METHODS.every((m) => c.answers[m] !== null) && Math.abs(c.actualS - c.feedS) > MISS_S);
-const wentBy = scoredCases.filter((c) => c.why.wentBy);
-const rest = scoredCases.filter((c) => !c.why.wentBy);
-const restMae = (m) =>
-  rest.length ? Math.round((rest.reduce((t, c) => t + Math.abs(c.actualS - c.answers[m]), 0) / rest.length) * 10) / 10 : '–';
+const wentBy = full.filter((c) => c.why.wentBy);
+const rest = full.filter((c) => !c.why.wentBy);
+const restMae = (m) => fmt(errorStats(rest.map((c) => c.actualS - c.answers[m])).mae);
 p(
-  `${wentBy.length} scored questions (${share(wentBy.length / (scoredCases.length || 1))}) went by, missed or not; without them, MAE is ` +
+  `${wentBy.length} scored questions (${share(wentBy.length / (full.length || 1))}) went by, missed or not; without them, MAE is ` +
     `${restMae('feed')} s for the feed, ${restMae('checked')} s checked and ${restMae('blend')} s for the blend.`,
 );
 p(

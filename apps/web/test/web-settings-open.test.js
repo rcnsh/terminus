@@ -1,15 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import SETUP from '../../../fixtures/setup/profile.json' with { type: 'json' };
-import { GRAPH } from '../../api/src/answer/graph.ts';
-import { residenceList } from '../../api/src/answer/residences.ts';
-import { buildCampusMap, buildDestinations } from '../../api/src/map/campus.ts';
+import { CAMPUS } from './_campus.mjs';
 import { $, fakePlace, openApp } from './_app.mjs';
 
 const HELD = { version: 1, ...SETUP, lang: 'en', places: [{ key: 'gym', label: 'Gym', to: 'UTOWN' }] };
 const ELSEWHERE = { ...HELD, version: 2, places: [{ key: 'lab', label: 'Lab', to: 'COM3' }] };
-const map = buildCampusMap(GRAPH);
-const CAMPUS = { stops: map.stops, routes: map.routes, destinations: buildDestinations(GRAPH), residences: residenceList() };
 const PROFILE_PATH = '/api/me/profile';
 const asks = (app, path) => app.asked.filter((x) => x.path === path && x.method === 'GET');
 const rows = () => $('#tab-settings .settings:not(.skeleton)');

@@ -300,11 +300,7 @@ test('the same person adds or signs in with their email elsewhere: a removal sta
     ['', 'A@u.nus.edu'],
     ['A@u.nus.edu', 'A@u.nus.edu'],
   ]) {
-    setNow(NINE);
-    const W = world();
-    W.who = before;
-    await W.open();
-    await W.lands(none);
+    const W = await opened({ who: before });
     await remove(CS);
     await W.changesAccount(after);
     assert.deepEqual(rows(), [GEA, GAP, HOME]);
@@ -322,11 +318,7 @@ for (const [what, before, after] of [
   ['one account without an email after another', '', ''],
 ])
   test(`${what} signs in elsewhere: the earlier list and card go at once and the page asks again`, async () => {
-    setNow(NINE);
-    const W = world();
-    W.who = before;
-    await W.open();
-    await W.lands(none);
+    const W = await opened({ who: before });
     await remove(CS);
     await W.signals()[0].reply(cardOf(csOff));
     await remove(HOME);
@@ -366,11 +358,7 @@ test('when the page cannot find out who is signed in, it shows nothing of the ea
 });
 
 test('an email after two changes at once is not taken for the same person', async () => {
-  setNow(NINE);
-  const W = world();
-  W.who = '';
-  await W.open();
-  await W.lands(none);
+  const W = await opened({ who: '' });
   W.holdsMe = true;
   await W.changesAccount(null, '/api/auth/logout');
   await W.changesAccount('B@u.nus.edu');
@@ -649,13 +637,8 @@ test('the clock put back 10 s: an answer the account page asked for is still kep
   assert.equal((await W.kept('/api/me/day')).list, 'newest');
 });
 
-const untilMidnight = () => {
-  const midnight = Date.parse('2026-08-27T16:00:00Z');
-  setNow(midnight - 60_000);
-  return midnight;
-};
 const lateEvening = async (state = none) => {
-  untilMidnight();
+  setNow(Date.parse('2026-08-27T16:00:00Z') - 60_000);
   const W = world();
   await W.open();
   await W.lands(state);
