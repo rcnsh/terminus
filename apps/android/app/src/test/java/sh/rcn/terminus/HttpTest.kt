@@ -220,25 +220,6 @@ class HttpTest {
         assertEquals(1, engines.made.size)
     }
 
-    private class Unanswered : HttpURLConnection(URL("http://localhost")) {
-        private val left = CountDownLatch(1)
-
-        init {
-            readTimeout = 50
-        }
-
-        override fun getResponseCode(): Int {
-            check(left.await(5, TimeUnit.SECONDS)) { "never given up on" }
-            throw IOException("disconnect() called")
-        }
-
-        override fun disconnect() = left.countDown()
-
-        override fun connect() {}
-
-        override fun usingProxy() = false
-    }
-
     private class Sent(method: String) : HttpURLConnection(URL("http://localhost")) {
         val body = ByteArrayOutputStream()
         val once
@@ -334,6 +315,6 @@ class HttpTest {
 
     @Test
     fun aReplyThatNeverComesTimesOut() {
-        assertThrows(SocketTimeoutException::class.java) { Http.status(Unanswered()) }
+        assertThrows(SocketTimeoutException::class.java) { Http.status(Unconnected(connectsAtTheWrite = false)) }
     }
 }

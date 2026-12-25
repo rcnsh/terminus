@@ -105,7 +105,7 @@ private fun Steps(answer: NextAnswer, journey: Journey, now: Long, lead: @Compos
     Column(Modifier.padding(top = 18.dp)) {
         val walk = journey.walk
         if (walk != null) {
-            LinePoint(journey.leave ?: stringResource(R.string.journey_now), Dot.START, Line.Walk, JourneyText.walk(journey).orEmpty()) {
+            LinePoint(journey.leave ?: stringResource(R.string.now), Dot.START, Line.Walk, JourneyText.walk(journey).orEmpty()) {
                 Text(stringResource(R.string.journey_leave), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
         }

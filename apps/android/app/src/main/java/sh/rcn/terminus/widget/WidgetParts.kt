@@ -156,14 +156,18 @@ internal fun LegRow(leg: Leg, inks: Inks, size: TextUnit = 13.sp) {
 }
 
 @Composable
-internal fun RefreshButton(action: Action, inks: Inks, side: Dp = 32.dp) {
+internal fun RefreshButton(action: Action, inks: Inks, side: Dp = 32.dp) =
+    RoundButton(R.drawable.ic_refresh, L.s(R.string.refresh), action, inks, side)
+
+@Composable
+internal fun RoundButton(icon: Int, said: String, action: Action, inks: Inks, side: Dp) {
     Box(
-        GlanceModifier.size(side + 8.dp).semantics { contentDescription = L.s(R.string.refresh) }.clickable(action),
+        GlanceModifier.size(side + 8.dp).semantics { contentDescription = said }.clickable(action),
         contentAlignment = Alignment.Center,
     ) {
         Box(GlanceModifier.size(side).cornerRadius(side / 2).background(inks.chip), contentAlignment = Alignment.Center) {
             Image(
-                ImageProvider(R.drawable.ic_refresh),
+                ImageProvider(icon),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(inks.ink),
                 modifier = GlanceModifier.size(side / 2),

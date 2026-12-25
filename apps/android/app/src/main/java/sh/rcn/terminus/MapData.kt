@@ -309,6 +309,12 @@ data class BusList(val svc: String, val available: Boolean, val buses: List<Live
                 o.optBoolean("available"),
                 (0 until a.length()).map { i ->
                     val b = a.getJSONObject(i)
+                    val stopsAhead =
+                        b.optJSONArray("upcoming")
+                            ?.let { u ->
+                                (0 until u.length()).mapNotNull { j -> u.optJSONObject(j)?.takeIf { it.optString("name").isNotEmpty() } }
+                            }
+                            .orEmpty()
                     LiveBus(
                         id = b.getString("id"),
                         lat = b.getDouble("lat"),
@@ -328,23 +334,11 @@ data class BusList(val svc: String, val available: Boolean, val buses: List<Live
                                 val last = st.optJSONObject("last")?.optString("name")?.ifEmpty { null }
                                 if (from != null && to != null && last != null) Stretch(from, to, last) else null
                             },
-                        upcoming =
-                            b.optJSONArray("upcoming")
-                                ?.let { u ->
-                                    (0 until u.length()).mapNotNull { j -> u.optJSONObject(j)?.optString("name")?.ifEmpty { null } }
-                                }
-                                .orEmpty(),
+                        upcoming = stopsAhead.map { it.optString("name") },
                         towards = b.optJSONObject("towards")?.optString("name")?.ifEmpty { null },
                         atCode = b.optJSONObject("at")?.optString("code")?.ifEmpty { null },
                         passedCode = b.optJSONObject("stretch")?.optJSONObject("last")?.optString("code")?.ifEmpty { null },
-                        upcomingCodes =
-                            b.optJSONArray("upcoming")
-                                ?.let { u ->
-                                    (0 until u.length())
-                                        .mapNotNull { j -> u.optJSONObject(j)?.takeIf { it.optString("name").isNotEmpty() } }
-                                        .map { it.optString("code").ifEmpty { null } }
-                                }
-                                .orEmpty(),
+                        upcomingCodes = stopsAhead.map { it.optString("code").ifEmpty { null } },
                     )
                 },
                 stale = o.optBoolean("stale", false),

@@ -110,7 +110,7 @@ private fun DiagnosticsGroup() {
             },
         )
         RowDivider()
-        ValueRow(stringResource(R.string.diag_notifications), yes(f.notifications))
+        ValueRow(stringResource(R.string.notifications), yes(f.notifications))
         RowDivider()
         ValueRow(stringResource(R.string.diag_exact), yes(f.exactAlarms))
         RowDivider()

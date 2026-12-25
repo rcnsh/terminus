@@ -52,7 +52,7 @@ internal fun WidgetJourney(journey: Journey, inks: Inks, page: ColorProvider) {
     Column(GlanceModifier.fillMaxWidth()) {
         journey.walk?.let {
             Step(
-                journey.leave ?: L.s(R.string.journey_now),
+                journey.leave ?: L.s(R.string.now),
                 Dot.YOU,
                 Rail.WALK,
                 L.s(R.string.journey_leave),
