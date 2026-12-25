@@ -77,7 +77,6 @@ final class MapModel {
 
     var openStop: String? { if case .stop(let c, _) = sheet { c } else { nil } }
     var openBus: LiveBus? { if case .bus(let b) = sheet { buses.first { $0.id == b.id } } else { nil } }
-    var openBusSheet: Sheet.Bus? { if case .bus(let b) = sheet { b } else { nil } }
 
     private var app: AppModel { AppModel.shared }
 

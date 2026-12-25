@@ -1,5 +1,4 @@
 import SwiftUI
-import WidgetKit
 
 struct SettingsNotificationsPane: View {
     @State private var leave = TripPrefs.leaveAlerts

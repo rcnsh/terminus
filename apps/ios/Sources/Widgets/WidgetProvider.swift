@@ -25,7 +25,7 @@ struct BusProvider: TimelineProvider {
     func placeholder(in context: Context) -> BusEntry { Self.sampleEntry(kind: kind, family: context.family) }
 
     func getSnapshot(in context: Context, completion: @escaping @Sendable (BusEntry) -> Void) {
-        let e = entry(at: Date(), family: context.family)
+        let e = Self.entry(kind: kind, family: context.family, at: Date())
         completion(e.plan == nil && context.isPreview ? Self.sampleEntry(kind: kind, family: context.family) : e)
     }
 
@@ -40,8 +40,6 @@ struct BusProvider: TimelineProvider {
             completion(timeline)
         }
     }
-
-    private func entry(at date: Date, family: WidgetFamily) -> BusEntry { Self.entry(kind: kind, family: family, at: date) }
 
     static func slotID(kind: String, family: WidgetFamily) -> String? {
         switch (kind, family) {

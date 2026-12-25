@@ -32,12 +32,6 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         await FakeServer.signOut()
     }
 
-    private var beingSetUp: String {
-        onIPad
-            ? L("This iPad is already being set up, so that link can't pair it.")
-            : L("This phone is already being set up, so that link can't pair it.")
-    }
-
     private func openLink(_ code: String = "ABC234") async {
         FakeServer.hold(checking)
         let before = FakeServer.waiting(checking)
@@ -92,7 +86,7 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         signInByEmail(needsSetup: true)
         await checked()
         XCTAssertNil(welcome.pendingPair)
-        XCTAssertEqual(welcome.pairError, beingSetUp)
+        XCTAssertEqual(welcome.pairError, WelcomeModel.cannotPair)
     }
 
     func testAQuestionOnScreenGoesOnceThePhoneIsInUse() async {

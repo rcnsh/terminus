@@ -142,11 +142,7 @@ enum TokenStore {
 
     static var gone: Bool { SecItemCopyMatching(query() as CFDictionary, nil) == errSecItemNotFound }
 
-    static func lookup() -> Lookup {
-        lookup(at: Api.base)
-    }
-
-    static func lookup(at base: String) -> Lookup {
+    static func lookup(at base: String = Api.base) -> Lookup {
         var out: CFTypeRef?
         let one = query([kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne], at: base)
         let answer = lookupAnswer(SecItemCopyMatching(one as CFDictionary, &out), data: out as? Data)
