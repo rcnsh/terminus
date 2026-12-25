@@ -66,7 +66,7 @@ enum ProfileLists {
 @MainActor
 @Observable
 final class SetupModel {
-    private(set) var profile: [String: Any]?
+    private(set) var profile: [String: Any]? { didSet { if picked?.stops != homeStops { picked = nil } } }
     private(set) var campus: Campus?
     @ObservationIgnored private var campusChanges = 0
     var message: String?
@@ -75,6 +75,7 @@ final class SetupModel {
     private(set) var devices: [Device]?
     private(set) var pairCode: String?
     private var pairCodeAt = Date()
+    private var onAccountBeforeCode: Set<String>?
     static let pairCodeS: TimeInterval = 10 * 60
     private(set) var busy = false
     private(set) var unplaced: [Unplaced] = []
@@ -149,7 +150,8 @@ final class SetupModel {
         unplaced = []
         devices = nil
         pairCode = nil
-        pickedResidence = nil
+        onAccountBeforeCode = nil
+        picked = nil
         added = nil
         me = nil
         choices = nil
@@ -227,11 +229,11 @@ final class SetupModel {
     var share: String? { profile?["share"] as? String }
     var importedClasses: Int { (profile?["trips"] as? [Any])?.count ?? 0 }
 
-    private var pickedResidence: String?
+    private var picked: Campus.Residence?
 
     var residence: Campus.Residence? {
         let sharing = campus?.residences.filter { $0.stops == homeStops } ?? []
-        return sharing.first { $0.code == pickedResidence } ?? sharing.first
+        return sharing.first { $0.code == picked?.code } ?? sharing.first
     }
 
     struct Limits: Sendable {
@@ -257,6 +259,7 @@ final class SetupModel {
         var unique: [String] = []
         for s in stops where !unique.contains(s) { unique.append(s) }
         let home = Array(unique.prefix(limits.homeStops))
+        picked = nil
         edit { $0["home"] = home.isEmpty ? NSNull() : ["stops": home] }
     }
 
@@ -275,11 +278,11 @@ final class SetupModel {
     func setResidence(_ r: Campus.Residence) {
         let walk = Self.homeWalk(r, within: limits.homeWalkMin)
         let stops = r.stops
-        pickedResidence = r.code
         edit {
             $0["home"] = ["stops": stops]
             $0["homeWalkMin"] = walk
         }
+        picked = homeStops == stops ? r : nil
     }
 
     nonisolated static func homeWalk(_ r: Campus.Residence, within range: ClosedRange<Int>) -> Int {
@@ -777,15 +780,18 @@ final class SetupModel {
         await flush()
     }
 
-    func loadDevices() async {
-        guard let (api, s) = mine() else { return }
+    @discardableResult
+    func loadDevices() async -> [Device]? {
+        guard let (api, s) = mine() else { return nil }
         do {
             let d = try await api.devices()
-            guard current(s) else { return }
+            guard current(s) else { return nil }
             devices = d
+            return d
         } catch {
-            guard current(s) else { return }
+            guard current(s) else { return nil }
             message = failureMessage(error)
+            return nil
         }
     }
 
@@ -807,11 +813,12 @@ final class SetupModel {
         guard let (api, s) = mine() else { return }
         busy = true
         defer { busy = false }
-        if devices == nil { await loadDevices() }
+        let before = await loadDevices()
         guard current(s) else { return }
         do {
             let code = try await api.pairCode()
             guard current(s) else { return }
+            onAccountBeforeCode = before.map { Set($0.map(\.id)) }
             pairCode = code
             pairCodeAt = Date()
             message = nil
@@ -830,7 +837,7 @@ final class SetupModel {
     var added: String?
 
     func waitForNewDevice(every poll: Duration = .seconds(3)) async {
-        var known = devices.map { Set($0.map(\.id)) }
+        var known = onAccountBeforeCode
         let code = pairCode
         let s = session()
         let until = pairCodeAt.addingTimeInterval(Self.pairCodeS)
