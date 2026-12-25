@@ -169,8 +169,8 @@ struct SettingsPaneView: View {
     let pane: SettingsPane
     @Bindable var app: AppModel
     let setup: SetupModel
-    @AppStorage(Appearance.key) private var theme = "auto"
-    @AppStorage(CrashReporter.key) private var sendCrashReports = true
+    @AppStorage(Appearance.key, store: AppData.settings) private var theme = "auto"
+    @AppStorage(CrashReporter.key, store: AppData.settings) private var sendCrashReports = true
     @State private var confirmDelete = false
     @State private var confirmSignOut = false
     @State private var askedIn = 0

@@ -230,7 +230,7 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber, @unchecked Senda
     static let shared = CrashReporter()
     static let key = "sendCrashReports"
 
-    static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+    static var enabled: Bool { AppData.settings.object(forKey: key) as? Bool ?? true }
 
     nonisolated(unsafe) private static var store = CrashReportStore.standard
 

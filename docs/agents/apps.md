@@ -73,11 +73,25 @@ iPhone changes reach users only through a release
   `NearbyAccessibilityTests` reads the app's own accessibility tree, so
   it runs only where the test runner is trusted for accessibility (System
   Settings, Privacy & Security, Accessibility) and is skipped in CI.
+  On your own Mac run `./test.sh [processes]` instead of `swift test`: the
+  same tests in about 20 s, not 90 (18 cores, December 2026).
+  `TokenStoreTests` holds most of the run and is serialised, since its
+  tests share the token folder, `FakeServer` and the model's statics, so the
+  script runs its tests in several processes at once (half the cores, at
+  most 8) beside one process for every other test. It fails when a test
+  fails, and when the processes together ran fewer tests than
+  `swift test list` names. CI still runs `swift test`.
   `swift test` is safe on a Mac with terminus installed: only a process that
-  is terminus gets the real `Application Support` folders and keychain item
-  (`AppData`), and `AppDataTests` runs a plain test run over a home with
-  marker files to show it. It is told apart by its bundle id or executable
-  name, so a test needs no setup of its own for this. With
+  is terminus gets the real `Application Support` folders, keychain item and
+  settings (`AppData`), and `AppDataTests` runs a plain test run over a home
+  with marker files to show it. It is told apart by its bundle id or executable
+  name, so a test needs no setup of its own for this. Every other process
+  keeps its settings in a file in its own temporary folder
+  (`AppData.settings`), so read and write a setting through that, in the app
+  and in a test, never `UserDefaults.standard`: every test process on the Mac
+  shares the standard one, and tests in two processes failed on each other's
+  `anonymous`, `needsSetup`, `addedPlaces` and `soonTrip` until they stopped
+  using it. `AppDataTests` fails on a use of it. With
   `TERMINUS_API_BASE` set, the keychain move's test is skipped.
   `swift run` is not safe in the same way: its executable is `Terminus`, so
   it counts as terminus and, against terminus.run, uses the installed app's
@@ -88,6 +102,9 @@ iPhone changes reach users only through a release
   in it also deletes the installed app's old keychain item, if a version from
   before the token file left one, and crash reports go to the same folder.
   `MapWindowTests` drives a real `MLNMapView` from the vendored MapLibre.
+  A test that waits for the sign-in poll sets the model's `signInPollS` to
+  half a second, since each wait at the shipped 3 s adds 3 s to the run; one
+  that must not see a poll leaves it alone.
 - iPhone (CI, macOS runner), in `apps/ios`: `python3 -I scripts/strings.py
   --check`, `scripts/fetch-maplibre.sh`, `xcodegen generate`, the unit tests
   (`-scheme "Terminus Unit"`, which leaves the UI tests unbuilt) on an iPhone

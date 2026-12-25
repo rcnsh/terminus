@@ -6,6 +6,7 @@ import Testing
 private var tokenA: String { FakeServer.token }
 private var tokenB: String { FakeServer.token + "-b" }
 private let notSaved = "Couldn't save the sign-in on this Mac. Check that there's enough disk space, then try again."
+private let pollSoonS: TimeInterval = 0.5
 
 extension TokenStoreTests {
     @MainActor private func withItsMarkLost(ending outcome: String = "added-email") async -> AppModel {
@@ -220,6 +221,10 @@ extension TokenStoreTests {
         await until(within: 5) { FakeServer.senders("/api/auth/logout").contains(tokenB) }
     }
 
+    @MainActor @Test func theShippedAppAsksAboutASignInEveryThreeSeconds() {
+        #expect(AppModel(snapshot: true).signInPollS == 3)
+    }
+
     @MainActor private func replies(_ path: String, _ status: Int, _ body: String) {
         FakeServer.answer(path, status: status)
         FakeServer.answer(path, to: "", with: body)
@@ -229,6 +234,7 @@ extension TokenStoreTests {
 
     @MainActor @Test(arguments: [true, false]) func aRightCodeSignsInWhicheverReplyComesFirst(_ byTheCode: Bool) async {
         let app = await withItsMarkLost()
+        app.signInPollS = pollSoonS
         defer { leave(app) }
         let (code, poll) = ("/api/auth/app/code", "/api/auth/app/poll")
         if byTheCode { replies(poll, 200, expired) } else { replies(code, 400, expired) }
@@ -248,6 +254,7 @@ extension TokenStoreTests {
     @MainActor @Test(arguments: ["no code", "wrong code", "expired code", "expired code, poll out"])
     func aRequestThatHasExpiredSaysSoOnce(_ how: String) async {
         let app = await withItsMarkLost()
+        app.signInPollS = pollSoonS
         defer { leave(app) }
         let poll = "/api/auth/app/poll"
         replies(poll, 200, how == "expired code" ? #"{"status":"pending"}"# : expired)
@@ -435,6 +442,7 @@ extension TokenStoreTests {
     @MainActor @Test(arguments: ["cancel", "cancel, still to choose", "sign out", "start again"])
     func theLinksSignInIsKeptOrGivenBackWhenItsRequestIsDropped(_ how: String) async {
         let app = how == "start again" ? atTheStart() : await withItsMarkLost()
+        app.signInPollS = pollSoonS
         defer { leave(app) }
         let poll = "/api/auth/app/poll"
         let outcome = how == "cancel, still to choose" ? "choose" : "added-email"
@@ -525,7 +533,10 @@ extension TokenStoreTests {
         defer { leave(app) }
         let path = "/api/auth/app/" + ["code": "code", "link": "poll", "answer": "merge"][how]!
         if how == "answer" { await asksWhichToKeep(app) }
-        if how == "link" { replies(path, 200, approved) }
+        if how == "link" {
+            replies(path, 200, approved)
+            app.signInPollS = pollSoonS
+        }
         FakeServer.hold(path)
         if how != "answer" { await asksForACode(app) }
         if how == "code" { app.enterCode("123456") }
@@ -728,6 +739,7 @@ extension TokenStoreTests {
     @MainActor private func whoseAnswerWasLostAfterALateFailure(of late: String) async -> AppModel {
         let app = await withItsMarkLost(ending: "choose")
         app.anonymous = true
+        app.signInPollS = pollSoonS
         let (code, poll) = ("/api/auth/app/code", "/api/auth/app/poll")
         let choose = #"{"status":"approved","token":"\#(tokenB)","email":"a@example.com","outcome":"choose"}"#
         replies(poll, 200, late == "poll" ? #"{"status":"pending"}"# : choose)
@@ -880,9 +892,10 @@ extension TokenStoreTests {
         L("Your setup is now under %@, so sign in with that email again to carry on.", "a@example.com")
     }
 
-    @MainActor private func whoseRightCodeWasLost(byLink: Bool = false) async -> AppModel {
+    @MainActor private func whoseRightCodeWasLost(byLink: Bool = false, pollingEvery pollS: TimeInterval? = nil) async -> AppModel {
         let app = await withItsMarkLost()
         app.anonymous = true
+        if let pollS { app.signInPollS = pollS }
         let (code, poll) = ("/api/auth/app/code", "/api/auth/app/poll")
         replies(poll, 200, #"{"status":"pending"}"#)
         FakeServer.hold(poll)
@@ -900,7 +913,7 @@ extension TokenStoreTests {
     }
 
     @MainActor @Test(arguments: [true, false]) func aRightCodeWhoseReplyWasLostSaysWhereTheSetupIs(_ byLink: Bool) async {
-        let app = await whoseRightCodeWasLost(byLink: byLink)
+        let app = await whoseRightCodeWasLost(byLink: byLink, pollingEvery: pollSoonS)
         defer { leave(app) }
         await until(within: 8) { app.signInWaiting == nil }
         #expect(!app.paired && TokenStore.read() == nil && app.signedOutReason == underTheEmail)
@@ -935,6 +948,7 @@ extension TokenStoreTests {
     @MainActor @Test func aLostReplyToACodeThatNeverLandedChangesNothing() async {
         let app = await withItsMarkLost()
         app.anonymous = true
+        app.signInPollS = pollSoonS
         defer { leave(app) }
         let poll = "/api/auth/app/poll"
         replies(poll, 200, expired)

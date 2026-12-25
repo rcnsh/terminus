@@ -10,6 +10,7 @@ a window. macOS 14 or later on Apple silicon.
 swift run                                            # against terminus.run
 TERMINUS_API_BASE=http://localhost:8787 swift run    # against the dev stub
 swift test                                           # tests on the API's answer fixtures
+./test.sh                                            # the same tests, split over several processes
 ./build.sh                                           # build/terminus.app
 ./build.sh install                                   # also copy to /Applications and open it
 CHANNEL=beta ./build.sh                              # build/terminus beta.app, for the beta

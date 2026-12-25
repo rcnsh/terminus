@@ -13,7 +13,7 @@ final class LeaveNotifier: NSObject, UNUserNotificationCenterDelegate {
     private static let nowID = "leave-now"
 
     private var center: UNUserNotificationCenter { UNUserNotificationCenter.current() }
-    private let defaults = UserDefaults.standard
+    private let defaults = AppData.settings
     private var generation = 0
     private var reworded = false
 
