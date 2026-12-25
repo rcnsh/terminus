@@ -28,7 +28,7 @@ a time, with nothing heavy beside it. `PERF_PORT=8870` moves them to 8870 to
 8878, and `api.mjs --port N` moves its own to N to N + 8.
 
 ```bash
-node scripts/perf/api.mjs                       # every API route, about a minute
+node scripts/perf/api.mjs                       # every API route, about two minutes
 node scripts/perf/web.mjs --profile wifi        # the web app, about 5 min
 node scripts/perf/web.mjs --profile slow4g      # about 8 min
 node scripts/perf/mac.mjs                       # the Mac app, both profiles
@@ -51,6 +51,107 @@ MapLibre and PMTiles files the map's first opening does.
 A change that moves one sets the new number there, so it's seen in review.
 `web-sw-worker.test.js` holds that a returning launch's files come from the kept
 shell with no network wait.
+
+## Where a run's time goes
+
+Nearly all of a run is the waits it measures and the quiet each of them
+needs first, so the way to wait less is to take less: the part your change
+touches (`--group`, `--unit`, `--only`, `--profile`, `--temp`), the same
+part before and after. Every runner prints how long each of its jobs took.
+
+`api.mjs` and `web.mjs` were timed on 25 December 2026, with other builds
+running on the Mac (load 7 to 23). The apps' runners were read, not run.
+
+**`api.mjs`**, 100 to 160 s:
+
+| Part | Seconds | What fills it |
+| --- | --- | --- |
+| in process, cold and warm | 26 to 78 | 60 batches of 10 tries for each of 38 routes, twice. A batch taken while the processor was slow is taken again ("API" below): on a busy pass a route's 60 took 81 to 258 |
+| `wifi` | 32 | two links at a time, cold (19 s) then warm (12 s). A cold case is ten runs in 0.67 s, then 0.35 s before the canary can vouch for the last |
+| `slow4g` | 41 | eight links at once, five cold and three warm. A cold case is ten runs of 0.46 s: two round trips of handshake, one for the answer |
+
+The `slow4g` links were four cold and four warm and took 50 s, the warm
+ones idle after 21 s. With five and three, every median is within 0.4%
+(cold) and 0.8% (warm) of what it was; two runs of the old split differed
+by 0.3% and 0.9%.
+
+Through the link nothing puts the stub's clock or the accounts back, so
+some answers have the size of whenever their case came up, and the split
+decides when that is. The times don't follow it; `bytes`, `bodyBytes` and
+`compressedBodyBytes` do:
+
+- An answer with arrivals or buses in it follows the clock: `/api/next`,
+  `/api/trip`, `/api/buses`, `/api/arrivals`, `/api/line`, `/api/me/next`,
+  `/api/me/nearby`, `/api/me/stops`, `/api/me/step`. The body of
+  `/api/next`, cold on `slow4g`, is 1,516 bytes in a run of
+  `--profile slow4g` alone, where it was 1,303 with four and four, and 1,526
+  in a whole run. Its ten runs can end as the answer changes (nine of 1,516,
+  then one of 1,303): `bodyBytes` is the first run's, `bytes` the mean of
+  the ten.
+- `/api/me/export` is 1,324 bytes while its account has a push token and
+  1,270 without. `POST` and `DELETE /api/me/push` take their runs on that
+  account on two other links at the same moment, and the one that ends last
+  decides. Both splits gave both sizes.
+- A whole run starts its links when the in-process part ends, which the
+  Mac's load decides. Two whole runs of one commit differed in the body of
+  14 of `wifi`'s 76 results and 16 of `slow4g`'s, and of none of the 76 in
+  process, where each `cold` run starts from a reset and the `warm` ones
+  from the last of them.
+
+So a change in these routes' bytes through the link, between two runs or
+against a result from before the split, says nothing about the Worker.
+Compare their times there, and their sizes in process (`--profile none`).
+
+**`web.mjs`** without `map`: 114 s on `wifi`, four browsers at once, and
+117 to 123 s on `slow4g`, eight at once. `map` runs after them, one browser
+at a time, and wasn't timed (no `dev/map/` there). Seconds for ten runs,
+cold then warm, with `+` where the ten are split between browsers:
+
+| Group | `wifi` | `slow4g` |
+| --- | --- | --- |
+| `landing` | 14, 16 | 32, 28 |
+| `firstRun` | 39, 45 | 36 + 43, 68 |
+| `app` | 43, 52 | 47 + 47, 75 |
+| `app.old` | 26, 20 | 57, 37 |
+| `firstRun.nofix` | 40, 46 | 38 + 53, 68 |
+| `app.nofix` | 12 + 12 + 15, 43 | 18 + 21 + 24, 54 |
+
+- On `wifi`, half of a job is the link being quiet for 300 ms before each
+  tap and each new page (0.32 s a time, 70 times in ten cold visits of
+  `app`), a third is the waits it measures, and a tenth the canary, 0.36 s
+  a visit. On `slow4g` half is the waits it measures and two fifths the
+  quiet, which takes 0.3 to 0.6 s there. A browser starts once a job, in
+  0.1 to 0.5 s.
+- On `slow4g` the jobs add up to 746 s, 93 s over eight browsers at best.
+  They take longer because the longest, the warm visits of `app` and of
+  both `firstRun`s, don't all start first. Starting the longest first would
+  save about 20 s and isn't done: it changes which jobs run beside which,
+  and a busy Mac can't show that the times stay where they were.
+- As a `slow4g` run starts, eight links ask the stub for the 45 files of
+  `/app/` in the same moment, probably more connections than its queue
+  takes (128, `kern.ipc.somaxconn`). Some are reset, the link answers 502,
+  and four or five first visits are taken again (in both runs).
+
+**The apps' runners**, from their code:
+
+- **Android**, 50 to 55 minutes: twenty jobs (ten units, two profiles),
+  each of which installs the app again and compiles it, and most sign in
+  through the screen, before the first run. A tap is the link quiet for
+  300 ms, a `simlock adb` call to set the location and an `agent-device`
+  one to press. `widget` waits for an alarm set 17 to 24 s ahead, twice a
+  run, which leaves time to open the app again and send it Home first.
+- **iPhone**: a cold run is a new process, started by five calls to
+  `simlock simctl` (0.2 s each at least, timed with `list devices`) and
+  handed back to `agent-device` by two of its own. `openKnown` waits 70 s
+  a run, 12 minutes a profile, for the fix to be that old: name the other
+  groups with `--group` unless the change is about location at a launch.
+- **Mac**, about half an hour: 120 visits a profile, each a new process.
+  Before each tap the link is quiet for 300 ms and the runner waits 300 ms
+  more (`SETTLE_MS`), 15 times in a visit of `app`. Without `--bin` it
+  builds the bench app first.
+
+Before shortening one of these waits, time the job with a device in hand
+and show the paths' times didn't move.
 
 ## The link
 
