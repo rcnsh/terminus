@@ -7,7 +7,11 @@ private let (morning, gapHome, afternoon, home) = ("4:600:UTOWN", "gap-home:UTOW
 private let whole = [morning, gapHome, afternoon, home]
 
 @MainActor final class LateListTests: XCTestCase {
+    private static var made = 0
+    private static var token: String { "\(made)-first" }
+    private static var secondToken: String { "\(made)-second" }
     private let real = Locator.shared
+    private var last: AppModel?
 
     override func setUp() async throws {
         AppModel.shared.clearLocal()
@@ -15,6 +19,7 @@ private let whole = [morning, gapHome, afternoon, home]
     }
 
     override func tearDown() async throws {
+        last?.clearLocal()
         for line in [signal, FakeServer.day] { FakeServer.release(line) }
         await FakeServer.signOut()
         Locator.shared = real
@@ -35,10 +40,13 @@ private let whole = [morning, gapHome, afternoon, home]
     private func reply(_ data: Data) -> FakeServer.Reply { .init(body: String(decoding: data, as: UTF8.self)) }
 
     private func today(kept: Bool = true) async throws -> AppModel {
+        for old in [last, AppModel.shared] { old?.clearLocal() }
         for line in [signal, FakeServer.day] { FakeServer.release(line) }
         await FakeServer.quiet(for: 0.1)
         FakeServer.start(FakeServer.account)
-        TokenStore.save("test-token")
+        Self.made += 1
+        FakeServer.holdOnly(tokensStarting: "\(Self.made)-")
+        TokenStore.save(Self.token)
         ServerClock.assume(skew: parseISODate("2026-08-27T01:00:00Z")!.timeIntervalSinceNow)
         KeptClock.keep()
         Shared.lastDay = nil
@@ -47,6 +55,7 @@ private let whole = [morning, gapHome, afternoon, home]
         FakeServer.reply(signal, reply(try answer("class-walk")))
         FakeServer.reply(FakeServer.day, reply(try list()))
         let app = AppModel()
+        last = app
         XCTAssertEqual(shown(app), kept ? whole : nil)
         return app
     }
@@ -221,7 +230,7 @@ private let whole = [morning, gapHome, afternoon, home]
     func testTheNextAccountsListIsWhole() async throws {
         let app = try await today()
         try await remove(afternoon, from: app)
-        app.signedIn(token: "second-token", anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
         await askForAList(app)
         await release(FakeServer.day, FakeServer.waiting(FakeServer.day) - 1, say: reply(try list()))
         XCTAssertEqual(shown(app), whole)
@@ -369,7 +378,7 @@ private let whole = [morning, gapHome, afternoon, home]
         let other = try await today()
         try await remove(afternoon, from: other)
         await release(signal, 0, say: reply(try answer("class-walk")))
-        other.signedIn(token: "second-token", anonymous: false, email: "b@u.nus.edu")
+        other.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
         KeptClock.keep()
         Shared.lastDay = try list()
         assertKept(whole, "the next account's")
@@ -385,7 +394,7 @@ private let whole = [morning, gapHome, afternoon, home]
 
         _ = try await today()
         let shared = AppModel.shared
-        shared.signedIn(token: "test-token", anonymous: true)
+        shared.signedIn(token: Self.token, anonymous: true)
         await askForAList(shared)
         await release(FakeServer.day, FakeServer.waiting(FakeServer.day) - 1, say: reply(try list()))
         XCTAssertEqual(shown(shared), whole)
@@ -620,7 +629,7 @@ private let whole = [morning, gapHome, afternoon, home]
     func testTheNextAccountsDayIsNotSkipped() async throws {
         let app = try await today()
         try await skipTheDay(app)
-        app.signedIn(token: "second-token", anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
         KeptClock.keep()
         await askForAList(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -631,7 +640,7 @@ private let whole = [morning, gapHome, afternoon, home]
     func testTheLastAccountsSkipThatComesLateSkipsNothing() async throws {
         let other = try await today()
         await press(away, on: other)
-        other.signedIn(token: "second-token", anonymous: false, email: "b@u.nus.edu")
+        other.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
         KeptClock.keep()
         await askForAList(other)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -827,7 +836,7 @@ private let whole = [morning, gapHome, afternoon, home]
         await release(signal, 0, say: reply(try answer("class-walk")))
         await out(FakeServer.day, 1)
         await undo(on: app)
-        app.signedIn(token: "second-token", anonymous: false, email: "b@u.nus.edu")
+        app.signedIn(token: Self.secondToken, anonymous: false, email: "b@u.nus.edu")
         KeptClock.keep()
         await askForAList(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -881,7 +890,7 @@ private let whole = [morning, gapHome, afternoon, home]
             FakeServer.hold(FakeServer.next)
             defer { FakeServer.release(FakeServer.next) }
             let app = AppModel.shared
-            app.signedIn(token: "test-token", anonymous: true)
+            app.signedIn(token: Self.token, anonymous: true)
             KeptClock.keep()
             await askForAList(app)
             await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -907,7 +916,7 @@ private let whole = [morning, gapHome, afternoon, home]
             let app = AppModel.shared
             FakeServer.hold(FakeServer.next)
             defer { FakeServer.release(FakeServer.next) }
-            app.signedIn(token: "test-token", anonymous: true)
+            app.signedIn(token: Self.token, anonymous: true)
             KeptClock.keep()
             await askForAList(app)
             let lists = FakeServer.waiting(FakeServer.day)
@@ -944,7 +953,7 @@ private let whole = [morning, gapHome, afternoon, home]
         _ = try await today(kept: false)
         let app = AppModel.shared
         ServerClock.assume(skew: parseISODate("2026-08-26T14:00:00Z")!.timeIntervalSinceNow)
-        app.signedIn(token: "test-token", anonymous: true)
+        app.signedIn(token: Self.token, anonymous: true)
         KeptClock.keep()
         await askForAList(app)
         await release(FakeServer.day, newest(FakeServer.day), say: reply(try list(date: "2026-08-26")))
@@ -979,7 +988,7 @@ private let whole = [morning, gapHome, afternoon, home]
             FakeServer.hold(FakeServer.next)
             defer { FakeServer.release(FakeServer.next) }
             let app = AppModel.shared
-            app.signedIn(token: "test-token", anonymous: true)
+            app.signedIn(token: Self.token, anonymous: true)
             KeptClock.keep()
             await askForAList(app)
             await release(FakeServer.day, newest(FakeServer.day), say: reply(try list()))
@@ -1012,7 +1021,7 @@ private let whole = [morning, gapHome, afternoon, home]
         FakeServer.hold(FakeServer.next)
         defer { FakeServer.release(FakeServer.next) }
         let app = AppModel.shared
-        app.signedIn(token: "test-token", anonymous: true)
+        app.signedIn(token: Self.token, anonymous: true)
         await FakeServer.until("Now asks") { FakeServer.waiting(FakeServer.next) >= 1 }
         let skip = Task { await TripSync.skip(trip: afternoon, shownAt: Date()) }
         await out(signal, 1)
