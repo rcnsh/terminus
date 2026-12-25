@@ -14,7 +14,10 @@ class QuietWork(
     p: Processor,
     r: androidx.work.impl.constraints.trackers.Trackers,
 ) : WorkManagerImpl(c, k, t, d, s, p, r) {
-    override fun enqueue(requests: List<WorkRequest>): Operation = none()
+    override fun enqueue(requests: List<WorkRequest>): Operation {
+        queued += requests
+        return none()
+    }
 
     override fun enqueueUniqueWork(name: String, policy: ExistingWorkPolicy, requests: List<OneTimeWorkRequest>): Operation = none()
 
@@ -24,6 +27,8 @@ class QuietWork(
     override fun cancelUniqueWork(name: String): Operation = none()
 
     companion object {
+        val queued = java.util.Collections.synchronizedList(mutableListOf<WorkRequest>())
+
         private fun none(): Operation =
             java.lang.reflect.Proxy.newProxyInstance(Operation::class.java.classLoader, arrayOf(Operation::class.java)) { _, _, _ -> null }
                 as Operation
