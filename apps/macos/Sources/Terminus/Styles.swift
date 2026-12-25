@@ -24,7 +24,7 @@ extension Color {
     static let warn = themed(light: 0x92400E, dark: 0xFBBF24)
     static let bad = themed(light: 0xB91C1C, dark: 0xF87171)
 
-    private static func themed(light: UInt32, dark: UInt32) -> Color {
+    static func themed(light: UInt32, dark: UInt32) -> Color {
         Color(
             nsColor: NSColor(name: nil) { appearance in
                 NSColor(rgb: appearance.bestMatch(from: [.darkAqua, .vibrantDark]) != nil ? dark : light)

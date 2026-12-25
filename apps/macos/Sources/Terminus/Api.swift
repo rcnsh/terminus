@@ -7,21 +7,13 @@ struct Place: Decodable, Hashable {
 }
 
 struct NextAnswer: Decodable {
-    struct Stop: Decodable {
-        let code: String
-        let name: String
-    }
     struct Dest: Decodable {
         let to: String?
         let label: String
-        let why: String
-        let place: Bool?
     }
 
     let label: String
     let detail: String
-    let alt: String?
-    let stop: Stop?
     let quality: String
     let asOf: String?
     let mode: String?
@@ -31,7 +23,6 @@ struct NextAnswer: Decodable {
     let arrived: Bool
     let refreshAt: String?
     let timing: Timing?
-    let arrivals: [ArrivalLite]?
     let leave: Leave?
     let card: Card?
     let walkSpeedMs: Double?
@@ -40,17 +31,11 @@ struct NextAnswer: Decodable {
     struct Timing: Decodable {
         let status: String?
         let text: String?
-        let classAt: String?
-        let reachAt: String?
     }
     struct Leave: Decodable {
         let at: String
-        let estimated: Bool?
         let svc: String?
-        let stop: String?
         let board: String?
-        let arrive: String?
-        let note: String?
     }
     struct Card: Decodable {
         let kind: String
@@ -164,7 +149,6 @@ struct NextAnswer: Decodable {
         let arriveText: String?
         let arriveWhere: String?
         let backupText: String?
-        let summary: String?
         let bus: Bus?
         struct Bus: Decodable {
             let svc: String
@@ -179,7 +163,7 @@ struct NextAnswer: Decodable {
         }
 
         enum CodingKeys: String, CodingKey {
-            case title, byText, walkText, rideText, walkEndText, arriveText, arriveWhere, backupText, summary, bus, change
+            case title, byText, walkText, rideText, walkEndText, arriveText, arriveWhere, backupText, bus, change
         }
 
         init(from d: Decoder) throws {
@@ -193,7 +177,6 @@ struct NextAnswer: Decodable {
             arriveText = s(.arriveText)
             arriveWhere = s(.arriveWhere)
             backupText = s(.backupText)
-            summary = s(.summary)
             bus = try? c.decodeIfPresent(Bus.self, forKey: .bus)
             change = bus == nil ? nil : try? c.decodeIfPresent(Change.self, forKey: .change)
         }
@@ -201,7 +184,6 @@ struct NextAnswer: Decodable {
 
     struct Ride: Decodable {
         struct Stop: Decodable, Hashable {
-            let code: String?
             let name: String
         }
         let svc: String
@@ -210,7 +192,6 @@ struct NextAnswer: Decodable {
         let arrive: String
         let change: Change?
         struct Change: Decodable {
-            let svc: String
             let text: String
         }
 
@@ -243,16 +224,13 @@ struct NextAnswer: Decodable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case label, detail, alt, stop, quality, asOf, mode, dest, places, departsAt, refreshAt, timing, arrivals, arrived, leave, card,
-            walkSpeedMs
+        case label, detail, quality, asOf, mode, dest, places, departsAt, refreshAt, timing, arrived, leave, card, walkSpeedMs
     }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         label = try c.decode(String.self, forKey: .label)
         detail = (try? c.decodeIfPresent(String.self, forKey: .detail)) ?? ""
-        alt = try? c.decodeIfPresent(String.self, forKey: .alt)
-        stop = try? c.decodeIfPresent(Stop.self, forKey: .stop)
         quality = (try? c.decodeIfPresent(String.self, forKey: .quality)) ?? "unknown"
         asOf = try? c.decodeIfPresent(String.self, forKey: .asOf)
         mode = try? c.decodeIfPresent(String.self, forKey: .mode)
@@ -261,15 +239,10 @@ struct NextAnswer: Decodable {
         departsAt = try? c.decodeIfPresent(String.self, forKey: .departsAt)
         refreshAt = try? c.decodeIfPresent(String.self, forKey: .refreshAt)
         timing = try? c.decodeIfPresent(Timing.self, forKey: .timing)
-        arrivals = c.lenientList(ArrivalLite.self, forKey: .arrivals)
         arrived = (try? c.decodeIfPresent(Bool.self, forKey: .arrived)) ?? false
         leave = try? c.decodeIfPresent(Leave.self, forKey: .leave)
         card = try? c.decodeIfPresent(Card.self, forKey: .card)
         walkSpeedMs = try? c.decodeIfPresent(Double.self, forKey: .walkSpeedMs)
-    }
-    struct ArrivalLite: Decodable {
-        let svc: String
-        let crowd: String?
     }
 
     var departure: Date? { departsAt.flatMap(parseISODate) }
@@ -293,17 +266,13 @@ struct NextAnswer: Decodable {
 
     var isClassPlan: Bool { card?.kind == "class" }
     var isFree: Bool { mode == "free" }
-    var tripUnderWay: Bool { ["heading", "waiting", "riding", "missed"].contains(card?.phase ?? "idle") }
     var nextChange: Date? { card?.nextChangeAt.flatMap(parseISODate) }
     func leaveHeadline(now: Date = ServerClock.now) -> String? {
         guard let at = leaveAt else { return nil }
         if card?.phase == "waiting" { return card?.leaveBy }
         return now >= at ? L("Leave now") : card?.leaveBy
     }
-    var catchHow: String? { card?.catch }
-    var catchArrive: String? { card?.arrive }
     var leaveLate: Bool { card?.late ?? false }
-    var goNowLine: String? { card?.goNow }
     var crowdText: String? {
         guard let c = card?.crowd else { return nil }
         return detail.localizedCaseInsensitiveContains(c) ? nil : c
@@ -689,7 +658,6 @@ struct DayPlan: Decodable {
     struct Item: Decodable, Identifiable {
         struct Leave: Decodable {
             let at: String
-            let estimated: Bool?
             let svc: String?
             let stop: String?
         }
@@ -1191,11 +1159,8 @@ struct Api {
         try await feedback(kind: "other", note: note)
     }
 
-    private func feedback(kind: String, note: String, reason: String? = nil, context: Any? = nil, extra: [String: String] = [:])
-        async throws
-    {
+    private func feedback(kind: String, note: String, reason: String? = nil, context: Any? = nil) async throws {
         var body: [String: Any] = ["kind": kind, "note": note, "platform": "mac"]
-        body.merge(extra) { a, _ in a }
         if let reason { body["reason"] = reason }
         if let v = Api.version { body["appVersion"] = v }
         if let context { body["context"] = context }

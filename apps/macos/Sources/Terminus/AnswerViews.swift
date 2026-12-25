@@ -28,16 +28,16 @@ struct AnswerDetail: View {
                     NextClass(answer: a)
                     Row(icon: "location", text: L("Buses near you are under Nearby.")).foregroundStyle(.secondary)
                 } else if a.isClassPlan {
-                    if let c = a.catchHow {
+                    if let c = a.card?.catch {
                         Row(icon: a.leave?.svc == nil ? "figure.walk" : "bus.fill", text: c).fontWeight(.semibold).foregroundStyle(
                             a.leaveLate ? Color.bad : Color.primary)
                     }
-                    if let arrive = a.catchArrive {
+                    if let arrive = a.card?.arrive {
                         Row(icon: "flag.checkered", text: arrive).foregroundStyle(a.leaveLate ? Color.bad : Color.secondary)
                     }
                     if let note = a.card?.note { Row(icon: "person.3.fill", text: note).foregroundStyle(.secondary) }
                     if let e = a.card?.estimate { Row(icon: "info.circle", text: e).foregroundStyle(.secondary) }
-                    if let g = a.goNowLine { Row(icon: "bus", text: g).foregroundStyle(.secondary) }
+                    if let g = a.card?.goNow { Row(icon: "bus", text: g).foregroundStyle(.secondary) }
                 } else if a.card?.upcoming != nil {
                     NextClass(answer: a)
                 } else if let j = a.card?.journey {

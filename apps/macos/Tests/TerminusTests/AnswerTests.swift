@@ -4,19 +4,15 @@ import Testing
 @testable import Terminus
 
 private let goldensFrom = parseISODate("2026-08-27T01:00:00Z")!
+private let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../fixtures/answers")
+    .standardized
 
 private func golden(_ name: String) throws -> NextAnswer {
-    let dir = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("../../fixtures/answers").standardized
     let data = try Data(contentsOf: dir.appendingPathComponent("\(name).json"))
     return try JSONDecoder().decode(NextAnswer.self, from: data)
 }
 
 func goldenNames() -> [String] {
-    let dir = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("../../fixtures/answers").standardized
     let names = { (sub: String) in
         ((try? FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent(sub).path)) ?? [])
             .filter { $0.hasSuffix(".json") }
@@ -31,9 +27,6 @@ func goldenNames() -> [String] {
 
 @Test(arguments: goldenNames())
 func everyGoldenAnswerDecodes(name: String) throws {
-    let dir = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("../../fixtures/answers").standardized
     let data = try Data(contentsOf: dir.appendingPathComponent("\(name).json"))
     let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
     if json["stops"] != nil {
@@ -84,9 +77,9 @@ func everyGoldenAnswerDecodes(name: String) throws {
 @Test func classCardLinesComeFromTheServer() throws {
     let a = try golden("class-bus")
     #expect(a.isClassPlan)
-    #expect(a.catchHow == "Catch the ~09:42 R2 at PGP")
-    #expect(a.catchArrive == "Arrive ~09:51 · 9 min early")
-    #expect(a.goNowLine == "Or go now: R2 at 09:06 · arrive 09:15")
+    #expect(a.card?.catch == "Catch the ~09:42 R2 at PGP")
+    #expect(a.card?.arrive == "Arrive ~09:51 · 9 min early")
+    #expect(a.card?.goNow == "Or go now: R2 at 09:06 · arrive 09:15")
     #expect(a.card?.crowd == "Crowding: medium")
     let at = try #require(a.leaveAt)
     #expect(a.leaveHeadline(now: at.addingTimeInterval(-1)) == "Leave by ~09:36")
@@ -141,10 +134,11 @@ func theNextClassComesWithTheCard(name: String) throws {
 
 private func nearbyFixture() throws -> [NearbyStop] {
     struct R: Decodable { let stops: [NearbyStop] }
-    let dir = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("../../fixtures/answers").standardized
     return try JSONDecoder().decode(R.self, from: Data(contentsOf: dir.appendingPathComponent("nearby-list.json"))).stops
+}
+
+private func nearby(_ json: String) throws -> [NearbyStop] {
+    try JSONDecoder().decode([NearbyStop].self, from: Data(json.utf8))
 }
 
 @Test func nearbyWritesTheNextThreeBuses() throws {
@@ -204,24 +198,17 @@ private func nearbyFixture() throws -> [NearbyStop] {
 @Test func nearbysFootSaysWhatATildeMeans() throws {
     let stops = try nearbyFixture()
     #expect(NearbyBoard.foot(stops) == ["~ is a guess from the timetable, not a live time."])
-    let plain = try JSONDecoder().decode(
-        [NearbyStop].self,
-        from: Data(#"[{"stop":{"code":"A","name":"A"},"walkS":60,"board":[{"svc":"D1","etaS":240,"quality":"live"}]}]"#.utf8))
+    let plain = try nearby(#"[{"stop":{"code":"A","name":"A"},"walkS":60,"board":[{"svc":"D1","etaS":240,"quality":"live"}]}]"#)
     #expect(NearbyBoard.foot(plain) == [])
     let now = { (q: String) in
-        try JSONDecoder().decode(
-            [NearbyStop].self,
-            from: Data(
-                #"[{"stop":{"code":"A","name":"A"},"walkS":60,"board":[{"svc":"D1","etaS":20,"eta":"\#(q == "live" ? "now" : "~1 min")","quality":"\#(q)"}]}]"#
-                    .utf8))
+        try nearby(
+            #"[{"stop":{"code":"A","name":"A"},"walkS":60,"board":[{"svc":"D1","etaS":20,"eta":"\#(q == "live" ? "now" : "~1 min")","quality":"\#(q)"}]}]"#
+        )
     }
     #expect(NearbyBoard.foot(try now("scheduled")) == ["~ is a guess from the timetable, not a live time."])
     #expect(NearbyBoard.foot(try now("live")) == [])
-    let off = try JSONDecoder().decode(
-        [NearbyStop].self,
-        from: Data(
-            #"[{"stop":{"code":"A","name":"A"},"walkS":60,"available":false,"board":[{"svc":"D1","etaS":240,"quality":"scheduled"}]}]"#
-                .utf8))
+    let off = try nearby(
+        #"[{"stop":{"code":"A","name":"A"},"walkS":60,"available":false,"board":[{"svc":"D1","etaS":240,"quality":"scheduled"}]}]"#)
     #expect(NearbyBoard.foot(off) == [])
 }
 
@@ -231,10 +218,7 @@ private func nearbyFixture() throws -> [NearbyStop] {
     #expect(l.scale == 1)
     #expect(l.badge >= NearbyLayout.badgeMin)
     let short = NearbyLayout(
-        try JSONDecoder().decode(
-            [NearbyStop].self,
-            from: Data(#"[{"stop":{"code":"A","name":"A"},"walkS":60,"board":[{"svc":"K","etaS":240,"quality":"live"}]}]"#.utf8)),
-        rowWidth: nil)
+        try nearby(#"[{"stop":{"code":"A","name":"A"},"walkS":60,"board":[{"svc":"K","etaS":240,"quality":"live"}]}]"#), rowWidth: nil)
     #expect(short.badge == NearbyLayout.badgeMin)
     #expect(NearbyLayout.badgeMin < 40)
     let rows = stops.flatMap(\.board)
@@ -248,11 +232,9 @@ private func nearbyFixture() throws -> [NearbyStop] {
         #expect(l.columns[i] >= widest)
     }
     let wide = NearbyLayout(
-        try JSONDecoder().decode(
-            [NearbyStop].self,
-            from: Data(
-                #"[{"stop":{"code":"A","name":"A"},"walkS":60,"board":[{"svc":"K","etaS":240,"quality":"live"},{"svc":"188e","paid":true,"etaS":240,"quality":"live"}]}]"#
-                    .utf8)), rowWidth: nil)
+        try nearby(
+            #"[{"stop":{"code":"A","name":"A"},"walkS":60,"board":[{"svc":"K","etaS":240,"quality":"live"},{"svc":"188e","paid":true,"etaS":240,"quality":"live"}]}]"#
+        ), rowWidth: nil)
     #expect(wide.badge >= NearbyLayout.width("188e $", NearbyLayout.badgeFont()) + 2 * NearbyLayout.badgePadding)
     #expect(wide.badge > l.badge, "a public bus's $ widens every badge")
 }
@@ -323,9 +305,6 @@ private func nearbyFixture() throws -> [NearbyStop] {
 }
 
 private func goldenEdited(_ name: String, _ edit: (inout [String: Any]) -> Void) throws -> NextAnswer {
-    let dir = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("../../fixtures/answers").standardized
     var o = try #require(
         try JSONSerialization.jsonObject(with: Data(contentsOf: dir.appendingPathComponent("\(name).json"))) as? [String: Any])
     edit(&o)
@@ -345,7 +324,6 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     let card = try #require(a.card, "the card survives")
     #expect(card.actions?.map(\.id) == ["skipped"], "only the broken action is left out")
     #expect(card.glance == "R2 09:06")
-    #expect(a.tripUnderWay)
 }
 
 @Test func brokenNestedPartsOfTheCardAreLeftOut() throws {
@@ -383,7 +361,6 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     }
     #expect(a.card?.phase == "boarding")
     #expect(a.quality == "predicted")
-    #expect(!a.tripUnderWay)
     #expect(a.leaveHeadline(now: .distantPast) == "Leave by ~09:36")
     #expect(Header.dotColor(a.quality, error: false, nearby: false) == .gray)
     #expect(Header.dotColor("live", error: false, nearby: false) == .green)
@@ -552,9 +529,6 @@ extension TokenStoreTests {
 }
 
 @Test func todaysLinesComeFromTheServer() throws {
-    let dir = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("../../fixtures/answers").standardized
     let day = try JSONDecoder().decode(DayPlan.self, from: Data(contentsOf: dir.appendingPathComponent("day.json")))
     #expect(day.items[0].line == "Leave by ~09:36 · R2 from PGP")
     #expect(day.items[1].title == "Home, from UTown")
@@ -575,10 +549,7 @@ extension TokenStoreTests {
         }
         let destinations: Section
     }
-    let dir = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("../../fixtures").standardized
-    let f = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: dir.appendingPathComponent("search.json"))).destinations
+    let f = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: dir.appendingPathComponent("../search.json"))).destinations
     #expect(!f.queries.isEmpty)
     for c in f.queries {
         let got = rankDestinations(f.index, c.q, max: f.limit).map { "\($0.kind):\($0.code)" }
