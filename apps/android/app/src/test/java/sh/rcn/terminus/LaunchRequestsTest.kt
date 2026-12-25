@@ -7,7 +7,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -134,11 +133,7 @@ class LaunchRequestsTest {
             get() = asked.sorted()
     }
 
-    private fun on(phone: (CoroutineScope) -> Phone, test: suspend Phone.() -> Unit): Unit = runBlocking {
-        val job = Job(coroutineContext[Job])
-        phone(CoroutineScope(coroutineContext + job)).test()
-        job.cancel()
-    }
+    private fun on(phone: (CoroutineScope) -> Phone, test: suspend Phone.() -> Unit) = onScope(phone, test)
 
     private val once = listOf("day", "me", "next", "profile")
 

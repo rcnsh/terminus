@@ -55,12 +55,7 @@ object Pull {
 
     fun inS(atMs: Long?, nowMs: Long): Int? = atMs?.takeIf { it > nowMs }?.let { ((it - nowMs + 999) / 1000).toInt().coerceAtLeast(1) }
 
-    fun outcome(fetched: Boolean, ok: Boolean): PullOutcome =
-        when {
-            !fetched -> PullOutcome.UpToDate
-            ok -> PullOutcome.Updated
-            else -> PullOutcome.Failed
-        }
+    fun outcome(ok: Boolean): PullOutcome = if (ok) PullOutcome.Updated else PullOutcome.Failed
 
     fun minShowMs(outcome: PullOutcome): Long = if (outcome == PullOutcome.UpToDate) QUICK_MS else MIN_SHOW_MS
 
@@ -364,10 +359,7 @@ class PullMotion(var scene: PullScene, var calm: Boolean = false) {
 
     private fun stepDriving(dt: Float) {
         alpha = if (scene.home == null && (phase == Phase.Closing || phase == Phase.Cancel) && drive != Drive.Follow) signGrow else 1f
-        when (drive) {
-            Drive.Follow -> busX = Pull.busX(Pull.progress(pull), scene.from, scene.stop)
-            else -> drive(dt)
-        }
+        drive(dt)
         val step = dt.coerceAtLeast(1 / 240f)
         val v = (busX - lastX) / step
         lastX = busX
@@ -396,7 +388,7 @@ class PullMotion(var scene: PullScene, var calm: Boolean = false) {
 
     private fun drive(dt: Float) {
         when (drive) {
-            Drive.Follow -> Unit
+            Drive.Follow -> busX = Pull.busX(Pull.progress(pull), scene.from, scene.stop)
             Drive.Boarding -> {
                 busX = scene.stop
                 val s = driveMs

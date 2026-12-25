@@ -55,9 +55,8 @@ class PullTest {
 
     @Test
     fun thePillSaysWhatHappened() {
-        assertEquals(PullOutcome.UpToDate, Pull.outcome(fetched = false, ok = false))
-        assertEquals(PullOutcome.Updated, Pull.outcome(fetched = true, ok = true))
-        assertEquals(PullOutcome.Failed, Pull.outcome(fetched = true, ok = false))
+        assertEquals(PullOutcome.Updated, Pull.outcome(ok = true))
+        assertEquals(PullOutcome.Failed, Pull.outcome(ok = false))
         assertEquals(600L, Pull.minShowMs(PullOutcome.UpToDate))
         assertEquals(700L, Pull.minShowMs(PullOutcome.Updated))
     }

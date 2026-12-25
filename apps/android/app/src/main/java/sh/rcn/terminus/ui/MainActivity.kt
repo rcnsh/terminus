@@ -457,22 +457,15 @@ private fun App(
     }
     acct.sharedLink?.let { link ->
         if (state.paired && !setup) {
-            AlertDialog(
-                onDismissRequest = account::dismissShared,
-                title = { Text(stringResource(R.string.import_timetable_title)) },
-                text = { Text(stringResource(R.string.import_timetable_text)) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            account.import(link)
-                            go(Tab.Settings)
-                        }
-                    ) {
-                        Text(stringResource(R.string.import_action))
-                    }
-                },
-                dismissButton = { TextButton(onClick = account::dismissShared) { Text(stringResource(R.string.cancel)) } },
-            )
+            ConfirmDialog(
+                stringResource(R.string.import_timetable_title),
+                stringResource(R.string.import_timetable_text),
+                stringResource(R.string.import_action),
+                onDismiss = account::dismissShared,
+            ) {
+                account.import(link)
+                go(Tab.Settings)
+            }
         }
     }
     state.pendingPair?.let { p ->
@@ -602,10 +595,10 @@ private fun Tabs(
                     val visible = fadedIn(FADE_DELAY_MS)
                     saved.SaveableStateProvider(t.name) {
                         CompositionLocalProvider(LocalFadedIn provides visible) {
+                            if (t != Tab.Settings) LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
                             when (t) {
                                 Tab.Map ->
                                     Box(Modifier.fillMaxSize().padding(bottom = if (rail) 0.dp else inner.calculateBottomPadding())) {
-                                        LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
                                         val publicBuses = acct.profile?.publicBuses == true
                                         SideEffect { map.publicBuses = publicBuses }
                                         MapScreen(
@@ -655,7 +648,6 @@ private fun Tabs(
                                     }
                                 Tab.Buses ->
                                     Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
-                                        LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
                                         BusesScreen(
                                             buses,
                                             insets = inner,
@@ -690,13 +682,11 @@ private fun Tabs(
                                     }
                                 Tab.Now ->
                                     Box(Modifier.fillMaxSize().consumeWindowInsets(inner).imePadding()) {
-                                        LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
                                         if (state.askedAt != null) MapAheadOfTime(map)
                                         MainScreen(state, vm, insets = inner, email = acct.email, onAddEmail = onAddEmail)
                                     }
                                 Tab.Nearby ->
                                     Box(Modifier.fillMaxSize().consumeWindowInsets(inner)) {
-                                        LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
                                         NearbyScreen(
                                             state,
                                             vm,

@@ -2,7 +2,6 @@ package sh.rcn.terminus.widget
 
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -86,19 +85,17 @@ internal fun WidgetBar(width: Dp, height: Dp, inks: Inks) {
     Box(GlanceModifier.width(width).height(height).cornerRadius(6.dp).background(inks.chip)) {}
 }
 
-private fun solid(argb: Long) = ColorProvider(Color(argb))
-
 @Composable
 internal fun Badge(svc: String, color: Long, paid: Boolean = false, big: Boolean = false) {
     Box(
         GlanceModifier.cornerRadius(if (big) 9.dp else 6.dp)
-            .background(solid(color))
+            .background(fixed(color))
             .padding(horizontal = if (big) 8.dp else 6.dp, vertical = if (big) 4.dp else 1.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             if (paid) "$svc $" else svc,
-            style = TextStyle(color = solid(Ink.on(color)), fontWeight = FontWeight.Bold, fontSize = if (big) 16.sp else 12.sp),
+            style = TextStyle(color = fixed(Ink.on(color)), fontWeight = FontWeight.Bold, fontSize = if (big) 16.sp else 12.sp),
             maxLines = 1,
         )
     }
@@ -134,7 +131,6 @@ internal fun Small(
 
 @Composable
 internal fun SubLine(face: Face, inks: Inks) {
-    if (face.sub == null && face.pill == null) return
     Row(GlanceModifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         face.sub?.let { Small(it, inks.muted, 12.sp, modifier = GlanceModifier.defaultWeight()) }
         face.pill?.let {
@@ -156,14 +152,18 @@ internal fun LegRow(leg: Leg, inks: Inks, size: TextUnit = 13.sp) {
 }
 
 @Composable
-internal fun RefreshButton(action: Action, inks: Inks, side: Dp = 32.dp) {
+internal fun RefreshButton(action: Action, inks: Inks, side: Dp = 32.dp) =
+    RoundButton(R.drawable.ic_refresh, L.s(R.string.refresh), action, inks, side)
+
+@Composable
+internal fun RoundButton(icon: Int, said: String, action: Action, inks: Inks, side: Dp) {
     Box(
-        GlanceModifier.size(side + 8.dp).semantics { contentDescription = L.s(R.string.refresh) }.clickable(action),
+        GlanceModifier.size(side + 8.dp).semantics { contentDescription = said }.clickable(action),
         contentAlignment = Alignment.Center,
     ) {
         Box(GlanceModifier.size(side).cornerRadius(side / 2).background(inks.chip), contentAlignment = Alignment.Center) {
             Image(
-                ImageProvider(R.drawable.ic_refresh),
+                ImageProvider(icon),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(inks.ink),
                 modifier = GlanceModifier.size(side / 2),

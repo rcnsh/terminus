@@ -16,21 +16,21 @@ import sh.rcn.terminus.Target
 
 class NowDayTest {
     private val item =
-        DayItem("class", "k", "GEA1000", "next", "PGP", "UTown", 1_000L, null, null, false, "D2", timingText = null, timingStatus = null)
+        DayItem("class", "k", "GEA1000", "next", "PGP", 1_000L, null, null, false, "D2", timingText = null, timingStatus = null)
     private val removed = TodayNote(item, 0, null)
 
-    @Test fun aDayEmptiedWithItsUndoShowingIsStillOne() = assertTrue(UiState(day = DayPlan(emptyList(), null), removed = removed).hasDay)
+    @Test fun aDayEmptiedWithItsUndoShowingIsStillOne() = assertTrue(UiState(day = DayPlan(emptyList()), removed = removed).hasDay)
 
     @Test
     fun aRemovalWithNoDayIsNot() {
         assertFalse(UiState(day = null, removed = removed).hasDay)
-        assertFalse(UiState(day = DayPlan(emptyList(), null)).hasDay)
+        assertFalse(UiState(day = DayPlan(emptyList())).hasDay)
     }
 
     private val now = 1_790_000_000_000L
     private val rows = listOf(item)
 
-    private fun kept(items: List<DayItem>, daysAgo: Int = 0) = DayPlan(items, null, OfflineDay.sgtDate(now - daysAgo * 86_400_000L))
+    private fun kept(items: List<DayItem>, daysAgo: Int = 0) = DayPlan(items, OfflineDay.sgtDate(now - daysAgo * 86_400_000L))
 
     private fun opened(kept: DayPlan?) =
         UiState(loading = true, day = KeptCard.today(kept, now), dayExpected = KeptCard.dayExpected(kept, now))
@@ -133,7 +133,7 @@ class NowDayTest {
                     Target.Plan to card.copy(asOf = "2026-08-27T15:30:00Z", card = card.card!!.copy(staleAtMs = at("2026-08-27T15:45:00Z")))
                 ),
             fetchedAt = at("2026-08-27T15:30:00Z"),
-            day = DayPlan(rows, null, "2026-08-27"),
+            day = DayPlan(rows, "2026-08-27"),
             dayAt = at("2026-08-27T15:50:00Z"),
             removed = removed,
         )
@@ -156,7 +156,7 @@ class NowDayTest {
         for (s in
             listOf(
                 today,
-                today.copy(day = DayPlan(emptyList(), null, "2026-08-28"), removed = null, loading = true, dayExpected = true),
+                today.copy(day = DayPlan(emptyList(), "2026-08-28"), removed = null, loading = true, dayExpected = true),
             )) for (now in listOf(midnight, midnight + 12 * 60 * min, midnight + 24 * 60 * min - 1)) assertEquals(
             s,
             s.withoutEarlierDay(now),
@@ -168,7 +168,7 @@ class NowDayTest {
         val todays = card.copy(asOf = "2026-08-27T16:00:01Z")
         val listLate = lateEvening.copy(answers = mapOf(Target.Plan to todays)).withoutEarlierDay(midnight + min)
         assertEquals(listOf(null, todays), listOf(listLate.day, listLate.answer))
-        val cardLate = lateEvening.copy(day = DayPlan(rows, null, "2026-08-28")).withoutEarlierDay(midnight + min)
+        val cardLate = lateEvening.copy(day = DayPlan(rows, "2026-08-28")).withoutEarlierDay(midnight + min)
         assertEquals(listOf("2026-08-28", null), listOf(cardLate.day!!.date, cardLate.answer))
     }
 

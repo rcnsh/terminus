@@ -1,5 +1,6 @@
 package sh.rcn.terminus.widget
 
+import sh.rcn.terminus.BoardRow
 import sh.rcn.terminus.L
 import sh.rcn.terminus.NearbyStop
 import sh.rcn.terminus.R
@@ -33,20 +34,7 @@ internal object NearbyBoard {
             .mapNotNull { r ->
                 val at = (r.resumesAtMs ?: return@mapNotNull null) - skewMs
                 if (r.running || at <= now) return@mapNotNull null
-                StopBus(
-                    svc = r.svc,
-                    color = r.color?.let(::parseColor) ?: GREY,
-                    paid = r.paid,
-                    atMs = at,
-                    live = false,
-                    crowd = null,
-                    next = r.towards.firstOrNull(),
-                    end = r.towards.drop(1).lastOrNull(),
-                    via = r.via,
-                    endsHere = r.endsHere,
-                    later = emptyList(),
-                    first = true,
-                )
+                stopBus(r, at, live = false, crowd = null, later = emptyList(), first = true)
             }
             .sortedBy { it.atMs }
 
@@ -59,21 +47,25 @@ internal object NearbyBoard {
                         .map { it to fetchedAt + it.s * 1000L }
                         .filter { (_, at) -> at > now - GONE_MS }
                 val (due, at) = times.firstOrNull() ?: return@mapNotNull null
-                StopBus(
-                    svc = r.svc,
-                    color = r.color?.let(::parseColor) ?: GREY,
-                    paid = r.paid,
-                    atMs = at,
-                    live = due.live,
-                    crowd = due.crowd,
-                    next = r.towards.firstOrNull(),
-                    end = r.towards.drop(1).lastOrNull(),
-                    via = r.via,
-                    endsHere = r.endsHere,
-                    later = times.drop(1).map { it.second },
-                )
+                stopBus(r, at, due.live, due.crowd, later = times.drop(1).map { it.second })
             }
             .sortedBy { it.atMs }
+
+    private fun stopBus(r: BoardRow, atMs: Long, live: Boolean, crowd: String?, later: List<Long>, first: Boolean = false) =
+        StopBus(
+            svc = r.svc,
+            color = r.color?.let(::parseColor) ?: GREY,
+            paid = r.paid,
+            atMs = atMs,
+            live = live,
+            crowd = crowd,
+            next = r.towards.firstOrNull(),
+            end = r.towards.drop(1).lastOrNull(),
+            via = r.via,
+            endsHere = r.endsHere,
+            later = later,
+            first = first,
+        )
 
     private data class Due(val s: Int, val live: Boolean, val crowd: String?)
 
@@ -90,7 +82,7 @@ internal object NearbyBoard {
         when {
             !live -> L.s(R.string.nearby_min_approx, maxOf(1, left))
             left == 0 -> L.s(R.string.now)
-            else -> L.s(R.string.nearby_min, left)
+            else -> L.s(R.string.n_min, left)
         }
 
     fun redrawAt(buses: List<StopBus>, now: Long, minutesUntil: Long? = null): Long? {

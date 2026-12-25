@@ -62,7 +62,7 @@ class BusesTest {
     }
 
     @Test
-    fun nearbyRowsCarryTheNewFieldsAndTheDistance() {
+    fun nearbyRowsCarryTheNewFields() {
         val json =
             JSONObject(
                 """
@@ -72,10 +72,8 @@ class BusesTest {
             """
             )
         val s = parseNearby(json).single()
-        assertEquals(40, s.distM)
         val board = Board.of(s, 5L)
         assertEquals("YIH-OPP", board.opposite)
-        assertEquals(40, board.distM)
         assertEquals("high", board.rows.single().crowd)
         assertEquals(listOf("Central Library"), board.rows.single().towards)
     }
@@ -226,12 +224,11 @@ class BusesTest {
     }
 
     @Test
-    fun pinsToggleAndStopAtEight() {
-        assertEquals(listOf("A", "B"), Pins.toggle(listOf("A"), "B"))
-        assertEquals(listOf("B"), Pins.toggle(listOf("A", "B"), "A"))
+    fun pinsStopAtEight() {
+        assertEquals(listOf("A", "B"), Pins.set(listOf("A"), "B", on = true))
         val full = (1..8).map { "S$it" }
-        assertEquals("a ninth isn't added", full, Pins.toggle(full, "S9"))
-        assertEquals(full - "S3", Pins.toggle(full, "S3"))
+        assertEquals("a ninth isn't added", full, Pins.set(full, "S9", on = true))
+        assertEquals(full - "S3", Pins.set(full, "S3", on = false))
         assertEquals(listOf("A", "B"), Pins.set(listOf("A", "B"), "B", on = true))
         assertEquals(listOf("A"), Pins.set(listOf("A"), "B", on = false))
     }

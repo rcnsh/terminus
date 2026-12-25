@@ -187,28 +187,20 @@ internal fun MainScreen(
     val beside = state.today != Today.None
     NightStatusBar(shown && light, sky.palette.sky[0])
     val noticeCards: @Composable (Modifier) -> Unit = { place ->
-        if (state.updateRequired) {
+        val notice =
+            if (state.updateRequired) stringResource(R.string.update_required)
+            else state.update?.let { stringResource(R.string.update_out, it) }
+        if (notice != null) {
             Card(Modifier.fillMaxWidth().then(place)) {
                 Row(
                     Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.update_required), modifier = Modifier.weight(1f))
+                    Text(notice, modifier = Modifier.weight(1f))
                     TextButton(onClick = { ctx.openUpdate() }) { Text(stringResource(R.string.update)) }
                 }
             }
-        } else
-            state.update?.let { v ->
-                Card(Modifier.fillMaxWidth().then(place)) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(stringResource(R.string.update_out, v), modifier = Modifier.weight(1f))
-                        TextButton(onClick = { ctx.openUpdate() }) { Text(stringResource(R.string.update)) }
-                    }
-                }
-            }
+        }
     }
     CompositionLocalProvider(LocalSky provides sky) {
         Box(Modifier.fillMaxSize()) {

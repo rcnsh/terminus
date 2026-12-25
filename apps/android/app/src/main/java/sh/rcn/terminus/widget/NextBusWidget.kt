@@ -248,10 +248,9 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
             return Frame(offline, refreshButton, tap)
         }
 
-        fun departures(s: NearbyStop, ageS: Long, n: Int, skip: Int = 0): String =
+        fun departures(s: NearbyStop, ageS: Long, n: Int): String =
             s.board
                 .filter { it.etaS != null }
-                .drop(skip)
                 .take(n)
                 .joinToString(" · ") { r ->
                     val left = (r.etaS!! - ageS).toInt()

@@ -4,9 +4,7 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -59,11 +57,7 @@ class AccountReadTest {
     private val doc = Tagged(JSONObject(), null)
     private val refused = ApiError(401, "signed out")
 
-    private fun on(test: suspend Phone.() -> Unit): Unit = runBlocking {
-        val job = Job(coroutineContext[Job])
-        Phone(CoroutineScope(coroutineContext + job)).test()
-        job.cancel()
-    }
+    private fun on(test: suspend Phone.() -> Unit) = onScope({ Phone(it) }, test)
 
     private suspend fun rest() = repeat(10) { yield() }
 

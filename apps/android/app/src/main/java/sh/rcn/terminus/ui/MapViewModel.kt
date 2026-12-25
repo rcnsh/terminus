@@ -89,8 +89,6 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
 
     private var busesAt = 0L
 
-    private fun api(token: String?) = Api(token)
-
     var publicBuses = false
 
     init {
@@ -171,7 +169,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
             campusJob = viewModelScope.launch {
                 val token = store.token
                 try {
-                    val json = MapFiles.campus(ctx, api(token))
+                    val json = MapFiles.campus(ctx, Api(token))
                     campusFailed = json == null
                     if (json == null) {
                         noMap()
@@ -229,7 +227,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
         val token = store.token ?: return
         if (_state.value.busStatus is BusStatus.Running) noBuses()
         try {
-            val list = api(token).buses(svc)
+            val list = Api(token).buses(svc)
             if (svc != _state.value.selected) return
             val status =
                 when {
@@ -279,8 +277,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
 
     fun back() = _state.update { s ->
         val from = (s.sheet as? MapSheet.Stop)?.from?.takeIf { b -> s.buses.any { it.id == b.id } }
-        if (from != null) s.copy(sheet = from, board = null, focus = null, focusBus = from.id)
-        else s.copy(sheet = null, board = null, focus = null, focusBus = null)
+        s.copy(sheet = from, board = null, focus = null, focusBus = from?.id)
     }
 
     private val _home = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -308,7 +305,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
         val token = store.token ?: return
         fun open() = (_state.value.sheet as? MapSheet.Stop)?.code == code
         try {
-            val board = api(token).board(code, publicBuses)
+            val board = Api(token).board(code, publicBuses)
             if (open()) _state.update { it.copy(board = board, boardFailed = false, boardError = false) }
         } catch (e: CancellationException) {
             throw e
@@ -331,7 +328,6 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun locate() {
         val ctx = getApplication<Application>()
-        if (!Locator.hasForeground(ctx)) return
         val at = Locator.current(ctx) ?: return
         _state.update { it.copy(me = at.latitude to at.longitude) }
     }

@@ -2,7 +2,6 @@ package sh.rcn.terminus.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,10 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -28,7 +25,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import sh.rcn.terminus.DeviceKind
 import sh.rcn.terminus.Diagnostics
@@ -92,22 +88,10 @@ private fun android.content.Context.restartApp() {
 }
 
 @Composable
-private fun ticking(): Long {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1_000)
-            now = System.currentTimeMillis()
-        }
-    }
-    return now
-}
-
-@Composable
 private fun DiagnosticsGroup() {
     val ctx = LocalContext.current
     val changes by RequestLog.changes.collectAsState()
-    val now = ticking()
+    val now = ticking(System::currentTimeMillis)
     val facts by produceState<Diagnostics.Facts?>(null, changes) { value = withContext(Dispatchers.IO) { Diagnostics.facts(ctx) } }
     val f = facts ?: return
     val allowed = stringResource(R.string.diag_allowed)
@@ -126,7 +110,7 @@ private fun DiagnosticsGroup() {
             },
         )
         RowDivider()
-        ValueRow(stringResource(R.string.diag_notifications), yes(f.notifications))
+        ValueRow(stringResource(R.string.notifications), yes(f.notifications))
         RowDivider()
         ValueRow(stringResource(R.string.diag_exact), yes(f.exactAlarms))
         RowDivider()
@@ -194,15 +178,7 @@ private fun RequestsGroup() {
 
 @Composable
 private fun ActionRow(title: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
-    }
+    ClickRow(onClick) { Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary) }
 }
 
 @Composable

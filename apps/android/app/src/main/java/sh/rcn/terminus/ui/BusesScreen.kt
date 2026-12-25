@@ -126,8 +126,6 @@ import sh.rcn.terminus.Spoken
 import sh.rcn.terminus.Stopped
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.busesTabIndex
-import sh.rcn.terminus.hhmm
-import sh.rcn.terminus.hhmm12
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.parseColor
 import sh.rcn.terminus.runningFirst
@@ -233,12 +231,12 @@ private fun Refreshing(vararg keys: Any?, next: (Long) -> Unit, refresh: suspend
 }
 
 @Composable
-private fun ticking(): Long {
+internal fun ticking(time: () -> Long = ServerClock::now): Long {
     val now by
-        produceState(ServerClock.now()) {
+        produceState(time()) {
             while (true) {
                 delay(1_000)
-                value = ServerClock.now()
+                value = time()
             }
         }
     return now
@@ -283,7 +281,7 @@ private fun Home(
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 TitleBand(stringResource(R.string.tab_buses), phase, top)
-                SearchBox(query, onQuery, Modifier.column().padding(horizontal = 16.dp).padding(top = 12.dp))
+                SearchBox(query, onQuery, clear, Modifier.column().padding(horizontal = 16.dp).padding(top = 12.dp))
                 if (query.isNotBlank()) {
                     SearchResults(state, query) { hit ->
                         clear()
@@ -330,9 +328,7 @@ private fun LinesPolling(vm: BusesViewModel) {
 internal fun hillScene(width: Float) = PullScene(width, Pull.hillSign(width))
 
 private fun boardLivery(state: BusesUi, code: String): Long? {
-    val opposite = state.boards[code]?.opposite
-    val shown = if (code in state.across && opposite != null) opposite else code
-    val row = state.boards[shown]?.rows?.let(::runningFirst)?.firstOrNull() ?: return null
+    val row = state.boards[state.shown(code)]?.rows?.let(::runningFirst)?.firstOrNull() ?: return null
     return row.color?.let(::parseColor) ?: state.campus?.routes?.get(row.svc)?.color
 }
 
@@ -402,15 +398,7 @@ private fun PinnedCard(
                                 stopped = stopped[code].orEmpty(),
                                 modifier = Modifier.chosenCard(code == chosen, 14.dp),
                             )
-                            if (signs.cells[i].any { row -> row.any { it.mark.isNotEmpty() } }) {
-                                Text(
-                                    L.s(R.string.nearby_guess),
-                                    Modifier.padding(horizontal = 6.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                )
-                            }
+                            EstimateFoot(signs.cells[i].flatten())
                         }
                     else -> PinnedWaiting(state, code, failed = code in state.pinFailed, act)
                 }
@@ -462,13 +450,7 @@ private fun PinnedSkeleton() {
                 TextBar(MaterialTheme.typography.bodyLarge.copy(lineHeight = 18.sp), width = 96.dp)
             }
         }
-        val shape = RoundedCornerShape(14.dp)
-        Column(
-            Modifier.fillMaxWidth()
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-        ) {
+        Column(Modifier.fillMaxWidth().outlined(14.dp)) {
             PlateSkeleton(0.48f)
             SkeletonBoardLines(List(3) { null })
         }
@@ -523,8 +505,7 @@ private fun NoPins() {
 private fun Services(state: BusesUi, chosen: String?, onOpen: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
     val campus = state.campus
-    val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).border(1.dp, c.outlineVariant, shape)) {
+    Column(Modifier.fillMaxWidth().outlined(18.dp)) {
         if (campus == null) {
             ServicesSkeleton()
             return@Column
@@ -558,12 +539,7 @@ private fun Services(state: BusesUi, chosen: String?, onOpen: (String) -> Unit) 
                         Text(out.outText, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                     }
                 }
-                Icon(
-                    painterResource(R.drawable.ic_chevron),
-                    contentDescription = null,
-                    tint = c.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
+                Chevron()
             }
         }
     }
@@ -626,8 +602,7 @@ internal fun PinStar(
 private fun stopName(state: BusesUi, code: String) = state.boards[code]?.name ?: state.campus?.stop(code)?.fullName ?: code
 
 @Composable
-private fun SearchBox(query: String, onQuery: (String) -> Unit, modifier: Modifier) {
-    val focus = LocalFocusManager.current
+private fun SearchBox(query: String, onQuery: (String) -> Unit, onClear: () -> Unit, modifier: Modifier) {
     TextField(
         value = query,
         onValueChange = onQuery,
@@ -637,12 +612,7 @@ private fun SearchBox(query: String, onQuery: (String) -> Unit, modifier: Modifi
             if (query.isEmpty()) null
             else {
                 {
-                    IconButton(
-                        onClick = {
-                            onQuery("")
-                            focus.clearFocus()
-                        }
-                    ) {
+                    IconButton(onClick = onClear) {
                         Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.close))
                     }
                 }
@@ -804,10 +774,7 @@ private fun StopHeader(
     pinsKnown: Boolean,
     onPin: (String) -> Unit,
 ) {
-    val own = state.boards[code]
-    val opposite = own?.opposite
-    val across = opposite != null && code in state.across
-    val shownCode = if (across) opposite else code
+    val shownCode = state.shown(code)
     val board = state.boards[shownCode]
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
@@ -864,20 +831,8 @@ private fun StopBody(state: BusesUi, vm: BusesViewModel, code: String) {
 }
 
 @Composable
-internal fun Segmented(
-    options: List<String>,
-    selected: Int,
-    modifier: Modifier = Modifier,
-    label: String? = null,
-    onSelect: (Int) -> Unit,
-) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .segments()
-            .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
-    ) {
+internal fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min).segments()) {
         for ((i, text) in options.withIndex()) {
             Box(Modifier.weight(1f).fillMaxHeight().segment(i == selected) { onSelect(i) }, contentAlignment = Alignment.Center) {
                 SegmentText(text, i == selected, maxLines = 2)
@@ -955,8 +910,7 @@ private fun BoardCard(
 ) {
     val c = MaterialTheme.colorScheme
     val board = got?.aged(ticking())
-    val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).border(1.dp, c.outlineVariant, shape)) {
+    Column(Modifier.fillMaxWidth().outlined(18.dp)) {
         when {
             board == null && failed ->
                 Text(stringResource(R.string.cant_reach), color = c.onSurfaceVariant, modifier = Modifier.padding(16.dp))
@@ -1033,19 +987,20 @@ internal class Picked(val svc: String?)
 
 private class RowLook(val chevron: Boolean, val picked: Boolean?)
 
-private fun Modifier.rowGround(look: RowLook, color: Long, base: Color): Modifier =
-    background(if (look.picked == true) Color(color.toInt()).copy(alpha = 0.16f) else base)
+private fun Modifier.rowGround(look: RowLook, color: Long, onClick: (() -> Unit)?, label: String, compact: Boolean, pad: Dp): Modifier =
+    background(if (look.picked == true) Color(color.toInt()).copy(alpha = 0.16f) else Color.Transparent)
         .then(if (look.picked != null) Modifier.semantics { selected = look.picked } else Modifier)
+        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onClick) else Modifier)
+        .padding(
+            start = if (compact) 16.dp else 14.dp,
+            end = if (look.chevron) 8.dp else if (compact) 16.dp else 14.dp,
+            top = pad,
+            bottom = pad,
+        )
 
 @Composable
 private fun RowScope.RowChevron(look: RowLook) {
-    if (look.chevron)
-        Icon(
-            painterResource(R.drawable.ic_chevron),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp).align(Alignment.CenterVertically),
-        )
+    if (look.chevron) Chevron(Modifier.align(Alignment.CenterVertically))
 }
 
 @Composable
@@ -1053,15 +1008,7 @@ private fun BoardRowView(row: BoardRow, color: Long, onClick: (() -> Unit)?, cli
     val c = MaterialTheme.colorScheme
     val arriving = BusTimes.arriving(row.etaS, row.quality)
     Row(
-        Modifier.fillMaxWidth()
-            .rowGround(look, color, Color.Transparent)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier)
-            .padding(
-                start = if (compact) 16.dp else 14.dp,
-                end = if (look.chevron) 8.dp else if (compact) 16.dp else 14.dp,
-                top = if (compact) 10.dp else 14.dp,
-                bottom = if (compact) 10.dp else 14.dp,
-            ),
+        Modifier.fillMaxWidth().rowGround(look, color, onClick, clickLabel, compact, if (compact) 10.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1132,15 +1079,7 @@ private fun StoppedRowView(
     val ctx = LocalContext.current
     val (why, back) = stopped.lines(remember { hour12(ctx) })
     Row(
-        Modifier.fillMaxWidth()
-            .rowGround(look, color, Color.Transparent)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier)
-            .padding(
-                start = if (compact) 16.dp else 14.dp,
-                end = if (look.chevron) 8.dp else if (compact) 16.dp else 14.dp,
-                top = if (compact) 8.dp else 12.dp,
-                bottom = if (compact) 8.dp else 12.dp,
-            ),
+        Modifier.fillMaxWidth().rowGround(look, color, onClick, clickLabel, compact, if (compact) 8.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1189,7 +1128,7 @@ private fun QualityTag(row: BoardRow) {
 @Composable
 private fun LiveDot(said: Boolean = true) {
     val good = goodColor()
-    val live = stringResource(R.string.buses_live)
+    val live = stringResource(R.string.journey_live)
     Canvas(Modifier.size(10.dp).then(if (said) Modifier.semantics { contentDescription = live } else Modifier)) {
         drawCircle(good.copy(alpha = 0.25f))
         drawCircle(good, radius = size.minDimension / 3.2f)
@@ -1335,7 +1274,7 @@ private fun updated(asOfMs: Long, now: Long): String {
     }
 }
 
-private fun clock(ms: Long, h12: Boolean): String = BusTimes.campusMinute(ms).let { if (h12) hhmm12(it) else hhmm(it) }
+private fun clock(ms: Long, h12: Boolean): String = minuteClock(BusTimes.campusMinute(ms), h12)
 
 @Composable
 private fun SvcChip(svc: String, color: Long, paid: Boolean = false, big: Boolean = false, small: Boolean = false) {
@@ -1595,7 +1534,7 @@ private fun LineList(
                             if (here && waiting) HereTimeWaiting()
                             if (here) line.here?.row?.takeIf { it.running }?.let { HereTime(it) }
                         }
-                        if (here) Box(Modifier.padding(top = 6.dp)) { Tag(stringResource(R.string.buses_your_stop), c.primary) }
+                        if (here) Box(Modifier.padding(top = 6.dp)) { Tag(stringResource(R.string.your_stop), c.primary) }
                         if (item.buses.isNotEmpty()) BusesOnLine(item.buses, stringResource(R.string.buses_at_stop))
                     }
                 }
@@ -1672,9 +1611,7 @@ private fun HereTimeWaiting() {
 private fun HereTime(row: BoardRow) {
     Column(horizontalAlignment = Alignment.End) {
         BigTime(row.etaS, row.quality, BusTimes.arriving(row.etaS, row.quality), row.eta)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            QualityTag(row)
-        }
+        QualityTag(row)
         thenText(row)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }

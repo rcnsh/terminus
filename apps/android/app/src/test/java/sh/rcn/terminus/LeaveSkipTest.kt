@@ -109,7 +109,7 @@ class LeaveSkipTest {
         }
         inOrder(
             body("private fun skipAction("),
-            "Skip(skip.trip, sgDate(answer.classAtMs ?: now), Store(ctx).token?.let(Push::tag))",
+            "Skip(skip.trip, OfflineDay.sgtDate(answer.classAtMs ?: now), Store(ctx).token?.let(Push::tag))",
             "press.into(Intent(",
         )
         inOrder(

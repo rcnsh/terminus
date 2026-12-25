@@ -148,7 +148,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
@@ -326,7 +325,7 @@ internal fun MapScreen(
     map: MapViewModel,
     onGoThere: (code: String, name: String) -> Unit,
     places: PlacesForMap,
-    onShowList: (svc: String?, stop: String?) -> Unit = { _, _ -> },
+    onShowList: (svc: String?, stop: String?) -> Unit,
     bottomInset: Dp = 0.dp,
 ) {
     val ui by map.state.collectAsStateWithLifecycle()
@@ -400,12 +399,12 @@ internal class MapActions(
     val closeSheet: () -> Unit,
     val goThere: (code: String, name: String) -> Unit,
     val places: PlacesForMap,
-    val showList: (svc: String?, stop: String?) -> Unit = { _, _ -> },
-    val showStop: (code: String, from: MapSheet.Bus?) -> Unit = { code, _ -> openStop(code) },
+    val showList: (svc: String?, stop: String?) -> Unit,
+    val showStop: (code: String, from: MapSheet.Bus?) -> Unit,
 )
 
 @Composable
-internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow<Unit> = emptyFlow(), bottomInset: Dp = 0.dp) {
+internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow<Unit>, bottomInset: Dp = 0.dp) {
     val campus = ui.campus
     val style = ui.style
     var recentre by remember { mutableIntStateOf(0) }
@@ -998,9 +997,8 @@ private fun StatusChip(text: String, busy: Boolean = false) {
 internal fun inkOn(c: Color): Color = Color(Ink.on(c.toArgb().toLong() and 0xFFFFFFFFL))
 
 @Composable
-internal fun SvcTag(svc: String, color: Color, onClick: (() -> Unit)? = null) {
-    val shape = RoundedCornerShape(7.dp)
-    val content: @Composable () -> Unit = {
+private fun SvcTag(svc: String, color: Color, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(7.dp), color = color) {
         val said = stringResource(R.string.a11y_bus, svc)
         Text(
             svc,
@@ -1010,8 +1008,6 @@ internal fun SvcTag(svc: String, color: Color, onClick: (() -> Unit)? = null) {
             modifier = Modifier.semantics { contentDescription = said }.padding(horizontal = 8.dp, vertical = 3.dp).widthIn(min = 24.dp),
         )
     }
-    if (onClick == null) Surface(shape = shape, color = color, content = content)
-    else Surface(onClick = onClick, shape = shape, color = color, content = content)
 }
 
 @Composable
@@ -1254,28 +1250,14 @@ private fun BusFacts(bus: LiveBus) {
                 color = muted,
             )
         }
-        val level =
+        val crowd =
             when (bus.crowd) {
-                "low" -> 1
-                "medium" -> 2
-                "high" -> 3
-                else -> 0
+                "low" -> Triple(1, R.string.buses_seats, goodColor())
+                "medium" -> Triple(2, R.string.buses_busy, c.tertiary)
+                "high" -> Triple(3, R.string.buses_packed, c.error)
+                else -> null
             }
-        if (level > 0) {
-            val word =
-                stringResource(
-                    when (level) {
-                        1 -> R.string.buses_seats
-                        2 -> R.string.buses_busy
-                        else -> R.string.buses_packed
-                    }
-                )
-            val fill =
-                when (level) {
-                    1 -> goodColor()
-                    2 -> c.tertiary
-                    else -> c.error
-                }
+        crowd?.let { (level, word, fill) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier.clearAndSetSemantics {},
@@ -1290,7 +1272,7 @@ private fun BusFacts(bus: LiveBus) {
                     }
                 }
                 Spacer(Modifier.width(6.dp))
-                Text(word, style = MaterialTheme.typography.bodyMedium, color = muted)
+                Text(stringResource(word), style = MaterialTheme.typography.bodyMedium, color = muted)
             }
         }
     }
@@ -1501,7 +1483,7 @@ private fun StopSheet(stop: MapStop, ui: MapUi, campus: CampusMap, actions: MapA
                 ui.boardFailed -> R.string.map_times_need_connection
                 ui.boardError -> R.string.map_times_failed
                 board == null -> R.string.refreshing
-                board.rows.isEmpty() -> if (board.available) R.string.map_no_buses_due else R.string.map_no_times
+                board.rows.isEmpty() -> if (board.available) R.string.no_buses_due else R.string.map_no_times
                 else -> null
             }
         if (note != null || board == null) {

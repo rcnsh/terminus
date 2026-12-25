@@ -212,7 +212,8 @@ object LeaveAlerts {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         val moment =
-            if (after) store.leaveAlertedMoment else "leave:${answer.classAtMs ?: "${answer.destLabel}:${answer.leaveAtMs?.let(::sgDate)}"}"
+            if (after) store.leaveAlertedMoment
+            else "leave:${answer.classAtMs ?: "${answer.destLabel}:${answer.leaveAtMs?.let(OfflineDay::sgtDate)}"}"
         val alert = moment != store.leaveAlertedMoment
         store.leaveAlertedMoment = moment
         val n =
@@ -240,7 +241,7 @@ object LeaveAlerts {
         val card = answer.card ?: return null
         if (card.phase == "riding" || card.phase == "missed") return null
         val skip = card.actions.firstOrNull { it.id == "skipped" } ?: return null
-        val press = Skip(skip.trip, sgDate(answer.classAtMs ?: now), Store(ctx).token?.let(Push::tag))
+        val press = Skip(skip.trip, OfflineDay.sgtDate(answer.classAtMs ?: now), Store(ctx).token?.let(Push::tag))
         val pi =
             PendingIntent.getBroadcast(
                 ctx,
@@ -252,7 +253,7 @@ object LeaveAlerts {
     }
 
     internal suspend fun press(store: Store, token: String, skip: Skip, send: suspend () -> JSONObject): JSONObject {
-        val counts = skip.date == sgDate(ServerClock.now()) && skip.session == Push.tag(token)
+        val counts = skip.date == OfflineDay.sgtDate(ServerClock.now()) && skip.session == Push.tag(token)
         val place = if (counts) store.press(skip.date, skip.trip, off = true, token) else null
         return try {
             onceTaken({ if (place != null) store.taken(place, token) }, send)
@@ -337,6 +338,3 @@ class LeaveReceiver : BroadcastReceiver() {
         }
     }
 }
-
-private fun sgDate(ms: Long): String =
-    java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.of("Asia/Singapore")).toLocalDate().toString()

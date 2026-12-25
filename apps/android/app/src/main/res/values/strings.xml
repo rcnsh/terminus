@@ -24,7 +24,6 @@
     <string name="map_go_there">Go there</string>
     <string name="map_needs_connection">The map needs a connection the first time.</string>
     <string name="map_no_buses">No %1$s buses running right now.</string>
-    <string name="map_no_buses_due">No buses due</string>
     <string name="map_no_times">No times right now</string>
     <string name="map_one_bus">1 bus on %1$s</string>
     <string name="map_places_full">Favourites are full</string>
@@ -50,10 +49,8 @@
     <string name="nearby_next_to">Next %1$s, to %2$s</string>
     <string name="nearby_then_label">then</string>
     <!-- How long until a bus on a Nearby widget, in whole minutes; "~" for a timetable's time. -->
-    <string name="nearby_min">%1$d min</string>
     <string name="nearby_min_approx">~%1$d min</string>
     <string name="nearby_then">then %1$s</string>
-    <string name="nearby_times_sep">", "</string>
     <string name="nearby_old">Times may be old · %1$s</string>
     <string name="nearby_tap_refresh">Tap ↻ to see the buses near you</string>
     <string name="nearby_next_buses">Next buses · %1$s</string>
@@ -171,7 +168,6 @@
     <string name="done">Done</string>
     <string name="email_me_code">Email me a code</string>
     <string name="ends">Ends</string>
-    <string name="eta_ended">ended</string>
     <string name="exact_off">Notifications may be late while “Alarms &amp; reminders” is off.</string>
     <string name="finding_stop">Finding the nearest stop…</string>
     <string name="follow_device">Follow this phone</string>
@@ -236,7 +232,6 @@
     <string name="min_walk_comma">, %1$d min walk</string>
     <string name="mode_show">Show %1$s</string>
     <string name="mode_showing">%1$s, showing</string>
-    <string name="module_at_venue">%1$s at %2$s</string>
     <string name="monday">Monday</string>
     <string name="monday_short">Mon</string>
     <string name="more_options">More options</string>
@@ -469,7 +464,6 @@
     <string name="diag_clock_right">Right</string>
     <string name="diag_clock_behind">%1$d s behind</string>
     <string name="diag_clock_ahead">%1$d s ahead</string>
-    <string name="diag_notifications">Notifications</string>
     <string name="diag_exact">Alarms &amp; reminders</string>
     <string name="diag_allowed">Allowed</string>
     <string name="diag_not_allowed">Not allowed</string>
@@ -529,7 +523,6 @@
     <string name="leave_in_s">Leave in %1$d s</string>
     <string name="leave_by_short">by %1$s</string>
     <string name="journey_to">To %1$s</string>
-    <string name="journey_now">now</string>
     <string name="journey_walk">%1$s walk</string>
     <string name="journey_from">from %1$s</string>
     <string name="road_arriving">arriving at %1$s</string>
@@ -564,7 +557,6 @@
     <string name="journey_leave">Leave</string>
     <string name="going_anyway">Going somewhere anyway?</string>
     <string name="plan_trip">Plan a trip</string>
-    <!-- Settings' pages as one family (SettingsParts.kt) -->
     <string name="heading_from_nusmods">From NUSMods</string>
     <string name="heading_your_favourites">Your favourites</string>
     <string name="notify_leave_short">5 min before you leave</string>
@@ -592,7 +584,6 @@
     <string name="buses_this_side">This side</string>
     <string name="buses_across">Across the road</string>
     <string name="buses_min">min</string>
-    <string name="buses_live">Live</string>
     <string name="buses_next_stop">Next stop %1$s</string>
     <string name="buses_live_updated">Live · %1$s</string>
     <string name="buses_scheduled">Estimate</string>
@@ -613,7 +604,6 @@
     <string name="buses_one_running">1 bus running</string>
     <string name="buses_n_running">%1$d buses running</string>
     <string name="buses_none_running">No buses running</string>
-    <string name="buses_your_stop">Your stop</string>
     <string name="buses_at_stop">At stop</string>
     <string name="buses_on_the_way">On the way</string>
     <string name="buses_show_on_map">Show on map</string>

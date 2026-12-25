@@ -1,6 +1,7 @@
 package sh.rcn.terminus
 
 import android.content.Context
+import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -15,7 +16,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -66,10 +66,8 @@ object MapFiles {
 
     private val changed = MutableSharedFlow<CampusChange>(extraBufferCapacity = 4)
 
-    val campusChanged: SharedFlow<CampusChange> = changed
-
     suspend fun <T> onCampusChange(shown: () -> Boolean, read: (JSONObject) -> T, use: (T) -> Unit) {
-        campusChanged.collect { change ->
+        changed.collect { change ->
             if (!shown() || change.lang != campusLang()) return@collect
             val got =
                 try {
@@ -364,16 +362,7 @@ object MapFiles {
     private fun writeMeta(dir: File, meta: JSONObject) = writeWhole(File(dir, META), meta.toString())
 
     private fun head(file: File): ByteArray = runCatching {
-        file.inputStream().use { input ->
-            val b = ByteArray(8)
-            var n = 0
-            while (n < b.size) {
-                val r = input.read(b, n, b.size - n)
-                if (r < 0) break
-                n += r
-            }
-            b.copyOf(n)
-        }
+        ByteArray(8).also { b -> DataInputStream(file.inputStream()).use { it.readFully(b) } }
     }
         .getOrDefault(ByteArray(0))
 
@@ -385,13 +374,7 @@ object MapFiles {
         return "campus-" + digest.take(6).joinToString("") { "%02x".format(it) } + ".pmtiles"
     }
 
-    internal fun isJson(text: String): Boolean =
-        try {
-            JSONObject(text)
-            true
-        } catch (e: JSONException) {
-            false
-        }
+    internal fun isJson(text: String): Boolean = runCatching { JSONObject(text) }.isSuccess
 
     private fun wrote(file: File, text: String) = runCatching { writeWhole(file, text) }.isSuccess
 

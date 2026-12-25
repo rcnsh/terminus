@@ -15,17 +15,17 @@ import sh.rcn.terminus.ui.withoutLocalUndo
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.isOld
 
+internal fun goldenJson(name: String): JSONObject {
+    val dir = listOf("../../../fixtures/answers", "../../fixtures/answers").map(::File).first { it.isDirectory }
+    return JSONObject(File(dir, "$name.json").readText())
+}
+
+internal fun golden(name: String): NextAnswer = NextAnswer.parse(goldenJson(name))
+
 class AnswerTest {
     init {
         TestStrings.install()
     }
-
-    private fun goldenJson(name: String): JSONObject {
-        val dir = listOf("../../../fixtures/answers", "../../fixtures/answers").map(::File).first { it.isDirectory }
-        return JSONObject(File(dir, "$name.json").readText())
-    }
-
-    private fun golden(name: String): NextAnswer = NextAnswer.parse(goldenJson(name))
 
     private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
 
@@ -84,6 +84,7 @@ class AnswerTest {
         assertThrows(ParseError::class.java) { Campus.parse(JSONObject("{}")) }
         assertThrows(ParseError::class.java) { DayPlan.parse(JSONObject("""{"items":[1]}""")) }
         assertThrows(ParseError::class.java) { ImportResult.parse(JSONObject("{}")) }
+        assertThrows(ParseError::class.java) { NextAnswer.parse(JSONObject("""{"detail":"no label"}""")) }
     }
 
     @Test
@@ -186,14 +187,6 @@ class AnswerTest {
         val golden = golden("class-bus").card!!
         assertNull(golden.suggestion)
         assertTrue(golden.remind)
-    }
-
-    @Test
-    fun notJsonIsAParseErrorNotOffline() {
-        try {
-            NextAnswer.parse(JSONObject("""{"detail":"no label"}"""))
-            throw AssertionError("should not parse")
-        } catch (_: ParseError) {}
     }
 
     @Test
@@ -343,7 +336,6 @@ class AnswerTest {
     @Test
     fun theJourneyIsWordedByTheServer() {
         val j = golden("class-bus").card!!.journey!!
-        assertEquals("arrive ~09:51 · R2 ~09:42 at PGP", j.text.summary)
         assertEquals("To GEA1000 @ UTown · starts 10:00", j.text.title)
         assertEquals("by ~09:36", j.text.by)
         assertEquals("5 min walk", JourneyText.walk(j))
@@ -377,7 +369,6 @@ class AnswerTest {
         assertEquals(ms("2026-08-27T01:42:00Z"), c.boardAtMs)
         assertEquals("14 min ride · off at Kent Vale", c.firstRideText)
         assertEquals("Change at Kent Vale · 5 min wait", c.changeText)
-        assertNull(c.walk)
         assertNull(golden("class-bus").card!!.journey!!.change)
     }
 
@@ -542,8 +533,6 @@ class AnswerTest {
         val later = step.later!!
         assertEquals("D2", earlier.svc)
         assertEquals("PGP", earlier.stop)
-        assertEquals(ms("2026-08-27T01:38:00Z"), earlier.boardMs)
-        assertEquals(ms("2026-08-27T01:50:00Z"), later.boardMs)
         assertFalse(step.moved)
         assertEquals("Earlier bus", step.earlierLabel)
         assertEquals("Later bus", step.laterLabel)

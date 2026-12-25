@@ -6,13 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.rcn.terminus.*
 
+private fun RealPhone.noLists() {
+    while (lists().isNotEmpty()) answerList(lists().first(), false, Fate.Refused)
+}
+
 class PressTest {
     private val x = KEYS[0]
     private val y = KEYS[2]
-
-    private fun RealPhone.noLists() {
-        while (lists().isNotEmpty()) answerList(lists().first(), false, Fate.Refused)
-    }
 
     private fun RealPhone.sig(kind: String, key: String? = null) =
         signals().first { it.body.getString("kind") == kind && (key == null || it.body.getString("trip") == key) }
@@ -175,10 +175,6 @@ class OrderTest {
     private val x = KEYS[0]
 
     private fun RealPhone.sig(kind: String, n: Int = 0) = signals().filter { it.body.getString("kind") == kind }[n]
-
-    private fun RealPhone.noLists() {
-        while (lists().isNotEmpty()) answerList(lists().first(), false, Fate.Refused)
-    }
 
     @Test
     fun undoneWhileTheCardsNotGoingIsStillOnItsWay() {

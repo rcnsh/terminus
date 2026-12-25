@@ -53,6 +53,8 @@ data class BusesUi(
     val stack: List<BusRoute> = emptyList(),
 ) {
     val out: Map<String, LineOut?> = outs.shown
+
+    fun shown(code: String): String = boards[code]?.opposite?.takeIf { code in across } ?: code
 }
 
 fun lineKey(svc: String, from: String?) = "$svc|${from.orEmpty()}"
@@ -63,8 +65,6 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<BusesUi> = _state
 
     private val asked = mutableMapOf<String, Long>()
-
-    private fun api(token: String) = Api(token)
 
     private suspend fun refused(e: Exception, token: String): Boolean {
         if (e !is ApiError || e.status != 401) return false
@@ -112,7 +112,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
             Pull.shouldFetch(answeredAt[key], start) -> fetch()
             else -> return PullOutcome.UpToDate
         }
-        return Pull.outcome(fetched = true, ok = (answeredAt[key] ?: 0) >= start)
+        return Pull.outcome(ok = (answeredAt[key] ?: 0) >= start)
     }
 
     var pinsTimedAt: Long? = null
@@ -125,13 +125,13 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         return if (at - (asked[key] ?: 0) < MIN_GAP_MS) at + BusTimes.REFRESH_MS else at
     }
 
-    fun pageNextAt(code: String): Long? = nextUpdateAt(pageBoard(code), pageTimedAt)
+    fun pageNextAt(code: String): Long? = nextUpdateAt(_state.value.shown(code), pageTimedAt)
 
     fun pinNextAt(code: String): Long? = if (code == openStop) pageNextAt(code) else nextUpdateAt(pinKey(code), pinsTimedAt)
 
     fun lineNextAt(svc: String, from: String?): Long? = nextUpdateAt("line:${lineKey(svc, from)}", pageTimedAt)
 
-    suspend fun pullPage(code: String): PullOutcome = pulled(pageBoard(code)) { refreshPage(code, force = true) }
+    suspend fun pullPage(code: String): PullOutcome = pulled(_state.value.shown(code)) { refreshPage(code, force = true) }
 
     suspend fun pullPinned(code: String?, codes: List<String>): PullOutcome =
         if (code == null) PullOutcome.UpToDate else pulled(pinKey(code)) { refreshPinned(codes, force = true) }
@@ -158,7 +158,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         val token = store.token ?: return
         campusJob = viewModelScope.launch {
             try {
-                val json = MapFiles.campus(getApplication(), api(token)) ?: return@launch noList()
+                val json = MapFiles.campus(getApplication(), Api(token)) ?: return@launch noList()
                 val c = withContext(Dispatchers.Default) { CampusMap.parse(json).first }
                 campusZh = zh
                 _state.update { it.copy(campus = c) }
@@ -177,7 +177,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         mark(code)
         fetching(code) {
             try {
-                val board = api(token).board(code, publicBuses)
+                val board = Api(token).board(code, publicBuses)
                 val got = board.copy(code = board.code.ifEmpty { code }, gotMs = ServerClock.now())
                 answered(code)
                 _state.update { s ->
@@ -193,7 +193,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun refreshPage(code: String, force: Boolean = false) = refreshBoard(pageBoard(code), force)
+    suspend fun refreshPage(code: String, force: Boolean = false) = refreshBoard(_state.value.shown(code), force)
 
     var pinShown: String? = null
 
@@ -225,7 +225,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         asking.update { it + keys }
         try {
             val loc = location()
-            val (stops, _) = api(token).stops(ask, loc?.latitude, loc?.longitude)
+            val (stops, _) = Api(token).stops(ask, loc?.latitude, loc?.longitude)
             val got = ServerClock.now()
             keys.forEach(::answered)
             val byCode =
@@ -264,16 +264,14 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     private var linesAskedAt: Long? = null
 
-    fun linesWaitMs(): Long = LinesPoll.waitMs(linesAskedAt, System.currentTimeMillis())
-
     fun linesNextMs(): Long = LinesPoll.nextMs(linesAskedAt, System.currentTimeMillis())
 
     suspend fun refreshLines() {
-        if (linesWaitMs() > 0) return
+        if (LinesPoll.waitMs(linesAskedAt, System.currentTimeMillis()) > 0) return
         val token = store.token ?: return
         linesAskedAt = System.currentTimeMillis()
         try {
-            val (lines, asOfMs) = api(token).lines()
+            val (lines, asOfMs) = Api(token).lines()
             if (lines.values.none { it != null }) noList()
             _state.update { it.copy(outs = it.outs.listed(lines, asOfMs ?: ServerClock.now())) }
         } catch (e: CancellationException) {
@@ -283,12 +281,6 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
             if (refused(e, token)) return
             _state.update { it.copy(outs = it.outs.listed(emptyMap(), 0)) }
         }
-    }
-
-    private fun pageBoard(code: String): String {
-        val s = _state.value
-        val opposite = s.boards[code]?.opposite
-        return if (code in s.across && opposite != null) opposite else code
     }
 
     suspend fun refreshLine(svc: String, from: String?, force: Boolean = false) {
@@ -301,21 +293,19 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun line(token: String, svc: String, from: String?, key: String) {
         try {
-            got(key, svc, api(token).line(svc, from).copy(gotMs = ServerClock.now()))
+            got(key, svc, Api(token).line(svc, from).copy(gotMs = ServerClock.now()))
         } catch (e: CancellationException) {
             throw e
-        } catch (e: ApiError) {
+        } catch (e: Exception) {
             if (refused(e, token)) return
-            if (from != null && e.status == 400) {
+            if (from != null && e is ApiError && e.status == 400) {
                 try {
-                    got(key, svc, api(token).line(svc).copy(gotMs = ServerClock.now()))
+                    got(key, svc, Api(token).line(svc).copy(gotMs = ServerClock.now()))
                     return
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {}
             }
-            _state.update { it.copy(lineFailed = it.lineFailed + key) }
-        } catch (e: Exception) {
             _state.update { it.copy(lineFailed = it.lineFailed + key) }
         }
     }

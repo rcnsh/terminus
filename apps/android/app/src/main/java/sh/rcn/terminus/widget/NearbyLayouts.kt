@@ -12,11 +12,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.Image
-import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
@@ -314,7 +311,7 @@ private fun Sides(
         Box(GlanceModifier.defaultWeight()) {
             Side(
                 if (across) L.s(R.string.buses_this_side) else first.name,
-                if (across) first.name else walkWords(first),
+                if (across) first.name else first.walkWords.orEmpty(),
                 first,
                 buses.take(rows),
                 inks,
@@ -326,7 +323,7 @@ private fun Sides(
         Box(GlanceModifier.defaultWeight()) {
             Side(
                 if (across) L.s(R.string.buses_across) else beside.name,
-                walkWords(beside),
+                beside.walkWords.orEmpty(),
                 beside,
                 besideBuses.take(rows),
                 inks,
@@ -428,11 +425,8 @@ private fun Minutes(b: StopBus, left: Int, inks: Inks, sizeSp: Float) {
 
 private const val BADGE_DP = 36f
 
-private fun walkWords(stop: NearbyStop): String = stop.walkWords.orEmpty()
-
 private const val TILE_MAX_DP = 128f
 private const val STOP_HEAD_DP = 24f
-private const val BOTTOM_DP = NearbyFit.BOTTOM_DP
 
 @Composable
 private fun Tiles(
@@ -456,7 +450,7 @@ private fun Tiles(
     val rows = minOf(fit.rows, (buses.size + cols - 1) / cols)
     val rest = buses.drop(rows * cols)
     val foot = if (fit.footer && rest.isNotEmpty()) NearbyFit.FOOTER_DP else 0f
-    val room = area - BOTTOM_DP
+    val room = area - NearbyFit.BOTTOM_DP
     val spare = minOf(fit.rows - rows, ((room - STOP_HEAD_DP) / (NearbyFit.tileDp(cols) - 4f)).toInt() - rows)
     val next =
         if (spare > 0 && rest.isEmpty())
@@ -469,25 +463,14 @@ private fun Tiles(
     val nextRows = next?.let { (it.second.size + cols - 1) / cols } ?: 0
     val rules = (rows - 1) + maxOf(nextRows - 1, 0)
     val tileH = minOf((room - foot - rules - (if (next != null) STOP_HEAD_DP else 0f)) / (rows + nextRows), TILE_MAX_DP).dp
-    val shown = buses.take(rows * cols)
-    Column(GlanceModifier.fillMaxWidth()) {
-        for (r in 0 until rows) {
-            if (r > 0) HRule(inks)
-            TileRow(shown.drop(r * cols).take(cols), shown, cols, inks, old, tileH, laterBeside = cols < 3)
-        }
-    }
+    TileGrid(buses.take(rows * cols), cols, inks, old, tileH)
     if (foot > 0f) Footer(rest, inks, old)
     next?.let { (stop, more) ->
         val walk = stop.walkWords?.let { " · $it" }.orEmpty()
         Box(GlanceModifier.fillMaxWidth().height(STOP_HEAD_DP.dp).padding(horizontal = PAD), contentAlignment = Alignment.BottomStart) {
             Small("${stop.longName ?: stop.name}$walk", inks.muted, 12.sp, bold = true)
         }
-        Column(GlanceModifier.fillMaxWidth()) {
-            for (r in 0 until nextRows) {
-                if (r > 0) HRule(inks)
-                TileRow(more.drop(r * cols).take(cols), more, cols, inks, old, tileH, laterBeside = cols < 3)
-            }
-        }
+        TileGrid(more, cols, inks, old, tileH)
     }
 }
 
@@ -506,6 +489,16 @@ private fun HeadWords(v: NearbyView, buses: List<StopBus>, old: Boolean, inks: I
                 NowClock(inks.muted, inks.ink, 12f)
                 walkText?.let { Small(" · $it", inks.muted, 12.sp) }
             }
+    }
+}
+
+@Composable
+private fun TileGrid(buses: List<StopBus>, cols: Int, inks: Inks, old: Boolean, height: Dp) {
+    Column(GlanceModifier.fillMaxWidth()) {
+        buses.chunked(cols).forEachIndexed { r, row ->
+            if (r > 0) HRule(inks)
+            TileRow(row, buses, cols, inks, old, height, laterBeside = cols < 3)
+        }
     }
 }
 
@@ -629,12 +622,7 @@ internal fun NearbyPair(v: NearbyView, inks: Inks, now: Long, rows: Int = 1) {
     val head =
         if (old) L.s(R.string.nearby_old, shortClock(ctx, v.fetchedAt!!)) else L.s(R.string.nearby_next_buses, first.longName ?: first.name)
     Small(head, if (old) inks.late else inks.muted, 11.sp, bold = true, modifier = GlanceModifier.padding(top = 6.dp))
-    Column(GlanceModifier.fillMaxWidth()) {
-        for (r in 0 until (buses.size + 1) / 2) {
-            if (r > 0) HRule(inks)
-            TileRow(buses.drop(r * 2).take(2), buses, 2, inks, old, NEARBY_PAIR_DP.dp, laterBeside = true)
-        }
-    }
+    TileGrid(buses, 2, inks, old, NEARBY_PAIR_DP.dp)
 }
 
 internal const val NEARBY_PAIR_DP = 106f
@@ -705,27 +693,17 @@ private fun nextLine(b: StopBus, shown: List<StopBus>): String {
 }
 
 private fun laterLine(ctx: Context, b: StopBus): String =
-    if (b.later.isEmpty()) ""
-    else L.s(R.string.nearby_then, b.later.take(2).joinToString(L.s(R.string.nearby_times_sep)) { shortClock(ctx, it) })
+    if (b.later.isEmpty()) "" else L.s(R.string.nearby_then, b.later.take(2).joinToString(L.s(R.string.list_sep)) { shortClock(ctx, it) })
 
 @Composable
-internal fun SwapButton(other: NearbyStop, nearest: String, inks: Inks, side: Dp = 26.dp) {
-    Box(
-        GlanceModifier.size(side + 8.dp)
-            .semantics { contentDescription = L.s(R.string.nearby_swap, other.name) }
-            .clickable(actionRunCallback<SwapAction>(actionParametersOf(SwapAction.FROM to nearest, SwapAction.TO to other.code))),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(GlanceModifier.size(side).cornerRadius(side / 2).background(inks.chip), contentAlignment = Alignment.Center) {
-            Image(
-                ImageProvider(R.drawable.ic_swap),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(inks.ink),
-                modifier = GlanceModifier.size(side / 2),
-            )
-        }
-    }
-}
+internal fun SwapButton(other: NearbyStop, nearest: String, inks: Inks, side: Dp = 26.dp) =
+    RoundButton(
+        R.drawable.ic_swap,
+        L.s(R.string.nearby_swap, other.name),
+        actionRunCallback<SwapAction>(actionParametersOf(SwapAction.FROM to nearest, SwapAction.TO to other.code)),
+        inks,
+        side,
+    )
 
 @Composable
 internal fun NowClock(labelColor: ColorProvider, timeColor: ColorProvider, sizeSp: Float, label: Boolean = true) {

@@ -29,7 +29,8 @@ object Locator {
     fun fixOf(loc: Location): Fix =
         Fix(loc.latitude, loc.longitude, accOf(loc), ageMs = (System.currentTimeMillis() - loc.time).coerceAtLeast(0))
 
-    fun hasForeground(ctx: Context) = granted(ctx, Manifest.permission.ACCESS_COARSE_LOCATION)
+    fun hasForeground(ctx: Context) =
+        ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     fun lastKnown(ctx: Context, maxAgeMs: Long = MAX_AGE_MS): Location? {
         if (!hasForeground(ctx)) return null
@@ -63,6 +64,4 @@ object Locator {
             }
         }
     }
-
-    private fun granted(ctx: Context, perm: String) = ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
 }

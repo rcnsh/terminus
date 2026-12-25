@@ -22,9 +22,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class MapFilesTest {
-    private fun header(version: Int) = "PMTiles".toByteArray(Charsets.US_ASCII) + byteArrayOf(version.toByte())
+private fun header(version: Int) = "PMTiles".toByteArray(Charsets.US_ASCII) + byteArrayOf(version.toByte())
 
+class MapFilesTest {
     @Test
     fun anythingElseIsNot() {
         assertFalse(MapFiles.isPmTiles(header(2), 3_000_000))
@@ -76,8 +76,6 @@ class MapFilesKeepTest {
         val head = header(3) + label.toByteArray()
         return head + ByteArray((MapFiles.MIN_TILES_BYTES - head.size).toInt())
     }
-
-    private fun header(version: Int) = "PMTiles".toByteArray(Charsets.US_ASCII) + byteArrayOf(version.toByte())
 
     private fun keptLabel(path: String?): String? {
         val bytes = File(path ?: return null).readBytes()

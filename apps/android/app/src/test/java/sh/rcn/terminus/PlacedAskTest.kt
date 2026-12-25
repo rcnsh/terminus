@@ -3,9 +3,7 @@ package sh.rcn.terminus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,12 +42,7 @@ class PlacedAskTest {
             }
     }
 
-    private fun on(known: Fix?, allowed: Boolean = true, test: suspend Phone.() -> Unit): Unit = runBlocking {
-        val job = Job(coroutineContext[Job])
-        Phone(CoroutineScope(coroutineContext + job), known, allowed).test()
-
-        job.cancel()
-    }
+    private fun on(known: Fix?, allowed: Boolean = true, test: suspend Phone.() -> Unit) = onScope({ Phone(it, known, allowed) }, test)
 
     private suspend fun rest() = repeat(10) { yield() }
 
