@@ -61,7 +61,7 @@ private let save = "PUT /api/me/profile"
         setup.setResidence(home)
         setup.next()
         setup.next()
-        setup.edit { $0["walkPace"] = "fast" }
+        setup.edit { $0.walkPace = "fast" }
         XCTAssertEqual(setup.step, 2, "the account doesn't hold up a step")
         await FakeServer.until("the account is asked for") { !asked.isEmpty }
         await FakeServer.whileHeld()
@@ -82,13 +82,13 @@ private let save = "PUT /api/me/profile"
     func testAFailureKeepsTheStepAndTheChoices() async {
         FakeServer.reply(anon, .init(status: 503, body: #"{"error":"terminus is busy"}"#))
         let setup = start()
-        setup.edit { $0["walkPace"] = "slow" }
+        setup.edit { $0.walkPace = "slow" }
         setup.next()
         await FakeServer.until("it says so") { setup.accountFailure != nil }
         XCTAssertEqual(setup.accountFailure?.outdated, false)
         XCTAssertTrue(setup.accountFailure!.text.contains("Terminus is busy") || setup.accountFailure!.text.contains("terminus is busy"))
         XCTAssertEqual(setup.step, 1)
-        XCTAssertEqual(setup.profile?["walkPace"] as? String, "slow")
+        XCTAssertEqual(setup.profile?.json["walkPace"] as? String, "slow")
         XCTAssertTrue(app.inSetup)
         await FakeServer.quiet()
         XCTAssertEqual(FakeServer.asked(anon).count, 1, "no retry of its own")
@@ -126,17 +126,17 @@ private let save = "PUT /api/me/profile"
         FakeServer.hold(anon)
         let setup = start()
         setup.slowAccount = .milliseconds(200)
-        setup.edit { $0["walkPace"] = "fast" }
+        setup.edit { $0.walkPace = "fast" }
         setup.next()
         setup.finish(by: .skip)
         XCTAssertEqual(setup.leaving, .skip)
         XCTAssertFalse(setup.stillMakingAccount)
         setup.next()
         setup.back()
-        setup.edit { $0["walkPace"] = "slow" }
+        setup.edit { $0.walkPace = "slow" }
         setup.finish()
         XCTAssertEqual(setup.step, 1)
-        XCTAssertEqual(setup.profile?["walkPace"] as? String, "fast")
+        XCTAssertEqual(setup.profile?.json["walkPace"] as? String, "fast")
         XCTAssertEqual(setup.leaving, .skip)
         await FakeServer.until("it says what it waits for") { setup.stillMakingAccount }
         FakeServer.release(anon)
@@ -152,18 +152,18 @@ private let save = "PUT /api/me/profile"
         FakeServer.reply(anon, .init(status: 503, body: #"{"error":"terminus is busy"}"#))
         let setup = start()
         setup.slowAccount = .milliseconds(100)
-        setup.edit { $0["walkPace"] = "fast" }
+        setup.edit { $0.walkPace = "fast" }
         setup.next()
         setup.finish()
         await FakeServer.until("it says what it waits for") { setup.stillMakingAccount }
         FakeServer.release(anon)
         await FakeServer.until("it failed") { setup.accountFailure != nil && !setup.finishing }
         XCTAssertFalse(setup.stillMakingAccount)
-        XCTAssertEqual(setup.profile?["walkPace"] as? String, "fast")
+        XCTAssertEqual(setup.profile?.json["walkPace"] as? String, "fast")
         XCTAssertTrue(app.inSetup)
-        setup.edit { $0["walkPace"] = "slow" }
+        setup.edit { $0.walkPace = "slow" }
         setup.next()
-        XCTAssertEqual(setup.profile?["walkPace"] as? String, "slow")
+        XCTAssertEqual(setup.profile?.json["walkPace"] as? String, "slow")
         XCTAssertEqual(setup.step, 2)
     }
 
@@ -201,7 +201,7 @@ private let save = "PUT /api/me/profile"
         await FakeServer.quiet(for: 0.6)
         FakeServer.hold(save)
         FakeServer.forget()
-        setup.edit { $0["walkPace"] = "fast" }
+        setup.edit { $0.walkPace = "fast" }
         setup.finish()
         await FakeServer.until("Now shows at once") { !app.inSetup }
         let poll = Task { await app.load() }
@@ -218,7 +218,7 @@ private let save = "PUT /api/me/profile"
         let setup = start()
         await FakeServer.quiet(for: 0.6)
         FakeServer.reply(save, .init(status: 500, body: #"{"error":"no"}"#))
-        setup.edit { $0["walkPace"] = "fast" }
+        setup.edit { $0.walkPace = "fast" }
         setup.finish()
         await FakeServer.until("the card") { app.plan != nil }
         XCTAssertNotNil(app.note)
@@ -253,7 +253,7 @@ private let save = "PUT /api/me/profile"
         FakeServer.reply("POST /api/pair/check", .init(body: #"{"account":"b@u.nus.edu"}"#))
         FakeServer.reply("POST /api/pair", .init(body: #"{"token":"paired-token"}"#))
         let setup = start()
-        setup.edit { $0["walkPace"] = "fast" }
+        setup.edit { $0.walkPace = "fast" }
         await FakeServer.until("it failed") { setup.accountFailure != nil }
         WelcomeModel.shared.checkPairLink("ABC234")
         await FakeServer.until("the question") { WelcomeModel.shared.pendingPair != nil }
