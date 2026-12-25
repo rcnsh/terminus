@@ -23,14 +23,7 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         welcome.pairError = nil
         done = false
         await CampusStore.shared.readKept()
-        let profile = String(decoding: SetupFiles.profile!.data, as: UTF8.self)
-        var all = FakeServer.account
-        all[anon] = .init(
-            status: 201,
-            body:
-                #"{"token":"\#(first)","me":{"email":null,"anonymous":true,"onboarding":"full"},"profile":\#(profile),"profileVersion":"\"0\""}"#
-        )
-        all["PUT /api/me/profile"] = .init(body: profile, headers: ["etag": "\"1\""])
+        var all = FakeServer.account.merging(FakeServer.newAccount(first)) { $1 }
         all[pairing] = .init(body: #"{"token":"\#(second)"}"#)
         all[start] = .init(status: 201, body: #"{"request":"r","poll":"p","match":12}"#)
         all[poll] = .init(body: #"{"status":"pending"}"#)

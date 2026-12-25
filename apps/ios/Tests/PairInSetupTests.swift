@@ -18,15 +18,8 @@ private let (first, second) = ("first-token", "second-token")
         app.clearLocal()
         forgetQuestion()
         await CampusStore.shared.readKept()
-        let profile = String(decoding: SetupFiles.profile!.data, as: UTF8.self)
-        var all = FakeServer.account
+        var all = FakeServer.account.merging(FakeServer.newAccount(first)) { $1 }
         all[FakeServer.next] = .init(body: #"{"label":"Home of B","mode":"trip","places":[{"key":"home","label":"Home of B"}]}"#)
-        all[anon] = .init(
-            status: 201,
-            body:
-                #"{"token":"\#(first)","me":{"email":null,"anonymous":true,"onboarding":"full"},"profile":\#(profile),"profileVersion":"\"0\""}"#
-        )
-        all[save] = .init(body: profile, headers: ["etag": "\"1\""])
         all[checking] = .init(body: #"{"account":"b•••@u.nus.edu","anonymous":false}"#)
         all[pairing] = .init(body: #"{"token":"\#(second)"}"#)
         all[FakeServer.me] = .init(body: #"{"email":"b@u.nus.edu","anonymous":false}"#)

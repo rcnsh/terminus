@@ -6,7 +6,7 @@ import Testing
 private let day: TimeInterval = 24 * 3600
 private let now: TimeInterval = 1_790_000_000
 
-private func scratch() throws -> URL {
+func scratch() throws -> URL {
     let d = FileManager.default.temporaryDirectory.appendingPathComponent("map-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
     return d

@@ -1,5 +1,4 @@
 import Foundation
-import UIKit
 import XCTest
 
 @testable import Terminus
@@ -185,6 +184,18 @@ extension FakeServer {
             lines: Reply(body: #"{"lines":{"D2":{"out":3,"outText":"3 buses out"}}}"#),
             stops: Reply(body: #"{"stops":[]}"#),
             campus: Reply(body: String(decoding: SetupFiles.campus(zh: false)!.data, as: UTF8.self)),
+        ]
+    }
+
+    static func newAccount(_ token: String) -> [String: Reply] {
+        let profile = String(decoding: SetupFiles.profile!.data, as: UTF8.self)
+        return [
+            "POST /api/auth/anon": Reply(
+                status: 201,
+                body:
+                    #"{"token":"\#(token)","me":{"email":null,"anonymous":true,"onboarding":"full"},"profile":\#(profile),"profileVersion":"\"0\""}"#
+            ),
+            "PUT /api/me/profile": Reply(body: profile, headers: ["etag": "\"1\""]),
         ]
     }
 

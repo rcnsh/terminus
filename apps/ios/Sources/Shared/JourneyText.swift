@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 enum JourneyText {
     static func leaveIn(_ a: NextAnswer, _ j: Journey, now: Date) -> String {
@@ -19,6 +19,20 @@ enum JourneyText {
             case .s(let s): L("%@ s", s)
             }
         }
+    }
+
+    static func leaveHead(_ a: NextAnswer, _ j: Journey, now: Date, inks: Inks) -> AttributedString {
+        let time = leaveTime(a, j, now: now)
+        var s = AttributedString(leaveIn(a, j, now: now))
+        s.foregroundColor = a.leaveLate ? inks.late : inks.ink
+        if !a.leaveLate {
+            if let time, let r = s.range(of: time) {
+                s[r].foregroundColor = inks.accent
+            } else if time == nil {
+                s.foregroundColor = inks.accent
+            }
+        }
+        return s
     }
 
     static func secondsToLeave(_ a: NextAnswer, _ j: Journey, now: Date) -> Int? {

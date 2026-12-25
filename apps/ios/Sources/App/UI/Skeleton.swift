@@ -67,18 +67,9 @@ extension View {
     }
 }
 
-private struct ShimmerAtKey: EnvironmentKey { static let defaultValue: CGFloat? = nil }
-private struct SkeletonShownKey: EnvironmentKey { static let defaultValue = true }
-
 extension EnvironmentValues {
-    var shimmerAt: CGFloat? {
-        get { self[ShimmerAtKey.self] }
-        set { self[ShimmerAtKey.self] = newValue }
-    }
-    var skeletonShown: Bool {
-        get { self[SkeletonShownKey.self] }
-        set { self[SkeletonShownKey.self] = newValue }
-    }
+    @Entry var shimmerAt: CGFloat?
+    @Entry var skeletonShown = true
 }
 
 enum ShimmerWave {
