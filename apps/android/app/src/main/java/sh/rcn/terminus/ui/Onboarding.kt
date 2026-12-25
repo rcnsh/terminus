@@ -81,9 +81,9 @@ import sh.rcn.terminus.NewAccount
 import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Residence
+import sh.rcn.terminus.RoutePath
 import sh.rcn.terminus.SaveNote
 import sh.rcn.terminus.Seen
-import sh.rcn.terminus.Stop
 import sh.rcn.terminus.TimetableClass
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
@@ -485,15 +485,11 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
     }
 }
 
-internal fun nearestStop(stops: List<Stop>, lat: Double, lon: Double): Stop? = stops.minByOrNull {
-    val dLat = it.lat - lat
-    val dLon = (it.lon - lon) * Math.cos(Math.toRadians(lat))
-    dLat * dLat + dLon * dLon
-}
-
 internal suspend fun pickNearestHome(ctx: Context, campus: Campus, account: AccountViewModel): String {
     val loc = Locator.lastKnown(ctx, maxAgeMs = 120_000) ?: Locator.current(ctx)
-    val near = loc?.let { l -> nearestStop(campus.stops, l.latitude, l.longitude) } ?: return L.s(R.string.no_location)
+    val near =
+        loc?.let { l -> campus.stops.minByOrNull { RoutePath.haversine(l.latitude, l.longitude, it.lat, it.lon) } }
+            ?: return L.s(R.string.no_location)
     account.edit { it.setHomeStops(listOf(near.code) + it.homeStops.drop(1).filter { s -> s != near.code }) }
     return L.s(R.string.picked_stop, near.name)
 }

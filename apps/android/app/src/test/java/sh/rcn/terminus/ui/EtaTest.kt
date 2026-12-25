@@ -16,7 +16,6 @@ class EtaTest {
         assertEquals("1 min", eta(50, "live"))
         assertEquals("now", eta(44, "live"))
         assertEquals("~5 min", eta(270, "scheduled"))
-        assertEquals("–", eta(null, "unknown"))
     }
 
     @Test

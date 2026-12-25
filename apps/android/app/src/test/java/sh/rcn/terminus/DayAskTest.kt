@@ -3,9 +3,7 @@ package sh.rcn.terminus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,11 +71,7 @@ class DayAskTest {
         }
     }
 
-    private fun on(known: Fix?, test: suspend Phone.() -> Unit): Unit = runBlocking {
-        val job = Job(coroutineContext[Job])
-        Phone(CoroutineScope(coroutineContext + job), known).test()
-        job.cancel()
-    }
+    private fun on(known: Fix?, test: suspend Phone.() -> Unit) = onScope({ Phone(it, known) }, test)
 
     @Test
     fun withNoPlaceTheDayWaitsForTheFixAndGoesOnceWithTheSecondCard() =

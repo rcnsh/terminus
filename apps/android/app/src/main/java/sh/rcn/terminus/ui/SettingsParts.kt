@@ -231,6 +231,10 @@ internal fun <T> ValueRow(
     var open by rememberSaveable { mutableStateOf(false) }
     val shown = options.firstOrNull { it.first == selected }?.second ?: blank.orEmpty()
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val pick = { v: T? ->
+        onSelect(v)
+        open = false
+    }
     Box {
         Row(
             Modifier.fillMaxWidth()
@@ -261,24 +265,11 @@ internal fun <T> ValueRow(
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 420.dp)) {
-            if (blank != null)
-                DropdownMenuItem(
-                    text = { Text(blank) },
-                    onClick = {
-                        onSelect(null)
-                        open = false
-                    },
-                )
+            if (blank != null) DropdownMenuItem(text = { Text(blank) }, onClick = { pick(null) })
             for ((i, option) in options.withIndex()) {
                 headings[i]?.let { Label(it, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)) }
                 val (value, text) = option
-                DropdownMenuItem(
-                    text = { Text(text) },
-                    onClick = {
-                        onSelect(value)
-                        open = false
-                    },
-                )
+                DropdownMenuItem(text = { Text(text) }, onClick = { pick(value) })
             }
         }
     }

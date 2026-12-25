@@ -148,10 +148,7 @@ internal fun StopSign(
     trailing: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(if (big) 18.dp else 14.dp)
-    Column(
-        modifier.clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-    ) {
+    Column(modifier.outlined(if (big) 18.dp else 14.dp)) {
         StopPlate(name, big = big, onName = plate, opens = opens, trailing = trailing)
         content()
     }
@@ -194,17 +191,19 @@ internal fun ChoiceTile(
 
 @Composable
 internal fun LinkTile(onClick: (() -> Unit)?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val c = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier
-            .clip(shape)
-            .background(c.surface)
-            .border(1.dp, c.outlineVariant, shape)
+            .outlined(18.dp)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(14.dp),
         content = content,
     )
+}
+
+@Composable
+internal fun Modifier.outlined(radius: Dp): Modifier {
+    val shape = RoundedCornerShape(radius)
+    return clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
 }
 
 @Composable

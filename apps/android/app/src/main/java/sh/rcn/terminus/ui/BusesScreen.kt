@@ -398,15 +398,7 @@ private fun PinnedCard(
                                 stopped = stopped[code].orEmpty(),
                                 modifier = Modifier.chosenCard(code == chosen, 14.dp),
                             )
-                            if (signs.cells[i].any { row -> row.any { it.mark.isNotEmpty() } }) {
-                                Text(
-                                    L.s(R.string.nearby_guess),
-                                    Modifier.padding(horizontal = 6.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                )
-                            }
+                            EstimateFoot(signs.cells[i].flatten())
                         }
                     else -> PinnedWaiting(state, code, failed = code in state.pinFailed, act)
                 }
@@ -458,13 +450,7 @@ private fun PinnedSkeleton() {
                 TextBar(MaterialTheme.typography.bodyLarge.copy(lineHeight = 18.sp), width = 96.dp)
             }
         }
-        val shape = RoundedCornerShape(14.dp)
-        Column(
-            Modifier.fillMaxWidth()
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-        ) {
+        Column(Modifier.fillMaxWidth().outlined(14.dp)) {
             PlateSkeleton(0.48f)
             SkeletonBoardLines(List(3) { null })
         }
@@ -519,8 +505,7 @@ private fun NoPins() {
 private fun Services(state: BusesUi, chosen: String?, onOpen: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
     val campus = state.campus
-    val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).border(1.dp, c.outlineVariant, shape)) {
+    Column(Modifier.fillMaxWidth().outlined(18.dp)) {
         if (campus == null) {
             ServicesSkeleton()
             return@Column
@@ -930,8 +915,7 @@ private fun BoardCard(
 ) {
     val c = MaterialTheme.colorScheme
     val board = got?.aged(ticking())
-    val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).border(1.dp, c.outlineVariant, shape)) {
+    Column(Modifier.fillMaxWidth().outlined(18.dp)) {
         when {
             board == null && failed ->
                 Text(stringResource(R.string.cant_reach), color = c.onSurfaceVariant, modifier = Modifier.padding(16.dp))

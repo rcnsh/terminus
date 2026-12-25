@@ -3,7 +3,6 @@ package sh.rcn.terminus.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.provider.Settings
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -21,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -53,15 +51,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -145,7 +139,6 @@ internal fun palette(phase: Phase, dark: Boolean): Palette {
     val road = c(if (dark) 0xFF2C2926 else 0xFFD6CFC7)
     val post = c(if (dark) 0xFFD6D3D1 else 0xFF1C1917)
     val postInk = c(if (dark) 0xFF0F0E0D else 0xFFFAFAF9)
-    val lit = c(0xFFFDE9C9)
     fun make(sky: List<Long>, far: Long, tree: Long, city: Long, light: Boolean, sun: Long? = null, window: Color) =
         Palette(
             sky.map(::c),
@@ -192,10 +185,10 @@ internal fun palette(phase: Phase, dark: Boolean): Palette {
                     0xFF4F4266,
                     true,
                     0xFFF0915E,
-                    window = lit,
+                    window = MOON,
                 )
             Phase.NIGHT ->
-                make(listOf(0xFF121A33, 0xFF181A30, 0xFF24243A, 0xFF2E2A44), 0xFF191826, 0xFF121110, 0xFF45405F, true, window = lit)
+                make(listOf(0xFF121A33, 0xFF181A30, 0xFF24243A, 0xFF2E2A44), 0xFF191826, 0xFF121110, 0xFF45405F, true, window = MOON)
         }
     else
         when (phase) {
@@ -229,10 +222,10 @@ internal fun palette(phase: Phase, dark: Boolean): Palette {
                     0xFF7D6A90,
                     true,
                     0xFFFFB37A,
-                    window = lit,
+                    window = MOON,
                 )
             Phase.NIGHT ->
-                make(listOf(0xFF121A33, 0xFF181A30, 0xFF24243A, 0xFF2E2A44), 0xFF3A3550, 0xFF5B5568, 0xFF45405F, true, window = lit)
+                make(listOf(0xFF121A33, 0xFF181A30, 0xFF24243A, 0xFF2E2A44), 0xFF3A3550, 0xFF5B5568, 0xFF45405F, true, window = MOON)
         }
 }
 
@@ -367,7 +360,6 @@ internal fun DrawScope.horizon(
             },
             color,
         )
-    val lit = MOON
     val dim = MOON.copy(alpha = 0.6f)
     fun across(f: Float) = (w * f).roundToInt().toFloat()
     val sx = Pull.roadSign(w)
@@ -402,7 +394,7 @@ internal fun DrawScope.horizon(
             box(b2 - 13, farY(b2) - 22, 26f, 28f, p.far)
             if (lights) {
                 box(b1 - 3, farY(b1) - 9, 3f, 3f, dim)
-                box(b2 - 5, farY(b2) - 16, 3f, 3f, lit)
+                box(b2 - 5, farY(b2) - 16, 3f, 3f, MOON)
                 box(b2 + 3, farY(b2) - 8, 3f, 3f, dim)
             }
         }
@@ -634,17 +626,12 @@ internal fun SkyInk(on: Boolean, light: Boolean, content: @Composable () -> Unit
 @Composable
 internal fun rememberSky(scroll: ScrollState, phase: Phase): SkyState {
     val sky = remember(scroll) { SkyState().apply { this.scroll = { scroll.value } } }
-    val ctx = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(sky) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            sky.still = Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        }
-    }
+    val still = animationsOff()
     val page = MaterialTheme.colorScheme.background
     SideEffect {
         sky.phase = phase
         sky.dark = page.luminance() < 0.5f
+        sky.still = still
     }
     return sky
 }
