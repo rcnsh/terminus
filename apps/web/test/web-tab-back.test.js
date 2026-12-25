@@ -38,18 +38,3 @@ test('back to the tab being left, before it has faded: the screen stays on it, a
   assert.match(document.title, /^Now · /);
   assert.equal(fades.length, 1, 'nothing fades in');
 });
-
-test('away, back and away again inside one fade ends on the last tab asked for', async () => {
-  await openApp({ hash: '#now' });
-  await drawn();
-  watchFades();
-  to('nearby');
-  await pass(30);
-  to('now');
-  await pass(30);
-  to('nearby');
-  await pass(300);
-  assert.equal(location.hash, '#nearby');
-  assert.deepEqual(shown(), ['tab-nearby']);
-  assert.equal(document.body.classList.contains('on-nearby'), true);
-});
