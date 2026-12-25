@@ -1,21 +1,25 @@
-const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+const real = { clearTimeout: globalThis.clearTimeout };
+const probe = setImmediate(() => {});
+const Immediate = probe.constructor;
+clearImmediate(probe);
 const LONGEST_MS = 2 ** 31 - 1;
 let now = 0;
 let held = [];
 
 globalThis.setTimeout = (f, ms = 0, ...args) => {
-  if (!(ms > 0) || ms > LONGEST_MS) return real.setTimeout(f, 0, ...args);
+  if (!(ms > 0) || ms > LONGEST_MS) return setImmediate(f, ...args);
   const timer = { ms, at: now + ms, run: () => f(...args) };
   held.push(timer);
   return timer;
 };
 globalThis.clearTimeout = (timer) => {
   if (held.includes(timer)) held = held.filter((x) => x !== timer);
+  else if (timer instanceof Immediate) clearImmediate(timer);
   else real.clearTimeout(timer);
 };
 
-const turns = async (n) => {
-  for (let i = 0; i < n; i++) await new Promise((done) => real.setTimeout(done, 0));
+export const turns = async (n) => {
+  for (let i = 0; i < n; i++) await new Promise((done) => setImmediate(done));
 };
 const runNext = (end) => {
   const [next] = held.filter((x) => x.at <= end).sort((a, b) => a.at - b.at);

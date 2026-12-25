@@ -2,8 +2,8 @@ import { registerHooks } from 'node:module';
 import vm from 'node:vm';
 import classBus from '../../../fixtures/answers/class-bus.json' with { type: 'json' };
 import dayPlan from '../../../fixtures/answers/day.json' with { type: 'json' };
-import { dropTimers, elapsed, pass, runTimers, timersOf } from './_clock.mjs';
-import { page, settle } from './_dom.mjs';
+import { dropTimers, elapsed, pass, runTimers, timersOf, turns as settle } from './_clock.mjs';
+import { page } from './_dom.mjs';
 import { memoryStorage, read, useLang, web } from './_web.mjs';
 
 const { render } = await web('assets/ui.js');

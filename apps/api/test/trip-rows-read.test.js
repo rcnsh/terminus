@@ -244,6 +244,7 @@ test('a tap whose row the object cannot write, with its answer lost too: once D1
 test('an object still on code without rows: its tap is kept and later cards ask it', async (t) => {
   quiet(t);
   const { env, start, call, phone, mac } = await on();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   await call('GET', NEXT, phone);
   const { get } = env.TRIPS;
   env.TRIPS.get = (id) => ({
