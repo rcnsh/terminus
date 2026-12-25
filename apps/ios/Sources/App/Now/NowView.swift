@@ -27,6 +27,8 @@ struct NowView: View {
 
     private var skyWidth: CGFloat { beside ? wideColumnWidth : columnWidth }
 
+    private var noticesAt: NoticesAt { NoticesAt.of(short: short) }
+
     var body: some View {
         let phase = sky.phase
         let p = SkyPalette.of(phase, dark: scheme == .dark)
@@ -40,7 +42,7 @@ struct NowView: View {
                             } else {
                                 header
                             }
-                            if !short { notices }
+                            if noticesAt == .sky { notices }
                             chips
                             if searching {
                                 NowSearch { searching = false }
@@ -90,7 +92,7 @@ struct NowView: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 card
                                 goLater
-                                if short { notices(under: true) }
+                                if noticesAt == .underCard { notices(under: true) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             VStack(alignment: .leading, spacing: 0) {
@@ -109,14 +111,14 @@ struct NowView: View {
                     } else {
                         VStack(alignment: .leading, spacing: 0) {
                             card
-                            if short {
+                            if noticesAt == .underCard {
                                 goLater
                                 notices(under: true)
                             }
                             if app.target == .plan, hasDay, let day = app.day {
                                 TodayPart(day: day, top: 20)
                             }
-                            if !short { goLater }
+                            if noticesAt != .underCard { goLater }
                             footer
                         }
                         .column()
@@ -437,6 +439,12 @@ private struct Room: View {
                 .accessibilityHidden(true)
             }
     }
+}
+
+enum NoticesAt {
+    case sky, underCard
+
+    static func of(short: Bool) -> NoticesAt { short ? .underCard : .sky }
 }
 
 private struct LowHorizon: View {
