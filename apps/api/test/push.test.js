@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeAnalytics, makeCtx, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
+import { unlessStuck } from './_waits.mjs';
 import worker from '../src/index.ts';
 import { Trip } from '../src/push/tripdo.ts';
-import { armTrips, remindTerm } from '../src/ops/monitor.ts';
+import { armTrips, deleteIdleAccounts, remindTerm } from '../src/ops/monitor.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
 import { DUE_MS } from '../src/answer/phase.ts';
 import { remindUser } from '../src/push/push.ts';
@@ -290,6 +291,31 @@ test('through a long gap, with no device asking, the Trip object alone wakes for
   assert.ok(after.includes('due'), `time to go for CS2030 (pushed: ${fcm.sent.map((m) => m.data.phase).join(' ')})`);
 });
 
+test('an account deleted in a run cut short before its trip state went: nothing more is sent or written, and midnight empties the state', async () => {
+  const { env, call, phone, next, fcm, TRIPS, clock, alarm } = await setup();
+  await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
+  await next(phone);
+  const { id } = env.DB._db.prepare('SELECT id FROM users').get();
+  const state = TRIPS.instances.get(id).storage._map;
+  const midnight = endOfDayMs(FROZEN_NOW);
+  assert.ok(alarm() < midnight, 'a wake is due today');
+  const sent = fcm.sent.length;
+  env.DB._db.exec('UPDATE users SET email = NULL, last_seen = 0');
+  assert.equal(await deleteIdleAccounts({ ...env, TRIPS: undefined }, FROZEN_NOW), 1);
+  assert.equal(state.get('userId'), id, 'the cut left it behind');
+
+  const wakes = [];
+  while (alarm() !== undefined) {
+    wakes.push(alarm());
+    clock(alarm());
+    await TRIPS.fireAlarms();
+  }
+  assert.ok(wakes.length >= 2 && wakes.at(-1) === midnight, wakes.join());
+  assert.equal(fcm.sent.length, sent);
+  assert.equal(env.DB._db.prepare('SELECT COUNT(*) AS n FROM trip_days').get().n, 0);
+  assert.equal(state.size, 0);
+});
+
 function heldFeed() {
   let hold = null;
   let release = () => {};
@@ -314,15 +340,7 @@ function heldFeed() {
       release();
     },
     async asked(who) {
-      let timer;
-      const late = new Promise(
-        (_, no) => (timer = setTimeout(() => no(new assert.AssertionError({ message: `${who} never asked the feed` })), 2000)),
-      );
-      try {
-        await Promise.race([reachedP, late]);
-      } finally {
-        clearTimeout(timer);
-      }
+      assert.ok(await unlessStuck(reachedP.then(() => true)), `${who} never asked the feed`);
     },
   };
 }
@@ -626,7 +644,7 @@ test('the Trip object saves a plan only from the revision of the trip it reads: 
     (
       await TRIP.fetch('https://trip/update', {
         method: 'POST',
-        body: JSON.stringify({ date: sgtDate(Date.now()), deleteAt: endOfDayMs(Date.now()), ...body }),
+        body: JSON.stringify({ user: 'rev-test', date: sgtDate(Date.now()), deleteAt: endOfDayMs(Date.now()), ...body }),
       })
     ).json();
   const plan = (svc) => ({ svc, stop: 'PGP', board: new Date(Date.now() + 600_000).toISOString() });
@@ -1726,14 +1744,16 @@ test('a /clear or a sooner /watch while the object wakes is not undone by it', a
   let gate = null;
   const wrap = (f) => async (url, init) => {
     if (gate && String(url).startsWith(FCM_SEND)) {
-      gate.hit = true;
+      gate.hit();
       await gate.wait;
     }
     return f(url, init);
   };
   const shut = () => {
     let open;
-    gate = { hit: false, wait: new Promise((r) => (open = r)) };
+    let hit;
+    gate = { wait: new Promise((r) => (open = r)), sending: new Promise((r) => (hit = () => r(true))) };
+    gate.hit = hit;
     gate.open = () => {
       gate = null;
       open();
@@ -1752,9 +1772,7 @@ test('a /clear or a sooner /watch while the object wakes is not undone by it', a
     for (let i = 0; i < 5; i++) {
       clock(alarm());
       const run = TRIPS.fireAlarms();
-      await new Promise((r) => setTimeout(r, 20));
-      if (g.hit) return { g, run };
-      await run;
+      if (await Promise.race([g.sending, run])) return { g, run };
     }
     assert.fail('never pushed');
   };

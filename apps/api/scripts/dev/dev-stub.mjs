@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 import { readFile, stat } from 'node:fs/promises';
@@ -213,7 +214,10 @@ const ASSETS = {
         if (!p.endsWith('/')) return Response.redirect(new URL(p + '/', req.url), 307);
         file = path.join(file, 'index.html');
       }
-      return new Response(await readFile(file), { headers: { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' } });
+      const body = await readFile(file);
+      const headers = { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' };
+      if (path.extname(file) === '.html') headers.etag = `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"`;
+      return new Response(body, { headers });
     } catch {
       return new Response('not found', { status: 404 });
     }
@@ -254,6 +258,7 @@ env = {
   FEED_GATE,
   TIMELAPSE_ENABLED: 'on',
   VAPID_PRIVATE_KEY: VAPID,
+  WEB_ANALYTICS_TOKEN: process.env.WEB_ANALYTICS_TOKEN,
   ...(FCM ? { FCM_SERVICE_ACCOUNT: FCM } : {}),
   ...(DEMO_ADMIN ? { ANALYTICS_TOKEN: 'dev', CF_ACCOUNT_ID: 'dev', ETA_MODEL: 'shadow' } : {}),
 };

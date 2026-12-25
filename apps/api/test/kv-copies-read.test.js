@@ -5,6 +5,7 @@ import nusmods from './fixtures/calendar/nusmods.json' with { type: 'json' };
 import holidays from './fixtures/calendar/holidays.json' with { type: 'json' };
 import { FROZEN_NOW, installGlobals, makeCtx, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
+import { aMoment, tellingRows, unlessStuck } from './_waits.mjs';
 import worker from '../src/index.ts';
 import { SESSION_COOKIE, openSession } from '../src/accounts/accounts.ts';
 import { copyFromKv, writeCopy } from '../src/kvcopies.ts';
@@ -18,6 +19,7 @@ const MIN_CLIENT = 'config:minClient';
 const CALENDAR = 'calendar:data';
 const OLD_APP = 'android/3.5.0';
 const NEW_APP = 'android/4.0.0';
+const SETTINGS = (key) => key === MIN_CLIENT || key === CALENDAR;
 const FETCHED = fromSources(nusmods, holidays, Date.UTC(2026, 9, 5));
 const BUS = [{ name: 'D2', arrivalTime: '9', nextArrivalTime: '19', passengers: 'low' }];
 const CLASS = { day: 4, arriveByMin: 600, endMin: 660, to: 'UTOWN', label: 'GEA1000 @ UTown', venue: '' };
@@ -37,51 +39,46 @@ async function site({ min = { android: '3.0.0' }, manual = [], copies = 'on' } =
     const sql = [];
     const read = [];
     const session = {};
-    const answers = (st) => ({
-      ...st,
-      bind: (...params) => answers(st.bind(...params)),
-      all: async () => {
-        const rows = await st.all();
-        setTimeout(session.answered, 5);
-        return rows;
-      },
-    });
+    const told = tellingRows(db, () => session.answered());
     const env = {
       ...base,
       KV: {
         ...kv,
         get: async (key, ...rest) => {
           read.push(key);
-          await (hangs(key) ? new Promise(() => {}) : session.found);
+          await (hangs(key) ? new Promise(() => {}) : SETTINGS(key) ? session.settings : session.found);
           if (fails(key)) throw new Error('KV is down');
           return kv.get(key, ...rest);
         },
       },
-      DB: { ...db, prepare: (s) => (sql.push(s), answers(db.prepare(s))) },
+      DB: { ...db, prepare: (s) => (sql.push(s), told.prepare(s)) },
     };
-    const call = async (path, { client = NEW_APP, atMs = 0, web = false } = {}) => {
+    const call = async (path, { client = NEW_APP, atMs = 0, web = false, needsKv = false } = {}) => {
       Date.now = () => NOW + atMs;
       sql.length = 0;
       session.found = new Promise((r) => (session.answered = r));
+      let give;
+      let waited = false;
+      session.settings = new Promise((r) => (give = r));
+      if (needsKv) session.found.then(aMoment).then(() => give((waited = true)));
       const ctx = makeCtx();
       const headers = web ? { cookie } : { authorization: `Bearer ${token}`, 'x-terminus-client': client };
-      const answered = worker.fetch(new Request(`https://bus.example.test${path}`, { headers }), env, ctx);
-      const res = await Promise.race([answered, new Promise((r) => setTimeout(r, 300, null))]);
-      if (!res) return 'waited for KV';
+      const res = await unlessStuck(worker.fetch(new Request(`https://bus.example.test${path}`, { headers }), env, ctx));
+      const answer = { status: res?.status ?? 'waited for KV', waited };
+      give();
+      if (!res) return answer;
       const body = await res.json();
       if (!read.some(hangs)) {
         await ctx.settle();
         await ctx.settle();
       }
-      return { status: res.status, body, trips: timingOf(res).d1Trips, readCopies: sql.some((s) => s.includes('kv_copies')) };
+      return { ...answer, body, trips: timingOf(res).d1Trips, readCopies: sql.some((s) => s.includes('kv_copies')) };
     };
     return { call, read };
   };
   const copy = (ageMs = 0) => copyFromKv(base, [MIN_CLIENT, CALENDAR], NOW - ageMs);
   return { kv, db, base, isolate, copy };
 }
-
-const SETTINGS = (key) => key === MIN_CLIENT || key === CALENDAR;
 
 test('a new isolate with recent copies answers every account route while KV never gives either setting', async () => {
   for (const manual of [[], [CLASS]]) {
@@ -96,7 +93,7 @@ test('a new isolate with recent copies answers every account route while KV neve
       '/api/campus',
     ]) {
       const got = await isolate({ hangs: SETTINGS }).call(path);
-      assert.equal(got.status, 200, `${path}: ${got.status ?? got}`);
+      assert.equal(got.status, 200, `${path}: ${got.status}`);
     }
   }
 });
@@ -106,7 +103,7 @@ test('with nothing to ask NUS, a new isolate waits for no KV read at all', async
   await copy(MINUTE);
   for (const path of ['/api/me', '/api/me/next', '/api/me/day', '/api/campus']) {
     const got = await isolate({ hangs: () => true }).call(path);
-    assert.equal(got.status, 200, `${path}: ${got.status ?? got}`);
+    assert.equal(got.status, 200, `${path}: ${got.status}`);
   }
 });
 
@@ -119,7 +116,7 @@ test('the copy gives the same answers as KV, and the same calendar', async () =>
     assert.equal(calendarSource(), 'fetched', 'the calendar came from the copy');
     const off = await site({ manual: [CLASS], copies: 'off' });
     useCalendar(null);
-    const fromKv = await off.isolate().call(path);
+    const fromKv = await off.isolate().call(path, { needsKv: true });
     assert.deepEqual([copied.status, copied.body, copied.trips], [fromKv.status, fromKv.body, fromKv.trips], path);
     assert.deepEqual([copied.readCopies, fromKv.readCopies], [true, false]);
   }
@@ -148,8 +145,8 @@ test('a copy that is missing, too old, from the future or unreadable is not used
     await s.copy(MINUTE);
     spoil(s);
     await s.kv.put(MIN_CLIENT, JSON.stringify({ android: '4.0.0' }));
-    assert.equal(await s.isolate({ hangs: (k) => k === MIN_CLIENT }).call('/api/me', { client: OLD_APP }), 'waited for KV', what);
-    assert.equal((await s.isolate().call('/api/me', { client: OLD_APP })).status, 426, what);
+    const { status, waited } = await s.isolate().call('/api/me', { client: OLD_APP, needsKv: true });
+    assert.deepEqual([status, waited], [426, true], what);
   }
 });
 
@@ -158,10 +155,12 @@ test('the calendar’s copy is used for 45 minutes and no longer', async () => {
     [44 * MINUTE, true],
     [45 * MINUTE, false],
   ]) {
-    const { isolate, copy } = await site();
+    const { kv, isolate, copy } = await site();
     await copy(ageMs);
-    const got = await isolate({ hangs: (k) => k === CALENDAR }).call('/api/me');
-    assert.equal(got !== 'waited for KV', used, `${ageMs / MINUTE} minutes old`);
+    await kv.delete(CALENDAR);
+    useCalendar(null);
+    const { status, waited } = await isolate().call('/api/me', { web: true, needsKv: !used });
+    assert.deepEqual([status, waited, calendarSource()], [200, !used, used ? 'fetched' : 'bundled'], `${ageMs / MINUTE} minutes old`);
   }
 });
 
@@ -176,16 +175,18 @@ test('no key in KV is a copy too: no minimum, the bundled calendar, and no wait'
 test('a raised minimum turns an old app away within 4 minutes of the copy, and from the second request of an isolate, on or off', async () => {
   for (const copies of ['on', 'off']) {
     const { kv, isolate, copy } = await site({ copies });
+    const needsKv = copies === 'off';
     await copy(0);
     const kept = isolate();
-    assert.equal((await kept.call('/api/me', { client: OLD_APP })).status, 200);
+    assert.equal((await kept.call('/api/me', { client: OLD_APP, needsKv })).status, 200);
     await kv.put(MIN_CLIENT, JSON.stringify({ android: '4.0.0' }));
-    const first = await isolate().call('/api/me', { client: OLD_APP, atMs: 3 * MINUTE });
+    const first = await isolate().call('/api/me', { client: OLD_APP, atMs: 3 * MINUTE, needsKv });
     assert.equal(first.status, copies === 'on' ? 200 : 426);
     const fresh = isolate();
-    await fresh.call('/api/me', { client: OLD_APP, atMs: 3 * MINUTE });
+    await fresh.call('/api/me', { client: OLD_APP, atMs: 3 * MINUTE, needsKv });
     assert.equal((await fresh.call('/api/me', { client: OLD_APP, atMs: 3 * MINUTE + 1_000 })).status, 426, 'KV was read behind the first');
-    assert.equal((await isolate().call('/api/me', { client: OLD_APP, atMs: 4 * MINUTE })).status, 426, 'a new isolate, 4 minutes on');
+    const late = await isolate().call('/api/me', { client: OLD_APP, atMs: 4 * MINUTE, needsKv: true });
+    assert.equal(late.status, 426, 'a new isolate, 4 minutes on');
     assert.equal((await kept.call('/api/me', { client: OLD_APP, atMs: MINUTE })).status, 200, 'a kept isolate reads behind one answer');
     assert.equal((await kept.call('/api/me', { client: OLD_APP, atMs: MINUTE + 1_000 })).status, 426);
   }

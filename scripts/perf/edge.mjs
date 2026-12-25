@@ -103,6 +103,8 @@ export function cacheControlFor(path, rules) {
 
 const sameEtag = (ifNoneMatch, etag) => (ifNoneMatch ?? '').split(',').some((tag) => tag.trim().replace(/^W\//, '') === etag);
 
+const VISIT_COUNTER = 'https://static.cloudflareinsights.com/beacon.min.js';
+
 const typeOf = (headers) => (headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
 
 function withAssetHeaders({ path, headers, body, rules }) {
@@ -113,7 +115,8 @@ function withAssetHeaders({ path, headers, body, rules }) {
     rest['cache-control'] = cacheControl ?? cacheControlFor(path, rules);
     if (headers['content-type'] === UNTYPED) rest['content-type'] = ASSET_TYPES[path.split('.').pop()] ?? UNTYPED;
   }
-  return etag && typeOf(headers) !== 'text/html' ? { ...rest, etag } : rest;
+  const changedOnTheWay = typeOf(headers) === 'text/html' && !body.includes(VISIT_COUNTER);
+  return etag && !changedOnTheWay ? { ...rest, etag } : rest;
 }
 
 export function atEdge({ method, path, requestHeaders, status, headers, body, rules = [] }) {

@@ -40,7 +40,7 @@ test('timings are kept only while the operator has them on, with nobody on them'
   assert.equal(env.AE.rows('clienttiming').length, 0);
 
   await flip(true);
-  const extra = { ...SAMPLE, stop: 'COM3', note: 'secret-note' };
+  const extra = { ...SAMPLE, protocol: 'http3', stop: 'COM3', note: 'secret-note' };
   const on = await post(
     { ...BATCH, device: 'secret-device', samples: [extra, { metric: 'tab_switch', ms: 0, start: 'warm' }] },
     {
@@ -57,6 +57,7 @@ test('timings are kept only while the operator has them on, with nobody on them'
       version: '3.13.0-beta.1',
       start: 'cold',
       connection: 'cellular',
+      protocol: 'http3',
       ms: 690,
     },
     {
@@ -66,6 +67,7 @@ test('timings are kept only while the operator has them on, with nobody on them'
       version: '3.13.0-beta.1',
       start: 'warm',
       connection: 'unknown',
+      protocol: 'unknown',
       ms: 0,
     },
   ]);
@@ -92,6 +94,7 @@ test('one sample outside the limits refuses the batch, and none of it is written
     withSample({ start: 'tepid' }),
     withSample({ start: undefined }),
     withSample({ connection: 'NUS_STU' }),
+    withSample({ protocol: 'HTTP/3' }),
     { ...BATCH, samples: Array(21).fill(SAMPLE) },
     { ...BATCH, samples: [] },
     { ...BATCH, samples: [null] },
@@ -133,4 +136,25 @@ test('the account routes tell an app whether to send, once the Worker knows, and
   await said();
   assert.equal(await said('/api/me/next'), 'on');
   assert.equal(await said('/api/status.json'), null);
+});
+
+test('while timings are on, an account answer says which HTTP carried the request', async () => {
+  const { env, flip } = setup();
+  const said = async (httpProtocol, path = '/api/me') => {
+    const ctx = makeCtx();
+    const req = Object.assign(new Request(BASE + path), { cf: httpProtocol && { httpProtocol } });
+    const res = await worker.fetch(req, env, ctx);
+    await ctx.settle();
+    return res.headers.get('x-terminus-protocol');
+  };
+  await said('HTTP/3');
+  assert.equal(await said('HTTP/3'), null, 'timings are off');
+  await flip(true);
+  await said('HTTP/3');
+  assert.equal(await said('HTTP/3'), 'http3');
+  assert.equal(await said('HTTP/2', '/api/me/next'), 'http2');
+  assert.equal(await said('HTTP/1.1'), 'http1');
+  assert.equal(await said('HTTP/9'), null);
+  assert.equal(await said(undefined), null);
+  assert.equal(await said('HTTP/3', '/api/status.json'), null);
 });

@@ -196,7 +196,6 @@ for (const [size, fits] of [
     const device = await w.start();
     w.store(device.id, filledTo(size));
     installGlobals(undefined, FROZEN_NOW + 120_000);
-    w.env.KV._map.clear();
     const { request, poll } = await (
       await w.call('POST', '/api/auth/app/start', { ...device.as, body: { email: ME, name: 'Pixel' } })
     ).json();
@@ -215,7 +214,6 @@ for (const [size, fits] of [
     const { id } = w.db.prepare('SELECT id FROM users WHERE email IS NULL').get();
     w.store(id, filledTo(size));
     installGlobals(undefined, FROZEN_NOW + 120_000);
-    w.env.KV._map.clear();
     await signedInOnTheWeb(w, { cookie: made.headers.get('set-cookie').split(';')[0] });
     assert.equal(Boolean(w.stored(account)), fits);
     assert.equal(Boolean(w.stored(id)), !fits);

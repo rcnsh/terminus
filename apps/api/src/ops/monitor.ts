@@ -1,5 +1,3 @@
-import { KEEP_DAYS } from '../accounts/outcomes.ts';
-import { FEEDBACK_KEEP_DAYS } from './feedback.ts';
 import type { Env } from '../types.ts';
 import { TTL, sgt } from '../config.ts';
 import { kvMemo } from '../memo.ts';
@@ -10,21 +8,23 @@ import { KV_APP_VERSION, UpstreamRejected, appVersion } from '../feeds/auth.ts';
 import { autoUpdateVersion, type AutoResult } from '../feeds/appversion.ts';
 import { calendarThrough, semesterSoon, termFrom, termName } from '../timetable/calendar.ts';
 import { CALENDAR_DATA_KEY, loadCalendar, refreshCalendar } from '../timetable/calendarsync.ts';
-import { pruneCrowdSeen } from '../answer/crowd.ts';
-import { ACCOUNT_TTL, KV_MIN_CLIENT, mail } from '../accounts/accounts.ts';
+import { ACCOUNT_TTL, KV_MIN_CLIENT, LATEST_SEND_MS, mail } from '../accounts/accounts.ts';
+import { type MailDay, type MailShare, mailOn, mailsPerDay, utcDay } from '../accounts/mailshare.ts';
 import { copyFromKv } from '../kvcopies.ts';
 import { type Notice, pushEnabled, remindUser } from '../push/push.ts';
 import { m, withLang } from '../i18n.ts';
 import { clearTrip, sgtDate, watchTrip } from '../answer/trip.ts';
-import { pastDayRows } from '../answer/triprow.ts';
 import { isBeta, linkOrigin } from '../origin.ts';
 import { ensureRecorder } from '../map/timelapse.ts';
 import { logCronError } from './analytics.ts';
+import { ACCOUNTS_PER_MINUTE, DB_ALERT_BYTES, DB_MAX_BYTES, gigabytes, newAccountsFill, readSize } from './dbsize.ts';
+import { DEVICE_IDLE_MS, EVERY_RUN, SWEEP_BUDGET_MS, clearDaily, clearOld } from './sweeps.ts';
 import { recordActive } from './usage.ts';
 import { recordSettings } from './settings.ts';
 import { recordEta } from './eta.ts';
 import { shadowEta } from './etashadow.ts';
 import { type Feed, lastBreakerOpen, breakerError, tripMinutes } from '../feeds/feedwatch.ts';
+import { RequestTiming, called, callsLeft, keepingBack, withTimedBindings, withTiming } from '../timing.ts';
 
 export interface UpstreamState {
   up: boolean;
@@ -60,7 +60,7 @@ export const kvNamespaceId = (env: Env): string => (isBeta(env) ? KV_NAMESPACE_I
 export const CHECK_EVERY_MS = 15 * 60_000;
 export const UNIVUS_PLAY_URL = 'https://play.google.com/store/apps/details?id=sg.edu.nus.univus';
 export const PROBE_STOP = 'COM3';
-export const DEVICE_IDLE_MS = 90 * 86_400_000;
+export { DEVICE_IDLE_MS };
 export const FAILS_TO_ALERT = 2;
 export const OKS_TO_RECOVER = 2;
 export const PATCHY_MINUTES = 3;
@@ -313,44 +313,31 @@ async function switchedAlert(env: Env, r: Extract<AutoResult, { status: 'switche
   );
 }
 
-async function tellOperator(env: Env, subject: string, text: string): Promise<void> {
+async function tellOperator(env: Env, subject: string, text: string): Promise<boolean> {
   if (isBeta(env)) {
     console.error(`beta: ${subject}\n${text}`);
-    return;
+    return true;
   }
-  await mailOperator(env, subject, text);
+  return mailOperator(env, subject, text);
 }
 
-export async function housekeeping(db: D1Database, nowMs: number, daily = true, env?: Env): Promise<void> {
-  const stmts = [
-    db.prepare('DELETE FROM magic_links WHERE expires < ?').bind(nowMs),
-    db.prepare('DELETE FROM login_requests WHERE expires < ?').bind(nowMs),
-    db.prepare('DELETE FROM pair_codes WHERE expires < ?').bind(nowMs),
-    pastDayRows(db, sgtDate(nowMs)),
-  ];
-  let anonAt = -1;
-  if (daily) {
-    anonAt = stmts.length;
-    stmts.push(
-      db
-        .prepare('DELETE FROM users INDEXED BY users_anon_idle WHERE email IS NULL AND last_seen < ? RETURNING id')
-        .bind(nowMs - ACCOUNT_TTL.anonIdleMs),
-      db.prepare("DELETE FROM sessions WHERE kind = 'web' AND expires < ?").bind(nowMs),
-      db.prepare("DELETE FROM sessions WHERE kind = 'device' AND last_seen < ?").bind(nowMs - DEVICE_IDLE_MS),
-      db.prepare('DELETE FROM trip_outcomes WHERE at < ?').bind(nowMs - KEEP_DAYS * 86_400_000),
-      db.prepare('DELETE FROM feedback WHERE created < ?').bind(nowMs - FEEDBACK_KEEP_DAYS * 86_400_000),
-    );
+export const IDLE_SWEEP = { slice: 500, slices: 9 } as const;
+
+export const DELETE_IDLE_SQL = `DELETE FROM users WHERE id IN (
+  SELECT id FROM users INDEXED BY users_anon_idle WHERE email IS NULL AND last_seen < ? ORDER BY last_seen LIMIT ?
+) RETURNING id`;
+
+export async function deleteIdleAccounts(env: Env, nowMs: number, until = Date.now() + SWEEP_BUDGET_MS): Promise<number> {
+  const slice = env.DB!.prepare(DELETE_IDLE_SQL).bind(nowMs - ACCOUNT_TTL.anonIdleMs, IDLE_SWEEP.slice);
+  let deleted = 0;
+  for (let i = 0; i < IDLE_SWEEP.slices && Date.now() < until && callsLeft() > IDLE_SWEEP.slice; i++) {
+    const { results } = await slice.all<{ id: string }>();
+    for (let j = 0; j < results.length; j += ARM_AT_ONCE)
+      await Promise.all(results.slice(j, j + ARM_AT_ONCE).map(({ id }) => clearTrip(env, id, 1)));
+    deleted += results.length;
+    if (results.length < IDLE_SWEEP.slice) break;
   }
-  const out = await db.batch(stmts);
-  if (!daily || !env) return;
-  const ids = ((out[anonAt]?.results ?? []) as Array<{ id: string }>).map((r) => r.id);
-  for (let i = 0; i < ids.length; i += ARM_AT_ONCE) await Promise.all(ids.slice(i, i + ARM_AT_ONCE).map((id) => clearTrip(env, id)));
-}
-
-const SWEPT_KEY = 'housekeeping:day';
-
-async function sweepDue(env: Env, nowMs: number): Promise<boolean> {
-  return (await env.KV.get(SWEPT_KEY).catch(() => null)) !== sgtDate(nowMs);
+  return deleted;
 }
 
 export async function checkCalendar(env: Env, nowMs: number, through = calendarThrough()): Promise<boolean> {
@@ -366,6 +353,107 @@ export async function checkCalendar(env: Env, nowMs: number, through = calendarT
   if (!sent) return false;
   await env.KV.put(CALENDAR_KEY, String(nowMs));
   return true;
+}
+
+const DB_SIZE_KEY = 'monitor:database-alert';
+const DB_SIZE_AGAIN_MS = 7 * 86_400_000;
+
+export async function checkDatabaseSize(env: Env, bytes: number | null, nowMs: number): Promise<boolean> {
+  if (bytes === null || bytes < DB_ALERT_BYTES) return false;
+  const last = Number(await env.KV.get(DB_SIZE_KEY)) || 0;
+  if (nowMs - last < DB_SIZE_AGAIN_MS) return false;
+  const told = await tellOperator(
+    env,
+    `terminus: the database is at ${gigabytes(bytes)} of ${gigabytes(DB_MAX_BYTES)}`,
+    [
+      `The database holds ${gigabytes(bytes)}. D1 allows ${gigabytes(DB_MAX_BYTES)} and that limit can't be raised. A full database takes no new accounts, sign-ins or saved changes.`,
+      `Look at the sign-ups and at "Without an email" on the dashboard, under Accounts: ${linkOrigin(env)}/admin/#/accounts`,
+      `If accounts without an email are pouring in, it is a flood. New accounts alone, ${ACCOUNTS_PER_MINUTE} a minute and each as full as it can be, would fill the rest in ${newAccountsFill(bytes)}. Accounts already made can fill it faster, and so can a flood through more than one Cloudflare location.`,
+      'From apps/api, lower the limits on new accounts (RL_ANON and RL_ANON_IP in cloudflare.config.ts) and deploy. That does not slow accounts already made. The cron deletes accounts unused for 60 days by itself; newer ones have to be deleted by hand.',
+      'If not, terminus has grown: move what takes the most room out of the database before it is full.',
+    ].join('\n\n'),
+  );
+  if (told) await env.KV.put(DB_SIZE_KEY, String(nowMs));
+  return told;
+}
+
+export const SIGNIN_FLOOD = 20;
+const SIGNIN_ALERTED_KEY = 'monitor:signin-mail';
+
+export async function checkSignInMail(env: Env, db: D1Database, nowMs: number): Promise<boolean> {
+  let told = false;
+  for (const day of new Set([nowMs - CHECK_EVERY_MS, nowMs].map(utcDay))) if (await checkMailDay(env, db, day, nowMs)) told = true;
+  return told;
+}
+
+async function checkMailDay(env: Env, db: D1Database, day: string, nowMs: number): Promise<boolean> {
+  const { results } = await mailOn(db, day).all<MailDay>();
+  const refused = results.reduce((n, r) => n + r.refused, 0);
+  const failed = results.reduce((n, r) => n + r.failed, 0);
+  const late = results.reduce((n, r) => n + r.late, 0);
+  const turnedDown = failed - late;
+  const lastRefused = Math.max(0, ...results.map((r) => r.refused_at ?? 0));
+  const lastFailed = Math.max(0, ...results.map((r) => r.failed_at ?? 0));
+  const now = results.filter((r) => nowMs - Math.max(r.refused_at ?? 0, r.failed_at ?? 0) < CHECK_EVERY_MS);
+  if (refused + failed < SIGNIN_FLOOD || !now.length) return false;
+  const [toldDay, ...toldOf] = (await env.KV.get(SIGNIN_ALERTED_KEY))?.split(' ') ?? [];
+  const before = toldDay === day ? toldOf : null;
+  const over = now.filter((r) => r.refused + r.failed >= SIGNIN_FLOOD).map((r) => r.share);
+  if (before && over.every((share) => before.includes(share))) return false;
+  const who: Record<MailShare, [string, string]> = {
+    known: [
+      'The website, people with an account',
+      'People with an account cannot always sign in by email on the website. An app paired with a code still works.',
+    ],
+    new: ['The website, new people', 'New people cannot always sign in by email on the website. Starting without an email still works.'],
+    app: [
+      'The apps, new people',
+      'New people cannot always sign in by email in an app. Starting without an email and pairing with a code still work.',
+    ],
+    'app-known': [
+      'The apps, people with an account',
+      'People with an account cannot always sign in by email in an app. Pairing with a code still works.',
+    ],
+  };
+  const lines = results.map((r) => {
+    const cap = mailsPerDay(env, r.share);
+    return `${who[r.share][0]}: ${r.sent} sent${cap < Number.MAX_SAFE_INTEGER ? ` of ${cap}` : ''}, ${r.refused} or more refused${r.failed ? `, ${r.failed} could not be sent` : ''}.`;
+  });
+  const at = (ms: number) => `${new Date(ms).toISOString().slice(11, 16)} UTC`;
+  const told = await tellOperator(
+    env,
+    failed > refused ? 'terminus: sign-in emails could not be sent' : 'terminus: sign-in emails are being refused',
+    [
+      refused
+        ? `At least ${refused} sign-in emails were refused on ${day} (UTC), the last at ${at(lastRefused)}. Either many people are signing in at once, or a script is asking for codes.`
+        : '',
+      failed
+        ? [
+            `${failed} sign-in emails could not be sent on ${day} (UTC), the last at ${at(lastFailed)}.`,
+            late
+              ? `The database or the rate limiter took over ${LATEST_SEND_MS / 1000} seconds for ${turnedDown ? late : 'each'} of them, so they were not sent; the Worker’s log has how long on the lines “sign-in email not sent, its claim took”.`
+              : '',
+            turnedDown
+              ? `Cloudflare refused ${late ? `${turnedDown} of them` : 'them'} or did not answer; the Worker’s log has its reason on the lines “sign-in email failed”. If its daily limit is used up, nobody can sign in by email until it allows more: cf email-sending limits get`
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : '',
+      lines.join('\n'),
+      results
+        .filter((r) => r.refused > 0 || r.failed > 0)
+        .map((r) => who[r.share][1])
+        .join(' '),
+      refused
+        ? 'If it is a script and it goes on, bring back the human check: docs/adr/0034-the-website-has-no-human-check.md has the steps. The shares are in docs/adr/0038-sign-in-emails-in-shares.md.'
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+  );
+  if (told) await env.KV.put(SIGNIN_ALERTED_KEY, [...new Set([day, ...(before ?? []), ...over])].join(' '), { expirationTtl: 2 * 86_400 });
+  return told;
 }
 
 export const ARM_FROM_HOUR = 6;
@@ -415,7 +503,15 @@ export async function armTrips(env: Env, nowMs: number, batch = ARM_BATCH): Prom
 const REMINDED_KEY = 'term:reminded';
 const REMIND_RETRY_KEY = 'term:retry';
 const REMIND_TRIES = 8;
-type Due = [string, Notice, number];
+interface Due {
+  userId: string;
+  notice: Notice;
+  tries: number;
+  calls: number;
+}
+const CALLS_A_PERSON = 6;
+const CALLS_A_PHONE = 7;
+const MOST_CALLS_A_PERSON = 8_000;
 const PROFILES_AT_ONCE = 50;
 const REMIND_FROM_HOUR = 10;
 
@@ -442,6 +538,18 @@ export function termNoticeFor(
   return both;
 }
 
+interface Reminded {
+  user_id: string;
+  json: string;
+  phones: number;
+}
+
+function whoFits(due: Due[], from: number, calls: number): Due[] {
+  let to = from;
+  for (let left = calls; to < due.length && to - from < ARM_AT_ONCE && due[to].calls <= left; to++) left -= due[to].calls;
+  return due.slice(from, to);
+}
+
 export async function remindTerm(env: Env, nowMs: number, batch = ARM_BATCH): Promise<number> {
   if (!env.DB || !pushEnabled(env)) return 0;
   batch = Math.max(1, Math.floor(batch));
@@ -458,23 +566,26 @@ export async function remindTerm(env: Env, nowMs: number, batch = ARM_BATCH): Pr
   if (retry?.term !== id || !Array.isArray(retry.users) || String(retry.run) !== markRun) retry = null;
   if (mark === id && !retry) return 0;
   const after = mark.startsWith(`${id} `) ? mark.slice(id.length + 1) : '';
-  const { results } =
-    mark === id
-      ? { results: [] as { user_id: string; json: string }[] }
-      : await env.DB.prepare(
-          'SELECT DISTINCT s.user_id AS user_id, p.json AS json FROM sessions s JOIN profiles p ON p.user_id = s.user_id WHERE s.push_token IS NOT NULL AND s.user_id > ? ORDER BY s.user_id LIMIT ?',
-        )
-          .bind(after, batch)
-          .all<{ user_id: string; json: string }>();
   const waiting = retry?.users ?? [];
+  const takesNew = mark !== id && waiting.length <= batch;
+  const { results } = !takesNew
+    ? { results: [] as Reminded[] }
+    : await env.DB.prepare(
+        'SELECT s.user_id AS user_id, p.json AS json, COUNT(*) AS phones FROM sessions s JOIN profiles p ON p.user_id = s.user_id WHERE s.push_token IS NOT NULL AND s.user_id > ? GROUP BY s.user_id ORDER BY s.user_id LIMIT ?',
+      )
+        .bind(after, batch)
+        .all<Reminded>();
   const triesOf = new Map(waiting.slice(0, batch));
   const ids = [...triesOf.keys()];
-  const rows: { user_id: string; json: string; tries: number }[] = [];
+  const rows: (Reminded & { tries: number })[] = [];
   for (let i = 0; i < ids.length; i += PROFILES_AT_ONCE) {
     const some = ids.slice(i, i + PROFILES_AT_ONCE);
-    const { results: got } = await env.DB.prepare(`SELECT user_id, json FROM profiles WHERE user_id IN (${some.map(() => '?').join(', ')})`)
+    const { results: got } = await env.DB.prepare(
+      `SELECT user_id, json, (SELECT COUNT(*) FROM sessions s WHERE s.user_id = profiles.user_id AND s.push_token IS NOT NULL) AS phones
+         FROM profiles WHERE user_id IN (${some.map(() => '?').join(', ')})`,
+    )
       .bind(...some)
-      .all<{ user_id: string; json: string }>();
+      .all<Reminded>();
     for (const r of got) rows.push({ ...r, tries: triesOf.get(r.user_id) ?? 0 });
   }
   for (const r of results) rows.push({ ...r, tries: 0 });
@@ -488,24 +599,35 @@ export async function remindTerm(env: Env, nowMs: number, batch = ARM_BATCH): Pr
       continue;
     }
     const notice = termNoticeFor(p, nowMs);
-    if (notice) due.push([r.user_id, notice, r.tries]);
+    const calls = CALLS_A_PERSON + CALLS_A_PHONE * r.phones;
+    if (notice && calls <= MOST_CALLS_A_PERSON) due.push({ userId: r.user_id, notice, tries: r.tries, calls });
   }
-  const done = mark === id || results.length < batch;
-  await env.KV.put(REMINDED_KEY, `${done ? id : `${id} ${results[results.length - 1].user_id}`}#${nowMs}`, { expirationTtl: 30 * 86_400 });
-  const failed: Due[] = [];
-  for (let i = 0; i < due.length; i += ARM_AT_ONCE) {
-    const some = due.slice(i, i + ARM_AT_ONCE);
-    const n = await Promise.all(
-      some.map(([userId, notice]) => remindUser(env, userId, notice, nowMs).catch(() => ({ sent: 0, failed: 1 }))),
-    );
-    some.forEach(([userId, notice, tries], j) => {
-      sent += n[j].sent;
-      if (n[j].sent === 0 && n[j].failed > 0) failed.push([userId, notice, tries + 1]);
-    });
-  }
-  const again = failed.filter(([, , tries]) => tries < REMIND_TRIES).map(([userId, , n]): [string, number] => [userId, n]);
+  const reached = !takesNew ? mark : results.length < batch ? id : `${id} ${results[results.length - 1].user_id}`;
+  await env.KV.put(REMINDED_KEY, `${reached}#${nowMs}`, { expirationTtl: 30 * 86_400 });
+  const again: [string, number][] = [];
+  let unsent = 0;
+  await keepingBack(CALLS_KEPT.afterReminders, async () => {
+    for (let i = 0; i < due.length;) {
+      const some = whoFits(due, i, callsLeft());
+      if (!some.length) {
+        again.push([due[i].userId, due[i].tries]);
+        i++;
+        continue;
+      }
+      i += some.length;
+      const n = await Promise.all(
+        some.map(({ userId, notice }) => remindUser(env, userId, notice, nowMs).catch(() => ({ sent: 0, failed: 1 }))),
+      );
+      some.forEach(({ userId, tries }, j) => {
+        sent += n[j].sent;
+        if (n[j].sent > 0 || n[j].failed === 0) return;
+        unsent++;
+        if (tries + 1 < REMIND_TRIES) again.push([userId, tries + 1]);
+      });
+    }
+  });
   const users = [...again, ...waiting.slice(batch)].slice(0, 2 * batch);
-  if (failed.length) console.error('term reminders not sent', failed.length);
+  if (unsent) console.error('term reminders not sent', unsent);
   if (users.length) {
     await env.KV.put(REMIND_RETRY_KEY, JSON.stringify({ term: id, run: nowMs, users }), { expirationTtl: 30 * 86_400 });
   } else if (retry) {
@@ -575,8 +697,20 @@ async function cronStep(env: Env, name: string, fn: () => Promise<unknown>): Pro
   }
 }
 
-export async function runCron(env: Env, nowMs: number): Promise<void> {
+export const CALLS_KEPT = { afterReminders: 500, heartbeat: 100 } as const;
+
+export async function runCron(bindings: Env, nowMs: number): Promise<void> {
+  const env = withTimedBindings(bindings);
+  await withTiming(new RequestTiming(), async () => {
+    await keepingBack(CALLS_KEPT.heartbeat, () => runChecks(env, nowMs));
+    await cronStep(env, 'heartbeat', () => pingHeartbeat(env));
+  });
+}
+
+async function runChecks(env: Env, nowMs: number): Promise<void> {
   const step = (name: string, fn: () => Promise<unknown>) => cronStep(env, name, fn);
+  const cleanUp: typeof step = (name, fn) => step(`clean-up: ${name}`, fn);
+  const until = Date.now() + SWEEP_BUDGET_MS;
   let feedUp = false;
   if (isBeta(env)) {
     await step('upstream', async () => {
@@ -606,16 +740,9 @@ export async function runCron(env: Env, nowMs: number): Promise<void> {
     }
   });
   if (env.DB) {
-    const daily = await sweepDue(env, nowMs);
-    let swept = false;
-    await step('housekeeping', async () => {
-      await housekeeping(env.DB!, nowMs, daily, env);
-      swept = daily;
-    });
-    if (daily) {
-      await step('crowds', () => pruneCrowdSeen(env.DB!, nowMs));
-      if (swept) await step('swept', () => env.KV.put(SWEPT_KEY, sgtDate(nowMs), { expirationTtl: 2 * 86_400 }));
-    }
+    await step('sign-in emails', () => checkSignInMail(env, env.DB!, nowMs));
+    const { bytes } = await clearOld(env.DB, EVERY_RUN, nowMs, until, cleanUp);
+    await step('database size', async () => checkDatabaseSize(env, bytes ?? (await readSize(env.DB!)), nowMs));
   }
   await step('trips', () => armTrips(env, nowMs));
   await step('timelapse', () => ensureRecorder(env, nowMs));
@@ -624,11 +751,14 @@ export async function runCron(env: Env, nowMs: number): Promise<void> {
   await step('settings', () => recordSettings(env, nowMs));
   await step('eta', () => recordEta(env, nowMs));
   await step('etaModel', () => shadowEta(env, nowMs));
-  await step('heartbeat', () => pingHeartbeat(env));
+  if (env.DB) {
+    await clearDaily(env, nowMs, until, cleanUp);
+    await cleanUp('idle accounts', () => deleteIdleAccounts(env, nowMs, until));
+  }
 }
 
 export async function pingHeartbeat(env: Env): Promise<void> {
   if (!env.HEARTBEAT_URL) return;
-  const res = await fetch(env.HEARTBEAT_URL, { signal: AbortSignal.timeout(HEARTBEAT_TIMEOUT_MS) });
+  const res = await called('other', () => fetch(env.HEARTBEAT_URL!, { signal: AbortSignal.timeout(HEARTBEAT_TIMEOUT_MS) }));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }

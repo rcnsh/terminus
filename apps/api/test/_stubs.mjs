@@ -51,7 +51,7 @@ export function makeCtx() {
     },
     passThroughOnException() {},
     async settle() {
-      await Promise.allSettled(pending.splice(0));
+      while (pending.length) await Promise.allSettled(pending.splice(0));
     },
   };
 }

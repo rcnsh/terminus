@@ -930,7 +930,7 @@ test("a deleted account's trip state goes at once, and a request still under way
 });
 
 test("the cron's deletion of an idle anonymous account takes its trip state too", async () => {
-  const { housekeeping } = await import('../src/ops/monitor.ts');
+  const { deleteIdleAccounts } = await import('../src/ops/monitor.ts');
   const { ACCOUNT_TTL } = await import('../src/accounts/accounts.ts');
   const { env, TRIPS } = await setup();
   const post = (id, path, body) =>
@@ -946,7 +946,7 @@ test("the cron's deletion of an idle anonymous account takes its trip state too"
       watch: { userId: id, at: FROZEN_NOW + 60_000 },
       deleteAt: endOfDayMs(FROZEN_NOW),
     });
-  await housekeeping(env.DB, FROZEN_NOW + ACCOUNT_TTL.anonIdleMs - 1000, true, env);
+  await deleteIdleAccounts(env, FROZEN_NOW + ACCOUNT_TTL.anonIdleMs - 1000);
   assert.deepEqual(
     env.DB._db
       .prepare("SELECT id FROM users WHERE id IN ('idle', 'used')")

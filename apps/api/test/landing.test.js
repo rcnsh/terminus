@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 import { makeBucket } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
-import { APK_BUTTON, WEB_APP_LINK, fillLanding, landingEtag, landingPage } from '../src/site/landing.ts';
+import { APK_BUTTON, WEB_APP_LINK, fillLanding, landingPage } from '../src/site/landing.ts';
 import { ensureUser, openSession, SESSION_COOKIE } from '../src/accounts/accounts.ts';
 
 const INDEX = await readFile(new URL('../../web/public/index.html', import.meta.url), 'utf8');
@@ -114,15 +114,7 @@ test('landing: a copy that is still what would be sent gets a 304; a change to a
   assert.notEqual(out.headers.get('etag'), etag);
   assert.equal((await get({ cookie, 'if-none-match': etag }, { ...env, FILES: downloads({ version: '2.5.0' }) })).status, 200);
   assert.equal((await get({ cookie, 'if-none-match': etag }, { ...env, PUBLIC_ORIGIN: 'https://beta.example.test' })).status, 200);
-  const etags = new Set([
-    await landingEtag('"abc"', '2.4.2', true, false),
-    await landingEtag('"abd"', '2.4.2', true, false),
-    await landingEtag('"abc"', null, true, false),
-    await landingEtag('"abc"', '2.4.2', false, false),
-    await landingEtag('"abc"', '2.4.2', true, true),
-    await landingEtag('"abc"', '2.4.2', true, false, 'https://play.google.com/store/apps/details?id=sh.rcn.terminus'),
-  ]);
-  assert.equal(etags.size, 6);
+  assert.equal((await get({ cookie, 'if-none-match': etag }, { ...env, WEB_ANALYTICS_TOKEN: '0123456789abcdef'.repeat(2) })).status, 200);
 });
 
 test('landing: a new release shows on the very next request, with no wait', async () => {

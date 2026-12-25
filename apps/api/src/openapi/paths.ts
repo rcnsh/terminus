@@ -21,6 +21,15 @@ const TOO_BIG = errorResponse(
   { error: 'that is too much to save: remove some classes or favourites, or shorten their names, then try again' },
 );
 
+const SETUP = {
+  me: { $ref: '#/components/schemas/Me' },
+  profile: { $ref: '#/components/schemas/Profile' },
+  profileVersion: {
+    type: 'string',
+    description: 'The `ETag` GET /api/me/profile sends for this profile. Send it as `If-Match` on the first PUT /api/me/profile.',
+  },
+};
+
 const newAccount = (first: Record<string, unknown>, kind: 'web' | 'device', example: Record<string, unknown>) =>
   created(
     {
@@ -28,12 +37,7 @@ const newAccount = (first: Record<string, unknown>, kind: 'web' | 'device', exam
       required: [...Object.keys(first), 'me', 'profile', 'profileVersion'],
       properties: {
         ...first,
-        me: { $ref: '#/components/schemas/Me' },
-        profile: { $ref: '#/components/schemas/Profile' },
-        profileVersion: {
-          type: 'string',
-          description: 'The `ETag` GET /api/me/profile sends for this profile. Send it as `If-Match` on the first PUT /api/me/profile.',
-        },
+        ...SETUP,
       },
     },
     {
@@ -707,7 +711,8 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Email a sign-in code and link',
         description:
-          'Emails a 6-digit sign-in code and a sign-in link to the address. The reply is the same whether or not the address is blocked or has an account. ' +
+          'Emails a 6-digit sign-in code and a sign-in link to the address. The reply is the same whether or not the address is blocked, has an account or was emailed at all. ' +
+          'Addresses with no account share a number of emails a minute and a day; past it they are sent none. Addresses with an account have a share of their own. ' +
           'One email per address per minute, an app sign-in’s included. Either the code (`/api/auth/code`) or the link signs in, once, within 15 minutes.',
         operationId: 'login',
         security: [],
@@ -723,12 +728,21 @@ export function paths(): Record<string, unknown> {
           { email: 'you@u.nus.edu' },
         ),
         responses: {
-          '200': ok({ type: 'object', properties: { ok: { type: 'boolean' }, message: { type: 'string' } } }),
+          '200': ok({
+            type: 'object',
+            properties: {
+              ok: { type: 'boolean' },
+              message: { type: 'string' },
+              busy: {
+                type: 'boolean',
+                description:
+                  'Many are signing in, or the day’s emails to new addresses are used up, so an email may not come. It never depends on the address sent, nor on any asked for before.',
+              },
+            },
+          }),
           '400': errorResponse('Not an email address.'),
-          '429': {
-            ...errorResponse('Too many attempts from this IP, or too many sign-in emails for everyone this minute.'),
-            headers: RETRY_AFTER,
-          },
+          '403': errorResponse('The request came from another site.'),
+          '429': { ...errorResponse('Too many attempts from this IP.'), headers: RETRY_AFTER },
           '502': errorResponse('The email could not be sent. Try again later.', { error: 'could not send the email, try again later' }),
         },
       },
@@ -816,7 +830,7 @@ export function paths(): Record<string, unknown> {
           '409': errorResponse('This device is already signed in.'),
           '429': {
             ...errorResponse(
-              'An email went to this address in the last minute, too many attempts, or too many app sign-in emails for everyone this minute.',
+              'An email went to this address in the last minute, too many attempts, or too many app sign-in emails this minute. Or the day’s emails for addresses with no account are used up, until 00:00 UTC: then `Retry-After` is 1, since pairing and starting without an email need no wait. Addresses with an account are still emailed.',
             ),
             headers: RETRY_AFTER,
           },
@@ -883,7 +897,7 @@ export function paths(): Record<string, unknown> {
           }),
           '400': errorResponse(
             'No `request` or `poll`, a wrong code (`status: pending`), too many wrong codes (`denied`), or an old request (`expired`). ' +
-              'After 20 wrong codes for the address in a day (UTC), every code is refused (`status: pending`) until the next day; the email’s link still works.',
+              'After 20 wrong codes for the address in a day (UTC), every code is refused as a wrong one is (`status: pending`) until the next day; the email’s link still works.',
           ),
           '429': {
             ...errorResponse(
@@ -900,7 +914,8 @@ export function paths(): Record<string, unknown> {
         summary: 'Keep one setup after signing in',
         description:
           "After a `choose` outcome, with the new token as the session: `keep: 'device'` replaces the account's setup with the one " +
-          "from the old anonymous account (`anon`, its token); `keep: 'account'` keeps the account's. The anonymous account is deleted either way.",
+          "from the old anonymous account (`anon`, its token); `keep: 'account'` keeps the account's. The anonymous account is deleted either way. " +
+          'The first answer counts: sent again with the same tokens it gets the same 200, and the other one then changes nothing and gets the 400.',
         operationId: 'appMerge',
         security: [{ bearer: [] }],
         requestBody: jsonBody({
@@ -910,7 +925,7 @@ export function paths(): Record<string, unknown> {
         }),
         responses: {
           '200': ok({ type: 'object', properties: { ok: { type: 'boolean' }, profile: { $ref: '#/components/schemas/Profile' } } }),
-          '400': errorResponse('No `anon` or `keep`, or `anon` is not an anonymous account.'),
+          '400': errorResponse('No `anon` or `keep`, or `anon` is not an anonymous account (any more, once the other answer was given).'),
           '413': TOO_BIG,
         },
       },
@@ -920,7 +935,8 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Sign in with an emailed code',
         description:
-          'Spends the code from the `/api/auth/login` email and sets the web session cookie. A code dies after 5 wrong guesses; the link in the same email still works.',
+          'Spends the code from the `/api/auth/login` email and sets the web session cookie. A code dies after 5 wrong guesses; the link in the same email still works. ' +
+          'The reply carries what `GET /api/me` and `GET /api/me/profile` say for the account, so the page needs neither.',
         operationId: 'signInCode',
         security: [],
         requestBody: jsonBody(
@@ -932,9 +948,9 @@ export function paths(): Record<string, unknown> {
           { email: 'you@u.nus.edu', code: '482735' },
         ),
         responses: {
-          '200': ok({ type: 'object', properties: { ok: { type: 'boolean' } } }),
+          '200': ok({ type: 'object', required: ['ok'], properties: { ok: { type: 'boolean' }, ...SETUP } }),
           '400': errorResponse(
-            'Wrong or expired code, or 20 wrong codes for the address today (UTC): then every code is refused until the next day, and the email’s link still works.',
+            'Wrong or expired code, or no code sent: the answer is the same. After 20 wrong codes for the address in a day (UTC) every code is refused until the next day, and the email’s link still works.',
           ),
           '403': errorResponse('The request came from another site.'),
           '429': { ...errorResponse('Too many attempts from this IP.'), headers: RETRY_AFTER },
@@ -1651,7 +1667,9 @@ export function paths(): Record<string, unknown> {
         ),
         responses: {
           '200': ok({ $ref: '#/components/schemas/MeAnswer' }),
-          '400': errorResponse('Unknown place, a time already past, a date that is not today or in the next week, or too many.'),
+          '400': errorResponse(
+            'Unknown place, a `label` with nothing to show once tidied, a time already past, a date that is not today or in the next week, or too many.',
+          ),
           '409': errorResponse('Other devices kept saving the profile meanwhile; try again.'),
           '413': TOO_BIG,
         },
@@ -2192,7 +2210,36 @@ export function paths(): Record<string, unknown> {
                 description:
                   'Answers and errors per day, the requests made with each API key per day and outcome (`keys`) and by route (`keyRoutes`), from Analytics Engine; null when it is not configured.',
               },
+              database: {
+                type: 'object',
+                description: 'How much the database holds.',
+                properties: {
+                  bytes: { type: ['integer', 'null'], description: 'Its size now; null when D1 did not say.' },
+                  alertBytes: { type: 'integer', description: 'The size at which the operator is emailed.' },
+                  maxBytes: { type: 'integer', description: 'The most a D1 database can hold.' },
+                },
+              },
               accounts: { type: 'object', additionalProperties: { type: 'integer' } },
+              signInMail: {
+                type: 'array',
+                description:
+                  'Sign-in emails since 00:00 UTC by share: `known` (the website, addresses with an account), `new` (the website, other addresses), `app` (an app, other addresses), `app-known` (an app, addresses with an account). A share with none is left out.',
+                items: {
+                  type: 'object',
+                  properties: {
+                    share: { type: 'string', enum: ['known', 'new', 'app', 'app-known'] },
+                    sent: { type: 'integer' },
+                    refused: { type: 'integer', description: 'At least this many: counting stops at 30 a minute.' },
+                    lastRefused: { type: ['string', 'null'], format: 'date-time' },
+                    failed: {
+                      type: 'integer',
+                      description:
+                        'Asked for and not sent: Cloudflare refused it or did not answer, or the database or rate limiter took over five seconds first.',
+                    },
+                    lastFailed: { type: ['string', 'null'], format: 'date-time' },
+                  },
+                },
+              },
               apps: { type: 'object', additionalProperties: { type: 'integer' } },
               devices: {
                 type: 'array',
@@ -2439,7 +2486,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Service'],
         summary: 'Send how long an app or the website took',
         description:
-          'For terminus’s own apps and website: a few times from one launch, such as how long until the first card. Never an account, session, device or install id, a stop, a place or free text; any other field is ignored. Send only while the last live `/api/me` or `/api/me/*` answer, or answer from here, carried `x-terminus-timings: on`; `off` means drop what is waiting. While the operator has `timing` off, answers 204 without reading the body. One sample outside the limits refuses the whole batch.',
+          'For terminus’s own apps and website: a few times from one launch, such as how long until the first card. Never an account, session, device or install id, a stop, a place or free text; any other field is ignored. Send only while the last live `/api/me` or `/api/me/*` answer, or answer from here, carried `x-terminus-timings: on`; `off` means drop what is waiting. While it is `on`, those `/api/me` answers also carry `x-terminus-protocol` (`http1`, `http2` or `http3`): the HTTP version the request came by, to send back as a sample’s `protocol`. While the operator has `timing` off, answers 204 without reading the body. One sample outside the limits refuses the whole batch.',
         operationId: 'sendTimings',
         security: [],
         requestBody: jsonBody({ $ref: '#/components/schemas/ClientTimings' }),
@@ -2454,7 +2501,7 @@ export function paths(): Record<string, unknown> {
             },
           },
           '400': errorResponse(
-            'An unknown client, metric, start or connection, a version or time outside its limits, or no samples or over 20.',
+            'An unknown client, metric, start, connection or protocol, a version or time outside its limits, or no samples or over 20.',
           ),
           '429': { ...errorResponse('Too many requests from this address.'), headers: RETRY_AFTER },
         },

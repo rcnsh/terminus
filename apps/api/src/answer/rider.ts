@@ -7,6 +7,7 @@ import { type Ask, DAY_ASK, type Rider, nextFor } from './next.ts';
 import { type DayRecord, type Plan, type TripUpdate, knownDay, updateTrip } from './trip.ts';
 import { type MeDeps, unlogged } from './answer.ts';
 import { GRAPH } from './graph.ts';
+import { fromStored } from '../text.ts';
 import type { Card } from './card.ts';
 import { type AnswerIn, type Audience, type Nudge, audienceFrom, audienceQuery, nudgeUser, pushEnabled } from '../push/push.ts';
 import { withLang } from '../i18n.ts';
@@ -204,7 +205,7 @@ export async function answerWake(
   opts: { savePlan: (key: string, plan: Plan) => Promise<void>; h12?: boolean; rewordDeps?: MeDeps },
 ): Promise<WakeCard | null> {
   const [saved] = rows.profile.results as ProfileRow[];
-  const profile = await getProfile(env.DB!, rows.userId, GRAPH, saved ? JSON.parse(saved.json) : null);
+  const profile = await getProfile(env.DB!, rows.userId, GRAPH, saved ? fromStored(saved.json) : null);
   if (!classesOn(profile, nowMs).length) return null;
   const prefs = hasTrips(profile) ? prefsFrom(rows.prefs, nowMs, labelIn(profile)) : NO_PREFS;
   const rider: Rider = { userId: rows.userId, profile, day, prefs };

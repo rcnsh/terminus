@@ -6,9 +6,19 @@ const BETA = {
 	kv: "5bd33589cdfc43c0bb324d158edd46ba",
 };
 
+const WEB_ANALYTICS_TOKEN = {
+	stable: "",
+	beta: "",
+};
+
 const moved = () => ({
 	MOVE_PAGES: bindings.text("on"),
 });
+
+export function counted(token: string) {
+	if (token && !/^[0-9a-f]{32}$/.test(token)) throw new Error("a Web Analytics token is 32 hex digits");
+	return token ? { WEB_ANALYTICS_TOKEN: bindings.text(token) } : {};
+}
 
 function site(mode: string | undefined) {
 	if (mode === undefined || mode === "production") {
@@ -28,6 +38,7 @@ function site(mode: string | undefined) {
 				KV_COPIES: bindings.text("off"),
 				APNS_TOPIC: bindings.text("sh.rcn.terminus"),
 				...moved(),
+				...counted(WEB_ANALYTICS_TOKEN.stable),
 			},
 		};
 	}
@@ -51,6 +62,7 @@ function site(mode: string | undefined) {
 			TRIP_ROWS: bindings.text("on"),
 			KV_COPIES: bindings.text("on"),
 			...moved(),
+			...counted(WEB_ANALYTICS_TOKEN.beta),
 		},
 	};
 }

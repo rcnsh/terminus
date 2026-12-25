@@ -17,3 +17,8 @@ export function outliveRequest(work: Promise<unknown>): void {
   );
   request.getStore()?.waitUntil(settled);
 }
+
+export function evenIfAbandoned<T>(work: Promise<T>): Promise<T> {
+  outliveRequest(work);
+  return work;
+}

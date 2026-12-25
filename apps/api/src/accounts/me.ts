@@ -1,9 +1,11 @@
 import { mailFeedback, parseFeedback, saveFeedback } from '../ops/feedback.ts';
 import { logNextTook, logSignal, logStep } from '../ops/analytics.ts';
-import { approvable, decide, enterCode, holdAppLogins, mergeAnonymous, pollAppLogin, startAppLogin } from './applogin.ts';
+import { approvable, decide, enterCode, forgetHold, holdAppLogins, mergeAnonymous, pollAppLogin, startAppLogin } from './applogin.ts';
 import type { Env, Graph, GraphIndex, Stop, StopArrivals } from '../types.ts';
 import {
   ACCOUNT_TTL,
+  type Folding,
+  type Redeemed,
   type SessionInfo,
   authenticate,
   clientFrom,
@@ -13,7 +15,6 @@ import {
   createPairCode,
   mailDeviceAdded,
   deleteAccount,
-  forgetSignInCode,
   endAllSessions,
   exportAccount,
   endSession,
@@ -41,7 +42,16 @@ import {
   PLATFORMS,
   ProfileTooBig,
 } from './accounts.ts';
-import { PROFILE_LIMITS, type Profile, profileReply, classKey, classesOn, parseProfile, reimportReason } from '../timetable/profile.ts';
+import {
+  PROFILE_LIMITS,
+  type Profile,
+  profileReply,
+  classKey,
+  classesOn,
+  nameOr,
+  parseProfile,
+  reimportReason,
+} from '../timetable/profile.ts';
 import { askOf, hour12, planned, resolveTo } from '../answer/next.ts';
 import { answerRequest, loadRider, prefsAfter, prefsFor, tripDay } from '../answer/rider.ts';
 import { dayPlan } from '../timetable/day.ts';
@@ -66,6 +76,7 @@ import { formatApnsToken, looksApns, parseApnsToken } from '../push/apns.ts';
 import { WEB_PREFIX, parseSubscription, vapidPublicKey, webPushEnabled } from '../push/webpush.ts';
 import { NO_PREFS, type PrefKind, clearHistory, choicesAndHistory, listPrefs, outcomeWrite, setPref } from './outcomes.ts';
 import { ImportInputError, parseShareUrl, resolveTrips } from '../timetable/nusmods.ts';
+import { fromStored } from '../text.ts';
 import { termName } from '../timetable/calendar.ts';
 import { loadCalendar } from '../timetable/calendarsync.ts';
 import { NEARBY_LATER, boardAsOf, boardAt, displayName, indexGraph, nearbyDest, nearbyRow } from '../answer/resolve.ts';
@@ -86,6 +97,9 @@ import { linkOrigin } from '../origin.ts';
 import { type Lang, type LangPref, lang, m } from '../i18n.ts';
 import { ROUTE_COLORS } from '../map/campus.ts';
 import { edgeCache, inBackground, timed } from '../timing.ts';
+import { evenIfAbandoned, outliveRequest } from '../afterwards.ts';
+
+const SIGN_IN_FIRST = { error: 'sign in first' };
 
 const html = (body: string, status = 200, extra: Record<string, string> = {}) =>
   new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...extra } });
@@ -196,6 +210,11 @@ async function readForm(req: Request): Promise<URLSearchParams | null> {
   return text !== null ? new URLSearchParams(text) : null;
 }
 
+async function onArrival<T>(reading: Promise<T>): Promise<{ sent: T; nowMs: number }> {
+  const sent = await reading;
+  return { sent, nowMs: Date.now() };
+}
+
 export async function readCapped(req: Request, max: number): Promise<string | null> {
   if (!req.body) return '';
   const reader = req.body.getReader();
@@ -220,7 +239,10 @@ export async function readCapped(req: Request, max: number): Promise<string | nu
   return new TextDecoder().decode(all);
 }
 
-const LOCKED = 'too many wrong codes for this address today; use the link in the email';
+const DAY_SPENT =
+  'emails for new sign-ins are used up until 08:00; pair this device with a code from one that is signed in, or start without an email and add it later';
+
+const CODE_FAILED = 'that code did not work: check it, or use the link in the email';
 
 const retryAfter = (seconds = 60): Record<string, string> => ({ 'retry-after': String(seconds) });
 
@@ -347,6 +369,21 @@ function newAccountSetup(kind: SessionInfo['kind'], nowMs: number) {
   };
 }
 
+async function signedInSetup(env: Env, db: D1Database, { id, email, json: saved, updated }: Redeemed['account'], nowMs: number) {
+  try {
+    await loadCalendar(env, nowMs);
+    const profile = await getProfile(db, id, GRAPH, saved && fromStored(saved));
+    return {
+      me: meReply({ email, kind: 'web', saved: saved !== null }, profile, nowMs),
+      profile: profileReply(profile),
+      profileVersion: versionTag(updated),
+    };
+  } catch (err) {
+    console.error('signed in, but the setup was not read', err instanceof Error ? err.name : typeof err);
+    return {};
+  }
+}
+
 const ownProfile = (db: D1Database, { user, profile }: SessionInfo): Promise<Profile> =>
   getProfile(db, user.id, GRAPH, profile && profile.json);
 
@@ -381,12 +418,14 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'DELETE',
     path: '/api/me',
-    run: async ({ env, db, session }) => {
+    run: async ({ env, db, session, nowMs }) => {
       if (session.kind !== 'web' && session.user.email !== null) return json({ error: 'delete the account from the account page' }, 403);
       if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
-      await deleteAccount(db, session.user);
-      await clearTrip(env, session.user.id);
-      if (session.user.email) await forgetSignInCode(env, session.user.email);
+      const { id, email } = session.user;
+      const deleting = deleteAccount(db, session.user, nowMs).then(() =>
+        Promise.all([clearTrip(env, id), email === null ? null : forgetHold(env, email)]),
+      );
+      await evenIfAbandoned(deleting);
       return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
     },
   },
@@ -477,8 +516,9 @@ export const ME_ROUTES: MeRoute[] = [
         if (!real || date < today || date > sgtDate(nowMs + 7 * 86_400_000))
           return json({ error: 'date must be today or within the next week (YYYY-MM-DD)' }, 400);
         if (date === today && atMin <= sgt(nowMs).minutes) return json({ error: 'that time has passed today' }, 400);
-        const named = typeof body?.label === 'string' ? body.label.trim() : '';
-        const label = (named || dest.label).slice(0, PROFILE_LIMITS.label);
+        const given = typeof body?.label === 'string' && body.label.trim() ? body.label : dest.label;
+        const label = nameOr(given, PROFILE_LIMITS.label, '');
+        if (!label) return json({ error: 'label must be 1-60 characters' }, 400);
         const once = profile.once.filter((o) => o.date >= today && !(o.date === date && o.arriveByMin === atMin && o.to === dest.to));
         if (once.length >= PROFILE_LIMITS.once) return json({ error: m().tooManyOnce(PROFILE_LIMITS.once) }, 400);
         once.push({ date, arriveByMin: atMin, to: dest.to, label });
@@ -506,6 +546,7 @@ export const ME_ROUTES: MeRoute[] = [
       } catch {
         return json({ error: 'not a valid NUSMods share link' }, 400);
       }
+      if (share.length > PROFILE_LIMITS.share) return json({ error: 'not a valid NUSMods share link' }, 400);
       if (!parsed.selections.length) return json({ error: 'no modules found in that link' }, 400);
       let r;
       try {
@@ -550,7 +591,8 @@ export const ME_ROUTES: MeRoute[] = [
     path: '/api/me/pair-code',
     run: async ({ nowMs, db, session }) => {
       if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
-      return json(await createPairCode(db, session.user.id, nowMs));
+      const made = await createPairCode(db, session, nowMs);
+      return made ? json(made) : json(SIGN_IN_FIRST, 401);
     },
   },
   {
@@ -863,6 +905,10 @@ async function browserAnon(db: D1Database, req: Request, nowMs: number): Promise
   return s?.kind === 'web' && s.user.email === null ? s.user.id : null;
 }
 
+async function foldingFor(env: Env, db: D1Database, req: Request, nowMs: number): Promise<Folding> {
+  return { anonId: await browserAnon(db, req, nowMs), removed: (userId) => clearTrip(env, userId) };
+}
+
 export async function handleMe(
   req: Request,
   url: URL,
@@ -897,6 +943,7 @@ export async function handleMe(
       path === '/auth/verify' ||
       path === '/auth/approve' ||
       path === '/api/auth/logout' ||
+      path === '/api/auth/login' ||
       path === '/api/auth/code' ||
       path === '/api/auth/anon/web';
     const bearer = req.headers.get('authorization')?.startsWith('Bearer ') || req.headers.has('x-api-key');
@@ -921,28 +968,25 @@ export async function handleMe(
     const body = await readJson(req);
     const email = normalizeEmail(body?.email);
     if (!email) return json({ error: 'enter a valid email address' }, 400);
-    let outcome;
+    let busy;
     try {
-      outcome = await requestLink(env, db, email, emailOrigin(url, env), nowMs, body?.next === '/app/');
+      ({ busy } = await evenIfAbandoned(requestLink(env, db, email, emailOrigin(url, env), body?.next === '/app/')));
     } catch (err) {
       console.error('sign-in email failed', sendFailure(err));
       return json({ error: 'could not send the email, try again later' }, 502);
     }
-    if (outcome === 'busy') return json({ error: 'sign-in is busy, try again in a minute' }, 429, retryAfter());
-    return json({ ok: true, message: m().checkEmail });
+    return json({ ok: true, message: m().checkEmail, busy });
   }
 
   if (path === '/api/auth/code' && req.method === 'POST') {
     if (await limited(env, req, 'code')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-    const body = await readJson(req);
+    const { sent: body, nowMs } = await onArrival(readJson(req));
     const email = normalizeEmail(body?.email);
     const code = normalizePairCode(body?.code);
     if (!email || !code) return json({ error: 'enter the 6-character code from the email' }, 400);
-    const done = await redeemCode(env, db, email, code, nowMs, await browserAnon(db, req, nowMs));
-    if (!done) return json({ error: 'that code is wrong or has expired' }, 400);
-    if (done === 'locked') return json({ error: LOCKED }, 400);
-    if (done.removed) await clearTrip(env, done.removed);
-    return json({ ok: true }, 200, {
+    const done = await redeemCode(db, email, code, nowMs, await foldingFor(env, db, req, nowMs));
+    if (!done) return json({ error: CODE_FAILED }, 400);
+    return json({ ok: true, ...(await signedInSetup(env, db, done.account, nowMs)) }, 200, {
       'set-cookie': sessionCookie(done.token, ACCOUNT_TTL.webSessionMs / 1000),
       'cache-control': 'no-store',
     });
@@ -964,10 +1008,9 @@ export async function handleMe(
       );
     }
     if (req.method === 'POST') {
-      const form = await readForm(req);
+      const { sent: form, nowMs } = await onArrival(readForm(req));
       const t = form?.get('t');
-      const done = typeof t === 'string' ? await redeemLink(db, t, nowMs, await browserAnon(db, req, nowMs)) : null;
-      if (done?.removed) await clearTrip(env, done.removed);
+      const done = typeof t === 'string' ? await redeemLink(db, t, nowMs, await foldingFor(env, db, req, nowMs)) : null;
       const token = done?.token;
       if (!token) {
         return html(notice(m().pageLinkExpired, 'expired', m().linkExpiredHtml), 400);
@@ -985,14 +1028,14 @@ export async function handleMe(
     if (env.RL_ANON && !(await env.RL_ANON.limit({ key: 'anon:global' })).success) {
       return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
     }
-    const body = await readJson(req);
+    const { sent: body, nowMs } = await onArrival(readJson(req));
     const token = await createAnonymous(db, deviceName(body), clientWith(req, body), nowMs);
     return json({ token, ...newAccountSetup('device', nowMs) }, 201);
   }
 
   if (path === '/api/auth/anon/web' && req.method === 'POST') {
     if (await startsLimited(env, req)) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-    const body = await readJson(req);
+    const { sent: body, nowMs } = await onArrival(readJson(req));
     if (!body) return json({ error: 'that request came from another site' }, 403);
     if (env.RL_ANON && !(await env.RL_ANON.limit({ key: 'anon:global' })).success) {
       return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
@@ -1006,7 +1049,7 @@ export async function handleMe(
 
   if (path === '/api/auth/app/start' && req.method === 'POST') {
     if (await limited(env, req, 'appstart')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-    const body = await readJson(req);
+    const { sent: body, nowMs } = await onArrival(readJson(req));
     const email = normalizeEmail(body?.email);
     if (!email) return json({ error: 'enter a valid email address' }, 400);
     const current = tokenFrom(req) ? await authenticate(db, req, nowMs) : null;
@@ -1014,12 +1057,8 @@ export async function handleMe(
     const anonUserId = current && !current.paired ? current.user.id : null;
     let started;
     try {
-      started = await startAppLogin(
-        env,
-        db,
-        { email, name: deviceName(body), client: clientWith(req, body), anonUserId },
-        emailOrigin(url, env),
-        nowMs,
+      started = await evenIfAbandoned(
+        startAppLogin(env, db, { email, name: deviceName(body), client: clientWith(req, body), anonUserId }, emailOrigin(url, env)),
       );
     } catch (err) {
       console.error('sign-in email failed', sendFailure(err));
@@ -1028,6 +1067,7 @@ export async function handleMe(
     if (started === 'cooldown')
       return json({ error: 'an email was sent to that address a moment ago; wait a minute and try again' }, 429, retryAfter());
     if (started === 'busy') return json({ error: 'sign-in is busy, try again in a minute' }, 429, retryAfter());
+    if (started === 'spent') return json({ error: DAY_SPENT }, 429, retryAfter(1));
     if (started === 'held')
       return json(
         {
@@ -1045,22 +1085,20 @@ export async function handleMe(
     }
     if (path === '/api/auth/app/code' && (await limited(env, req, 'appcode')))
       return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-    const body = await readJson(req);
+    const { sent: body, nowMs } = await onArrival(readJson(req));
     if (typeof body?.request !== 'string' || typeof body?.poll !== 'string') return json({ error: 'send request and poll' }, 400);
     if (path === '/api/auth/app/code') {
       const code = normalizePairCode(body.code);
-      const entered = code ? await enterCode(env, db, body.request, body.poll, code, nowMs) : 'wrong';
-      if (entered === 'wrong') return json({ status: 'pending', error: "that code isn't right; check the email and try again" }, 400);
-      if (entered === 'locked') return json({ status: 'pending', error: LOCKED }, 400);
+      const entered = code ? await enterCode(db, body.request, body.poll, code, nowMs) : 'wrong';
+      if (entered === 'wrong') return json({ status: 'pending', error: CODE_FAILED }, 400);
       if (entered !== 'approved')
         return json(
           { status: entered, error: entered === 'denied' ? 'too many wrong codes; start again' : 'that request expired; start again' },
           400,
         );
     }
-    const r = await pollAppLogin(db, body.request, body.poll, clientWith(req, body), nowMs);
+    const r = await pollAppLogin(db, body.request, body.poll, clientWith(req, body), nowMs, (id) => clearTrip(env, id));
     if (r.status !== 'approved') return json({ status: r.status });
-    if (r.removed) await clearTrip(env, r.removed);
     return json({ status: 'approved', token: r.token, email: r.email, outcome: r.outcome });
   }
 
@@ -1089,15 +1127,19 @@ export async function handleMe(
     }
     if (req.method === 'POST') {
       if (await limited(env, req, 'approve')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-      const form = await readForm(req);
+      const { sent: form, nowMs } = await onArrival(readForm(req));
       const r = form?.get('r');
       const typed = (form?.get('n') ?? '').trim();
       const n = /^[0-9]{1,3}$/.test(typed) ? Number(typed) : null;
-      const out = typeof r === 'string' ? await decide(db, r, n, nowMs) : { status: 'expired' as const };
+      const notMe = typed === 'none';
+      const deciding = async (link: string) => {
+        const decided = await decide(db, link, n, nowMs);
+        if (notMe && decided.status === 'denied' && decided.email) await holdAppLogins(env, decided.email);
+        return decided;
+      };
+      const out = typeof r === 'string' ? await evenIfAbandoned(deciding(r)) : { status: 'expired' as const };
       if (out.status === 'approved') return html(notice(m().pageApproved, 'done', m().approvedHtml));
       if (out.status === 'denied') {
-        const notMe = typed === 'none';
-        if (notMe && out.email) await holdAppLogins(env, out.email);
         return html(notice(m().pageCancelled, 'cancelled', m().cancelledHtml(!notMe)), notMe ? 200 : 400);
       }
       return html(notice(m().pageRequestExpired, 'expired', m().approveExpiredHtml), 400);
@@ -1107,7 +1149,7 @@ export async function handleMe(
   if (path === '/api/pair/check' && req.method === 'POST') {
     if (await limited(env, req, 'pair')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
     if (await pairBusy(env)) return json({ error: 'pairing is busy, try again in a minute' }, 429, retryAfter());
-    const body = await readJson(req);
+    const { sent: body, nowMs } = await onArrival(readJson(req));
     const code = normalizePairCode(body?.code);
     const owner = code ? await pairCodeOwner(db, code, nowMs, clientFrom(req)) : null;
     if (!owner) return json({ error: 'that code is wrong or has expired' }, 400);
@@ -1118,13 +1160,14 @@ export async function handleMe(
   if (path === '/api/pair' && req.method === 'POST') {
     if (await limited(env, req, 'pair')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
     if (await pairBusy(env)) return json({ error: 'pairing is busy, try again in a minute' }, 429, retryAfter());
-    const body = await readJson(req);
+    const { sent: body, nowMs } = await onArrival(readJson(req));
     const code = normalizePairCode(body?.code);
     const name = deviceName(body);
     if (!code) return json({ error: 'enter the 6-character code from the account page' }, 400);
-    const paired = await redeemPairCode(db, code, name, nowMs, clientWith(req, body));
+    const pairing = redeemPairCode(db, code, name, nowMs, clientWith(req, body));
+    outliveRequest(pairing.then((made) => made && inBackground(() => mailDeviceAdded(env, made.email, name, nowMs)).catch(mailFailed)));
+    const paired = await pairing;
     if (!paired) return json({ error: 'that code is wrong or has expired' }, 400);
-    ctx.waitUntil(inBackground(() => mailDeviceAdded(env, paired.email, name, nowMs)).catch(mailFailed));
     return json({ token: paired.token });
   }
 
@@ -1150,17 +1193,20 @@ export async function handleMe(
     const keep = body?.keep === 'device' ? 'device' : body?.keep === 'account' ? 'account' : null;
     if (!keep || typeof body?.anon !== 'string')
       return json({ error: "send anon (the device's old token) and keep: 'account' or 'device'" }, 400);
-    const r = await mergeAnonymous(db, session.user.id, body.anon, keep, nowMs).catch(refuseTooBig);
+    const joining = mergeAnonymous(db, session, body.anon, keep, nowMs).then(async (joined) => {
+      if (typeof joined === 'object') await clearTrip(env, joined.removed);
+      return joined;
+    });
+    const r = await evenIfAbandoned(joining).catch(refuseTooBig);
     if (r instanceof Response) return r;
     if (r === 'not-anonymous') return json({ error: 'that token is not an anonymous account' }, 400);
-    await clearTrip(env, r.removed);
     return json({ ok: true, profile: profileReply(await getProfile(db, session.user.id, GRAPH)) });
   }
 
   if (!session) {
     if (tokenFrom(req) && (await limited(env, req, 'badtoken')))
       return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-    return json({ error: 'sign in first' }, 401);
+    return json(SIGN_IN_FIRST, 401);
   }
   const leaving = req.method === 'DELETE' && (path === '/api/me/push' || path === '/api/me');
   if (!leaving && (await clientOutdated(env, req, nowMs))) return json(UPDATE_REQUIRED, 426);

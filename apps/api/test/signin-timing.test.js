@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FROZEN_NOW, makeEnv } from './_stubs.mjs';
+import { FROZEN_NOW, installGlobals, makeEnv } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import { linkEmail, redeemLink, requestLink } from '../src/accounts/accounts.ts';
 
@@ -12,26 +12,25 @@ const MIN = 60_000;
 function setup() {
   const email = makeEmail();
   const env = { ...makeEnv(), DB: makeD1(), EMAIL: email, EMAIL_FROM: 'terminus@example.test' };
-  const forgetKvCooldown = () => {
-    for (const k of env.KV._map.keys()) if (k.startsWith('mail:')) env.KV._map.delete(k);
+  const ask = (nowMs) => {
+    installGlobals(null, nowMs);
+    return requestLink(env, env.DB, ADDR, ORIGIN);
   };
-  return { env, email, forgetKvCooldown };
+  return { env, email, ask };
 }
 
-test('a second link inside the minute is refused by the database alone; after it, one is sent', async () => {
-  const { env, email, forgetKvCooldown } = setup();
-  assert.equal(await requestLink(env, env.DB, ADDR, ORIGIN, FROZEN_NOW), 'sent');
-  forgetKvCooldown();
-  assert.equal(await requestLink(env, env.DB, ADDR, ORIGIN, FROZEN_NOW + 30_000), 'cooldown');
+test('a second link inside the minute is refused; after it, one is sent', async () => {
+  const { email, ask } = setup();
+  assert.equal((await ask(FROZEN_NOW)).outcome, 'sent');
+  assert.equal((await ask(FROZEN_NOW + 30_000)).outcome, 'cooldown');
   assert.equal(email.sent.length, 1);
-  forgetKvCooldown();
-  assert.equal(await requestLink(env, env.DB, ADDR, ORIGIN, FROZEN_NOW + 61_000), 'sent');
+  assert.equal((await ask(FROZEN_NOW + 61_000)).outcome, 'sent');
   assert.equal(email.sent.length, 2);
 });
 
 test('a link works at 14 minutes and is dead at 16', async () => {
-  const { env, email } = setup();
-  await requestLink(env, env.DB, ADDR, ORIGIN, FROZEN_NOW);
+  const { env, email, ask } = setup();
+  await ask(FROZEN_NOW);
   const token = email.lastToken();
   assert.equal(await linkEmail(env.DB, token, FROZEN_NOW + 14 * MIN), ADDR);
   assert.equal(await linkEmail(env.DB, token, FROZEN_NOW + 16 * MIN), null);

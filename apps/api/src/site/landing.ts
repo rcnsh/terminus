@@ -1,9 +1,8 @@
 import type { Env } from '../types.ts';
 import { PLAY_URL, RELEASE_VERSION, latestRelease } from './downloads.ts';
 import { authenticate } from '../accounts/accounts.ts';
-import { matchesEtag, shortDigest } from '../http.ts';
 import { isBeta } from '../origin.ts';
-import { timed } from '../timing.ts';
+import { filledPage, isPage, visitCounter, wholeFile, withCounter } from './page.ts';
 
 const VERSION = new RegExp(`^${RELEASE_VERSION}$`);
 
@@ -50,37 +49,19 @@ export function fillLanding(html: string, opts: { version: string | null; signed
   return out;
 }
 
-export async function landingEtag(
-  assetEtag: string,
-  version: string | null,
-  signedIn: boolean,
-  beta: boolean,
-  play: string | null = PLAY_URL,
-): Promise<string> {
-  return `W/"${await shortDigest(JSON.stringify([assetEtag, version, signedIn, beta, play]))}"`;
-}
-
 export async function landingPage(req: Request, assets: Fetcher, env: Env, nowMs: number, ctx?: ExecutionContext): Promise<Response> {
   const [res, version, session] = await Promise.all([
-    assets.fetch(new Request(req.url, { method: req.method, headers: { accept: req.headers.get('accept') ?? 'text/html' } })),
+    assets.fetch(wholeFile(req)),
     latestVersion(env),
     env.DB ? authenticate(env.DB, req, nowMs, ctx).catch(() => null) : null,
   ]);
-  if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('text/html')) return res;
-  const signedIn = session !== null;
-  const headers = new Headers(res.headers);
-  const assetEtag = res.headers.get('etag');
-  for (const h of ['etag', 'last-modified', 'content-length']) headers.delete(h);
-  headers.set('cache-control', 'private, no-cache');
-  if (assetEtag) {
-    const etag = await landingEtag(assetEtag, version, signedIn, isBeta(env));
-    headers.set('etag', etag);
-    if (matchesEtag(req, etag.slice(2))) {
-      await res.body?.cancel();
-      headers.delete('content-type');
-      return new Response(null, { status: 304, headers });
-    }
-  }
-  const body = req.method === 'HEAD' ? null : fillLanding(await timed('assets', () => res.text()), { version, signedIn, play: PLAY_URL });
-  return new Response(body, { status: res.status, headers });
+  if (!isPage(res)) return res;
+  const opts = { version, signedIn: session !== null, play: PLAY_URL };
+  const counter = visitCounter(env, '/');
+  const page = await filledPage(req, res, {
+    madeFrom: [opts, isBeta(env), counter],
+    fill: (html) => withCounter(fillLanding(html, opts), counter),
+  });
+  page.headers.set('cache-control', 'private, no-cache');
+  return page;
 }

@@ -5,6 +5,7 @@ import { makeKV, named } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import { readFileSync } from 'node:fs';
 import {
+  DELETE_IDLE_SQL,
   DEVICE_IDLE_MS,
   INCIDENTS_KEPT,
   KV_NAMESPACE_IDS,
@@ -16,12 +17,13 @@ import {
   checkUpstream,
   feedDownSince,
   feedStatus,
-  housekeeping,
   pingHeartbeat,
   readIncidents,
   readUpstream,
   runCron,
 } from '../src/ops/monitor.ts';
+import { clearAll } from './_sweeps.mjs';
+import { EVERY_RUN } from '../src/ops/sweeps.ts';
 import { UpstreamRejected } from '../src/feeds/auth.ts';
 import { cardFor } from '../src/answer/card.ts';
 import { withLang } from '../src/i18n.ts';
@@ -384,12 +386,7 @@ test('each alert goes once, with KV taking one write a second to a key', async (
 test('cron: a KV failure in one step does not stop the others', async () => {
   const e = env();
   const db = makeD1();
-  let cleaned = false;
-  const batch = db.batch.bind(db);
-  db.batch = async (s) => {
-    cleaned = true;
-    return batch(s);
-  };
+  db.exec("INSERT INTO magic_links (token_hash, email, created, expires) VALUES ('old', 'a@b.c', 0, 999)");
   e.KV.put = async () => {
     throw new Error('KV write quota');
   };
@@ -397,7 +394,7 @@ test('cron: a KV failure in one step does not stop the others', async () => {
   console.error = () => {};
   await runCron({ ...e, DB: db }, 1000);
   console.error = orig;
-  assert.ok(cleaned, 'housekeeping still ran');
+  assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM magic_links').get().n, 0, 'housekeeping still ran');
 });
 
 test('cron: a failed step is counted with the errors on the dashboard, with why', async () => {
@@ -475,7 +472,7 @@ test('housekeeping removes expired links, codes, sessions and idle devices only'
     ('w-new', 'u', 'web', NULL, 0, 0, ${now + 1}),
     ('d-idle', 'u', 'device', 'x', 0, ${now - DEVICE_IDLE_MS - 1}, NULL),
     ('d-used', 'u', 'device', 'y', 0, ${now - 1000}, NULL)`);
-  await housekeeping(db, now);
+  await clearAll(db, now);
   const left = (t, c) =>
     db._db
       .prepare(`SELECT ${c} AS k FROM ${t} ORDER BY 1`)
@@ -486,53 +483,30 @@ test('housekeeping removes expired links, codes, sessions and idle devices only'
   assert.deepEqual(left('sessions', 'token_hash'), ['d-used', 'w-new']);
 });
 
-test('cron: the large tables are swept once a Singapore day, the short-lived codes every run', async () => {
+test('cron: the large tables are swept once a Singapore day, the short-lived rows every run', async () => {
   const e = env();
   const db = makeD1();
-  const swept = [];
-  const batch = db.batch.bind(db);
-  db.batch = async (s) => {
-    swept.push(s.length);
-    return batch(s);
+  let tables = [];
+  const { prepare } = db;
+  db.prepare = (sql) => {
+    const table = /^DELETE FROM (\w+) WHERE rowid/.exec(sql)?.[1];
+    if (table) tables.push(table);
+    return prepare(sql);
   };
-  const orig = console.error;
-  console.error = () => {};
-  const day = Date.UTC(2026, 9, 7, 2);
-  await runCron({ ...e, DB: db }, day);
-  await runCron({ ...e, DB: db }, day + 15 * 60_000);
-  await runCron({ ...e, DB: db }, day + 86_400_000);
-  console.error = orig;
-  assert.deepEqual(
-    swept.filter((n) => n >= 3),
-    [9, 4, 9],
-  );
-});
-
-test('cron: a failed daily sweep is tried again on the next run', async () => {
-  const e = env();
-  const db = makeD1();
-  const sizes = [];
-  const batch = db.batch.bind(db);
-  let fail = true;
-  db.batch = async (s) => {
-    sizes.push(s.length);
-    if (fail && s.length === 9) {
-      fail = false;
-      throw new Error('D1 busy');
-    }
-    return batch(s);
+  const run = async (at) => {
+    tables = [];
+    const orig = console.error;
+    console.error = () => {};
+    await runCron({ ...e, DB: db }, at);
+    console.error = orig;
+    return tables;
   };
-  const orig = console.error;
-  console.error = () => {};
   const day = Date.UTC(2026, 9, 7, 2);
-  await runCron({ ...e, DB: db }, day);
-  await runCron({ ...e, DB: db }, day + 15 * 60_000);
-  await runCron({ ...e, DB: db }, day + 30 * 60_000);
-  console.error = orig;
-  assert.deepEqual(
-    sizes.filter((n) => n >= 3),
-    [9, 9, 4],
-  );
+  const often = ['magic_links', 'login_requests', 'pair_codes', 'trip_days', 'signin_mail', 'wrong_codes', 'inbox_mail', 'form_asks'];
+  const all = [...often, 'sessions', 'sessions', 'trip_outcomes', 'feedback', 'crowd_seen'];
+  assert.deepEqual(await run(day), all);
+  assert.deepEqual(await run(day + 15 * 60_000), often);
+  assert.deepEqual(await run(day + 86_400_000), all);
 });
 
 test('the hot and housekeeping lookups use an index, not a table scan', () => {
@@ -548,8 +522,26 @@ test('the hot and housekeeping lookups use an index, not a table scan', () => {
     /USING INDEX crowd_stats_lookup/,
   );
   assert.match(plan("UPDATE sessions SET push_token = NULL WHERE push_token = 'x'"), /USING INDEX sessions_push/);
-  assert.match(plan('DELETE FROM users INDEXED BY users_anon_idle WHERE email IS NULL AND last_seen < 5'), /USING INDEX users_anon_idle/);
-  assert.match(plan("DELETE FROM trip_days WHERE date < '2026-10-07'"), /USING COVERING INDEX trip_days_date/);
+  const idle = plan(DELETE_IDLE_SQL.replace('?', '5').replace('?', '500'));
+  assert.match(idle, /SEARCH users USING INDEX users_anon_idle/);
+  assert.doesNotMatch(idle, /SCAN|TEMP B-TREE/, 'neither the accounts nor anything that goes with one is read whole');
+  const sweeping = (name, before) =>
+    plan(
+      EVERY_RUN.find((x) => x.name === name)
+        .sql.replace('?', before)
+        .replace('?', '5'),
+    );
+  assert.match(sweeping('old trip days', "'2026-10-07'"), /USING COVERING INDEX trip_days_date/);
+  assert.match(sweeping('old wrong-code counts', "'2026-10-07'"), /SEARCH wrong_codes USING COVERING INDEX/);
+  assert.match(sweeping('old inbox counts', '5'), /SEARCH inbox_mail USING COVERING INDEX inbox_mail_at/);
+  for (const [by, since] of [
+    ['inbox', 'inbox_until'],
+    ['address', 'at'],
+  ])
+    assert.match(
+      plan(`SELECT COUNT(*) FROM inbox_mail WHERE ${by} = 'x' AND ${since} > 5`),
+      new RegExp(`SEARCH inbox_mail USING COVERING INDEX inbox_mail_${by}`),
+    );
 });
 
 test('housekeeping: reports are kept a year', async () => {
@@ -561,7 +553,7 @@ test('housekeeping: reports are kept a year', async () => {
     db.exec(`INSERT INTO feedback (id, user_id, created, kind, note, platform) VALUES ('${id}', 'u', ${created}, 'other', 'x', 'web')`);
   report('old', now - FEEDBACK_KEEP_DAYS * 86_400_000 - 1);
   report('new', now - (FEEDBACK_KEEP_DAYS - 1) * 86_400_000);
-  await housekeeping(db, now);
+  await clearAll(db, now);
   assert.deepEqual(
     db._db
       .prepare('SELECT id FROM feedback')

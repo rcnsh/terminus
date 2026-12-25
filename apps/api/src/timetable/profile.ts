@@ -1,5 +1,6 @@
 import { type TimetableClass, venueToStop } from './nusmods.ts';
 import { sgt } from '../config.ts';
+import { cutText, wholeText } from '../text.ts';
 import type { Timing, Why } from '../types.ts';
 import type { Upcoming } from '../answer/card.ts';
 
@@ -94,6 +95,7 @@ export const PROFILE_LIMITS = {
   placeLabel: 24,
   placeCode: 24,
   venue: 40,
+  share: 2000,
   usual: 30,
   once: 10,
   pinnedStops: 8,
@@ -121,9 +123,12 @@ type Result = { ok: true; profile: Profile } | { ok: false; error: string };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
-const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 // oxlint-disable-next-line no-control-regex
-const oneLine = (v: string): string => v.replace(/[\s\x00-\x1f\x7f]+/g, ' ').trim();
+const GAPS = /[\s\x00-\x1f\x7f]+/g;
+const oneLine = (v: string): string => wholeText(v).replace(GAPS, ' ').trim();
+export const nameOr = (v: unknown, max: number, fallback: string): string =>
+  (typeof v === 'string' && oneLine(cutText(v, max))) || fallback;
+const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max && oneLine(v).length > 0;
 
 export function parseProfile(
   raw: unknown,
@@ -231,7 +236,7 @@ export function parseProfile(
       if (t.endMin !== undefined && !isInt(t.endMin, t.arriveByMin + 1, 1440)) return bad('endMin must be after arriveByMin');
       if (typeof t.to !== 'string' || !isPlace(t.to)) return bad('to must be a known stop or place code');
       if (!str(t.label, PROFILE_LIMITS.label)) return bad(`label must be 1-${PROFILE_LIMITS.label} characters`);
-      const venue = typeof t.venue === 'string' ? oneLine(t.venue.slice(0, PROFILE_LIMITS.venue)) : '';
+      const venue = typeof t.venue === 'string' ? oneLine(cutText(t.venue, PROFILE_LIMITS.venue)) : '';
       const weeks = parseWeeks(t.weeks);
       if (weeks === false) return bad('weeks must be a list of week numbers or a date range');
       out.push({
@@ -304,8 +309,9 @@ export function parseProfile(
   }
 
   if (raw.share !== undefined && raw.share !== null) {
-    if (typeof raw.share !== 'string' || raw.share.length > 2000) return { ok: false, error: 'share must be a NUSMods link' };
-    p.share = raw.share;
+    if (typeof raw.share !== 'string' || raw.share.length > PROFILE_LIMITS.share)
+      return { ok: false, error: 'share must be a NUSMods link' };
+    p.share = wholeText(raw.share);
   }
 
   return { ok: true, profile: p };

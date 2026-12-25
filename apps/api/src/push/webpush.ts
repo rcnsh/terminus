@@ -1,4 +1,5 @@
 import type { Env } from '../types.ts';
+import { called } from '../timing.ts';
 
 export const WEB_PREFIX = 'web:';
 const SUBJECT = 'https://terminus.run';
@@ -148,20 +149,23 @@ export async function sendWebPush(
   const v = vapid(env);
   if (!v) return 'failed';
   const body = await encryptPayload(sub, enc.encode(JSON.stringify(data)));
-  const res = await fetch(sub.endpoint, {
-    method: 'POST',
-    headers: {
-      authorization: await vapidAuth(v, sub.endpoint, nowMs),
-      'content-encoding': 'aes128gcm',
-      'content-type': 'application/octet-stream',
-      ttl: String(ttlS),
-      urgency: urgent ? 'high' : 'normal',
-      topic,
-    },
-    body,
-    redirect: 'manual',
-    signal: AbortSignal.timeout(5_000),
-  });
+  const authorization = await vapidAuth(v, sub.endpoint, nowMs);
+  const res = await called('other', () =>
+    fetch(sub.endpoint, {
+      method: 'POST',
+      headers: {
+        authorization,
+        'content-encoding': 'aes128gcm',
+        'content-type': 'application/octet-stream',
+        ttl: String(ttlS),
+        urgency: urgent ? 'high' : 'normal',
+        topic,
+      },
+      body,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(5_000),
+    }),
+  );
   if (res.status === 404 || res.status === 410) return 'gone';
   if (!res.ok) {
     console.error('web push', res.status);

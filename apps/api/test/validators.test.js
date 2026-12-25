@@ -72,15 +72,16 @@ test('a new release, another theme or another language has another ETag', async 
   assert.equal(new Set(await Promise.all(styles.map(etag))).size, 4);
 });
 
-test('a page leaves the Worker with its ETag, and a 304 stays one', async () => {
+test('a page leaves the Worker as its file with an ETag of its own, and a 304 stays one', async () => {
   const { get } = await world();
-  for (const path of ['/app/', '/account/', '/privacy/']) {
+  for (const path of ['/app/', '/account/', '/privacy/', '/']) {
     const page = await get(path, { accept: 'text/html' });
-    assert.deepEqual([page.status, page.headers.get('etag'), await page.text()], [200, '"page"', PAGE], path);
-    assert.equal((await get(path, { accept: 'text/html', 'if-none-match': '"page"' })).status, 304, path);
+    const etag = page.headers.get('etag');
+    assert.deepEqual([page.status, await page.text()], [200, PAGE], path);
+    assert.notEqual(etag, '"page"', path);
+    assert.equal((await get(path, { accept: 'text/html', 'if-none-match': etag })).status, 304, path);
+    assert.equal((await get(path, { accept: 'text/html', 'if-none-match': '"page"' })).status, 200, path);
   }
-  const home = await get('/', { accept: 'text/html' });
-  assert.equal((await get('/', { accept: 'text/html', 'if-none-match': home.headers.get('etag') })).status, 304);
 });
 
 test('an answer about a person is never kept', async () => {

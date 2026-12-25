@@ -425,7 +425,7 @@ test('the edge answers for files as Cloudflare does: etag, cache rules, 304, com
   assert.equal(again.body.length, 0);
 });
 
-test('a page has no etag and is sent whole every time, as in production', () => {
+test('a page the edge adds the visit counter to has no etag and is sent whole every time', () => {
   const body = Buffer.from('<p>terminus</p>'.repeat(50));
   for (const headers of [
     { 'content-type': 'text/html; charset=utf-8' },
@@ -437,6 +437,14 @@ test('a page has no etag and is sent whole every time, as in production', () => 
     assert.equal(again.status, 200);
     assert.deepEqual(again.body, body);
   }
+});
+
+test('a page that carries the visit counter itself keeps the etag the Worker gave it', () => {
+  const body = Buffer.from('<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js"></script>'.repeat(5));
+  const headers = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-cache', etag: 'W/"landing"' };
+  const page = { method: 'GET', path: '/', status: 200, headers, body };
+  assert.equal(atEdge({ ...page, requestHeaders: { 'accept-encoding': 'gzip' } }).headers.etag, 'W/"landing"');
+  assert.equal(atEdge({ ...page, status: 304, body: Buffer.alloc(0), requestHeaders: {} }).status, 304, 'and the 304 the Worker answers');
 });
 
 test('the manifest is compressed and revalidated, and a woff2 font is not compressed', () => {

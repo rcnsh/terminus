@@ -5,6 +5,7 @@ import {
   TIMING_CLIENTS,
   TIMING_CONNECTIONS,
   TIMING_METRICS,
+  TIMING_PROTOCOLS,
   TIMING_STARTS,
 } from '../timings-contract.ts';
 
@@ -59,6 +60,12 @@ export function components(): Record<string, unknown> {
                   description: '`cold` when the app’s process (or the page) started for this, `warm` when it was already running.',
                 },
                 connection: { type: 'string', enum: [...TIMING_CONNECTIONS], description: '`unknown` when left out.' },
+                protocol: {
+                  type: 'string',
+                  enum: [...TIMING_PROTOCOLS],
+                  description:
+                    'The HTTP version of the last `/api/me` or `/api/me/*` answer before this, as its `x-terminus-protocol` said. `unknown` when left out.',
+                },
               },
             },
           },
@@ -68,7 +75,7 @@ export function components(): Record<string, unknown> {
           version: '3.13.0',
           samples: [
             { metric: 'launch_first_frame', ms: 412, start: 'cold', connection: 'wifi' },
-            { metric: 'launch_first_card', ms: 690, start: 'cold', connection: 'wifi' },
+            { metric: 'launch_first_card', ms: 690, start: 'cold', connection: 'wifi', protocol: 'http2' },
           ],
         },
       },
@@ -928,7 +935,12 @@ export function components(): Record<string, unknown> {
             maxLength: 60,
             description: 'Saved on one line: line breaks and control characters become spaces.',
           },
-          venue: { type: 'string', maxLength: 40, description: 'The NUSMods room, such as `COM1-0212`. Longer is cut to 40 characters.' },
+          venue: {
+            type: 'string',
+            maxLength: 40,
+            description:
+              'The NUSMods room, such as `COM1-0212`. Longer is cut to 40 characters (UTF-16 units), leaving out a character the cut would split.',
+          },
           weeks: {
             description:
               'From NUSMods: the teaching weeks the class runs in, or the dates it runs between (real dates, `start` not after `end`; every `weekInterval` weeks, or only the `weeks` of the range counted from `start`). ' +

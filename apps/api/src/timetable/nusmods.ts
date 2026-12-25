@@ -2,6 +2,7 @@ import venuesJson from '../../data/venues.json' with { type: 'json' };
 import roomsJson from '../../data/rooms.json' with { type: 'json' };
 import { type LessonWeeks, type Term, termsForImport } from './calendar.ts';
 import { m } from '../i18n.ts';
+import { cutText } from '../text.ts';
 import { called, timed } from '../timing.ts';
 
 type VenueEntry = { stop: string; m: number; lat?: number; lon?: number; stops?: Record<string, number> };
@@ -220,7 +221,7 @@ export async function resolveTrips(
           ...end,
           ...(r.weeks ? { weeks: r.weeks } : {}),
           to: resolved.stop,
-          label: `${module} @ ${venue.split('-')[0]}`.slice(0, 60),
+          label: cutText(`${module} @ ${venue.split('-')[0]}`, 60),
           venue,
         });
       }

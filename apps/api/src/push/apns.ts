@@ -3,6 +3,7 @@ import { routeColor } from '../map/campus.ts';
 import type { Env, MeAnswer } from '../types.ts';
 import type { Phase } from '../answer/trip.ts';
 import { b64url, warnUnusable } from './webpush.ts';
+import { OutOfCalls, called } from '../timing.ts';
 
 export const APNS_PREFIX = 'apns:';
 export const LIVE_PREFIX = 'apnsla:';
@@ -119,7 +120,8 @@ async function storedJwt(env: Env, keyId: string): Promise<{ jwt: string; iat: n
   try {
     const t = JSON.parse((await env.KV.get(JWT_KV(keyId))) ?? 'null') as { jwt?: unknown; iat?: unknown } | null;
     return t && typeof t.jwt === 'string' && typeof t.iat === 'number' ? { jwt: t.jwt, iat: t.iat } : null;
-  } catch {
+  } catch (err) {
+    if (err instanceof OutOfCalls) throw err;
     return null;
   }
 }
@@ -333,13 +335,13 @@ export async function sendApns(env: Env, run: ApnsRun, token: ApnsToken, push: A
   if (run.down || (pausedNow && nowMs < pausedNow.until)) return 'failed';
   const send = async (jwt: Jwt) => {
     const { url, init } = apnsRequest(c.topic, token, push, jwt.jwt);
-    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(APNS_TIMEOUT_MS) });
+    const res = await called('other', () => fetch(url, { ...init, signal: AbortSignal.timeout(APNS_TIMEOUT_MS) }));
     return { res, why: res.ok ? null : await apnsError(res) };
   };
   try {
     run.jwt ??= await providerJwt(env, c, nowMs);
   } catch (err) {
-    run.down = true;
+    if (!(err instanceof OutOfCalls)) run.down = true;
     throw err;
   }
   let res: Response;
@@ -359,6 +361,7 @@ export async function sendApns(env: Env, run: ApnsRun, token: ApnsToken, push: A
       }
     }
   } catch (err) {
+    if (err instanceof OutOfCalls) throw err;
     pause(env, run, nowMs);
     console.error('apns send failed', err instanceof Error ? err.name : typeof err);
     return 'failed';

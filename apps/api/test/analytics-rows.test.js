@@ -82,7 +82,15 @@ async function written() {
   });
   logSignal(env, 'onboard');
   logStep(env, 'later', 'home:2026-10-11');
-  logClientTiming(env, { metric: 'tab_switch', client: 'ios', version: '3.13.0', start: 'warm', connection: 'wifi', ms: 48 });
+  logClientTiming(env, {
+    metric: 'tab_switch',
+    client: 'ios',
+    version: '3.13.0',
+    start: 'warm',
+    connection: 'wifi',
+    protocol: 'http3',
+    ms: 48,
+  });
   logRequest(env, '/api/me/keys/{id}', { method: 'DELETE', cf: { colo: 'SIN' } }, 404, {
     totalMs: 21,
     authMs: 8,
@@ -135,7 +143,7 @@ const RAW = [
   },
   { blobs: ['signal', 'onboard'], doubles: [1], indexes: ['signal'] },
   { blobs: ['step', 'later', 'home'], doubles: [1], indexes: ['step'] },
-  { blobs: ['clienttiming', 'tab_switch', 'ios', '3.13.0', 'warm', 'wifi'], doubles: [48], indexes: ['tab_switch'] },
+  { blobs: ['clienttiming', 'tab_switch', 'ios', '3.13.0', 'warm', 'wifi', 'http3'], doubles: [48], indexes: ['tab_switch'] },
   {
     blobs: [
       'request',

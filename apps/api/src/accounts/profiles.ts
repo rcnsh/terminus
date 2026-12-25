@@ -1,6 +1,7 @@
 import type { Graph } from '../types.ts';
 import { loadProfileJson } from './accounts.ts';
-import { CLOCK_PREFS, DEFAULT_PROFILE, PROFILE_LIMITS, type Profile, parseProfile } from '../timetable/profile.ts';
+import { CLOCK_PREFS, DEFAULT_PROFILE, PROFILE_LIMITS, type Profile, nameOr, parseProfile } from '../timetable/profile.ts';
+import { wellFormed } from '../text.ts';
 import { indexGraph } from '../answer/resolve.ts';
 import { landmark } from '../answer/landmarks.ts';
 import { GRAPH_PUBLIC } from '../answer/graph.ts';
@@ -23,7 +24,7 @@ export function readProfile(raw: unknown, graph: Graph): Profile {
     useProfileLang(r.profile.lang);
     return r.profile;
   }
-  const p = raw as Profile;
+  const p = wellFormed(raw as Profile);
   useProfileLang(LANG_PREFS.includes(p.lang) ? p.lang : 'auto');
   return salvageProfile(p, (c) => idx.byCode.has(c) || landmark(c) !== null, pinnable(graph));
 }
@@ -37,7 +38,11 @@ export function pinnable(graph: Graph): (code: string) => boolean {
 export function salvageProfile(p: Profile, ok: (code: string) => boolean, pinnable: (code: string) => boolean = ok): Profile {
   const minute = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 24 * 60;
   const hours = minute(p.dayStartMin) && minute(p.dayEndMin) && p.dayStartMin < p.dayEndMin;
-  const places = (p.places ?? []).filter((x) => ok(x.to));
+  const named = <T extends { label: string; to: string }>(x: T, max: number = PROFILE_LIMITS.label): T => ({
+    ...x,
+    label: nameOr(x.label, max, x.to),
+  });
+  const places = (p.places ?? []).filter((x) => ok(x.to)).map((x) => named(x, PROFILE_LIMITS.placeLabel));
   const placeKeys = new Set(places.map((x) => x.key));
   return {
     ...structuredClone(DEFAULT_PROFILE),
@@ -50,14 +55,16 @@ export function salvageProfile(p: Profile, ok: (code: string) => boolean, pinnab
     ...(hours ? { dayStartMin: p.dayStartMin, dayEndMin: p.dayEndMin } : {}),
     seen: Array.isArray(p.seen) ? p.seen : [],
     home: p.home?.stops?.some(ok) ? { stops: p.home.stops.filter(ok) } : null,
-    trips: (p.trips ?? []).filter((t) => ok(t.to)),
-    manual: (p.manual ?? []).filter((t) => ok(t.to)),
+    trips: (p.trips ?? []).filter((t) => ok(t.to)).map((t) => named(t)),
+    manual: (p.manual ?? []).filter((t) => ok(t.to)).map((t) => named(t)),
     places,
     usual: (Array.isArray(p.usual) ? p.usual : []).filter(
       (u) => placeKeys.has(u.place) && Number.isInteger(u.day) && u.day >= 0 && u.day <= 6 && minute(u.atMin),
     ),
-    once: (Array.isArray(p.once) ? p.once : []).filter((o) => typeof o.date === 'string' && minute(o.arriveByMin) && ok(o.to)),
-    share: p.share ?? null,
+    once: (Array.isArray(p.once) ? p.once : [])
+      .filter((o) => typeof o.date === 'string' && minute(o.arriveByMin) && ok(o.to))
+      .map((o) => named(o)),
+    share: p.share && p.share.length <= PROFILE_LIMITS.share ? p.share : null,
     term: p.term ?? null,
     lang: LANG_PREFS.includes(p.lang) ? p.lang : 'auto',
     clock: CLOCK_PREFS.includes(p.clock) ? p.clock : 'auto',

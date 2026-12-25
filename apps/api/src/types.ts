@@ -27,6 +27,7 @@ export interface Env {
   TIMELAPSE_TOKEN?: string;
   SCRAPE_TOKEN?: string;
   ANALYTICS_TOKEN?: string;
+  WEB_ANALYTICS_TOKEN?: string;
   HEARTBEAT_URL?: string;
   CF_ACCOUNT_ID?: string;
   RL_MAIL?: RateLimit;

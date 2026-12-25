@@ -12,7 +12,12 @@ export function makeD1() {
     db.exec(readFileSync(new URL(f, MIGRATIONS), 'utf8'));
   }
 
+  const pages = db.prepare('SELECT (SELECT * FROM pragma_page_count) - (SELECT * FROM pragma_freelist_count) AS n');
+  const pageSize = db.prepare('PRAGMA page_size').get().page_size;
+  const sizeAfter = () => pages.get().n * pageSize;
+
   const statement = (sql, params = []) => ({
+    sql,
     bind: (...p) => statement(sql, p),
     async first(col) {
       const row = db.prepare(sql).get(...params);
@@ -35,10 +40,10 @@ export function makeD1() {
         const results = st.all(...params).map((r) => ({ ...r }));
         const writes = /^\s*(?:INSERT|UPDATE|DELETE|REPLACE)\b/i.test(sql);
         const changes = writes ? Number(db.prepare('SELECT changes() AS n').get().n) : 0;
-        return { results, success: true, meta: { changes } };
+        return { results, success: true, meta: { changes, size_after: sizeAfter() } };
       }
       const r = st.run(...params);
-      return { success: true, meta: { changes: Number(r.changes) } };
+      return { success: true, meta: { changes: Number(r.changes), size_after: sizeAfter() } };
     },
   });
 

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
+import { until } from './_waits.mjs';
 import { FeedGate, GateBusy, throughGate } from '../src/feeds/feedgate.ts';
 import { getArrivals, getBuses } from '../src/feeds/fms.ts';
 import { getPublicArrivals } from '../src/feeds/lta.ts';
@@ -67,9 +68,9 @@ test("a caller arriving while another's call runs waits for its answer", async (
   const slow = () => (calls++, new Promise((r) => (release = r)));
   const ctx = makeCtx();
   const first = throughGate(env, ctx, 'k', 15_000, slow);
-  await new Promise((r) => setTimeout(r, 5));
+  await until(() => release);
   const second = throughGate(env, makeCtx(), 'k', 15_000, async () => (calls++, 'mine'));
-  await new Promise((r) => setTimeout(r, 5));
+  assert.ok(await until(() => env.FEED_GATE.instances.get('k').waiters.length === 1), 'the second waits at the gate');
   release({ v: 'theirs' });
   assert.deepEqual(await first, { v: 'theirs' });
   await ctx.settle();
@@ -105,7 +106,7 @@ test('an answer from a call that outlived its window does not replace a newer on
   let release;
   const old = makeCtx();
   const late = throughGate(env, old, 'k', 15_000, () => new Promise((r) => (release = r)));
-  await new Promise((r) => setTimeout(r, 5));
+  await until(() => release);
   Date.now = () => FROZEN_NOW + 15_000;
   const ctx = makeCtx();
   assert.equal(await throughGate(env, ctx, 'k', 15_000, async () => 'new'), 'new');
@@ -188,8 +189,7 @@ test('a waiter answered by /put lets go of its own timer', async () => {
     const first = await gate('/claim', { freshMs: 15_000, askedAt: Date.now() });
     assert.equal(first.go, true);
     const waiting = gate('/claim', { freshMs: 15_000, askedAt: Date.now() });
-    await new Promise((r) => realSet(r, 5));
-    assert.equal(pending.size, 1, 'the waiter armed its timer');
+    assert.ok(await until(() => pending.size === 1), 'the waiter armed its timer');
     assert.deepEqual(await gate('/put', { claimed: first.claimed, value: { v: 1 } }), { ok: true });
     assert.deepEqual(await waiting, { value: { v: 1 } });
     assert.equal(pending.size, 0, 'and let go of it once answered');

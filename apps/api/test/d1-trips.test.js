@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
+import { until } from './_waits.mjs';
 import worker from '../src/index.ts';
 import { SESSION_COOKIE, openSession } from '../src/accounts/accounts.ts';
 import { Trip } from '../src/push/tripdo.ts';
@@ -57,7 +58,7 @@ const ROUTES = [
   { method: 'POST', path: '/api/me/step', body: { trip: TRIP, to: null }, trips: 3, statements: 4 },
   { method: 'GET', path: '/api/campus', trips: 1, statements: 1 },
   { method: 'GET', path: '/api/stops/pairs', trips: 1, statements: 1 },
-  { method: 'DELETE', path: '/api/me', as: 'web', trips: 2, statements: 4 },
+  { method: 'DELETE', path: '/api/me', as: 'web', trips: 2, statements: 6 },
 ];
 
 for (const { method, path, as = 'device', body, trips, statements, copies = 0 } of ROUTES) {
@@ -81,20 +82,22 @@ for (const [path, body, asks] of [
   ['/api/me/signal', { kind: 'away' }, 2],
   ['/api/me/step', { trip: TRIP, to: null }, 1],
 ]) {
-  test(`POST ${path} ${body.kind ?? ''}: the trip choices are read while the Trip object answers`, async () => {
+  test(`POST ${path} ${body.kind ?? ''}: the trip choices are read while the Trip object answers`, async (t) => {
     const { env, device, call } = await world();
     const events = [];
     const batch = env.DB.batch;
     env.DB.batch = (list) => (events.push('choices'), batch(list));
     const get = env.TRIPS.get;
+    let asked = 0;
     env.TRIPS.get = (id) => ({
       fetch: async (...args) => {
         const res = await get(id).fetch(...args);
-        await new Promise((r) => setTimeout(r, 5));
+        if (++asked === asks) await until(() => events.includes('choices'));
         events.push('trip');
         return res;
       },
     });
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const { res } = await call('POST', path, device, body);
     assert.equal(res.status, 200);
     assert.deepEqual(events.slice(0, asks + 1), [...Array(asks - 1).fill('trip'), 'choices', 'trip']);
