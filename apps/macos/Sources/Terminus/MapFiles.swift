@@ -35,6 +35,12 @@ enum MapFiles {
 
     static func readCampus(zh: Bool, in dir: URL, shipped: URL? = MapFiles.shipped) -> (data: Data, savedAt: Date?, etag: String?)? {
         let file = campusFile(zh: zh, in: dir)
+        let old = dir.appendingPathComponent("campus.json")
+        if !FileManager.default.fileExists(atPath: file.path), FileManager.default.fileExists(atPath: old.path) {
+            try? FileManager.default.moveItem(at: old, to: file)
+            try? FileManager.default.moveItem(at: dir.appendingPathComponent("campus.etag"), to: campusTag(zh: zh, in: dir))
+            try? FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: file.path)
+        }
         if !FileManager.default.fileExists(atPath: file.path), let shipped = shippedCampus(zh: zh, in: shipped) {
             saveCampus(shipped.data, etag: shipped.etag, zh: zh, in: dir)
             try? FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: file.path)
