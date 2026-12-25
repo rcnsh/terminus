@@ -141,11 +141,18 @@ export async function mailFeedback(env: Env, id: string, f: FeedbackInput, nowMs
   if (sent >= OPERATOR_MAILS_PER_DAY) return;
   await env.KV.put(sentKey, String(sent + 1), { expirationTtl: 2 * 86_400 }).catch(() => {});
   const s = f.suggestion;
+  const details: [string, string][] = s
+    ? [
+        ['Building', s.venue],
+        ['The stop they use', `${s.stopName} (${s.stop})`],
+        ['Its stops now', s.now.join(', ') || 'none'],
+      ]
+    : [];
   const what = s ? 'A better stop for a building' : f.kind === 'wrong' ? 'A wrong answer' : 'Feedback';
   const text = [
     `${what} on ${f.platform}${f.appVersion ? ` ${f.appVersion}` : ''}, ${new Date(nowMs).toISOString()}.`,
     '',
-    ...(s ? suggestionLines(s) : f.reason && f.reason !== BETTER_STOP ? [`What was wrong: ${REASONS[f.reason]}`] : []),
+    ...(s ? details.map(([k, v]) => `${k}: ${v}`) : f.reason && f.reason !== BETTER_STOP ? [`What was wrong: ${REASONS[f.reason]}`] : []),
     ...(f.note ? [`They said: ${f.note}`] : []),
     '',
     ...(s
@@ -179,13 +186,7 @@ export async function mailFeedback(env: Env, id: string, f: FeedbackInput, nowMs
       at: nowMs,
       reason: !s && f.reason && f.reason !== BETTER_STOP ? REASONS[f.reason] : null,
       note: f.note,
-      details: s
-        ? [
-            ['Building', s.venue],
-            ['The stop they use', `${s.stopName} (${s.stop})`],
-            ['Its stops now', s.now.join(', ') || 'none'],
-          ]
-        : [],
+      details,
       entry: s ? venueStopsEntry(s, f.note) : null,
       withAnswer: !!f.context,
     }),
@@ -194,10 +195,6 @@ export async function mailFeedback(env: Env, id: string, f: FeedbackInput, nowMs
 
 // oxlint-disable-next-line no-control-regex
 const oneLine = (text: string) => text.replace(/[\x00-\x1f\x7f]+/g, ' ');
-
-function suggestionLines(s: StopSuggestion): string[] {
-  return [`Building: ${s.venue}`, `The stop they use: ${s.stopName} (${s.stop})`, `Its stops now: ${s.now.join(', ') || 'none'}`];
-}
 
 export function venueStopsEntry(s: StopSuggestion, note: string): string {
   return `"${s.venue}": ${JSON.stringify({ stops: [s.stop], why: note })}`;

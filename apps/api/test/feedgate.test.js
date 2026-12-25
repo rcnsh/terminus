@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { until } from './_waits.mjs';
-import { FeedGate, GateBusy, throughGate } from '../src/feeds/feedgate.ts';
+import { FeedGate, GATE_WAIT_MS, GateBusy, throughGate } from '../src/feeds/feedgate.ts';
 import { getArrivals, getBuses } from '../src/feeds/fms.ts';
 import { getPublicArrivals } from '../src/feeds/lta.ts';
 import { GRAPH_PUBLIC } from '../src/answer/graph.ts';
@@ -44,13 +44,11 @@ test("a service's buses and a stop's public buses are gated too", async () => {
   for (let dc = 0; dc < 3; dc++) await elsewhere(env, f, FROZEN_NOW, (ctx) => getBuses(env, ctx, 'D1', FROZEN_NOW));
   assert.equal(f.counts.shuttle, 1);
   const stop = Object.values(GRAPH_PUBLIC.stops).find((s) => s.publicCode);
-  if (stop) {
-    for (let dc = 0; dc < 3; dc++)
-      await elsewhere(env, f, FROZEN_NOW, (ctx) =>
-        getPublicArrivals(env, ctx, GRAPH_PUBLIC, stop.code, stop.publicCode, FROZEN_NOW).catch(() => null),
-      );
-    assert.ok(f.counts.public <= 1, `public calls: ${f.counts.public}`);
-  }
+  for (let dc = 0; dc < 3; dc++)
+    await elsewhere(env, f, FROZEN_NOW, (ctx) =>
+      getPublicArrivals(env, ctx, GRAPH_PUBLIC, stop.code, stop.publicCode, FROZEN_NOW).catch(() => null),
+    );
+  assert.ok(f.counts.public <= 1, `public calls: ${f.counts.public}`);
 });
 
 test("a caller arriving while another's call runs waits for its answer", async () => {
@@ -111,7 +109,6 @@ test('an answer from a call that outlived its window does not replace a newer on
 });
 
 test('a claim that reaches the gate after its caller gave up on it holds nothing', async () => {
-  const { GATE_WAIT_MS } = await import('../src/feeds/feedgate.ts');
   const ns = makeDurableObjects(FeedGate);
   const claim = (body) =>
     ns

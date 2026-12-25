@@ -1,16 +1,13 @@
 <!doctype html>
 <html lang="en">
 <head>
-<script>if (location.hash === '#og') document.documentElement.classList.add('og');</script>
 <meta charset="utf-8">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="../../apps/web/public/assets/site.css">
 <style>
-  html, body { margin: 0; width: 1280px; height: 580px; overflow: hidden; background: var(--bg); }
-  html.og, html.og body { height: 672px; }
-  html.og .banner { margin-top: 92px; }
+  html, body { margin: 0; width: 1280px; height: 672px; overflow: hidden; background: var(--bg); }
   .banner {
-    position: relative; width: 1280px; height: 580px; box-sizing: border-box; padding: 0 88px;
+    position: relative; width: 1280px; height: 580px; margin-top: 92px; box-sizing: border-box; padding: 0 88px;
     display: grid; grid-template-columns: 1fr 340px; gap: 56px; align-items: center; overflow: hidden;
   }
   .banner::before {
@@ -37,11 +34,6 @@
     box-shadow: 0 40px 80px -24px rgb(28 25 23 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06) inset, 0 0 0 1px var(--line);
   }
   .phone img { display: block; width: 100%; border-radius: 41px; }
-  .phone .dark { display: none; }
-  @media (prefers-color-scheme: dark) {
-    .phone .light { display: none; }
-    .phone .dark { display: block; }
-  }
 </style>
 </head>
 <body>
@@ -53,8 +45,7 @@
     <p class="lede">Your timetable in, one answer out: which shuttle, from which stop, and when to leave. Or when walking is faster.</p>
   </div>
   <div class="phone">
-    <img class="light" src="../../apps/web/public/assets/shots/app-light.webp" alt="">
-    <img class="dark" src="../../apps/web/public/assets/shots/app-dark.webp" alt="">
+    <img src="../../apps/web/public/assets/shots/app-light.webp" alt="">
   </div>
 </div>
 </body>

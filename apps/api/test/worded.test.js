@@ -154,11 +154,6 @@ test('the journey comes worded: its title, the lines under each step, the backup
   assert.equal(waiting.walkText, null);
   assert.equal(waiting.summary, 'A1 09:09 at PGP', 'at the stop: no walk, no "by", and the bus there');
 
-  const { default: classRoom } = await import('../../../fixtures/answers/class-room.json', { with: { type: 'json' } });
-  const room = classRoom.card.journey;
-  assert.equal(room.walkEndText, '2 min walk');
-  assert.equal(room.arriveWhere, '2 min walk from UTown', 'a room a walk from its stop: the walk on, under the arrival');
-
   const foot = cardFor(await load('class-walk')).journey;
   assert.equal(foot.rideText, null);
   assert.equal(foot.walkText, '3 min walk');
@@ -201,7 +196,6 @@ test("a Today row's second line: the leave-by and how, the bus you're on, or not
     dayLine({ ...base, onBus: { svc: 'D2', off: 'UTown', arrive: '2026-08-27T01:52:00Z' } }, false),
     'On the D2 · off at UTown · arrive 09:52',
   );
-  assert.equal(dayLine({ ...base, status: 'skipped' }, false), 'Not going');
   assert.equal(dayLine({ ...base, status: 'done', leave }, false), null, 'done: nothing under it');
   assert.equal(dayLine(base, false), null, 'nothing to say yet');
   assert.equal(

@@ -171,7 +171,7 @@ site's own tokens and fonts.
 - `sh docs/readme/diagram.sh` (`diagram.html`, "How it fits together"),
   `sh docs/readme/loc.sh` (`loc.html`: the lines of code from
   `pnpm loc --json`, passed in the address as base64, so the page holds no
-  counts of its own) and `sh docs/readme/render.sh` (`banner.html#og`, the
+  counts of its own) and `sh docs/readme/render.sh` (`banner.html`, the
   site's 1280x672 link preview, `apps/web/public/assets/og.png`).
 - `pnpm loc` counts the non-blank lines of the files git tracks, by part
   and language, leaving out vendored code, lockfiles, test fixtures and

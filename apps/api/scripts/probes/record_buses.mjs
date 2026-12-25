@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { writeFileSync } from 'node:fs';
+import { haversineM } from '../../src/geo.ts';
 
 const args = process.argv.slice(2);
 const USAGE = `usage: node scripts/probes/record_buses.mjs [--site https://terminus.run] [--minutes 10] [--out trace.json] [A1 A2 D1 D2]
@@ -35,15 +36,9 @@ const AHEAD_MPS = 20;
 const TIMEOUT_MS = 15_000;
 const within = () => AbortSignal.timeout(TIMEOUT_MS);
 
-function haversine(aLat, aLon, bLat, bLon) {
-  const r = Math.PI / 180;
-  const s = Math.sin(((bLat - aLat) * r) / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(((bLon - aLon) * r) / 2) ** 2;
-  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(s)));
-}
-
 function lengthOf(line) {
   let total = 0;
-  for (let i = 1; i < line.length; i++) total += haversine(line[i - 1][1], line[i - 1][0], line[i][1], line[i][0]);
+  for (let i = 1; i < line.length; i++) total += haversineM(line[i - 1][1], line[i - 1][0], line[i][1], line[i][0]);
   return total;
 }
 

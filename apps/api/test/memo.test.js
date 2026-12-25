@@ -11,7 +11,7 @@ test('a bounded memo drops the entry used longest ago, and keeps the ones just u
   assert.equal(lru.get('a'), 1);
   lru.set('d', 4);
   assert.equal(lru.size, 3);
-  assert.equal(lru.has('b'), false);
+  assert.equal(lru.get('b'), undefined);
   assert.deepEqual(
     ['a', 'c', 'd'].map((k) => lru.get(k)),
     [1, 3, 4],
