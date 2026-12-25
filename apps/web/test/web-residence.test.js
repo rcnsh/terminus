@@ -238,6 +238,24 @@ test('setup: Off campus with a stop chosen by hand saves no residence', async ()
   assert.deepEqual(s.chosen(), ['Off campus']);
 });
 
+test('setup: Off campus after a residence no longer says the residence’s stops were added', async () => {
+  const said = () => document.querySelector('.onboard .hint[role="status"]:not(.ob-wait)').textContent;
+  const fromTile = await setup(null);
+  await fromTile.click(fromTile.tile('UTown Residence'));
+  assert.match(said(), /^Stops for UTown Residence added\./);
+  await fromTile.click(fromTile.tile('Off campus'));
+  assert.deepEqual([fromTile.chosen(), said(), fromTile.$('#ob-stop').value], [['Off campus'], '', 'UTOWN']);
+  await fromTile.next();
+  assert.deepEqual(fromTile.puts.at(-1).body.home, { stops: ['UTOWN'], residence: null });
+
+  const fromAll = await setup(null);
+  await fromAll.fromAll('SHEARES');
+  assert.match(said(), /^Stops for Sheares Hall added\./);
+  await fromAll.click(fromAll.tile('All '));
+  await fromAll.choose(fromAll.$('#ob-residence'), '');
+  assert.deepEqual([fromAll.chosen(), said()], [['Off campus'], '']);
+});
+
 test('setup: Continue on the residence the profile names keeps the order its stops were saved in', async () => {
   const saved = { stops: ['BIZ2', 'HSSML-OPP'], residence: 'KRH' };
   const s = await setup(saved);

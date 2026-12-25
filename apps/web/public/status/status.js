@@ -193,7 +193,7 @@ function Status() {
   const empty = Boolean(head?.empty);
   useEffect(
     () => drawHorizon(document.getElementById('road'), { stop: true, bus, shuttle: !bus && !empty }),
-    [bus?.live, Boolean(bus), empty],
+    [bus?.live, bus?.far, bus?.color, empty],
   );
   useEffect(() => render(html`<${Head} s=${s} failed=${failed} />`, document.getElementById('state')), [s, failed]);
   return html`<${History} s=${s} failed=${failed} />`;

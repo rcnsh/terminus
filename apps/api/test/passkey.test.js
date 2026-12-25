@@ -18,6 +18,7 @@ import { b64url, fromB64url } from '../src/push/webpush.ts';
 
 const BASE = 'https://bus.example.test';
 const TOKEN = 'operator-secret';
+const forged = (session) => session.replace(/\.(.)([^.]*)$/, (_, first, rest) => `.${first === 'A' ? 'B' : 'A'}${rest}`);
 
 function setup() {
   installGlobals(makeFetch());
@@ -60,7 +61,7 @@ for (const alg of [-7, -8]) {
     assert.ok(Date.parse(expires) > Date.now());
 
     assert.equal((await call('/api/admin/stats', { token: session })).status, 200, 'the session opens the dashboard');
-    assert.equal((await call('/api/admin/stats', { token: session.slice(0, -2) + 'AA' })).status, 404, 'a forged one does not');
+    assert.equal((await call('/api/admin/stats', { token: forged(session) })).status, 404, 'a forged one does not');
     const again = await call('/api/admin/passkey/register', {
       method: 'POST',
       token: session,
@@ -159,6 +160,14 @@ test('a session dies with its expiry, and with the token', async () => {
   assert.equal(await sessionOk(TOKEN, `${session}.junk`, now), false, 'nothing after the mac');
   assert.equal(await sessionOk(TOKEN, TOKEN, now), false, 'the token itself is not a session');
   assert.equal(await challengeOk(TOKEN, session.split('.')[2], now), false, 'nor is a session a challenge');
+});
+
+test('the forged session these tests send is refused, whatever the real one ends in', async () => {
+  const start = 1_800_000_000_000;
+  for (let now = start; now < start + 4_096; now++) {
+    const { session } = await newSession(TOKEN, now);
+    assert.equal(await sessionOk(TOKEN, forged(session), now), false, session);
+  }
 });
 
 test('the timelapse days open with a session too', async () => {

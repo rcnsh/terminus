@@ -84,11 +84,13 @@ test("the sky's words read over the sky, the glass and the chip, at every hour",
 
 const siteCss = fs.readFileSync(new URL('../public/assets/sky.css', import.meta.url), 'utf8');
 
-function varRules(src) {
+function varRules(src, layout = '') {
   const out = new Map();
   for (const [, sel, body] of src.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (!/^\s*--/.test(body)) continue;
-    out.set(sel.replace(/\s+/g, ' ').trim(), body.replace(/\s+/g, ' ').trim());
+    const vars = body.replace(/\s+/g, ' ').trim().replace(layout, '');
+    if (!vars.startsWith('--')) continue;
+    const rule = sel.replace(/\s+/g, ' ').trim();
+    out.set(rule, [...(out.get(rule) ?? []), vars]);
   }
   return out;
 }
@@ -99,12 +101,31 @@ test("the website's sky has app.css's colours, rule for rule", () => {
       .replace(/(:root(?::not\(\[data-theme="light"\]\)|\[data-theme="dark"\])) body\.sky-(\w+)/g, '$1[data-sky="$2"] .sky-panel')
       .replace(/body\.sky-(\w+)/g, '[data-sky="$1"] .sky-panel')
       .replace(/body\.sky\b/g, '.sky-panel');
-  const app = varRules(css.slice(css.indexOf('\nbody.sky {'), css.indexOf('\nbody.sky { --end')));
+  const app = varRules(
+    css.slice(css.indexOf('\nbody.sky {'), css.indexOf('\nbody.sky { --end')),
+    /^position: relative; overflow-x: clip; /,
+  );
   const web = varRules(siteCss);
   assert.ok(app.size >= 12, 'found the palette in app.css');
-  for (const [sel, body] of app) {
-    const vars = body.replace(/^position: relative; overflow-x: clip;\s*/, '');
-    assert.equal(web.get(site(sel)), vars, sel);
+  assert.match(app.get('body.sky')?.[0] ?? '', /^--s0: /, 'found the night palette in app.css');
+  for (const [sel, rules] of app) {
+    const theirs = web.get(site(sel)) ?? [];
+    for (const vars of rules) assert.equal(theirs.find((v) => v === vars) ?? theirs[0], vars, sel);
+  }
+});
+
+test('the low horizon hides the sun at every hour, on the website as in the app', () => {
+  const weight = (sel) => sel.match(/\.[\w-]+|\[[^\]]+\]/g).length;
+  for (const [name, src] of [
+    ['app.css', css],
+    ['sky.css', siteCss],
+  ]) {
+    const shown = src.match(/\n([^\n{}]*\.horizon \.sun\.dawn[^\n{}]*) \{ display: inline; \}\n/);
+    const hidden = src.match(/\n([^\n{}]*\.horizon\.low \.sun) \{ display: none( !important)?; \}\n/);
+    assert.ok(shown && hidden, `${name} shows the sun of the hour, and hides it on the low horizon`);
+    assert.ok(shown.index < hidden.index, `${name} hides the sun after showing it`);
+    const stronger = hidden[2] ? [] : shown[1].split(', ').filter((sel) => weight(sel) > weight(hidden[1]));
+    assert.deepEqual(stronger, [], `${name} shows these on the low horizon too`);
   }
 });
 
