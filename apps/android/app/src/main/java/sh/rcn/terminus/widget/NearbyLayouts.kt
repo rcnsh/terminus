@@ -693,8 +693,7 @@ private fun nextLine(b: StopBus, shown: List<StopBus>): String {
 }
 
 private fun laterLine(ctx: Context, b: StopBus): String =
-    if (b.later.isEmpty()) ""
-    else L.s(R.string.nearby_then, b.later.take(2).joinToString(L.s(R.string.list_sep)) { shortClock(ctx, it) })
+    if (b.later.isEmpty()) "" else L.s(R.string.nearby_then, b.later.take(2).joinToString(L.s(R.string.list_sep)) { shortClock(ctx, it) })
 
 @Composable
 internal fun SwapButton(other: NearbyStop, nearest: String, inks: Inks, side: Dp = 26.dp) =

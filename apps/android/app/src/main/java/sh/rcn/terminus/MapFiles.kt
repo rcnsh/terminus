@@ -361,8 +361,10 @@ object MapFiles {
 
     private fun writeMeta(dir: File, meta: JSONObject) = writeWhole(File(dir, META), meta.toString())
 
-    private fun head(file: File): ByteArray =
-        runCatching { ByteArray(8).also { b -> DataInputStream(file.inputStream()).use { it.readFully(b) } } }.getOrDefault(ByteArray(0))
+    private fun head(file: File): ByteArray = runCatching {
+        ByteArray(8).also { b -> DataInputStream(file.inputStream()).use { it.readFully(b) } }
+    }
+        .getOrDefault(ByteArray(0))
 
     internal fun isPmTiles(head: ByteArray, size: Long): Boolean =
         size >= MIN_TILES_BYTES && head.size >= 8 && String(head, 0, 7, Charsets.US_ASCII) == "PMTiles" && head[7].toInt() == 3

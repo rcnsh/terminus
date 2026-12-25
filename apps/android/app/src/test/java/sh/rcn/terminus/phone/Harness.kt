@@ -262,9 +262,7 @@ class Server {
     }
 
     fun list(): JSONObject =
-        JSONObject(rawDay.toString())
-            .put("date", date)
-            .put("items", JSONArray(ROWS.filter { it.getString("key") in keys() }))
+        JSONObject(rawDay.toString()).put("date", date).put("items", JSONArray(ROWS.filter { it.getString("key") in keys() }))
 
     fun card(): JSONObject {
         val first = keys().firstOrNull()
