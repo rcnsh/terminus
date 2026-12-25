@@ -125,7 +125,8 @@ apps/api/
                       setup_files.mjs (fixtures/setup/ from the Worker's own code; the scrape runs it, and you do when its test says so)
   scripts/probes/     probe_buses.py (feed update-rate probe); probe_arrivals.py (how often
                       arrival times change, run by hand); record_buses.mjs (checks /api/buses on a live site);
-                      record_eta.mjs + eta_backtest.mjs (the arrival-time model's data and backtest)
+                      record_eta.mjs + eta_backtest.mjs (the arrival-time model's data and backtest);
+                      cli.mjs (the three .mjs scripts' usage, --help and flags)
   test/               *.test.js + worker.smoke.js; _stubs.mjs, _d1.mjs (D1 on node:sqlite);
                       fixtures/ (feed captures, the migrations' hashes)
   cloudflare.config.ts     Worker config (stable + beta via --mode beta)
@@ -156,7 +157,8 @@ apps/web/public/
                       i18n.js, zh.js (Chinese), theme.js, landing.js, docs.js (/docs),
                       send-timings.js (sends the marks, loaded only while they are wanted),
                       tabbar.css (the app's bar), fonts.css + fonts/ (self-hosted), shots/;
-                      sky.css + sky-phase.js + sky-page.js: the app's sky on the site's pages
+                      sky.css + sky-phase.js + sky-page.js: the app's sky on the site's pages;
+                      privacy.css (/privacy/) and policy.css (/privacy/policy/), each for English and Chinese
   vendor/             Preact + htm (scripts/vendor/vendor-preact.sh), MapLibre GL + PMTiles
                       (scripts/vendor/vendor-map.sh), Mediabunny (scripts/vendor/vendor-mediabunny.sh):
                       never hand-edited, not linted
@@ -173,12 +175,13 @@ apps/android/app/src/main/java/sh/rcn/terminus/
   LeaveAlerts.kt, LiveService.kt, Push.kt   Notifications and FCM
 apps/macos/
   Sources/Terminus/   Api.swift (with Servers, the server it calls), AppModel.swift (state/refresh/pairing), views, Updater.swift,
-                      AppData.swift (whose folders and keychain item a process gets),
+                      AppData.swift (whose folders, keychain item and settings a process gets),
                       MapWindow.swift + MapData.swift + MapFiles.swift (the map window), Marks.swift + Timings.swift
                       (how long the user waits), Bench.swift (the debug build scripts/perf/mac.mjs drives)
   Vendor/             MapLibre.xcframework.zip, from scripts/vendor/vendor-maplibre-mac.sh
   Support/            Info.plist (version, SUPublicEDKey), zh-Hans strings, app icons
   Tests/              swift test, on the API's answer fixtures
+  test.sh             Runs the tests split over several processes
   build.sh            Builds terminus.app (CHANNEL=beta for the beta)
 apps/ios/
   project.yml         XcodeGen: the app, widgets, notification service, the watch app, tests; version, bundle ids, app group

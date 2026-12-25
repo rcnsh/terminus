@@ -1603,7 +1603,7 @@ export function paths(): Record<string, unknown> {
         description:
           'Replaces the whole profile. Missing fields are reset to their defaults. Optional: send `If-Match` with the `ETag` from the GET the edit started from, ' +
           'and the save happens only if the profile is still that version (412 otherwise: read it again and redo the edit). Without it, the last save wins. ' +
-          'The new version comes back as `ETag`.',
+          'The new version comes back as `ETag`. `home.residence` in the reply is the residence kept for the home stops, which is the one sent only when its stops are those.',
         operationId: 'putProfile',
         security: [{ bearer: [] }, { cookie: [] }],
         parameters: [

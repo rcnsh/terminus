@@ -27,8 +27,8 @@ import {
   segmentsOf,
 } from '../../src/ops/etamodel.ts';
 import { routes as shadowRoutes } from '../../src/ops/etashadow.ts';
+import { cli } from './cli.mjs';
 
-const args = process.argv.slice(2);
 const USAGE = `usage: node scripts/probes/eta_backtest.mjs [--recording f.jsonl]... [--day d.json.gz --predictions p.jsonl]...
          [--split 0.6] [--walk-from 2026-10-12] [--out results.md] [--model-out model.json]
          [--recent-min 30] [--recent-n 2] [--recent-prior 0] [--methods checked,blend]
@@ -47,21 +47,10 @@ const USAGE = `usage: node scripts/probes/eta_backtest.mjs [--recording f.jsonl]
   --out           also write the Markdown report here; --model-out writes the fitted model
 
 The same files always give the same report: the paired test resamples with a fixed seed.`;
-const usage = (why) => {
-  console.error(`eta_backtest: ${why}\n\n${USAGE}`);
-  process.exit(2);
-};
-if (args.includes('--help')) {
-  console.log(USAGE);
-  process.exit(0);
-}
+const { args, usage, opt } = cli('eta_backtest', USAGE);
 const all = (name) => {
   const out = [];
-  for (let i = args.indexOf(`--${name}`); i >= 0; i = args.indexOf(`--${name}`)) {
-    const v = args.splice(i, 2)[1];
-    if (v === undefined || v.startsWith('--')) usage(`--${name} needs a value`);
-    out.push(v);
-  }
+  for (let v = opt(name); v !== undefined; v = opt(name)) out.push(v);
   return out;
 };
 const one = (name, fallback) => all(name).at(-1) ?? fallback;

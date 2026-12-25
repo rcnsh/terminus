@@ -204,13 +204,7 @@ object LeaveAlerts {
                 said
             }
         val where = listOfNotNull(answer.destLabel, answer.classAtMs?.let { L.s(answer.startsRes, fmt(it)) }).joinToString(" · ")
-        val open =
-            PendingIntent.getActivity(
-                ctx,
-                0,
-                MainActivity.intentFor(ctx),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+        val open = ctx.pendingOpenApp()
         val moment =
             if (after) store.leaveAlertedMoment
             else "leave:${answer.classAtMs ?: "${answer.destLabel}:${answer.leaveAtMs?.let(OfflineDay::sgtDate)}"}"
@@ -242,13 +236,7 @@ object LeaveAlerts {
         if (card.phase == "riding" || card.phase == "missed") return null
         val skip = card.actions.firstOrNull { it.id == "skipped" } ?: return null
         val press = Skip(skip.trip, OfflineDay.sgtDate(answer.classAtMs ?: now), Store(ctx).token?.let(Push::tag))
-        val pi =
-            PendingIntent.getBroadcast(
-                ctx,
-                6,
-                press.into(Intent(ctx, LeaveReceiver::class.java).setAction(ACTION_SKIP)),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+        val pi = ctx.pendingBroadcast(6, press.into(Intent(ctx, LeaveReceiver::class.java).setAction(ACTION_SKIP)))
         return android.app.Notification.Action.Builder(null, skip.label, pi).build()
     }
 
@@ -302,8 +290,7 @@ object LeaveAlerts {
     }
 
     private fun alarmIntent(ctx: Context, action: String): PendingIntent =
-        PendingIntent.getBroadcast(
-            ctx,
+        ctx.pendingBroadcast(
             when (action) {
                 ACTION_CHECK -> 1
                 ACTION_NOW -> 2
@@ -311,9 +298,14 @@ object LeaveAlerts {
                 else -> 5
             },
             Intent(ctx, LeaveReceiver::class.java).setAction(action),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 }
+
+internal fun Context.pendingBroadcast(code: Int, intent: Intent): PendingIntent =
+    PendingIntent.getBroadcast(this, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+internal fun Context.pendingOpenApp(code: Int = 0): PendingIntent =
+    PendingIntent.getActivity(this, code, MainActivity.intentFor(this), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
 internal fun AlarmManager.setWhileIdle(at: Long, pi: PendingIntent, wake: Boolean = true) {
     val type = if (wake) AlarmManager.RTC_WAKEUP else AlarmManager.RTC

@@ -96,6 +96,9 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         asking.update { it + key }
         try {
             fetch()
+        } catch (e: CancellationException) {
+            asked.remove(key)
+            throw e
         } finally {
             asking.update { it - key }
         }

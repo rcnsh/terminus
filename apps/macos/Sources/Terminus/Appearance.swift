@@ -4,7 +4,7 @@ import AppKit
 enum Appearance {
     static let key = "theme"
 
-    static var pref: String { UserDefaults.standard.string(forKey: key) ?? "auto" }
+    static var pref: String { AppData.settings.string(forKey: key) ?? "auto" }
 
     static func apply() {
         NSApp.appearance =

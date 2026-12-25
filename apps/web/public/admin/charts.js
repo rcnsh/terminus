@@ -9,7 +9,7 @@ export function ticks(max, count = 4, whole = true, min = 0) {
   const span = max - min;
   const raw = whole ? Math.max(1, span / count) : span / count;
   const p = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw);
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw && (!whole || Number.isInteger(s)));
   const lo = Math.floor(min / step + 1e-9) * step;
   const top = Math.ceil(max / step - 1e-9) * step;
   return Array.from({ length: Math.round((top - lo) / step) + 1 }, (_, i) => +(lo + i * step).toPrecision(12));

@@ -571,38 +571,10 @@ body.sky-night .celestial .night-sky { display: block; }
 .day-done.open .done-panel { --room: 72px; --moon: 44px; overflow: visible; padding: var(--room) 0 0; border-radius: 0; background: none; }
 .day-done.open .done-label { font-size: 2.9rem; letter-spacing: -0.03em; }
 .horizon { width: calc(2 * var(--half)); height: 115px; margin: 10px calc(50% - var(--half)) 0; }
-.horizon .far { fill: var(--h-far); }
-.horizon .tree { fill: var(--h-tree); }
-.horizon .city { fill: var(--h-city); }
-.horizon .pole { stroke: var(--h-tree); stroke-width: 1.2; }
-.horizon .flag-red { fill: #ef3340; }
-.horizon .flag-white { fill: #f2efeb; }
-.horizon .near { fill: var(--bg); }
-.horizon .road { stroke: var(--h-road); stroke-width: 1.5; stroke-dasharray: 6 6; }
-.horizon .sun { display: none; fill: var(--sun); }
 body.sky-dawn .horizon .sun.dawn, body.sky-golden .horizon .sun.golden, body.sky-dusk .horizon .sun.dusk { display: inline; }
 .horizon.low .sun { display: none !important; }
 .horizon .lit, .horizon .beam { display: none; fill: #fde9c9; }
 body.sky-dusk .horizon :is(.lit, .beam), body.sky-night .horizon :is(.lit, .beam) { display: inline; }
-.horizon .beam { opacity: 0.12; }
-:is(.horizon, .pull) .dim { opacity: 0.6; }
-.horizon .bus { fill: #24211e; }
-.horizon .stripe { fill: #d32f2f; }
-.horizon .win { fill: var(--h-win); }
-:is(.horizon, .pull) .tyre { fill: #151311; }
-.horizon .hub { fill: #8a847d; }
-:is(.horizon, .pull) .arch { fill: rgb(0 0 0 / 0.35); }
-:is(.horizon, .pull) .lamp { fill: #fef3c7; }
-:is(.horizon, .pull) .tail { fill: #ef4444; }
-.horizon .sign line { stroke: var(--h-post); stroke-width: 1.6; }
-.horizon .sign rect { fill: var(--h-post); }
-.horizon .sign .mark { fill: var(--h-post-ink); }
-.horizon .coming .body { fill: var(--svc); }
-.horizon .coming .band { fill: #fff; opacity: 0.85; }
-.horizon .coming.guess :is(.body, .arch) { fill: none; stroke: var(--svc); stroke-width: 1.2; stroke-linejoin: round; }
-.horizon .coming.guess .roof { stroke-width: 0.8; }
-.horizon .coming.guess .win { fill: none; stroke: var(--svc); stroke-width: 0.6; }
-.horizon .coming.guess :is(.band, .lamp, .tail) { display: none; }
 .road-line { display: flex; align-items: center; gap: 8px; margin-top: -12px; font-size: 1rem; }
 .day-done.open .going { margin-top: 4px; }
 

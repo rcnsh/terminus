@@ -4,7 +4,6 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
@@ -21,7 +20,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import sh.rcn.terminus.ui.MainActivity
 import sh.rcn.terminus.widget.Refresher
 import sh.rcn.terminus.widget.redrawWidgets
 
@@ -203,13 +201,7 @@ object TermReminder {
                 description = L.s(R.string.channel_term_desc)
             }
         )
-        val open =
-            PendingIntent.getActivity(
-                ctx,
-                NOTIFICATION_ID,
-                MainActivity.intentFor(ctx),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+        val open = ctx.pendingOpenApp(NOTIFICATION_ID)
         val n =
             Notification.Builder(ctx, CHANNEL)
                 .setSmallIcon(Icon.createWithResource(ctx, R.drawable.ic_bus))

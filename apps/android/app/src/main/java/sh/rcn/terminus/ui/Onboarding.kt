@@ -1,7 +1,6 @@
 package sh.rcn.terminus.ui
 
 import android.Manifest
-import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -39,7 +38,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -71,7 +69,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import sh.rcn.terminus.Campus
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
@@ -81,7 +78,6 @@ import sh.rcn.terminus.NewAccount
 import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Residence
-import sh.rcn.terminus.RoutePath
 import sh.rcn.terminus.SaveNote
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.TimetableClass
@@ -366,12 +362,11 @@ private const val OFF = "off"
 @Composable
 internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountViewModel) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val pick = rememberHomePick(account)
     val stops = profile.homeStops
-    val residence = campus.residences.firstOrNull { it.stops == stops }
+    val residence = campus.residenceOf(profile)
     var offCampus by rememberSaveable { mutableStateOf(stops.isNotEmpty() && residence == null) }
     var all by rememberSaveable { mutableStateOf(false) }
-    var locating by remember { mutableStateOf<String?>(null) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     val (common, others) = campus.residences.partition { it.common }
@@ -387,10 +382,7 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
             residence == r && !offCampus,
             {
                 offCampus = false
-                account.edit {
-                    it.setHomeStops(r.stops)
-                    it.homeWalkMin = r.minutes
-                }
+                pick.residence(r)
             },
             mod,
         ) {
@@ -444,16 +436,9 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
             onSelect = { code -> account.edit { it.setHomeStops(listOfNotNull(code) + stops.drop(1).filter { s -> s != code }) } },
         )
         if (Locator.hasForeground(ctx)) {
-            TextButton(
-                onClick = {
-                    locating = L.s(R.string.finding_stop)
-                    scope.launch { locating = pickNearestHome(ctx, campus, account) }
-                }
-            ) {
-                Text(stringResource(R.string.pick_nearest))
-            }
+            TextButton(onClick = { pick.nearest(campus) }) { Text(stringResource(R.string.pick_nearest)) }
         }
-        locating?.let { Hint(it) }
+        pick.locating?.let { Hint(it) }
     }
     if (stops.isNotEmpty()) {
         Label(stringResource(R.string.your_stops_heading), Modifier.padding(top = 22.dp, bottom = 8.dp))
@@ -483,15 +468,6 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
         }
         Hint(stringResource(R.string.home_walk_hint), Modifier.padding(top = 4.dp))
     }
-}
-
-internal suspend fun pickNearestHome(ctx: Context, campus: Campus, account: AccountViewModel): String {
-    val loc = Locator.lastKnown(ctx, maxAgeMs = 120_000) ?: Locator.current(ctx)
-    val near =
-        loc?.let { l -> campus.stops.minByOrNull { RoutePath.haversine(l.latitude, l.longitude, it.lat, it.lon) } }
-            ?: return L.s(R.string.no_location)
-    account.edit { it.setHomeStops(listOf(near.code) + it.homeStops.drop(1).filter { s -> s != near.code }) }
-    return L.s(R.string.picked_stop, near.name)
 }
 
 @Composable
@@ -573,7 +549,7 @@ private fun Week(classes: List<TimetableClass>, campus: Campus?) {
                                         overflow = TextOverflow.Ellipsis,
                                     )
                             }
-                            StopChip(campus?.stopName(t.to) ?: t.to)
+                            StopChip(campus?.placeName(t.to) ?: t.to)
                         }
                     }
                 }
@@ -690,25 +666,13 @@ private fun ColumnScope.PermissionsStep(
 ) {
     val ctx = LocalContext.current
     val mainState by main.state.collectAsStateWithLifecycle()
-    var hasLocation by remember { mutableStateOf(Locator.hasForeground(ctx)) }
+    val location = rememberLocationAsk {}
     var exact by remember { mutableStateOf(LeaveAlerts.canBeExact(ctx)) }
     val needsExact = rememberSaveable { !exact }
-    var blocked by rememberSaveable { mutableStateOf(false) }
-    val activity = ctx as? android.app.Activity
-    val rationale = { activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) == true }
-    var rationaleBefore by remember { mutableStateOf(false) }
-    var asking by remember { mutableStateOf(false) }
-    var dialogShown by remember { mutableStateOf(false) }
-    val askLocation =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            hasLocation = Locator.hasForeground(ctx)
-            asking = false
-            blocked = !hasLocation && !rationale() && (!dialogShown || rationaleBefore)
-        }
     LifecycleResumeEffect(Unit) {
-        hasLocation = Locator.hasForeground(ctx)
+        location.recheck()
         exact = LeaveAlerts.canBeExact(ctx)
-        onPauseOrDispose { if (asking) dialogShown = true }
+        onPauseOrDispose {}
     }
     val askNotify =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -745,16 +709,10 @@ private fun ColumnScope.PermissionsStep(
             PermissionRow(
                 title = stringResource(R.string.location_title),
                 hint = stringResource(R.string.location_text),
-                done = hasLocation,
+                done = location.allowed,
                 ask = stringResource(R.string.turn_on),
             ) {
-                if (blocked) ctx.openAppSettings()
-                else {
-                    rationaleBefore = rationale()
-                    dialogShown = false
-                    asking = true
-                    askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                }
+                if (location.blocked) location.openSettings() else location.ask()
             }
         }
     }

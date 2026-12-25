@@ -4,7 +4,7 @@ import java.util.Random
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class WalkTest {
+abstract class WalkTest(private val seeds: LongRange) {
     private fun fate(r: Random) =
         when (r.nextInt(8)) {
             0 -> Fate.Cut
@@ -16,7 +16,7 @@ class WalkTest {
     @Test
     fun theNewestPressDecidesWhicheverReplyIsLast() {
         val seen = sortedMapOf<String, String>()
-        for (seed in 0L until RUNS) {
+        for (seed in seeds) {
             val r = Random(seed)
             val p = RealPhone()
             fun note(what: String) = seen.getOrPut(what) { "seed $seed: ${p.log}, record ${p.prefs.values["day-out"]}" }
@@ -52,8 +52,12 @@ class WalkTest {
         }
         assertEquals(seen.entries.joinToString("\n") { "${it.key}\n   ${it.value}" }, 0, seen.size)
     }
-
-    private companion object {
-        const val RUNS = 300L
-    }
 }
+
+class WalkTest1 : WalkTest(0L until 75L)
+
+class WalkTest2 : WalkTest(75L until 150L)
+
+class WalkTest3 : WalkTest(150L until 225L)
+
+class WalkTest4 : WalkTest(225L until 300L)

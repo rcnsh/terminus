@@ -3,6 +3,7 @@ package sh.rcn.terminus.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import java.io.OutputStream
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -686,14 +687,20 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun exportTo(uri: android.net.Uri) {
+    fun exportTo(uri: android.net.Uri) = export { getApplication<Application>().contentResolver.openOutputStream(uri) }
+
+    internal fun export(open: () -> OutputStream?) {
         attempt {
             val json = api().export().toString(2)
             val written =
                 withContext(Dispatchers.IO) {
-                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) }
+                    try {
+                        open()?.use { it.write(json.toByteArray()) } != null
+                    } catch (e: Exception) {
+                        false
+                    }
                 }
-            _state.update { it.copy(message = L.s(if (written != null) R.string.export_saved else R.string.export_not_saved)) }
+            _state.update { it.copy(message = L.s(if (written) R.string.export_saved else R.string.export_not_saved)) }
         }
     }
 

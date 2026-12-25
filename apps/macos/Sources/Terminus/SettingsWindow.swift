@@ -169,8 +169,8 @@ struct SettingsPaneView: View {
     let pane: SettingsPane
     @Bindable var app: AppModel
     let setup: SetupModel
-    @AppStorage(Appearance.key) private var theme = "auto"
-    @AppStorage(CrashReporter.key) private var sendCrashReports = true
+    @AppStorage(Appearance.key, store: AppData.settings) private var theme = "auto"
+    @AppStorage(CrashReporter.key, store: AppData.settings) private var sendCrashReports = true
     @State private var confirmDelete = false
     @State private var confirmSignOut = false
     @State private var askedIn = 0
@@ -449,24 +449,9 @@ struct TripsPane: View {
         if let campus = setup.campus {
             let picking = offCampus || setup.residence == nil
             LabeledContent(L("Residence")) {
-                Picker(
-                    L("Residence"),
-                    selection: Binding(
-                        get: { picking ? "" : setup.residence!.code },
-                        set: { code in
-                            if let r = campus.residences.first(where: { $0.code == code }) {
-                                setup.setResidence(r)
-                            } else {
-                                offCampus = true
-                            }
-                        }
-                    )
-                ) {
-                    Text(L("Off campus")).tag("")
-                    ResidenceItems(residences: campus.residences)
-                }
-                .labelsHidden()
-                .fixedSize()
+                ResidenceItems.picker(of: setup, offCampus: $offCampus, offCampusRow: L("Off campus"))
+                    .labelsHidden()
+                    .fixedSize()
             }
             if !picking, let r = setup.residence {
                 Hint(L("Your stops: %@.", r.stops.map(campus.stopName).joined(separator: ", ")))

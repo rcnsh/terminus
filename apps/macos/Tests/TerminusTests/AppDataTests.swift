@@ -76,4 +76,37 @@ private let longAgo = 1_577_836_800
         #expect(!AppData.isTheApp(bundle: Bundle.main.bundleIdentifier, executable: Bundle.main.executableURL?.lastPathComponent))
         #expect(AppData.keychainService != "sh.rcn.terminus")
     }
+
+    @Test func onlyTerminusItselfKeepsItsSettingsWhereMacOSKeepsAnApps() throws {
+        let name = FileManager.default.temporaryDirectory.appendingPathComponent("terminus-settings-\(UUID().uuidString)/settings").path
+        defer { try? FileManager.default.removeItem(atPath: (name as NSString).deletingLastPathComponent) }
+        #expect(AppData.settings(forTheApp: true, named: name) === UserDefaults.standard)
+        let apart = AppData.settings(forTheApp: false, named: name)
+        #expect(apart !== UserDefaults.standard && AppData.settings !== UserDefaults.standard)
+
+        let key = "a-setting-only-this-test-writes-\(UUID().uuidString)"
+        AppData.settings.set("kept apart", forKey: key)
+        defer { AppData.settings.removeObject(forKey: key) }
+        #expect(AppData.settings.string(forKey: key) == "kept apart" && AppData.ownSettings?[key] as? String == "kept apart")
+        #expect(UserDefaults.standard.object(forKey: key) == nil && apart.object(forKey: key) == nil)
+    }
+
+    @Test func everySettingIsReadAndWrittenThroughAppData() throws {
+        let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let macOSsOwn = #"UserDefaults.standard.register(defaults: ["NSApplicationCrashOnExceptions": true])"#
+        var found: [String] = []
+        for folder in ["Sources/Terminus", "Tests/TerminusTests"] {
+            let dir = package.appendingPathComponent(folder)
+            let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".swift") }
+            for file in files where !["AppData.swift", "AppDataTests.swift"].contains(file) {
+                let text = try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)
+                for line in text.split(separator: "\n") {
+                    let shared = line.contains("UserDefaults.standard") && !line.contains(macOSsOwn)
+                    let stored = line.contains("@AppStorage(") && !line.contains("store: AppData.settings")
+                    if shared || stored { found.append("\(file): \(line.trimmingCharacters(in: .whitespaces))") }
+                }
+            }
+        }
+        #expect(found == [])
+    }
 }

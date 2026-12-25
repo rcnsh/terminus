@@ -1154,14 +1154,7 @@ async function subscribe() {
   const { key } = await api('/api/me/push/key');
   let sub = await reg.pushManager.getSubscription();
   const was = sub?.options?.applicationServerKey;
-  if (
-    sub &&
-    was &&
-    btoa(String.fromCharCode(...new Uint8Array(was)))
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=+$/, '') !== key
-  ) {
+  if (was && String(new Uint8Array(was)) !== String(b64urlBytes(key))) {
     await sub.unsubscribe();
     sub = null;
   }
@@ -1825,7 +1818,9 @@ const TABBAR = [
 function mapAgain(e) {
   if (tab.get() !== 'map' || location.hash !== '#map') return;
   e.preventDefault();
-  mapModule.get()?.home();
+  const mod = mapModule.get();
+  if (mod?.failed) loadTab(mapModule, '/app/map.js');
+  else mod?.home();
 }
 
 function TabBar() {

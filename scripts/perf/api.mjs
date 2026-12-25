@@ -246,27 +246,32 @@ async function linkTimes({ profileName, temp, cases, shard, canary }, listen) {
   return results;
 }
 
-const save = (name, results) => console.log(writeResults(o.out, `api-${name}`, results));
+async function save(name, take) {
+  const began = performance.now();
+  const results = await take();
+  console.log(`${name}: ${Math.round((performance.now() - began) / 1_000)} s`);
+  console.log(writeResults(o.out, `api-${name}`, results));
+}
 if (o.profile.includes('none')) {
   const speed = new SteadySpeed({ yardstick });
-  for (const temp of TEMPS) save(`worker-${temp}`, await workerTimes(temp, speed));
+  for (const temp of TEMPS) await save(`worker-${temp}`, () => workerTimes(temp, speed));
   console.log(`Yardstick: ${speed.yardstickMs} ms`);
 }
-const SHARDS = { wifi: 2, slow4g: 4 };
+const SHARDS = { wifi: { cold: 2, warm: 2 }, slow4g: { cold: 5, warm: 3 } };
 const linkProfiles = o.profile.filter((name) => name !== 'none');
 const canary = linkProfiles.length ? await startCanary() : null;
 for (const profileName of linkProfiles) {
-  const count = SHARDS[profileName];
-  const jobs = ['cold', 'warm'].flatMap((temp) =>
-    Array.from({ length: count }, (_, shard) => ({
+  const jobs = TEMPS.flatMap((temp) => {
+    const count = SHARDS[profileName][temp];
+    return Array.from({ length: count }, (_, shard) => ({
       profileName,
       temp,
       shard,
       canary,
       cases: CASES.filter((_c, i) => i % count === shard),
-    })),
-  );
-  save(profileName, await inTurns(jobs, LINK_PORTS.slice(0, profileName === 'wifi' ? 2 : jobs.length), linkTimes));
+    }));
+  });
+  await save(profileName, () => inTurns(jobs, LINK_PORTS.slice(0, profileName === 'wifi' ? 2 : jobs.length), linkTimes));
 }
 canary?.stop();
 for (const path of lost) console.log(`NOT MEASURED ${path}`);
