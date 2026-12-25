@@ -75,12 +75,32 @@ ones idle after 21 s. With five and three, every median is within 0.4%
 (cold) and 0.8% (warm) of what it was; two runs of the old split differed
 by 0.3% and 0.9%.
 
-Through the link nothing puts the stub's clock back, so an answer that
-depends on the time (`/api/next`, `/api/trip`, `/api/buses`,
-`/api/me/next?place=mrt`) has the size of whenever its case came up: the
-body of `/api/next`, cold on `slow4g`, was 1,516 bytes in a run of
-`--profile slow4g` alone and 1,526 in a whole run. Compare `bytes` between
-runs of the same command.
+Through the link nothing puts the stub's clock or the accounts back, so
+some answers have the size of whenever their case came up, and the split
+decides when that is. The times don't follow it; `bytes`, `bodyBytes` and
+`compressedBodyBytes` do:
+
+- An answer with arrivals or buses in it follows the clock: `/api/next`,
+  `/api/trip`, `/api/buses`, `/api/arrivals`, `/api/line`, `/api/me/next`,
+  `/api/me/nearby`, `/api/me/stops`, `/api/me/step`. The body of
+  `/api/next`, cold on `slow4g`, is 1,516 bytes in a run of
+  `--profile slow4g` alone, where it was 1,303 with four and four, and 1,526
+  in a whole run. Its ten runs can end as the answer changes (nine of 1,516,
+  then one of 1,303): `bodyBytes` is the first run's, `bytes` the mean of
+  the ten.
+- `/api/me/export` is 1,324 bytes while its account has a push token and
+  1,270 without. `POST` and `DELETE /api/me/push` take their runs on that
+  account on two other links at the same moment, and the one that ends last
+  decides. Both splits gave both sizes.
+- A whole run starts its links when the in-process part ends, which the
+  Mac's load decides. Two whole runs of one commit differed in the body of
+  14 of `wifi`'s 76 results and 16 of `slow4g`'s, and of none of the 76 in
+  process, where each `cold` run starts from a reset and the `warm` ones
+  from the last of them.
+
+So a change in these routes' bytes through the link, between two runs or
+against a result from before the split, says nothing about the Worker.
+Compare their times there, and their sizes in process (`--profile none`).
 
 **`web.mjs`** without `map`: 114 s on `wifi`, four browsers at once, and
 117 to 123 s on `slow4g`, eight at once. `map` runs after them, one browser
