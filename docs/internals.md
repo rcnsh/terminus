@@ -211,7 +211,7 @@ anything else (a script with an API key, a page open since before) gets a
 | `GET /api/arrivals?stop=<code>` | One stop's board, through the same per-stop cache, with the stop across the road (`stop.opposite`, as `/api/me/nearby` gives it). See "Board rows" below. |
 | `GET /api/buses?svc=<service>` | One service's live buses for the map: the stop each is at (within 40 m along its route) or the two it's between, where to draw it (the stop's dot, or a point on the route line between the stops), the road's heading there, crowding and the next stop; between stops, the stretch of route it's on. A bus away from its route is left out. One upstream call per service per 5 s; each bus with its number plate. |
 | `GET /api/line?svc=<service>[&stop=<code>]` | One service's whole line, for the Stops tab's service page: its stops in route order (a loop's first stop listed again at the end, where its buses finish; a bus standing there is shown at the top), each with the other shuttle services there; its buses from `/api/buses`, each by index into that list (`at` a stop, or `after` the stop it passed); with `stop`, that stop's index and the service's board row there (a stopped row too); whether the service is running now, and if not why and when it's back (`running`, `stopped`, `resumesAt`); its buses out as `/api/lines` words them (`out`, null when the feed wasn't reached), which the list of services takes in place of its own, older count. One `/api/buses` read, plus one `/api/arrivals` read with `stop`, both through their caches. No times are worked out for the other stops. 400 for an unknown service or a stop it doesn't call at. |
-| `GET /api/campus` | Stops (with the services that call there), each route's path along the roads, the services' colours, destination search data, and the residences for "Where do you live?" (PGP and UTown Residence, where most students live, first and marked `common`; the pickers show them in their own group), each with its walk to its nearest stop in metres (`walkM`) and in whole minutes at the normal pace (`walkMin`, never under 1). Some residences share their stops (UTown's colleges with UTown Residence, Sheares Hall with Kent Ridge Hall) and the profile keeps only the stops, so a client shows the first residence with the saved stops; the website's setup and the Mac show the one just picked instead, for as long as that screen stays open. The Mac forgets the pick as soon as the stops it holds are no longer that residence's (changed on another device, or another account's) or are chosen by hand, so stops that come back later show the first residence again. A landmark's `detail` ("Food court") is in the request's language. Written once per isolate and language, with an ETag: a client revalidating gets a 304. The apps' saved copy keeps the old language's landmark `detail` after a language switch, until their next fetch. `fixtures/setup/` holds a copy of both languages' bodies and ETags (see "Setup's list is kept as files"). |
+| `GET /api/campus` | Stops (with the services that call there), each route's path along the roads, the services' colours, destination search data, and the residences for "Where do you live?" (PGP and UTown Residence, where most students live, first and marked `common`; the pickers show them in their own group), each with its walk to its nearest stop in metres (`walkM`) and in whole minutes at the normal pace (`walkMin`, never under 1). Some residences share their stops (UTown's colleges with UTown Residence, Sheares Hall with Kent Ridge Hall), so the profile keeps the code of the one picked beside the stops (`home.residence`, under "The planner" below) and a picker shows that one, looked up in this list (`residenceFor` in the website's `account/profile.js`); only for a profile whose `home` has no `residence` at all (a server from before it was kept) does a client fall back to the first residence with the saved stops. A pick saves the residence's stops with its code; stops chosen by hand, "Off campus" and the nearest stop save `residence: null`, and the server may then name a residence whose stops they are. A landmark's `detail` ("Food court") is in the request's language. Written once per isolate and language, with an ETag: a client revalidating gets a 304. The apps' saved copy keeps the old language's landmark `detail` after a language switch, until their next fetch. `fixtures/setup/` holds a copy of both languages' bodies and ETags (see "Setup's list is kept as files"). |
 | `GET /map/campus.pmtiles` | The campus street map from R2, by byte range (PMTiles). Open, like the website. Each piece is kept in the edge cache under the file's ETag and its byte range, so R2 is read once per piece per data centre; the ETag itself is looked up at most every 5 minutes per data centre, so a new upload is seen within 5 minutes. Fonts and icons never change at their path (new icons get a new folder, like `v4`), so they're kept by path alone, with no look at R2. When R2 fails, cached pieces are still served (the last ETag R2 gave stays in the edge cache, and R2 is asked again every 30 s) and the rest are 503 with `Retry-After: 60`; 416 is only for a range past the file's end. |
 | `GET /map/style.json?theme=&lang=` | The map's MapLibre style, light or dark, English or Chinese: Protomaps' map without its points of interest, every URL on this domain. |
 | `GET /map/fonts/…`, `/map/sprites/…` | The map's label glyphs and icons, from R2. |
@@ -457,7 +457,10 @@ and a crash's message).
 (`savedAfterAll` in `account/profile.js`), when the server may have made the
 save without saying so: no reply, a reply it can't read, or any 5xx. If the
 profile holds what was sent (`holds`: classes and trips in any order, names
-tidied by the rule below, one-off trips of earlier days left out),
+tidied by the rule below, one-off trips of earlier days left out, and the
+home's residence as the server keeps it for those stops, worked out from
+the campus list when the page has it, so stops chosen by hand that the
+server names a residence for still count),
 it is saved. If not, or if the read fails, it is "Not saved", with the
 save's reason. The save is never sent again; the page keeps the copy it
 read, with its `ETag`. The read goes even when a 503's `Retry-After` has
@@ -1432,9 +1435,26 @@ The planner ([src/timetable/profile.ts](../apps/api/src/timetable/profile.ts), `
 - "On time" needs `ON_TIME_SLACK_S` (3 minutes) spare. Past
   `MAX_VENUE_WALK_S` (20 minutes' walk) from its stop, a venue isn't
   really the stop's (off campus, bad data), so no lateness is given.
-- Home is stops only. Exact coordinates of where someone lives are more
-  than the planner needs and not something to keep; an older client's
-  `lat`/`lon` in `home` is accepted and dropped.
+- Home is stops, and the residence picked. Exact coordinates of where
+  someone lives are more than the planner needs and not something to keep;
+  an older client's `lat`/`lon` in `home` is accepted and dropped.
+- `home.residence` is the code of the residence picked, since several
+  share their stops and the stops alone cannot say which. The server
+  decides it (rule 1) wherever `home` is parsed: `parseProfile` on every
+  read and write, and `salvageProfile` for a profile that no longer
+  validates, both through `homeResidence` in residences.ts. A residence
+  fits when its stops and the home stops are the same set, in any order.
+  The code sent or stored is kept when it is a known residence that fits;
+  otherwise (none, null, an unknown code, one that does not fit) it is the
+  first residence in `/api/campus` order that fits, and null when none
+  does (off campus, stops chosen by hand). A code that does not fit is
+  never refused, because an app from before the field changes the stops
+  and may send the old code back; only a `residence` that is neither a
+  string nor null is a 400. A profile saved before the code was kept gets
+  the same answer each time it is read, with no migration, so every reply
+  that carries a profile with a home carries `home.residence`. The planner
+  reads only the stops. `GET /api/me/export` gives the profile as it is
+  stored, so one not saved since has no `residence` there.
 
 A location comes as `lat`/`lon`, with `acc`: how far out it may be, in
 metres, its accuracy plus a walking pace times its age (the apps and the web
@@ -4737,6 +4757,21 @@ How `apps/android` behaves where the code alone doesn't say why
   so walking doesn't double them. Nearby with no place at all holds its
   first request for those 1.5 s, since it has nothing to show without one.
   While the location question is open Nearby asks for nothing.
+- **Asking for location again** (`LocationDialog` in `ui/LocationAsk.kt`,
+  Nearby's card). Android says the same after a first dialog closed with
+  Back as once it has stopped asking: not allowed, and nothing to explain
+  (`shouldShowRequestPermissionRationale` false). So the card offers the
+  app's settings page only when no dialog came up (the app was never
+  paused during the ask), after a refusal that followed one Android would
+  explain, or when a second ask in a row comes back the same way.
+  Anything else is asked again. The last of these is there because the
+  pause alone can't be trusted: Android's own `Activity.requestPermissions`
+  answers at once, with no pause, only where its
+  `permissionRequestShortCircuitEnabled` flag is on (read in the Android
+  37 sources, December 2026); elsewhere it starts the permission screen
+  even when that shows nothing, and apps report being paused and resumed
+  by it. Not yet checked on a phone. Setup's location row
+  (`PermissionsStep`) has the same rule without the second-ask part.
 - **How long things take** (`Waits.kt`, `ui/Drawn.kt`). A `Wait` begins with
   the tap or launch and ends when a frame with the content has been drawn:
   `WhenDrawn` sits beside that content and asks for the frame's commit

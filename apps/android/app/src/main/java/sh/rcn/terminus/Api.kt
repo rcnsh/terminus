@@ -1230,7 +1230,17 @@ data class Campus(
 ) {
     fun stopName(code: String) = stops.firstOrNull { it.code == code }?.name ?: code
 
+    fun placeName(code: String) =
+        stops.firstOrNull { it.code == code }?.name ?: destinations.firstOrNull { it.code == code && it.kind == "landmark" }?.label ?: code
+
     fun stop(code: String) = stops.firstOrNull { it.code == code }
+
+    fun residenceOf(profile: ProfileDoc): Residence? {
+        val home = profile.json.optJSONObject("home") ?: return null
+        if (!home.has("residence")) return residences.firstOrNull { it.stops == profile.homeStops }
+        val code = home.optStringOrNull("residence") ?: return null
+        return residences.firstOrNull { it.code == code }
+    }
 
     companion object {
         fun parse(o: JSONObject): Campus = parsing {
