@@ -33,7 +33,7 @@ const PARTS = [
   ['Android', /^apps\/android\//, false],
   ['Mac', /^apps\/macos\/Tests\//, true],
   ['Mac', /^apps\/macos\//, false],
-  ['iPhone', /^apps\/ios\/(Tests|UITests)\//, true],
+  ['iPhone', /^apps\/ios\/(Watch)?(Tests|UITests)\//, true],
   ['iPhone', /^apps\/ios\//, false],
   ['Scripts and CI', /^(scripts|\.github|docs\/readme)\//, false],
   ['Other', /./, false],

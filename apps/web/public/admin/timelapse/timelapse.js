@@ -29,6 +29,7 @@ const view = store({
 });
 
 let session = { token: () => null, signedOut: () => {} };
+let picks = 0;
 
 export function connect(s) {
   session = s;
@@ -38,6 +39,7 @@ export function forget() {
   const { job } = view.get();
   if (job?.running) job.cancelled = true;
   if (job?.url) URL.revokeObjectURL(job.url);
+  picks++;
   view.set((v) => ({ ...v, ...EMPTY }));
 }
 
@@ -70,18 +72,19 @@ async function loadDays() {
 }
 
 async function pick(date) {
+  const mine = ++picks;
   view.set((v) => ({ ...v, date, day: null, loading: true, note: '', scrub: 0, from: null, to: null, playing: false }));
   try {
     const res = await api(`/api/timelapse/days/${date}`);
     if (!res) return;
     const file = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).json();
     const day = decodeDay(file);
-    if (date !== view.get().date) return;
+    if (mine !== picks) return;
     view.set((v) => ({ ...v, day, loading: false }));
     await setUp();
     await preview();
   } catch (err) {
-    view.set((v) => ({ ...v, loading: false, note: `Couldn't load ${date}: ${err.message}` }));
+    if (mine === picks) view.set((v) => ({ ...v, loading: false, note: `Couldn't load ${date}: ${err.message}` }));
   }
 }
 
