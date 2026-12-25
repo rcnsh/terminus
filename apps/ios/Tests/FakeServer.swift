@@ -92,10 +92,10 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     static func whileHeld() async { try? await Task.sleep(for: .milliseconds(300)) }
 
-    @MainActor static func quiet(for s: TimeInterval = 0) async {
+    @MainActor static func quiet(for s: TimeInterval = 0, turns: Int = 15) async {
         var last = asked.count
         var (since, idleTurns) = (Date(), 0)
-        while idleTurns < 15 || Date().timeIntervalSince(since) < s {
+        while idleTurns < turns || Date().timeIntervalSince(since) < s {
             try? await Task.sleep(for: .milliseconds(10))
             let (now, answering) = state.withLock { ($0.asked.count, $0.open - $0.waiting.count) }
             idleTurns += 1

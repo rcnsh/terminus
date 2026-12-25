@@ -388,8 +388,7 @@ private final class FakeProfileServer: @unchecked Sendable {
         try? await Task.sleep(for: .milliseconds(30))
         XCTAssertEqual(server.puts.count, 0)
         s.edit(as: .whole) { $0.walkPace = "fast" }
-        try? await Task.sleep(for: .milliseconds(30))
-        XCTAssertEqual(server.puts.count, 1, "and takes what was waiting")
+        await FakeServer.until("it takes what was waiting") { server.puts.count == 1 }
         XCTAssertEqual(server.puts.first?["homeWalkMin"] as? Int, 7)
         try? await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(server.puts.count, 1)
@@ -419,7 +418,7 @@ private final class FakeProfileServer: @unchecked Sendable {
         var said: [ProfileSaver.Progress] = []
         s.progress = { said.append($0) }
         s.edit(as: .whole) { $0.walkPace = "fast" }
-        try? await Task.sleep(for: .milliseconds(120))
+        await FakeServer.until("it says it is slow") { !said.isEmpty }
         XCTAssertEqual(said, [.slow])
         await gate.open()
         await s.flush()

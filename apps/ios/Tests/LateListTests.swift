@@ -70,7 +70,7 @@ private let whole = [morning, gapHome, afternoon, home]
     private func release(_ line: String, _ n: Int, say reply: FakeServer.Reply) async {
         FakeServer.reply(line, reply)
         FakeServer.release(line, nth: n)
-        try? await Task.sleep(for: .milliseconds(60))
+        await FakeServer.quiet(turns: 6)
     }
 
     func testAListAskedForBeforeARemovalDoesNotBringTheClassBack() async throws {
