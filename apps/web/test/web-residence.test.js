@@ -203,6 +203,30 @@ test('setup: a tile saves its residence, and the one shown is the one saved', as
   assert.deepEqual(s.chosen(), ['Kent Ridge Hall']);
 });
 
+test('setup: Continue with the list of all residences open saves the residence the list shows', async () => {
+  const signs = () => [...document.querySelectorAll('.stop-sign .plate-name')].map((el) => el.textContent);
+  const stopNames = (code) => named(code).stops.map((stop) => CAMPUS.stops.find((x) => x.code === stop).name);
+  for (const code of ['TEMBUSU', 'SHEARES']) {
+    for (const start of [homeOf(code), null]) {
+      const from = start ? 'a profile that names it' : 'no home yet';
+      const s = await setup(start);
+      if (!start) await s.fromAll(code);
+      await s.click(s.tile('All '));
+      assert.deepEqual(
+        [s.chosen(), s.$('#ob-residence').value, signs()],
+        [[`All ${CAMPUS.residences.length} halls and colleges`], code, stopNames(code)],
+        `${code} from ${from}`,
+      );
+      await s.next();
+      for (const put of s.puts) assert.deepEqual(put.body.home, homeOf(code), `${code} sent from ${from}`);
+      await s.answered();
+      assert.deepEqual(s.home(), homeOf(code), `${code} kept from ${from}`);
+      await s.back();
+      assert.deepEqual(s.chosen(), [named(code).name]);
+    }
+  }
+});
+
 test('setup: Off campus with a stop chosen by hand saves no residence', async () => {
   const s = await setup(null);
   await s.click(s.tile('Off campus'));

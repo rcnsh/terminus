@@ -308,7 +308,7 @@ function Home({ nav }) {
   const tabStop = (key) => (key === (chosen ?? first) ? 0 : -1);
   const tile = (r) =>
     html`<${Tile} key=${r.code} on=${mode === 'hall' && picked === r} tab=${tabStop(r.code)} onClick=${() => pick(r)}><strong>${r.name}</strong><//>`;
-  const yours = mode === 'hall' && picked ? picked.stops : stop ? [stop] : [];
+  const yours = picked ? picked.stops : stop ? [stop] : [];
   return html`
     <${Heading} text=${t('Where your day starts')} sub=${t('Only your bus stops are saved.')} />
     ${
@@ -359,7 +359,7 @@ function Home({ nav }) {
       onNext=${() =>
         saveSoon((x) => {
           const v = walk.trim() === '' ? NaN : Number(walk);
-          if (mode === 'hall' && picked) x.home = { stops: [...picked.stops], residence: picked.code };
+          if (picked) x.home = { stops: [...picked.stops], residence: picked.code };
           else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax), residence: null };
           if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
         })}
