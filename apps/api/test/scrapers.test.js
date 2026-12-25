@@ -133,7 +133,6 @@ def run(token, origin=base):
 r = {k: run(t) for k, t in (("none", None), ("good", "good"), ("wrong", "wrong"), ("junk", "junk"))}
 r["moved"] = run("good", base + "/moved")
 r["plain"] = run("good", "http://terminus.example")
-# A server that answers with something that isn't HTTP.
 raw = socket.socket(); raw.bind(("127.0.0.1", 0)); raw.listen(1)
 def garbage():
     conn, _ = raw.accept(); conn.recv(4096); conn.sendall(b"GARBAGE\\r\\n\\r\\n"); conn.close()

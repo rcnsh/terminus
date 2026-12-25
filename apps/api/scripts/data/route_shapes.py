@@ -69,8 +69,6 @@ def fetch(query: str) -> dict:
             if len(raw) > MAX_BYTES:
                 raise SystemExit(f"Overpass sent more than {MAX_BYTES} bytes; not writing")
             return json.loads(raw)
-        except SystemExit:
-            raise
         except Exception as exc:
             last = exc
             print(f"  {OVERPASS}: {exc}", file=sys.stderr)

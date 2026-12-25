@@ -1,7 +1,5 @@
-import { html, render, useEffect, useState } from '/assets/ui.js';
+import { html, reducedMotion, render, useEffect, useState } from '/assets/ui.js';
 import { t } from '/account/dom.js';
-
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function Version() {
   const [v, setV] = useState('');
@@ -37,7 +35,7 @@ document.addEventListener('keydown', (e) => {
   const menu = document.getElementById('dl-menu');
   const close = () => menu.hidePopover();
   if (typeof menu.showPopover !== 'function') {
-    button.addEventListener('click', () => window.scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' }));
+    button.addEventListener('click', () => window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }));
   } else {
     menu.addEventListener('beforetoggle', (e) => {
       const open = e.newState === 'open';
@@ -57,7 +55,7 @@ document.addEventListener('keydown', (e) => {
       e.preventDefault();
       close();
       install.open = true;
-      install.querySelector('ol').scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'center' });
+      install.querySelector('ol').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
     });
   }
 }

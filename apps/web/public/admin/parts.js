@@ -1,4 +1,4 @@
-import { html, useEffect, useMemo, useRef, useState } from '/assets/ui.js';
+import { html, reducedMotion, useEffect, useMemo, useRef, useState } from '/assets/ui.js';
 import { Meter, Spark } from '/admin/charts.js';
 
 export const TZ = { timeZone: 'Asia/Singapore' };
@@ -54,15 +54,13 @@ export const platform = (p) => PLATFORMS[p] ?? p;
 
 export const S = (i) => `var(--s${(i % 5) + 1})`;
 
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 export const motion = { intro: false };
 
 export function useCount(target) {
   const [v, setV] = useState(target);
   const from = useRef(motion.intro ? 0 : target);
   useEffect(() => {
-    if (typeof target !== 'number' || still()) {
+    if (typeof target !== 'number' || reducedMotion()) {
       setV(target);
       from.current = target;
       return undefined;

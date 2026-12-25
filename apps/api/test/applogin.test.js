@@ -6,8 +6,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
-import { WRONG_CODES_PER_DAY, clientFrom, hashToken, inboxKey, versionBelow } from '../src/accounts/accounts.ts';
-import { hasSetup, mailDevice } from '../src/accounts/applogin.ts';
+import { WRONG_CODES_PER_DAY, clientFrom, hasSetup, hashToken, inboxKey, versionBelow } from '../src/accounts/accounts.ts';
+import { mailDevice } from '../src/accounts/applogin.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
 import { Trip } from '../src/push/tripdo.ts';
 

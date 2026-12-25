@@ -165,8 +165,6 @@ def check_shapes(problems):
     """Route lines: on campus, and each about as long as its stops imply.
     A route missing here is fine (drawn straight); a wrong one is not."""
     path = ROOT / DATA / "shapes.json"
-    if not path.exists():
-        return
     if path.stat().st_size > MAX_SIZE:
         problems.append(f"shapes.json is {path.stat().st_size} bytes")
     routes = json.loads(path.read_text()).get("routes")
@@ -196,8 +194,6 @@ def check_public(problems):
     at each. Compared with git like the stop graph: this too is committed
     unseen."""
     path = ROOT / DATA / "public.json"
-    if not path.exists():
-        return
     if path.stat().st_size > MAX_SIZE:
         problems.append(f"public.json is {path.stat().st_size} bytes")
     p = json.loads(path.read_text())

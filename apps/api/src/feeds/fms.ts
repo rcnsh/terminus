@@ -14,7 +14,7 @@ import {
   NO_REMINT_CODES,
   getSession,
   markIfOutdated,
-  mintWith,
+  mint,
   proxyEnvelope,
   proxyHeaders,
   redactDetail,
@@ -412,7 +412,7 @@ export async function fetchArrivals(env: Env, code: string, nowMs: number = Date
 export async function tryVersion(env: Env, version: string, stop: string, nowMs: number = Date.now()): Promise<boolean> {
   let session;
   try {
-    session = await mintWith(env, version, nowMs);
+    session = await mint(env, nowMs, version);
   } catch (err) {
     if (err instanceof UpstreamRejected && err.code === '10009') return false;
     throw err;

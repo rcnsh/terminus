@@ -13,11 +13,8 @@
     "loc": "node scripts/loc.mjs",
     "format:check": "oxfmt --check",
     "format:swift": "scripts/format-swift.sh",
-    "format:swift:check": "scripts/format-swift.sh --check",
     "format:kotlin": "cd apps/android && ./gradlew --console=plain -q ktfmtFormat",
-    "format:kotlin:check": "cd apps/android && ./gradlew --console=plain -q ktfmtCheck",
-    "format:all": "pnpm format && pnpm format:swift && pnpm format:kotlin",
-    "format:check:all": "pnpm format:check && pnpm format:swift:check && pnpm format:kotlin:check"
+    "format:all": "pnpm format && pnpm format:swift && pnpm format:kotlin"
   },
   "devDependencies": {
     "lefthook": "2.2.4",

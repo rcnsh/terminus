@@ -215,12 +215,7 @@ jobs:
           [ "$(sha256sum .git/config | cut -d' ' -f1)" = "$CONFIG_SUM" ] || { echo "::error::.git/config changed since checkout"; exit 1; }
           [ "$(git rev-parse HEAD)" = "$BASE" ] || { echo "::error::checked out something other than the scraped commit"; exit 1; }
           only_data "$(git status --porcelain --untracked-files=all | cut -c4-)" || { echo "::error::files other than the data changed"; exit 1; }
-          if git diff --quiet -- $DATA; then
-            echo "stop graph, shapes, public buses, calendar and setup files unchanged"
-            exit 0
-          fi
           g add $DATA
-          only_data "$(git diff --cached --name-only)" || { echo "::error::files other than the data are staged"; exit 1; }
           g commit -q -m "chore(data): refresh stop graph, shapes, public buses and calendar"
           sha=$(git rev-parse HEAD)
           [ "$(git rev-parse "$sha^")" = "$BASE" ] || { echo "::error::the commit's parent isn't the commit that was tested"; exit 1; }

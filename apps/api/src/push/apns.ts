@@ -5,10 +5,6 @@ import type { Phase } from '../answer/trip.ts';
 import { b64url, warnUnusable } from './webpush.ts';
 import { OutOfCalls, called } from '../timing.ts';
 
-export const APNS_PREFIX = 'apns:';
-export const LIVE_PREFIX = 'apnsla:';
-export const START_PREFIX = 'apnsstart:';
-
 export type ApnsTokenKind = 'device' | 'live' | 'start';
 
 const KIND_OF: Record<string, ApnsTokenKind> = { apns: 'device', apnsla: 'live', apnsstart: 'start' };

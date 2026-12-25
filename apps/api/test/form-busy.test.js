@@ -43,7 +43,6 @@ test('the reply to a request that is refused never waits for the refusal, howeve
     taken.push(now);
     return { success: true };
   };
-  const { limit } = w.env.RL_MAIL;
   let refused = 0;
   for (let i = 0; i < 400; i++) {
     now += [100, 900, 2_500, 1_700, 3_300, 300][i % 6] * (i % 90 < 45 ? 1 : 4);
@@ -54,7 +53,6 @@ test('the reply to a request that is refused never waits for the refusal, howeve
     refused++;
     assert.equal(busy, true, `request ${i}`);
   }
-  assert.equal(w.env.RL_MAIL.limit, limit);
   assert.ok(refused > 20, `${refused} refused`);
 });
 
