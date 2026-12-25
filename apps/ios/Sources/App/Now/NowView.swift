@@ -98,7 +98,7 @@ struct NowView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             VStack(alignment: .leading, spacing: 0) {
                                 if hasDay, let day = app.day {
-                                    DayTimeline(day: day, top: 0)
+                                    TodayPart(day: day, top: 0)
                                 } else if app.dayPane != .blank {
                                     DaySkeleton()
                                 }
@@ -116,8 +116,8 @@ struct NowView: View {
                                 goLater
                                 notices(under: true)
                             }
-                            if app.target == .plan, let day = app.day {
-                                DayTimeline(day: day)
+                            if app.target == .plan, hasDay, let day = app.day {
+                                TodayPart(day: day, top: 20)
                             }
                             if noticesAt != .underCard { goLater }
                             footer

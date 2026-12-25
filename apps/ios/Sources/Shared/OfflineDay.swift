@@ -15,6 +15,12 @@ enum OfflineDay {
 
     static func sgtDate(_ now: Date) -> String { now.formatted(isoDay) }
 
+    static func midnight(after d: Date) -> Date? {
+        var singapore = Calendar(identifier: .gregorian)
+        singapore.timeZone = .campus
+        return singapore.dateInterval(of: .day, for: d)?.end
+    }
+
     static func next(_ day: DayPlan?, now: Date) -> Pick? {
         guard let day, day.date == sgtDate(now) else { return nil }
         for item in day.items where item.status != "done" && item.status != "skipped" {

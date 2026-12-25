@@ -20,14 +20,54 @@ private let site = ["https://terminus.run", "https://backup.terminus.run"]
     #expect(Servers.pick("http://localhost:8787", from: site) == "https://terminus.run")
 }
 
-@Test func eachSiteAddressIsTheOthersBackupAndTheStubHasNone() {
-    let debug = site + ["http://localhost:8787"]
-    #expect(Servers.backup(of: "https://terminus.run", in: debug) == "https://backup.terminus.run")
-    #expect(Servers.backup(of: "https://backup.terminus.run", in: debug) == "https://terminus.run")
-    #expect(Servers.backup(of: "http://localhost:8787", in: debug) == nil)
-    #expect(Servers.order("https://terminus.run", in: debug, detour: nil) == site)
-    #expect(Servers.order("https://terminus.run", in: debug, detour: "https://backup.terminus.run") == site.reversed())
-    #expect(Servers.order("http://localhost:8787", in: debug, detour: "https://backup.terminus.run") == ["http://localhost:8787"])
+private let notOwn = [
+    "http://localhost:8787", "http://127.0.0.1:8787", "http://10.0.2.2:8787", "http://192.168.1.5:8787", "http://locahost:8787",
+    "localhost:8787", "https://localhost:8787", "http://terminus.run", "https://terminus.run/", "https://beta.terminus.run",
+    "https://evil.example",
+]
+
+@Test func eachOfTheAppsOwnAddressesIsTheOthersBackup() {
+    #expect(Servers.own(default: site[0], backup: site[1]) == site)
+    #expect(Servers.backup(of: site[0], in: site) == site[1])
+    #expect(Servers.backup(of: site[1], in: site) == site[0])
+    #expect(Servers.order(site[0], in: site, detour: nil) == site)
+    #expect(Servers.order(site[0], in: site, detour: site[1]) == site.reversed())
+}
+
+@Test(arguments: [nil, "https://terminus.run", "https://backup.terminus.run"])
+func oneOwnAddressIsOnItsOwn(detour: String?) {
+    #expect(Servers.order("https://terminus.run", in: ["https://terminus.run"], detour: detour) == ["https://terminus.run"])
+}
+
+@Test(arguments: notOwn, [nil, "https://terminus.run", "https://backup.terminus.run"])
+func anAddressThatIsNotTheAppsOwnHasNoBackup(base: String, detour: String?) {
+    for own in [site, [site[0]]] {
+        #expect(Servers.backup(of: base, in: own) == nil)
+        #expect(Servers.order(base, in: own, detour: detour) == [base])
+        #expect(Servers.order(site[0], in: own, detour: base) == own)
+    }
+    #expect(Servers.tries(base) == [base])
+}
+
+@Test func aLocalAddressBuiltInIsNotTheAppsOwn() {
+    #expect(Servers.own(default: "http://localhost:8787", backup: nil).isEmpty)
+    #expect(Servers.own(default: site[0], backup: "http://127.0.0.1:8787") == [site[0]])
+}
+
+@Test func theMenusTestAddressIsNeverTheSitesBackup() {
+    #expect(Servers.choices.contains("http://localhost:8787"))
+    #expect(Servers.tries("https://terminus.run") == ["https://terminus.run"])
+}
+
+@Test func anAddressWithNoHostIsTriedOnceAndSaysSo() async {
+    let asked = Mutex<[String]>([])
+    await #expect(throws: URLError(.cannotFindHost)) {
+        try await Servers.first(Servers.tries("https://terminus.example"), method: "GET") { base -> String in
+            asked.withLock { $0.append(base) }
+            throw URLError(.cannotFindHost)
+        }
+    }
+    #expect(asked.withLock { $0 } == ["https://terminus.example"])
 }
 
 @Test func onlyAServerNeverReachedIsTriedAgainElsewhere() {
@@ -60,16 +100,23 @@ private let site = ["https://terminus.run", "https://backup.terminus.run"]
 @Test func theStableSiteDefaultsToItsOwnAddressWithNoBackup() {
     #expect(Servers.defaultBase == "https://terminus.run")
     #expect(Servers.backupBase == nil)
+    #expect(Servers.own == ["https://terminus.run"])
     #expect(Servers.all(default: Servers.defaultBase, backup: nil, debug: false) == ["https://terminus.run"])
     #expect(Servers.order("https://terminus.run", in: ["https://terminus.run"], detour: nil) == ["https://terminus.run"])
     #expect(Api.site == "https://terminus.run")
     #expect(Api.linkBase == "https://terminus.run")
 }
 
-@Test func theSitesAddressesShareOneTokenAndTheStubKeepsItsOwn() {
-    #expect(TokenStore.account(for: "https://terminus.run") == TokenStore.account(for: "https://terminus.rcn.sh"))
-    #expect(TokenStore.account(for: "https://beta.terminus.run") == TokenStore.account(for: "https://beta.terminus.rcn.sh"))
-    #expect(TokenStore.account(for: "http://localhost:8787") != TokenStore.account(for: "https://terminus.run"))
+@Test(arguments: [("https://terminus.run", nil), ("https://beta.terminus.run", nil), (site[0], site[1])])
+func aReleasedAppKeepsItsTokenWhereItAlwaysWas(built: (base: String, backup: String?)) {
+    for base in Servers.all(default: built.base, backup: built.backup, debug: false) {
+        #expect(TokenStore.account(for: base, own: Servers.own(default: built.base, backup: built.backup)) == "site")
+    }
+}
+
+@Test(arguments: notOwn)
+func everyOtherAddressKeepsATokenOfItsOwn(base: String) {
+    #expect(TokenStore.account(for: base, own: site) == base)
 }
 
 @Test func aRequestGoesToTheBackupOnlyWhenTheFirstWasNeverReached() async throws {
@@ -104,4 +151,8 @@ private let site = ["https://terminus.run", "https://backup.terminus.run"]
     await #expect(throws: URLError(.cannotFindHost)) {
         try await Servers.first(site, method: "GET") { _ -> String in throw URLError(.cannotFindHost) }
     }
+}
+
+@Test func aTestRunIsPointedAtThisMac() {
+    #expect(Servers.isLocal(Api.base), "\(Api.base)")
 }

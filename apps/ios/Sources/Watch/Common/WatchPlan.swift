@@ -85,14 +85,18 @@ enum WatchSession {
 
     static var state: WatchHandoff.State { WatchHandoff.State(signedIn: TokenStore.read() != nil, out: out) }
 
-    static func signedIn(token: String, lang: String, clock: String) {
+    static func signedIn(token: String, lang: String, clock: String) -> Bool {
         clearLocal()
-        TokenStore.save(token)
+        guard TokenStore.save(token) else {
+            WatchPlan.redraw()
+            return false
+        }
         Lang.pref = lang
         Clock.pref = clock
         signedOutReason = nil
         out = nil
         WatchPlan.redraw()
+        return true
     }
 
     static func rejected(_ token: String) {
@@ -109,7 +113,7 @@ enum WatchSession {
         signedOutReason = nil
         out = .you
         WatchPlan.redraw()
-        if let token { Task.detached { try? await Api(token: token).logout() } }
+        if let token { SignOuts.send(token) }
     }
 
     private static func clearLocal() {

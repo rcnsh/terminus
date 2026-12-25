@@ -479,6 +479,16 @@ struct Journey: Decodable, Sendable {
 }
 
 struct DayPlan: Decodable, Sendable {
+    static func datedKey(_ key: String, on date: String?) -> String { "\(date ?? "") \(key)" }
+    static let everyTrip = "*"
+    static func sinceSkipped(_ key: String) -> String { "+\(key)" }
+
+    mutating func leaveOut(_ out: Set<String>) {
+        func says(_ key: String) -> Bool { out.contains(Self.datedKey(key, on: date)) }
+        let skipped = says(Self.everyTrip)
+        items = items.filter { !says($0.key) && !(skipped && $0.removable && !says(Self.sinceSkipped($0.key))) }
+    }
+
     struct Item: Decodable, Identifiable, Sendable {
         struct Leave: Decodable, Sendable {
             let at: String

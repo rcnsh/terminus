@@ -9,6 +9,8 @@ struct BusEntry: TimelineEntry {
     var slot: WidgetStore.Slot?
     var slotID: String?
     var day: DayPlan?
+    var dayAt: Date?
+    var daySkew: TimeInterval = 0
     var added: [(code: String, label: String)] = []
     var nearby: [NearbyStop]?
     var nearbyAt: Date?
@@ -61,6 +63,8 @@ struct BusProvider: TimelineProvider {
             slot: id.map(WidgetStore.slot),
             slotID: id,
             day: paired ? WidgetStore.day() : nil,
+            dayAt: paired ? Shared.lastDayAt : nil,
+            daySkew: Shared.lastDaySkew,
             added: WidgetStore.added,
             nearby: paired ? NearbyShared.stops() : nil,
             nearbyAt: paired ? NearbyShared.fetchedAt : nil
@@ -118,6 +122,7 @@ struct BusProvider: TimelineProvider {
         if first.error != nil, let change = OfflineDay.nextChange(first.day, now: now.addingTimeInterval(skew)) {
             moments.append(change.addingTimeInterval(-skew))
         }
+        if family == .systemLarge, let end = WidgetTiming.dayEnd(first.day, now: now, skew: skew) { moments.append(end) }
         if let stops = first.nearby, let f = first.nearbyAt,
             first.slot?.chosen == .nearby || family == .systemLarge
         {

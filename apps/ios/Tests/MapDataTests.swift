@@ -419,11 +419,11 @@ private func merc(_ lat: Double) -> Double { (1 - log(tan(.pi / 4 + lat * .pi / 
 }
 
 @Test func aFavouritesKeyComesFromItsLabel() {
-    #expect(MapModel.placeKey("COM 3", taken: []) == "com-3")
-    #expect(MapModel.placeKey("COM 3", taken: ["com-3"]) == "com-3-2")
-    #expect(MapModel.placeKey("COM 3", taken: ["com-3", "com-3-2"]) == "com-3-3")
-    #expect(MapModel.placeKey("大学城", taken: []) == "place", "nothing left: a word of its own")
-    #expect(MapModel.placeKey(String(repeating: "a", count: 40), taken: []).count == 24)
+    #expect(placeKey("COM 3", taken: []) == "com-3")
+    #expect(placeKey("COM 3", taken: ["com-3"]) == "com-3-2")
+    #expect(placeKey("COM 3", taken: ["com-3", "com-3-2"]) == "com-3-3")
+    #expect(placeKey("大学城", taken: []) == "place", "nothing left: a word of its own")
+    #expect(placeKey(String(repeating: "a", count: 40), taken: []).count == 24)
 }
 
 @Test func pollsBackOffAfterFailuresAndWaitOutTheServer() {

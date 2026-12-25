@@ -14,7 +14,8 @@ final class AppModel {
     private var askingMe = false
     var signedOutReason: String?
     private(set) var session = 0
-    var starting: OnboardingModel?
+    private(set) var visit = 0
+    var starting: OnboardingModel? { didSet { if starting != nil { visit += 1 } } }
     private(set) var setupID = 0
     var inSetup: Bool { starting != nil || (paired && needsSetup) }
     private(set) var note: String?
@@ -58,7 +59,10 @@ final class AppModel {
     private(set) var places: [Place] = []
     private(set) var added: [Added] = Added.load()
     private(set) var destinations: [Destination] = []
-    private(set) var day: DayPlan?
+    private(set) var day: DayPlan? {
+        didSet { if day == nil { dayAt = nil } }
+    }
+    private(set) var dayAt: Date?
     private(set) var dayPane = DayPane.skeleton
     private var dayFetched: Date?
     private var dayLang: String?
@@ -68,13 +72,40 @@ final class AppModel {
     private var dayFrom: CLLocation?
     private var dayWaiting: DayAnswer?
     private(set) var removed: Removed?
+    private var leaving: [(item: DayPlan.Item, whole: [DayPlan.Item])] = []
+    private var gone: [String: Gone] = [:]
+    private var undone: [String: Gone] = [:]
+    private var newestRemoval: [String: Int] = [:]
+    private var newestUndo: [String: Int] = [:]
+    private var skipped: Skipped?
+    private var listShown = 0
+    private var newestList: [DayPlan.Item] = []
+    private var presses = 0
+    private var newestCardFrom = 0
     private(set) var signalling = false
+    @ObservationIgnored var signInsOut = 0
     private(set) var updateRequired = Outdated.required
     private var answeredAt: [String: Date] = [:]
 
+    private struct Gone {
+        let date: String?
+        var fromListsBefore = Int.max
+
+        func counts(in list: DayAnswer) -> Bool { date == list.day.date && fromListsBefore > list.asked }
+    }
+
+    private struct Skipped {
+        let date: String
+        let fromListsBefore: Int
+        var putBack: Set<String>
+    }
+
     private struct DayAnswer {
+        let asked: Int
+        let askedOn: String
         let day: DayPlan
         let data: Data
+        let at: Date
         let from: CLLocation?
     }
 
@@ -125,9 +156,9 @@ final class AppModel {
                 answers[.plan] = a
                 places = a.places
             }
-            if let data = Shared.lastDay, let d = try? JSONDecoder().decode(DayPlan.self, from: data) {
+            if let d = WidgetStore.day() {
                 dayPane = .of(kept: d, now: now)
-                if d.isFor(now) { day = d }
+                if d.isFor(now) { (day, dayAt) = (d, Shared.lastDayAt) }
             }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) {
@@ -163,11 +194,16 @@ final class AppModel {
             for t in answers.keys where kept[t] == nil { answeredAt[key(t)] = nil }
             answers = kept
         }
-        if let day, let date = day.date, date < OfflineDay.sgtDate(now) {
-            dayPane = .of(kept: day, now: now)
-            self.day = nil
-        }
+        if let dayAt, TodayAge.isAhead(dayAt, of: now) { self.dayAt = nil }
+        dropEarlierList(at: now)
         if let date = dayWaiting?.day.date, date < OfflineDay.sgtDate(now) { dayWaiting = nil }
+    }
+
+    private func dropEarlierList(at now: Date) {
+        guard let day, let date = day.date, date < OfflineDay.sgtDate(now) else { return }
+        dayPane = .of(kept: day, now: now)
+        self.day = nil
+        removed = nil
     }
 
     var lastLoadFailed: Bool { error != nil || updateRequired }
@@ -206,6 +242,7 @@ final class AppModel {
     private func keychainOpened() {
         guard !paired, let token = TokenStore.read() else { return }
         session += 1
+        visit += 1
         paired = true
         tokenHeld = token
         anonymous = Shared.defaults.bool(forKey: "anonymous")
@@ -224,11 +261,25 @@ final class AppModel {
         return true
     }
 
+    func pairedWith(_ token: String, email: String?, needsSetup: Bool?) -> Bool {
+        let old = tokenHeld
+        guard TokenStore.save(token) else { return false }
+        takeUpAnother(token, anonymous: false, email: email, needsSetup: needsSetup)
+        if let old { giveUp(old) }
+        return true
+    }
+
+    private func takeUpAnother(_ token: String, anonymous: Bool, email: String? = nil, needsSetup: Bool?) {
+        setAdded([])
+        destinations = []
+        takeUp(token, anonymous: anonymous, email: email, needsSetup: needsSetup)
+    }
+
     func takeUp(_ token: String, anonymous: Bool, email: String? = nil, needsSetup: Bool? = false, bySetup: Bool = false) {
         let addedEmail = paired && self.anonymous && !anonymous
         if paired, let tokenHeld, tokenHeld != token { TripSync.signedOut(tokenHeld) }
         hold(token)
-        if !bySetup { setupID += 1 }
+        if !bySetup { (setupID, visit) = (setupID + 1, visit + 1) }
         forgetAccount()
         paired = true
         self.anonymous = anonymous
@@ -248,9 +299,7 @@ final class AppModel {
         guard paired else { return }
         if TokenStore.gone { return clearLocal() }
         guard let token = TokenStore.read(), let tokenHeld, token != tokenHeld else { return }
-        setAdded([])
-        destinations = []
-        takeUp(token, anonymous: true, needsSetup: nil)
+        takeUpAnother(token, anonymous: true, needsSetup: nil)
     }
 
     private func forgetAccount() {
@@ -267,6 +316,8 @@ final class AppModel {
         signalling = false
         askingMe = false
         removed = nil
+        leaving = []
+        (gone, undone, newestRemoval, newestUndo, newestList, skipped) = ([:], [:], [:], [:], [], nil)
         openBuses = nil
         answers = [:]
         day = nil
@@ -288,22 +339,34 @@ final class AppModel {
         needsSetup = false
     }
 
-    func say(_ text: String) {
+    static let longNoteS: TimeInterval = 10
+
+    func say(_ text: String, for s: TimeInterval = 4) {
         note = text
         Task {
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(s))
             if note == text { note = nil }
         }
     }
 
     func signOut() {
-        let token = TokenStore.read()
+        let token = TokenStore.read() ?? tokenHeld
         clearLocal()
-        if let token { Task.detached { try? await Api(token: token).logout() } }
+        SignInModel.signedOut()
+        if let token { giveUp(token) }
+    }
+
+    func tell(_ text: String, for s: TimeInterval = 4) {
+        if paired, !inSetup { say(text, for: s) } else { WelcomeModel.shared.pairError = text }
+    }
+
+    func giveUp(_ token: String) {
+        guard token != TokenStore.read() else { return }
+        SignOuts.send(token)
     }
 
     func rejected(_ token: String, reason: String) {
-        guard TokenStore.read() == token else { return }
+        guard signInsOut == 0, TokenStore.read() == token else { return }
         let wasAnonymous = anonymous
         clearLocal()
         signedOutReason =
@@ -319,6 +382,7 @@ final class AppModel {
         TripSync.signedOut(tokenHeld)
         TokenStore.clear()
         hold(nil)
+        visit += 1
         forgetAccount()
         paired = false
         anonymous = false
@@ -517,10 +581,47 @@ final class AppModel {
     }
 
     private func show(_ list: DayAnswer) {
-        day = list.day
-        dayFrom = list.from
-        dayPane.dayAnswered(rows: !list.day.items.isEmpty, cardToCome: fetchedAt == nil && error == nil)
-        if token != nil { Shared.lastDay = list.data }
+        gone = gone.filter { $0.value.counts(in: list) }
+        undone = undone.filter { $0.value.counts(in: list) }
+        newestList = list.day.items
+        listShown = list.asked
+        var shown = list.day
+        shown.items.removeAll { gone[$0.key] != nil || isSkipped($0, on: shown.date) }
+        (day, dayAt, dayFrom) = (shown, list.at, list.from)
+        dayPane.dayAnswered(rows: !shown.items.isEmpty, cardToCome: fetchedAt == nil && error == nil)
+        if list.askedOn < OfflineDay.sgtDate(ServerClock.now) { dropEarlierList(at: ServerClock.now) }
+        if token != nil { KeptDay.keep(list.data, asked: list.asked, at: list.at) }
+    }
+
+    private func isSkipped(_ item: DayPlan.Item, on date: String?) -> Bool {
+        isSkipped(on: date) && item.removable && skipped?.putBack.contains(item.key) == false
+    }
+
+    private func isSkipped(on date: String?) -> Bool {
+        skipped.map { $0.date == date && $0.fromListsBefore > listShown } ?? false
+    }
+
+    private func skipDay(on date: String, pressed press: Int) {
+        let putBack = Set(newestUndo.filter { $0.value > press }.keys)
+        skipped = Skipped(date: date, fromListsBefore: dayAsks + 1, putBack: putBack)
+        KeptDay.skipDay(on: date, except: putBack)
+        guard var left = day else { return }
+        left.items.removeAll { isSkipped($0, on: left.date) }
+        day = left
+    }
+
+    private func unskipDay() {
+        let wasSkipped = isSkipped(on: day?.date)
+        skipped = nil
+        KeptDay.unskipDay()
+        guard var back = day else { return }
+        if newestList.isEmpty, let kept = WidgetStore.day(), kept.date == back.date {
+            back.items = kept.items
+        } else if wasSkipped {
+            back.items = newestList
+        }
+        back.items.removeAll { gone[$0.key] != nil }
+        day = back
     }
 
     private func dropListFromElsewhere() {
@@ -561,8 +662,9 @@ final class AppModel {
         let gen = session
         let placed = !Locator.unplaced(loc, at: Date())
         dayAsking = (gen, Lang.header, placed, loc)
-        dayAsks += 1
-        let mine = dayAsks
+        let mine = KeptDay.ask()
+        let askedOn = OfflineDay.sgtDate(ServerClock.now)
+        dayAsks = mine
         return Task {
             defer { if mine == dayAsks { dayAsking = nil } }
             do {
@@ -571,7 +673,7 @@ final class AppModel {
                 if gen == session { checkToken() }
                 guard gen == session, mine > newestDay else { return }
                 newestDay = mine
-                let list = DayAnswer(day: d, data: data, from: loc)
+                let list = DayAnswer(asked: mine, askedOn: askedOn, day: d, data: data, at: ServerClock.now, from: loc)
                 if Locator.apart(loc, cardFrom) {
                     dayWaiting = list
                 } else {
@@ -592,7 +694,8 @@ final class AppModel {
 
     func signal(_ action: CardAction) {
         guard let token else { return }
-        if action.id == "skipped", let item = day?.items.first(where: { $0.key == action.trip }) {
+        let date = listDate
+        if action.id == "skipped", day?.date ?? date == date, let item = day?.items.first(where: { $0.key == action.trip }) {
             removeFromToday(item)
             return
         }
@@ -600,22 +703,27 @@ final class AppModel {
         dropSecond()
         signalling = true
         error = nil
-        let gen = session
+        let (gen, mine) = (session, pressed())
         Task {
             defer { if gen == session { signalling = false } }
             do {
                 let a = try await Api(token: token).signal(action)
                 guard gen == session else { return }
-                applyPlan(a)
-                await loadDay()
-            } catch let e as ApiError {
-                if e.status == 401 {
-                    rejected(token, reason: signedOutHere)
-                } else {
-                    error = e.message
+                switch action.id {
+                case "skipped": leaveOut(action.trip, on: date)
+                case "away": skipDay(on: date, pressed: mine)
+                case "back": unskipDay()
+                default: break
                 }
+                applyPlan(a, from: mine)
+                await loadDay()
             } catch {
-                self.error = L("Offline")
+                guard gen == session else { return }
+                switch error {
+                case let e as ApiError where e.status == 401: rejected(token, reason: signedOutHere)
+                case let e as ApiError: self.error = e.message
+                default: self.error = L("Offline")
+                }
             }
         }
     }
@@ -625,7 +733,7 @@ final class AppModel {
         dropSecond()
         signalling = true
         error = nil
-        let gen = session
+        let (gen, mine) = (session, pressed())
         let t = s.trip.hasPrefix("place:") || s.trip.hasPrefix("to:") ? target : .plan
         let loc = Locator.shared.known
         Task {
@@ -635,7 +743,7 @@ final class AppModel {
                     trip: s.trip, to: to, dir: dir, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude)
                 guard gen == session else { return }
                 if t == .plan {
-                    applyPlan(a)
+                    applyPlan(a, from: mine)
                 } else {
                     replaced(t)
                     answers[t] = a
@@ -644,14 +752,13 @@ final class AppModel {
                     answeredAt[key(t)] = Date()
                 }
                 await loadDay()
-            } catch let e as ApiError {
-                if e.status == 401 {
-                    rejected(token, reason: signedOutHere)
-                } else {
-                    error = e.message
-                }
             } catch {
-                self.error = L("Offline")
+                guard gen == session else { return }
+                switch error {
+                case let e as ApiError where e.status == 401: rejected(token, reason: signedOutHere)
+                case let e as ApiError: self.error = e.message
+                default: self.error = L("Offline")
+                }
             }
         }
     }
@@ -660,12 +767,15 @@ final class AppModel {
         guard let token, !signalling else { return }
         dropSecond()
         signalling = true
+        let gen = session
         Task {
             do {
                 try await Api(token: token).choice(id: s.id, accept: accept)
+                guard gen == session else { return }
                 signalling = false
                 await load(restart: true)
             } catch {
+                guard gen == session else { return }
                 signalling = false
                 self.error = failureMessage(error, otherwise: L("Couldn't save. Try again."))
             }
@@ -677,40 +787,110 @@ final class AppModel {
         dropSecond()
         let at = d.items.firstIndex { $0.key == item.key } ?? 0
         let before = at + 1 < d.items.count ? d.items[at + 1].key : nil
+        var whole = d.items
+        leaving.removeAll { $0.item.key == item.key }
+        for row in leaving { whole.putBack(row.item, asIn: row.whole) }
+        leaving.append((item, whole))
+        let date = d.date
         d.items.removeAll { $0.key == item.key }
         day = d
+        gone[item.key] = Gone(date: date)
+        undone[item.key] = nil
         removed = Removed(item: item, at: at, before: before)
-        let gen = session
+        let mine = pressed()
+        newestRemoval[item.key] = mine
+        let (gen, askedSoFar) = (session, dayAsks)
         Task {
             do {
                 let a = try await Api(token: token).signal(kind: "skipped", trip: item.key)
-                if gen == session { applyPlan(a) }
+                guard gen == session else { return }
+                if newestRemoval[item.key] == mine {
+                    leaving.removeAll { $0.item.key == item.key }
+                    if gone[item.key] != nil {
+                        gone[item.key]?.fromListsBefore = dayAsks + 1
+                        KeptDay.leaveOut(item.key, on: date)
+                    } else {
+                        undone[item.key]?.fromListsBefore = dayAsks + 1
+                    }
+                }
+                applyPlan(a, from: mine)
             } catch {
                 guard gen == session else { return }
-                if var back = day, !back.items.contains(where: { $0.key == item.key }) {
-                    back.items.insert(item, at: min(at, back.items.count))
-                    day = back
-                }
-                removed = Removed(item: item, at: at, before: item.key, failed: true)
+                if newestRemoval[item.key] == mine { bringBack(item, at: at, date: date, whole: whole, askedSoFar: askedSoFar) }
             }
             await loadDay()
         }
+    }
+
+    private func bringBack(_ item: DayPlan.Item, at: Int, date: String?, whole: [DayPlan.Item], askedSoFar: Int) {
+        let putBack = newestUndo[item.key, default: 0] > newestRemoval[item.key, default: 0]
+        (gone[item.key], undone[item.key]) = (nil, nil)
+        leaving.removeAll { $0.item.key == item.key }
+        guard var back = day, back.date == date else {
+            if removed?.item.key == item.key { removed = nil }
+            return
+        }
+        let isListed = newestList.contains { $0.key == item.key }
+        let skippedSince = skipped.map { $0.date == date && $0.fromListsBefore > askedSoFar && !$0.putBack.contains(item.key) } ?? false
+        if skippedSince, !isListed || isSkipped(item, on: date) {
+            if removed?.item.key == item.key { removed = nil }
+            return
+        }
+        let list = isListed ? newestList : whole
+        back.items.putBack(list.first { $0.key == item.key } ?? item, asIn: list)
+        day = back
+        if !putBack { removed = Removed(item: item, at: at, before: item.key, failed: true) }
+    }
+
+    var listDate: String {
+        let today = OfflineDay.sgtDate(ServerClock.now)
+        return day?.date.map { max($0, today) } ?? today
+    }
+
+    func leaveOut(_ key: String, on date: String) {
+        gone[key] = Gone(date: date, fromListsBefore: dayAsks + 1)
+        undone[key] = nil
+        KeptDay.leaveOut(key, on: date)
+        if day?.date == date { day?.items.removeAll { $0.key == key } }
     }
 
     func undoRemove() {
         guard let r = removed, !r.failed, let token else { return }
         dropSecond()
         removed = nil
-        let gen = session
+        let key = r.item.key
+        undone[key] = gone.removeValue(forKey: key)
+        KeptDay.putBack(key, on: undone[key]?.date)
+        let mine = pressed()
+        newestUndo[key] = mine
+        skipped?.putBack.insert(key)
+        let (gen, removal) = (session, newestRemoval[key])
         Task {
             do {
-                let a = try await Api(token: token).signal(kind: "reset", trip: r.item.key)
-                if gen == session { applyPlan(a) }
+                let a = try await Api(token: token).signal(kind: "reset", trip: key)
+                guard gen == session else { return }
+                if newestRemoval[key] == removal { undone[key] = nil }
+                applyPlan(a, from: mine)
             } catch {
-                if gen == session { self.error = L("Couldn't put it back. Try again.") }
+                guard gen == session else { return }
+                if newestRemoval[key] == removal {
+                    undoFailed(key)
+                    self.error = L("Couldn't put it back. Try again.")
+                }
             }
             await loadDay()
         }
+    }
+
+    private func undoFailed(_ key: String) {
+        let removal = undone.removeValue(forKey: key)
+        if let removal { gone[key] = removal }
+        KeptDay.undoFailed(
+            key, on: removal?.date ?? skipped?.date, fromListsBefore: removal?.fromListsBefore == .max ? nil : removal?.fromListsBefore)
+        skipped?.putBack.remove(key)
+        guard var left = day else { return }
+        left.items.removeAll { $0.key == key && (removal?.date == left.date || isSkipped($0, on: left.date)) }
+        day = left
     }
 
     func dismissRemoved(_ key: String) {
@@ -729,7 +909,20 @@ final class AppModel {
         newestShown[t] = asks
     }
 
-    private func applyPlan(_ a: NextAnswer) {
+    func pressed() -> Int {
+        presses += 1
+        return presses
+    }
+
+    func isNewestCard(from press: Int) -> Bool {
+        guard press > newestCardFrom else { return false }
+        newestCardFrom = press
+        WidgetStore.pressCards += 1
+        return true
+    }
+
+    private func applyPlan(_ a: NextAnswer, from press: Int) {
+        guard isNewestCard(from: press) else { return }
         replaced(.plan)
         answers[.plan] = a
         places = a.places
@@ -741,13 +934,13 @@ final class AppModel {
 
     func goLater(atMin: Int) async -> String? {
         guard let token, target != .plan else { return nil }
-        let gen = session
+        let (gen, mine) = (session, pressed())
         let loc = Locator.shared.known
         do {
             let a = try await Api(token: token).once(
                 target, atMin: atMin, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
             guard gen == session else { return nil }
-            applyPlan(a)
+            applyPlan(a, from: mine)
             select(.plan)
             await loadDay()
             return nil
@@ -821,7 +1014,16 @@ final class AppModel {
         }
     }
 
+    private func endDays() async {
+        while !Task.isCancelled {
+            dropEarlierDays()
+            guard let left = OfflineDay.midnight(after: ServerClock.now)?.timeIntervalSince(ServerClock.now) else { return }
+            try? await Task.sleep(for: .seconds(min(left + 0.05, Self.pollS)))
+        }
+    }
+
     func poll() async {
+        async let _ = endDays()
         var waiting = true
         while !Task.isCancelled {
             if let asked = opening {

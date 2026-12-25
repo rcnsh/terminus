@@ -180,7 +180,7 @@ final class SettingsModel {
             guard app.session == session else { return }
             devices = d
         } catch {
-            if !rejected(error, token) { say(failureMessage(error)) }
+            failed(error, token)
         }
     }
 
@@ -316,7 +316,7 @@ final class SettingsModel {
                 choices.removeAll { $0 == c }
                 await loadChoices()
             } catch {
-                if !rejected(error, token) { say(failureMessage(error)) }
+                failed(error, token)
             }
         }
     }
@@ -331,7 +331,7 @@ final class SettingsModel {
                 history = 0
                 say(L("Trip history cleared"))
             } catch {
-                if !rejected(error, token) { say(failureMessage(error)) }
+                failed(error, token)
             }
         }
     }
@@ -341,13 +341,13 @@ final class SettingsModel {
         busy = true
         let session = app.session
         Task {
-            defer { busy = false }
+            defer { if app.session == session { busy = false } }
             do {
                 let code = try await Api(token: token).pairCode()
                 guard app.session == session else { return }
                 pairCode = code
             } catch {
-                if !rejected(error, token) { say(failureMessage(error)) }
+                failed(error, token)
             }
         }
     }
@@ -370,7 +370,7 @@ final class SettingsModel {
                     await loadDevices()
                 }
             } catch {
-                if !rejected(error, token) { say(failureMessage(error)) }
+                failed(error, token)
             }
         }
     }
@@ -385,13 +385,13 @@ final class SettingsModel {
         busy = true
         let session = app.session
         Task {
-            defer { busy = false }
+            defer { if app.session == session { busy = false } }
             do {
                 try await Api(token: token).deleteAccount()
                 guard app.session == session else { return }
                 signedOut()
             } catch {
-                if !rejected(error, token) { say(failureMessage(error)) }
+                failed(error, token)
             }
         }
     }
@@ -400,10 +400,11 @@ final class SettingsModel {
         guard let token = app.token else { return nil }
         do {
             let data = try await Api(token: token).export()
+            guard token == app.token else { return nil }
             let o = try JSONSerialization.jsonObject(with: data)
             return try JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys])
         } catch {
-            if !rejected(error, token) { say(failureMessage(error)) }
+            failed(error, token)
             return nil
         }
     }
@@ -449,6 +450,11 @@ final class SettingsModel {
     private func signedOut() {
         reset()
         app.clearLocal()
+    }
+
+    private func failed(_ error: Error, _ token: String) {
+        guard token == app.token, !rejected(error, token) else { return }
+        say(failureMessage(error))
     }
 
     private func rejected(_ error: Error, _ token: String) -> Bool {

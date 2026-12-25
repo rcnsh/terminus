@@ -17,7 +17,6 @@ struct WelcomeFlow: View {
                     }
                 }
         }
-        .asksToPair()
     }
 }
 

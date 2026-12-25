@@ -156,6 +156,10 @@ struct Scene {
             fetchedAt: standInStops != nil ? entry.date : entry.nearbyAt, error: standInStops != nil ? nil : error, now: entry.date,
             skew: ServerClock.skew, slot: slot, refresh: refresh, standIn: standInStops != nil)
     }
+    var todayIsOld: Bool {
+        WidgetFace.todayIsOld(
+            listAt: entry.dayAt, listNow: entry.date.addingTimeInterval(entry.daySkew), mode: mode, answer: answer, now: entry.serverNow)
+    }
     var refresh: Bool { entry.paired && !entry.sample }
     var onChosenSky: Color { look.palette.lightInk ? Color(rgb: 0x1C1917) : Color(rgb: 0xFAFAF9) }
 
@@ -313,11 +317,7 @@ struct DayLayout: View {
         if nearby != nil { left -= pairH }
         let rows = max(0, min(6, Int((left - 26) / 28)))
         let now = s.entry.serverNow
-        let today =
-            rows > 0
-            ? (s.entry.day.flatMap { $0.date == nil || $0.date == OfflineDay.sgtDate(now) ? $0 : nil }?.items.filter {
-                ["now", "next", "later"].contains($0.status)
-            }.prefix(rows)).map(Array.init) ?? [] : []
+        let today = Array((s.entry.day?.toCome(at: now) ?? []).prefix(rows))
         let pairRows = !tiles ? 0 : nearby.map { today.isEmpty && left >= NearbyPair.tile + 1 && $0.buses.count > 2 } == true ? 2 : 1
         let nearbyH: CGFloat = nearby == nil ? 0 : pairH + (pairRows == 2 ? NearbyPair.tile + 1 : 0)
         let todayH: CGFloat = today.isEmpty ? 0 : 8 + 17 + 28 * CGFloat(today.count)
@@ -350,7 +350,7 @@ struct DayLayout: View {
                     LegRow(leg: leg, inks: ground)
                 }
                 if let nearby { NearbyPair(v: nearby, inks: ground, rows: pairRows) }
-                if !today.isEmpty { TodayList(items: today, inks: ground).padding(.top, 8) }
+                if !today.isEmpty { TodayList(items: today, inks: ground, old: s.todayIsOld).padding(.top, 8) }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, pad)
@@ -362,16 +362,18 @@ struct DayLayout: View {
 private struct TodayList: View {
     let items: [DayPlan.Item]
     let inks: Inks
+    let old: Bool
 
     var body: some View {
+        let ink = old ? inks.muted : inks.ink
         VStack(alignment: .leading, spacing: 0) {
             small(L("Today").uppercased(with: Lang.locale), inks.muted, 11, bold: true).padding(.bottom, 2)
             ForEach(items) { item in
                 Rectangle().fill(inks.line).frame(height: 1)
                 HStack(spacing: 8) {
-                    Text(verbatim: item.starts.map(campusTime) ?? "").font(.system(size: 13, weight: .bold)).foregroundStyle(inks.ink)
+                    Text(verbatim: item.starts.map(campusTime) ?? "").font(.system(size: 13, weight: .bold)).foregroundStyle(ink)
                         .frame(width: 64, alignment: .leading)
-                    Text(verbatim: item.title).font(.system(size: 13)).foregroundStyle(inks.ink).lineLimit(1)
+                    Text(verbatim: item.title).font(.system(size: 13)).foregroundStyle(ink).lineLimit(1)
                     if let line = item.line { Text(verbatim: line).font(.system(size: 12)).foregroundStyle(inks.muted).lineLimit(1) }
                 }
                 .frame(height: 27)

@@ -38,6 +38,8 @@ final class WatchModel {
     private(set) var error: String?
     private(set) var signalling = false
     private(set) var pairing = false
+    private var redeeming = false
+    private var signOuts = 0
     private var waitingCode: WatchHandoff.Code?
     private(set) var pairError: String?
     private var session = 0
@@ -173,40 +175,62 @@ final class WatchModel {
     }
 
     func redeem(_ c: WatchHandoff.Code) async {
-        guard !pairing else {
+        guard !redeeming else {
             waitingCode = c
             return
         }
-        pairing = true
-        defer { pairing = false }
+        redeeming = true
+        defer { (redeeming, pairing) = (false, false) }
         var next: WatchHandoff.Code? = c
         while let c = next {
+            pairing = true
             pairError = nil
             let old = TokenStore.read()
+            let before = signOuts
             do {
                 let token = try await Api(token: nil).pair(code: c.code, name: watchName)
-                WatchSession.signedIn(token: token, lang: c.lang, clock: c.clock)
-                if let old, old != token { Task.detached { try? await Api(token: old).logout() } }
-                session += 1
-                paired = true
-                signedOutReason = nil
-                lang = Lang.pref
-                view = .plan
-                plan = nil
-                placeAnswers = [:]
-                nearby = nil
-                error = nil
-                PhoneLink.shared.report()
-                await load()
+                if before == signOuts {
+                    let kept = takeUp(token, c)
+                    if let old, old != token { SignOuts.send(old) }
+                    if kept {
+                        await load()
+                    } else {
+                        SignOuts.send(token)
+                        pairError = L("Couldn't save. Try again.")
+                    }
+                } else {
+                    SignOuts.send(token)
+                }
             } catch {
-                pairError = failureMessage(error)
+                if before == signOuts { pairError = failureMessage(error) }
             }
             next = waitingCode
             waitingCode = nil
         }
     }
 
+    private func takeUp(_ token: String, _ c: WatchHandoff.Code) -> Bool {
+        guard WatchSession.signedIn(token: token, lang: c.lang, clock: c.clock) else {
+            syncSignedOut()
+            return false
+        }
+        session += 1
+        paired = true
+        signedOutReason = nil
+        lang = Lang.pref
+        view = .plan
+        plan = nil
+        placeAnswers = [:]
+        nearby = nil
+        error = nil
+        PhoneLink.shared.report()
+        return true
+    }
+
     func signOut() {
+        signOuts += 1
+        waitingCode = nil
+        pairing = false
         WatchSession.signOut()
         syncSignedOut()
     }

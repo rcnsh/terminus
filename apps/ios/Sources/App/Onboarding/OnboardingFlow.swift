@@ -2,6 +2,7 @@ import SwiftUI
 
 struct OnboardingFlow: View {
     @State private var model = AppModel.shared.starting ?? OnboardingModel()
+    @State private var welcome = WelcomeModel.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -30,15 +31,12 @@ struct OnboardingFlow: View {
             .padding(.top, 12)
             .padding(.bottom, 4)
             if model.stillMakingAccount {
-                let still = L("Still making your account…")
-                Text(still)
-                    .font(.footnote)
-                    .foregroundStyle(Color.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .column(gutter: 20)
-                    .padding(.vertical, 6)
-                    .announced(still)
-                    .accessibilityIdentifier("setup.stillMaking")
+                SetupStatus(text: L("Still making your account…")).accessibilityIdentifier("setup.stillMaking")
+            }
+            if welcome.signingIn {
+                SetupStatus(text: L("Pairing…")).accessibilityIdentifier("setup.pairing")
+            } else if let why = welcome.pairError {
+                SetupStatus(text: why, color: .bad).accessibilityIdentifier("setup.pairError")
             }
             if model.profile == nil {
                 loading
@@ -56,7 +54,6 @@ struct OnboardingFlow: View {
         .animation(.snappy(duration: 0.32), value: model.step)
         .background(Color.page.ignoresSafeArea())
         .task { if model.profile == nil { await model.load() } }
-        .asksToPair()
     }
 
     @ViewBuilder private var loading: some View {
@@ -95,6 +92,21 @@ struct OnboardingFlow: View {
         case 2: SetupPaceStep(model: model)
         default: SetupAlertsStep(model: model)
         }
+    }
+}
+
+private struct SetupStatus: View {
+    let text: String
+    var color = Color.muted
+
+    var body: some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)
+            .column(gutter: 20)
+            .padding(.vertical, 6)
+            .announced(text)
     }
 }
 

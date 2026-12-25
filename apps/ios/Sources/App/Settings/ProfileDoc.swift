@@ -149,6 +149,8 @@ struct ProfileDoc: @unchecked Sendable {
         }
     }
 
+    func place(at code: String) -> SavedPlace? { places.first { $0.to == code } }
+
     mutating func addPlace(label: String, to: String) {
         let name = clippedUTF16(label.trimmingCharacters(in: .whitespaces), limits.placeLabel)
         let p: [String: Any] = ["key": placeKey(name, taken: places.map(\.key)), "label": name, "to": to]
@@ -190,27 +192,59 @@ struct ProfileDoc: @unchecked Sendable {
         }
     }
 
-    func holds(_ sent: ProfileDoc) -> Bool {
-        sent.json.keys.allSatisfy { $0 == "limits" || same($0, as: sent) }
+    func holds(_ sent: ProfileDoc, now: Date = ServerClock.now) -> Bool {
+        let today = OfflineDay.sgtDate(now)
+        let (kept, wanted) = (withoutOnce(before: today), sent.withoutOnce(before: today))
+        return wanted.json.keys.allSatisfy { $0 == "limits" || kept.same($0, as: wanted) }
+    }
+
+    private func withoutOnce(before today: String) -> ProfileDoc {
+        guard json["once"] != nil else { return self }
+        var rest = self
+        rest.json["once"] = list("once").filter { ($0["date"] as? String).map { $0 >= today } ?? true }
+        return rest
     }
 
     func same(_ key: String, as other: ProfileDoc) -> Bool { Self.tidied(json[key], key) == Self.tidied(other.json[key], key) }
 
     private static let sortedByTheServer: Set<String> = ["trips", "manual", "usual", "once"]
+    private static let cutByTheServer = ["trips.venue": 40, "manual.venue": 40]
 
-    private static func tidied(_ value: Any?, _ key: String = "") -> NSObject {
+    private static func tidied(_ value: Any?, _ key: String) -> NSObject {
         switch value {
         case let text as String:
-            return text.split { $0.isWhitespace || $0.asciiValue.map { $0 < 32 || $0 == 127 } ?? false }.joined(separator: " ") as NSString
+            return asKept(text.utf16.prefix(cutByTheServer[key] ?? .max)) as NSString
         case let fields as [String: Any]:
-            return fields.mapValues { tidied($0) }.filter { $0.value != "" as NSString } as NSDictionary
+            return Dictionary(uniqueKeysWithValues: fields.map { ($0, tidied($1, "\(key).\($0)")) })
+                .filter { $0.value != "" as NSString } as NSDictionary
         case let items as [Any]:
-            let tidy = items.map { tidied($0) }
+            let tidy = items.map { tidied($0, key) }
             guard sortedByTheServer.contains(key) else { return tidy as NSArray }
             return NSCountedSet(array: tidy)
         case let number as NSNumber: return number
         default: return "" as NSString
         }
+    }
+
+    static func asKept(_ units: some Sequence<UInt16>) -> String {
+        wholeCharacters(units).split(whereSeparator: isGap).map { String(String.UnicodeScalarView($0)) }.joined(separator: " ")
+    }
+
+    private static func wholeCharacters(_ units: some Sequence<UInt16>) -> [Unicode.Scalar] {
+        var rest = units.makeIterator()
+        var decoder = UTF16()
+        var whole: [Unicode.Scalar] = []
+        while true {
+            switch decoder.decode(&rest) {
+            case .scalarValue(let c): whole.append(c)
+            case .error: continue
+            case .emptyInput: return whole
+            }
+        }
+    }
+
+    private static func isGap(_ c: Unicode.Scalar) -> Bool {
+        c.value < 0x20 || c.value == 0x7F || c.value == 0xFEFF || (c.properties.isWhitespace && c.value != 0x85)
     }
 
     private func list(_ key: String) -> [[String: Any]] { json[key] as? [[String: Any]] ?? [] }

@@ -9,7 +9,8 @@ final class WatchLink: NSObject, WCSessionDelegate {
     private(set) var paired = false
     private(set) var installed = false
     private(set) var watch: WatchHandoff.State?
-    private(set) var sending = false
+    var sending: Bool { sendingAs != nil }
+    private var sendingAs: String?
     private(set) var result: String?
 
     func start() {
@@ -19,13 +20,15 @@ final class WatchLink: NSObject, WCSessionDelegate {
     }
 
     func setUp(token: String) {
-        guard !sending else { return }
-        sending = true
+        guard sendingAs != token else { return }
+        sendingAs = token
         result = nil
         Task {
-            defer { sending = false }
+            defer { if sendingAs == token { sendingAs = nil } }
+            var wanted: Bool { sendingAs == token && AppModel.shared.token == token }
             do {
                 let code = try await Api(token: token).pairCode()
+                guard wanted else { return }
                 guard WCSession.default.activationState == .activated else {
                     result = L("Couldn't reach your watch. Try again in a moment.")
                     return
@@ -35,6 +38,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
                 if WCSession.default.isReachable { WCSession.default.sendMessage(m, replyHandler: nil) }
                 result = L("Sent. Open terminus on your watch.")
             } catch {
+                guard wanted else { return }
                 result = failureMessage(error)
             }
         }

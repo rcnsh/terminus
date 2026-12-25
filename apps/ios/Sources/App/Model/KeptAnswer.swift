@@ -1,15 +1,24 @@
 import Foundation
 
 extension NextAnswer {
-    var saidAt: Date? { asOf.flatMap(parseISODate) }
-
     func fromEarlierDay(at now: Date) -> Bool { saidAt.map { OfflineDay.sgtDate($0) < OfflineDay.sgtDate(now) } ?? false }
-
-    func isPast(at now: Date) -> Bool { card == nil || isOld(at: now) || fromEarlierDay(at: now) }
 }
 
 extension DayPlan {
     func isFor(_ now: Date) -> Bool { date == OfflineDay.sgtDate(now) }
+}
+
+extension AppModel {
+    private var nextCard: NextAnswer? { target == .plan ? answer : nil }
+
+    func todayIsOld(at now: Date) -> Bool {
+        TodayAge.isOld(listAt: dayAt, now: now, oldNext: nextCard.flatMap { $0.isPast(at: now) ? $0 : nil })
+    }
+
+    var todayTurns: [Date] {
+        [nextCard?.wentOldAt, dayAt?.addingTimeInterval(TodayAge.longest)]
+            .compactMap { $0?.addingTimeInterval(-ServerClock.skew) }.sorted()
+    }
 }
 
 enum KeptClock {

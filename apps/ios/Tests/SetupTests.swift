@@ -251,15 +251,6 @@ private let save = "PUT /api/me/profile"
         XCTAssertNil(TokenStore.read())
     }
 
-    func testAPairingLinkIsRefusedWithAReasonWhileTheAccountIsBeingMade() async {
-        FakeServer.hold(anon)
-        let setup = start()
-        WelcomeModel.shared.checkPairLink("ABC234")
-        XCTAssertNotNil(setup.message)
-        await FakeServer.until("asked") { asked == [anon] }
-        XCTAssertFalse(WelcomeModel.shared.pairing)
-    }
-
     func testAPairingLinkWorksAfterTheAccountFailed() async {
         FakeServer.reply(anon, .init(status: 503, body: "{}"))
         FakeServer.reply("POST /api/pair/check", .init(body: #"{"account":"b@u.nus.edu"}"#))
@@ -282,7 +273,8 @@ private let save = "PUT /api/me/profile"
         let setup = start()
         await FakeServer.until("it failed") { setup.accountFailure != nil }
         WelcomeModel.shared.checkPairLink("ABC234")
-        await FakeServer.until("it says why") { setup.message != nil }
+        await FakeServer.until("it says why") { WelcomeModel.shared.pairError != nil }
+        WelcomeModel.shared.pairError = nil
     }
 
     func testClosedBeforeTheReplyStartsOver() async {

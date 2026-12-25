@@ -23,6 +23,8 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         var asked: [Asked] = []
         var replies: [String: Reply] = [:]
         var held: Set<String> = []
+        var failing: [String: URLError.Code] = [:]
+        var refused: Set<String> = []
         var waiting: [FakeServer] = []
         var open = 0
     }
@@ -51,6 +53,9 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     static var bodies: [String] { state.withLock { $0.asked.compactMap(\.body) } }
     static func forget() { state.withLock { $0.asked = [] } }
     static func reply(_ line: String, _ reply: Reply) { state.withLock { $0.replies[line] = reply } }
+    static func fail(_ line: String, _ code: URLError.Code?) { state.withLock { $0.failing[line] = code } }
+    static func refuse(_ token: String) { _ = state.withLock { $0.refused.insert(token) } }
+    static func accept(_ token: String) { _ = state.withLock { $0.refused.remove(token) } }
     static func hold(_ line: String) { _ = state.withLock { $0.held.insert(line) } }
 
     static func release(_ line: String) {
@@ -61,6 +66,16 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
             return ready
         }
         for r in ready { r.answer() }
+    }
+
+    static func waiting(_ line: String) -> Int { state.withLock { $0.waiting.filter { $0.line == line }.count } }
+
+    static func release(_ line: String, nth n: Int) {
+        let one = state.withLock { s in
+            let ours = s.waiting.indices.filter { s.waiting[$0].line == line }
+            return ours.indices.contains(n) ? s.waiting.remove(at: ours[n]) : nil
+        }
+        one?.answer()
     }
 
     private static func releaseAll() {
@@ -111,8 +126,16 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     }
 
     private func answer() {
-        let reply = Self.state.withLock { $0.replies[line] } ?? Reply()
-        let http = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: reply.headers)!
+        if let code = Self.state.withLock({ $0.failing[line] }) {
+            client?.urlProtocol(self, didFailWithError: URLError(code))
+            return
+        }
+        let token = request.value(forHTTPHeaderField: "authorization")?.replacingOccurrences(of: "Bearer ", with: "")
+        let refused = Self.state.withLock { s in token.map(s.refused.contains) ?? false }
+        let reply = refused ? Reply(status: 401, body: #"{"error":"sign in"}"#) : Self.state.withLock { $0.replies[line] } ?? Reply()
+        let lang = request.value(forHTTPHeaderField: "accept-language").map { ["content-language": $0] } ?? [:]
+        let http = HTTPURLResponse(
+            url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: lang.merging(reply.headers) { $1 })!
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(reply.body.utf8))
         client?.urlProtocolDidFinishLoading(self)

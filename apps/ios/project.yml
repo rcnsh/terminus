@@ -323,6 +323,7 @@ schemes:
       targets: [TerminusTests, TerminusUITests]
       environmentVariables:
         FIXTURES: $(SRCROOT)/../../fixtures
+        TERMINUS_API_BASE: http://127.0.0.1:9
     archive:
       config: Release
   Terminus Beta:
@@ -358,6 +359,7 @@ schemes:
       targets: [TerminusTests]
       environmentVariables:
         FIXTURES: $(SRCROOT)/../../fixtures
+        TERMINUS_API_BASE: http://127.0.0.1:9
   Terminus Watch Unit:
     build:
       targets:
