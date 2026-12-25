@@ -114,6 +114,29 @@ struct TodayAgeTests {
         #expect(WidgetTiming.dayEnd(nil, now: evening, skew: skew) == nil)
     }
 
+    @Test(arguments: [0, 0.4, 7200.7, -7200.3]) func theLargeWidgetIsDrawnAgainAsItsListTurnsOld(skew: TimeInterval) throws {
+        func turnsOld(at now: Date, listAt: Date? = asked, large: Bool = true) -> Date? {
+            WidgetTiming.listTurnsOld(listAt: listAt, listSkew: skew, large: large, now: now)
+        }
+        func isOld(_ entry: Date, _ mode: WidgetMode) -> Bool {
+            let now = entry.addingTimeInterval(skew)
+            return WidgetFace.todayIsOld(listAt: asked, listNow: now, mode: mode, answer: nil, now: now)
+        }
+        let now = asked.addingTimeInterval(170 * 60 - skew)
+        let entry = try #require(turnsOld(at: now))
+        #expect((600..<601).contains(entry.timeIntervalSince(now)))
+        #expect(entry.timeIntervalSince1970 == entry.timeIntervalSince1970.rounded(), "an entry is at a whole second")
+        for mode in [WidgetMode.timetable, .to(id: "place:mrt", label: "KR MRT")] {
+            #expect(isOld(entry, mode), "\(mode)")
+            #expect(!isOld(entry - 1, mode), "\(mode)")
+        }
+
+        #expect(turnsOld(at: entry) == nil, "already old")
+        #expect(turnsOld(at: entry + 3600) == nil, "already old")
+        #expect(turnsOld(at: now, listAt: nil) == nil, "of no known time")
+        #expect(turnsOld(at: now, large: false) == nil, "the small and medium widgets have no list")
+    }
+
     @Test func theLargeWidgetGoesByItsOwnAnswer() throws {
         let gone = try card(staleAfter: 30)
         func widget(_ mode: WidgetMode, _ a: NextAnswer?, after s: TimeInterval) -> Bool {

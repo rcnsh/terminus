@@ -123,6 +123,9 @@ struct BusProvider: TimelineProvider {
             moments.append(change.addingTimeInterval(-skew))
         }
         if family == .systemLarge, let end = WidgetTiming.dayEnd(first.day, now: now, skew: skew) { moments.append(end) }
+        if let old = WidgetTiming.listTurnsOld(listAt: first.dayAt, listSkew: first.daySkew, large: family == .systemLarge, now: now) {
+            moments.append(old)
+        }
         if let stops = first.nearby, let f = first.nearbyAt,
             first.slot?.chosen == .nearby || family == .systemLarge
         {
