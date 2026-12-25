@@ -287,10 +287,12 @@ function Home({ nav }) {
     () => (home && 'residence' in home ? residenceFor(home) : residences.find((r) => r.stops[0] === current[0])) ?? null,
   );
   const [mode, setMode] = useState(picked ? 'hall' : current.length ? 'off' : null);
+  const [pickedHere, setPickedHere] = useState(false);
   const [msg, setMsg] = useState('');
   const range = limit('homeWalkMin', { min: 0, max: 30 });
   const stopsMax = limit('homeStops', 3);
   const pick = (r) => {
+    setPickedHere(true);
     setPicked(r);
     setMode(r ? 'hall' : 'off');
     if (!r) return;
@@ -308,7 +310,9 @@ function Home({ nav }) {
   const tabStop = (key) => (key === (chosen ?? first) ? 0 : -1);
   const tile = (r) =>
     html`<${Tile} key=${r.code} on=${mode === 'hall' && picked === r} tab=${tabStop(r.code)} onClick=${() => pick(r)}><strong>${r.name}</strong><//>`;
-  const yours = picked ? picked.stops : stop ? [stop] : [];
+  const asSaved = picked && !pickedHere && [...picked.stops].sort().join() === [...current].sort().join();
+  const pickedStops = asSaved ? current : picked?.stops;
+  const yours = picked ? pickedStops : stop ? [stop] : [];
   return html`
     <${Heading} text=${t('Where your day starts')} sub=${t('Only your bus stops are saved.')} />
     ${
@@ -359,7 +363,7 @@ function Home({ nav }) {
       onNext=${() =>
         saveSoon((x) => {
           const v = walk.trim() === '' ? NaN : Number(walk);
-          if (picked) x.home = { stops: [...picked.stops], residence: picked.code };
+          if (picked) x.home = { stops: [...pickedStops], residence: picked.code };
           else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax), residence: null };
           if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
         })}

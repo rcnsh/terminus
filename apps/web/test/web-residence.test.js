@@ -238,6 +238,18 @@ test('setup: Off campus with a stop chosen by hand saves no residence', async ()
   assert.deepEqual(s.chosen(), ['Off campus']);
 });
 
+test('setup: Continue on the residence the profile names keeps the order its stops were saved in', async () => {
+  const saved = { stops: ['BIZ2', 'HSSML-OPP'], residence: 'KRH' };
+  const s = await setup(saved);
+  assert.deepEqual(s.chosen(), ['Kent Ridge Hall']);
+  await s.next();
+  assert.deepEqual(s.puts.at(-1).body.home, saved, 'left as it was, BIZ2 stays the first stop');
+  const again = await setup(saved);
+  await again.click(again.tile('Kent Ridge Hall'));
+  await again.next();
+  assert.deepEqual(again.puts.at(-1).body.home, homeOf('KRH'), 'picked on this screen, the residence gives the order');
+});
+
 test('setup opens on the residence the profile names', async () => {
   assert.deepEqual((await setup(homeOf('TEMBUSU'))).chosen(), ['Tembusu College']);
   assert.deepEqual((await setup(homeOf('SHEARES'))).chosen(), ['Sheares Hall']);
