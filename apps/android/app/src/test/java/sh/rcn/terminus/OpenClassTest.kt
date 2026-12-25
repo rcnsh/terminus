@@ -64,6 +64,55 @@ class OpenClassTest {
         assertEquals("GEA1000", after.open(key))
     }
 
+    private fun gymAt(stop: String) = """{"day":4,"arriveByMin":1080,"to":"$stop","label":"Gym","venue":""}"""
+
+    private fun gyms(vararg stops: String) =
+        ProfileDoc(JSONObject("""{"trips":[],"manual":[${stops.joinToString(",", transform = ::gymAt)}]}"""))
+
+    private fun ProfileDoc.openAt(index: Int, removing: Int): String? {
+        val key = classKey(imported = false, index)!!
+        val left = without(imported = false, removing)
+        return classKeyWithout(key, imported = false, removing)?.let(left::classWithKey)?.let { (_, i) -> "${left.manual[i].to} at $i" }
+    }
+
+    @Test
+    fun thePickerStaysOpenWhenTheOtherClassAlikeButForTheStopIsRemoved() {
+        assertEquals("KR-MRT at 0", gyms("UTOWN", "KR-MRT").openAt(1, removing = 0))
+        assertEquals("UTOWN at 0", gyms("UTOWN", "KR-MRT").openAt(0, removing = 1))
+    }
+
+    @Test
+    fun thePickerStaysWithItsClassWhenOneOfSeveralAlikeButForTheStopIsRemoved() {
+        assertEquals("KR-MRT at 0", gyms("UTOWN", "KR-MRT", "COM3").openAt(1, removing = 0))
+        assertEquals("COM3 at 1", gyms("UTOWN", "KR-MRT", "COM3").openAt(2, removing = 0))
+        assertEquals("COM3 at 1", gyms("UTOWN", "KR-MRT", "COM3").openAt(2, removing = 1))
+        assertEquals("UTOWN at 0", gyms("UTOWN", "KR-MRT", "COM3").openAt(0, removing = 1))
+        assertEquals("KR-MRT at 1", gyms("UTOWN", "KR-MRT", "COM3").openAt(1, removing = 2))
+    }
+
+    @Test
+    fun thePickerStaysWithItsClassWhenItsTwinIsRemoved() {
+        assertEquals("UTOWN at 0", gyms("UTOWN", "UTOWN").openAt(1, removing = 0))
+        assertEquals("UTOWN at 0", gyms("UTOWN", "UTOWN").openAt(0, removing = 1))
+        assertEquals("UTOWN at 1", gyms("UTOWN", "UTOWN", "UTOWN").openAt(2, removing = 0))
+    }
+
+    @Test
+    fun removingTheOpenClassClosesItsPickerThoughOthersAreAlike() {
+        assertNull(gyms("UTOWN", "KR-MRT", "COM3").openAt(1, removing = 1))
+        assertNull(gyms("UTOWN", "UTOWN").openAt(0, removing = 0))
+        assertNull(gyms("UTOWN", "UTOWN").openAt(1, removing = 1))
+    }
+
+    @Test
+    fun aClassRemovedFromTheOtherListLeavesTheKeyAsItIs() {
+        val before = profile()
+        val key = before.classKey(imported = false, 1)!!
+        assertEquals(key, before.classKeyWithout(key, imported = true, 0))
+        assertEquals("Choir", before.without(imported = true, 0).open(key))
+        assertNull(before.classKeyWithout("t1", imported = true, 0))
+    }
+
     @Test
     fun aKeyThatNamesNoClassOpensNothing() {
         assertNull(profile().classWithKey("t1"))

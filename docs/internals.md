@@ -4763,8 +4763,13 @@ How `apps/android` behaves where the code alone doesn't say why
   dropped (`missed`) rather than landing on a neighbour. The class whose
   stop is being changed in Settings is kept as the class itself
   (`classKey`: its JSON but for the stop, and which of several alike it
-  is), not as its row number, so removing another class leaves the picker
-  with its own, and removing that one closes it.
+  is), not as its row number. Removing a class there moves the ones alike
+  after it up by one, so the key is made again for the list without it
+  (`classKeyWithout`): the picker stays with its own class through any
+  other's removal, a twin's included, and closes only when its own is
+  removed. A removal made on another device has no such count to go by, so
+  with several classes alike but for the stop the picker can then land on
+  another of them.
   `ProfileSaver` sends a tap at once and a run (the steppers) 400 ms after
   its last step or when its page is left, with one save in flight: changes
   made meanwhile go together in the next. In Settings a change says

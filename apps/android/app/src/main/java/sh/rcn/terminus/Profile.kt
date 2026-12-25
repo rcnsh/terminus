@@ -152,6 +152,14 @@ class ProfileDoc(json: JSONObject) {
         return alike(list, seen).getOrNull(named.optInt("nth"))?.let { imported to it }
     }
 
+    fun classKeyWithout(key: String, imported: Boolean, index: Int): String? {
+        val (inImported, at) = classWithKey(key) ?: return null
+        if (inImported != imported) return key
+        if (at == index) return null
+        val removed = classAt(imported, index) ?: return key
+        return copy().also { it.removeClass(imported, index, removed) }.classKey(imported, if (index < at) at - 1 else at)
+    }
+
     fun setClassStop(imported: Boolean, index: Int, seen: JSONObject, to: String) {
         val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return run { missed = true }
         find(list, index, seen)?.let { list.getJSONObject(it).put("to", to) }

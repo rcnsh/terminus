@@ -1084,7 +1084,7 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
                 }
                 RemoveButton({
                     if (seen != null) {
-                        if (expanded) changing = null
+                        changing = changing?.let { profile.classKeyWithout(it, imported, i) }
                         account.edit { it.removeClass(imported, i, seen) }
                     }
                 })
