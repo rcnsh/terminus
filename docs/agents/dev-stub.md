@@ -158,7 +158,8 @@ site's own tokens and fonts.
 
 - `node docs/readme/shots.mjs` takes the screenshots from the real site
   under the stub: Now, the Stops tab with two stops pinned (as the store
-  screenshots have), and the map with D2 picked. It adds a phone's room
+  screenshots have), and the map with D2 picked, with the 1200 px copy of
+  each map shot that the landing page's `srcset` offers. It adds a phone's room
   under the tab bar, which a browser window lacks, so the frames don't
   clip the bar's end labels. Take them in Singapore's daytime (the stub's
   class is 50 minutes from the real clock and the sky follows the real

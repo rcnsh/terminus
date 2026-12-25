@@ -34,8 +34,6 @@ import androidx.glance.state.PreferencesGlanceStateDefinition
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.TimeZone
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import sh.rcn.terminus.DayPlan
 import sh.rcn.terminus.KeptCard
@@ -309,18 +307,7 @@ suspend fun redrawWidgets(ctx: Context) {
 
 class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val store = Store(context)
-        store.lastError = UPDATING
-        redrawWidgets(context)
-        try {
-            Refresher.refresh(context, fast = true, extras = false)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            withContext(NonCancellable) {
-                if (store.lastError == UPDATING) store.lastError = null
-                redrawWidgets(context)
-            }
-            throw e
-        }
+        Refresher.refreshTapped(context)
     }
 }
 

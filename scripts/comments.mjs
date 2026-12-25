@@ -57,7 +57,18 @@ export const SYNTAX = {
   },
   css: { line: [], block: true, quotes: `'"` },
   sql: { line: ['--'], block: true, quotes: `'` },
-  sh: { hash: true, quotes: `'"`, wordStart: true, heredoc: true, directive: /^\s*shellcheck\s/ },
+  sh: {
+    hash: true,
+    quotes: `'"`,
+    multiline: true,
+    literal: `'`,
+    escape: true,
+    ansiC: true,
+    substitution: true,
+    wordStart: true,
+    heredoc: true,
+    directive: /^\s*shellcheck\s/,
+  },
   py: { hash: true, quotes: `'"`, triple: true, directive: /^\s*(noqa|type:|-\*-|pragma)/ },
   yaml: { hash: true, quotes: `'"`, wordStart: true, directive: /^\s*(yaml-language-server|v?\d+(\.\d+)*\s*$)/ },
   html: { html: true },
@@ -116,14 +127,14 @@ export const findComments = (text, syntax) => {
     return j;
   };
 
-  const scanString = (from, quote, { triple = false, raw = 0 } = {}) => {
+  const scanString = (from, quote, { triple = false, raw = 0, ansiC = false } = {}) => {
     const close = triple ? quote.repeat(3) + '#'.repeat(raw) : quote + '#'.repeat(raw);
     let j = from;
     while (j < n) {
       const c = text[j];
       if (text.startsWith(close, j)) return { end: j + close.length };
-      if (c === '\n' && !triple && quote !== '`') return { end: j };
-      if (c === '\\' && raw === 0) {
+      if (c === '\n' && !triple && quote !== '`' && !syntax.multiline) return { end: j };
+      if (c === '\\' && raw === 0 && (ansiC || !syntax.literal?.includes(quote))) {
         if (syntax.swiftInterp && text[j + 1] === '(') return { end: j + 2, interp: { quote, triple, raw } };
         j += 2;
         continue;
@@ -131,6 +142,10 @@ export const findComments = (text, syntax) => {
       if (raw > 0 && text.startsWith('\\' + '#'.repeat(raw) + '(', j)) return { end: j + raw + 2, interp: { quote, triple, raw } };
       if (syntax.template && quote === '`' && text.startsWith('${', j)) return { end: j + 2, interp: { quote } };
       if (syntax.dollarTemplate && quote === '"' && text.startsWith('${', j)) return { end: j + 2, interp: { quote, triple } };
+      if (syntax.substitution && quote === '"') {
+        if (c === '`') return { end: j + 1, interp: { quote, tick: true } };
+        if (text.startsWith('$(', j) && text[j + 2] !== '(') return { end: j + 2, interp: { quote } };
+      }
       j++;
     }
     return { end: n };
@@ -163,6 +178,8 @@ export const findComments = (text, syntax) => {
     return j;
   };
 
+  const startsCommand = (at) => /(^|[;&|(){`]|\b(then|do|else))[ \t]*$/.test(text.slice(text.lastIndexOf('\n', at - 1) + 1, at));
+
   const regexAllowed = () => {
     if (!lastToken) return true;
     if (lastToken.type === 'punct') return !')]}'.includes(lastToken.value);
@@ -189,6 +206,7 @@ export const findComments = (text, syntax) => {
   }
 
   let heredocs = [];
+  let escapeEnd = -1;
 
   while (i < n) {
     const c = text[i];
@@ -214,6 +232,12 @@ export const findComments = (text, syntax) => {
       }
       heredocs = [];
       i = j;
+      continue;
+    }
+
+    if (syntax.escape && c === '\\') {
+      i += 2;
+      escapeEnd = i;
       continue;
     }
 
@@ -255,7 +279,8 @@ export const findComments = (text, syntax) => {
 
     if (syntax.quotes?.includes(c) || (syntax.template && c === '`')) {
       const triple = syntax.triple && text.startsWith(c.repeat(3), i);
-      i = resumeString(i + (triple ? 3 : 1), { quote: c, triple, raw: 0 });
+      const ansiC = syntax.ansiC && c === "'" && text[i - 1] === '$' && escapeEnd !== i;
+      i = resumeString(i + (triple ? 3 : 1), { quote: c, triple, raw: 0, ansiC });
       lastToken = { type: 'string' };
       continue;
     }
@@ -266,10 +291,12 @@ export const findComments = (text, syntax) => {
       continue;
     }
 
+    const top = stack.at(-1);
+    const closes = top?.tick ? c === '`' : c === '}' || (c === ')' && top?.kind !== 'case');
     if (c === '{' || c === '(') {
       stack.push({ kind: c });
-    } else if (c === '}' || c === ')') {
-      const top = stack.pop();
+    } else if (closes) {
+      stack.pop();
       if (top?.kind === 'interp') {
         i = resumeString(i + 1, top);
         lastToken = { type: 'string' };
@@ -284,7 +311,10 @@ export const findComments = (text, syntax) => {
     if (isIdentChar(c)) {
       let j = i;
       while (j < n && isIdentChar(text[j])) j++;
-      lastToken = { type: /^\d/.test(c) ? 'number' : 'word', value: text.slice(i, j) };
+      const word = text.slice(i, j);
+      if (syntax.substitution && word === 'case' && /\s/.test(text[j]) && startsCommand(i)) stack.push({ kind: 'case' });
+      if (word === 'esac' && top?.kind === 'case') stack.pop();
+      lastToken = { type: /^\d/.test(c) ? 'number' : 'word', value: word };
       i = j;
       continue;
     }
