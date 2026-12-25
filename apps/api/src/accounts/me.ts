@@ -65,7 +65,6 @@ import {
   dayRowCurrent,
   knownDay,
   loadDay,
-  saveSignals,
   sgtDate,
   updateTrip,
 } from '../answer/trip.ts';
@@ -504,7 +503,7 @@ export const ME_ROUTES: MeRoute[] = [
       const body = await readJson(req);
       const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => {
         const saved = typeof body?.place === 'string' ? profile.places.find((p) => p.key === body.place) : undefined;
-        const dest = saved ? { to: saved.to, label: saved.label } : typeof body?.to === 'string' ? resolveTo(GRAPH, body.to) : null;
+        const dest = saved ? { to: saved.to, label: saved.label } : typeof body?.to === 'string' ? resolveTo(body.to) : null;
         if (!dest) return json({ error: "send place (a favourite's key) or to (a stop, place or room code)" }, 400);
         const atMin = body?.atMin;
         if (typeof atMin !== 'number' || !Number.isInteger(atMin) || atMin < 0 || atMin > 1439)
@@ -708,7 +707,7 @@ export const ME_ROUTES: MeRoute[] = [
             : Object.entries(day?.trips ?? {})
                 .filter(([, r]) => r.away)
                 .map(([key]) => ({ key, rec: null }));
-        const changed = items.length ? saveSignals(env, session.user.id, items, nowMs) : null;
+        const changed = items.length ? updateTrip(env, session.user.id, { items }, nowMs) : null;
         const readable = changed ? onceReadable(env, session.user.id, changed, nowMs) : undefined;
         const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed ?? day });
         logSignal(env, kind);

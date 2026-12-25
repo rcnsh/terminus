@@ -103,7 +103,6 @@ export class TimelapseRecorder {
     }
     if (req.method === 'GET' && url.pathname === '/status') {
       const status: RecorderStatus = {
-        date: meta?.date ?? null,
         samples: meta ? (meta.samples ?? this.count()) : 0,
         state: meta?.state ?? 'idle',
       };
@@ -265,7 +264,7 @@ export class TimelapseRecorder {
       for (const b of live.buses) {
         let p = meta.plates.indexOf(b.plate);
         if (p < 0) p = meta.plates.push(b.plate) - 1;
-        buses.push(...encodeBus({ plate: b.plate, lat: b.lat, lon: b.lon, along: along.get(b.plate) ?? null }, p));
+        buses.push(...encodeBus({ lat: b.lat, lon: b.lon, along: along.get(b.plate) ?? null }, p));
       }
       const dt = live.fetchedAt - meta.lastT;
       const samples = meta.samples === undefined ? this.count() + 1 : meta.samples + 1;

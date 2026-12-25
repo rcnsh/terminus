@@ -6,7 +6,6 @@ import { makeD1, makeEmail } from './_d1.mjs';
 import { readFileSync } from 'node:fs';
 import {
   DELETE_IDLE_SQL,
-  DEVICE_IDLE_MS,
   INCIDENTS_KEPT,
   KV_NAMESPACE_IDS,
   MAIL_TIMEOUT_MS,
@@ -23,7 +22,7 @@ import {
   runCron,
 } from '../src/ops/monitor.ts';
 import { clearAll } from './_sweeps.mjs';
-import { EVERY_RUN } from '../src/ops/sweeps.ts';
+import { DEVICE_IDLE_MS, EVERY_RUN } from '../src/ops/sweeps.ts';
 import { UpstreamRejected } from '../src/feeds/auth.ts';
 import { cardFor } from '../src/answer/card.ts';
 import { withLang } from '../src/i18n.ts';
@@ -35,6 +34,8 @@ const ok = async () => ({});
 const fail = (msg) => async () => {
   throw new Error(msg);
 };
+const refused = fail('auth rejected: code=10009 msg=We have a new release of uNivUS');
+const noFix = async () => ({ status: 'failed', note: 'nothing found' });
 
 test('alerts once when the feed goes down, once when it recovers', async () => {
   const e = env();
@@ -70,8 +71,6 @@ test('confirmed outages are kept for the status page, with a cause and no error 
   await checkUpstream(e, 4700, ok);
   assert.deepEqual(await readIncidents(e), [{ start: 3000, end: 4000, cause: 'feed' }], 'it ended at the first good check');
 
-  const refused = fail('auth rejected: code=10009 msg=We have a new release of uNivUS');
-  const noFix = async () => ({ status: 'failed', note: 'nothing found' });
   await checkUpstream(e, 5000, refused, noFix);
   await checkUpstream(e, 6000, refused, noFix);
   const list = await readIncidents(e);
@@ -143,8 +142,6 @@ test('the status page calls night-time failures maintenance, and a refused versi
   assert.equal(feedStatus(await readUpstream(e)).feed, 'up');
 
   const v = env();
-  const refused = fail('auth rejected: code=10009 msg=We have a new release of uNivUS');
-  const noFix = async () => ({ status: 'failed', note: 'nothing found' });
   await checkUpstream(v, at(18, 0), ok);
   await checkUpstream(v, at(18, 0) + 1000, refused, noFix);
   await checkUpstream(v, at(18, 15), refused, noFix);
@@ -569,8 +566,6 @@ test('the KV namespaces in the alert commands are each site’s in cloudflare.co
 
 test('the stable site emails the fix with its own KV namespace', async () => {
   const e = env();
-  const refused = fail('auth rejected: code=10009 msg=We have a new release of uNivUS');
-  const noFix = async () => ({ status: 'failed', note: 'nothing new to try' });
   await checkUpstream(e, 1000, refused, noFix);
   await checkUpstream(e, 2000, refused, noFix);
   assert.equal(e.EMAIL.sent.length, 1);

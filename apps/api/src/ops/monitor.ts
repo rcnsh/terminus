@@ -18,13 +18,14 @@ import { isBeta, linkOrigin } from '../origin.ts';
 import { ensureRecorder } from '../map/timelapse.ts';
 import { logCronError } from './analytics.ts';
 import { ACCOUNTS_PER_MINUTE, DB_ALERT_BYTES, DB_MAX_BYTES, gigabytes, newAccountsFill, readSize } from './dbsize.ts';
-import { DEVICE_IDLE_MS, EVERY_RUN, SWEEP_BUDGET_MS, clearDaily, clearOld } from './sweeps.ts';
+import { EVERY_RUN, SWEEP_BUDGET_MS, clearDaily, clearOld } from './sweeps.ts';
 import { recordActive } from './usage.ts';
 import { recordSettings } from './settings.ts';
 import { recordEta } from './eta.ts';
 import { shadowEta } from './etashadow.ts';
 import { type Feed, lastBreakerOpen, breakerError, tripMinutes } from '../feeds/feedwatch.ts';
 import { RequestTiming, called, callsLeft, keepingBack, withTimedBindings, withTiming } from '../timing.ts';
+import { within } from '../within.ts';
 
 export interface UpstreamState {
   up: boolean;
@@ -60,7 +61,6 @@ export const kvNamespaceId = (env: Env): string => (isBeta(env) ? KV_NAMESPACE_I
 export const CHECK_EVERY_MS = 15 * 60_000;
 export const UNIVUS_PLAY_URL = 'https://play.google.com/store/apps/details?id=sg.edu.nus.univus';
 export const PROBE_STOP = 'COM3';
-export { DEVICE_IDLE_MS };
 export const FAILS_TO_ALERT = 2;
 export const OKS_TO_RECOVER = 2;
 export const PATCHY_MINUTES = 3;
@@ -224,16 +224,11 @@ export async function checkUpstream(
     ok && answering(base) ? await parts(Math.max(nowMs - CHECK_EVERY_MS, answeringSince(base))).catch(() => prev?.patchy ?? []) : [];
   const patchySince = patchy.length ? (prev?.patchy?.length && prev.patchySince ? prev.patchySince : nowMs) : null;
   const state: UpstreamState = {
-    up,
-    since,
-    reason,
+    ...base,
     detail,
     auto,
-    checkedAt: nowMs,
     failures,
     failSince,
-    oks,
-    okSince,
     pending,
     patchy,
     patchySince,
@@ -278,15 +273,7 @@ async function mailOperator(env: Env, subject: string, text: string): Promise<bo
   if (!env.EMAIL || !env.EMAIL_FROM || !env.ALERT_EMAIL || isBeta(env)) return false;
   const html = await (await mail()).operatorHtml({ origin: linkOrigin(env), beta: false, subject, text });
   const send = env.EMAIL.send({ from: { email: env.EMAIL_FROM, name: 'terminus' }, to: env.ALERT_EMAIL, subject, text, html });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('email timed out')), MAIL_TIMEOUT_MS);
-  });
-  try {
-    await Promise.race([send, late]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
+  await within(MAIL_TIMEOUT_MS, send, () => new Error('email timed out'));
   return true;
 }
 
@@ -557,12 +544,7 @@ export async function remindTerm(env: Env, nowMs: number, batch = ARM_BATCH): Pr
   if (!soon || new Date(nowMs + 8 * 3_600_000).getUTCHours() < REMIND_FROM_HOUR) return 0;
   const id = `${soon.term.acadYear} ${soon.term.semester}`;
   const [mark, markRun] = ((await env.KV.get(REMINDED_KEY)) ?? '').split('#');
-  let retry: { term: string; run: number; users: [string, number][] } | null = null;
-  try {
-    retry = JSON.parse((await env.KV.get(REMIND_RETRY_KEY)) ?? 'null');
-  } catch {
-    retry = null;
-  }
+  let retry = (await readKvJson(env, REMIND_RETRY_KEY)) as { term: string; run: number; users: [string, number][] } | null;
   if (retry?.term !== id || !Array.isArray(retry.users) || String(retry.run) !== markRun) retry = null;
   if (mark === id && !retry) return 0;
   const after = mark.startsWith(`${id} `) ? mark.slice(id.length + 1) : '';
@@ -712,23 +694,16 @@ async function runChecks(env: Env, nowMs: number): Promise<void> {
   const cleanUp: typeof step = (name, fn) => step(`clean-up: ${name}`, fn);
   const until = Date.now() + SWEEP_BUDGET_MS;
   let feedUp = false;
-  if (isBeta(env)) {
-    await step('upstream', async () => {
-      const { state } = await checkUpstream(env, nowMs, sawTrip(env, 'nus', nowMs));
-      feedUp = state.up && !state.failures;
-      if (!state.up) {
-        console.error('beta: NUS feed down', state.reason);
-        logCronError(env, 'feed down');
-      }
-    });
-    await step('public feed', () => checkPublicFeed(env, nowMs, sawTrip(env, 'lta', nowMs)));
-  } else {
-    await step('upstream', async () => {
-      const { state } = await checkUpstream(env, nowMs);
-      feedUp = state.up && !state.failures;
-    });
-    await step('public feed', () => checkPublicFeed(env, nowMs));
-  }
+  const beta = isBeta(env);
+  await step('upstream', async () => {
+    const { state } = await checkUpstream(env, nowMs, beta ? sawTrip(env, 'nus', nowMs) : undefined);
+    feedUp = state.up && !state.failures;
+    if (beta && !state.up) {
+      console.error('beta: NUS feed down', state.reason);
+      logCronError(env, 'feed down');
+    }
+  });
+  await step('public feed', () => checkPublicFeed(env, nowMs, beta ? sawTrip(env, 'lta', nowMs) : undefined));
   if (feedUp) await step('token', () => renewToken(env, nowMs));
   await step('kv copies', () => copyFromKv(env, [KV_MIN_CLIENT, CALENDAR_DATA_KEY], nowMs));
   await step('calendar', async () => {

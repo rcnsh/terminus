@@ -9,20 +9,14 @@ const { busesTabIndex, grouped, rank, results, samePlace, score } = await web('a
 const FIXTURE = JSON.parse(fs.readFileSync(new URL('../../../fixtures/search.json', import.meta.url), 'utf8'));
 const ids = (list) => list.map((d) => `${d.kind}:${d.code}`);
 
-const D = [
-  { code: 'COM3', label: 'COM 3', stopCode: 'COM3', kind: 'stop', aliases: ['soc', 'computing'] },
-  { code: 'COM1', label: 'School of Computing (COM1)', stopCode: 'COM3', kind: 'building', walkM: 224, aliases: ['soc', 'computing'] },
-  { code: 'AS1', label: 'Faculty of Arts & Social Sciences (AS1)', stopCode: 'CLB', kind: 'building', walkM: 120, aliases: ['fass'] },
-  { code: 'COM1-0203', label: 'Seminar Room 6', stopCode: 'COM3', kind: 'room', walkM: 210 },
-  { code: 'LT27', label: 'Lecture Theatre 27', stopCode: 'LT27', kind: 'building', walkM: 40 },
-];
+const LT27 = { code: 'LT27', label: 'Lecture Theatre 27', stopCode: 'LT27', kind: 'building', walkM: 40 };
 
 test('score ladder: exact, starts with, word, contains', () => {
-  assert.equal(score(D[4], 'lt27'), 0);
-  assert.equal(score(D[4], 'lectu'), 1);
-  assert.equal(score(D[4], 'theatre'), 2);
-  assert.equal(score(D[4], 'eatr'), 3);
-  assert.equal(score(D[4], 'zzz'), -1);
+  assert.equal(score(LT27, 'lt27'), 0);
+  assert.equal(score(LT27, 'lectu'), 1);
+  assert.equal(score(LT27, 'theatre'), 2);
+  assert.equal(score(LT27, 'eatr'), 3);
+  assert.equal(score(LT27, 'zzz'), -1);
 });
 
 test('the box lists each kind once: groups in the order of their best result, rank order inside', () => {

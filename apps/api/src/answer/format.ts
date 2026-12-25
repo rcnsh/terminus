@@ -37,6 +37,18 @@ export function clampLabel(s: string): string {
   return s.length <= LABEL_MAX ? s : s.slice(0, LABEL_MAX - 1).trimEnd() + '…';
 }
 
+export function blankAnswer(nowMs: number, label: string, detail: string): Answer {
+  return {
+    label,
+    detail,
+    alt: null,
+    stop: { code: '', name: '', confidence: 0 },
+    quality: 'unknown',
+    asOf: new Date(nowMs).toISOString(),
+    arrivals: [],
+  };
+}
+
 export const isoSeconds = (ms: number) => new Date(Math.round(ms / 1000) * 1000).toISOString().replace('.000Z', 'Z');
 const iso = isoSeconds;
 
