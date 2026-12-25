@@ -10,8 +10,10 @@ apps/api/
     config.ts         TTLs and tuning constants (WALK, RIDE, ...)
     types.ts          Env (the bindings) and the shared types
     http.ts           JSON helpers, CORS, security headers (CSP lives here)
+    text.ts           cutting text to a length without ending inside a character
+    cookies.ts        The one reader of the Cookie header: exact names, one value
     i18n.ts           Server strings, m(), ERRORS_ZH
-    timing.ts         Where a request's time goes: phases, every binding call timed and counted (Server-Timing)
+    timing.ts         Where a request's time goes: phases, every binding call timed and counted (Server-Timing); how many calls a run of the cron has left
     timings-contract.ts  What a client timing may be: metrics, limits (route and spec read it)
     whereabouts.ts    Which data centre code runs in, and what an object answers a probe
     routes.ts         Every API route's label, and what its Server-Timing may say
@@ -80,6 +82,8 @@ apps/api/
                       and /api/timelapse/days; one Durable Object per Singapore day
   src/ops/            Running it: the cron, the dashboard, its statistics, reports
     monitor.ts        15-minute cron: feed health, incidents, housekeeping; which cron runs what (CRONS)
+    sweeps.ts         The old rows the cron deletes, in slices: which, how many, how often
+    dbsize.ts         The database's size, D1's most and when to alert
     admin.ts          /api/admin/stats for the dashboard; analytics.ts logs to Analytics Engine
     collect.ts        The dashboard's switches for the statistics below, all off until turned on
     usage.ts, eta.ts, apperrors.ts  Daily active counts; the feed's arrival times against
@@ -94,6 +98,7 @@ apps/api/
                       answering no one (docs/eta-model.md)
     feedback.ts       "This was wrong" reports, stored and emailed to the operator
   src/site/           The website's server side and email
+    page.ts           The other pages, the visit counter and a filled page's ETag
     landing.ts, site.ts, pagesky.ts  The landing page; the old address's redirect
                       (movedPage); the small pages' sky
     seo.ts            robots.txt, the sitemap, /llms.txt for AI agents (the beta asks not to be crawled)
@@ -158,7 +163,7 @@ apps/web/public/
 apps/android/app/src/main/java/sh/rcn/terminus/
   Api.kt              API client and answer types
   Servers.kt          Which server the app calls (the developer menu's choices); JVM-tested
-  Http.kt             The HTTP client: the platform's HttpEngine (HTTP/2), or HttpURLConnection; ADR 0031
+  Http.kt             The HTTP client: the platform's HttpEngine (HTTP/2, and HTTP/3 in the beta), or HttpURLConnection; ADR 0031
   MapData.kt          Map data, GeoJSON, RoutePath + Slides (bus animation); JVM-tested
   MapFiles.kt         Street map file kept for offline
   Waits.kt, Timings.kt  How long the user waited, and sending it while the server asks; JVM-tested
@@ -167,6 +172,7 @@ apps/android/app/src/main/java/sh/rcn/terminus/
   LeaveAlerts.kt, LiveService.kt, Push.kt   Notifications and FCM
 apps/macos/
   Sources/Terminus/   Api.swift (with Servers, the server it calls), AppModel.swift (state/refresh/pairing), views, Updater.swift,
+                      AppData.swift (whose folders and keychain item a process gets),
                       MapWindow.swift + MapData.swift + MapFiles.swift (the map window), Marks.swift + Timings.swift
                       (how long the user waits), Bench.swift (the debug build scripts/perf/mac.mjs drives)
   Vendor/             MapLibre.xcframework.zip, from scripts/vendor/vendor-maplibre-mac.sh

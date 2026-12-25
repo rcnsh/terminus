@@ -68,6 +68,26 @@ release.
     from before the rows, start again at 1: that version changes trips without
     writing them. It never deletes them either, so empty the table 10 minutes
     after the rollback.
+- **The first deploy with the sign-in emails' shares** (ADR 0038, migrations
+  0022 to 0027), and a rollback past it. Tried on one database, the Worker from
+  before it, then this one, then the one from before:
+
+  | Emailed on one side, used on the other | The website's code | Its link | An app's code |
+  | --- | --- | --- | --- |
+  | Before the deploy, used after | Fails: "wrong or has expired" | Works | Works |
+  | Before a rollback, used after | Fails, the same | Works | Works |
+
+  - So for up to 15 minutes either way, a code typed on the website may fail;
+    asking for another works at once. Nothing needs doing.
+  - The counts start again, once, at the deploy: an inbox can get a second email
+    inside its minute and ten more in the hour, and an address 20 more wrong
+    codes that day. At a rollback the hour and the wrong codes do too.
+  - The older Worker signs in, opens sessions and pairs on the new tables. It
+    doesn't clear them, so the hashes in `inbox_mail` and `wrong_codes` would
+    outstay what the privacy page says. If it is to stay for more than a day,
+    empty both with `pnpm exec cf d1 query <db-id> --sql "DELETE FROM inbox_mail"`
+    and the same for `wrong_codes`.
+  - Apps from 3.12.2 on need no update: they show the server's sentence.
 - **Raising the oldest app served** (`config:minClient`) takes the one
   `cf kv keys put` in [internals.md](../internals.md), "Oldest app still
   served", with `KV_COPIES` on or off, and no deploy. Isolates in use refuse
