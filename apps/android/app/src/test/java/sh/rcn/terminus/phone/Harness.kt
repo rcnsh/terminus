@@ -202,6 +202,8 @@ internal class App : Application() {
     override fun getFilesDir() = dir
 
     override fun getCacheDir() = dir
+
+    override fun getDataDir() = dir
 }
 
 fun forgetStatics() {

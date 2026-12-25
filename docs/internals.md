@@ -4762,7 +4762,16 @@ How `apps/android` behaves where the code alone doesn't say why
   this version doesn't know survive a save. Saves send `If-Match`; on a 412
   only this phone's changes are made again on the server's profile
   (`saveChanges`), and a change to a class that has gone meanwhile is
-  dropped (`missed`) rather than landing on a neighbour.
+  dropped (`missed`) rather than landing on a neighbour. The class whose
+  stop is being changed in Settings is kept as the class itself
+  (`classKey`: its JSON but for the stop, and which of several alike it
+  is), not as its row number. Removing a class there moves the ones alike
+  after it up by one, so the key is made again for the list without it
+  (`classKeyWithout`): the picker stays with its own class through any
+  other's removal, a twin's included, and closes only when its own is
+  removed. A removal made on another device has no such count to go by, so
+  with several classes alike but for the stop the picker can then land on
+  another of them.
   `ProfileSaver` sends a tap at once and a run (the steppers) 400 ms after
   its last step or when its page is left, with one save in flight: changes
   made meanwhile go together in the next. In Settings a change says
@@ -4778,6 +4787,25 @@ How `apps/android` behaves where the code alone doesn't say why
   of the profile used. Each reply is used only while the token it was
   asked with is the one kept, and a profile asked for before a change on
   the phone is not shown over it (`ProfileSaver.takes`).
+- **A sign-in that is left** (`AccountViewModel`). Back, Cancel and "Use a
+  different email" drop the request: one still being asked for is given
+  up, and its reply starts no wait for an email. A code or a poll on its
+  way is let finish, since the server may already have spent the approval
+  on it: the wait for the email is never cancelled, and stops when its
+  request is no longer the one kept. What a late reply brings is ended on
+  the server (`Session.giveBack`, a `LogoutWorker` as for signing out) and
+  says nothing on the screen, unless it ended the phone's own account
+  (`cameLate`: any outcome but `choose` and `created`, with that account's
+  token still the one kept): then the phone signs in with it, as the only
+  one that still works. The iPhone and the Mac do the same. Leaving the
+  "Two setups" question keeps the phone's setup and ends the email's
+  sign-in the same way (`leaveQuestion`), as on the iPhone and the Mac. An
+  answer already sent is let finish first, as it may have ended the phone's
+  own account: taken, it signs the phone in though the page has closed;
+  if it fails, the email's sign-in is ended then, with nothing said.
+  Signing out leaves a sign-in as Back does. Unlike the other two, the phone
+  doesn't look up whether an answer whose reply was lost joined the
+  accounts, and a 401 while a reply is out still signs it out.
 - **What setup asks.** The apps ask for home, classes and permissions. Pace,
   packed buses and the clock start at the profile's defaults (normal, on,
   the device's own) and change in Settings. Android's row for exact alarms

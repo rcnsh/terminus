@@ -1313,7 +1313,7 @@ data class ImportResult(
     }
 }
 
-fun deviceName(): String = deviceName(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
+fun deviceName(): String = deviceName(android.os.Build.MANUFACTURER.orEmpty(), android.os.Build.MODEL.orEmpty())
 
 internal fun deviceName(maker: String, model: String): String = "${maker.replaceFirstChar { it.uppercase() }} $model".cut(40)
 
