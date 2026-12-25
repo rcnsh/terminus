@@ -2,8 +2,7 @@ import vm from 'node:vm';
 import free from '../../../fixtures/answers/skipped-undo.json' with { type: 'json' };
 import { shellHashes } from '../../api/scripts/deploy/shell.mjs';
 import { CARD, DAY, NINE, PROFILE, drawn, setNow, visit } from './_app.mjs';
-import { pass } from './_clock.mjs';
-import { settle } from './_dom.mjs';
+import { pass, turns as settle } from './_clock.mjs';
 import { read, useLang } from './_web.mjs';
 
 globalThis.CSS ??= { escape: (s) => s };
