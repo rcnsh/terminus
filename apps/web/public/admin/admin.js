@@ -1,4 +1,4 @@
-import { html, render, store, useEffect, useMemo, useRef, useState, useStore } from '/assets/ui.js';
+import { html, render, store, useEffect, useInterval, useMemo, useRef, useState, useStore } from '/assets/ui.js';
 import { addPasskey, passkeysWork, signIn } from '/admin/passkey.js';
 import { ago, motion, when } from '/admin/parts.js';
 import { Model } from '/admin/model.js';
@@ -354,10 +354,7 @@ const LOCK_ICON = icon(html`<rect x="5" y="11" width="14" height="10" rx="2" /><
 
 function useNow(ms = 5_000) {
   const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(id);
-  }, [ms]);
+  useInterval(() => setNow(Date.now()), ms);
   return now;
 }
 

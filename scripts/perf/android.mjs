@@ -6,8 +6,9 @@ import http from 'node:http';
 import { loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
-import { Waits, buildIn, dexoptStatus, refusedIn, sumOf } from './android-log.mjs';
+import { Waits, buildIn, dexoptStatus, refusedIn } from './android-log.mjs';
 import { startCanary } from './canary.mjs';
+import { sumOfWaits } from './ios-log.mjs';
 import { PROFILES } from './profiles.mjs';
 import { FEWEST_RUNS, TEMPS, makeResult, median, p90, writeResults } from './results.mjs';
 import { StopTaking, takeRuns, wholePaths } from './runs.mjs';
@@ -402,9 +403,7 @@ async function onboard(phone, open, suffix, temp) {
   [taken.home] = await phone.tap(LATER, step(1));
   [taken.timetable] = await phone.tap(LATER, step(2));
   [taken.finish] = await phone.tap('Start using terminus', { wait: 'onboarding_first_card' });
-  const sums = Object.fromEntries(['ms', 'requests', 'connections', 'bytes'].map((field) => [field, sumOf(taken, field)]));
-  const spans = Object.values(taken).map(({ from, to }) => ({ from, to }));
-  phone.keep(`P1${suffix}`, temp, { ...sums, waits: taken, spans });
+  phone.keep(`P1${suffix}`, temp, sumOfWaits(taken));
 }
 
 async function firstRun(phone, suffix) {

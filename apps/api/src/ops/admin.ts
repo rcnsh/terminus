@@ -7,7 +7,7 @@ import { COL } from '../analytics-rows.ts';
 import { collectState } from './collect.ts';
 import { type MailDay, mailOn, utcDay } from '../accounts/mailshare.ts';
 import { json, timingSafeEqual } from '../http.ts';
-import { etaSummary } from './eta.ts';
+import { aeTime, etaSummary } from './eta.ts';
 import { shadowSummary } from './etashadow.ts';
 import { DB_ALERT_BYTES, DB_MAX_BYTES, sizeAfter } from './dbsize.ts';
 import { sgtDate } from '../timetable/calendar.ts';
@@ -134,9 +134,6 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
   const row = (r: D1Result) => (r.results?.[0] ?? {}) as Record<string, number | null>;
   const n = (v: number | null | undefined) => v ?? 0;
   const [users, profiles, sessions, apiKeys] = [row(u), row(p), row(s), row(k)];
-  const devices = dev.results as Array<{ platform: string; total: number; active7: number }>;
-  const clients = cli.results as Array<{ client: string; n: number; d30: number; d90: number }>;
-  const signups = sign.results as Array<{ day: string; n: number }>;
   const feedback = fb.results as Array<{
     id: string;
     created: number;
@@ -149,18 +146,6 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
     replyTo: string | null;
     email: string | null;
   }>;
-  const [total, new7, new30, anonymous, upgraded, upgraded30, installs30] = [
-    users.total,
-    users.new7,
-    users.new30,
-    users.anonymous,
-    users.upgraded,
-    users.upgraded30,
-    users.installs30,
-  ].map(n);
-  const [withTimetable, withHome] = [profiles.withTimetable, profiles.withHome].map(n);
-  const [active1, active7, web7] = [sessions.active1, sessions.active7, sessions.web7].map(n);
-  const [keys, keysUsed7] = [apiKeys.total, apiKeys.used7].map(n);
   const keyList = kl.results as Array<{
     id: string;
     name: string;
@@ -170,22 +155,20 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
     userId: string;
     email: string | null;
   }>;
-  const fb7 = n(row(f).n);
-  const onboarded30 = n(row(o).n);
 
   return {
     ...out,
     database: { bytes: sizeAfter(counted), alertBytes: DB_ALERT_BYTES, maxBytes: DB_MAX_BYTES },
     accounts: {
-      total,
-      new7d: new7,
-      new30d: new30,
-      withTimetable,
-      withHome,
-      active1d: active1,
-      active7d: active7,
-      webSessions7d: web7,
-      anonymous,
+      total: n(users.total),
+      new7d: n(users.new7),
+      new30d: n(users.new30),
+      withTimetable: n(profiles.withTimetable),
+      withHome: n(profiles.withHome),
+      active1d: n(sessions.active1),
+      active7d: n(sessions.active7),
+      webSessions7d: n(sessions.web7),
+      anonymous: n(users.anonymous),
     },
     signInMail: (sm.results as MailDay[]).map(({ share, sent, refused, refused_at, failed, failed_at }) => ({
       share,
@@ -195,13 +178,18 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
       failed,
       lastFailed: failed_at === null ? null : new Date(failed_at).toISOString(),
     })),
-    apps: { installs30d: installs30, onboarded30d: onboarded30, addedEmail: upgraded, addedEmail30d: upgraded30 },
-    devices,
-    clients,
-    signups,
+    apps: {
+      installs30d: n(users.installs30),
+      onboarded30d: n(row(o).n),
+      addedEmail: n(users.upgraded),
+      addedEmail30d: n(users.upgraded30),
+    },
+    devices: dev.results,
+    clients: cli.results,
+    signups: sign.results,
     apiKeys: {
-      total: keys,
-      used7d: keysUsed7,
+      total: n(apiKeys.total),
+      used7d: n(apiKeys.used7),
       list: keyList.map((key) => ({
         ...key,
         created: new Date(key.created).toISOString(),
@@ -209,17 +197,11 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
       })),
     },
     feedback: {
-      last7d: fb7,
+      last7d: n(row(f).n),
       latest: feedback.map((f) => ({
-        id: f.id,
+        ...f,
         created: new Date(f.created).toISOString(),
-        kind: f.kind,
         reason: f.reason ? (f.reason === BETTER_STOP ? BETTER_STOP_TEXT : (REASONS[f.reason as keyof typeof REASONS] ?? f.reason)) : null,
-        note: f.note,
-        platform: f.platform,
-        appVersion: f.appVersion,
-        email: f.email,
-        replyTo: f.replyTo,
         answer: summarize(f.context),
         context: f.context ? JSON.parse(f.context) : null,
       })),
@@ -382,10 +364,8 @@ export async function dismissedCrashes(env: Env): Promise<Record<string, number>
   }
 }
 
-const aeMs = (t: string) => Date.parse(`${t.replace(' ', 'T')}Z`);
-
 export function undismissed<T extends Record<string, unknown>>(crashes: T[], dismissed: Record<string, number>): T[] {
-  return crashes.filter((e) => !(dismissed[String(e.fingerprint)] >= aeMs(String(e.last))));
+  return crashes.filter((e) => !(dismissed[String(e.fingerprint)] >= aeTime(e.last)));
 }
 
 export async function handleDeleteReport(req: Request, env: Env, nowMs: number): Promise<Response> {

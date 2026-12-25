@@ -1,39 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { $, CARD, DAY, NINE, cardText, drawn, minutes, openApp, setNow } from './_app.mjs';
+import { $, CARD, DAY, NINE, cardText, minutes, openApp, setNow } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { settle } from './_dom.mjs';
 import { useLang, web } from './_web.mjs';
+import { KEYS, note, press, refreshed, remove, rows, undo } from './_world.mjs';
 import free from '../../../fixtures/answers/skipped-undo.json' with { type: 'json' };
 import away from '../../../fixtures/answers/away.json' with { type: 'json' };
 
-globalThis.CSS ??= { escape: (s) => s };
-
-const KEYS = DAY.items.map((x) => x.key);
 const [GEA, GAP, CS, HOME] = KEYS;
 const LAYOUTS = [
   [false, 'one column'],
   [true, 'two panes'],
 ];
 const without = (...keys) => ({ ...DAY, items: DAY.items.filter((x) => !keys.includes(x.key)) });
-const rows = () => [...document.querySelectorAll('#tab-now .remove-today')].map((x) => x.dataset.key);
-const note = () => $('#tab-now .today-item.removed .title')?.textContent ?? null;
-const remove = async (key) => {
-  $(`.remove-today[data-key="${key}"]`).click();
-  await drawn();
-};
-const undo = async () => {
-  $('.undo-today').click();
-  await drawn();
-};
-const press = async (label) => {
-  [...document.querySelectorAll('#tab-now .app-card button')].find((x) => x.textContent === label).click();
-  await drawn();
-};
-const refreshed = async () => {
-  dispatchEvent(new Event('online'));
-  await drawn();
-};
 const reply = (label) => ({ ...free, label });
 const waiting = (list) => list.filter((x) => !x.done);
 const answerAll = async (list, body) => {
