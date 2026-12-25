@@ -239,11 +239,15 @@ async function build(container) {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', restyle);
   document.addEventListener('themechange', restyle);
   map.on('click', onClick);
-  map.on('movestart', (e) => {
-    if (!e.originalEvent) return;
+  const movedByHand = () => {
     lineFitted = null;
     isMapUsed = true;
+  };
+  map.on('movestart', (e) => {
+    if (e.originalEvent) movedByHand();
   });
+  map.on('wheel', movedByHand);
+  map.on('boxzoomstart', movedByHand);
   map.on('resize', () => {
     if (lineFitted && lineFitted === selected.get()) fitLine(0);
   });

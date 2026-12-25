@@ -6023,7 +6023,13 @@ a fix within 3 km of a stop, the map then opens on the nearest stop at zoom
 17, as the apps do. The browser may take seconds to give that fix, so it is
 dropped once the map has been used (`isMapUsed`: a service or stop picked,
 the map moved by hand, "Back to campus"), or the map would jump away from
-what was just opened (web-map-start.test.js). The view stays on the map file
+what was just opened (web-map-start.test.js). A move by hand is a
+`movestart` with an `originalEvent`, a `wheel` or a `boxzoomstart`:
+MapLibre's `movestart` carries no `originalEvent` for a mouse wheel's notch
+or a shift-drag box zoom (6.11.2 in Chromium, December 2026), nor for a
+resize, a new style or the map's own moves, which don't count. The same
+three stop a picked service's line being fitted again when the window
+changes size. The view stays on the map file
 (`maxBounds`); with a sheet open the limit reaches past the file on the
 sheet's side (`underSheet`), so a line fitted beside the sheet isn't
 pushed behind it. MapLibre adds the camera's padding (a sheet's) to a

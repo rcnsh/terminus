@@ -4,17 +4,22 @@ import { registerHooks } from 'node:module';
 import { NINE, PROFILE, drawn, fakePlace, fixAt, setNow, visit } from './_app.mjs';
 
 const FAKE_MAP = `export class Map {
-  constructor({ container }) { this.getContainer = () => container; this.heard = {}; this.jumps = []; this.touchZoomRotate = this.keyboard = { disableRotation() {} }; globalThis.fakeMap = this; }
+  constructor({ container }) { this.getContainer = () => container; this.heard = {}; this.jumps = []; this.eases = []; this.touchZoomRotate = this.keyboard = { disableRotation() {} }; globalThis.fakeMap = this; }
   on(type, layer, f = layer) { (this.heard[type] ??= []).push(f); return this; }
   off() {}
   fire(type, event = {}) { for (const f of [...(this.heard[type] ?? [])]) f(event); }
   addControl(control) { if (control.onAdd) this.getContainer().append(control.onAdd(this)); }
   jumpTo(to) { this.jumps.push(to); }
+  flyTo() {}
+  easeTo(to) { this.eases.push(to); }
+  cameraForBounds() { return this.camera; }
   getSource() { return { setData() {} }; }
   queryRenderedFeatures() { return this.under ?? []; }
   project() { return { x: 0, y: 0 }; }
   getZoom() { return 15; }
-  cameraForBounds() {} getLayer() {} hasImage() {} addImage() {} resize() {} getPadding() { return {}; } loaded() { return false; } once() {} setMaxBounds() {} isSourceLoaded() { return false; }
+  resize() { for (const type of ['movestart', 'move', 'resize', 'moveend']) this.fire(type); }
+  setStyle(style) { this.style = style; }
+  getLayer() {} hasImage() {} addImage() {} getPadding() { return {}; } loaded() { return false; } once() {} setMaxBounds() {} isSourceLoaded() { return false; }
 }
 export class NavigationControl {}
 export class Protocol {}
@@ -27,9 +32,18 @@ registerHooks({
 });
 
 const PGP = { code: 'PGP', name: 'PGP', lat: 1.29, lon: 103.78, services: ['D2'] };
+const UTOWN = { code: 'UTOWN', name: 'University Town', lat: 1.3036, lon: 103.7745, services: ['D2'] };
 const CAMPUS = {
-  stops: [PGP, { code: 'UTOWN', name: 'University Town', lat: 1.3036, lon: 103.7745, services: ['D2'] }],
-  routes: { D2: { color: '#123456', line: [] } },
+  stops: [PGP, UTOWN],
+  routes: {
+    D2: {
+      color: '#123456',
+      line: [
+        [PGP.lon, PGP.lat],
+        [UTOWN.lon, UTOWN.lat],
+      ],
+    },
+  },
 };
 const ANSWERS = { '/api/campus': CAMPUS, '/api/me/profile': PROFILE };
 const AT_PGP = [{ center: [PGP.lon, PGP.lat], zoom: 17 }];
@@ -51,34 +65,99 @@ async function openMap() {
   const pen = new Proxy({}, { get: () => () => ({}) });
   Object.getPrototypeOf(document.createElement('canvas')).getContext = () => pen;
   const root = document.getElementById('root');
-  render(html`<${MapTab} visible=${true} />`, root);
+  const show = (visible) => render(html`<${MapTab} visible=${visible} />`, root);
+  show(true);
   for (let i = 0; i < 200 && !(globalThis.fakeMap && place.waiting.length); i++) await drawn();
   assert.equal(place.waiting.length, 1, 'the map asks where you are');
-  return { place, map: globalThis.fakeMap, close: () => render(null, root) };
+  return { place, map: globalThis.fakeMap, show, close: () => render(null, root) };
 }
 
-test('the map opens on your nearest stop when the fix arrives with nothing touched, a resize included', async () => {
-  const { place, map, close } = await openMap();
-  map.fire('movestart', {});
-  await place.arrives(fixAt(PGP.lat));
-  assert.deepEqual(map.jumps, AT_PGP);
-  close();
-});
+const byHand = (type) => ({ originalEvent: new Event(type) });
+const WHEEL_NOTCH = [
+  'turned the mouse wheel one notch',
+  (map) => {
+    map.fire('wheel', byHand('wheel'));
+    map.fire('movestart');
+  },
+];
+const BOX_ZOOM = [
+  'drew a box to zoom into',
+  (map) => {
+    map.fire('boxzoomstart', byHand('mousemove'));
+    map.fire('boxzoomend', byHand('mouseup'));
+    map.fire('movestart');
+  },
+];
+
+for (const [after, act] of [
+  ['with nothing touched', () => {}],
+  ['after the window changed size', (map) => map.resize()],
+  [
+    'after the theme changed',
+    (map) => {
+      window.theme = { dark: () => true };
+      document.dispatchEvent(new Event('themechange'));
+      delete window.theme;
+      assert.match(map.style, /theme=dark/);
+    },
+  ],
+  ['after a tap on empty map', (map) => map.fire('click', { point: { x: 0, y: 0 } })],
+  [
+    'after you left the tab and came back',
+    async (map, show) => {
+      show(false);
+      await drawn();
+      show(true);
+    },
+  ],
+]) {
+  test(`the map opens on your nearest stop when the fix arrives ${after}`, async () => {
+    const { place, map, show, close } = await openMap();
+    await act(map, show);
+    await drawn();
+    await place.arrives(fixAt(PGP.lat));
+    assert.deepEqual(map.jumps, AT_PGP);
+    close();
+  });
+}
 
 for (const [did, act] of [
   ['picked a service', () => document.querySelector('.map-pills button').click()],
-  ['opened a stop', (map) => map.fire('click', { point: { x: 0, y: 0 } })],
-  ['moved the map by hand', (map) => map.fire('movestart', { originalEvent: new Event('mousedown') })],
+  [
+    'opened a stop',
+    (map) => {
+      map.under = [STOP_UNDER_TAP];
+      map.fire('click', { point: { x: 0, y: 0 } });
+    },
+  ],
+  ['dragged the map', (map) => map.fire('movestart', byHand('mousedown'))],
+  WHEEL_NOTCH,
+  BOX_ZOOM,
   ['pressed “Back to campus”', () => document.querySelector('.map-recentre').click()],
 ]) {
   test(`a fix that arrives after you ${did} leaves the map where you put it`, async () => {
     const { place, map, close } = await openMap();
-    map.under = [STOP_UNDER_TAP];
     act(map);
     await drawn();
     assert.equal(Boolean(document.querySelector('.map-sheet')), did === 'opened a stop');
     await place.arrives(fixAt(PGP.lat));
     assert.deepEqual(map.jumps, []);
+    close();
+  });
+}
+
+for (const [did, act] of [WHEEL_NOTCH, BOX_ZOOM]) {
+  test(`a service’s line is fitted again when the window changes size, until you ${did}`, async () => {
+    const { map, close } = await openMap();
+    map.camera = { center: [PGP.lon, PGP.lat], zoom: 15 };
+    document.querySelector('.map-pills button').click();
+    await drawn();
+    assert.equal(map.eases.length, 1, 'the line is fitted when picked');
+    map.resize();
+    assert.equal(map.eases.length, 2);
+    act(map);
+    map.resize();
+    assert.equal(map.eases.length, 2);
     close();
   });
 }
