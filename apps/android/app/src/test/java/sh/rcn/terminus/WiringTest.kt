@@ -87,10 +87,12 @@ class WiringTest {
             )
         for ((where, picker) in pickers) {
             assertTrue("$where shows the profile's residence", "val residence = campus.residenceOf(profile)\n" in picker)
-            assertTrue("$where saves the residence picked", "account.edit { it.setResidence(r) }\n" in picker)
+            assertTrue("$where saves the residence picked", "pick.residence(r)\n" in picker)
             assertFalse("$where finds no residence by its stops", Regex("""\.stops\s*==|==\s*stops\b""").containsMatchIn(picker))
             assertFalse("$where saves no residence as stops alone", "setHomeStops(r.stops)" in picker)
         }
+        val picked = source("ui/HomePick").substringAfter("fun residence(r: Residence) {").substringBefore("\n    }\n")
+        assertTrue(picked, picked.endsWith("account.edit { it.setResidence(r) }"))
     }
 
     @Test
