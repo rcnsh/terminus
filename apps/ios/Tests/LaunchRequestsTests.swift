@@ -21,6 +21,7 @@ import XCTest
         await FakeServer.until("the card is asked for") { FakeServer.asked.contains(FakeServer.next) }
         FakeServer.release(FakeServer.next)
         await card.value
+        await FakeServer.until("the rest of the launch") { Set(FakeServer.asked).isSuperset(of: [FakeServer.day, FakeServer.profile]) }
         await FakeServer.quiet()
     }
 

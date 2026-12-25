@@ -425,13 +425,14 @@ private let (first, second, third, fourth) = ("first-token", "second-token", "th
         app.signedIn(token: first, anonymous: true)
         await FakeServer.quiet()
         let model = SignInModel(adding: true)
+        model.pollEvery = 0.1
         FakeServer.hold(start)
         model.send("mine@u.nus.edu") { self.done = true }
         await FakeServer.until("sending") { FakeServer.waiting(start) == 1 }
         model.cancel()
         XCTAssertFalse(model.busy)
         FakeServer.release(start)
-        try? await Task.sleep(for: .seconds(SignInModel.pollS + 0.5))
+        await FakeServer.quiet(for: 0.6)
         XCTAssertEqual(FakeServer.asked(poll).count, 0)
         XCTAssertEqual(model.step, .email)
     }

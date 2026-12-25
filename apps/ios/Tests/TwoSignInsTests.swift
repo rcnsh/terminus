@@ -383,20 +383,20 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
             FakeServer.forget()
             let model = await waiting()
             await pollIsOut(model)
+            model.pollEvery = 3_600
             model.resume { self.done = true }
             await FakeServer.whileHeld()
             XCTAssertEqual(FakeServer.asked(poll).count, 1)
             FakeServer.fail(poll, failure)
             FakeServer.release(poll, nth: 0)
-            let since = Date()
-            await FakeServer.until("asked again") { FakeServer.asked(poll).count == 2 }
-            XCTAssertLessThan(Date().timeIntervalSince(since), 1)
+            await FakeServer.until("asked again at once") { FakeServer.asked(poll).count == 2 }
             FakeServer.fail(poll, nil)
             FakeServer.release(poll, nth: 0)
             await FakeServer.whileHeld()
-            XCTAssertEqual(FakeServer.asked(poll).count, 2, "then every 3 s again")
+            XCTAssertEqual(FakeServer.asked(poll).count, 2, "then after the usual wait")
             FakeServer.reply(poll, approved("signed-in"))
             FakeServer.release(poll)
+            model.resume { self.done = true }
             await FakeServer.until("signed in") { self.done }
             XCTAssertEqual(TokenStore.read(), third)
             FakeServer.reply(poll, .init(body: #"{"status":"pending"}"#))
