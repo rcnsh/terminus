@@ -5611,7 +5611,10 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   pressed says nothing, as the class is back where the person put it. One that fails after the whole
   day was skipped brings nothing back and says nothing either. Skipping every trip left today, on the
   card, does the same to each row that can be removed (`awayBefore`), from the
-  server's answer until a list asked for after it. Both count only on the day
+  server's answer until a list asked for after it, except a class put back
+  since the skip was pressed (`newestUndo`, `awayPress`): the server marks only
+  classes with no record of their own, so that one shows alone. An undo puts the
+  row back at the press, if the newest list has it. Both count only on the day
   they were pressed (the day in Singapore for the card's skip, the list's own
   for a row): answered after midnight, they leave the new day's list alone (a
   way home has the same key every day). Removed

@@ -112,8 +112,10 @@ final class AppModel {
     private var undone: Set<String> = []
     private var putBackByHand: Set<String> = []
     private var awayBefore: (date: String?, asked: Int)?
-    private var removals = 0
+    private var awayPress = 0
+    private var dayPresses = 0
     private var newestRemoval: [String: Int] = [:]
+    private var newestUndo: [String: Int] = [:]
     private var listsAsked = 0
     private var dayAsked = 0
     private var newestList: [DayPlan.Item] = []
@@ -393,7 +395,7 @@ final class AppModel {
     }
 
     private func isOut(_ key: String, _ removable: Bool) -> Bool {
-        awayToday && removable || counts(goneBefore[key]) && !undone.contains(key)
+        awayToday && removable && newestUndo[key, default: 0] <= awayPress || counts(goneBefore[key]) && !undone.contains(key)
     }
     private func isOut(_ item: DayPlan.Item) -> Bool { isOut(item.key, item.removable == true) }
     private func hideWhatIsOut() {
@@ -405,10 +407,11 @@ final class AppModel {
         press.map { $0.asked > dayAsked && $0.date == day?.date } ?? false
     }
 
-    private func answered(_ action: CardAction, on date: String?, for token: String) {
+    private func answered(_ action: CardAction, on date: String?, press: Int, for token: String) {
         guard action.id == "away" || action.id == "back" else { return }
         let wasAway = awayToday
         awayBefore = action.id == "away" ? (date, listsAsked + 1) : nil
+        awayPress = press
         if wasAway, !awayToday { day?.items = newestList }
         hideWhatIsOut()
         keepDay(for: token)
@@ -508,8 +511,8 @@ final class AppModel {
         goneBefore[item.key] = (date, .max)
         undone.remove(item.key)
         putBackByHand.remove(item.key)
-        removals += 1
-        let mine = removals
+        dayPresses += 1
+        let mine = dayPresses
         newestRemoval[item.key] = mine
         removeFailed = nil
         removedAt = day?.items.firstIndex { $0.key == item.key } ?? 0
@@ -565,13 +568,16 @@ final class AppModel {
         removedTask?.cancel()
         undone.insert(item.key)
         putBackByHand.insert(item.key)
+        dayPresses += 1
+        newestUndo[item.key] = dayPresses
+        if !isOut(item), let row = newestList.first(where: { $0.key == item.key }) { day?.items.putBack(row, asIn: newestList) }
         keepDay(for: token)
         let (gen, mine) = (session, newestRemoval[item.key])
         Task {
             let failed = await send(CardAction(id: "reset", label: "", trip: item.key), token: token)
             guard gen == session, newestRemoval[item.key] == mine else { return }
             undone.remove(item.key)
-            if failed == nil { goneBefore[item.key] = nil }
+            if failed == nil { goneBefore[item.key] = nil } else { newestUndo[item.key] = nil }
             guard isOut(item) else { return }
             hideWhatIsOut()
             keepDay(for: token)
@@ -602,12 +608,12 @@ final class AppModel {
     }
 
     @discardableResult
-    private func send(_ action: CardAction, token: String, showingError: Bool = true) async -> String? {
+    private func send(_ action: CardAction, token: String, press: Int = 0) async -> String? {
         let gen = session
         let date = OfflineDay.sgtDate(ServerClock.now)
-        return await send(token: token, showingError: showingError) { api in
+        return await send(token: token) { api in
             let a = try await api.signal(action)
-            if gen == self.session { self.answered(action, on: date, for: token) }
+            if gen == self.session { self.answered(action, on: date, press: press, for: token) }
             return a
         }
     }
@@ -643,9 +649,11 @@ final class AppModel {
         }
         guard !signalling, let token = sameToken() else { return }
         signalling = true
+        dayPresses += 1
+        let press = dayPresses
         Task {
             defer { signalling = false }
-            await send(action, token: token)
+            await send(action, token: token, press: press)
         }
     }
 
@@ -1265,6 +1273,7 @@ final class AppModel {
         putBackByHand = []
         awayBefore = nil
         newestRemoval = [:]
+        newestUndo = [:]
         newestList = []
         reporting = false
         reported = nil
