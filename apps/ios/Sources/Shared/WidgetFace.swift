@@ -279,6 +279,13 @@ enum WidgetTiming {
         return OfflineDay.midnight(after: now)?.addingTimeInterval(1 - skew)
     }
 
+    static func listTurnsOld(listAt: Date?, listSkew: TimeInterval, large: Bool, now: Date) -> Date? {
+        guard large, let listAt else { return nil }
+        let onPhone = listAt.addingTimeInterval(TodayAge.widgetLongest - listSkew)
+        let entry = Date(timeIntervalSince1970: onPhone.timeIntervalSince1970.rounded(.up))
+        return entry > now ? entry : nil
+    }
+
     static func redraws(_ a: NextAnswer, now: Date, until: Date) -> [Date] {
         var out = [a.nextChange, a.staleAt, a.mode == "rest" ? nil : a.leaveAt, a.departure, a.card?.journey?.boardDate].compactMap { $0 }
         if a.phase == "riding", let ride = a.card?.ride {

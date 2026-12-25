@@ -4,6 +4,7 @@ enum TodayAge {
     static let longest: TimeInterval = 15 * 60
     static let widgetRefetch: TimeInterval = 60 * 60
     static let widgetLateness: TimeInterval = 2 * 60 * 60
+    static let widgetLongest = widgetRefetch + widgetLateness
     static let clockSlip: TimeInterval = 60
 
     static func isAhead(_ at: Date, of now: Date) -> Bool { at.timeIntervalSince(now) > clockSlip }
@@ -35,6 +36,6 @@ extension WidgetFace {
         let next = mode == .timetable ? answer : nil
         return TodayAge.isOld(
             listAt: listAt, now: listNow ?? now, oldNext: next.flatMap { $0.isPast(at: now) ? $0 : nil },
-            longest: TodayAge.widgetRefetch + TodayAge.widgetLateness)
+            longest: TodayAge.widgetLongest)
     }
 }

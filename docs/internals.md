@@ -4968,14 +4968,16 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   between the two clocks from when it came (`day.skew`), since a widget starts
   not knowing it. Another chip's
   card says nothing about it, and removing a class leaves its time alone.
-  The large widget follows the same rule whenever it is drawn, with no
-  timeline entry added for it, but it has one a second after midnight
-  (`WidgetTiming.dayEnd`), which leaves yesterday's list out, and its list lasts 3 hours, not 15 minutes. The
-  app reads that list again at most once an hour (`widgetRefetch`), in a
-  background refresh, so 15 minutes would leave it grey nearly always. The
-  2 hours to spare (`widgetLateness`) are for iOS, which only promises not to
-  run a refresh early: developers report runs from half an hour to six hours
-  late, and three to eight a day for an app opened daily. A judgement, not a
+  The large widget follows the same rule whenever it is drawn, but its list
+  lasts 3 hours, not 15 minutes. Its timeline has an entry for the moment the
+  list turns old (`WidgetTiming.listTurnsOld`), whichever chip is chosen, so it
+  goes grey then though no reload came, and one a second after midnight
+  (`WidgetTiming.dayEnd`), which leaves yesterday's list out. The app reads
+  that list again at most once an hour (`widgetRefetch`), in a background
+  refresh, so 15 minutes would leave it grey nearly always. The 2 hours to
+  spare (`widgetLateness`) are for iOS, which only promises not to run a
+  refresh early: developers report runs from half an hour to six hours late,
+  and three to eight a day for an app opened daily. A judgement, not a
   measurement of terminus.
 - **A removal that fails.** Classes come back where they were, in whatever
   order the failures arrive (`putBack`): each removal remembers the whole
