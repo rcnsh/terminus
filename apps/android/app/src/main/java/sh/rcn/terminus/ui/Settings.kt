@@ -1058,16 +1058,16 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
         (profile.trips.mapIndexed { i, t -> Triple(true, i, t) } + profile.manual.mapIndexed { i, t -> Triple(false, i, t) }).sortedWith(
             compareBy({ order.indexOf(it.third.day) }, { it.third.arriveByMin })
         )
+    val changed = changing?.let(profile::classWithKey)
     Group(classCount(all.size)) {
         for ((imported, i, t) in all) {
-            val key = "${if (imported) "t" else "m"}$i"
             val seen = profile.classAt(imported, i)
-            val expanded = changing == key
+            val expanded = changed == (imported to i)
             val state = stringResource(if (expanded) R.string.a11y_expanded else R.string.a11y_collapsed)
             Row(
                 Modifier.fillMaxWidth()
                     .clickable(role = Role.Button, onClickLabel = stringResource(R.string.a11y_change_stop, t.label)) {
-                        changing = if (expanded) null else key
+                        changing = if (expanded) null else profile.classKey(imported, i)
                     }
                     .semantics { stateDescription = state }
                     .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
@@ -1082,9 +1082,14 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
                         )
                     if (about.isNotEmpty()) Hint(about.joinToString(" · "))
                 }
-                RemoveButton({ if (seen != null) account.edit { it.removeClass(imported, i, seen) } })
+                RemoveButton({
+                    if (seen != null) {
+                        if (expanded) changing = null
+                        account.edit { it.removeClass(imported, i, seen) }
+                    }
+                })
             }
-            if (changing == key) {
+            if (expanded) {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
                     WherePicker(stringResource(R.string.change_stop, t.label), destinations, null) { d ->
                         if (d != null && seen != null) {

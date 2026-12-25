@@ -4760,7 +4760,11 @@ How `apps/android` behaves where the code alone doesn't say why
   this version doesn't know survive a save. Saves send `If-Match`; on a 412
   only this phone's changes are made again on the server's profile
   (`saveChanges`), and a change to a class that has gone meanwhile is
-  dropped (`missed`) rather than landing on a neighbour.
+  dropped (`missed`) rather than landing on a neighbour. The class whose
+  stop is being changed in Settings is kept as the class itself
+  (`classKey`: its JSON but for the stop, and which of several alike it
+  is), not as its row number, so removing another class leaves the picker
+  with its own, and removing that one closes it.
   `ProfileSaver` sends a tap at once and a run (the steppers) 400 ms after
   its last step or when its page is left, with one save in flight: changes
   made meanwhile go together in the next. In Settings a change says
