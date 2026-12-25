@@ -189,20 +189,11 @@ async function soonest(network, kept, event, wait = SLOW_MS) {
   event?.waitUntil(network.catch(() => {}));
   let timer;
   const slow = new Promise((ok) => {
-    timer = setTimeout(ok, wait, 'slow');
+    timer = setTimeout(ok, wait);
   });
-  const first = await Promise.race([
-    network.then(
-      (res) => ({ res }),
-      (err) => ({ err }),
-    ),
-    slow,
-  ]);
+  const first = await Promise.race([network.catch(() => {}), slow]);
   clearTimeout(timer);
-  if (first !== 'slow' && first.res) return first.res;
-  const copy = await kept();
-  if (copy) return copy;
-  return network;
+  return first ?? (await kept()) ?? network;
 }
 
 async function cacheFirst(req) {

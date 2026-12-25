@@ -7,6 +7,7 @@ import { mailName } from '../site/site.ts';
 import { isBeta, linkOrigin } from '../origin.ts';
 import { m } from '../i18n.ts';
 import { TTL } from '../config.ts';
+import { shortDigest } from '../http.ts';
 import { onlyCookie } from '../cookies.ts';
 import { kvMemo } from '../memo.ts';
 import { inBackground } from '../timing.ts';
@@ -75,10 +76,7 @@ export function newToken(): string {
   return b64url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
-export async function hashToken(token: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
+export const hashToken = (token: string): Promise<string> => shortDigest(token, 32);
 
 function newCode(alphabet: string): string {
   const under = 256 - (256 % alphabet.length);

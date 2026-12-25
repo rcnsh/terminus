@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { useLang, web } from './_web.mjs';
+import { drawn, visit } from './_app.mjs';
 import { INCIDENTS_KEPT } from '../../api/src/ops/monitor.ts';
 
 const { KEPT, MONTH_MS, duration, month } = await web('status/outages.js');
@@ -51,4 +52,53 @@ test('no numbers when the kept list is full and does not reach back 30 days: the
   assert.equal(month(recent.slice(1), NOW).count, KEPT - 1);
   const reaching = [...recent.slice(1), outage(MONTH_MS + DAY, MIN)];
   assert.equal(month(reaching, NOW).count, KEPT - 1);
+});
+
+const SINCE = '2026-10-08T01:00:00Z';
+const feedIs = (feed, more = {}) => ({ feed, since: SINCE, checkedAt: SINCE, checking: true, incidents: [], ...more });
+const FEEDS = {
+  up: feedIs('up'),
+  patchy: feedIs('patchy', { patchy: ['arrivals'] }),
+  down: feedIs('down', { cause: 'feed' }),
+};
+
+async function redrawn() {
+  await drawn();
+  await drawn();
+}
+
+async function openStatus(feed) {
+  const { load } = visit('https://terminus.run/status/', '<div id="state"></div><div id="road"></div><div id="history"></div>');
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { get: () => 800, configurable: true });
+  const page = { feed };
+  globalThis.fetch = async () => Response.json(FEEDS[page.feed]);
+  await load('status/status.js');
+  await redrawn();
+  const seen = () => [document.querySelector('#state h1').textContent, document.querySelector('#road .coming').getAttribute('transform')];
+  const becomes = async (next) => {
+    page.feed = next;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await redrawn();
+    return seen();
+  };
+  return { seen, becomes };
+}
+
+test('the status page’s bus is drawn where the feed’s state puts it, whichever state the page showed before', async () => {
+  const fresh = {};
+  for (const feed of Object.keys(FEEDS)) fresh[feed] = (await openStatus(feed)).seen();
+  assert.deepEqual(
+    Object.values(fresh).map(([headline]) => headline),
+    ['Live bus times are working', 'Live bus times are patchy', "NUS's live feed is down"],
+  );
+  assert.equal(new Set(Object.values(fresh).map(([, at]) => at)).size, 3, 'each state has its own place on the road');
+  for (const [from, to] of [
+    ['patchy', 'up'],
+    ['up', 'patchy'],
+    ['patchy', 'down'],
+    ['down', 'up'],
+  ]) {
+    const s = await openStatus(from);
+    assert.deepEqual(await s.becomes(to), fresh[to], `${from} to ${to}`);
+  }
 });

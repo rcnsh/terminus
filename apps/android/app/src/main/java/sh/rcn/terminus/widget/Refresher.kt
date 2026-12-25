@@ -55,6 +55,7 @@ import sh.rcn.terminus.UpdateRequired
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
 import sh.rcn.terminus.hour12
+import sh.rcn.terminus.pendingBroadcast
 import sh.rcn.terminus.setWhileIdle
 
 object Refresher {
@@ -259,12 +260,7 @@ object Refresher {
     }
 
     private fun redrawIntent(ctx: Context): PendingIntent =
-        PendingIntent.getBroadcast(
-            ctx,
-            1,
-            Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REDRAW),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        ctx.pendingBroadcast(1, Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REDRAW))
 
     fun active(ctx: Context): Boolean =
         Store(ctx).let {
@@ -386,20 +382,10 @@ object Refresher {
     }
 
     private fun alarmIntent(ctx: Context): PendingIntent =
-        PendingIntent.getBroadcast(
-            ctx,
-            0,
-            Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REFRESH),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        ctx.pendingBroadcast(0, Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REFRESH))
 
     private fun wakeIntent(ctx: Context): PendingIntent =
-        PendingIntent.getBroadcast(
-            ctx,
-            9,
-            Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REFRESH),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        ctx.pendingBroadcast(9, Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REFRESH))
 
     const val ACTION_REFRESH = "sh.rcn.terminus.REFRESH"
     const val ACTION_REDRAW = "sh.rcn.terminus.REDRAW"

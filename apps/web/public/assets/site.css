@@ -249,3 +249,32 @@ label { display: block; font-size: 0.875rem; color: var(--muted); margin: 12px 0
 .livery svg { display: block; width: 100%; height: 100%; }
 .livery-accent { fill: var(--accent-bright); }
 .livery-mark { position: absolute; left: 50%; bottom: 6px; width: 76px; height: 76px; transform: translateX(-50%); border-radius: 20px; box-shadow: 0 0 0 6px var(--surface); }
+
+.horizon .far { fill: var(--h-far); }
+.horizon .tree { fill: var(--h-tree); }
+.horizon .city { fill: var(--h-city); }
+.horizon .pole { stroke: var(--h-tree); stroke-width: 1.2; }
+.horizon .flag-red { fill: #ef3340; }
+.horizon .flag-white { fill: #f2efeb; }
+.horizon .near { fill: var(--bg); }
+.horizon .road { stroke: var(--h-road); stroke-width: 1.5; stroke-dasharray: 6 6; }
+.horizon .sun { display: none; fill: var(--sun); }
+.horizon .beam { opacity: 0.12; }
+:is(.horizon, .pull) .dim { opacity: 0.6; }
+.horizon .bus { fill: #24211e; }
+.horizon .stripe { fill: #d32f2f; }
+.horizon .win { fill: var(--h-win); }
+:is(.horizon, .pull) .tyre { fill: #151311; }
+.horizon .hub { fill: #8a847d; }
+:is(.horizon, .pull) .arch { fill: rgb(0 0 0 / 0.35); }
+:is(.horizon, .pull) .lamp { fill: #fef3c7; }
+:is(.horizon, .pull) .tail { fill: #ef4444; }
+.horizon .sign line { stroke: var(--h-post); stroke-width: 1.6; }
+.horizon .sign rect { fill: var(--h-post); }
+.horizon .sign .mark { fill: var(--h-post-ink); }
+.horizon :is(.coming, .driving, .parked) .body { fill: var(--svc); }
+.horizon :is(.coming, .driving, .parked) .band { fill: #fff; opacity: 0.85; }
+.horizon .coming.guess :is(.body, .arch) { fill: none; stroke: var(--svc); stroke-width: 1.2; stroke-linejoin: round; }
+.horizon .coming.guess .roof { stroke-width: 0.8; }
+.horizon .coming.guess .win { fill: none; stroke: var(--svc); stroke-width: 0.6; }
+.horizon .coming.guess :is(.band, .lamp, .tail) { display: none; }
