@@ -7,6 +7,7 @@ import { vapidKey } from './_keys.mjs';
 import worker from '../src/index.ts';
 import { MAX_DAY_TRIPS, Trip } from '../src/push/tripdo.ts';
 import { MAX_WATCHES } from '../src/accounts/accounts.ts';
+import { MAX_DAY_OUTCOMES } from '../src/accounts/outcomes.ts';
 
 const HELD = {
   profiles: 17_000,
@@ -188,7 +189,6 @@ test('an account with no email pairs only so many watches', async () => {
     const { code } = await w.must('POST', '/api/me/pair-code', {});
     return (await w.send('POST', '/api/pair', { code, name: 'Apple Watch' }, watch)).status;
   };
-  assert.equal(MAX_WATCHES, 5);
   for (let i = 0; i < MAX_WATCHES; i++) assert.equal(await pair(), 200, `watch ${i + 1}`);
   assert.notEqual(await pair(), 200, 'one too many');
   assert.equal(w.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE paired = 1').get().n, MAX_WATCHES);
@@ -205,4 +205,10 @@ test('a room code longer than any real one is no room, and the longest allowed n
   assert.equal(once[0].label.length, 40);
   await w.must('POST', '/api/me/choice', { trip: `${TODAY}:${atMin}:${once[0].to}`, pref: 'quiet', choice: 'accept' });
   assert.ok(w.held().trip_prefs < 500, `${w.held().trip_prefs} bytes`);
+});
+
+test('the limits an account is held by are the numbers the docs give', () => {
+  assert.equal(MAX_WATCHES, 5);
+  assert.equal(MAX_DAY_TRIPS, 32);
+  assert.equal(MAX_DAY_OUTCOMES, MAX_DAY_TRIPS);
 });

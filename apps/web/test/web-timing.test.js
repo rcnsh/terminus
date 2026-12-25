@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { useLang, web } from './_web.mjs';
 
 const {
+  FIX_FRESH_MS,
   FIX_LAST_MS,
   FIX_MOVED_M,
   MARK_GAP_MS,
@@ -63,6 +64,7 @@ test("fetched again at the card's sooner mark, when that's before the timed refr
 });
 
 test('never sooner than MARK_MIN_MS from now, nor MARK_GAP_MS after the last refresh a mark brought', () => {
+  assert.equal(MARK_MIN_MS, 5_000);
   assert.equal(wait(answer({ next: 1_000 })), MARK_MIN_MS);
   assert.equal(wait(answer({ next: -2_000, asOf: NOW - 10_000 })), MARK_MIN_MS);
   assert.equal(wait(answer({ next: 6_000 }), { markAt: NOW - 10_000 }), MARK_GAP_MS - 10_000);
@@ -86,6 +88,7 @@ const near = { ...fix, lat: 1.2969 };
 const far = { ...fix, lat: 1.2976 };
 
 test('the card waits at most a short grace for a fresh fix, then goes with the last one if it is recent', () => {
+  assert.equal(FIX_FRESH_MS, 60_000);
   assert.equal(fixToSend(near, fix, NOW), near);
   assert.equal(fixToSend(null, fix, NOW), null);
   const last = { ...fix, at: NOW - 9 * 60_000 };
