@@ -1,33 +1,9 @@
-import { Fragment, createContext, h, render } from '../vendor/preact-10.29.8/preact.mjs';
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-} from '../vendor/preact-10.29.8/hooks.mjs';
+import { h, render } from '../vendor/preact-10.29.8/preact.mjs';
+import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from '../vendor/preact-10.29.8/hooks.mjs';
 import htm from '../vendor/preact-10.29.8/htm.mjs';
 
 export const html = htm.bind(h);
-export {
-  Fragment,
-  createContext,
-  h,
-  render,
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-};
+export { render, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState };
 
 export function store(value) {
   const subs = new Set();
@@ -138,10 +114,6 @@ export function announce(text, { again = false } = {}) {
   el.textContent = '';
   clearTimeout(sayTimer);
   sayTimer = setTimeout(() => (el.textContent = text), 50);
-}
-
-export function refocusAfterRemove(button, fallback) {
-  noteRow(button)(fallback);
 }
 
 export function noteRow(button) {

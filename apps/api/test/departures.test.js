@@ -25,6 +25,43 @@ const board = (code, fetchedAt, svc, times, extra = {}) => ({
 
 const PGP = GRAPH.stops.find((s) => s.code === 'PGP');
 const leg = { svc: 'D2', hops: 5, off: undefined, to: { code: 'UTOWN', name: 'UTown' } };
+const rideS = 600;
+
+const leaveFor = (now, times, classAt, { walkS = 60, boardS = 0 } = {}) =>
+  leaveBy({
+    options: [{ svc: 'D2', stop: PGP, walkS, rideS, boardS, totalS: 0, fromMs: now, quality: 'scheduled', hops: 5 }],
+    candidates: [],
+    byStop: new Map([['PGP', board('PGP', now, 'D2', times)]]),
+    graph: GRAPH,
+    arriveBy: { atMs: classAt, venueWalkS: 0 },
+    walkAllS: null,
+    nowMs: now,
+  });
+
+const cardAt = (now) => {
+  const byStop = new Map([['PGP', board('PGP', now, 'D2', [])]]);
+  const candidates = [{ stop: PGP, distM: 0, walkS: 60, legs: [{ svc: 'D2', hops: 5, to: { code: 'UTOWN', name: 'UTown' } }] }];
+  const options = scoreOptions(GRAPH, candidates, byStop, now);
+  const f = { options, candidates, byStop, graph: GRAPH, arriveBy: null, walkAllS: null, nowMs: now };
+  return { options, f, departsAt: new Date(now + options[0].boardS * 1000).toISOString() };
+};
+
+const liveRow = (etaS, endsAt, eta) => ({
+  svc: 'D2',
+  etaS,
+  quality: 'live',
+  ambiguousBerth: false,
+  later: [],
+  color: null,
+  towards: [],
+  via: [],
+  crowd: null,
+  endsAt,
+  running: true,
+  eta,
+  laterText: null,
+  toText: '',
+});
 
 const NOW = at('2026-08-27T19:40');
 const LAST = at('2026-08-27T19:55');
@@ -39,18 +76,7 @@ test('an estimate counts the headway at the bus before it: past an hour, the car
   const card = NOW + s.boardS * 1000;
   assert.ok(card >= first.earliest && card <= first.latest, `${hhmmss(card)}: too late for the 19:55, so the bus after it`);
 
-  const rideS = 600;
-  const arriveBy = { atMs: at('2026-08-27T20:10') + (ON_TIME_SLACK_S + rideS) * 1000, venueWalkS: 0 };
-  const option = { svc: 'D2', stop: PGP, walkS: 60, rideS, boardS: 0, totalS: 0, fromMs: NOW, quality: 'scheduled', hops: 5 };
-  const l = leaveBy({
-    options: [option],
-    candidates: [],
-    byStop: new Map([['PGP', board('PGP', NOW, 'D2', [at('2026-08-27T19:42'), LAST])]]),
-    graph: GRAPH,
-    arriveBy,
-    walkAllS: null,
-    nowMs: NOW,
-  });
+  const l = leaveFor(NOW, [at('2026-08-27T19:42'), LAST], at('2026-08-27T20:10') + (ON_TIME_SLACK_S + rideS) * 1000);
   assert.equal(hhmmss(Date.parse(l.arrive) - rideS * 1000), '20:02:04', 'a class whose latest bus is at 20:10: the 20:02:04, not 20:05:44');
 });
 
@@ -64,18 +90,7 @@ test('with no live times, the card and the leave-by read one window: the card it
   const s = scoreLeg(GRAPH, leg, sa, now, 80);
   assert.equal(hhmmss(now + s.boardS * 1000), '22:53:10', 'the middle of what is left');
 
-  const rideS = 600;
-  const option = { svc: 'D2', stop: PGP, walkS: 60, rideS, boardS: s.boardS, totalS: 0, fromMs: now, quality: 'scheduled', hops: 5 };
-  const arriveBy = { atMs: at('2026-08-27T23:30'), venueWalkS: 0 };
-  const l = leaveBy({
-    options: [option],
-    candidates: [],
-    byStop: new Map([['PGP', sa]]),
-    graph: GRAPH,
-    arriveBy,
-    walkAllS: null,
-    nowMs: now,
-  });
+  const l = leaveFor(now, [], at('2026-08-27T23:30'), { boardS: s.boardS });
   assert.equal(hhmmss(Date.parse(l.board)), '22:46:20');
   assert.equal(hhmmss(Date.parse(l.arrive) - rideS * 1000), '23:00:00', 'counted on the end, not a headway past the close');
 });
@@ -90,19 +105,8 @@ test('before the service starts, the first bus is due within a headway of the st
   const s = scoreLeg(GRAPH, leg, board('PGP', late, 'D2', []), late, 600, { openBy: at('2026-08-27T08:00') });
   assert.equal(hhmmss(late + s.boardS * 1000), '07:21:06', "what's left of the first window, not a headway from reaching the stop");
 
-  const rideS = 600;
   const latestBoard = at('2026-08-27T09:50');
-  const arriveBy = { atMs: latestBoard + (ON_TIME_SLACK_S + rideS) * 1000, venueWalkS: 0 };
-  const leave = (nowMs) =>
-    leaveBy({
-      options: [{ svc: 'D2', stop: PGP, walkS: 60, rideS, boardS: 0, totalS: 0, fromMs: nowMs, quality: 'scheduled', hops: 5 }],
-      candidates: [],
-      byStop: new Map([['PGP', board('PGP', nowMs, 'D2', [])]]),
-      graph: GRAPH,
-      arriveBy,
-      walkAllS: null,
-      nowMs,
-    });
+  const leave = (nowMs) => leaveFor(nowMs, [], latestBoard + (ON_TIME_SLACK_S + rideS) * 1000);
   const [early, running] = [leave(now), leave(at('2026-08-27T07:16'))];
   assert.deepEqual([early.board, early.arrive], [running.board, running.arrive], 'from 06:30 as from 07:16 once D2 runs');
   assert.equal(Date.parse(early.arrive) - rideS * 1000, latestBoard, 'a whole headway ending at the latest bus');
@@ -120,22 +124,7 @@ test('no estimate is due after the service closes: the bus before the close was 
     ['live'],
   );
   const all = departuresFrom(GRAPH, board('PGP', now, 'D2', [at('2026-08-27T22:50')]), 'D2', { now, from: now });
-  const r = {
-    svc: 'D2',
-    etaS: 600,
-    quality: 'live',
-    ambiguousBerth: false,
-    later: [],
-    color: null,
-    towards: [],
-    via: [],
-    crowd: null,
-    endsAt: new Date(at('2026-08-27T23:00')).toISOString(),
-    running: true,
-    eta: '10 min',
-    laterText: null,
-    toText: '',
-  };
+  const r = liveRow(600, new Date(at('2026-08-27T23:00')).toISOString(), '10 min');
   assert.deepEqual(nearbyRow(r, now, all).later, [], "nor on Nearby, whose row would run on to tomorrow's first buses");
 });
 
@@ -150,34 +139,15 @@ test('with its hours unknown, a service is guessed for, as far as a day ahead un
   const far = departuresFrom(unknown, board('PGP', NOW, 'D2', []), 'D2', { now: NOW, from: NOW, until: NOW + 2 * 86_400_000 });
   assert.ok(far.at(-1).latest > NOW + 2 * 86_400_000 - 3600_000, 'a class two days off asks up to its latest board');
 
-  const r = {
-    svc: 'D2',
-    etaS: (LAST - NOW) / 1000,
-    quality: 'live',
-    ambiguousBerth: false,
-    later: [],
-    color: null,
-    towards: [],
-    via: [],
-    crowd: null,
-    endsAt: null,
-    running: true,
-    eta: '15 min',
-    laterText: null,
-    toText: '',
-  };
+  const r = liveRow((LAST - NOW) / 1000, null, '15 min');
   assert.equal(nearbyRow(r, NOW, ds).later.length, 2, 'Nearby, with no end to the service, still gets its third bus');
 });
 
 test("the card's bus is found among the departures by which bus it is, though its time is the middle of its window", () => {
   const now = at('2026-08-27T16:00');
-  const byStop = new Map([['PGP', board('PGP', now, 'D2', [])]]);
-  const candidates = [{ stop: PGP, distM: 0, walkS: 60, legs: [{ svc: 'D2', hops: 5, to: { code: 'UTOWN', name: 'UTown' } }] }];
-  const options = scoreOptions(GRAPH, candidates, byStop, now);
+  const { options, f, departsAt } = cardAt(now);
   const best = options[0];
   assert.equal(best.quality, 'scheduled');
-  const f = { options, candidates, byStop, graph: GRAPH, arriveBy: null, walkAllS: null, nowMs: now };
-  const departsAt = new Date(now + best.boardS * 1000).toISOString();
   const all = departures(f, now + 3600_000);
   assert.equal(departureOf(all, best), all[0]);
   assert.ok(Date.parse(departsAt) - Date.parse(all[0].board) > SAME_BUS_MS, "further from its window's start than the feed moves a bus");
@@ -188,15 +158,11 @@ test("the card's bus is found among the departures by which bus it is, though it
 
 test('a departure is known by its identity, not by which object it is: a copy is the same bus, and the identity stays inside', () => {
   const now = at('2026-08-27T16:00');
-  const byStop = new Map([['PGP', board('PGP', now, 'D2', [])]]);
-  const candidates = [{ stop: PGP, distM: 0, walkS: 60, legs: [{ svc: 'D2', hops: 5, to: { code: 'UTOWN', name: 'UTown' } }] }];
-  const options = scoreOptions(GRAPH, candidates, byStop, now);
-  const f = { options, candidates, byStop, graph: GRAPH, arriveBy: null, walkAllS: null, nowMs: now };
+  const { options, f, departsAt } = cardAt(now);
   const all = departures(f, now + 3600_000);
   const copies = all.map((l) => ({ ...l }));
   assert.deepEqual(departureOf(copies, options[0]), all[0]);
 
-  const departsAt = new Date(now + options[0].boardS * 1000).toISOString();
   const later = withSteps({ departsAt, leave: null }, f, { trip: 'to:UTOWN', target: null }, false, now).steps.later;
   const s = withSteps({ departsAt, leave: null }, f, { trip: 'to:UTOWN', target: later }, false, now);
   assert.equal(s.leave.board, later.board);
@@ -245,37 +211,17 @@ test("before the service starts, the windows around a chosen bus meet the start'
 
 test("tomorrow morning's class leave-by is the same whether or not the feed lists a bus tonight", () => {
   const now = at('2026-08-27T22:40');
-  const rideS = 600;
-  const arriveBy = { atMs: at('2026-08-28T07:50') + (ON_TIME_SLACK_S + rideS) * 1000, venueWalkS: 0 };
-  const leaveFor = (times) =>
-    leaveBy({
-      options: [{ svc: 'D2', stop: PGP, walkS: 60, rideS, boardS: 0, totalS: 0, fromMs: now, quality: 'scheduled', hops: 5 }],
-      candidates: [],
-      byStop: new Map([['PGP', board('PGP', now, 'D2', times)]]),
-      graph: GRAPH,
-      arriveBy,
-      walkAllS: null,
-      nowMs: now,
-    });
-  const empty = leaveFor([]);
+  const classAt = at('2026-08-28T07:50') + (ON_TIME_SLACK_S + rideS) * 1000;
+  const empty = leaveFor(now, [], classAt);
   assert.equal(hhmmss(Date.parse(empty.arrive) - rideS * 1000), '07:50:00', 'a window that ends at the latest you can board');
-  assert.deepEqual(leaveFor([at('2026-08-27T22:50')]), empty);
+  assert.deepEqual(leaveFor(now, [at('2026-08-27T22:50')], classAt), empty);
 });
 
 test('a class a day or more ahead counts on a window that ends at the latest you can board, however far off', () => {
   const now = at('2026-08-27T10:00');
-  const rideS = 600;
   for (const day of ['2026-08-28', '2026-08-29']) {
     const latest = at(`${day}T13:40`);
-    const l = leaveBy({
-      options: [{ svc: 'D2', stop: PGP, walkS: 60, rideS, boardS: 0, totalS: 0, fromMs: now, quality: 'scheduled', hops: 5 }],
-      candidates: [],
-      byStop: new Map([['PGP', board('PGP', now, 'D2', [])]]),
-      graph: GRAPH,
-      arriveBy: { atMs: latest + (ON_TIME_SLACK_S + rideS) * 1000, venueWalkS: 0 },
-      walkAllS: null,
-      nowMs: now,
-    });
+    const l = leaveFor(now, [], latest + (ON_TIME_SLACK_S + rideS) * 1000);
     assert.equal(Date.parse(l.arrive) - rideS * 1000, latest, day);
     assert.equal(latest - Date.parse(l.board), Math.max(60, headwayFor(GRAPH, 'D2', latest - 1)) * 1000, `${day}: a headway before it`);
   }
@@ -304,11 +250,7 @@ test("a trip's second bus a day or more ahead is looked for from when the first 
 
 test('with no live times and no class, a bus chosen with "Later" stays chosen as the card\'s own bus comes up to it', () => {
   const answerAt = (now, target) => {
-    const byStop = new Map([['PGP', board('PGP', now, 'D2', [])]]);
-    const candidates = [{ stop: PGP, distM: 0, walkS: 60, legs: [{ svc: 'D2', hops: 5, to: { code: 'UTOWN', name: 'UTown' } }] }];
-    const options = scoreOptions(GRAPH, candidates, byStop, now);
-    const f = { options, candidates, byStop, graph: GRAPH, arriveBy: null, walkAllS: null, nowMs: now };
-    const departsAt = new Date(now + options[0].boardS * 1000).toISOString();
+    const { f, departsAt } = cardAt(now);
     const leave = leaveBy(f);
     return { leave, ...withSteps({ departsAt, leave }, f, { trip: 'to:UTOWN', target }, false, now) };
   };
@@ -331,11 +273,7 @@ test('a chosen bus from long ago is no guide to the estimates', () => {
 
 test('with a bus chosen and no live times, the card\'s own bus is still the one "Later" counts from', () => {
   const now = at('2026-08-27T16:00');
-  const byStop = new Map([['PGP', board('PGP', now, 'D2', [])]]);
-  const candidates = [{ stop: PGP, distM: 0, walkS: 60, legs: [{ svc: 'D2', hops: 5, to: { code: 'UTOWN', name: 'UTown' } }] }];
-  const options = scoreOptions(GRAPH, candidates, byStop, now);
-  const f = { options, candidates, byStop, graph: GRAPH, arriveBy: null, walkAllS: null, nowMs: now };
-  const departsAt = new Date(now + options[0].boardS * 1000).toISOString();
+  const { f, departsAt } = cardAt(now);
   const target = { svc: 'D2', stop: 'PGP', board: '2026-08-27T08:58:58Z' };
   const s = withSteps({ departsAt, leave: null }, f, { trip: 'to:UTOWN', target }, false, now);
   const later = s.steps?.later;
@@ -376,35 +314,15 @@ test('the first bus after the start waits for it, however many headways in you r
 
 test('late for a class, a bus you reach after the service starts is "leave now", not a wait for the start', () => {
   const now = at('2026-08-27T07:10');
-  const rideS = 600;
   const walkS = (at('2026-08-27T07:23') - now) / 1000 - readyS({ walkS: 0 });
-  const arriveBy = { atMs: at('2026-08-27T07:30'), venueWalkS: 0 };
-  const l = leaveBy({
-    options: [{ svc: 'D2', stop: PGP, walkS, rideS, boardS: 0, totalS: 0, fromMs: now, quality: 'scheduled', hops: 5 }],
-    candidates: [],
-    byStop: new Map([['PGP', board('PGP', now, 'D2', [])]]),
-    graph: GRAPH,
-    arriveBy,
-    walkAllS: null,
-    nowMs: now,
-  });
+  const l = leaveFor(now, [], at('2026-08-27T07:30'), { walkS });
   assert.equal(l.at, new Date(now).toISOString().replace('.000Z', 'Z'));
 });
 
 test('with no live times, a class less than a headway off is not counted on the part of a window left', () => {
   const now = at('2026-08-27T16:00');
-  const rideS = 600;
   const from = now + readyS({ walkS: 60 }) * 1000;
-  const arriveBy = { atMs: from + 120_000 + (ON_TIME_SLACK_S + rideS) * 1000, venueWalkS: 0 };
-  const l = leaveBy({
-    options: [{ svc: 'D2', stop: PGP, walkS: 60, rideS, boardS: 0, totalS: 0, fromMs: now, quality: 'scheduled', hops: 5 }],
-    candidates: [],
-    byStop: new Map([['PGP', board('PGP', now, 'D2', [])]]),
-    graph: GRAPH,
-    arriveBy,
-    walkAllS: null,
-    nowMs: now,
-  });
+  const l = leaveFor(now, [], from + 120_000 + (ON_TIME_SLACK_S + rideS) * 1000);
   assert.equal(
     Date.parse(l.arrive) - rideS * 1000,
     from + Math.max(60, headwayFor(GRAPH, 'D2', from)) * 1000,
@@ -414,18 +332,14 @@ test('with no live times, a class less than a headway off is not counted on the 
 
 test('a chosen bus that has left lines up nothing: the steps are as if none was chosen', () => {
   const now = at('2026-08-27T16:00');
-  const byStop = new Map([['PGP', board('PGP', now, 'D2', [])]]);
-  const candidates = [{ stop: PGP, distM: 0, walkS: 60, legs: [{ svc: 'D2', hops: 5, to: { code: 'UTOWN', name: 'UTown' } }] }];
-  const options = scoreOptions(GRAPH, candidates, byStop, now);
-  const f = { options, candidates, byStop, graph: GRAPH, arriveBy: null, walkAllS: null, nowMs: now };
+  const { f, departsAt } = cardAt(now);
   const gone = { svc: 'D2', stop: 'PGP', board: new Date(now - 10_000).toISOString().replace('.000Z', 'Z') };
   assert.deepEqual(departures(f, now + 3600_000, gone), departures(f, now + 3600_000, null));
-  const departsAt = new Date(now + options[0].boardS * 1000).toISOString();
   const steps = (target) => withSteps({ departsAt, leave: null }, f, { trip: 'to:UTOWN', target }, false, now).steps;
   assert.deepEqual(steps(gone), steps(null));
 });
 
-function classSteps(svc, code, now, classAt, rideS = 600) {
+function classSteps(svc, code, now, classAt) {
   const option = {
     svc,
     stop: GRAPH.stops.find((s) => s.code === code),
@@ -462,9 +376,8 @@ test('a class days ahead steps among the buses on its day, either side of its le
 });
 
 test("on K, a class's Earlier and Later are the windows either side of its leave-by's, not overlapping it", () => {
-  const rideS = 600;
   for (const cls of ['2026-08-27T11:10', '2026-08-27T11:25', '2026-08-27T12:30']) {
-    const { leave, steps } = classSteps('K', 'PGP', at('2026-08-27T10:00'), at(cls), rideS);
+    const { leave, steps } = classSteps('K', 'PGP', at('2026-08-27T10:00'), at(cls));
     const end = Date.parse(leave.arrive) - rideS * 1000;
     if (steps.earlier) assert.ok(Date.parse(steps.earlier.board) < Date.parse(leave.board), `${cls}: Earlier before the leave-by`);
     if (steps.later)
@@ -477,10 +390,9 @@ test("on K, a class's Earlier and Later are the windows either side of its leave
 test("a class whose latest bus is under a headway off: the steps are the windows after the leave-by's late one", () => {
   const now = at('2026-08-27T10:00');
   const ready = now + readyS({ walkS: 60 }) * 1000;
-  const rideS = 600;
   for (const afterS of [30, 120, 300]) {
     const classAt = ready + afterS * 1000 + (ON_TIME_SLACK_S + rideS) * 1000;
-    const { leave, steps } = classSteps('D2', 'PGP', now, classAt, rideS);
+    const { leave, steps } = classSteps('D2', 'PGP', now, classAt);
     const end = Date.parse(leave.arrive) - rideS * 1000;
     assert.ok(steps.later, `${afterS} s: a later bus`);
     assert.ok(
@@ -493,8 +405,7 @@ test("a class whose latest bus is under a headway off: the steps are the windows
 test("a class's Earlier is never a window cut short at when you reach the stop: its bus may have gone", () => {
   const now = at('2026-08-27T10:00');
   const ready = now + readyS({ walkS: 60 }) * 1000;
-  const rideS = 600;
-  const { leave, steps } = classSteps('D2', 'PGP', now, ready + 600_000 + (ON_TIME_SLACK_S + rideS) * 1000, rideS);
+  const { leave, steps } = classSteps('D2', 'PGP', now, ready + 600_000 + (ON_TIME_SLACK_S + rideS) * 1000);
   const h = headwayFor(GRAPH, 'D2', now) * 1000;
   if (steps.earlier)
     assert.ok(Date.parse(leave.board) - Date.parse(steps.earlier.board) >= h, `Earlier from ${hhmmss(Date.parse(steps.earlier.board))}`);

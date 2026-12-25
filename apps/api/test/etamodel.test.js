@@ -13,7 +13,6 @@ import {
   buildTable,
   earlyS,
   earlyShare,
-  busStates,
   casesOf,
   causeOf,
   errorStats,
@@ -35,6 +34,8 @@ import {
   segmentS,
   segmentsOf,
   slotOf,
+  stateIndex,
+  statesAt,
   steadyS,
   wentBy,
   whyOf,
@@ -265,6 +266,7 @@ test("the model's cases never use a segment driven after the question", () => {
 });
 
 test('a bus is where it was last seen to be, and only from when that could be known', () => {
+  const busStates = (passings, svc, t, lagMs) => statesAt(stateIndex(passings, lagMs), svc, t);
   const passings = [at('A', 0), at('B', 60), { ...at('C', 150), seen: T0 + 170 * S }, at('A', 0, 'PA2')];
   assert.deepEqual(busStates(passings, 'L', T0 + 160 * S, 30_000), [
     { plate: 'PA1', stop: 'B', t: T0 + 60 * S },
