@@ -76,5 +76,3 @@ export function dexoptStatus(dump, packageName) {
   const after = dump.split(`[${packageName}]`)[1];
   return /\[status=([\w-]+)\]/.exec(after ?? '')?.[1] ?? 'unknown';
 }
-
-export const sumOf = (waits, field) => Object.values(waits).reduce((total, wait) => total + wait[field], 0);

@@ -338,15 +338,12 @@ function keepTiles(cache, etag) {
     try {
       const res = await fetch(TILES, { cache: 'no-store', priority: 'low', headers: etag ? { 'if-none-match': etag } : {} });
       const kept = await cache.match(TILES);
-      if (res.status === 304 && kept) {
-        const headers = new Headers(kept.headers);
+      const body = res.status === 200 ? res : res.status === 304 && kept;
+      if (body) {
+        const headers = new Headers(body.headers);
         headers.set('x-terminus-kept', String(Date.now()));
-        await cache.put(TILES, new Response(await kept.blob(), { headers }));
-      } else if (res.status === 200) {
-        const headers = new Headers(res.headers);
-        headers.set('x-terminus-kept', String(Date.now()));
-        await cache.put(TILES, new Response(await res.blob(), { headers }));
-        tilesBlob = null;
+        await cache.put(TILES, new Response(await body.blob(), { headers }));
+        if (body === res) tilesBlob = null;
       }
     } catch {
     } finally {
@@ -565,9 +562,7 @@ self.addEventListener('push', (event) => {
   let nudge = {};
   try {
     nudge = event.data?.json() ?? {};
-  } catch {
-    nudge = {};
-  }
+  } catch {}
   event.waitUntil(nudge.kind === 'term' ? notifyTerm(nudge) : notifyFromCard(Boolean(nudge.urgent)));
 });
 
@@ -590,16 +585,12 @@ async function notifyFromCard(urgent) {
       signal: AbortSignal.timeout?.(PUSH_CARD_MS),
     });
     a = res.ok ? await res.json() : null;
-  } catch {
-    a = null;
-  }
+  } catch {}
   if (!a?.card) {
     let chosen = null;
     try {
       chosen = (await self.cookieStore?.get('terminus-lang'))?.value ?? null;
-    } catch {
-      chosen = null;
-    }
+    } catch {}
     const zh = chosen === 'zh' || (chosen !== 'en' && /^zh/i.test(self.navigator.language ?? ''));
     const body = zh ? '你的行程有变化。打开 terminus 查看。' : 'Your trip has changed. Open terminus to see it.';
     return self.registration.showNotification('terminus', { body, tag: 'trip', icon: '/assets/icons/icon-192.png' });

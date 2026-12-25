@@ -1,4 +1,4 @@
-import { Fill, MARK, announce, focusSoon, html, useEffect, useRef, useState } from '../assets/ui.js';
+import { Fill, MARK, announce, focusSoon, html, useEffect, useInterval, useRef, useState } from '../assets/ui.js';
 import { api, hour12, sentences, serverNow, sgtDate, t } from './dom.js';
 import { lists } from './profile.js';
 import { Journey, JourneySkeleton, spokenJourney, startsAt } from './journey.js';
@@ -53,17 +53,14 @@ export const leaveHead = (a) => (a.card.phase !== 'waiting' && serverNow() >= Da
 
 export const leaveText = (a) => [leaveHead(a), a.card.leaveVia].filter(Boolean).join(' · ');
 
-function useEverySecond(from) {
+function useNowEvery(ms) {
   const [now, setNow] = useState(serverNow());
-  useEffect(() => {
-    const id = setInterval(() => setNow(serverNow()), 1_000);
-    return () => clearInterval(id);
-  }, [from]);
+  useInterval(() => setNow(serverNow()), ms);
   return now;
 }
 
 function Countdown({ at }) {
-  const now = useEverySecond(at);
+  const now = useNowEvery(1_000);
   const left = Math.floor((Date.parse(at) - now) / 1000);
   const text =
     left > 60
@@ -97,18 +94,13 @@ function spoken(a, now) {
 }
 
 function SayCard({ a }) {
-  const [now, setNow] = useState(serverNow());
-  useEffect(() => {
-    const id = setInterval(() => setNow(serverNow()), 5_000);
-    return () => clearInterval(id);
-  }, []);
-  return html`<${Say} text=${spoken(a, now)} />`;
+  return html`<${Say} text=${spoken(a, useNowEvery(5_000))} />`;
 }
 
 export const signal = (body) => api(`/api/me/signal${hour12() ? '?h12=1' : ''}`, { method: 'POST', body });
 
 function LeaveBy({ a, late }) {
-  const now = useEverySecond(a.leave.at);
+  const now = useNowEvery(1_000);
   const left = a.card.phase === 'waiting' ? 0 : Math.floor((Date.parse(a.leave.at) - now) / 1000);
   return html`
     <h2 class=${`big${late}`}>${leaveHead(a)}</h2>
@@ -318,9 +310,8 @@ export function Card({
   const steps = html`<${StepBus} a=${a} onSend=${onSend} />`;
   const row = html`${chips && html`<${Chips} a=${a} />`}<${SayCard} a=${a} />`;
   if (isStale(a)) return html`<${OldCard} a=${a} sky=${sky} failed=${failed}>${actions}${row}<//>`;
-  if (a.mode === 'rest' || a.mode === 'free')
+  if (a.mode === 'rest' || a.mode === 'free' || a.arrived)
     return html`<${DayDone} a=${a} night=${a.mode === 'rest'} sky=${sky} onPlace=${onPlace}>${actions}${row}<//>`;
-  if (a.arrived) return html`<${DayDone} a=${a} night=${false} sky=${sky} onPlace=${onPlace}>${actions}${row}<//>`;
   if (a.card?.journey) {
     return html`<div class="widget"><${Journey} a=${a} sky=${sky} lead=${html`<${Phase} a=${a} />`} steps=${steps} />${actions}${row}</div>`;
   }

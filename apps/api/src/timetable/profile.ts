@@ -3,8 +3,6 @@ import { sgt } from '../config.ts';
 import { cutText, wholeText } from '../text.ts';
 import type { Timing, Why } from '../types.ts';
 import type { Upcoming } from '../answer/card.ts';
-
-export type { Timing };
 import { isoSeconds } from '../answer/format.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
 import { PACES, type Pace } from '../answer/walk.ts';
@@ -602,8 +600,6 @@ export function upcomingClass(
   };
 }
 
-export type OnTime = 'on-time' | 'tight' | 'late';
-
 export const ON_TIME_SLACK_S = 180;
 
 export const MAX_VENUE_WALK_S = 20 * 60;
@@ -626,7 +622,7 @@ export function timingFor(
   const classAt = classStartMs(trip, nowMs);
   const reachMs = Date.parse(arriveAtIso) + walkToVenueS * 1000;
   const slackS = Math.round((classAt - reachMs) / 1000);
-  const status: OnTime = slackS >= ON_TIME_SLACK_S ? 'on-time' : slackS >= 0 ? 'tight' : 'late';
+  const status: Timing['status'] = slackS >= ON_TIME_SLACK_S ? 'on-time' : slackS >= 0 ? 'tight' : 'late';
   const text =
     status === 'late'
       ? m().lateBy(Math.max(1, Math.round(-slackS / 60)))

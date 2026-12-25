@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import tls from 'node:tls';
 import vm from 'node:vm';
 import { gunzipSync } from 'node:zlib';
-import { Waits, buildIn, dexoptStatus, readLine, refusedIn, sumOf } from '../../../scripts/perf/android-log.mjs';
+import { Waits, buildIn, dexoptStatus, readLine, refusedIn } from '../../../scripts/perf/android-log.mjs';
 import { Canary } from '../../../scripts/perf/canary.mjs';
 import { atEdge, cacheControlFor, encodingFor, parseHeaderRules } from '../../../scripts/perf/edge.mjs';
 import {
@@ -660,7 +660,6 @@ test('the compile state is the one of the package asked about', () => {
     '[sh.rcn.other]\n  arm64: [status=verify] [reason=install]\n[sh.rcn.terminus.dev]\n  arm64: [status=speed-profile] [reason=cmdline]\n';
   assert.equal(dexoptStatus(dump, 'sh.rcn.terminus.dev'), 'speed-profile');
   assert.equal(dexoptStatus(dump, 'sh.rcn.absent'), 'unknown');
-  assert.equal(sumOf({ open: { ms: 200 }, start: { ms: 111 } }, 'ms'), 311);
 });
 
 function fakeCanary() {

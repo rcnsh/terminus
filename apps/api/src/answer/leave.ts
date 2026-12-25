@@ -42,39 +42,14 @@ interface Leg {
     stop: { code: string; name: string };
     crossS: number;
     rideS: number;
-    to?: { code: string; name: string };
   };
 }
-
-const changeLeg = (o: ScoredOption): Leg['change'] =>
-  o.change
-    ? {
-        svc: o.change.svc,
-        at: o.change.at,
-        stop: o.change.stop,
-        crossS: o.change.crossS,
-        rideS: o.change.rideS,
-        ...(o.to ? { to: o.to } : {}),
-      }
-    : undefined;
-
-const legOf = (o: ScoredOption): Leg => ({
-  svc: o.svc,
-  stop: o.stop,
-  walkS: o.walkS,
-  ...(o.here ? { here: true as const } : {}),
-  rideS: o.rideS,
-  off: o.off,
-  to: o.to,
-  ...paidOf(o),
-  ...(o.change ? { change: changeLeg(o) } : {}),
-});
 
 const fareMs = (leg: { paid?: true }) => (leg.paid ? PUBLIC.fareWorthS * 1000 : 0);
 const paidOf = (leg: { svc: string; paid?: true }) =>
   leg.paid ? { paid: true as const, ...(leg.svc !== svcName(leg.svc) ? { route: leg.svc } : {}) } : {};
 
-const venueWalkOf = (arriveBy: ArriveBy, leg: Leg) => arriveBy.walkByStopS?.[(leg.change?.to ?? leg.to)?.code ?? ''] ?? arriveBy.venueWalkS;
+const venueWalkOf = (arriveBy: ArriveBy, leg: Leg) => arriveBy.walkByStopS?.[leg.to?.code ?? ''] ?? arriveBy.venueWalkS;
 
 type Ranked = Leave & { ms: number; worth: number; opens: boolean };
 const unranked = ({ ms: _ms, worth: _worth, opens: _opens, ...leave }: Ranked): Leave => leave;
@@ -126,7 +101,7 @@ export function leaveBy(f: LeaveInput): Leave | null {
     };
   }
 
-  const legs: Leg[] = f.options.length ? f.options.map(legOf) : fallbackLegs(f.candidates, f.graph);
+  const legs: Leg[] = f.options.length ? f.options : fallbackLegs(f.candidates, f.graph);
   let onTime: Ranked | null = null;
   let late: (Ranked & { reach: number }) | null = null;
   for (const leg of legs) {
@@ -191,7 +166,6 @@ function leavingBy(graph: Graph, sb: ServiceBoard, svc: string, fromMs: number, 
 
 interface Bus {
   atStop: number;
-  board: number;
   latest: number;
   estimated: boolean;
   stale: boolean;
@@ -200,7 +174,6 @@ interface Bus {
 
 const busOf = (d: Departure): Bus => ({
   atStop: d.earliest,
-  board: d.earliest,
   latest: d.latest,
   estimated: d.kind === 'estimate',
   stale: d.kind === 'stale',
@@ -221,10 +194,10 @@ function forLeg(
   const arriveAfter = (boardMs: number) => boardMs + (leg.rideS + venueWalkS) * 1000;
   const earliest = nowMs + readyS(leg) * 1000;
   const at = (d: Departure, late: boolean, note: string | null): LegLeave => {
-    const { atStop, board, latest, estimated, stale, opens } = busOf(d);
+    const { atStop, latest, estimated, stale, opens } = busOf(d);
     return {
       ms: atStop - walk,
-      board,
+      board: atStop,
       arrive: arriveAfter(latest),
       estimated,
       stale,
@@ -266,7 +239,7 @@ const changeOf = (t: NonNullable<Leg['change']>, reachMs: number, b2: Bus): BusC
   stopCode: t.stop.code,
   ...(t.crossS > 0 ? { crossS: t.crossS } : {}),
   reach: isoSeconds(reachMs),
-  board: isoSeconds(b2.board),
+  board: isoSeconds(b2.atStop),
   rideS: t.rideS,
   estimated: b2.estimated || b2.stale,
 });
@@ -288,7 +261,7 @@ function forTransfer(
 
   const done = (b1: Bus, b2: Bus, late: boolean): LegLeave => ({
     ms: b1.atStop - walk,
-    board: b1.board,
+    board: b1.atStop,
     arrive: after(b2),
     estimated: b1.estimated || b2.estimated,
     stale: b1.stale || b2.stale,
@@ -331,7 +304,7 @@ const CLASS_LOOKBACK_MS = 3 * 3_600_000;
 
 export function departures(f: LeaveInput, untilMs: number, anchor?: { svc: string; stop: string; board: string } | null): Departing[] {
   const legs: Array<{ leg: Leg; endS: number }> = f.options.length
-    ? f.options.map((o) => ({ leg: legOf(o), endS: f.endWalk?.(o) ?? 0 }))
+    ? f.options.map((o) => ({ leg: o, endS: f.endWalk?.(o) ?? 0 }))
     : f.arriveBy
       ? fallbackLegs(f.candidates, f.graph).map((leg) => ({ leg, endS: 0 }))
       : [];
@@ -375,7 +348,7 @@ export function departures(f: LeaveInput, untilMs: number, anchor?: { svc: strin
         svc: svcName(leg.svc),
         stop: shortStop(leg.stop.name),
         stopCode: leg.stop.code,
-        board: isoSeconds(b.board),
+        board: isoSeconds(b.atStop),
         arrive: isoSeconds(t && b2 ? b2.latest + (t.rideS + onS) * 1000 : b.latest + (leg.rideS + onS) * 1000),
         note: null,
         walkS: leg.walkS,

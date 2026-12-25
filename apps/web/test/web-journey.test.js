@@ -14,7 +14,6 @@ function answers() {
     ['en', ANSWERS],
     ['zh', new URL('zh/', ANSWERS)],
   ]) {
-    if (!fs.existsSync(dir)) continue;
     for (const f of fs
       .readdirSync(dir)
       .filter((f) => f.endsWith('.json'))

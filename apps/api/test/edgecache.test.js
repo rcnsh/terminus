@@ -18,13 +18,19 @@ const options = (over = {}) => ({
   ...over,
 });
 
-test('a cache that cannot be written to still serves the good answer, and marks no failure', async () => {
-  const cache = installGlobals(null);
+function beforePut(cache, url, fn) {
   const put = cache.put.bind(cache);
   cache.put = async (req, res) => {
-    if ((typeof req === 'string' ? req : req.url) === 'https://terminus.internal/test/A') throw new Error('cache write failed');
+    if ((typeof req === 'string' ? req : req.url) === url) await fn();
     return put(req, res);
   };
+}
+
+test('a cache that cannot be written to still serves the good answer, and marks no failure', async () => {
+  const cache = installGlobals(null);
+  beforePut(cache, 'https://terminus.internal/test/A', () => {
+    throw new Error('cache write failed');
+  });
   const o = options();
   const out = await cachedFetch(o);
   await o.ctx.settle();
@@ -43,12 +49,8 @@ function gate() {
 
 test("the answer doesn't wait for its cache write; until it lands, the marker stays and this isolate shares the fetch", async () => {
   const cache = installGlobals(null);
-  const put = cache.put.bind(cache);
   const held = gate();
-  cache.put = async (req, res) => {
-    if ((typeof req === 'string' ? req : req.url) === 'https://terminus.internal/test/A') await held.p;
-    return put(req, res);
-  };
+  beforePut(cache, 'https://terminus.internal/test/A', () => held.p);
   let calls = 0;
   const o = options({ fetch: async () => ({ value: ++calls, fetchedAt: FROZEN_NOW }) });
   const out = await cachedFetch(o);
@@ -66,12 +68,8 @@ test("the answer doesn't wait for its cache write; until it lands, the marker st
 
 test('a failure answers at once, and its memos are set before this isolate lets go of the key', async () => {
   const cache = installGlobals(null);
-  const put = cache.put.bind(cache);
   const held = gate();
-  cache.put = async (req, res) => {
-    if ((typeof req === 'string' ? req : req.url) === 'https://terminus.internal/test-failed/A') await held.p;
-    return put(req, res);
-  };
+  beforePut(cache, 'https://terminus.internal/test-failed/A', () => held.p);
   let calls = 0;
   const o = options({
     fetch: async () => {
@@ -92,12 +90,8 @@ test('a failure answers at once, and its memos are set before this isolate lets 
 
 test("a marker write slower than the fetch can't outlive it", async () => {
   const cache = installGlobals(null);
-  const put = cache.put.bind(cache);
   const held = gate();
-  cache.put = async (req, res) => {
-    if ((typeof req === 'string' ? req : req.url) === 'https://terminus.internal/test/A/pending') await held.p;
-    return put(req, res);
-  };
+  beforePut(cache, 'https://terminus.internal/test/A/pending', () => held.p);
   const o = options();
   assert.equal((await cachedFetch(o)).value, 1);
   held.open();
