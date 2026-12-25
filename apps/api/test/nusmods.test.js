@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acadYear, parseShareUrl, resolveTrips, venueAt } from '../src/timetable/nusmods.ts';
+import { parseShareUrl, resolveTrips, venueAt } from '../src/timetable/nusmods.ts';
+import { termsForImport } from '../src/timetable/calendar.ts';
 
 const SHARE = 'https://nusmods.com/timetable/sem-1/share?EC1101E=TUT:W11,LEC:2&MA1100=LEC:1&hidden=PC1101';
 
@@ -28,8 +29,8 @@ test('parseShareUrl reads special terms, and only takes NUSMods links', () => {
 });
 
 test('acadYear rolls at August (sem 1 starts then)', () => {
-  assert.equal(acadYear(Date.UTC(2026, 7, 28), 1), '2026-2027', 'late August is a new AY');
-  assert.equal(acadYear(Date.UTC(2026, 2, 1), 2), '2025-2026', 'March belongs to the AY that began last August');
+  assert.equal(termsForImport(1, Date.UTC(2026, 7, 28))[0].acadYear, '2026/2027', 'late August is a new AY');
+  assert.equal(termsForImport(2, Date.UTC(2026, 2, 1))[0].acadYear, '2025/2026', 'March belongs to the AY that began last August');
 });
 
 function stubFetch(modules) {

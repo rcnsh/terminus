@@ -1,5 +1,5 @@
 import { Bar, Icon, html, widthOf } from '/assets/ui.js';
-import { clock, inkOn, serverNow, t } from '/account/dom.js';
+import { clock, inkOn, serverNow, sgtDate, t } from '/account/dom.js';
 import { campus } from '/account/profile.js';
 
 export const colorOf = (svc) => campus.get()?.routes[svc]?.color ?? '#8a939c';
@@ -84,17 +84,16 @@ export function Chip({ svc, color, paid, cls = '' }) {
   return html`<span class=${`svc-tag ${cls}`} style=${svcVars(color ?? colorOf(svc))}>${svc}${paid && html`<span class="fare" role="img" aria-label=${t('Public bus, fare applies')}>$</span>`}</span>`;
 }
 
-const campusDate = (ms) => new Date(ms + 8 * 3600_000).toISOString().slice(0, 10);
-const WEEKDAYS = () => [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
+export const WEEKDAYS = () => [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
 
 export function stoppedWords(stopped, resumesAt, now = serverNow()) {
   const first = stopped === 'notYet' ? t('Not running yet') : stopped === 'noService' ? t('No service today') : t('Stopped for today');
   if (!resumesAt) return [first, null];
   const at = Date.parse(resumesAt);
   const time = clock(resumesAt);
-  const day = campusDate(at);
-  if (day === campusDate(now)) return [first, t('Starts at {0}', time)];
-  if (day === campusDate(now + 86_400_000)) return [first, t('Back tomorrow at {0}', time)];
+  const day = sgtDate(at);
+  if (day === sgtDate(now)) return [first, t('Starts at {0}', time)];
+  if (day === sgtDate(now + 86_400_000)) return [first, t('Back tomorrow at {0}', time)];
   return [first, t('Back {0} at {1}', WEEKDAYS()[new Date(at + 8 * 3600_000).getUTCDay()], time)];
 }
 

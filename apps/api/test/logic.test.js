@@ -37,7 +37,7 @@ import {
   proxyUrl,
   unwrap,
 } from '../src/feeds/fms.ts';
-import { buildAnswer, clampLabel, fitsTile, mins, shortStop, walkVerdict } from '../src/answer/format.ts';
+import { buildAnswer, clampLabel, mins, shortStop, walkVerdict } from '../src/answer/format.ts';
 import { LABEL_MAX, PUBLIC, WALK } from '../src/config.ts';
 import { apiKeyHeaders, authUrl, extractSession, jwtExpMs, jwtLifeMs, proxyHeaders } from '../src/feeds/auth.ts';
 import { GRAPH as BUNDLED_GRAPH } from '../src/answer/graph.ts';
@@ -432,7 +432,7 @@ test('label is never longer than 40 characters', () => {
     assert.ok(a.detail.length > 0);
     assert.ok(!a.detail.includes('\n'), 'detail is one line, never a table');
   }
-  assert.ok(fitsTile(buildLabelOf(opt())), 'the everyday label must also fit a real tile');
+  assert.ok(buildLabelOf(opt()).length <= 16, 'the everyday label must also fit a real tile');
   assert.equal(clampLabel('x'.repeat(80)).length, LABEL_MAX);
 });
 

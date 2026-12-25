@@ -69,7 +69,7 @@ import {
   walkSpeed,
 } from '/account/profile.js';
 import { SearchBox } from '/account/search-box.js';
-import { ServicesSkeleton } from '/app/board.js';
+import { ServicesSkeleton, WEEKDAYS as WEEKDAYS_LONG } from '/app/board.js';
 import { PinnedSkeleton, SignSkeleton, StopSign, anyGuess, keepPinCount, pinAccount } from '/app/sign.js';
 import { offlineNext } from '/app/offline.js';
 import {
@@ -1187,9 +1187,7 @@ async function setupPush() {
         await subscribe();
         on = true;
       }
-    } catch {
-      on = false;
-    }
+    } catch {}
   }
   push.set({ on, text: reminder, button: true });
 }
@@ -1504,7 +1502,6 @@ function campusDay(days) {
   return { date: d.toISOString().slice(0, 10), weekday: d.getUTCDay() };
 }
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => t(d));
-const WEEKDAYS_LONG = () => [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
 const ALERT = '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/>';
 
 function GoLater() {

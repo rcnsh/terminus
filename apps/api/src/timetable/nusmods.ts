@@ -63,10 +63,6 @@ export function parseShareUrl(input: string): ShareUrl {
 
 const nusmodsYear = (t: Term): string => t.acadYear.replace('/', '-');
 
-export function acadYear(nowMs: number, semester: number): string {
-  return nusmodsYear(termsForImport(semester, nowMs)[0]);
-}
-
 interface TimetableRow {
   lessonType: string;
   classNo: string;
@@ -121,7 +117,6 @@ export interface TimetableClass {
   to: string;
   label: string;
   venue: string;
-  unresolvedVenue?: boolean;
 }
 
 export interface ImportResult {

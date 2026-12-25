@@ -36,6 +36,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data"))
+from probe_buses import percentile
 from scrape_stops import REQUIRED, ROOT, get_session, load_dev_vars, pick_list, proxy, use_live_version
 
 
@@ -44,11 +45,6 @@ MAX_MINUTES = 15.0
 MAX_STOPS = 4
 STOP_CODE = re.compile(r"[A-Z0-9]{1,12}(-[A-Z0-9]{1,6}){0,2}")
 SGT = timezone(timedelta(hours=8))
-
-
-def percentile(xs: list, p: float) -> float:
-    xs = sorted(xs)
-    return xs[min(len(xs) - 1, int(p * len(xs)))]
 
 
 def known_stops() -> set:

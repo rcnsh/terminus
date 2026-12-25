@@ -3,12 +3,6 @@ import { LABEL_MAX, PUBLIC, WALK, isMeasured } from '../config.ts';
 import { svcName } from './public.ts';
 import { m } from '../i18n.ts';
 
-export const LABEL_TARGET = 16;
-
-export function fitsTile(label: string): boolean {
-  return label.length <= LABEL_TARGET;
-}
-
 export function mins(seconds: number): string {
   if (seconds < 45) return m().now;
   if (seconds < 90) return m().oneMin;

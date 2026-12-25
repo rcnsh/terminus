@@ -194,6 +194,11 @@ export async function leaveAccount() {
   location.reload();
 }
 
+export async function signOut() {
+  await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  await leaveAccount();
+}
+
 export async function signedOut() {
   await forgetAccountHere();
   globalThis.location?.replace('/account/?next=/app/');

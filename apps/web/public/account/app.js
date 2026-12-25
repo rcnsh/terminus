@@ -9,6 +9,7 @@ import {
   hour12,
   leaveAccount,
   setClockPref,
+  signOut,
   startTiming,
   t,
 } from './dom.js';
@@ -51,11 +52,6 @@ async function sessionEnded() {
   if (!perTab.get(ENDED_KEY) && perTab.set(ENDED_KEY, '1')) return leaveAccount();
   set({ view: 'ended' });
   await forgetAccountHere();
-}
-
-async function signOut() {
-  await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
-  await leaveAccount();
 }
 
 const startAdding = () => {

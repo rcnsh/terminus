@@ -11,10 +11,6 @@ const WEB_ANALYTICS_TOKEN = {
 	beta: "0cdeee993bd34ead88023df5d3325f5b",
 };
 
-const moved = () => ({
-	MOVE_PAGES: bindings.text("on"),
-});
-
 export function counted(token: string) {
 	if (token && !/^[0-9a-f]{32}$/.test(token)) throw new Error("a Web Analytics token is 32 hex digits");
 	return token ? { WEB_ANALYTICS_TOKEN: bindings.text(token) } : {};
@@ -37,13 +33,11 @@ function site(mode: string | undefined) {
 				TRIP_ROWS: bindings.text("off"),
 				KV_COPIES: bindings.text("off"),
 				APNS_TOPIC: bindings.text("sh.rcn.terminus"),
-				...moved(),
 				...counted(WEB_ANALYTICS_TOKEN.stable),
 			},
 		};
 	}
 	if (mode !== "beta") throw new Error(`unknown mode ${mode}: use --mode beta, or none for the stable site`);
-	if (!BETA.d1 || !BETA.kv) throw new Error("the beta's D1 and KV ids aren't in cloudflare.config.ts yet");
 	return {
 		name: "terminus-beta",
 		domain: "beta.terminus.run",
@@ -61,7 +55,6 @@ function site(mode: string | undefined) {
 			ETA_MODEL: bindings.text("off"),
 			TRIP_ROWS: bindings.text("on"),
 			KV_COPIES: bindings.text("on"),
-			...moved(),
 			...counted(WEB_ANALYTICS_TOKEN.beta),
 		},
 	};
@@ -120,6 +113,7 @@ export default defineConfig(({ mode }) => {
 			],
 			env: {
 				EMAIL_FROM: bindings.text("login@terminus.run"),
+				MOVE_PAGES: bindings.text("on"),
 				CF_ACCOUNT_ID: bindings.text("31e51704ff7169c03d7014c3a1e5f110"),
 				TRIPS: bindings.durableObject({
 					worker: s.name,

@@ -2,19 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { FROZEN_NOW } from './_stubs.mjs';
-import { LATER, PROFILE, TRIP, tripWorld } from './_tripworld.mjs';
+import { LATER, PROFILE, TRIP, quiet, tripWorld } from './_tripworld.mjs';
 import { endOfDayMs, loadDay, sgtDate, updateTrip } from '../src/answer/trip.ts';
 
 const NEXT = '/api/me/next';
 const on = (over = {}) => tripWorld({ ...over, extra: { TRIP_ROWS: 'on', ...over.extra } });
 const rowOf = (env, id = 'u') => env.DB._db.prepare('SELECT date, rev, day FROM trip_days WHERE user_id = ?').get(id);
 const tick = () => new Promise((r) => setImmediate(r));
-
-const quiet = (t) => {
-  const error = console.error;
-  console.error = () => {};
-  t.after(() => (console.error = error));
-};
 
 const failing = (env, sql) => {
   const prepare = env.DB.prepare;
