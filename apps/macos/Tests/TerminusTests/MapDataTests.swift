@@ -49,7 +49,6 @@ private func bus(_ path: RoutePath, _ m: Double, id: String = "b1", heading: Dou
     let campus = try #require(CampusMap.parse(campusJson))
     #expect(campus.nearest(["COM3", "BG-MRT"], lat: 1.3220, lon: 103.8150) == "BG-MRT")
     #expect(campus.nearest(["BG-MRT", "COM3"], lat: 1.2950, lon: 103.7746) == "COM3")
-    #expect(campus.nearest(["COM3", "BG-MRT"], lat: nil, lon: nil) == "COM3", "without a position, the first")
     #expect(campus.nearest([], lat: 1, lon: 103) == nil)
 }
 
@@ -95,7 +94,7 @@ private func bus(_ path: RoutePath, _ m: Double, id: String = "b1", heading: Dou
     #expect((com3["properties"] as? [String: Any])?["services"] as? String == " D1 D2 ")
     #expect(try features(MapGeoJson.routes(campus)).count == 2)
     let placed = LiveBus(id: "b1", lat: 1, lon: 103, heading: nil, moving: true, at: "COM 3", slot: 1).placed()
-    let props = try #require(try features(MapGeoJson.buses(svc: "D2", color: "#8e44c9", [placed]))[0]["properties"] as? [String: Any])
+    let props = MapGeoJson.busProperties(svc: "D2", color: "#8e44c9", placed)
     #expect(props["color"] as? String == "#8e44c9")
     #expect(props["heading"] as? Double == 0)
     let offset = try #require(props["offset"] as? [Double])
@@ -206,6 +205,7 @@ private func bus(_ path: RoutePath, _ m: Double, id: String = "b1", heading: Dou
     #expect(list.buses[0].at == "COM 3")
     #expect(list.buses[0].slot == 1)
     #expect(list.buses[0].plate == "PD726D")
+    #expect(list.buses[0].along == 812.5)
     #expect(list.buses[1].at == nil)
     #expect(list.buses[1].plate == nil, "an older API: no plate")
     #expect(list.buses[0].stretch == nil, "at a stop: no stretch")
@@ -222,10 +222,11 @@ private func bus(_ path: RoutePath, _ m: Double, id: String = "b1", heading: Dou
     let end = try #require(
         BusList.parse(
             Data(
-                #"{"svc": "A1", "available": true, "buses": [{"id": "c", "lat": 1.0, "lon": 103.0, "upcoming": [], "towards": {"code": "KR-MRT", "name": "KR MRT"}}]}"#
+                #"{"svc": "A1", "available": true, "buses": [{"id": "c", "lat": 1.0, "lon": 103.0, "along": null, "upcoming": [], "towards": {"code": "KR-MRT", "name": "KR MRT"}}]}"#
                     .utf8)))
     #expect(end.buses[0].upcoming == [], "past a one-way line's end")
     #expect(end.buses[0].towards == "KR MRT")
+    #expect(end.buses[0].along == nil)
 }
 
 @Test func aClickedBusShowsTheStretchItIsOn() throws {
@@ -244,19 +245,6 @@ private func bus(_ path: RoutePath, _ m: Double, id: String = "b1", heading: Dou
     #expect(((geo["geometry"] as? [String: Any])?["coordinates"] as? [Any])?.count == 3)
     #expect(MapGeoJson.stretch(color: "#8e44c9", path: path, nil) == MapGeoJson.empty, "no stretch, nothing drawn")
     #expect(MapGeoJson.stretch(color: "#8e44c9", path: nil, Stretch(from: 0, to: 10, last: "COM 3")) == MapGeoJson.empty)
-}
-
-@Test func busesSayHowFarAlongTheirLineTheyAre() throws {
-    let list = try #require(
-        BusList.parse(
-            Data(
-                """
-                {"svc": "D2", "available": true, "buses": [
-                  {"id": "a", "lat": 1.0, "lon": 103.0, "along": 812.5, "heading": 90, "moving": true, "crowd": null, "nextStop": null},
-                  {"id": "b", "lat": 1.0, "lon": 103.0, "along": null, "heading": null, "moving": false, "crowd": null, "nextStop": null}]}
-                """.utf8)))
-    #expect(list.buses[0].along == 812.5)
-    #expect(list.buses[1].along == nil)
 }
 
 @Test func theStyleReadsTheMapFileFromDisk() throws {

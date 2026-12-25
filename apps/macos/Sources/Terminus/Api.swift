@@ -373,6 +373,14 @@ extension TimeZone {
     static let campus = TimeZone(identifier: "Asia/Singapore")!
 }
 
+extension Calendar {
+    static let campus: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .campus
+        return cal
+    }()
+}
+
 enum Clock {
     private static let key = "clock"
     static var pref: String {
