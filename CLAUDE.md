@@ -98,6 +98,10 @@ Code and docs cite these by number.
   until the deploy lands. Change a column in steps (expand, backfill,
   contract) and leave applied migrations untouched; `test/deploy.test.js`
   enforces both. Details in [releasing.md](docs/agents/releasing.md).
+- A symbolic link in `apps/macos/Sources/Terminus` is the iPhone's file of
+  that name (ADR 0039). Edit it under `apps/ios/Sources`, never through the
+  link, and build both apps; sharing one more file is in
+  [repo-map.md](docs/agents/repo-map.md#a-file-both-apple-apps-compile).
 - `main` isn't auto-deployed. Server and website changes go live with a
   deploy; app changes need a release.
 
