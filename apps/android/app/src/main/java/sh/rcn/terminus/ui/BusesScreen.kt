@@ -539,12 +539,7 @@ private fun Services(state: BusesUi, chosen: String?, onOpen: (String) -> Unit) 
                         Text(out.outText, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                     }
                 }
-                Icon(
-                    painterResource(R.drawable.ic_chevron),
-                    contentDescription = null,
-                    tint = c.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
+                Chevron()
             }
         }
     }
@@ -1005,13 +1000,7 @@ private fun Modifier.rowGround(look: RowLook, color: Long, onClick: (() -> Unit)
 
 @Composable
 private fun RowScope.RowChevron(look: RowLook) {
-    if (look.chevron)
-        Icon(
-            painterResource(R.drawable.ic_chevron),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp).align(Alignment.CenterVertically),
-        )
+    if (look.chevron) Chevron(Modifier.align(Alignment.CenterVertically))
 }
 
 @Composable

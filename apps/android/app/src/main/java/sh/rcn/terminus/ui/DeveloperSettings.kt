@@ -2,7 +2,6 @@ package sh.rcn.terminus.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -179,15 +178,7 @@ private fun RequestsGroup() {
 
 @Composable
 private fun ActionRow(title: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
-    }
+    ClickRow(onClick) { Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary) }
 }
 
 @Composable
