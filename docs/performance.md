@@ -78,9 +78,9 @@ by 0.3% and 0.9%.
 Through the link nothing puts the stub's clock back, so an answer that
 depends on the time (`/api/next`, `/api/trip`, `/api/buses`,
 `/api/me/next?place=mrt`) has the size of whenever its case came up: the
-body of `/api/next`, cold, was 1,303 bytes in a run of `--profile slow4g`
-alone and 1,522 in a whole run. Compare `bytes` between runs of the same
-command.
+body of `/api/next`, cold on `slow4g`, was 1,516 bytes in a run of
+`--profile slow4g` alone and 1,526 in a whole run. Compare `bytes` between
+runs of the same command.
 
 **`web.mjs`** without `map`: 114 s on `wifi`, four browsers at once, and
 117 to 123 s on `slow4g`, eight at once. `map` runs after them, one browser
