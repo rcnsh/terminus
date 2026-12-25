@@ -258,15 +258,14 @@ struct ProfileTrip: Hashable, Sendable {
     var label: String
     var venue: String
 
-    init(day: Int, arriveByMin: Int, endMin: Int?, to: String, label: String, venue: String) {
-        self.day = day
-        self.arriveByMin = arriveByMin
-        self.endMin = endMin
-        self.to = to
-        self.label = label
-        self.venue = venue
+    var json: [String: Any] {
+        var o: [String: Any] = ["day": day, "arriveByMin": arriveByMin, "to": to, "label": label, "venue": venue]
+        if let endMin { o["endMin"] = endMin }
+        return o
     }
+}
 
+extension ProfileTrip {
     init(_ o: [String: Any]) {
         day = o["day"] as? Int ?? 1
         arriveByMin = o["arriveByMin"] as? Int ?? 0
@@ -274,12 +273,6 @@ struct ProfileTrip: Hashable, Sendable {
         to = o["to"] as? String ?? ""
         label = o["label"] as? String ?? ""
         venue = o["venue"] as? String ?? ""
-    }
-
-    var json: [String: Any] {
-        var o: [String: Any] = ["day": day, "arriveByMin": arriveByMin, "to": to, "label": label, "venue": venue]
-        if let endMin { o["endMin"] = endMin }
-        return o
     }
 }
 

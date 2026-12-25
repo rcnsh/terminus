@@ -22,15 +22,8 @@ final class StoreShotsUITests: XCTestCase {
 
     func launch(sky: String = "dawn", token: String? = nil, extra: [String: String] = [:]) -> XCUIApplication {
         if extra["at"] == nil { place(1.2927, 103.7803) }
-        let app = XCUIApplication()
-        app.launchEnvironment["TERMINUS_API_BASE"] = stub
-        app.launchEnvironment["TERMINUS_RESET"] = "1"
-        app.launchEnvironment["TERMINUS_LANG"] = lang
-        app.launchEnvironment["TERMINUS_THEME"] = "light"
-        app.launchEnvironment["TERMINUS_SKY"] = sky
-        app.launchEnvironment["TERMINUS_TOKEN"] = token ?? stubSession().0
-        app.launchEnvironment["TERMINUS_EMAIL"] = "you@u.nus.edu"
-        for (k, v) in extra where k != "at" { app.launchEnvironment[k] = v }
+        let fixed = ["TERMINUS_SKY": sky, "TERMINUS_TOKEN": token ?? stubSession().0, "TERMINUS_EMAIL": "you@u.nus.edu"]
+        let app = XCUIApplication.terminus(lang: lang, theme: "light", extra: fixed.merging(extra.filter { $0.key != "at" }) { $1 })
         app.launch()
         XCTAssertTrue(tab(app, 0).waitForExistence(timeout: 15))
         return app
@@ -64,12 +57,8 @@ final class StoreShotsUITests: XCTestCase {
         stubPost("/__stub/class?in=34")
         let app = launch()
         sleep(3)
-        app.open(URL(string: "terminus://nearby")!)
-        allowLocationIfAsked()
-        sleep(4)
-        XCUIDevice.shared.press(.home)
-        sleep(1)
         let system = SystemUITests()
+        system.fetchNearby(app)
         system.clearWidgets()
         system.addWidget(page: 7)
         system.addWidget(page: 4)

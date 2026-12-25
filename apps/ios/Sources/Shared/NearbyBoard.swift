@@ -96,8 +96,7 @@ enum NearbyBoard {
     }
 
     static func firstLabel(_ at: Date, now: Date) -> String {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = .campus
+        let cal = Calendar.campus
         let days = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: at)).day ?? 0
         if days <= 0 { return L("First bus") }
         if days == 1 { return L("First bus tomorrow") }

@@ -36,9 +36,7 @@ enum TripReminders {
 
     static func soonKey(_ plan: NextAnswer, now: Date) -> String? {
         guard let trip = tripKey(plan) else { return nil }
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = .campus
-        let day = cal.dateComponents([.year, .month, .day], from: plan.leaveAt ?? now)
+        let day = Calendar.campus.dateComponents([.year, .month, .day], from: plan.leaveAt ?? now)
         return "\(trip)@\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)"
     }
 

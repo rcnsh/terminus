@@ -79,13 +79,14 @@ private func bus(_ path: RoutePath, _ m: Double, id: String = "b1", heading: Dou
                 {"svc": "D2", "color": "#8e44c9", "available": true, "stale": false, "asOf": "2026-10-02T01:00:00Z",
                  "buses": [
                    {"id": "3f9a1c0b7e21", "lat": 1.295, "lon": 103.775, "heading": 92, "moving": true, "crowd": "high", "nextStop": {"code": "COM3", "name": "COM 3"}},
-                   {"id": "aa", "lat": 1.3, "lon": 103.76, "heading": null, "moving": false, "crowd": null, "nextStop": null}
+                   {"id": "aa", "lat": 1.3, "lon": 103.76, "along": null, "heading": null, "moving": false, "crowd": null, "nextStop": null}
                  ]}
                 """.utf8)))
     #expect(list.available)
     #expect(list.buses[0].nextStop == "COM 3")
     #expect(list.buses[0].crowd == "high")
     #expect(list.buses[1].heading == nil)
+    #expect(list.buses[1].along == nil)
     #expect(list.buses[1].crowd == nil)
     #expect(list.buses[1].nextStop == nil)
     #expect(BusList.parse(Data(#"{"svc": "K", "available": false, "buses": []}"#.utf8))?.available == false)
@@ -210,6 +211,7 @@ private func bus(_ path: RoutePath, _ m: Double, id: String = "b1", heading: Dou
     #expect(list.buses[0].at == "COM 3")
     #expect(list.buses[0].slot == 1)
     #expect(list.buses[0].plate == "PD726D")
+    #expect(list.buses[0].along == 812.5)
     #expect(list.buses[1].at == nil)
     #expect(list.buses[1].plate == nil, "no plate")
     #expect(list.buses[0].stretch == nil, "at a stop: no stretch")
@@ -248,19 +250,6 @@ private func bus(_ path: RoutePath, _ m: Double, id: String = "b1", heading: Dou
     #expect(((geo["geometry"] as? [String: Any])?["coordinates"] as? [Any])?.count == 3)
     #expect(MapGeoJson.stretch(color: "#8e44c9", path: path, nil) == MapGeoJson.empty, "no stretch, nothing drawn")
     #expect(MapGeoJson.stretch(color: "#8e44c9", path: nil, Stretch(from: 0, to: 10, last: "COM 3")) == MapGeoJson.empty)
-}
-
-@Test func busesSayHowFarAlongTheirLineTheyAre() throws {
-    let list = try #require(
-        BusList.parse(
-            Data(
-                """
-                {"svc": "D2", "available": true, "buses": [
-                  {"id": "a", "lat": 1.0, "lon": 103.0, "along": 812.5, "heading": 90, "moving": true, "crowd": null, "nextStop": null},
-                  {"id": "b", "lat": 1.0, "lon": 103.0, "along": null, "heading": null, "moving": false, "crowd": null, "nextStop": null}]}
-                """.utf8)))
-    #expect(list.buses[0].along == 812.5)
-    #expect(list.buses[1].along == nil)
 }
 
 @Test func theStyleReadsTheMapFileFromDisk() throws {

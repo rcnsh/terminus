@@ -59,6 +59,14 @@ extension TimeZone {
     static let campus = TimeZone(identifier: "Asia/Singapore")!
 }
 
+extension Calendar {
+    static let campus: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .campus
+        return cal
+    }()
+}
+
 enum Clock {
     private static let key = "clock"
     static var pref: String {
@@ -87,23 +95,6 @@ func clockText(_ d: Date, in zone: TimeZone) -> String {
     let hm = "\(h % 12 == 0 ? 12 : h % 12):\(mm)"
     if Lang.zh { return "\(h >= 12 ? "下午" : "上午")\u{00A0}\(hm)" }
     return "\(hm)\u{00A0}\(h >= 12 ? "PM" : "AM")"
-}
-
-func isNewer(_ latest: String, than current: String) -> Bool {
-    func split(_ v: String) -> (String, String?) {
-        let p = v.split(separator: "-", maxSplits: 1).map(String.init)
-        return (p.first ?? "", p.count > 1 ? p[1] : nil)
-    }
-    let (an, ap) = split(latest)
-    let (bn, bp) = split(current)
-    switch an.compare(bn, options: .numeric) {
-    case .orderedDescending: return true
-    case .orderedAscending: return false
-    case .orderedSame:
-        guard let bp else { return false }
-        guard let ap else { return true }
-        return ap.compare(bp, options: .numeric) == .orderedDescending
-    }
 }
 
 enum Quiet {
@@ -180,7 +171,6 @@ enum Outdated {
 struct ApiError: LocalizedError {
     let status: Int
     let message: String
-    var retryAfter: TimeInterval? = nil
     var state: String? = nil
     var errorDescription: String? { message }
     var updateRequired: Bool { status == 426 }

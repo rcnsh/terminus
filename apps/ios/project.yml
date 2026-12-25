@@ -12,7 +12,6 @@ settings:
     MARKETING_VERSION: "3.12.2"
     CURRENT_PROJECT_VERSION: "75"
     SWIFT_VERSION: "6.0"
-    SWIFT_STRICT_CONCURRENCY: complete
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -91,7 +90,6 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: sh.rcn.terminus
             CFBundleURLSchemes: [terminus]
-        LSApplicationQueriesSchemes: [comgooglemaps]
     entitlements:
       path: Support/Terminus.entitlements
       properties:
@@ -104,9 +102,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: sh.rcn.terminus$(TERMINUS_SUFFIX)
         PRODUCT_NAME: Terminus
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) TERMINUS_APP
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
   TerminusWidgets:
@@ -139,7 +135,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: sh.rcn.terminus$(TERMINUS_SUFFIX).widgets
         PRODUCT_NAME: TerminusWidgets
-        TARGETED_DEVICE_FAMILY: "1,2"
         APPLICATION_EXTENSION_API_ONLY: YES
   TerminusNotifications:
     type: app-extension
@@ -172,7 +167,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: sh.rcn.terminus$(TERMINUS_SUFFIX).notifications
         PRODUCT_NAME: TerminusNotifications
-        TARGETED_DEVICE_FAMILY: "1,2"
         APPLICATION_EXTENSION_API_ONLY: YES
   TerminusWatch:
     type: application
@@ -218,11 +212,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: sh.rcn.terminus$(TERMINUS_SUFFIX).watchkitapp
         PRODUCT_NAME: TerminusWatch
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) TERMINUS_WATCH
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        TARGETED_DEVICE_FAMILY: "4"
-        SKIP_INSTALL: YES
   TerminusWatchWidgets:
     type: app-extension
     platform: watchOS
@@ -255,10 +245,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: sh.rcn.terminus$(TERMINUS_SUFFIX).watchkitapp.widgets
         PRODUCT_NAME: TerminusWatchWidgets
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) TERMINUS_WATCH
-        TARGETED_DEVICE_FAMILY: "4"
         APPLICATION_EXTENSION_API_ONLY: YES
-        SKIP_INSTALL: YES
   TerminusTests:
     type: bundle.unit-test
     platform: iOS
@@ -270,7 +257,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: sh.rcn.terminus.tests
         GENERATE_INFOPLIST_FILE: YES
-        FIXTURES: $(SRCROOT)/../../fixtures
   TerminusUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -295,7 +281,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: sh.rcn.terminus.watchkitapp.tests
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/TerminusWatch.app/TerminusWatch
-        BUNDLE_LOADER: $(TEST_HOST)
   TerminusWatchUITests:
     type: bundle.ui-testing
     platform: watchOS
@@ -322,7 +307,6 @@ schemes:
       gatherCoverageData: false
       targets: [TerminusTests, TerminusUITests]
       environmentVariables:
-        FIXTURES: $(SRCROOT)/../../fixtures
         TERMINUS_API_BASE: http://127.0.0.1:9
     archive:
       config: Release
@@ -347,7 +331,6 @@ schemes:
       gatherCoverageData: false
       targets: [TerminusWatchTests, TerminusWatchUITests]
       environmentVariables:
-        FIXTURES: $(SRCROOT)/../../fixtures
         TERMINUS_API_BASE: http://127.0.0.1:9
   Terminus Unit:
     build:
@@ -359,7 +342,6 @@ schemes:
       gatherCoverageData: false
       targets: [TerminusTests]
       environmentVariables:
-        FIXTURES: $(SRCROOT)/../../fixtures
         TERMINUS_API_BASE: http://127.0.0.1:9
   Terminus Watch Unit:
     build:
@@ -371,5 +353,4 @@ schemes:
       gatherCoverageData: false
       targets: [TerminusWatchTests]
       environmentVariables:
-        FIXTURES: $(SRCROOT)/../../fixtures
         TERMINUS_API_BASE: http://127.0.0.1:9

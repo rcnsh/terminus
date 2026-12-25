@@ -98,19 +98,13 @@ struct WhereItem: Hashable, Identifiable {
     let detail: String?
     let goesTo: String
 
-    init(code: String, label: String, kind: String, detail: String?, goesTo: String) {
-        self.code = code
-        self.label = label
-        self.kind = kind
-        self.detail = detail
-        self.goesTo = goesTo
-    }
-
-    init(_ d: Destination) {
-        self.init(code: d.code, label: d.label, kind: d.kind, detail: d.detail, goesTo: d.goesTo)
-    }
-
     var id: String { "\(kind):\(code)" }
 
     func isPlace(of row: WhereItem) -> Bool { (kind == "stop" || kind == "landmark") && code == row.code }
+}
+
+extension WhereItem {
+    init(_ d: Destination) {
+        self.init(code: d.code, label: d.label, kind: d.kind, detail: d.detail, goesTo: d.goesTo)
+    }
 }
