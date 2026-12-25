@@ -25,20 +25,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -192,11 +189,9 @@ internal fun SettingsScreen(
         return
     }
     if (open != null) NotShown(Seen(Wait.TabSwitch, Tab.Settings.name))
-    Column(Modifier.fillMaxSize()) {
-        PageStack(listOfNotNull(open), onBack = { open = null }, Modifier.weight(1f)) { shown ->
-            if (shown == null) Keeps(scrolls, LIST) { SettingsList(state, main, top, bottom) { open = it } }
-            else Keeps(scrolls, shown.name) { page(shown, true) }
-        }
+    PageStack(listOfNotNull(open), onBack = { open = null }, Modifier.fillMaxSize()) { shown ->
+        if (shown == null) Keeps(scrolls, LIST) { SettingsList(state, main, top, bottom) { open = it } }
+        else Keeps(scrolls, shown.name) { page(shown, true) }
     }
 }
 
@@ -204,20 +199,18 @@ private const val LIST = "list"
 
 @Composable
 private fun SettingsPagePane(page: SettingsPage, top: Dp, bottom: Dp, back: (() -> Unit)?, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(bottom = bottom)) {
-        val phase = skyPhase()
-        val scroll = rememberPaneScroll()
-        Box(Modifier.weight(1f)) {
-            Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-                if (back != null) SkyBand(phase, top) { BackHeader(stringResource(page.title), back) }
-                else TitleBand(stringResource(page.title), phase, top, page = true)
-                Column(Modifier.column().padding(horizontal = 16.dp)) {
-                    content()
-                    Spacer(Modifier.height(32.dp))
-                }
+    val phase = skyPhase()
+    val scroll = rememberPaneScroll()
+    Box(Modifier.fillMaxSize().padding(bottom = bottom)) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            if (back != null) SkyBand(phase, top) { BackHeader(stringResource(page.title), back) }
+            else TitleBand(stringResource(page.title), phase, top, page = true)
+            Column(Modifier.column().padding(horizontal = 16.dp)) {
+                content()
+                Spacer(Modifier.height(32.dp))
             }
-            StatusStrip(phase, top, scroll)
         }
+        StatusStrip(phase, top, scroll)
     }
 }
 
@@ -367,12 +360,7 @@ private fun SettingsGround(state: AccountState, ui: UiState, profile: ProfileDoc
                             value(Modifier.weight(1f), TextAlign.End)
                         }
                         Spacer(Modifier.width(4.dp))
-                        Icon(
-                            painterResource(R.drawable.ic_chevron),
-                            contentDescription = null,
-                            tint = muted,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Chevron()
                     }
                 }
             }
@@ -420,7 +408,6 @@ private fun summary(page: SettingsPage, state: AccountState, ui: UiState): Strin
                 state.email == null -> stringResource(R.string.devices_need_email)
                 else -> state.devices?.let { deviceCount(it.size) }
             }
-        SettingsPage.Account -> state.email ?: stringResource(R.string.not_signed_in)
         else -> null
     }
 }
@@ -467,13 +454,6 @@ private fun themeName(theme: String) =
         Theme.LIGHT -> R.string.theme_light
         Theme.DARK -> R.string.theme_dark
         else -> DeviceKind.word(R.string.follow_device)
-    }
-
-private fun paceName(pace: String) =
-    when (pace) {
-        "slow" -> R.string.pace_slow
-        "fast" -> R.string.pace_fast
-        else -> R.string.pace_normal
     }
 
 @Composable
@@ -732,7 +712,7 @@ internal fun TripChoices(state: AccountState, account: AccountViewModel) {
     if (state.choices.isEmpty()) return
     Group(stringResource(R.string.your_classes)) {
         state.choices.forEachIndexed { i, c ->
-            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (i > 0) RowDivider()
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -765,22 +745,15 @@ internal fun TripHistory(state: AccountState, account: AccountViewModel) {
         }
     }
     if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(stringResource(R.string.clear_history_title)) },
-            text = { Text(stringResource(R.string.clear_history_text)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirm = false
-                        account.clearHistory()
-                    }
-                ) {
-                    Text(stringResource(R.string.clear))
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },
-        )
+        ConfirmDialog(
+            stringResource(R.string.clear_history_title),
+            stringResource(R.string.clear_history_text),
+            stringResource(R.string.clear),
+            onDismiss = { confirm = false },
+        ) {
+            confirm = false
+            account.clearHistory()
+        }
     }
 }
 
@@ -832,15 +805,9 @@ private fun AccountSection(
         }
         RowDivider()
         var crashReports by remember { mutableStateOf(CrashReports.enabled(ctx)) }
-        FieldRow(
-            stringResource(R.string.crash_reports),
-            Modifier.toggleable(value = crashReports, role = Role.Switch) { on ->
-                CrashReports.setEnabled(ctx, on)
-                crashReports = on
-            },
-            sub = stringResource(R.string.crash_reports_hint),
-        ) {
-            Switch(checked = crashReports, onCheckedChange = null)
+        ToggleFieldRow(stringResource(R.string.crash_reports), crashReports, stringResource(R.string.crash_reports_hint)) { on ->
+            CrashReports.setEnabled(ctx, on)
+            crashReports = on
         }
     }
     Group(null) {
@@ -857,44 +824,30 @@ private fun AccountSection(
     }
     when (confirm) {
         "delete" ->
-            AlertDialog(
-                onDismissRequest = { confirm = null },
-                title = { Text(stringResource(R.string.delete_account_title)) },
-                text = { Text(stringResource(R.string.delete_account_text)) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            confirm = null
-                            account.deleteAccount {
-                                main.signedOut()
-                                onSignedOut()
-                            }
-                        }
-                    ) {
-                        Text(stringResource(R.string.delete))
-                    }
-                },
-                dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.cancel)) } },
-            )
+            ConfirmDialog(
+                stringResource(R.string.delete_account_title),
+                stringResource(R.string.delete_account_text),
+                stringResource(R.string.delete),
+                onDismiss = { confirm = null },
+            ) {
+                confirm = null
+                account.deleteAccount {
+                    main.signedOut()
+                    onSignedOut()
+                }
+            }
         "signout" ->
-            AlertDialog(
-                onDismissRequest = { confirm = null },
-                title = { Text(stringResource(DeviceKind.word(R.string.sign_out_title))) },
-                text = { Text(stringResource(R.string.sign_out_text, email.orEmpty())) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            confirm = null
-                            main.unpair()
-                            account.reset()
-                            onSignedOut()
-                        }
-                    ) {
-                        Text(stringResource(R.string.sign_out))
-                    }
-                },
-                dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.cancel)) } },
-            )
+            ConfirmDialog(
+                stringResource(DeviceKind.word(R.string.sign_out_title)),
+                stringResource(R.string.sign_out_text, email.orEmpty()),
+                stringResource(R.string.sign_out),
+                onDismiss = { confirm = null },
+            ) {
+                confirm = null
+                main.unpair()
+                account.reset()
+                onSignedOut()
+            }
     }
 }
 
@@ -956,27 +909,18 @@ private fun Devices(state: AccountState, account: AccountViewModel, main: MainVi
     InkButton(stringResource(R.string.add_device), account::newPairCode, Modifier.fillMaxWidth())
 
     removing?.let { d ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text(stringResource(R.string.remove_device_title, d.name)) },
-            text = {
-                Text(if (d.current) stringResource(DeviceKind.word(R.string.remove_this_phone)) else stringResource(R.string.remove_other))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        removing = null
-                        account.removeDevice(d) {
-                            main.signedOut()
-                            onSignedOut()
-                        }
-                    }
-                ) {
-                    Text(stringResource(R.string.remove))
-                }
-            },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },
-        )
+        ConfirmDialog(
+            stringResource(R.string.remove_device_title, d.name),
+            if (d.current) stringResource(DeviceKind.word(R.string.remove_this_phone)) else stringResource(R.string.remove_other),
+            stringResource(R.string.remove),
+            onDismiss = { removing = null },
+        ) {
+            removing = null
+            account.removeDevice(d) {
+                main.signedOut()
+                onSignedOut()
+            }
+        }
     }
     state.pairCode?.let { code -> PairCodeDialog(code, account::closePairCode) }
 }
@@ -1296,14 +1240,9 @@ private fun NearbyWidgetSettings() {
                 }
         }
         RowDivider()
-        FieldRow(
-            stringResource(R.string.new_to_nus),
-            Modifier.toggleable(value = on, role = Role.Switch) {
-                NewToNus.set(ctx, it)
-                scope.launch { redrawWidgets(ctx) }
-            },
-        ) {
-            Switch(checked = on, onCheckedChange = null)
+        ToggleFieldRow(stringResource(R.string.new_to_nus), on) {
+            NewToNus.set(ctx, it)
+            scope.launch { redrawWidgets(ctx) }
         }
     }
 }

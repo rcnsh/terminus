@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -196,6 +193,8 @@ private val PACES =
         Triple("fast", R.string.pace_fast, R.string.pace_fast_hint),
     )
 
+internal fun paceName(pace: String) = (PACES.firstOrNull { it.first == pace } ?: PACES[1]).second
+
 @Composable
 private fun WalkingGroup(profile: ProfileDoc, account: AccountViewModel) {
     val pace = PACES.firstOrNull { it.first == profile.walkPace } ?: PACES[1]
@@ -211,28 +210,16 @@ private fun WalkingGroup(profile: ProfileDoc, account: AccountViewModel) {
             )
         }
         RowDivider()
-        FieldRow(
-            stringResource(R.string.prefer_bus),
-            Modifier.toggleable(value = profile.preferBus, role = Role.Switch) { on -> account.edit { it.preferBus = on } },
-            sub = stringResource(R.string.prefer_bus_hint),
-        ) {
-            Switch(checked = profile.preferBus, onCheckedChange = null)
+        ToggleFieldRow(stringResource(R.string.prefer_bus), profile.preferBus, stringResource(R.string.prefer_bus_hint)) { on ->
+            account.edit { it.preferBus = on }
         }
         RowDivider()
-        FieldRow(
-            stringResource(R.string.packed),
-            Modifier.toggleable(value = profile.fullBusMargin, role = Role.Switch) { on -> account.edit { it.fullBusMargin = on } },
-            sub = stringResource(R.string.busy_hint_short),
-        ) {
-            Switch(checked = profile.fullBusMargin, onCheckedChange = null)
+        ToggleFieldRow(stringResource(R.string.packed), profile.fullBusMargin, stringResource(R.string.busy_hint_short)) { on ->
+            account.edit { it.fullBusMargin = on }
         }
         RowDivider()
-        FieldRow(
-            stringResource(R.string.public_buses),
-            Modifier.toggleable(value = profile.publicBuses, role = Role.Switch) { on -> account.edit { it.publicBuses = on } },
-            sub = stringResource(R.string.public_buses_hint),
-        ) {
-            Switch(checked = profile.publicBuses, onCheckedChange = null)
+        ToggleFieldRow(stringResource(R.string.public_buses), profile.publicBuses, stringResource(R.string.public_buses_hint)) { on ->
+            account.edit { it.publicBuses = on }
         }
     }
 }

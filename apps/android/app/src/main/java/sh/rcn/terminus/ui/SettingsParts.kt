@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -34,6 +36,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,8 +54,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,7 +65,7 @@ import sh.rcn.terminus.R
 @Composable
 internal fun Group(title: String?, hint: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column {
-        title?.let { Label(it, Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() }) }
+        title?.let { Label(it, Modifier.padding(start = 4.dp, bottom = 8.dp)) }
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -93,6 +94,13 @@ internal fun FieldRow(label: String, modifier: Modifier = Modifier, sub: String?
         }
         Spacer(Modifier.width(12.dp))
         control()
+    }
+}
+
+@Composable
+internal fun ToggleFieldRow(label: String, on: Boolean, sub: String? = null, onChange: (Boolean) -> Unit) {
+    FieldRow(label, Modifier.toggleable(value = on, role = Role.Switch, onValueChange = onChange), sub = sub) {
+        Switch(checked = on, onCheckedChange = null)
     }
 }
 
@@ -169,15 +177,21 @@ internal fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = M
 }
 
 @Composable
-internal fun AddRow(text: String, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
+internal fun ClickRow(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 52.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-    ) {
+        content = content,
+    )
+}
+
+@Composable
+internal fun AddRow(text: String, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    ClickRow(onClick) {
         Box(Modifier.size(24.dp).background(c.surfaceContainerHighest, CircleShape), contentAlignment = Alignment.Center) {
             Text("+", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         }
@@ -196,13 +210,7 @@ internal fun RemoveButton(onClick: () -> Unit, text: String? = null) {
 @Composable
 internal fun LinkRow(title: String, onClick: () -> Unit, sub: String? = null, away: Boolean = false, color: Color = Color.Unspecified) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        Modifier.fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    ClickRow(onClick) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = color)
             sub?.let {
@@ -216,6 +224,16 @@ internal fun LinkRow(title: String, onClick: () -> Unit, sub: String? = null, aw
             modifier = Modifier.size(20.dp),
         )
     }
+}
+
+@Composable
+internal fun Chevron(modifier: Modifier = Modifier) {
+    Icon(
+        painterResource(R.drawable.ic_chevron),
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.size(20.dp),
+    )
 }
 
 @Composable
@@ -253,12 +271,7 @@ internal fun <T> ValueRow(
                 textAlign = TextAlign.End,
                 modifier = Modifier.widthIn(max = 200.dp),
             )
-            Icon(
-                painterResource(R.drawable.ic_chevron),
-                contentDescription = null,
-                tint = muted,
-                modifier = Modifier.padding(start = 4.dp).size(20.dp),
-            )
+            Chevron(Modifier.padding(start = 4.dp))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 420.dp)) {
             if (blank != null)
@@ -282,6 +295,17 @@ internal fun <T> ValueRow(
             }
         }
     }
+}
+
+@Composable
+internal fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 internal fun Context.openWeb(url: String) {

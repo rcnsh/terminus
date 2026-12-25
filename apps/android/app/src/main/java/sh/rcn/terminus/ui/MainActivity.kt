@@ -457,22 +457,15 @@ private fun App(
     }
     acct.sharedLink?.let { link ->
         if (state.paired && !setup) {
-            AlertDialog(
-                onDismissRequest = account::dismissShared,
-                title = { Text(stringResource(R.string.import_timetable_title)) },
-                text = { Text(stringResource(R.string.import_timetable_text)) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            account.import(link)
-                            go(Tab.Settings)
-                        }
-                    ) {
-                        Text(stringResource(R.string.import_action))
-                    }
-                },
-                dismissButton = { TextButton(onClick = account::dismissShared) { Text(stringResource(R.string.cancel)) } },
-            )
+            ConfirmDialog(
+                stringResource(R.string.import_timetable_title),
+                stringResource(R.string.import_timetable_text),
+                stringResource(R.string.import_action),
+                onDismiss = account::dismissShared,
+            ) {
+                account.import(link)
+                go(Tab.Settings)
+            }
         }
     }
     state.pendingPair?.let { p ->

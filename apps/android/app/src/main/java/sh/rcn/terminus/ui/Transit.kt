@@ -63,18 +63,16 @@ import sh.rcn.terminus.R
 @Composable
 internal fun StopPlate(
     name: String,
-    modifier: Modifier = Modifier,
-    big: Boolean = false,
     onName: Modifier = Modifier,
     opens: Boolean = false,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val c = MaterialTheme.colorScheme
-    val style = TextStyle(color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = if (big) 17.sp else 15.sp)
+    val style = TextStyle(color = c.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val line = remember(style, density) { with(density) { measurer.measure("Ag", style).size.height.toDp() } }
-    val band = maxOf(if (big) 54.dp else 38.dp, line + 12.dp)
+    val band = maxOf(38.dp, line + 12.dp)
     val top = (band - line) / 2
     val middle = with(density) { (band / 2).roundToPx() }
     val chevron =
@@ -90,8 +88,7 @@ internal fun StopPlate(
                 }
         )
     Row(
-        modifier
-            .fillMaxWidth()
+        Modifier.fillMaxWidth()
             .background(c.secondaryContainer)
             .drawBehind {
                 drawLine(c.outlineVariant, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx())
@@ -108,7 +105,7 @@ internal fun StopPlate(
                     painterResource(R.drawable.ic_bus),
                     contentDescription = null,
                     tint = c.primary,
-                    modifier = Modifier.size(if (big) 18.dp else 16.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
             Text(
@@ -142,17 +139,16 @@ private const val CHEVRON = "chevron"
 internal fun StopSign(
     name: String,
     modifier: Modifier = Modifier,
-    big: Boolean = false,
     plate: Modifier = Modifier,
     opens: Boolean = false,
     trailing: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(if (big) 18.dp else 14.dp)
+    val shape = RoundedCornerShape(14.dp)
     Column(
         modifier.clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
     ) {
-        StopPlate(name, big = big, onName = plate, opens = opens, trailing = trailing)
+        StopPlate(name, onName = plate, opens = opens, trailing = trailing)
         content()
     }
 }

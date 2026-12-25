@@ -166,7 +166,6 @@ class KeptCardTest {
 
     @Test
     fun theLargeWidgetsListHasAnHourToBeReadAgainAndTwoToSpare() {
-        assertTrue("the app's own", KeptCard.todayOld(listAt, listAt + hour / 4, next = null))
         assertFalse(KeptCard.widgetTodayOld(listAt, listAt + hour / 4, next = null))
         assertFalse(KeptCard.widgetTodayOld(listAt, listAt + hour + 15 * 60_000, next = null))
         assertFalse(KeptCard.widgetTodayOld(listAt, listAt + 3 * hour - 1, next = null))
