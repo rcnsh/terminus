@@ -34,9 +34,9 @@ export interface Tagged {
   etag: string;
 }
 
-export async function shortDigest(text: string): Promise<string> {
+export async function shortDigest(text: string, bytes = 12): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
-  return Array.from(digest.slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
+  return Array.from(digest.slice(0, bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export const tagged = async (body: string): Promise<Tagged> => ({ body, etag: `"${await shortDigest(body)}"` });

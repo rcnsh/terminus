@@ -23,14 +23,7 @@ VERSION_RE='^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$'
 BUILD=$(git rev-list --count HEAD)
 BETA_D1=$(sed -n '/^const BETA = {/,/^};/s/.*d1: "\(.*\)".*/\1/p' apps/api/cloudflare.config.ts)
 [ -n "$BETA_D1" ] || [ $DRY -eq 1 ] || die "the beta's D1 id isn't in apps/api/cloudflare.config.ts yet"
-grep -q "^TERMINUS_KEYSTORE=" "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" 2>/dev/null || die "Android release key not configured (TERMINUS_KEYSTORE)"
-no_api_base
-export SIGN_IDENTITY=7F3D253947DCB57BE2A97FA83D4D8778BFA6314E
-has_sign_identity
-export NOTARY_PROFILE=terminus-notary
-has_notary_profile
-SPARKLE_KEY="$HOME/.terminus/sparkle-ed25519.key"
-[ -f "$SPARKLE_KEY" ] || die "no Sparkle key at $SPARKLE_KEY"
+has_release_keys
 BETA=0
 case "$VERSION" in *-beta.*) BETA=1 ;; esac
 
@@ -65,12 +58,6 @@ if [ "$LIVE_VERSION" = "$VERSION" ]; then
   fi
 fi
 build_goes_up "commit to main and run again (the build is the commit count)"
-
-live_check() {
-  python3 scripts/release/release-check.py "$@" && return 0
-  [ $DRY -eq 1 ] && { echo "   (a release would stop here)"; return 0; }
-  exit 1
-}
 
 mkdir -p build
 RELEASES="$ROOT/build/release"
@@ -117,37 +104,15 @@ apks_signed "$APK" "$OUT/terminus-$VERSION-armv7.apk" "$OUT/terminus-$VERSION-x8
 
 echo "== mac"
 CHANNEL=beta BETA_VERSION="$VERSION" BETA_BUILD="$BUILD" RELEASES="$RELEASES" PUBLISH=true scripts/release/package-mac.sh
-DMG="$OUT/terminus-$VERSION.dmg"
-sign_update_tool
-SIG=$("$SIGN_UPDATE" --ed-key-file "$SPARKLE_KEY" -p "$DMG")
-[ -n "$SIG" ] || die "sign_update gave no signature"
-sparkle_signed "apps/macos/build/terminus beta.app" "$SIG" "$DMG"
-MIN_OS=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' apps/macos/Support/Info.plist)
-python3 scripts/release/appcast.py "$VERSION" "$BUILD" "$MIN_OS" "$SIG" "$DMG" "$SITE" beta > "$OUT/appcast.xml"
-sign_appcast "$OUT/appcast.xml"
-
-python3 - "$VERSION" "$APK" "$DMG" > "$OUT/latest.json" <<'EOF'
-import datetime, hashlib, json, os, sys
-version, apk, dmg = sys.argv[1:]
-def entry(path):
-    return {'file': f'releases/{version}/{os.path.basename(path)}', 'sha256': hashlib.sha256(open(path, 'rb').read()).hexdigest(), 'size': os.path.getsize(path)}
-abis = {'arm64-v8a': apk, 'armeabi-v7a': apk.replace('.apk', '-armv7.apk'), 'x86_64': apk.replace('.apk', '-x86_64.apk')}
-print(json.dumps({
-    'version': version,
-    'released': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-    'android': entry(apk),
-    'androidAbis': {abi: entry(p) for abi, p in abis.items()},
-    'mac': entry(dmg),
-}, indent=2))
-EOF
-cat "$OUT/latest.json"
+write_appcast "apps/macos/build/terminus beta.app" beta
+write_latest
 
 API_VERSION=$(sed -n "s/^export const API_VERSION = '\(.*\)';/\1/p" apps/api/src/openapi.ts)
 [ -n "$API_VERSION" ] || { echo "no API_VERSION in apps/api/src/openapi.ts"; exit 1; }
 
 if [ $DRY -eq 1 ]; then
   echo "== live beta (before this run's deploy)"
-  live_check api "$SITE" "$API_VERSION"
+  python3 scripts/release/release-check.py api "$SITE" "$API_VERSION" || echo "   (a release would stop here)"
   echo "== dry run: nothing deployed or uploaded (files in $OUT)"
   exit 0
 fi

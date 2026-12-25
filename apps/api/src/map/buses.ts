@@ -2,6 +2,7 @@ import { shapeFor } from './campus.ts';
 import type { RouteShape } from './campus.ts';
 import type { RawBus } from '../feeds/fms.ts';
 import { haversineM } from '../geo.ts';
+import { shortDigest } from '../http.ts';
 import { cacheBase } from '../feeds/edgecache.ts';
 import { edgeCache, inBackground, timed } from '../timing.ts';
 import type { Crowd, Graph, GraphIndex } from '../types.ts';
@@ -278,11 +279,6 @@ export function nextOf(shape: RouteShape, s: Section, loop: boolean): number | n
   return loop && shape.stops.length > 1 ? 1 : null;
 }
 
-async function idFor(svc: string, plate: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`terminus-bus:${svc}:${plate}`));
-  return [...new Uint8Array(digest).slice(0, 6)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 export async function placeBuses(
   graph: Graph,
   svc: string,
@@ -305,7 +301,7 @@ export async function placeBuses(
 
   const found: { b: RawBus; id: string; along: number; section: Section; key: string; was?: Track['shown'] }[] = [];
   for (const b of raw) {
-    const id = await idFor(svc, b.plate);
+    const id = await shortDigest(`terminus-bus:${svc}:${b.plate}`, 6);
     const moved = follow(shape, { lat: b.lat, lon: b.lon, heading: b.speed > 0 ? b.heading : null }, tracks[id] ?? null, now, loop, stops);
     if (moved.track) next[id] = moved.track;
     else delete next[id];

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeAnalytics, makeBucket, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import worker from '../src/index.ts';
-import { TimelapseRecorder } from '../src/map/timelapsedo.ts';
+import { TimelapseRecorder, backoffOf } from '../src/map/timelapsedo.ts';
 import { MIN_POLL_MS, TIMELAPSE } from '../src/config.ts';
 import {
   buildDayFile,
@@ -341,6 +341,9 @@ test('a feed failing round after round is asked less and less often, and as usua
   await start(h);
   await runUntil(h, FROZEN_NOW + 10 * 60_000 - 1);
   assert.equal(down.counts.shuttle, 4, `rounds at 0, 60, 180 and 420 s, one request each: asked ${down.counts.shuttle} times`);
+  const roundAt = (n) => FROZEN_NOW + 30_000 * Array.from({ length: n }, (_, i) => backoffOf(i + 1)).reduce((a, b) => a + b, 0);
+  await runUntil(h, roundAt(TIMELAPSE.idleRounds + 1) - 1);
+  assert.equal(down.counts.shuttle, TIMELAPSE.idleRounds + 1, 'then a round every 240 s, past idleRounds rounds with no answer');
   assert.equal((await status(h)).state, 'polling', 'an outage still is not an idle day');
   const up = makeFetch({ buses: { D2: [busOn('D2', 400)] } });
   globalThis.fetch = up;

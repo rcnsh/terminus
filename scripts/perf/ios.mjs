@@ -528,32 +528,23 @@ const map = {
 };
 
 const MAP_FILES = ['Application Support/map', `Application Support/${APP}/.mapbox`, `Caches/${APP}`];
-const mapFirst = {
-  temps: ['cold'],
-  before: (b) => b.signIn(),
-  async once(b) {
-    const data = await b.phone.simctl('get_app_container', APP, 'data');
-    await b.phone.simctl('terminate', APP).catch(() => {});
-    for (const kept of MAP_FILES) rmSync(join(data, 'Library', kept), { recursive: true, force: true });
-    await b.openToTap();
-    const { P5, P5c } = await openMap(b);
-    return { 'P5.first': P5, 'P5c.first': P5c };
-  },
-};
-
-const mapAhead = {
-  temps: ['cold'],
-  before: (b) => b.signIn(),
-  async once(b) {
-    const data = await b.phone.simctl('get_app_container', APP, 'data');
-    await b.phone.simctl('terminate', APP).catch(() => {});
-    for (const kept of MAP_FILES) rmSync(join(data, 'Library', kept), { recursive: true, force: true });
-    await b.openToTap();
-    await keptAhead(join(data, 'Library'));
-    const { P5, P5c } = await openMap(b);
-    return { 'P5.ahead': P5, 'P5c.ahead': P5c };
-  },
-};
+function firstMap(suffix, ready) {
+  return {
+    temps: ['cold'],
+    before: (b) => b.signIn(),
+    async once(b) {
+      const data = await b.phone.simctl('get_app_container', APP, 'data');
+      await b.phone.simctl('terminate', APP).catch(() => {});
+      for (const kept of MAP_FILES) rmSync(join(data, 'Library', kept), { recursive: true, force: true });
+      await b.openToTap();
+      if (ready) await ready(join(data, 'Library'));
+      const { P5, P5c } = await openMap(b);
+      return { [`P5.${suffix}`]: P5, [`P5c.${suffix}`]: P5c };
+    },
+  };
+}
+const mapFirst = firstMap('first');
+const mapAhead = firstMap('ahead', keptAhead);
 
 async function keptAhead(library) {
   for (const until = Date.now() + AHEAD_WAIT_MS; Date.now() < until; await pause(500)) {

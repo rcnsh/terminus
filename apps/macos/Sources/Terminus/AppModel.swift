@@ -24,8 +24,8 @@ final class AppModel {
     var signInWaiting: (email: String, match: Int)?
     var signingIn = false
     var signInError: String?
-    var needsSetup = UserDefaults.standard.bool(forKey: "needsSetup") {
-        didSet { UserDefaults.standard.set(needsSetup, forKey: "needsSetup") }
+    var needsSetup = AppData.settings.bool(forKey: "needsSetup") {
+        didSet { AppData.settings.set(needsSetup, forKey: "needsSetup") }
     }
     private var signInTask: Task<Void, Never>?
     private var signInRequest: SignInRequest?
@@ -34,8 +34,8 @@ final class AppModel {
     private var codeOnItsWay = false
     private var pollOnItsWay = false
 
-    var anonymous = UserDefaults.standard.bool(forKey: "anonymous") {
-        didSet { UserDefaults.standard.set(anonymous, forKey: "anonymous") }
+    var anonymous = AppData.settings.bool(forKey: "anonymous") {
+        didSet { AppData.settings.set(anonymous, forKey: "anonymous") }
     }
     var chooseSetup: (token: String, email: String)?
     private(set) var deleting = false
@@ -55,9 +55,9 @@ final class AppModel {
     }
     static let maxAdded = 5
     var added: [AddedPlace] =
-        (UserDefaults.standard.data(forKey: "addedPlaces")).flatMap { try? JSONDecoder().decode([AddedPlace].self, from: $0) } ?? []
+        (AppData.settings.data(forKey: "addedPlaces")).flatMap { try? JSONDecoder().decode([AddedPlace].self, from: $0) } ?? []
     {
-        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(added), forKey: "addedPlaces") }
+        didSet { AppData.settings.set(try? JSONEncoder().encode(added), forKey: "addedPlaces") }
     }
 
     private(set) var plan: NextAnswer? { didSet { restartClock() } }
@@ -1183,11 +1183,13 @@ final class AppModel {
         return gen == session && (anonToken == nil || TokenStore.exists)
     }
 
+    @ObservationIgnored var signInPollS: TimeInterval = 3
+
     private func pollSignIn(_ r: SignInRequest, for held: String?, in gen: Int) async {
         let until = Date().addingTimeInterval(15 * 60)
         let email = signInWaiting?.email ?? ""
         while Date() < until || codeOnItsWay {
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(signInPollS))
             if Task.isCancelled || signInRequest != r { return }
             pollOnItsWay = true
             signInsOnTheirWay += 1
@@ -1341,7 +1343,7 @@ final class AppModel {
     }
 
     private func checkForUpdate() {
-        let d = UserDefaults.standard
+        let d = AppData.settings
         let current = Api.version ?? "0"
         let check = Self.updateCheck(
             cached: d.string(forKey: "latestVersion"), checkedAt: d.double(forKey: "updateCheckedAt"), current: current,

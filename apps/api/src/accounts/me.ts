@@ -90,7 +90,7 @@ import { GRAPH, GRAPH_PUBLIC, oppositeOrPartner, oppositeOf } from '../answer/gr
 import { residenceStops } from '../answer/residences.ts';
 import { MAX_KEYS, createKey, listKeys, revokeKey } from './access.ts';
 import { buildingStops, footM, paceSpeed } from '../answer/walk.ts';
-import { clientKey, coords, coordsFrom, json } from '../http.ts';
+import { clientKey, coords, coordsFrom, json, shortDigest } from '../http.ts';
 import { parseTarget } from '../answer/step.ts';
 import { linkOrigin } from '../origin.ts';
 import { type Lang, type LangPref, lang, m } from '../i18n.ts';
@@ -1201,10 +1201,7 @@ export async function handleMe(
 async function dayCached<T>(ctx: ExecutionContext, nowMs: number, inputs: unknown[], plan: () => Promise<T>): Promise<T> {
   const round = (x: unknown) => (typeof x === 'number' ? Math.round(x * 1000) / 1000 : x);
   const seed = JSON.stringify([...inputs, Math.floor(nowMs / 60_000)], (_, v) => round(v));
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed));
-  const key = new Request(
-    `https://terminus.internal/day/${[...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')}`,
-  );
+  const key = new Request(`https://terminus.internal/day/${await shortDigest(seed, 32)}`);
   const cache = typeof caches === 'undefined' ? null : edgeCache();
   const kept = await timed('gate', async () => {
     const hit = await cache?.match(key).catch(() => undefined);

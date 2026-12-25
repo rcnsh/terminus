@@ -16,4 +16,14 @@ enum AppData {
         : FileManager.default.temporaryDirectory.appendingPathComponent(apart, isDirectory: true)
 
     static let keychainService = Bench.keychainService ?? (ours ? id : apart)
+
+    private static let settingsName = ours ? Bundle.main.bundleIdentifier ?? "" : support.appendingPathComponent("settings").path
+
+    static func settings(forTheApp: Bool, named name: String) -> UserDefaults {
+        forTheApp ? .standard : UserDefaults(suiteName: name) ?? .standard
+    }
+
+    nonisolated(unsafe) static let settings = settings(forTheApp: ours, named: settingsName)
+
+    static var ownSettings: [String: Any]? { settings.persistentDomain(forName: settingsName) }
 }

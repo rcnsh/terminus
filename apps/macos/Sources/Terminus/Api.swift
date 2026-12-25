@@ -384,8 +384,8 @@ extension Calendar {
 enum Clock {
     private static let key = "clock"
     static var pref: String {
-        get { UserDefaults.standard.string(forKey: key) ?? "auto" }
-        set { UserDefaults.standard.set(["12", "24"].contains(newValue) ? newValue : "auto", forKey: key) }
+        get { AppData.settings.string(forKey: key) ?? "auto" }
+        set { AppData.settings.set(["12", "24"].contains(newValue) ? newValue : "auto", forKey: key) }
     }
 }
 
@@ -949,13 +949,13 @@ enum Servers {
 
     static var own: [String] { own(default: defaultBase, backup: backupBase) }
     static var choices: [String] { all(default: defaultBase, backup: backupBase, debug: isDebug) }
-    static var current: String { pick(UserDefaults.standard.string(forKey: key), from: choices) }
-    static var menuShown: Bool { menuAlways(debug: isDebug, beta: Api.isBeta) || UserDefaults.standard.bool(forKey: menuKey) }
-    static func unlockMenu() { UserDefaults.standard.set(true, forKey: menuKey) }
+    static var current: String { pick(AppData.settings.string(forKey: key), from: choices) }
+    static var menuShown: Bool { menuAlways(debug: isDebug, beta: Api.isBeta) || AppData.settings.bool(forKey: menuKey) }
+    static func unlockMenu() { AppData.settings.set(true, forKey: menuKey) }
 
     @MainActor static func choose(_ base: String, failed: @escaping @MainActor () -> Void = {}) {
         guard choices.contains(base), base != Api.base else { return }
-        UserDefaults.standard.set(base, forKey: key)
+        AppData.settings.set(base, forKey: key)
         let app = Bundle.main.bundleURL
         guard app.pathExtension == "app" else {
             NSApp.terminate(nil)
@@ -971,7 +971,7 @@ enum Servers {
                     NSApp.terminate(nil)
                     return
                 }
-                UserDefaults.standard.set(running, forKey: key)
+                AppData.settings.set(running, forKey: key)
                 failed()
             }
         }

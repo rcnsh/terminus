@@ -62,6 +62,57 @@ test('shell: a heredoc is text, not comments, until its delimiter', () => {
   assert.deepEqual(lines(sh, 'sh'), [4, 8]);
 });
 
+test('shell: a quoted string runs over its lines, and a backslash does not escape in single quotes', () => {
+  const sh = [
+    "awk '",
+    '  # heading',
+    '  { print $1 }',
+    "' file # real",
+    'echo "first',
+    '  # still the message"',
+    "tr '\\' '/' # real",
+    "sh -c '",
+    '  # the inner script',
+    "' # real",
+  ].join('\n');
+  assert.deepEqual(lines(sh, 'sh'), [4, 7, 10]);
+  assert.equal(strip("awk '\n  # heading\n  { print $1 }\n' file # gone\n", SYNTAX.sh), "awk '\n  # heading\n  { print $1 }\n' file\n");
+  assert.deepEqual(lines("x = 'one\n# real\ny = 'two'\n", 'py'), [2]);
+});
+
+test('shell: a backslash escapes a quote outside a string and inside an ANSI-C string', () => {
+  const apostrophe = "echo don\\'t\necho 'a # b'\n";
+  assert.deepEqual(lines(apostrophe, 'sh'), []);
+  assert.equal(strip(apostrophe, SYNTAX.sh), apostrophe);
+  assert.deepEqual(lines('echo \\"\n# real\necho "a # b"\n', 'sh'), [2]);
+  assert.deepEqual(lines("x=$'can\\'t' # real\n# real\necho done\n", 'sh'), [1, 2]);
+  assert.deepEqual(lines("echo it$'\\'s' # real\necho 'a # b'\n", 'sh'), [1]);
+  assert.deepEqual(lines("x=\\$'a\\' # real\necho 'a # b'\n", 'sh'), [1]);
+  assert.deepEqual(lines('echo a \\\n# real\n', 'sh'), [2]);
+});
+
+test('shell: a command substitution inside double quotes is code until it closes', () => {
+  const dated = 'x="$(\n  date # real\n)"\necho "$x # text"\n';
+  assert.deepEqual(lines(dated, 'sh'), [2]);
+  assert.equal(strip(dated, SYNTAX.sh), 'x="$(\n  date\n)"\necho "$x # text"\n');
+  assert.deepEqual(lines('out="$(\n  grep "x # text" file # real\n) # text"\n', 'sh'), [2]);
+  assert.deepEqual(lines('x="$(echo "$(\n  date # real\n) # text") # text"\n', 'sh'), [2]);
+  assert.deepEqual(lines('x="`\n  date # real\n` # text"\n', 'sh'), [2]);
+  assert.deepEqual(lines('echo "\\$( # text"\necho "$((1<<n)) # text"\n# real\n', 'sh'), [3]);
+  const picked = [
+    'os="$(',
+    '  case "$(uname)" in',
+    '    Darwin) echo "mac # text" ;; # real',
+    '    (Linux) echo linux ;;',
+    '    *) echo other ;;',
+    '  esac',
+    ') # text"',
+    'case=1 # real',
+    'echo "$(echo case) # text"',
+  ].join('\n');
+  assert.deepEqual(lines(picked, 'sh'), [3, 8]);
+});
+
 test('strip leaves blank lines inside strings and keeps tokens apart', () => {
   assert.equal(strip('const s = `a\n\n\n\nb`;\n', SYNTAX.js), 'const s = `a\n\n\n\nb`;\n');
   assert.equal(strip('x = a+/**/+b;\nreturn/**/x;\n', SYNTAX.js), 'x = a+ +b;\nreturn x;\n');

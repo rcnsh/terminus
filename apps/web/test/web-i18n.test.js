@@ -185,6 +185,20 @@ test('the privacy summary and the full policy each have a Chinese translation th
   }
 });
 
+test('a privacy page in Chinese is styled by the sheet its English page uses, after the sky, and by nothing of its own', () => {
+  for (const [dir, sheet] of [
+    ['privacy/', '/assets/privacy.css'],
+    ['privacy/policy/', '/assets/policy.css'],
+  ]) {
+    assert.match(read(sheet), /\{/, sheet);
+    for (const page of [`${dir}index.html`, `${dir}zh/index.html`]) {
+      const src = read(page);
+      assert.ok(!src.includes('<style'), `${page} has styles of its own`);
+      assert.ok(src.indexOf(`<link rel="stylesheet" href="${sheet}">`) > src.indexOf('href="/assets/sky.css"'), `${page} loads ${sheet}`);
+    }
+  }
+});
+
 test('Rich is only ever given t() of a constant, never a value', () => {
   const bad = [];
   let uses = 0;

@@ -27,8 +27,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sh.rcn.terminus.Api
 import sh.rcn.terminus.ApiError
@@ -53,6 +55,7 @@ import sh.rcn.terminus.UpdateRequired
 import sh.rcn.terminus.Wait
 import sh.rcn.terminus.Waits
 import sh.rcn.terminus.hour12
+import sh.rcn.terminus.pendingBroadcast
 import sh.rcn.terminus.setWhileIdle
 
 object Refresher {
@@ -87,6 +90,21 @@ object Refresher {
             }
         if (more) extras(ctx)
         return answer
+    }
+
+    suspend fun refreshTapped(ctx: Context) {
+        val store = Store(ctx)
+        store.lastError = UPDATING
+        redrawWidgets(ctx)
+        try {
+            refresh(ctx, fast = true, extras = false)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            withContext(NonCancellable) {
+                if (store.lastError == UPDATING) store.lastError = null
+                redrawWidgets(ctx)
+            }
+            throw e
+        }
     }
 
     private suspend fun refreshNow(ctx: Context, fast: Boolean, extras: Boolean, force: Boolean): Pair<NextAnswer?, Boolean> {
@@ -242,12 +260,7 @@ object Refresher {
     }
 
     private fun redrawIntent(ctx: Context): PendingIntent =
-        PendingIntent.getBroadcast(
-            ctx,
-            1,
-            Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REDRAW),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        ctx.pendingBroadcast(1, Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REDRAW))
 
     fun active(ctx: Context): Boolean =
         Store(ctx).let {
@@ -369,20 +382,10 @@ object Refresher {
     }
 
     private fun alarmIntent(ctx: Context): PendingIntent =
-        PendingIntent.getBroadcast(
-            ctx,
-            0,
-            Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REFRESH),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        ctx.pendingBroadcast(0, Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REFRESH))
 
     private fun wakeIntent(ctx: Context): PendingIntent =
-        PendingIntent.getBroadcast(
-            ctx,
-            9,
-            Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REFRESH),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        ctx.pendingBroadcast(9, Intent(ctx, RefreshReceiver::class.java).setAction(ACTION_REFRESH))
 
     const val ACTION_REFRESH = "sh.rcn.terminus.REFRESH"
     const val ACTION_REDRAW = "sh.rcn.terminus.REDRAW"
