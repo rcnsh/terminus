@@ -154,13 +154,11 @@ final class MapModel {
     }
 
     func open(stop code: String, from: Sheet.Bus? = nil) {
-        guard openStop != code else {
-            sheet = .stop(code, from: from)
-            return
+        if openStop != code {
+            board = nil
+            boardFailed = false
         }
         sheet = .stop(code, from: from)
-        board = nil
-        boardFailed = false
     }
 
     func open(bus id: String) { sheet = .bus(Sheet.Bus(id: id)) }
@@ -913,7 +911,7 @@ struct StopCard: View {
                         HStack {
                             SvcTag(svc: r.svc, hex: campus.color(r.svc))
                             Spacer()
-                            Text(eta(r)).font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                            Text(NearbyBoard.eta(r)).font(.system(size: 12, weight: .semibold)).monospacedDigit()
                         }
                         .padding(.horizontal, 14)
                         .frame(minHeight: 30)
@@ -923,7 +921,7 @@ struct StopCard: View {
                     .buttonStyle(.plain)
                     .help(picked ? L("%@: hide its line", r.svc) : L("%@: show its line and live buses", r.svc))
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(spokenTimes(L("%@: %@", r.svc, eta(r))))
+                    .accessibilityLabel(spokenTimes(L("%@: %@", r.svc, NearbyBoard.eta(r))))
                     .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
                 }
             }
@@ -975,8 +973,6 @@ struct StopCard: View {
             if let u = URL(string: url) { NSWorkspace.shared.open(u) }
         }
     }
-
-    private func eta(_ r: BoardRow) -> String { NearbyBoard.eta(r) }
 }
 
 private let nearCampusDeg = 0.027

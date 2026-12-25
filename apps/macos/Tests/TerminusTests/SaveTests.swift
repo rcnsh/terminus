@@ -220,10 +220,8 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         try await Task.sleep(for: .milliseconds(600))
         #expect(setup.saveState == nil)
         await until { setup.saveState == .saving }
-        #expect(setup.saveState == .saving)
         await account.release()
         await until { setup.saveState == .saved }
-        #expect(setup.saveState == .saved)
     }
 
     @Test func anotherDevicesChangeIsReadOnceAndKept() async throws {

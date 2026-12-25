@@ -45,6 +45,15 @@
                 return m
             }
 
+            let dayJSON = """
+                {"date":"\(OfflineDay.sgtDate(Date()))","items":[
+                  {"kind":"class","key":"a","label":"MA1100 @ LT21","title":"MA1100 @ LT21","status":"done","fromName":"PGP","startsAt":"\(iso(-7200))"},
+                  {"kind":"class","key":"b","label":"GEA1000 @ UTown","title":"GEA1000 @ UTown","line":"Leave by ~\(campusTime(parseISODate(leaves)!)) · D2 from PGP","status":"next","fromName":"PGP","startsAt":"\(classAt)","leave":{"at":"\(leaves)","estimated":true,"svc":"D2","stop":"PGP"},"removable":true},
+                  {"kind":"home","key":"h","label":"Home","title":"Home, from UTown","status":"later","fromName":"UTown","startsAt":"\(iso(12600))","removable":true}
+                ],"note":null}
+                """
+            let day = try! JSONDecoder().decode(DayPlan.self, from: Data(dayJSON.utf8))
+
             let cases: [(String, AppModel)] = [
                 ("next", model(nearbyTab: false)),
                 ("pair", model(nearbyTab: false, paired: false)),
@@ -99,14 +108,7 @@
                     "today",
                     {
                         let m = model(nearbyTab: false)
-                        let dayJSON = """
-                            {"date":"\(OfflineDay.sgtDate(Date()))","items":[
-                              {"kind":"class","key":"a","label":"MA1100 @ LT21","title":"MA1100 @ LT21","status":"done","fromName":"PGP","startsAt":"\(iso(-7200))"},
-                              {"kind":"class","key":"b","label":"GEA1000 @ UTown","title":"GEA1000 @ UTown","line":"Leave by ~\(campusTime(parseISODate(leaves)!)) · D2 from PGP","status":"next","fromName":"PGP","startsAt":"\(classAt)","leave":{"at":"\(leaves)","estimated":true,"svc":"D2","stop":"PGP"},"removable":true},
-                              {"kind":"home","key":"h","label":"Home","title":"Home, from UTown","status":"later","fromName":"UTown","startsAt":"\(iso(12600))","removable":true}
-                            ],"note":null}
-                            """
-                        m.day = try! JSONDecoder().decode(DayPlan.self, from: Data(dayJSON.utf8))
+                        m.day = day
                         m.day?.answeredAt = Date()
                         m.removed = try! JSONDecoder().decode(
                             DayPlan.Item.self,
@@ -120,13 +122,7 @@
                     "today-refused",
                     {
                         let m = model(nearbyTab: false)
-                        let dayJSON = """
-                            {"date":"\(OfflineDay.sgtDate(Date()))","items":[
-                              {"kind":"class","key":"b","label":"GEA1000 @ UTown","title":"GEA1000 @ UTown","line":"Leave by ~\(campusTime(parseISODate(leaves)!)) · D2 from PGP","status":"next","fromName":"PGP","startsAt":"\(classAt)","leave":{"at":"\(leaves)","estimated":true,"svc":"D2","stop":"PGP"},"removable":true},
-                              {"kind":"home","key":"h","label":"Home","title":"Home, from UTown","status":"later","fromName":"UTown","startsAt":"\(iso(12600))","removable":true}
-                            ],"note":null}
-                            """
-                        m.day = try! JSONDecoder().decode(DayPlan.self, from: Data(dayJSON.utf8))
+                        m.day = day
                         m.day?.answeredAt = Date()
                         m.removeFailed = ("b", "Couldn't reach terminus. Check your connection and try again.")
                         return m
@@ -140,20 +136,29 @@
             renderBusCards(to: dir)
             renderStopCards(to: dir)
             for (name, m) in cases {
-                for (scheme, bg) in [(ColorScheme.dark, Color(white: 0.16)), (.light, Color(white: 0.95))] {
-                    let view = Popover(model: m, startShown: true)
-                        .environment(\.fixedNow, Date())
-                        .background(bg)
-                        .environment(\.colorScheme, scheme)
-                    write(view, scale: 2, to: dir, as: "\(name)-\(scheme == .dark ? "dark" : "light")")
-                }
+                writeBoth(Popover(model: m, startShown: true).environment(\.fixedNow, Date()), to: dir, as: name)
             }
             renderNearby(to: dir, answer: answer)
             renderReopening(to: dir)
         }
 
+        private static let answers = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("../../fixtures/answers").standardized
+
         private static func noDay(_ now: Date) -> DayPlan? {
             try? JSONDecoder().decode(DayPlan.self, from: Data(#"{"date":"\#(OfflineDay.sgtDate(now))","items":[]}"#.utf8))
+        }
+
+        private static func showing(_ answer: NextAnswer, at now: Date) -> AppModel {
+            let m = AppModel(snapshot: true)
+            m.paired = true
+            m.answers = [.plan: answer]
+            m.day = noDay(now)
+            m.places = answer.places ?? []
+            m.updated = now
+            m.clock = now
+            return m
         }
 
         private static func chinese() -> [String: String]? {
@@ -177,9 +182,6 @@
 
         static func renderReopening(to dir: String) {
             defer { Lang.snapshotTable = nil }
-            let answers = URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("../../fixtures/answers").standardized
             let later = parseISODate("2026-08-27T01:20:00Z")!
             let table = chinese()
             for zh in [false, true] where !zh || table != nil {
@@ -251,12 +253,8 @@
                     ),
                 ]
                 for (name, m, now) in cases {
-                    for (scheme, bg) in [(ColorScheme.dark, Color(white: 0.16)), (.light, Color(white: 0.95))] {
-                        let view = Popover(model: m, startShown: true).environment(\.fixedNow, now).background(bg)
-                            .environment(\.colorScheme, scheme)
-                        writeHosted(
-                            view, scale: 2, to: dir, as: "reopen-\(name)\(zh ? "-zh" : "")-\(scheme == .dark ? "dark" : "light")")
-                    }
+                    let view = Popover(model: m, startShown: true).environment(\.fixedNow, now)
+                    writeBoth(view, hosted: true, to: dir, as: "reopen-\(name)\(zh ? "-zh" : "")")
                 }
             }
         }
@@ -267,22 +265,10 @@
             guard let now = parseISODate("2026-11-04T03:55:00Z") else { return }
             for (name, inZh) in [("nearby", false), ("nearby-zh", true)] where !inZh || zh != nil {
                 Lang.snapshotTable = inZh ? zh : nil
-                let m = AppModel(snapshot: true)
-                m.paired = true
-                m.answers = [.plan: answer]
-                m.day = noDay(now)
-                m.places = answer.places ?? []
+                let m = showing(answer, at: now)
                 m.nearby = nearbySample(at: now, zh: inZh)
                 m.showNearby = true
-                m.updated = now
-                m.clock = now
-                for (scheme, bg) in [(ColorScheme.dark, Color(white: 0.16)), (.light, Color(white: 0.95))] {
-                    let view = Popover(model: m, startShown: true)
-                        .environment(\.fixedNow, now)
-                        .background(bg)
-                        .environment(\.colorScheme, scheme)
-                    writeHosted(view, scale: 2, to: dir, as: "\(name)-\(scheme == .dark ? "dark" : "light")")
-                }
+                writeBoth(Popover(model: m, startShown: true).environment(\.fixedNow, now), hosted: true, to: dir, as: name)
             }
         }
 
@@ -314,9 +300,6 @@
         }
 
         static func renderGoldens(to dir: String) {
-            let answers = URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("../../fixtures/answers").standardized
             let cases: [(String, String, String)] = [
                 ("golden-scheduled", "scheduled.json", "2026-08-27T01:00:00Z"),
                 ("golden-place", "place.json", "2026-08-27T01:00:00Z"),
@@ -345,23 +328,8 @@
                 guard let data = try? JSONSerialization.data(withJSONObject: o),
                     let a = try? JSONDecoder().decode(NextAnswer.self, from: data)
                 else { continue }
-                let m = AppModel(snapshot: true)
-                m.paired = true
-                m.answers = [.plan: a]
-                m.day = noDay(now)
-                m.places = a.places ?? []
-                m.updated = now
-                m.clock = now
-                for (scheme, bg) in [(ColorScheme.dark, Color(white: 0.16)), (.light, Color(white: 0.95))] {
-                    let view = Popover(model: m, startShown: true).environment(\.fixedNow, now).background(bg).environment(
-                        \.colorScheme, scheme)
-                    let file = "\(name)-\(scheme == .dark ? "dark" : "light")"
-                    if name.hasPrefix("golden-class") {
-                        writeHosted(view, scale: 2, to: dir, as: file)
-                    } else {
-                        write(view, scale: 2, to: dir, as: file)
-                    }
-                }
+                let view = Popover(model: showing(a, at: now), startShown: true).environment(\.fixedNow, now)
+                writeBoth(view, hosted: name.hasPrefix("golden-class"), to: dir, as: name)
             }
         }
 
@@ -372,11 +340,7 @@
             }
             .padding(12)
             .frame(width: 360, alignment: .leading)
-            for (scheme, bg) in [(ColorScheme.dark, Color(white: 0.16)), (.light, Color(white: 0.85))] {
-                write(
-                    view.background(bg).environment(\.colorScheme, scheme), scale: 2, to: dir,
-                    as: "map-status-\(scheme == .dark ? "dark" : "light")")
-            }
+            writeBoth(view, light: 0.85, to: dir, as: "map-status")
         }
 
         static func renderBusCards(to dir: String) {
@@ -398,26 +362,18 @@
                 ("between-all", moving, "D1", true, true), ("at-open", stopped, "A1", true, false),
             ]
             for (name, bus, svc, open, all) in cards {
-                for (scheme, bg) in [(ColorScheme.dark, Color(white: 0.16)), (.light, Color(white: 0.85))] {
-                    let hex = svc == "D1" ? "#C93BA4" : "#E0362F"
-                    let stop = MapStop(code: "X", name: bus.at ?? bus.nextStop ?? "", lat: 1.29, lon: 103.77, services: [svc])
-                    let view = BusCard(bus: bus, svc: svc, hex: hex, stop: stop, campus: campus, close: {}, open: open, all: all)
-                        .frame(width: 320)
-                        .padding(16)
-                        .background(bg)
-                        .environment(\.colorScheme, scheme)
-                    writeHosted(view, scale: 2, to: dir, as: "map-bus-\(name)-\(scheme == .dark ? "dark" : "light")")
-                }
-            }
-            for (scheme, bg) in [(ColorScheme.dark, Color(white: 0.16)), (.light, Color(white: 0.85))] {
-                let stop = MapStop(code: "X", name: "LT 13", lat: 1.29, lon: 103.77, services: ["D1"])
-                let view = BusCard(bus: moving, svc: "D1", hex: "#C93BA4", stop: stop, campus: campus, close: {}, open: true, all: true)
-                    .frame(width: 320, height: 300, alignment: .bottom)
+                let hex = svc == "D1" ? "#C93BA4" : "#E0362F"
+                let stop = MapStop(code: "X", name: bus.at ?? bus.nextStop ?? "", lat: 1.29, lon: 103.77, services: [svc])
+                let view = BusCard(bus: bus, svc: svc, hex: hex, stop: stop, campus: campus, close: {}, open: open, all: all)
+                    .frame(width: 320)
                     .padding(16)
-                    .background(bg)
-                    .environment(\.colorScheme, scheme)
-                writeHosted(view, scale: 2, to: dir, as: "map-bus-between-short-\(scheme == .dark ? "dark" : "light")")
+                writeBoth(view, light: 0.85, hosted: true, to: dir, as: "map-bus-\(name)")
             }
+            let lt13 = MapStop(code: "X", name: "LT 13", lat: 1.29, lon: 103.77, services: ["D1"])
+            let short = BusCard(bus: moving, svc: "D1", hex: "#C93BA4", stop: lt13, campus: campus, close: {}, open: true, all: true)
+                .frame(width: 320, height: 300, alignment: .bottom)
+                .padding(16)
+            writeBoth(short, light: 0.85, hosted: true, to: dir, as: "map-bus-between-short")
         }
 
         static func renderStopCards(to dir: String) {
@@ -438,14 +394,8 @@
                 let map = MapModel()
                 map.board = board
                 map.selected = picked
-                for (scheme, bg) in [(ColorScheme.dark, Color(white: 0.16)), (.light, Color(white: 0.85))] {
-                    let view = StopCard(stop: stop, map: map, campus: campus, app: app)
-                        .frame(width: 320)
-                        .padding(16)
-                        .background(bg)
-                        .environment(\.colorScheme, scheme)
-                    writeHosted(view, scale: 2, to: dir, as: "map-stop-\(name)-\(scheme == .dark ? "dark" : "light")")
-                }
+                let view = StopCard(stop: stop, map: map, campus: campus, app: app).frame(width: 320).padding(16)
+                writeBoth(view, light: 0.85, hosted: true, to: dir, as: "map-stop-\(name)")
             }
         }
 
@@ -510,13 +460,7 @@
                             })
                     ))
             }
-            for (name, view) in views {
-                for (scheme, bg) in [(ColorScheme.dark, Color(white: 0.16)), (.light, Color(white: 0.95))] {
-                    write(
-                        view.background(bg).environment(\.colorScheme, scheme), scale: 2, to: dir,
-                        as: "\(name)-\(scheme == .dark ? "dark" : "light")")
-                }
-            }
+            for (name, view) in views { writeBoth(view, to: dir, as: name) }
         }
 
         static func renderShowcase(to dir: String) {
@@ -533,13 +477,7 @@
                  "places":[{"key":"mrt","label":"KR MRT"},{"key":"utown","label":"UTown"},{"key":"deck","label":"The Deck"}]}
                 """
             let answer = try! JSONDecoder().decode(NextAnswer.self, from: Data(json.utf8))
-            let m = AppModel(snapshot: true)
-            m.paired = true
-            m.answers = [.plan: answer]
-            m.day = noDay(now)
-            m.places = answer.places ?? []
-            m.updated = now
-            m.clock = now
+            let m = showing(answer, at: now)
             for (scheme, bg) in [
                 (ColorScheme.light, Color(red: 0.965, green: 0.961, blue: 0.953)), (.dark, Color(red: 0.137, green: 0.129, blue: 0.122)),
             ] {
@@ -548,6 +486,18 @@
                     .background(bg)
                     .environment(\.colorScheme, scheme)
                 write(view, scale: 3, to: dir, as: "showcase-\(scheme == .dark ? "dark" : "light")")
+            }
+        }
+
+        private static func writeBoth(_ view: some View, light: Double = 0.95, hosted: Bool = false, to dir: String, as name: String) {
+            for (scheme, bg) in [(ColorScheme.dark, Color(white: 0.16)), (.light, Color(white: light))] {
+                let themed = view.background(bg).environment(\.colorScheme, scheme)
+                let file = "\(name)-\(scheme == .dark ? "dark" : "light")"
+                if hosted {
+                    writeHosted(themed, scale: 2, to: dir, as: file)
+                } else {
+                    write(themed, scale: 2, to: dir, as: file)
+                }
             }
         }
 
