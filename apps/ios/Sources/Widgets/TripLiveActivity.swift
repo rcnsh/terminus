@@ -99,13 +99,18 @@ private struct TripBadge: View {
 private struct TripBanner: View {
     let state: TripAttributes.ContentState
     let stale: Bool
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if #available(iOS 18.0, *) {
-            FamilyTrip(state: state, stale: stale)
-        } else {
-            LockScreenTrip(state: state, stale: stale)
+        Group {
+            if #available(iOS 18.0, *) {
+                FamilyTrip(state: state, stale: stale)
+            } else {
+                LockScreenTrip(state: state, stale: stale)
+            }
         }
+        .activityBackgroundTint(Color(rgb: scheme == .dark ? 0x1A1816 : 0xFFFFFF))
+        .activitySystemActionForegroundColor(Color(rgb: scheme == .dark ? 0xF2EFEB : 0x1C1917))
     }
 }
 
@@ -126,15 +131,8 @@ private struct FamilyTrip: View {
 struct WatchTrip: View {
     let state: TripAttributes.ContentState
     let stale: Bool
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        content
-            .activityBackgroundTint(Color(rgb: scheme == .dark ? 0x1A1816 : 0xFFFFFF))
-            .activitySystemActionForegroundColor(Color(rgb: scheme == .dark ? 0xF2EFEB : 0x1C1917))
-    }
-
-    @ViewBuilder private var content: some View {
         let s = state
         let count = stale ? nil : s.countdown(phoneNow: Date(), skew: ServerClock.skew)
         HStack(alignment: .center, spacing: 8) {
@@ -172,15 +170,8 @@ struct WatchTrip: View {
 private struct LockScreenTrip: View {
     let state: TripAttributes.ContentState
     let stale: Bool
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        banner
-            .activityBackgroundTint(Color(rgb: scheme == .dark ? 0x1A1816 : 0xFFFFFF))
-            .activitySystemActionForegroundColor(Color(rgb: scheme == .dark ? 0xF2EFEB : 0x1C1917))
-    }
-
-    @ViewBuilder private var banner: some View {
         let s = state
         let count = stale ? nil : s.countdown(phoneNow: Date(), skew: ServerClock.skew)
         let turnOff = s.phase != "arrived"

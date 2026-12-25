@@ -4,20 +4,30 @@ struct BusChip: View {
     let svc: String
     let color: String?
     var paid = false
-    var big = false
+    var size = Size.regular
     var width: CGFloat = 0
+    var faded = false
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
+    enum Size { case small, regular, big }
 
     var body: some View {
         let rgb = color.flatMap(hexRGB) ?? 0x8A847E
+        let (font, wide, tall, radius): (CGFloat, CGFloat, CGFloat, CGFloat) =
+            switch size {
+            case .small: (14, 42, 28, 7)
+            case .regular: (15, 46, 32, 9)
+            case .big: (20, 64, 44, 12)
+            }
         Text(verbatim: paid ? "\(svc) $" : svc)
-            .font(.system(size: (big ? 20 : 15) * scale, weight: .heavy))
+            .font(.system(size: font * scale, weight: .heavy))
             .lineLimit(1)
             .fixedSize()
             .foregroundStyle(inkOn(rgb))
             .padding(.horizontal, 8)
-            .frame(minWidth: max((big ? 64 : 46) * scale, width), minHeight: (big ? 44 : 32) * scale)
-            .background(Color(rgb: rgb), in: RoundedRectangle(cornerRadius: big ? 12 : 9, style: .continuous))
+            .frame(minWidth: max(wide * scale, width), minHeight: tall * scale)
+            .background(Color(rgb: rgb), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .opacity(faded ? 0.35 : 1)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(paid ? L("Public bus %@, fare applies", svc) : L("Bus %@", svc))
     }
@@ -286,8 +296,9 @@ struct BusQualityTag: View {
 struct BusTag: View {
     let text: String
     let color: Color
+    var font = Font.subheadline
     var body: some View {
-        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(color)
+        Text(text).font(font.weight(.semibold)).foregroundStyle(color)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
@@ -296,8 +307,9 @@ struct BusTag: View {
 struct BusCrowdPill: View {
     let text: String
     let packed: Bool
+    var font = Font.subheadline
     var body: some View {
-        Text(text).font(.subheadline).foregroundStyle(packed ? Color.warn : Color.muted)
+        Text(text).font(font).foregroundStyle(packed ? Color.warn : Color.muted)
             .padding(.horizontal, 9).padding(.vertical, 2)
             .background(packed ? Color.warn.opacity(0.12) : Color.surface2, in: Capsule())
     }

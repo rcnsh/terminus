@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 
 @testable import Terminus
@@ -405,5 +406,17 @@ final class BusesTests: XCTestCase {
         XCTAssertEqual(old.quality, "stale")
         XCTAssertNil(old.eta)
         XCTAssertEqual(old.later.map(\.etaS), [840])
+    }
+
+    @MainActor func testTheMapsChipIsTheStopsTabsOneSizeDown() {
+        func size(_ chip: BusChip) -> CGSize {
+            let host = UIHostingController(rootView: chip.environment(\.dynamicTypeSize, .large))
+            return host.sizeThatFits(in: CGSize(width: 400, height: 400))
+        }
+        XCTAssertEqual(size(BusChip(svc: "D1", color: "#c800a1", size: .small)), CGSize(width: 42, height: 28))
+        XCTAssertEqual(size(BusChip(svc: "D1", color: "#c800a1", size: .small, faded: true)), CGSize(width: 42, height: 28))
+        XCTAssertEqual(size(BusChip(svc: "D1", color: "#c800a1")), CGSize(width: 46, height: 32))
+        XCTAssertEqual(size(BusChip(svc: "D1", color: "#c800a1", size: .big)), CGSize(width: 64, height: 44))
+        XCTAssertEqual(size(BusChip(svc: "D1", color: "#c800a1", width: 60)), CGSize(width: 60, height: 32))
     }
 }

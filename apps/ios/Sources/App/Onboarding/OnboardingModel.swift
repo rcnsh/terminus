@@ -11,7 +11,8 @@ final class OnboardingModel {
     var step = 0
     private(set) var forward = true
 
-    var profile: [String: Any]? { saver.doc?.json }
+    var profile: ProfileDoc? { saver.doc }
+    private var doc: ProfileDoc { profile ?? ProfileDoc([:]) }
     private(set) var campus: Campus?
     var message: String?
     private(set) var importing = false
@@ -164,8 +165,8 @@ final class OnboardingModel {
 
     private func syncLang() {
         let pref = Lang.pref
-        guard (profile?["lang"] as? String ?? "auto") == "auto", pref != "auto" else { return }
-        edit(by: .app) { $0["lang"] = pref }
+        guard doc.lang == "auto", pref != "auto" else { return }
+        edit(by: .app) { $0.lang = pref }
     }
 
     func next() {
@@ -216,41 +217,30 @@ final class OnboardingModel {
     }
 
     private func markSeen() {
-        guard !(profile?["seen"] as? [String] ?? []).contains("onboarding") else { return }
+        guard !(doc.json["seen"] as? [String] ?? []).contains("onboarding") else { return }
         edit(by: .app) {
-            var seen = $0["seen"] as? [String] ?? []
+            var seen = $0.json["seen"] as? [String] ?? []
             if !seen.contains("onboarding") { seen.append("onboarding") }
-            $0["seen"] = seen
+            $0.json["seen"] = seen
         }
     }
 
-    var homeStops: [String] { (profile?["home"] as? [String: Any])?["stops"] as? [String] ?? [] }
-    var homeWalkMin: Int { profile?["homeWalkMin"] as? Int ?? 5 }
-    var share: String? { profile?["share"] as? String }
+    var homeStops: [String] { doc.homeStops }
+    var homeWalkMin: Int { doc.homeWalkMin }
+    var share: String? { doc.share }
+    var walkRange: ClosedRange<Int> { doc.limits.homeWalkMin }
 
-    var residence: Campus.Residence? { campus.flatMap { saver.doc?.residence(in: $0) } }
+    var residence: Campus.Residence? { campus.flatMap { doc.residence(in: $0) } }
 
-    var walkRange: ClosedRange<Int> {
-        if let w = (profile?["limits"] as? [String: Any])?["homeWalkMin"] as? [String: Any], let lo = w["min"] as? Int,
-            let hi = w["max"] as? Int, lo <= hi
-        {
-            return lo...hi
-        }
-        return 0...30
-    }
+    func setResidence(_ r: Campus.Residence) { edit { $0.setResidence(r) } }
 
-    func setResidence(_ r: Campus.Residence) { editDoc { $0.setResidence(r) } }
-
-    func setHomeStops(_ stops: [String]) { editDoc { $0.setHomeStops(stops) } }
+    func setHomeStops(_ stops: [String]) { edit { $0.setHomeStops(stops) } }
 
     func setFirstHomeStop(_ code: String) {
         setHomeStops([code] + homeStops.dropFirst().filter { $0 != code })
     }
 
-    func setHomeWalk(_ min: Int) {
-        let walk = Swift.min(walkRange.upperBound, Swift.max(walkRange.lowerBound, min))
-        edit { $0["homeWalkMin"] = walk }
-    }
+    func setHomeWalk(_ min: Int) { edit { $0.homeWalkMin = min } }
 
     func pickNearest() async {
         guard let campus else { return }
@@ -274,36 +264,14 @@ final class OnboardingModel {
         }
     }
 
-    func edit(by editor: ProfileSaver.Editor = .user, _ change: @escaping (inout [String: Any]) -> Void) {
-        editDoc(by: editor) { change(&$0.json) }
-    }
-
-    private func editDoc(by editor: ProfileSaver.Editor = .user, _ change: @escaping (inout ProfileDoc) -> Void) {
+    func edit(by editor: ProfileSaver.Editor = .user, _ change: @escaping (inout ProfileDoc) -> Void) {
         guard !importing, editor == .app || !finishing else { return }
         saver.edit(by: editor, change)
     }
 
-    struct Class: Identifiable, Hashable {
-        let id: String
-        let day: Int
-        let arriveByMin: Int
-        let to: String
-        let label: String
-        let venue: String
-    }
+    var classes: [ClassEntry] { doc.classes }
 
-    var classes: [Class] {
-        ["trips", "manual"].flatMap { list in
-            (profile?[list] as? [[String: Any]] ?? []).enumerated().compactMap { i, c -> Class? in
-                guard let day = c["day"] as? Int, let at = c["arriveByMin"] as? Int, let to = c["to"] as? String else { return nil }
-                return Class(
-                    id: "\(list)-\(i)", day: day, arriveByMin: at, to: to, label: c["label"] as? String ?? "",
-                    venue: c["venue"] as? String ?? "")
-            }
-        }
-    }
-
-    var importedClasses: Int { (profile?["trips"] as? [Any])?.count ?? 0 }
+    var importedClasses: Int { doc.trips.count }
 
     var linkPending: Bool {
         let l = link.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -337,13 +305,9 @@ final class OnboardingModel {
     func place(_ u: Unplaced, to: String) {
         let room = u.venue.split(separator: "-").first.map(String.init) ?? u.venue
         edit {
-            var list = $0["manual"] as? [[String: Any]] ?? []
-            var c: [String: Any] = [
-                "day": u.day, "arriveByMin": u.arriveByMin, "to": to, "label": "\(u.module) @ \(room)", "venue": u.venue,
-            ]
-            if let end = u.endMin { c["endMin"] = end }
-            list.append(c)
-            $0["manual"] = list
+            $0.addManual(
+                ProfileTrip(
+                    day: u.day, arriveByMin: u.arriveByMin, endMin: u.endMin, to: to, label: "\(u.module) @ \(room)", venue: u.venue))
         }
         skip(u)
     }

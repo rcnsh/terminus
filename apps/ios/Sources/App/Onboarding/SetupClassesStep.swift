@@ -185,18 +185,13 @@ private struct SetupWherePicker: View {
 }
 
 private struct SetupWeek: View {
-    let classes: [OnboardingModel.Class]
+    let classes: [ClassEntry]
     let campus: Campus?
 
     var body: some View {
         if !classes.isEmpty {
-            let sorted = classes.sorted { a, b in
-                let da = (a.day + 6) % 7
-                let db = (b.day + 6) % 7
-                return da != db ? da < db : a.arriveByMin < b.arriveByMin
-            }
-            let days = sorted.reduce(into: [(Int, [OnboardingModel.Class])]()) { out, c in
-                if out.last?.0 == c.day { out[out.count - 1].1.append(c) } else { out.append((c.day, [c])) }
+            let days = classes.reduce(into: [(Int, [ClassEntry])]()) { out, c in
+                if out.last?.0 == c.trip.day { out[out.count - 1].1.append(c) } else { out.append((c.trip.day, [c])) }
             }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(days, id: \.0) { day, list in
@@ -207,7 +202,8 @@ private struct SetupWeek: View {
                             .foregroundStyle(Color.muted)
                             .frame(width: 52, alignment: .leading)
                         VStack(alignment: .leading, spacing: 10) {
-                            ForEach(list) { c in
+                            ForEach(list) { entry in
+                                let c = entry.trip
                                 HStack(spacing: 8) {
                                     Text(setupClock(c.arriveByMin))
                                         .font(.footnote)

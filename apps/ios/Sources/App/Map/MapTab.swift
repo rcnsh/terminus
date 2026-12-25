@@ -172,10 +172,14 @@ struct MapTab: View {
 
     private var controls: some View {
         VStack(spacing: 10) {
-            MapButton(symbol: Locator.shared.denied ? "location.slash" : "location", label: L("Show where you are"), id: "map.locate") {
+            IconCircle(
+                symbol: Locator.shared.denied ? "location.slash" : "location", label: L("Show where you are"), size: 18, raised: true
+            ) {
                 if Locator.shared.denied { locationOff = true } else { Task { await map.locateMe() } }
             }
-            MapButton(symbol: "building.columns", label: L("Back to campus"), id: "map.recentre") { map.recentre += 1 }
+            .accessibilityIdentifier("map.locate")
+            IconCircle(symbol: "building.columns", label: L("Back to campus"), size: 18, raised: true) { map.recentre += 1 }
+                .accessibilityIdentifier("map.recentre")
         }
     }
 
@@ -347,29 +351,6 @@ private struct StatusChip: View {
         .padding(.vertical, 7)
         .floatingBar()
         .accessibilityElement(children: undo == nil ? .combine : .contain)
-    }
-}
-
-private struct MapButton: View {
-    let symbol: String
-    let label: String
-    let id: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(Color.ink)
-                .frame(width: 44, height: 44)
-                .background(Color.surface, in: Circle())
-                .overlay(Circle().strokeBorder(Color.line))
-                .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(id)
     }
 }
 
