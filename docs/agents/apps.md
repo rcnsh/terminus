@@ -106,7 +106,9 @@ iPhone changes reach users only through a release
   10 ms: over a whole run the app asked again after one idle turn at most,
   except behind a timer (December 2026). So a test that must outlast a timer
   (the wait before a save, a retry, the wait for a fix) gives `quiet(for:)`
-  that timer's length, since the bare call ends before it.
+  that timer's length, since the bare call ends before it. How long a note
+  stays is checked without waiting it out: the test gives
+  `AppModel.noteClock` a `HeldClock` and moves it with `pass`.
   Nothing else runs on a runner while Xcode compiles: booting a simulator
   beside the compile more than doubled the compile on
   GitHub's runners (December 2026), so the Release build also goes before
