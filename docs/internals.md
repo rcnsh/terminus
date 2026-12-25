@@ -1924,7 +1924,11 @@ map; and Settings. It uses the same routes as the account page, with the session
   `#settings` in the address, so Back and a reload keep the tab). Switching
   fades through as the Android app does (Web Animations: out in 90 ms, in
   over 210 ms from a 0.92 zoom; a plain short fade with reduced motion), and
-  Now and Settings come back where they were scrolled to.
+  Now and Settings come back where they were scrolled to. The tab changes
+  only once the old one has faded out, so an address that returns to that
+  tab meanwhile (Back, or its button) stops the fade and drops the switch;
+  otherwise the screen would end on the other tab with the address on this
+  one (web-tab-back.test.js).
 - **When Now asks again** (`app/timing.js`, tested by web-timing.test.js).
   Every 30 s while Now is on screen, with Today at most every 2 minutes
   (`DAY_MS`: each is an answer per class on the server), and sooner at the

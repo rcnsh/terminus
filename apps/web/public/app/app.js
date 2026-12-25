@@ -992,6 +992,7 @@ async function removeFromToday(it) {
 
 const views = {};
 let switches = 0;
+let leaving = null;
 const scrolled = {};
 
 function markTab(next) {
@@ -1032,13 +1033,18 @@ async function showTab(event) {
   const at = event?.timeStamp ?? performance.now();
   const next = tabInAddress();
   const from = tab.get();
-  if (next === from) return;
+  if (next === from) {
+    switches++;
+    leaving?.cancel();
+    return;
+  }
   const mine = ++switches;
   if (next === 'map') preloadMap();
   const animate = from !== null && document.visibilityState === 'visible';
   if (from !== null) scrolled[from] = window.scrollY;
   if (animate) {
     const out = fadeOut(views[from]);
+    leaving = out;
     await out.finished.catch(() => {});
     if (mine !== switches) return out.cancel();
     for (const n of TABS) views[n].hidden = n !== next;
