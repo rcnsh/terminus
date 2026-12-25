@@ -52,22 +52,33 @@ test('stops nearest first, every stop once, at the distances the API works out',
   assert.equal(P.stopsNear(kr.lat + 0.0001, kr.lon)[0].s.code, 'KR-MRT');
 });
 
-test('a residence is found from its home stops, in any order, and only from exactly them', () => {
+test('with no residence in the profile, one is found from its home stops, in any order, and only from exactly them', () => {
   assert.ok(CAMPUS.residences.length > 5);
+  const found = (stops) => P.residenceFor({ stops });
   for (const r of CAMPUS.residences) {
-    const found = P.residenceFor([...r.stops].reverse());
-    assert.deepEqual([...found.stops].sort(), [...r.stops].sort(), r.name);
+    const first = found([...r.stops].reverse());
+    assert.deepEqual([...first.stops].sort(), [...r.stops].sort(), r.name);
     const sharing = P.residencesByName().filter((x) => [...x.stops].sort().join() === [...r.stops].sort().join());
-    assert.equal(found.code, sharing[0].code, r.name);
+    assert.equal(first.code, sharing[0].code, r.name);
   }
-  assert.equal(P.residenceFor(['PGP', 'PGPR']).code, 'PGP');
-  assert.equal(P.residenceFor(['PGP']).code, 'KEVII');
-  assert.equal(P.residenceFor(['PGPR']), null);
-  assert.equal(P.residenceFor(['UTOWN']).code, 'UTR');
-  assert.equal(P.residenceFor(['BIZ2', 'HSSML-OPP']).code, 'KRH');
-  assert.equal(P.residenceFor([]), null);
-  assert.equal(P.residenceFor(['NOT-A-STOP']), null);
-  assert.equal(P.residenceFor([...CAMPUS.residences[0].stops, 'COM3']), null);
+  assert.equal(found(['PGP', 'PGPR']).code, 'PGP');
+  assert.equal(found(['PGP']).code, 'KEVII');
+  assert.equal(found(['PGPR']), null);
+  assert.equal(found(['UTOWN']).code, 'UTR');
+  assert.equal(found(['BIZ2', 'HSSML-OPP']).code, 'KRH');
+  assert.equal(found([]), null);
+  assert.equal(found(['NOT-A-STOP']), null);
+  assert.equal(found([...CAMPUS.residences[0].stops, 'COM3']), null);
+  assert.equal(P.residenceFor(null), null);
+});
+
+test('the residence is the one the profile names, whatever else has its stops, and none when it names none', () => {
+  for (const r of CAMPUS.residences) assert.equal(P.residenceFor({ stops: r.stops, residence: r.code }), r, r.name);
+  assert.equal(P.residenceFor({ stops: ['UTOWN'], residence: 'TEMBUSU' }).name, 'Tembusu College');
+  assert.equal(P.residenceFor({ stops: ['HSSML-OPP', 'BIZ2'], residence: 'SHEARES' }).name, 'Sheares Hall');
+  assert.equal(P.residenceFor({ stops: ['UTOWN'], residence: null }), null);
+  assert.equal(P.residenceFor({ stops: ['UTOWN'], residence: 'GONE-HALL' }), null);
+  assert.equal(P.residenceFor({ stops: ['KR-MRT'], residence: null }), null);
 });
 
 test('a favourite is called what was picked, keyed from its name, one per place', () => {
