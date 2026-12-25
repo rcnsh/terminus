@@ -489,7 +489,7 @@ struct Api: Sendable {
             (data, resp) = try await Servers.reach(server, method: method) { base in
                 sent = Date()
                 guard sent < deadline else { throw URLError(.timedOut) }
-                return try await Self.session.data(for: urlRequest(base, timeout: max(1, deadline.timeIntervalSince(sent))))
+                return try await Self.load(urlRequest(base, timeout: max(1, deadline.timeIntervalSince(sent))))
             }
         } catch {
             logged(nil, error)
@@ -527,6 +527,8 @@ struct Api: Sendable {
     }
 
     static let inFlight = Mutex(0)
+
+    nonisolated(unsafe) static var load: @Sendable (URLRequest) async throws -> (Data, URLResponse) = { try await session.data(for: $0) }
 
     nonisolated(unsafe) static var session: URLSession = {
         let c = URLSessionConfiguration.default
