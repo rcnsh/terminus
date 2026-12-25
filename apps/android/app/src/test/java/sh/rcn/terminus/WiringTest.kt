@@ -79,6 +79,21 @@ class WiringTest {
     }
 
     @Test
+    fun bothResidencePickersShowTheResidenceTheProfileNamesAndSaveItsCode() {
+        val pickers =
+            mapOf(
+                "setup" to source("ui/Onboarding").substringAfter("\ninternal fun HomePicker(").substringBefore("\n}\n"),
+                "Settings" to source("ui/TripsSettings").substringAfter("\nprivate fun HomeGroup(").substringBefore("\n}\n"),
+            )
+        for ((where, picker) in pickers) {
+            assertTrue("$where shows the profile's residence", "val residence = campus.residenceOf(profile)\n" in picker)
+            assertTrue("$where saves the residence picked", "account.edit { it.setResidence(r) }\n" in picker)
+            assertFalse("$where finds no residence by its stops", Regex("""\.stops\s*==|==\s*stops\b""").containsMatchIn(picker))
+            assertFalse("$where saves no residence as stops alone", "setHomeStops(r.stops)" in picker)
+        }
+    }
+
+    @Test
     fun aSaveThatSaysNothingStillEndsItsTiming() {
         val saved = source("ui/AccountViewModel").substringAfter("override fun saved(").substringBefore("notes.saved(more)")
         assertTrue(saved, "if (!notes.saysSaved) Waits.drawn(listOfNotNull(saveWait))" in saved)
