@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import graphJson from './fixtures/graph.json' with { type: 'json' };
 import realGraph from '../data/stops.json' with { type: 'json' };
+import serviceHoursJson from '../data/service-hours.json' with { type: 'json' };
 import COM3_FIXTURE from './fixtures/stop-COM3.json' with { type: 'json' };
 import UHC_FIXTURE from './fixtures/stop-UHC.json' with { type: 'json' };
 import CONNECTX_FIXTURE from './fixtures/connectx-ShuttleService-COM3.json' with { type: 'json' };
@@ -19,7 +20,7 @@ import {
   walkAllTheWayS,
   nearStopWalks,
 } from '../src/answer/resolve.ts';
-import { mergeServiceHours, inService } from '../src/answer/hours.ts';
+import { hhmmToMin, mergeServiceHours, inService } from '../src/answer/hours.ts';
 import { resolveBerths } from '../src/answer/departures.ts';
 import {
   arrivalsProblem,
@@ -733,6 +734,11 @@ test('walking beats an unknown bus and says why', () => {
   assert.equal(a.foot.why, 'D2 has no live times');
 });
 
+test('with no destination there is nothing to walk to', () => {
+  assert.equal(walkVerdict(null, busOpt()), 'lose');
+  assert.equal(walkVerdict(300, undefined), 'lose');
+});
+
 test('crowding comes from a headcount, not a low/medium/high string', () => {
   const out = normalize(COM3_FIXTURE);
   const byPlate = (p) => out.find((a) => a.plate === p);
@@ -815,6 +821,34 @@ test('every stop has coordinates on the Kent Ridge campus', () => {
   }
 });
 
+test('berth sequences line up with stop sequences', () => {
+  for (const [svc, seq] of Object.entries(realGraph.routes)) {
+    const berths = realGraph.berths?.[svc];
+    if (!berths) continue;
+    assert.equal(berths.length, seq.length, `${svc} berth/stop length mismatch`);
+    berths.forEach((b, i) => {
+      assert.ok(b === seq[i] || b.startsWith(`${seq[i]}-`), `${svc}[${i}]: ${b} vs ${seq[i]}`);
+    });
+  }
+});
+
+test('the loop flag matches the sequence', () => {
+  for (const [svc, seq] of Object.entries(realGraph.routes)) {
+    const closes = seq[0] === seq[seq.length - 1];
+    assert.equal(realGraph.loops?.[svc] ?? closes, closes, `${svc} loop flag disagrees`);
+  }
+});
+
+test('directional pairing is symmetric', () => {
+  const byCode = new Map(realGraph.stops.map((s) => [s.code, s]));
+  for (const s of realGraph.stops) {
+    if (!s.opposite) continue;
+    const opp = byCode.get(s.opposite);
+    assert.ok(opp, `${s.code} points at a missing opposite stop ${s.opposite}`);
+    assert.equal(opp.opposite, s.code, `${s.code} <-> ${opp.code} is not symmetric`);
+  }
+});
+
 const TOKEN_RESPONSE = {
   msg: '',
   code: '00000',
@@ -884,6 +918,12 @@ test('outgoing headers do not send X-Forwarded-Proto', () => {
   assert.equal(h['X-HTD-API'], 'k1');
   assert.equal(h['X-APP-API'], 'k2');
 });
+test('the hours template covers every service in the real graph', () => {
+  for (const svc of Object.keys(realGraph.routes)) {
+    assert.ok(svc in serviceHoursJson, `no hours entry for ${svc}`);
+  }
+});
+
 test('every real service has hours for every day, or says it does not run: none is left to "assume running"', () => {
   const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
   for (const svc of Object.keys(BUNDLED_GRAPH.routes)) {
@@ -899,6 +939,20 @@ test('every real service has hours for every day, or says it does not run: none 
   }
   for (const svc of Object.keys(BUNDLED_GRAPH.routes)) assert.notEqual(BUNDLED_GRAPH.serviceHours[svc].weekday, null, svc);
   for (const svc of ['K', 'P', 'R1', 'R2']) assert.equal(BUNDLED_GRAPH.serviceHours[svc].sunday, null, svc);
+});
+
+test('an unfilled template entry means "unknown", never "ended all day"', () => {
+  const merged = mergeServiceHours({}, serviceHoursJson);
+  for (const [svc, h] of Object.entries(merged)) {
+    for (const day of ['weekday', 'saturday', 'sunday']) {
+      const w = h[day];
+      if (w == null) continue;
+      assert.ok(hhmmToMin(w[0]) !== null && hhmmToMin(w[1]) !== null, `${svc}.${day} is malformed`);
+    }
+  }
+  const graph = { ...realGraph, serviceHours: merged };
+  const anySunday = Date.UTC(2026, 7, 30, 4, 0, 0);
+  assert.equal(inService(graph, 'D2', anySunday), true, 'a service with no usable hours counts as running, not as never running');
 });
 
 test('mergeServiceHours only lets well-formed entries win', () => {

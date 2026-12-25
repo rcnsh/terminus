@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 import { makeBucket } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
-import { WEB_APP_LINK, fillLanding, landingPage } from '../src/site/landing.ts';
+import { APK_BUTTON, WEB_APP_LINK, fillLanding, landingPage } from '../src/site/landing.ts';
 import { ensureUser, openSession, SESSION_COOKIE } from '../src/accounts/accounts.ts';
 
 const INDEX = await readFile(new URL('../../web/public/index.html', import.meta.url), 'utf8');
@@ -21,6 +21,15 @@ const ASSETS = {
 };
 const downloads = (latest) =>
   makeBucket(async (key) => (key === 'latest.json' && latest ? new TextEncoder().encode(JSON.stringify(latest)) : null));
+
+test('landing: index.html still has the markup the Worker fills', () => {
+  for (const mark of ['<span id="version"></span>', '<span id="dl-version"></span>', 'id="account-link">Sign in</a>']) {
+    assert.ok(INDEX.includes(mark), mark);
+  }
+  assert.equal(INDEX.split(APK_BUTTON).length - 1, 2, 'the Android button, at the top and the end');
+  assert.equal(INDEX.split(WEB_APP_LINK).length - 1, 2, 'the Web button, at the top and the end');
+  assert.match(INDEX, /<li><strong>Android:<\/strong>/, "the APK's install step");
+});
 
 test('landing: with a Google Play page, every Android link goes there', () => {
   const play = 'https://play.google.com/store/apps/details?id=sh.rcn.terminus';

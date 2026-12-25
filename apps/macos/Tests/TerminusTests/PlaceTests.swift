@@ -134,6 +134,13 @@ extension TokenStoreTests {
         }
     }
 
+    @MainActor @Test func aFixThatNeverComesLetsTheDayGoAlone() async {
+        let (app, asked) = await nexts(FakePlace())
+        defer { quit(app) }
+        #expect(asked == [nil])
+        #expect(FakeServer.latitudes("/api/me/day") == [nil])
+    }
+
     @MainActor @Test func aFixFoundByALaterPollBringsTheDayToTheCardsPlaceOnce() async {
         let fake = FakePlace()
         let (app, asked) = await nexts(fake)
@@ -155,6 +162,12 @@ extension TokenStoreTests {
         #expect(await app.goLater(atMin: 600) == nil)
         #expect(FakeServer.latitudes("/api/me/once") == [sent(0)])
         #expect(FakeServer.latitudes("/api/me/day") == [sent(0), sent(0)])
+    }
+
+    @MainActor @Test func aFixCloseByLeavesTheDayAlone() async {
+        let (app, _) = await nexts(FakePlace(held: place(age: 90), comes: place(20)))
+        defer { quit(app) }
+        #expect(FakeServer.latitudes("/api/me/day") == [sent(0)])
     }
 
     @MainActor @Test func aDayAskedFromTheOldPlaceNeverReplacesTheNewOne() async {

@@ -74,6 +74,9 @@ for (const by of ['code', 'link', 'app'])
       assert.equal(await me(as(h.watch)), 401);
       assert.equal(w.row('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND push_token IS NOT NULL', h.id).n, 0);
     });
+    await t.test('an API key stays, for the routes that say nothing of the account', async () =>
+      assert.equal(await usesKey(w, h.apiKey), true),
+    );
     await t.test('an app sign-in to the email, confirmed and not collected', async () =>
       assert.equal((await h.ask('/api/auth/app/poll', h.collected)).status, 'expired'),
     );

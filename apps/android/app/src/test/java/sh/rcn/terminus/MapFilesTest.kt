@@ -286,6 +286,13 @@ class MapFilesKeepTest {
     }
 
     @Test
+    fun theFirstMapFetchedAheadIsNotFetchedOnAMeteredNetwork() {
+        val s = Server(200, map("new map"))
+        assertNull(keep(s, metered = true, waitedFor = false))
+        assertEquals(0, s.asked)
+    }
+
+    @Test
     fun aMapNobodyWaitsForStopsWhenTheNetworkBecomesMetered() {
         val s = Server(200, map("new map"))
         assertNull(MapFiles.keepTiles(dir, now, false, meteredAfter(2), s::fetch))

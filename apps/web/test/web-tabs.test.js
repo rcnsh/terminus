@@ -5,6 +5,10 @@ import { TABS, tabOf } from '../public/app/tabs.js';
 
 const read = (f) => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
 
+test('Nearby is a tab of its own, second in the bar', () => {
+  assert.deepEqual(TABS, ['now', 'nearby', 'buses', 'map', 'settings']);
+});
+
 test('an address opens its tab, and Now when it names none', () => {
   assert.equal(tabOf('#nearby'), 'nearby');
   assert.equal(tabOf('#buses'), 'buses');

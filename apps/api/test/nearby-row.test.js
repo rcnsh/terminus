@@ -29,6 +29,11 @@ test('nearbyRow: each bus gets its clock time, to the nearest minute', () => {
   assert.equal(r.later[0].at, '2026-08-27T08:38:00Z');
 });
 
+test('nearbyRow: a row with no time has no clock time', () => {
+  const r = nearbyRow(row(null), NOW);
+  assert.equal(r.at, null);
+});
+
 const guesses = (etaS, gapS, n = 3) =>
   Array.from({ length: n }, (_, i) => {
     const t = NOW + (etaS + (i + 1) * gapS) * 1000;

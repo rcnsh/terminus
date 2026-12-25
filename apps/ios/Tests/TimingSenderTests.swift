@@ -124,6 +124,11 @@ final class TimingSenderTests: XCTestCase {
         XCTAssertEqual(q.take(now: now.addingTimeInterval(60), using: &random).count, 1)
     }
 
+    func testAFullFirstBatchGoesWithoutWaiting() {
+        var q = queue(says: "on", samples: TimingQueue.most)
+        XCTAssertEqual(q.take(now: Date(), using: &random).count, TimingQueue.most)
+    }
+
     func testTheFirstBatchWaitsForTheLaunchToEnd() {
         let now = Date()
         var q = queue(says: "on", samples: 20)

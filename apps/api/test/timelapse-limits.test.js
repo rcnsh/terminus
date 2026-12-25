@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { FROZEN_NOW, installGlobals, makeAnalytics, makeBucket, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
-import { TimelapseRecorder } from '../src/map/timelapsedo.ts';
+import { TimelapseRecorder, backoffOf } from '../src/map/timelapsedo.ts';
 import { TIMELAPSE } from '../src/config.ts';
 import { pollInterval, serviceDate, windowOf } from '../src/map/timelapse.ts';
 import { pointAlong } from '../src/map/buses.ts';
@@ -58,6 +58,10 @@ async function runUntil(h, until, before = async () => {}) {
 const start = (h, date = DATE) =>
   h.ns.get(h.ns.idFromName(date)).fetch(`https://timelapse.internal/start?date=${date}`, { method: 'POST' });
 const busAsks = (h) => h.feed.log.filter((r) => r.url.endsWith('/active-bus'));
+
+test('backoffOf: 1, then 2, 4 and 8 rounds, and never longer', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 50].map(backoffOf), [1, 2, 4, 8, 8, 8, 8]);
+});
 
 test('a feed down all morning is asked 60, 120, 240, then every 240 s', async () => {
   const h = harness({ fetchImpl: makeFetch({ fail: true }) });

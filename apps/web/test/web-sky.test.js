@@ -57,6 +57,11 @@ function skies() {
   return out;
 }
 
+test('every hour of the sky has its four colours, in both themes', () => {
+  for (const { name, sky } of skies()) for (const k of ['s0', 's1', 's2', 's3']) assert.ok(sky[k], `${name} has no --${k}`);
+  assert.equal(skies().find((s) => s.name === 'dark day').sky.s0, '#173350');
+});
+
 test("the sky's words read over the sky, the glass and the chip, at every hour", () => {
   const bad = [];
   for (const { name, sky, ink } of skies()) {

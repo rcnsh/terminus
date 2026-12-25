@@ -185,6 +185,13 @@ test('thirty requests at once for one account do not keep the next person with a
 
 const without = (w) => w.row('SELECT COUNT(*) AS n FROM users WHERE email IS NULL').n;
 
+test('the form makes no account and sets no cookie, for a new address or one with an account', async () => {
+  const w = world();
+  for (const address of ['newcomer@u.nus.edu', KNOWN]) assert.equal((await w.login(address)).headers.get('set-cookie'), null);
+  assert.equal(w.row('SELECT COUNT(*) AS n FROM users').n, 1);
+  assert.equal(w.row('SELECT COUNT(*) AS n FROM sessions').n, 0);
+});
+
 for (const way of ['code', 'link'])
   test(`a new address gets its account when the ${way} proves it, and not before`, async () => {
     const w = world();

@@ -50,6 +50,12 @@ test('the journey gets off where the bus stops across the road', async () => {
   assert.equal(j.toStop, 'Opp NUSS');
 });
 
+test("the journey ends at the stop the bus calls at, not the place's first stop", async () => {
+  const j = cardFor(await load('landmark')).journey;
+  assert.equal(j.off, null);
+  assert.equal(j.toStop, 'Opp NUSS');
+});
+
 test('a trip kept as a plan keeps its journey on every device', async () => {
   const { planOfLeave } = await import('../src/answer/plan.ts');
   const { leaveOf } = await import('../src/answer/trip.ts');

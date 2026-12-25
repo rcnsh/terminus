@@ -215,6 +215,10 @@ print(json.dumps(problems))
 `);
 }
 
+test('check_scraped.py passes the committed data', { skip }, () => {
+  assert.deepEqual(checked(''), []);
+});
+
 test('check_scraped.py fails a stop moved more than 100 m, but not 50 m', { skip }, () => {
   assert.match(checked('g["stops"][0]["lat"] += 0.001').join('\n'), /^stops moved more than 100 m: \S+ \(111 m\)$/m);
   assert.deepEqual(checked('g["stops"][0]["lat"] += 0.0005'), []);

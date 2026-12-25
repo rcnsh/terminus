@@ -14,6 +14,10 @@ const CAMPUS = buildCampusMap(GRAPH);
 const SERVICES = Object.keys(GRAPH.routes).filter((svc) => shapeFor(svc, GRAPH.routes[svc]));
 const pathFor = (svc) => pathOf(CAMPUS.routes[svc].line, CAMPUS.routes[svc].loop);
 
+test('every service has a road shape to slide along', () => {
+  assert.deepEqual(SERVICES.sort(), Object.keys(GRAPH.routes).sort());
+});
+
 test('metres along a line are the API’s metres: the same point within 1 m all the way along', () => {
   for (const svc of SERVICES) {
     const shape = shapeFor(svc, GRAPH.routes[svc]);

@@ -53,6 +53,14 @@ import Testing
         return max(box[0] - c.longitude, c.longitude - box[2], box[1] - c.latitude, c.latitude - box[3], 0)
     }
 
+    @Test func aMoveOffTheMapIsBroughtBack() async throws {
+        let (w, view, c) = try await window(zoom: 16, lat: 1.30, lon: 103.78)
+        defer { close(w, view, c) }
+        view.setCenter(CLLocationCoordinate2D(latitude: 1.30, longitude: 103.70), animated: false)
+        await until(within: 3) { off(view) < 1e-6 }
+        #expect(off(view) < 1e-6)
+    }
+
     @Test func aSecondZoomOutByTheEdgeStillEndsOnTheMap() async throws {
         let (w, view, c) = try await window(zoom: 16, lat: 1.30, lon: 103.759)
         defer { close(w, view, c) }

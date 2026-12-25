@@ -17,7 +17,9 @@ import {
   setNow,
 } from './_app.mjs';
 import { pass } from './_clock.mjs';
+import { useLang, web } from './_web.mjs';
 
+const { t } = await web('account/dom.js');
 const HERE = 1.29;
 const NEAR = 1.2902;
 const FAR = 1.292;
@@ -478,4 +480,10 @@ test('a poll while the second answer is awaited leaves it to come', async () => 
   await place.arrives(fixAt(FAR));
   await everyHalfMinute();
   assert.deepEqual(lats(app.next()), [null, FAR]);
+});
+
+test('the words are in Chinese too', () => {
+  useLang('zh');
+  assert.equal(t(FINDING), '正在确定你的位置…');
+  useLang('en');
 });

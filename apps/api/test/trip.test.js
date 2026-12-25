@@ -140,6 +140,15 @@ test('"On the R2" on the phone puts the Mac on the bus too', async () => {
   assert.equal(onMac.label, onPhone.label);
 });
 
+test('"Missed it" replans, and says which bus was missed', async () => {
+  const { phone, next, signal } = await setup();
+  await next(phone);
+  const after = await (await signal(phone, { kind: 'missed' })).json();
+  assert.equal(after.card.phase, 'missed');
+  assert.match(after.card.line, /^Missed the /);
+  assert.ok(after.leave, 'there is a next way there');
+});
+
 test('"Not going" drops the class for today on every device, and can be undone', async () => {
   const { phone, mac, next, signal } = await setup();
   const skipped = await (await signal(phone, { kind: 'skipped', trip: FIRST })).json();

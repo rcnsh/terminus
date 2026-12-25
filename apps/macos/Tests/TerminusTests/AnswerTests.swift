@@ -131,6 +131,14 @@ func everyGoldenAnswerDecodes(name: String) throws {
             == "Nothing imported: no stop. Your timetable was not changed.")
 }
 
+@Test(arguments: ["free", "rest", "home"])
+func theNextClassComesWithTheCard(name: String) throws {
+    let u = try #require(golden(name).card?.upcoming)
+    #expect(u.title.hasPrefix("CS2030 at "))
+    #expect(u.where.hasPrefix("At "))
+    #expect(!u.when.isEmpty)
+}
+
 private func nearbyFixture() throws -> [NearbyStop] {
     struct R: Decodable { let stops: [NearbyStop] }
     let dir = URL(fileURLWithPath: #filePath)
@@ -466,6 +474,14 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     #expect(try golden("scheduled").card?.title == "A1 · ~09:11", "an estimate keeps its ~")
     #expect(try golden("free").card?.heading == nil)
     #expect(try golden("riding").card?.phaseText == "On the bus")
+}
+
+@Test func theReminderGoesWhenTheServerSays() throws {
+    let bus = try golden("class-bus")
+    let at = try #require(bus.card?.remindAt.flatMap(parseISODate))
+    let leave = try #require(bus.leaveAt)
+    #expect(at < leave)
+    #expect(try golden("place").card?.remindAt == nil, "no reminder for this trip")
 }
 
 @Test func theJourneyComesAsSteps() throws {

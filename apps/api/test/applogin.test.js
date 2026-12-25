@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync, readdirSync } from 'node:fs';
 
 import { installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
@@ -565,6 +567,32 @@ test('a setup worth keeping has somewhere to go or somewhere to start', () => {
   assert.equal(hasSetup({ home: null, trips: [], manual: [], places: [], seen: ['onboarding'] }), false);
   assert.equal(hasSetup({ home: { stops: ['PGP'] } }), true);
   assert.equal(hasSetup({ places: [{ key: 'a' }] }), true);
+});
+
+test('migration 0006 keeps every row when it rebuilds users (D1 cascades on DROP TABLE)', () => {
+  const dir = new URL('../migrations/', import.meta.url);
+  const files = readdirSync(dir)
+    .filter((n) => n.endsWith('.sql'))
+    .sort();
+  const at = files.indexOf('0006_anonymous.sql');
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  for (const f of files.slice(0, at)) db.exec(readFileSync(new URL(f, dir), 'utf8'));
+  db.exec(`INSERT INTO users VALUES ('u1', 'a@b.com', 1);
+    INSERT INTO sessions VALUES ('h1', 'u1', 'device', 'Pixel', 1, 500, NULL, 'android');
+    INSERT INTO profiles VALUES ('u1', '{}', 1);
+    INSERT INTO api_keys VALUES ('k1', 'u1', 'kh', 'n', 'abcd', 1, NULL);
+    INSERT INTO feedback VALUES ('f1', 'u1', 1, 'wrong', '', 'web', NULL, NULL);
+    INSERT INTO pair_codes VALUES ('ABCDEF', 'u1', 9);`);
+  db.exec(readFileSync(new URL(files[at], dir), 'utf8'));
+  for (const t of ['users', 'sessions', 'profiles', 'api_keys', 'feedback', 'pair_codes']) {
+    assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 1, t);
+  }
+  assert.equal(db.prepare('SELECT last_seen FROM users').get().last_seen, 500);
+  db.exec("DELETE FROM users WHERE id = 'u1'");
+  for (const t of ['sessions', 'profiles', 'api_keys', 'feedback', 'pair_codes']) {
+    assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0, t);
+  }
 });
 
 test('app sign-in: the code from the email, typed in the app, signs it in straight away', async () => {

@@ -81,6 +81,18 @@ test("each line is worded once, by its stops' plate names, each name kept on one
   });
 });
 
+test('every route gets a distinct, defined color', () => {
+  const map = buildCampusMap(realGraph);
+  const colors = new Set();
+  for (const svc of Object.keys(realGraph.routes)) {
+    const c = map.routes[svc].color;
+    assert.ok(c, `${svc} has no color`);
+    colors.add(c);
+  }
+  assert.equal(colors.size, Object.keys(realGraph.routes).length, 'two routes share a color');
+  assert.deepEqual(new Set(Object.keys(ROUTE_COLORS)), new Set(Object.keys(realGraph.routes)));
+});
+
 test('friendlyLabel: curated landmarks resolve, mechanical faculty/LT patterns resolve, unknown codes stay null', () => {
   assert.equal(friendlyLabel('utown'), 'University Town', 'case-insensitive');
   assert.equal(friendlyLabel('COM1'), 'School of Computing (COM1)');
@@ -390,6 +402,15 @@ test('every service colour has an ink, white or near-black #1c1917 as inkOn pick
     const best = Math.max(ratio(color, '#ffffff'), ratio(color, '#1c1917'));
     assert.ok(best >= 4.5, `${svc} ${color}: ${best.toFixed(2)}`);
   }
+});
+
+test('services wear the colours NUS paints them', () => {
+  assert.equal(ROUTE_COLORS.A1, '#d32f2f', 'red');
+  assert.equal(ROUTE_COLORS.A2, '#d9a000', 'yellow');
+  assert.equal(ROUTE_COLORS.D2, '#8e44c9', 'purple');
+  assert.equal(ROUTE_COLORS.K, '#2b9ad6', 'light blue');
+  assert.equal(ROUTE_COLORS.R1, '#f57c1f', 'orange');
+  assert.equal(ROUTE_COLORS.R2, '#34a853', 'green');
 });
 
 test('every route is drawn along the roads, through its own stops', () => {

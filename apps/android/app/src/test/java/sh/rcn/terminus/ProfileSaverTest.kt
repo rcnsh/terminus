@@ -218,6 +218,25 @@ class ProfileSaverTest {
     }
 
     @Test
+    fun aChangeWaitingAsAnotherFailsNeverReplacesNotSaved() =
+        on(slowMs = 30) {
+            gate = CompletableDeferred()
+            fails += true
+            tap { it.preferBus = false }
+            rest()
+            tap { it.walkPace = "fast" }
+            val first = gate
+            gate = CompletableDeferred()
+            first.complete(Unit)
+            delay(60)
+            assertEquals("no Saving… over it", SaveNote.NotSaved("no"), onScreen)
+            gate.complete(Unit)
+            rest()
+            assertEquals("fast" to false, shown.walkPace to saver.saving)
+            assertEquals("no Saved over it", SaveNote.NotSaved("no"), onScreen)
+        }
+
+    @Test
     fun aChangeMadeWhileNotSavedShowsLeavesItThereAndALaterOneSaysSaved() =
         on(slowMs = 30) {
             fails += true

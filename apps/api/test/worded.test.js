@@ -210,6 +210,16 @@ test("a Today row's second line: the leave-by and how, the bus you're on, or not
   );
 });
 
+test('the Today golden has its rows worded, and a finished one says nothing', async () => {
+  const { default: day } = await import('../../../fixtures/answers/day.json', { with: { type: 'json' } });
+  const first = day.items[0];
+  assert.equal(first.title, 'GEA1000 @ UTown');
+  assert.match(first.line, /^Leave by ~?\d{2}:\d{2} · R2 from PGP$/);
+  const home = day.items.find((x) => x.kind === 'home');
+  assert.equal(home.title, 'Home, from UTown');
+  for (const it of day.items) if (it.status === 'done') assert.equal(it.line, null);
+});
+
 test('outside a trip the glance is a clock time, never a minute count that a menu bar would freeze', async () => {
   const place = await load('place');
   assert.equal(place.label, 'A1 · 9 min');

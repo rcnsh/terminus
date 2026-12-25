@@ -42,3 +42,13 @@ for (const { method, path, body, profile, as, waited, withRows } of ROUTES) {
     assert.equal(took, withRows);
   });
 }
+
+test('a signal asks the Trip object before anything else it waits for, so its wake overlaps the rest', async () => {
+  const { env, start, phone } = await tripWorld({ extra: { TRIP_ROWS: 'on' } });
+  await (await start('GET', '/api/me/next', phone)).settle();
+  const asked = [];
+  const { get } = env.TRIPS;
+  env.TRIPS.get = (id) => ({ fetch: (url, init) => (asked.push(new URL(url).pathname), get(id).fetch(url, init)) });
+  await start('POST', '/api/me/signal', phone, { kind: 'left' });
+  assert.deepEqual(asked.slice(0, 3), ['/day', '/update', '/rowed']);
+});

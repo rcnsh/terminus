@@ -93,6 +93,18 @@ class DayAskTest {
         }
 
     @Test
+    fun aFixFarFromTheKnownPlaceAsksForTheDayAgainFromThere() =
+        on(home) {
+            open()
+            delay(300)
+            assertEquals(listOf<Fix?>(home), days)
+            fix.complete(station)
+            delay(60)
+            assertEquals(listOf<Fix?>(home, station), nexts)
+            assertEquals(nexts, days)
+        }
+
+    @Test
     fun aFixCloseToTheKnownPlaceAsksForNothingMore() =
         on(home) {
             open()
@@ -140,6 +152,26 @@ class DayAskTest {
             assertEquals(listOf<Fix?>(home), days)
         }
     }
+
+    @Test
+    fun aDayHeldForAFixIsDroppedWithTheSecondRequest() =
+        on(null) {
+            open()
+            rest()
+            leave()
+            fix.complete(station)
+            rest()
+            assertEquals(emptyList<Fix?>(), days)
+        }
+
+    @Test
+    fun aRecentDayIsLeftAlone() =
+        on(home.copy(ageMs = 0)) {
+            due = false
+            open()
+            rest()
+            assertEquals(emptyList<Fix?>(), days)
+        }
 
     @Test
     fun aFixThatComesAfterTheLimitTakesTheDayWithTheNextRefreshOnce() =
@@ -243,6 +275,16 @@ class DayAskTest {
             due = true
             poll(home)
             assertEquals("a day that came ends the rest", before + 3, days.size)
+        }
+
+    @Test
+    fun aWalkAsksForTheDayOnceForEachFiftyMetresAtMost() =
+        on(home.copy(ageMs = 0)) {
+            open()
+            rest()
+            repeat(20) { poll(home.copy(lat = home.lat + (it + 1) * 20 / 111_195.0)) }
+            assertEquals(21, nexts.size)
+            assertEquals(1 + 6, days.size)
         }
 
     @Test

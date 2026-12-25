@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import { makeAnalytics, makeEnv, makeKV } from './_stubs.mjs';
 import { fakeAeRows } from '../scripts/dev/stub-admin.mjs';
-import { ROWS } from '../src/analytics-rows.ts';
+import { ROWS, rowPoint } from '../src/analytics-rows.ts';
 import { CALLS } from '../src/timing.ts';
 import {
   logActive,
@@ -175,6 +175,16 @@ test('every kind is written at the positions it always was', async () => {
   const rows = await written();
   assert.deepEqual(rows, RAW);
   assert.deepEqual(new Set(rows.map((r) => r.blobs[0])), new Set(Object.keys(ROWS)), 'one row of every declared kind');
+});
+
+test('a field left out is an empty column, and none trails', () => {
+  assert.deepEqual(rowPoint('error', { route: '/x' }), { blobs: ['error', '/x'], doubles: [], indexes: ['error'] });
+  assert.deepEqual(rowPoint('answer', { stop: 'PGP', quality: 'ended' }), {
+    blobs: ['answer', 'PGP', '', '', 'ended'],
+    doubles: [],
+    indexes: ['PGP'],
+  });
+  assert.deepEqual(rowPoint('next', {}), { blobs: ['next'], doubles: [], indexes: ['next'] });
 });
 
 test('each kind names a field once, within what Analytics Engine keeps', () => {

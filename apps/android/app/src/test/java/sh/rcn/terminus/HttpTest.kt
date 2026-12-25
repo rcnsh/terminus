@@ -213,6 +213,13 @@ class HttpTest {
         assertTrue(engines.waiting.isEmpty())
     }
 
+    @Test
+    fun aConnectionOfTheSystemClientReplacesNoEngine() {
+        val engines = Engines()
+        engines.client.gaveUp(Reply())
+        assertEquals(1, engines.made.size)
+    }
+
     private class Unanswered : HttpURLConnection(URL("http://localhost")) {
         private val left = CountDownLatch(1)
 

@@ -285,6 +285,18 @@ private final class FakeProfileServer: @unchecked Sendable {
         return s
     }
 
+    func testASaveWhoseReplyIsLostIsSaved() async {
+        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        let s = losingReplies(server, Conflicts(1))
+        var said: [ProfileSaver.Progress] = []
+        s.progress = { said.append($0) }
+        s.edit { $0.homeWalkMin += 1 }
+        await s.flush()
+        XCTAssertEqual(s.doc?.homeWalkMin, 6)
+        XCTAssertEqual(said, [.saved])
+        XCTAssertEqual(server.puts.count, 1)
+    }
+
     func testASaveWhoseReplyIsCutPartwayIsSaved() async {
         let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
         let base = server.wire
@@ -313,6 +325,18 @@ private final class FakeProfileServer: @unchecked Sendable {
         await s.flush()
         XCTAssertEqual(server.puts.compactMap { $0["homeWalkMin"] as? Int }, [6])
         XCTAssertEqual(s.doc?.homeWalkMin, 6)
+    }
+
+    func testAnUnsentSaveIsStillNotSaved() async {
+        let server = FakeProfileServer(["walkPace": "normal", "homeWalkMin": 5])
+        server.refuse = URLError(.networkConnectionLost)
+        let s = saver(server)
+        var said: [String] = []
+        s.say = { said.append($0) }
+        s.edit { $0.walkPace = "fast" }
+        await s.flush()
+        XCTAssertEqual(said.count, 1)
+        XCTAssertEqual(s.doc?.walkPace, "normal")
     }
 
     func testTheServersOrderAndTrimmingAreTheSameProfile() {

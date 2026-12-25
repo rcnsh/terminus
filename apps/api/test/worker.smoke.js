@@ -331,6 +331,18 @@ test('standing at the destination answers "You\'re here", not an ended walk', as
   assert.doesNotMatch(body.detail, /now walk/);
 });
 
+test('/api/campus serves the static map + destination search data, cached hard', async () => {
+  const fetchImpl = makeFetch({});
+  const { res } = await call('/api/campus', { fetchImpl });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('cache-control'), /max-age=3600/);
+  const body = await res.json();
+  assert.equal(body.stops.length, 33, 'the real bundled stop graph');
+  assert.ok(body.routes.D2, 'D2 is one of the 8 real services');
+  assert.ok(Array.isArray(body.destinations) && body.destinations.length > body.stops.length);
+  assert.equal(fetchImpl.counts.shuttle, 0, 'a static payload never touches the upstream feed');
+});
+
 test("/api/arrivals reports one stop's board without needing a destination", async () => {
   const fetchImpl = makeFetch({ byStop: { COM3: D2_IN_4 } });
   const { res } = await call('/api/arrivals?stop=com3', { fetchImpl });
@@ -840,6 +852,14 @@ test("the beta's cache keys are its own: the stable site's breaker doesn't quiet
   scopeCache(makeEnv());
 });
 
+test('a failed stop is not asked again straight away', async () => {
+  const dead = makeFetch({ fail: true });
+  const { cache } = await call('/api/arrivals?stop=PGP', { fetchImpl: dead });
+  await call('/api/arrivals?stop=PGP', { fetchImpl: dead, cache });
+  await call('/api/trip?to=UTOWN&from=PGP', { fetchImpl: dead, cache });
+  assert.equal(dead.counts.shuttle, 1);
+});
+
 test('concurrent requests for a cold stop share one upstream call', async () => {
   const fetchImpl = makeFetch({ byStop: { PGP: D2_IN_4 } });
   installGlobals(fetchImpl);
@@ -850,6 +870,28 @@ test('concurrent requests for a cold stop share one upstream call', async () => 
   await ctx.settle();
   assert.ok(out.every((r) => r.status === 200));
   assert.equal(fetchImpl.counts.shuttle, 1);
+});
+
+test('a hung feed times out; with a stale answer on hand it is served instead', async () => {
+  const { TTL } = await import('../src/config.ts');
+  const saved = { t: TTL.upstreamTimeoutMs, r: TTL.staleRaceMs };
+  TTL.upstreamTimeoutMs = 200;
+  TTL.staleRaceMs = 100;
+  const hung = makeFetch({ hang: true });
+  const cache = installGlobals(hung);
+  cache.seed(ARRIVALS_KEY('PGP'), {
+    code: 'PGP',
+    arrivals: [{ svc: 'D2', etaS: 240, crowd: null, plate: null }],
+    fetchedAt: Date.now() - 60_000,
+    stale: false,
+  });
+  const t0 = performance.now();
+  const { res } = await call('/api/arrivals?stop=PGP', { fetchImpl: hung, cache });
+  const ms = performance.now() - t0;
+  assert.equal((await res.json()).available, true);
+  assert.ok(ms < 2_000, `took ${ms}ms`);
+  TTL.upstreamTimeoutMs = saved.t;
+  TTL.staleRaceMs = saved.r;
 });
 
 test('a feed that says OK but has no arrivals list is a failure, not "no bus"', async () => {

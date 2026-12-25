@@ -307,6 +307,12 @@ test('with LINK_ORIGIN, emailed links go there: the old address, if a network re
   assert.doesNotMatch(email.sent.at(-1).text, /https:\/\/terminus\.run/);
 });
 
+test('/api/me needs a session', async () => {
+  const { env } = setup();
+  assert.equal((await call(env, '/api/me')).status, 401);
+  assert.equal((await call(env, '/api/me', { token: 'made-up' })).status, 401);
+});
+
 test('pairing: a code from the web session becomes a device token that can be revoked', async () => {
   const { env, email } = setup();
   const cookie = await signIn(env, email);

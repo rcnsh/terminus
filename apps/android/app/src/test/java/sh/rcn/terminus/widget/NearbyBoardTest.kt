@@ -92,6 +92,14 @@ class NearbyBoardTest {
     }
 
     @Test
+    fun redrawnWhenItsBusGoes() {
+        val buses = NearbyBoard.buses(utown, fetched, fetched)
+        assertEquals(fetched + 190_000 + NearbyBoard.GONE_MS, NearbyBoard.redrawAt(buses, fetched))
+        assertEquals(fetched + 370_000 + NearbyBoard.GONE_MS, NearbyBoard.redrawAt(buses, fetched + 250_000))
+        assertNull(NearbyBoard.redrawAt(emptyList(), fetched))
+    }
+
+    @Test
     fun redrawnAsEachMinuteGoesUntilTheTimesAreOld() {
         val buses = NearbyBoard.buses(utown, fetched, fetched)
         val old = fetched + 180_000

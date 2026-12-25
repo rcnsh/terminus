@@ -1,5 +1,6 @@
 package sh.rcn.terminus
 
+import java.io.IOException
 import java.net.SocketException
 import java.net.UnknownHostException
 import kotlinx.coroutines.CompletableDeferred
@@ -12,6 +13,8 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,7 +55,55 @@ class ProfileSaveTest {
         saveChanges(base, version, changes, load = { server.load() }, save = { json, tag -> server.save(json, tag) }, tries = tries)
     }
 
+    @Test
+    fun `a save sends the version it was made from`() {
+        val server = Server("""{"walkPace":"normal","pinnedStops":[]}""")
+        val base = ProfileDoc(server.load().json)
+        val r = save(server, base, "\"1\"", listOf { it.walkPace = "fast" })
+        assertEquals(listOf<String?>("\"1\""), server.saves)
+        assertEquals("fast", r.doc.walkPace)
+        assertEquals("\"2\"", r.version)
+        assertFalse(r.missed)
+    }
+
     private val oneMoreMinute: ProfileChange = { it.homeWalkMin += 1 }
+
+    @Test
+    fun `a save whose reply is lost is read back, and is saved if it's there`() {
+        val server = Server("""{"homeWalkMin":5,"walkPace":"normal"}""")
+        server.lose = { throw SocketException("reset") }
+        val r = save(server, ProfileDoc(server.load().json), "\"1\"", listOf(oneMoreMinute))
+        assertEquals("never sent again", 1, server.saves.size)
+        assertEquals(6 to "\"2\"", r.doc.homeWalkMin to r.version)
+    }
+
+    @Test
+    fun `a lost save that isn't there, or can't be read back, fails as it did`() {
+        val server = Server("""{"homeWalkMin":5}""")
+        val base = ProfileDoc(server.load().json)
+        val lost = SocketException("reset")
+        assertSame(
+            lost,
+            assertThrows(IOException::class.java) {
+                runBlocking { saveChanges(base, "\"1\"", listOf(oneMoreMinute), { server.load() }, { _, _ -> throw lost }) }
+            },
+        )
+        assertSame(
+            lost,
+            assertThrows(IOException::class.java) {
+                runBlocking { saveChanges(base, "\"1\"", listOf(oneMoreMinute), { throw IOException("offline") }, { _, _ -> throw lost }) }
+            },
+        )
+        val before = server.loads
+        val offline = UnknownHostException("no network")
+        assertSame(
+            offline,
+            assertThrows(IOException::class.java) {
+                runBlocking { saveChanges(base, "\"1\"", listOf(oneMoreMinute), { server.load() }, { _, _ -> throw offline }) }
+            },
+        )
+        assertEquals("a save that never left is not looked for", before, server.loads)
+    }
 
     @Test
     fun `saved elsewhere meanwhile, only this phone's changes go on top of it`() {
@@ -270,6 +321,18 @@ class ProfileSaveTest {
             assertEquals("sent once", 1, server.saves.size)
             assertEquals(server.profile.toString(), r.doc.json.toString())
         }
+    }
+
+    @Test
+    fun `a class someone else added is still not taken for this phone's own`() {
+        val server = Server("""{"manual":$wednesday}""")
+        val base = ProfileDoc(server.load().json)
+        server.elsewhere {
+            it.getJSONArray("manual").put(JSONObject("""{"day":1,"arriveByMin":600,"to":"COM3","label":"Choir","venue":""}"""))
+        }
+        val r = save(server, base, "\"1\"", listOf(gym))
+        assertEquals(2, server.saves.size)
+        assertEquals(3, r.doc.manual.size)
     }
 
     private class Settings(scope: CoroutineScope, private val server: Server) : ProfileServer {

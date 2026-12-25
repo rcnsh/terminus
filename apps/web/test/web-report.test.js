@@ -24,8 +24,16 @@ const P = await web('account/preview.js');
 const keys = (card) => P.reasonsFor(card).map(([key]) => key);
 const ALL = P.REPORT_REASONS.map(([key]) => key);
 
+test('a card with a bus to catch offers every reason', () => {
+  assert.deepEqual(keys(classBus.card), ALL);
+});
+
 test('on the bus, "Bus never came" is not offered', () => {
   assert.deepEqual(keys(riding.card), ['times-off', 'wrong-stop', 'walk-longer', 'wrong-class']);
+});
+
+test('a day that is done offers only "Wrong class"', () => {
+  assert.deepEqual(keys(rest.card), ['wrong-class']);
 });
 
 test('a card from a server that sends no reasons offers them all', () => {

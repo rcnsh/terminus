@@ -63,6 +63,12 @@ test('/api/me/day plans every class without logging each as an answer', async ()
   assert.equal(ae.rows('arrival').length, 0);
 });
 
+test('/api/me/next, which someone asked for, is still logged', async () => {
+  const { ae, call, cookie } = await setup();
+  assert.equal((await call('/api/me/next', { cookie })).status, 200);
+  assert.ok(ae.rows('answer').length >= 1);
+});
+
 test('a signal logs one answer, the one it answers with, not the one it plans from first', async () => {
   const { ae, call, cookie } = await setup();
   assert.equal((await call('/api/me/signal', { method: 'POST', cookie, body: { kind: 'skipped' } })).status, 200);

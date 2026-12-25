@@ -272,6 +272,16 @@ private let save = "PUT /api/me/profile"
         XCTAssertEqual(FakeServer.asked(save).count, 0, "the choices were the other account's")
     }
 
+    func testAPairingLinkThatFailsInSetupSaysWhy() async {
+        FakeServer.reply(anon, .init(status: 503, body: "{}"))
+        FakeServer.reply("POST /api/pair/check", .init(status: 404, body: #"{"error":"no such code"}"#))
+        let setup = start()
+        await FakeServer.until("it failed") { setup.accountFailure != nil }
+        WelcomeModel.shared.checkPairLink("ABC234")
+        await FakeServer.until("it says why") { WelcomeModel.shared.pairError != nil }
+        WelcomeModel.shared.pairError = nil
+    }
+
     func testClosedBeforeTheReplyStartsOver() async {
         FakeServer.hold(anon)
         _ = start()

@@ -59,12 +59,32 @@ class WaitsTest {
     }
 
     @Test
+    fun aTabGivenUpBeforeItLoadedIsStillColdNextTime() {
+        waits.begin(Wait.TabSwitch, "Nearby")
+        waits.left()
+        now += 5_000
+        waits.begin(Wait.TabSwitch, "Nearby")
+        now += 150
+        draw(Seen(Wait.TabSwitch, "Nearby"))
+        assertEquals(false, took.single().warm)
+    }
+
+    @Test
     fun theNowTabShownAtLaunchIsNotColdWhenComeBackTo() {
         waits.launched(createdAt = now, recreated = false, hasCard = true)
         draw(Seen(Wait.FirstCard), Seen(Wait.TabSwitch, "Now"))
         waits.begin(Wait.TabSwitch, "Now")
         draw(Seen(Wait.TabSwitch, "Now"))
         assertEquals(true, took.last().warm)
+    }
+
+    @Test
+    fun aRetriedStartIsStillTheFirst() {
+        waits.begin(Wait.StartTap)
+        waits.drop(Seen(Wait.StartTap))
+        waits.begin(Wait.StartTap)
+        draw(Seen(Wait.StartTap))
+        assertEquals(false, took.single().warm)
     }
 
     @Test

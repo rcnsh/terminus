@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import { cookieOf, world } from './_form.mjs';
+import { source, workerd } from './_workerd.mjs';
 import { onlyCookie } from '../src/cookies.ts';
 import { SESSION_COOKIE } from '../src/accounts/accounts.ts';
 import { langOfRequest } from '../src/i18n.ts';
@@ -33,6 +34,30 @@ const CASES = NAMES.flatMap((name) => [
 test('a cookie counts only under its exact name, and only when the header gives it one value', () => {
   for (const [what, name, header, want] of CASES) assert.equal(onlyCookie(header, name), want, what);
   assert.equal(onlyCookie(null, SESSION_COOKIE), null);
+});
+
+test('and in workerd, from the bytes on the wire', async (t) => {
+  const get = await workerd(t, {
+    'main.mjs': `import { onlyCookie } from './cookies.mjs';
+      export default { fetch(req) {
+        const header = req.headers.get('cookie');
+        return Response.json({ read: onlyCookie(header, new URL(req.url).searchParams.get('name')), first: header?.codePointAt(0) });
+      } };`,
+    'cookies.mjs': source('cookies.ts'),
+  });
+  const ask = async (name, ...headers) =>
+    JSON.parse(
+      (
+        await get(
+          `/?name=${name}`,
+          headers.map((h) => `Cookie: ${h}`),
+        )
+      ).body,
+    );
+  for (const [what, name, header, want] of CASES) assert.equal((await ask(name, header)).read, want, what);
+  for (const c of [TRIMMED['U+00A0'], TRIMMED['U+2000'], TRIMMED['U+FEFF']])
+    assert.equal((await ask(SESSION_COOKIE, `${c}a=1`)).first, c.codePointAt(0), 'the character reaches the Worker as itself');
+  assert.notEqual((await ask(SESSION_COOKIE, `${SESSION_COOKIE}=real`, `${SESSION_COOKIE}=EVIL`)).read, 'EVIL', 'in two headers');
 });
 
 const LOOK_ALIKES = ['\u00a0', '\v', '\f'].map((c) => `${c}${SESSION_COOKIE}`);

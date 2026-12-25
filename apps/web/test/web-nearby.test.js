@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { $, CARD, DAY, NINE, drawn, everyHalfMinute, fakePlace, fixAt, minutes, openApp, setNow } from './_app.mjs';
 import { pass } from './_clock.mjs';
+import { useLang, web } from './_web.mjs';
 
+const { t } = await web('account/dom.js');
 test.beforeEach(() => setNow(NINE));
 
 const HERE = 1.29;
@@ -175,4 +177,10 @@ test('the wait for the tab ends on the boards when the fix failed', async () => 
   await app.nearby()[0].answer(stopNamed('PGP'));
   await drawn();
   assert.ok(app.marks().includes('tab_switch'));
+});
+
+test('the words are in Chinese', () => {
+  useLang('zh');
+  for (const en of [ASK, FINDING]) assert.notEqual(t(en), en);
+  useLang('en');
 });
