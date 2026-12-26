@@ -36,26 +36,31 @@ struct DayTimeline: View {
                 ForEach(rows(with: removed)) { row in
                     switch row {
                     case .note(let note): RemovedRow(note: note)
-                    case .item(let item) where item.removable:
-                        SwipeAway(onRemove: { app.removeFromToday(item) }) {
+                    case .item(let item):
+                        SwipeAway(allowed: item.removable, onRemove: { app.removeFromToday(item) }) {
                             DayRow(item: item, old: old) {
-                                Button {
-                                    app.removeFromToday(item)
-                                } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(Color.muted)
-                                        .frame(width: 44, height: 44)
-                                        .contentShape(Rectangle())
+                                if item.removable {
+                                    Button {
+                                        app.removeFromToday(item)
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(Color.muted)
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(L("Remove %@ from today", shortName(item)))
+                                    .accessibilityIdentifier("remove.\(item.key)")
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(L("Remove %@ from today", shortName(item)))
-                                .accessibilityIdentifier("remove.\(item.key)")
                             }
                         }
-                        .accessibilityAction(named: L("Remove %@ from today", shortName(item))) { app.removeFromToday(item) }
-                        .transition(.swap)
-                    case .item(let item): DayRow(item: item, old: old) { EmptyView() }.transition(.swap)
+                        .accessibilityActions {
+                            if item.removable {
+                                Button(L("Remove %@ from today", shortName(item))) { app.removeFromToday(item) }
+                            }
+                        }
+                        .transition(app.undoing.contains(item.key) ? .swap : .leaving)
                     }
                 }
             }
@@ -87,9 +92,8 @@ struct DayTimeline: View {
 }
 
 extension AnyTransition {
-    fileprivate static var swap: AnyTransition {
-        .asymmetric(insertion: .opacity.animation(Motion.out(210, after: 90)), removal: .opacity.animation(Motion.out(90)))
-    }
+    fileprivate static var swap: AnyTransition { .asymmetric(insertion: .opacity.animation(Motion.out(210, after: 90)), removal: .leaving) }
+    fileprivate static var leaving: AnyTransition { .asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.out(90))) }
 }
 
 func shortName(_ item: DayPlan.Item) -> String {
@@ -166,6 +170,7 @@ private struct RemovedRow: View {
 }
 
 private struct SwipeAway<Content: View>: View {
+    let allowed: Bool
     let onRemove: () -> Void
     @ViewBuilder var content: Content
     @State private var dx: CGFloat = 0
@@ -176,7 +181,7 @@ private struct SwipeAway<Content: View>: View {
 
     var body: some View {
         content
-            .padding(.leading, 8)
+            .padding(allowed ? .leading : .horizontal, 8)
             .background(dx == 0 ? Color.page : Color.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .shadow(color: .black.opacity(dx == 0 ? 0 : 0.12), radius: 3, y: 1)
             .offset(x: dx)
@@ -202,7 +207,7 @@ private struct SwipeAway<Content: View>: View {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 20)
                     .onChanged { v in
-                        guard abs(v.translation.width) > abs(v.translation.height) else { return }
+                        guard allowed, abs(v.translation.width) > abs(v.translation.height) else { return }
                         dx = v.translation.width
                     }
                     .onEnded { v in
@@ -211,7 +216,7 @@ private struct SwipeAway<Content: View>: View {
                         let heading = dx + Fling.project(speed)
                         let sideways =
                             abs(v.velocity.width) > abs(v.velocity.height) && abs(v.translation.width) > abs(v.translation.height)
-                        if (armed || sideways) && abs(heading) > reach && (heading > 0) == (dx > 0) {
+                        if allowed && (armed || sideways) && abs(heading) > reach && (heading > 0) == (dx > 0) {
                             let out = dx > 0 ? width : -width
                             withAnimation(still ? nil : Fling.spring(speed: speed, from: dx, to: out)) {
                                 dx = out
