@@ -172,6 +172,15 @@ async function sendNow(path, { timeoutMs = SEND_TIMEOUT_MS, asked = null, evenIf
 }
 
 export const SAY_KEY = 'terminus.say';
+
+const ARRIVING_KEY = 'terminus.arriving';
+const ARRIVING_FRESH_MS = 10_000;
+export const arriveSoon = () => perTab.set(ARRIVING_KEY, String(Date.now()));
+export function isArriving() {
+  const left = Number(perTab.get(ARRIVING_KEY));
+  perTab.remove(ARRIVING_KEY);
+  return Date.now() - left < ARRIVING_FRESH_MS;
+}
 export const ADDED_PLACES_KEY = 'added-places';
 export const PIN_COUNT_KEY = 'pinned-count';
 const LANG_APPLIED_KEY = 'terminus-lang-applied';

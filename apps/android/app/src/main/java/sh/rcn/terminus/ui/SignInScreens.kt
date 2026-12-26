@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -60,6 +61,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -103,6 +105,12 @@ internal fun WelcomeScreen(
 ) {
     val ctx = LocalContext.current
     val bg = MaterialTheme.colorScheme.background
+    val side = trailing()
+    val words = Modifier.moved { move, ms ->
+        if (move is Move.Enter) leave(SetupMotion.Enter.words.at(ms), dx = -side * SetupMotion.Enter.WORDS_SLIDE)
+    }
+    val start = remember { MutableInteractionSource() }
+    val signIn = remember { MutableInteractionSource() }
     LifecycleStartEffect(Unit) {
         onShown()
         onStopOrDispose {}
@@ -113,14 +121,33 @@ internal fun WelcomeScreen(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) { LanguageSwitch(onLang) }
+            Row(
+                Modifier.fillMaxWidth()
+                    .moved { move, ms -> if (move is Move.Enter) alpha = 1f - SetupMotion.Enter.language.at(ms) }
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                LanguageSwitch(onLang)
+            }
             Box(Modifier.fillMaxWidth().height(livery)) {
                 Livery(Modifier.matchParentSize())
-                Box(Modifier.align(Alignment.BottomCenter).background(bg, RoundedCornerShape(30.dp)).padding(6.dp)) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter)
+                        .moved { move, ms ->
+                            if (move is Move.Enter)
+                                leave(
+                                    SetupMotion.Enter.mark.at(ms),
+                                    dx = -side * SetupMotion.Enter.MARK_SLIDE,
+                                    to = SetupMotion.Enter.MARK_SHRINK,
+                                )
+                        }
+                        .background(bg, RoundedCornerShape(30.dp))
+                        .padding(6.dp)
+                ) {
                     BrandMark(Modifier.size(92.dp).shadow(16.dp, RoundedCornerShape(24.dp)))
                 }
             }
-            Box(Modifier.padding(top = 16.dp)) {
+            Box(words.padding(top = 16.dp)) {
                 Wordmark(MaterialTheme.typography.displaySmall.copy(fontSize = 46.sp, letterSpacing = (-1).sp))
             }
             Text(
@@ -128,14 +155,14 @@ internal fun WelcomeScreen(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 40.dp, vertical = 8.dp),
+                modifier = words.padding(horizontal = 40.dp, vertical = 8.dp),
             )
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(words.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 LIVERY.forEach { (svc, color) -> BusBadge(svc, color, 13.sp, pad = 7.dp) }
             }
             Spacer(Modifier.height(32.dp))
             Spacer(Modifier.weight(1f))
-            Column(Modifier.column().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(words.column().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 message?.let {
                     Text(
                         it,
@@ -143,11 +170,21 @@ internal fun WelcomeScreen(
                         modifier = Modifier.padding(bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Assertive },
                     )
                 }
-                Button(onClick = onStart, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Button(
+                    onClick = onStart,
+                    enabled = !busy,
+                    modifier = Modifier.pressed(start).fillMaxWidth().heightIn(min = 52.dp),
+                    interactionSource = start,
+                ) {
                     Text(if (busy) stringResource(R.string.starting) else stringResource(R.string.get_started))
                 }
                 Spacer(Modifier.height(12.dp))
-                LineButton(onClick = onSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                LineButton(
+                    onClick = onSignIn,
+                    enabled = !busy,
+                    modifier = Modifier.pressed(signIn).fillMaxWidth().heightIn(min = 52.dp),
+                    interactionSource = signIn,
+                ) {
                     Text(stringResource(R.string.sign_in))
                 }
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -176,31 +213,40 @@ internal val LIVERY =
 @Composable
 private fun Livery(modifier: Modifier) {
     val accent = MaterialTheme.colorScheme.primary
+    val moves = LocalMoves.current
+    val side = trailing()
     Canvas(modifier.clipToBounds()) {
+        val ms = moves.ms.takeIf { moves.move is Move.Enter }
         val rise = minOf(size.width * 0.25f, 110.dp.toPx())
         val unit = size.height / 300f
         val left = size.height - 60 * unit + rise / 2
         val right = left - rise
-        fun strip(from: Float, to: Float, color: Color) =
-            drawPath(
-                Path().apply {
-                    moveTo(0f, left - from)
-                    lineTo(size.width, right - from)
-                    lineTo(size.width, right - to - 1f)
-                    lineTo(0f, left - to - 1f)
-                    close()
-                },
-                color,
-            )
-        strip(0f, 6 * unit, accent)
+        val stripes = LIVERY.filter { it.first != "P" }.asReversed()
+        fun strip(drawn: Int, from: Float, to: Float, color: Color) {
+            val pulled =
+                if (ms == null) 0f
+                else SetupMotion.Enter.stripes.at(ms, SetupMotion.stripeTurn(drawn, stripes.size + 1)) * SetupMotion.Enter.STRIPE_PULL
+            if (pulled >= 1f) return
+            translate(left = -side * pulled * size.width, top = pulled * rise) {
+                drawPath(
+                    Path().apply {
+                        moveTo(0f, left - from)
+                        lineTo(size.width, right - from)
+                        lineTo(size.width, right - to - 1f)
+                        lineTo(0f, left - to - 1f)
+                        close()
+                    },
+                    color,
+                )
+            }
+        }
+        strip(0, 0f, 6 * unit, accent)
         val stripe = 20 * unit
         var at = 16 * unit
-        LIVERY.filter { it.first != "P" }
-            .asReversed()
-            .forEach { (_, color) ->
-                strip(at, at + stripe, Color(color))
-                at += stripe
-            }
+        stripes.forEachIndexed { i, (_, color) ->
+            strip(i + 1, at, at + stripe, Color(color))
+            at += stripe
+        }
     }
 }
 

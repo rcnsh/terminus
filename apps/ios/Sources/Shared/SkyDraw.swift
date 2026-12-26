@@ -160,6 +160,8 @@ private func dip(_ lo: CGFloat, _ hi: CGFloat) -> CGFloat {
 func roadSign(_ w: CGFloat) -> CGFloat { min((w * 0.7).rounded(), (w * 0.74).rounded() - 7) }
 func roadBusX(_ sign: CGFloat, _ far: CGFloat) -> CGFloat { (sign - 44 - min(1, max(0, far)) * (sign - 56)).rounded() }
 func shuttleX(_ w: CGFloat) -> CGFloat { (w * 0.58).rounded() - 19 }
+let busReach: CGFloat = 60
+func busX(parked x: CGFloat, coming: CGFloat) -> CGFloat { x - coming * (x + busReach) }
 
 let shuttlePaint = Color(rgb: 0x24211E)
 let shuttleBand = Color(rgb: 0xD32F2F)
@@ -167,7 +169,7 @@ let shuttleBand = Color(rgb: 0xD32F2F)
 enum SkyDraw {
     static func horizon(
         _ g: inout GraphicsContext, size: CGSize, top: CGFloat, page: Color, p: SkyPalette, phase: SkyPhase, road: Road, far: CGFloat = 0,
-        scale: CGFloat = 1, withSun: Bool = true
+        scale: CGFloat = 1, withSun: Bool = true, busComing: CGFloat = 0, busTurn: CGFloat? = nil
     ) {
         let d = scale
         let w = size.width / d
@@ -269,10 +271,10 @@ enum SkyDraw {
         }
         if let bus = road.bus, road.stop {
             shuttle(
-                &g, origin: at(roadBusX(sx, bus.far), 57), d: d, paint: Color(rgb: bus.color), band: bus.live ? .white.opacity(0.85) : nil,
-                glass: p.window)
+                &g, origin: at(busX(parked: roadBusX(sx, bus.far), coming: busComing), 57), d: d, paint: Color(rgb: bus.color),
+                band: bus.live ? .white.opacity(0.85) : nil, glass: p.window, turn: busTurn)
         } else if road.shuttle {
-            let x = shuttleX(w)
+            let x = busX(parked: shuttleX(w), coming: busComing)
             if lights {
                 var beam = Path()
                 beam.move(to: at(x + 38, 66))
@@ -281,7 +283,7 @@ enum SkyDraw {
                 beam.closeSubpath()
                 g.fill(beam, with: .color(moonColour.opacity(0.12)))
             }
-            shuttle(&g, origin: at(x, 57), d: d, paint: shuttlePaint, band: shuttleBand, glass: p.window, dim: 3)
+            shuttle(&g, origin: at(x, 57), d: d, paint: shuttlePaint, band: shuttleBand, glass: p.window, dim: 3, turn: busTurn)
         }
     }
 
@@ -305,7 +307,7 @@ enum SkyDraw {
 
     static func shuttle(
         _ g: inout GraphicsContext, origin o: CGPoint, d: CGFloat, paint: Color, band: Color?, glass: Color, dim: Int = -1,
-        wheels: Bool = true
+        wheels: Bool = true, turn: CGFloat? = nil
     ) {
         let solid = band != nil
         func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: o.x + x * d, y: o.y + y * d) }
@@ -360,7 +362,7 @@ enum SkyDraw {
             } else {
                 g.stroke(arch, with: .color(paint), lineWidth: 1.2 * d)
             }
-            if wheels { shuttleWheel(&g, centre: c, d: d) }
+            if wheels { shuttleWheel(&g, centre: c, d: d, turn: turn) }
         }
     }
 

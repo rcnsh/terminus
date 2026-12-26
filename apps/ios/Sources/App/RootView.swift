@@ -3,17 +3,26 @@ import SwiftUI
 struct RootView: View {
     @State private var app = AppModel.shared
     @State private var prefs = Prefs.shared
+    @State private var trail = ScreenTrail()
+    @State private var welcomeDeep = false
+
+    private var screen: ScreenTrail.Screen { app.inSetup ? .setup : app.paired ? .tabs : .welcome }
 
     var body: some View {
-        Group {
+        let arriving = trail.came(to: screen)
+        ZStack {
+            Color.page.ignoresSafeArea()
             if app.inSetup {
-                OnboardingFlow().id(app.setupID)
+                OnboardingFlow(arriving: arriving).id(app.setupID).transition(Leaves(screen: .setup)).zIndex(2)
             } else if !app.paired {
-                WelcomeFlow()
+                WelcomeFlow(deep: $welcomeDeep)
+                    .transition(Leaves(screen: .welcome, deep: welcomeDeep, inPieces: { [app] in app.inSetup }))
+                    .zIndex(1)
             } else {
-                MainTabs()
+                MainTabs(arriving: arriving).transition(Leaves(screen: .tabs))
             }
         }
+        .animation(Motion.linear(Motion.rootHoldMs), value: screen)
         .onAppear { Timings.opened(cardsToCome: app.paired && !app.needsSetup) }
         .readsWindowWidth()
         .environment(app)
@@ -40,6 +49,7 @@ struct MainTabs: View {
     @Environment(AppModel.self) private var app
     @Environment(\.colorScheme) private var scheme
     private let sky = SkyClock.shared
+    var arriving = false
 
     enum Tab: Hashable { case now, nearby, buses, map, settings }
 
@@ -56,6 +66,8 @@ struct MainTabs: View {
             })
         TabView(selection: selection) {
             NowView()
+                .tabBarArrives()
+                .stages(arriving: arriving)
                 .keyboardRoom()
                 .tabItem { Label(L("Now"), systemImage: "clock") }
                 .tag(Tab.now)

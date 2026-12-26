@@ -6,10 +6,8 @@ import android.content.ContextWrapper
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,12 +46,14 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import kotlin.math.PI
@@ -254,15 +254,26 @@ internal val HORIZON = 115.dp
 internal fun skyBrush(p: Palette, end: Float) =
     Brush.verticalGradient(0f to p.sky[0], 0.5f to p.sky[1], 0.86f to p.sky[2], 1f to p.sky[3], endY = end)
 
-internal fun Modifier.skyBehind(sky: SkyState, page: Color, pull: PullView? = null): Modifier = drawBehind {
+internal fun Modifier.skyBehind(sky: SkyState, page: Color, pull: PullView? = null, moves: Moves? = null): Modifier = drawBehind {
     val end = sky.end ?: return@drawBehind
     val p = sky.palette
-    drawRect(skyBrush(p, end), size = Size(size.width, end))
-    if (sky.short) {
-        lowHorizon(end, page, p, sky.phase, pull)
-        return@drawBehind
+    val arrives = moves?.takeIf { it.move is Move.ToNow }?.ms
+    translate(top = if (arrives == null) 0f else -(1f - SetupMotion.ToNow.sky.at(arrives)) * end) {
+        drawRect(skyBrush(p, end), size = Size(size.width, end))
+        if (sky.short) lowHorizon(end, page, p, sky.phase, pull)
+        else
+            horizon(
+                end - HORIZON.toPx(),
+                page,
+                p,
+                sky.phase,
+                sky.road,
+                sky.depth(1.dp.toPx()).far * 1.dp.toPx(),
+                ROAD_SCALE,
+                pull = pull,
+                arrives = arrives,
+            )
     }
-    horizon(end - HORIZON.toPx(), page, p, sky.phase, sky.road, sky.depth(1.dp.toPx()).far * 1.dp.toPx(), ROAD_SCALE, pull = pull)
 }
 
 internal fun roadScene(width: Float, road: Road): PullScene {
@@ -275,17 +286,39 @@ internal fun roadScene(width: Float, road: Road): PullScene {
 internal fun shuttleX(w: Float): Float = (w * 0.58f).roundToInt().toFloat() - 19f
 
 @Composable
-internal fun SkyHead(room: Dp = 34.dp, content: @Composable ColumnScope.() -> Unit) {
+internal fun SkyHead(room: Dp = 34.dp, content: @Composable () -> Unit) {
     val sky = LocalSky.current
     val pull = LocalPull.current
     SkyInk(true, sky.palette.lightInk) {
         Column(
-            Modifier.fillMaxWidth().drawBehind {
+            Modifier.fillMaxWidth().skyDrop(sky).drawBehind {
                 celestial(sky.phase, room.toPx() + (pull?.read()?.pull ?: 0f) * 1.dp.toPx(), room.toPx(), sky.depth(1.dp.toPx()))
             }
         ) {
             PullRoom(room, above = 14.dp)
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+            SkyLines(content)
+        }
+    }
+}
+
+internal const val HEAD_TURN = 2
+
+@Composable
+private fun SkyLines(content: @Composable () -> Unit) {
+    val moves = LocalMoves.current
+    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+        val gap = 4.dp.roundToPx()
+        val lines = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        val height = lines.sumOf { it.height } + gap * (lines.size - 1).coerceAtLeast(0)
+        layout(constraints.maxWidth, constraints.constrainHeight(height)) {
+            var y = 0
+            lines.forEachIndexed { i, line ->
+                line.placeRelativeWithLayer(0, y) {
+                    if (moves.move is Move.ToNow)
+                        arrive(SetupMotion.ToNow.words.at(moves.ms, HEAD_TURN + i), dy = SetupMotion.ToNow.WORDS_RISE)
+                }
+                y += line.height + gap
+            }
         }
     }
 }
@@ -330,6 +363,7 @@ internal fun DrawScope.horizon(
     scale: Float = 1f,
     withSun: Boolean = true,
     pull: PullView? = null,
+    arrives: Float? = null,
 ) {
     val d = 1.dp.toPx() * scale
     val lights = phase == Phase.DUSK || phase == Phase.NIGHT
@@ -417,7 +451,14 @@ internal fun DrawScope.horizon(
     }
     ridge(::nearY, page)
     drawLine(p.road, at(0f, 70f), at(w, 70f), 1.5f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * d, 6 * d)))
-    fun bus(x: Float, paint: Color, band: Color?, dim: Int = -1) = shuttle(at(x, 57f), d, paint, band, p.window, dim)
+    fun arriving(place: Float) = if (arrives == null) place else SetupMotion.busX(place, arrives)
+    fun bus(x: Float, paint: Color, band: Color?, dim: Int = -1) {
+        if (arrives == null) return shuttle(at(x, 57f), d, paint, band, p.window, dim)
+        clipRect(left = 0f) {
+            shuttle(at(x, 57f), d, paint, band, p.window, dim, wheels = false)
+            for (wx in SHUTTLE_WHEELS) shuttleWheel(at(x + wx, 69f), d, SetupMotion.wheel(arrives))
+        }
+    }
     if (pull?.read()?.open == true) {
         pullRoad(pull, p, top, d, sx, ownSign = road.stop, live = road.bus?.live != false, lights = lights)
         return
@@ -431,10 +472,10 @@ internal fun DrawScope.horizon(
     val yours = road.bus
     if (yours != null && road.stop) {
         val colour = Color(yours.color)
-        val x = Pull.roadBus(sx, yours.far)
+        val x = arriving(Pull.roadBus(sx, yours.far))
         bus(x, colour, if (yours.live) Color.White.copy(alpha = 0.85f) else null)
     } else if (road.shuttle) {
-        val x = shuttleX(w)
+        val x = arriving(shuttleX(w))
         if (lights) {
             val beam = listOf(at(x + 38, 66f), at(x + 60, 63f), at(x + 60, 70f))
             drawPath(

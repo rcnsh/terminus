@@ -8,16 +8,15 @@ struct SetupHomeStep: View {
             title: L("Where do you live?"),
             sub: L("Only your bus stops are saved."), model: model
         ) {
-            SetupButtons(skip: model.homeStops.isEmpty ? L("I'll do this later") : nil, next: model.next)
-        } content: {
             if let campus = model.campus {
                 SetupHomePicker(model: model, campus: campus)
                     .timed(.getStarted)
             } else if model.message != nil {
                 Button(L("Try again")) { Task { await model.loadCampus() } }
                     .buttonStyle(ChipButtonStyle(filled: true))
+                    .arrives(2)
             } else {
-                SetupTilesSkeleton().shimmering()
+                SetupTilesSkeleton().shimmering().arrives(2)
             }
         }
     }
@@ -28,6 +27,7 @@ private struct SetupHomePicker: View {
     let campus: Campus
     @State private var offCampus: Bool?
     @State private var all = false
+    @State private var seen = false
     private let locator = Locator.shared
 
     private static let few = 4
@@ -46,27 +46,41 @@ private struct SetupHomePicker: View {
 
         VStack(alignment: .leading, spacing: 0) {
             if !common.isEmpty {
-                SectionLabel(L("Most common")).padding(.bottom, 8)
-                SetupTwoColumns(items: common.map(Cell.residence)) { cell($0, residence: residence, off: off) }
-                SectionLabel(L("Elsewhere")).padding(.top, 18).padding(.bottom, 8)
+                SectionLabel(L("Most common")).padding(.bottom, 8).arrives(2)
+                SetupTwoColumns(items: common.map(Cell.residence)) { cell($0, residence: residence, off: off) }.arrives(3)
+                SectionLabel(L("Elsewhere")).padding(.top, 18).padding(.bottom, 8).arrives(4)
             }
             SetupTwoColumns(items: shown.map(Cell.residence) + (collapsed ? [.more] : []) + [.off]) {
-                cell($0, residence: residence, off: off)
+                cell($0, residence: residence, off: off).transition(Drift(y: 8))
             }
+            .arrives(5)
 
-            if off {
-                homeStop(stops)
-                    .padding(.top, 16)
-            }
-            if !stops.isEmpty {
-                SectionLabel(L("Your stops")).padding(.top, 22).padding(.bottom, 8)
-                SetupTwoColumns(items: stops, gap: 10) { code in
-                    let s = campus.stop(code)
-                    SetupStopSign(name: s?.name ?? code, services: s?.services ?? [], campus: campus)
+            VStack(alignment: .leading, spacing: 0) {
+                if off {
+                    homeStop(stops)
+                        .padding(.top, 16)
+                        .transition(Drift(y: 10))
                 }
-                walk.padding(.top, 18)
+                if !stops.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        SectionLabel(L("Your stops")).padding(.top, 22).padding(.bottom, 8).arrives(0)
+                        SetupTwoColumns(items: stops, gap: 10) { code in
+                            let s = campus.stop(code)
+                            SetupStopSign(name: s?.name ?? code, services: s?.services ?? [], campus: campus)
+                        }
+                        .arrives(1)
+                        walk.padding(.top, 18).arrives(2)
+                    }
+                    .pieces(from: CGSize(width: 0, height: 10), lasts: 260, starts: 0, gap: 45)
+                    .stages(arriving: seen)
+                    .id(stops)
+                    .transition(.identity)
+                }
             }
+            .animation(Motion.out(260), value: off)
+            .arrives(6)
         }
+        .onAppear { seen = true }
     }
 
     private func others(chosen: Campus.Residence?) -> ([Campus.Residence], Bool) {
@@ -97,7 +111,7 @@ private struct SetupHomePicker: View {
             }
         case .more:
             SetupChoiceTile(selected: false, id: "home.more") {
-                withAnimation { all = true }
+                withAnimation(Motion.out(220)) { all = true }
             } content: {
                 Text(L("All %@ halls and colleges", "\(campus.residences.count)"))
                     .font(.subheadline.weight(.semibold))

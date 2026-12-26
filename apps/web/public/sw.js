@@ -28,6 +28,7 @@ const SHELL_FILES = [
   '/assets/tabbar.css',
   '/assets/ui.js',
   '/assets/storage.js',
+  '/assets/motion.js',
   '/vendor/preact-10.29.8/preact.mjs',
   '/vendor/preact-10.29.8/hooks.mjs',
   '/vendor/preact-10.29.8/htm.mjs',

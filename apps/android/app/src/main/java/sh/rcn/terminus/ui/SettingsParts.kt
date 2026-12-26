@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -143,6 +144,7 @@ internal fun LineButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
@@ -153,6 +155,7 @@ internal fun LineButton(
         colors = ButtonDefaults.outlinedButtonColors(contentColor = c.onSurface),
         border = BorderStroke(1.dp, if (enabled) c.outline else c.outlineVariant),
         contentPadding = contentPadding,
+        interactionSource = interactionSource,
         content = content,
     )
 }

@@ -26,6 +26,7 @@ import {
   dropTiming,
   endTiming,
   hour12,
+  isArriving,
   isAsking,
   isLeaving,
   noteKeptDate,
@@ -117,6 +118,7 @@ import {
 import { PullToRefresh } from '/app/pull.js';
 import { TABS, tabOf } from '/app/tabs.js';
 import { local, perTab } from '/assets/storage.js';
+import { DRAWER, arriving, move } from '/assets/motion.js';
 
 const DAY_MS = 120_000;
 
@@ -1928,6 +1930,46 @@ function App() {
 }
 
 const KEPT_WAIT_MS = 50;
+const ARRIVAL_MS = 1_300;
+
+function arrive() {
+  const at = document.timeline?.currentTime ?? null;
+  const now = views.now;
+  const moved = new WeakSet();
+  const isNew = (el) => Boolean(el) && !moved.has(el) && Boolean(moved.add(el));
+  const each = (els, frames, { starts, gap, ...rest }) =>
+    els.filter((el) => el?.offsetHeight > 0).forEach((el, i) => isNew(el) && move(el, frames, { ...rest, starts: starts + i * gap, at }));
+  const after = (el) => (el ? [...el.parentNode.children].slice([...el.parentNode.children].indexOf(el) + 1) : []);
+  const settle = () => {
+    const card = now.querySelector('.app-card');
+    const horizon = card?.querySelector('.horizon');
+    const sky = parseFloat(getComputedStyle(now, '::before').height) || 0;
+    if (isNew(horizon)) move(horizon, { transform: [`translateY(${-sky}px)`, 'none'] }, { lasts: 560, curve: DRAWER, at });
+    const words = [
+      document.querySelector('body > .nav'),
+      now.querySelector('.app-chips'),
+      ...now.querySelectorAll('.sky-head > :not(.celestial)'),
+    ];
+    each(words, arriving(0, 12), { lasts: 320, starts: 260, gap: 40 });
+    const under = [];
+    for (let el = horizon ?? card; el && el !== now; el = el.parentNode) under.push(...after(el));
+    each(under, arriving(0, 24), { lasts: 380, starts: 320, gap: 55 });
+    const bus = horizon?.querySelector('.coming');
+    const parked = bus?.transform.baseVal[0]?.matrix.e ?? 0;
+    if (isNew(bus)) move(bus, { translate: [`${-parked - 44}px 0`, '0 0'] }, { lasts: 800, starts: 420, at });
+  };
+  const wide = window.matchMedia('(min-width: 800px)').matches;
+  move(now, { transform: ['translateY(-100%)', 'none'] }, { lasts: 560, curve: DRAWER, pseudo: '::before', at });
+  move(
+    document.querySelector('.tabbar'),
+    { transform: [wide ? 'translateX(-100%)' : 'translateY(100%)', 'none'] },
+    { lasts: 420, starts: 320, curve: DRAWER, at },
+  );
+  settle();
+  const redrawn = new MutationObserver(settle);
+  redrawn.observe(now, { childList: true, subtree: true });
+  setTimeout(() => redrawn.disconnect(), ARRIVAL_MS);
+}
 
 async function pressedElsewhere() {
   await readPressed([{ data: day.get(), asked: day.get()?.asked }]);
@@ -1959,6 +2001,7 @@ async function start() {
   render(html`<${App} />`, document.getElementById('root'));
   render(html`<${Rail} />`, railRoot());
   endTiming('launch_first_frame');
+  if (isArriving() && opening === 'now') arrive();
   window.addEventListener('hashchange', showTab);
   if (opening === 'now') showTab();
   if (opening === 'settings') openSettings();

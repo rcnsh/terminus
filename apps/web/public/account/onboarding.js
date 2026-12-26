@@ -1,4 +1,5 @@
-import { Skeleton, html, reducedMotion, widthOf, useEffect, useMemo, useRef, useState, useStore } from '../assets/ui.js';
+import { IN_OUT, arriving, ghostOf, leaving, move, moveEach, whenStill } from '../assets/motion.js';
+import { Skeleton, html, reducedMotion, widthOf, useEffect, useLayoutEffect, useMemo, useRef, useState, useStore } from '../assets/ui.js';
 import { browserHour12, dropTiming, inkOn, startTiming, t } from './dom.js';
 import {
   campus,
@@ -16,7 +17,8 @@ import {
 } from './profile.js';
 import { CLOCKS, StopSelect, locateStop } from './settings-pages.js';
 
-const EXIT_MS = 240;
+const EXIT_MS = 200;
+const DOUBLE_TAP_MS = 300;
 const SAVE_SHOWS_MS = 1_000;
 const WAIT_SHOWS_MS = 3_000;
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -26,15 +28,97 @@ const STEPS = [Welcome, TimetableStep, Home, Apps];
 const shown = (err) => Object.assign(err, { shown: true });
 const quietly = (work) => work.catch((err) => err.shown || toast(err.message, { error: true }));
 
-export function Onboarding({ onDone, account = { status: 'ready' }, ready = async () => {} }) {
-  const [step, setStep] = useState({ n: 0, dir: 1, out: null });
+const blocksOf = (card) => [...card.children].filter((el) => !el.matches('.ob-actions') && el.offsetHeight > 0);
+
+function setupArrives(section) {
+  const line = section.querySelector('.ob-line');
+  const card = section.querySelector('.ob-card');
+  const fade = { opacity: [0, 1] };
+  move(line, { transform: ['scaleX(0)', 'none'] }, { lasts: 460, starts: 180, pseudo: '::before' });
+  moveEach(line.querySelectorAll('.ob-stop'), arriving(0, 0, 0.6), { lasts: 260, starts: 300, gap: 80 });
+  moveEach(line.querySelectorAll('.ob-name'), fade, { lasts: 220, starts: 220, gap: 80 });
+  move(section.querySelector('.ob-count'), fade, { lasts: 220, starts: 220 });
+  move(section.querySelector('.ob-top .link-btn'), fade, { lasts: 220, starts: 320 });
+  move(card, fade, { lasts: 200, starts: 180 });
+  moveEach(blocksOf(card), arriving(56), { lasts: 420, starts: 270, gap: 45 });
+  move(card.querySelector('.ob-actions'), arriving(0, 24), { lasts: 380, starts: 320 });
+}
+
+export function signInLeaves() {
+  const shown = document.querySelector('.signin');
+  if (!shown?.animate) return;
+  const box = shown.getBoundingClientRect();
+  const ghost = ghostOf(shown);
+  ghost.classList.add('signin-ghost');
+  Object.assign(ghost.style, { top: `${box.top + window.scrollY}px`, left: `${box.left + window.scrollX}px`, width: `${box.width}px` });
+  document.body.append(ghost);
+  const [accent, ...stripes] = ghost.querySelectorAll('.livery path');
+  const played = [
+    ...moveEach(
+      [...stripes, accent],
+      { transform: ['none', 'translate(-420px, 105px)'] },
+      { lasts: 360, gap: 12, curve: IN_OUT, keeps: 'both' },
+    ),
+    move(ghost.querySelector('.signin-step:not([hidden])'), leaving(-48), { lasts: 200, keeps: 'both' }),
+  ];
+  if (played.some(Boolean)) whenStill(played).then(() => ghost.remove());
+  else ghost.remove();
+}
+
+function stepLeaves(card, d, losesBack) {
+  if (!card?.animate || reducedMotion()) return;
+  const box = card.getBoundingClientRect();
+  const ghost = ghostOf(card);
+  ghost.classList.add('ob-ghost');
+  Object.assign(ghost.style, {
+    top: `${box.top + window.scrollY}px`,
+    left: `${box.left + window.scrollX}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+  });
+  const actions = ghost.querySelector('.ob-actions');
+  const back = losesBack ? actions?.querySelector('.ob-back') : null;
+  for (const el of actions?.children ?? []) if (el !== back) el.style.visibility = 'hidden';
+  document.body.append(ghost);
+  const blocks = [...ghost.children].filter((el) => el !== actions);
+  const played = [
+    ...moveEach(blocks, leaving(-48 * d), { lasts: 170, keeps: 'both' }),
+    move(back, leaving(-12), { lasts: 260, keeps: 'both' }),
+  ];
+  whenStill(played).then(() => ghost.remove());
+}
+
+function stepArrives(card, { d, height, hadBack }, resizing) {
+  const actions = card.querySelector('.ob-actions');
+  resizing.current?.cancel();
+  resizing.current = null;
+  moveEach(blocksOf(card), arriving(72 * d), { lasts: 400, starts: 50, gap: 45 });
+  const grown = card.offsetHeight - height;
+  if (grown) {
+    resizing.current = move(
+      card,
+      { height: [`${height}px`, `${card.offsetHeight}px`], overflow: ['clip', 'clip'] },
+      { lasts: 380, curve: IN_OUT, keeps: 'none' },
+    );
+    move(actions, { transform: [`translateY(${-grown}px)`, 'none'] }, { lasts: 380, curve: IN_OUT });
+  }
+  if (!hadBack) move(actions?.querySelector('.ob-back'), arriving(-12), { lasts: 260 });
+}
+
+export function Onboarding({ onDone, account = { status: 'ready' }, ready = async () => {}, arriving: fromSignIn = false }) {
+  const [step, setStep] = useState({ n: 0, dir: 1 });
   const [leaving, setLeaving] = useState(false);
   const [startedBy, setStartedBy] = useState(null);
   const [needing, setNeeding] = useState(0);
   const [isLong, setLong] = useState(false);
   const ending = useRef(false);
   const card = useRef(null);
-  const { n, dir, out } = step;
+  const section = useRef(null);
+  const stepped = useRef(null);
+  const resizing = useRef(null);
+  const justStepped = useRef(false);
+  const said = useRef(null);
+  const { n } = step;
   const shownStep = useRef(n);
   shownStep.current = n;
 
@@ -84,9 +168,11 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   };
 
   const go = (to, d) => {
-    if (reducedMotion()) return setStep({ n: to, dir: d, out: null });
-    setStep((s) => ({ ...s, out: d > 0 ? 'fwd' : 'back' }));
-    setTimeout(() => setStep({ n: to, dir: d, out: null }), 160);
+    stepped.current = { d, height: card.current?.offsetHeight ?? 0, hadBack: n > 0 };
+    stepLeaves(card.current, d, to === 0);
+    justStepped.current = true;
+    setTimeout(() => (justStepped.current = false), DOUBLE_TAP_MS);
+    setStep({ n: to, dir: d });
   };
 
   const nav = {
@@ -96,15 +182,27 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
       if (n + 1 >= STEPS.length) return finish('last');
       go(n + 1, 1);
     },
-    back: n > 0 ? () => go(n - 1, -1) : null,
+    back: n > 0 ? () => justStepped.current || go(n - 1, -1) : null,
+    isSecondTap: () => justStepped.current,
     haveAccount,
     waitForAccount,
     saysWait,
+    said,
     isStarting: startedBy === 'last',
     trouble:
       account.status === 'failed' &&
       html`<div class="ob-trouble" role="alert"><p class="form-error">${t("Couldn't create your account. {0}", account.reason)}</p><button type="button" class="btn small ghost" onClick=${() => quietly(waitForAccount())}>${t('Try again')}</button></div>`,
   };
+
+  useLayoutEffect(() => {
+    if (fromSignIn) setupArrives(section.current);
+  }, []);
+
+  useLayoutEffect(() => {
+    const from = stepped.current;
+    stepped.current = null;
+    if (from && card.current) stepArrives(card.current, from, resizing);
+  }, [n]);
 
   useEffect(() => {
     card.current?.querySelector('h1')?.focus({ preventScroll: true });
@@ -123,23 +221,16 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   }, [isWaiting]);
 
   const Step = STEPS[n];
-  const cls = out ? `ob-card ob-out-${out}` : `ob-card ob-in-${dir > 0 ? 'fwd' : 'back'}`;
   return html`
-    <section class=${`onboard${leaving ? ' leaving' : ''}${startedBy ? ' starting' : ''}`} aria-busy=${startedBy ? 'true' : undefined}>
+    <section ref=${section} class=${`onboard${leaving ? ' leaving' : ''}${startedBy ? ' starting' : ''}`} aria-busy=${startedBy ? 'true' : undefined}>
       <div class="ob-top">
         <span class="ob-count">${n ? t('Step {0} of {1}', n, STEPS.length - 1) : t('Welcome')}</span>
         <button type="button" class=${startedBy === 'skip' ? 'link-btn is-starting' : 'link-btn'} disabled=${Boolean(startedBy)} onClick=${() => quietly(finish('skip'))}>${startedBy === 'skip' ? t('Starting…') : t('Skip setup')}</button>
       </div>
       <${StepLine} n=${n} />
       <p class="ob-wait hint" role="status" hidden=${!saysWhy}>${saysWhy ? t('Still making your account…') : ''}</p>
-      <div
-        class=${cls}
-        key=${n}
-        ref=${card}
-        inert=${Boolean(startedBy)}
-        onAnimationEnd=${(e) => !out && e.currentTarget.classList.remove('ob-in-fwd', 'ob-in-back')}
-      >
-        <${Step} nav=${nav} />
+      <div class="ob-card" ref=${card} inert=${Boolean(startedBy)}>
+        <${Step} key=${n} nav=${nav} />
       </div>
     </section>
   `;
@@ -150,8 +241,9 @@ const STOPS = () => [t('Classes'), t('Your stop'), t('Apps')];
 function StepLine({ n }) {
   const stops = STOPS();
   return html`
-    <ol class="ob-line" style=${{ '--done': Math.max(0, n - 1) / (stops.length - 1) }} aria-label=${n ? t('Step {0} of {1}', n, stops.length) : t('Setup progress')}>
-      ${stops.map((label, i) => html`<li key=${i} class=${i + 1 < n ? 'passed' : i + 1 === n ? 'here' : ''} aria-current=${i + 1 === n ? 'step' : undefined}><span class="ob-stop"></span>${label}</li>`)}
+    <ol class=${n ? 'ob-line' : 'ob-line unstarted'} style=${{ '--done': Math.max(0, n - 1) / (stops.length - 1), '--at': Math.max(0, n - 1) }} aria-label=${n ? t('Step {0} of {1}', n, stops.length) : t('Setup progress')}>
+      ${stops.map((label, i) => html`<li key=${i} class=${i + 1 < n ? 'passed' : i + 1 === n ? 'here' : ''} aria-current=${i + 1 === n ? 'step' : undefined}><span class="ob-stop"></span><span class="ob-name">${label}</span></li>`)}
+      <li class="ob-marker" aria-hidden="true"></li>
     </ol>
   `;
 }
@@ -162,17 +254,23 @@ function Heading({ text, sub }) {
 
 function Actions({ nav, next = t('Continue'), skip, onNext }) {
   const [busy, setBusy] = useState(false);
+  const label = useRef(null);
+  useLayoutEffect(() => {
+    if (nav.said.current !== null && nav.said.current !== next) move(label.current, { opacity: [0, 1] }, { lasts: 200, curve: 'ease' });
+    nav.said.current = next;
+  }, []);
   return html`
     ${nav.trouble}
     <div class="ob-actions">
-      ${nav.back && html`<button type="button" class="btn ghost" onClick=${nav.back}>${t('Back')}</button>`}
+      ${nav.back && html`<button type="button" class="btn ghost ob-back" onClick=${nav.back}>${t('Back')}</button>`}
       <span class="ob-grow"></span>
-      ${skip && html`<button type="button" class="link-btn" onClick=${() => quietly(nav.next())}>${skip}</button>`}
+      ${skip && html`<button type="button" class="link-btn" onClick=${() => nav.isSecondTap() || quietly(nav.next())}>${skip}</button>`}
       <button
         type="button"
         class=${nav.isStarting ? 'btn accent is-starting' : 'btn accent'}
         disabled=${busy}
         onClick=${async () => {
+          if (nav.isSecondTap()) return;
           setBusy(true);
           try {
             await nav.next(onNext);
@@ -181,7 +279,7 @@ function Actions({ nav, next = t('Continue'), skip, onNext }) {
             if (!err.shown) toast(err.message, { error: true });
           }
         }}
-      >${nav.isStarting ? t('Starting…') : next}</button>
+      ><span ref=${label}>${nav.isStarting ? t('Starting…') : next}</span></button>
     </div>
   `;
 }

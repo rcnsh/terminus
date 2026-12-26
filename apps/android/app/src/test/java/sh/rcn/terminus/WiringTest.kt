@@ -106,7 +106,7 @@ class WiringTest {
 
     @Test
     fun setupsLocationRowAsksThroughTheSameLocationDialogAndLooksAgainOnComingBack() {
-        val step = source("ui/Onboarding").substringAfter("\nprivate fun ColumnScope.PermissionsStep(").substringBefore("\n}\n")
+        val step = source("ui/Onboarding").substringAfter("\nprivate fun PermissionsStep(").substringBefore("\n}\n")
         assertTrue(step, "val location = rememberLocationAsk {}\n" in step)
         assertTrue(step, "done = location.allowed,\n" in step)
         assertTrue(step, "if (location.blocked) location.openSettings() else location.ask()\n" in step)
