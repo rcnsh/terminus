@@ -12,6 +12,7 @@ struct ReportSheet: View {
     @State private var fits: [String]?
     @FocusState private var noteFocused: Bool
     @Environment(\.windowWidth) private var width
+    @Environment(\.accessibilityReduceMotion) private var still
     @ScaledMetric(relativeTo: .body) private var threeLines: CGFloat = 66
 
     init(addEmail: Binding<Bool>) {
@@ -156,6 +157,7 @@ struct ReportSheet: View {
                 .announced(L("Bus times come from NUS"))
                 .padding(.top, 12)
                 .accessibilityIdentifier("report.nus")
+                .transition(Drift(y: 10))
             }
             TextField(text: $note, prompt: Text(L("What happened?")), axis: .vertical) { Text(L("Your note")) }
                 .lineLimit(3...6)
@@ -182,9 +184,11 @@ struct ReportSheet: View {
             }
             .buttonStyle(.primary)
             .disabled(app.reportSending || (reason == nil && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+            .geometryGroup()
             .padding(.top, 16)
             .accessibilityIdentifier("report.send")
         }
+        .animation(still ? nil : Motion.out(aboutNus ? 260 : 220), value: aboutNus)
     }
 }
 

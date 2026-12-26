@@ -688,7 +688,7 @@ private fun ReportSheet(
                                 }
                             }
                             Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-                                if (aboutNus) {
+                                androidx.compose.animation.AnimatedVisibility(aboutNus, enter = unfold, exit = foldAway) {
                                     Column(
                                         Modifier.padding(top = 12.dp)
                                             .fillMaxWidth()

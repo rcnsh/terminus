@@ -113,6 +113,12 @@ curve. With reduced motion the web fades it in 150. A leaving sheet takes
 no input and screen readers skip it. Switching from a bus to a stop
 replaces the content without a slide.
 
+## Inside the tabs
+
+| Piece | Motion | Lasts | Curve | Clients |
+| --- | --- | --- | --- | --- |
+| The NUS note in a report | Arrives from 10 below on the iPhone, unfolds on Android. The form moves with it. | 260, away in 220 | out | iPhone, Android |
+
 ## Check a change
 
 On the iPhone, set `TERMINUS_SLOW=5` in a debug build to make setup's moves
