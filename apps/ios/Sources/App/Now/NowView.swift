@@ -22,6 +22,7 @@ struct NowView: View {
     @State private var pull = SkyPull()
     @State private var chipsWidth: CGFloat = 0
     @State private var chipsRoom: CGFloat = 0
+    @State private var hadBus = false
 
     private var beside: Bool { width.panes && (hasDay || app.dayPane.isPlaceholder) }
 
@@ -59,6 +60,8 @@ struct NowView: View {
                         .pullLead()
                         TimelineView(.periodic(from: .now, by: 1)) { _ in
                             let shows = NowShows.of(app, now: ServerClock.now)
+                            let hasBus = shows.road.bus != nil
+                            let place = Self.busPlace(shows)
                             VStack(alignment: .leading, spacing: 0) {
                                 Room(height: shows.room, phase: phase, scrolled: scrolled)
                                     .arrives(lasts: 320, starts: 260)
@@ -79,8 +82,13 @@ struct NowView: View {
                                     if short {
                                         LowHorizon(palette: p, phase: phase)
                                     } else {
-                                        Horizon(road: shows.road, palette: p, phase: phase, scrolled: scrolled, coming: above ? 1 : 0)
-                                            .animation(Motion.out(800, after: 420), value: above)
+                                        DrivenHorizon(
+                                            place: place, road: shows.road, palette: p, phase: phase, scrolled: scrolled,
+                                            coming: above ? 1 : 0
+                                        )
+                                        .animation(still || !hadBus || !hasBus ? nil : Motion.inOut(260), value: place)
+                                        .animation(Motion.out(800, after: 420), value: above)
+                                        .onChange(of: hasBus, initial: true) { _, has in hadBus = has }
                                     }
                                 }
                                 .visualEffect { content, place in content.offset(y: above ? -place.frame(in: .global).maxY : 0) }
@@ -210,6 +218,11 @@ struct NowView: View {
                 .padding(.top, 14)
                 .accessibilityIdentifier("goLater")
         }
+    }
+
+    private static func busPlace(_ shows: NowShows) -> RoadDrive.Place {
+        guard case .journey(_, let j) = shows, let bus = shows.road.bus else { return .zero }
+        return RoadDrive.place(due: j.boardDate, color: bus.color, now: ServerClock.now)
     }
 
     private static func road(_ app: AppModel) -> Road {
@@ -512,6 +525,46 @@ private struct LowHorizon: View {
         .frame(height: Self.height)
         .clipped()
         .accessibilityHidden(true)
+    }
+}
+
+enum RoadDrive {
+    typealias Place = AnimatablePair<Double, AnimatablePair<Double, AnimatablePair<Double, Double>>>
+
+    static func place(due: Date?, color: UInt32, now: Date) -> Place {
+        let farEnd = (now.timeIntervalSinceReferenceDate / 60).rounded(.up) * 60 + 900
+        func part(_ shift: UInt32) -> Double { Double(color >> shift & 255) }
+        return Place(
+            min(farEnd, due?.timeIntervalSinceReferenceDate ?? 0), AnimatablePair(part(16), AnimatablePair(part(8), part(0))))
+    }
+
+    static func bus(at place: Place, live: Bool, now: Date) -> RoadBus {
+        func part(_ v: Double) -> UInt32 { UInt32(min(255, max(0, v)).rounded()) }
+        let paint = place.second
+        return RoadBus(
+            color: part(paint.first) << 16 | part(paint.second.first) << 8 | part(paint.second.second),
+            far: max(0, place.first - now.timeIntervalSinceReferenceDate) / 900, live: live)
+    }
+}
+
+private struct DrivenHorizon: View, Animatable {
+    var place: RoadDrive.Place
+    let road: Road
+    let palette: SkyPalette
+    let phase: SkyPhase
+    let scrolled: CGFloat
+    let coming: CGFloat
+
+    nonisolated var animatableData: RoadDrive.Place {
+        get { place }
+        set { place = newValue }
+    }
+
+    var body: some View {
+        let bus = road.bus.map { RoadDrive.bus(at: place, live: $0.live, now: ServerClock.now) }
+        Horizon(
+            road: Road(stop: road.stop, bus: bus, shuttle: road.shuttle), palette: palette, phase: phase, scrolled: scrolled, coming: coming
+        )
     }
 }
 

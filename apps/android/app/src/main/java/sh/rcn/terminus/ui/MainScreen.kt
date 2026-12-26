@@ -195,6 +195,7 @@ internal fun MainScreen(
 
     val scroll = rememberScrollState()
     val sky = rememberSky(scroll, skyPhase(minute))
+    LaunchedEffect(sky.drives) { sky.drive() }
     val moves = LocalMoves.current
     val page = MaterialTheme.colorScheme.background
     val shown = sky.end != null
@@ -852,7 +853,6 @@ private const val AFTER_CARD = 5
 private const val CARD_OUT_MS = 90
 private const val CARD_IN_MS = 210
 
-private fun Modifier.fadeEnd(scroll: ScrollState, width: Dp = 32.dp): Modifier =
 @Composable
 private fun cardFade(fading: Boolean): State<Float> {
     val last = remember { Kept<Float?>(null) }
@@ -866,6 +866,7 @@ private fun cardFade(fading: Boolean): State<Float> {
     return fade.asState()
 }
 
+private fun Modifier.fadeEnd(scroll: ScrollState, width: Dp = 32.dp): Modifier =
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
         drawContent()
         if (scroll.canScrollForward) {

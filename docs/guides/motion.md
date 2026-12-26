@@ -118,6 +118,7 @@ replaces the content without a slide.
 | Piece | Motion | Lasts | Curve | Clients |
 | --- | --- | --- | --- | --- |
 | Now's card when a new place loads | Old words fade out in 90 and hold their place up to 150, new ones fade in | 210 | out | iPhone, Android |
+| The road's bus, when another bus replaces it | Moves to its new place and blends to its colour | 260 | in-out | iPhone, Android |
 | A row of Today and its Undo line | One fades out in 90, then the other fades in | 210 | out | iPhone, Android |
 | Elsewhere closing | Field and results fade in 120 while the space closes | 220 | out | iPhone |
 | The NUS note in a report | Arrives from 10 below on the iPhone, unfolds on Android. The form moves with it. | 260, away in 220 | out | iPhone, Android |

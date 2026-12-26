@@ -50,6 +50,27 @@ class SkyTest {
         }
     }
 
+    private fun road(s: Int, color: Long = 0xFF104080) = Road(true, RoadBus(color, s / 900f, live = true), shuttle = false)
+
+    @Test
+    fun theBusDrivesOnlyWhenAnotherReplacesIt() {
+        assertEquals("a second passes", false, RoadDrive.moves(road(300), road(299)))
+        assertEquals("a minute away", true, RoadDrive.moves(road(300), road(360)))
+        assertEquals("another service", true, RoadDrive.moves(road(300), road(300, 0xFFFF8000)))
+        assertEquals("both off the far end", false, RoadDrive.moves(road(1200), road(3000)))
+        assertEquals("the first bus", false, RoadDrive.moves(Road(), road(300)))
+        assertEquals("no bus now", false, RoadDrive.moves(road(300), Road()))
+    }
+
+    @Test
+    fun theBusIsDrawnBetweenItsPlaces() {
+        val from = road(900, 0xFF000000)
+        val to = road(0, 0xFFFF8040)
+        assertEquals(from, RoadDrive.between(from, to, 0f))
+        assertEquals(to, RoadDrive.between(from, to, 1f))
+        assertEquals(0.5f, RoadDrive.between(from, to, 0.5f).bus!!.far)
+    }
+
     @Test
     fun theSkyHasDepthAsNowScrolls() {
         fun at(s: Float) = parallax(s).let { listOf(it.sky, it.far, it.fade).map { n -> Math.round(n * 100) / 100f } }
