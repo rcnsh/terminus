@@ -23,7 +23,7 @@ private let token = "nearby-token"
 
     private func asks() -> Int { FakeServer.asked(nearby).count }
 
-    private func stand() { WidgetStore.saveLocation(lat: 1.2927, lon: 103.7803, acc: 10, at: Date()) }
+    private func stand(acc: Double = 10) { WidgetStore.saveLocation(lat: 1.2927, lon: 103.7803, acc: acc, at: Date()) }
 
     func testWidgetsAskingAtOnceShareOneRequest() async {
         stand()
@@ -59,6 +59,29 @@ private let token = "nearby-token"
         XCTAssertEqual(asks(), 1)
         await WidgetStore.fetch(slot: "next.large", tapped: true)
         XCTAssertEqual(asks(), 2)
+    }
+
+    func testAFailedBoardIsNotAskedForAgainWithinAMinuteUnlessTapped() async {
+        FakeServer.reply(nearby, .init(status: 400, body: #"{"error":"no"}"#))
+        await WidgetStore.choose(.nearby, slot: "next.large")
+        await WidgetStore.choose(.nearby, slot: "places.medium")
+        XCTAssertEqual(asks(), 1)
+        XCTAssertNotNil(WidgetStore.slot("next.large").error)
+        XCTAssertEqual(WidgetStore.slot("places.medium").error, WidgetStore.slot("next.large").error)
+        await WidgetStore.fetch(slot: "next.large", tapped: true)
+        XCTAssertEqual(asks(), 2)
+        stand()
+        await WidgetStore.fetch(slot: "places.medium")
+        XCTAssertEqual(asks(), 3, "a location is news")
+    }
+
+    func testAPlaceTooRoughForTheServerIsNoPlace() async {
+        stand(acc: 201)
+        await NearbyShared.refresh(tapped: false)
+        XCTAssertFalse(NearbyShared.placed)
+        stand(acc: 200)
+        await NearbyShared.refresh(tapped: false)
+        XCTAssertTrue(NearbyShared.placed)
     }
 
     func testABoardKnowsWhetherItWasAskedForWithAPlace() async {

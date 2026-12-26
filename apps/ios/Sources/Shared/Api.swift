@@ -305,6 +305,10 @@ struct Api: Sendable {
         _ = try await send("POST", "/api/me/feedback", json: try JSONSerialization.data(withJSONObject: body))
     }
 
+    static let maxAccM: Double = 200
+
+    static func takesPlace(acc: Double?) -> Bool { acc.map { !$0.isFinite || $0.rounded() <= maxAccM } ?? true }
+
     static func coords(_ lat: Double?, _ lon: Double?, _ acc: Double? = nil) -> [URLQueryItem] {
         guard let lat, let lon else { return [] }
         let f = { (v: Double) in String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), v) }
