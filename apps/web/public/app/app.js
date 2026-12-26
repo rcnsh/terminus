@@ -1396,7 +1396,7 @@ function OfflineCard({ item, step, label }) {
 const STOP_SIGN = '<rect x="6" y="2.5" width="12" height="9.5" rx="2.5"/><path d="M12 12v9.5M9 21.5h6M9.5 7.25h5"/>';
 
 function NearbyFoot({ stops }) {
-  return anyGuess(stops) && html`<div class="nb-foot"><p>${t('~ is a guess from the timetable, not a live time.')}</p></div>`;
+  return anyGuess(stops) && html`<div class="nb-foot"><p>${t('~ is an estimate, not a live time.')}</p></div>`;
 }
 
 function NearbySigns({ stops }) {

@@ -515,7 +515,7 @@ function PinPage({ code, entry: own, pinned, now, open }) {
           onLine=${(svc, at) => openFromHome(lineHash(svc, at))}
         />
         ${entry?.s && entry.error && html`<p class="bt-pin-error"><span class="bt-error">${entry.error}</span></p>`}
-        ${!note && anyGuess([s]) && html`<p class="nb-foot">${t('~ is a guess from the timetable, not a live time.')}</p>`}
+        ${!note && anyGuess([s]) && html`<p class="nb-foot">${t('~ is an estimate, not a live time.')}</p>`}
       </div>
     </div>
   `;

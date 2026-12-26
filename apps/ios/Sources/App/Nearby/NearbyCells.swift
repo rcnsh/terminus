@@ -86,7 +86,7 @@ enum NearbyCells {
     }
 
     static func foot(_ shown: [[NearbyCell]]) -> String? {
-        shown.joined().contains(where: { $0.mark == "~" }) ? L("~ is a guess from the timetable, not a live time.") : nil
+        shown.joined().contains(where: { $0.mark == "~" }) ? L("~ is an estimate, not a live time.") : nil
     }
 
     struct Layout: Equatable {

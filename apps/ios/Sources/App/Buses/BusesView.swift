@@ -297,7 +297,7 @@ private struct PinnedPager: View {
                 }
                 .chosenCard(model.chosen == .stop(code), radius: 14)
                 if cells.joined().contains(where: { $0.mark == "~" }) {
-                    Text(L("~ is a guess from the timetable, not a live time."))
+                    Text(L("~ is an estimate, not a live time."))
                         .font(.footnote)
                         .foregroundStyle(Color.muted)
                         .padding(.horizontal, 6)

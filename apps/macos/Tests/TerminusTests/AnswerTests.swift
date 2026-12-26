@@ -197,7 +197,7 @@ private func nearby(_ json: String) throws -> [NearbyStop] {
 
 @Test func nearbysFootSaysWhatATildeMeans() throws {
     let stops = try nearbyFixture()
-    #expect(NearbyBoard.foot(stops) == ["~ is a guess from the timetable, not a live time."])
+    #expect(NearbyBoard.foot(stops) == ["~ is an estimate, not a live time."])
     let plain = try nearby(#"[{"stop":{"code":"A","name":"A"},"walkS":60,"board":[{"svc":"D1","etaS":240,"quality":"live"}]}]"#)
     #expect(NearbyBoard.foot(plain) == [])
     let now = { (q: String) in
@@ -205,7 +205,7 @@ private func nearby(_ json: String) throws -> [NearbyStop] {
             #"[{"stop":{"code":"A","name":"A"},"walkS":60,"board":[{"svc":"D1","etaS":20,"eta":"\#(q == "live" ? "now" : "~1 min")","quality":"\#(q)"}]}]"#
         )
     }
-    #expect(NearbyBoard.foot(try now("scheduled")) == ["~ is a guess from the timetable, not a live time."])
+    #expect(NearbyBoard.foot(try now("scheduled")) == ["~ is an estimate, not a live time."])
     #expect(NearbyBoard.foot(try now("live")) == [])
     let off = try nearby(
         #"[{"stop":{"code":"A","name":"A"},"walkS":60,"available":false,"board":[{"svc":"D1","etaS":240,"quality":"scheduled"}]}]"#)

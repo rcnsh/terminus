@@ -58,8 +58,8 @@ struct NearbyAccessibilityTests {
         let clb = try #require(texts.firstIndex(of: "CLB"))
         let at = { (svc: String) in texts.firstIndex { $0.hasPrefix("Bus \(svc), ") || $0.hasPrefix("Public bus \(svc), ") } ?? -1 }
         #expect(com3 < at("D2") && at("D2") < at("D1") && at("95") < clb && clb < at("A1") && at("A1") < at("BTC1"))
-        let foot = try #require(texts.firstIndex { $0.hasPrefix("~ is a guess") })
-        #expect(foot > at("BTC1") && texts.lastIndex { $0.hasPrefix("~ is a guess") } == texts.count - 1)
+        let foot = try #require(texts.firstIndex { $0.hasPrefix("~ is an estimate") })
+        #expect(foot > at("BTC1") && texts.lastIndex { $0.hasPrefix("~ is an estimate") } == texts.count - 1)
         return rows
     }
 

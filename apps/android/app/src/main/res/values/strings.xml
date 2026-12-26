@@ -627,7 +627,7 @@
     <string name="nearby_after_bus">After</string>
     <string name="nearby_to">to %1$s</string>
     <!-- Under Nearby's boards, only while a "~" time is showing. -->
-    <string name="nearby_guess">~ is a guess from the timetable, not a live time.</string>
+    <string name="nearby_guess">~ is an estimate, not a live time.</string>
     <!-- The Nearby tab, without the location. -->
     <string name="nearby_location_ask">Allow location to see the buses around you. Without it, Nearby starts from your home stop.</string>
     <!-- Pull to refresh (Now and Stops): the words over the road, and how it went. -->

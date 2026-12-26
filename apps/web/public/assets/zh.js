@@ -648,7 +648,7 @@ window.TERMINUS_ZH = {
   'Ends here': '本站为终点站',
   'to {0}': '开往 {0}',
   'Then': '之后',
-  '~ is a guess from the timetable, not a live time.': '~ 是按时刻表估计的，不是实时时间。',
+  '~ is an estimate, not a live time.': '~ 是估计时间，不是实时时间。',
   'After': '再之后',
   'Stopped for today': '今天已停运',
   'Not running yet': '尚未开始运行',

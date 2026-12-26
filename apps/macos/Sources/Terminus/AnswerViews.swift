@@ -666,7 +666,7 @@ struct NearbyBoard: View {
             let b = r.buses
             return (0..<3).map { cell(b[$0], first: $0 == 0) }
         }
-        return cells.contains { $0.mark == "~" } ? [L("~ is a guess from the timetable, not a live time.")] : []
+        return cells.contains { $0.mark == "~" } ? [L("~ is an estimate, not a live time.")] : []
     }
 
     nonisolated static func pillIDs(_ rows: [BoardRow]) -> [String] {

@@ -59,6 +59,6 @@
 "Wrong class" = "课不对";
 "Wrong stop" = "车站不对";
 "Your note" = "你的说明";
-"~ is a guess from the timetable, not a live time." = "~ 是按时刻表估计的，不是实时时间。";
+"~ is an estimate, not a live time." = "~ 是估计时间，不是实时时间。";
 "What happened?" = "发生了什么？";
 "We'll reply to %@" = "我们会回复到 %@";

@@ -128,7 +128,7 @@ class NearbyTextTest {
     @Test
     fun theFootExplainsOnlyWhatIsShowing() {
         fun foot(stops: List<NearbyStop>) = NearbyText.foot(stops.flatMap { s -> s.board.flatMap(NearbyText::cells) })
-        assertEquals("~ is a guess from the timetable, not a live time.", foot(stops))
+        assertEquals("~ is an estimate, not a live time.", foot(stops))
         val live = NearbyStop("PGP", "PGP", 120, true, listOf(BoardRow("A1", 300, "live", later = listOf(LaterBus(900, "live")))))
         assertNull(foot(listOf(live)))
         assertNull(foot(listOf(live.copy(board = listOf(BoardRow("K", null, "scheduled"))))))
