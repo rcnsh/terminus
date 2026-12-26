@@ -1,6 +1,8 @@
 package sh.rcn.terminus.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -165,7 +167,16 @@ internal fun BusesScreen(
         }
     }
     if (!wide) {
-        if (state.stack.isNotEmpty()) NotShown(Seen(Wait.TabSwitch, Tab.Buses.name))
+        val covered = state.stack.isNotEmpty()
+        if (covered) NotShown(Seen(Wait.TabSwitch, Tab.Buses.name))
+        LaunchedEffect(covered) {
+            if (!covered) return@LaunchedEffect
+            try {
+                animate(0f, 1f, animationSpec = tween(PAGE_IN_MS)) { _, _ -> }
+            } finally {
+                query = ""
+            }
+        }
         PageStack(state.stack, onBack = vm::back, pane) { top ->
             if (top == null) Keeps(scrolls, HOME) { Home(state, vm, query, { query = it }, pins, pinsKnown, onPin, bar) } else route(top)
         }
@@ -178,7 +189,18 @@ internal fun BusesScreen(
         Box(Modifier.width(Widths.PANE.dp).fillMaxHeight()) {
             CompositionLocalProvider(LocalSkyPane provides list) {
                 Keeps(scrolls, HOME) {
-                    Home(state, vm, query, { query = it }, pins, pinsKnown, onPin, bar, chosen = state.stack.lastOrNull())
+                    Home(
+                        state,
+                        vm,
+                        query,
+                        { query = it },
+                        pins,
+                        pinsKnown,
+                        onPin,
+                        bar,
+                        onPicked = { query = "" },
+                        chosen = state.stack.lastOrNull(),
+                    )
                 }
             }
         }
@@ -252,6 +274,7 @@ private fun Home(
     pinsKnown: Boolean,
     onPin: (String) -> Unit,
     top: Dp,
+    onPicked: () -> Unit = {},
     chosen: BusRoute? = null,
 ) {
     val focus = LocalFocusManager.current
@@ -259,7 +282,7 @@ private fun Home(
         onQuery("")
         focus.clearFocus()
     }
-    BackHandler(enabled = query.isNotEmpty(), onBack = clear)
+    BackHandler(enabled = query.isNotEmpty() && state.stack.isEmpty(), onBack = clear)
     val pinned = Pins.shown(pins, vm.pinLimit)
     if (state.campus != null && pinsKnown && state.out.values.any { it != null } && pinned.all { it in state.pinned })
         WhenDrawn(Seen(Wait.TabSwitch, Tab.Buses.name))
@@ -284,13 +307,14 @@ private fun Home(
                 SearchBox(query, onQuery, clear, Modifier.column().padding(horizontal = 16.dp).padding(top = 12.dp))
                 if (query.isNotBlank()) {
                     SearchResults(state, query) { hit ->
-                        clear()
+                        focus.clearFocus()
                         vm.show(
                             when (hit) {
                                 is BusHit.Service -> BusRoute.Line(hit.svc, null)
                                 is BusHit.Stop -> BusRoute.Stop(hit.code)
                             }
                         )
+                        onPicked()
                     }
                     return@Column
                 }

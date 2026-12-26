@@ -93,7 +93,7 @@ internal fun <T> PageStack(
     }
     LaunchedEffect(enter) {
         val e = enter ?: return@LaunchedEffect
-        e.alpha.animateTo(1f, tween(150))
+        e.alpha.animateTo(1f, tween(PAGE_IN_MS))
         motion.endEnter(e)
     }
 
@@ -154,6 +154,8 @@ internal fun <T> PageStack(
         }
     }
 }
+
+internal const val PAGE_IN_MS = 150
 
 internal val LocalPageDepth = compositionLocalOf { 0 }
 
