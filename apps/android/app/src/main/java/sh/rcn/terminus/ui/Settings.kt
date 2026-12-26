@@ -1059,7 +1059,7 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
                         }
                         AnimatedVisibility(expanded, enter = unfold, exit = foldAway) {
                             Column(Modifier.outOfReach(!expanded).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-                                WherePicker(stringResource(R.string.change_stop, t.label), destinations, null) { d ->
+                                WherePicker(stringResource(R.string.change_stop, t.label), destinations, null, folds = true) { d ->
                                     if (d != null && seen != null) {
                                         account.edit {
                                             it.setClassStop(imported, i, seen, if (d.kind == "landmark") d.code else d.stopCode)
