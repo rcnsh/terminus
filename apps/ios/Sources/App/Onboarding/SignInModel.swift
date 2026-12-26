@@ -55,9 +55,18 @@ final class SignInModel {
         case email
         case waiting(email: String, match: Int)
         case choose(email: String)
+
+        var order: Int {
+            switch self {
+            case .email: 0
+            case .waiting: 1
+            case .choose: 2
+            }
+        }
     }
 
-    private(set) var step = Step.email
+    private(set) var step = Step.email { didSet { forward = step.order >= oldValue.order } }
+    private(set) var forward = true
     private(set) var busy = false
     var message: String?
     let adding: Bool

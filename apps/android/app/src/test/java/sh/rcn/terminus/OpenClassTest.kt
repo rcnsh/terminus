@@ -2,7 +2,10 @@ package sh.rcn.terminus
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpenClassTest {
@@ -119,5 +122,67 @@ class OpenClassTest {
         assertNull(profile().classWithKey(""))
         assertNull(profile().classKey(imported = true, 3))
         assertNull(profile(emptyList()).classWithKey(profile().classKey(imported = true, 0)!!))
+    }
+
+    @Test
+    fun aClassKeepsItsKeyWhenItsStopOrTheOrderOfItsFieldsChanges() {
+        val before = profile()
+        val key = before.classKey(imported = true, 1)
+        val moved = before.copy().also { it.setClassStop(imported = true, 1, before.classAt(imported = true, 1)!!, "KR-MRT") }
+        assertEquals(key, moved.classKey(imported = true, 1))
+        val saved = """{"venue":"UT-AUD1","label":"GEA1000","to":"UTOWN","arriveByMin":540,"day":3}"""
+        assertEquals(key, profile(listOf(cs2030, saved)).classKey(imported = true, 1))
+    }
+
+    @Test
+    fun theClassesLeftKeepTheirRowsWhenOneAlikeIsRemoved() {
+        val before = gyms("UTOWN", "KR-MRT", "COM3")
+        val (_, second, third) = before.keys()
+        val left = before.without(imported = false, 0)
+        val rows = before.rowsWithout(emptyMap(), imported = false, 0)
+        assertEquals(listOf(second, third), left.keys().map(rows::get))
+        val last = left.rowsWithout(rows, imported = false, 0)
+        assertEquals(listOf(third), left.without(imported = false, 0).keys().map(last::get))
+    }
+
+    private fun ProfileDoc.keys() = manual.indices.map { classKey(imported = false, it)!! }
+
+    private fun added(label: String) = gyms().apply { addManual(TimetableClass(4, 1080, null, "UTOWN", label, "")) }
+
+    @Test
+    fun aClassAddedKeepsItsKeyOnceTheServerHasTidiedItsName() {
+        assertEquals("Gym A", added(" Gym  \u3000A ").manual.single().label)
+        assertEquals(added("Gym A").keys(), added(" Gym  \u3000A ").keys())
+    }
+
+    @Test
+    fun aRemovalWhoseClassIsGoneSaysSoAndTakesNoOther() {
+        val third = gyms("UTOWN", "KR-MRT", "COM3").keys()[2]
+        val gone = gyms("UTOWN", "KR-MRT").also { it.removal(third, "COM3")(it) }
+        assertTrue(gone.missed)
+        assertEquals(listOf("UTOWN", "KR-MRT"), gone.manual.map { it.to })
+        val first = gyms("UTOWN", "KR-MRT").keys()[0]
+        val movedUp = gyms("KR-MRT").also { it.removal(first, "UTOWN")(it) }
+        assertTrue(movedUp.missed)
+        assertEquals(listOf("KR-MRT"), movedUp.manual.map { it.to })
+    }
+
+    @Test
+    fun aRemovalTakesTheClassItNames() {
+        val three = gyms("UTOWN", "KR-MRT", "COM3")
+        three.removal(three.keys()[1], "KR-MRT")(three)
+        assertFalse(three.missed)
+        assertEquals(listOf("UTOWN", "COM3"), three.manual.map { it.to })
+    }
+
+    @Test
+    fun noTwoClassesShareARowWhenOneAlikeIsAddedAfterARemoval() {
+        fun ProfileDoc.ids(rows: Map<String, String>) = keys().map { rowId(rows, it) }
+        val rows = gyms("UTOWN", "KR-MRT").rowsWithout(emptyMap(), imported = false, 0)
+        val again = gyms("KR-MRT", "COM3")
+        val (kept, new) = again.ids(rows)
+        assertEquals(gyms("UTOWN", "KR-MRT").keys()[1], kept)
+        assertNotEquals(kept, new)
+        assertEquals(listOf(new), gyms("COM3").ids(again.rowsWithout(rows, imported = false, 0)))
     }
 }

@@ -9,11 +9,14 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,7 +28,13 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -48,6 +57,31 @@ internal val unfold =
     expandVertically(tween(UNFOLD_MS, easing = SetupMotion.Out), expandFrom = Alignment.Top) + fadeIn(tween(200, easing = SetupMotion.Out))
 
 internal val foldAway = fadeOut(tween(150)) + shrinkVertically(tween(FOLD_MS, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top)
+
+@Composable
+internal fun ErrorLine(message: String?, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium) {
+    val said = lastWhile(message != null, message)
+    val arrival = lastWhile(message != null, remember(message != null) { Any() })
+    val above = with(LocalDensity.current) { SetupMotion.Inside.ERROR_DROP.dp.roundToPx() }
+    val ms = SetupMotion.Inside.ERROR_MS
+    AnimatedVisibility(
+        message != null,
+        enter =
+            expandVertically(tween(ms, easing = SetupMotion.Out), expandFrom = Alignment.Top) +
+                slideInVertically(tween(ms, easing = SetupMotion.Out)) { -above } +
+                fadeIn(tween(ms, easing = SetupMotion.Out)),
+        exit = foldAway,
+    ) {
+        key(arrival) {
+            Text(
+                said.orEmpty(),
+                style = style,
+                color = MaterialTheme.colorScheme.error,
+                modifier = modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+            )
+        }
+    }
+}
 
 internal fun Modifier.outOfReach(on: Boolean): Modifier =
     pointerInput(on) {

@@ -176,6 +176,8 @@ internal object SetupMotion {
         const val TILES_RISE = 8f
         val on = Piece(220)
         const val ON_FROM = 0.9f
+        const val ERROR_MS = 200
+        const val ERROR_DROP = 4f
     }
 
     fun between(from: Showing, to: Showing, onNow: Boolean, signedIn: Boolean): Move? =

@@ -81,6 +81,14 @@ About 0.6 s. `d` is 1 going on and −1 going back.
 | Bottom buttons | Stay in place. A changed label or look cross-fades. | 200 | 0 | ease |
 | “Back” | Slides in from the leading edge, or out to it | 260 | 0 | out |
 
+On the phones, sign-in’s form moves as one piece from email to code to
+choice, by the first two rows with no gap. Its title cross-fades in 200.
+An error arrives from 4 above in 200 and what is below moves with it.
+So does a wrong pairing code on Android.
+The same error can return while the last one is still leaving. A line
+that comes back unchanged tells a screen reader nothing, so the iPhone
+announces from the form around it and Android draws a new line.
+
 ### Inside a step
 
 | Piece | Motion | Lasts | Curve |
@@ -124,6 +132,7 @@ replaces the content without a slide.
 | A row of Today and its Undo line | One fades out in 90, then the other fades in | 210 | out | iPhone, Android |
 | Elsewhere closing | Field and results fade in 120 while the space closes | 220 | out | iPhone |
 | The NUS note in a report | Arrives from 10 below on the iPhone, unfolds on Android. The form moves with it. | 260, away in 220 | out | iPhone, Android |
+| A class in Settings → Timetable, its stop picker and the form to add one | Unfold and fold. The form scrolls into view once it is open. | 260, away in 220 | out | Android |
 
 ## Check a change
 

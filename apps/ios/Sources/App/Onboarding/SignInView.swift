@@ -4,28 +4,44 @@ struct SignInView: View {
     @State var model: SignInModel
     var done: @MainActor () -> Void
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
+        let moves = SignInStepMoves(model: model, still: still)
+        let (busy, message) = (model.busy, model.message)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 SkyBand {
                     Text(model.title)
+                        .contentTransition(.opacity)
+                        .animation(Motion.ease(200), value: model.title)
                         .font(.largeTitle.bold())
                         .accessibilityAddTraits(.isHeader)
                         .column(gutter: 20)
                         .padding(.top, 8)
                 }
-                VStack(alignment: .leading, spacing: 22) {
+                ZStack(alignment: .top) {
                     switch model.step {
-                    case .email: EmailStep(model: model, done: done)
-                    case .waiting(let email, let match): WaitingStep(model: model, email: email, match: match, done: done)
-                    case .choose(let email): ChooseStep(model: model, email: email, done: done)
+                    case .email:
+                        VStack(alignment: .leading, spacing: 22) { EmailStep(model: model, busy: busy, message: message, done: done) }
+                            .transition(moves)
+                    case .waiting(let email, let match):
+                        VStack(alignment: .leading, spacing: 22) {
+                            WaitingStep(model: model, email: email, match: match, busy: busy, message: message, done: done)
+                        }
+                        .transition(moves)
+                    case .choose(let email):
+                        VStack(alignment: .leading, spacing: 22) {
+                            ChooseStep(model: model, email: email, busy: busy, message: message, done: done)
+                        }
+                        .transition(moves)
                     }
                 }
                 .column()
                 .padding(.top, 20)
                 .padding(.bottom, 32)
-                .animation(.default, value: model.step)
+                .animation(Motion.out(170), value: model.step)
+                .animation(still ? nil : Motion.out(200), value: model.message)
             }
         }
         .scrollDismissesKeyboard(.interactively)
@@ -34,6 +50,20 @@ struct SignInView: View {
         .skyStatusBar()
         .onDisappear { model.cancel() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { model.resume(signedIn: done) } }
+    }
+}
+
+private struct SignInStepMoves: Transition {
+    let model: SignInModel
+    let still: Bool
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        let d: CGFloat = model.forward ? 1 : -1
+        let gone = phase == .didDisappear
+        content
+            .modifier(Away(on: !phase.isIdentity, by: CGSize(width: gone ? -48 * d : 72 * d, height: 0)))
+            .animation(still ? Motion.calm : gone ? Motion.out(170) : Motion.out(400, after: 50), value: phase)
+            .allowsHitTesting(!gone)
     }
 }
 
@@ -86,21 +116,31 @@ private struct SignInAction: View {
                 .buttonStyle(.primary)
                 .disabled(!enabled)
                 .accessibilityIdentifier("signIn.action")
-            if let message {
-                Text(message)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.bad)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
-                    .announced(message)
-                    .accessibilityIdentifier("signIn.message")
-            }
+            if let message { SignInError(message: message) }
         }
+        .announced(message)
+    }
+}
+
+private struct SignInError: View {
+    let message: String
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        Text(message)
+            .font(.subheadline)
+            .foregroundStyle(Color.bad)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4)
+            .accessibilityIdentifier("signIn.message")
+            .transition(Drift(y: -4).animation(still ? Motion.calm : Motion.out(200)))
     }
 }
 
 private struct EmailStep: View {
     let model: SignInModel
+    let busy: Bool
+    let message: String?
     let done: @MainActor () -> Void
     @State private var email = ""
     @FocusState private var focused: Bool
@@ -126,7 +166,7 @@ private struct EmailStep: View {
                 .onChange(of: email) { if model.message != nil { model.message = nil } }
                 .accessibilityIdentifier("signIn.email")
         }
-        SignInAction(text: model.busy ? L("Sending…") : L("Email me a code"), enabled: ok && !model.busy, message: model.message) {
+        SignInAction(text: busy ? L("Sending…") : L("Email me a code"), enabled: ok && !busy, message: message) {
             model.send(email, signedIn: done)
         }
         .onAppear { focused = true }
@@ -137,6 +177,8 @@ private struct WaitingStep: View {
     let model: SignInModel
     let email: String
     let match: Int
+    let busy: Bool
+    let message: String?
     let done: @MainActor () -> Void
     @State private var code = ""
 
@@ -154,8 +196,8 @@ private struct WaitingStep: View {
             }
         }
         SignInAction(
-            text: model.busy ? L("Checking…") : L("Sign in"), enabled: code.count == SignInCode.length && !model.busy,
-            message: model.message
+            text: busy ? L("Checking…") : L("Sign in"), enabled: code.count == SignInCode.length && !busy,
+            message: message
         ) {
             model.enter(code, signedIn: done)
         }
@@ -193,6 +235,8 @@ private struct WaitingStep: View {
 private struct ChooseStep: View {
     let model: SignInModel
     let email: String
+    let busy: Bool
+    let message: String?
     let done: @MainActor () -> Void
 
     var body: some View {
@@ -219,18 +263,11 @@ private struct ChooseStep: View {
             ) {
                 model.choose(keepPhone: true, signedIn: done)
             }
-            if let message = model.message {
-                Text(message)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.bad)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
-                    .announced(message)
-                    .accessibilityIdentifier("signIn.message")
-            }
+            if let message { SignInError(message: message) }
         }
-        .disabled(model.busy)
-        .opacity(model.busy ? 0.5 : 1)
+        .announced(message)
+        .disabled(busy)
+        .opacity(busy ? 0.5 : 1)
     }
 }
 
