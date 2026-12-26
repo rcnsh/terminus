@@ -16,9 +16,9 @@ push notifications, so:
 - Pairing links (`/pair`) don't open the app. Type the pairing code, or
   scan its QR code from the app.
 - A Live Activity doesn't end by itself right after you arrive; it goes
-  when you next open terminus, or within an hour.
+  at the next background refresh, or when you next open terminus.
 
-Now, Buses, the map, the widgets and Settings work as usual.
+Now, Nearby, Stops, the map, the widgets and Settings work as usual.
 
 **It needs renewing every 7 days.** Apps signed with a free Apple ID stop
 opening after 7 days. Renewing (below) keeps your account and settings.
@@ -39,10 +39,6 @@ You need a Mac with [Xcode](https://apps.apple.com/app/xcode/id497799835),
    git clone https://github.com/rcnsh/terminus.git
    cd terminus/apps/ios
    ```
-
-   Until the iPhone app is released, it lives on the `ios` branch, not
-   `main`. If `apps/ios` isn't there, ask for that branch, or for an
-   `.ipa` (below).
 
 3. Plug in the iPhone, unlock it and tap **Trust**.
 4. Run:

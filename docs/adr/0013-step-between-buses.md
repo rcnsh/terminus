@@ -1,6 +1,6 @@
 # Show the next trip early and let the rider step between buses
 
-`ENDS_EARLY_MIN` shows the next trip 30 minutes before a class ends.
+`ENDS_EARLY_MIN` shows the next trip 30 minutes before an imported class ends.
 A tutorial might finish at :50, but picking a number for each kind of
 lesson would still be a guess. Showing the trip while the rider is
 in the room gives them time to choose.

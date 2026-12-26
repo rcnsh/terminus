@@ -6,8 +6,8 @@ a QR code, a typed code or a `https://terminus.run/pair` link.
 
 The three home-screen widgets show when to leave, favourite destinations
 or nearby buses. From 4×2, the nearby widget includes the opposite stop.
-It draws clock times once per fetch and lets Android count down the next
-hour. Redraw only when a bus is due or the times go stale.
+It shows clock times. With exact alarms it also shows minutes for buses
+under 15 minutes away and redraws as each minute passes.
 
 ## Run against the stub
 
@@ -201,7 +201,7 @@ for rails, panes and compact headers.
 
 - **Back** between a page and the one under it is Android's own
   cross-activity animation (AOSP's `DefaultCrossActivityBackAnimation`),
-  drawn by `PageStack` (`ui/Peel.kt`) rather than by a transition, so the
+  drawn by `PageStack` (`ui/PageStack.kt`) rather than by a transition, so the
   swipe and the release each keep their own curve.
 - **Scroll across layouts.** Stops and Settings share each page's
   `ScrollState` by key between the one-pane and two-pane layouts

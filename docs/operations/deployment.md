@@ -58,7 +58,7 @@ edit applied SQL. Try each step on beta first, with a separate deploy per step.
    Check foreign-key cascades before rebuilding a table.
 
 If applying by hand, run `pnpm exec cf d1 migrations apply <db-id>` first.
-Once applied to **both** databases, from `apps/api/migrations` append
+Once applied to **either** database, from `apps/api/migrations` append
 `shasum -a 256 <file> >> ../test/fixtures/migrations.sha256`.
 [Deploy tests](../../apps/api/test/deploy.test.js) check the sequence,
 additive changes, applied hashes and site isolation.

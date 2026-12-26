@@ -7,7 +7,7 @@ terminus 3.12.2 with only the timing marks and the harness added, taken on 23 De
 was retaken for a stall. The tables are `node scripts/perf/report.mjs <results folder>`.
 
 A path that opens a connection while another is sending reads too slow here: that day the link queued what the
-first was sending behind the new one's handshake. "Final" takes 3.12.2 again on the link as it is now, and
+first was sending behind the new one's handshake. [The comparison](comparison.md) takes 3.12.2 again on the link as it is now, and
 compares with that.
 
 ## Live, for scale

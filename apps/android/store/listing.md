@@ -39,7 +39,7 @@ Import your NUSMods timetable once. From then on, terminus plans the whole trip:
 ONE ANSWER, ON YOUR HOME SCREEN
 • The widget shows when to leave for your next class. Its buttons switch it to the buses near you, or the quickest way to your favourite places, without opening the app.
 • A second widget, Buses near you, shows the next buses at your nearest stop, at any size, with where each goes next.
-• The whole trip at a glance, drawn like a bus's route map: the walk, the bus in its colour, and when you'll get there. Prefer it on one line, from you to the stop to your class? Choose in Settings › Appearance.
+• The whole trip at a glance, drawn like a bus's route map: the walk, the bus in its colour, and when you'll get there.
 • A heads-up five minutes before you need to set off.
 • If you're late, it says so and offers the quickest way there.
 • If the bus you'd catch is often busy at that stop and time, it aims for one bus earlier.
@@ -69,7 +69,7 @@ ALSO
 
 YOUR PRIVACY
 • No sign-up: the app makes an account of its own. Adding an email is optional, and only needed to use terminus on another device.
-• Your location is used to find the stops near you and show where you are on the map, only while you use the app or tap a widget button. terminus doesn't keep where you were.
+• Your location is used to find the stops near you and show where you are on the map, only while you use the app or tap a widget button. terminus doesn't keep your coordinates.
 • No ads, no tracking, no analytics SDK.
 • Download everything terminus keeps about you from Settings. Delete your account and everything with it from Settings (with an email added, from the account page), or clear just your trip history.
 
@@ -102,7 +102,7 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 一个答案，就在主屏幕上
 • 小组件显示下一节课什么时候出发。点它上面的按钮，不用打开应用就能看附近的巴士，或去收藏地点最快的方式。
 • 另一个小组件“附近的巴士”显示离你最近的车站的下一班巴士，任何尺寸都可以，还会显示每班车的下一站。
-• 整段行程一眼看完，画得像巴士的路线图：走路、用颜色标出的巴士，还有几点到达。想把你、车站和课室连成一条线？在“设置 › 外观”里选。
+• 整段行程一眼看完，画得像巴士的路线图：走路、用颜色标出的巴士，还有几点到达。
 • 需要出发前五分钟提醒你。
 • 要迟到时，它会告诉你，并给出最快的走法。
 • 如果你要搭的那班车在那个站、那个时间经常很挤，它会建议早一班。
@@ -132,7 +132,7 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 
 你的隐私
 • 不用注册：应用会自己创建一个账户。添加邮箱是可选的，只有想在其他设备上使用 terminus 时才需要。
-• 只有在你使用应用或点小组件按钮时，才会用位置找附近的车站、在地图上显示你的位置。terminus 不保存你去过哪里。
+• 只有在你使用应用或点小组件按钮时，才会用位置找附近的车站、在地图上显示你的位置。terminus 不保存你的坐标。
 • 没有广告、没有追踪、没有分析 SDK。
 • 可以在设置里下载 terminus 保存的你的所有数据。可以在设置里删除你的账户和所有数据（添加邮箱后在账户页面删除），或只清除行程记录。
 

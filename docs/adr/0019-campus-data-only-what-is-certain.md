@@ -1,4 +1,4 @@
-# Campus data names only what is certain, and publishes nothing under another licence
+# Campus data names only what is certain
 
 `/api/campus` and `/api/stops/pairs` hand every client, and anyone building on the API, the campus as data: stop and building names, search aliases, colours, distances. A wrong entry there is worse than a missing one: a student who searches "the science library" and is sent to the wrong side of campus trusts the answer, while one who finds only a code can still type it. So the data errs towards leaving things out.
 

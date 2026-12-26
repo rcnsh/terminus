@@ -235,7 +235,8 @@ A day with no classes left to get to.
 _Avoid_: rest day, day off
 
 **Rest**:
-The time outside a user's day, when the card doesn't plan a trip.
+The time outside a user's day, when the card plans at most the way home from
+campus.
 _Avoid_: free, idle
 
 **Trip**:
@@ -402,7 +403,7 @@ sign-in code 验证码, pairing code 配对代码, expired (a code, link or requ
 (a public bus's LTA timetable time) 按时刻表, home stop 家附近的车站, shuttle
 校园巴士, public bus 公共巴士, fare 车费, account 账户, trip 行程, location (the
 setting) 定位 (where you are 位置), a bus that's often packed 很挤, crowding
-拥挤程度 (low 低, medium 中, high 高; on the Buses tab Seats 有座位, Busy 有点挤,
+拥挤程度 (low 低, medium 中, high 高; on a board Seats 有座位, Busy 有点挤,
 Packed 很挤), estimate 估计, live 实时, change (buses) 换乘, an email address
 邮箱 ("添加邮箱"), an email sent 邮件, a crash report 崩溃报告, a loading time
 加载时间.

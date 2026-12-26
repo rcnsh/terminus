@@ -68,7 +68,7 @@ ALSO
 
 YOUR PRIVACY
 • No sign-up: the app makes an account of its own. Adding an email is optional, and only needed to use terminus on another device.
-• Your location is used to find the stops near you and show where you are on the map, only while you use the app. terminus doesn't keep where you were.
+• Your location is used to find the stops near you and show where you are on the map, and read only while you use the app. terminus doesn't keep your coordinates.
 • No ads, no tracking, no analytics SDK.
 • Download everything terminus keeps about you from Settings. Delete your account and everything with it from Settings, or clear just your trip history.
 
@@ -139,7 +139,7 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 
 你的隐私
 • 不用注册：应用会自己创建一个账户。添加邮箱是可选的，只有想在其他设备上使用 terminus 时才需要。
-• 只有在你使用应用时，才会用位置找附近的车站、在地图上显示你的位置。terminus 不保存你去过哪里。
+• 只有在你使用应用时才会读取位置，用来找附近的车站、在地图上显示你的位置。terminus 不保存你的坐标。
 • 没有广告、没有追踪、没有分析 SDK。
 • 可以在设置里下载 terminus 保存的你的所有数据。可以在设置里删除你的账户和所有数据，或只清除行程记录。
 
@@ -168,7 +168,7 @@ No sign-in needed: a fresh install makes its own account. Setup asks where you l
 
 terminus shows live arrival times for the NUS campus shuttle buses in Singapore, in Singapore time. Outside Singapore, location finds no nearby stops: use Search to pick any stop or building (for example "COM3" or "UTown") to see its buses. The shuttles run about 7:00 to 23:00 Singapore time (UTC+8); outside those hours the app says no buses are running.
 
-Location is optional and only used while the app is open. "Add an email" is optional and unlocks nothing extra on the phone.
+Location is optional and only read while the app is open. "Add an email" is optional and unlocks nothing extra on the phone.
 
 terminus is an independent student project, not affiliated with the National University of Singapore. Bus times come from NUS's public shuttle feed.
 ```
@@ -177,14 +177,14 @@ terminus is an independent student project, not affiliated with the National Uni
 
 - Privacy policy: https://terminus.run/privacy/policy/
 - Privacy choices: https://terminus.run/account/
-- Collected, all for App Functionality and none for tracking:
-  - Linked to the user: email address, customer support (reports), other user content (timetable, settings, favourites), user ID, device ID (the push token), product interaction (how each trip went; also Product Personalization, for the one-bus-earlier offers).
-  - Not linked: crash data.
-- Location is not declared. Apple counts data as collected only when it's kept longer than it takes to answer the request; terminus rounds it, uses it for one answer and drops it. (Play's form, which asks differently, lists it as ephemeral.)
+- Collected, none for tracking, and for App Functionality unless said:
+  - Linked to the user: email address, customer support (reports), other user content (timetable, settings, favourites), user ID, device ID (the push token), product interaction (how each trip went; also Analytics, and Product Personalization for the one-bus-earlier offers).
+  - Not linked: crash data; performance data and coarse location (both Analytics only).
+- Coarse location is declared because the answer statistics keep the boarding stop, usually one near the user. Coordinates are rounded, used for one answer and dropped. (Play's form, which asks differently, lists location as ephemeral.)
 
 ## Screenshots
 
-iPhone only (`TARGETED_DEVICE_FAMILY` is 1). App Store Connect requires the 6.3" size (1206×2622) and scales it to every other iPhone, so upload copies scaled to that (`magick <file> -resize '1206x2622!'`: the same shape within 0.1%). The 6.9" originals (1320×2868) are optional. Upload in this order. English in `screenshots/`, Chinese in `screenshots/zh/` (for the zh-Hans localisation).
+iPhone and iPad (`TARGETED_DEVICE_FAMILY` is 1,2); the iPad's set is in `screenshots/ipad`. For the iPhone, App Store Connect requires the 6.3" size (1206×2622) and scales it to every other iPhone, so upload copies scaled to that (`magick <file> -resize '1206x2622!'`: the same shape within 0.1%). The 6.9" originals (1320×2868) are optional. Upload in this order. English in `screenshots/`, Chinese in `screenshots/zh/` (for the zh-Hans localisation).
 
 They're the Play set's five, with its words and its look: each capture from `captures/en` or `captures/zh` in an iPhone under a two-line headline, and the five one picture cut in five (the app's sky from dawn to night, its hills, city and road running through, a shuttle crossing two of the joins). The home screen's capture is rebuilt around its own pixels (the two widgets and the app's icon as captured) on a wallpaper of the app's dusk, without the test runner's icon, the search pill and the dock; its status bar is redrawn with the capture's time. The words are in `frame.mjs` (`SLIDES`). After retaking a capture, or changing the words, run `node apps/ios/store/frame.mjs` (or `node apps/ios/store/frame.mjs 3-map` for one) on a Mac.
 
@@ -196,7 +196,7 @@ They're the Play set's five, with its words and its look: each capture from `cap
 
 The product page's header, `header.png` (3840×1646, under Header on the version page), and `search-results.png` (3840×2560, under Search Results), one each for both languages, as they have no words: the same landscape from golden hour to night, larger, without phones or words, since the App Store crops it to each screen and sets the app's name beside it. The search results' picture is the same strip with more sky. Where the slides ease from one hour to the next across each join, these spread their hours evenly across the picture, so no part of it changes faster than the rest. `node apps/ios/store/frame.mjs header` draws both.
 
-How the captures are taken: `apps/ios/store/capture.sh` (on a Mac, with the iPhone 17 Pro Max simulator booted) starts a dev stub of its own on port 8791 and runs `StoreShotsUITests`, one test a scene, in both languages, setting the status bar's time for each. The stub's clock is held at 09:26 on a Thursday with GEA1000 at UTown at 10:00, and the phone a short walk north of PGP (1.2927, 103.7803), signed in as the stub's test account, light, with the sky's hour set (`TERMINUS_SKY`). On the bus is stepped through the R2's departure: at PGP until it leaves, then along its route past Opp HSSML and Opp NUSS, so the app takes it the user is on it.
+How the captures are taken: `apps/ios/store/capture.sh` (on a Mac, with the iPhone 17 Pro Max simulator booted) starts a dev stub of its own on port 8791 and runs `StoreShotsUITests`, one test a scene, in both languages, setting the status bar's time for each. The stub's clock is held at 09:26 on a Friday with GEA1000 at UTown at 10:00, and the phone a short walk north of PGP (1.2927, 103.7803), signed in as the stub's test account, light, with the sky's hour set (`TERMINUS_SKY`). On the bus is stepped through the R2's departure: at PGP until it leaves, then along its route past Opp HSSML and Opp NUSS, so the app takes it the user is on it.
 
 - **The widgets** draw their sky and "Now" from the phone's own clock, which a simulator can't move, so their scene runs at the real time with the class 34 minutes off: an evening's sky, coherent with its own times. It runs last, since it moves the stub's clock. The time it showed is kept in `captures/*/2-widget.time` for the redrawn status bar.
 - **On the bus**: the card's "Updated" line under Today also reads the phone's clock; `frame.mjs` covers it in the page's colour (`hide`).

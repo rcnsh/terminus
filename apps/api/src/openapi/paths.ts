@@ -764,7 +764,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Start without an account, in a browser',
         description:
-          'The website\'s "Use terminus without an email": the same account as `/api/auth/anon`, as a web session cookie, with the same `me`, `profile` and `profileVersion`. Takes a JSON body only, which may be empty. ' +
+          'The website\'s "Use terminus in this browser only": the same account as `/api/auth/anon`, as a web session cookie, with the same `me`, `profile` and `profileVersion`. Takes a JSON body only, which may be empty. ' +
           "Signing in with an email from that browser (`/api/auth/code` or the link) adds the email to it, or switches to the email's account if it has one.",
         operationId: 'anonWeb',
         security: [],
@@ -1456,7 +1456,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Clear trip history',
         description:
-          'Forgets what happened on each trip (caught, missed, skipped or no answer; kept 35 days otherwise). Suggestions (`card.suggestion`) come from this history, so none is made from the trips forgotten. Choices already made stay; undo those with POST /api/me/choice.',
+          'Forgets what happened on each trip (caught, missed, skipped or arrived; kept 35 days otherwise). Suggestions (`card.suggestion`) come from this history, so none is made from the trips forgotten. Choices already made stay; undo those with POST /api/me/choice.',
         operationId: 'meClearHistory',
         security: [{ bearer: [] }, { cookie: [] }],
         responses: {
@@ -1748,7 +1748,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Delete the account',
         description:
-          'Deletes the account and everything kept for it, today’s trip included, and signs out every device. From the account page; an account without an email (which has no account page) can delete itself from its app.',
+          'Deletes the account and everything kept for it, today’s trip included, and signs out every device. From the account page; an account without an email can delete itself from its app.',
         operationId: 'deleteMe',
         security: [{ bearer: [] }, { cookie: [] }],
         responses: {
@@ -1765,7 +1765,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Download your data',
         description:
-          'Everything kept for the account, as a JSON file: the account and its dates, the profile, devices (with their app, version, push address, an iPhone’s Live Activity push address and the language its notifications are worded in), API keys (names only), feedback, trip outcomes and choices, sign-in requests still waiting, and today’s trip.',
+          'Everything kept for the account, as a JSON file: the account and its dates, the profile, devices (with their app, version, push address, an iPhone’s Live Activity push address and the language its notifications are worded in), API keys (names only), feedback, trip outcomes and choices, sign-in requests, and today’s trip.',
         operationId: 'meExport',
         security: [{ bearer: [] }, { cookie: [] }],
         responses: {

@@ -28,7 +28,8 @@ doesn't fail the rider's request.
 
 ## Answers and their buses (`answer`, `arrival`)
 
-A rider's `/api/next`, `/api/trip` or `/api/me/next` request logs one
+A rider's `/api/next`, `/api/trip` or card request (`/api/me/next`,
+`/api/me/signal`, `/api/me/step`, `/api/me/once`) logs one
 answer and up to eight timed arrivals. Trip wakes and Today's leave-bys
 don't count as new requests for an answer. `index1` is the stop.
 
@@ -70,7 +71,7 @@ GROUP BY stop, svc ORDER BY n DESC
 
 ## Is `RIDE.secondsPerHop` any good?
 
-It is 95, a guess, and it is what the ranking uses for every shuttle ride.
+It is 95, a guess, and the least the ranking allows for any shuttle hop.
 The walk comparison fires more often than
 expected on the real graph, which is either correct (this campus is walkable)
 or a sign the constant is too high.
@@ -161,16 +162,17 @@ services keep shorter hours.
 
 One row per error, counted on the dashboard's Answers page: `blob2` is the
 route of a request that failed unhandled (no query, `/api/me/devices/abc`
-as `/api/me/devices`), `cron <step>` for a cron step that failed, or `feed
-arrivals` / `feed buses` for a call to NUS that failed. The cron's and the
-feed's rows say why in `blob3`, credentials blanked. The dashboard's error
+as `/api/me/devices`), `cron <step>` for a cron step that failed, `feed
+arrivals` / `feed buses` for a call to NUS that failed, or the name of a side
+task that failed (`edge cache write`). All but the requests' rows say why in
+`blob3`, credentials blanked. The dashboard's error
 rate counts only the requests' errors (a route starting with `/`) against
 answers: the feed's and the cron's are left out whoever caused them, and
 the Overview warns of a cron step that failed 10 times in a week instead.
 A feed failure is written at most once in 10 minutes per feed, stop or
 service and reason, remembered in memory by each Worker isolate (so each
-isolate writes its own), and the memory is cleared once it holds more than
-500.
+isolate writes its own), and past 500 the least recently seen is
+forgotten.
 
 ```sql
 SELECT blob2 AS route, blob3 AS reason, SUM(_sample_interval) AS n
@@ -180,10 +182,10 @@ GROUP BY route, reason ORDER BY n DESC
 
 ## Trip signals (`signal`)
 
-Each trip signal (`/api/me/signal`: on the bus, missed, not going, arrived,
-and the rest) writes a `signal` row: `blob2` is the kind, `double1` is 1
-and `index1` is `signal`. Nothing else, so it counts how
-often each is used, never by whom or where.
+Each trip signal except `location` (`/api/me/signal`: on the bus, missed,
+not going, arrived, and the rest) writes a `signal` row: `blob2` is the
+kind, `double1` is 1 and `index1` is `signal`. Nothing else, so it counts
+how often each is used, never by whom or where.
 
 ```sql
 SELECT blob2 AS signal, SUM(_sample_interval) AS n
@@ -474,8 +476,7 @@ pace, a language, `some`/`none` for lists such as favourites), `blob4` the
 day, `double1` the accounts with it, `double2` the accounts counted. One
 more setting, `notifications`, counts devices instead: Android phones,
 iPhones and web apps used in the 30 days (`double2`) and those with a push address
-(`double1`), by app (`blob3`). What a device keeps to itself (leave
-alerts, the card's style) never reaches the server and isn't counted.
+(`double1`), by app (`blob3`). Leave alerts aren't counted.
 
 ```sql
 SELECT blob2 AS setting, blob3 AS value, max(double1) AS n, max(double2) AS of
@@ -554,14 +555,14 @@ with none in 90 days is one no paired device still runs.
 
 ## What the rows hold about people
 
-No row holds an account id, email, IP address or coordinates. `apikey`
-rows are indexed by the key's id, and a key belongs to one account, which
-the operator's dashboard shows while the key exists; no other row is
-indexed by anything about a person. An `answer` or `arrival` row's stop is the one nearest
-the caller when the app sent a location, `double6` is the walk to it, and
-`blob4` is the destination (a class's venue, a place): together with the
-time, that is a rough idea of where someone was and where they were
-going. The privacy policy says so; don't add anything finer.
+No row holds an account id, email, IP address or coordinates. `apikey` rows
+are indexed by the key's id, and a key belongs to one account, which the
+operator's dashboard shows while the key exists; no other row is indexed by
+anything about a person. An `answer` or `arrival` row's stop is where to
+board, usually near the caller when the app sent a location, `double6` is
+the walk to it, and `blob4` is the destination (a class's venue, a place):
+together with the time, that is a rough idea of where someone was and where
+they were going. The privacy policy says so; don't add anything finer.
 
 A `next` row is a time and nothing else, and a `request` row is a route's
 name, its method and status class, times and counts, and the data centres

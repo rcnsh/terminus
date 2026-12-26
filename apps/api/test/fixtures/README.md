@@ -49,12 +49,13 @@ current bus proxy's reply would be better still.
   headcount against 88-seat buses, not a `passengers` string. Some vehicles
   report neither.
 - `arrivalTime: "0"` is a real value, distinct from `"-"`.
-- **`busStopCode` carries a berth suffix at terminus stops.** `-S` is the run
-  STARTING at that stop, `-E` is a run ENDING there, so COM3 is the D1/D2
-  terminus and returns both. `UHALL-OPP` and `UHC` are mid-route and carry no
-  suffix. Only `-S` is boardable; see `resolveBerths()` in resolve.ts.
-  Confirmed by plate: PD760D is 1 min from UHC and UHALL-OPP and 11 min from
-  COM3-D2-E, i.e. mid-loop and about to terminate.
+- **`busStopCode` carries a berth suffix at terminus stops.** `-S` is the
+  run STARTING at that stop, `-E` is a run ENDING there, so COM3 is the
+  D1/D2 terminus and returns both. `UHALL-OPP` and `UHC` are mid-route and
+  carry no suffix. `-E` runs are dropped unless there are no others; see
+  `resolveBerths()` in departures.ts. Confirmed by plate: PD760D is 1 min
+  from UHC and UHALL-OPP and 11 min from COM3-D2-E, i.e. mid-loop and about
+  to terminate.
 - `arrivalTime_ts` IS NOT the predicted arrival time. Half these rows carry a
   timestamp minutes in the past while `arrivalTime` is positive. Do not use it.
 - Stop codes pair as `X` / `X-OPP` (`UHALL` / `UHALL-OPP`); captions pair as
