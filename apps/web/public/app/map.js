@@ -627,15 +627,22 @@ function underSheet(covers, zoom) {
       ];
 }
 
+function atRest(el) {
+  const within = el.offsetParent.getBoundingClientRect();
+  const left = within.left + el.offsetLeft;
+  const top = within.top + el.offsetTop;
+  return { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
+}
+
 function coversOnMap() {
   const box = map.getContainer().getBoundingClientRect();
   const seen = (el) => el.offsetWidth > 2 && el.offsetHeight > 2;
   const over = (sel, side) => [...document.querySelectorAll(sel)].filter(seen).map((el) => ({ rect: el.getBoundingClientRect(), side }));
   const covers = [...over('.map-top > *', 'top'), ...over('.map .maplibregl-ctrl-bottom-right > .maplibregl-ctrl', 'right')];
-  const sheet = document.querySelector('.map-sheet');
+  const sheet = document.querySelector('.map-sheet:not(.leaving)');
   if (sheet && seen(sheet))
     covers.push({
-      rect: sheet.getBoundingClientRect(),
+      rect: atRest(sheet),
       side: window.matchMedia('(min-width: 700px)').matches ? 'left' : 'bottom',
       sheet: true,
     });
@@ -946,11 +953,46 @@ function Status() {
 }
 
 const DRAG = { start: 12, open: 24, close: 96, flick: 0.8 };
+const SLIDE = 'cubic-bezier(0.32, 0.72, 0, 1)';
+const BELOW = 'translateY(calc(100% + 24px))';
+
+let isSwap = false;
+
+function rise(el) {
+  el.closest('.map-tab').querySelector('.map-sheet.leaving')?.remove();
+  if (isSwap) return null;
+  return reducedMotion()
+    ? el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' })
+    : el.animate([{ transform: BELOW }, { transform: 'none' }], { duration: 280, easing: SLIDE });
+}
+
+function sink(el) {
+  isSwap = true;
+  queueMicrotask(() => {
+    isSwap = false;
+  });
+  const now = getComputedStyle(el);
+  const from = { transform: now.transform, opacity: now.opacity };
+  const copy = el.cloneNode(true);
+  copy.classList.add('leaving');
+  copy.inert = true;
+  copy.setAttribute('aria-hidden', 'true');
+  copy.removeAttribute('aria-labelledby');
+  for (const part of copy.querySelectorAll('[id]')) part.removeAttribute('id');
+  el.closest('.map-tab').append(copy);
+  copy.querySelector('.sheet-scroll').scrollTop = el.querySelector('.sheet-scroll').scrollTop;
+  const gone = reducedMotion()
+    ? copy.animate([from, { ...from, opacity: 0 }], { duration: 150, easing: 'ease-out', fill: 'forwards' })
+    : copy.animate([from, { ...from, transform: BELOW }], { duration: 200, easing: SLIDE, fill: 'forwards' });
+  const remove = () => copy.remove();
+  gone.finished.then(remove, remove);
+}
 
 function Frame({ id, title, sub, lead, facts, onHandle, footer, children, box }) {
   const head = useRef(null);
   const drag = useRef(null);
   const dragged = useRef(false);
+  const rising = useRef(null);
   useEffect(() => {
     head.current?.focus({ preventScroll: true });
   }, [id]);
@@ -960,7 +1002,9 @@ function Frame({ id, title, sub, lead, facts, onHandle, footer, children, box })
     if (!tab) return;
     const sized = new ResizeObserver(() => tab.style.setProperty('--sheet-h', `${el.offsetHeight}px`));
     sized.observe(el);
+    rising.current = rise(el);
     return () => {
+      sink(el);
       sized.disconnect();
       tab.style.removeProperty('--sheet-h');
     };
@@ -980,6 +1024,7 @@ function Frame({ id, title, sub, lead, facts, onHandle, footer, children, box })
   const follow = (dy) => {
     const el = box.current;
     if (!el) return;
+    rising.current?.finish();
     el.classList.toggle('dragging', dy != null);
     el.style.transform = dy ? `translateY(${dy}px)` : '';
   };

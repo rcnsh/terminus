@@ -1,7 +1,15 @@
 package sh.rcn.terminus.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,14 +26,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxDefaults
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -35,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -56,22 +69,55 @@ internal fun DayTimeline(
     onUndo: () -> Unit,
     onDismiss: (String) -> Unit,
 ) {
-    if (day.items.isEmpty() && removed == null) return
     val ctx = LocalContext.current
     val fmt = { ms: Long -> clock(ctx, ms) }
-    val noteAt = removed?.let { n ->
-        day.items.indexOfFirst { it.key == n.before }.takeIf { n.before != null && it >= 0 } ?: minOf(n.at, day.items.size)
-    }
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-        TodayHeading()
-        for ((i, item) in day.items.withIndex()) {
-            if (i == noteAt && removed != null) RemovedRow(removed, fmt, onUndo, onDismiss)
-            key(item.key) {
-                if (item.removable) Swipeable(item, onRemove) { DayRow(item, old, fmt) { RemoveButton(item, onRemove) } }
-                else DayRow(item, old, fmt)
+    val empty = day.items.isEmpty() && removed == null
+    AnimatedVisibility(!empty, enter = EnterTransition.None, exit = foldAway) {
+        val slots = remember(day.date) { TodaySlots() }
+        var lastNote by remember { mutableStateOf(removed) }
+        if (removed != null && removed != lastNote) lastNote = removed
+        Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+            TodayHeading()
+            for (slot in slots.of(day.items, removed)) key(slot.key) {
+                Slot(slot, empty && slot.note == lastNote, old, fmt, onRemove, onUndo, onDismiss)
             }
         }
-        if (noteAt == day.items.size && removed != null) RemovedRow(removed, fmt, onUndo, onDismiss)
+    }
+}
+
+private const val SWAP_MS = 200
+
+@Composable
+private fun Slot(
+    slot: TodaySlot,
+    last: Boolean,
+    old: Boolean,
+    fmt: (Long) -> String,
+    onRemove: (DayItem) -> Unit,
+    onUndo: () -> Unit,
+    onDismiss: (String) -> Unit,
+) {
+    var note by remember { mutableStateOf(slot.note) }
+    if (slot.note != null && slot.note != note) note = slot.note
+    FoldRow(shown = !slot.folding || last, arriving = false) {
+        AnimatedContent(
+            targetState = slot.note != null,
+            transitionSpec = {
+                fadeIn(tween(SWAP_MS)) togetherWith fadeOut(tween(SWAP_MS)) using SizeTransform(clip = false) { _, _ -> tween(SWAP_MS) }
+            },
+            label = "removed",
+        ) { isNote ->
+            val item = slot.item
+            val live = isNote == (slot.note != null) && !slot.folding
+            Box(if (live) Modifier else Modifier.clearAndSetSemantics {}) {
+                when {
+                    isNote -> note?.let { RemovedRow(it, live, fmt, onUndo, onDismiss) }
+                    item.removable ->
+                        Swipeable(item, live, onRemove) { DayRow(item, old, fmt) { RemoveButton(item) { if (live) onRemove(it) } } }
+                    else -> DayRow(item, old, fmt)
+                }
+            }
+        }
     }
 }
 
@@ -124,8 +170,9 @@ private fun RemoveButton(item: DayItem, onRemove: (DayItem) -> Unit) {
 }
 
 @Composable
-private fun RemovedRow(note: TodayNote, fmt: (Long) -> String, onUndo: () -> Unit, onDismiss: (String) -> Unit) {
-    LaunchedEffect(note) {
+private fun RemovedRow(note: TodayNote, live: Boolean, fmt: (Long) -> String, onUndo: () -> Unit, onDismiss: (String) -> Unit) {
+    LaunchedEffect(note, live) {
+        if (!live) return@LaunchedEffect
         delay(UNDO_MS)
         onDismiss(note.item.key)
     }
@@ -147,18 +194,20 @@ private fun RemovedRow(note: TodayNote, fmt: (Long) -> String, onUndo: () -> Uni
             )
         }
         if (!note.failed)
-            TextButton(onClick = onUndo, modifier = Modifier.offset(x = 6.dp)) {
+            TextButton(onClick = { if (live) onUndo() }, modifier = Modifier.offset(x = 6.dp)) {
                 Text(stringResource(R.string.undo), fontWeight = FontWeight.SemiBold)
             }
     }
 }
 
 @Composable
-private fun Swipeable(item: DayItem, onRemove: (DayItem) -> Unit, content: @Composable () -> Unit) {
-    val state = rememberSwipeToDismissBoxState()
+private fun Swipeable(item: DayItem, live: Boolean, onRemove: (DayItem) -> Unit, content: @Composable () -> Unit) {
+    val threshold = SwipeToDismissBoxDefaults.positionalThreshold
+    val state = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, threshold) }
     LaunchedEffect(state.currentValue) {
-        if (state.currentValue != SwipeToDismissBoxValue.Settled) onRemove(item)
+        if (live && state.currentValue != SwipeToDismissBoxValue.Settled) onRemove(item)
     }
+    LaunchedEffect(live) { if (live && state.currentValue != SwipeToDismissBoxValue.Settled) state.snapTo(SwipeToDismissBoxValue.Settled) }
     val moving = state.dismissDirection != SwipeToDismissBoxValue.Settled
     val armed = state.targetValue != SwipeToDismissBoxValue.Settled
     val c = MaterialTheme.colorScheme

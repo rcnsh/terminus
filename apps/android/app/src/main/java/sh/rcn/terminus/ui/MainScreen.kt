@@ -4,6 +4,18 @@ import android.Manifest
 import androidx.activity.compose.ReportDrawn
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,6 +80,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -279,7 +292,17 @@ internal fun MainScreen(
                                     elsewhere()
                                 }
                             }
-                            if (searching) Search(state, vm) { searching = false }
+                            AnimatedVisibility(
+                                searching,
+                                enter =
+                                    expandVertically(tween(SEARCH_IN_MS, easing = SEARCH_EASING), Alignment.Top) +
+                                        fadeIn(tween(SEARCH_IN_MS)),
+                                exit =
+                                    shrinkVertically(tween(SEARCH_OUT_MS, easing = SEARCH_EASING), Alignment.Top) +
+                                        fadeOut(tween(SEARCH_OUT_MS)),
+                            ) {
+                                Search(state, vm, open = searching) { searching = false }
+                            }
                         }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -515,6 +538,16 @@ internal fun reportReasons(fits: List<String>?): List<Pair<String, Int>> =
 
 private val NUS_REASONS = setOf("never-came", "times-off")
 
+private enum class ReportPage {
+    NeedsEmail,
+    Form,
+    Sent,
+}
+
+private const val SENT_OUT_MS = 90
+private const val SENT_IN_MS = 210
+private const val TICK_MS = 250
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ReportSheet(
@@ -540,156 +573,191 @@ private fun ReportSheet(
         sheetMaxWidth = Widths.sheetMax(LocalWindowDp.current).dp,
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp).verticalScroll(rememberScrollState())) {
-            when {
-                sent -> {
-                    val good = if (colors.surface.luminance() < 0.5f) GoodDark else GoodLight
-                    Box(
-                        Modifier.align(Alignment.CenterHorizontally).size(56.dp).clip(CircleShape).background(good.copy(alpha = 0.18f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = good, modifier = Modifier.size(30.dp))
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        stringResource(R.string.report_sent_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                    if (email != null) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            withEmail(stringResource(R.string.report_sent_body, email), email, colors.onSurface),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    FilledTonalButton(onClick = onDismiss, modifier = wide) { Text(stringResource(R.string.done)) }
-                }
-                email == null -> {
-                    Text(stringResource(R.string.report_title), style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        stringResource(R.string.report_needs_email),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(20.dp))
-                    Button(onClick = onAddEmail, modifier = wide) { Text(stringResource(R.string.add_email)) }
-                }
-                else -> {
-                    Text(stringResource(R.string.report_title), style = MaterialTheme.typography.titleLarge)
-                    if (line.isNotEmpty()) {
-                        Spacer(Modifier.height(14.dp))
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(colors.surfaceVariant)
-                                .height(IntrinsicSize.Min)
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(colors.primary))
-                            Spacer(Modifier.width(10.dp))
-                            Text(line, style = MaterialTheme.typography.titleSmall)
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        reasons.forEach { (key, label) ->
-                            val on = reason == key
-                            FilterChip(
-                                selected = on,
-                                onClick = { reason = if (on) null else key },
-                                label = { Text(stringResource(label)) },
-                                colors = chosenChip(),
-                                border = FilterChipDefaults.filterChipBorder(enabled = true, selected = on, borderColor = colors.outline),
-                            )
-                        }
-                    }
-                    Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-                        if (aboutNus) {
-                            Column(
-                                Modifier.padding(top = 12.dp)
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(colors.primaryContainer)
-                                    .padding(12.dp)
-                                    .semantics(mergeDescendants = true) {}
+            AnimatedContent(
+                targetState =
+                    when {
+                        sent -> ReportPage.Sent
+                        email == null -> ReportPage.NeedsEmail
+                        else -> ReportPage.Form
+                    },
+                transitionSpec = {
+                    fadeIn(tween(SENT_IN_MS, SENT_OUT_MS)) togetherWith
+                        fadeOut(tween(SENT_OUT_MS)) using
+                        SizeTransform(clip = false) { _, _ -> tween(SENT_IN_MS, SENT_OUT_MS, SEARCH_EASING) }
+                },
+                label = "report",
+            ) { page ->
+                Column(Modifier.fillMaxWidth()) {
+                    when (page) {
+                        ReportPage.Sent -> {
+                            val tick by
+                                transition.animateFloat({ tween(TICK_MS, SENT_OUT_MS, SEARCH_EASING) }, label = "tick") {
+                                    if (it == EnterExitState.Visible) 1f else 0.9f
+                                }
+                            val good = if (colors.surface.luminance() < 0.5f) GoodDark else GoodLight
+                            Box(
+                                Modifier.align(Alignment.CenterHorizontally)
+                                    .scale(tick)
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(good.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    stringResource(R.string.report_nus_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = colors.onSurface,
+                                Icon(
+                                    painterResource(R.drawable.ic_check),
+                                    contentDescription = null,
+                                    tint = good,
+                                    modifier = Modifier.size(30.dp),
                                 )
-                                Spacer(Modifier.height(4.dp))
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                stringResource(R.string.report_sent_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                            if (email != null) {
+                                Spacer(Modifier.height(6.dp))
                                 Text(
-                                    stringResource(R.string.report_nus_body),
+                                    withEmail(stringResource(R.string.report_sent_body, email), email, colors.onSurface),
                                     style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            Spacer(Modifier.height(20.dp))
+                            FilledTonalButton(onClick = onDismiss, modifier = wide) { Text(stringResource(R.string.done)) }
+                        }
+                        ReportPage.NeedsEmail -> {
+                            Text(stringResource(R.string.report_title), style = MaterialTheme.typography.titleLarge)
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                stringResource(R.string.report_needs_email),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(20.dp))
+                            Button(onClick = onAddEmail, modifier = wide) { Text(stringResource(R.string.add_email)) }
+                        }
+                        ReportPage.Form -> {
+                            Text(stringResource(R.string.report_title), style = MaterialTheme.typography.titleLarge)
+                            if (line.isNotEmpty()) {
+                                Spacer(Modifier.height(14.dp))
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(colors.surfaceVariant)
+                                        .height(IntrinsicSize.Min)
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(Modifier.width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(colors.primary))
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(line, style = MaterialTheme.typography.titleSmall)
+                                }
+                            }
+                            Spacer(Modifier.height(16.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                reasons.forEach { (key, label) ->
+                                    val on = reason == key
+                                    FilterChip(
+                                        selected = on,
+                                        onClick = { reason = if (on) null else key },
+                                        label = { Text(stringResource(label)) },
+                                        colors = chosenChip(),
+                                        border =
+                                            FilterChipDefaults.filterChipBorder(
+                                                enabled = true,
+                                                selected = on,
+                                                borderColor = colors.outline,
+                                            ),
+                                    )
+                                }
+                            }
+                            Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+                                if (aboutNus) {
+                                    Column(
+                                        Modifier.padding(top = 12.dp)
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(colors.primaryContainer)
+                                            .padding(12.dp)
+                                            .semantics(mergeDescendants = true) {}
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.report_nus_title),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = colors.onSurface,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            stringResource(R.string.report_nus_body),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            val noteLabel = stringResource(R.string.report_note)
+                            TextField(
+                                value = note,
+                                onValueChange = { note = it.cut(1000) },
+                                placeholder = { Text(stringResource(R.string.report_placeholder)) },
+                                minLines = 3,
+                                maxLines = 6,
+                                shape = RoundedCornerShape(12.dp),
+                                colors =
+                                    TextFieldDefaults.colors(
+                                        focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent,
+                                        disabledIndicatorColor = Color.Transparent,
+                                    ),
+                                modifier = Modifier.fillMaxWidth().semantics { contentDescription = noteLabel },
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    painterResource(R.drawable.ic_mail),
+                                    contentDescription = null,
+                                    tint = colors.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    withEmail(stringResource(R.string.report_hint, email.orEmpty()), email.orEmpty(), colors.onSurface),
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant,
                                 )
                             }
+                            failure?.let {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.error,
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                )
+                            }
+                            Spacer(Modifier.height(16.dp))
+                            Button(
+                                onClick = { onSend(reason, note) },
+                                enabled = !sent && !sending && (reason != null || note.isNotBlank()),
+                                modifier = wide,
+                            ) {
+                                Text(
+                                    stringResource(
+                                        when {
+                                            sending -> R.string.sending
+                                            aboutNus -> R.string.send_anyway
+                                            else -> R.string.send
+                                        }
+                                    )
+                                )
+                            }
                         }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    val noteLabel = stringResource(R.string.report_note)
-                    TextField(
-                        value = note,
-                        onValueChange = { note = it.cut(1000) },
-                        placeholder = { Text(stringResource(R.string.report_placeholder)) },
-                        minLines = 3,
-                        maxLines = 6,
-                        shape = RoundedCornerShape(12.dp),
-                        colors =
-                            TextFieldDefaults.colors(
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                                disabledIndicatorColor = Color.Transparent,
-                            ),
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = noteLabel },
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painterResource(R.drawable.ic_mail),
-                            contentDescription = null,
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            withEmail(stringResource(R.string.report_hint, email), email, colors.onSurface),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
-                    failure?.let {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.error,
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Button(
-                        onClick = { onSend(reason, note) },
-                        enabled = !sending && (reason != null || note.isNotBlank()),
-                        modifier = wide,
-                    ) {
-                        Text(
-                            stringResource(
-                                when {
-                                    sending -> R.string.sending
-                                    aboutNus -> R.string.send_anyway
-                                    else -> R.string.send
-                                }
-                            )
-                        )
                     }
                 }
             }
@@ -755,6 +823,9 @@ private fun AddedChip(label: String, selected: Boolean, onClick: () -> Unit, onR
 }
 
 private const val SEARCH_IN_ROW_SCALE = 1.5f
+private const val SEARCH_IN_MS = 200
+private const val SEARCH_OUT_MS = 150
+private val SEARCH_EASING = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 
 private fun Modifier.fadeEnd(scroll: ScrollState, width: Dp = 32.dp): Modifier =
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {

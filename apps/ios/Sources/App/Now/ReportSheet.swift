@@ -52,7 +52,9 @@ struct ReportSheet: View {
                     ScrollView { page }
                         .scrollDismissesKeyboard(.interactively)
                         .background(Color.page)
+                        .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
+                            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
                             ToolbarItem(placement: .cancellationAction) {
                                 if !app.reportSent { Button(L("Cancel")) { dismiss() } }
                             }
@@ -60,11 +62,12 @@ struct ReportSheet: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    if !app.reportSent {
-                        Button(L("Cancel")) { dismiss() }
-                            .buttonStyle(ChipButtonStyle())
-                            .padding([.horizontal, .top], 16)
-                    }
+                    Button(L("Cancel")) { dismiss() }
+                        .buttonStyle(ChipButtonStyle())
+                        .padding([.horizontal, .top], 16)
+                        .opacity(app.reportSent ? 0 : 1)
+                        .disabled(app.reportSent)
+                        .accessibilityHidden(app.reportSent)
                     SheetScroll { page }.scrollDismissesKeyboard(.interactively)
                 }
                 .background(Color.page)
@@ -75,43 +78,19 @@ struct ReportSheet: View {
     }
 
     private var page: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        ZStack(alignment: .top) {
             if app.reportSent {
-                sent
-            } else if let email = app.email {
-                form(email)
+                ReportSent(email: app.email) { dismiss() }
+                    .transition(.opacity.animation(.easeOut(duration: 0.21).delay(ReportSent.after)))
             } else {
-                needsEmail
+                VStack(alignment: .leading, spacing: 0) {
+                    if let email = app.email { form(email) } else { needsEmail }
+                }
+                .transition(.opacity.animation(.easeOut(duration: ReportSent.after)))
             }
         }
+        .animation(.easeOut(duration: 0.3), value: app.reportSent)
         .padding(20)
-    }
-
-    private var sent: some View {
-        VStack(spacing: 0) {
-            Image(systemName: "checkmark")
-                .font(.system(size: 28, weight: .bold))
-                .foregroundStyle(Color.good)
-                .frame(width: 56, height: 56)
-                .background(Color.good.opacity(0.18), in: Circle())
-                .padding(.top, 24)
-            Text(L("Thanks, it's sent"))
-                .font(.title2.weight(.bold))
-                .padding(.top, 14)
-                .announced(L("Thanks, it's sent"))
-            if let email = app.email {
-                Text(withEmail(L("We'll reply to %@ if needed.", email), email))
-                    .font(.subheadline)
-                    .foregroundStyle(Color.muted)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 6)
-            }
-            Button(L("Done")) { dismiss() }
-                .buttonStyle(.primary)
-                .padding(.top, 24)
-                .accessibilityIdentifier("report.done")
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private var needsEmail: some View {
@@ -207,15 +186,6 @@ struct ReportSheet: View {
             .accessibilityIdentifier("report.send")
         }
     }
-
-    private func withEmail(_ text: String, _ email: String) -> AttributedString {
-        var s = AttributedString(text)
-        if let r = s.range(of: email) {
-            s[r].foregroundColor = .ink
-            s[r].font = .footnote.weight(.semibold)
-        }
-        return s
-    }
 }
 
 struct GoLaterSheet: View {
@@ -292,4 +262,52 @@ struct GoLaterSheet: View {
 func soonOnCampus(_ now: Date = ServerClock.now) -> Date {
     let m = min(23 * 60 + 55, (SettingsTime.minutes(now, in: .campus) + 30 + 4) / 5 * 5)
     return Calendar.campus.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: now) ?? now
+}
+
+private struct ReportSent: View {
+    let email: String?
+    let done: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var settled = false
+
+    static let after = 0.09
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 28, weight: .bold))
+                .foregroundStyle(Color.good)
+                .frame(width: 56, height: 56)
+                .background(Color.good.opacity(0.18), in: Circle())
+                .scaleEffect(settled || still ? 1 : 0.9)
+                .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.25).delay(Self.after), value: settled)
+                .padding(.top, 24)
+            Text(L("Thanks, it's sent"))
+                .font(.title2.weight(.bold))
+                .padding(.top, 14)
+                .announced(L("Thanks, it's sent"))
+            if let email {
+                Text(withEmail(L("We'll reply to %@ if needed.", email), email))
+                    .font(.subheadline)
+                    .foregroundStyle(Color.muted)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 6)
+            }
+            Button(L("Done"), action: done)
+                .buttonStyle(.primary)
+                .padding(.top, 24)
+                .accessibilityIdentifier("report.done")
+        }
+        .frame(maxWidth: .infinity)
+        .onAppear { settled = true }
+    }
+}
+
+private func withEmail(_ text: String, _ email: String) -> AttributedString {
+    var s = AttributedString(text)
+    if let r = s.range(of: email) {
+        s[r].foregroundColor = .ink
+        s[r].font = .footnote.weight(.semibold)
+    }
+    return s
 }

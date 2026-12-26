@@ -10,7 +10,7 @@ const MOST = {
   '/': { files: 18, js: 62, css: 28 },
   '/account/': { files: 20, js: 119, css: 57 },
 };
-const MOST_KEPT = { files: 42, js: 382, css: 113 };
+const MOST_KEPT = { files: 42, js: 384, css: 113 };
 
 const FONTS = {
   '/assets/fonts/inter-latin.woff2': 48_432,

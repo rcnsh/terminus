@@ -19,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -31,16 +33,34 @@ import sh.rcn.terminus.Target
 import sh.rcn.terminus.rankDestinations
 
 @Composable
-internal fun Search(state: UiState, vm: MainViewModel, onClose: () -> Unit) {
+internal fun Search(state: UiState, vm: MainViewModel, open: Boolean, onClose: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        vm.loadDestinations()
-        focus.requestFocus()
+    BackHandler(enabled = open, onBack = onClose)
+    val keys = LocalFocusManager.current
+    var typing by remember { mutableStateOf(false) }
+    var closed by remember { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        if (open) {
+            if (closed) query = ""
+            closed = false
+            vm.loadDestinations()
+            focus.requestFocus()
+        } else {
+            closed = true
+            if (typing) keys.clearFocus()
+        }
     }
-    BackHandler(onBack = onClose)
-    Column(Modifier.padding(top = 12.dp)) {
-        SearchField(state, vm, query, query.trim(), { query = it }, Modifier.focusRequester(focus), onPicked = onClose)
+    Column(Modifier.outOfReach(!open).padding(top = 12.dp)) {
+        SearchField(
+            state,
+            vm,
+            query,
+            query.trim(),
+            { query = it },
+            Modifier.focusRequester(focus).onFocusChanged { typing = it.hasFocus },
+            onPicked = onClose,
+        )
     }
 }
 
