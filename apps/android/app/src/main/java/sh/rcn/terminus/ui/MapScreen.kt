@@ -1083,8 +1083,12 @@ private fun MapSheetFrame(
         color = c.surface,
         shadowElevation = 8.dp,
     ) {
-        Column(Modifier.animateContentSize().padding(bottom = LocalSheetInset.current)) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+        Column(Modifier.padding(bottom = LocalSheetInset.current)) {
+            Column(
+                Modifier.weight(1f, fill = false)
+                    .animateContentSize(tween(SHEET_IN_MS, easing = SHEET_EASING))
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Column(
                     Modifier.draggable(
                         drag,

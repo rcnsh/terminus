@@ -29,6 +29,7 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
     @State private var flight = 0
     private let lift: CGFloat = 22
     @State private var contentHeight: CGFloat = 200
+    @State private var measured = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.mapSheetFloats) private var floats
     @Environment(\.mapSheetRoom) private var room
@@ -46,8 +47,9 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
             ScrollView(.vertical) {
                 scrolled.onGeometryChange(for: CGFloat.self) {
                     $0.size.height
-                } action: {
-                    contentHeight = $0
+                } action: { height in
+                    withAnimation(measured && !reduceMotion ? Motion.drawer(280) : nil) { contentHeight = height }
+                    measured = true
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -277,6 +279,7 @@ struct StopSheet: View {
     let back: Bool
     @State private var all = false
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         SheetFrame(
@@ -296,7 +299,7 @@ struct StopSheet: View {
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 SectionBand(text: L("Buses here"))
-                rows
+                rows.animation(reduceMotion ? nil : Motion.ease(150), value: map.board == nil)
             }
         } footer: {
             footer
@@ -339,7 +342,7 @@ struct StopSheet: View {
                         if more > 1 {
                             Divider().overlay(Color.line)
                             Button(all ? L("Show fewer") : L("Show %@ more", "\(more)")) {
-                                withAnimation(.easeInOut(duration: 0.2)) { all.toggle() }
+                                withAnimation(reduceMotion ? nil : Motion.drawer(280)) { all.toggle() }
                             }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.brand)
@@ -535,6 +538,7 @@ struct BusSheet: View {
     let map: MapModel
     @State var open: Bool
     @State var all: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var now: MapModel.Sheet.Bus { MapModel.Sheet.Bus(id: bus.id, stops: open, all: all) }
 
@@ -559,7 +563,7 @@ struct BusSheet: View {
                 ? { want in
                     let next = want ?? !open
                     guard next != open else { return false }
-                    withAnimation(.easeInOut(duration: 0.2)) { open = next }
+                    withAnimation(reduceMotion ? nil : Motion.drawer(280)) { open = next }
                     return true
                 } : nil,
             footerShown: stop != nil
@@ -580,14 +584,14 @@ struct BusSheet: View {
             if strip.any {
                 VStack(alignment: .leading, spacing: 0) {
                     SectionBand(text: L("Stops ahead"), open: open) {
-                        withAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
+                        withAnimation(reduceMotion ? nil : Motion.drawer(280)) { open.toggle() }
                     }
                     if open {
                         VStack(alignment: .leading, spacing: 0) {
                             stripList(strip, tint)
                             if hidden > 0 {
                                 Button(all ? L("Show fewer") : L("Show %@ more stops", "\(hidden)")) {
-                                    withAnimation(.easeInOut(duration: 0.2)) { all.toggle() }
+                                    withAnimation(reduceMotion ? nil : Motion.drawer(280)) { all.toggle() }
                                 }
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Color.brand)

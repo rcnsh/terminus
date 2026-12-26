@@ -113,6 +113,12 @@ curve. With reduced motion the web fades it in 150. A leaving sheet takes
 no input and screen readers skip it. Switching from a bus to a stop
 replaces the content without a slide.
 
+## Inside the tabs
+
+| Piece | Motion | Lasts | Curve | Clients |
+| --- | --- | --- | --- | --- |
+| Map sheet growing or shrinking | Height and rows move as one | 280 | drawer | iPhone, Android |
+
 ## Check a change
 
 On the iPhone, set `TERMINUS_SLOW=5` in a debug build to make setup's moves
