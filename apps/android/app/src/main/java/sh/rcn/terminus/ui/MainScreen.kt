@@ -74,6 +74,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -114,6 +115,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import sh.rcn.terminus.BuildConfig
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.OfflineDay
@@ -573,9 +575,12 @@ private fun ReportSheet(
     val aboutNus = fromNus && reason in NUS_REASONS
     val colors = MaterialTheme.colorScheme
     val wide = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val close: () -> Unit = { scope.launch { sheet.hide() }.invokeOnCompletion { if (!sheet.isVisible) onDismiss() } }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheet,
         sheetMaxWidth = Widths.sheetMax(LocalWindowDp.current).dp,
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp).verticalScroll(rememberScrollState())) {
@@ -634,7 +639,7 @@ private fun ReportSheet(
                                 )
                             }
                             Spacer(Modifier.height(20.dp))
-                            FilledTonalButton(onClick = onDismiss, modifier = wide) { Text(stringResource(R.string.done)) }
+                            FilledTonalButton(onClick = close, modifier = wide) { Text(stringResource(R.string.done)) }
                         }
                         ReportPage.NeedsEmail -> {
                             Text(stringResource(R.string.report_title), style = MaterialTheme.typography.titleLarge)
