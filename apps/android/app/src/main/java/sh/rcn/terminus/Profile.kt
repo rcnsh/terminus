@@ -159,13 +159,28 @@ class ProfileDoc(json: JSONObject) {
             .mapNotNull { key -> classKeyWithout(key, imported, index)?.let { it to rowId(rows, key) } }
             .toMap()
 
-    fun classWithKey(key: String): Pair<Boolean, Int>? {
+    private class Alike(val imported: Boolean, val list: JSONArray, val at: List<Int>, val nth: Int)
+
+    private fun alikeTo(key: String): Alike? {
         val named = runCatching { JSONObject(key) }.getOrNull() ?: return null
         val seen = named.optJSONObject("seen") ?: return null
         val imported = named.optBoolean("imported")
         val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return null
-        return alike(list, seen).getOrNull(named.optInt("nth"))?.let { imported to it }
+        return Alike(imported, list, alike(list, seen), named.optInt("nth"))
     }
+
+    fun classWithKey(key: String): Pair<Boolean, Int>? =
+        alikeTo(key)?.let { same -> same.at.getOrNull(same.nth)?.let { same.imported to it } }
+
+    fun openClass(key: String, to: String?): Pair<Boolean, Int>? {
+        val same = alikeTo(key) ?: return null
+        val there = same.at.filter { same.list.getJSONObject(it).optString("to") == to }
+        val at = same.at.getOrNull(same.nth)?.takeIf { it in there } ?: there.firstOrNull() ?: same.at.singleOrNull()
+        return at?.let { same.imported to it }
+    }
+
+    fun openKeyWithout(key: String, to: String?, imported: Boolean, index: Int): String? =
+        openClass(key, to)?.let { (list, at) -> classKey(list, at) }?.let { classKeyWithout(it, imported, index) }
 
     fun classKeyWithout(key: String, imported: Boolean, index: Int): String? {
         val (inImported, at) = classWithKey(key) ?: return null

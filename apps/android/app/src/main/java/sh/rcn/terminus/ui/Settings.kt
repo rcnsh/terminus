@@ -1000,13 +1000,14 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
     val destinations = campus?.destinations.orEmpty()
     val order = WEEKDAYS.map { it.first }
     var changing by rememberSaveable { mutableStateOf<String?>(null) }
+    var changingFrom by rememberSaveable { mutableStateOf<String?>(null) }
     var open by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableIntStateOf(0) }
     val all =
         (profile.trips.mapIndexed { i, t -> Triple(true, i, t) } + profile.manual.mapIndexed { i, t -> Triple(false, i, t) }).sortedWith(
             compareBy({ order.indexOf(it.third.day) }, { it.third.arriveByMin })
         )
-    val changed = changing?.let(profile::classWithKey)
+    val changed = changing?.let { profile.openClass(it, changingFrom) }
     val drawn = rememberDrawn()
     var leaving by remember { mutableStateOf(mapOf<String, String>()) }
     var rows by remember { mutableStateOf(mapOf<String, String>()) }
@@ -1018,7 +1019,7 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
         if (now.copy().also(removal).missed) leaving = leaving - id
         else {
             val (imported, i) = now.classWithKey(id) ?: return@removing
-            changing = changing?.let { now.classKeyWithout(it, imported, i) }
+            changing = changing?.let { now.openKeyWithout(it, changingFrom, imported, i) }
             leaving = now.leavingWithout(leaving, imported, i)
             rows = now.rowsWithout(rows, imported, i)
         }
@@ -1037,6 +1038,7 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
                             Modifier.fillMaxWidth()
                                 .clickable(role = Role.Button, onClickLabel = stringResource(R.string.a11y_change_stop, t.label)) {
                                     changing = if (expanded) null else profile.classKey(imported, i)
+                                    changingFrom = t.to
                                 }
                                 .semantics { stateDescription = state }
                                 .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),

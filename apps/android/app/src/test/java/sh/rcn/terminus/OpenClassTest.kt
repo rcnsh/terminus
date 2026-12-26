@@ -101,6 +101,21 @@ class OpenClassTest {
     }
 
     @Test
+    fun thePickerStaysWithItsClassWhenARemovalFails() {
+        val before = gyms("UTOWN", "KR-MRT")
+        val moved = before.classKeyWithout(before.keys()[1], imported = false, 0)!!
+        assertEquals(false to 0, before.without(imported = false, 0).openClass(moved, "KR-MRT"))
+        assertEquals(false to 1, before.openClass(moved, "KR-MRT"))
+        val again = before.openKeyWithout(moved, "KR-MRT", imported = false, 0)!!
+        assertEquals("removed again", false to 0, before.without(imported = false, 0).openClass(again, "KR-MRT"))
+        assertEquals("the stop changed elsewhere", false to 0, gyms("COM3").openClass(moved, "KR-MRT"))
+        assertNull("no telling which", gyms("UTOWN", "COM3").openClass(moved, "KR-MRT"))
+        val twins = gyms("UTOWN", "UTOWN")
+        assertEquals(false to 1, twins.openClass(twins.keys()[1], "UTOWN"))
+        assertNull(before.openClass("t1", "UTOWN"))
+    }
+
+    @Test
     fun removingTheOpenClassClosesItsPickerThoughOthersAreAlike() {
         assertNull(gyms("UTOWN", "KR-MRT", "COM3").openAt(1, removing = 1))
         assertNull(gyms("UTOWN", "UTOWN").openAt(0, removing = 0))
