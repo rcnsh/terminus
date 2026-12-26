@@ -77,6 +77,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -107,6 +108,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -395,6 +397,7 @@ private fun PinnedCard(
     PinTabs(
         pinned.map { pinName(state, it) },
         pager.currentPage.takeIf { it < pinned.size },
+        at = { pager.currentPage + pager.currentPageOffsetFraction },
         Modifier.padding(top = 4.dp, bottom = 10.dp),
     ) {
         scope.launch { pager.animateScrollToPage(it) }
@@ -888,7 +891,14 @@ private fun StopBody(state: BusesUi, vm: BusesViewModel, code: String) {
 
 @Composable
 internal fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
-    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min).segments()) {
+    val at = animateFloatAsState(selected.toFloat(), tween(180, easing = SetupMotion.InOut), label = "side")
+    val pill = MaterialTheme.colorScheme.surface
+    Row(
+        modifier.fillMaxWidth().height(IntrinsicSize.Min).segments().drawBehind {
+            val w = size.width / options.size
+            pill(pill, at.value * w, (at.value + 1) * w)
+        }
+    ) {
         for ((i, text) in options.withIndex()) {
             Box(Modifier.weight(1f).fillMaxHeight().segment(i == selected) { onSelect(i) }, contentAlignment = Alignment.Center) {
                 SegmentText(text, i == selected, maxLines = 2)
@@ -898,7 +908,7 @@ internal fun Segmented(options: List<String>, selected: Int, modifier: Modifier 
 }
 
 @Composable
-private fun PinTabs(names: List<String>, selected: Int?, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+private fun PinTabs(names: List<String>, selected: Int?, at: () -> Float, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     val scroll = rememberScrollState()
     val spans = remember(names) { mutableStateMapOf<Int, IntRange>() }
     val span = selected?.let { spans[it] }
@@ -910,9 +920,20 @@ private fun PinTabs(names: List<String>, selected: Int?, modifier: Modifier = Mo
             span.last > scroll.value + view -> scroll.animateScrollTo(span.last - view)
         }
     }
+    val pill = MaterialTheme.colorScheme.surface
     BoxWithConstraints(modifier.fillMaxWidth().segments()) {
         val share = maxWidth / names.size
-        Row(Modifier.horizontalScroll(scroll)) {
+        Row(
+            Modifier.horizontalScroll(scroll).drawBehind {
+                val place = at().coerceAtLeast(0f)
+                val i = place.toInt()
+                val part = place - i
+                val from = spans[i] ?: return@drawBehind
+                val to = spans[i + 1]
+                if (to == null) pill(pill.copy(alpha = 1f - part), from.first.toFloat(), from.last.toFloat())
+                else pill(pill, lerp(from.first.toFloat(), to.first.toFloat(), part), lerp(from.last.toFloat(), to.last.toFloat(), part))
+            }
+        ) {
             for ((i, name) in names.withIndex()) {
                 Box(
                     Modifier.widthIn(min = share)
@@ -934,11 +955,12 @@ private fun PinTabs(names: List<String>, selected: Int?, modifier: Modifier = Mo
 private fun Modifier.segments(): Modifier =
     clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(4.dp).selectableGroup()
 
-@Composable
-private fun Modifier.segment(on: Boolean, side: Dp = 8.dp, onClick: () -> Unit): Modifier =
+private fun DrawScope.pill(color: Color, left: Float, right: Float) =
+    drawRoundRect(color, Offset(left, 0f), Size(right - left, size.height), CornerRadius(10.dp.toPx()))
+
+private fun Modifier.segment(selected: Boolean, side: Dp = 8.dp, onClick: () -> Unit): Modifier =
     clip(RoundedCornerShape(10.dp))
-        .background(if (on) MaterialTheme.colorScheme.surface else Color.Transparent)
-        .selectable(selected = on, role = Role.Tab, onClick = onClick)
+        .selectable(selected = selected, role = Role.Tab, onClick = onClick)
         .padding(vertical = 9.dp, horizontal = side)
 
 @Composable
