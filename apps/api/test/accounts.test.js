@@ -1188,11 +1188,12 @@ test("/api/campus words a landmark's kind in the request's language, each with i
   assert.notEqual(en.headers.get('etag'), zh.headers.get('etag'));
 });
 
-test('/api/campus gives each residence its walk in minutes, at the normal pace, never under one', async () => {
+test('/api/campus gives each residence its walk in minutes, at the normal pace, never under three', async () => {
   const { env, email } = setup();
   const cookie = await signIn(env, email);
   const { residences } = await (await call(env, '/api/campus', { cookie })).json();
-  for (const r of residences) assert.equal(r.walkMin, Math.max(1, Math.round(r.walkM / WALK.speedMs / 60)), r.code);
+  assert.equal(residences.find((r) => r.code === 'PGP').walkMin, 3);
+  for (const r of residences) assert.equal(r.walkMin, Math.max(3, Math.round(r.walkM / WALK.speedMs / 60)), r.code);
 });
 
 test('the profile comes with its limits, wherever it is sent, and they are the ones enforced', async () => {

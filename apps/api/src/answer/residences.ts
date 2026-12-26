@@ -15,8 +15,10 @@ const RESIDENCES = (residencesJson as unknown as { residences: Record<string, Re
 
 export const GPS_MARGIN_M = 30;
 
+const LEAST_WALK_MIN = 3;
+
 export function residenceWalkMin(walkM: number): number {
-  return Math.max(1, Math.round(walkM / WALK.speedMs / 60));
+  return Math.max(LEAST_WALK_MIN, Math.round(walkM / WALK.speedMs / 60));
 }
 
 export function allResidences(): Array<[string, Residence]> {

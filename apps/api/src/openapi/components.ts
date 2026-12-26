@@ -867,10 +867,10 @@ export function components(): Record<string, unknown> {
                 walkM: { type: 'integer', description: 'Metres on foot from the residence to its nearest stop (the first in `stops`).' },
                 walkMin: {
                   type: 'integer',
-                  minimum: 1,
+                  minimum: 3,
                   example: 3,
                   description:
-                    'That walk in whole minutes at the normal pace (1.3 m/s), never under 1: what a picker shows beside the residence.',
+                    'That walk in whole minutes at the normal pace (1.3 m/s), never under 3, for the way out of the building: what picking the residence sets `homeWalkMin` to.',
                 },
                 common: {
                   type: 'boolean',
