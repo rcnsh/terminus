@@ -34,9 +34,17 @@ class ImportErrorTest {
     }
 
     @Test
-    fun aFailedImportIsForgottenWhenSetupEnds() {
+    fun aFailedImportThatWasSeenIsForgottenWhenSetupEnds() {
         val vm = refused()
+        vm.importErrorSeen()
         vm.setupLeft()
         assertNull(vm.state.value.importError)
+    }
+
+    @Test
+    fun aFailedImportNobodySawIsLeftForSettingsToSay() {
+        val vm = refused()
+        vm.setupLeft()
+        assertEquals("That is not a share link.", vm.state.value.importError)
     }
 }

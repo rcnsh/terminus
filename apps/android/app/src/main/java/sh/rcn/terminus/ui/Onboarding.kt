@@ -609,6 +609,8 @@ private fun TimetableStep(state: AccountState, account: AccountViewModel, next: 
             enabled = !state.importing,
         )
     )
+    val leaves = LocalLeaves.current
+    LaunchedEffect(state.importError, leaves) { if (state.importError != null && !leaves) account.importErrorSeen() }
     StepPage(state, account, state.importError) {
         Title(stringResource(R.string.your_timetable), stringResource(R.string.your_timetable_sub))
         TimetableImport(state, account, link, added = added) { link = it }

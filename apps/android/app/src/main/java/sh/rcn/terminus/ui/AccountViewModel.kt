@@ -79,6 +79,7 @@ data class AccountState(
     val message: String? = null,
     val importing: Boolean = false,
     val importError: String? = null,
+    val importErrorSeen: Boolean = false,
     val imported: ImportResult? = null,
     val sharedLink: String? = null,
     val choices: List<sh.rcn.terminus.TripChoice> = emptyList(),
@@ -144,6 +145,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearMessage() = _state.update { it.copy(message = null) }
+
+    fun importErrorSeen() = _state.update { it.copy(importErrorSeen = it.importError != null) }
 
     fun clearImportError() = _state.update { it.copy(importError = null) }
 
@@ -411,7 +414,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(importing = false) }
                 val message = failure(e, token) ?: return@launch
                 importDone()
-                _state.update { it.copy(importError = message) }
+                _state.update { it.copy(importError = message, importErrorSeen = false) }
             }
         }
     }
@@ -481,7 +484,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setupLeft() {
         leave.over()
-        _state.update { it.copy(setupDone = false, importError = null) }
+        _state.update { it.copy(setupDone = false, importError = it.importError.takeUnless { _ -> it.importErrorSeen }) }
     }
 
     private var startJob: Job? = null
