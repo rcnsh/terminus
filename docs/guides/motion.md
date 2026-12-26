@@ -112,6 +112,14 @@ curve. With reduced motion the web fades it in 150. A leaving sheet takes
 no input and screen readers skip it. Switching from a bus to a stop
 replaces the content without a slide.
 
+## Inside the tabs
+
+| Piece | Motion | Lasts | Curve | Clients |
+| --- | --- | --- | --- | --- |
+| Map sheet growing or shrinking | Height and rows move as one. On Android the scroll eases back with them. | 280 | drawer | iPhone, Android |
+| “Stops ahead” closing | Rows fade where they are while the sheet's edge passes over them | 280 on the iPhone, 150 on Android | drawer on the iPhone, Compose's default on Android | iPhone, Android |
+| “Show fewer” | The extra rows fade. A row that a live update removes goes at once. | 90 | ease | iPhone |
+
 ## Check a change
 
 On the iPhone, set `TERMINUS_SLOW=5` in a debug build to make setup's moves

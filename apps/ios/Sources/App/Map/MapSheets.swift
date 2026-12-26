@@ -3,6 +3,14 @@ import UIKit
 
 private let peekRows = 3
 
+private struct ExtraRow: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content
+            .opacity(phase.isIdentity ? 1 : 0)
+            .transaction { if phase == .didDisappear, $0.animation != nil { $0.animation = Motion.ease(90) } }
+    }
+}
+
 let mapSheetFloatsFrom: CGFloat = 700
 let mapSheetWidth: CGFloat = 360
 
@@ -29,6 +37,7 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
     @State private var flight = 0
     private let lift: CGFloat = 22
     @State private var contentHeight: CGFloat = 200
+    @State private var measured = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.mapSheetFloats) private var floats
     @Environment(\.mapSheetRoom) private var room
@@ -46,8 +55,9 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
             ScrollView(.vertical) {
                 scrolled.onGeometryChange(for: CGFloat.self) {
                     $0.size.height
-                } action: {
-                    contentHeight = $0
+                } action: { height in
+                    withAnimation(measured && !reduceMotion ? Motion.drawer(280) : nil) { contentHeight = height }
+                    measured = true
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -277,6 +287,7 @@ struct StopSheet: View {
     let back: Bool
     @State private var all = false
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         SheetFrame(
@@ -296,7 +307,7 @@ struct StopSheet: View {
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 SectionBand(text: L("Buses here"))
-                rows
+                rows.animation(reduceMotion ? nil : Motion.ease(150), value: map.board == nil)
             }
         } footer: {
             footer
@@ -331,15 +342,18 @@ struct StopSheet: View {
                     let shown = all || more <= 1 ? sorted : Array(sorted.prefix(peekRows))
                     VStack(spacing: 0) {
                         ForEach(Array(shown.enumerated()), id: \.offset) { i, r in
-                            if i > 0 { Divider().overlay(Color.line) }
-                            StopRow(row: r, hex: mapColor(r.color ?? campus.color(r.svc)), picked: map.selected == r.svc) {
-                                map.choose(r.svc)
+                            Group {
+                                if i > 0 { Divider().overlay(Color.line) }
+                                StopRow(row: r, hex: mapColor(r.color ?? campus.color(r.svc)), picked: map.selected == r.svc) {
+                                    map.choose(r.svc)
+                                }
                             }
+                            .transition(ExtraRow())
                         }
                         if more > 1 {
                             Divider().overlay(Color.line)
                             Button(all ? L("Show fewer") : L("Show %@ more", "\(more)")) {
-                                withAnimation(.easeInOut(duration: 0.2)) { all.toggle() }
+                                withAnimation(reduceMotion ? nil : Motion.drawer(280)) { all.toggle() }
                             }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.brand)
@@ -535,6 +549,7 @@ struct BusSheet: View {
     let map: MapModel
     @State var open: Bool
     @State var all: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var now: MapModel.Sheet.Bus { MapModel.Sheet.Bus(id: bus.id, stops: open, all: all) }
 
@@ -559,7 +574,7 @@ struct BusSheet: View {
                 ? { want in
                     let next = want ?? !open
                     guard next != open else { return false }
-                    withAnimation(.easeInOut(duration: 0.2)) { open = next }
+                    withAnimation(reduceMotion ? nil : Motion.drawer(280)) { open = next }
                     return true
                 } : nil,
             footerShown: stop != nil
@@ -580,14 +595,14 @@ struct BusSheet: View {
             if strip.any {
                 VStack(alignment: .leading, spacing: 0) {
                     SectionBand(text: L("Stops ahead"), open: open) {
-                        withAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
+                        withAnimation(reduceMotion ? nil : Motion.drawer(280)) { open.toggle() }
                     }
                     if open {
                         VStack(alignment: .leading, spacing: 0) {
                             stripList(strip, tint)
                             if hidden > 0 {
                                 Button(all ? L("Show fewer") : L("Show %@ more stops", "\(hidden)")) {
-                                    withAnimation(.easeInOut(duration: 0.2)) { all.toggle() }
+                                    withAnimation(reduceMotion ? nil : Motion.drawer(280)) { all.toggle() }
                                 }
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Color.brand)
@@ -676,17 +691,20 @@ struct BusSheet: View {
                 let first = i == 0
                 let last = i == rows.count - 1 && strip.more == 0
                 let stop = row.mark == .bus ? nil : row.code.flatMap(campus.stop)
-                if let stop {
-                    Button {
-                        map.showStop(stop.code, from: now)
-                    } label: {
-                        line(row.mark, row.name, tint, first: first, last: last, chevron: true)
+                Group {
+                    if let stop {
+                        Button {
+                            map.showStop(stop.code, from: now)
+                        } label: {
+                            line(row.mark, row.name, tint, first: first, last: last, chevron: true)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(L("Show this stop"))
+                    } else {
+                        line(row.mark, row.name, tint, first: first, last: last, chevron: false)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(L("Show this stop"))
-                } else {
-                    line(row.mark, row.name, tint, first: first, last: last, chevron: false)
                 }
+                .transition(ExtraRow())
             }
             if strip.more > 0 {
                 LinearGradient(colors: [tint.opacity(0.35), tint.opacity(0)], startPoint: .top, endPoint: .bottom)
