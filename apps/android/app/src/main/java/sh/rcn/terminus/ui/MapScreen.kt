@@ -10,6 +10,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
@@ -101,6 +102,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toArgb
@@ -218,6 +220,7 @@ import org.maplibre.compose.util.DpPadding
 import org.maplibre.compose.util.MaplibreComposable
 import org.maplibre.spatialk.geojson.BoundingBox
 import org.maplibre.spatialk.geojson.Position
+import sh.rcn.terminus.BoardRow
 import sh.rcn.terminus.BusStrip
 import sh.rcn.terminus.CampusMap
 import sh.rcn.terminus.Ink
@@ -417,6 +420,9 @@ internal class MapActions(
 private const val SHEET_IN_MS = 280
 private const val SHEET_OUT_MS = 200
 private const val ROWS_FADE_MS = 150
+private const val EXTRA_FADE_MS = 90
+private const val MORE_FADE_MS = 150
+private const val MORE_AFTER_MS = 60
 private val SHEET_EASING = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 @Composable
@@ -1196,7 +1202,11 @@ private fun Modifier.growingScroll(): Modifier {
 }
 
 @Composable
-private fun ColumnScope.FadingRows(shown: Boolean, rows: @Composable ColumnScope.() -> Unit) {
+private fun ColumnScope.FadingRows(
+    shown: Boolean,
+    fade: FiniteAnimationSpec<Float> = tween(ROWS_FADE_MS),
+    rows: @Composable ColumnScope.() -> Unit,
+) {
     AnimatedVisibility(
         shown,
         modifier =
@@ -1206,7 +1216,7 @@ private fun ColumnScope.FadingRows(shown: Boolean, rows: @Composable ColumnScope
                 }
                 .outOfReach(!shown),
         enter = EnterTransition.None,
-        exit = fadeOut(tween(ROWS_FADE_MS)),
+        exit = fadeOut(fade),
     ) {
         Column(content = rows)
     }
@@ -1512,6 +1522,7 @@ private fun StopSheet(stop: MapStop, ui: MapUi, campus: CampusMap, actions: MapA
     val ctx = LocalContext.current
     val c = MaterialTheme.colorScheme
     var all by remember(stop.code) { mutableStateOf(false) }
+    var folded by remember(stop.code) { mutableStateOf(false) }
     MapSheetFrame(
         paneName = stop.name,
         focusKey = stop.code,
@@ -1575,19 +1586,43 @@ private fun StopSheet(stop: MapStop, ui: MapUi, campus: CampusMap, actions: MapA
             val rows = runningFirst(board.rows)
             val more = rows.size - PEEK_ROWS
             val colors = remember(campus) { campus.routes.mapValues { it.value.color } }
-            BoardRows(
-                if (all || more <= 1) rows else rows.take(PEEK_ROWS),
-                colors,
-                compact = true,
-                clickLabel = { stringResource(R.string.on_the_map, it) },
-                picked = Picked(ui.selected),
-            ) {
-                actions.choose(if (ui.selected == it.svc) null else it.svc)
+            val part: @Composable (List<BoardRow>, Boolean) -> Unit = { some, dividerFirst ->
+                BoardRows(
+                    some,
+                    colors,
+                    compact = true,
+                    dividerFirst = dividerFirst,
+                    clickLabel = { stringResource(R.string.on_the_map, it) },
+                    picked = Picked(ui.selected),
+                ) {
+                    actions.choose(if (ui.selected == it.svc) null else it.svc)
+                }
             }
+            part(if (more > 1) rows.take(PEEK_ROWS) else rows, false)
             if (more > 1) {
+                val button = Modifier.padding(start = 4.dp)
+                val fewer = stringResource(R.string.map_show_fewer)
+                FadingRows(all, tween(EXTRA_FADE_MS, easing = SetupMotion.Ease)) {
+                    part(rows.drop(PEEK_ROWS), true)
+                    if (!all) {
+                        HorizontalDivider(color = c.outlineVariant)
+                        TextButton(onClick = {}, modifier = button) { Text(fewer) }
+                    }
+                }
                 HorizontalDivider(color = c.outlineVariant)
-                TextButton(onClick = { all = !all }, modifier = Modifier.padding(start = 4.dp)) {
-                    Text(if (all) stringResource(R.string.map_show_fewer) else stringResource(R.string.map_show_more, more))
+                val label = remember(all) { Animatable(if (folded && !all) 0f else 1f) }
+                LaunchedEffect(label) { label.animateTo(1f, tween(MORE_FADE_MS, delayMillis = MORE_AFTER_MS, easing = SetupMotion.Ease)) }
+                TextButton(
+                    onClick = {
+                        folded = all
+                        all = !all
+                    },
+                    modifier = button,
+                ) {
+                    Text(
+                        if (all) fewer else stringResource(R.string.map_show_more, more),
+                        modifier = Modifier.graphicsLayer { alpha = label.value },
+                    )
                 }
             }
         }
