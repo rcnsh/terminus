@@ -2,12 +2,15 @@ package sh.rcn.terminus.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -1578,55 +1581,66 @@ private fun LineList(
     onStop: (String) -> Unit,
 ) {
     val items = line.items()
+    val stops = items.filterIsInstance<LineItem.Stop>()
+    val between = items.filterIsInstance<LineItem.Between>().associateBy { it.after }
     val c = MaterialTheme.colorScheme
-    for ((i, item) in items.withIndex()) {
-        val first = i == 0
-        val last = i == items.lastIndex
-        when (item) {
-            is LineItem.Stop -> {
-                val here = item.here
-                Row(
-                    Modifier.fillMaxWidth()
-                        .height(IntrinsicSize.Min)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (here) c.primaryContainer else Color.Transparent)
-                        .then(if (here) Modifier.onGloballyPositioned { onHere(it.positionInParent().y.toInt()) } else Modifier)
-                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.a11y_open_stop)) { onStop(item.stop.code) }
-                ) {
-                    Rail(color, first, last, bus = item.buses.isNotEmpty(), here = here)
-                    Column(Modifier.weight(1f).padding(vertical = 10.dp).padding(end = 10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(item.stop.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                if (item.stop.services.isNotEmpty()) {
-                                    @OptIn(ExperimentalLayoutApi::class)
-                                    FlowRow(
-                                        Modifier.padding(top = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        for (svc in item.stop.services) BusBadge(svc, colors[svc] ?: GREY, 10.sp, pad = 4.dp, even = true)
-                                    }
-                                }
+    for (item in stops) {
+        val here = item.here
+        val moving = between[item.index]
+        val end = item.index == stops.lastIndex
+        Box(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (here) c.primaryContainer else Color.Transparent)
+                .then(if (here) Modifier.onGloballyPositioned { onHere(it.positionInParent().y.toInt()) } else Modifier)
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.a11y_open_stop)) { onStop(item.stop.code) }
+        ) {
+            Box(Modifier.matchParentSize()) {
+                Rail(color, first = item.index == 0, last = end && moving == null, bus = item.buses.isNotEmpty(), here = here)
+            }
+            Column(Modifier.fillMaxWidth().padding(start = RAIL, end = 10.dp).padding(vertical = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.stop.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        if (item.stop.services.isNotEmpty()) {
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                Modifier.padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                for (svc in item.stop.services) BusBadge(svc, colors[svc] ?: GREY, 10.sp, pad = 4.dp, even = true)
                             }
-                            if (here && waiting) HereTimeWaiting()
-                            if (here) line.here?.row?.takeIf { it.running }?.let { HereTime(it) }
                         }
-                        if (here) Box(Modifier.padding(top = 6.dp)) { Tag(stringResource(R.string.your_stop), c.primary) }
-                        if (item.buses.isNotEmpty()) BusesOnLine(item.buses, stringResource(R.string.buses_at_stop))
                     }
+                    if (here && waiting) HereTimeWaiting()
+                    if (here) line.here?.row?.takeIf { it.running }?.let { HereTime(it) }
+                }
+                if (here) Box(Modifier.padding(top = 6.dp)) { Tag(stringResource(R.string.your_stop), c.primary) }
+                AnimatedVisibility(item.buses.isNotEmpty(), enter = gapOpens + busFadesIn, exit = gapCloses + busFadesOut) {
+                    BusesOnLine(lastWhile(item.buses.isNotEmpty(), item.buses), stringResource(R.string.buses_at_stop))
                 }
             }
-            is LineItem.Between ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    Rail(color, first = false, last = last, bus = true, here = false)
-                    Box(Modifier.weight(1f).padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
-                        BusesOnLine(item.buses, stringResource(R.string.buses_on_the_way))
-                    }
+        }
+        AnimatedVisibility(moving != null, enter = gapOpens, exit = gapCloses) {
+            val fades = Modifier.animateEnterExit(busFadesIn, busFadesOut)
+            val drawn = lastWhile(moving != null, moving) ?: return@AnimatedVisibility
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Rail(color, first = false, last = end, bus = true, here = false, fades)
+                Box(fades.weight(1f).padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+                    BusesOnLine(drawn.buses, stringResource(R.string.buses_on_the_way))
                 }
+            }
         }
     }
 }
+
+private val RAIL = 48.dp
+private const val BUS_MOVE_MS = 260
+private val gapOpens = expandVertically(tween(BUS_MOVE_MS, easing = SetupMotion.InOut), Alignment.Top)
+private val gapCloses = shrinkVertically(tween(BUS_MOVE_MS, easing = SetupMotion.InOut), Alignment.Top)
+private val busFadesIn = fadeIn(tween(160, 100))
+private val busFadesOut = fadeOut(tween(120))
 
 @Composable
 private fun LineSkeleton(color: Color) {
@@ -1695,10 +1709,10 @@ private fun HereTime(row: BoardRow) {
 }
 
 @Composable
-private fun Rail(color: Color, first: Boolean, last: Boolean, bus: Boolean, here: Boolean) {
+private fun Rail(color: Color, first: Boolean, last: Boolean, bus: Boolean, here: Boolean, mark: Modifier = Modifier) {
     val paper = MaterialTheme.colorScheme.surface
     val ring = MaterialTheme.colorScheme.primary
-    Box(Modifier.width(48.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+    Box(Modifier.width(RAIL).fillMaxHeight(), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val x = size.width / 2
             val y = size.height / 2
@@ -1712,7 +1726,7 @@ private fun Rail(color: Color, first: Boolean, last: Boolean, bus: Boolean, here
         }
         if (bus) {
             Box(
-                Modifier.size(28.dp).background(color, RoundedCornerShape(8.dp)).border(2.dp, paper, RoundedCornerShape(8.dp)),
+                mark.size(28.dp).background(color, RoundedCornerShape(8.dp)).border(2.dp, paper, RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(R.drawable.ic_bus), contentDescription = null, tint = inkOn(color), modifier = Modifier.size(16.dp))

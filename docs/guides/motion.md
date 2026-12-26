@@ -119,6 +119,7 @@ replaces the content without a slide.
 | --- | --- | --- | --- | --- |
 | A stop's star | Fills, growing from 0.7. “Pinned” fades in 180 beside the code. | 220 | out | iPhone, Android |
 | A switch's highlight on Stops | Slides to the chosen side. Android's pinned stops follow the pager. | 180 | in-out | iPhone, Android |
+| A bus moving on along a service's page | Its old gap closes as the new one opens | 260 | in-out | Android, iPhone |
 
 ## Check a change
 

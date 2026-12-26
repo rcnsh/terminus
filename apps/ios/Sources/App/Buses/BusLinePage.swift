@@ -233,9 +233,22 @@ private struct LineList: View {
     let color: String?
     let colors: [String: String]
     let onStop: (String) -> Void
+    @State private var firstNode: CGFloat = 0
+    @State private var lastNode: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    private var busRow: AnyTransition {
+        still
+            ? .identity
+            : .asymmetric(
+                insertion: .opacity.animation(Motion.ease(160, after: 100)), removal: .opacity.animation(Motion.ease(120)))
+    }
 
     var body: some View {
         let items = BusLineItem.of(line)
+        let shape = items.map { item in
+            if case .stop(_, _, let buses, _) = item, !buses.isEmpty { item.id + "+" } else { item.id }
+        }
         let rgb = color.flatMap(hexRGB) ?? 0x8A847E
         VStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
@@ -254,6 +267,12 @@ private struct LineList: View {
                     .buttonStyle(.plain)
                     .accessibilityHint(L("See this stop's buses"))
                     .accessibilityIdentifier("line-stop-\(stop.code)")
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height / 2
+                    } action: {
+                        if first { firstNode = $0 }
+                        if last { lastNode = $0 }
+                    }
                     .id(item.id)
                 case .between(_, let buses):
                     BusesOnLine(buses: buses, where: L("On the way"))
@@ -265,9 +284,17 @@ private struct LineList: View {
                         }
                         .accessibilityElement(children: .combine)
                         .id(item.id)
+                        .transition(busRow)
                 }
             }
         }
+        .background(alignment: .leading) {
+            if firstNode > 0 {
+                Rectangle().fill(Color(rgb: rgb)).frame(width: 6).padding(.leading, 21)
+                    .padding(.top, firstNode).padding(.bottom, lastNode)
+            }
+        }
+        .animation(still ? nil : Motion.inOut(260), value: shape)
     }
 
     private func stopRow(_ stop: Line.Stop, buses: [Line.Bus], here: Bool) -> some View {
@@ -282,10 +309,12 @@ private struct LineList: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if here, let row = line.here?.row, row.running { HereTime(row: row) }
+                if here, let row = line.here?.row, row.running {
+                    HereTime(row: row).transaction { $0.animation = nil }.geometryGroup()
+                }
             }
             if here { BusTag(text: L("Your stop"), color: .brand) }
-            if !buses.isEmpty { BusesOnLine(buses: buses, where: L("At stop")) }
+            if !buses.isEmpty { BusesOnLine(buses: buses, where: L("At stop")).transition(busRow) }
         }
     }
 }
@@ -363,6 +392,7 @@ private struct Rail: View {
                     .frame(width: 28, height: 28)
                     .background(color, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.surface, lineWidth: 2))
+                    .transition(.identity)
             }
         }
         .accessibilityHidden(true)
