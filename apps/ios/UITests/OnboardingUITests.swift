@@ -124,10 +124,16 @@ final class OnboardingUITests: XCTestCase {
         link.tap()
         link.typeText("not a link")
         app.buttons["setup.next"].tap()
-        XCTAssertTrue(app.staticTexts["setup.message"].waitForExistence(timeout: 10))
+        let why = app.staticTexts["classes.error"]
+        XCTAssertTrue(why.waitForExistence(timeout: 10))
         XCTAssertTrue(link.exists)
+        let said = why.label
         dismissKeyboard(app)
         shot("setup-2-classes-error", app)
+        app.buttons["setup.back"].tap()
+        XCTAssertTrue(app.buttons["setup.later"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts[said].waitForExistence(timeout: 1), "the home step repeats it")
+        shot("setup-2-classes-error-back", app)
     }
 
     func testSignInWithTheCode() {
