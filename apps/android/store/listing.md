@@ -174,8 +174,8 @@ The captures (12 November 2026, a debug build of `main` after 3.12.0-beta.1) wer
 
 ## Category and contact
 
-- Category: Maps & Navigation. Tags: public transport, commute.
-- Email: the developer address on the Play account.
+- Category: Travel and local. Tag: Bus.
+- Email: support@terminus.run.
 - Website: https://terminus.run
 - Privacy policy: https://terminus.run/privacy
 
@@ -187,13 +187,14 @@ The captures (12 November 2026, a debug build of `main` after 3.12.0-beta.1) wer
 - **Advertising ID:** no. The app doesn't declare `AD_ID`.
 - **Target audience:** 18 and over (university students). Not designed for children.
 - **Exact alarms:** `SCHEDULE_EXACT_ALARM` needs no declaration. The user allows it under "Alarms & reminders".
-- **Location:** `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` only, never `ACCESS_BACKGROUND_LOCATION`. Every use starts from something the user does (the app open, a tap on the widget or the live notification), so it's while-in-use access, and the location foreground service runs only after such a tap. No background location declaration is needed; the foreground service one below is.
+- **Location:** `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` only, never `ACCESS_BACKGROUND_LOCATION`. Every use starts from something the user does (the app open, a tap on the widget or the live notification), so it's while-in-use access, and the location foreground service runs only after such a tap. No background location declaration is needed. The foreground service one below is, and so is Location permissions, which asks why precise location is needed: Search nearby and Navigation, since stops are 50 to 200 m apart.
 - **Account deletion URL:** https://terminus.run/privacy (section "Your controls"): an account with an email is deleted from https://terminus.run/account; one without is deleted in the app (Settings → Delete this account), and is deleted anyway 60 days after it was last used.
 - **Data safety:** as given in Play Console:
   - Location: precise, collected, ephemeral, optional, App functionality.
   - Email: optional; Account management and App functionality.
   - User IDs, app interactions and user-generated content: required.
   - Device IDs: the push token, device name and app version.
+  - Crash logs and diagnostics: optional; Analytics.
   - Nothing is shared. Data is encrypted in transit, and deletion is available.
 
 ## Foreground service declarations
@@ -202,7 +203,7 @@ Play Console → App content → Foreground service permissions. Two permissions
 
 **Special use** (`LiveService`, the live notification):
 
-- Description: "During a campus bus trip the user is taking, an ongoing notification shows when to leave, the bus to catch and a live countdown, and on the bus where to get off and when. It runs only while the user has turned on 'Live notification during trips', from the time to leave until the user arrives, and stops itself after. None of the typed foreground service types fit a transit countdown: it is not media, navigation of a route the user is following turn by turn, or data sync."
+- Description: "During a campus bus trip the user is taking, an ongoing notification shows when to leave, the bus to catch and a live countdown, and on the bus where to get off and when. It runs only while the user has turned on 'Live trip notifications', from the time to leave until the user arrives, and stops itself after. None of the typed foreground service types fit a transit countdown: it is not media, navigation of a route the user is following turn by turn, or data sync."
 - Impact if deferred or stopped: "The countdown and the bus to catch would be out of date by the time the user looks, and they would miss the bus the notification is telling them to catch."
 - Video: `build/play/fgs-live-notification.mp4`.
 
