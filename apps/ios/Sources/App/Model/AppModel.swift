@@ -1107,10 +1107,11 @@ final class AppModel {
                 opening = nil
                 await asked.value
                 if target == .plan, !lastLoadFailed, fetchedAt != nil, let plan { Task { await LiveTrip.update(plan) } }
-            } else {
+                waiting = false
+            } else if !inSetup {
                 await load(waiting: waiting)
+                waiting = false
             }
-            waiting = false
             try? await Task.sleep(for: .seconds(max(Self.pollS, Quiet.wait())))
         }
     }

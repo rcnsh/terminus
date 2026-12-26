@@ -224,6 +224,17 @@ private let save = "PUT /api/me/profile"
         XCTAssertNotNil(app.note)
     }
 
+    func testARefreshLeftFromTheLastAccountAsksForNoCardDuringSetup() async {
+        _ = start()
+        await FakeServer.until("the account") { app.paired }
+        let left = Task { await app.poll() }
+        defer { left.cancel() }
+        await FakeServer.quiet(for: 0.6)
+        XCTAssertTrue(app.inSetup)
+        XCTAssertFalse(asked.contains(FakeServer.next))
+        XCTAssertNil(app.plan)
+    }
+
     func testImportingWaitsForTheAccount() async {
         FakeServer.hold(anon)
         let setup = start()
