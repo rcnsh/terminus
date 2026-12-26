@@ -1,6 +1,7 @@
 package sh.rcn.terminus
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -76,11 +77,12 @@ object Session {
         WorkManager.getInstance(ctx).enqueue(work)
     }
 
-    fun message(reason: String?): String? =
+    @StringRes
+    fun message(reason: String?): Int? =
         when (reason) {
-            Store.SIGNED_OUT_REMOVED -> L.s(DeviceKind.word(R.string.signed_out_removed))
-            Store.SIGNED_OUT_UNUSED -> L.s(DeviceKind.word(R.string.signed_out_unused))
-            Store.SIGNED_OUT_KEY_LOST -> L.s(DeviceKind.word(R.string.signed_out_key_lost))
+            Store.SIGNED_OUT_REMOVED -> DeviceKind.word(R.string.signed_out_removed)
+            Store.SIGNED_OUT_UNUSED -> DeviceKind.word(R.string.signed_out_unused)
+            Store.SIGNED_OUT_KEY_LOST -> DeviceKind.word(R.string.signed_out_key_lost)
             else -> null
         }
 

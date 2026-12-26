@@ -440,7 +440,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             Lang.noteAccount(app, local)
             edit(tell = false) { it.lang = local }
         } else if (Lang.followAccount(app, p.lang)) {
-            _state.update { it.copy(langChanged = true) }
+            _state.update { it.copy(langChanged = true, message = null) }
         }
     }
 
@@ -449,7 +449,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         Lang.set(app, pref)
         Lang.noteAccount(app, pref)
         edit { it.lang = pref }
-        _state.update { it.copy(langChanged = true) }
+        _state.update { it.copy(langChanged = true, message = null) }
     }
 
     fun langShown() = _state.update { it.copy(langChanged = false) }

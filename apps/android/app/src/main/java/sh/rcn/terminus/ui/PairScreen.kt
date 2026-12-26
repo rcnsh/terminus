@@ -60,6 +60,8 @@ import sh.rcn.terminus.codeEdit
 
 private val SITE_HOST = BuildConfig.SITE.removePrefix("https://")
 
+@Composable internal fun UiState.pairMessage(): String? = pairError ?: signedOut?.let { stringResource(it) }
+
 @Composable
 internal fun PairScreen(state: UiState, onPair: (String) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -108,7 +110,7 @@ internal fun PairScreen(state: UiState, onPair: (String) -> Unit, onBack: () -> 
                     }
                 },
             )
-            ErrorLine(state.pairError, Modifier.padding(top = 12.dp), LocalTextStyle.current)
+            ErrorLine(state.pairMessage(), Modifier.padding(top = 12.dp), LocalTextStyle.current)
             Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 WhereCard(
                     R.drawable.ic_shortcut,

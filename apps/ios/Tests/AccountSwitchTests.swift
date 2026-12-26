@@ -259,6 +259,19 @@ private let (first, second) = ("first-token", "second-token")
         assertNothingOfTheFirstIsLeft("refused")
     }
 
+    func testTheReasonForASignOutFollowsTheLanguage() async {
+        await signInAsFirst()
+        let before = Prefs.shared.lang
+        defer { Prefs.shared.lang = before }
+        Prefs.shared.lang = "zh"
+        app.rejected(first, reason: signedOutHere)
+        let chinese = app.signedOutReason
+        XCTAssertEqual(chinese, signedOutHere)
+        Prefs.shared.lang = "en"
+        XCTAssertEqual(app.signedOutReason, signedOutHere)
+        XCTAssertNotEqual(app.signedOutReason, chinese)
+    }
+
     func testATokenRefusedInAWidgetForgetsWhatIsKept() async {
         await signInAsFirst()
         FakeServer.reply(FakeServer.next, .init(status: 401, body: #"{"error":"unauthorized"}"#))

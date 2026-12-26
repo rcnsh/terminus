@@ -12,7 +12,8 @@ final class AppModel {
     var needsSetup: Bool { didSet { Shared.defaults.set(needsSetup, forKey: "needsSetup") } }
     private var setupUnknown: Bool { didSet { Shared.defaults.set(setupUnknown, forKey: "setupUnknown") } }
     private var askingMe = false
-    var signedOutReason: String?
+    private var signedOutWhy: (() -> String)?
+    var signedOutReason: String? { signedOutWhy?() }
     private(set) var session = 0
     private(set) var visit = 0
     var starting: OnboardingModel? { didSet { if starting != nil { visit += 1 } } }
@@ -311,7 +312,7 @@ final class AppModel {
         self.email = email
         self.needsSetup = needsSetup ?? false
         setupUnknown = needsSetup == nil
-        signedOutReason = nil
+        signedOutWhy = nil
         TripSync.signedIn()
         if addedEmail { WatchLink.shared.accountChanged(token: token) }
         if self.needsSetup { return }
@@ -397,15 +398,17 @@ final class AppModel {
         SignOuts.send(token)
     }
 
-    func rejected(_ token: String, reason: String) {
+    func rejected(_ token: String, reason: @autoclosure @escaping () -> String) {
         guard signInsOut == 0, TokenStore.read() == token else { return }
         let wasAnonymous = anonymous
         clearLocal()
-        signedOutReason =
+        signedOutWhy =
             wasAnonymous
-            ? (onIPad
-                ? L("This iPad's setup was removed after a long time unused. Start again or sign in.")
-                : L("This phone's setup was removed after a long time unused. Start again or sign in.")) : reason
+            ? {
+                onIPad
+                    ? L("This iPad's setup was removed after a long time unused. Start again or sign in.")
+                    : L("This phone's setup was removed after a long time unused. Start again or sign in.")
+            } : reason
     }
 
     func clearLocal() {
@@ -1051,6 +1054,7 @@ final class AppModel {
     }
 
     func languageChanged() {
+        WelcomeModel.shared.pairError = nil
         TripSync.restyled()
         BusesModel.shared.languageChanged()
         NearbyTabModel.shared.languageChanged()

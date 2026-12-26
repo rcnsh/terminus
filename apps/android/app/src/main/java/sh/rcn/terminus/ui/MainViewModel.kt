@@ -3,6 +3,7 @@ package sh.rcn.terminus.ui
 import android.app.Application
 import android.location.Location
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -93,6 +94,7 @@ data class UiState(
     val askedAt: Long? = null,
     val pairing: Boolean = false,
     val pairError: String? = null,
+    @StringRes val signedOut: Int? = null,
     val destinations: List<Destination> = emptyList(),
     val pendingPair: PendingPair? = null,
     val update: String? = null,
@@ -156,6 +158,8 @@ data class UiState(
 
     fun choosing(next: Target) = copy(target = next, error = null, leavingCard = if (answers[next] == null) answer ?: leavingCard else null)
 
+    fun withoutPairError() = copy(pairError = null, signedOut = null)
+
     fun withoutAccount() =
         copy(
             answers = emptyMap(),
@@ -214,7 +218,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         day = KeptCard.today(keptDay, now),
                         dayAt = KeptCard.listAt(keptDayAt),
                         dayExpected = KeptCard.dayExpected(keptDay, now),
-                        pairError = signedOut,
+                        signedOut = signedOut,
                         updateRequired = Outdated.required,
                     )
                     .let { s ->
@@ -225,7 +229,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             Session.signedOut.collect {
                 Waits.left()
                 endAccount()
-                _state.value = UiState(paired = false, pairError = Session.message(store.takeSignedOut()))
+                _state.value = UiState(paired = false, signedOut = Session.message(store.takeSignedOut()))
             }
         }
     }
@@ -326,7 +330,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pair(code: String) {
         if (_state.value.pairing) return
-        _state.update { it.copy(pairing = true, pairError = null, pendingPair = null) }
+        _state.update { it.withoutPairError().copy(pairing = true, pendingPair = null) }
         viewModelScope.launch {
             try {
                 val token = store.tokenRoom.before { Api(null).pair(code.trim(), deviceName()) }
@@ -350,7 +354,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun checkPairLink(code: String) {
         if (!takesPairLink(_state.value.paired, setup = store.anonymous && store.needsSetup)) return
-        _state.update { it.copy(pairing = true, pairError = null) }
+        _state.update { it.withoutPairError().copy(pairing = true) }
         viewModelScope.launch {
             try {
                 val account = Api(null).pairCheck(code)
@@ -418,7 +422,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun forgetPairError() = _state.update { it.copy(pairError = null) }
+    fun forgetPairError() = _state.update { it.withoutPairError() }
+
+    fun forgetFailedPair() = _state.update { it.copy(pairError = null) }
 
     fun dismissPairLink() = _state.update { it.copy(pendingPair = null) }
 
@@ -441,7 +447,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun signedIn() {
         endAccount()
-        _state.update { it.copy(paired = true, pairError = null).withoutAccount() }
+        _state.update { it.withoutPairError().copy(paired = true).withoutAccount() }
         Refresher.schedule(getApplication())
         Push.sync(getApplication())
         load(restart = true)
@@ -721,6 +727,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val doubted = DoubtedSkip()
 
     fun languageChanged() {
+        forgetFailedPair()
         load(restart = true, waiting = false)
         if (_state.value.target != Target.Plan) loadDay()
     }
@@ -861,7 +868,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val token = store.token
         if (token == null) {
             Waits.left()
-            if (_state.value.paired) _state.value = UiState(paired = false, pairError = Session.message(store.takeSignedOut()))
+            if (_state.value.paired) _state.value = UiState(paired = false, signedOut = Session.message(store.takeSignedOut()))
             return
         }
         if (store.needsSetup || savesFirst) return

@@ -206,6 +206,17 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertFalse(app.inSetup)
     }
 
+    func testAFailedTryIsForgottenWhenTheLanguageChanges() async {
+        let before = Prefs.shared.lang
+        defer { Prefs.shared.lang = before }
+        Prefs.shared.lang = "zh"
+        FakeServer.reply(pairing, .init(status: 400, body: #"{"error":"验证码不对或已失效"}"#))
+        welcome.pair("ABC234")
+        await FakeServer.until("it says why") { welcome.pairError != nil }
+        Prefs.shared.lang = "en"
+        XCTAssertNil(welcome.pairError)
+    }
+
     func testALinkThatHasExpiredSaysSoUntilTheNextStep() async {
         let setup = await setupWithItsAccount()
         FakeServer.reply(checking, .init(status: 400, body: #"{"error":"that code is wrong or has expired"}"#))

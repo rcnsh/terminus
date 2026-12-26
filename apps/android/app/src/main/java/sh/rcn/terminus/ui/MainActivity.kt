@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
         if (before.uiMode and night != newConfig.uiMode and night) enableEdgeToEdge()
         if (before.locales != newConfig.locales) {
             vm.languageChanged()
+            account.clearMessage()
         }
     }
 
@@ -425,7 +426,7 @@ private fun App(
                             Showing.Welcome ->
                                 WelcomeScreen(
                                     busy = lastWhile(!leaves, acct.busy),
-                                    message = lastWhile(!leaves, acct.message ?: state.pairError),
+                                    message = lastWhile(!leaves, acct.message ?: state.pairMessage()),
                                     onShown = account::welcomeShown,
                                     onStart = {
                                         vm.forgetPairError()
@@ -438,6 +439,8 @@ private fun App(
                                     onPair = { show(Screen.Pair) },
                                     onLang = { pref ->
                                         Lang.set(ctx, pref)
+                                        vm.forgetFailedPair()
+                                        account.clearMessage()
                                         recreateOn12(ctx)
                                     },
                                 )
@@ -469,7 +472,7 @@ private fun App(
                                     if (on == Showing.Pair) {
                                         BackHandler(enabled = !leaves) { screen = Screen.Main }
                                         PairScreen(lastWhile(!leaves, state), vm::pair, onBack = { screen = Screen.Main })
-                                    } else OnboardingScreen(lastWhile(!leaves, acct), account, vm, lastWhile(!leaves, state.pairError))
+                                    } else OnboardingScreen(lastWhile(!leaves, acct), account, vm, lastWhile(!leaves, state.pairMessage()))
                                 }
                         }
                     }
