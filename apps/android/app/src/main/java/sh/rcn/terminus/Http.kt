@@ -82,7 +82,8 @@ internal object Http {
         Thread { client }.start()
     }
 
-    fun open(url: URL): HttpURLConnection = client?.open(url) ?: url.openConnection() as HttpURLConnection
+    fun open(url: URL): HttpURLConnection =
+        client?.open(url) ?: (url.openConnection() as HttpURLConnection).apply { instanceFollowRedirects = false }
 
     @RequiresExtension(extension = Build.VERSION_CODES.S, version = ENGINE_EXTENSION)
     private fun engineClient(ctx: Context) =
