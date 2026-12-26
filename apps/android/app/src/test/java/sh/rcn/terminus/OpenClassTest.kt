@@ -176,6 +176,28 @@ class OpenClassTest {
     }
 
     @Test
+    fun aRemovalMadeAgainOnANewerCopyTakesNoLookAlike() {
+        val seen = gyms("UTOWN", "KR-MRT")
+        val alreadyGone = gyms("KR-MRT").also(seen.removal(seen.keys()[0], "UTOWN"))
+        assertTrue(alreadyGone.missed)
+        assertEquals(listOf("KR-MRT"), alreadyGone.manual.map { it.to })
+        val afterTheFirst = gyms("KR-MRT", "COM3")
+        val firstRefused = gyms("UTOWN", "KR-MRT", "COM3").also(afterTheFirst.removal(afterTheFirst.keys()[0], "KR-MRT"))
+        assertFalse(firstRefused.missed)
+        assertEquals(listOf("UTOWN", "COM3"), firstRefused.manual.map { it.to })
+    }
+
+    @Test
+    fun aClassStillToBeRemovedWaitsForItsTurnThoughItWasChangedElsewhere() {
+        val before = profile()
+        val removed = before.classKey(imported = true, 1)!!
+        val renamed = gyms("COM3").keys().single().replace("Gym", "Gym 2")
+        assertNull(before.classWithKey(renamed))
+        val leaving = mapOf(removed to "UTOWN", renamed to "COM3")
+        assertEquals(mapOf(renamed to "COM3"), before.leavingWithout(leaving, imported = true, 1))
+    }
+
+    @Test
     fun noTwoClassesShareARowWhenOneAlikeIsAddedAfterARemoval() {
         fun ProfileDoc.ids(rows: Map<String, String>) = keys().map { rowId(rows, it) }
         val rows = gyms("UTOWN", "KR-MRT").rowsWithout(emptyMap(), imported = false, 0)

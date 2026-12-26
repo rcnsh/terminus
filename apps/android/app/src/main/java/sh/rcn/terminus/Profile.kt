@@ -175,6 +175,11 @@ class ProfileDoc(json: JSONObject) {
         return copy().also { it.removeClass(imported, index, removed) }.classKey(imported, if (index < at) at - 1 else at)
     }
 
+    fun leavingWithout(leaving: Map<String, String>, imported: Boolean, index: Int): Map<String, String> =
+        leaving.entries
+            .mapNotNull { (key, to) -> (if (classWithKey(key) == null) key else classKeyWithout(key, imported, index))?.let { it to to } }
+            .toMap()
+
     fun setClassStop(imported: Boolean, index: Int, seen: JSONObject, to: String) {
         val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return run { missed = true }
         find(list, index, seen)?.let { list.getJSONObject(it).put("to", to) }
@@ -182,7 +187,9 @@ class ProfileDoc(json: JSONObject) {
 
     fun removeClass(imported: Boolean, index: Int, seen: JSONObject) {
         val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return run { missed = true }
-        find(list, index, seen)?.let { list.remove(it) }
+        val same = alike(list, seen).filter { list.getJSONObject(it).optString("to") == seen.optString("to") }
+        val at = if (index in same) index else same.firstOrNull() ?: return run { missed = true }
+        list.remove(at)
     }
 
     fun removal(key: String, to: String): ProfileChange {

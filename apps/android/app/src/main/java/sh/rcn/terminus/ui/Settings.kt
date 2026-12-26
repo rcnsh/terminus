@@ -1019,7 +1019,7 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
         else {
             val (imported, i) = now.classWithKey(id) ?: return@removing
             changing = changing?.let { now.classKeyWithout(it, imported, i) }
-            leaving = leaving.entries.mapNotNull { (key, stop) -> now.classKeyWithout(key, imported, i)?.let { it to stop } }.toMap()
+            leaving = now.leavingWithout(leaving, imported, i)
             rows = now.rowsWithout(rows, imported, i)
         }
         account.edit(change = removal)
