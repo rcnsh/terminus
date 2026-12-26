@@ -246,9 +246,6 @@ private struct LineList: View {
 
     var body: some View {
         let items = BusLineItem.of(line)
-        let shape = items.map { item in
-            if case .stop(_, _, let buses, _) = item, !buses.isEmpty { item.id + "+" } else { item.id }
-        }
         let rgb = color.flatMap(hexRGB) ?? 0x8A847E
         VStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
@@ -275,7 +272,7 @@ private struct LineList: View {
                     }
                     .id(item.id)
                 case .between(_, let buses):
-                    BusesOnLine(buses: buses, where: L("On the way"))
+                    BusesOnLine(buses: buses, where: L("On the way"), change: busRow)
                         .padding(.leading, 48)
                         .padding(.vertical, 8)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -294,7 +291,7 @@ private struct LineList: View {
                     .padding(.top, firstNode).padding(.bottom, lastNode)
             }
         }
-        .animation(still ? nil : Motion.inOut(260), value: shape)
+        .animation(still ? nil : Motion.inOut(260), value: items.map(\.place))
     }
 
     private func stopRow(_ stop: Line.Stop, buses: [Line.Bus], here: Bool) -> some View {
@@ -314,7 +311,7 @@ private struct LineList: View {
                 }
             }
             if here { BusTag(text: L("Your stop"), color: .brand) }
-            if !buses.isEmpty { BusesOnLine(buses: buses, where: L("At stop")).transition(busRow) }
+            if !buses.isEmpty { BusesOnLine(buses: buses, where: L("At stop"), change: busRow).transition(busRow) }
         }
     }
 }
@@ -336,13 +333,19 @@ private struct HereTime: View {
 private struct BusesOnLine: View {
     let buses: [Line.Bus]
     let `where`: String
+    let change: AnyTransition
     var body: some View {
         BusFlow(spacing: 6) {
             ForEach(buses) { b in
-                if let plate = b.plate { Plate(text: plate) }
-                if let c = busCrowdWord(b.crowd) { BusCrowdPill(text: c, packed: b.crowd == "high") }
+                Group {
+                    if let plate = b.plate { Plate(text: plate) }
+                    if let c = busCrowdWord(b.crowd) { BusCrowdPill(text: c, packed: b.crowd == "high") }
+                }
+                .transition(change)
             }
             Text(`where`).font(.footnote).foregroundStyle(Color.muted)
+                .id(buses.map(\.id))
+                .transition(change)
         }
     }
 }

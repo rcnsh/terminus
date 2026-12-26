@@ -3,6 +3,7 @@ package sh.rcn.terminus.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -59,8 +60,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -108,6 +111,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -116,7 +121,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import sh.rcn.terminus.Board
 import sh.rcn.terminus.BoardRow
@@ -179,19 +188,23 @@ internal fun BusesScreen(
             }
         }
     }
+    var picked by rememberSaveable { mutableStateOf(false) }
     if (!wide) {
         val covered = state.stack.isNotEmpty()
         if (covered) NotShown(Seen(Wait.TabSwitch, Tab.Buses.name))
         LaunchedEffect(covered) {
-            if (!covered) return@LaunchedEffect
+            if (!covered || !picked) return@LaunchedEffect
             try {
                 animate(0f, 1f, animationSpec = tween(PAGE_IN_MS)) { _, _ -> }
             } finally {
                 query = ""
+                picked = false
             }
         }
         PageStack(state.stack, onBack = vm::back, pane) { top ->
-            if (top == null) Keeps(scrolls, HOME) { Home(state, vm, query, { query = it }, pins, pinsKnown, onPin, bar) } else route(top)
+            if (top == null)
+                Keeps(scrolls, HOME) { Home(state, vm, query, { query = it }, pins, pinsKnown, onPin, bar, onPicked = { picked = true }) }
+            else route(top)
         }
         return
     }
@@ -287,7 +300,7 @@ private fun Home(
     pinsKnown: Boolean,
     onPin: (String) -> Unit,
     top: Dp,
-    onPicked: () -> Unit = {},
+    onPicked: () -> Unit,
     chosen: BusRoute? = null,
 ) {
     val focus = LocalFocusManager.current
@@ -387,6 +400,7 @@ private fun PinnedCard(
     chosen: String?,
 ) {
     val scope = rememberCoroutineScope()
+    val place = remember(pager, scope) { PinPlace(pager, scope) }
     val density = LocalDensity.current
     val act =
         NearbyActions(
@@ -400,11 +414,10 @@ private fun PinnedCard(
     PinTabs(
         pinned.map { pinName(state, it) },
         pager.currentPage.takeIf { it < pinned.size },
-        at = { pager.currentPage + pager.currentPageOffsetFraction },
+        at = place::at,
         Modifier.padding(top = 4.dp, bottom = 10.dp),
-    ) {
-        scope.launch { pager.animateScrollToPage(it) }
-    }
+        onSelect = place::slideTo,
+    )
     val now = ticking()
     val all = pinned.mapNotNull { code -> state.pinned[code]?.let { code to it.aged(now) } }
     val loaded = all.map { (code, s) -> code to s.copy(board = s.board.filter { it.running }) }
@@ -899,13 +912,48 @@ internal fun Segmented(options: List<String>, selected: Int, modifier: Modifier 
     Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).segments().drawBehind {
             val w = size.width / options.size
-            pill(pill, at.value * w, (at.value + 1) * w)
+            val left = segmentLeft(at.value, options.size, layoutDirection) * w
+            pill(pill, left, left + w)
         }
     ) {
         for ((i, text) in options.withIndex()) {
             Box(Modifier.weight(1f).fillMaxHeight().segment(i == selected) { onSelect(i) }, contentAlignment = Alignment.Center) {
                 SegmentText(text, i == selected, maxLines = 2)
             }
+        }
+    }
+}
+
+internal fun segmentLeft(at: Float, count: Int, direction: LayoutDirection): Float =
+    if (direction == LayoutDirection.Rtl) count - 1 - at else at
+
+@Stable
+private class PinPlace(private val pager: PagerState, private val scope: CoroutineScope) {
+    private var tapped by mutableStateOf<Float?>(null)
+    private var ahead by mutableFloatStateOf(0f)
+    private var slide: Job? = null
+
+    private val page: Float
+        get() = pager.currentPage + pager.currentPageOffsetFraction
+
+    val at: Float
+        get() = tapped ?: (page + ahead)
+
+    fun slideTo(target: Int) {
+        val from = at
+        slide?.cancel()
+        tapped = from
+        slide = scope.launch {
+            val drawn = launch { animate(from, target.toFloat()) { v, _ -> tapped = v } }
+            try {
+                pager.animateScrollToPage(target)
+            } catch (_: CancellationException) {
+                ensureActive()
+            }
+            drawn.cancel()
+            ahead = at - page
+            tapped = null
+            animate(ahead, 0f, animationSpec = tween(180, easing = SetupMotion.InOut)) { v, _ -> ahead = v }
         }
     }
 }
@@ -1625,9 +1673,9 @@ private fun LineList(
         AnimatedVisibility(moving != null, enter = gapOpens, exit = gapCloses) {
             val fades = Modifier.animateEnterExit(busFadesIn, busFadesOut)
             val drawn = lastWhile(moving != null, moving) ?: return@AnimatedVisibility
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                Rail(color, first = false, last = end, bus = true, here = false, fades)
-                Box(fades.weight(1f).padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth()) {
+                Box(Modifier.matchParentSize()) { Rail(color, first = false, last = end, bus = true, here = false, fades) }
+                Box(fades.padding(start = RAIL).padding(vertical = 8.dp)) {
                     BusesOnLine(drawn.buses, stringResource(R.string.buses_on_the_way))
                 }
             }
@@ -1637,8 +1685,9 @@ private fun LineList(
 
 private val RAIL = 48.dp
 private const val BUS_MOVE_MS = 260
-private val gapOpens = expandVertically(tween(BUS_MOVE_MS, easing = SetupMotion.InOut), Alignment.Top)
-private val gapCloses = shrinkVertically(tween(BUS_MOVE_MS, easing = SetupMotion.InOut), Alignment.Top)
+private val gapSize = tween<IntSize>(BUS_MOVE_MS, easing = SetupMotion.InOut)
+private val gapOpens = expandVertically(gapSize, Alignment.Top)
+private val gapCloses = shrinkVertically(gapSize, Alignment.Top)
 private val busFadesIn = fadeIn(tween(160, 100))
 private val busFadesOut = fadeOut(tween(120))
 
@@ -1663,7 +1712,7 @@ private fun LineSkeleton(color: Color) {
 private fun BusesOnLine(buses: List<LineBus>, where: String) {
     @OptIn(ExperimentalLayoutApi::class)
     FlowRow(
-        Modifier.padding(top = 4.dp),
+        Modifier.fillMaxWidth().animateContentSize(gapSize).padding(top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
