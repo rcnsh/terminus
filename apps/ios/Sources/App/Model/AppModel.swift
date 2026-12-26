@@ -76,6 +76,7 @@ final class AppModel {
     private var dayFrom: CLLocation?
     private var dayWaiting: DayAnswer?
     private(set) var removed: Removed?
+    private(set) var undoing: Set<String> = []
     private var leaving: [(item: DayPlan.Item, whole: [DayPlan.Item])] = []
     private var gone: [String: Gone] = [:]
     private var undone: [String: Gone] = [:]
@@ -331,6 +332,7 @@ final class AppModel {
         signalling = false
         askingMe = false
         removed = nil
+        undoing = []
         leaving = []
         (gone, undone, newestRemoval, newestUndo, newestList, skipped) = ([:], [:], [:], [:], [], nil)
         (takenOut, putBack) = ([:], [:])
@@ -911,6 +913,7 @@ final class AppModel {
         dropSecond()
         removed = nil
         let key = r.item.key
+        undoing.insert(key)
         undone[key] = gone.removeValue(forKey: key)
         KeptDay.putBack(key, on: undone[key]?.date ?? takenOut[key]?.date)
         let mine = pressed()
@@ -929,8 +932,10 @@ final class AppModel {
                     showPutBack(key)
                 }
                 applyPlan(a, from: mine)
+                if newestUndo[key] == mine { undoing.remove(key) }
             } catch {
                 guard gen == session else { return }
+                if newestUndo[key] == mine { undoing.remove(key) }
                 if newestRemoval[key] == removal {
                     undoFailed(key)
                     self.error = L("Couldn't put it back. Try again.")

@@ -323,7 +323,10 @@ internal fun MainScreen(
                                 val offline = state.target == Target.Plan && state.paired && state.error != null && !state.loading
                                 OfflinePlanOr(offline, shownCard, state.day) {
                                     AnswerCard(
-                                        withoutLocalUndo(shownCard, state.removed?.takeIf { !it.failed }?.item?.key),
+                                        withoutLocalUndo(
+                                            shownCard,
+                                            setOfNotNull(state.removed?.takeIf { !it.failed }?.item?.key) + state.undone(),
+                                        ),
                                         old,
                                         failed = state.updateRequired || state.error != null,
                                         vm::signal,

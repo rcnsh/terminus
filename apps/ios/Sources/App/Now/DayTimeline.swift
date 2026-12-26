@@ -31,14 +31,12 @@ struct DayTimeline: View {
     var body: some View {
         let removed = app.removed
         if !day.items.isEmpty || removed != nil {
-            let noteAt: Int? = removed.map { n in
-                n.before.flatMap { b in day.items.firstIndex { $0.key == b } } ?? min(n.at, day.items.count)
-            }
             VStack(alignment: .leading, spacing: 0) {
                 SectionLabel(L("Today")).padding(.bottom, 6)
-                ForEach(Array(day.items.enumerated()), id: \.element.key) { i, item in
-                    if i == noteAt, let removed { RemovedRow(note: removed) }
-                    if item.removable {
+                ForEach(rows(with: removed)) { row in
+                    switch row {
+                    case .note(let note): RemovedRow(note: note)
+                    case .item(let item) where item.removable:
                         SwipeAway(onRemove: { app.removeFromToday(item) }) {
                             DayRow(item: item, old: old) {
                                 Button {
@@ -56,15 +54,41 @@ struct DayTimeline: View {
                             }
                         }
                         .accessibilityAction(named: L("Remove %@ from today", shortName(item))) { app.removeFromToday(item) }
-                    } else {
-                        DayRow(item: item, old: old) { EmptyView() }
+                        .transition(.swap)
+                    case .item(let item): DayRow(item: item, old: old) { EmptyView() }.transition(.swap)
                     }
                 }
-                if noteAt == day.items.count, let removed { RemovedRow(note: removed) }
             }
             .padding(.top, top)
             .animation(.snappy, value: day.items.map(\.key))
         }
+    }
+
+    private enum Row: Identifiable {
+        case item(DayPlan.Item)
+        case note(AppModel.Removed)
+
+        var id: String {
+            switch self {
+            case .item(let item): item.key
+            case .note(let note): "removed \(note.item.key)"
+            }
+        }
+    }
+
+    private func rows(with removed: AppModel.Removed?) -> [Row] {
+        var rows = day.items.map(Row.item)
+        if let n = removed {
+            let at = n.before.flatMap { b in day.items.firstIndex { $0.key == b } } ?? min(n.at, rows.count)
+            rows.insert(.note(n), at: at)
+        }
+        return rows
+    }
+}
+
+extension AnyTransition {
+    fileprivate static var swap: AnyTransition {
+        .asymmetric(insertion: .opacity.animation(Motion.out(210, after: 90)), removal: .opacity.animation(Motion.out(90)))
     }
 }
 
@@ -137,7 +161,7 @@ private struct RemovedRow: View {
             guard (try? await Task.sleep(for: .seconds(20))) != nil else { return }
             withAnimation(still ? .easeOut(duration: 0.15) : .snappy(duration: 0.22)) { app.dismissRemoved(note.item.key) }
         }
-        .transition(.opacity)
+        .transition(.swap)
     }
 }
 

@@ -401,8 +401,8 @@ struct CardActions: View {
 
     var body: some View {
         let busy = app.signalling
-        let undoing = app.removed.flatMap { $0.failed ? nil : $0.item.key }
-        let all = (answer.card?.actions ?? []).filter { !($0.id == "reset" && $0.trip == undoing) }
+        let removed = app.removed.flatMap { $0.failed ? nil : $0.item.key }
+        let all = (answer.card?.actions ?? []).filter { !($0.id == "reset" && ($0.trip == removed || app.undoing.contains($0.trip))) }
         let both = all.filter { $0.id == "skipped" || $0.id == "away" }
         let skips = both.count > 1 ? both : []
         let actions = all.filter { a in !skips.contains(a) }
