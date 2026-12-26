@@ -77,6 +77,15 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         return model
     }
 
+    func testTheFormGoesOnToEachStepAndBackForADifferentEmail() async {
+        let model = await choosing()
+        XCTAssertTrue(model.forward)
+        let other = await waiting()
+        XCTAssertTrue(other.forward)
+        other.differentEmail()
+        XCTAssertFalse(other.forward)
+    }
+
     private func signedOut(_ token: String) async {
         await FakeServer.until("\(token) is given up") { FakeServer.asked(logout).map(\.token) == [token] }
     }

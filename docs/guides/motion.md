@@ -82,6 +82,11 @@ About 0.6 s. `d` is 1 going on and −1 going back.
 | Bottom buttons | Stay in place. A changed label or look cross-fades. | 200 | 0 | ease |
 | “Back” | Slides in from the leading edge, or out to it | 260 | 0 | out |
 
+On the phones, sign-in’s form moves as one piece from email to code to
+choice, by the first two rows with no gap. Its title cross-fades in 200.
+An error arrives from 4 above in 200 and what is below moves with it.
+So does a wrong pairing code on Android.
+
 ### Inside a step
 
 | Piece | Motion | Lasts | Curve |

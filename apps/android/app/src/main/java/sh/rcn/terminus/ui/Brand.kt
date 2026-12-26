@@ -1,5 +1,12 @@
 package sh.rcn.terminus.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -135,7 +142,19 @@ internal fun BackHeader(title: String, onBack: () -> Unit) {
         IconButton(onClick = onBack, modifier = Modifier.offset(x = (-12).dp)) {
             Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back))
         }
-        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.offset(x = (-12).dp).semantics { heading() })
+        val fade = tween<Float>(SetupMotion.Step.LOOK_MS, easing = SetupMotion.Ease)
+        AnimatedContent(
+            title,
+            Modifier.offset(x = (-12).dp),
+            transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) using SizeTransform(clip = false) { _, _ -> snap() } },
+            label = "title",
+        ) {
+            Text(
+                it,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.outOfReach(it != title).semantics { heading() },
+            )
+        }
     }
 }
 
