@@ -217,6 +217,38 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertNil(welcome.pairError)
     }
 
+    func testAFailedTryIsForgottenOnTheWayBackToWelcome() async {
+        FakeServer.reply(pairing, .init(status: 400, body: #"{"error":"that code is wrong or has expired"}"#))
+        welcome.pair("ABC234")
+        await FakeServer.until("it says why") { welcome.pairError != nil }
+        welcome.leavePairing()
+        XCTAssertNil(welcome.pairError)
+    }
+
+    func testARefusalThatComesAfterLeavingIsNotSaidButTheNextOneIs() async {
+        FakeServer.reply(pairing, .init(status: 400, body: #"{"error":"that code is wrong or has expired"}"#))
+        FakeServer.hold(pairing)
+        welcome.pair("ABC234")
+        await FakeServer.until("pairing") { FakeServer.waiting(pairing) == 1 }
+        welcome.leavePairing()
+        FakeServer.release(pairing)
+        await FakeServer.until("the refusal") { !welcome.pairing }
+        XCTAssertNil(welcome.pairError)
+        welcome.pair("DEF567")
+        await FakeServer.until("it says why") { welcome.pairError != nil }
+    }
+
+    func testARefusalIsSaidWhenPairingWasOpenedAgainBeforeItCame() async {
+        FakeServer.reply(pairing, .init(status: 400, body: #"{"error":"that code is wrong or has expired"}"#))
+        FakeServer.hold(pairing)
+        welcome.pair("ABC234")
+        await FakeServer.until("pairing") { FakeServer.waiting(pairing) == 1 }
+        welcome.leavePairing()
+        welcome.openPairing()
+        FakeServer.release(pairing)
+        await FakeServer.until("it says why") { welcome.pairError != nil }
+    }
+
     func testALinkThatHasExpiredSaysSoUntilTheNextStep() async {
         let setup = await setupWithItsAccount()
         FakeServer.reply(checking, .init(status: 400, body: #"{"error":"that code is wrong or has expired"}"#))

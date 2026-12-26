@@ -12,6 +12,7 @@ struct SetupClassesStep: View {
             model: model
         ) {
             SetupTimetableImport(model: model).arrives(2)
+            if let error = model.importError { SetupMessage(text: error).accessibilityIdentifier("classes.error") }
             SetupWeek(classes: classes, campus: model.campus, rising: seen).arrives(3)
         }
         .onAppear { seen = true }

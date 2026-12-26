@@ -78,6 +78,8 @@ data class AccountState(
     val busy: Boolean = false,
     val message: String? = null,
     val importing: Boolean = false,
+    val importError: String? = null,
+    val importErrorSeen: Boolean = false,
     val imported: ImportResult? = null,
     val sharedLink: String? = null,
     val choices: List<sh.rcn.terminus.TripChoice> = emptyList(),
@@ -143,6 +145,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearMessage() = _state.update { it.copy(message = null) }
+
+    fun importErrorSeen() = _state.update { it.copy(importErrorSeen = it.importError != null) }
+
+    fun clearImportError() = _state.update { it.copy(importError = null) }
 
     private var setupList: Pair<String, Deferred<SetupList>>? = null
 
@@ -379,7 +385,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val settled = store.token.takeIf { _state.value.newAccount == null }
         saver.flush()
         saver.held = true
-        _state.update { it.copy(importing = true, imported = null, message = null) }
+        _state.update { it.copy(importing = true, imported = null, message = null, importError = null) }
         importJob = saves.launch {
             val token = if (haveAccount()) store.token?.takeIf { it == settled || saver.owns(it) } else null
             if (token == null) {
@@ -408,7 +414,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(importing = false) }
                 val message = failure(e, token) ?: return@launch
                 importDone()
-                _state.update { it.copy(message = message) }
+                _state.update { it.copy(importError = message, importErrorSeen = false) }
             }
         }
     }
@@ -440,7 +446,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             Lang.noteAccount(app, local)
             edit(tell = false) { it.lang = local }
         } else if (Lang.followAccount(app, p.lang)) {
-            _state.update { it.copy(langChanged = true, message = null) }
+            _state.update { it.copy(langChanged = true, message = null, importError = null) }
         }
     }
 
@@ -449,7 +455,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         Lang.set(app, pref)
         Lang.noteAccount(app, pref)
         edit { it.lang = pref }
-        _state.update { it.copy(langChanged = true, message = null) }
+        _state.update { it.copy(langChanged = true, message = null, importError = null) }
     }
 
     fun langShown() = _state.update { it.copy(langChanged = false) }
@@ -478,7 +484,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setupLeft() {
         leave.over()
-        _state.update { it.copy(setupDone = false) }
+        _state.update { it.copy(setupDone = false, importError = it.importError.takeUnless { _ -> it.importErrorSeen }) }
     }
 
     private var startJob: Job? = null
@@ -538,7 +544,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelSignIn() {
         leaveSignIn()
-        _state.update { it.copy(signIn = null, busy = false) }
+        _state.update { it.copy(signIn = null, busy = false, message = null) }
     }
 
     fun sendSignIn(email: String, onSignedIn: () -> Unit) {

@@ -429,6 +429,7 @@ final class WelcomeModel {
     private var checking: String?
     private var checks = 0
     private(set) var signingIn = false
+    private var leftPairing = false
     private(set) var pairedIn: Int?
     var pairError: String?
     private var question: (code: String, account: String, visit: Int)?
@@ -476,8 +477,19 @@ final class WelcomeModel {
         AppModel.shared.starting = OnboardingModel.start()
     }
 
+    func openPairing() {
+        leftPairing = false
+        pairError = nil
+    }
+
+    func leavePairing() {
+        leftPairing = true
+        pairError = nil
+    }
+
     func pair(_ code: String) {
         guard !pairing, code.count == SignInCode.length, mayPair() else { return }
+        leftPairing = false
         signingIn = true
         pairError = nil
         pendingPair = nil
@@ -498,7 +510,7 @@ final class WelcomeModel {
                     app.tell(AppModel.notKept)
                 }
             } catch {
-                app.tell(failureMessage(error))
+                if !leftPairing { app.tell(failureMessage(error)) }
             }
         }
     }

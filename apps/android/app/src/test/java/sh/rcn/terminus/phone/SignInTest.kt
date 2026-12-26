@@ -199,6 +199,15 @@ class SignInTest {
         }
 
     @Test
+    fun aCodeRefusedBeforeBackingOutIsForgottenOnTheWay() =
+        phone(account = null) {
+            answer(entersCode(), 400, """{"error":"That code is not right."}""")
+            assertEquals("That code is not right.", state.message)
+            vm.cancelSignIn()
+            assertNull(state.message)
+        }
+
+    @Test
     fun aCodeRefusedAfterBackingOutSaysNothing() =
         phone(account = null) {
             val code = entersCode()

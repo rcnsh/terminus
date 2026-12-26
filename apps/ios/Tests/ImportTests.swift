@@ -21,4 +21,20 @@ import XCTest
         await FakeServer.quiet()
         XCTAssertEqual(FakeServer.asked(save).map(\.ifMatch), ["\"p2\""])
     }
+
+    func testAFailedImportIsKeptApartFromWhatEveryStepSays() async {
+        let line = "POST /api/me/import"
+        FakeServer.reply(line, .init(status: 400, body: #"{"error":"that is not a share link"}"#))
+        let setup = OnboardingModel()
+        await setup.load()
+        setup.link = "https://example.com"
+        let failed = await setup.importTimetable()
+        XCTAssertFalse(failed)
+        XCTAssertNotNil(setup.importError)
+        XCTAssertNil(setup.message)
+        FakeServer.reply(line, .init(body: #"{"profile":{"trips":[]}}"#, headers: ["etag": "\"p2\""]))
+        let imported = await setup.importTimetable()
+        XCTAssertTrue(imported)
+        XCTAssertNil(setup.importError)
+    }
 }

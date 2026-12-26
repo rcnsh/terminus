@@ -9,7 +9,7 @@ struct WelcomeFlow: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            WelcomeView(model: model, open: { path.append($0) })
+            WelcomeView(model: model, pairPageOpen: path.last == .pair, open: { path.append($0) })
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: Page.self) { page in
                     switch page {
@@ -19,6 +19,9 @@ struct WelcomeFlow: View {
                 }
         }
         .onChange(of: path.isEmpty, initial: true) { _, empty in deep = !empty }
+        .onChange(of: path) { before, now in
+            if before.last == .pair, now.isEmpty { model.leavePairing() }
+        }
     }
 }
 
@@ -53,6 +56,7 @@ extension View {
 
 struct WelcomeView: View {
     let model: WelcomeModel
+    let pairPageOpen: Bool
     let open: (WelcomeFlow.Page) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var still
@@ -110,7 +114,7 @@ struct WelcomeView: View {
         }
     }
 
-    private var message: String? { (model.pendingPair == nil ? model.pairError : nil) ?? app.signedOutReason }
+    private var message: String? { (model.pendingPair == nil && !pairPageOpen ? model.pairError : nil) ?? app.signedOutReason }
 
     @ViewBuilder private var actions: some View {
         VStack(spacing: 0) {

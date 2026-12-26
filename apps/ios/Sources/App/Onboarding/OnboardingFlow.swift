@@ -247,15 +247,7 @@ struct SetupPage<Content: View>: View {
                             .arrives(1)
                     }
                     content
-                    if let message = model.message {
-                        Text(message)
-                            .font(.subheadline)
-                            .foregroundStyle(Color.bad)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 14)
-                            .announced(message)
-                            .accessibilityIdentifier("setup.message")
-                    }
+                    if let message = model.message { SetupMessage(text: message).accessibilityIdentifier("setup.message") }
                     if let failure = model.accountFailure { SetupAccountFailed(model: model, failure: failure) }
                 }
                 .column(gutter: 20)
@@ -269,6 +261,19 @@ struct SetupPage<Content: View>: View {
         .allowsHitTesting(!model.finishing)
         .scrollDismissesKeyboard(.interactively)
         .onAppear { titleFocused = true }
+    }
+}
+
+struct SetupMessage: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(Color.bad)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 14)
+            .announced(text)
     }
 }
 

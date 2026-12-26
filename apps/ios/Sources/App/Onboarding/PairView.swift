@@ -70,7 +70,7 @@ struct PairView: View {
         .background(Color.page.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            model.pairError = nil
+            model.openPairing()
             focused = true
         }
         .sheet(isPresented: $scanning) {

@@ -124,10 +124,16 @@ final class OnboardingUITests: XCTestCase {
         link.tap()
         link.typeText("not a link")
         app.buttons["setup.next"].tap()
-        XCTAssertTrue(app.staticTexts["setup.message"].waitForExistence(timeout: 10))
+        let why = app.staticTexts["classes.error"]
+        XCTAssertTrue(why.waitForExistence(timeout: 10))
         XCTAssertTrue(link.exists)
+        let said = why.label
         dismissKeyboard(app)
         shot("setup-2-classes-error", app)
+        app.buttons["setup.back"].tap()
+        XCTAssertTrue(app.buttons["setup.later"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts[said].waitForExistence(timeout: 1), "the home step repeats it")
+        shot("setup-2-classes-error-back", app)
     }
 
     func testSignInWithTheCode() {
@@ -204,6 +210,15 @@ final class OnboardingUITests: XCTestCase {
         field.typeText("zz-zz zz")
         XCTAssertTrue(app.staticTexts["pair.error"].waitForExistence(timeout: 10))
         shot("pair-2-wrong", app)
+        let said = app.staticTexts["pair.error"].label
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["welcome.start"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts[said].waitForExistence(timeout: 1), "the welcome screen repeats it")
+        shot("pair-2-back", app)
+        app.buttons["welcome.pair"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("zz-zz zz")
+        XCTAssertTrue(app.staticTexts["pair.error"].waitForExistence(timeout: 10))
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
         let code = freshPairCode()
         field.typeText(String(code.prefix(3)))

@@ -18,6 +18,7 @@ final class OnboardingModel {
     private(set) var campus: Campus?
     var message: String?
     private(set) var importing = false
+    private(set) var importError: String?
     private(set) var imported: ImportResult?
     private(set) var unplaced: [Unplaced] = []
     var link = ""
@@ -121,7 +122,10 @@ final class OnboardingModel {
         let s = ProfileSaver()
         s.token = { [weak self] in self?.stillIn == true ? self?.account : nil }
         s.say = { [weak self] in self?.message = $0 }
-        s.onSaved = { [weak self] _, _ in self?.message = nil }
+        s.onSaved = { [weak self] _, _ in
+            self?.message = nil
+            self?.importError = nil
+        }
         s.onRejected = { AppModel.shared.rejected($0, reason: signedOutHere) }
         return s
     }()
@@ -301,6 +305,7 @@ final class OnboardingModel {
         importing = true
         imported = nil
         message = nil
+        importError = nil
         defer { importing = false }
         guard await waitForAccount() else { return false }
         await saver.flush()
@@ -313,7 +318,7 @@ final class OnboardingModel {
             unplaced = r.unplaced
             return true
         } catch {
-            message = failureMessage(error)
+            importError = failureMessage(error)
             return false
         }
     }

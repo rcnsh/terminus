@@ -113,6 +113,8 @@ function SignIn({ adding }) {
   const [busy, setBusy] = useState(false);
   const codeBox = useRef(null);
   const emailBox = useRef(null);
+  const shown = useRef(step);
+  shown.current = step;
   const sendLabel = adding ? t('Email me a code') : t('Email me a sign-in code');
 
   useEffect(() => {
@@ -163,7 +165,8 @@ function SignIn({ adding }) {
       await loadParts();
     } catch {
       dropTiming('start_tap_next_screen');
-      return setError(t("Couldn't reach terminus. Check your connection."));
+      if (shown.current === step) setError(t("Couldn't reach terminus. Check your connection."));
+      return;
     } finally {
       setBusy(false);
     }
@@ -295,6 +298,7 @@ function SignIn({ adding }) {
             class="btn ghost wide"
             onClick=${() => {
               setStep('login');
+              setError('');
               requestAnimationFrame(() => emailBox.current?.select());
             }}
           >${t('Use a different email')}</button>
