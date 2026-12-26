@@ -15,9 +15,7 @@
   body { width: 1280px; height: 360px; box-sizing: border-box; padding: 44px 56px 0; background: var(--bg); color: var(--ink); font-family: var(--font); overflow: hidden; }
 
   .kick { font: 600 13px/1 var(--font); letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
-  .head { display: flex; align-items: baseline; gap: 16px; margin-top: 14px; }
-  .big { font: 700 40px/1 var(--display); letter-spacing: -0.02em; }
-  .sub { font: 400 18px/1 var(--font); color: var(--muted); }
+  .big { margin-top: 14px; font: 700 40px/1 var(--display); letter-spacing: -0.02em; }
 
   .route { position: relative; margin: 74px 10px 0; height: 76px; }
   .seg { position: absolute; top: 0; height: 12px; border-radius: 6px; }
@@ -33,20 +31,19 @@
 </head>
 <body>
 <div class="kick">The code</div>
-<div class="head"><span class="big" id="total"></span><span class="sub" id="files"></span></div>
+<div class="big" id="total"></div>
 <div class="route" id="route"></div>
 <div class="langs" id="langs"></div>
 <script>
   const [scheme, data] = location.hash.slice(1).split('=');
   if (scheme === 'dark') document.documentElement.className = 'dark';
-  const { lines, files, parts, languages } = JSON.parse(atob(data));
+  const { lines, parts, languages } = JSON.parse(atob(data));
 
   const PARTS = { API: '#f57c1f', Website: '#2b9ad6', Android: '#34a853', Mac: '#8e44c9', iPhone: '#ec4fa0', 'Scripts and CI': '#d9a000' };
 
   const hundreds = (n) => (Math.round(n / 100) * 100).toLocaleString('en-GB');
   const kilo = (n) => `${(n / 1000).toFixed(1)}k`;
   document.getElementById('total').textContent = `${hundreds(lines)} lines of code`;
-  document.getElementById('files').textContent = `in ${files.toLocaleString('en-GB')} files, from the Worker to the iPhone`;
 
   const shown = parts.filter((p) => PARTS[p.name]);
   const sum = shown.reduce((s, p) => s + p.lines, 0);
