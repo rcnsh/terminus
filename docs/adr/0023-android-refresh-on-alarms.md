@@ -1,16 +1,36 @@
-# Android refreshes on alarms at the server's moments, and the app polls at a fixed pace
+# Schedule Android widget updates with alarms
 
-The Android widgets and the leave alerts have to stay true with no process running, through Doze, on a phone that gives the background no location. A bus that has left must not sit bright on the home screen, and a leave alert must fire on time. So the widget runs on one chain of alarms (`widget/Refresher.kt`), and leave alerts (`LeaveAlerts.kt`) ride on it, so the chain also runs with no widget while alerts or the live notification are on.
+Widgets and leave alerts must work without a running app. Doze can defer a
+queued WorkManager job for hours. A periodic job could leave a departed
+bus on screen for most of its interval.
 
-- **Network refreshes at the server's moments.** The answer says when it changes: the card's `nextChangeAt` (the bus leaves, the trip's next phase, going stale) and the plan's `refreshAt`. The refresh is an idle-safe alarm (`setWhileIdle`), never sooner than 15 s after the last (`MIN_GAP_MS`), or 60 s with no moment from the server. Doze lets such an alarm through at most every ~9 minutes. Without "Alarms & reminders" allowed it's inexact and can run a few minutes late, which is why the widget shows clock times: they stay true until then. The server leaves a late bus's sliding leave-by out of `nextChangeAt` until it's 30 s ahead, so fetching at it doesn't ask every few seconds.
-- **The alarm fetches there and then.** The broadcast keeps itself open (`finishAsync`, `goAsync`) and asks for `/api/me/next` alone; the offline day plan and the widgets showing a place or Nearby follow in a job once the lock is free (`extras`). The alarm's idle allowance is a few seconds, and a queued job can wait hours once Android's quota for prompt jobs runs out. Only with no network does it queue a job that waits for one, and it redraws meanwhile, so a stale answer dims (`redrawWhileWaiting`).
-- **Redraws without the network** at the moments the widget changes by itself: "Leave by" turning into "Leave now", the next stop on a ride, an answer going stale, the hour's sky changing, the offline line moving on through the day plan (`armRedraw`, `redrawAt`). These don't wake the phone. Only the refresh for alerts and the live notification does (`refreshAlarms`, `notifying`).
-- **An hourly floor job** in case an alarm is missed. It leaves the network alone while the answer is fresh and the next alarm is armed (`onTrack`).
-- **After a failure** it tries again through the alarm, 1, 2, 4, 8, then every 15 minutes (`retryDelay`), never before a 429's or 503's wait (`Quiet`). Waiting for the floor instead would leave the widget and the alerts quiet for as long as Doze stretches it.
-- **After a reboot, an app update, or a clock, timezone or locale change,** the alarms are armed again and the cached answer's leave alert with them (`RefreshReceiver`), since alarms are gone and the widget's text was formatted before the change.
-- **The background has no location.** The app doesn't ask for "Allow all the time", so a background refresh sends the last fix the app had, or none, and the server follows the timetable. A widget button that needs where you are (Nearby, a place) starts a short foreground service with the location type (`WidgetModeService`), which Android allows when a widget tap starts it.
-- **Nearby's minute counts need exact alarms.** An inexact alarm can run as late again as it is away, so a count would stand a minute or more behind; without exact alarms the widget shows clock times alone (`NearbyLayouts.minutes`). Inexact redraws step a third of the way at a time until within 25 s (`stepTo`). Turning off "Alarms & reminders" cancels exact alarms and stops the app with no broadcast, so an inexact backstop a little behind each exact redraw turns the counts back into clock times (`backstopAt`). Counting a minute down only redraws; the shared board is fetched again only when its times turn old or a bus shown goes (`boardRefetchAt`).
+One [refresh chain](../../apps/android/app/src/main/java/sh/rcn/terminus/widget/Refresher.kt)
+serves widgets, alerts and the live notification. Keep it active without
+a widget when either notification feature needs it.
 
-The app, while a tab is on screen and the app is in front, polls at fixed paces set by the API's caches: Now and Nearby every 30 s (`POLL_MS`), a Stops page every 15 s, the map's live buses every 5 s and an open stop's board every 15 s, the list of lines once a minute. The countdown ticks on the phone in between. Now doesn't follow the card's `nextChangeAt` or the plan's `refreshAt`: a leave time that keeps sliding (a late bus) moves them a few seconds on with every answer, so following them would poll every 5 s. The Mac and the server's trip engine wait 30 s too.
+| Event | Decision |
+| --- | --- |
+| `nextChangeAt` or `refreshAt` | Use an idle-safe alarm, at least 15 seconds after the last refresh. Allow 60 seconds without a server hint. Doze can stretch the gap to about nine minutes. |
+| Alarm fires | Fetch `/api/me/next` within the broadcast. Queue extra boards and the offline day after releasing the lock. Offline, redraw and queue a network job. |
+| Time or appearance changes | Redraw locally without waking the phone. Only alerts and the live notification need a waking refresh. |
+| Failed fetch | Retry after 1, 2, 4, 8, then 15 minutes. Respect a longer 429 or 503 wait. |
+| Missed alarm | An hourly fallback checks freshness and whether the next alarm is armed before fetching. |
+| Restart, update, clock, zone or locale change | Rearm refreshes and the cached leave alert. |
 
-We considered delayed WorkManager jobs for the refresh, which Doze defers for hours; one periodic job, which leaves a departed bus bright until it runs; and background location, which would ask more of the user than an answer to "which bus" is worth.
+## When the alarm may run late
+
+Nearby shows minute counts only with exact alarms. Revoking permission
+kills the process and cancels those alarms without a broadcast. An
+inexact backup redraw restores clock times. A minute tick only redraws.
+A departing bus or stale board can trigger a fetch.
+
+Use the last location or none in background. A widget tap can start a
+short foreground location service. Always-on location would ask too much
+for an occasional trip.
+
+## While a tab is visible
+
+Poll Now and Nearby every 30 seconds, boards every 15, live map positions
+every five and the line list every minute. Count down locally between
+requests. Following every sliding leave-by in the foreground could fetch
+every five seconds. [Feed limits](../operations/feed-limits.md)

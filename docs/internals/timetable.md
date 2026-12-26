@@ -1,0 +1,222 @@
+# From a timetable to today's destinations
+
+A share link selects lessons. The calendar decides which of them run
+today. The profile adds the trips the person entered, and the day's
+[trip record](trips.md) says which ones still matter. Only then can
+the [answer engine](answers.md) choose a stop and a bus.
+
+## Following an import
+
+Take `https://nusmods.com/timetable/sem-1/share?CS2040=TUT:W11,LEC:2`.
+[parseShareUrl](../../apps/api/src/timetable/nusmods.ts) extracts
+semester 1, tutorial W11 and lecture 2. It expands lesson type
+abbreviations and matches class numbers as strings. `hidden` and `ta`
+affect the NUSMods view. Special terms `st-i` and `st-ii` are semesters
+3 and 4. The parser accepts HTTPS NUSMods links up to 2,000 characters.
+
+`resolveTrips` validates up to 15 distinct module codes before requesting
+module JSON from the NUSMods API. The Worker asks for a day's edge caching
+and allows eight seconds per fetch. A link gives a semester but no year.
+`termsForImport` prefers a current or upcoming occurrence and can fall
+back to the last one. Only if **every** module is missing does the
+resolver try that second term. Never combine successful rows from two
+academic years into one import.
+
+| Result | What to check |
+| --- | --- |
+| Missing | A 404 or no timetable for that semester. Check the year and module |
+| Failed | A request error, unreadable reply or other unsuccessful HTTP status. Preserve the working timetable |
+| Online | Empty venue, or one starting E-LEARN, ONLINE, TBA or ZOOM. No campus trip |
+| Unresolved | No mapped venue or a mapped walk over 1,500 m. The latter carries `offCampus` |
+| Matched | Keep day, start and optional end, venue, stop and any lesson week rules |
+
+The times are `HHMM` strings. Store minutes from Singapore midnight.
+Sort by weekday, start time and destination before applying the
+100-entry imported list limit. `dropped` counts the excess. The whole
+[profile](accounts.md) also has a byte limit. A module with no matching
+lesson selection can yield no trips even if its timetable downloaded.
+A failed fetch returns 502. If there are neither resolved trips nor
+unresolved venues, the import returns 422 without saving. Missing
+modules alone need not prevent a save. Even a list of only unresolved
+venues can replace the imported trips with an empty list. Check
+[the save path](../../apps/api/src/accounts/me.ts) as well as
+[import tests](../../apps/api/test/nusmods.test.js) before
+changing the interpretation of a link.
+
+## Does this lesson run?
+
+[calendar.ts](../../apps/api/src/timetable/calendar.ts) computes the
+Singapore date before looking up the latest term start. At 00:10 on
+Monday the UTC date still says Sunday. Use `sgtDate` and `sgtMidnight`
+for both the lesson and its trip key's day.
+
+| Weeks from an ordinary semester's start, counting from 1 | Teaching week |
+| --- | --- |
+| 1–6 | 1–6 |
+| 7 | Recess |
+| 8–14 | 7–13 |
+| 15 | Reading |
+| 16–17 | Exams |
+| After exams | Vacation until another term begins |
+
+Special terms have six instructional weeks without recess. A tutorial
+with `weeks: [1, 3, 5, 7]` runs in the eighth calendar week. A dated
+lesson instead uses its own inclusive start and end. Count weeks from
+that start, following an explicit list if present, otherwise
+`weekInterval`. The dated form can run outside the ordinary teaching
+weeks. A holiday suppresses both forms.
+
+The sources are NUSMods semester dates and Singapore public holidays.
+Add university-only holidays such as Well-Being Days to
+[nus-days.json](../../apps/api/data/nus-days.json) and deploy. Both
+imported lessons and shuttle hours consult this list. Buses use Sunday
+hours. Neither automatic refresh changes these local decisions.
+
+### What if the calendar stops updating?
+
+The [bundled file](../../apps/api/data/calendar.json) comes from the
+[weekly scrape](../../apps/api/scripts/data/fetch_calendar.py).
+[calendarsync.ts](../../apps/api/src/timetable/calendarsync.ts) also
+refreshes `calendar:data` in KV weekly so a quiet period between deploys
+doesn't exhaust coverage. Requests and Trip wakes use the newer data
+where the copies overlap. They can use a recent local copy, or, where
+enabled, a D1 copy under 45 minutes old while KV refreshes.
+
+The refresh checks real dates, Monday starts within the academic year,
+semester numbers 1–4, plain holiday names, at least four semesters and
+five holidays. It refuses a known semester moving over three days or
+more than three future holidays disappearing in the covered span.
+A failed KV read must fail the refresh, because treating it as an empty
+calendar could lose earlier years. On failure look for `cron calendar`
+and a retry the next day. Deploy a newer corrected bundle for a genuine
+large move.
+
+Merging retains years a source stops listing. A future holiday inside
+the new coverage can be withdrawn. The coverage end allows three weeks
+after the last term but stops before the next expected academic year,
+52 weeks from the latest semester 1 start. Health reports the source
+and coverage. The warning threshold is 45 days.
+
+Past coverage, weekly imported lessons can continue every week unless
+their term is known to have ended. Dated lessons keep their own dates.
+A semester 1 import can then try the new academic year before the old
+one. Test a year boundary, a removed holiday and a failed read with
+[calendar](../../apps/api/test/calendar.test.js) and
+[sync](../../apps/api/test/calendarsync.test.js) tests.
+
+## Building the day
+
+[classesOn](../../apps/api/src/timetable/profile.ts) combines four
+sources and sorts them by arrival time. Only imported lessons use the
+teaching calendar. A manual Monday entry still runs on a Monday holiday.
+A usual trip resolves its favourite by key and weekday. A one-off
+matches the exact date. The latter two allow an hour at the place,
+capped at midnight.
+
+`classKey` joins weekday, arrival minute and destination. Changing the
+label alone doesn't create a different trip. Suppress skipped entries.
+An arrival can mark a trip done early. At 15 minutes after its start
+an unfinished class stops being the next trip. A missed class can
+still need a new bus but cannot supply the assumed origin for the
+following class.
+
+An imported class can let out early. For planning, subtract 30 minutes
+from its end, keeping at least 15 minutes after the start. A missing
+end defaults to an hour after the start before this adjustment. Manual
+entries keep their stated end. For example, an imported 10:00–12:00
+lecture can give a trip home from 11:30. To stay later the rider can
+choose a later bus.
+
+### Which way now?
+
+- The first class starts from home if known. Between classes, start
+  from the preceding room unless the rider has gone home.
+- A gap strictly longer than `gapHours` can insert a trip home if the
+  next destination differs from home. Switch back to planning for
+  class an hour before it starts. A skipped gap trip cancels that
+  assumption. A recorded return home still counts even in a short gap.
+- After the last class offer the way home if configured and unskipped.
+  A completed return stays in Today. A one-off added afterwards starts
+  at home. Without a location, the ride's arrival plus ten minutes
+  can establish a return. Without a planned bus the fallback is an
+  hour after class ends.
+- The active day extends to cover early or late items. Allow 90 minutes
+  before the first and 45 after the last effective end, even if the
+  profile's usual hours are shorter. [next.ts](../../apps/api/src/answer/next.ts)
+  also considers whether an evening location is still on campus.
+
+[dayPlan](../../apps/api/src/timetable/day.ts) builds Today. It can
+use a known ride or plan for the next class. Otherwise only the next
+class uses the current location. Later ones use the expected origin
+and can reuse arrivals under two minutes old. On a miss they use the
+same [gate](feeds.md) as the card. A failed leave calculation leaves
+the row visible. The whole list can be reused within the same minute
+for the same account, profile, day record, clock, preferences, rough
+location and language. This is separate from the two-minute allowance
+for an individual later board.
+
+These background calculations don't count as separate
+answers in analytics. Run [day-feed](../../apps/api/test/day-feed.test.js)
+and [list-age](../../apps/api/test/list-age.test.js) with multiple
+remaining classes when changing this path.
+
+## How a room becomes a walk
+
+The NUSMods module replies inspected for about 600 venues contained
+no usable coordinates. `venueToStop` looks up the full code in
+[venues.json](../../apps/api/data/venues.json), then the building
+(AS3 for AS3-0307), then that prefix without trailing digits.
+`venueStops` reads the current set every time an account plans a trip.
+A timetable saved before a route correction benefits on the next read.
+
+The first stop is the import and search default. Another can qualify
+within 100 m of the shortest walk. Opposites are added separately, so
+two building stops can give four boarding choices. A separately mapped
+room can keep a different stop if its building doesn't use it. On the
+way out, each origin gets its own walk. On the way in, compare the ride
+plus the walk from the actual alighting stop. Standing at a second stop
+300 m from the room does not count as reaching class.
+
+There are limits to this precision. The general destination lookup
+uses a single stop for a building when it has no room walk to compare.
+On a ride the arrival line can use the usual stop's room walk. For a
+class, `timingFor` needs an arrival and a room walk no longer than
+20 minutes. Three minutes to spare is on time, less is tight and a
+negative margin is late.
+
+### Fixing a bad walk
+
+From MD6 to PGP, a straight distance adjusted for detours gives 508 m.
+The paths take 771 m. [walk.ts](../../apps/api/src/answer/walk.ts)
+recognises a mapped building within 80 m when no shuttle stop is closer.
+Its `out` table gives routed paths and the resolver adds crossings.
+Elsewhere use the stop's typical detour or routed stop-to-stop distance.
+The three paces are 1.1, 1.3 and 1.5 m/s. The [answer](answers.md)
+uses the same walks for boarding and walking the whole way.
+
+[Residences](../../apps/api/src/answer/residences.ts) allow 30 m for
+indoor GPS drift. Use the residence's own stops and allow at least
+the path from the building or the distance from the fix, whichever is
+longer. Where a home stop serves that residence, `homeWalkMin` covers
+the lift, stairs or far block even with a fix beside a shelter. Preserve
+the relative extra walk to other stops. The phone needn't report a room.
+
+[walk_routes.py](../../apps/api/scripts/data/walk_routes.py) starts
+with [venues-base.json](../../apps/api/data/src/venues-base.json) and
+OpenStreetMap paths. Join all path nodes within 40 m to avoid taking
+a long detour through a single entrance. Beyond 120 m from any path
+there is no reliable snap. Steps cost 1.6 times their length. Paths
+cannot come out shorter than a straight line. Outlying room positions
+fall back to the building, and a suspicious doubling of an established
+building walk can retain the previous values.
+
+Path length misses steep climbs and awkward crossings. Students leave
+LT21 via S17 or LT27 even though University Hall looks nearer. To
+correct a building, replace its stop list with the ones people use in
+[venue-stops.json](../../apps/api/data/src/venue-stops.json), including
+the reason in `why`. From `apps/api` run
+`python3 scripts/data/walk_routes.py` and review the generated file
+with the override. Order matters because the first entry is the default.
+Check [venue stops](../../apps/api/test/venue-stops.test.js),
+[walking](../../apps/api/test/walk.test.js) and
+[home](../../apps/api/test/home-residence.test.js) together.

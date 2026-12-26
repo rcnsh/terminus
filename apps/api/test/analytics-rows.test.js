@@ -213,8 +213,8 @@ test('the dev stub answers every query the dashboard makes, but the last, the ET
   }
 });
 
-test('docs/analytics.md has a section for every kind of row', () => {
-  const doc = readFileSync(new URL('../../../docs/analytics.md', import.meta.url), 'utf8');
+test('docs/operations/analytics.md has a section for every kind of row', () => {
+  const doc = readFileSync(new URL('../../../docs/operations/analytics.md', import.meta.url), 'utf8');
   const headed = new Set([...doc.matchAll(/^#+ .*$/gm)].flatMap(([h]) => [...h.matchAll(/`([a-z]+)`/g)].map((m) => m[1])));
   const missing = Object.keys(ROWS).filter((k) => !headed.has(k));
   assert.deepEqual(missing, [], 'a heading naming each kind in backticks, as "## Trip signals (`signal`)"');

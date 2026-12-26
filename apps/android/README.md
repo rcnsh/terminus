@@ -1,102 +1,134 @@
 # terminus for Android
 
-Home-screen widgets and a small app, in Kotlin with Compose and Glance.
-Android 12 or later.
+Kotlin, Compose and Glance for Android 12 or later. The app has five
+tabs, a MapLibre campus map and optional leave reminders. Pair with
+a QR code, a typed code or a `https://terminus.run/pair` link.
 
-- **Widgets:** a compact one that says when to leave, one with buttons for
-  your favourites, and "Buses near you": the nearest stop's buses at any
-  size (from 4×2 up, beside the stop across the road), with their arrival
-  times and where each stops next. Times are clock times ("11:48"), worked
-  out once per fetch, with a countdown the phone ticks for a bus in the next
-  hour, so the widget only redraws when a bus is due or the times turn old.
-  They refresh themselves through the day.
-- **App:** Now · Nearby · Stops · Map · Settings along the bottom. Now has
-  the same answer and the search; Nearby has the stops around you as their
-  signs; Stops has what's coming at a stop and where a service's buses are
-  along its line. Optional heads-up notifications before you need
-  to leave, and a live notification.
-- **Map:** the campus with every route in its colour (maplibre-compose), live
-  buses for the service picked, and a sheet for each stop. The street map
-  file is downloaded once to the phone and read from there; until it's
-  there, routes and stops show on a plain map.
-- **Pairing:** scan the QR code on the account page, or type the code. The app
-  handles `https://terminus.run/pair` links.
+The three home-screen widgets show when to leave, favourite destinations
+or nearby buses. From 4×2, the nearby widget includes the opposite stop.
+It draws clock times once per fetch and lets Android count down the next
+hour. Redraw only when a bus is due or the times go stale.
 
-## Run it
+## Run against the stub
 
-```bash
-./gradlew :app:installStableDebug                                   # against terminus.run
-./gradlew :app:installBetaDebug                                     # against beta.terminus.run
-./gradlew :app:installStableDebug -PapiBase=http://localhost:8787   # against the dev stub (debug builds only)
-./gradlew :app:assembleStableDebug -Pbenchmark -PapiBase=http://localhost:8787   # to time it (docs/performance.md)
-adb reverse tcp:8787 tcp:8787                                       # so the phone can reach it
-./gradlew :app:ktfmtFormat                                          # format the Kotlin (ktfmt; ktfmtCheck in CI)
-./gradlew :app:ktfmtCheck :app:lintStableDebug :app:testStableDebugUnitTest :app:compileBetaDebugKotlin   # what CI runs, with the
-./gradlew :app:assembleStableRelease :app:assembleBetaRelease       # release builds (R8)
+Start [the stub](../../docs/guides/development.md). Use Java 21 and run
+these commands in this directory before opening the app.
+
+```sh
+adb reverse tcp:8787 tcp:8787
+./gradlew :app:installStableDebug -PapiBase=http://localhost:8787
 ```
 
-There are two apps from the same code (product flavors). **stable** is
-`sh.rcn.terminus`, on Google Play and the website. **beta** is
-`sh.rcn.terminus.beta`, "terminus beta", with the icon inverted and BETA by
-the name. It uses `beta.terminus.run` and its own accounts, and installs
-beside the stable app.
+For [benchmarks](../../docs/guides/performance.md), assemble with
+`:app:assembleStableDebug -Pbenchmark -PapiBase=http://localhost:8787`.
 
-Settings, About, Developer switches the server among the ones built in: the
-site's two addresses and, in a debug build, the dev stub (through `adb
-reverse`, or from the emulator). It's always there in debug and beta builds;
-in a stable release, tap the version seven times. The stub keeps its own
-sign-in, so a real account's token never goes to it.
+### Connect to a deployed site
 
-### Dependencies are locked and checked
+| Install with `./gradlew` | Package | Default server |
+| --- | --- | --- |
+| `:app:installStableDebug` | `sh.rcn.terminus` | `terminus.run` |
+| `:app:installBetaDebug` | `sh.rcn.terminus.beta` | `beta.terminus.run` |
 
-Every resolved version is pinned in `app/gradle.lockfile` (plus
-`buildscript-gradle.lockfile` and `settings-gradle.lockfile` for the plugins),
-and every downloaded file's SHA-256 is in `gradle/verification-metadata.xml`:
-a build fails on an artefact whose bytes or version changed. Each group comes
-only from the repository that publishes it (`settings.gradle.kts`), and the
-wrapper checks Gradle's own download (`distributionSha256Sum`). After changing
-a version in `gradle/libs.versions.toml`, write them again from the
-repository's root. Dependabot edits only the build files, so on its PRs the
-`android deps` workflow (`.github/workflows/android-deps.yml`) runs the same
-script and pushes the result to the PR's branch; run it by hand for a PR the
-workflow didn't finish:
+Beta installs alongside stable and has its own accounts.
 
-```bash
-scripts/android-deps.sh 42   # PR #42, in its own worktree under build/
-scripts/android-deps.sh      # this checkout, after a hand edit
+Each flavour ships one site. Debug builds add the stub through
+`adb reverse` or the emulator host. A fixed `-PapiBase` build offers only
+that address. Settings → About → Developer is visible in debug and beta
+builds. Tap the version seven times in stable releases. The stub uses its
+own sign-in. See [Servers.kt](app/src/main/java/sh/rcn/terminus/Servers.kt)
+and [addresses](../../docs/operations/addresses.md).
+
+## Test a change
+
+Run `./gradlew :app:ktfmtFormat` and the [Android CI checks](../../docs/guides/testing.md#native-checks).
+
+[app/build.gradle.kts](app/build.gradle.kts) checks arm64 release sizes for
+the whole APK, dex, native libraries and resources. Investigate growth
+before raising `largestApkKb` and explain any increase in the commit.
+Both flavours need release builds to exercise R8 and resource shrinking.
+
+Keep testable logic outside composables. The JVM tests declare fixtures,
+resources and Kotlin source text as Gradle inputs. Add any new files
+they read at run time or a cached pass can hide a change.
+
+[RealPhone](app/src/test/java/sh/rcn/terminus/phone/RealPhone.kt) runs
+the real view model, Store and notifications with replies under test
+control. Use it for a press followed by replies in the wrong order.
+Keep `isReturnDefaultValues` and the android, androidx and kotlinx test
+stand-ins. [WalkTest](app/src/test/java/sh/rcn/terminus/phone/WalkTest.kt)
+splits 300 random seeds across four classes because Gradle schedules
+whole classes per fork. Run all four with
+
+```sh
+./gradlew :app:testStableDebugUnitTest --tests '*.WalkTest*'
 ```
 
-It writes the lockfiles and the hashes from an empty Gradle home, as a fresh
-CI runner starts: Gradle only records what it downloads, and a warm cache
-leaves out files a cold runner fetches, so CI then fails now and then. It
-checks each new hash against the SHA-1 its repository publishes, stops on a
-hash that changed for a version already listed, and adds the `-linux`,
-`-osx` and `-windows` jars of `aapt2` (one per system; Gradle records only
-this machine's). Then it builds as CI does from another empty home and
-leaves the changes for you to review, printing the commands that commit and
-push them.
+Put each phrase in [English](app/src/main/res/values/strings.xml) and
+[Chinese](app/src/main/res/values-zh/strings.xml). Escape apostrophes
+as `\'`. Lint checks for missing translations.
 
-A release build without the `TERMINUS_*` key properties comes out unsigned,
-never signed with the debug key, so a build that missed the key can't pass
-for a release. A build made with `-PapiBase` uses that address alone,
-whatever was chosen before. `-PapiBase` only changes debug builds, so a stray property in
-`~/.gradle/gradle.properties` can never ship a release that talks to a
-laptop. The beta's `versionName` comes from release-beta.sh (`-PbetaVersion`,
-the next stable version's pre-release, numbered by commit).
+## Update dependencies
 
-The Play bundle keeps every language (`bundle.language.enableSplit = false`):
-Chinese can be chosen in the app whatever the phone's language. The APKs are
-split per CPU type (MapLibre's native code is about 4.5 MB a type) with native
-code compressed (a third the size), and the split is off while building the
-bundle, since AGP refuses a bundle with splits on, so release.sh builds them
-in separate runs.
+After editing `gradle/libs.versions.toml`, run
+[android-deps.sh](../../scripts/android-deps.sh) from the repository root.
+The [Dependabot workflow](../../.github/workflows/android-deps.yml) does
+this on its own PRs. Use the PR number if that run failed.
 
-The unit tests read the same answer fixtures as the API's tests
-(`fixtures/answers`).
+```sh
+scripts/android-deps.sh      # this checkout
+scripts/android-deps.sh 42   # PR 42 in a worktree under build/
+```
+
+Allow about 15 minutes. Review the changes before using the printed
+commit and push commands.
+
+1. Gradle writes the app and plugin locks and `gradle/verification-metadata.xml`.
+   Start from an empty Gradle home. A warm cache misses downloads that
+   a fresh CI runner needs and may include local signing properties.
+2. [android_deps.py](../../scripts/android_deps.py) checks new hashes
+   against published SHA-1s, rejects changes to known hashes and covers
+   `aapt2` for Linux, macOS and Windows.
+3. A second empty home verifies the build with R8 and `resolveAll`.
+   [ADR 0028](../../docs/adr/0028-ci-jobs-split-by-what-they-hold.md)
+   explains why Gradle never gets the push token.
+
+The wrapper pins Gradle itself with `distributionSha256Sum`.
+
+Keep both repository lists in [settings.gradle.kts](settings.gradle.kts)
+aligned because plugin management runs first. Google Maven supplies
+Android, Google and AndroidX groups. Maven Central supplies the rest,
+including Kotlin plugin markers and the ktfmt jar. The root
+[build file](build.gradle.kts) uses `apply false` to pin AGP's built-in
+Kotlin version and overrides vulnerable plugin and lint dependencies.
+
+Keep `kotlin-stdlib-common` excluded. It is empty from Kotlin 1.9.20
+and only stays in the graph while the lock pins `kotlin-stdlib`.
+Regenerating the lock would drop it and break the next build.
+
+### Maven Central returns 429
+
+[gradle.properties](gradle.properties) raises resolution attempts to six
+with a 2 s initial backoff. Gradle reads the internal
+`org.gradle.internal.repository.max.tentatives` and
+`org.gradle.internal.repository.initial.backoff` through `systemProp.`
+or `-D`. Network retry flags don't reach dependency resolution.
+Check against a 429 response after a Gradle upgrade because
+`ErrorHandlingModuleComponentRepository` can change those names.
+
+## Packaging and push
+
+- Without `TERMINUS_*` signing properties a release stays unsigned.
+  Releases ignore `-PapiBase`. [release-beta.sh](../../scripts/release/release-beta.sh)
+  sets `-PbetaVersion` from the next stable version and commit count.
+- Keep both languages in the Play bundle (`bundle.language.enableSplit = false`)
+  so people can choose Chinese on an English phone.
+- Build APKs separately from the bundle. Splitting by CPU and compressing
+  MapLibre's native libraries saves space, but AGP refuses bundles with
+  CPU splits enabled.
 
 Push (Firebase Cloud Messaging) needs the Firebase app's config at
 `app/google-services.json`, downloaded from the terminus Firebase project.
-Each flavor reads the entry for its own package, so the beta has push once
+Each flavour reads the entry for its own package, so the beta has push once
 `sh.rcn.terminus.beta` is added to the project and the file downloaded again.
 It's kept out of git; the build reads it into `BuildConfig.FIREBASE_*` and the
 app sets Firebase up in code (no Google Services Gradle plugin). Without it the
@@ -105,11 +137,34 @@ refresh, no push. The dev stub pushes for real when
 `.private/fcm-service-account.json` is present, and `GET /__stub/push` lists
 the devices that registered.
 
-## How it's built
+## Requests and storage
 
-When the widgets and alerts refresh, and how often the app asks: ADR
-[0023-android-refresh-on-alarms](../../docs/adr/0023-android-refresh-on-alarms.md).
-What else looks odd but is deliberate:
+[Api.kt](app/src/main/java/sh/rcn/terminus/Api.kt) gives background
+requests 2 s to connect, 7 s to read and 9 s overall to fit a broadcast.
+Cancellation disconnects the exchange. Keep new POSTs out of
+`harmlessTwice` until a replay is safe. HttpEngine can repeat a request
+on a broken reused connection. A fixed-length body prevents rewinding
+a request that could create a second account.
+
+[ProfileSaver](app/src/main/java/sh/rcn/terminus/ProfileSaver.kt) groups
+stepper changes over 400 ms. Preserve unknown profile fields and replay
+only local changes on a 412. Check a lost reply with a read. Never resend
+a possibly successful write just because its reply failed.
+
+`TokenRoom.before` checks for 256 kB free and a usable Keystore key
+before consuming a code. Store commits the encrypted token synchronously
+so process death after pairing can't lose it. Check both token and
+request order before caching a result. A widget can finish after the app.
+Keep WorkManager's custom initialisation so a full disk delays background
+work without preventing the app from opening.
+
+## Screens and permissions
+
+See [ADR 0023](../../docs/adr/0023-android-refresh-on-alarms.md) for
+widget and alert scheduling. Follow [window sizes](../../docs/guides/window-sizes.md)
+for rails, panes and compact headers.
+
+### Activity and links
 
 - **The activity is never recreated for dark mode or the language**
   (`onConfigurationChanged`), so Compose redraws with no blank screen.
@@ -122,6 +177,9 @@ What else looks odd but is deliberate:
   version, but not when Play installed it (`installedFromPlay`): Play
   updates it itself, and gets a release only after review, so the site's
   version would be announced early.
+
+### Drawing the screen
+
 - **Theme** (`ui/Brand.kt`). `surfaceVariant` differs from every container
   colour: Material picks a card's text colour by matching its background in
   the scheme, and a tie with `surfaceVariant` turns every card's text grey.
@@ -138,6 +196,9 @@ What else looks odd but is deliberate:
   `BusLayers` reads the frame clock, so a sliding bus redraws three layers
   and not the map. A screen reader can't reach the stops or buses, so the
   map says so and offers the same as a list on the Stops tab.
+
+### Navigation and gestures
+
 - **Back** between a page and the one under it is Android's own
   cross-activity animation (AOSP's `DefaultCrossActivityBackAnimation`),
   drawn by `PageStack` (`ui/Peel.kt`) rather than by a transition, so the
@@ -150,6 +211,51 @@ What else looks odd but is deliberate:
   effect keyed on a flag: the loop ending and a touch starting it again
   inside one frame leave the flag as it was, and a pull would stay at
   "Checking…" for good.
+
+### Setup and sheet motion
+
+[Motion](../../docs/guides/motion.md) has the timings shared with the web
+and iPhone. `SetupMotion` holds them in plain Kotlin. A `Piece` says how far
+along it is at a time in milliseconds.
+
+- **One clock.** `Moves` runs the current move. Pieces read it while drawing
+  in a `graphicsLayer`, so moving recomposes nothing. Starting the next move
+  puts the last one at its end.
+- **The new screen draws in its usual frame.** `App` names the screen
+  (`Showing`) and starts the move (`SetupMotion.between`) in the composition
+  that draws it. The waits `start_tap_next_screen`, `onboarding_step` and
+  `onboarding_first_card` therefore keep their meaning. That frame draws two
+  screens ([measured cost](../../docs/reports/performance/README.md#setup-motion-on-android)).
+- **The old screen** stays composed until it is gone (`Moves.leaving`), with
+  its last values and no input. A tap on one leaving over the new screen,
+  as with Back from sign-in or pairing, ends the move. A part made `inert`
+  gives up focus only if it holds it, so the next step's heading keeps the
+  focus it asks for.
+- **Backgrounds.** The tabs' `Scaffold` has none, so the leaving screen shows
+  under Now. The `Surface` behind every screen supplies the page colour.
+- **Setup's buttons** are one row outside the steps in `OnboardingScreen`.
+  The current step supplies its label and look through `StepBar`.
+- **What starts no move.** The last screen is remembered, not saved, so a
+  launch, a restored process and a recreated activity (a new language or
+  text size) stay still. A resized window is handled in place and a move
+  carries on. Phones under 600 wide stay upright. Adding an email from
+  Settings, giving up a sign-in, signing out, opening setup from the tabs
+  and ending setup on another tab are cuts. So is everything with animations
+  off (`animationsOff()`).
+- **In a wide window** the road's bus is cut off at the sky's leading edge
+  until it drives in, because the rail sits beside the sky.
+- **The map's sheet** (`ui/OpenSheets.kt`). The last stop or bus stays drawn
+  while leaving (`drawn`). Each opening is a new sheet (`opened`), so one
+  opened during the slide starts afresh. One dragged off is already below
+  the edge and isn't seen leaving. A leaving sheet, like the closing
+  Elsewhere search, takes no taps or keys and is hidden from TalkBack
+  (`outOfReach`).
+- **Today's rows** (`ui/TodaySlots.kt`). A removed class and its Undo line
+  share one slot, so one fades into the other in place. An expired line
+  stays in the list as `folding` until it has shrunk away.
+
+### Permissions and account changes
+
 - **Location.** After two refusals Android stops showing its dialog. The
   app tells that from a dialog closed with Back by whether Android would
   have explained itself before the ask and whether the dialog paused the
@@ -160,7 +266,7 @@ What else looks odd but is deliberate:
   asked for with a token that's gone, so nothing of the old account lands
   after.
 
-Glance, which draws the widgets, has limits the layouts work round:
+## Glance widget limits
 
 - A `Row` or `Column` holds at most 10 children, so gaps are padding
   rather than Spacers, long lists sit in nested Columns, and a row has at
@@ -185,7 +291,9 @@ Glance, which draws the widgets, has limits the layouts work round:
 
 ## Where things are
 
-| | |
+Paths below start in [the app package](app/src/main/java/sh/rcn/terminus).
+
+| Source | Responsibility |
 | --- | --- |
 | `Api.kt` | The API client and the answer types |
 | `MapData.kt`, `MapFiles.kt`, `ui/MapScreen.kt` | The map: its data, what it keeps for offline, and the screen |

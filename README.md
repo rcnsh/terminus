@@ -75,175 +75,38 @@ It updates through the day and goes quiet in the evening. The app has five tabs:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/diagram-dark.webp">
-  <img alt="How it fits together. Live, when someone asks (cached): the NUS shuttle feed (arrivals 15 s a stop, live buses 5 s a service), LTA DataMall (public buses, for accounts that turn them on) and NUSMods (your timetable). Refreshed weekly: the NUS calendar and public holidays, OpenStreetMap walking paths and route lines, and the Protomaps street map. All feed one Cloudflare Worker (apps/api), which does all the thinking and keeps D1, the edge cache, Durable Objects, KV and R2, a cron and email. It sends one card from /api/me/next, and push, to the Android app and widgets, the Mac menu bar app, and the website and web app." src="docs/readme/diagram-light.webp" width="100%">
+  <img alt="The Cloudflare Worker combines live shuttle and public bus arrivals with a timetable, calendar and campus map. It sends one trip card to Android, iPhone and Apple Watch, Mac and the web." src="docs/readme/diagram-light.webp" width="100%">
 </picture>
 
-The Worker does all the thinking, and caches the NUS feed for 15 seconds per stop. Every client shows the same ready-made card
-from `/api/me/next` (when to leave, which bus, when you arrive) and only counts
-down the clock itself, so no screen ever shows a stale "4 min".
-
-| Path | What |
-| --- | --- |
-| [`apps/api`](apps/api) | Cloudflare Worker: the API, accounts (D1), the cron monitor, and the website. API docs at [/docs](https://terminus.run/docs). |
-| [`apps/web`](apps/web) | Landing page, account page, the web app (Now, Nearby, Stops, the campus map, Settings), privacy and pairing pages. HTML and Preact components with no build step, served by the Worker. |
-| [`apps/android`](apps/android) | Home-screen widgets (compact, with places, and buses near you) and the app: Now, Nearby, Stops, the campus map, Settings. |
-| [`apps/macos`](apps/macos) | Menu bar app, with the campus map in a window. |
-| [`apps/ios`](apps/ios) | iPhone app and widgets: Now, Nearby, Stops, the campus map, Settings, a Live Activity, and an Apple Watch app. Approved by App Review, not released publicly; the final build is resubmitted for review before release. |
-
-More in [docs/architecture.md](docs/architecture.md), and in depth in
-[docs/internals.md](docs/internals.md).
+The Worker picks the trip and sends every client the same card. The apps
+count down to the times on it. [Follow a trip](docs/architecture.md) or
+[browse the maintainer guides](docs/README.md).
 
 ## Quickstart
 
-Node 22.18 or later and pnpm (the version is pinned in `package.json`).
+Run the site with fake buses and a test account. You need Node 24, pnpm
+(the version in `package.json`) and Python 3 for the tests.
 
-```bash
+```sh
 pnpm install
-pnpm check                            # API tests and typecheck: no network, no keys
-pnpm lint                             # oxlint; warnings fail
-node apps/api/scripts/dev/dev-stub.mjs    # the Worker and website with fake buses on :8787
+pnpm check
+pnpm lint
+node apps/api/scripts/dev/dev-stub.mjs
 ```
 
-Open http://localhost:8787 and sign in as `you@u.nus.edu` with the code the
-stub prints. The stub needs no keys. Its options (`PORT`, `STUB_HOST`,
-`STUB_NOW`, `STUB_HOURS`, `STUB_TLS`, `CLASS_IN_MIN`) are described at the
-top of [`apps/api/scripts/dev/dev-stub.mjs`](apps/api/scripts/dev/dev-stub.mjs).
-
-Against the live NUS feed, with `cf dev`:
-
-```bash
-cd apps/api
-cp .dev.vars.example .dev.vars        # fill in; never commit it
-pnpm dev
-```
-
-## Configuration
-
-The Worker's config is [`apps/api/cloudflare.config.ts`](apps/api/cloudflare.config.ts):
-one config, two Workers (`terminus`, and `terminus-beta` with `--mode beta`),
-each with its own D1, KV, R2 bucket, rate-limit namespaces and Analytics
-Engine dataset. [`wrangler.config.ts`](apps/api/wrangler.config.ts) only sets
-the website directory (`../web/public`). Every binding is typed in
-[`src/types.ts`](apps/api/src/types.ts) (`Env`); only `KV` is required at run
-time, and `/api/health` says what's missing.
-
-Secrets go in `apps/api/.dev.vars` locally (template:
-[`.dev.vars.example`](apps/api/.dev.vars.example)) and on the Worker with
-`cf workers secrets update`. Their values aren't in this repository.
-
-| Secret | Declared | What |
-| --- | --- | --- |
-| `NEXTBUS_AUTH_BASE` | yes | uNivUS host for the guest token |
-| `NEXTBUS_PROXY_BASE` | yes | uNivUS bus proxy |
-| `NEXTBUS_PROXY_API_KEY` | yes | Sent as `x-api-key` to the proxy |
-| `NEXTBUS_HTD_API`, `NEXTBUS_APP_API` | yes | Headers for the token request |
-| `NEXTBUS_APP_VERSION` | yes | Current uNivUS release string. KV `config:appVersion` overrides it |
-| `ALERT_EMAIL` | yes | Where outage alerts and feedback go |
-| `HEALTH_TOKEN` | yes | Operator token (`x-health-token`): dashboard, `/api/health?probe=1` |
-| `FCM_SERVICE_ACCOUNT` | yes | Firebase service account JSON, for Android push |
-| `VAPID_PRIVATE_KEY` | yes | Web Push key, a P-256 JWK (`apps/api/scripts/deploy/vapid-key.mjs`) |
-| `LTA_ACCOUNT_KEY` | no | LTA DataMall key, for public buses. Unset: shuttles only |
-| `ANALYTICS_TOKEN` | no | Lets the dashboard query Analytics Engine |
-| `TIMELAPSE_TOKEN` | no | Opens `/api/timelapse/*` for the machine that renders videos |
-| `SCRAPE_TOKEN` | no | Opens `/api/admin/appversion` for the weekly scrape (repo secret `TERMINUS_SCRAPE_TOKEN`), so it sends the uNivUS version the Worker found |
-| `HEARTBEAT_URL` | no | Pinged after every cron run (healthchecks.io), so a stopped cron is noticed. Unset: no ping |
-| `NEXTBUS_DEVICE_ID` | no | 16 hex characters. Unset: one is made and kept in KV |
-| `NEXTBUS_REQUESTED_BY`, `NEXTBUS_SECURED_REQUEST` | no | Sent if set; not required upstream |
-
-"Declared" secrets are listed with `bindings.secret()` in the config, so
-`cf deploy` keeps them. The others are optional, so a site deploys without them.
-
-Plain variables, set in the config:
-
-| Variable | What |
-| --- | --- |
-| `EMAIL_FROM` | Sender for sign-in mail (a domain onboarded to Email Sending) |
-| `CF_ACCOUNT_ID` | Account owning the Analytics Engine dataset |
-| `PUBLIC_ORIGIN` | The site's origin. Set on the beta; default `https://terminus.run` |
-| `LINK_ORIGIN` | Origin for links in emails, if not `PUBLIC_ORIGIN` |
-| `MOVE_PAGES` | `on`: pages on the old address redirect to the new one |
-| `AE_DATASET` | Analytics Engine dataset the dashboard reads. Default `terminus` |
-| `TIMELAPSE_ENABLED` | `on` lets the timelapse recorder poll (KV `config:timelapse` overrides) |
-
-Bindings:
-
-| Binding | Type |
-| --- | --- |
-| `DB` | D1: accounts, sessions, profiles ([`migrations/`](apps/api/migrations)) |
-| `KV` | KV: tokens, calendar, feed state, runtime config |
-| `FILES` | R2: app builds, `latest.json`, the appcast, the street map, timelapse days |
-| `TRIPS`, `TIMELAPSE`, `FEED_GATE` | Durable Objects (`Trip`, `TimelapseRecorder`, `FeedGate`) |
-| `AE` | Analytics Engine dataset |
-| `EMAIL` | Email Sending |
-| `RL_AUTH`, `RL_PUBLIC`, `RL_ME`, `RL_MAIL`, `RL_ANON`, `RL_ANON_IP`, `RL_PAIR`, `RL_MAP` | Workers rate limiting |
-| `ASSETS` | The website, `apps/web/public` |
-
-Runtime switches in KV, changed without a deploy: `config:appVersion`,
-`config:minClient` (oldest app version served), `config:timelapse`, and
-`config:collect:*` (the dashboard's switches for the statistics collected,
-all off until turned on).
-
-## Deployment
-
-`main` isn't deployed automatically. From `apps/api`, signed in with
-`cf auth login`:
-
-```bash
-pnpm run deploy         # stable: terminus.run
-pnpm run deploy:beta    # beta: beta.terminus.run
-```
-
-Use `pnpm run deploy`, not `pnpm deploy`, which is a pnpm built-in. Each runs
-[`scripts/deploy/predeploy.mjs`](apps/api/scripts/deploy/predeploy.mjs) (refuses
-uncommitted changes in `apps/api` or `apps/web/public`, then runs
-`pnpm check`), applies pending D1 migrations with `cf d1 migrations apply`,
-then runs `cf deploy` (`--mode beta` for the beta). Migrations must be
-additive; see [internals.md](docs/internals.md).
-
-Check a deploy builds without sending anything:
-
-```bash
-pnpm exec cf deploy --dry-run
-```
-
-On a new Cloudflare account, create the resources, put their ids and names
-in `cloudflare.config.ts`, then set the secrets:
-
-```bash
-pnpm exec cf d1 create --name terminus
-pnpm exec cf kv namespaces create --title terminus
-pnpm exec cf r2 buckets create --name terminus
-pnpm exec cf workers secrets update NEXTBUS_AUTH_BASE --worker terminus --type secret_text --text '…'
-```
-
-Email Sending needs the Workers Paid plan and the sender's domain onboarded
-under Email Service in the dashboard. The custom domains in the config are
-the project's; replace them with your own, and `EMAIL_FROM` with them.
+Open [localhost:8787](http://localhost:8787) and sign in as `you@u.nus.edu`
+with the code printed in the terminal. No feed keys needed.
+[Stub options and screenshots](docs/guides/development.md) ·
+[Contributing](.github/CONTRIBUTING.md)
 
 ## Clients
 
-| | Build | Details |
-| --- | --- | --- |
-| Android | `cd apps/android && ./gradlew :app:installStableDebug` | [apps/android](apps/android/README.md) |
-| Mac | `cd apps/macos && ./build.sh` | [apps/macos](apps/macos/README.md) |
-| Web | none: served from `apps/web/public` by the Worker | [apps/web](apps/web/README.md) |
+[Web](apps/web/README.md) · [Android](apps/android/README.md) ·
+[Mac](apps/macos/README.md) · [iPhone and Apple Watch](apps/ios/README.md)
+· [Worker](apps/api/README.md)
 
-Point a debug client at the dev stub: `-PapiBase=http://localhost:8787` plus
-`adb reverse tcp:8787 tcp:8787` on Android, `TERMINUS_API_BASE=http://localhost:8787`
-on the Mac.
-
-Releases are cut on a Mac that holds the signing keys, with
-`scripts/release/release.sh` (betas:
-`scripts/release/release-beta.sh <x.y.z-beta.n>`), once the Worker serving
-that version is deployed. It runs the tests; builds one Android APK per CPU
-type and the signed Mac DMG with its Sparkle appcast; uploads them to R2;
-then tags the commit and publishes the GitHub release. `--dry-run` builds
-into `build/dry-run/`. The signing keys are kept outside the repository, so
-a build without them comes out unsigned (Android) or ad-hoc signed (Mac).
-The campus street map goes to R2 with the **map tiles** workflow or
-`scripts/map-tiles.sh`.
-
-See [CONTRIBUTING.md](.github/CONTRIBUTING.md) to send a change.
+The iPhone app has passed App Review but isn't public yet. The final
+build goes back for review before release.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/loc-dark.webp">

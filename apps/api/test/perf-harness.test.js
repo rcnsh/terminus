@@ -402,7 +402,7 @@ test('the link takes no target but this machine', () => {
     assert.throws(() => createLink({ profile: PROFILES.wifi, target }), /use 127\.0\.0\.1/, target);
 });
 
-test('the two profiles are what docs/performance.md says, and a wrong name is refused', () => {
+test('the two profiles are what docs/guides/performance.md says, and a wrong name is refused', () => {
   assert.deepEqual(PROFILES, {
     wifi: { rttMs: 20, downBitsPerSecond: 30_000_000, upBitsPerSecond: 15_000_000 },
     slow4g: { rttMs: 150, downBitsPerSecond: 1_600_000, upBitsPerSecond: 750_000 },

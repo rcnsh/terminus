@@ -102,13 +102,13 @@ const STUB = Number(o.port);
 const LINK = STUB + 1;
 const PARTS = join(o.out, 'parts');
 const stopAt = performance.now() + Number(o.minutes) * 60_000;
-if (!existsSync(o.apk)) refuse(`no APK at ${o.apk}: build it first (docs/performance.md, Android)`);
+if (!existsSync(o.apk)) refuse(`no APK at ${o.apk}: build it first (docs/guides/performance.md, Android)`);
 mkdirSync(PARTS, { recursive: true });
 const MEASURED_APK = join(resolve(o.out), 'measured.apk');
 copyFileSync(o.apk, MEASURED_APK);
 const commit = buildIn(execFileSync('unzip', ['-p', MEASURED_APK, 'classes*.dex'], { maxBuffer: 256e6 }).toString('latin1'));
 if (!commit)
-  refuse(`${o.apk} is not a benchmark build, so it may call terminus.run: build it with -Pbenchmark (docs/performance.md, Android)`);
+  refuse(`${o.apk} is not a benchmark build, so it may call terminus.run: build it with -Pbenchmark (docs/guides/performance.md, Android)`);
 const apk = createHash('sha256').update(readFileSync(MEASURED_APK)).digest('hex');
 
 class OutOfTime extends StopTaking {}

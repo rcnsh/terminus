@@ -8,7 +8,7 @@ So the object copies the record to a D1 row (`trip_days`) after every change, an
 - **No row means ask the object.** A row is trusted only when it is there for today, so a missing one costs time and never an answer.
 - **A tap waits for its row.** Otherwise the next card, on this device or another, could miss it. The wait runs beside the answer, so it shows only when it is the longer of the two.
 - **A row the object couldn't write is its to repair.** With `TRIP_ROWS` on no card asks the object, so a failed write books a wake 5 minutes on, until it is written. The table is also emptied 10 minutes after the switch goes on, as a write that failed while it was off left an older row that nothing marked.
-- **It takes two deploys**, with `TRIP_ROWS` off, then on. During a deploy old and new code run side by side, and an object in use may keep its old code for five minutes. Old code changes the day without writing the row. The first deploy only writes rows; once no old code is left and a new Singapore day has begun, every row is whole. The steps are in [releasing.md](../agents/releasing.md).
+- **It takes two deploys**, with `TRIP_ROWS` off, then on. During a deploy old and new code run side by side, and an object in use may keep its old code for five minutes. Old code changes the day without writing the row. The first deploy only writes rows; once no old code is left and a new Singapore day has begun, every row is whole. The steps are in [deployment](../operations/deployment.md#trip-rows).
 
 Rejected:
 

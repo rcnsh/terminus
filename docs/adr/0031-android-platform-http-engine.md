@@ -1,26 +1,44 @@
-# The Android app uses the platform's HttpEngine, and HttpURLConnection where there is none
+# Use Android’s platform HTTP engine
 
-Android's requests went through `HttpURLConnection`, which speaks HTTP/1.1 only: calls sent together each open a connection, and each new connection costs two round trips before the request (TCP, then TLS). It also shares one pool of connections with MapLibre, whose downloads can push the app's out. It was kept because it adds nothing to the APK and behaves the same on every phone.
+[Http.kt](../../apps/android/app/src/main/java/sh/rcn/terminus/Http.kt)
+opens HTTP/2 connections with `HttpEngine` on Android 14+ and Android
+12–13 with S extension 7. Fall back to `HttpURLConnection` when unavailable
+or startup fails. Crash reporting stays independent of the engine.
+MapLibre has its own client.
 
-`Http.open` (`Http.kt`) now gives connections from `android.net.http.HttpEngine`: HTTP/2, so everything the app asks terminus.run shares one connection, in a pool of its own. It is part of Android from 14, and of Android 12 and 13 once their system modules are up to date (S extension 7). A phone without it, or one whose engine fails to start, gets `HttpURLConnection` as before.
+The platform engine shares a dedicated connection across parallel calls.
+Bundling OkHttp would add roughly 161 KB, Cronet 3.5 MB. In ten emulator
+runs at 150 ms round trip with TLS, Get started fell from 1,110 to 779 ms
+and first run from 1,602 to 1,272 ms. At 20 ms both stayed within two frames.
 
-Measured on an emulator through the harness's link with real TLS and a 150 ms round trip (ten runs each): Get started to the next screen went from 1,110 to 779 ms, and a first run from 1,602 to 1,272. On Wi-Fi (20 ms) both stayed within a frame or two.
+## Preserve request behaviour
 
-- `HttpEngine.openConnection` returns an `HttpURLConnection`, so `Api.kt` and `MapFiles.kt` read replies as they did, and headers, the 426 and cancelling by `disconnect()` are the same code.
-- Its connections throw a class of the platform's own that is not `android.net.http.NetworkException` (`HttpEngine` wraps only what `openConnection` itself throws), so `Http.plain` reads the `net::ERR_…` name in the message and gives the `java.net` error that `Servers.unreached` and the request log know. Certificates are checked by Android under the app's own network security config with either client.
-- It ignores the connect timeout, and the read timeout until the reply starts, so `Http.status` ends a request with no reply within the read timeout, connecting included. A phone with a signal but no way through gives up after 10 s rather than 8, or 7 rather than 2 for a fast request. Once a reply has started the read timeout works, and the deadlines over the whole request (20 s and 9 s) hold.
-- Giving up on a request leaves the engine's connection open, and the next request would go down it and fail too: when a phone's connection had gone silent, two requests in a row waited out their 10 s where `HttpURLConnection`, which closes the socket, lost one. So when `Http.status` gives up, the engine that request was opened on is replaced (`EngineClient.gaveUp`), unless it has been already. A reply that starts and then goes silent partway through its body does the same (`Http.reading`, round every body read, the map's files included). A request the app cancels, or one cut by a caller's own deadline, does not: that would drop a good connection each time someone left a screen. The platform refuses to shut an engine down while a request runs on it, so the old one is asked every 10 s until its last request has ended.
-- A change of network ends requests, so a GET cut off that way is asked once more (`Http.steady`); a save is not repeated. On an emulator (Android 37.1, a server on the Mac through the emulator's own Wi-Fi and mobile data), requests still connecting ended whether the phone joined Wi-Fi or left it (`ERR_NETWORK_CHANGED`). Requests already waiting for a reply finished as normal when it joined and ended when it left, as Android closes the lost network's connections (`ERR_CONNECTION_ABORTED`). The second ask waits 250 ms: leaving Wi-Fi, one sent within 50 ms was cut off too or found no network, and one after 75 ms or more got its answer. A real phone was not tried.
-- It follows no redirects (`EngineClient.open`). Left to itself the engine sends the session token, and a save's body, on to whatever host a redirect names; `HttpURLConnection` follows one too, but leaves the token out for another host and never sends a save again on a 307 or 308. Nothing the app calls answers it with a redirect (an old API path gives an app 426), so one now reads as an error with that status.
-- The user agent is set to the system client's, since the API reads the platform from it when `x-terminus-client` is missing.
-- HTTP/3 is on in the beta only (`BuildConfig.HTTP3`), as a trial. The harness can't show what it gains, so the times real phones send decide whether stable gets it: compare `3.13.0-beta.1`, which has it off, with `3.13.0-beta.2` ([analytics.md](../analytics.md)). Stable builds the engine as before.
-  - The engine is told the site speaks HTTP/3 (`addQuicHint`). It keeps nothing between launches, so without the hint every launch would start on HTTP/2, and the start is where a round trip counts. With it, the first request of a launch went over HTTP/3 to a public server that offers it; without it, four in a row went over HTTP/2.
-  - The engine opens TCP beside it, so a network that drops UDP costs a few unanswered packets and no time. Through the harness's link with real TLS and a UDP port that never answers, a launch's first request took 507 ms with HTTP/3 and 508 without (150 ms round trip, 8 runs each), and 99 and 101 (20 ms, 10 runs each).
-  - The one case that got worse: when the TCP connection is cut as it opens, as Android does when the network changes, and UDP is silent too, the request waits 4 s for HTTP/3 to give up and then fails as `ERR_QUIC_PROTOCOL_ERROR`. `Http.plain` reads that as a change of network, so a GET is asked once more and is answered at 4.4 s; a save is not repeated.
-  - Not tried: a network that lets UDP through and then stops without changing.
-  - The trial assumes 0-RTT stays off for the zone (Cloudflare: Speed, Settings, Protocol Optimization, "0-RTT Connection Resumption"; off by default). Look at that switch before HTTP/3 goes on in stable, and look again before anyone turns it on. With it on, a phone coming back may send a GET before the handshake is done, and someone on the network's path can record that and send it again, without being able to read it or its reply. Cloudflare takes GET, HEAD and OPTIONS that way, never POST.
-    - A replay matters because some of the app's GETs change state on the server. `GET /api/me/next` marks a class as reached, keeps or drops the trip's plan and sets its next wake, all from the place in the request, so a copy sent later could leave a wrong plan or wake until the next card. `GET /api/me/day` can write the day's trip row the first time that day. Both can count how full the buses they looked at are, once per bus, stop and half hour, so a copy adds nothing there. Every GET with a session can move its `last_seen` (and the user's) forward, and counts towards the rate limits. The app's other GETs only read.
-    - The app can't rule it out itself. Chromium has a switch (`disable_tls_zero_rtt`), but Android's `HttpEngine` offers no way to set it: neither its builder nor `QuicOptions` has one, from Android 14 to 37.2. If 0-RTT is ever wanted, the Worker has to refuse those two GETs with a 425 when Cloudflare marks them `Early-Data: 1`; nothing reads that header today.
-- Crash reports keep `HttpURLConnection`, so they still go out if the engine is what crashed. MapLibre has its own client and still uses HTTP/1.1.
+| Case | Decision |
+| --- | --- |
+| Redirect | Refuse it. An automatic redirect could forward a token or save body to another host. |
+| No headers | Enforce the read timeout from connect. The engine can ignore connect and initial read timeouts. Keep the overall 20 s and fast 9 s deadlines. |
+| Silent connection | Replace the engine after a status or body timeout. Wait for in-flight calls to finish before shutdown. Cancellation and caller deadlines leave it alone. |
+| Network change | Translate platform errors for the existing retry logic. Retry GET once after 250 ms. Never repeat a save. |
+| Identity | Keep the platform user agent and the app's certificate checks. |
 
-OkHttp speaks HTTP/2 on every phone but adds about 161 KB to the download, for phones that are mostly served already. Cronet bundled with the app adds about 3.5 MB.
+On Android 37.1 the emulator dropped connecting requests on a network
+change. Retries within 50 ms could also fail. This timing hasn't been
+checked on a phone.
+
+## HTTP/3 trial
+
+Beta sets `BuildConfig.HTTP3` and hints that the host supports QUIC.
+The hint matters because the engine forgets between launches. TCP opens
+in parallel. With silent UDP the first request measured 507 vs 508 ms
+at 150 ms RTT (eight runs), 99 vs 101 ms at 20 ms (ten runs).
+
+When TCP also drops during connection, QUIC takes four seconds to fail.
+A retried GET completed at 4.4 seconds. UDP failing midway without a
+network change remains untested. Compare beta.1 and beta.2 on real
+devices in [analytics](../operations/analytics.md#http3-against-http2).
+
+**Keep Cloudflare 0-RTT off** and check the zone before extending this
+trial. Early data can be replayed. `GET /api/me/next` can change a plan,
+arrival state and alarms. `GET /api/me/day` can initialise the day's row.
+Android exposes no switch to prevent early data. Enabling it would first
+require the Worker to reject these early requests with 425.

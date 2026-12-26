@@ -1,50 +1,26 @@
 # Arrival-time model
 
-Can terminus say when a bus will come more accurately than NUS's feed
-does? This is what was found, what was built to answer it, and what it
-needs before it answers anyone. The backtest's numbers are in
-[eta-backtest.md](eta-backtest.md).
+The model estimates arrivals alongside NUS on the stable site. Riders
+still see the feed's predictions. See the [backtest](../reports/eta-backtest.md)
+and [criteria for switching](#before-it-answers-anyone).
 
-## How terminus gets bus data now
+## Where the observations come from
 
-- **The feed.** NUS's uNivUS bus proxy (`NEXTBUS_PROXY_BASE`), with a
-  public guest token (`src/feeds/auth.ts`). `src/feeds/fms.ts` is the only reader of its
-  shape: `normalize()` turns a stop's `ShuttleService` reply into arrivals
-  (`etaS`, the plate, crowding, the berth: `-S` runs starting at a terminus,
-  `-E` ending there), and `normalizeBuses()` turns `ActiveBus` into raw
-  positions (lat, lon, heading, speed, plate). The feed's arrival times are
-  whole minutes, and a bus's position moves about every 15 to 20 s.
-- **On request, not on a schedule.** Arrivals are read per stop when someone
-  asks, through a 15 s edge cache (`TTL.arrivalsMs`) and the feed gate (one
-  upstream call per key per window, every data centre); live buses per
-  service through a 5 s cache. `src/map/buses.ts` places each bus on its route
-  line with a track (`follow`), and `/api/buses` draws it at a stop or
-  halfway between two (`sectionOf`), so the public `along` is quantised.
-- **The one poller** is the timelapse recorder (`src/map/timelapse.ts`,
-  `src/map/timelapsedo.ts`): every service's buses every 30 s, 06:30 to 00:30,
-  through `getBuses()`, bounded by
-  [agents/feeds.md](agents/feeds.md). It keeps each bus's
-  own track position (metres along its line, not the drawn spot), from
-  tracks it keeps itself.
+Use the [recorder](map.md) and predictions already fetched for riders.
+The [feed limits](../operations/feed-limits.md) prohibit adding a poller.
+The public map rounds positions to stops and half-sections. Use the
+recorder’s own tracks for the distance travelled.
 
-## What history already exists
+| Source in production | What to use |
+| --- | --- |
+| R2 `timelapse/YYYY-MM-DD.json.gz` | `DayFile` samples about every 30 s, with plate, position and metres along the route |
+| Analytics Engine `board` | Each bus on a fetched shuttle board while `eta` collection is on. Match plate, stop, service and `etaS` at fetch time. Account for sampling (`_sample_interval`). |
+| Analytics Engine `arrival` | Up to eight arrivals at the chosen stop per answer. The clock starts at answer time, up to a cache window late. Score only before the first `board` row to avoid duplicates (`askedOnce`). |
+| R2 `eta/YYYY-MM-DD.json` | `EtaDay` errors as `[service, etaS, errS, hour]` during `eta` collection |
 
-All of it is in production, none of it in the repo:
-
-| What | Where | Shape | Since |
-| --- | --- | --- | --- |
-| Where every bus was, every 30 s | R2 `timelapse/YYYY-MM-DD.json.gz` | `DayFile`: per sample, each bus's plate, position and metres along its line | Since the recorder was turned on (stable site) |
-| What the feed predicted | Analytics Engine, `blob1 = 'board'` | every bus on every shuttle board the Worker fetches from NUS, once per call: plate, stop, service, `etaS`, timed from the fetch (`analytics.ts` `logBoard`); only while the operator collects `eta`; sampled at high volume (`_sample_interval`) | AE keeps about 3 months |
-| What the feed predicted, before the boards | Analytics Engine, `blob1 = 'arrival'` | per answer, up to 8 arrivals at the chosen stop, timed when the answer was made, so up to a cached board's age after the fetch (`analytics.ts`, "the segment-time seed"). Scored only before the first `board` row (`eta.ts` `askedOnce`), since both ask the same questions | AE keeps about 3 months |
-| How wrong the feed was | R2 `eta/YYYY-MM-DD.json` | `EtaDay` rows `[service, etaS, errS, hour]` (`src/ops/eta.ts`) | Only while the operator collects `eta` |
-
-There is nothing in D1 or KV, and the repo's only real trace is
-`test/fixtures/bus-trace.jsonl`: 15 minutes of four services.
-
-So a new logger isn't needed, and CLAUDE.md rule 2 forbids one in the
-Worker (["Don't add another poller"](agents/feeds.md)). Positions are the recorder's;
-predictions are what users were already shown. This work reads those two,
-and adds no call to NUS.
+Analytics Engine keeps about three months. D1 and KV hold no history.
+The [test trace](../../apps/api/test/fixtures/bus-trace.jsonl) covers
+15 minutes and four services.
 
 ## The model (`src/ops/etamodel.ts`)
 
@@ -87,7 +63,7 @@ beyond the language.
    only once it could be known (the reading that showed its end), so no
    answer sees anything from after it was asked. Scored, but not in the
    blend: on production days it is worse than gated history alone
-   ([eta-backtest.md](eta-backtest.md), round 3).
+   ([eta-backtest.md](../reports/eta-backtest.md), round 3).
 6. **The feed corrected.** The feed's time plus a correction for that
    service at that horizon from the training data (`biasOf`, `biasS`): its
    median error, unless adding that would have more buses come over a
@@ -215,32 +191,33 @@ files give the same report.
 
 ### On production data
 
-```bash
-cd apps/api
-# Recorded days, from the stable site's R2 bucket:
-pnpm exec cf r2 object get terminus/timelapse/2026-10-20.json.gz --file /tmp/day-2026-10-20.json.gz
-pnpm exec cf r2 object get terminus/timelapse/2026-10-21.json.gz --file /tmp/day-2026-10-21.json.gz
-# The feed's predictions, from Analytics Engine's SQL API (ANALYTICS_TOKEN, CF_ACCOUNT_ID), as it answers:
-curl -s "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/analytics_engine/sql" \
-  -H "Authorization: Bearer $ANALYTICS_TOKEN" \
-  --data "SELECT blob1 AS kind, blob6 AS plate, blob2 AS stop, blob3 AS svc, blob9 AS berth, double1 AS eta, timestamp FROM terminus
-          WHERE blob1 IN ('arrival', 'board') AND blob6 != '' AND timestamp > NOW() - INTERVAL '3' DAY" > /tmp/ae.json
-node scripts/probes/eta_backtest.mjs --day /tmp/day-2026-10-20.json.gz --predictions /tmp/ae.json \
-  --day /tmp/day-2026-10-21.json.gz --predictions /tmp/ae.json --out /tmp/backtest.md
+From `apps/api` choose two completed recording days within Analytics
+Engine retention. List keys with
+`pnpm exec cf r2 objects list --bucket-name terminus --prefix timelapse/ --per-page 1000`.
+Use the same time range for predictions. For example, for two consecutive
+Singapore days, include the UTC day before the first and through the
+overnight end of service.
+
+```sh
+first=2026-12-22
+last=2026-12-23
+for day in "$first" "$last"; do
+  pnpm exec cf r2 objects get "timelapse/$day.json.gz" --bucket-name terminus > "/tmp/day-$day.json.gz" || exit 1
+done
+pnpm exec cf analytics-engine sql query --body "
+  SELECT blob1 AS kind, blob6 AS plate, blob2 AS stop, blob3 AS svc,
+         blob9 AS berth, double1 AS eta, timestamp, _sample_interval AS w
+  FROM terminus WHERE blob1 IN ('arrival', 'board') AND blob6 != ''
+    AND timestamp >= '2026-12-21 00:00:00' AND timestamp < '2026-12-24 00:00:00'
+  FORMAT JSON" > /tmp/ae.json
+node scripts/probes/eta_backtest.mjs --day "/tmp/day-$first.json.gz" --predictions /tmp/ae.json \
+  --day "/tmp/day-$last.json.gz" --predictions /tmp/ae.json --out /tmp/backtest.md
 ```
 
-The Cloudflare login on the owner's Mac can read both: `cf r2 objects
-list --bucket-name terminus --prefix timelapse/ --per-page 1000` (without
-`--per-page` it lists 20 keys and doesn't say there are more) and `cf r2
-objects get <key> --bucket-name terminus > <file>` for the days, and its OAuth token
-(`oauth_token` in `cf`'s config file) for the SQL API, with
-`_sample_interval AS w` added to the query to weight sampled rows. Every
-day then goes in with `--walk-from`.
-
-Each `--day` keeps only the predictions inside its own recording window,
-each cached answer once, so one predictions file can serve every day. With
-two days or more, the last is the test. Analytics Engine samples at high
-volume; the backtest scores the rows it has, each once.
+The predictions file must contain a JSON object with a `data` array.
+Each `--day` selects its own recording window and counts a cached answer
+once. With multiple days the last tests the model. Use `--walk-from`
+with a date to test each day against its preceding 28 days.
 
 ### From the public API (`scripts/probes/record_eta.mjs`)
 

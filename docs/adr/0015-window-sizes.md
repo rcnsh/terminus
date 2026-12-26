@@ -8,4 +8,4 @@ The height only makes the top of the page compact. A window under 500 tall is sh
 
 Phones themselves stay upright in the apps, iPhone and Android alike, while tablets and open foldables turn. A phone on its side is about 400 tall, which even compact leaves room for only a step or two of the card; the answer is meant for a glance, and an upright phone shows it whole. The iPhone Duo is let through, since it stands on its side in the tent position. The web can't hold a browser upright, which is the main reason the short rule exists.
 
-We considered a third, wider step with three panes and a map beside Now, and rejected it for now as more than the screens need: text and controls keep their phone sizes, and the room goes to what sits beside them. The full spec is in [window-sizes.md](../agents/window-sizes.md).
+We considered a third, wider step with three panes and a map beside Now, and rejected it for now as more than the screens need: text and controls keep their phone sizes, and the room goes to what sits beside them. The full spec is in [window-sizes.md](../guides/window-sizes.md).

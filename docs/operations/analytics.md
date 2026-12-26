@@ -1,65 +1,55 @@
-# Reading the analytics
+# Read the analytics
 
-`pnpm exec cf analytics_engine sql query --file query.sql`, or the GraphQL API.
+Save a query below as `query.sql`. From `apps/api` run
+`pnpm exec cf analytics-engine sql query --file query.sql`.
+Use `terminus` for stable and `terminus_beta` for beta. Add
+`AND timestamp > NOW() - INTERVAL '7' DAY` to restrict a query to a week.
+Without a time bound it reads the retention window of about three months.
 
-Dataset: `terminus` (the beta's is `terminus_beta`). Analytics Engine
-names columns only by position (`blob1`..`blob20`, `double1`..`double20`),
-and `blob1` is always the row's kind. Which field each kind keeps where is
-declared once, in `ROWS` in `src/analytics-rows.ts`: the Worker writes and
-reads the rows through it, so read a column's number there (`COL`), and
-what it holds and its placeholder (-1 for unknown, '' for none) in the
-kind's section below. A `null` in `ROWS` is a column the kind keeps empty
-so the ones after it stay where queries already read them. Kinds
-give `blob2` on and `double1` on their own meanings. Rows already written
-can't be rewritten (they are kept about three months), so existing
-positions never move, get renamed into another meaning or go: a new field
-takes a position unused within its own
-kind and by any kind read in the same query (`arrival` and `board`,
-`answer` and `arrival`). Every field is required when writing, so a logger
-that drops one fails tsc rather than writing a believable '' or 0; a kind's
-`optional` fields may be left out. `writeRow` never throws. Each
-kind has a section below (`analytics-rows.test.js` checks).
-`analytics-rows.ts` sits at the top of `src`, not in `ops/`, so the feed
-code, which imports nothing from `src`'s folders, writes its failures
-through the same table.
+| Question | Rows |
+| --- | --- |
+| Did we pick the right stop and bus? | [Direction](#is-the-direction-algorithm-right) · [Transfers](#changing-buses) · [Crowding](#crowding) |
+| What did a request wait for? | [Worker phases](#where-each-routes-time-goes-request) · [Client timings](#app-and-website-timings-switch-timing-rows-clienttiming) |
+| Is data missing? | [Collection switches](#the-operators-switches) · [Errors](#errors-error) |
+| What information is kept? | [Privacy](#what-the-rows-hold-about-people) |
 
-The queries here have no time bound unless they say so, so they read all
-three months; add `AND timestamp > NOW() - INTERVAL '7' DAY` for less.
+## Read or extend a row
+
+`blob1` identifies the kind. [ROWS](../../apps/api/src/analytics-rows.ts)
+gives each remaining column its meaning for that kind. Use `COL` in code.
+A null slot reserves a position. Common placeholders are -1 for an unknown
+duration and an empty string for a missing label.
+
+Keep positions stable because historical rows cannot be rewritten.
+Use an empty slot across **all** kinds read by the same query.
+[Tests](../../apps/api/test/analytics-rows.test.js) require a heading naming
+each kind. Fields are required unless listed as optional. A failed write
+doesn't fail the rider's request.
 
 ## Answers and their buses (`answer`, `arrival`)
 
-An `answer` row is an answer someone asked for: `/api/next`, `/api/trip` or
-`/api/me/next`. The Trip object's wakes and `/api/me/day`'s leave-bys are not
-logged, and neither are their `arrival` rows. Each answer also writes an
-`arrival` row for each timed bus at its stop (at most 8), with the bus's
-plate, crowd and berth, and the answer's stop, destination, quality,
-confidence and whether a location was sent. `index1` is the stop.
+A rider's `/api/next`, `/api/trip` or `/api/me/next` request logs one
+answer and up to eight timed arrivals. Trip wakes and Today's leave-bys
+don't count as new requests for an answer. `index1` is the stop.
 
-- `answer` blobs: `stop` (the boarding stop, `none` when there is none),
-  `svc` ('' on an ended answer or with no bus), `dest` ('' for a bare
-  `/api/next`), `quality` (`live`, `scheduled`, `unknown`, `stale`,
-  `ended`), blob6 empty (the plate, on an `arrival` row), `crowd` (`low`,
-  `medium`, `high` or ''), blob8 empty, `berth` (the raw `busStopCode`),
-  `via` (the stop a trip changes buses at) and `svc2` (the bus after the
-  change), both '' on one bus.
-- `answer` doubles: double1 is 0 (`etaS`, on an `arrival` row), then
-  `boardS` (seconds until you can board), `rideS`, `totalS`, `hops`,
-  `walkS` (the walk to the boarding stop), all -1 with no bus;
-  `confidence` in the stop chosen (0..1), `ambiguousBerth` and `hadCoords`
-  (0 or 1), `walkAllS` (the whole-way walk, -1 when unknown) and
-  `changeWaitS` (the wait for the bus after a change, -1 on one bus).
-- `arrival` and `board` share their blobs: the answer's stop (a board's
-  own), `svc`, `dest` ('' on a board), the answer's `quality` (`live` on a
-  board), `plate`, `crowd`, blob8 empty, and `berth`, so a route's first
-  stop ends `-S`. An `arrival`'s doubles are the answer's, but double1 is
-  the bus's `etaS`, with `boardS`..`walkS` and `walkAllS` -1 and
-  `ambiguousBerth` 0. A `board` row (`logBoard`) has `etaS` alone.
+| Columns | Meaning |
+| --- | --- |
+| `blob2–5` | Stop (`none` if absent), service, destination and quality |
+| `blob6–9` | Plate on arrivals, crowd, reserved slot and raw berth |
+| `blob10–11` | Change stop and second service on a transfer |
+| `double1` | Arrival ETA in seconds, zero on an answer |
+| `double2–6` | Boarding, riding, total seconds, hop count and walk to boarding |
+| `double7–9` | Stop confidence, ambiguous berth flag and location supplied flag |
+| `double10–11` | Walk the whole way and wait at a transfer, in seconds |
+
+On arrival rows the journey durations are -1 and berth ambiguity is 0.
+Board rows reuse the arrival labels, omit the destination and keep only
+the ETA. Join by plate, checking berth and time as well as stop.
 
 ## Is the direction algorithm right?
 
-Nothing else measures this. High-confidence answers that keep pointing
-at the same stop for the same trip are probably fine; a trip whose chosen stop
-flips between a directional pair is the smell.
+Look for a trip whose boarding stop flips between opposite sides of the road.
+These counts flag candidates for review. They cannot prove the choice was right.
 
 ```sql
 SELECT blob4 AS dest, blob2 AS stop, blob3 AS svc,
@@ -310,7 +300,7 @@ Another number needs another kind of row.
 
 What each covers, and which overlap (`authMs` with `d1Ms`, `gateMs` with
 `cache`, `gatedo` and `feed`), is under "Where a request's time goes" in
-[internals.md](internals.md). `computeMs` in rows from before the kinds were
+[monitoring](monitoring.md). `computeMs` in rows from before the kinds were
 split out holds every wait but D1 and the gate, so compare it only within
 rows whose `blob5` isn't empty.
 
@@ -409,7 +399,7 @@ calls nobody but Analytics Engine. A bus counts as arrived 25 m before its
 stop's mark on the line, interpolated between readings; the answer is good
 to about 15 s. With `ETA_MODEL=shadow`, the arrival-time model's answers to
 the same predictions are kept beside it (`eta/model/`, `src/ops/etashadow.ts`;
-[eta-model.md](eta-model.md)).
+[eta-model.md](../internals/eta-model.md)).
 
 ### Shuttle boards (`board`)
 
@@ -535,7 +525,9 @@ Mac, for apps older than 3.13.0-beta.2, and for what a launch showed before
 its first answer. A `request_total` for a path outside `/api/me` takes the
 version of the answer before it.
 
-**HTTP/3 against HTTP/2** (on in the Android beta only, ADR 0031). Two
+#### HTTP/3 against HTTP/2
+
+[Android beta trial](../adr/0031-android-platform-http-engine.md). Two
 readings, because a phone on HTTP/3 is on a network that lets it through, and
 such networks may be better ones:
 
@@ -550,7 +542,7 @@ SELECT blob4 AS version, blob7 AS protocol, blob2 AS metric, blob5 AS start, blo
   SUM(_sample_interval) AS n,
   quantileExactWeighted(0.5)(double1, _sample_interval) AS p50_ms,
   quantileExactWeighted(0.9)(double1, _sample_interval) AS p90_ms
-FROM terminus WHERE blob1 = 'clienttiming' AND blob3 = 'android' AND timestamp > NOW() - INTERVAL '30' DAY
+FROM terminus_beta WHERE blob1 = 'clienttiming' AND blob3 = 'android' AND timestamp > NOW() - INTERVAL '30' DAY
   AND blob2 IN ('request_total', 'launch_fresh_card') AND blob4 LIKE '%-beta.%'
 GROUP BY version, protocol, metric, start, connection ORDER BY metric, start, connection, version
 ```

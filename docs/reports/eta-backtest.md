@@ -425,7 +425,7 @@ This only shows the script runs and finds a bias it was given.
 
 The quickest way is from history production already has: recorder days
 from R2 and the feed's predictions from Analytics Engine. The commands are
-in [eta-model.md](eta-model.md), under "On production data". For a verdict:
+in [eta-model.md](../internals/eta-model.md), under "On production data". For a verdict:
 
 - at least 5 weekdays and 2 weekend days of recorder days;
 - at least 500 matched predictions a day;

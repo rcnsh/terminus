@@ -1,5 +1,14 @@
-# One feed call per stop or service per window, across every data centre
+# Limit each feed key across data centres
 
-NUS's shuttle feed is undocumented and not ours, so excessive calls to it are prohibited. A call is excessive when it goes round or lowers a limit below, comes from a new scheduled or background poller (ADR 0004), repeats with no person and no change behind it (a loop, a retry that does not back off, a refresh faster than its screen's own, a request for every small movement), or asks in bulk or ahead for boards, stops or days nobody opened. A request for what is on someone's screen may cost NUS a few more calls than the version before it did. That is not excessive while something the person did, or a place that changed, bounds it, and its cost is counted and written down: Today's list asked again when its card moves to another place costs up to one arrivals call for each later class that day (ADR 0033), and that is accepted. Rejected: "never more calls than the last release", which forbade the list following its card.
+A cache in each Cloudflare data centre multiplies calls as traffic
+spreads. One Durable Object per stop or service admits one request per
+window across all centres (1c2c9047). If the gate is unreachable, local
+limits still apply so the gate cannot take answers down with it.
+Both NUS and LTA use this [path](../internals/feeds.md).
 
-The limits are what keep any of it small. A per-data-centre cache alone let traffic spread over many Cloudflare data centres multiply the calls. So a cache miss asks a feed gate first: one Durable Object per stop or service, which lets one call through per window everywhere (1c2c9047). LTA DataMall goes through the same path. If the gate can't be reached, it is skipped and the data centre's own limits apply, so an outage of the gate never takes answers down with it. Refusals, 429s, 5xxs and timeouts open a breaker rather than being retried; only a refusal a fresh token might fix is tried once more, with at most one new token a minute.
+[Feed limits](../operations/feed-limits.md) prohibit excessive calls.
+We rejected a fixed ceiling of “no more than the last release”. It
+would stop Today following the card when a rider moves. A change driven
+by a person or a changed place may cost more if bounded and measured.
+Refreshing Today can cost one arrivals call per later class
+([ADR 0033](0033-card-asked-with-the-place-known-now.md)).
