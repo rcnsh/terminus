@@ -14,6 +14,7 @@ struct BusEntry: TimelineEntry {
     var added: [(code: String, label: String)] = []
     var nearby: [NearbyStop]?
     var nearbyAt: Date?
+    var nearbyPlaced = false
     var sample = false
 
     var serverNow: Date { date.addingTimeInterval(ServerClock.skew) }
@@ -65,7 +66,8 @@ struct BusProvider: TimelineProvider {
             daySkew: Shared.lastDaySkew,
             added: WidgetStore.added,
             nearby: paired ? NearbyShared.stops() : nil,
-            nearbyAt: paired ? NearbyShared.fetchedAt : nil
+            nearbyAt: paired ? NearbyShared.fetchedAt : nil,
+            nearbyPlaced: paired && NearbyShared.placed
         )
     }
 
