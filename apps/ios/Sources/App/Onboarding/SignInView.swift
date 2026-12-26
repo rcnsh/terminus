@@ -118,6 +118,7 @@ private struct SignInAction: View {
                 .accessibilityIdentifier("signIn.action")
             if let message { SignInError(message: message) }
         }
+        .announced(message)
     }
 }
 
@@ -131,7 +132,6 @@ private struct SignInError: View {
             .foregroundStyle(Color.bad)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 4)
-            .announced(message)
             .accessibilityIdentifier("signIn.message")
             .transition(Drift(y: -4).animation(still ? Motion.calm : Motion.out(200)))
     }
@@ -265,6 +265,7 @@ private struct ChooseStep: View {
             }
             if let message { SignInError(message: message) }
         }
+        .announced(message)
         .disabled(busy)
         .opacity(busy ? 0.5 : 1)
     }

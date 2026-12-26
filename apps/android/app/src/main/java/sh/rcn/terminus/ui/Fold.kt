@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,6 +61,7 @@ internal val foldAway = fadeOut(tween(150)) + shrinkVertically(tween(FOLD_MS, ea
 @Composable
 internal fun ErrorLine(message: String?, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium) {
     val said = lastWhile(message != null, message)
+    val arrival = lastWhile(message != null, remember(message != null) { Any() })
     val above = with(LocalDensity.current) { SetupMotion.Inside.ERROR_DROP.dp.roundToPx() }
     val ms = SetupMotion.Inside.ERROR_MS
     AnimatedVisibility(
@@ -70,12 +72,14 @@ internal fun ErrorLine(message: String?, modifier: Modifier = Modifier, style: T
                 fadeIn(tween(ms, easing = SetupMotion.Out)),
         exit = foldAway,
     ) {
-        Text(
-            said.orEmpty(),
-            style = style,
-            color = MaterialTheme.colorScheme.error,
-            modifier = modifier.semantics { liveRegion = LiveRegionMode.Assertive },
-        )
+        key(arrival) {
+            Text(
+                said.orEmpty(),
+                style = style,
+                color = MaterialTheme.colorScheme.error,
+                modifier = modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+            )
+        }
     }
 }
 

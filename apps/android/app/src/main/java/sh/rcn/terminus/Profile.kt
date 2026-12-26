@@ -139,7 +139,7 @@ class ProfileDoc(json: JSONObject) {
 
     fun addManual(t: TimetableClass) {
         val list = json.optJSONArray("manual") ?: JSONArray()
-        list.put(t.toJson())
+        list.put(t.copy(label = oneLine(t.label), venue = oneLine(t.venue)).toJson())
         json.put("manual", list)
     }
 
@@ -156,7 +156,7 @@ class ProfileDoc(json: JSONObject) {
     fun rowsWithout(rows: Map<String, String>, imported: Boolean, index: Int): Map<String, String> =
         (trips.indices.map { classKey(true, it) } + manual.indices.map { classKey(false, it) })
             .filterNotNull()
-            .mapNotNull { key -> classKeyWithout(key, imported, index)?.let { it to (rows[key] ?: key) } }
+            .mapNotNull { key -> classKeyWithout(key, imported, index)?.let { it to rowId(rows, key) } }
             .toMap()
 
     fun classWithKey(key: String): Pair<Boolean, Int>? {
@@ -183,6 +183,13 @@ class ProfileDoc(json: JSONObject) {
     fun removeClass(imported: Boolean, index: Int, seen: JSONObject) {
         val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return run { missed = true }
         find(list, index, seen)?.let { list.remove(it) }
+    }
+
+    fun removal(key: String, to: String): ProfileChange {
+        val named = classWithKey(key)
+        val seen = named?.let { (imported, index) -> classAt(imported, index) }
+        if (seen == null || seen.optString("to") != to) return { it.missed = true }
+        return { it.removeClass(named.first, named.second, seen) }
     }
 
     var missed = false
@@ -273,6 +280,9 @@ class ProfileDoc(json: JSONObject) {
         return (0 until a.length()).map { TimetableClass.parse(a.getJSONObject(it)) }
     }
 }
+
+internal fun rowId(rows: Map<String, String>, key: String): String =
+    rows[key] ?: generateSequence(key) { "$it+" }.first { it !in rows.values }
 
 internal fun sameJson(a: Any?, b: Any?, except: String? = null): Boolean =
     when {

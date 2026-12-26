@@ -113,6 +113,7 @@ import sh.rcn.terminus.cut
 import sh.rcn.terminus.dayShort
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.id
+import sh.rcn.terminus.rowId
 import sh.rcn.terminus.widget.redrawWidgets
 
 internal enum class SettingsPage(val title: Int) {
@@ -1000,24 +1001,28 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
     val order = WEEKDAYS.map { it.first }
     var changing by rememberSaveable { mutableStateOf<String?>(null) }
     var open by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableIntStateOf(0) }
     val all =
         (profile.trips.mapIndexed { i, t -> Triple(true, i, t) } + profile.manual.mapIndexed { i, t -> Triple(false, i, t) }).sortedWith(
             compareBy({ order.indexOf(it.third.day) }, { it.third.arriveByMin })
         )
     val changed = changing?.let(profile::classWithKey)
     val drawn = rememberDrawn()
-    var leaving by remember { mutableStateOf(listOf<String>()) }
+    var leaving by remember { mutableStateOf(mapOf<String, String>()) }
     var rows by remember { mutableStateOf(mapOf<String, String>()) }
     val scope = rememberCoroutineScope()
     val removeFirstLeaving = removing@{
-        val id = leaving.firstOrNull() ?: return@removing
-        val now = account.state.value.profile
-        val (imported, i) = now?.classWithKey(id) ?: return@removing run { leaving = leaving - id }
-        val seen = now.classAt(imported, i) ?: return@removing
-        changing = changing?.let { now.classKeyWithout(it, imported, i) }
-        leaving = leaving.mapNotNull { now.classKeyWithout(it, imported, i) }
-        rows = now.rowsWithout(rows, imported, i)
-        account.edit { it.removeClass(imported, i, seen) }
+        val (id, to) = leaving.entries.firstOrNull() ?: return@removing
+        val now = account.state.value.profile ?: return@removing run { leaving = leaving - id }
+        val removal = now.removal(id, to)
+        if (now.copy().also(removal).missed) leaving = leaving - id
+        else {
+            val (imported, i) = now.classWithKey(id) ?: return@removing
+            changing = changing?.let { now.classKeyWithout(it, imported, i) }
+            leaving = leaving.entries.mapNotNull { (key, stop) -> now.classKeyWithout(key, imported, i)?.let { it to stop } }.toMap()
+            rows = now.rowsWithout(rows, imported, i)
+        }
+        account.edit(change = removal)
     }
     Group(classCount(all.size)) {
         for ((imported, i, t) in all) {
@@ -1025,7 +1030,7 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
             val id = profile.classKey(imported, i) ?: "$imported:$i"
             val expanded = changed == (imported to i)
             val state = stringResource(if (expanded) R.string.a11y_expanded else R.string.a11y_collapsed)
-            key(rows[id] ?: id) {
+            key(rowId(rows, id)) {
                 FoldRow(shown = id !in leaving, arriving = drawn && !imported) {
                     Column(Modifier.outOfReach(id in leaving)) {
                         Row(
@@ -1048,7 +1053,7 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
                             }
                             RemoveButton({
                                 if (seen == null || id in leaving) return@RemoveButton
-                                leaving = leaving + id
+                                leaving = leaving + (id to t.to)
                                 scope.afterFold(removeFirstLeaving)
                             })
                         }
@@ -1071,14 +1076,16 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
         }
         AddRow(stringResource(R.string.add_by_hand)) {
             open = !open
-            if (open) account.loadCampus()
+            if (open) {
+                opened++
+                account.loadCampus()
+            }
         }
         AnimatedVisibility(open, enter = unfold, exit = foldAway) {
             Column(Modifier.outOfReach(!open)) {
                 RowDivider()
-                AddClass(destinations, account, profile.limits.label, settled = transition.currentState == EnterExitState.Visible) {
-                    open = false
-                }
+                val settled = transition.currentState == EnterExitState.Visible && !transition.isRunning
+                key(opened) { AddClass(destinations, account, profile.limits.label, settled) { open = false } }
             }
         }
     }
