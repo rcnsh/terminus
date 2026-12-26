@@ -1097,6 +1097,7 @@ final class AppModel {
     }
 
     static let pollS: TimeInterval = 30
+    static var pollGap = pollS
 
     private var opening: Task<Void, Never>?
 
@@ -1136,7 +1137,7 @@ final class AppModel {
                 await load(waiting: waiting)
                 waiting = false
             }
-            try? await Task.sleep(for: .seconds(max(Self.pollS, Quiet.wait())))
+            try? await Task.sleep(for: .seconds(max(Self.pollGap, Quiet.wait())))
         }
     }
 }
