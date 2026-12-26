@@ -333,6 +333,18 @@ private let farM = 200.0
         assertSent([nil, 0], on: Self.nearbyLine, "no third")
     }
 
+    func testAPlaceThatAgesWhileTheServerAnswersStillCounts() async {
+        gps.held = fix(acc: 199)
+        FakeServer.hold(Self.nearbyLine)
+        let open = Task { await nearby.load() }
+        await FakeServer.until("asked") { FakeServer.waiting(Self.nearbyLine) == 1 }
+        try? await Task.sleep(for: .milliseconds(1_500))
+        XCTAssertGreaterThan(gps.held?.acc ?? 0, 200.5)
+        FakeServer.release(Self.nearbyLine)
+        await open.value
+        XCTAssertTrue(NearbyShared.placed)
+    }
+
     func testLeavingTheTabDropsTheSecond() async {
         await nearby.load()
         nearby.onScreen = false
