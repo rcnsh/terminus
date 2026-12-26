@@ -137,6 +137,11 @@ class HttpTest {
     }
 
     @Test
+    fun norIsOneSentWithoutTheEngine() {
+        assertFalse(Http.open(URL("https://terminus.run/api/me/next")).instanceFollowRedirects)
+    }
+
+    @Test
     fun twoRequestsLostOnOneSilentConnectionStartOneFreshEngine() {
         val engines = Engines()
         val (first, second) = List(2) { engines.open() }
