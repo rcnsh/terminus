@@ -24,7 +24,7 @@ struct OnboardingFlow: View {
                 .frame(minHeight: 44)
                 .padding(.top, -8)
                 .accessibilityIdentifier("setup.skipAll")
-                .arrives(lasts: 220, starts: 320, curve: .easeInOut)
+                .arrives(lasts: 220, starts: 320)
             }
             .padding(.leading, 8)
             .padding(.trailing, 16)
@@ -170,7 +170,7 @@ private struct SetupStepLine: View {
                         .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity)
                         .animation(Motion.ease(200), value: step)
-                        .arrives(lasts: 220, starts: 220 + 80 * Double(i), curve: .easeInOut)
+                        .arrives(lasts: 220, starts: 220 + 80 * Double(i))
                 }
             }
         }
