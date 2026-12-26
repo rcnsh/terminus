@@ -149,8 +149,15 @@ class ProfileDoc(json: JSONObject) {
     fun classKey(imported: Boolean, index: Int): String? {
         val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return null
         val seen = list.optJSONObject(index) ?: return null
-        return JSONObject().put("imported", imported).put("seen", seen).put("nth", alike(list, seen).indexOf(index)).toString()
+        val named = JSONObject().apply { seen.keys().asSequence().filter { it != "to" }.sorted().forEach { put(it, seen.get(it)) } }
+        return JSONObject().put("imported", imported).put("seen", named).put("nth", alike(list, seen).indexOf(index)).toString()
     }
+
+    fun rowsWithout(rows: Map<String, String>, imported: Boolean, index: Int): Map<String, String> =
+        (trips.indices.map { classKey(true, it) } + manual.indices.map { classKey(false, it) })
+            .filterNotNull()
+            .mapNotNull { key -> classKeyWithout(key, imported, index)?.let { it to (rows[key] ?: key) } }
+            .toMap()
 
     fun classWithKey(key: String): Pair<Boolean, Int>? {
         val named = runCatching { JSONObject(key) }.getOrNull() ?: return null

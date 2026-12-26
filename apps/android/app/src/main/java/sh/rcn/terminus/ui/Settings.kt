@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -1003,55 +1005,81 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
             compareBy({ order.indexOf(it.third.day) }, { it.third.arriveByMin })
         )
     val changed = changing?.let(profile::classWithKey)
+    val drawn = rememberDrawn()
+    var leaving by remember { mutableStateOf(listOf<String>()) }
+    var rows by remember { mutableStateOf(mapOf<String, String>()) }
+    val scope = rememberCoroutineScope()
+    val removeFirstLeaving = removing@{
+        val id = leaving.firstOrNull() ?: return@removing
+        val now = account.state.value.profile
+        val (imported, i) = now?.classWithKey(id) ?: return@removing run { leaving = leaving - id }
+        val seen = now.classAt(imported, i) ?: return@removing
+        changing = changing?.let { now.classKeyWithout(it, imported, i) }
+        leaving = leaving.mapNotNull { now.classKeyWithout(it, imported, i) }
+        rows = now.rowsWithout(rows, imported, i)
+        account.edit { it.removeClass(imported, i, seen) }
+    }
     Group(classCount(all.size)) {
         for ((imported, i, t) in all) {
             val seen = profile.classAt(imported, i)
+            val id = profile.classKey(imported, i) ?: "$imported:$i"
             val expanded = changed == (imported to i)
             val state = stringResource(if (expanded) R.string.a11y_expanded else R.string.a11y_collapsed)
-            Row(
-                Modifier.fillMaxWidth()
-                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.a11y_change_stop, t.label)) {
-                        changing = if (expanded) null else profile.classKey(imported, i)
-                    }
-                    .semantics { stateDescription = state }
-                    .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("${dayShort(t.day)} ${time(t.arriveByMin)} · ${t.label}", style = MaterialTheme.typography.bodyLarge)
-                    val about =
-                        listOfNotNull(
-                            campus?.let { L.s(R.string.stop_suffix, it.placeName(t.to)) },
-                            if (imported) null else stringResource(R.string.added_by_hand),
-                        )
-                    if (about.isNotEmpty()) Hint(about.joinToString(" · "))
-                }
-                RemoveButton({
-                    if (seen != null) {
-                        changing = changing?.let { profile.classKeyWithout(it, imported, i) }
-                        account.edit { it.removeClass(imported, i, seen) }
-                    }
-                })
-            }
-            if (expanded) {
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-                    WherePicker(stringResource(R.string.change_stop, t.label), destinations, null) { d ->
-                        if (d != null && seen != null) {
-                            account.edit { it.setClassStop(imported, i, seen, if (d.kind == "landmark") d.code else d.stopCode) }
-                            changing = null
+            key(rows[id] ?: id) {
+                FoldRow(shown = id !in leaving, arriving = drawn && !imported) {
+                    Column(Modifier.outOfReach(id in leaving)) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.a11y_change_stop, t.label)) {
+                                    changing = if (expanded) null else profile.classKey(imported, i)
+                                }
+                                .semantics { stateDescription = state }
+                                .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("${dayShort(t.day)} ${time(t.arriveByMin)} · ${t.label}", style = MaterialTheme.typography.bodyLarge)
+                                val about =
+                                    listOfNotNull(
+                                        campus?.let { L.s(R.string.stop_suffix, it.placeName(t.to)) },
+                                        if (imported) null else stringResource(R.string.added_by_hand),
+                                    )
+                                if (about.isNotEmpty()) Hint(about.joinToString(" · "))
+                            }
+                            RemoveButton({
+                                if (seen == null || id in leaving) return@RemoveButton
+                                leaving = leaving + id
+                                scope.afterFold(removeFirstLeaving)
+                            })
                         }
+                        AnimatedVisibility(expanded, enter = unfold, exit = foldAway) {
+                            Column(Modifier.outOfReach(!expanded).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                                WherePicker(stringResource(R.string.change_stop, t.label), destinations, null) { d ->
+                                    if (d != null && seen != null) {
+                                        account.edit {
+                                            it.setClassStop(imported, i, seen, if (d.kind == "landmark") d.code else d.stopCode)
+                                        }
+                                        changing = null
+                                    }
+                                }
+                            }
+                        }
+                        RowDivider()
                     }
                 }
             }
-            RowDivider()
         }
         AddRow(stringResource(R.string.add_by_hand)) {
             open = !open
             if (open) account.loadCampus()
         }
-        if (open) {
-            RowDivider()
-            AddClass(destinations, account, profile.limits.label) { open = false }
+        AnimatedVisibility(open, enter = unfold, exit = foldAway) {
+            Column(Modifier.outOfReach(!open)) {
+                RowDivider()
+                AddClass(destinations, account, profile.limits.label, settled = transition.currentState == EnterExitState.Visible) {
+                    open = false
+                }
+            }
         }
     }
     val usual =
@@ -1078,14 +1106,15 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
 }
 
 @Composable
-private fun AddClass(destinations: List<Destination>, account: AccountViewModel, maxLabel: Int, onDone: () -> Unit) {
+private fun AddClass(destinations: List<Destination>, account: AccountViewModel, maxLabel: Int, settled: Boolean, onDone: () -> Unit) {
     var day by rememberSaveable { mutableIntStateOf(1) }
     var start by rememberSaveable { mutableStateOf<Int?>(null) }
     var end by rememberSaveable { mutableStateOf<Int?>(null) }
     var label by rememberSaveable { mutableStateOf("") }
     var where by remember { mutableStateOf<Destination?>(null) }
     val reveal = remember { BringIntoViewRequester() }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(settled) {
+        if (!settled) return@LaunchedEffect
         withFrameNanos {}
         reveal.bringIntoView()
     }

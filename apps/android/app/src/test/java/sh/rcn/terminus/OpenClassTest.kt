@@ -120,4 +120,26 @@ class OpenClassTest {
         assertNull(profile().classKey(imported = true, 3))
         assertNull(profile(emptyList()).classWithKey(profile().classKey(imported = true, 0)!!))
     }
+
+    @Test
+    fun aClassKeepsItsKeyWhenItsStopOrTheOrderOfItsFieldsChanges() {
+        val before = profile()
+        val key = before.classKey(imported = true, 1)
+        val moved = before.copy().also { it.setClassStop(imported = true, 1, before.classAt(imported = true, 1)!!, "KR-MRT") }
+        assertEquals(key, moved.classKey(imported = true, 1))
+        val saved = """{"venue":"UT-AUD1","label":"GEA1000","to":"UTOWN","arriveByMin":540,"day":3}"""
+        assertEquals(key, profile(listOf(cs2030, saved)).classKey(imported = true, 1))
+    }
+
+    @Test
+    fun theClassesLeftKeepTheirRowsWhenOneAlikeIsRemoved() {
+        fun ProfileDoc.keys() = manual.indices.map { classKey(imported = false, it)!! }
+        val before = gyms("UTOWN", "KR-MRT", "COM3")
+        val (_, second, third) = before.keys()
+        val left = before.without(imported = false, 0)
+        val rows = before.rowsWithout(emptyMap(), imported = false, 0)
+        assertEquals(listOf(second, third), left.keys().map(rows::get))
+        val last = left.rowsWithout(rows, imported = false, 0)
+        assertEquals(listOf(third), left.without(imported = false, 0).keys().map(last::get))
+    }
 }

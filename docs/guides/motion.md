@@ -122,6 +122,7 @@ replaces the content without a slide.
 | A row of Today and its Undo line | One fades out in 90, then the other fades in | 210 | out | iPhone, Android |
 | Elsewhere closing | Field and results fade in 120 while the space closes | 220 | out | iPhone |
 | The NUS note in a report | Arrives from 10 below on the iPhone, unfolds on Android. The form moves with it. | 260, away in 220 | out | iPhone, Android |
+| A class in Settings → Timetable, its stop picker and the form to add one | Unfold and fold. The form scrolls into view once it is open. | 260, away in 220 | out | Android |
 
 ## Check a change
 
