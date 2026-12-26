@@ -37,6 +37,10 @@ final class AppModel {
     var target: Target = .plan
     private(set) var answers: [Target: NextAnswer] = [:]
     var answer: NextAnswer? { answers[target] }
+    private var leavingCard: NextAnswer?
+    private var letCardGo: Task<Void, Never>?
+    static let cardHold: Duration = .milliseconds(150)
+    var fadingCard: NextAnswer? { answer == nil ? leavingCard : nil }
     var plan: NextAnswer? { answers[.plan] }
     private var inFlight = 0
     var loading: Bool { inFlight > 0 }
@@ -332,6 +336,8 @@ final class AppModel {
         (takenOut, putBack) = ([:], [:])
         openBuses = nil
         answers = [:]
+        letCardGo?.cancel()
+        leavingCard = nil
         day = nil
         dayPane = .skeleton
         (cardFrom, dayFrom, dayWaiting) = (nil, nil, nil)
@@ -437,10 +443,21 @@ final class AppModel {
             setAdded(Array(([Added(code: code, label: label)] + added).prefix(Added.max)))
         }
         dropEarlierDays()
+        holdCard(for: t)
         target = t
         error = nil
         if t == .plan { Timings.drop(.placeCard) } else { Timings.begin(.placeCard, cards: .askedSince(Date())) }
         Task { await load(restart: true) }
+    }
+
+    private func holdCard(for next: Target) {
+        letCardGo?.cancel()
+        leavingCard = answers[next] == nil ? answer ?? leavingCard : nil
+        guard leavingCard != nil else { return }
+        letCardGo = Task {
+            guard (try? await Task.sleep(for: Self.cardHold)) != nil else { return }
+            leavingCard = nil
+        }
     }
 
     func showInBuses(_ pages: [BusRoute]) {

@@ -2,9 +2,10 @@ import SwiftUI
 
 extension NowShows {
     @MainActor static func of(_ app: AppModel, now: Date) -> NowShows {
-        let old = app.answer?.isPast(at: now) ?? false
+        let card = app.answer ?? app.fadingCard
+        let old = card?.isPast(at: now) ?? false
         let shows = of(
-            nearby: false, answer: app.answer, old: old, onPlan: app.target == .plan, paired: app.paired, error: app.error,
+            nearby: false, answer: card, old: old, onPlan: app.target == .plan, paired: app.paired, error: app.error,
             loading: app.loading, day: app.day, now: now)
         if old, case .dayDone(let a) = shows { return .plain(a, old: true) }
         return shows

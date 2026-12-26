@@ -274,11 +274,12 @@ private fun RoadLine(journey: Journey, now: Long) {
     val bus = journey.bus ?: return
     val text = roadWords(bus.stop, dueIn(journey, now), journey.live)
     Row(
-        Modifier.nowPart(0).layout { m, c ->
-            val p = m.measure(c)
-            val up = 12.dp.roundToPx()
-            layout(p.width, p.height - up) { p.place(0, -up) }
-        },
+        Modifier.layout { m, c ->
+                val p = m.measure(c)
+                val up = 12.dp.roundToPx()
+                layout(p.width, p.height - up) { p.place(0, -up) }
+            }
+            .nowPart(0),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

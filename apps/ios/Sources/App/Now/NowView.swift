@@ -64,12 +64,15 @@ struct NowView: View {
                                     .arrives(lasts: 320, starts: 260)
                                 if beside {
                                     HStack(alignment: .top, spacing: Self.halvesGap) {
-                                        NowHead(shows: shows, now: ServerClock.now).frame(maxWidth: .infinity, alignment: .leading)
+                                        NowHead(shows: shows, now: ServerClock.now)
+                                            .modifier(CardFades(gone: app.fadingCard != nil))
+                                            .frame(maxWidth: .infinity, alignment: .leading)
                                         Color.clear.frame(maxWidth: .infinity).frame(height: 0)
                                     }
                                     .column(width: wideColumnWidth)
                                 } else {
                                     NowHead(shows: shows, now: ServerClock.now)
+                                        .modifier(CardFades(gone: app.fadingCard != nil))
                                         .column()
                                 }
                                 Group {
@@ -196,6 +199,7 @@ struct NowView: View {
     private var card: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             NowGround(shows: NowShows.of(app, now: ServerClock.now), now: ServerClock.now)
+                .modifier(CardFades(gone: app.fadingCard != nil))
         }
     }
 
@@ -340,6 +344,26 @@ struct NowView: View {
 
 @MainActor func openAppSettings() {
     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+}
+
+private struct CardFades: ViewModifier {
+    let gone: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .keyframeAnimator(initialValue: 1.0, trigger: gone) { card, shown in
+                card.opacity(shown)
+            } keyframes: { _ in
+                if gone {
+                    LinearKeyframe(0, duration: 0.09 * Motion.slow, timingCurve: Motion.outCurve)
+                } else {
+                    MoveKeyframe(0)
+                    LinearKeyframe(1, duration: 0.21 * Motion.slow, timingCurve: Motion.outCurve)
+                }
+            }
+            .allowsHitTesting(!gone)
+            .accessibilityHidden(gone)
+    }
 }
 
 private struct NowWordmark: View {

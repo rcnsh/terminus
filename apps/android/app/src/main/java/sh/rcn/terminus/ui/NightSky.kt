@@ -306,6 +306,7 @@ internal const val HEAD_TURN = 2
 @Composable
 private fun SkyLines(content: @Composable () -> Unit) {
     val moves = LocalMoves.current
+    val fade = LocalCardFade.current
     Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
         val gap = 4.dp.roundToPx()
         val lines = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
@@ -316,6 +317,7 @@ private fun SkyLines(content: @Composable () -> Unit) {
                 line.placeRelativeWithLayer(0, y) {
                     if (moves.move is Move.ToNow)
                         arrive(SetupMotion.ToNow.words.at(moves.ms, HEAD_TURN + i), dy = SetupMotion.ToNow.WORDS_RISE)
+                    alpha *= fade.value
                 }
                 y += line.height + gap
             }
