@@ -126,6 +126,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import sh.rcn.terminus.Board
 import sh.rcn.terminus.BoardRow
@@ -1456,12 +1457,10 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
         arrived = true
         if (!line.running) scroll.animateScrollTo(0)
     }
-    LaunchedEffect(hereY, running) {
-        val y = hereY ?: return@LaunchedEffect
-        if (!scrolled && running) {
-            scrolled = true
-            scroll.animateScrollTo((band + y - gap).coerceAtLeast(0))
-        }
+    LaunchedEffect(running) {
+        if (scrolled || !running) return@LaunchedEffect
+        reachOnce(snapshotFlow { hereY?.let { (band + it - gap).coerceAtLeast(0) } }.filterNotNull()) { scroll.animateScrollTo(it) }
+        scrolled = true
     }
     val phase = skyPhase()
     BusPull(
