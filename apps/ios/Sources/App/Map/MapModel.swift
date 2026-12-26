@@ -231,9 +231,6 @@ final class MapModel {
 
     func closeSheet() {
         sheet = nil
-        board = nil
-        boardFailed = false
-        boardError = false
     }
 
     func back() {
