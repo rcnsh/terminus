@@ -349,8 +349,12 @@ struct StopSheet: View {
     let campus: CampusMap
     let back: Bool
     @State private var all = false
+    @State private var kept: Board?
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var givenWay: Bool { map.openStop.map { $0 != stop.code } ?? false }
+    private var board: Board? { givenWay ? kept : map.board }
 
     var body: some View {
         SheetFrame(
@@ -370,11 +374,12 @@ struct StopSheet: View {
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 SectionBand(text: L("Buses here"))
-                rows.animation(reduceMotion ? nil : Motion.ease(150), value: map.board == nil)
+                rows.animation(reduceMotion ? nil : Motion.ease(150), value: board == nil)
             }
         } footer: {
             footer
         }
+        .onChange(of: map.board, initial: true) { _, board in if !givenWay { kept = board } }
     }
 
     @ViewBuilder private var rows: some View {
@@ -397,9 +402,9 @@ struct StopSheet: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-        } else if map.board != nil {
+        } else if board != nil {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
-                if let board = map.board?.aged(ServerClock.now) {
+                if let board = board?.aged(ServerClock.now) {
                     let sorted = board.rows.filter(\.running) + board.rows.filter { !$0.running }
                     let more = sorted.count - peekRows
                     let shown = all || more <= 1 ? sorted : Array(sorted.prefix(peekRows))
@@ -431,9 +436,9 @@ struct StopSheet: View {
     }
 
     private var note: String? {
-        if map.boardFailed { return L("Live times need a connection.") }
-        if map.boardError { return L("Couldn't load the times. Trying again.") }
-        guard let board = map.board else { return L("Refreshing") }
+        if map.boardFailed, !givenWay { return L("Live times need a connection.") }
+        if map.boardError, !givenWay { return L("Couldn't load the times. Trying again.") }
+        guard let board else { return L("Refreshing") }
         if board.rows.isEmpty { return board.available ? L("No buses due") : L("No times right now") }
         return nil
     }
