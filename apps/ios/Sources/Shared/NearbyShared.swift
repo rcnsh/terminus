@@ -48,7 +48,7 @@ enum NearbyShared {
     }
 
     static func refreshIfDue(needsPlace: Bool = false) async {
-        guard due(), !needsPlace || WidgetStore.location != nil else { return }
+        guard due(), !needsPlace || isPlace(WidgetStore.location) else { return }
         _ = await refreshUnlessRecent()
     }
 
@@ -66,27 +66,39 @@ enum NearbyShared {
         return problem
     }
 
+    private static func isPlace(_ loc: (lat: Double, lon: Double, acc: Double?)?) -> Bool {
+        loc.map { Api.takesPlace(acc: $0.acc) } ?? false
+    }
+
     private struct Asking {
         let id: UUID
         let token: String
         let placed: Bool
         let task: Task<String?, Never>
+        var failedAt: Date?
     }
 
     private static let asking = Mutex<Asking?>(nil)
 
     private static func ask(_ token: String, unlessRecent: Bool = false) -> Task<String?, Never>? {
         let loc = WidgetStore.location
+        let placed = isPlace(loc)
         return asking.withLock { now in
-            if let now, now.token == token, now.placed == (loc != nil) { return now.task }
+            if let now, now.token == token, now.placed == placed {
+                guard let failed = now.failedAt else { return now.task }
+                if unlessRecent, Date().timeIntervalSince(failed) < refetch { return now.task }
+            }
             if unlessRecent, recent() { return nil }
             let id = UUID()
             let task = Task {
                 let problem = await fetch(token, from: loc) { asking.withLock { $0?.id } == id }
-                asking.withLock { if $0?.id == id { $0 = nil } }
+                asking.withLock {
+                    guard $0?.id == id else { return }
+                    if problem == nil { $0 = nil } else { $0?.failedAt = Date() }
+                }
                 return problem
             }
-            now = Asking(id: id, token: token, placed: loc != nil, task: task)
+            now = Asking(id: id, token: token, placed: placed, task: task)
             return task
         }
     }
@@ -97,7 +109,7 @@ enum NearbyShared {
         var problem: String?
         do {
             let (_, data) = try await Api(token: token, fast: true).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc, stopped: true)
-            if isNewest() { keep(data, sentWith: token, placed: loc != nil) }
+            if isNewest() { keep(data, sentWith: token, placed: isPlace(loc)) }
         } catch let e as ApiError where e.status == 401 {
             WidgetStore.refused(token)
             return signedOutHere
@@ -113,6 +125,7 @@ enum NearbyShared {
     }
 
     static func forget() {
+        asking.withLock { $0 = nil }
         Shared.lastNearby = nil
         fetchedAt = nil
         placed = false

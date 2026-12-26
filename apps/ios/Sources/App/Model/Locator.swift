@@ -94,7 +94,7 @@ final class Locator: NSObject, CLLocationManagerDelegate {
     nonisolated static let graceS: TimeInterval = 1.5
     nonisolated static let freshS: TimeInterval = 60
     nonisolated static let lastMaxAgeS: TimeInterval = 10 * 60
-    nonisolated static let maxAccM: Double = 200
+    nonisolated static let maxAccM = Api.maxAccM
     nonisolated static let movedM: CLLocationDistance = 50
 
     nonisolated static func toSend(_ new: CLLocation?, last: CLLocation?, now: Date = Date()) -> CLLocation? {

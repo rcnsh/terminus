@@ -109,7 +109,7 @@ final class NearbyTabModel {
             if gen == app.session { app.checkToken() }
             guard isNews() else { return }
             newestShown = mine
-            TripSync.nearbyFetched(data, token: token, placed: place != nil)
+            TripSync.nearbyFetched(data, token: token, placed: place.map { Api.takesPlace(acc: $0.acc) } ?? false)
             self.stops = stops
             fetchedAt = Date()
             answeredAt = fetchedAt
