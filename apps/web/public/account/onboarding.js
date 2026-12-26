@@ -20,6 +20,7 @@ import { CLOCKS, StopSelect, locateStop } from './settings-pages.js';
 const EXIT_MS = 200;
 const DOUBLE_TAP_MS = 300;
 const SAVE_SHOWS_MS = 1_000;
+const LEAVE_SHOWS_MS = 150;
 const WAIT_SHOWS_MS = 3_000;
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -109,6 +110,7 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   const [step, setStep] = useState({ n: 0, dir: 1 });
   const [leaving, setLeaving] = useState(false);
   const [startedBy, setStartedBy] = useState(null);
+  const [isSlow, setSlow] = useState(false);
   const [needing, setNeeding] = useState(0);
   const [isLong, setLong] = useState(false);
   const ending = useRef(false);
@@ -159,6 +161,7 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
     let failed = quick;
     if (quick !== undefined) await left;
     else {
+      setSlow(true);
       setLeaving(false);
       failed = await save;
       await leave();
@@ -189,6 +192,7 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
     saysWait,
     said,
     isStarting: startedBy === 'last',
+    saysStarting: isSlow && startedBy === 'last',
     trouble:
       account.status === 'failed' &&
       html`<div class="ob-trouble" role="alert"><p class="form-error">${t("Couldn't create your account. {0}", account.reason)}</p><button type="button" class="btn small ghost" onClick=${() => quietly(waitForAccount())}>${t('Try again')}</button></div>`,
@@ -209,6 +213,13 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
     window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
   }, [n]);
 
+  useLayoutEffect(() => {
+    if (!startedBy) return setSlow(false);
+    if (leaving) return;
+    const timer = setTimeout(setSlow, LEAVE_SHOWS_MS, true);
+    return () => clearTimeout(timer);
+  }, [startedBy, leaving]);
+
   const isWaiting = needing > 0 && account.status === 'making';
   const saysWhy = isWaiting && isLong;
   useEffect(() => {
@@ -222,10 +233,10 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
 
   const Step = STEPS[n];
   return html`
-    <section ref=${section} class=${`onboard${leaving ? ' leaving' : ''}${startedBy ? ' starting' : ''}`} aria-busy=${startedBy ? 'true' : undefined}>
+    <section ref=${section} class=${`onboard${leaving ? ' leaving' : ''}${isSlow ? ' starting' : ''}`} aria-busy=${startedBy ? 'true' : undefined}>
       <div class="ob-top">
         <span class="ob-count">${n ? t('Step {0} of {1}', n, STEPS.length - 1) : t('Welcome')}</span>
-        <button type="button" class=${startedBy === 'skip' ? 'link-btn is-starting' : 'link-btn'} disabled=${Boolean(startedBy)} onClick=${() => quietly(finish('skip'))}>${startedBy === 'skip' ? t('Starting…') : t('Skip setup')}</button>
+        <button type="button" class=${startedBy === 'skip' ? 'link-btn is-starting' : 'link-btn'} disabled=${Boolean(startedBy)} onClick=${() => quietly(finish('skip'))}>${isSlow && startedBy === 'skip' ? t('Starting…') : t('Skip setup')}</button>
       </div>
       <${StepLine} n=${n} />
       <p class="ob-wait hint" role="status" hidden=${!saysWhy}>${saysWhy ? t('Still making your account…') : ''}</p>
@@ -279,7 +290,7 @@ function Actions({ nav, next = t('Continue'), skip, onNext }) {
             if (!err.shown) toast(err.message, { error: true });
           }
         }}
-      ><span ref=${label}>${nav.isStarting ? t('Starting…') : next}</span></button>
+      ><span ref=${label}>${nav.saysStarting ? t('Starting…') : next}</span></button>
     </div>
   `;
 }

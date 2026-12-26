@@ -16,6 +16,8 @@ window and stays still.
 - **Nothing waits for motion.** Every control takes a tap while it moves.
 - **A double tap must not skip a step.** A step's buttons take no tap for
   300 ms after the step changes. This is the only wait.
+- **A short wait shows nothing.** Setup dims and says “Starting…” only once
+  leaving has taken 150 ms. It takes no second tap meanwhile.
 - **Only the first look at Now after setup or a sign-in moves in.** Opening
   the app has no entrance. A card that arrives while the skeleton is on
   screen fades in after it. One that arrives sooner appears at once.
@@ -137,6 +139,7 @@ the content without a move.
 | “Stops ahead” closing | Rows fade where they are while the sheet's edge passes over them | 280 on the iPhone, 150 on Android | drawer on the iPhone, Compose's default on Android | iPhone, Android |
 | “Show fewer” | The extra rows fade. A row that a live update removes goes at once. Android’s button fades out with them and back in as “Show more”. | 90, the button back in 150 after 60 | ease | iPhone, Android |
 | Now's first card, with what follows it, when it replaces a skeleton that was on screen | The bars fade out in 90, then the card fades in | 210 | out | iPhone, Android |
+| Now's horizon, moon and stars, when that first card's head has another height than the skeleton's | Move to the card's layout, and what is below moves with them. During the entrance a card that beats the skeleton does this too. | 280 | drawer | All |
 | Now's card when a new place loads | Old words fade out in 90 and hold their place up to 150, new ones fade in | 210 | out | iPhone, Android |
 | The parked shuttle, when that first card has a bus | Drives to the bus's place and blends to its colour while the stop's sign fades in | 260 | in-out | iPhone, Android |
 | The road's bus, when another bus replaces it or its time is revised | Moves to its new place and blends to its colour | 260 | in-out | iPhone, Android |

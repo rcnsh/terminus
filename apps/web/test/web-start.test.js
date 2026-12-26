@@ -327,7 +327,7 @@ for (const [name, reach, button, saves] of [
   ['Skip setup', async () => {}, (s) => s.skipLink(), [['onboarding']]],
   ['the last button', toLastStep, lastButton, [[], ['onboarding']]],
 ])
-  test(`${name}, with the account held 20 s: it says so at once, setup stops, and the reply ends it once`, async () => {
+  test(`${name}, with the account held 20 s: setup stops at once, it says so 150 ms later, and the reply ends it once`, async () => {
     const s = await openAccount();
     await s.tapStart();
     await reach(s);
@@ -337,12 +337,16 @@ for (const [name, reach, button, saves] of [
     await settle(20);
     await drawn();
     assert.notEqual(before, 'Starting…');
-    assert.equal(button(s).textContent, 'Starting…');
+    assert.equal(button(s).textContent, before);
+    assert.equal(s.$('.onboard').classList.contains('starting'), false);
     assert.equal(button(s).disabled, true);
     assert.ok(stepsInert(s));
     assert.equal(s.$('.onboard').getAttribute('aria-busy'), 'true');
     assert.equal(document.querySelectorAll('.is-starting').length, 1, 'only the button that was tapped');
-    await pass(2_900);
+    await pass(150);
+    assert.equal(button(s).textContent, 'Starting…');
+    assert.ok(s.$('.onboard').classList.contains('starting'));
+    await pass(2_750);
     assert.equal(waitLine(s), '');
     await pass(100);
     assert.equal(waitLine(s), 'Still making your account…');

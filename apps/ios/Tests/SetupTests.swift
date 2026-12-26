@@ -130,6 +130,7 @@ private let save = "PUT /api/me/profile"
         setup.next()
         setup.finish(by: .skip)
         XCTAssertEqual(setup.leaving, .skip)
+        XCTAssertNil(setup.slowToLeave, "a short wait shows nothing")
         XCTAssertFalse(setup.stillMakingAccount)
         setup.next()
         setup.back()
@@ -139,12 +140,29 @@ private let save = "PUT /api/me/profile"
         XCTAssertEqual(setup.profile?.json["walkPace"] as? String, "fast")
         XCTAssertEqual(setup.leaving, .skip)
         await FakeServer.until("it says what it waits for") { setup.stillMakingAccount }
+        XCTAssertEqual(setup.slowToLeave, .skip)
         FakeServer.release(anon)
         await FakeServer.until("Now") { !app.inSetup }
         await FakeServer.quiet()
+        XCTAssertNil(setup.slowToLeave)
         XCTAssertFalse(setup.stillMakingAccount)
         XCTAssertEqual(asked.filter { $0 == anon }.count, 1)
         XCTAssertEqual(FakeServer.asked(FakeServer.next).count, 1, "setup ends once")
+    }
+
+    func testAQuickLeaveNeverSaysSoWhileTheFirstCardIsOut() async {
+        FakeServer.hold(FakeServer.next)
+        let setup = start()
+        await FakeServer.until("the account") { self.app.token != nil }
+        setup.leaveShows = .milliseconds(50)
+        setup.finish()
+        await FakeServer.until("Now") { !self.app.inSetup }
+        try? await Task.sleep(for: .milliseconds(150))
+        XCTAssertTrue(setup.finishing, "still asking for the card")
+        XCTAssertNil(setup.slowToLeave)
+        FakeServer.release(FakeServer.next)
+        await FakeServer.until("the card") { self.app.plan != nil }
+        await FakeServer.quiet()
     }
 
     func testALeaveThatFailsGivesTheStepsBack() async {

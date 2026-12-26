@@ -628,7 +628,7 @@ private fun RideProgress(ride: Ride) {
 private fun NowSkeleton(coming: NextAnswer?) {
     val road = remember(coming) { coming?.card?.journey?.let { roadFor(it, ServerClock.now()) } ?: Road() }
     Skeleton(stringResource(R.string.checking), Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SkyHead {
+        SkyHead(skeleton = true) {
             TextBar(LocalTextStyle.current, fraction = 0.62f, sky = true)
             TextBar(TextStyle(fontSize = 34.sp, lineHeight = 38.sp), Modifier.padding(vertical = 2.dp), fraction = 0.78f, sky = true)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

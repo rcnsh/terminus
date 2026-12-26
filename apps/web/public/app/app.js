@@ -1453,6 +1453,43 @@ function CardSkeleton() {
   `;
 }
 
+const BARS_SHOW_MS = 150;
+const HEAD_MS = 280;
+let arrivesUntil = 0;
+
+const headHeight = () => views.now.querySelector('.app-card .sky-head')?.offsetHeight ?? 0;
+const skyParts = () =>
+  [...views.now.querySelectorAll('.app-card .celestial :is(.moon, .star)')].map((el) => {
+    const { height, width, top } = getComputedStyle(el);
+    return { el, at: el.matches('.star') ? { top } : { height, width } };
+  });
+
+function useSkyFromBars(waits) {
+  const since = useRef(0);
+  const before = useRef(null);
+  if (waits) since.current ||= Date.now();
+  else if (since.current) {
+    if (Date.now() - since.current >= BARS_SHOW_MS || Date.now() < arrivesUntil)
+      before.current = { height: headHeight(), parts: skyParts() };
+    since.current = 0;
+  }
+  useLayoutEffect(() => {
+    const from = before.current;
+    if (!from) return;
+    before.current = null;
+    const eases = (el, frames) => move(el, frames, { lasts: HEAD_MS, curve: DRAWER });
+    const horizon = views.now.querySelector('.app-card .horizon');
+    if (horizon) {
+      const { marginTop } = getComputedStyle(horizon);
+      eases(horizon, { marginTop: [`${(parseFloat(marginTop) || 0) + from.height - headHeight()}px`, marginTop] });
+    }
+    skyParts().forEach(({ el, at }, i) => {
+      const was = from.parts[i]?.at;
+      if (was) eases(el, Object.fromEntries(Object.entries(at).map(([p, to]) => [p, [was[p], to]])));
+    });
+  });
+}
+
 function CardArea() {
   const c = useStore(card);
   const bar = useStore(undo);
@@ -1460,6 +1497,7 @@ function CardArea() {
     c.a?.card && bar?.undo
       ? { ...c.a, card: { ...c.a.card, actions: c.a.card.actions.filter((x) => !(x.id === 'reset' && x.trip === bar.it.key)) } }
       : c.a;
+  useSkyFromBars(!a && !c.offline && Boolean(c.loading));
   useNowSky(useSkyPhase());
   const body = a
     ? html`<${Card} a=${a} failed=${c.failed} sky onSend=${answered} onChoice=${refresh} onPlace=${(key) => choose({ kind: 'place', key })} />`
@@ -1933,6 +1971,7 @@ const KEPT_WAIT_MS = 50;
 const ARRIVAL_MS = 1_300;
 
 function arrive() {
+  arrivesUntil = Date.now() + ARRIVAL_MS;
   const at = document.timeline?.currentTime ?? null;
   const now = views.now;
   const moved = new WeakSet();

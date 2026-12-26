@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import sh.rcn.terminus.Campus
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
@@ -122,10 +123,13 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
     }
     LaunchedEffect(Unit) { if (state.profile == null) account.refresh() }
     val leave = { from: Leaving ->
-        Waits.left()
-        Waits.begin(Wait.OnboardingCard)
-        account.finishSetup(from, main::afterSetup)
+        if (state.leaving == null) {
+            Waits.left()
+            Waits.begin(Wait.OnboardingCard)
+            account.finishSetup(from, main::afterSetup)
+        }
     }
+    val late = leavingLate(state.leaving)
     LaunchedEffect(state.sharedLink) { if (state.sharedLink != null && step == 0) go(1) }
 
     WhenDrawn(Seen(Wait.StartTapFrame))
@@ -134,10 +138,10 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             StepLine(step, Modifier.weight(1f))
-            val busy = state.leaving == Leaving.SKIP
+            val busy = late == Leaving.SKIP
             TextButton(
                 onClick = { leave(Leaving.SKIP) },
-                enabled = state.leaving == null,
+                enabled = late == null,
                 colors =
                     if (busy) ButtonDefaults.textButtonColors(disabledContentColor = c.onSurface) else ButtonDefaults.textButtonColors(),
                 modifier = Modifier.moved { move, ms -> if (move is Move.Enter) alpha = SetupMotion.Enter.skip.at(ms) },
@@ -209,8 +213,20 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
                 }
             }
         }
-        StepButtons(state.leaving, bar, taps)
+        StepButtons(state.leaving, late, bar, taps)
     }
+}
+
+@Composable
+private fun leavingLate(leaving: Leaving?): Leaving? {
+    val leaves = LocalLeaves.current
+    var late by remember { mutableStateOf<Leaving?>(null) }
+    LaunchedEffect(leaving, leaves) {
+        if (leaves) return@LaunchedEffect
+        if (leaving != null) delay(SHOW_AFTER_MS)
+        late = leaving
+    }
+    return late
 }
 
 @Composable private fun Starting() = Text(stringResource(R.string.starting), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -286,7 +302,12 @@ private fun StepPage(state: AccountState, account: AccountViewModel, content: @C
             scroll.animateScrollTo(Int.MAX_VALUE)
         }
     }
-    Column(Modifier.fillMaxSize().outOfUse(state.leaving != null).verticalScroll(scroll).padding(top = 12.dp)) {
+    Column(
+        Modifier.fillMaxSize()
+            .outOfUse(state.leaving != null, dimmed = leavingLate(state.leaving) != null)
+            .verticalScroll(scroll)
+            .padding(top = 12.dp)
+    ) {
         content()
         for (said in listOfNotNull(state.message, (state.saveNote as? SaveNote.NotSaved)?.why, failed?.why)) Text(
             said,
@@ -307,9 +328,9 @@ private fun StepPage(state: AccountState, account: AccountViewModel, content: @C
 }
 
 @Composable
-private fun StepButtons(leaving: Leaving?, shown: State<StepBar?>, taps: StepTaps) {
+private fun StepButtons(leaving: Leaving?, late: Leaving?, shown: State<StepBar?>, taps: StepTaps) {
     val bar = shown.value ?: return
-    val busy = leaving == Leaving.LAST_BUTTON
+    val busy = late == Leaving.LAST_BUTTON
     val c = MaterialTheme.colorScheme
     val filled by
         animateFloatAsState(
@@ -331,15 +352,16 @@ private fun StepButtons(leaving: Leaving?, shown: State<StepBar?>, taps: StepTap
             Box(Modifier.slidIn(back, 8.dp).inert(bar.back == null)) {
                 TextButton(
                     onClick = { if (taps.taken(SystemClock.uptimeMillis())) bar.back?.invoke() },
-                    modifier = Modifier.outOfUse(leaving != null),
+                    modifier = Modifier.outOfUse(leaving != null, dimmed = late != null),
                 ) {
                     Text(stringResource(R.string.back))
                 }
             }
         Button(
-            onClick = { if (taps.taken(SystemClock.uptimeMillis())) bar.next() },
+            onClick = { if (leaving == null && taps.taken(SystemClock.uptimeMillis())) bar.next() },
             enabled = (bar.enabled || bar.label == NextLabel.Later) && !busy,
-            modifier = Modifier.weight(1f).pressed(press).heightIn(min = 52.dp).outOfUse(leaving != null && !busy),
+            modifier =
+                Modifier.weight(1f).pressed(press).heightIn(min = 52.dp).outOfUse(leaving == Leaving.SKIP, dimmed = late == Leaving.SKIP),
             colors =
                 ButtonDefaults.buttonColors(
                     containerColor = c.primary.copy(alpha = filled),

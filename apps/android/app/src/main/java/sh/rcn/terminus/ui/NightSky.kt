@@ -3,6 +3,7 @@ package sh.rcn.terminus.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
@@ -20,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -51,6 +53,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -65,6 +68,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 import sh.rcn.terminus.Pull
 import sh.rcn.terminus.PullScene
 
@@ -127,6 +131,14 @@ internal object RoadDrive {
     }
 }
 
+internal data class HeadSize(val height: Float, val room: Float) {
+    fun toward(to: HeadSize, p: Float) = HeadSize(height + (to.height - height) * p, room + (to.room - room) * p)
+
+    companion object {
+        const val MS = 280
+    }
+}
+
 @Stable
 internal class SkyState {
     var contentTop by mutableFloatStateOf(0f)
@@ -170,6 +182,20 @@ internal class SkyState {
     var still by mutableStateOf(false)
 
     fun depth(dp: Float): Parallax = parallax(if (still) 0f else scroll() / dp)
+
+    private var skeletonHead: HeadSize? = null
+    private var skeletonShown = false
+
+    fun skeletonShows() {
+        skeletonShown = true
+    }
+
+    fun drew(head: HeadSize, skeleton: Boolean) {
+        skeletonHead = head.takeIf { skeleton }
+        if (!skeleton) skeletonShown = false
+    }
+
+    fun headBefore(entering: Boolean): HeadSize? = skeletonHead?.takeIf { !still && (skeletonShown || entering) }
 
     val end: Float?
         get() = groundBottom?.let { it - contentTop }
@@ -348,14 +374,33 @@ internal fun roadScene(width: Float, road: Road): PullScene {
 internal fun shuttleX(w: Float): Float = (w * 0.58f).roundToInt().toFloat() - 19f
 
 @Composable
-internal fun SkyHead(room: Dp = 34.dp, content: @Composable () -> Unit) {
+internal fun SkyHead(room: Dp = 34.dp, skeleton: Boolean = false, content: @Composable () -> Unit) {
     val sky = LocalSky.current
     val pull = LocalPull.current
+    val moves = LocalMoves.current
+    val before = remember { if (skeleton) null else sky.headBefore(entering = moves.move is Move.ToNow) }
+    val settled = remember { Animatable(if (before == null) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (skeleton) {
+            delay(SHOW_AFTER_MS)
+            sky.skeletonShows()
+        } else settled.animateTo(1f, tween(HeadSize.MS, easing = SetupMotion.Drawer))
+    }
+    fun drawn(own: HeadSize) = before?.toward(own, settled.value) ?: own
     SkyInk(true, sky.palette.lightInk) {
         Column(
-            Modifier.fillMaxWidth().skyDrop(sky).drawBehind {
-                celestial(sky.phase, room.toPx() + (pull?.read()?.pull ?: 0f) * 1.dp.toPx(), room.toPx(), sky.depth(1.dp.toPx()))
-            }
+            Modifier.fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val own = HeadSize(placeable.height.toFloat(), room.toPx())
+                    sky.drew(own, skeleton)
+                    layout(placeable.width, drawn(own).height.roundToInt()) { placeable.place(0, 0) }
+                }
+                .skyDrop(sky)
+                .drawBehind {
+                    val above = drawn(HeadSize(size.height, room.toPx())).room
+                    celestial(sky.phase, above + (pull?.read()?.pull ?: 0f) * 1.dp.toPx(), above, sky.depth(1.dp.toPx()))
+                }
         ) {
             PullRoom(room, above = 14.dp)
             SkyLines(content)

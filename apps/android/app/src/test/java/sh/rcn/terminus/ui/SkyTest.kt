@@ -98,6 +98,26 @@ class SkyTest {
     }
 
     @Test
+    fun theFirstCardsSkySetsOffFromTheSkeletons() {
+        val bars = HeadSize(400f, 34f)
+        val card = HeadSize(500f, 72f)
+        val sky = SkyState()
+        sky.drew(bars, skeleton = true)
+        assertEquals("before the bars showed", null, sky.headBefore(entering = false))
+        assertEquals("while Now moves in", bars, sky.headBefore(entering = true))
+        sky.skeletonShows()
+        assertEquals("bars on screen", bars, sky.headBefore(entering = false))
+        sky.still = true
+        assertEquals("animations off", null, sky.headBefore(entering = true))
+        sky.still = false
+        sky.drew(card, skeleton = false)
+        assertEquals("one card after another", null, sky.headBefore(entering = true))
+        sky.drew(bars, skeleton = true)
+        assertEquals("the next skeleton waits again", null, sky.headBefore(entering = false))
+        assertEquals(listOf(bars, HeadSize(450f, 53f), card), listOf(0f, 0.5f, 1f).map { bars.toward(card, it) })
+    }
+
+    @Test
     fun theCountdownAloneNeverDrivesTheBus() {
         val sky = SkyState()
         sky.put(road(300))

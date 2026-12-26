@@ -45,6 +45,11 @@ struct Arrival: Equatable {
     var gap = 0.0
 
     static let none = Arrival()
+    static let wholeMs = 1_300.0
+
+    func isRecent(at now: Date = Date()) -> Bool {
+        began.map { now.timeIntervalSince($0) * 1000 < Self.wholeMs * Motion.slow } ?? false
+    }
 
     func start(of order: Int) -> Double { starts + gap * Double(order) }
 
@@ -58,6 +63,7 @@ struct Arrival: Equatable {
 extension EnvironmentValues {
     @Entry var arrival = Arrival.none
     @Entry var departing = false
+    @Entry var headSettled: CGFloat = 1
     @Entry var pressShrinks = false
 }
 

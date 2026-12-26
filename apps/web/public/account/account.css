@@ -309,7 +309,7 @@ body:has(.onboard) { overflow-x: clip; }
 .ob-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 @media (prefers-reduced-motion: no-preference) { .ob-card > *, .ob-actions > * { transition: opacity 0.16s ease-out; } }
 .onboard.starting .ob-card > :not(.ob-actions), .onboard.starting .ob-actions > :not(.is-starting), .onboard.starting .ob-line { opacity: 0.4; }
-.ob-top .link-btn:disabled { color: var(--muted); cursor: default; }
+.onboard.starting .ob-top .link-btn:disabled { color: var(--muted); cursor: default; }
 .onboard .btn.is-starting:disabled { opacity: 1; }
 .ob-wait { margin: 0 0 14px; line-height: 1.45; }
 .ob-count { font: 600 0.75rem/1 var(--font); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }

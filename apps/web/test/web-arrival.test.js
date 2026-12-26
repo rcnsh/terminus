@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CARD, moves, openApp } from './_app.mjs';
+import { pass } from './_clock.mjs';
 import { page } from './_dom.mjs';
 import { web } from './_web.mjs';
 
@@ -33,6 +34,24 @@ for (const [name, opened] of [
     await openApp({ keptNext: CARD, ...opened });
     assert.deepEqual([skyComesDown().length, barComesUp().length], [0, 0]);
     assert.equal(sessionStorage.getItem(KEY), null);
+  });
+
+const headSettles = () => moves.filter((m) => m.el.classList.contains('horizon') && m.frames.marginTop);
+
+for (const [name, waits, tab, settles] of [
+  ['bars on screen', 200, {}, 1],
+  ['a card that beats the bars', 50, {}, 0],
+  ['a card that beats the bars while Now moves in', 50, { [KEY]: String(Date.now()) }, 1],
+])
+  test(`the sky eases from the skeleton's height to the first card's: ${name}`, async () => {
+    const app = await openApp({ tab });
+    await pass(waits);
+    const next = app.asked.find((x) => x.path === '/api/me/next');
+    await next.answer(CARD);
+    assert.equal(headSettles().length, settles);
+    if (settles) assert.equal(headSettles()[0].duration, 280);
+    await pass(200);
+    assert.equal(headSettles().length, settles, 'once');
   });
 
 test('a move is asked of the browser as it is written, and not at all with reduced motion asked for', async () => {

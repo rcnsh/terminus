@@ -23,6 +23,7 @@ struct NowView: View {
     @State private var chipsWidth: CGFloat = 0
     @State private var chipsRoom: CGFloat = 0
     @State private var hadBus = false
+    @State private var skeletonHead: CGFloat?
 
     private var beside: Bool { width.panes && (hasDay || app.dayPane.isPlaceholder) }
 
@@ -64,21 +65,33 @@ struct NowView: View {
                             let hasBus = next.road.bus != nil
                             let place = Self.busPlace(next, now: ServerClock.now)
                             let due = Self.busPlace(next, now: .distantFuture)
+                            let checking = shows.isChecking
+                            let eases = !still && (app.skeletonShown || arrival.isRecent())
                             VStack(alignment: .leading, spacing: 0) {
-                                Room(height: shows.room, phase: phase, scrolled: scrolled)
-                                    .arrives(lasts: 320, starts: 260)
-                                if beside {
-                                    HStack(alignment: .top, spacing: Self.halvesGap) {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Room(height: shows.room, phase: phase, scrolled: scrolled)
+                                        .arrives(lasts: 320, starts: 260)
+                                    if beside {
+                                        HStack(alignment: .top, spacing: Self.halvesGap) {
+                                            NowHead(shows: shows, now: ServerClock.now)
+                                                .modifier(CardFades(gone: app.fadingCard != nil || app.leavingSkeleton))
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                            Color.clear.frame(maxWidth: .infinity).frame(height: 0)
+                                        }
+                                        .column(width: wideColumnWidth)
+                                    } else {
                                         NowHead(shows: shows, now: ServerClock.now)
                                             .modifier(CardFades(gone: app.fadingCard != nil || app.leavingSkeleton))
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                        Color.clear.frame(maxWidth: .infinity).frame(height: 0)
+                                            .column()
                                     }
-                                    .column(width: wideColumnWidth)
-                                } else {
-                                    NowHead(shows: shows, now: ServerClock.now)
-                                        .modifier(CardFades(gone: app.fadingCard != nil || app.leavingSkeleton))
-                                        .column()
+                                }
+                                .onGeometryChange(for: CGFloat.self) {
+                                    $0.size.height
+                                } action: {
+                                    if checking { skeletonHead = $0 }
+                                }
+                                .animation(eases && !checking ? Motion.drawer(280) : nil) {
+                                    $0.modifier(HeadSettles(before: checking ? nil : skeletonHead, settled: checking ? 0 : 1))
                                 }
                                 Group {
                                     if short {
@@ -495,8 +508,10 @@ private struct Room: View {
     let phase: SkyPhase
     let scrolled: CGFloat
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.headSettled) private var settled
 
     var body: some View {
+        let room = HeadHeight.between(NowShows.checking.room, height, settled)
         PullRoom(base: height)
             .background {
                 Canvas { g, size in
@@ -504,7 +519,7 @@ private struct Room: View {
                     let depth = Parallax(still ? 0 : scrolled)
                     guard depth.fade > 0 else { return }
                     g.translateBy(x: 0, y: depth.sky)
-                    SkyDraw.starsAndMoon(&g, width: size.width, room: size.height, alpha: depth.fade, moonRoom: height)
+                    SkyDraw.starsAndMoon(&g, width: size.width, room: size.height - height + room, alpha: depth.fade, moonRoom: room)
                 }
                 .accessibilityHidden(true)
             }
@@ -563,6 +578,37 @@ enum RoadDrive {
 
 extension EnvironmentValues {
     @Entry fileprivate var joined: CGFloat = 1
+}
+
+struct HeadHeight: Layout {
+    let before: CGFloat?
+    let settled: CGFloat
+
+    static func between(_ before: CGFloat, _ own: CGFloat, _ settled: CGFloat) -> CGFloat { before + (own - before) * settled }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let own = subviews.first?.sizeThatFits(proposal) else { return .zero }
+        return CGSize(width: own.width, height: before.map { Self.between($0, own.height, settled) } ?? own.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: proposal)
+    }
+}
+
+private struct HeadSettles: ViewModifier, Animatable {
+    let before: CGFloat?
+    var settled: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { settled }
+        set { settled = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        HeadHeight(before: before, settled: settled) { content }
+            .environment(\.headSettled, settled)
+    }
 }
 
 private struct Joins: ViewModifier, Animatable {

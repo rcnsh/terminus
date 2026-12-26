@@ -258,4 +258,5 @@ internal fun Modifier.inert(on: Boolean, onTouch: () -> Unit = {}): Modifier {
         .then(if (on) Modifier.clearAndSetSemantics {} else Modifier)
 }
 
-@Composable internal fun Modifier.outOfUse(on: Boolean): Modifier = inert(on).then(if (on) Modifier.alpha(0.4f) else Modifier)
+@Composable
+internal fun Modifier.outOfUse(on: Boolean, dimmed: Boolean = on): Modifier = inert(on).then(if (dimmed) Modifier.alpha(0.4f) else Modifier)

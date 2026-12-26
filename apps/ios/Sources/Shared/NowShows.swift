@@ -24,6 +24,10 @@ enum NowShows {
         return .plain(a, old: old)
     }
 
+    var isChecking: Bool {
+        if case .checking = self { true } else { false }
+    }
+
     var room: CGFloat {
         switch self {
         case .nearby: 26

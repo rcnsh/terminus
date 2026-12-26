@@ -12,14 +12,14 @@ struct OnboardingFlow: View {
                 Button {
                     model.finish(by: .skip)
                 } label: {
-                    let busy = model.leaving == .skip
+                    let busy = model.slowToLeave == .skip
                     ZStack(alignment: .trailing) {
                         Text(L("Skip setup")).opacity(busy ? 0 : 1)
                         Text(L("Starting…")).opacity(busy ? 1 : 0)
                     }
                 }
-                .accessibilityLabel(model.leaving == .skip ? L("Starting…") : L("Skip setup"))
-                .disabled(model.finishing)
+                .accessibilityLabel(model.slowToLeave == .skip ? L("Starting…") : L("Skip setup"))
+                .disabled(model.slowToLeave != nil)
                 .font(.subheadline.weight(.semibold))
                 .frame(minHeight: 44)
                 .padding(.top, -8)
@@ -56,8 +56,9 @@ struct OnboardingFlow: View {
                 }
                 .animation(Motion.out(170), value: model.step)
                 SetupBar(model: model)
-                    .opacity(model.leaving == .skip ? 0.4 : 1)
-                    .disabled(model.leaving == .skip)
+                    .opacity(model.slowToLeave == .skip ? 0.4 : 1)
+                    .disabled(model.slowToLeave == .skip)
+                    .allowsHitTesting(!model.finishing)
                     .column(gutter: 20)
                     .padding(.top, 10)
                     .padding(.bottom, 8)
@@ -263,8 +264,9 @@ struct SetupPage<Content: View>: View {
             }
             .environment(\.setupScroll, proxy)
         }
-        .opacity(model.finishing ? 0.4 : 1)
-        .disabled(model.finishing)
+        .opacity(model.slowToLeave != nil ? 0.4 : 1)
+        .disabled(model.slowToLeave != nil)
+        .allowsHitTesting(!model.finishing)
         .scrollDismissesKeyboard(.interactively)
         .onAppear { titleFocused = true }
     }
@@ -301,7 +303,7 @@ private struct SetupBar: View {
         let pending = model.linkPending
         let last = step == OnboardingModel.steps - 1
         let later = step == 0 ? model.homeStops.isEmpty : step == 1 && model.classes.isEmpty && !pending
-        let leaving = model.leaving == .last
+        let leaving = model.slowToLeave == .last
         let label =
             later ? L("I'll do this later") : !last ? L("Continue") : leaving ? L("Starting…") : L("Start using terminus")
         HStack(spacing: 8) {
@@ -332,7 +334,6 @@ private struct SetupBar: View {
             }
             .buttonStyle(SetupNextStyle(quiet: later))
             .disabled(!later && step == 1 && model.importing)
-            .allowsHitTesting(!leaving)
             .accessibilityIdentifier(later ? "setup.later" : "setup.next")
         }
         .frame(minHeight: 52)

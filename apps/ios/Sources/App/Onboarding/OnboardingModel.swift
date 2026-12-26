@@ -40,6 +40,8 @@ final class OnboardingModel {
     enum Leave { case skip, last }
     private(set) var leaving: Leave?
     var finishing: Bool { leaving != nil }
+    private(set) var slowToLeave: Leave?
+    @ObservationIgnored var leaveShows: Duration = .milliseconds(150)
     private(set) var stillMakingAccount = false
     @ObservationIgnored var slowAccount: Duration = .seconds(3)
     @ObservationIgnored private var makingAccount: Task<Bool, Never>?
@@ -199,9 +201,17 @@ final class OnboardingModel {
         leaving = leave
         Timings.drop(.getStarted, .setupQuestion)
         Timings.begin(.setupCard, cards: .notYet)
+        let late = Task {
+            guard (try? await Task.sleep(for: leaveShows)) != nil, !Task.isCancelled, leaving == leave else { return }
+            slowToLeave = leave
+        }
         Task {
-            defer { leaving = nil }
+            defer {
+                late.cancel()
+                (leaving, slowToLeave) = (nil, nil)
+            }
             guard await waitForAccount(), stillIn else { return Timings.drop(.setupCard) }
+            late.cancel()
             let app = AppModel.shared
             saver.say = { app.say($0) }
             let onlySeen = !saver.saving
