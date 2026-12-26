@@ -20,6 +20,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -37,6 +43,13 @@ internal fun rememberDrawn(): Boolean {
 }
 
 internal val foldAway = fadeOut(tween(150)) + shrinkVertically(tween(FOLD_MS, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top)
+
+internal fun Modifier.outOfReach(on: Boolean): Modifier =
+    pointerInput(on) {
+            if (on) awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+        }
+        .onPreviewKeyEvent { on && it.key != Key.Back }
+        .then(if (on) Modifier.clearAndSetSemantics {} else Modifier)
 
 @Composable
 internal fun FoldRow(shown: Boolean, arriving: Boolean, content: @Composable () -> Unit) {

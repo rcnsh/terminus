@@ -4991,6 +4991,8 @@ How `apps/android` behaves where the code alone doesn't say why
   last stop or bus stays drawn while it leaves (`drawn`), and each opening is
   a new sheet (`opened`), so one opened during the slide starts afresh. One
   dragged off is already below the edge and isn't seen leaving.
+  A leaving sheet, like the closing Elsewhere search, takes no taps or keys
+  and is hidden from TalkBack (`outOfReach`).
 - **Today's rows** (`ui/TodaySlots.kt`). A removed class and its Undo line
   are one slot, so one fades into the other in place. A line whose time is up
   stays in the list as `folding` until it has shrunk away.

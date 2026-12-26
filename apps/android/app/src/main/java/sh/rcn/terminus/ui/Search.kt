@@ -51,7 +51,7 @@ internal fun Search(state: UiState, vm: MainViewModel, open: Boolean, onClose: (
             if (typing) keys.clearFocus()
         }
     }
-    Column(Modifier.padding(top = 12.dp)) {
+    Column(Modifier.outOfReach(!open).padding(top = 12.dp)) {
         SearchField(
             state,
             vm,

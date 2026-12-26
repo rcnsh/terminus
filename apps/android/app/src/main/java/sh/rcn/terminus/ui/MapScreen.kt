@@ -484,14 +484,15 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
                 key(sheets.opened) {
                     Box(
                         if (floats)
-                            Modifier.padding(start = FLOAT_GAP, top = FLOAT_GAP, end = FLOAT_GAP, bottom = FLOAT_GAP + bottomInset)
+                            Modifier.outOfReach(!open)
+                                .padding(start = FLOAT_GAP, top = FLOAT_GAP, end = FLOAT_GAP, bottom = FLOAT_GAP + bottomInset)
                                 .width(Widths.PANE.dp)
                                 .onSizeChanged {
                                     if (!sheets.open) return@onSizeChanged
                                     cover.left = it.width + gap
                                     cover.floatTop = it.height + gap * 2
                                 }
-                        else Modifier.fillMaxWidth().onSizeChanged { if (sheets.open) cover.sheet = it.height }
+                        else Modifier.outOfReach(!open).fillMaxWidth().onSizeChanged { if (sheets.open) cover.sheet = it.height }
                     ) {
                         val room = with(density) { (height - cover.top).toDp() } - FLOAT_GAP * 2 - bottomInset
                         CompositionLocalProvider(
