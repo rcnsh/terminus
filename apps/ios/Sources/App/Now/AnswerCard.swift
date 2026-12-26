@@ -2,9 +2,10 @@ import SwiftUI
 
 extension NowShows {
     @MainActor static func of(_ app: AppModel, now: Date) -> NowShows {
-        let old = app.answer?.isPast(at: now) ?? false
+        let card = app.answer ?? app.fadingCard
+        let old = card?.isPast(at: now) ?? false
         let shows = of(
-            nearby: false, answer: app.answer, old: old, onPlan: app.target == .plan, paired: app.paired, error: app.error,
+            nearby: false, answer: card, old: old, onPlan: app.target == .plan, paired: app.paired, error: app.error,
             loading: app.loading, day: app.day, now: now)
         if old, case .dayDone(let a) = shows { return .plain(a, old: true) }
         return shows
@@ -400,8 +401,8 @@ struct CardActions: View {
 
     var body: some View {
         let busy = app.signalling
-        let undoing = app.removed.flatMap { $0.failed ? nil : $0.item.key }
-        let all = (answer.card?.actions ?? []).filter { !($0.id == "reset" && $0.trip == undoing) }
+        let removed = app.removed.flatMap { $0.failed ? nil : $0.item.key }
+        let all = (answer.card?.actions ?? []).filter { !($0.id == "reset" && ($0.trip == removed || app.undoing.contains($0.trip))) }
         let both = all.filter { $0.id == "skipped" || $0.id == "away" }
         let skips = both.count > 1 ? both : []
         let actions = all.filter { a in !skips.contains(a) }

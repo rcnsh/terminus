@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
@@ -69,11 +70,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -114,6 +117,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import sh.rcn.terminus.BuildConfig
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.OfflineDay
@@ -163,7 +167,8 @@ internal fun MainScreen(
     val date = OfflineDay.sgtDate(now)
     val state = remember(held, date) { held.withoutEarlierDay(now) }
     LaunchedEffect(date) { vm.dayEnded() }
-    val old = oldNow(state.answer)
+    val shownCard = state.answer ?: state.fadingCard
+    val old = oldNow(shownCard)
     if (state.answer != null) {
         ReportDrawn()
         if (old) WhenDrawn(Seen(Wait.OldCard))
@@ -190,6 +195,7 @@ internal fun MainScreen(
 
     val scroll = rememberScrollState()
     val sky = rememberSky(scroll, skyPhase(minute))
+    LaunchedEffect(sky.drives) { sky.drive() }
     val moves = LocalMoves.current
     val page = MaterialTheme.colorScheme.background
     val shown = sky.end != null
@@ -312,19 +318,25 @@ internal fun MainScreen(
                     Spacer(Modifier.height(12.dp))
 
                     val card: @Composable () -> Unit = {
-                        Box(Modifier.fillMaxWidth().heightIn(min = 180.dp)) {
-                            val offline = state.target == Target.Plan && state.paired && state.error != null && !state.loading
-                            OfflinePlanOr(offline, state.answer, state.day) {
-                                AnswerCard(
-                                    withoutLocalUndo(state.answer, state.removed?.takeIf { !it.failed }?.item?.key),
-                                    old,
-                                    failed = state.updateRequired || state.error != null,
-                                    vm::signal,
-                                    state.signalling,
-                                    vm::choose,
-                                    onPlace = { vm.select(Target.SavedPlace(it)) },
-                                    onStep = vm::step,
-                                )
+                        val fading = state.fadingCard != null
+                        CompositionLocalProvider(LocalCardFade provides cardFade(fading)) {
+                            Box(Modifier.outOfReach(fading).fillMaxWidth().heightIn(min = 180.dp)) {
+                                val offline = state.target == Target.Plan && state.paired && state.error != null && !state.loading
+                                OfflinePlanOr(offline, shownCard, state.day) {
+                                    AnswerCard(
+                                        withoutLocalUndo(
+                                            shownCard,
+                                            setOfNotNull(state.removed?.takeIf { !it.failed }?.item?.key) + state.undone(),
+                                        ),
+                                        old,
+                                        failed = state.updateRequired || state.error != null,
+                                        vm::signal,
+                                        state.signalling,
+                                        vm::choose,
+                                        onPlace = { vm.select(Target.SavedPlace(it)) },
+                                        onStep = vm::step,
+                                    )
+                                }
                             }
                         }
                         if (state.target != Target.Plan && state.paired) {
@@ -573,9 +585,12 @@ private fun ReportSheet(
     val aboutNus = fromNus && reason in NUS_REASONS
     val colors = MaterialTheme.colorScheme
     val wide = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val close: () -> Unit = { scope.launch { sheet.hide() }.invokeOnCompletion { if (!sheet.isVisible) onDismiss() } }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheet,
         sheetMaxWidth = Widths.sheetMax(LocalWindowDp.current).dp,
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp).verticalScroll(rememberScrollState())) {
@@ -634,7 +649,7 @@ private fun ReportSheet(
                                 )
                             }
                             Spacer(Modifier.height(20.dp))
-                            FilledTonalButton(onClick = onDismiss, modifier = wide) { Text(stringResource(R.string.done)) }
+                            FilledTonalButton(onClick = close, modifier = wide) { Text(stringResource(R.string.done)) }
                         }
                         ReportPage.NeedsEmail -> {
                             Text(stringResource(R.string.report_title), style = MaterialTheme.typography.titleLarge)
@@ -683,7 +698,7 @@ private fun ReportSheet(
                                 }
                             }
                             Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-                                if (aboutNus) {
+                                androidx.compose.animation.AnimatedVisibility(aboutNus, enter = unfold, exit = foldAway) {
                                     Column(
                                         Modifier.padding(top = 12.dp)
                                             .fillMaxWidth()
@@ -834,6 +849,22 @@ private const val SEARCH_OUT_MS = 150
 private val SEARCH_EASING = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 
 private const val AFTER_CARD = 5
+
+private const val CARD_OUT_MS = 90
+private const val CARD_IN_MS = 210
+
+@Composable
+private fun cardFade(fading: Boolean): State<Float> {
+    val last = remember { Kept<Float?>(null) }
+    val fade = remember(fading) { Animatable(last.value?.takeIf { fading } ?: if (last.value == null) 1f else 0f) }
+    LaunchedEffect(fade) {
+        fade.animateTo(if (fading) 0f else 1f, tween(if (fading) CARD_OUT_MS else CARD_IN_MS, easing = SetupMotion.Out)) {
+            last.value = value
+        }
+        last.value = fade.value
+    }
+    return fade.asState()
+}
 
 private fun Modifier.fadeEnd(scroll: ScrollState, width: Dp = 32.dp): Modifier =
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {

@@ -3,6 +3,8 @@ package sh.rcn.terminus.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -45,7 +47,9 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -57,6 +61,7 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -89,7 +94,30 @@ internal fun parallax(s: Float): Parallax {
 
 internal data class RoadBus(val color: Long, val far: Float, val live: Boolean)
 
-internal data class Road(val stop: Boolean = false, val bus: RoadBus? = null, val shuttle: Boolean = true)
+internal data class Road(val stop: Boolean = false, val bus: RoadBus? = null, val shuttle: Boolean = true, val at: Long = 0) {
+    fun by(later: Long): Road {
+        val passed = (later - at) / 900_000f
+        return copy(bus = bus?.let { it.copy(far = (it.far - passed).coerceAtLeast(0f)) }, at = later)
+    }
+}
+
+internal object RoadDrive {
+    const val MS = 260
+    private const val FAR = 0.05f
+
+    fun moves(from: Road, to: Road): Boolean {
+        val a = from.bus?.takeIf { from.stop } ?: return false
+        val b = to.bus?.takeIf { to.stop } ?: return false
+        return a.color != b.color || abs(a.far.coerceAtMost(1f) - b.far.coerceAtMost(1f)) > FAR
+    }
+
+    fun between(from: Road, to: Road, p: Float): Road {
+        val a = from.bus ?: return to
+        val b = to.bus ?: return to
+        val far = a.far.coerceAtMost(1f).let { it + (b.far.coerceAtMost(1f) - it) * p }
+        return to.copy(bus = b.copy(color = lerp(Color(a.color), Color(b.color), p).toArgb().toLong() and 0xFFFFFFFFL, far = far))
+    }
+}
 
 @Stable
 internal class SkyState {
@@ -100,6 +128,32 @@ internal class SkyState {
     var phase by mutableStateOf(Phase.NIGHT)
     var dark by mutableStateOf(false)
     var road by mutableStateOf(Road())
+        private set
+
+    private var drivesFrom by mutableStateOf<Road?>(null)
+    private var driven by mutableFloatStateOf(0f)
+
+    var drives by mutableIntStateOf(0)
+        private set
+
+    val drawnRoad: Road
+        get() = drivesFrom?.let { RoadDrive.between(it, road, driven) } ?: road
+
+    fun put(next: Road) {
+        if (!still && RoadDrive.moves(road.by(next.at), next)) {
+            drivesFrom = drawnRoad.by(next.at)
+            driven = 0f
+            drives++
+        }
+        road = next
+    }
+
+    suspend fun drive() {
+        if (drivesFrom == null) return
+        val mine = drives
+        animate(0f, 1f, animationSpec = tween(RoadDrive.MS, easing = SetupMotion.InOut)) { p, _ -> if (drives == mine) driven = p }
+        if (drives == mine) drivesFrom = null
+    }
 
     var short by mutableStateOf(false)
 
@@ -267,7 +321,7 @@ internal fun Modifier.skyBehind(sky: SkyState, page: Color, pull: PullView? = nu
                 page,
                 p,
                 sky.phase,
-                sky.road,
+                sky.drawnRoad,
                 sky.depth(1.dp.toPx()).far * 1.dp.toPx(),
                 ROAD_SCALE,
                 pull = pull,
@@ -306,6 +360,7 @@ internal const val HEAD_TURN = 2
 @Composable
 private fun SkyLines(content: @Composable () -> Unit) {
     val moves = LocalMoves.current
+    val fade = LocalCardFade.current
     Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
         val gap = 4.dp.roundToPx()
         val lines = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
@@ -316,6 +371,7 @@ private fun SkyLines(content: @Composable () -> Unit) {
                 line.placeRelativeWithLayer(0, y) {
                     if (moves.move is Move.ToNow)
                         arrive(SetupMotion.ToNow.words.at(moves.ms, HEAD_TURN + i), dy = SetupMotion.ToNow.WORDS_RISE)
+                    alpha *= fade.value
                 }
                 y += line.height + gap
             }
@@ -326,7 +382,7 @@ private fun SkyLines(content: @Composable () -> Unit) {
 @Composable
 internal fun SkyGround(road: Road = Road()) {
     val sky = LocalSky.current
-    SideEffect { sky.road = road }
+    SideEffect { sky.put(road) }
     Spacer(
         Modifier.fillMaxWidth().height(10.dp + if (sky.short) LOW else HORIZON).onGloballyPositioned {
             sky.groundBottom = it.positionInRoot().y + it.size.height

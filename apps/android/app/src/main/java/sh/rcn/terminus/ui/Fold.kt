@@ -42,6 +42,11 @@ internal fun rememberDrawn(): Boolean {
     return drawn
 }
 
+internal const val UNFOLD_MS = 260
+
+internal val unfold =
+    expandVertically(tween(UNFOLD_MS, easing = SetupMotion.Out), expandFrom = Alignment.Top) + fadeIn(tween(200, easing = SetupMotion.Out))
+
 internal val foldAway = fadeOut(tween(150)) + shrinkVertically(tween(FOLD_MS, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top)
 
 internal fun Modifier.outOfReach(on: Boolean): Modifier =

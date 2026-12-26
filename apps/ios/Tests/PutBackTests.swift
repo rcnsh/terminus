@@ -114,6 +114,53 @@ private func list(_ keys: String, dayAfter days: Double = 0) -> Data {
         XCTAssertNil(app.removed, "nor said to have failed, in a list it is not in")
     }
 
+    func testTheCardsUndoIsHiddenUntilTheUndoIsAnswered() async throws {
+        for taken in [true, false] {
+            let app = today("abc")
+            try await remove("b", from: app)
+            app.undoRemove()
+            XCTAssertEqual(app.undoing, ["b"], "from the tap")
+            await FakeServer.until("the undo is sent") { FakeServer.waiting(signal) == 2 }
+            XCTAssertEqual(app.undoing, ["b"], "while the server is asked")
+            if taken { FakeServer.reply(signal, .init(body: #"{"label":"D2","mode":"trip","places":[]}"#)) }
+            FakeServer.release(signal, nth: 1)
+            await FakeServer.until("answered") { app.undoing.isEmpty }
+            XCTAssertEqual(app.error == nil, taken)
+        }
+    }
+
+    func testAnOlderUndosReplyDoesNotShowTheCardsUndo() async throws {
+        let app = today("abc")
+        try await remove("b", from: app)
+        app.undoRemove()
+        await FakeServer.until("the undo is sent") { FakeServer.waiting(signal) == 2 }
+        try await remove("b", from: app)
+        app.undoRemove()
+        await FakeServer.until("the second undo is sent") { FakeServer.waiting(signal) == 4 }
+        FakeServer.release(signal, nth: 1)
+        await FakeServer.quiet()
+        XCTAssertEqual(app.undoing, ["b"])
+        app.clearLocal()
+        XCTAssertEqual(app.undoing, [])
+    }
+
+    func testAClassRemovedAgainGetsANoteOfItsOwn() async throws {
+        let app = today("abc")
+        try await remove("b", from: app)
+        let first = try XCTUnwrap(app.removed)
+        var out = "b"
+        try await fail("b", of: &out, in: app)
+        let failed = try XCTUnwrap(app.removed)
+        try await remove("b", from: app)
+        let again = try XCTUnwrap(app.removed)
+        XCTAssertEqual(Set([first.id, failed.id, again.id]).count, 3)
+        app.dismissRemoved(first)
+        app.dismissRemoved(failed)
+        XCTAssertEqual(app.removed?.id, again.id, "it outlasts the ones before")
+        app.dismissRemoved(again)
+        XCTAssertNil(app.removed)
+    }
+
     func testTheNextAccountGetsNoneOfThem() async throws {
         let app = today("abc")
         try await remove("ab", from: app)

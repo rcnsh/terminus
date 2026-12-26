@@ -239,10 +239,10 @@ internal fun todayOldNow(listAt: Long?, next: NextAnswer?): Boolean {
     return old
 }
 
-internal fun withoutLocalUndo(answer: NextAnswer?, undoing: String?): NextAnswer? {
+internal fun withoutLocalUndo(answer: NextAnswer?, undoing: Set<String>): NextAnswer? {
     val card = answer?.card ?: return answer
-    if (undoing == null || card.actions.none { it.id == "reset" && it.trip == undoing }) return answer
-    return answer.copy(card = card.copy(actions = card.actions.filterNot { it.id == "reset" && it.trip == undoing }))
+    if (card.actions.none { it.id == "reset" && it.trip in undoing }) return answer
+    return answer.copy(card = card.copy(actions = card.actions.filterNot { it.id == "reset" && it.trip in undoing }))
 }
 
 @Composable

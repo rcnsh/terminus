@@ -1,6 +1,11 @@
 package sh.rcn.terminus.ui
 
+import androidx.compose.runtime.BroadcastFrameClock
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SkyTest {
@@ -48,6 +53,66 @@ class SkyTest {
             val low = Phase.entries.filter { palette(it, dark).sun != null }
             assertEquals(listOf(Phase.DAWN, Phase.GOLDEN, Phase.DUSK), low)
         }
+    }
+
+    private fun road(s: Int, color: Long = 0xFF104080, at: Int = 0) =
+        Road(true, RoadBus(color, s / 900f, live = true), shuttle = false, at = at * 1000L)
+
+    @Test
+    fun theBusDrivesOnlyWhenAnotherReplacesIt() {
+        assertEquals("a second passes", false, RoadDrive.moves(road(300), road(299)))
+        assertEquals("a minute away", true, RoadDrive.moves(road(300), road(360)))
+        assertEquals("another service", true, RoadDrive.moves(road(300), road(300, 0xFFFF8000)))
+        assertEquals("both off the far end", false, RoadDrive.moves(road(1200), road(3000)))
+        assertEquals("the first bus", false, RoadDrive.moves(Road(), road(300)))
+        assertEquals("no bus now", false, RoadDrive.moves(road(300), Road()))
+    }
+
+    @Test
+    fun theBusIsDrawnBetweenItsPlaces() {
+        val from = road(900, 0xFF000000)
+        val to = road(0, 0xFFFF8040)
+        assertEquals(from, RoadDrive.between(from, to, 0f))
+        assertEquals(to, RoadDrive.between(from, to, 1f))
+        assertEquals(0.5f, RoadDrive.between(from, to, 0.5f).bus!!.far)
+    }
+
+    @Test
+    fun theCountdownAloneNeverDrivesTheBus() {
+        val sky = SkyState()
+        sky.put(road(300))
+        sky.put(road(60, at = 240))
+        assertEquals("back after four minutes", 0, sky.drives)
+        assertEquals(road(60, at = 240), sky.drawnRoad)
+        sky.put(road(0, at = 400))
+        assertEquals("after it was due", 0, sky.drives)
+        sky.put(road(600, at = 500))
+        assertEquals("another bus", 1, sky.drives)
+        assertEquals("from where the last one is now", 0f, sky.drawnRoad.bus!!.far)
+    }
+
+    @Test
+    fun aDriveThatIsReplacedMovesTheBusNoMore() = runBlocking {
+        val clock = BroadcastFrameClock()
+        val sky = SkyState()
+        sky.put(road(900))
+        sky.put(road(0))
+        val first = launch(clock) { sky.drive() }
+        for (ms in listOf(0, 130)) {
+            yield()
+            clock.sendFrame(ms * 1_000_000L)
+        }
+        yield()
+        val reached = sky.drawnRoad.bus!!.far
+        assertTrue("$reached", reached > 0f && reached < 1f)
+        sky.put(road(450))
+        for (ms in listOf(146, 400)) {
+            clock.sendFrame(ms * 1_000_000L)
+            yield()
+            assertEquals("at $ms", reached, sky.drawnRoad.bus!!.far)
+        }
+        first.join()
+        assertEquals(reached, sky.drawnRoad.bus!!.far)
     }
 
     @Test

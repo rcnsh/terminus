@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -106,6 +107,8 @@ internal val LocalLeaves = compositionLocalOf { false }
 
 internal val LocalStill = staticCompositionLocalOf { false }
 
+internal val LocalCardFade = compositionLocalOf<State<Float>> { mutableFloatStateOf(1f) }
+
 internal class Kept<T>(var value: T)
 
 @Composable
@@ -192,8 +195,13 @@ internal fun Modifier.skyDrop(sky: SkyState): Modifier = moved { move, ms ->
 }
 
 @Composable
-internal fun Modifier.nowPart(turn: Int): Modifier = moved { move, ms ->
-    if (move is Move.ToNow) arrive(SetupMotion.ToNow.parts.at(ms, turn), dy = SetupMotion.ToNow.PARTS_RISE)
+internal fun Modifier.nowPart(turn: Int): Modifier {
+    val moves = LocalMoves.current
+    val fade = LocalCardFade.current
+    return graphicsLayer {
+        if (moves.move is Move.ToNow) arrive(SetupMotion.ToNow.parts.at(moves.ms, turn), dy = SetupMotion.ToNow.PARTS_RISE)
+        alpha *= fade.value
+    }
 }
 
 @Composable

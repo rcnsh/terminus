@@ -279,7 +279,7 @@ private struct Pills: View {
                     .padding(.vertical, 4)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ChipPress())
                 .accessibilityIdentifier("map.pill.\(svc)")
                 .accessibilityLabel(L("%@: show its line and live buses", svc))
                 .accessibilityAddTraits(on ? .isSelected : [])
