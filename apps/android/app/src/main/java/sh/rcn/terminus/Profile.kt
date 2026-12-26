@@ -519,6 +519,8 @@ fun hhmm12(min: Int): String {
     return L.s(if (h < 12) R.string.time_am else R.string.time_pm, time)
 }
 
+const val NUSMODS_TIMETABLE = "https://nusmods.com/timetable"
+
 fun nusmodsLink(text: String?): String? = text?.let {
     Regex("""https?://(?:www\.)?nusmods\.com/timetable/\S+""").find(it)?.value?.trimEnd('.', ',', ')')
 }

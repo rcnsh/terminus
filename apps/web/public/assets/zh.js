@@ -574,6 +574,7 @@ window.TERMINUS_ZH = {
   '~9<small> min</small>': '~9<small> 分钟</small>',
   '~11<small> min</small>': '~11<small> 分钟</small>',
   'No account or password to set up.': '不需要注册账户或设置密码。',
+  'Open NUSMods': '打开 NUSMods',
   'Paste your NUSMods share link.': '粘贴你的 NUSMods 分享链接。',
   'Your stop and pace': '你的车站和步速',
   'Pick where you live and how fast you walk.': '选好你住在哪里、走路多快。',

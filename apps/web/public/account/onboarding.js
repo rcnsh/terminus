@@ -326,6 +326,7 @@ function TimetableStep({ nav }) {
     <label for="ob-share">${t('NUSMods share link')}</label>
     <input id="ob-share" type="url" placeholder="https://nusmods.com/timetable/sem-1/share?…" value=${share} onInput=${(e) => setShare(e.currentTarget.value)} />
     <p class="hint">${t('In NUSMods: Timetable, then Share/Sync, then Copy link.')}</p>
+    <div class="ob-open"><a class="btn small ghost" href="https://nusmods.com/timetable" target="_blank" rel="noopener">${t('Open NUSMods')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg></a></div>
     <p class="hint" role="status">${msg}</p>
     <${Actions}
       nav=${nav}

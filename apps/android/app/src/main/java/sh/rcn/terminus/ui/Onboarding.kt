@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,7 +39,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,6 +69,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -85,6 +90,7 @@ import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
 import sh.rcn.terminus.Leaving
 import sh.rcn.terminus.Locator
+import sh.rcn.terminus.NUSMODS_TIMETABLE
 import sh.rcn.terminus.NewAccount
 import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.R
@@ -715,13 +721,16 @@ internal fun TimetableImport(
         val press = remember { MutableInteractionSource() }
         field(Modifier.stepBlock(2).fillMaxWidth())
         Hint(stringResource(R.string.nusmods_hint), Modifier.stepBlock(3).padding(top = 4.dp))
-        Button(
-            onClick = { account.import(link) },
-            enabled = link.isNotBlank() && !state.importing,
-            modifier = Modifier.stepBlock(3).padding(top = 8.dp).pressed(press),
-            interactionSource = press,
-        ) {
-            Text(label)
+        FlowRow(Modifier.stepBlock(3).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { account.import(link) },
+                enabled = link.isNotBlank() && !state.importing,
+                modifier = Modifier.pressed(press),
+                interactionSource = press,
+            ) {
+                Text(label)
+            }
+            OpenNusmods()
         }
     }
     val r = state.imported
@@ -743,6 +752,23 @@ internal fun TimetableImport(
                 if (n == 1) stringResource(R.string.one_imported) else stringResource(R.string.n_imported, n),
                 Modifier.padding(top = 8.dp),
             )
+    }
+}
+
+@Composable
+private fun OpenNusmods() {
+    val ctx = LocalContext.current
+    val press = remember { MutableInteractionSource() }
+    OutlinedButton(
+        onClick = { ctx.openWeb(NUSMODS_TIMETABLE) },
+        modifier = Modifier.pressed(press),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onBackground),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        contentPadding = PaddingValues(start = 20.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
+        interactionSource = press,
+    ) {
+        Text(stringResource(R.string.open_nusmods))
+        Icon(painterResource(R.drawable.ic_open), contentDescription = null, modifier = Modifier.padding(start = 8.dp).size(18.dp))
     }
 }
 

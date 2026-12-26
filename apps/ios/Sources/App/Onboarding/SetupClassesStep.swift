@@ -57,14 +57,24 @@ private struct SetupTimetableImport: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(
                     focused ? Color.brand : Color.line, lineWidth: focused ? 2 : 1))
             SettingsHint(L("In NUSMods: Timetable, then Share/Sync. Copy the link and paste it here."))
-            Button(model.importing ? L("Importing…") : L("Import")) {
-                focused = false
-                Task { await model.importTimetable() }
+            FlowLayout(spacing: 8) {
+                Button(model.importing ? L("Importing…") : L("Import")) {
+                    focused = false
+                    Task { await model.importTimetable() }
+                }
+                .buttonStyle(ChipButtonStyle(filled: true))
+                .disabled(model.link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.importing)
+                .accessibilityIdentifier("classes.import")
+                Link(destination: URL(string: "https://nusmods.com/timetable")!) {
+                    HStack(spacing: 6) {
+                        Text(L("Open NUSMods"))
+                        Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
+                    }
+                }
+                .buttonStyle(ChipButtonStyle())
+                .accessibilityIdentifier("classes.nusmods")
             }
-            .buttonStyle(ChipButtonStyle(filled: true))
-            .disabled(model.link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.importing)
             .padding(.top, 2)
-            .accessibilityIdentifier("classes.import")
 
             if let r = model.imported {
                 Text(r.summary)

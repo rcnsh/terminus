@@ -283,6 +283,7 @@
     <string name="one_device">1 台设备</string>
     <string name="one_hour">1 小时</string>
     <string name="one_imported">已导入 1 节课。</string>
+    <string name="open_nusmods">打开 NUSMods</string>
     <string name="open_settings">打开设置</string>
     <string name="open_settings_location">打开设置以允许定位</string>
     <string name="or_list">" 或 "</string>

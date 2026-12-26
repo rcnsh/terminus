@@ -482,6 +482,17 @@ test('Skip setup held, then failed: the steps are back as they were, with the ch
   assert.deepEqual([s.accounts().length, s.left()], [1, null], 'no leave left waiting');
 });
 
+test('the timetable step opens NUSMods in a new tab, so setup is still there to come back to', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await landed(s);
+  await s.next();
+  assert.equal(s.heading(), 'Your timetable');
+  const link = s.$('.ob-open a');
+  assert.equal(link.textContent, 'Open NUSMods');
+  assert.deepEqual([link.href, link.target, link.rel], ['https://nusmods.com/timetable', '_blank', 'noopener']);
+});
+
 test('an import waiting for the account gets the same line, and does not move a step that was left', async () => {
   const s = await openAccount();
   await s.tapStart();

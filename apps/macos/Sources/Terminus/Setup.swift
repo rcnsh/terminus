@@ -1105,8 +1105,18 @@ struct TimetableStep: View {
             .textFieldStyle(.roundedBorder)
             .onSubmit { Task { await setup.importTimetable(link) } }
         Hint(L("In NUSMods: Timetable, then Share/Sync. Copy the link and paste it here."))
-        Button(setup.importing ? L("Importing…") : L("Import")) { Task { await setup.importTimetable(link) } }
-            .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || setup.importing)
+        HStack(spacing: 8) {
+            Button(setup.importing ? L("Importing…") : L("Import")) { Task { await setup.importTimetable(link) } }
+                .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || setup.importing)
+            Button {
+                NSWorkspace.shared.open(URL(string: "https://nusmods.com/timetable")!)
+            } label: {
+                HStack(spacing: 4) {
+                    Text(L("Open NUSMods"))
+                    Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
+                }
+            }
+        }
         if let r = setup.imported {
             Text(r.summary)
             UnplacedList(setup: setup)

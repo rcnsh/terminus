@@ -322,6 +322,8 @@ body:has(.onboard) { overflow-x: clip; }
 .ob-trouble .form-error { flex: 1 1 14rem; margin: 0; min-height: 0; }
 .ob-trouble + .ob-actions { margin-top: 16px; }
 .ob-actions { display: flex; align-items: center; gap: 12px; margin-top: 24px; }
+.ob-open { margin-top: 12px; }
+.ob-open svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ob-grow { flex: 1; }
 
 .ob-ghost { position: absolute; z-index: 2; margin: 0; border-color: transparent; background: none; box-shadow: none; overflow: clip; pointer-events: none; }
