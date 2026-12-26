@@ -22,7 +22,7 @@ struct Glance: Equatable {
         return short ?? headline
     }
 
-    static func of(paired: Bool, answer: NextAnswer?, error: String?, now: Date) -> Glance {
+    static func of(paired: Bool, answer: NextAnswer?, error: String?, now: Date, skew: TimeInterval = ServerClock.skew) -> Glance {
         guard paired else { return Glance(headline: "terminus", under: L("Open terminus on your iPhone")) }
         let face = WidgetFace.of(paired: true, mode: .timetable, answer: answer, error: error, offline: nil, now: now)
         guard let a = answer else { return Glance(headline: face.headline, under: face.sub) }
@@ -33,7 +33,7 @@ struct Glance: Equatable {
             g.isCountdown = a.phase != "waiting"
             if let left = JourneyText.secondsToLeave(a, j, now: now) {
                 if left < 120 {
-                    g.countdownTo = a.leaveAt
+                    g.countdownTo = a.leaveAt?.addingTimeInterval(-skew)
                 } else {
                     g.big = L("%@ min", "\((left + 30) / 60)")
                 }
