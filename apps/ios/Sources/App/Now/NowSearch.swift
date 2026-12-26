@@ -4,6 +4,7 @@ struct NowSearch: View {
     let close: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.inks) private var inks
+    @Environment(\.accessibilityReduceMotion) private var still
     @State private var query = ""
     @FocusState private var focused: Bool
 
@@ -73,7 +74,7 @@ struct NowSearch: View {
     }
 
     private func pick(_ d: Destination) {
-        query = ""
+        if !still { focused = false }
         app.select(.code(d.code, label: d.kind == "stop" || d.kind == "landmark" ? d.label : d.code))
         close()
     }

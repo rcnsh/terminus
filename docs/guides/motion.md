@@ -117,6 +117,7 @@ replaces the content without a slide.
 
 | Piece | Motion | Lasts | Curve | Clients |
 | --- | --- | --- | --- | --- |
+| Elsewhere closing | Field and results fade in 120 while the space closes | 220 | out | iPhone |
 | The NUS note in a report | Arrives from 10 below on the iPhone, unfolds on Android. The form moves with it. | 260, away in 220 | out | iPhone, Android |
 
 ## Check a change

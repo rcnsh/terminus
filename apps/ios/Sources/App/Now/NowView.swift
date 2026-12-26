@@ -49,8 +49,10 @@ struct NowView: View {
                             if noticesAt == .sky { notices.arrives(1) }
                             chips.arrives(2)
                             if searching {
-                                NowSearch { searching = false }
+                                NowSearch { search(false) }
                                     .padding(.top, 12)
+                                    .transition(
+                                        .asymmetric(insertion: .opacity, removal: still ? .identity : .opacity.animation(Motion.out(120))))
                             }
                         }
                         .column(width: skyWidth)
@@ -288,7 +290,11 @@ struct NowView: View {
     }
 
     private var elsewhere: some View {
-        ElsewhereChip(open: searching) { withAnimation(.snappy) { searching.toggle() } }
+        ElsewhereChip(open: searching) { search(!searching) }
+    }
+
+    private func search(_ open: Bool) {
+        withAnimation(still ? nil : open ? .snappy : Motion.out(220)) { searching = open }
     }
 
     private func isTarget(_ a: AppModel.Added) -> Bool {
