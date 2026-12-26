@@ -133,10 +133,6 @@ enum Marks {
         if let lap = watch.lap(wait, begun: begun, at: at) { note(lap) }
     }
 
-    static func tookOnceDrawn(_ wait: Wait, begun: TimeInterval) {
-        NextFrame.after { drawn in if drawn { took(wait, begun: begun) } }
-    }
-
     static func passed(_ wait: Wait) { watch.pass(wait) }
 
     static func paused() { watch.pause(at: now) }

@@ -339,7 +339,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                     override fun shown(doc: ProfileDoc) = _state.update { it.copy(profile = doc) }
 
                     override fun saved(save: SavedProfile, before: ProfileDoc?, more: Boolean) {
-                        if (!notes.saysSaved) Waits.drawn(listOfNotNull(saveWait))
+                        Waits.drawn(listOfNotNull(saveWait))
                         notes.saved(more)
                         _state.update {
                             it.copy(

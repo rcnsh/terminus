@@ -2236,11 +2236,13 @@ map; and Settings. It uses the same routes as the account page, with the session
 - **Saving a change** (`edit` in `account/profile.js`). A tap that says it all
   is sent at once. One of a run (a stepper, a time) waits 400 ms for the next,
   or goes when its field is left, the page changes or the browser hides it. One
-  `PUT` is in flight at a time, so ten quick taps make two. The toast says
-  "Saving…" after a second with no reply and "Saved" once nothing is left to
-  send, never over a message with an "Undo", nor for 4 s over a "Not saved"
-  (`lostShows`): another change saving does not hide that one was lost. The app's own edits (the language
-  it follows) and pins, whose star says it, are saved without a word; a failure
+  `PUT` is in flight at a time, so ten quick taps make two. A change that
+  saves says nothing: the control already shows it. The toast says "Saving…"
+  after a second with no reply, until nothing is left to send, never over a
+  message with an "Undo", nor for 4 s over a "Not saved" (`lostShows`):
+  another change saving does not hide that one was lost. After those 4 s the
+  next save clears it. The app's own edits (the language
+  it follows) and pins, whose star says it, don't say "Saving…" either; a failure
   is always said, and takes back only what was in that save.
 - **Starting without an email** (`account/app.js`, `onboarding.js`). The tap on
   "Use terminus in this browser only" shows setup's first step at once and makes
@@ -2489,7 +2491,7 @@ map; and Settings. It uses the same routes as the account page, with the session
   | `tab_switch` | the address changing to the tab's | Now: a card. Nearby: "Updated hh:mm". Stops: the counts of buses. Settings: its rows |
   | `map_first_frame` | the address changing to the map's | the first frame with the route lines |
   | `map_first_bus` | choosing a service | "3 buses on D2" |
-  | `profile_save` | the last change made | "Saved", or the reply for a pin, which has none |
+  | `profile_save` | the last change made | the reply to the last save |
   | `request_total` | asking the API | the reply's last byte; one request in ten, at random |
 
   - `start` is `cold` for the first of its kind since the page loaded, each tab
@@ -2528,8 +2530,7 @@ map; and Settings. It uses the same routes as the account page, with the session
   - `onboarding_first_card` runs across a page load. `carryTiming` leaves the
     metric's name and its starting time in `sessionStorage`, and the next page
     takes them out as it starts.
-  - A tab and the "Saved" toast are timed to the frame they are put on the page,
-    where their fade starts.
+  - A tab is timed to the frame it is put on the page, where its fade starts.
 
   **Sending.** Every live `/api/me` answer says whether timings are wanted
   (`x-terminus-timings`). `on` loads the sender with `import()`; until then
@@ -4850,9 +4851,9 @@ How `apps/android` behaves where the code alone doesn't say why
   another of them.
   `ProfileSaver` sends a tap at once and a run (the steppers) 400 ms after
   its last step or when its page is left, with one save in flight: changes
-  made meanwhile go together in the next. In Settings a change says
-  "Saved" for 2 s once nothing is waiting, "Saving…" after a second with
-  no reply, and "Not saved. …" for 4 s when it fails (`SaveNotes`), never
+  made meanwhile go together in the next. In Settings a change
+  that saves says nothing; it says "Saving…" after a second with no reply,
+  until nothing is waiting, and "Not saved. …" for 4 s when it fails (`SaveNotes`), never
   over a message with an Undo on it. While "Not saved" shows, a change
   that saves says nothing, so it can't hide the one that was lost. Pins,
   favourites kept from the map, setup and what the app saves by itself
@@ -5238,8 +5239,8 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   once; the steppers and the time fields wait 0.4 s after the last, or until
   the page is left, so a run of them is one save (`Change`). Setup's all wait,
   or go when the step is left. Settings says "Saving…" after a second with no
-  answer and "Saved" for two when nothing is left to save, never over another
-  message (one may hold an "Undo"), and not for an edit the app makes itself;
+  answer, until nothing is left to save, and nothing for a save that worked.
+  It never goes over another message (one may hold an "Undo"), and not for an edit the app makes itself;
   "Not saved" keeps its 4 s until the choice that failed is made again and
   saved, whatever else saves meanwhile (`ProfileSaver.Lost`);
   one save is in flight at a time and is never cancelled
@@ -5491,7 +5492,7 @@ in [ADR 0024](adr/0024-iphone-hand-made-controls.md).
   given some frames later. Moving the map drops that path, as does a second
   with the buses given and none in view. A save counts only if the user made
   it (`ProfileSaver.edit(by:)`), not the ones the app makes itself, and runs from
-  the last change to "Saved" on screen, or to the answer where that isn't said. A debug build writes each path to the
+  the last change to the answer. A debug build writes each path to the
   unified log for the benchmark runner (`PerfLog`,
   [performance.md](performance.md)); a release build has no such line.
 - **Sending timings** (`TimingSender`, the contract under "The operator's
@@ -5800,9 +5801,9 @@ answers: [ADR 0026](adr/0026-apple-apps-read-answers-leniently.md)):
   it isn't, what was read is what the window then holds. If that read fails,
   the window goes back to what it held and the reason said is the save's. A
   4xx, or a request that never left, is not read after. A failure puts back what failed and still sends what waited. The foot of the
-  Settings window says "Saving…" after a second, "Saved" for two, and "Not
-  saved." with the reason for four, which "Saving…" and another choice's
-  "Saved" do not cut short; setup says only the last. One that fails after Done
+  Settings window says "Saving…" after a second, until the save is done, and
+  "Not saved." with the reason for four, which neither "Saving…" nor another
+  choice's save cuts short; a save that worked says nothing. Setup says only the last. One that fails after Done
   is said in the popover (`notSaved`) until it has been open once, with a
   button to Settings. A choice made again and saved is no longer a failure
   (`Lost`), but another choice saving does not clear it. An import replaces the

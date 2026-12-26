@@ -446,7 +446,7 @@
                         AnyView(SettingsPaneView(pane: pane, app: app, setup: setup).frame(width: 480, alignment: .leading).padding(24))
                     ))
             }
-            for (name, state) in [("saving", .saving), ("saved", .saved), ("not-saved", .failed(L("Offline")))]
+            for (name, state) in [("saving", .saving), ("not-saved", .failed(L("Offline")))]
                 as [(String, SetupModel.SaveState)]
             {
                 let setup = SetupModel(profile: profile, campus: campus, saveState: state)

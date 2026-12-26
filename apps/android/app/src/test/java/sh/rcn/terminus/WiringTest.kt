@@ -115,9 +115,9 @@ class WiringTest {
     }
 
     @Test
-    fun aSaveThatSaysNothingStillEndsItsTiming() {
+    fun aSaveEndsItsTiming() {
         val saved = source("ui/AccountViewModel").substringAfter("override fun saved(").substringBefore("notes.saved(more)")
-        assertTrue(saved, "if (!notes.saysSaved) Waits.drawn(listOfNotNull(saveWait))" in saved)
+        assertTrue(saved, "\n                        Waits.drawn(listOfNotNull(saveWait))" in saved)
     }
 
     @Test

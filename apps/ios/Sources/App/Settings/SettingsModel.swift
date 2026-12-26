@@ -215,9 +215,8 @@ final class SettingsModel {
         switch progress {
         case .slow: if free { put(L("Saving…"), for: nil, .progress) }
         case .saved:
-            guard free else { return Timings.answered(.profileSave) }
-            put(L("Saved"), for: 2, .progress)
-            Timings.reached(.profileSave)
+            if free { dismissMessage() }
+            Timings.answered(.profileSave)
         case .failed(let text): put(text, for: 4, .failure)
         }
     }

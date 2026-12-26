@@ -368,13 +368,12 @@ final class SetupModel {
     }
 
     enum SaveState: Equatable {
-        case saving, saved
+        case saving
         case failed(String)
 
         var text: String {
             switch self {
             case .saving: L("Saving…")
-            case .saved: L("Saved")
             case .failed(let why): L("Not saved. %@", why)
             }
         }
@@ -539,18 +538,13 @@ final class SetupModel {
     }
 
     private func saved() {
-        let edited = editedAt
-        guard announces else {
-            if lost == nil, saveState?.failed == true { saveState = nil }
-            return Marks.took(.profileSave, begun: edited)
+        slow?.cancel()
+        slow = nil
+        if lost == nil || saveState?.failed != true {
+            stateTask?.cancel()
+            saveState = nil
         }
-        if lost != nil, saveState?.failed == true {
-            slow?.cancel()
-            slow = nil
-            return Marks.took(.profileSave, begun: edited)
-        }
-        say(.saved, for: .seconds(2))
-        Marks.tookOnceDrawn(.profileSave, begun: edited)
+        Marks.took(.profileSave, begun: editedAt)
     }
 
     private func say(_ state: SaveState, for time: Duration? = nil) {

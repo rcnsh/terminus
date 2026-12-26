@@ -108,8 +108,9 @@ test("a reload while a save is on its way keeps the change, not the server's cop
     await until(() => server.puts.length === 1);
     await P.reloadProfile();
     assert.equal(P.profile.get().walkPace, 'fast');
+    const saves = P.saves.get();
     release();
-    await until(() => P.toastText.get()?.text === 'Saved');
+    await until(() => P.saves.get() > saves);
     assert.equal(P.profile.get().walkPace, 'fast');
     server.elsewhere((p) => (p.walkPace = 'normal'));
     await P.reloadProfile();
@@ -219,11 +220,12 @@ test("a save refused again and again gives up, and the profile shown is the serv
 test('a favourite added and taken off before the save is gone once it saves (its key is the same each time the change is made)', async () => {
   await withServer({ places: [{ key: 'kr-mrt', label: 'KR MRT', to: 'KR-MRT' }] }, async (server) => {
     const keep = {};
+    const saves = P.saves.get();
     P.edit((p) => P.withPlace(p, 'COM3', 'KR MRT', keep));
     const added = P.profile.get().places[1].key;
     assert.match(added, /^kr-mrt-\d\d$/);
     P.edit((p) => P.withoutPlace(p, added));
-    await until(() => server.puts.length === 2 && P.toastText.get()?.text === 'Saved');
+    await until(() => P.saves.get() === saves + 2);
     assert.deepEqual(server.doc.places, [{ key: 'kr-mrt', label: 'KR MRT', to: 'KR-MRT' }]);
   });
   const keep = {};
@@ -240,7 +242,7 @@ const later = async () => {
   for (let i = 0; i < 20; i++) await new Promise((ok) => setImmediate(ok));
 };
 
-test('ten quick taps make two saves, the last value wins, and "Saved" is said once, for 2 s', async () => {
+test('ten quick taps make two saves, the last value wins, and nothing is said', async () => {
   await withServer({ walkPace: 'normal', n: 0 }, async (server) => {
     const said = [];
     const stop = P.toastText.subscribe((x) => x && said.push(x.text));
@@ -251,14 +253,11 @@ test('ten quick taps make two saves, the last value wins, and "Saved" is said on
     }
     assert.equal(server.puts.length, 1, 'the first tap goes at once');
     release();
-    await until(() => server.puts.length === 2 && P.toastText.get());
+    await until(() => server.doc.n === 10);
     await later();
     assert.deepEqual([server.puts.length, server.doc.n, P.profile.get().n], [2, 10, 10]);
-    assert.deepEqual(said, ['Saved']);
-    tick(1_900);
-    assert.equal(P.toastText.get().text, 'Saved');
-    tick(200);
-    assert.equal(P.toastText.get(), null);
+    tick(5_000);
+    assert.deepEqual(said, []);
     stop?.();
   });
 });
@@ -303,7 +302,8 @@ test('"Saving…" after a second with no reply, until the reply', async () => {
     tick(30_000);
     assert.equal(P.toastText.get().text, 'Saving…');
     release();
-    await until(() => P.toastText.get()?.text === 'Saved');
+    await until(() => !P.toastText.get());
+    assert.equal(server.doc.walkPace, 'fast');
   });
 });
 
@@ -324,7 +324,7 @@ test('"Saving…" goes when the last save fails, though what failed says so itse
   });
 });
 
-test('a message with an Undo stays through "Saving…" and "Saved"', async () => {
+test('a message with an Undo stays while a slow change saves', async () => {
   await withServer({ places: [{ key: 'a', label: 'A', to: 'A' }] }, async (server) => {
     const release = server.hold();
     P.edit((p) => P.withoutPlace(p, 'a'));
@@ -357,8 +357,8 @@ test('a failed save takes back only its own change, says so, and the later one i
     assert.deepEqual(said, ['Not saved. Something broke.'], 'the later save does not hide that the first was lost');
     tick(4_000);
     P.edit((p) => (p.walkPace = 'slow'));
-    await until(() => server.doc.walkPace === 'slow' && said.includes('Saved'));
-    assert.equal(P.toastText.get().text, 'Saved', 'four seconds on, a save says so again');
+    await until(() => server.doc.walkPace === 'slow' && !P.toastText.get());
+    assert.equal(said.length, 1, 'four seconds on, a save clears it without a word');
     stop?.();
   });
 });
@@ -433,6 +433,7 @@ test("a change made while an import runs stays, on top of the import's answer, a
     importRoute(server, [{ day: 1, arriveByMin: 540, label: 'CS2030', to: 'COM3' }], new Promise((ok) => (answer = ok)));
     const importing = P.importTimetable('https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1');
     await until(() => server.imports === 1);
+    const saves = P.saves.get();
     P.edit((p) => (p.walkPace = 'fast'));
     tick(400);
     for (let i = 0; i < 20; i++) await new Promise((ok) => setImmediate(ok));
@@ -441,7 +442,7 @@ test("a change made while an import runs stays, on top of the import's answer, a
     await importing;
     assert.equal(P.profile.get().walkPace, 'fast');
     assert.equal(P.profile.get().trips.length, 1);
-    await until(() => server.puts.length === 1 && P.toastText.get()?.text === 'Saved');
+    await until(() => P.saves.get() > saves);
     assert.equal(server.puts[0].ifMatch, '"2"');
     assert.deepEqual(server.doc, { walkPace: 'fast', trips: P.profile.get().trips, share: P.profile.get().share });
     assert.deepEqual(P.profile.get(), server.doc);

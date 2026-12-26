@@ -27,7 +27,7 @@ class ProfileSaverTest {
             SaveNotes(
                 scope,
                 {
-                    said += it
+                    it?.let(said::add)
                     onScreen = it
                 },
                 { onScreen },
@@ -98,7 +98,7 @@ class ProfileSaverTest {
         assertEquals(listOf(1, 10), puts.map { ProfileDoc(it).homeWalkMin })
         assertEquals(listOf<String?>("\"1\"", "\"2\""), versions)
         assertEquals(10, shown.homeWalkMin)
-        assertEquals(listOf<SaveNote>(SaveNote.Saved(1)), said)
+        assertTrue(said.isEmpty())
     }
 
     @Test
@@ -174,9 +174,9 @@ class ProfileSaverTest {
             delay(10)
         }
         assertTrue(puts.isEmpty())
-        until { said.isNotEmpty() }
+        until { puts.isNotEmpty() && !saver.saving }
         assertEquals(10, ProfileDoc(puts.single()).homeWalkMin)
-        assertEquals(listOf<SaveNote>(SaveNote.Saved(1)), said)
+        assertTrue(said.isEmpty())
     }
 
     @Test
@@ -227,11 +227,11 @@ class ProfileSaverTest {
             gate.complete(Unit)
             rest()
             assertEquals("fast" to false, shown.walkPace to saver.saving)
-            assertEquals("no Saved over it", SaveNote.NotSaved("no"), onScreen)
+            assertEquals("and it stays once the other is saved", SaveNote.NotSaved("no"), onScreen)
         }
 
     @Test
-    fun aChangeMadeWhileNotSavedShowsLeavesItThereAndALaterOneSaysSaved() =
+    fun aChangeMadeWhileNotSavedShowsLeavesItThereAndALaterOneSaysNothing() =
         on(slowMs = 30) {
             fails += true
             tap { it.preferBus = false }
@@ -243,11 +243,11 @@ class ProfileSaverTest {
             gate.complete(Unit)
             rest()
             assertEquals("fast" to false, shown.walkPace to saver.saving)
-            assertEquals("no Saved over it", SaveNote.NotSaved("no"), onScreen)
+            assertEquals("and it stays once the other is saved", SaveNote.NotSaved("no"), onScreen)
             onScreen = null
             tap { it.homeWalkMin = 9 }
             rest()
-            assertEquals(listOf(SaveNote.NotSaved("no"), SaveNote.Saved(1)), said)
+            assertEquals(listOf<SaveNote>(SaveNote.NotSaved("no")), said)
         }
 
     @Test
@@ -259,7 +259,8 @@ class ProfileSaverTest {
             assertEquals(listOf<SaveNote>(SaveNote.Saving), said)
             gate.complete(Unit)
             rest()
-            assertEquals(listOf(SaveNote.Saving, SaveNote.Saved(1)), said)
+            assertEquals(listOf<SaveNote>(SaveNote.Saving), said)
+            assertEquals(null, onScreen)
         }
 
     @Test

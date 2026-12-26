@@ -99,6 +99,8 @@ async function withServer(body, doc = {}) {
     await P.loadProfile();
     s.asked.length = 0;
     P.toastText.set(null);
+    const before = P.saves.get();
+    s.saved = () => P.saves.get() > before && !P.toastText.get();
     await body(s);
   } finally {
     await settled();
@@ -120,7 +122,7 @@ for (const name of Object.keys(LOST)) {
       t.after(() => delete navigator.onLine);
       s.answers.push(s.made(LOST[name]));
       P.edit(longer);
-      await until(says(reads ? 'Saved' : 'Not saved. Check your connection.'));
+      await until(reads ? s.saved : says('Not saved. Check your connection.'));
       await settled();
       assert.deepEqual(s.asked, reads ? ['PUT', 'GET'] : ['PUT']);
       assert.equal(P.profile.get().homeWalkMin, reads ? 6 : 5);
@@ -132,7 +134,7 @@ for (const [name, answer] of Object.entries(LOST)) {
     withServer(async (s) => {
       s.answers.push(s.made(answer));
       P.edit(longer);
-      await until(says('Saved'));
+      await until(s.saved);
       await settled();
       assert.deepEqual(s.asked, ['PUT', 'GET']);
       assert.equal(P.profile.get().homeWalkMin, 6);
@@ -190,7 +192,7 @@ test('a 412, then a 502 with the save made: saved, not counted twice', () =>
     s.elsewhere((p) => (p.walkPace = 'fast'));
     s.answers.push(null, s.made(LOST['a 502 from a proxy']));
     P.edit(longer);
-    await until(says('Saved'));
+    await until(s.saved);
     await settled();
     assert.deepEqual(s.asked, ['PUT', 'GET', 'PUT', 'GET']);
     assert.deepEqual([s.doc.homeWalkMin, s.doc.walkPace], [6, 'fast']);
@@ -250,7 +252,7 @@ test('a profile the server tidied and sorted, with a trip of yesterday it droppe
         p.homeWalkMin += 1;
         p.manual = CLASSES;
       });
-      await until(says('Saved'));
+      await until(s.saved);
       assert.deepEqual(
         s.doc.manual.map((c) => [c.day, c.label, c.venue]),
         [
@@ -278,7 +280,7 @@ for (const [name, sent, kept] of [
       async (s) => {
         s.answers.push(s.made(offline));
         P.edit((p) => (p.home = sent));
-        await until(says('Saved'));
+        await until(s.saved);
         assert.deepEqual(s.asked, ['PUT', 'GET']);
         assert.deepEqual(P.profile.get().home, { stops: sent.stops, residence: kept });
       },
@@ -383,7 +385,7 @@ test('the account changes while a save is on its way: its late answer is not the
     s.doc.homeWalkMin = 12;
     await P.loadProfile();
     P.edit(longer);
-    await until(says('Saved'));
+    await until(s.saved);
     assert.deepEqual([s.puts.at(-1).ifMatch, P.profile.get().homeWalkMin], ['"1"', 13]);
   }));
 
@@ -435,7 +437,7 @@ test('a change made while the page asks who is signed in waits: sent for the sam
     await settled();
     assert.deepEqual(s.asked, []);
     P.freeProfile();
-    await until(says('Saved'));
+    await until(s.saved);
     assert.equal(s.puts.length, 1);
     P.holdProfile();
     P.edit(longer);

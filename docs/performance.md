@@ -350,7 +350,7 @@ link has been quiet for 300 ms, as if the user had read the screen first.
 **The app's own marks end earlier where content fades in.** They end on the frame
 the content is put on the page, where its fade starts; the runner waits for half
 its opacity. So `appMs` is shorter than the path, always by about as much: 48 ms
-for Now (P4.now) and for setup's first screen (P2), 67 ms for "Saved" (P6), and 11
+for Now (P4.now) and for setup's first screen (P2), 67 ms for the "Saved" toast P6 used to end on, and 11
 to 14 ms for Settings and Nearby, warm on wifi (P4.settings, P4.nearby). For the
 launches, the map and Stops the two agree within about 2 ms. Timings sent by real
 visitors are the app's marks: add the difference before setting one beside a path
@@ -400,7 +400,7 @@ connection.
 | P5b | tapping a service's pill, streets drawn | "3 buses on D2" |
 | P5c | tapping Map | the first frame drawing over 10,000 indices: the streets (about 65,000) |
 | P5.ahead, P5c.ahead | tapping Map for the first time, 11 s after a launch, the browser saying it is on Wi-Fi (`map.ahead`) | as P5 and P5c |
-| P6 | switching "Allow for packed buses" | the "Saved" toast |
+| P6 | switching "Allow for packed buses" | the server's answer (until December 2026, the "Saved" toast) |
 | P8 | tapping the KR MRT favourite | its card, from a live answer as in P3b |
 | P10 | opening `/` | its largest paint |
 | P1.nofix | as P1 | as P1 |
@@ -559,7 +559,7 @@ frame showing the content has been drawn.
 | P5 | tapping Map | the first frame that draws more than the background: the route lines |
 | P5b | tapping a service's pill, streets drawn | the first map frame with one of that service's buses in it |
 | P5c | tapping Map | the first whole frame with the street map in its style |
-| P6 | switching "Allow for packed buses" | "Saved" on screen (3.12.2, which has no such note: the server's answer, the 400 ms it waited for more changes included) |
+| P6 | switching "Allow for packed buses" | the server's answer ("Saved" on screen in the builds that said it; 3.12.2 also waited 400 ms for more changes) |
 | P7 | the refresh alarm reaching the app | the widget's new content handed to the home screen |
 | P8 | tapping the KR MRT favourite | its card, asked for since |
 
@@ -711,7 +711,7 @@ tick after the content was set: a frame that has it has been drawn.
 | P5.first, P5c.first | tapping Map as on a new phone: no street map, style, fonts, icons or compiled shaders kept | the same, all of it downloaded in between (3.4 MB) |
 | P5.ahead, P5c.ahead | the same, once the app has fetched the street map and the style on its own | the same |
 | P5b | tapping a service's pill | the first frame with one of its buses in it |
-| P6 | tapping a walking pace | "Saved" drawn |
+| P6 | tapping a walking pace | the server's answer (until December 2026, "Saved" drawn) |
 | P6.shown | the same tap | the new pace shown: all the user sees of a save |
 | P7 | the app asking WidgetKit to reload, its kept answer thrown away | the small Next bus widget's timeline handed over |
 | P7.provider | WidgetKit asking the widget for a timeline | the same |
@@ -848,7 +848,7 @@ the frame is rendered.
 | P5.first, P5c.first | the same, with no map file or cache on disk | the same |
 | P5.ahead, P5c.ahead | the same, the file and style fetched ahead on command (`map ahead`) | the same |
 | P5b | choosing a service's pill | the first frame with one of its buses in it |
-| P6 | switching "Allow for packed buses" | "Saved" at the window's foot (before it was there, the server's answer) |
+| P6 | switching "Allow for packed buses" | the server's answer ("Saved" at the window's foot in the builds that said it) |
 | P8 | choosing the KR MRT favourite | its card, kept or fresh |
 | P2 | "Use terminus without an email" | the popover's signed-in screen |
 | P1 | the sum of a first run's waits: process start to the sign-in screen, and that tap | a card |

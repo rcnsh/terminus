@@ -10,15 +10,15 @@ export const lists = store(0);
 export const toastText = store(null);
 
 const TOAST_MS = 4_000;
-const SAVED_MS = 2_000;
 const SAVING_SHOWS_MS = 1_000;
 const RUN_MS = 400;
 
 let toastTimer = null;
 let lostTimer = null;
+let lostToast = null;
 const lostShows = () => Boolean(lostTimer && toastText.get()?.error);
 function sayLost(text) {
-  toast(text, { error: true });
+  lostToast = toast(text, { error: true });
   clearTimeout(lostTimer);
   lostTimer = setTimeout(() => (lostTimer = null), TOAST_MS);
 }
@@ -68,7 +68,6 @@ const awaited = new WeakSet();
 const own = new WeakSet();
 let savingTimer = null;
 let savingToast = null;
-let savedOwed = false;
 let edits = 0;
 let accounts = 0;
 let held = null;
@@ -195,9 +194,8 @@ globalThis.document?.addEventListener('focusout', sendWaiting);
 globalThis.document?.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && sendWaiting());
 globalThis.addEventListener?.('hashchange', sendWaiting);
 
-function sayingSaved(changes) {
+function sayIfSlow(changes) {
   if (!changes.some((c) => !awaited.has(c) && !own.has(c))) return;
-  savedOwed = true;
   savingTimer ??= setTimeout(() => {
     savingToast = lostShows() ? null : toast(t('Saving…'), { ms: null });
   }, SAVING_SHOWS_MS);
@@ -207,7 +205,6 @@ function saidEnough() {
   clearTimeout(savingTimer);
   if (savingToast && toastText.get() === savingToast) toastText.set(null);
   savingTimer = savingToast = null;
-  savedOwed = false;
 }
 
 function record(change) {
@@ -246,7 +243,7 @@ function sendSave() {
   let waiting = false;
   const batch = { changes };
   const account = accounts;
-  sayingSaved(changes);
+  sayIfSlow(changes);
   batch.done = (async () => {
     try {
       let saved = null;
@@ -267,7 +264,7 @@ function sendSave() {
       }
       profile.set(withChanges(saved, pending));
       if (!pending.length) {
-        if (savedOwed && !lostShows()) toast(t('Saved'), { ms: SAVED_MS });
+        if (savingTimer && !lostTimer && lostToast && toastText.get() === lostToast) toastText.set(null);
         saidEnough();
         endTiming('profile_save');
       }

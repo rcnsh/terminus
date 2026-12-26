@@ -113,7 +113,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
 }
 
 @MainActor @Suite(.serialized) struct SaveTests {
-    @Test func aTapIsSentAtOnceInOneRequestAndSaysSaved() async throws {
+    @Test func aTapIsSentAtOnceInOneRequestAndSaysNothing() async throws {
         let account = Account()
         let setup = try settings(account)
         setup.setPace("fast")
@@ -121,8 +121,6 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         await setup.flush()
         #expect(await account.puts == ["\"1\""])
         #expect(await account.gets == 0)
-        #expect(setup.saveState == .saved)
-        try await Task.sleep(for: .milliseconds(2_200))
         #expect(setup.saveState == nil)
     }
 
@@ -146,7 +144,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         for min in 6...9 { setup.setHomeWalk(min) }
         try await Task.sleep(for: .milliseconds(150))
         #expect(await account.puts.isEmpty)
-        await until { setup.saveState == .saved }
+        await until { !setup.saving }
         #expect(await account.puts.count == 1)
         #expect(await account.value("homeWalkMin") == "9")
     }
@@ -160,7 +158,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         #expect(await account.puts.count == 1)
     }
 
-    @Test func aChangeDuringASaveIsSentAfterItAndSavedIsSaidOnce() async throws {
+    @Test func aChangeDuringASaveIsSentAfterIt() async throws {
         let account = Account(holding: true)
         let setup = try settings(account)
         setup.setPace("fast")
@@ -174,7 +172,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         #expect(await account.puts == ["\"1\"", "\"2\""])
         #expect(await account.value("walkPace") == "fast")
         #expect(await account.value("fullBusMargin") == "1")
-        #expect(setup.saveState == .saved)
+        #expect(setup.saveState == nil)
     }
 
     @Test func aFailureGivesBackOnlyWhatFailedAndSendsTheRest() async throws {
@@ -209,7 +207,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         #expect(setup.saveState == .failed("Broken."))
         setup.setPace("fast")
         await setup.flush()
-        #expect(setup.saveState == .saved)
+        #expect(setup.saveState == nil)
         #expect(await account.value("walkPace") == "fast")
     }
 
@@ -221,7 +219,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         #expect(setup.saveState == nil)
         await until { setup.saveState == .saving }
         await account.release()
-        await until { setup.saveState == .saved }
+        await until { setup.saveState == nil }
     }
 
     @Test func anotherDevicesChangeIsReadOnceAndKept() async throws {
@@ -241,7 +239,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         let setup = try settings(account)
         setup.setPace("fast")
         await setup.flush()
-        #expect(setup.walkPace == "fast" && setup.saveState == .saved)
+        #expect(setup.walkPace == "fast" && setup.saveState == nil)
         #expect(await account.puts.count == 1)
         #expect(await account.gets == 1)
     }
@@ -253,7 +251,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         let setup = try settings(account, version: nil)
         setup.addManual(day: 2, at: 600, end: nil, to: "UTOWN", label: "Lab")
         await setup.flush()
-        #expect(setup.saveState == .saved)
+        #expect(setup.saveState == nil)
         #expect(setup.classes.map(\.label) == ["Lab", "GEA1000"])
         #expect(await account.puts.count == 1)
         #expect(await account.gets == 2)
@@ -277,7 +275,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         let setup = try settings(account, version: nil)
         setup.addManual(day: 2, at: 600, end: nil, to: "UTOWN", label: "  Lab \n two ")
         await setup.flush()
-        #expect(setup.saveState == .saved)
+        #expect(setup.saveState == nil)
         #expect(setup.classes.map(\.label) == ["Lab two", "GEA1000"])
         #expect(await account.puts.count == 1)
     }
@@ -292,7 +290,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         let setup = try settings(account)
         setup.addManual(day: 2, at: 600, end: nil, to: "UTOWN", label: label, venue: venue)
         await setup.flush()
-        #expect(setup.saveState == .saved)
+        #expect(setup.saveState == nil)
         #expect(setup.classes.first?.label.contains("  ") == false && setup.classes.count == 1)
     }
 
@@ -305,7 +303,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
             Destination.self, from: JSONEncoder().encode(["code": "UTOWN", "label": name, "stopCode": "UTOWN", "kind": "stop"]))
         #expect(setup.addPlace(place) == nil)
         await setup.flush()
-        #expect(setup.saveState == .saved)
+        #expect(setup.saveState == nil)
         #expect(setup.places.map(\.label) == [oneLine(String(name.prefix(24)))])
     }
 
@@ -349,7 +347,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         let setup = try settings(account)
         setup.setHomeWalk(6)
         await setup.flush()
-        #expect(setup.homeWalkMin == 6 && setup.saveState == .saved)
+        #expect(setup.homeWalkMin == 6 && setup.saveState == nil)
         #expect(await account.puts == ["\"1\""])
         #expect(await account.gets == 1)
     }
@@ -413,7 +411,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         let setup = try settings(account)
         setup.setHomeWalk(6)
         await setup.flush()
-        #expect(setup.homeWalkMin == 6 && setup.clock == "24" && setup.saveState == .saved)
+        #expect(setup.homeWalkMin == 6 && setup.clock == "24" && setup.saveState == nil)
         #expect(await account.puts.count == 2)
         #expect(await account.gets == 2)
     }
@@ -430,7 +428,7 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         setup.setPace("fast")
         await account.releaseReads()
         await setup.flush()
-        #expect(setup.homeWalkMin == 6 && setup.walkPace == "fast" && setup.saveState == .saved)
+        #expect(setup.homeWalkMin == 6 && setup.walkPace == "fast" && setup.saveState == nil)
         #expect(await account.puts == ["\"1\"", "\"2\""])
         #expect(await account.gets == 1)
     }

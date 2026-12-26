@@ -42,13 +42,9 @@ import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.withTimeoutOrNull
 import sh.rcn.terminus.L
 import sh.rcn.terminus.R
 import sh.rcn.terminus.SaveNote
-import sh.rcn.terminus.Seen
-import sh.rcn.terminus.Wait
-import sh.rcn.terminus.Waits
 
 internal val LocalNotices = staticCompositionLocalOf<SnackbarHostState?> { null }
 
@@ -57,25 +53,15 @@ internal class Notice(
     override val actionLabel: String? = null,
     override val duration: SnackbarDuration = if (actionLabel == null) SnackbarDuration.Short else SnackbarDuration.Long,
     val error: Boolean = false,
-    val ends: Seen? = null,
 ) : SnackbarVisuals {
     override val withDismissAction: Boolean
         get() = false
 }
 
-private const val SAVED_MS = 2_000L
-
 internal suspend fun SnackbarHostState.showSaveNote(note: SaveNote) {
-    if (note !is SaveNote.NotSaved && currentSnackbarData?.visuals?.actionLabel != null) {
-        if (note is SaveNote.Saved) Waits.drawn(listOfNotNull(Waits.begun(Wait.ProfileSave)))
-        return
-    }
+    if (note !is SaveNote.NotSaved && currentSnackbarData?.visuals?.actionLabel != null) return
     when (note) {
         SaveNote.Saving -> showSnackbar(Notice(L.s(R.string.saving), duration = SnackbarDuration.Indefinite))
-        is SaveNote.Saved ->
-            withTimeoutOrNull(SAVED_MS) {
-                showSnackbar(Notice(L.s(R.string.saved), duration = SnackbarDuration.Indefinite, ends = Seen(Wait.ProfileSave)))
-            }
         is SaveNote.NotSaved -> showSnackbar(Notice(note.why, error = true))
     }
 }
@@ -89,7 +75,6 @@ internal suspend fun SnackbarHostState.showUndo(notice: Notice): SnackbarResult 
 internal fun NoticeBar(data: SnackbarData) {
     val c = MaterialTheme.colorScheme
     val visuals = data.visuals
-    (visuals as? Notice)?.ends?.let { WhenDrawn(it) }
     val accent = if ((visuals as? Notice)?.error == true) c.error else c.primary
     val action = visuals.actionLabel
     val a11y = LocalAccessibilityManager.current

@@ -251,7 +251,6 @@ window.TERMINUS_ZH = {
   'Rooms': '教室',
   'Sat': '周六',
   'Saturday': '星期六',
-  'Saved': '已保存',
   'Saving…': '正在保存…',
   "Scan with your phone's camera, or type the code in the app.": '用手机相机扫描，或在应用里输入代码。',
   "Scan with your phone's camera, or type the code in the app. Expires in {0}.": '用手机相机扫描，或在应用里输入代码。{0} 后失效。',

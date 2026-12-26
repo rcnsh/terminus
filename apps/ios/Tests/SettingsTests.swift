@@ -404,7 +404,7 @@ private actor SaveGate {
     }
 }
 
-@MainActor final class SavedToastTests: XCTestCase {
+@MainActor final class SaveMessageTests: XCTestCase {
     private let model = SettingsModel.shared
 
     override func setUp() async throws {
@@ -417,17 +417,26 @@ private actor SaveGate {
 
     override func tearDown() async throws { await FakeServer.signOut() }
 
-    func testAChangeSaysSaved() async {
+    func testASavedChangeSaysNothing() async {
         model.edit { $0.walkPace = "fast" }
-        await FakeServer.until("saved") { model.message != nil }
-        XCTAssertEqual(model.message, L("Saved"))
-        XCTAssertEqual(model.messageS, 2)
+        await FakeServer.until("sent") { FakeServer.asked.contains("PUT /api/me/profile") }
+        await FakeServer.quiet()
+        XCTAssertNil(model.message)
+    }
+
+    func testSavingGoesOnceSaved() async {
+        let save = "PUT /api/me/profile"
+        FakeServer.hold(save)
+        model.edit { $0.walkPace = "fast" }
+        await FakeServer.until("slow") { model.message == L("Saving…") }
+        FakeServer.release(save)
+        await FakeServer.until("saved") { model.message == nil }
     }
 
     func testAMessageWithUndoStays() async {
         model.edit { $0.addPlace(label: "Gym", to: "COM3") }
-        await FakeServer.until("saved") { model.message != nil }
-        model.dismissMessage()
+        await FakeServer.until("sent") { FakeServer.asked.contains("PUT /api/me/profile") }
+        await FakeServer.quiet()
         model.say("Gym removed", undo: {})
         FakeServer.forget()
         model.edit { $0.walkPace = "fast" }
@@ -484,13 +493,13 @@ private actor SaveGate {
         XCTAssertEqual(model.message?.hasPrefix(L("Not saved. %@", "No luck")), true, model.message ?? "")
     }
 
-    func testALaterSaveTakesTheFailuresPlace() async {
+    func testTheSameChoiceSavedClearsTheFailure() async {
         FakeServer.reply("PUT /api/me/profile", .init(status: 500, body: #"{"error":"no luck"}"#))
         model.edit { $0.walkPace = "fast" }
         await FakeServer.until("said") { model.message != nil }
         FakeServer.reply("PUT /api/me/profile", .init(body: #"{"walkPace":"slow"}"#))
         model.edit { $0.walkPace = "slow" }
-        await FakeServer.until("saved") { model.message == L("Saved") }
+        await FakeServer.until("saved") { model.message == nil }
     }
 }
 
