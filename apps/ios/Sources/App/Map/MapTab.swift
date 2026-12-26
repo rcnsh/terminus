@@ -201,13 +201,14 @@ struct MapTab: View {
                 EmptyView()
             }
         }
-        .transition(reduceMotion ? .opacity : wide ? .move(edge: .bottom).combined(with: .opacity) : .move(edge: .bottom))
+        .zIndex(-Double(map.sheetTurn))
+        .transition(SheetMoves(map: map, still: reduceMotion, wide: wide))
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height
         } action: {
             sheetCover = $0
         }
-        .onChange(of: map.sheet == nil) { _, none in if none { sheetCover = 0 } }
+        .onChange(of: map.sheet == nil) { _, none in if none { (sheetCover, SheetOnShow.shared.size) = (0, nil) } }
     }
 
     private func showList() {

@@ -19,6 +19,41 @@ extension EnvironmentValues {
     @Entry var mapSheetRoom: CGFloat = 600
 }
 
+struct SheetSize: Equatable {
+    var rows: CGFloat
+    var footer: CGFloat
+
+    func rows(withFooter own: CGFloat?) -> CGFloat {
+        max(0, rows + footer - (own.map { footer > 0 ? footer : $0 } ?? 0))
+    }
+}
+
+@MainActor @Observable
+final class SheetOnShow {
+    static let shared = SheetOnShow()
+    var size: SheetSize?
+    fileprivate var owner: UUID?
+}
+
+struct SheetMoves: Transition {
+    let map: MapModel
+    let still: Bool
+    let wide: Bool
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        let gone = phase == .didDisappear
+        let swaps = gone ? map.sheet != nil : SheetOnShow.shared.size != nil
+        let away = !phase.isIdentity && !(phase == .willAppear && swaps)
+        let falls = away && !swaps && !still
+        content
+            .visualEffect { sheet, place in sheet.offset(y: falls ? place.size.height + place.safeAreaInsets.bottom + 24 : 0) }
+            .opacity(away && (swaps || still || wide) ? 0 : 1)
+            .transaction(value: phase) { if gone, swaps { $0.animation = Motion.ease(90) } }
+            .allowsHitTesting(!gone)
+            .accessibilityHidden(gone)
+    }
+}
+
 private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>: View {
     let title: String
     let sub: String?
@@ -36,11 +71,13 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
     @State private var gone = false
     @State private var flight = 0
     private let lift: CGFloat = 22
-    @State private var contentHeight: CGFloat = 200
-    @State private var measured = false
+    @State private var contentHeight: CGFloat?
+    @State private var before = SheetOnShow.shared.size
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.mapSheetFloats) private var floats
     @Environment(\.mapSheetRoom) private var room
+    @State private var id = UUID()
+    private let onShow = SheetOnShow.shared
     @State private var footerHeight: CGFloat = 69
     @AccessibilityFocusState private var titleFocused: Bool
 
@@ -56,13 +93,17 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
                 scrolled.onGeometryChange(for: CGFloat.self) {
                     $0.size.height
                 } action: { height in
-                    withAnimation(measured && !reduceMotion ? Motion.drawer(280) : nil) { contentHeight = height }
-                    measured = true
+                    withAnimation((contentHeight != nil || before != nil) && !reduceMotion ? Motion.drawer(280) : nil) {
+                        let first = contentHeight == nil
+                        contentHeight = height
+                        if first { onShow.owner = id }
+                        if onShow.owner == id { onShow.size = size }
+                    }
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
             .noScrollEdgeEffect()
-            .frame(height: min(contentHeight, maxHeight))
+            .frame(height: rows)
             if footerShown {
                 Divider().overlay(Color.line)
                 HStack(spacing: 8) { footer() }
@@ -75,6 +116,10 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
                     }
             }
         }
+        .modifier(FadesIn(on: before != nil))
+        .onChange(of: size) { _, size in
+            if onShow.owner == id, !gone { onShow.size = size }
+        }
         .clipShape(shape)
         .background {
             shape
@@ -85,6 +130,13 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
         .overlay(
             shape.strokeBorder(Color.line, lineWidth: 0.5)
         )
+        .mask(alignment: .bottom) {
+            let shadow: CGFloat = givesWayTo == nil ? 60 : 0
+            shape
+                .frame(height: (givesWayTo ?? size.rows + size.footer) + 2 * shadow)
+                .padding(.horizontal, -shadow)
+                .offset(y: shadow)
+        }
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height
         } action: {
@@ -97,6 +149,17 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
             dragged = 0
         }
         .onDisappear { gone = true }
+    }
+
+    private var size: SheetSize { SheetSize(rows: rows, footer: footerShown ? footerHeight : 0) }
+
+    private var rows: CGFloat {
+        min(contentHeight ?? before?.rows(withFooter: footerShown ? footerHeight : nil) ?? 200, maxHeight)
+    }
+
+    private var givesWayTo: CGFloat? {
+        guard contentHeight != nil, onShow.owner != id, let size = onShow.size else { return nil }
+        return size.rows + size.footer
     }
 
     private var maxHeight: CGFloat {

@@ -49,6 +49,39 @@ private let arrivals = "GET /api/arrivals"
         XCTAssertNil(map.board)
     }
 
+    func testAStopKeepsItsBusesWhileItsBusComesBack() async {
+        map.buses = [LiveBus(id: "b1", lat: 1.2949, lon: 103.7737)]
+        defer { map.buses = [] }
+        let bus = MapModel.Sheet.Bus(id: "b1")
+        map.open(stop: "COM3", from: bus)
+        await map.refreshBoard()
+        map.back()
+        XCTAssertEqual(map.sheet, .bus(bus))
+        XCTAssertNotNil(map.board)
+        map.open(stop: "COM3", from: bus)
+        XCTAssertNil(map.board)
+    }
+
+    func testANewSheetGoesUnderTheOneItReplaces() {
+        let first = map.sheetTurn
+        map.open(bus: "b1")
+        XCTAssertEqual(map.sheetTurn, first + 1)
+        map.open(bus: "b1")
+        XCTAssertEqual(map.sheetTurn, first + 1)
+        map.open(stop: "COM3")
+        XCTAssertEqual(map.sheetTurn, first + 2)
+    }
+
+    func testANewSheetStartsAsTallAsTheOneItReplaces() {
+        let bus = SheetSize(rows: 120, footer: 0)
+        XCTAssertEqual(bus.rows(withFooter: 69) + 69, 120)
+        XCTAssertEqual(bus.rows(withFooter: nil), 120)
+        let stop = SheetSize(rows: 300, footer: 80)
+        XCTAssertEqual(stop.rows(withFooter: 69), 300)
+        XCTAssertEqual(stop.rows(withFooter: nil), 380)
+        XCTAssertEqual(SheetSize(rows: 40, footer: 0).rows(withFooter: 69), 0)
+    }
+
     func testOnlyASheetOpenedFromClosedCountsAsNew() {
         let before = map.sheetsOpened
         map.open(stop: "UTOWN")

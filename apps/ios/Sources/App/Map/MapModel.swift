@@ -42,8 +42,12 @@ final class MapModel {
     var busesStale = false
     var busStatus: BusStatus?
     var sheet: Sheet? {
-        didSet { if oldValue == nil, sheet != nil { sheetsOpened += 1 } }
+        didSet {
+            if oldValue == nil, sheet != nil { sheetsOpened += 1 }
+            if oldValue?.subject != sheet?.subject { sheetTurn += 1 }
+        }
     }
+    @ObservationIgnored private(set) var sheetTurn = 0
     private(set) var sheetsOpened = 0
     var board: Board?
     var boardFailed = false
@@ -241,7 +245,6 @@ final class MapModel {
             sheet = .bus(from)
             focus = Spot(lat: bus.lat, lon: bus.lon)
             focusCount += 1
-            board = nil
         } else {
             closeSheet()
         }

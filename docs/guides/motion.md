@@ -120,8 +120,14 @@ About 1.2 s.
 
 On the web and Android it slides up in 280 and away in 200 on the drawer
 curve. With reduced motion the web fades it in 150. A leaving sheet takes
-no input and screen readers skip it. Switching from a bus to a stop
-replaces the content without a slide.
+no input and screen readers skip it.
+
+On the iPhone a snappy spring opens and closes it in about 300. It leaves by
+its whole height, so none of it stays behind the tab bar. Switching between
+a bus and a stop keeps the sheet in place: the old content fades out in 90,
+the new fades in over 210, and the height moves in 280 on the drawer curve.
+With reduced motion the height changes at once. The web and Android replace
+the content without a move.
 
 ## Inside the tabs
 
