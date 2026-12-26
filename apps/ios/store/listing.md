@@ -13,7 +13,7 @@ terminus: bus planner for NUS
 ## Subtitle (30 characters max)
 
 ```
-When to leave for class
+When to leave for class at NUS
 ```
 
 ## Keywords (100 characters max)
