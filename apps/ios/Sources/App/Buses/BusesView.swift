@@ -561,6 +561,23 @@ private struct ServiceList: View {
     }
 }
 
+private struct PinMark: View {
+    let on: Bool
+    let off: Color
+    @Environment(\.inks) private var inks
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        ZStack {
+            Image(systemName: on ? "star.fill" : "star")
+                .foregroundStyle(on ? inks.accent : off)
+                .id(on)
+                .transition(AsymmetricTransition(insertion: Drift(grows: 0.7), removal: OpacityTransition()))
+        }
+        .animation(still ? nil : Motion.out(220), value: on)
+    }
+}
+
 struct BusStar: View {
     let code: String
     let name: String
@@ -573,9 +590,8 @@ struct BusStar: View {
         Button {
             model.togglePin(code)
         } label: {
-            Image(systemName: starred ? "star.fill" : "star")
+            PinMark(on: starred, off: Color.muted)
                 .font(.system(size: 18 * scale, weight: .semibold))
-                .foregroundStyle(starred ? inks.accent : Color.muted)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -698,7 +714,6 @@ struct BusStopHeader: View {
         let starred = model.pins.contains(shown)
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                if starred { Text(L("Pinned")).font(.subheadline).foregroundStyle(inks.muted) }
                 Text(verbatim: model.stopName(shown))
                     .font(.title.weight(.heavy))
                     .foregroundStyle(inks.ink)
@@ -706,16 +721,23 @@ struct BusStopHeader: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("stop-name")
-                Text(verbatim: shown).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(inks.muted)
+                HStack(spacing: 8) {
+                    Text(verbatim: shown).font(.caption.weight(.semibold)).tracking(0.8)
+                    Text(L("Pinned")).font(.caption)
+                        .opacity(starred ? 1 : 0)
+                        .animation(Motion.ease(180), value: starred)
+                        .accessibilityHidden(!starred)
+                }
+                .id(shown)
+                .foregroundStyle(inks.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if model.pinsState == .ready {
                 Button {
                     model.togglePin(shown)
                 } label: {
-                    Image(systemName: starred ? "star.fill" : "star")
+                    PinMark(on: starred, off: inks.ink)
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(starred ? inks.accent : inks.ink)
                         .frame(width: 44, height: 44)
                         .background(inks.raised, in: Circle())
                         .overlay(Circle().strokeBorder(inks.line))

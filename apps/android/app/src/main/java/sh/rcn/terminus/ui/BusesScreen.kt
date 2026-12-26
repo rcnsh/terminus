@@ -1,8 +1,14 @@
 package sh.rcn.terminus.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,6 +57,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +78,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
@@ -612,14 +620,26 @@ internal fun PinStar(
         },
         modifier = modifier,
     ) {
-        Icon(
-            painterResource(if (on) R.drawable.ic_star_filled else R.drawable.ic_star),
-            contentDescription =
-                if (name != null) stringResource(if (on) R.string.buses_unpin_stop else R.string.buses_pin_stop, name)
-                else stringResource(if (on) R.string.buses_unpin else R.string.buses_pin),
-            tint = if (on) c.primary else c.onSurface,
-            modifier = Modifier.size(22.dp),
-        )
+        val said =
+            if (name != null) stringResource(if (on) R.string.buses_unpin_stop else R.string.buses_pin_stop, name)
+            else stringResource(if (on) R.string.buses_unpin else R.string.buses_pin)
+        AnimatedContent(
+            on,
+            Modifier.semantics { contentDescription = said },
+            transitionSpec = {
+                (fadeIn(tween(SetupMotion.Inside.TICK_FADE_MS)) +
+                        scaleIn(tween(SetupMotion.Inside.TICK_MS, easing = SetupMotion.Out), initialScale = SetupMotion.Inside.TICK_FROM))
+                    .togetherWith(fadeOut(tween(SetupMotion.Inside.TICK_FADE_MS)))
+            },
+            label = "star",
+        ) { filled ->
+            Icon(
+                painterResource(if (filled) R.drawable.ic_star_filled else R.drawable.ic_star),
+                contentDescription = null,
+                tint = if (filled) c.primary else c.onSurface,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 
@@ -735,8 +755,7 @@ private fun StopRoute(
                     Column {
                         if (canGoBack(state)) BackRow(stringResource(R.string.back), Modifier.pullLead(pull)) { vm.back() }
                         PullRoom(below = 8.dp)
-                        val label = if (code in pins) stringResource(R.string.buses_pinned) else null
-                        StopHeader(state, vm, code, label, pins = pins, pinsKnown = pinsKnown, onPin = onPin)
+                        StopHeader(state, vm, code, pins = pins, pinsKnown = pinsKnown, onPin = onPin)
                     }
                 }
                 Column(Modifier.column().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
@@ -788,12 +807,13 @@ private fun BackRow(
     }
 }
 
+private const val PINNED_FADE_MS = 180
+
 @Composable
 private fun StopHeader(
     state: BusesUi,
     vm: BusesViewModel,
     code: String,
-    label: String?,
     pins: List<String>,
     pinsKnown: Boolean,
     onPin: (String) -> Unit,
@@ -803,7 +823,6 @@ private fun StopHeader(
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            if (label != null) Text(label, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             Text(
                 board?.name ?: stopName(state, shownCode),
                 style = MaterialTheme.typography.headlineMedium,
@@ -812,7 +831,20 @@ private fun StopHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp).semantics { heading() },
             )
-            Text(shownCode, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant, letterSpacing = 0.8.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(shownCode, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant, letterSpacing = 0.8.sp)
+                key(shownCode) {
+                    val pinned = shownCode in pins
+                    val seen = animateFloatAsState(if (pinned) 1f else 0f, tween(PINNED_FADE_MS), label = "pinned")
+                    Text(
+                        stringResource(R.string.buses_pinned),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                        modifier =
+                            Modifier.graphicsLayer { alpha = seen.value }.then(if (pinned) Modifier else Modifier.clearAndSetSemantics {}),
+                    )
+                }
+            }
         }
         if (pinsKnown)
             PinStar(
