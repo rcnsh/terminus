@@ -144,6 +144,23 @@ private func list(_ keys: String, dayAfter days: Double = 0) -> Data {
         XCTAssertEqual(app.undoing, [])
     }
 
+    func testAClassRemovedAgainGetsANoteOfItsOwn() async throws {
+        let app = today("abc")
+        try await remove("b", from: app)
+        let first = try XCTUnwrap(app.removed)
+        var out = "b"
+        try await fail("b", of: &out, in: app)
+        let failed = try XCTUnwrap(app.removed)
+        try await remove("b", from: app)
+        let again = try XCTUnwrap(app.removed)
+        XCTAssertEqual(Set([first.id, failed.id, again.id]).count, 3)
+        app.dismissRemoved(first)
+        app.dismissRemoved(failed)
+        XCTAssertEqual(app.removed?.id, again.id, "it outlasts the ones before")
+        app.dismissRemoved(again)
+        XCTAssertNil(app.removed)
+    }
+
     func testTheNextAccountGetsNoneOfThem() async throws {
         let app = today("abc")
         try await remove("ab", from: app)

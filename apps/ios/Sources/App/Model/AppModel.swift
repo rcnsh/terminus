@@ -136,6 +136,7 @@ final class AppModel {
     }
 
     struct Removed {
+        let id = UUID()
         let item: DayPlan.Item
         let at: Int
         let before: String?
@@ -969,8 +970,8 @@ final class AppModel {
         day = left
     }
 
-    func dismissRemoved(_ key: String) {
-        if removed?.item.key == key { removed = nil }
+    func dismissRemoved(_ note: Removed) {
+        if removed?.id == note.id { removed = nil }
     }
 
     private func keep(_ a: NextAnswer) {

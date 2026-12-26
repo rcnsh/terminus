@@ -157,9 +157,9 @@ private struct RemovedRow: View {
         }
         .frame(minHeight: 48)
         .announced(text)
-        .task(id: note.item.key) {
+        .task(id: note.id) {
             guard (try? await Task.sleep(for: .seconds(20))) != nil else { return }
-            withAnimation(still ? .easeOut(duration: 0.15) : .snappy(duration: 0.22)) { app.dismissRemoved(note.item.key) }
+            withAnimation(still ? .easeOut(duration: 0.15) : .snappy(duration: 0.22)) { app.dismissRemoved(note) }
         }
         .transition(.swap)
     }
