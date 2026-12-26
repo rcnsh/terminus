@@ -5,9 +5,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -111,18 +113,21 @@ internal fun PairScreen(state: UiState, onPair: (String) -> Unit, onBack: () -> 
                 },
             )
             ErrorLine(state.pairMessage(), Modifier.padding(top = 12.dp), LocalTextStyle.current)
-            Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 24.dp).height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 WhereCard(
-                    R.drawable.ic_shortcut,
+                    R.drawable.ic_device_phone,
                     stringResource(R.string.pair_on_phone),
                     stringResource(R.string.pair_on_phone_how),
-                    Modifier.weight(1f),
+                    Modifier.weight(1f).fillMaxHeight(),
                 )
                 WhereCard(
                     R.drawable.ic_open,
                     stringResource(R.string.pair_on_web),
                     stringResource(R.string.pair_on_web_how, SITE_HOST),
-                    Modifier.weight(1f),
+                    Modifier.weight(1f).fillMaxHeight(),
                 ) {
                     ctx.openWeb("${BuildConfig.LINK_BASE}/account")
                 }
