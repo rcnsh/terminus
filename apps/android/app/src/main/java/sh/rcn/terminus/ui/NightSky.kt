@@ -145,8 +145,9 @@ internal class SkyState {
 
     suspend fun drive() {
         if (drivesFrom == null) return
-        animate(0f, 1f, animationSpec = tween(RoadDrive.MS, easing = SetupMotion.InOut)) { p, _ -> driven = p }
-        drivesFrom = null
+        val mine = drives
+        animate(0f, 1f, animationSpec = tween(RoadDrive.MS, easing = SetupMotion.InOut)) { p, _ -> if (drives == mine) driven = p }
+        if (drives == mine) drivesFrom = null
     }
 
     var short by mutableStateOf(false)

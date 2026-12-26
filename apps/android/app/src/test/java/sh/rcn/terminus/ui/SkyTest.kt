@@ -1,6 +1,11 @@
 package sh.rcn.terminus.ui
 
+import androidx.compose.runtime.BroadcastFrameClock
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SkyTest {
@@ -69,6 +74,30 @@ class SkyTest {
         assertEquals(from, RoadDrive.between(from, to, 0f))
         assertEquals(to, RoadDrive.between(from, to, 1f))
         assertEquals(0.5f, RoadDrive.between(from, to, 0.5f).bus!!.far)
+    }
+
+    @Test
+    fun aDriveThatIsReplacedMovesTheBusNoMore() = runBlocking {
+        val clock = BroadcastFrameClock()
+        val sky = SkyState()
+        sky.put(road(900))
+        sky.put(road(0))
+        val first = launch(clock) { sky.drive() }
+        for (ms in listOf(0, 130)) {
+            yield()
+            clock.sendFrame(ms * 1_000_000L)
+        }
+        yield()
+        val reached = sky.drawnRoad.bus!!.far
+        assertTrue("$reached", reached > 0f && reached < 1f)
+        sky.put(road(450))
+        for (ms in listOf(146, 400)) {
+            clock.sendFrame(ms * 1_000_000L)
+            yield()
+            assertEquals("at $ms", reached, sky.drawnRoad.bus!!.far)
+        }
+        first.join()
+        assertEquals(reached, sky.drawnRoad.bus!!.far)
     }
 
     @Test
