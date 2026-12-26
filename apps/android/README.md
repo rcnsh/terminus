@@ -96,8 +96,9 @@ The wrapper pins Gradle itself with `distributionSha256Sum`.
 
 Keep both repository lists in [settings.gradle.kts](settings.gradle.kts)
 aligned because plugin management runs first. Google Maven supplies
-Android, Google and AndroidX groups. Maven Central supplies the rest,
-including Kotlin plugin markers and the ktfmt jar. The root
+Android, Google and AndroidX groups. Google's mirror of Maven Central
+supplies the rest, including Kotlin plugin markers and the ktfmt jar.
+Central itself comes last, for a file the mirror doesn't have. The root
 [build file](build.gradle.kts) uses `apply false` to pin AGP's built-in
 Kotlin version and overrides vulnerable plugin and lint dependencies.
 
@@ -106,6 +107,12 @@ and only stays in the graph while the lock pins `kotlin-stdlib`.
 Regenerating the lock would drop it and break the next build.
 
 ### Maven Central returns 429
+
+Central limits requests by address, and GitHub's runners share theirs with
+other projects. So the mirror comes first. It serves the same files, and
+`gradle/verification-metadata.xml` checks their hashes whichever sent them.
+If the mirror fails with an error other than 404, Gradle stops instead of
+asking Central.
 
 [gradle.properties](gradle.properties) raises resolution attempts to six
 with a 2 s initial backoff. Gradle reads the internal

@@ -136,7 +136,7 @@ struct NearbyStop: Decodable, Identifiable, Sendable {
     }
 }
 
-struct Board: Sendable {
+struct Board: Sendable, Equatable {
     let code: String
     let name: String
     let opposite: String?

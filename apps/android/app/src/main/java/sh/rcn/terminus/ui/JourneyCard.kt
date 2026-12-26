@@ -256,7 +256,7 @@ private fun dueIn(journey: Journey, now: Long): Int = journey.boardAtMs?.let { (
 
 internal fun roadFor(journey: Journey, now: Long): Road {
     val bus = journey.bus ?: return Road(shuttle = false)
-    return Road(true, RoadBus(bus.color, dueIn(journey, now).coerceAtLeast(0) / 900f, journey.live), shuttle = false)
+    return Road(true, RoadBus(bus.color, dueIn(journey, now).coerceAtLeast(0) / 900f, journey.live), shuttle = false, at = now)
 }
 
 internal fun roadWords(stop: String, left: Int, live: Boolean): String {
@@ -274,11 +274,12 @@ private fun RoadLine(journey: Journey, now: Long) {
     val bus = journey.bus ?: return
     val text = roadWords(bus.stop, dueIn(journey, now), journey.live)
     Row(
-        Modifier.nowPart(0).layout { m, c ->
-            val p = m.measure(c)
-            val up = 12.dp.roundToPx()
-            layout(p.width, p.height - up) { p.place(0, -up) }
-        },
+        Modifier.layout { m, c ->
+                val p = m.measure(c)
+                val up = 12.dp.roundToPx()
+                layout(p.width, p.height - up) { p.place(0, -up) }
+            }
+            .nowPart(0),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

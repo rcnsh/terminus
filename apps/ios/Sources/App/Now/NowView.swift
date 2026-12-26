@@ -22,6 +22,7 @@ struct NowView: View {
     @State private var pull = SkyPull()
     @State private var chipsWidth: CGFloat = 0
     @State private var chipsRoom: CGFloat = 0
+    @State private var hadBus = false
 
     private var beside: Bool { width.panes && (hasDay || app.dayPane.isPlaceholder) }
 
@@ -49,33 +50,49 @@ struct NowView: View {
                             if noticesAt == .sky { notices.arrives(1) }
                             chips.arrives(2)
                             if searching {
-                                NowSearch { searching = false }
+                                NowSearch { search(false) }
                                     .padding(.top, 12)
+                                    .transition(
+                                        .asymmetric(insertion: .opacity, removal: still ? .identity : .opacity.animation(Motion.out(120))))
                             }
                         }
                         .column(width: skyWidth)
                         .pullLead()
                         TimelineView(.periodic(from: .now, by: 1)) { _ in
                             let shows = NowShows.of(app, now: ServerClock.now)
+                            let next = NowShows.of(app, now: ServerClock.now, settled: true)
+                            let hasBus = next.road.bus != nil
+                            let place = Self.busPlace(next, now: ServerClock.now)
+                            let due = Self.busPlace(next, now: .distantFuture)
                             VStack(alignment: .leading, spacing: 0) {
                                 Room(height: shows.room, phase: phase, scrolled: scrolled)
                                     .arrives(lasts: 320, starts: 260)
                                 if beside {
                                     HStack(alignment: .top, spacing: Self.halvesGap) {
-                                        NowHead(shows: shows, now: ServerClock.now).frame(maxWidth: .infinity, alignment: .leading)
+                                        NowHead(shows: shows, now: ServerClock.now)
+                                            .modifier(CardFades(gone: app.fadingCard != nil || app.leavingSkeleton))
+                                            .frame(maxWidth: .infinity, alignment: .leading)
                                         Color.clear.frame(maxWidth: .infinity).frame(height: 0)
                                     }
                                     .column(width: wideColumnWidth)
                                 } else {
                                     NowHead(shows: shows, now: ServerClock.now)
+                                        .modifier(CardFades(gone: app.fadingCard != nil || app.leavingSkeleton))
                                         .column()
                                 }
                                 Group {
                                     if short {
                                         LowHorizon(palette: p, phase: phase)
                                     } else {
-                                        Horizon(road: shows.road, palette: p, phase: phase, scrolled: scrolled, coming: above ? 1 : 0)
-                                            .animation(Motion.out(800, after: 420), value: above)
+                                        DrivenHorizon(
+                                            place: place, road: next.road, palette: p, phase: phase, scrolled: scrolled,
+                                            coming: above ? 1 : 0
+                                        )
+                                        .animation(still || !hadBus || !hasBus ? nil : Motion.inOut(260), value: due)
+                                        .animation(Motion.out(800, after: 420), value: above)
+                                        .modifier(Joins(joined: hasBus ? 1 : 0))
+                                        .animation(still || !app.leavingSkeleton ? nil : Motion.inOut(260), value: hasBus)
+                                        .onChange(of: hasBus, initial: true) { _, has in hadBus = has }
                                     }
                                 }
                                 .visualEffect { content, place in content.offset(y: above ? -place.frame(in: .global).maxY : 0) }
@@ -128,10 +145,10 @@ struct NowView: View {
                                 notices(under: true).arrives(3)
                             }
                             if app.target == .plan, hasDay, let day = app.day {
-                                TodayPart(day: day, top: 20).arrives(4)
+                                TodayPart(day: day, top: 20).arrives(4).modifier(CardFades(gone: app.leavingSkeleton, live: true))
                             }
                             if noticesAt != .underCard { goLater.arrives(3) }
-                            footer.arrives(5)
+                            footer.arrives(5).modifier(CardFades(gone: app.leavingSkeleton, live: true))
                         }
                         .pieces(from: CGSize(width: 0, height: 24), lasts: 380, starts: 320, gap: 55)
                         .column()
@@ -177,7 +194,7 @@ struct NowView: View {
         }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
-        .timedCard { CardShown.of(app.answer, now: ServerClock.now) }
+        .timedCard { CardShown.of(app.leavingSkeleton ? nil : app.answer, now: ServerClock.now) }
         .sheet(
             isPresented: $reporting,
             onDismiss: {
@@ -194,6 +211,7 @@ struct NowView: View {
     private var card: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             NowGround(shows: NowShows.of(app, now: ServerClock.now), now: ServerClock.now)
+                .modifier(CardFades(gone: app.fadingCard != nil || app.leavingSkeleton))
         }
     }
 
@@ -203,7 +221,13 @@ struct NowView: View {
                 .buttonStyle(ChipButtonStyle())
                 .padding(.top, 14)
                 .accessibilityIdentifier("goLater")
+                .modifier(CardFades(gone: app.leavingSkeleton, live: true))
         }
+    }
+
+    private static func busPlace(_ shows: NowShows, now: Date) -> RoadDrive.Place {
+        guard case .journey(_, let j) = shows, let bus = shows.road.bus else { return .zero }
+        return RoadDrive.place(due: j.boardDate, color: bus.color, now: now)
     }
 
     private static func road(_ app: AppModel) -> Road {
@@ -251,6 +275,7 @@ struct NowView: View {
                             NowChip(label: place.label, selected: app.target == .place(key: place.key)) {
                                 app.select(.place(key: place.key))
                             }
+                            .modifier(FadesIn(on: app.leavingSkeleton))
                         }
                         ForEach(app.added) { a in
                             NowChip(label: a.label, selected: isTarget(a), remove: { app.removeAdded(a) }) {
@@ -288,7 +313,11 @@ struct NowView: View {
     }
 
     private var elsewhere: some View {
-        ElsewhereChip(open: searching) { withAnimation(.snappy) { searching.toggle() } }
+        ElsewhereChip(open: searching) { search(!searching) }
+    }
+
+    private func search(_ open: Bool) {
+        withAnimation(still ? nil : open ? .snappy : Motion.out(220)) { searching = open }
     }
 
     private func isTarget(_ a: AppModel.Added) -> Bool {
@@ -336,6 +365,34 @@ struct NowView: View {
     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
 }
 
+private struct CardFades: ViewModifier {
+    let gone: Bool
+    let live: Bool
+    @State private var first: Double
+
+    init(gone: Bool, live: Bool = false) {
+        (self.gone, self.live) = (gone, live)
+        _first = State(initialValue: gone ? 0 : 1)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .keyframeAnimator(initialValue: first, trigger: gone) { card, shown in
+                card.opacity(shown)
+            } keyframes: { _ in
+                if gone {
+                    LinearKeyframe(0, duration: 0.09 * Motion.slow, timingCurve: Motion.outCurve)
+                } else {
+                    MoveKeyframe(0)
+                    LinearKeyframe(1, duration: 0.21 * Motion.slow, timingCurve: Motion.outCurve)
+                }
+            }
+            .onChange(of: gone) { _, gone in if !gone { first = 1 } }
+            .allowsHitTesting(live || !gone)
+            .accessibilityHidden(gone && !live)
+    }
+}
+
 private struct NowWordmark: View {
     @Environment(\.inks) private var inks
     var body: some View { Wordmark(size: 24, accent: inks.accent).accessibilityAddTraits(.isHeader) }
@@ -360,7 +417,7 @@ struct NowChip: View {
                     .frame(minHeight: 36)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ChipPress())
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityIdentifier(id ?? "chip.\(label)")
             if let remove {
@@ -408,7 +465,7 @@ struct ElsewhereChip: View {
             .frame(minHeight: 36)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ChipPress())
         .foregroundStyle(inks.ink)
         .overlay(Capsule().strokeBorder(open ? inks.ink : inks.line.opacity(inks.inSky ? 1.6 : 1), lineWidth: 1))
         .accessibilityAddTraits(open ? .isSelected : [])
@@ -485,6 +542,61 @@ private struct LowHorizon: View {
     }
 }
 
+enum RoadDrive {
+    typealias Place = AnimatablePair<Double, AnimatablePair<Double, AnimatablePair<Double, Double>>>
+
+    static func place(due: Date?, color: UInt32, now: Date) -> Place {
+        let farEnd = (now.timeIntervalSinceReferenceDate / 60).rounded(.up) * 60 + 900
+        func part(_ shift: UInt32) -> Double { Double(color >> shift & 255) }
+        return Place(
+            min(farEnd, due?.timeIntervalSinceReferenceDate ?? 0), AnimatablePair(part(16), AnimatablePair(part(8), part(0))))
+    }
+
+    static func bus(at place: Place, live: Bool, now: Date) -> RoadBus {
+        func part(_ v: Double) -> UInt32 { UInt32(min(255, max(0, v)).rounded()) }
+        let paint = place.second
+        return RoadBus(
+            color: part(paint.first) << 16 | part(paint.second.first) << 8 | part(paint.second.second),
+            far: max(0, place.first - now.timeIntervalSinceReferenceDate) / 900, live: live)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry fileprivate var joined: CGFloat = 1
+}
+
+private struct Joins: ViewModifier, Animatable {
+    var joined: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { joined }
+        set { joined = newValue }
+    }
+
+    func body(content: Content) -> some View { content.environment(\.joined, joined) }
+}
+
+private struct DrivenHorizon: View, Animatable {
+    var place: RoadDrive.Place
+    let road: Road
+    let palette: SkyPalette
+    let phase: SkyPhase
+    let scrolled: CGFloat
+    let coming: CGFloat
+
+    nonisolated var animatableData: RoadDrive.Place {
+        get { place }
+        set { place = newValue }
+    }
+
+    var body: some View {
+        let bus = road.bus.map { RoadDrive.bus(at: place, live: $0.live, now: ServerClock.now) }
+        Horizon(
+            road: Road(stop: road.stop, bus: bus, shuttle: road.shuttle), palette: palette, phase: phase, scrolled: scrolled, coming: coming
+        )
+    }
+}
+
 private struct Horizon: View, Animatable {
     let road: Road
     let palette: SkyPalette
@@ -499,6 +611,7 @@ private struct Horizon: View, Animatable {
 
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.skyPull) private var pull
+    @Environment(\.joined) private var joined
 
     var body: some View {
         let m = pull?.picture()
@@ -509,7 +622,7 @@ private struct Horizon: View, Animatable {
             SkyDraw.horizon(
                 &g, size: size, top: 10, page: .page, p: palette, phase: phase, road: shown, far: Parallax(still ? 0 : scrolled).far,
                 scale: roadScale, busComing: coming,
-                busTurn: coming > 0 ? -coming * Motion.busWheelTurns * 2 * .pi : nil)
+                busTurn: coming > 0 ? -coming * Motion.busWheelTurns * 2 * .pi : nil, joined: joined)
             if pulling, let m, let paint {
                 PullDraw.road(
                     &g, m, paint: paint, p: palette, top: 10, d: roadScale, sign: roadSign(size.width / roadScale), ownSign: road.stop,

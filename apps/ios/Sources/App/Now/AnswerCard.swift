@@ -1,10 +1,12 @@
 import SwiftUI
 
 extension NowShows {
-    @MainActor static func of(_ app: AppModel, now: Date) -> NowShows {
-        let old = app.answer?.isPast(at: now) ?? false
+    @MainActor static func of(_ app: AppModel, now: Date, settled: Bool = false) -> NowShows {
+        if app.leavingSkeleton, !settled { return .checking }
+        let card = app.answer ?? app.fadingCard
+        let old = card?.isPast(at: now) ?? false
         let shows = of(
-            nearby: false, answer: app.answer, old: old, onPlan: app.target == .plan, paired: app.paired, error: app.error,
+            nearby: false, answer: card, old: old, onPlan: app.target == .plan, paired: app.paired, error: app.error,
             loading: app.loading, day: app.day, now: now)
         if old, case .dayDone(let a) = shows { return .plain(a, old: true) }
         return shows
@@ -21,7 +23,13 @@ struct NowHead: View {
             case .nearby:
                 EmptyView()
             case .checking:
-                NowSkeletonHead().arrives(3)
+                NowSkeletonHead()
+                    .task {
+                        guard (try? await Task.sleep(for: Shimmer.hold)) != nil else { return }
+                        AppModel.shared.skeletonShown = true
+                    }
+                    .onDisappear { AppModel.shared.skeletonShown = false }
+                    .arrives(3)
             case .waiting(let text):
                 Text(text).font(.title2.weight(.semibold)).accessibilityIdentifier("now.waiting").arrives(3)
             case .offline(let lines):
@@ -400,8 +408,8 @@ struct CardActions: View {
 
     var body: some View {
         let busy = app.signalling
-        let undoing = app.removed.flatMap { $0.failed ? nil : $0.item.key }
-        let all = (answer.card?.actions ?? []).filter { !($0.id == "reset" && $0.trip == undoing) }
+        let removed = app.removed.flatMap { $0.failed ? nil : $0.item.key }
+        let all = (answer.card?.actions ?? []).filter { !($0.id == "reset" && ($0.trip == removed || app.undoing.contains($0.trip))) }
         let both = all.filter { $0.id == "skipped" || $0.id == "away" }
         let skips = both.count > 1 ? both : []
         let actions = all.filter { a in !skips.contains(a) }

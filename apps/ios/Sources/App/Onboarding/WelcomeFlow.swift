@@ -55,6 +55,7 @@ struct WelcomeView: View {
     let model: WelcomeModel
     let open: (WelcomeFlow.Page) -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -62,6 +63,7 @@ struct WelcomeView: View {
             ScrollView { page(livery: 160...160) }
         }
         .background(Color.page.ignoresSafeArea())
+        .announced(message)
         .onAppear {
             Api.openConnection()
             Task { await CampusStore.shared.readKept() }
@@ -103,9 +105,12 @@ struct WelcomeView: View {
                 Spacer(minLength: 24)
                 actions
             }
+            .animation(still ? nil : Motion.out(200), value: message)
             .departs(to: CGSize(width: -48, height: 0), ms: 200)
         }
     }
+
+    private var message: String? { (model.pendingPair == nil ? model.pairError : nil) ?? app.signedOutReason }
 
     @ViewBuilder private var actions: some View {
         VStack(spacing: 0) {
@@ -113,14 +118,14 @@ struct WelcomeView: View {
                 Banner(text: L("Update terminus to keep using it.")) {}
                     .padding(.bottom, 12)
             }
-            if let m = (model.pendingPair == nil ? model.pairError : nil) ?? app.signedOutReason {
+            if let m = message {
                 Text(m)
                     .font(.subheadline)
                     .foregroundStyle(Color.bad)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 12)
-                    .announced(m)
+                    .transition(Drift(y: -4).animation(still ? Motion.calm : Motion.out(200)))
             }
             Button(L("Get started")) { model.start() }
                 .buttonStyle(.primary)

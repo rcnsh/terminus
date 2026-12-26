@@ -32,7 +32,8 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
     private static let state = Mutex(State())
     nonisolated(unsafe) private static var real: URLSession?
 
-    static func start(_ replies: [String: Reply] = [:]) {
+    @MainActor static func start(_ replies: [String: Reply] = [:]) {
+        AppModel.pollGap = 3_600
         state.withLock { $0 = State(replies: replies) }
         guard real == nil else { return }
         real = Api.session
@@ -89,6 +90,10 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
             try? await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("never: \(what)")
+    }
+
+    static func midday() -> TimeInterval {
+        parseISODate(OfflineDay.sgtDate(Date()) + "T12:00:00+08:00")!.timeIntervalSinceNow
     }
 
     static func whileHeld() async { try? await Task.sleep(for: .milliseconds(300)) }

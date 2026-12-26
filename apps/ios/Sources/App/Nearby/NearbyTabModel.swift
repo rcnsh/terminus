@@ -147,7 +147,7 @@ final class NearbyTabModel {
             if let asked = older, loadTask == nil || loadTask == asked, error != nil { await load(restart: true) }
             older = nil
             waiting = false
-            try? await Task.sleep(for: .seconds(max(AppModel.pollS, Quiet.wait())))
+            try? await Task.sleep(for: .seconds(max(AppModel.pollGap, Quiet.wait())))
         }
     }
 

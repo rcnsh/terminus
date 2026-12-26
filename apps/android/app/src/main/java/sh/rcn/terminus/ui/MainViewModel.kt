@@ -13,6 +13,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -74,6 +75,7 @@ data class UiState(
     val paired: Boolean = false,
     val target: Target = Target.Plan,
     val answers: Map<Target, NextAnswer> = emptyMap(),
+    val leavingCard: NextAnswer? = null,
     val rawAnswers: Map<Target, String> = emptyMap(),
     val nearby: List<NearbyStop>? = null,
     val nearbyLoading: Boolean = false,
@@ -110,6 +112,9 @@ data class UiState(
 ) {
     val answer: NextAnswer?
         get() = answers[target]
+
+    val fadingCard: NextAnswer?
+        get() = leavingCard.takeIf { answer == null }
 
     val nextAnswer: NextAnswer?
         get() = answer.takeIf { target == Target.Plan }
@@ -149,9 +154,12 @@ data class UiState(
         )
     }
 
+    fun choosing(next: Target) = copy(target = next, error = null, leavingCard = if (answers[next] == null) answer ?: leavingCard else null)
+
     fun withoutAccount() =
         copy(
             answers = emptyMap(),
+            leavingCard = null,
             rawAnswers = emptyMap(),
             nearby = null,
             nearbyError = null,
@@ -796,6 +804,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var letCardGo: Job? = null
+
     fun select(picked: Target) {
         val places = _state.value.places
         val target =
@@ -813,7 +823,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         Waits.left()
         if (target != Target.Plan) Waits.begin(Wait.PlaceCard)
-        _state.update { it.copy(target = target, error = null) }
+        _state.update { it.choosing(target) }
+        letCardGo?.cancel()
+        letCardGo = viewModelScope.launch {
+            delay(CARD_HOLD_MS)
+            _state.update { it.copy(leavingCard = null) }
+        }
         load(restart = true)
     }
 
@@ -1003,3 +1018,5 @@ internal fun installedFromPlay(ctx: android.content.Context): Boolean = runCatch
 internal const val POLL_MS = 30_000L
 
 private const val DAY_MAX_AGE_MS = 120_000L
+
+private const val CARD_HOLD_MS = 150L

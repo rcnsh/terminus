@@ -85,6 +85,22 @@ class RemovedClassTest {
     }
 
     @Test
+    fun theCardsUndoIsHiddenFromTheTapUnlessTheUndoFails() {
+        val phone = Phone()
+        phone.taken(phone.remove(cs2030))
+        assertEquals("removed", emptySet<String>(), phone.state.undone())
+        val undo = phone.undo()
+        assertEquals("undone", setOf(cs2030.key), phone.state.undone())
+        phone.remove(cs2030)
+        assertEquals("removed again", emptySet<String>(), phone.state.undone())
+        val again = phone.undo()
+        phone.fails(undo)
+        assertEquals("only the older undo failed", setOf(cs2030.key), phone.state.undone())
+        phone.fails(again)
+        assertEquals("the undo failed", emptySet<String>(), phone.state.undone())
+    }
+
+    @Test
     fun removedUndoneAndRemovedAgainStaysOutWhicheverReplyIsLast() {
         for (order in orders(listOf("first", "undo", "second"))) for (firstFails in listOf(false, true)) {
             val said = "replies $order, first removal ${if (firstFails) "failed" else "taken"}"

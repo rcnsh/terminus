@@ -35,8 +35,20 @@ final class AppModel {
     }
 
     var target: Target = .plan
-    private(set) var answers: [Target: NextAnswer] = [:]
+    private(set) var answers: [Target: NextAnswer] = [:] {
+        didSet {
+            if skeletonShown, onScreen, oldValue[target] == nil, answers[target] != nil { letSkeletonGo() }
+        }
+    }
     var answer: NextAnswer? { answers[target] }
+    private var leavingCard: NextAnswer?
+    private var letCardGo: Task<Void, Never>?
+    static let cardHold: Duration = .milliseconds(150)
+    var fadingCard: NextAnswer? { answer == nil ? leavingCard : nil }
+    @ObservationIgnored var skeletonShown = false
+    private(set) var leavingSkeleton = false
+    private var skeletonGoes: Task<Void, Never>?
+    static let skeletonFade: Duration = .milliseconds(90)
     var plan: NextAnswer? { answers[.plan] }
     private var inFlight = 0
     var loading: Bool { inFlight > 0 }
@@ -72,6 +84,7 @@ final class AppModel {
     private var dayFrom: CLLocation?
     private var dayWaiting: DayAnswer?
     private(set) var removed: Removed?
+    private(set) var undoing: Set<String> = []
     private var leaving: [(item: DayPlan.Item, whole: [DayPlan.Item])] = []
     private var gone: [String: Gone] = [:]
     private var undone: [String: Gone] = [:]
@@ -131,6 +144,7 @@ final class AppModel {
     }
 
     struct Removed {
+        let id = UUID()
         let item: DayPlan.Item
         let at: Int
         let before: String?
@@ -327,11 +341,15 @@ final class AppModel {
         signalling = false
         askingMe = false
         removed = nil
+        undoing = []
         leaving = []
         (gone, undone, newestRemoval, newestUndo, newestList, skipped) = ([:], [:], [:], [:], [], nil)
         (takenOut, putBack) = ([:], [:])
         openBuses = nil
         answers = [:]
+        letCardGo?.cancel()
+        leavingCard = nil
+        dropSkeleton()
         day = nil
         dayPane = .skeleton
         (cardFrom, dayFrom, dayWaiting) = (nil, nil, nil)
@@ -437,10 +455,36 @@ final class AppModel {
             setAdded(Array(([Added(code: code, label: label)] + added).prefix(Added.max)))
         }
         dropEarlierDays()
+        holdCard(for: t)
         target = t
         error = nil
         if t == .plan { Timings.drop(.placeCard) } else { Timings.begin(.placeCard, cards: .askedSince(Date())) }
         Task { await load(restart: true) }
+    }
+
+    private func letSkeletonGo() {
+        dropSkeleton()
+        leavingSkeleton = true
+        skeletonGoes = Task {
+            guard (try? await Task.sleep(for: Self.skeletonFade * Motion.slow)) != nil else { return }
+            leavingSkeleton = false
+        }
+    }
+
+    private func dropSkeleton() {
+        skeletonGoes?.cancel()
+        leavingSkeleton = false
+    }
+
+    private func holdCard(for next: Target) {
+        letCardGo?.cancel()
+        if skeletonShown, onScreen, answer == nil, answers[next] != nil { letSkeletonGo() } else { dropSkeleton() }
+        leavingCard = answers[next] == nil ? answer ?? leavingCard : nil
+        guard leavingCard != nil else { return }
+        letCardGo = Task {
+            guard (try? await Task.sleep(for: Self.cardHold)) != nil else { return }
+            leavingCard = nil
+        }
     }
 
     func showInBuses(_ pages: [BusRoute]) {
@@ -894,6 +938,7 @@ final class AppModel {
         dropSecond()
         removed = nil
         let key = r.item.key
+        undoing.insert(key)
         undone[key] = gone.removeValue(forKey: key)
         KeptDay.putBack(key, on: undone[key]?.date ?? takenOut[key]?.date)
         let mine = pressed()
@@ -912,8 +957,10 @@ final class AppModel {
                     showPutBack(key)
                 }
                 applyPlan(a, from: mine)
+                if newestUndo[key] == mine { undoing.remove(key) }
             } catch {
                 guard gen == session else { return }
+                if newestUndo[key] == mine { undoing.remove(key) }
                 if newestRemoval[key] == removal {
                     undoFailed(key)
                     self.error = L("Couldn't put it back. Try again.")
@@ -947,8 +994,8 @@ final class AppModel {
         day = left
     }
 
-    func dismissRemoved(_ key: String) {
-        if removed?.item.key == key { removed = nil }
+    func dismissRemoved(_ note: Removed) {
+        if removed?.id == note.id { removed = nil }
     }
 
     private func keep(_ a: NextAnswer) {
@@ -1050,6 +1097,7 @@ final class AppModel {
     }
 
     static let pollS: TimeInterval = 30
+    static var pollGap = pollS
 
     private var opening: Task<Void, Never>?
 
@@ -1084,11 +1132,12 @@ final class AppModel {
                 opening = nil
                 await asked.value
                 if target == .plan, !lastLoadFailed, fetchedAt != nil, let plan { Task { await LiveTrip.update(plan) } }
-            } else {
+                waiting = false
+            } else if !inSetup {
                 await load(waiting: waiting)
+                waiting = false
             }
-            waiting = false
-            try? await Task.sleep(for: .seconds(max(Self.pollS, Quiet.wait())))
+            try? await Task.sleep(for: .seconds(max(Self.pollGap, Quiet.wait())))
         }
     }
 }

@@ -224,6 +224,12 @@ enum BusLineItem: Identifiable {
         }
     }
 
+    var place: [String] {
+        switch self {
+        case .stop(_, _, let buses, _), .between(_, let buses): [id] + buses.map(\.id)
+        }
+    }
+
     static func of(_ line: Line) -> [BusLineItem] {
         var out: [BusLineItem] = []
         for (i, s) in line.stops.enumerated() {

@@ -379,7 +379,8 @@ function Star({ code, name }) {
   `;
 }
 
-function StopView({ code, kicker, above = null }) {
+function StopView({ code, above = null }) {
+  const p = useStore(profile);
   const all = useStore(boards);
   const side = useStore(across);
   useStore(campus);
@@ -389,6 +390,7 @@ function StopView({ code, kicker, above = null }) {
   const twinName = own?.oppositeName ?? stopName(opposite);
   const shown = (side.has(code) && opposite) || code;
   const name = longName(all.get(shown)?.stop) ?? stopName(shown);
+  const pinned = (p?.pinnedStops ?? []).includes(shown);
   const setSide = (other) => {
     across.set((s) => {
       const next = new Set(s);
@@ -403,9 +405,8 @@ function StopView({ code, kicker, above = null }) {
     ${above}
     <div class="bt-top">
       <div class="bt-title">
-        ${kicker && html`<p class="bt-kicker">${kicker}</p>`}
         <h2 class="bt-head" tabindex="-1">${name}</h2>
-        ${shown !== name && html`<p class="bt-code">${shown}</p>`}
+        <p class="bt-code">${shown !== name && shown}${pinned && html`<span class="bt-kicker"><${Icon} paths=${STAR} class="bt-kicker-icon star" />${t('Pinned')}</span>`}</p>
       </div>
       <${Star} code=${shown} name=${name} />
     </div>
@@ -807,12 +808,10 @@ function BackBar({ parent }) {
 }
 
 function StopPage({ code }) {
-  const p = useStore(profile);
   useStore(campus);
-  const pinned = (p?.pinnedStops ?? []).includes(code);
   return html`
     <section class="bt-page alone">
-      <${StopView} code=${code} above=${html`<${BackBar} parent="#buses" />`} kicker=${pinned ? html`<${Icon} paths=${STAR} class="bt-kicker-icon star" />${t('Pinned')}` : null} />
+      <${StopView} code=${code} above=${html`<${BackBar} parent="#buses" />`} />
     </section>
   `;
 }

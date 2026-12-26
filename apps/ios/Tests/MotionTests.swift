@@ -66,6 +66,21 @@ struct MotionTests {
         }
     }
 
+    @Test func theRoadsBusIsDrivenByItsTimeAndNotTheClock() {
+        let now = Date(timeIntervalSinceReferenceDate: 800_000_010)
+        func place(in s: Double, at then: Date? = nil) -> RoadDrive.Place {
+            RoadDrive.place(due: now.addingTimeInterval(s), color: 0xFF8000, now: then ?? now)
+        }
+        func far(_ place: RoadDrive.Place) -> CGFloat { RoadDrive.bus(at: place, live: true, now: now).far }
+        #expect(place(in: 300) == place(in: 300, at: now.addingTimeInterval(1)))
+        #expect(place(in: 300) != place(in: 360))
+        #expect(place(in: 1800) == place(in: 3000))
+        #expect(far(place(in: 450)) == 0.5)
+        #expect(far(place(in: 3000)) >= 1)
+        #expect(far(place(in: -30)) == 0)
+        #expect(RoadDrive.bus(at: place(in: 300), live: false, now: now) == RoadBus(color: 0xFF8000, far: 300 / 900, live: false))
+    }
+
     @Test func theLiveryLeavesStripeByStripe() {
         let last = Motion.liveryStripes - 1
         for stripe in 0...last {

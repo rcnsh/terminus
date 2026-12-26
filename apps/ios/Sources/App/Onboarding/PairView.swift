@@ -6,6 +6,7 @@ struct PairView: View {
     @State private var code = ""
     @State private var scanning = false
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         ScrollView {
@@ -18,15 +19,15 @@ struct PairView: View {
                     .foregroundStyle(Color.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
-                tiles.padding(.top, 28)
+                tiles.padding(.top, 28).animation(nil, value: model.pairError)
                 if let e = model.pairError {
                     Text(e)
                         .font(.subheadline)
                         .foregroundStyle(Color.bad)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 12)
-                        .announced(e)
                         .accessibilityIdentifier("pair.error")
+                        .transition(Drift(y: -4).animation(still ? Motion.calm : Motion.out(200)))
                 }
                 HStack(alignment: .top, spacing: 10) {
                     WhereCard(icon: "iphone", title: L("On a phone"), how: L("Settings, then Add a device"))
@@ -53,7 +54,9 @@ struct PairView: View {
             }
             .column(gutter: 20)
             .padding(.bottom, 16)
+            .animation(still ? nil : Motion.out(200), value: model.pairError)
         }
+        .announced(model.pairError)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             Button(model.pairing ? L("Pairing…") : L("Pair")) { model.pair(code) }

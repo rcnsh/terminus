@@ -53,6 +53,7 @@ private let farM = 200.0
         await app.load()
         XCTAssertEqual(sent().count, 1, "asked at once: \(why)")
         XCTAssertEqual(app.finding, finding, why)
+        if !finding { await FakeServer.until("the list is asked for beside it: \(why)") { !sent(FakeServer.day).isEmpty } }
         XCTAssertEqual(sent(FakeServer.day).count, finding ? 0 : 1, "beside it, or held: \(why)")
         try? await Task.sleep(for: .milliseconds(ms))
         if let new { gps.arrive(new) } else { gps.fail() }
@@ -158,6 +159,7 @@ private let farM = 200.0
         gps.arrive(fix())
         await app.load(waiting: false)
         FakeServer.release(FakeServer.day)
+        await FakeServer.until("asked again with one") { sent(FakeServer.day).count == 2 }
         await FakeServer.quiet(for: 0.15)
         assertListAskedFromTheCardsPlace([nil, 0], "beside the card with one")
     }

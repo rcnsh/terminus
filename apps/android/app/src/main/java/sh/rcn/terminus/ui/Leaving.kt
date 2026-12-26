@@ -52,6 +52,8 @@ fun UiState.toUndo(note: TodayNote, place: (date: String?) -> Int?): Press? {
 
 fun UiState.undoing(undo: Press): UiState = copy(removed = null, presses = presses + undo)
 
+fun UiState.undone(): Set<String> = presses.groupBy { it.item.key }.filterValues { !it.last().off }.keys
+
 fun UiState.taken(press: Press): UiState = copy(presses = presses.filter { !it.sameTrip(press) || it.place >= press.place })
 
 fun UiState.failed(press: Press, newest: Boolean): UiState {

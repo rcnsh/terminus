@@ -203,6 +203,18 @@ private struct Held: ViewModifier, Animatable {
     func body(content: Content) -> some View { content }
 }
 
+struct FadesIn: ViewModifier {
+    @State private var away: Bool
+
+    init(on: Bool) { _away = State(initialValue: on) }
+
+    func body(content: Content) -> some View {
+        content
+            .animation(Motion.out(210, after: 90)) { $0.opacity(away ? 0 : 1) }
+            .onAppear { away = false }
+    }
+}
+
 struct Drift: Transition {
     var x: CGFloat = 0
     var y: CGFloat = 0

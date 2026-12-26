@@ -233,6 +233,16 @@ private struct LineList: View {
     let color: String?
     let colors: [String: String]
     let onStop: (String) -> Void
+    @State private var firstNode: CGFloat = 0
+    @State private var lastNode: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    private var busRow: AnyTransition {
+        still
+            ? .identity
+            : .asymmetric(
+                insertion: .opacity.animation(Motion.ease(160, after: 100)), removal: .opacity.animation(Motion.ease(120)))
+    }
 
     var body: some View {
         let items = BusLineItem.of(line)
@@ -254,9 +264,15 @@ private struct LineList: View {
                     .buttonStyle(.plain)
                     .accessibilityHint(L("See this stop's buses"))
                     .accessibilityIdentifier("line-stop-\(stop.code)")
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height / 2
+                    } action: {
+                        if first { firstNode = $0 }
+                        if last { lastNode = $0 }
+                    }
                     .id(item.id)
                 case .between(_, let buses):
-                    BusesOnLine(buses: buses, where: L("On the way"))
+                    BusesOnLine(buses: buses, where: L("On the way"), change: busRow)
                         .padding(.leading, 48)
                         .padding(.vertical, 8)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -265,9 +281,17 @@ private struct LineList: View {
                         }
                         .accessibilityElement(children: .combine)
                         .id(item.id)
+                        .transition(busRow)
                 }
             }
         }
+        .background(alignment: .leading) {
+            if firstNode > 0 {
+                Rectangle().fill(Color(rgb: rgb)).frame(width: 6).padding(.leading, 21)
+                    .padding(.top, firstNode).padding(.bottom, lastNode)
+            }
+        }
+        .animation(still ? nil : Motion.inOut(260), value: items.map(\.place))
     }
 
     private func stopRow(_ stop: Line.Stop, buses: [Line.Bus], here: Bool) -> some View {
@@ -282,10 +306,12 @@ private struct LineList: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if here, let row = line.here?.row, row.running { HereTime(row: row) }
+                if here, let row = line.here?.row, row.running {
+                    HereTime(row: row).transaction { $0.animation = nil }.geometryGroup()
+                }
             }
             if here { BusTag(text: L("Your stop"), color: .brand) }
-            if !buses.isEmpty { BusesOnLine(buses: buses, where: L("At stop")) }
+            if !buses.isEmpty { BusesOnLine(buses: buses, where: L("At stop"), change: busRow).transition(busRow) }
         }
     }
 }
@@ -307,13 +333,19 @@ private struct HereTime: View {
 private struct BusesOnLine: View {
     let buses: [Line.Bus]
     let `where`: String
+    let change: AnyTransition
     var body: some View {
         BusFlow(spacing: 6) {
             ForEach(buses) { b in
-                if let plate = b.plate { Plate(text: plate) }
-                if let c = busCrowdWord(b.crowd) { BusCrowdPill(text: c, packed: b.crowd == "high") }
+                Group {
+                    if let plate = b.plate { Plate(text: plate) }
+                    if let c = busCrowdWord(b.crowd) { BusCrowdPill(text: c, packed: b.crowd == "high") }
+                }
+                .transition(change)
             }
             Text(`where`).font(.footnote).foregroundStyle(Color.muted)
+                .id(buses.map(\.id))
+                .transition(change)
         }
     }
 }
@@ -363,6 +395,7 @@ private struct Rail: View {
                     .frame(width: 28, height: 28)
                     .background(color, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.surface, lineWidth: 2))
+                    .transition(.identity)
             }
         }
         .accessibilityHidden(true)

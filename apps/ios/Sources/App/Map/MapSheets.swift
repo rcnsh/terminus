@@ -3,12 +3,55 @@ import UIKit
 
 private let peekRows = 3
 
+private struct ExtraRow: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content
+            .opacity(phase.isIdentity ? 1 : 0)
+            .transaction { if phase == .didDisappear, $0.animation != nil { $0.animation = Motion.ease(90) } }
+    }
+}
+
 let mapSheetFloatsFrom: CGFloat = 700
 let mapSheetWidth: CGFloat = 360
 
 extension EnvironmentValues {
     @Entry var mapSheetFloats = false
     @Entry var mapSheetRoom: CGFloat = 600
+}
+
+struct SheetSize: Equatable {
+    var rows: CGFloat
+    var footer: CGFloat
+
+    func rows(withFooter own: CGFloat?) -> CGFloat {
+        max(0, rows + footer - (own.map { footer > 0 ? footer : $0 } ?? 0))
+    }
+}
+
+@MainActor @Observable
+final class SheetOnShow {
+    static let shared = SheetOnShow()
+    var size: SheetSize?
+    fileprivate var owner: UUID?
+}
+
+struct SheetMoves: Transition {
+    let map: MapModel
+    let still: Bool
+    let wide: Bool
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        let gone = phase == .didDisappear
+        let swaps = gone ? map.sheet != nil : SheetOnShow.shared.size != nil
+        let away = !phase.isIdentity && !(phase == .willAppear && swaps)
+        let falls = away && !swaps && !still
+        content
+            .visualEffect { sheet, place in sheet.offset(y: falls ? place.size.height + place.safeAreaInsets.bottom + 24 : 0) }
+            .opacity(away && (swaps || still || wide) ? 0 : 1)
+            .transaction(value: phase) { if gone, swaps { $0.animation = Motion.ease(90) } }
+            .allowsHitTesting(!gone)
+            .accessibilityHidden(gone)
+    }
 }
 
 private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>: View {
@@ -28,10 +71,13 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
     @State private var gone = false
     @State private var flight = 0
     private let lift: CGFloat = 22
-    @State private var contentHeight: CGFloat = 200
+    @State private var contentHeight: CGFloat?
+    @State private var before = SheetOnShow.shared.size
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.mapSheetFloats) private var floats
     @Environment(\.mapSheetRoom) private var room
+    @State private var id = UUID()
+    private let onShow = SheetOnShow.shared
     @State private var footerHeight: CGFloat = 69
     @AccessibilityFocusState private var titleFocused: Bool
 
@@ -46,13 +92,18 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
             ScrollView(.vertical) {
                 scrolled.onGeometryChange(for: CGFloat.self) {
                     $0.size.height
-                } action: {
-                    contentHeight = $0
+                } action: { height in
+                    withAnimation((contentHeight != nil || before != nil) && !reduceMotion ? Motion.drawer(280) : nil) {
+                        let first = contentHeight == nil
+                        contentHeight = height
+                        if first { onShow.owner = id }
+                        if onShow.owner == id { onShow.size = size }
+                    }
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
             .noScrollEdgeEffect()
-            .frame(height: min(contentHeight, maxHeight))
+            .frame(height: rows)
             if footerShown {
                 Divider().overlay(Color.line)
                 HStack(spacing: 8) { footer() }
@@ -65,6 +116,10 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
                     }
             }
         }
+        .modifier(FadesIn(on: before != nil))
+        .onChange(of: size) { _, size in
+            if onShow.owner == id, !gone { onShow.size = size }
+        }
         .clipShape(shape)
         .background {
             shape
@@ -75,6 +130,13 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
         .overlay(
             shape.strokeBorder(Color.line, lineWidth: 0.5)
         )
+        .mask(alignment: .bottom) {
+            let shadow: CGFloat = givesWayTo == nil ? 60 : 0
+            shape
+                .frame(height: (givesWayTo ?? size.rows + size.footer) + 2 * shadow)
+                .padding(.horizontal, -shadow)
+                .offset(y: shadow)
+        }
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height
         } action: {
@@ -87,6 +149,17 @@ private struct SheetFrame<Lead: View, Facts: View, Content: View, Footer: View>:
             dragged = 0
         }
         .onDisappear { gone = true }
+    }
+
+    private var size: SheetSize { SheetSize(rows: rows, footer: footerShown ? footerHeight : 0) }
+
+    private var rows: CGFloat {
+        min(contentHeight ?? before?.rows(withFooter: footerShown ? footerHeight : nil) ?? 200, maxHeight)
+    }
+
+    private var givesWayTo: CGFloat? {
+        guard contentHeight != nil, onShow.owner != id, let size = onShow.size else { return nil }
+        return size.rows + size.footer
     }
 
     private var maxHeight: CGFloat {
@@ -276,7 +349,12 @@ struct StopSheet: View {
     let campus: CampusMap
     let back: Bool
     @State private var all = false
+    @State private var kept: Board?
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var givenWay: Bool { map.openStop.map { $0 != stop.code } ?? false }
+    private var board: Board? { givenWay ? kept : map.board }
 
     var body: some View {
         SheetFrame(
@@ -296,11 +374,12 @@ struct StopSheet: View {
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 SectionBand(text: L("Buses here"))
-                rows
+                rows.animation(reduceMotion ? nil : Motion.ease(150), value: board == nil)
             }
         } footer: {
             footer
         }
+        .onChange(of: map.board, initial: true) { _, board in if !givenWay { kept = board } }
     }
 
     @ViewBuilder private var rows: some View {
@@ -323,23 +402,26 @@ struct StopSheet: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-        } else if map.board != nil {
+        } else if board != nil {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
-                if let board = map.board?.aged(ServerClock.now) {
+                if let board = board?.aged(ServerClock.now) {
                     let sorted = board.rows.filter(\.running) + board.rows.filter { !$0.running }
                     let more = sorted.count - peekRows
                     let shown = all || more <= 1 ? sorted : Array(sorted.prefix(peekRows))
                     VStack(spacing: 0) {
                         ForEach(Array(shown.enumerated()), id: \.offset) { i, r in
-                            if i > 0 { Divider().overlay(Color.line) }
-                            StopRow(row: r, hex: mapColor(r.color ?? campus.color(r.svc)), picked: map.selected == r.svc) {
-                                map.choose(r.svc)
+                            Group {
+                                if i > 0 { Divider().overlay(Color.line) }
+                                StopRow(row: r, hex: mapColor(r.color ?? campus.color(r.svc)), picked: map.selected == r.svc) {
+                                    map.choose(r.svc)
+                                }
                             }
+                            .transition(ExtraRow())
                         }
                         if more > 1 {
                             Divider().overlay(Color.line)
                             Button(all ? L("Show fewer") : L("Show %@ more", "\(more)")) {
-                                withAnimation(.easeInOut(duration: 0.2)) { all.toggle() }
+                                withAnimation(reduceMotion ? nil : Motion.drawer(280)) { all.toggle() }
                             }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.brand)
@@ -354,9 +436,9 @@ struct StopSheet: View {
     }
 
     private var note: String? {
-        if map.boardFailed { return L("Live times need a connection.") }
-        if map.boardError { return L("Couldn't load the times. Trying again.") }
-        guard let board = map.board else { return L("Refreshing") }
+        if map.boardFailed, !givenWay { return L("Live times need a connection.") }
+        if map.boardError, !givenWay { return L("Couldn't load the times. Trying again.") }
+        guard let board else { return L("Refreshing") }
         if board.rows.isEmpty { return board.available ? L("No buses due") : L("No times right now") }
         return nil
     }
@@ -535,6 +617,7 @@ struct BusSheet: View {
     let map: MapModel
     @State var open: Bool
     @State var all: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var now: MapModel.Sheet.Bus { MapModel.Sheet.Bus(id: bus.id, stops: open, all: all) }
 
@@ -559,7 +642,7 @@ struct BusSheet: View {
                 ? { want in
                     let next = want ?? !open
                     guard next != open else { return false }
-                    withAnimation(.easeInOut(duration: 0.2)) { open = next }
+                    withAnimation(reduceMotion ? nil : Motion.drawer(280)) { open = next }
                     return true
                 } : nil,
             footerShown: stop != nil
@@ -580,14 +663,14 @@ struct BusSheet: View {
             if strip.any {
                 VStack(alignment: .leading, spacing: 0) {
                     SectionBand(text: L("Stops ahead"), open: open) {
-                        withAnimation(.easeInOut(duration: 0.2)) { open.toggle() }
+                        withAnimation(reduceMotion ? nil : Motion.drawer(280)) { open.toggle() }
                     }
                     if open {
                         VStack(alignment: .leading, spacing: 0) {
                             stripList(strip, tint)
                             if hidden > 0 {
                                 Button(all ? L("Show fewer") : L("Show %@ more stops", "\(hidden)")) {
-                                    withAnimation(.easeInOut(duration: 0.2)) { all.toggle() }
+                                    withAnimation(reduceMotion ? nil : Motion.drawer(280)) { all.toggle() }
                                 }
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Color.brand)
@@ -676,17 +759,20 @@ struct BusSheet: View {
                 let first = i == 0
                 let last = i == rows.count - 1 && strip.more == 0
                 let stop = row.mark == .bus ? nil : row.code.flatMap(campus.stop)
-                if let stop {
-                    Button {
-                        map.showStop(stop.code, from: now)
-                    } label: {
-                        line(row.mark, row.name, tint, first: first, last: last, chevron: true)
+                Group {
+                    if let stop {
+                        Button {
+                            map.showStop(stop.code, from: now)
+                        } label: {
+                            line(row.mark, row.name, tint, first: first, last: last, chevron: true)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(L("Show this stop"))
+                    } else {
+                        line(row.mark, row.name, tint, first: first, last: last, chevron: false)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(L("Show this stop"))
-                } else {
-                    line(row.mark, row.name, tint, first: first, last: last, chevron: false)
                 }
+                .transition(ExtraRow())
             }
             if strip.more > 0 {
                 LinearGradient(colors: [tint.opacity(0.35), tint.opacity(0)], startPoint: .top, endPoint: .bottom)

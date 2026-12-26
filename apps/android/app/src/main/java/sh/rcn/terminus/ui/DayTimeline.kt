@@ -85,7 +85,8 @@ internal fun DayTimeline(
     }
 }
 
-private const val SWAP_MS = 200
+private const val SWAP_OUT_MS = 90
+private const val SWAP_IN_MS = 210
 
 @Composable
 private fun Slot(
@@ -103,7 +104,9 @@ private fun Slot(
         AnimatedContent(
             targetState = slot.note != null,
             transitionSpec = {
-                fadeIn(tween(SWAP_MS)) togetherWith fadeOut(tween(SWAP_MS)) using SizeTransform(clip = false) { _, _ -> tween(SWAP_MS) }
+                fadeIn(tween(SWAP_IN_MS, SWAP_OUT_MS, SetupMotion.Out)) togetherWith
+                    fadeOut(tween(SWAP_OUT_MS, easing = SetupMotion.Out)) using
+                    SizeTransform(clip = false) { _, _ -> tween(SWAP_IN_MS, SWAP_OUT_MS, SetupMotion.Out) }
             },
             label = "removed",
         ) { isNote ->

@@ -1,6 +1,18 @@
 package sh.rcn.terminus.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,7 +60,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,7 +83,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
@@ -94,14 +111,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import sh.rcn.terminus.Board
 import sh.rcn.terminus.BoardRow
@@ -164,10 +188,23 @@ internal fun BusesScreen(
             }
         }
     }
+    var picked by rememberSaveable { mutableStateOf(false) }
     if (!wide) {
-        if (state.stack.isNotEmpty()) NotShown(Seen(Wait.TabSwitch, Tab.Buses.name))
+        val covered = state.stack.isNotEmpty()
+        if (covered) NotShown(Seen(Wait.TabSwitch, Tab.Buses.name))
+        LaunchedEffect(covered) {
+            if (!covered || !picked) return@LaunchedEffect
+            try {
+                animate(0f, 1f, animationSpec = tween(PAGE_IN_MS)) { _, _ -> }
+            } finally {
+                query = ""
+                picked = false
+            }
+        }
         PageStack(state.stack, onBack = vm::back, pane) { top ->
-            if (top == null) Keeps(scrolls, HOME) { Home(state, vm, query, { query = it }, pins, pinsKnown, onPin, bar) } else route(top)
+            if (top == null)
+                Keeps(scrolls, HOME) { Home(state, vm, query, { query = it }, pins, pinsKnown, onPin, bar, onPicked = { picked = true }) }
+            else route(top)
         }
         return
     }
@@ -178,7 +215,18 @@ internal fun BusesScreen(
         Box(Modifier.width(Widths.PANE.dp).fillMaxHeight()) {
             CompositionLocalProvider(LocalSkyPane provides list) {
                 Keeps(scrolls, HOME) {
-                    Home(state, vm, query, { query = it }, pins, pinsKnown, onPin, bar, chosen = state.stack.lastOrNull())
+                    Home(
+                        state,
+                        vm,
+                        query,
+                        { query = it },
+                        pins,
+                        pinsKnown,
+                        onPin,
+                        bar,
+                        onPicked = { query = "" },
+                        chosen = state.stack.lastOrNull(),
+                    )
                 }
             }
         }
@@ -252,6 +300,7 @@ private fun Home(
     pinsKnown: Boolean,
     onPin: (String) -> Unit,
     top: Dp,
+    onPicked: () -> Unit,
     chosen: BusRoute? = null,
 ) {
     val focus = LocalFocusManager.current
@@ -259,7 +308,7 @@ private fun Home(
         onQuery("")
         focus.clearFocus()
     }
-    BackHandler(enabled = query.isNotEmpty(), onBack = clear)
+    BackHandler(enabled = query.isNotEmpty() && state.stack.isEmpty(), onBack = clear)
     val pinned = Pins.shown(pins, vm.pinLimit)
     if (state.campus != null && pinsKnown && state.out.values.any { it != null } && pinned.all { it in state.pinned })
         WhenDrawn(Seen(Wait.TabSwitch, Tab.Buses.name))
@@ -284,13 +333,14 @@ private fun Home(
                 SearchBox(query, onQuery, clear, Modifier.column().padding(horizontal = 16.dp).padding(top = 12.dp))
                 if (query.isNotBlank()) {
                     SearchResults(state, query) { hit ->
-                        clear()
+                        focus.clearFocus()
                         vm.show(
                             when (hit) {
                                 is BusHit.Service -> BusRoute.Line(hit.svc, null)
                                 is BusHit.Stop -> BusRoute.Stop(hit.code)
                             }
                         )
+                        onPicked()
                     }
                     return@Column
                 }
@@ -350,6 +400,7 @@ private fun PinnedCard(
     chosen: String?,
 ) {
     val scope = rememberCoroutineScope()
+    val place = remember(pager, scope) { PinPlace(pager, scope) }
     val density = LocalDensity.current
     val act =
         NearbyActions(
@@ -363,10 +414,10 @@ private fun PinnedCard(
     PinTabs(
         pinned.map { pinName(state, it) },
         pager.currentPage.takeIf { it < pinned.size },
+        at = place::at,
         Modifier.padding(top = 4.dp, bottom = 10.dp),
-    ) {
-        scope.launch { pager.animateScrollToPage(it) }
-    }
+        onSelect = place::slideTo,
+    )
     val now = ticking()
     val all = pinned.mapNotNull { code -> state.pinned[code]?.let { code to it.aged(now) } }
     val loaded = all.map { (code, s) -> code to s.copy(board = s.board.filter { it.running }) }
@@ -588,14 +639,26 @@ internal fun PinStar(
         },
         modifier = modifier,
     ) {
-        Icon(
-            painterResource(if (on) R.drawable.ic_star_filled else R.drawable.ic_star),
-            contentDescription =
-                if (name != null) stringResource(if (on) R.string.buses_unpin_stop else R.string.buses_pin_stop, name)
-                else stringResource(if (on) R.string.buses_unpin else R.string.buses_pin),
-            tint = if (on) c.primary else c.onSurface,
-            modifier = Modifier.size(22.dp),
-        )
+        val said =
+            if (name != null) stringResource(if (on) R.string.buses_unpin_stop else R.string.buses_pin_stop, name)
+            else stringResource(if (on) R.string.buses_unpin else R.string.buses_pin)
+        AnimatedContent(
+            on,
+            Modifier.semantics { contentDescription = said },
+            transitionSpec = {
+                (fadeIn(tween(SetupMotion.Inside.TICK_FADE_MS)) +
+                        scaleIn(tween(SetupMotion.Inside.TICK_MS, easing = SetupMotion.Out), initialScale = SetupMotion.Inside.TICK_FROM))
+                    .togetherWith(fadeOut(tween(SetupMotion.Inside.TICK_FADE_MS)))
+            },
+            label = "star",
+        ) { filled ->
+            Icon(
+                painterResource(if (filled) R.drawable.ic_star_filled else R.drawable.ic_star),
+                contentDescription = null,
+                tint = if (filled) c.primary else c.onSurface,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 
@@ -711,8 +774,7 @@ private fun StopRoute(
                     Column {
                         if (canGoBack(state)) BackRow(stringResource(R.string.back), Modifier.pullLead(pull)) { vm.back() }
                         PullRoom(below = 8.dp)
-                        val label = if (code in pins) stringResource(R.string.buses_pinned) else null
-                        StopHeader(state, vm, code, label, pins = pins, pinsKnown = pinsKnown, onPin = onPin)
+                        StopHeader(state, vm, code, pins = pins, pinsKnown = pinsKnown, onPin = onPin)
                     }
                 }
                 Column(Modifier.column().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
@@ -764,12 +826,13 @@ private fun BackRow(
     }
 }
 
+private const val PINNED_FADE_MS = 180
+
 @Composable
 private fun StopHeader(
     state: BusesUi,
     vm: BusesViewModel,
     code: String,
-    label: String?,
     pins: List<String>,
     pinsKnown: Boolean,
     onPin: (String) -> Unit,
@@ -779,7 +842,6 @@ private fun StopHeader(
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            if (label != null) Text(label, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             Text(
                 board?.name ?: stopName(state, shownCode),
                 style = MaterialTheme.typography.headlineMedium,
@@ -788,7 +850,20 @@ private fun StopHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp).semantics { heading() },
             )
-            Text(shownCode, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant, letterSpacing = 0.8.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(shownCode, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant, letterSpacing = 0.8.sp)
+                key(shownCode) {
+                    val pinned = shownCode in pins
+                    val seen = animateFloatAsState(if (pinned) 1f else 0f, tween(PINNED_FADE_MS), label = "pinned")
+                    Text(
+                        stringResource(R.string.buses_pinned),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                        modifier =
+                            Modifier.graphicsLayer { alpha = seen.value }.then(if (pinned) Modifier else Modifier.clearAndSetSemantics {}),
+                    )
+                }
+            }
         }
         if (pinsKnown)
             PinStar(
@@ -832,7 +907,15 @@ private fun StopBody(state: BusesUi, vm: BusesViewModel, code: String) {
 
 @Composable
 internal fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
-    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min).segments()) {
+    val at = animateFloatAsState(selected.toFloat(), tween(180, easing = SetupMotion.InOut), label = "side")
+    val pill = MaterialTheme.colorScheme.surface
+    Row(
+        modifier.fillMaxWidth().height(IntrinsicSize.Min).segments().drawBehind {
+            val w = size.width / options.size
+            val left = segmentLeft(at.value, options.size, layoutDirection) * w
+            pill(pill, left, left + w)
+        }
+    ) {
         for ((i, text) in options.withIndex()) {
             Box(Modifier.weight(1f).fillMaxHeight().segment(i == selected) { onSelect(i) }, contentAlignment = Alignment.Center) {
                 SegmentText(text, i == selected, maxLines = 2)
@@ -841,8 +924,42 @@ internal fun Segmented(options: List<String>, selected: Int, modifier: Modifier 
     }
 }
 
+internal fun segmentLeft(at: Float, count: Int, direction: LayoutDirection): Float =
+    if (direction == LayoutDirection.Rtl) count - 1 - at else at
+
+@Stable
+private class PinPlace(private val pager: PagerState, private val scope: CoroutineScope) {
+    private var tapped by mutableStateOf<Float?>(null)
+    private var ahead by mutableFloatStateOf(0f)
+    private var slide: Job? = null
+
+    private val page: Float
+        get() = pager.currentPage + pager.currentPageOffsetFraction
+
+    val at: Float
+        get() = tapped ?: (page + ahead)
+
+    fun slideTo(target: Int) {
+        val from = at
+        slide?.cancel()
+        tapped = from
+        slide = scope.launch {
+            val drawn = launch { animate(from, target.toFloat()) { v, _ -> tapped = v } }
+            try {
+                pager.animateScrollToPage(target)
+            } catch (_: CancellationException) {
+                ensureActive()
+            }
+            drawn.cancel()
+            ahead = at - page
+            tapped = null
+            animate(ahead, 0f, animationSpec = tween(180, easing = SetupMotion.InOut)) { v, _ -> ahead = v }
+        }
+    }
+}
+
 @Composable
-private fun PinTabs(names: List<String>, selected: Int?, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+private fun PinTabs(names: List<String>, selected: Int?, at: () -> Float, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     val scroll = rememberScrollState()
     val spans = remember(names) { mutableStateMapOf<Int, IntRange>() }
     val span = selected?.let { spans[it] }
@@ -854,9 +971,20 @@ private fun PinTabs(names: List<String>, selected: Int?, modifier: Modifier = Mo
             span.last > scroll.value + view -> scroll.animateScrollTo(span.last - view)
         }
     }
+    val pill = MaterialTheme.colorScheme.surface
     BoxWithConstraints(modifier.fillMaxWidth().segments()) {
         val share = maxWidth / names.size
-        Row(Modifier.horizontalScroll(scroll)) {
+        Row(
+            Modifier.horizontalScroll(scroll).drawBehind {
+                val place = at().coerceAtLeast(0f)
+                val i = place.toInt()
+                val part = place - i
+                val from = spans[i] ?: return@drawBehind
+                val to = spans[i + 1]
+                if (to == null) pill(pill.copy(alpha = 1f - part), from.first.toFloat(), from.last.toFloat())
+                else pill(pill, lerp(from.first.toFloat(), to.first.toFloat(), part), lerp(from.last.toFloat(), to.last.toFloat(), part))
+            }
+        ) {
             for ((i, name) in names.withIndex()) {
                 Box(
                     Modifier.widthIn(min = share)
@@ -878,11 +1006,12 @@ private fun PinTabs(names: List<String>, selected: Int?, modifier: Modifier = Mo
 private fun Modifier.segments(): Modifier =
     clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(4.dp).selectableGroup()
 
-@Composable
-private fun Modifier.segment(on: Boolean, side: Dp = 8.dp, onClick: () -> Unit): Modifier =
+private fun DrawScope.pill(color: Color, left: Float, right: Float) =
+    drawRoundRect(color, Offset(left, 0f), Size(right - left, size.height), CornerRadius(10.dp.toPx()))
+
+private fun Modifier.segment(selected: Boolean, side: Dp = 8.dp, onClick: () -> Unit): Modifier =
     clip(RoundedCornerShape(10.dp))
-        .background(if (on) MaterialTheme.colorScheme.surface else Color.Transparent)
-        .selectable(selected = on, role = Role.Tab, onClick = onClick)
+        .selectable(selected = selected, role = Role.Tab, onClick = onClick)
         .padding(vertical = 9.dp, horizontal = side)
 
 @Composable
@@ -1500,55 +1629,67 @@ private fun LineList(
     onStop: (String) -> Unit,
 ) {
     val items = line.items()
+    val stops = items.filterIsInstance<LineItem.Stop>()
+    val between = items.filterIsInstance<LineItem.Between>().associateBy { it.after }
     val c = MaterialTheme.colorScheme
-    for ((i, item) in items.withIndex()) {
-        val first = i == 0
-        val last = i == items.lastIndex
-        when (item) {
-            is LineItem.Stop -> {
-                val here = item.here
-                Row(
-                    Modifier.fillMaxWidth()
-                        .height(IntrinsicSize.Min)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (here) c.primaryContainer else Color.Transparent)
-                        .then(if (here) Modifier.onGloballyPositioned { onHere(it.positionInParent().y.toInt()) } else Modifier)
-                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.a11y_open_stop)) { onStop(item.stop.code) }
-                ) {
-                    Rail(color, first, last, bus = item.buses.isNotEmpty(), here = here)
-                    Column(Modifier.weight(1f).padding(vertical = 10.dp).padding(end = 10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(item.stop.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                if (item.stop.services.isNotEmpty()) {
-                                    @OptIn(ExperimentalLayoutApi::class)
-                                    FlowRow(
-                                        Modifier.padding(top = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        for (svc in item.stop.services) BusBadge(svc, colors[svc] ?: GREY, 10.sp, pad = 4.dp, even = true)
-                                    }
-                                }
+    for (item in stops) {
+        val here = item.here
+        val moving = between[item.index]
+        val end = item.index == stops.lastIndex
+        Box(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (here) c.primaryContainer else Color.Transparent)
+                .then(if (here) Modifier.onGloballyPositioned { onHere(it.positionInParent().y.toInt()) } else Modifier)
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.a11y_open_stop)) { onStop(item.stop.code) }
+        ) {
+            Box(Modifier.matchParentSize()) {
+                Rail(color, first = item.index == 0, last = end && moving == null, bus = item.buses.isNotEmpty(), here = here)
+            }
+            Column(Modifier.fillMaxWidth().padding(start = RAIL, end = 10.dp).padding(vertical = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.stop.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        if (item.stop.services.isNotEmpty()) {
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                Modifier.padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                for (svc in item.stop.services) BusBadge(svc, colors[svc] ?: GREY, 10.sp, pad = 4.dp, even = true)
                             }
-                            if (here && waiting) HereTimeWaiting()
-                            if (here) line.here?.row?.takeIf { it.running }?.let { HereTime(it) }
                         }
-                        if (here) Box(Modifier.padding(top = 6.dp)) { Tag(stringResource(R.string.your_stop), c.primary) }
-                        if (item.buses.isNotEmpty()) BusesOnLine(item.buses, stringResource(R.string.buses_at_stop))
                     }
+                    if (here && waiting) HereTimeWaiting()
+                    if (here) line.here?.row?.takeIf { it.running }?.let { HereTime(it) }
+                }
+                if (here) Box(Modifier.padding(top = 6.dp)) { Tag(stringResource(R.string.your_stop), c.primary) }
+                AnimatedVisibility(item.buses.isNotEmpty(), enter = gapOpens + busFadesIn, exit = gapCloses + busFadesOut) {
+                    BusesOnLine(lastWhile(item.buses.isNotEmpty(), item.buses), stringResource(R.string.buses_at_stop))
                 }
             }
-            is LineItem.Between ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    Rail(color, first = false, last = last, bus = true, here = false)
-                    Box(Modifier.weight(1f).padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
-                        BusesOnLine(item.buses, stringResource(R.string.buses_on_the_way))
-                    }
+        }
+        AnimatedVisibility(moving != null, enter = gapOpens, exit = gapCloses) {
+            val fades = Modifier.animateEnterExit(busFadesIn, busFadesOut)
+            val drawn = lastWhile(moving != null, moving) ?: return@AnimatedVisibility
+            Box(Modifier.fillMaxWidth()) {
+                Box(Modifier.matchParentSize()) { Rail(color, first = false, last = end, bus = true, here = false, fades) }
+                Box(fades.padding(start = RAIL).padding(vertical = 8.dp)) {
+                    BusesOnLine(drawn.buses, stringResource(R.string.buses_on_the_way))
                 }
+            }
         }
     }
 }
+
+private val RAIL = 48.dp
+private const val BUS_MOVE_MS = 260
+private val gapSize = tween<IntSize>(BUS_MOVE_MS, easing = SetupMotion.InOut)
+private val gapOpens = expandVertically(gapSize, Alignment.Top)
+private val gapCloses = shrinkVertically(gapSize, Alignment.Top)
+private val busFadesIn = fadeIn(tween(160, 100))
+private val busFadesOut = fadeOut(tween(120))
 
 @Composable
 private fun LineSkeleton(color: Color) {
@@ -1571,7 +1712,7 @@ private fun LineSkeleton(color: Color) {
 private fun BusesOnLine(buses: List<LineBus>, where: String) {
     @OptIn(ExperimentalLayoutApi::class)
     FlowRow(
-        Modifier.padding(top = 4.dp),
+        Modifier.fillMaxWidth().animateContentSize(gapSize).padding(top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
@@ -1617,10 +1758,10 @@ private fun HereTime(row: BoardRow) {
 }
 
 @Composable
-private fun Rail(color: Color, first: Boolean, last: Boolean, bus: Boolean, here: Boolean) {
+private fun Rail(color: Color, first: Boolean, last: Boolean, bus: Boolean, here: Boolean, mark: Modifier = Modifier) {
     val paper = MaterialTheme.colorScheme.surface
     val ring = MaterialTheme.colorScheme.primary
-    Box(Modifier.width(48.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+    Box(Modifier.width(RAIL).fillMaxHeight(), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val x = size.width / 2
             val y = size.height / 2
@@ -1634,7 +1775,7 @@ private fun Rail(color: Color, first: Boolean, last: Boolean, bus: Boolean, here
         }
         if (bus) {
             Box(
-                Modifier.size(28.dp).background(color, RoundedCornerShape(8.dp)).border(2.dp, paper, RoundedCornerShape(8.dp)),
+                mark.size(28.dp).background(color, RoundedCornerShape(8.dp)).border(2.dp, paper, RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(R.drawable.ic_bus), contentDescription = null, tint = inkOn(color), modifier = Modifier.size(16.dp))

@@ -139,7 +139,7 @@ class ProfileDoc(json: JSONObject) {
 
     fun addManual(t: TimetableClass) {
         val list = json.optJSONArray("manual") ?: JSONArray()
-        list.put(t.toJson())
+        list.put(t.copy(label = oneLine(t.label), venue = oneLine(t.venue)).toJson())
         json.put("manual", list)
     }
 
@@ -149,16 +149,38 @@ class ProfileDoc(json: JSONObject) {
     fun classKey(imported: Boolean, index: Int): String? {
         val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return null
         val seen = list.optJSONObject(index) ?: return null
-        return JSONObject().put("imported", imported).put("seen", seen).put("nth", alike(list, seen).indexOf(index)).toString()
+        val named = JSONObject().apply { seen.keys().asSequence().filter { it != "to" }.sorted().forEach { put(it, seen.get(it)) } }
+        return JSONObject().put("imported", imported).put("seen", named).put("nth", alike(list, seen).indexOf(index)).toString()
     }
 
-    fun classWithKey(key: String): Pair<Boolean, Int>? {
+    fun rowsWithout(rows: Map<String, String>, imported: Boolean, index: Int): Map<String, String> =
+        (trips.indices.map { classKey(true, it) } + manual.indices.map { classKey(false, it) })
+            .filterNotNull()
+            .mapNotNull { key -> classKeyWithout(key, imported, index)?.let { it to rowId(rows, key) } }
+            .toMap()
+
+    private class Alike(val imported: Boolean, val list: JSONArray, val at: List<Int>, val nth: Int)
+
+    private fun alikeTo(key: String): Alike? {
         val named = runCatching { JSONObject(key) }.getOrNull() ?: return null
         val seen = named.optJSONObject("seen") ?: return null
         val imported = named.optBoolean("imported")
         val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return null
-        return alike(list, seen).getOrNull(named.optInt("nth"))?.let { imported to it }
+        return Alike(imported, list, alike(list, seen), named.optInt("nth"))
     }
+
+    fun classWithKey(key: String): Pair<Boolean, Int>? =
+        alikeTo(key)?.let { same -> same.at.getOrNull(same.nth)?.let { same.imported to it } }
+
+    fun openClass(key: String, to: String?): Pair<Boolean, Int>? {
+        val same = alikeTo(key) ?: return null
+        val there = same.at.filter { same.list.getJSONObject(it).optString("to") == to }
+        val at = same.at.getOrNull(same.nth)?.takeIf { it in there } ?: there.firstOrNull() ?: same.at.singleOrNull()
+        return at?.let { same.imported to it }
+    }
+
+    fun openKeyWithout(key: String, to: String?, imported: Boolean, index: Int): String? =
+        openClass(key, to)?.let { (list, at) -> classKey(list, at) }?.let { classKeyWithout(it, imported, index) }
 
     fun classKeyWithout(key: String, imported: Boolean, index: Int): String? {
         val (inImported, at) = classWithKey(key) ?: return null
@@ -168,6 +190,11 @@ class ProfileDoc(json: JSONObject) {
         return copy().also { it.removeClass(imported, index, removed) }.classKey(imported, if (index < at) at - 1 else at)
     }
 
+    fun leavingWithout(leaving: Map<String, String>, imported: Boolean, index: Int): Map<String, String> =
+        leaving.entries
+            .mapNotNull { (key, to) -> (if (classWithKey(key) == null) key else classKeyWithout(key, imported, index))?.let { it to to } }
+            .toMap()
+
     fun setClassStop(imported: Boolean, index: Int, seen: JSONObject, to: String) {
         val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return run { missed = true }
         find(list, index, seen)?.let { list.getJSONObject(it).put("to", to) }
@@ -175,7 +202,16 @@ class ProfileDoc(json: JSONObject) {
 
     fun removeClass(imported: Boolean, index: Int, seen: JSONObject) {
         val list = json.optJSONArray(if (imported) "trips" else "manual") ?: return run { missed = true }
-        find(list, index, seen)?.let { list.remove(it) }
+        val same = alike(list, seen).filter { list.getJSONObject(it).optString("to") == seen.optString("to") }
+        val at = if (index in same) index else same.firstOrNull() ?: return run { missed = true }
+        list.remove(at)
+    }
+
+    fun removal(key: String, to: String): ProfileChange {
+        val named = classWithKey(key)
+        val seen = named?.let { (imported, index) -> classAt(imported, index) }
+        if (seen == null || seen.optString("to") != to) return { it.missed = true }
+        return { it.removeClass(named.first, named.second, seen) }
     }
 
     var missed = false
@@ -266,6 +302,9 @@ class ProfileDoc(json: JSONObject) {
         return (0 until a.length()).map { TimetableClass.parse(a.getJSONObject(it)) }
     }
 }
+
+internal fun rowId(rows: Map<String, String>, key: String): String =
+    rows[key] ?: generateSequence(key) { "$it+" }.first { it !in rows.values }
 
 internal fun sameJson(a: Any?, b: Any?, except: String? = null): Boolean =
     when {

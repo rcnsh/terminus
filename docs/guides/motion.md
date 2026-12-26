@@ -16,8 +16,9 @@ window and stays still.
 - **Nothing waits for motion.** Every control takes a tap while it moves.
 - **A double tap must not skip a step.** A step's buttons take no tap for
   300 ms after the step changes. This is the only wait.
-- **Only the first look at Now after setup or a sign-in moves.** Opening
-  the app never does.
+- **Only the first look at Now after setup or a sign-in moves in.** Opening
+  the app has no entrance. A card that arrives while the skeleton is on
+  screen fades in after it. One that arrives sooner appears at once.
 - **Now shows whatever it would have shown**: the card, its skeleton while
   the card loads, or “No timetable yet”.
 
@@ -81,6 +82,16 @@ About 0.6 s. `d` is 1 going on and −1 going back.
 | Bottom buttons | Stay in place. A changed label or look cross-fades. | 200 | 0 | ease |
 | “Back” | Slides in from the leading edge, or out to it | 260 | 0 | out |
 
+On the phones, sign-in’s form moves as one piece from email to code to
+choice, by the first two rows with no gap. Its title cross-fades in 200.
+An error arrives from 4 above in 200 and what is below moves with it.
+So does a wrong pairing code.
+On the welcome screen the error opens upwards instead, so the buttons
+below it stay in place.
+The same error can return while the last one is still leaving. A line
+that comes back unchanged tells a screen reader nothing, so the iPhone
+announces from the form around it and Android draws a new line.
+
 ### Inside a step
 
 | Piece | Motion | Lasts | Curve |
@@ -109,8 +120,33 @@ About 1.2 s.
 
 On the web and Android it slides up in 280 and away in 200 on the drawer
 curve. With reduced motion the web fades it in 150. A leaving sheet takes
-no input and screen readers skip it. Switching from a bus to a stop
-replaces the content without a slide.
+no input and screen readers skip it.
+
+On the iPhone a snappy spring opens and closes it in about 300. It leaves by
+its whole height, so none of it stays behind the tab bar. Switching between
+a bus and a stop keeps the sheet in place: the old content fades out in 90,
+the new fades in over 210, and the height moves in 280 on the drawer curve.
+With reduced motion the height changes at once. The web and Android replace
+the content without a move.
+
+## Inside the tabs
+
+| Piece | Motion | Lasts | Curve | Clients |
+| --- | --- | --- | --- | --- |
+| Map sheet growing or shrinking | Height and rows move as one. On Android the scroll eases back with them. | 280 | drawer | iPhone, Android |
+| “Stops ahead” closing | Rows fade where they are while the sheet's edge passes over them | 280 on the iPhone, 150 on Android | drawer on the iPhone, Compose's default on Android | iPhone, Android |
+| “Show fewer” | The extra rows fade. A row that a live update removes goes at once. Android’s button fades out with them and back in as “Show more”. | 90, the button back in 150 after 60 | ease | iPhone, Android |
+| Now's first card, with what follows it, when it replaces a skeleton that was on screen | The bars fade out in 90, then the card fades in | 210 | out | iPhone, Android |
+| Now's card when a new place loads | Old words fade out in 90 and hold their place up to 150, new ones fade in | 210 | out | iPhone, Android |
+| The parked shuttle, when that first card has a bus | Drives to the bus's place and blends to its colour while the stop's sign fades in | 260 | in-out | iPhone, Android |
+| The road's bus, when another bus replaces it or its time is revised | Moves to its new place and blends to its colour | 260 | in-out | iPhone, Android |
+| A row of Today and its Undo line | One fades out in 90, then the other fades in | 210 | out | iPhone, Android |
+| Elsewhere closing | Field and results fade in 120 while the space closes | 220 | out | iPhone |
+| The NUS note in a report | Arrives from 10 below on the iPhone, unfolds on Android. The form moves with it. | 260, away in 220 | out, away on Android with Compose's default | iPhone, Android |
+| A class in Settings → Timetable, its stop picker and the form to add one | Unfold and fold. Results stay in the picker while it folds. The form scrolls into view once it is open. | 260, away in 220 | out for the picker and the form, Compose's default for the rest | Android |
+| A stop's star | Fills, growing from 0.7. “Pinned” fades in 180 beside the code. | 220 | out | iPhone, Android |
+| A switch's highlight on Stops | Slides to the chosen side. Android's pinned stops follow a swipe. | 180 | in-out | iPhone, Android |
+| A bus moving on along a service's page | Its old gap closes as the new one opens | 260 | in-out | Android, iPhone |
 
 ## Check a change
 

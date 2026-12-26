@@ -82,6 +82,7 @@ internal fun AnswerCard(
     onSuggestion: (Suggestion, Boolean) -> Unit = { _, _ -> },
     onPlace: (String) -> Unit = {},
     onStep: (Step, StepTarget?, String?) -> Unit = { _, _, _ -> },
+    coming: NextAnswer? = null,
 ) {
     val answer = if (old) given?.let(KeptCard::aged) else given
     val aged = if (old) stringResource(if (failed) R.string.a11y_old else R.string.updating_times) else null
@@ -100,7 +101,7 @@ internal fun AnswerCard(
         ) {
             if (answer == null) {
                 if (!failed) {
-                    NowSkeleton()
+                    NowSkeleton(coming)
                     return@Column
                 }
                 SkyHead { Text(stringResource(R.string.no_answer_yet), style = MaterialTheme.typography.titleLarge) }
@@ -239,10 +240,10 @@ internal fun todayOldNow(listAt: Long?, next: NextAnswer?): Boolean {
     return old
 }
 
-internal fun withoutLocalUndo(answer: NextAnswer?, undoing: String?): NextAnswer? {
+internal fun withoutLocalUndo(answer: NextAnswer?, undoing: Set<String>): NextAnswer? {
     val card = answer?.card ?: return answer
-    if (undoing == null || card.actions.none { it.id == "reset" && it.trip == undoing }) return answer
-    return answer.copy(card = card.copy(actions = card.actions.filterNot { it.id == "reset" && it.trip == undoing }))
+    if (card.actions.none { it.id == "reset" && it.trip in undoing }) return answer
+    return answer.copy(card = card.copy(actions = card.actions.filterNot { it.id == "reset" && it.trip in undoing }))
 }
 
 @Composable
@@ -624,7 +625,8 @@ private fun RideProgress(ride: Ride) {
 }
 
 @Composable
-private fun NowSkeleton() {
+private fun NowSkeleton(coming: NextAnswer?) {
+    val road = remember(coming) { coming?.card?.journey?.let { roadFor(it, ServerClock.now()) } ?: Road() }
     Skeleton(stringResource(R.string.checking), Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SkyHead {
             TextBar(LocalTextStyle.current, fraction = 0.62f, sky = true)
@@ -634,7 +636,7 @@ private fun NowSkeleton() {
                 Bar(Modifier.size(58.dp, 24.dp), RoundedCornerShape(50), sky = true)
             }
         }
-        SkyGround()
+        SkyGround(road, joins = coming != null)
         Column(Modifier.nowPart(0).padding(top = 18.dp)) {
             SkeletonPoint(rail = true, title = 0.30f, below = 0.38f)
             SkeletonPoint(rail = true, title = 0.42f, below = 0.34f)

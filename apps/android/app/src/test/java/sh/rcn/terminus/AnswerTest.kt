@@ -519,10 +519,10 @@ class AnswerTest {
     fun theCardsUndoHidesOnlyForTheTripInTheUndoBar() {
         val a = golden("skipped-undo")
         val trip = a.card!!.actions.single { it.id == "reset" }.trip
-        assertEquals(listOf("reset"), withoutLocalUndo(a, null)!!.card!!.actions.map { it.id })
-        assertEquals(listOf("reset"), withoutLocalUndo(a, "another:trip")!!.card!!.actions.map { it.id })
-        assertTrue(withoutLocalUndo(a, trip)!!.card!!.actions.isEmpty())
-        assertNull(withoutLocalUndo(null, trip))
+        assertEquals(listOf("reset"), withoutLocalUndo(a, emptySet())!!.card!!.actions.map { it.id })
+        assertEquals(listOf("reset"), withoutLocalUndo(a, setOf("another:trip"))!!.card!!.actions.map { it.id })
+        assertTrue(withoutLocalUndo(a, setOf(trip))!!.card!!.actions.isEmpty())
+        assertNull(withoutLocalUndo(null, setOf(trip)))
     }
 
     @Test

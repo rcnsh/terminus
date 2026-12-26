@@ -334,4 +334,10 @@ class SetupMotionTest {
         assertNull(moves.move)
         assertEquals("no frame was waited for", 0, frames.drawn)
     }
+
+    @Test
+    fun signInsStepsAreInOrder() {
+        val steps = listOf(null, SignIn.Email, SignIn.Waiting("you@u.nus.edu", 42), SignIn.Choose("you@u.nus.edu"))
+        assertEquals(listOf(0, 0, 1, 2), steps.map { it.order() })
+    }
 }

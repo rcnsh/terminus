@@ -189,25 +189,26 @@ struct MapTab: View {
             case .stop(let code, let from)?:
                 if let stop = campus.stop(code) {
                     StopSheet(stop: stop, map: map, campus: campus, back: from != nil && map.buses.contains { $0.id == from?.id })
-                        .id("stop-\(code)")
+                        .id("\(map.sheetsOpened)-stop-\(code)")
                 }
             case .bus(let was)?:
                 if let bus = map.openBus {
                     let svc = map.selected ?? ""
                     BusSheet(bus: bus, svc: svc, hex: campus.color(svc), campus: campus, map: map, open: was.stops, all: was.all)
-                        .id("bus-\(bus.id)")
+                        .id("\(map.sheetsOpened)-bus-\(bus.id)")
                 }
             case nil:
                 EmptyView()
             }
         }
-        .transition(reduceMotion ? .opacity : wide ? .move(edge: .bottom).combined(with: .opacity) : .move(edge: .bottom))
+        .zIndex(-Double(map.sheetTurn))
+        .transition(SheetMoves(map: map, still: reduceMotion, wide: wide))
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height
         } action: {
             sheetCover = $0
         }
-        .onChange(of: map.sheet == nil) { _, none in if none { sheetCover = 0 } }
+        .onChange(of: map.sheet == nil) { _, none in if none { (sheetCover, SheetOnShow.shared.size) = (0, nil) } }
     }
 
     private func showList() {
@@ -279,7 +280,7 @@ private struct Pills: View {
                     .padding(.vertical, 4)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ChipPress())
                 .accessibilityIdentifier("map.pill.\(svc)")
                 .accessibilityLabel(L("%@: show its line and live buses", svc))
                 .accessibilityAddTraits(on ? .isSelected : [])

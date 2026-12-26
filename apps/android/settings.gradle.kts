@@ -7,6 +7,13 @@ pluginManagement {
                 includeGroupByRegex("com\\.google\\..*")
             }
         }
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+            name = "MavenCentralMirror"
+            content {
+                excludeGroupByRegex("androidx\\..*")
+                excludeGroupByRegex("com\\.android(\\..*)?")
+            }
+        }
         mavenCentral {
             content {
                 excludeGroupByRegex("androidx\\..*")
@@ -24,6 +31,13 @@ dependencyResolutionManagement {
                 includeGroupByRegex("androidx\\..*")
                 includeGroupByRegex("com\\.android(\\..*)?")
                 includeGroupByRegex("com\\.google\\..*")
+            }
+        }
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+            name = "MavenCentralMirror"
+            content {
+                excludeGroupByRegex("androidx\\..*")
+                excludeGroupByRegex("com\\.android(\\..*)?")
             }
         }
         mavenCentral {

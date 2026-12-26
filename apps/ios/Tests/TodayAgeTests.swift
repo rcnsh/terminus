@@ -15,7 +15,7 @@ private func answer(at: Date, staleAt: Date?) -> Data {
         withJSONObject: ["label": "D2", "mode": "trip", "places": [], "asOf": iso(at), "card": card] as [String: Any])
 }
 
-private func list(_ keys: [String] = ["a", "b"], on day: Date = Date()) -> Data {
+private func list(_ keys: [String] = ["a", "b"], on day: Date = ServerClock.now) -> Data {
     let items = keys.map {
         ["kind": "class", "key": $0, "label": "GEA1000", "status": "later", "removable": true, "startsAt": iso(Date())] as [String: Any]
     }
@@ -165,11 +165,13 @@ struct TodayAgeTests {
         shared.clearLocal()
         FakeServer.start(FakeServer.account)
         TokenStore.save("test-token")
-        ServerClock.assume(skew: 0)
+        ServerClock.assume(skew: FakeServer.midday())
+        KeptClock.keep()
     }
 
     override func tearDown() async throws {
         ServerClock.assume(skew: 0)
+        KeptClock.forget()
         await FakeServer.signOut()
     }
 
@@ -274,7 +276,8 @@ struct TodayAgeTests {
         let staleAt = shared.plan!.staleAt!
         XCTAssertFalse(shared.todayIsOld(at: staleAt.addingTimeInterval(-1)))
         XCTAssertTrue(shared.todayIsOld(at: staleAt))
-        XCTAssertTrue(shared.todayTurns.contains(staleAt), "drawn again at that moment")
+        let turn = staleAt.addingTimeInterval(-ServerClock.skew)
+        XCTAssertTrue(shared.todayTurns.contains { abs($0.timeIntervalSince(turn)) < 0.01 }, "drawn again at that moment")
         XCTAssertTrue(shared.todayTurns.contains { abs($0.timeIntervalSinceNow - 15 * 60) < 5 }, "and at 15 minutes")
     }
 
@@ -416,11 +419,12 @@ struct TodayAgeTests {
     }
 
     func testAPhoneTenMinutesFast() {
-        ServerClock.assume(skew: -600)
+        let phone = ServerClock.skew
+        ServerClock.assume(skew: phone - 600)
         KeptClock.keep()
         Shared.lastAnswer = answer(at: now, staleAt: now.addingTimeInterval(300))
         Shared.lastDay = list()
-        ServerClock.assume(skew: 0)
+        ServerClock.assume(skew: phone)
         let app = AppModel()
         XCTAssertFalse(app.todayIsOld(at: ServerClock.now))
         XCTAssertTrue(app.todayTurns.contains { abs($0.timeIntervalSinceNow - 300) < 5 }, "on the phone's own clock")

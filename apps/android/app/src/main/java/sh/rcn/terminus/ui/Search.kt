@@ -131,7 +131,6 @@ private fun SearchField(
             Column(
                 Modifier.fillMaxWidth()
                     .clickable(role = Role.Button) {
-                        setQuery("")
                         vm.select(Target.Code(d.code, if (d.kind == "stop" || d.kind == "landmark") d.label else d.code))
                         onPicked()
                     }

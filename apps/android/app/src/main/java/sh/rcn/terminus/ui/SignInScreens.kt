@@ -1,5 +1,15 @@
 package sh.rcn.terminus.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -39,6 +49,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -63,12 +74,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -163,13 +173,7 @@ internal fun WelcomeScreen(
             Spacer(Modifier.height(32.dp))
             Spacer(Modifier.weight(1f))
             Column(words.column().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                message?.let {
-                    Text(
-                        it,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Assertive },
-                    )
-                }
+                ErrorLine(message, Modifier.padding(bottom = 12.dp), LocalTextStyle.current, stays = Alignment.Bottom)
                 Button(
                     onClick = onStart,
                     enabled = !busy,
@@ -250,6 +254,23 @@ private fun Livery(modifier: Modifier) {
     }
 }
 
+internal fun SignIn?.order(): Int =
+    when (this) {
+        is SignIn.Waiting -> 1
+        is SignIn.Choose -> 2
+        else -> 0
+    }
+
+private fun stepMoves(d: Int, arrives: Int, leaves: Int): ContentTransform {
+    val new = SetupMotion.Step.blocks
+    val old = SetupMotion.Step.old
+    return ContentTransform(
+        fadeIn(tween(new.lasts, new.starts, new.curve)) + slideInHorizontally(tween(new.lasts, new.starts, new.curve)) { d * arrives },
+        fadeOut(tween(old.lasts, old.starts, old.curve)) + slideOutHorizontally(tween(old.lasts, old.starts, old.curve)) { -d * leaves },
+        sizeTransform = SizeTransform(clip = false) { _, _ -> snap() },
+    )
+}
+
 @Composable
 internal fun SignInScreen(
     state: AccountState,
@@ -271,6 +292,9 @@ internal fun SignInScreen(
         }
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val scroll = rememberScrollState()
+    val side = trailing()
+    val (arrives, leaves) =
+        with(LocalDensity.current) { SetupMotion.Step.BLOCK_SLIDE.dp.roundToPx() to SetupMotion.Step.OLD_SLIDE.dp.roundToPx() }
     Box(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             SkyBand(phase, top) {
@@ -281,11 +305,22 @@ internal fun SignInScreen(
                     .column()
                     .padding(horizontal = 16.dp)
             ) {
-                Groups {
-                    when (s) {
-                        is SignIn.Waiting -> Waiting(s, state.busy, state.message, onCode, onDifferentEmail, onEdit)
-                        is SignIn.Choose -> Choose(s, state.busy, state.message, onChoose)
-                        else -> EmailStep(adding, state.busy, state.message, onSend, onEdit)
+                AnimatedContent(
+                    s,
+                    transitionSpec = { stepMoves(if (targetState.order() >= initialState.order()) side else -side, arrives, leaves) },
+                    contentKey = { it.order() },
+                    label = "sign in",
+                ) { step ->
+                    val here = transition.targetState == EnterExitState.Visible
+                    val shown = lastWhile(here, state)
+                    Box(Modifier.inert(!here)) {
+                        Groups {
+                            when (step) {
+                                is SignIn.Waiting -> Waiting(step, shown.busy, shown.message, onCode, onDifferentEmail, onEdit)
+                                is SignIn.Choose -> Choose(step, shown.busy, shown.message, onChoose)
+                                else -> EmailStep(adding, shown.busy, shown.message, onSend, onEdit)
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(32.dp))
@@ -297,16 +332,9 @@ internal fun SignInScreen(
 
 @Composable
 private fun Action(text: String, enabled: Boolean, message: String?, onClick: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column {
         InkButton(text, onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled)
-        message?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Assertive },
-            )
-        }
+        ErrorLine(message, Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp))
     }
 }
 
@@ -460,7 +488,7 @@ private fun Choose(s: SignIn.Choose, busy: Boolean, message: String?, onChoose: 
         Text(stringResource(R.string.which_setup_text), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Hint(stringResource(R.string.which_setup_email, s.email))
     }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column {
         SetupChoice(
             stringResource(R.string.keep_account),
             stringResource(DeviceKind.word(R.string.keep_account_hint)),
@@ -470,6 +498,7 @@ private fun Choose(s: SignIn.Choose, busy: Boolean, message: String?, onChoose: 
         ) {
             onChoose(false)
         }
+        Spacer(Modifier.height(10.dp))
         SetupChoice(
             stringResource(DeviceKind.word(R.string.keep_phone)),
             stringResource(R.string.keep_phone_hint),
@@ -479,14 +508,7 @@ private fun Choose(s: SignIn.Choose, busy: Boolean, message: String?, onChoose: 
         ) {
             onChoose(true)
         }
-        message?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = c.error,
-                modifier = Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Assertive },
-            )
-        }
+        ErrorLine(message, Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp))
     }
 }
 

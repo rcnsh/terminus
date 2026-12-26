@@ -79,6 +79,7 @@ internal fun WherePicker(
     picked: Destination?,
     pinned: List<Destination> = emptyList(),
     leaving: String? = null,
+    folds: Boolean = false,
     onPick: (Destination?) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -120,7 +121,7 @@ internal fun WherePicker(
                         Column(
                             Modifier.fillMaxWidth()
                                 .clickable(role = Role.Button) {
-                                    query = ""
+                                    if (!folds) query = ""
                                     onPick(d)
                                 }
                                 .padding(vertical = 8.dp)
