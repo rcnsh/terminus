@@ -16,7 +16,7 @@ struct RefreshIntent: AppIntent {
             WidgetCenter.shared.reloadAllTimelines()
             await NearbyShared.refresh(tapped: true)
         } else if let slot, WidgetStore.slot(slot).chosen != .timetable {
-            await WidgetStore.fetch(slot: slot)
+            await WidgetStore.fetch(slot: slot, tapped: true)
         } else {
             WidgetStore.error = WidgetFace.updating
             WidgetCenter.shared.reloadAllTimelines()

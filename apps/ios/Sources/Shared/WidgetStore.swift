@@ -152,12 +152,12 @@ enum WidgetStore {
         await fetch(slot: id)
     }
 
-    static func fetch(slot id: String) async {
+    static func fetch(slot id: String, tapped: Bool = false) async {
         var s = slot(id)
         let mode = s.chosen
         guard mode != .timetable, let token = TokenStore.read() else { return }
         if mode == .nearby {
-            let problem = await NearbyShared.refresh(tapped: false)
+            let problem = tapped ? await NearbyShared.refresh(tapped: false) : await NearbyShared.refreshUnlessRecent()
             guard TokenStore.read() == token else { return }
             s = slot(id)
             guard s.mode == mode.id else { return }

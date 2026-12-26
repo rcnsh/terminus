@@ -96,8 +96,8 @@ import WidgetKit
         return true
     }
 
-    static func nearbyFetched(_ data: Data, token: String) {
-        guard NearbyShared.keep(data, sentWith: token) else { return }
+    static func nearbyFetched(_ data: Data, token: String, placed: Bool) {
+        guard NearbyShared.keep(data, sentWith: token, placed: placed) else { return }
         if NearbyShared.wanted { WidgetCenter.shared.reloadTimelines(ofKind: "nearby") }
         if NearbyShared.wanted || WidgetStore.slots.contains(where: { WidgetStore.slot($0).chosen == .nearby }) {
             WidgetCenter.shared.reloadTimelines(ofKind: "next")

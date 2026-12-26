@@ -306,7 +306,8 @@ struct DayLayout: View {
         let pairH = NearbyPair.head + (tiles ? NearbyPair.tile : NearbyPair.line)
         let fresh = s.entry.nearbyAt.map { s.entry.date.timeIntervalSince($0) <= NearbyShared.keep } ?? false
         let nearby =
-            left >= pairH && fresh && !s.entry.sample ? Optional(s.nearbyModel(error: nil)).flatMap { $0.buses.isEmpty ? nil : $0 } : nil
+            left >= pairH && fresh && s.entry.nearbyPlaced && !s.entry.sample
+            ? Optional(s.nearbyModel(error: nil)).flatMap { $0.buses.isEmpty ? nil : $0 } : nil
         if nearby != nil { left -= pairH }
         let rows = max(0, min(6, Int((left - 26) / 28)))
         let now = s.entry.serverNow

@@ -11,6 +11,11 @@ enum NearbyShared {
         set { d.set(newValue, forKey: "nearby.at") }
     }
 
+    static var placed: Bool {
+        get { fetchedAt != nil && d.bool(forKey: "nearby.placed") }
+        set { d.set(newValue, forKey: "nearby.placed") }
+    }
+
     static var error: String? {
         get { d.string(forKey: "nearby.error") }
         set { d.set(newValue, forKey: "nearby.error") }
@@ -22,36 +27,77 @@ enum NearbyShared {
     }
 
     @discardableResult
-    static func keep(_ data: Data, sentWith token: String, at: Date = Date()) -> Bool {
+    static func keep(_ data: Data, sentWith token: String, placed: Bool, at: Date = Date()) -> Bool {
         struct R: Decodable { let stops: [NearbyStop] }
         guard TokenStore.read() == token, (try? JSONDecoder().decode(R.self, from: data)) != nil else { return false }
         Shared.lastNearby = data
         fetchedAt = at
+        self.placed = placed
         error = nil
         return true
     }
 
     static var wanted: Bool { d.integer(forKey: "widgets.nearby") > 0 }
 
+    static func recent(now: Date = Date()) -> Bool {
+        Shared.lastNearby != nil && fetchedAt.map { now.timeIntervalSince($0) < refetch } ?? false
+    }
+
     static func due(now: Date = Date()) -> Bool {
-        guard TokenStore.read() != nil, now >= Quiet.until(.app) else { return false }
-        return fetchedAt.map { now.timeIntervalSince($0) >= refetch } ?? true
+        TokenStore.read() != nil && now >= Quiet.until(.app) && !recent(now: now)
     }
 
     static func refreshIfDue(needsPlace: Bool = false) async {
         guard due(), !needsPlace || WidgetStore.location != nil else { return }
-        _ = await refresh(tapped: false)
+        _ = await refreshUnlessRecent()
+    }
+
+    static func refreshUnlessRecent() async -> String? {
+        guard let token = TokenStore.read() else { return nil }
+        return await ask(token, unlessRecent: true)?.value
     }
 
     @discardableResult
     static func refresh(tapped: Bool) async -> String? {
         guard let token = TokenStore.read() else { return nil }
         if tapped { error = WidgetFace.updating }
+        let problem = await ask(token)?.value
+        if tapped, TokenStore.read() == token { error = problem }
+        return problem
+    }
+
+    private struct Asking {
+        let id: UUID
+        let token: String
+        let placed: Bool
+        let task: Task<String?, Never>
+    }
+
+    private static let asking = Mutex<Asking?>(nil)
+
+    private static func ask(_ token: String, unlessRecent: Bool = false) -> Task<String?, Never>? {
         let loc = WidgetStore.location
+        return asking.withLock { now in
+            if let now, now.token == token, now.placed == (loc != nil) { return now.task }
+            if unlessRecent, recent() { return nil }
+            let id = UUID()
+            let task = Task {
+                let problem = await fetch(token, from: loc) { asking.withLock { $0?.id } == id }
+                asking.withLock { if $0?.id == id { $0 = nil } }
+                return problem
+            }
+            now = Asking(id: id, token: token, placed: loc != nil, task: task)
+            return task
+        }
+    }
+
+    private static func fetch(
+        _ token: String, from loc: (lat: Double, lon: Double, acc: Double?)?, isNewest: @Sendable () -> Bool
+    ) async -> String? {
         var problem: String?
         do {
             let (_, data) = try await Api(token: token, fast: true).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc, stopped: true)
-            keep(data, sentWith: token)
+            if isNewest() { keep(data, sentWith: token, placed: loc != nil) }
         } catch let e as ApiError where e.status == 401 {
             WidgetStore.refused(token)
             return signedOutHere
@@ -62,13 +108,14 @@ enum NearbyShared {
         } catch {
             problem = L("Offline")
         }
-        if tapped || error == WidgetFace.updating { error = problem }
+        if TokenStore.read() == token, error == WidgetFace.updating { error = problem }
         return problem
     }
 
     static func forget() {
         Shared.lastNearby = nil
         fetchedAt = nil
+        placed = false
         error = nil
     }
 }

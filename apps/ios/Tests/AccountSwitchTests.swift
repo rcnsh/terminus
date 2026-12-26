@@ -272,7 +272,7 @@ private let (first, second) = ("first-token", "second-token")
     func testWhatIsKeptIsRefusedForAnotherToken() async {
         await signInAsFirst()
         XCTAssertNotNil(WidgetStore.plan())
-        NearbyShared.keep(Data(#"{"stops":[]}"#.utf8), sentWith: first)
+        NearbyShared.keep(Data(#"{"stops":[]}"#.utf8), sentWith: first, placed: true)
         WidgetStore.save(.init(mode: "place:home", label: "Home of A"), "next.large")
         TokenStore.save(second)
         XCTAssertNil(WidgetStore.plan())
