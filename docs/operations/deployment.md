@@ -5,12 +5,14 @@ website for that site. Installed apps have a [separate release](releases.md).
 
 ## Before deploying
 
-1. Use a clean checkout of the intended commit. Check
-   [configuration](configuration.md) and the target database in
+1. Use a clean checkout of the intended commit. Run
+   `pnpm install --frozen-lockfile` at its root to install the pinned
+   Cloudflare CLI and test dependencies.
+2. Check [configuration](configuration.md) and the target database in
    [the deploy scripts](../../apps/api/package.json).
-2. Read the [migration rules](#change-a-column) and check whether this
+3. Read the [migration rules](#change-a-column) and check whether this
    deploy crosses a [rollout boundary](#rollouts-and-rollback).
-3. From `apps/api`, check `pnpm exec cf auth whoami`. Use `CLOUDFLARE_API_TOKEN`
+4. From `apps/api`, check `pnpm exec cf auth whoami`. Use `CLOUDFLARE_API_TOKEN`
    or `pnpm exec cf auth login`. To check the bundle locally run
    `pnpm exec cf deploy --dry-run`.
 
@@ -63,17 +65,22 @@ additive changes, applied hashes and site isolation.
 
 ## Rollouts and rollback
 
-Check out the target commit in a clean worktree. Confirm it can run on
-the current schema and has the secrets it expects. Run **that commit's
-deploy script** for the site and repeat the checks above. Keep D1 intact.
+Check out the target commit in a clean worktree. **Before deploying or
+restoring triggers**, run `pnpm install --frozen-lockfile` at that
+worktree's root, then `cd apps/api`.
+
+Confirm the target can run on the current schema and has the secrets it
+expects. Run **that commit's deploy script** for the site and repeat the
+[verification steps](#deploy-and-verify). Keep D1 intact.
 
 ### Settings copies and the two-minute trigger
 
 **Never use a dashboard or version rollback across this trigger.** It
 would leave the schedule behind. An older Worker runs the whole cron
 every two minutes, including extra NUS and LTA checks. If this happens,
-immediately run `pnpm exec cf workers triggers deploy` from the older
-commit's `apps/api` (`--mode beta` for beta). Allow up to 15 minutes to propagate.
+[prepare the older commit's worktree](#rollouts-and-rollback) immediately.
+From its `apps/api`, run `pnpm exec cf workers triggers deploy` (add
+`--mode beta` for beta). Allow up to 15 minutes to propagate.
 
 `KV_COPIES` needs migration 0021. Deploying with it on adds the trigger.
 The minimum version copies every two minutes, the calendar every 15.
