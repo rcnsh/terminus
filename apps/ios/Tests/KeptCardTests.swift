@@ -64,7 +64,7 @@ final class OldAnswerTests: XCTestCase {
     }
 
     private func shows(_ app: AppModel) -> String {
-        switch NowShows.of(app, now: ServerClock.now) {
+        switch NowShows.of(app, now: ServerClock.now, settled: true) {
         case .checking: "skeleton"
         case .plain(_, let old): old ? "old card" : "card"
         case .offline: "offline"

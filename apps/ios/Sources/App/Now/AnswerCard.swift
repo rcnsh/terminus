@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension NowShows {
-    @MainActor static func of(_ app: AppModel, now: Date) -> NowShows {
+    @MainActor static func of(_ app: AppModel, now: Date, settled: Bool = false) -> NowShows {
+        if app.leavingSkeleton, !settled { return .checking }
         let card = app.answer ?? app.fadingCard
         let old = card?.isPast(at: now) ?? false
         let shows = of(
@@ -22,7 +23,13 @@ struct NowHead: View {
             case .nearby:
                 EmptyView()
             case .checking:
-                NowSkeletonHead().arrives(3)
+                NowSkeletonHead()
+                    .task {
+                        guard (try? await Task.sleep(for: Shimmer.hold)) != nil else { return }
+                        AppModel.shared.skeletonShown = true
+                    }
+                    .onDisappear { AppModel.shared.skeletonShown = false }
+                    .arrives(3)
             case .waiting(let text):
                 Text(text).font(.title2.weight(.semibold)).accessibilityIdentifier("now.waiting").arrives(3)
             case .offline(let lines):

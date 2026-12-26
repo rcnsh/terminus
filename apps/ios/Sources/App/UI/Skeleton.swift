@@ -83,7 +83,7 @@ enum ShimmerWave {
     }
 }
 
-private struct Shimmer: ViewModifier {
+struct Shimmer: ViewModifier {
     static let hold: Duration = .milliseconds(150)
     let active: Bool
     @Environment(\.accessibilityReduceMotion) private var still

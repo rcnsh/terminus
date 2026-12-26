@@ -35,12 +35,20 @@ final class AppModel {
     }
 
     var target: Target = .plan
-    private(set) var answers: [Target: NextAnswer] = [:]
+    private(set) var answers: [Target: NextAnswer] = [:] {
+        didSet {
+            if skeletonShown, onScreen, oldValue[target] == nil, answers[target] != nil { letSkeletonGo() }
+        }
+    }
     var answer: NextAnswer? { answers[target] }
     private var leavingCard: NextAnswer?
     private var letCardGo: Task<Void, Never>?
     static let cardHold: Duration = .milliseconds(150)
     var fadingCard: NextAnswer? { answer == nil ? leavingCard : nil }
+    @ObservationIgnored var skeletonShown = false
+    private(set) var leavingSkeleton = false
+    private var skeletonGoes: Task<Void, Never>?
+    static let skeletonFade: Duration = .milliseconds(90)
     var plan: NextAnswer? { answers[.plan] }
     private var inFlight = 0
     var loading: Bool { inFlight > 0 }
@@ -341,6 +349,7 @@ final class AppModel {
         answers = [:]
         letCardGo?.cancel()
         leavingCard = nil
+        dropSkeleton()
         day = nil
         dayPane = .skeleton
         (cardFrom, dayFrom, dayWaiting) = (nil, nil, nil)
@@ -453,8 +462,23 @@ final class AppModel {
         Task { await load(restart: true) }
     }
 
+    private func letSkeletonGo() {
+        dropSkeleton()
+        leavingSkeleton = true
+        skeletonGoes = Task {
+            guard (try? await Task.sleep(for: Self.skeletonFade * Motion.slow)) != nil else { return }
+            leavingSkeleton = false
+        }
+    }
+
+    private func dropSkeleton() {
+        skeletonGoes?.cancel()
+        leavingSkeleton = false
+    }
+
     private func holdCard(for next: Target) {
         letCardGo?.cancel()
+        dropSkeleton()
         leavingCard = answers[next] == nil ? answer ?? leavingCard : nil
         guard leavingCard != nil else { return }
         letCardGo = Task {

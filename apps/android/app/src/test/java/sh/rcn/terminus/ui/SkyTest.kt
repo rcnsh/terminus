@@ -78,6 +78,26 @@ class SkyTest {
     }
 
     @Test
+    fun theFirstCardsBusSetsOffFromTheParkedShuttle() {
+        val sky = SkyState()
+        sky.put(Road())
+        sky.put(road(300), joins = true)
+        assertEquals("from the shuttle", 1 to 0f, sky.drives to sky.drawnRoad.joined)
+        sky.put(road(299))
+        assertEquals("the card's own road", 1, sky.drives)
+        assertEquals(0.5f, RoadDrive.between(Road(), road(300), 0.5f).joined)
+
+        val opened = SkyState()
+        opened.put(Road())
+        opened.put(road(300))
+        assertEquals("a card with no skeleton before it", 0 to 1f, opened.drives to opened.drawnRoad.joined)
+        val walk = SkyState()
+        walk.put(Road())
+        walk.put(Road(shuttle = false), joins = true)
+        assertEquals("a walk", 0, walk.drives)
+    }
+
+    @Test
     fun theCountdownAloneNeverDrivesTheBus() {
         val sky = SkyState()
         sky.put(road(300))

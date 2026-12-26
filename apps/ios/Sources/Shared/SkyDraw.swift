@@ -166,10 +166,17 @@ func busX(parked x: CGFloat, coming: CGFloat) -> CGFloat { x - coming * (x + bus
 let shuttlePaint = Color(rgb: 0x24211E)
 let shuttleBand = Color(rgb: 0xD32F2F)
 
+func blend(_ a: UInt32, _ b: UInt32, _ p: CGFloat) -> UInt32 {
+    [16, 8, 0].reduce(0) { made, shift in
+        let (from, to) = (CGFloat(a >> shift & 255), CGFloat(b >> shift & 255))
+        return made | UInt32(min(255, max(0, from + (to - from) * p)).rounded()) << UInt32(shift)
+    }
+}
+
 enum SkyDraw {
     static func horizon(
         _ g: inout GraphicsContext, size: CGSize, top: CGFloat, page: Color, p: SkyPalette, phase: SkyPhase, road: Road, far: CGFloat = 0,
-        scale: CGFloat = 1, withSun: Bool = true, busComing: CGFloat = 0, busTurn: CGFloat? = nil
+        scale: CGFloat = 1, withSun: Bool = true, busComing: CGFloat = 0, busTurn: CGFloat? = nil, joined: CGFloat = 1
     ) {
         let d = scale
         let w = size.width / d
@@ -261,18 +268,23 @@ enum SkyDraw {
         g.stroke(lane, with: .color(p.road), style: StrokeStyle(lineWidth: 1.5 * d, dash: [6 * d, 6 * d]))
 
         if road.stop {
+            var sign = g
+            sign.opacity = Double(joined)
             var post = Path()
             post.move(to: at(sx, 70))
             post.addLine(to: at(sx, 44))
-            g.stroke(post, with: .color(p.post), lineWidth: 1.6 * d)
-            box(sx - 6.5, 33, 13, 13, p.post, 2.5, in: &g)
-            box(sx - 3.5, 35.5, 7, 7.5, p.postInk, 1.5, in: &g)
-            box(sx - 2.5, 36.5, 5, 3, p.post, 0.5, in: &g)
+            sign.stroke(post, with: .color(p.post), lineWidth: 1.6 * d)
+            box(sx - 6.5, 33, 13, 13, p.post, 2.5, in: &sign)
+            box(sx - 3.5, 35.5, 7, 7.5, p.postInk, 1.5, in: &sign)
+            box(sx - 2.5, 36.5, 5, 3, p.post, 0.5, in: &sign)
         }
         if let bus = road.bus, road.stop {
+            let from = shuttleX(w)
             shuttle(
-                &g, origin: at(busX(parked: roadBusX(sx, bus.far), coming: busComing), 57), d: d, paint: Color(rgb: bus.color),
-                band: bus.live ? .white.opacity(0.85) : nil, glass: p.window, turn: busTurn)
+                &g, origin: at(busX(parked: from + (roadBusX(sx, bus.far) - from) * joined, coming: busComing), 57), d: d,
+                paint: Color(rgb: blend(0x24211E, bus.color, joined)),
+                band: bus.live ? Color(rgb: blend(0xD32F2F, 0xFFFFFF, joined)).opacity(1 - 0.15 * joined) : nil, glass: p.window,
+                turn: busTurn)
         } else if road.shuttle {
             let x = busX(parked: shuttleX(w), coming: busComing)
             if lights {

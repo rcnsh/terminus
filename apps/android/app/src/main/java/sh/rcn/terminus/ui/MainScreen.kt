@@ -169,7 +169,9 @@ internal fun MainScreen(
     LaunchedEffect(date) { vm.dayEnded() }
     val shownCard = state.answer ?: state.fadingCard
     val old = oldNow(shownCard)
-    if (state.answer != null) {
+    val failed = state.updateRequired || state.error != null
+    val leaving = skeletonLeaving(waiting = shownCard == null && !failed, came = shownCard != null)
+    if (state.answer != null && !leaving) {
         ReportDrawn()
         if (old) WhenDrawn(Seen(Wait.OldCard))
         else {
@@ -284,6 +286,7 @@ internal fun MainScreen(
                                             onClick = { vm.select(Target.SavedPlace(p.key)) },
                                             label = { Text(p.label) },
                                             colors = chosenChip(),
+                                            modifier = Modifier.fadesIn(leaving),
                                         )
                                     }
                                     for (d in state.added) {
@@ -317,38 +320,42 @@ internal fun MainScreen(
                     }
                     Spacer(Modifier.height(12.dp))
 
+                    val follows = cardFade(leaving)
                     val card: @Composable () -> Unit = {
                         val fading = state.fadingCard != null
-                        CompositionLocalProvider(LocalCardFade provides cardFade(fading)) {
-                            Box(Modifier.outOfReach(fading).fillMaxWidth().heightIn(min = 180.dp)) {
+                        CompositionLocalProvider(LocalCardFade provides cardFade(fading || leaving)) {
+                            Box(Modifier.outOfReach(fading || leaving).fillMaxWidth().heightIn(min = 180.dp)) {
                                 val offline = state.target == Target.Plan && state.paired && state.error != null && !state.loading
-                                OfflinePlanOr(offline, shownCard, state.day) {
+                                OfflinePlanOr(offline, shownCard.takeIf { !leaving }, state.day) {
                                     AnswerCard(
                                         withoutLocalUndo(
-                                            shownCard,
+                                            shownCard.takeIf { !leaving },
                                             setOfNotNull(state.removed?.takeIf { !it.failed }?.item?.key) + state.undone(),
                                         ),
                                         old,
-                                        failed = state.updateRequired || state.error != null,
+                                        failed = failed,
                                         vm::signal,
                                         state.signalling,
                                         vm::choose,
                                         onPlace = { vm.select(Target.SavedPlace(it)) },
                                         onStep = vm::step,
+                                        coming = shownCard.takeIf { leaving },
                                     )
                                 }
                             }
                         }
-                        if (state.target != Target.Plan && state.paired) {
-                            TimeButton(
-                                stringResource(R.string.go_later),
-                                null,
-                                vm::goLater,
-                                Modifier.nowPart(AFTER_CARD).padding(top = 8.dp),
-                                initial = ::soonOnCampus,
-                            )
+                        CompositionLocalProvider(LocalCardFade provides follows) {
+                            if (state.target != Target.Plan && state.paired) {
+                                TimeButton(
+                                    stringResource(R.string.go_later),
+                                    null,
+                                    vm::goLater,
+                                    Modifier.nowPart(AFTER_CARD).padding(top = 8.dp),
+                                    initial = ::soonOnCampus,
+                                )
+                            }
+                            if (notices == Notices.UnderCard) noticeCards(Modifier.nowPart(AFTER_CARD).padding(top = 12.dp))
                         }
-                        if (notices == Notices.UnderCard) noticeCards(Modifier.nowPart(AFTER_CARD).padding(top = 12.dp))
                     }
                     val footerRow: @Composable () -> Unit = {
                         val footer =
@@ -434,8 +441,10 @@ internal fun MainScreen(
                     when {
                         !wide -> {
                             card()
-                            if (state.target == Target.Plan) today()
-                            footerRow()
+                            CompositionLocalProvider(LocalCardFade provides follows) {
+                                if (state.target == Target.Plan) today()
+                                footerRow()
+                            }
                         }
                         beside ->
                             BesideToday(
@@ -850,7 +859,7 @@ private val SEARCH_EASING = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 
 private const val AFTER_CARD = 5
 
-private const val CARD_OUT_MS = 90
+internal const val CARD_OUT_MS = 90
 private const val CARD_IN_MS = 210
 
 @Composable
@@ -864,6 +873,13 @@ private fun cardFade(fading: Boolean): State<Float> {
         last.value = fade.value
     }
     return fade.asState()
+}
+
+@Composable
+private fun Modifier.fadesIn(on: Boolean): Modifier {
+    val fade = remember { Animatable(if (on) 0f else 1f) }
+    LaunchedEffect(Unit) { fade.animateTo(1f, tween(CARD_IN_MS, delayMillis = CARD_OUT_MS, easing = SetupMotion.Out)) }
+    return graphicsLayer { alpha = fade.value }
 }
 
 private fun Modifier.fadeEnd(scroll: ScrollState, width: Dp = 32.dp): Modifier =

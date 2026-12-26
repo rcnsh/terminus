@@ -61,6 +61,44 @@ import XCTest
         chooseAnotherAndSignOut()
     }
 
+    private func waitOnBars() async {
+        chooseAPlaceToCome()
+        await FakeServer.until("asked") { FakeServer.waiting(FakeServer.next) == 1 && app.fadingCard == nil }
+        app.onScreen = true
+        app.skeletonShown = true
+    }
+
+    private var checking: Bool {
+        if case .checking = NowShows.of(app, now: ServerClock.now) { true } else { false }
+    }
+
+    func testTheBarsLeaveBeforeTheFirstCard() async {
+        await waitOnBars()
+        FakeServer.release(FakeServer.next)
+        await FakeServer.until("the new card") { app.answer != nil }
+        XCTAssertTrue(app.leavingSkeleton)
+        XCTAssertTrue(checking)
+        app.skeletonShown = false
+        await FakeServer.until("the bars gone") { !app.leavingSkeleton }
+        XCTAssertFalse(checking)
+    }
+
+    func testACardThatBeatsTheBarsComesAtOnce() async {
+        await waitOnBars()
+        app.skeletonShown = false
+        FakeServer.release(FakeServer.next)
+        await FakeServer.until("the new card") { app.answer != nil }
+        XCTAssertFalse(app.leavingSkeleton)
+    }
+
+    func testTheBarsOfOneAccountDoNotLeaveInTheNext() async {
+        await waitOnBars()
+        FakeServer.release(FakeServer.next)
+        await FakeServer.until("the new card") { app.leavingSkeleton }
+        app.signOut()
+        XCTAssertFalse(app.leavingSkeleton)
+    }
+
     private func chooseAnotherAndSignOut() {
         FakeServer.hold(FakeServer.next)
         app.select(utown)

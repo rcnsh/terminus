@@ -60,23 +60,24 @@ struct NowView: View {
                         .pullLead()
                         TimelineView(.periodic(from: .now, by: 1)) { _ in
                             let shows = NowShows.of(app, now: ServerClock.now)
-                            let hasBus = shows.road.bus != nil
-                            let place = Self.busPlace(shows, now: ServerClock.now)
-                            let due = Self.busPlace(shows, now: .distantFuture)
+                            let next = NowShows.of(app, now: ServerClock.now, settled: true)
+                            let hasBus = next.road.bus != nil
+                            let place = Self.busPlace(next, now: ServerClock.now)
+                            let due = Self.busPlace(next, now: .distantFuture)
                             VStack(alignment: .leading, spacing: 0) {
                                 Room(height: shows.room, phase: phase, scrolled: scrolled)
                                     .arrives(lasts: 320, starts: 260)
                                 if beside {
                                     HStack(alignment: .top, spacing: Self.halvesGap) {
                                         NowHead(shows: shows, now: ServerClock.now)
-                                            .modifier(CardFades(gone: app.fadingCard != nil))
+                                            .modifier(CardFades(gone: app.fadingCard != nil || app.leavingSkeleton))
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                         Color.clear.frame(maxWidth: .infinity).frame(height: 0)
                                     }
                                     .column(width: wideColumnWidth)
                                 } else {
                                     NowHead(shows: shows, now: ServerClock.now)
-                                        .modifier(CardFades(gone: app.fadingCard != nil))
+                                        .modifier(CardFades(gone: app.fadingCard != nil || app.leavingSkeleton))
                                         .column()
                                 }
                                 Group {
@@ -84,11 +85,13 @@ struct NowView: View {
                                         LowHorizon(palette: p, phase: phase)
                                     } else {
                                         DrivenHorizon(
-                                            place: place, road: shows.road, palette: p, phase: phase, scrolled: scrolled,
+                                            place: place, road: next.road, palette: p, phase: phase, scrolled: scrolled,
                                             coming: above ? 1 : 0
                                         )
                                         .animation(still || !hadBus || !hasBus ? nil : Motion.inOut(260), value: due)
                                         .animation(Motion.out(800, after: 420), value: above)
+                                        .modifier(Joins(joined: hasBus ? 1 : 0))
+                                        .animation(still || !app.leavingSkeleton ? nil : Motion.inOut(260), value: hasBus)
                                         .onChange(of: hasBus, initial: true) { _, has in hadBus = has }
                                     }
                                 }
@@ -116,7 +119,7 @@ struct NowView: View {
                         HStack(alignment: .top, spacing: Self.halvesGap) {
                             VStack(alignment: .leading, spacing: 0) {
                                 card
-                                goLater.arrives(3)
+                                goLater.arrives(3).modifier(CardFades(gone: app.leavingSkeleton))
                                 if noticesAt == .underCard { notices(under: true).arrives(3) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -138,14 +141,17 @@ struct NowView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             card
                             if noticesAt == .underCard {
-                                goLater.arrives(3)
+                                goLater.arrives(3).modifier(CardFades(gone: app.leavingSkeleton))
                                 notices(under: true).arrives(3)
                             }
-                            if app.target == .plan, hasDay, let day = app.day {
-                                TodayPart(day: day, top: 20).arrives(4)
+                            Group {
+                                if app.target == .plan, hasDay, let day = app.day {
+                                    TodayPart(day: day, top: 20).arrives(4)
+                                }
+                                if noticesAt != .underCard { goLater.arrives(3) }
+                                footer.arrives(5)
                             }
-                            if noticesAt != .underCard { goLater.arrives(3) }
-                            footer.arrives(5)
+                            .modifier(CardFades(gone: app.leavingSkeleton))
                         }
                         .pieces(from: CGSize(width: 0, height: 24), lasts: 380, starts: 320, gap: 55)
                         .column()
@@ -191,7 +197,7 @@ struct NowView: View {
         }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
-        .timedCard { CardShown.of(app.answer, now: ServerClock.now) }
+        .timedCard { CardShown.of(app.leavingSkeleton ? nil : app.answer, now: ServerClock.now) }
         .sheet(
             isPresented: $reporting,
             onDismiss: {
@@ -208,7 +214,7 @@ struct NowView: View {
     private var card: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             NowGround(shows: NowShows.of(app, now: ServerClock.now), now: ServerClock.now)
-                .modifier(CardFades(gone: app.fadingCard != nil))
+                .modifier(CardFades(gone: app.fadingCard != nil || app.leavingSkeleton))
         }
     }
 
@@ -271,6 +277,7 @@ struct NowView: View {
                             NowChip(label: place.label, selected: app.target == .place(key: place.key)) {
                                 app.select(.place(key: place.key))
                             }
+                            .modifier(FadesIn(on: app.leavingSkeleton))
                         }
                         ForEach(app.added) { a in
                             NowChip(label: a.label, selected: isTarget(a), remove: { app.removeAdded(a) }) {
@@ -548,6 +555,21 @@ enum RoadDrive {
     }
 }
 
+extension EnvironmentValues {
+    @Entry fileprivate var joined: CGFloat = 1
+}
+
+private struct Joins: ViewModifier, Animatable {
+    var joined: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { joined }
+        set { joined = newValue }
+    }
+
+    func body(content: Content) -> some View { content.environment(\.joined, joined) }
+}
+
 private struct DrivenHorizon: View, Animatable {
     var place: RoadDrive.Place
     let road: Road
@@ -583,6 +605,7 @@ private struct Horizon: View, Animatable {
 
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.skyPull) private var pull
+    @Environment(\.joined) private var joined
 
     var body: some View {
         let m = pull?.picture()
@@ -593,7 +616,7 @@ private struct Horizon: View, Animatable {
             SkyDraw.horizon(
                 &g, size: size, top: 10, page: .page, p: palette, phase: phase, road: shown, far: Parallax(still ? 0 : scrolled).far,
                 scale: roadScale, busComing: coming,
-                busTurn: coming > 0 ? -coming * Motion.busWheelTurns * 2 * .pi : nil)
+                busTurn: coming > 0 ? -coming * Motion.busWheelTurns * 2 * .pi : nil, joined: joined)
             if pulling, let m, let paint {
                 PullDraw.road(
                     &g, m, paint: paint, p: palette, top: 10, d: roadScale, sign: roadSign(size.width / roadScale), ownSign: road.stop,

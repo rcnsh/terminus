@@ -94,7 +94,13 @@ internal fun parallax(s: Float): Parallax {
 
 internal data class RoadBus(val color: Long, val far: Float, val live: Boolean)
 
-internal data class Road(val stop: Boolean = false, val bus: RoadBus? = null, val shuttle: Boolean = true, val at: Long = 0) {
+internal data class Road(
+    val stop: Boolean = false,
+    val bus: RoadBus? = null,
+    val shuttle: Boolean = true,
+    val at: Long = 0,
+    val joined: Float = 1f,
+) {
     fun by(later: Long): Road {
         val passed = (later - at) / 900_000f
         return copy(bus = bus?.let { it.copy(far = (it.far - passed).coerceAtLeast(0f)) }, at = later)
@@ -111,9 +117,11 @@ internal object RoadDrive {
         return a.color != b.color || abs(a.far.coerceAtMost(1f) - b.far.coerceAtMost(1f)) > FAR
     }
 
+    fun joins(from: Road, to: Road): Boolean = from.shuttle && from.bus == null && to.stop && to.bus != null
+
     fun between(from: Road, to: Road, p: Float): Road {
-        val a = from.bus ?: return to
         val b = to.bus ?: return to
+        val a = from.bus ?: return to.copy(joined = p)
         val far = a.far.coerceAtMost(1f).let { it + (b.far.coerceAtMost(1f) - it) * p }
         return to.copy(bus = b.copy(color = lerp(Color(a.color), Color(b.color), p).toArgb().toLong() and 0xFFFFFFFFL, far = far))
     }
@@ -139,8 +147,8 @@ internal class SkyState {
     val drawnRoad: Road
         get() = drivesFrom?.let { RoadDrive.between(it, road, driven) } ?: road
 
-    fun put(next: Road) {
-        if (!still && RoadDrive.moves(road.by(next.at), next)) {
+    fun put(next: Road, joins: Boolean = false) {
+        if (!still && (RoadDrive.moves(road.by(next.at), next) || joins && RoadDrive.joins(road, next))) {
             drivesFrom = drawnRoad.by(next.at)
             driven = 0f
             drives++
@@ -380,9 +388,9 @@ private fun SkyLines(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun SkyGround(road: Road = Road()) {
+internal fun SkyGround(road: Road = Road(), joins: Boolean = false) {
     val sky = LocalSky.current
-    SideEffect { sky.put(road) }
+    SideEffect { sky.put(road, joins) }
     Spacer(
         Modifier.fillMaxWidth().height(10.dp + if (sky.short) LOW else HORIZON).onGloballyPositioned {
             sky.groundBottom = it.positionInRoot().y + it.size.height
@@ -520,16 +528,18 @@ internal fun DrawScope.horizon(
         return
     }
     if (road.stop) {
-        drawLine(p.post, at(sx, 70f), at(sx, 44f), 1.6f * d)
-        box(sx - 6.5f, 33f, 13f, 13f, p.post, 2.5f)
-        box(sx - 3.5f, 35.5f, 7f, 7.5f, p.postInk, 1.5f)
-        box(sx - 2.5f, 36.5f, 5f, 3f, p.post, 0.5f)
+        val post = p.post.copy(alpha = p.post.alpha * road.joined)
+        drawLine(post, at(sx, 70f), at(sx, 44f), 1.6f * d)
+        box(sx - 6.5f, 33f, 13f, 13f, post, 2.5f)
+        box(sx - 3.5f, 35.5f, 7f, 7.5f, p.postInk.copy(alpha = p.postInk.alpha * road.joined), 1.5f)
+        box(sx - 2.5f, 36.5f, 5f, 3f, post, 0.5f)
     }
     val yours = road.bus
     if (yours != null && road.stop) {
-        val colour = Color(yours.color)
-        val x = arriving(Pull.roadBus(sx, yours.far))
-        bus(x, colour, if (yours.live) Color.White.copy(alpha = 0.85f) else null)
+        val colour = lerp(Color(SHUTTLE), Color(yours.color), road.joined)
+        val from = shuttleX(w)
+        val x = arriving(from + (Pull.roadBus(sx, yours.far) - from) * road.joined)
+        bus(x, colour, if (yours.live) lerp(SHUTTLE_BAND, Color.White.copy(alpha = 0.85f), road.joined) else null)
     } else if (road.shuttle) {
         val x = arriving(shuttleX(w))
         if (lights) {

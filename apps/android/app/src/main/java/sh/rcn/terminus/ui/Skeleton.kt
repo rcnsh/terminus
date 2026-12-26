@@ -55,7 +55,41 @@ private val LocalFade = staticCompositionLocalOf<State<Float>?> { null }
 
 private const val SWEEP_MS = 1_600L
 
-private const val SHOW_AFTER_MS = 150L
+internal const val SHOW_AFTER_MS = 150L
+
+internal class SkeletonLeaves {
+    var shown = false
+    private var waited = false
+    private var leaves by mutableStateOf(false)
+
+    fun leaving(waiting: Boolean, came: Boolean, still: Boolean): Boolean {
+        if (!came || still) leaves = false else if (waited && shown) leaves = true
+        waited = waiting
+        return leaves
+    }
+
+    fun gone() {
+        leaves = false
+    }
+}
+
+@Composable
+internal fun skeletonLeaving(waiting: Boolean, came: Boolean): Boolean {
+    val skeleton = remember { SkeletonLeaves() }
+    val leaving = skeleton.leaving(waiting, came, animationsOff())
+    LaunchedEffect(waiting) {
+        skeleton.shown = false
+        if (!waiting) return@LaunchedEffect
+        delay(SHOW_AFTER_MS)
+        skeleton.shown = true
+    }
+    LaunchedEffect(leaving) {
+        if (!leaving) return@LaunchedEffect
+        delay(CARD_OUT_MS.toLong())
+        skeleton.gone()
+    }
+    return leaving
+}
 
 @Composable
 internal fun Skeleton(
