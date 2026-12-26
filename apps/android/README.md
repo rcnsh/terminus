@@ -238,6 +238,9 @@ along it is at a time in milliseconds.
   as with Back from sign-in or pairing, ends the move. A part made `inert`
   gives up focus only if it holds it, so the next step's heading keeps the
   focus it asks for.
+- **The welcome screen ignores the keyboard.** Sign-in and pairing open it
+  while the welcome screen is still drawn, so padding that includes the
+  keyboard (`safeDrawingPadding`) would squeeze it mid-slide.
 - **Backgrounds.** The tabs' `Scaffold` has none, so the leaving screen shows
   under Now. The `Surface` behind every screen supplies the page colour.
 - **Setup's buttons** are one row outside the steps in `OnboardingScreen`.
