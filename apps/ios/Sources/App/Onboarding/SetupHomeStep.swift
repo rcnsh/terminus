@@ -28,6 +28,7 @@ private struct SetupHomePicker: View {
     @State private var offCampus: Bool?
     @State private var all = false
     @State private var seen = false
+    @Environment(\.accessibilityReduceMotion) private var still
     private let locator = Locator.shared
 
     private static let few = 4
@@ -43,6 +44,7 @@ private struct SetupHomePicker: View {
         let off = offCampus ?? (!stops.isEmpty && residence == nil)
         let common = campus.residences.filter { $0.common == true }
         let (shown, collapsed) = others(chosen: residence)
+        let cells = shown.map(Cell.residence) + (collapsed ? [.more] : []) + [.off]
 
         VStack(alignment: .leading, spacing: 0) {
             if !common.isEmpty {
@@ -50,8 +52,10 @@ private struct SetupHomePicker: View {
                 SetupTwoColumns(items: common.map(Cell.residence)) { cell($0, residence: residence, off: off) }.arrives(3)
                 SectionLabel(L("Elsewhere")).padding(.top, 18).padding(.bottom, 8).arrives(4)
             }
-            SetupTwoColumns(items: shown.map(Cell.residence) + (collapsed ? [.more] : []) + [.off]) {
-                cell($0, residence: residence, off: off).transition(Drift(y: 8))
+            SetupTwoColumns(items: cells) { c in
+                let turn = max(0, (cells.firstIndex(of: c) ?? 0) - Self.few)
+                cell(c, residence: residence, off: off)
+                    .transition(Drift(y: 8).animation(still ? Motion.calm : Motion.out(220, after: 30 * Double(turn))))
             }
             .arrives(5)
 
