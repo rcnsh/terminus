@@ -452,7 +452,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Stops'],
         summary: 'Campus map and destinations',
         description:
-          "Returns stop positions (as SVG coordinates and lat/lon) and each route's path along the roads, plus a destination search list: every stop, named buildings and NUSMods rooms, each mapped to the stop an import would use. The data only changes when the API is redeployed, and responses are cached for an hour. Send the `ETag` back as `If-None-Match` to get a 304 when nothing has changed.",
+          "Returns stop positions (as SVG coordinates and lat/lon) and each route's path along the roads, plus a destination search list: every stop, named buildings and NUSMods rooms, each mapped to the stop an import would use. The data only changes when the API is redeployed, and responses are cached for an hour. Send the `ETag` back as `If-None-Match` to get a 304 when nothing has changed. Credit the source as given in `attribution`.",
         operationId: 'getCampus',
         parameters: [langParam],
         responses: {
@@ -462,6 +462,8 @@ export function paths(): Record<string, unknown> {
               'application/json': {
                 schema: { $ref: '#/components/schemas/Campus' },
                 example: {
+                  attribution:
+                    'Route lines and walking distances contain data © OpenStreetMap contributors, available under the Open Database License (https://www.openstreetmap.org/copyright).',
                   viewBox: '0 0 1000 871',
                   stops: [
                     {

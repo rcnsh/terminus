@@ -344,6 +344,7 @@ test('/api/campus serves the static map + destination search data, cached hard',
   const body = await res.json();
   assert.equal(body.stops.length, 33, 'the real bundled stop graph');
   assert.ok(body.routes.D2, 'D2 is one of the 8 real services');
+  assert.match(body.attribution, /© OpenStreetMap contributors.*Open Database License/);
   assert.ok(Array.isArray(body.destinations) && body.destinations.length > body.stops.length);
   assert.equal(fetchImpl.counts.shuttle, 0, 'a static payload never touches the upstream feed');
 });

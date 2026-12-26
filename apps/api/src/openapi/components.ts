@@ -787,8 +787,9 @@ export function components(): Record<string, unknown> {
       },
       Campus: {
         type: 'object',
-        required: ['viewBox', 'stops', 'routes', 'destinations', 'residences'],
+        required: ['attribution', 'viewBox', 'stops', 'routes', 'destinations', 'residences'],
         properties: {
+          attribution: { type: 'string', description: 'Credit line for the route lines and `walkM`.' },
           viewBox: {
             type: 'string',
             deprecated: true,

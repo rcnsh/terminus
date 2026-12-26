@@ -270,7 +270,19 @@ export function buildDestinations(graph: Graph): Destination[] {
   return out;
 }
 
+const ATTRIBUTION =
+  'Route lines and walking distances contain data © OpenStreetMap contributors, available under the Open Database License (https://www.openstreetmap.org/copyright).';
+
 export async function campusReply(graph: Graph): Promise<Tagged> {
   const { viewBox, stops, routes } = buildCampusMap(graph);
-  return tagged(JSON.stringify({ viewBox, stops, routes, destinations: buildDestinations(graph), residences: residenceList() }));
+  return tagged(
+    JSON.stringify({
+      attribution: ATTRIBUTION,
+      viewBox,
+      stops,
+      routes,
+      destinations: buildDestinations(graph),
+      residences: residenceList(),
+    }),
+  );
 }
