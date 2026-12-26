@@ -58,6 +58,14 @@ struct MotionTests {
         #expect(!setup.taps.taken())
     }
 
+    @Test func theRoadsBusComesFromOffTheLeadingEdge() {
+        for parked in [CGFloat(12), 207, 640] {
+            #expect(busX(parked: parked, coming: 0) == parked)
+            #expect(busX(parked: parked, coming: 1) + busReach == 0)
+            #expect(busX(parked: parked, coming: 0.5) < parked)
+        }
+    }
+
     @Test func theLiveryLeavesStripeByStripe() {
         let last = Motion.liveryStripes - 1
         for stripe in 0...last {

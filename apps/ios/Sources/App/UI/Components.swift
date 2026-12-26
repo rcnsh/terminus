@@ -83,6 +83,7 @@ struct ChipButtonStyle: ButtonStyle {
     var even = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.pressShrinks) private var shrinks
+    @Environment(\.accessibilityReduceMotion) private var still
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -94,7 +95,7 @@ struct ChipButtonStyle: ButtonStyle {
             .background(filled ? (enabled ? Color.brand : Color.faint) : Color.surface, in: Capsule())
             .overlay(Capsule().strokeBorder(filled ? Color.clear : Color.line))
             .opacity(configuration.isPressed ? 0.75 : 1)
-            .scaleEffect(shrinks && configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(shrinks && !still && configuration.isPressed ? 0.97 : 1)
             .animation(shrinks ? Motion.out(140) : nil, value: configuration.isPressed)
             .contentShape(Capsule())
     }

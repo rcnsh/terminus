@@ -343,6 +343,7 @@ private struct SetupBar: View {
 private struct SetupNextStyle: ButtonStyle {
     let quiet: Bool
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var still
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -354,7 +355,7 @@ private struct SetupNextStyle: ButtonStyle {
             .background(quiet ? Color.surface : enabled ? Color.brand : Color.surface2, in: Capsule())
             .overlay(Capsule().strokeBorder(!quiet ? Color.clear : enabled ? Color.lineStrong : Color.line, lineWidth: 1))
             .opacity(configuration.isPressed ? 0.8 : 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && !still ? 0.97 : 1)
             .contentShape(Capsule())
             .animation(Motion.ease(200), value: quiet)
             .animation(Motion.out(140), value: configuration.isPressed)

@@ -508,7 +508,7 @@ private struct Horizon: View, Animatable {
             let shown = pulling ? Road(stop: false, bus: nil, shuttle: false) : road
             SkyDraw.horizon(
                 &g, size: size, top: 10, page: .page, p: palette, phase: phase, road: shown, far: Parallax(still ? 0 : scrolled).far,
-                scale: roadScale, busShift: coming * Motion.busComesFrom,
+                scale: roadScale, busComing: coming,
                 busTurn: coming > 0 ? -coming * Motion.busWheelTurns * 2 * .pi : nil)
             if pulling, let m, let paint {
                 PullDraw.road(

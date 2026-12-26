@@ -4620,9 +4620,9 @@ moves, and a tap ends what is still moving at its end state. The one wait is
 for a double tap, not for motion: a step's buttons take no tap for 300 after
 the step changes. With reduced motion asked for, the iPhone makes every row
 above a 180 cross-fade with no movement (Back and the button beside it change
-places at once), and the website moves nothing and cuts straight across, as
-the rest of the site does (with Android's animations off, nothing moves there
-either).
+places at once, and nothing shrinks under a press), and the website moves
+nothing and cuts straight across, as the rest of the site does (with
+Android's animations off, nothing moves there either).
 Only the first look at Now after setup or a sign-in moves; opening the app
 never does.
 

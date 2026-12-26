@@ -33,7 +33,6 @@ enum Motion {
     }
 
     static let rootHoldMs = liveryMs
-    static let busComesFrom: CGFloat = -60
     static let busWheelTurns: CGFloat = 2
 }
 
@@ -273,9 +272,11 @@ final class ScreenTrail {
 }
 
 struct PressShrinks: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var still
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && !still ? 0.97 : 1)
             .animation(Motion.out(140), value: configuration.isPressed)
     }
 }
