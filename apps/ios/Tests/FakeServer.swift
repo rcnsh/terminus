@@ -91,6 +91,10 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
         XCTFail("never: \(what)")
     }
 
+    static func midday() -> TimeInterval {
+        parseISODate(OfflineDay.sgtDate(Date()) + "T12:00:00+08:00")!.timeIntervalSinceNow
+    }
+
     static func whileHeld() async { try? await Task.sleep(for: .milliseconds(300)) }
 
     @MainActor static func quiet(for s: TimeInterval = 0, turns: Int = 10) async {

@@ -87,14 +87,17 @@ final class OldAnswerTests: XCTestCase {
     }
 
     func testAPhoneTenMinutesFastKnowsItsCardIsNotOld() {
-        let server = Date().addingTimeInterval(-600)
+        let phone = FakeServer.midday()
+        ServerClock.assume(skew: phone)
+        KeptClock.keep()
+        let server = ServerClock.now.addingTimeInterval(-600)
         Shared.lastAnswer = said(0, staleIn: 300, now: server)
         XCTAssertEqual(shows(AppModel()), "old card")
-        ServerClock.assume(skew: -600)
+        ServerClock.assume(skew: phone - 600)
         KeptClock.keep()
-        ServerClock.assume(skew: 0)
+        ServerClock.assume(skew: phone)
         XCTAssertEqual(shows(AppModel()), "card")
-        XCTAssertEqual(ServerClock.skew, -600, accuracy: 0.01)
+        XCTAssertEqual(ServerClock.skew, phone - 600, accuracy: 0.01)
     }
 
     func testEveryKindOfOldAnswerIsTheOldCard() throws {
