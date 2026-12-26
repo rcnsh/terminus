@@ -3,8 +3,12 @@ import UIKit
 
 private let peekRows = 3
 
-@MainActor private func extraRow(still: Bool) -> AnyTransition {
-    .asymmetric(insertion: .opacity, removal: still ? .identity : .opacity.animation(Motion.ease(90)))
+private struct ExtraRow: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content
+            .opacity(phase.isIdentity ? 1 : 0)
+            .transaction { if phase == .didDisappear, $0.animation != nil { $0.animation = Motion.ease(90) } }
+    }
 }
 
 let mapSheetFloatsFrom: CGFloat = 700
@@ -344,7 +348,7 @@ struct StopSheet: View {
                                     map.choose(r.svc)
                                 }
                             }
-                            .transition(extraRow(still: reduceMotion))
+                            .transition(ExtraRow())
                         }
                         if more > 1 {
                             Divider().overlay(Color.line)
@@ -700,7 +704,7 @@ struct BusSheet: View {
                         line(row.mark, row.name, tint, first: first, last: last, chevron: false)
                     }
                 }
-                .transition(extraRow(still: reduceMotion))
+                .transition(ExtraRow())
             }
             if strip.more > 0 {
                 LinearGradient(colors: [tint.opacity(0.35), tint.opacity(0)], startPoint: .top, endPoint: .bottom)

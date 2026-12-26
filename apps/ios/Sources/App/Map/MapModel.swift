@@ -41,7 +41,10 @@ final class MapModel {
     var busAnswers = 0
     var busesStale = false
     var busStatus: BusStatus?
-    var sheet: Sheet?
+    var sheet: Sheet? {
+        didSet { if oldValue == nil, sheet != nil { sheetsOpened += 1 } }
+    }
+    private(set) var sheetsOpened = 0
     var board: Board?
     var boardFailed = false
     var boardError = false

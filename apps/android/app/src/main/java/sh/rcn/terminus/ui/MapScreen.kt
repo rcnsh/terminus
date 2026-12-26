@@ -11,6 +11,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -484,6 +485,7 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
                 exit = slideOutVertically(tween(SHEET_OUT_MS, easing = SHEET_EASING)) { it },
             ) {
                 val drawn = sheets.drawn ?: return@AnimatedVisibility
+                if (floats && cover.top == 0) return@AnimatedVisibility
                 val gap = with(density) { FLOAT_GAP.roundToPx() }
                 key(sheets.opened) {
                     Box(
@@ -508,7 +510,9 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
                                 is MapSheet.Bus ->
                                     drawn.openBus()?.let { bus ->
                                         val svc = drawn.selected.orEmpty()
-                                        BusSheet(bus, svc, campus.routes[svc]?.color?.color() ?: Color.Gray, campus, actions, sheet)
+                                        key(bus.id) {
+                                            BusSheet(bus, svc, campus.routes[svc]?.color?.color() ?: Color.Gray, campus, actions, sheet)
+                                        }
                                     }
                                 null -> {}
                             }
@@ -1166,17 +1170,28 @@ private fun MapSheetFrame(
 
 @Composable
 private fun Modifier.growingScroll(): Modifier {
+    val scroll = rememberScrollState()
     var content by remember { mutableIntStateOf(0) }
-    return animateContentSize(tween(SHEET_IN_MS, easing = SHEET_EASING))
+    val end by remember { derivedStateOf { maxOf(0, content - scroll.viewportSize) } }
+    val past by remember { derivedStateOf { content > 0 && scroll.value > end } }
+    LaunchedEffect(past, end) {
+        if (past)
+            animate(scroll.value.toFloat(), end.toFloat(), animationSpec = tween(SHEET_IN_MS, easing = SHEET_EASING)) { at, _ ->
+                scroll.dispatchRawDelta(at - scroll.value)
+            }
+    }
+    return fillMaxWidth()
+        .animateContentSize(tween(SHEET_IN_MS, easing = SHEET_EASING))
         .layout { scroller, room ->
             val drawn = scroller.measure(room.copy(minHeight = room.maxHeight))
             layout(drawn.width, minOf(content, drawn.height)) { drawn.place(0, 0) }
         }
-        .verticalScroll(rememberScrollState())
+        .verticalScroll(scroll)
         .layout { rows, room ->
             val drawn = rows.measure(room.copy(minHeight = 0))
             content = drawn.height
-            layout(drawn.width, maxOf(drawn.height, room.minHeight)) { drawn.place(0, 0) }
+            val held = if (ValueAnimator.areAnimatorsEnabled()) scroll.value else 0
+            layout(drawn.width, maxOf(drawn.height, room.minHeight + held)) { drawn.place(0, 0) }
         }
 }
 

@@ -189,13 +189,13 @@ struct MapTab: View {
             case .stop(let code, let from)?:
                 if let stop = campus.stop(code) {
                     StopSheet(stop: stop, map: map, campus: campus, back: from != nil && map.buses.contains { $0.id == from?.id })
-                        .id("stop-\(code)")
+                        .id("\(map.sheetsOpened)-stop-\(code)")
                 }
             case .bus(let was)?:
                 if let bus = map.openBus {
                     let svc = map.selected ?? ""
                     BusSheet(bus: bus, svc: svc, hex: campus.color(svc), campus: campus, map: map, open: was.stops, all: was.all)
-                        .id("bus-\(bus.id)")
+                        .id("\(map.sheetsOpened)-bus-\(bus.id)")
                 }
             case nil:
                 EmptyView()

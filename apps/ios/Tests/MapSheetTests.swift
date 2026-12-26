@@ -48,4 +48,16 @@ private let arrivals = "GET /api/arrivals"
         map.open(stop: "COM3")
         XCTAssertNil(map.board)
     }
+
+    func testOnlyASheetOpenedFromClosedCountsAsNew() {
+        let before = map.sheetsOpened
+        map.open(stop: "UTOWN")
+        map.open(bus: "b1")
+        XCTAssertEqual(map.sheetsOpened, before)
+        map.closeSheet()
+        map.closeSheet()
+        XCTAssertEqual(map.sheetsOpened, before)
+        map.open(stop: "COM3")
+        XCTAssertEqual(map.sheetsOpened, before + 1)
+    }
 }
