@@ -118,6 +118,8 @@ replaces the content without a slide.
 | Piece | Motion | Lasts | Curve | Clients |
 | --- | --- | --- | --- | --- |
 | Map sheet growing or shrinking | Height and rows move as one | 280 | drawer | iPhone, Android |
+| “Stops ahead” closing | Rows fade where they are while the sheet's edge passes over them | 280 on the iPhone, 150 on Android | drawer on the iPhone, Compose's default on Android | iPhone, Android |
+| “Show fewer” | The extra rows fade | 90 | ease | iPhone |
 
 ## Check a change
 

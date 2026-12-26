@@ -3,6 +3,10 @@ import UIKit
 
 private let peekRows = 3
 
+@MainActor private func extraRow(still: Bool) -> AnyTransition {
+    .asymmetric(insertion: .opacity, removal: still ? .identity : .opacity.animation(Motion.ease(90)))
+}
+
 let mapSheetFloatsFrom: CGFloat = 700
 let mapSheetWidth: CGFloat = 360
 
@@ -334,10 +338,13 @@ struct StopSheet: View {
                     let shown = all || more <= 1 ? sorted : Array(sorted.prefix(peekRows))
                     VStack(spacing: 0) {
                         ForEach(Array(shown.enumerated()), id: \.offset) { i, r in
-                            if i > 0 { Divider().overlay(Color.line) }
-                            StopRow(row: r, hex: mapColor(r.color ?? campus.color(r.svc)), picked: map.selected == r.svc) {
-                                map.choose(r.svc)
+                            Group {
+                                if i > 0 { Divider().overlay(Color.line) }
+                                StopRow(row: r, hex: mapColor(r.color ?? campus.color(r.svc)), picked: map.selected == r.svc) {
+                                    map.choose(r.svc)
+                                }
                             }
+                            .transition(extraRow(still: reduceMotion))
                         }
                         if more > 1 {
                             Divider().overlay(Color.line)
@@ -680,17 +687,20 @@ struct BusSheet: View {
                 let first = i == 0
                 let last = i == rows.count - 1 && strip.more == 0
                 let stop = row.mark == .bus ? nil : row.code.flatMap(campus.stop)
-                if let stop {
-                    Button {
-                        map.showStop(stop.code, from: now)
-                    } label: {
-                        line(row.mark, row.name, tint, first: first, last: last, chevron: true)
+                Group {
+                    if let stop {
+                        Button {
+                            map.showStop(stop.code, from: now)
+                        } label: {
+                            line(row.mark, row.name, tint, first: first, last: last, chevron: true)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(L("Show this stop"))
+                    } else {
+                        line(row.mark, row.name, tint, first: first, last: last, chevron: false)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(L("Show this stop"))
-                } else {
-                    line(row.mark, row.name, tint, first: first, last: last, chevron: false)
                 }
+                .transition(extraRow(still: reduceMotion))
             }
             if strip.more > 0 {
                 LinearGradient(colors: [tint.opacity(0.35), tint.opacity(0)], startPoint: .top, endPoint: .bottom)

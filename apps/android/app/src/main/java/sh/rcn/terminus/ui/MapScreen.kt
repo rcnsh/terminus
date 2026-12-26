@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -14,6 +15,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
@@ -101,6 +103,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -412,6 +415,7 @@ internal class MapActions(
 
 private const val SHEET_IN_MS = 280
 private const val SHEET_OUT_MS = 200
+private const val ROWS_FADE_MS = 150
 private val SHEET_EASING = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 @Composable
@@ -1084,11 +1088,7 @@ private fun MapSheetFrame(
         shadowElevation = 8.dp,
     ) {
         Column(Modifier.padding(bottom = LocalSheetInset.current)) {
-            Column(
-                Modifier.weight(1f, fill = false)
-                    .animateContentSize(tween(SHEET_IN_MS, easing = SHEET_EASING))
-                    .verticalScroll(rememberScrollState())
-            ) {
+            Column(Modifier.weight(1f, fill = false).growingScroll()) {
                 Column(
                     Modifier.draggable(
                         drag,
@@ -1165,6 +1165,39 @@ private fun MapSheetFrame(
 }
 
 @Composable
+private fun Modifier.growingScroll(): Modifier {
+    var content by remember { mutableIntStateOf(0) }
+    return animateContentSize(tween(SHEET_IN_MS, easing = SHEET_EASING))
+        .layout { scroller, room ->
+            val drawn = scroller.measure(room.copy(minHeight = room.maxHeight))
+            layout(drawn.width, minOf(content, drawn.height)) { drawn.place(0, 0) }
+        }
+        .verticalScroll(rememberScrollState())
+        .layout { rows, room ->
+            val drawn = rows.measure(room.copy(minHeight = 0))
+            content = drawn.height
+            layout(drawn.width, maxOf(drawn.height, room.minHeight)) { drawn.place(0, 0) }
+        }
+}
+
+@Composable
+private fun ColumnScope.FadingRows(shown: Boolean, rows: @Composable ColumnScope.() -> Unit) {
+    AnimatedVisibility(
+        shown,
+        modifier =
+            Modifier.layout { list, room ->
+                    val drawn = list.measure(room)
+                    layout(drawn.width, if (shown) drawn.height else 0) { drawn.place(0, 0) }
+                }
+                .outOfReach(!shown),
+        enter = EnterTransition.None,
+        exit = fadeOut(tween(ROWS_FADE_MS)),
+    ) {
+        Column(content = rows)
+    }
+}
+
+@Composable
 private fun SheetTile(color: Color, said: String?, content: @Composable () -> Unit) {
     Box(
         Modifier.size(48.dp)
@@ -1225,7 +1258,7 @@ private fun BusSheet(bus: LiveBus, svc: String, color: Color, campus: CampusMap,
     ) {
         if (strip.any) {
             SectionBand(stringResource(R.string.map_bus_stops_ahead), expanded) { expanded = !expanded }
-            if (expanded) {
+            FadingRows(expanded) {
                 Spacer(Modifier.height(6.dp))
                 BusStripList(strip, color, ::stopFor, open)
                 if (hidden > 0) {
