@@ -56,10 +56,18 @@ internal const val UNFOLD_MS = 260
 internal val unfold =
     expandVertically(tween(UNFOLD_MS, easing = SetupMotion.Out), expandFrom = Alignment.Top) + fadeIn(tween(200, easing = SetupMotion.Out))
 
-internal val foldAway = fadeOut(tween(150)) + shrinkVertically(tween(FOLD_MS, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top)
+private fun foldTo(edge: Alignment.Vertical) =
+    fadeOut(tween(150)) + shrinkVertically(tween(FOLD_MS, easing = FastOutSlowInEasing), shrinkTowards = edge, clip = edge == Alignment.Top)
+
+internal val foldAway = foldTo(Alignment.Top)
 
 @Composable
-internal fun ErrorLine(message: String?, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium) {
+internal fun ErrorLine(
+    message: String?,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    stays: Alignment.Vertical = Alignment.Top,
+) {
     val said = lastWhile(message != null, message)
     val arrival = lastWhile(message != null, remember(message != null) { Any() })
     val above = with(LocalDensity.current) { SetupMotion.Inside.ERROR_DROP.dp.roundToPx() }
@@ -67,10 +75,10 @@ internal fun ErrorLine(message: String?, modifier: Modifier = Modifier, style: T
     AnimatedVisibility(
         message != null,
         enter =
-            expandVertically(tween(ms, easing = SetupMotion.Out), expandFrom = Alignment.Top) +
+            expandVertically(tween(ms, easing = SetupMotion.Out), expandFrom = stays, clip = stays == Alignment.Top) +
                 slideInVertically(tween(ms, easing = SetupMotion.Out)) { -above } +
                 fadeIn(tween(ms, easing = SetupMotion.Out)),
-        exit = foldAway,
+        exit = foldTo(stays),
     ) {
         key(arrival) {
             Text(

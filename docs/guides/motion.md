@@ -86,6 +86,8 @@ On the phones, sign-in’s form moves as one piece from email to code to
 choice, by the first two rows with no gap. Its title cross-fades in 200.
 An error arrives from 4 above in 200 and what is below moves with it.
 So does a wrong pairing code.
+On the welcome screen the error opens upwards instead, so the buttons
+below it stay in place.
 The same error can return while the last one is still leaving. A line
 that comes back unchanged tells a screen reader nothing, so the iPhone
 announces from the form around it and Android draws a new line.
