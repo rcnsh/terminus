@@ -4,79 +4,129 @@ A menu bar app in SwiftUI. It shows when to leave in the menu bar; click it for
 the bus, your favourites, nearby stops and search, and open the campus map in
 a window. macOS 14 or later on Apple silicon.
 
-## Run it
+## Run against the stub
 
-```bash
-swift run                                            # against terminus.run
-TERMINUS_API_BASE=http://localhost:8787 swift run    # against the dev stub
-swift test                                           # tests on the API's answer fixtures
-./test.sh                                            # the same tests, split over several processes
-./build.sh                                           # build/terminus.app
-./build.sh install                                   # also copy to /Applications and open it
-CHANNEL=beta ./build.sh                              # build/terminus beta.app, for the beta
+Start [the dev stub](../../docs/guides/development.md) first. From here run
+
+```sh
+TERMINUS_API_BASE=http://localhost:8787 swift run
+TERMINUS_API_BASE=http://localhost:8787 TERMINUS_SNAPSHOT=build/shots swift run
 ```
 
-Plain `swift run` uses the installed app's sign-in and files, if terminus is on
-this Mac; the second line keeps its own.
+**Plain `swift run` counts as the installed app.** Its executable is
+Terminus, so on the live server it shares the account, files and keychain
+item. Set the stub address even for snapshots. This separates the token,
+kept answers and map files in `terminus-dev`. Crash reports still share a
+folder and signing out can delete the installed app's legacy keychain item.
 
-The map window needs the built app (`./build.sh`): MapLibre keeps its cache
-by the app's bundle id, which `swift run` doesn't have.
+Snapshots render sample screens as PNGs and quit. ImageRenderer needs
+stand-ins for some native controls. Check the built app for the map
+window because MapLibre keys its cache by bundle ID.
 
-`TERMINUS_SNAPSHOT=<dir> swift run` renders every screen with sample data to
-PNGs and quits, for checking layout without clicking around.
+## Build for the live sites
+
+[Run the build script](build.sh) with `./build.sh` for `build/terminus.app`
+or `CHANNEL=beta ./build.sh` for `build/terminus beta.app`. Only use
+`./build.sh install` if you intend to copy the stable app into Applications
+and open it against the live site.
+
+## Tests and isolation
+
+Run [`./test.sh [processes]`](test.sh) locally. It divides the serial
+TokenStoreTests among separate processes because they share a token
+folder, FakeServer and model statics. The default uses half the cores
+up to eight, plus one process for the rest. A failure or a total that
+differs from `swift test list` fails the run. [CI](../../docs/guides/testing.md)
+uses plain SwiftPM tests and also builds arm64 Release.
+
+[AppData](Sources/Terminus/AppData.swift) recognises the real app by
+bundle ID or executable name. Tests get temporary files, settings and
+a separate keychain identity. Always use `AppData.settings`. Concurrent
+tests can overwrite one another through `UserDefaults.standard`.
+[AppDataTests](Tests/TerminusTests/AppDataTests.swift) checks that rule
+and protects marker files in a test home. Unset `TERMINUS_API_BASE`
+for the keychain migration test.
+
+[NearbyAccessibilityTests](Tests/TerminusTests/NearbyAccessibilityTests.swift)
+needs a trusted runner in System Settings → Privacy & Security →
+Accessibility and skips in CI. Set `signInPollS` to 0.5 for tests waiting
+for a poll. Keep the shipped 3 s when no poll should occur.
+
+## Popover and map
+
+[AppModel](Sources/Terminus/AppModel.swift) joins a matching refresh
+under ten seconds old on opening. Keep Today with the card from the same
+place even when the list arrives first. Key leave reminders by trip
+and Singapore day so a later leave time cannot announce the same trip twice.
+
+[MapWindowTests](Tests/TerminusTests/MapWindowTests.swift) drives a real
+MLNMapView. Always give a fit-to-bounds call a completion block. MapLibre
+calls it unconditionally when already at the target. Keep the camera
+correction guarded against triggering itself. Drop the background layer
+when streets load because Metal paints it over their fills.
+
+The Mac passes paper-coloured casings and the stops' own source for names
+to the shared MapLayers builder. The iPhone passes different options.
+Edit linked sources under [iPhone Sources](../ios/Sources), build both
+apps and follow the [sharing guide](../../docs/guides/repo-map.md).
+AppDataTests checks the Mac side of conditional code and LangTests reads
+the links too. Add each `L("English %@", value)` translation to
+[Localizable.strings](Support/zh-Hans.lproj/Localizable.strings).
 
 ## Where things are
 
-| | |
+| Source | Responsibility |
 | --- | --- |
 | `Sources/Terminus/Api.swift` | The API client and the answer types |
 | `Sources/Terminus/AppModel.swift` | State, refresh timing and pairing |
 | `Sources/Terminus/*View*.swift`, `Header`, `Tabs`, `Search`, `Footer` | The popover |
 | `Sources/Terminus/MapWindow.swift`, `MapData.swift`, `MapFiles.swift` | The map window: MapLibre, live buses, the street map kept on disk |
-| A symbolic link in `Sources/Terminus` (`MapData.swift`, `MapLayers.swift`, `CrashReports.swift`, `Servers.swift`, `SearchRank.swift`, `Lenient.swift`, `ApiError.swift`, `DayPlan+PutBack.swift`, `FlowLayout.swift`) | The iPhone app's file of that name, compiled into both apps: edit it under [`apps/ios/Sources`](../ios/Sources) ([ADR 0039](../../docs/adr/0039-mac-compiles-iphone-files-through-links.md)) |
 | `Vendor/MapLibre.xcframework.zip` | MapLibre Native for macOS, built by [`scripts/vendor/vendor-maplibre-mac.sh`](../../scripts/vendor/vendor-maplibre-mac.sh) from a pinned tag and commit; its SHA-256 is in `MapLibre.xcframework.zip.sha256`, which CI checks |
 | `Support/` | `Info.plist`, `Terminus.entitlements`, the app icons (stable and beta, drawn by `make-icon.swift`) and the Chinese strings (`zh-Hans.lproj`) |
 
-Releases are built, signed and packaged as a DMG on the owner's Mac by
-[`scripts/release/release.sh`](../../scripts/release/release.sh) (via
-[`scripts/release/package-mac.sh`](../../scripts/release/package-mac.sh)), signed with the
-terminus Developer ID certificate and notarised by Apple, so macOS opens a
-download without asking, and every version has the same code identity (the
-team's): macOS keeps its location permission and login item across updates.
-The device token is kept in a file only you can read
-(`~/Library/Application Support/terminus/device-token`; see `TokenStore`).
+## Signing and updates
 
-Installed copies update themselves with [Sparkle](https://sparkle-project.org)
-(`Sources/Terminus/Updater.swift`): every 6 hours they check
-`/download/appcast.xml`, download a new version in the background and install
-it once the popover and every window (Settings, Setup, the map) are closed (or at quit). An update installs only if its DMG is signed
-with the update key (`SUPublicEDKey` in `Support/Info.plist`) and the app is
-code signed. `TERMINUS_APPCAST=<url>` points a build at a test feed. A release build only takes
-this and `TERMINUS_API_BASE` when they point at this Mac (localhost or 127.0.0.1).
+[release.sh](../../scripts/release/release.sh) calls
+[package-mac.sh](../../scripts/release/package-mac.sh) to build, sign and
+notarise the DMG. Keeping the Developer ID preserves location permission
+and the login item across updates. [TokenStore](Sources/Terminus/System.swift)
+keeps the device token in the owner-only file
+`~/Library/Application Support/terminus/device-token`.
 
-Everything is signed with the hardened runtime, library validation on: the
-frameworks are re-signed with the app's Developer ID. The app alone gets the
-location entitlement the runtime needs (`Support/Terminus.entitlements`). No
-binary may link a library outside macOS; `package-mac.sh` and CI check. `SUVerifyUpdateBeforeExtraction` makes Sparkle check the DMG's
-signature before opening it. Releases also sign the appcast, so a later
-version can set `SURequireSignedFeed`.
+### Local and release signatures
 
-`./build.sh` signs with that certificate too if it's in your keychain, and
-ad-hoc otherwise (or with `SIGN_IDENTITY`, and `SIGN_KEYCHAIN` for the
-keychain holding it). An ad-hoc build is a new identity every time, so macOS asks
-before letting it read the device token. Ad-hoc signatures carry no Team
-ID, so library validation would refuse the app's own frameworks: a local
-build gets that exception, a release never. Only a release (`PUBLISH=true`,
-from `package-mac.sh`) is timestamped by Apple, which notarisation needs;
-local builds skip it so they work offline. Sparkle's XPC services are
-dropped (they're only for sandboxed apps), and MapLibre's Intel half is
-left out, as the app is arm64 only. The beta (`CHANNEL=beta`) is its own
-app to macOS (`sh.rcn.terminus.beta`: its own permissions, login item and
-notifications) with its own site and appcast, and the same Sparkle key.
+Local builds use the certificate in your keychain when available.
+Override with `SIGN_IDENTITY` and `SIGN_KEYCHAIN`. Otherwise an ad hoc
+signature gives every build a new identity, so macOS can prompt for token
+access. Without a Team ID these builds need an exception to library
+validation to load their own frameworks. Only publishing builds
+(`PUBLISH=true`) request Apple's timestamp for notarisation, keeping
+local builds usable offline.
+
+Releases use the hardened runtime with library validation. Re-sign the
+frameworks with the app's Developer ID and give only the app the location
+entitlement. CI and packaging check for links outside system libraries.
+Omit Sparkle's sandbox-only XPC services and the Intel half of MapLibre.
+
+### Sparkle
+
+[Updater.swift](Sources/Terminus/Updater.swift) checks
+`/download/appcast.xml` every six hours. Sparkle downloads in the
+background and installs once the popover and all windows close or the
+app quits. The app needs a code signature. `SUVerifyUpdateBeforeExtraction`
+checks the DMG against `SUPublicEDKey` before opening it. Releases also
+sign the appcast in preparation for `SURequireSignedFeed`.
+
+Set `TERMINUS_APPCAST` for a test feed. Release builds accept that and
+`TERMINUS_API_BASE` only on localhost or 127.0.0.1. The beta has its own
+site, appcast, permissions, login item and notifications under
+`sh.rcn.terminus.beta`. It uses the same Sparkle key.
+
+## Icons and launch shortcuts
 
 `swift Support/make-icon.swift [beta]` draws `Support/AppIcon.icns` (or
-`AppIcon-beta.icns`, with a BETA band) from `apps/web/public/assets/mark.svg`.
+`AppIcon-beta.icns`, with a BETA band) from [mark.svg](../web/public/assets/mark.svg).
 
 `TERMINUS_OPEN=setup` (or `settings`, `map`, and in a debug build
-`popover`) opens that window at launch, for a Mac whose menu bar item is
+`popover`) opens that window at launch, useful when the menu bar item is
 hidden behind the notch.

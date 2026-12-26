@@ -1,75 +1,136 @@
 # terminus website
 
-HTML pages with Preact components, with no build step: pages import the
-modules as they are written. The Worker in [`apps/api`](../api) serves
-everything in `public/`.
+The [Worker](../api) serves [public](public) as written. Pages supply
+the HTML frame. Preact components fill placeholders using htm templates.
+There is no build step or runtime evaluation of script strings.
 
-| Page | What |
+## Run and test
+
+From the repository root, run `node apps/api/scripts/dev/dev-stub.mjs`.
+Open [localhost:8787](http://localhost:8787) and use the code printed
+for `you@u.nus.edu`. Reload to see edits. An installed shell can take a
+second launch to update. See [development](../../docs/guides/development.md)
+for screenshots and local street tiles. Without tiles, routes and stops
+still draw over a blank map.
+
+Run `pnpm --filter @terminus/web test` or `pnpm test` for the API too.
+See [testing](../../docs/guides/testing.md#website-tests) for the loader,
+happy-dom, the fake clock and CI. [web-copies.test.js](test/web-copies.test.js)
+checks values the page needs before its first reply against the API.
+Keep the map extent, route colours, location accuracy, feedback limits,
+report reasons and sky hours aligned with their sources.
+
+## Pages
+
+| Page | Purpose |
 | --- | --- |
-| [`/`](public/index.html) | Landing page |
-| [`/account`](public/account) | Sign in, import your timetable, set home and places, pair devices. Shows a live preview of your widget |
-| [`/app`](public/app) | The installed web app, with five tabs along the bottom: Now (the answer card and today), Nearby (the stops around you), Stops (what's coming at a stop, and a service's line; `app/buses.js`), the campus map (`app/map.js`) and Settings, each of the last three loaded on first open |
-| [`/pair`](public/pair) | Where a pairing QR code lands: opens the app, or shows the code |
-| [`/privacy`](public/privacy) | Privacy summary; the full policy is at [`/privacy/policy`](public/privacy/policy). Each has a Chinese copy in `zh/` |
-| [`/status`](public/status) | Whether NUS's live feed is answering, and recent outages |
-| [`/admin`](public/admin) | Operator dashboard: usage, reports and errors, and the Timelapse (`#/timelapse`), which replays a recorded day's buses on the map and exports it as a video. Opens with a passkey; adding one asks for the `HEALTH_TOKEN` (`dev` with the stub). The `TIMELAPSE_TOKEN` opens the Timelapse alone |
-| [`not-found/`](public/not-found) | The page a browser gets for an address the site doesn't have (still a 404) |
+| [Landing](public/index.html) | Install and download |
+| [Account](public/account) | Sign in, timetable import, home, places, pairing and widget preview |
+| [App](public/app) | Installable web app with five tabs |
+| [Pair](public/pair) | Open the app from a QR code or show its code |
+| [Privacy](public/privacy) | Summary and [full policy](public/privacy/policy), each with a Chinese copy |
+| [Status](public/status) | Feed availability and recent outages |
+| [Admin](public/admin) | Reports, errors, usage and Timelapse replay and export at `#/timelapse` |
+| [Not found](public/not-found) | Browser error page served with HTTP 404 |
 
-Components are written with htm's tagged templates and imported from
-`public/assets/ui.js` (Preact, its hooks, `store()`/`useStore()` for state
-several components share, and a few helpers):
+Admin uses a passkey. Adding one needs `HEALTH_TOKEN` (`dev` locally).
+`TIMELAPSE_TOKEN` grants Timelapse alone. See
+[monitoring](../../docs/operations/monitoring.md).
+
+## App navigation
+
+[The router](public/app/tabs.js) reads the URL fragment so Back and
+reload preserve the tab. [app.js](public/app/app.js) owns the switch.
+The fade swaps visible views halfway through. Cancel it if Back returns
+to the original tab and replace it if another tab wins. Cover both in
+[web-tab-back.test.js](test/web-tab-back.test.js).
+
+| Tab | Fragment | Entry point |
+| --- | --- | --- |
+| Now | `#now` or default | [Card](public/account/preview.js) and Today |
+| Nearby | `#nearby` | `NearbyArea` in app.js, with links into Stops |
+| Stops | `#buses` | [buses.js](public/app/buses.js) parses stop and line pages |
+| Map | `#map` | [map.js](public/app/map.js) drives MapLibre in effects |
+| Settings | `#settings` | [Settings](public/account/settings.js) shared with Account |
+
+Stops, Map and Settings load on demand. Accept tab presses while
+`/api/me` is in flight. Settings waits for identity before reading the
+profile. On a 401 stop the tabs before clearing the account. An iPhone
+Home Screen install has its own cookies. Enter the sign-in code there
+because an emailed link opens Safari. A shared NUSMods link opens
+Settings with the input filled and waits for confirmation.
+
+## Add a component
 
 ```js
-import { html, useState } from '/assets/ui.js';
+import { html } from '/assets/ui.js';
 import { t } from '/account/dom.js';
 
 export function Saved({ label }) {
-  const [open, setOpen] = useState(false);
-  return html`<button class="btn" onClick=${() => setOpen(!open)}>${t('Saved as {0}', label)}</button>`;
+  return html`<span>${t('Saved as {0}', label)}</span>`;
 }
 ```
 
-The pages' own HTML is the frame (head, header, footer, the landing page's
-text); each script draws into a placeholder in it. The account page and the
-web app share Settings (`account/settings.js`), the card
-(`account/preview.js`) and the profile (`account/profile.js`).
+Use [ui.js](public/assets/ui.js) for Preact, hooks and shared state.
+Replace a `store()` value with a new object and subscribe with `useStore()`.
+Keep one [profile](public/account/profile.js) across components. Use
+[site.css](public/assets/site.css) for shared colours and type. On wide
+screens [useSkyEnd](public/account/sky.js) tracks everything above the
+horizon because a notice can move Today without resizing the body.
 
-`public/assets/site.css` holds the colours and type shared by every page, and
-`public/assets/shots/` has the screenshots. `public/vendor/` has Preact and
-htm (`scripts/vendor/vendor-preact.sh`), MapLibre GL JS and the PMTiles reader
-(`scripts/vendor/vendor-map.sh`), and Mediabunny for the timelapse's video export
-(`scripts/vendor/vendor-mediabunny.sh`), copied from npm and never edited by hand.
-`public/sw.js` keeps the app, and the map once opened, for offline; a test
-fails if a module the app loads at startup isn't on its list.
+Add each English key to [zh.js](public/assets/zh.js).
+[web-i18n.test.js](test/web-i18n.test.js) catches missing translations
+and English in templates. For a sentence containing trusted link markup
+use `Rich`. For a button or variable node use `Fill` with
+`t('… {0} …', MARK)`. Keep variable data out of raw HTML. Use
+`announce` for a short change in meaning. A ticking card would otherwise
+make a screen reader repeat the whole answer.
 
-## Run it
+## Loading and offline updates
 
-```bash
-node apps/api/scripts/dev/dev-stub.mjs   # from the repo root, then open http://localhost:8787
-```
+1. List every initial module in the page's `modulepreload` links. Each
+   level discovered late costs another network round trip. Load the
+   modules a deferred view needs together with `import()`. A failed
+   import needs a fresh URL to retry ([ADR 0021](../../docs/adr/0021-web-app-loading.md)).
+   Leave the landing and account fonts out of preload to avoid delaying
+   first paint. Chinese pages get a preload header for the dictionary.
+2. Add new app modules, including deferred ones, to `SHELL_FILES` in
+   [sw.js](public/sw.js). Deploy computes the hashes. [shell.ts](../api/src/site/shell.ts)
+   supplies them to the service worker. An install waits for every file
+   to match and keeps each open page on one shell. The next launch uses
+   the update ([ADR 0030](../../docs/adr/0030-kept-shell-first.md)).
+   Check [web-sw.test.js](test/web-sw.test.js) and
+   [web-sw-worker.test.js](test/web-sw-worker.test.js).
+3. Vendor dependencies only through the pinned [vendor scripts](../../scripts/vendor)
+   for Preact and htm, MapLibre and PMTiles, or Mediabunny. Check
+   [SHA256SUMS](public/vendor/SHA256SUMS). Keep map library versions in
+   [map-files.js](public/app/map-files.js). The [CSP](../api/src/http.ts)
+   permits blob workers only on Admin for video export.
 
-The stub serves these files straight from disk, so a reload shows your change.
-Sign in as `you@u.nus.edu` with the code the stub prints. On the map, the stub
-drives three fake buses round each route. For the map's labels, put the fonts
-and icons in `dev/map/` (`scripts/map-tiles.sh --dry-run`, then copy
-`build/map` there); without a map file the streets stay blank, but routes and
-stops draw.
+### The first card
 
-## Test it
+Before a service worker controls the page, [early.js](public/app/early.js)
+can start the launch requests before the module graph arrives. Consume
+them once in `takeEarly`. [timing.js](public/app/timing.js) schedules Now
+every 30 seconds while visible and Today at most every two minutes in
+ordinary polling. Check changes with [web-timing.test.js](test/web-timing.test.js).
+[pressed.js](public/app/pressed.js) keeps a pending removal or Undo ahead
+of lists requested before the change. Test a late reply as well as a
+failed write.
 
-```bash
-pnpm --filter @terminus/web test   # or pnpm test from the root, for the API's too
-```
+### Cache boundaries
 
-The tests in `test/` load the site's modules under Node (`_web.mjs` maps
-`/assets/...` to `public/` and gives every test a browser's `window`,
-`document`, `history` and `localStorage`, so the modules run their
-top-level code as they do on a page, with no checks for Node) and render
-pages in happy-dom (`_dom.mjs`). Some
-read the API's real campus data from `apps/api/src`, and the answers every
-client is held to from the root's `fixtures/`. A value the website needs
-before it has asked the server anything (the map's extent, the
-location accuracy it sends, the feedback note's length, the report's
-reasons, the route colours, the sky's hours) is a copy of the API's,
-and a test imports the API's and fails when the two differ
-(`web-copies.test.js` and others).
+The shell opens immediately. Identity, card and day go to the network
+first. Keep answers separate by destination and place. A cached reply
+carries `x-terminus-cached`. Use it with the server Date for clock skew,
+dim old times and fall back to [the offline plan](public/app/offline.js).
+Sign-out, deletion and 401 invalidate saved replies. Check ownership again
+after a fetch because another tab can change accounts meanwhile.
+
+Cache only JSON for campus data to exclude captive portals. Revalidate
+with the ETag after an hour. The Cache API cannot store a 206, so keep
+the whole street archive and serve ranges from it. Let the map draw
+before the full download and use `no-store` so Chromium won't stall range
+requests behind it. Skip the download under Data Saver. Advance downloads
+require known Wi-Fi or Ethernet and an idle connection. Defer the weekly
+check on known mobile data.

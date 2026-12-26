@@ -13,30 +13,11 @@ NUS's bus feed on everyone's behalf:
 
 ## Working on it
 
-Setup, the dev stub and pointing an app at it are in the
-[README's Quickstart](../README.md#quickstart) and
-[Clients](../README.md#clients). The project's conventions (golden answers,
-endpoint specs, additive-only migrations, and English and Chinese for every
-string a user reads) are in [CLAUDE.md](../CLAUDE.md), written for agents
-and people alike.
-
-What CI runs ([`workflows/ci.yml`](workflows/ci.yml), and
-[`workflows/apple.yml`](workflows/apple.yml) for the Mac and iPhone), so you
-can run it first:
-
-```bash
-pnpm check && (cd apps/api && pnpm exec cf deploy --dry-run)
-pnpm lint && pnpm format:check
-for f in $(find apps/web/public -name '*.js'); do node --check "$f" || exit 1; done
-(cd apps/android && ./gradlew :app:ktfmtCheck :app:lintStableDebug :app:testStableDebugUnitTest :app:compileBetaDebugKotlin)
-(cd apps/android && ./gradlew :app:assembleStableRelease :app:assembleBetaRelease)
-scripts/format-swift.sh --check && (cd apps/macos && swift build && swift test && swift build -c release --arch arm64)
-```
-
-`cf deploy --dry-run` only bundles; it sends nothing. `pnpm install` sets up
-a pre-commit hook that formats your staged JS, TS, JSON and Swift. It skips
-Kotlin, so run `pnpm format:all` before you push: CI fails on unformatted
-code.
+1. [Start the site with fake buses](../docs/guides/development.md).
+2. Find the relevant [guide and client README](../docs/README.md).
+   Read the [project rules](../CLAUDE.md) and [feed limits](../docs/operations/feed-limits.md).
+3. Run `pnpm lint` and `pnpm check`. Follow [the testing guide](../docs/guides/testing.md)
+   for formatting, CI and the platforms you touch.
 
 ## Sending a change
 
@@ -51,7 +32,7 @@ use your git identity and never anyone else's.
 
 ## Before you open a PR
 
-- CI passes: the commands above.
+- CI passes for the affected platforms.
 - Tests for API changes, checked to fail without the fix.
 - Screenshots for UI changes, light and dark where it differs.
 - Both languages for any new text.

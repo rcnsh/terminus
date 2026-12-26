@@ -1,13 +1,41 @@
-# A CI job holds secrets or a push token, or runs outside code, never both
+# Separate CI jobs by what they can access
 
-Anything running in a GitHub Actions job can read every secret mapped into it, whichever step the secret is given to, and a job that runs npm packages or Gradle plugins runs code nobody here wrote. So the workflows that hold something worth stealing are split into jobs by what each holds, and the data passes between them as an artifact checked against hashes the first job wrote to its outputs (only that job can set them, so nothing else in the run can swap the files).
+A package or Gradle plugin can affect later steps in its job. Keep it
+away from feed secrets and push tokens. Combining jobs or retaining
+checkout credentials would give every dependency that access.
 
-- **scrape.yml** (the weekly data): `scrape` has the feed and DataMall secrets and `TERMINUS_SCRAPE_TOKEN`, runs only this repo's standard-library Python, and can't push; `test` runs the npm dev dependencies with no secrets; `commit` can push and runs no npm code; `heartbeat` holds only `HC_SCRAPE_URL` and runs only curl. The data is compared with what's committed before any dependency is installed, so none can change the answer, and the suite gates the commit: a bad graph is worse than a stale one. The commit goes onto the exact commit that was scraped and tested, never rebased, which would put untested code under the new data.
-- **android-deps.yml** (Dependabot's Gradle PRs): `generate` runs Gradle, and with it the new versions' plugin code, with a read-only token; `commit` holds `DEPS_TOKEN` (a Dependabot secret: a fine-grained token with Contents read and write on this repository only) and runs no Gradle. It pushes only the four dependency files, only when no hash already listed changed, every new one matches its repository's own checksum and no aapt2 jar is missing, and only onto the commit they were generated from. The checker is the branch's copy, set aside before the artifact arrives. It runs only for Dependabot's own pushes: Dependabot secrets reach only those runs, and its own push, made as the token's owner, doesn't start it again.
-- **map-tiles.yml**: the R2 token is a secret of the `release` environment, which waits for a reviewer, so only a job that names it can read it, not every workflow, as a repository secret would allow. The build step downloads and cuts the map without it; the upload step, which downloads nothing, gets it.
+## Data and dependencies
 
-A job that pushes does it the same way each time. The checkout keeps no token (`persist-credentials: false`), and the push step alone gets it, as an `http.extraheader` for that one command. `.git/config` is fingerprinted straight after checkout and checked again before the push, so nothing unpacked since (the artifact, say) can point the push elsewhere (a proxy, an `insteadOf`) or add a filter. git runs with no hooks and none of the runner's global or system config. The push is by commit hash and a fast-forward only: if the branch moved, GitHub refuses it, and the run says to run it again or leaves it to the newer push. The probe workflows' inputs are split unquoted into one argument per stop or service, so each must be a plain code that can't pass an option or a glob, checked again after `--` by the script.
+Pass files between jobs as artefacts. Verify against hashes from the
+producing job’s outputs so another job cannot substitute its files.
 
-**apple.yml** holds no secret, but it skips the Mac and iPhone jobs when the same inputs have passed before, and a pass is only a cache entry with the inputs' hash for a name, which any job on a branch can save. It takes one from `main`, from its own branch, and from a pull request opened by a person from a branch of this repository. A fork's or a bot's doesn't count elsewhere, since code nobody here wrote may have saved it.
+| Workflow | Reads or generates | Verifies and publishes |
+| --- | --- | --- |
+| [Weekly scrape](../../.github/workflows/scrape.yml) | Standard-library Python with NUS, DataMall and scrape credentials. Compare data before installing dependencies. | Test with npm without secrets. Commit only on a pass, without npm. A separate curl job holds only `HC_SCRAPE_URL`. |
+| [Android dependencies](../../.github/workflows/android-deps.yml) | Gradle runs new plugin code with a read-only token. | No Gradle. Keep the branch’s checker aside before downloading. Allow only the four dependency files, unchanged known hashes, verified new checksums and complete `aapt2` jars. |
 
-Merging the jobs back into one would be simpler and was how the scrape started; so would trusting `actions/checkout`'s stored token. Both put the push token or the feed secrets in reach of every package in the lockfile.
+Only Dependabot pushes start dependency updates. `DEPS_TOKEN` is a
+Dependabot secret with Contents read/write for this repository alone.
+Its owner's push does not start another run.
+
+## Push the tested commit
+
+1. Set `persist-credentials: false`. Fingerprint `.git/config` after
+   checkout and compare before pushing to detect changed destinations,
+   proxies or filters.
+2. Disable hooks and global and system git configuration. Supply the token
+   through `http.extraheader` for the push alone.
+3. Fast-forward by commit hash. If the branch moved, rerun or let the newer
+   push take over. Rebasing would publish untested code under new data.
+
+## Other trust boundaries
+
+- [Map tiles](../../.github/workflows/map-tiles.yml) use a reviewer-gated
+  `release` environment. Build and verify the map before passing the R2
+  token to the upload step. These steps share a job.
+- Probe workflows split input into arguments. Accept only plain stop or
+  service codes, with no options or globs. Validate again after `--`.
+- [Apple builds](../../.github/workflows/apple.yml) may reuse a pass
+  keyed by input hash. Any job on a branch can write a cache entry.
+  Trust the same branch, `main` or a human’s in-repo PR. A bot or fork
+  cannot establish a pass for other branches.

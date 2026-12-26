@@ -2,8 +2,8 @@
 
 Every call terminus makes to NUS's shuttle feed and LTA DataMall, and the
 limits on each: the detail behind rule 2 in CLAUDE.md.
-`test/feed-limits.test.js` holds the floors, and ADR 0003 and ADR 0004 the
-reasons.
+[Tests](../../apps/api/test/feed-limits.test.js) enforce the minimums.
+See [the decisions](../adr/README.md) for the reasons.
 
 ## What is prohibited
 
@@ -28,60 +28,37 @@ a one-class day hides its cost.
 
 ## On request
 
-Arrivals are cached 15 s per stop
-(`TTL.arrivalsMs`; Today's list takes a copy up to 120 s old for its later
-classes, `TTL.laterArrivalsMs`), live buses 5 s per service (`TTL.busesMs`), all in
-`src/config.ts`. Never lower these, poll in bulk, or scan for endpoints.
-Upstream failures back off (`failMemoS`, `breakerS`): a refused version
-or key, a 429 or 5xx from a NUS host, or no answer at all (a timeout,
-a failed connection), opens the breaker; a failed token mint isn't
-tried again for `failMemoS`; a refused call is retried once, with a
-token minted at most once a minute (`remintGapS`). The cache is per
-Cloudflare data centre, so a miss asks the feed gate
-(`src/feeds/feedgate.ts`, one Durable Object per stop or service) first: one
-call per key per window across every data centre. Don't route a feed
-call around it. The same goes for LTA DataMall, the public buses' feed (`src/feeds/lta.ts`):
-one call per stop per 15 s, through the same cache
-(`src/feeds/edgecache.ts`).
+Send ordinary requests through the [edge cache and gate](../internals/feeds.md).
+A cache miss asks one Durable Object per stop or service to enforce the
+window across data centres. Never bypass it. Use the [dev stub](../guides/development.md)
+to count calls.
 
-On failure the cache serves a stale answer if one exists (up to
-`staleMaxS`), and a failed stop isn't asked again for `failMemoS`.
+### Cache and retry windows
 
-Why each `TTL` value is what it is:
-- `arrivalsMs` (15 s): NUS works a stop's times out only every 35 to 40 s
-  (`scripts/probes/probe_arrivals.py`), so a shorter window adds calls and
-  no fresher times.
-- `laterArrivalsMs` (120 s): how old a kept copy may be for a `later` row
-  of Today's list (`dayPlan`), shuttles and public buses alike; the card and
-  the list's `next` row keep the 15 s. The clients keep a list two minutes,
-  so a later row on a screen was that old already (ADR 0035). While NUS
-  answers, it only spares calls: with no copy that young, the row goes
-  through the same cache, gate, back-off and breaker as any other, and the
-  gate's own window stays 15 s. When NUS is down, a row that took a copy
-  hasn't found that out, so the breaker opens on a later request instead:
-  counted on 23 December 2026, another account's four calls where there had
-  been the row's one.
-- `busesMs` (5 s): the feed moves a bus every 15 to 20 s
-  (`scripts/probes/probe_buses.py`); asking every 5 s sees each move
-  within 5 s, and the map glides between them.
-- `staleMaxS` (300 s): past it the edge cache entry expires and a dead
-  upstream is an error, not an old answer.
-- `failMemoS` (20 s) covers a stop, a service's buses, a public stop and a
-  token mint, so an outage never turns every request into another call.
-  `breakerS` (60 s) quiets the whole feed after a refused version or key,
-  a 429, a 5xx or no answer.
-- `remintGapS` (60 s): at most one fresh token per data centre after a
-  refusal. `versionMemoMs` (60 s): a version written to
-  `config:appVersion` is live everywhere within it, one written to
-  `config:minClient` within about six minutes, `KV_COPIES` on or off (internals.md, "Oldest app
-  still served").
-- `upstreamTimeoutMs` (5 s) per call, so a hung NUS can't hang a widget;
-  `staleRaceMs` (2.5 s), how long to wait for a fresh answer when a stale
-  one is ready.
-- `tokenSkewS` (60 s) comes off a token's lifetime, so it is refreshed
-  before it expires rather than racing it; `tokenDefaultS` (1 hour) is the
-  lifetime of a token whose JWT carries no `exp`. The uNivUS version string must track the Play Store; KV
-`config:appVersion` overrides the secret.
+These are the minimums in [config.ts](../../apps/api/src/config.ts).
+See [feed observations](../reports/feed-observations.md) for the measurements.
+
+| Setting | Window | Applies to |
+| --- | --- | --- |
+| `arrivalsMs` | 15 s | Each NUS or LTA stop, including the card and the next class. NUS recalculates roughly every 35–40 s. |
+| `laterArrivalsMs` | 120 s | A local copy for a later class in Today, on either feed. A miss uses the 15 s gate. |
+| `busesMs` | 5 s | Live positions per service. Buses move in the feed about every 15–20 s. |
+| `staleMaxS` | 300 s | Oldest fallback on failure. After expiry report an error. |
+| `staleRaceMs` | 2.5 s | Wait for fresh arrivals when a stale copy is ready |
+| `upstreamTimeoutMs` | 5 s | Each upstream call |
+| `failMemoS` | 20 s | Pause a failed stop, service or token mint |
+| `breakerS` | 60 s | Pause after a refusal of the version or key, 429, auth 5xx, timeout or connection failure. A shuttle endpoint's 5xx pauses only that endpoint. |
+| `remintGapS` | 60 s | At most one fresh token per data centre after a refusal. Retry once only for a recoverable session refusal. |
+| `tokenSkewS` | 60 s | Subtract from token lifetime to refresh before expiry |
+| `tokenDefaultS` | 1 hour | Token lifetime if JWT has no `exp` |
+| `versionMemoMs` | 60 s | Refresh `config:appVersion`, which overrides the secret and must track the Play Store |
+
+Allow about six minutes for a [minimum client version](configuration.md#oldest-app-still-served)
+change with or without `KV_COPIES`.
+
+A later row that reuses a board cannot detect an outage. This can delay
+the breaker. On 23 December 2026 another account made four calls where
+the row would have made one. See [ADR 0035](../adr/0035-later-classes-from-a-kept-copy.md).
 
 ## The timelapse recorder, the one poller
 
@@ -98,7 +75,6 @@ polls the NUS feed on a schedule rather than on request. Its limits:
 - **Kill switch:** KV `config:timelapse` = `off` stops it within a round,
   without a deploy. Otherwise the `TIMELAPSE_ENABLED` var applies: on for
   the stable site, off for the beta, off when unset.
-
 - **Back-off:** after a round in which no service answered, the next
   waits 2, 4, then 8 times as long.
 
@@ -134,7 +110,7 @@ spell needn't wait for KV (ADR 0036). `kv-copies.test.js` holds it to that.
 Don't add anything to it. A site has it only while `KV_COPIES` is on there,
 because a Worker from before it would run the whole 15-minute cron every 2
 minutes: 30 more health checks of NUS and of LTA an hour. Rolling back past
-it is in [releasing.md](releasing.md).
+it is in [deployment](deployment.md#settings-copies-and-the-two-minute-trigger).
 
 ## The probes, by hand only
 

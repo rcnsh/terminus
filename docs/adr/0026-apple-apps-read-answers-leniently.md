@@ -1,19 +1,35 @@
-# The iPhone and Mac apps read answers leniently, on the server's clock
+# Decode Apple answers leniently and use the server clock
 
-The server words every answer (ADR 0001), and it changes faster than apps update: a field is added, a list gains a kind this version doesn't know. A strict decoder fails the whole answer on one field it can't read, and every screen of every older version goes blank at once. So the iPhone app's answer types (`Sources/Shared/Answer.swift`, `Boards.swift`) require only what a screen can't do without. One element that doesn't decode is left out of its list (`Lossy`, `lenientList`), a whole number that comes as 95.5 is rounded (`lenientInt`), a card kind it doesn't know reads as `trip`, and a field it can't read is nil, never the whole answer with it. The exception is a journey whose bus is there but can't be read: that throws, so the app shows no journey rather than the wrong one (a walk). Because lenience would hide a part that stopped decoding, `GoldenTests` checks that every part each golden answer sends comes through. The answer's bytes are kept beside it (`NextAnswer.raw`) and sent with "Is this wrong?".
+The Worker changes faster than installed apps. An unexpected number such
+as a walk of 95.5 seconds once made a whole answer look offline. Both apps
+now use [shared decoding helpers](../../apps/ios/Sources/Shared/Lenient.swift)
+with their own answer types.
 
-The profile is edited the same way: as JSON (`[String: Any]`), not a typed struct, so fields this version doesn't know survive a save. Every change goes through `Api.changeProfile`: read with its ETag (or start from the copy and ETag the map already holds), change, save with `If-Match`; on a 412 (another device, or another part of the app, saved in between) read again and make the change again, so a pin added on Stops never undoes a favourite added on the map. A class change made again finds its class where it moved to, never the one now at its old place. Settings carries the profile across actors as bytes, since a dictionary of `Any` isn't `Sendable`.
+## What to keep
 
-Times in answers (departures, leave-bys, `staleAt`) are the server's, and a phone clock a minute out would count them down a minute out. So the app learns the difference from the HTTP `Date` header of uncached API responses (`ServerClock`): only `no-store` ones, since a cached answer carries the time it was first sent; compared with the middle of when the request was sent and the answer came, plus half a second because `Date` drops its fraction; and ignored under 3 s, which is noise. Wherever a server time is compared with now, now is `ServerClock.now`. The Live Activity's and the widgets' own ticking times run on the phone's clock, so their ranges are moved by the skew, taken from one clock reading for both ends and never with an end before the start (`Text(timerInterval:)` can't take one). Times are shown in Singapore's zone whatever the phone's is set to, in the account's 12- or 24-hour choice (`Clock`, kept in the app group for the widgets), and written as the server's `clockMin` writes them ("6:36 PM", 下午 6:36), not in the phone's region's style ("6:36 pm" in British English), so a time the app writes matches the card's beside it.
+Drop a bad list element, round a fractional integer and ignore an unreadable
+optional field. Keep the few fields essential to a screen mandatory.
+[Golden tests](../guides/testing.md#api-tests-and-shared-answers) check
+every expected part so a broken decoder cannot silently lose data.
 
-We considered strict `Codable` types, which make a new field a crash or a blank screen for every older version, and the phone's own clock, which is wrong by however far the phone is out.
+- **iPhone.** An unknown card kind falls back to a trip. If a bus was
+  present but unreadable, discard the journey. A missing bus would turn it
+  into a walk. Keep raw answer bytes for feedback.
+- **Mac.** Unknown phase or quality gives a grey indicator and no reminder.
+  Discard replies and in-progress setup edits belonging to a previous session.
+- **Profiles.** Preserve unknown JSON fields across saves. On a conflicting
+  edit reread the profile and reapply the change to the intended item,
+  even when a class has moved in the list.
 
-The Mac app does the same, in answer types of its own:
+## Which clock to use
 
-The Mac decodes every answer leniently. Only `label` is required in `/api/me/next`, `kind` in its card, the stop in a Nearby stop and the four names in a destination; every other field is read on its own, and a list drops the elements it can't read (`lenientList`, `lenientInt`, `Lossy`, which are the iPhone's, compiled from its `Lenient.swift` through a link: ADR 0039). A newer server adds fields and an older one lacks them, and a strict `Codable` read turned one odd field (a walk time sent as 95.5, a phase this version doesn't know) into "Offline" for the whole answer. `AnswerTests.everyGoldenAnswerDecodes` holds the other side: each part a golden sends must come through, so a lenient read can't hide a real change in shape. A phase or quality this version doesn't know is neither a trip under way nor live: the dot is grey and no reminder is scheduled for it. The profile is kept as JSON rather than decoded, so fields this version doesn't know survive a save.
+Use `Date` from `no-store` responses. Cached replies carry an old time.
+Ignore offsets under three seconds. The iPhone compares with the request
+midpoint and allows half a second for the header's rounding. Shift widget
+and Live Activity timer ranges together, keeping the end at or after the start.
+Display Singapore time in the rider's clock format, even if the device
+uses another time zone.
 
-Times in answers are the server's, so the Mac counts them down on the server's clock (`ServerClock`), not its own: a Mac clock a minute out would count every leave-by a minute out. The skew is learned from the HTTP `Date` header of uncached (`no-store`) API responses, since a cached one carries the time it was first sent, and anything under 3 s is taken as `Date`'s one-second steps and the trip there, not a wrong clock. Every clock time is shown in Singapore's zone (`TimeZone.campus`), whatever the Mac is set to, because the server words class times and arrivals in it, and in the account's 12- or 24-hour choice (`Clock`), kept on the Mac so the menu bar has it before the profile loads.
-
-Every reply is also checked against the sign-in it was asked for: `AppModel.session` moves whenever the token changes, and a reply to a request made with the old one is dropped, not shown for the new account. Setup and Settings windows stay open across a sign-in, so `SetupModel` keeps the session it loaded for and refuses edits until the new account's setup has loaded.
-
-We considered strict decoding with a version check, which fails the same way the first time the server moves ahead, and trusting the Mac's clock, which is wrong on exactly the Macs where it matters.
+Strict decoding with a version check would still fail on an independently
+updated field. Trusting the device clock would move every leave-by on a
+device with incorrect time.

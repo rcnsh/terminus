@@ -1,7 +1,13 @@
-# terminus.run is the address; terminus.rcn.sh is the backup
+# Keep the old domains for older apps
 
-The apps' address flipped several times in October 2026 (7a275cc5, 3e924176, 98bdba11, 69c79c80). The deciding question turned out to be which domain goes with the project if someone else takes it over: terminus.run does, rcn.sh (the owner's own) doesn't (39e46e2e). So the apps, links and the Mac's update feed use terminus.run. A request that never reached the server (no DNS, refused connection, TLS reset, as NUS Wi-Fi once did) is tried once at terminus.rcn.sh. Both addresses stay attached to both Workers for older apps, and the remaining `rcn.sh` strings in the repo are deliberate.
+The project can take `terminus.run` with it on handover. The owner's
+`rcn.sh` stays with the owner. A fallback that sends a session token to
+the old domain would cross that boundary.
 
-From 3.6.0 the apps have no backup address (the fallback code stays, with nothing to fall back to). Filters that refused terminus.run reclassified it, and an app that sends its token to rcn.sh would keep doing so after a handover, when rcn.sh is no longer the project's. The old address stays attached until no app before 3.6.0 is seen, then can be detached.
+During the move, a connection failure on campus could prevent every
+request to the new domain. A single fallback kept apps usable until
+network filters reclassified it. From 3.6.0 the apps have no backup.
+Older builds still need both domains attached.
 
-A test address has no backup: an app pointed at a local or mistyped address would otherwise send its token, and its writes, to the real site as soon as that address didn't answer.
+Never fall back from a test or mistyped address. It could send a test
+write to a live account. [Current routing](../operations/addresses.md)

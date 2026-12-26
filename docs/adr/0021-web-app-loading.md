@@ -1,5 +1,7 @@
 # A failed module is retried at a new address, and what the first paint needs isn't a module
 
+[Decision 0030](0030-kept-shell-first.md) supersedes the network-first launch policy.
+
 With no bundler (ADR 0009), what reaches the browser is the files themselves, and two choices about how they load look odd without the reason. A third, asking the network before the kept copy, was superseded by ADR 0030.
 
 Vendored files carry their version in their folder's name; the `@` there is written `%40`, since Cloudflare's static assets redirect the `@` form and that cost a round trip per file. A newer `app.js` makes the rail's element itself when an older `/app/` has none (`railRoot`), rather than drawing into nothing.

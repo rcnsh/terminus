@@ -1,16 +1,22 @@
-# The website has no human check; the rate limits are the defence
+# Remove the web sign-in challenge
 
-The website's two ways in used to ask Cloudflare Turnstile for a token first: `POST /api/auth/login` (an emailed code) and `POST /api/auth/anon/web` ("Use terminus without an email"). The apps' routes for the same two things, `/api/auth/app/start` and `/api/auth/anon`, never could. They are in the public API docs and are held by the limits alone: 10 emailed codes and 60 new accounts a minute per address (`RL_AUTH`, `RL_ANON_IP`), 300 new accounts a minute over all (`RL_ANON`), 30 sign-in emails a minute over all, since split (ADR 0038) (each counted per Cloudflare location, and only roughly) with a cooldown and a budget per mailbox and the blocklist (`RL_MAIL`, `requestLink`), and the 60-day sweep of unused accounts. So the check stopped only a bot that drove the web form itself. Anyone after accounts or emails in bulk went round it.
+Turnstile could leave a user unable to sign in without explaining why.
+On the same phone a managed challenge took about 25 seconds. Verification
+also brought a third party onto the page and added a network trip. The
+native sign-in routes already operated without a browser challenge.
 
-It cost real people more than that was worth. As an invisible widget it gave a browser Cloudflare doubted no token and no words, so that person could not get in at all: the owner's own phone, on the released site. As a managed widget the same phone waited about 25 s for its token while setup sat waiting for the account. The account call a browser waits on took 378 ms in the Worker against 14 to 19 ms for the apps' call beside it; the difference is the siteverify round trip. It was also a third party's script and frame on the sign-in page, with the visitor's IP address passed to it.
+The website uses JSON requests and rate limits. Older cached pages can
+still fetch `/api/auth/config` and receive a null site key. The server
+ignores an old `turnstile` field.
 
-So the check is gone: the page loads nothing from Turnstile, the Worker asks it nothing, and the config and the CSP do not name it. Two things stay for sign-in pages already open in a tab or kept by a service worker. `GET /api/auth/config` answers `{ "turnstileSiteKey": null }`, which such a page asks before it signs anyone in. And a `turnstile` field in the body of either route is ignored.
+## Trade-off
 
-What gets weaker: a script driving the web form from many addresses now meets only the overall limits, as one calling the apps' routes always has. The one that matters is the website's emailed sign-in, where codes asked for to made-up mailboxes use up the emails. ADR 0038 splits those, so such a flood no longer shuts out anyone who has an account: it can use up what new addresses share, 30 a minute and 300 a day. The Worker logs each time a share's minute is spent (`sign-in emails are at their overall limit`), and the cron emails the operator about a flood. If it goes on, the answer is to bring the check back. Starting without an email is not affected: it sends no mail, and its overall limit is the one the apps share. What each new account can store is bounded, the profile at 16 KB and the two stores that grow by count at a number for each account: see "What one account with no email can make D1 hold" in docs/internals.md.
+The form loses a barrier to automation. [Separate email allowances](0038-sign-in-emails-in-shares.md)
+limit the impact on existing accounts. Anonymous setup sends no email.
+See [account storage](../operations/monitoring.md#storage-per-anonymous-account)
+and check operator alerts for a sustained flood.
 
-With no token, `/api/auth/anon/web` takes a JSON body only. A form on another site cannot send one, which is what stops such a form giving a visitor a fresh empty account in a browser too old to send `Sec-Fetch-Site`.
-
-To bring the check back:
+## Restore the challenge if needed
 
 1. Revert these commits, newest first:
    - `docs: the website's human check is gone, not switched off`
@@ -23,7 +29,7 @@ To bring the check back:
 
 A sign-in page loaded before that deploy has no way to show the check, so it is refused until it is reloaded.
 
-We considered:
+## Alternatives
 
 - Keeping the check on the emailed code alone: the apps' `/api/auth/app/start` sends the same email with no check.
 - Keeping the code, switched off by one word of config: that is how it was first turned off, and it would bring the check back sooner. But it is a page's worth of code and tests for a widget nobody sees, which every change to sign-in would have to keep working.

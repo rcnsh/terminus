@@ -36,7 +36,7 @@ const USAGE = `usage: node scripts/probes/eta_backtest.mjs [--recording f.jsonl]
   --recording     what record_eta.mjs wrote: the map's buses and the boards, from a live site
   --day           a timelapse recorder day from R2, with --predictions: the feed's predictions
                   for it from Analytics Engine (JSON lines of {t, svc, plate, stop, etaS}, or the
-                  SQL API's reply as it comes; the query is in docs/eta-model.md)
+                  SQL API's reply as it comes; the query is in docs/internals/eta-model.md)
   --split         with one Singapore day, the share of its time that trains (the rest tests);
                   with two days or more the last day tests and the rest train
   --walk-from     each day from this date on is tested on a model fitted on the 28 days before it

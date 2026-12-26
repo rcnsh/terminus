@@ -1,3 +1,9 @@
-# The Mac keeps its device token in a private file, not the keychain
+# Keep the Mac device token in a private file
 
-The Mac app is signed with a self-signed certificate and has no Apple Team ID, so the keychain knows each version only by its code hash and asked for the token after every update (3aefdebb). The token is kept in `~/Library/Application Support/terminus/device-token` instead (mode 0600, in a 0700 folder, swapped in atomically) (b94b67f6). Moving it back into the keychain needs a Developer ID first.
+With self-signed builds, Keychain identified each update by its code
+hash and prompted for the token again (3aefdebb). The Mac stores the
+token atomically in a mode 0600 file inside a 0700 directory (b94b67f6).
+
+Published Mac builds now use Developer ID. The file remains the storage
+contract. Check [data isolation and signing](../../apps/macos/README.md)
+before changing it or testing a migration.
