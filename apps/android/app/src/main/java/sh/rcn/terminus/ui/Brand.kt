@@ -125,8 +125,8 @@ fun BrandMark(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun TabHeader(content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+fun TabHeader(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 }
 
 @Composable

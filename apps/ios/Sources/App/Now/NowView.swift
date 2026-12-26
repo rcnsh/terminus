@@ -8,6 +8,8 @@ struct NowView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.windowWidth) private var width
     @Environment(\.windowShort) private var short
+    @Environment(\.arrival) private var arrival
+    @Environment(\.accessibilityReduceMotion) private var still
     private let sky = SkyClock.shared
     @State private var locator = Locator.shared
     @State private var searching = false
@@ -32,6 +34,8 @@ struct NowView: View {
     var body: some View {
         let phase = sky.phase
         let p = SkyPalette.of(phase, dark: scheme == .dark)
+        let above = arrival.waits && !still
+        let drops = still ? Motion.calm : Motion.drawer(560)
         GeometryReader { outer in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -40,10 +44,10 @@ struct NowView: View {
                             if short {
                                 Spacer().frame(height: 10)
                             } else {
-                                header
+                                header.arrives(0)
                             }
-                            if noticesAt == .sky { notices }
-                            chips
+                            if noticesAt == .sky { notices.arrives(1) }
+                            chips.arrives(2)
                             if searching {
                                 NowSearch { searching = false }
                                     .padding(.top, 12)
@@ -55,6 +59,7 @@ struct NowView: View {
                             let shows = NowShows.of(app, now: ServerClock.now)
                             VStack(alignment: .leading, spacing: 0) {
                                 Room(height: shows.room, phase: phase, scrolled: scrolled)
+                                    .arrives(lasts: 320, starts: 260)
                                 if beside {
                                     HStack(alignment: .top, spacing: Self.halvesGap) {
                                         NowHead(shows: shows, now: ServerClock.now).frame(maxWidth: .infinity, alignment: .leading)
@@ -69,13 +74,17 @@ struct NowView: View {
                                     if short {
                                         LowHorizon(palette: p, phase: phase)
                                     } else {
-                                        Horizon(road: shows.road, palette: p, phase: phase, scrolled: scrolled)
+                                        Horizon(road: shows.road, palette: p, phase: phase, scrolled: scrolled, coming: above ? 1 : 0)
+                                            .animation(Motion.out(800, after: 420), value: above)
                                     }
                                 }
+                                .visualEffect { content, place in content.offset(y: above ? -place.frame(in: .global).maxY : 0) }
+                                .animation(drops, value: above)
                                 .ignoresSafeArea(edges: .horizontal)
                             }
                         }
                     }
+                    .pieces(from: CGSize(width: 0, height: 12), lasts: 320, starts: 260, gap: 40)
                     .skyInk(light: p.lightInk)
                     .background(alignment: .top) {
                         VStack(spacing: 0) {
@@ -83,6 +92,8 @@ struct NowView: View {
                             Rectangle().fill(p.gradient)
                         }
                         .padding(.top, -1000)
+                        .visualEffect { content, place in content.offset(y: above ? -place.frame(in: .global).maxY : 0) }
+                        .animation(drops, value: above)
                         .ignoresSafeArea(edges: .horizontal)
                         .accessibilityHidden(true)
                     }
@@ -91,20 +102,21 @@ struct NowView: View {
                         HStack(alignment: .top, spacing: Self.halvesGap) {
                             VStack(alignment: .leading, spacing: 0) {
                                 card
-                                goLater
-                                if noticesAt == .underCard { notices(under: true) }
+                                goLater.arrives(3)
+                                if noticesAt == .underCard { notices(under: true).arrives(3) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             VStack(alignment: .leading, spacing: 0) {
                                 if hasDay, let day = app.day {
-                                    TodayPart(day: day, top: 0)
+                                    TodayPart(day: day, top: 0).arrives(4)
                                 } else if app.dayPane != .blank {
-                                    DaySkeleton()
+                                    DaySkeleton().arrives(4)
                                 }
-                                footer
+                                footer.arrives(5)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        .pieces(from: CGSize(width: 0, height: 24), lasts: 380, starts: 320, gap: 55)
                         .column(width: wideColumnWidth)
                         .padding(.top, short ? LowHorizon.gap : 0)
                         .padding(.bottom, 24)
@@ -112,15 +124,16 @@ struct NowView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             card
                             if noticesAt == .underCard {
-                                goLater
-                                notices(under: true)
+                                goLater.arrives(3)
+                                notices(under: true).arrives(3)
                             }
                             if app.target == .plan, hasDay, let day = app.day {
-                                TodayPart(day: day, top: 20)
+                                TodayPart(day: day, top: 20).arrives(4)
                             }
-                            if noticesAt != .underCard { goLater }
-                            footer
+                            if noticesAt != .underCard { goLater.arrives(3) }
+                            footer.arrives(5)
                         }
+                        .pieces(from: CGSize(width: 0, height: 24), lasts: 380, starts: 320, gap: 55)
                         .column()
                         .padding(.top, short ? LowHorizon.gap : 0)
                         .padding(.bottom, 24)
@@ -472,11 +485,18 @@ private struct LowHorizon: View {
     }
 }
 
-private struct Horizon: View {
+private struct Horizon: View, Animatable {
     let road: Road
     let palette: SkyPalette
     let phase: SkyPhase
     let scrolled: CGFloat
+    var coming: CGFloat = 0
+
+    nonisolated var animatableData: CGFloat {
+        get { coming }
+        set { coming = newValue }
+    }
+
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.skyPull) private var pull
 
@@ -488,7 +508,8 @@ private struct Horizon: View {
             let shown = pulling ? Road(stop: false, bus: nil, shuttle: false) : road
             SkyDraw.horizon(
                 &g, size: size, top: 10, page: .page, p: palette, phase: phase, road: shown, far: Parallax(still ? 0 : scrolled).far,
-                scale: roadScale)
+                scale: roadScale, busComing: coming,
+                busTurn: coming > 0 ? -coming * Motion.busWheelTurns * 2 * .pi : nil)
             if pulling, let m, let paint {
                 PullDraw.road(
                     &g, m, paint: paint, p: palette, top: 10, d: roadScale, sign: roadSign(size.width / roadScale), ownSign: road.stop,

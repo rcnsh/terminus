@@ -1,12 +1,21 @@
 package sh.rcn.terminus.ui
 
 import android.Manifest
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,7 +42,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,19 +56,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -66,9 +75,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.roundToInt
 import sh.rcn.terminus.Campus
 import sh.rcn.terminus.L
 import sh.rcn.terminus.LeaveAlerts
@@ -91,14 +102,25 @@ private const val STEPS = 3
 @Composable
 internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, main: MainViewModel, pairError: String?) {
     val c = MaterialTheme.colorScheme
+    val moves = LocalMoves.current
+    val still = LocalStill.current
+    val leaves = LocalLeaves.current
     var step by rememberSaveable { mutableIntStateOf(0) }
+    val taps = remember { StepTaps() }
+    val go = { to: Int ->
+        if (to != step) {
+            moves.start(if (still) null else Move.Step(step, to))
+            step = to
+            taps.stepChanged(SystemClock.uptimeMillis())
+        }
+    }
     LaunchedEffect(Unit) { if (state.profile == null) account.refresh() }
     val leave = { from: Leaving ->
         Waits.left()
         Waits.begin(Wait.OnboardingCard)
         account.finishSetup(from, main::afterSetup)
     }
-    LaunchedEffect(state.sharedLink) { if (state.sharedLink != null && step == 0) step = 1 }
+    LaunchedEffect(state.sharedLink) { if (state.sharedLink != null && step == 0) go(1) }
 
     WhenDrawn(Seen(Wait.StartTapFrame))
     if (step != 0) NotShown(Seen(Wait.StartTap))
@@ -112,6 +134,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
                 enabled = state.leaving == null,
                 colors =
                     if (busy) ButtonDefaults.textButtonColors(disabledContentColor = c.onSurface) else ButtonDefaults.textButtonColors(),
+                modifier = Modifier.moved { move, ms -> if (move is Move.Enter) alpha = SetupMotion.Enter.skip.at(ms) },
             ) {
                 if (busy) Starting() else Text(stringResource(R.string.skip_setup))
             }
@@ -155,85 +178,97 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
             account.saveNow()
             if (step + 1 >= STEPS) leave(Leaving.LAST_BUTTON)
             else {
-                step++
+                go(step + 1)
                 Waits.begin(Wait.OnboardingStep, detail = "$step")
             }
         }
         val back: () -> Unit = {
             account.saveNow()
-            if (step > 0) step--
+            if (step > 0) go(step - 1)
         }
-        when (step) {
-            0 -> HomeStep(profile, state, account, next)
-            1 -> TimetableStep(state, account, next, back)
-            else -> PermissionsStep(state, account, main, next, back)
+        val bar = remember { mutableStateOf<StepBar?>(null) }
+        val old = moves.leavingStep?.takeIf { it != step && !leaves }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            for (at in listOfNotNull(old, step)) key(at) {
+                val live = at == step
+                val show = { shown: StepBar -> if (live) bar.value = shown }
+                CompositionLocalProvider(LocalLeaves provides (leaves || !live)) {
+                    Box(Modifier.fillMaxSize().stepLeaves(!live).inert(!live)) {
+                        when (at) {
+                            0 -> HomeStep(profile, state, account, next, show)
+                            1 -> TimetableStep(state, account, next, back, show)
+                            else -> PermissionsStep(state, account, main, next, back, show)
+                        }
+                    }
+                }
+            }
         }
+        StepButtons(state.leaving, bar, taps)
     }
 }
 
 @Composable private fun Starting() = Text(stringResource(R.string.starting), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
 
 @Composable
-private fun Modifier.outOfUse(on: Boolean): Modifier {
-    val focus = LocalFocusManager.current
-    LaunchedEffect(on) { if (on) focus.clearFocus(force = true) }
-    return pointerInput(on) {
-            if (on) awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
-        }
-        .onPreviewKeyEvent { on && it.key != Key.Back }
-        .then(if (on) Modifier.alpha(0.4f).clearAndSetSemantics {} else Modifier)
-}
-
-@Composable
 private fun StepLine(step: Int, modifier: Modifier = Modifier) {
     val names = listOf(R.string.step_home, R.string.step_classes, R.string.step_alerts)
     val c = MaterialTheme.colorScheme
+    val moves = LocalMoves.current
+    val side = trailing()
     val said = stringResource(R.string.step_of, step + 1, STEPS)
     Box(modifier.semantics(mergeDescendants = true) { contentDescription = said }) {
         Canvas(Modifier.matchParentSize()) {
+            val move = moves.move
+            val ms = moves.ms
+            val enters = move is Move.Enter
             val cell = size.width / STEPS
             val y = 9.dp.toPx()
-            fun x(i: Int) = cell * i + cell / 2
-            drawLine(c.outlineVariant, Offset(x(0), y), Offset(x(STEPS - 1), y), 4.dp.toPx(), StrokeCap.Round)
-            if (step > 0) drawLine(c.primary, Offset(x(0), y), Offset(x(step), y), 4.dp.toPx(), StrokeCap.Round)
+            fun x(i: Float) = if (side > 0) cell * i + cell / 2 else size.width - cell * i - cell / 2
+            val at = if (move is Move.Step) SetupMotion.lineAt(move, ms) else step.toFloat()
+            val drawn = if (enters) SetupMotion.Enter.track.at(ms) else 1f
+            val last = (STEPS - 1).toFloat()
+            if (drawn > 0f) drawLine(c.outlineVariant, Offset(x(0f), y), Offset(x(last * drawn), y), 4.dp.toPx(), StrokeCap.Round)
+            if (at > 0f && drawn > 0f)
+                drawLine(c.primary, Offset(x(0f), y), Offset(x(minOf(at, last * drawn)), y), 4.dp.toPx(), StrokeCap.Round)
             for (i in 0 until STEPS) {
-                val at = Offset(x(i), y)
-                when {
-                    i < step -> drawCircle(c.primary, 6.dp.toPx(), at)
-                    i == step -> {
-                        drawCircle(c.background, 8.dp.toPx(), at)
-                        drawCircle(c.primary, 6.5.dp.toPx(), at, style = Stroke(5.dp.toPx()))
-                    }
-                    else -> {
-                        drawCircle(c.background, 6.dp.toPx(), at)
-                        drawCircle(c.outline, 4.5.dp.toPx(), at, style = Stroke(3.dp.toPx()))
-                    }
+                val grown = if (enters && i != step) SetupMotion.Enter.stops.at(ms, SetupMotion.stopTurn(i, step)) else 1f
+                if (enters && i == step || grown <= 0f) continue
+                val size = SetupMotion.Enter.STOP_FROM + (1f - SetupMotion.Enter.STOP_FROM) * grown
+                val stop = Offset(x(i.toFloat()), y)
+                val passed = SetupMotion.passed(i, step, move, ms)
+                if (passed < 1f) {
+                    drawCircle(c.background, 6.dp.toPx() * size, stop, alpha = grown)
+                    drawCircle(c.outline, 4.5.dp.toPx() * size, stop, alpha = grown, style = Stroke(3.dp.toPx() * size))
                 }
+                if (passed > 0f) drawCircle(c.primary, 6.dp.toPx() * size, stop, alpha = grown * passed)
+            }
+            val marker = if (enters) SetupMotion.Enter.marker.at(ms) else 1f
+            if (marker > 0f) {
+                val size = SetupMotion.Enter.STOP_FROM + (1f - SetupMotion.Enter.STOP_FROM) * marker
+                val stop = Offset(x(at), y)
+                drawCircle(c.background, 8.dp.toPx() * size, stop, alpha = marker)
+                drawCircle(c.primary, 6.5.dp.toPx() * size, stop, alpha = marker, style = Stroke(5.dp.toPx() * size))
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+            val style = MaterialTheme.typography.labelSmall.merge(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             names.forEachIndexed { i, name ->
-                Text(
+                BasicText(
                     stringResource(name),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (i == step) c.onSurface else c.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
+                    style = style,
+                    color = { lerp(c.onSurfaceVariant, c.onSurface, SetupMotion.named(i, step, moves.move, moves.ms)) },
                     maxLines = 1,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).moved { move, ms -> if (move is Move.Enter) alpha = SetupMotion.Enter.names.at(ms, i) },
                 )
             }
         }
     }
 }
 
+internal class StepBar(val label: NextLabel, val next: () -> Unit, val back: (() -> Unit)?, val enabled: Boolean = true)
+
 @Composable
-private fun ColumnScope.StepPage(
-    state: AccountState,
-    account: AccountViewModel,
-    buttons: @Composable () -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) {
+private fun StepPage(state: AccountState, account: AccountViewModel, content: @Composable ColumnScope.() -> Unit) {
     val failed = state.newAccount as? NewAccount.Failed
     val scroll = rememberScrollState()
     var waited by remember { mutableStateOf(false) }
@@ -245,81 +280,119 @@ private fun ColumnScope.StepPage(
             scroll.animateScrollTo(Int.MAX_VALUE)
         }
     }
-    Column(Modifier.weight(1f).fillMaxWidth().outOfUse(state.leaving != null).verticalScroll(scroll).padding(top = 12.dp)) {
+    Column(Modifier.fillMaxSize().outOfUse(state.leaving != null).verticalScroll(scroll).padding(top = 12.dp)) {
         content()
         for (said in listOfNotNull(state.message, (state.saveNote as? SaveNote.NotSaved)?.why, failed?.why)) Text(
             said,
             color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Assertive },
+            modifier = Modifier.stepBlock(SetupMotion.LAST_BLOCK).padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Assertive },
         )
         if (failed != null) {
             val ctx = LocalContext.current
-            Button(onClick = { if (failed.outdated) ctx.openUpdate() else account.tryAgain() }, modifier = Modifier.padding(top = 8.dp)) {
+            Button(
+                onClick = { if (failed.outdated) ctx.openUpdate() else account.tryAgain() },
+                modifier = Modifier.stepBlock(SetupMotion.LAST_BLOCK).padding(top = 8.dp),
+            ) {
                 Text(stringResource(if (failed.outdated) R.string.update else R.string.try_again))
             }
         }
         Spacer(Modifier.height(20.dp))
     }
-    buttons()
 }
 
 @Composable
-private fun StepButtons(
-    leaving: Leaving?,
-    next: () -> Unit,
-    back: (() -> Unit)?,
-    nextLabel: String? = null,
-    skip: String? = null,
-    enabled: Boolean = true,
-) {
+private fun StepButtons(leaving: Leaving?, shown: State<StepBar?>, taps: StepTaps) {
+    val bar = shown.value ?: return
     val busy = leaving == Leaving.LAST_BUTTON
-    val colors = MaterialTheme.colorScheme
+    val c = MaterialTheme.colorScheme
+    val filled by
+        animateFloatAsState(
+            if (bar.label.filled) 1f else 0f,
+            tween(SetupMotion.Step.LOOK_MS, easing = SetupMotion.Ease),
+            label = "look",
+        )
+    val back =
+        animateFloatAsState(if (bar.back != null) 1f else 0f, tween(SetupMotion.Step.BACK_MS, easing = SetupMotion.Out), label = "back")
+    val backLeaves by remember { derivedStateOf { back.value > 0f } }
+    val press = remember { MutableInteractionSource() }
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
+        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp).moved { move, ms ->
+            if (move is Move.Enter) arrive(SetupMotion.Enter.buttons.at(ms), dy = SetupMotion.Enter.BUTTONS_RISE)
+        },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (back != null) TextButton(onClick = back, modifier = Modifier.outOfUse(leaving != null)) { Text(stringResource(R.string.back)) }
-        if (skip != null) {
-            LineButton(onClick = next, modifier = Modifier.weight(1f).heightIn(min = 52.dp).outOfUse(leaving != null)) { Text(skip) }
-        } else {
-            Button(
-                onClick = next,
-                enabled = enabled && !busy,
-                modifier = Modifier.weight(1f).heightIn(min = 52.dp).outOfUse(leaving != null && !busy),
-                colors = if (busy) ButtonDefaults.buttonColors(disabledContentColor = colors.onSurface) else ButtonDefaults.buttonColors(),
-            ) {
-                if (busy) Starting() else Text(nextLabel ?: stringResource(R.string.continue_))
+        if (bar.back != null || backLeaves)
+            Box(Modifier.slidIn(back, 8.dp).inert(bar.back == null)) {
+                TextButton(
+                    onClick = { if (taps.taken(SystemClock.uptimeMillis())) bar.back?.invoke() },
+                    modifier = Modifier.outOfUse(leaving != null),
+                ) {
+                    Text(stringResource(R.string.back))
+                }
+            }
+        Button(
+            onClick = { if (taps.taken(SystemClock.uptimeMillis())) bar.next() },
+            enabled = (bar.enabled || bar.label == NextLabel.Later) && !busy,
+            modifier = Modifier.weight(1f).pressed(press).heightIn(min = 52.dp).outOfUse(leaving != null && !busy),
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = c.primary.copy(alpha = filled),
+                    contentColor = lerp(c.onSurface, c.onPrimary, filled),
+                    disabledContentColor = if (busy) c.onSurface else Color.Unspecified,
+                ),
+            border = if (filled < 1f) BorderStroke(1.dp, c.outline.copy(alpha = 1f - filled)) else null,
+            interactionSource = press,
+        ) {
+            AnimatedContent(
+                targetState = bar.label.takeIf { !busy },
+                transitionSpec = {
+                    fadeIn(tween(SetupMotion.Step.LOOK_MS, easing = SetupMotion.Ease))
+                        .togetherWith(fadeOut(tween(SetupMotion.Step.LOOK_MS, easing = SetupMotion.Ease)))
+                        .using(null)
+                },
+                contentAlignment = Alignment.Center,
+                label = "next",
+            ) { label ->
+                when (label) {
+                    null -> Starting()
+                    NextLabel.Later -> Text(stringResource(R.string.later))
+                    NextLabel.Continue -> Text(stringResource(R.string.continue_))
+                    NextLabel.Start -> Text(stringResource(R.string.start_using))
+                }
             }
         }
     }
 }
 
+private fun Modifier.slidIn(shown: State<Float>, gap: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minWidth = 0))
+    val full = placeable.width + gap.roundToPx()
+    val width = (full * shown.value).roundToInt()
+    layout(width, placeable.height) { placeable.placeRelativeWithLayer(width - full, 0) { alpha = shown.value } }
+}
+
 @Composable
 private fun Title(text: String, sub: String? = null) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(text) { runCatching { focus.requestFocus() } }
+    val leaves = LocalLeaves.current
+    LaunchedEffect(text, leaves) { if (!leaves) runCatching { focus.requestFocus() } }
     Text(
         text,
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.focusRequester(focus).focusable().semantics { heading() },
+        modifier = Modifier.stepBlock(0).focusRequester(focus).focusable().semantics { heading() },
     )
     if (sub != null) {
         Spacer(Modifier.height(6.dp))
-        Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.stepBlock(1))
     }
     Spacer(Modifier.height(18.dp))
 }
 
 @Composable
-private fun ColumnScope.HomeStep(profile: ProfileDoc, state: AccountState, account: AccountViewModel, next: () -> Unit) {
-    val home = profile.homeStops.isNotEmpty()
-    StepPage(
-        state,
-        account,
-        { StepButtons(state.leaving, next = next, back = null, skip = if (home) null else stringResource(R.string.later)) },
-    ) {
+private fun HomeStep(profile: ProfileDoc, state: AccountState, account: AccountViewModel, next: () -> Unit, show: (StepBar) -> Unit) {
+    show(StepBar(NextLabel.of(0, STEPS, chosen = profile.homeStops.isNotEmpty()), next, back = null))
+    StepPage(state, account) {
         Title(stringResource(R.string.where_live), stringResource(R.string.only_stops_saved))
         val campus = state.campus
         if (campus == null) HomePickerSkeleton()
@@ -333,7 +406,7 @@ private fun ColumnScope.HomeStep(profile: ProfileDoc, state: AccountState, accou
 @Composable
 private fun HomePickerSkeleton() {
     val c = MaterialTheme.colorScheme
-    Skeleton(stringResource(R.string.checking)) {
+    Skeleton(stringResource(R.string.checking), Modifier.stepBlock(2)) {
         TextBar(MaterialTheme.typography.labelMedium, Modifier.padding(bottom = 8.dp), width = 110.dp)
         TwoColumns((0 until 6).toList()) { i, mod ->
             Column(
@@ -356,6 +429,7 @@ internal fun residenceHeadings(residences: List<Residence>): Map<Int, String> {
 }
 
 private const val FEW_RESIDENCES = 4
+private const val ADDED = 3
 private const val MORE = "more"
 private const val OFF = "off"
 
@@ -368,6 +442,10 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
     var offCampus by rememberSaveable { mutableStateOf(stops.isNotEmpty() && residence == null) }
     var all by rememberSaveable { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val more = risesOn(all, SetupMotion.Inside.tiles.ends(campus.residences.size), rises = all)
+    val picksStop = offCampus || (residence == null && stops.isNotEmpty())
+    val asked = risesOn(picksStop, SetupMotion.Inside.added.ends(), rises = picksStop)
+    val added = risesOn(stops, SetupMotion.Inside.added.ends(ADDED))
 
     val (common, others) = campus.residences.partition { it.common }
     val few = others.size > FEW_RESIDENCES + 1 && !all
@@ -404,11 +482,14 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
         }
     }
     if (common.isNotEmpty()) {
-        Label(stringResource(R.string.most_common), Modifier.padding(bottom = 8.dp))
-        TwoColumns(common, cell = tile)
-        Label(stringResource(R.string.elsewhere), Modifier.padding(top = 18.dp, bottom = 8.dp))
+        Label(stringResource(R.string.most_common), Modifier.stepBlock(2).padding(bottom = 8.dp))
+        TwoColumns(common, Modifier.stepBlock(2), cell = tile)
+        Label(stringResource(R.string.elsewhere), Modifier.stepBlock(3).padding(top = 18.dp, bottom = 8.dp))
     }
-    TwoColumns(shown + listOfNotNull(if (few) MORE else null, OFF)) { cell, mod ->
+    val cells = shown + listOfNotNull(if (few) MORE else null, OFF)
+    TwoColumns(cells, Modifier.stepBlock(if (common.isEmpty()) 2 else 3)) { cell, place ->
+        val turn = cells.indexOf(cell) - FEW_RESIDENCES
+        val mod = if (turn < 0) place else place.rises(more, SetupMotion.Inside.tiles, turn, SetupMotion.Inside.TILES_RISE)
         when (cell) {
             is Residence -> tile(cell, mod)
             MORE ->
@@ -421,34 +502,38 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
                     )
                 }
             else ->
-                ChoiceTile(offCampus || (residence == null && stops.isNotEmpty()), { offCampus = true }, mod) {
+                ChoiceTile(picksStop, { offCampus = true }, mod) {
                     Text(stringResource(R.string.off_campus), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 }
         }
     }
-    if (offCampus || (residence == null && stops.isNotEmpty())) {
+    if (picksStop) {
         Spacer(Modifier.height(16.dp))
-        Choice(
-            label = stringResource(R.string.home_stop),
-            options = campus.stops.map { it.code to it.name },
-            selected = stops.firstOrNull(),
-            blank = stringResource(R.string.choose_stop),
-            onSelect = { code -> account.edit { it.setHomeStops(listOfNotNull(code) + stops.drop(1).filter { s -> s != code }) } },
-        )
-        if (Locator.hasForeground(ctx)) {
-            TextButton(onClick = { pick.nearest(campus) }) { Text(stringResource(R.string.pick_nearest)) }
+        Column(Modifier.stepBlock(4).rises(asked, SetupMotion.Inside.added, dy = SetupMotion.Inside.ADDED_RISE)) {
+            Choice(
+                label = stringResource(R.string.home_stop),
+                options = campus.stops.map { it.code to it.name },
+                selected = stops.firstOrNull(),
+                blank = stringResource(R.string.choose_stop),
+                onSelect = { code -> account.edit { it.setHomeStops(listOfNotNull(code) + stops.drop(1).filter { s -> s != code }) } },
+            )
+            if (Locator.hasForeground(ctx)) {
+                TextButton(onClick = { pick.nearest(campus) }) { Text(stringResource(R.string.pick_nearest)) }
+            }
+            pick.locating?.let { Hint(it) }
         }
-        pick.locating?.let { Hint(it) }
     }
     if (stops.isNotEmpty()) {
-        Label(stringResource(R.string.your_stops_heading), Modifier.padding(top = 22.dp, bottom = 8.dp))
-        TwoColumns(stops, gap = 10.dp) { code, mod ->
+        val block = Modifier.stepBlock(5)
+        val rise = { turn: Int -> block.rises(added, SetupMotion.Inside.added, turn, SetupMotion.Inside.ADDED_RISE) }
+        Label(stringResource(R.string.your_stops_heading), rise(0).padding(top = 22.dp, bottom = 8.dp))
+        TwoColumns(stops, rise(1), gap = 10.dp) { code, mod ->
             val s = campus.stop(code)
             StopSign(s?.name ?: code, mod) {
                 ServiceBadges(s?.services.orEmpty(), campus.colors, Modifier.padding(horizontal = 11.dp, vertical = 10.dp))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(rise(2).fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.home_walk), modifier = Modifier.weight(1f))
             LineButton(
                 onClick = { account.edit(inARun = true) { it.homeWalkMin = profile.homeWalkMin - 1 } },
@@ -466,12 +551,12 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
                 Text("+")
             }
         }
-        Hint(stringResource(R.string.home_walk_hint), Modifier.padding(top = 4.dp))
+        Hint(stringResource(R.string.home_walk_hint), rise(2).padding(top = 4.dp))
     }
 }
 
 @Composable
-private fun ColumnScope.TimetableStep(state: AccountState, account: AccountViewModel, next: () -> Unit, back: () -> Unit) {
+private fun TimetableStep(state: AccountState, account: AccountViewModel, next: () -> Unit, back: () -> Unit, show: (StepBar) -> Unit) {
     var link by rememberSaveable(state.sharedLink) { mutableStateOf(state.sharedLink ?: state.profile?.share.orEmpty()) }
     var waiting by remember { mutableStateOf(false) }
     LaunchedEffect(state.importing, state.imported, waiting) {
@@ -482,40 +567,39 @@ private fun ColumnScope.TimetableStep(state: AccountState, account: AccountViewM
     }
     val pending = link.isNotBlank() && link.trim() != state.profile?.share
     val classes = state.profile?.let { it.trips + it.manual }.orEmpty()
-    StepPage(
-        state,
-        account,
-        {
-            StepButtons(
-                state.leaving,
-                next = {
-                    if (pending) {
-                        waiting = true
-                        account.import(link)
-                    } else next()
-                },
-                back = back,
-                skip = if (classes.isEmpty() && !pending) stringResource(R.string.later) else null,
-                enabled = !state.importing && (pending || classes.isNotEmpty()),
-            )
-        },
-    ) {
+    val added = risesOn(classes, SetupMotion.Inside.added.ends(1 + classes.size))
+    show(
+        StepBar(
+            NextLabel.of(1, STEPS, chosen = pending || classes.isNotEmpty()),
+            next = {
+                if (pending) {
+                    waiting = true
+                    account.import(link)
+                } else next()
+            },
+            back = back,
+            enabled = !state.importing,
+        )
+    )
+    StepPage(state, account) {
         Title(stringResource(R.string.your_timetable), stringResource(R.string.your_timetable_sub))
-        TimetableImport(state, account, link) { link = it }
-        Week(classes, state.campus)
+        TimetableImport(state, account, link, added = added) { link = it }
+        Week(classes, state.campus, added)
     }
 }
 
 @Composable
-private fun Week(classes: List<TimetableClass>, campus: Campus?) {
+private fun Week(classes: List<TimetableClass>, campus: Campus?, added: MotionClock) {
     if (classes.isEmpty()) return
     val h12 = hour12(LocalContext.current)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val days = classes.sortedWith(compareBy({ (it.day + 6) % 7 }, { it.arriveByMin })).groupBy { it.day }
-    Column(Modifier.padding(top = 18.dp)) {
-        for ((day, list) in days) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(Modifier.padding(vertical = 10.dp)) {
+    Column(Modifier.stepBlock(4).padding(top = 18.dp)) {
+        for ((row, entry) in days.entries.withIndex()) {
+            val (day, list) = entry
+            val rise = Modifier.rises(added, SetupMotion.Inside.added, 1 + row, SetupMotion.Inside.ADDED_RISE)
+            HorizontalDivider(rise, color = MaterialTheme.colorScheme.outlineVariant)
+            Row(rise.padding(vertical = 10.dp)) {
                 Text(
                     dayShort(day),
                     style = MaterialTheme.typography.labelLarge,
@@ -602,6 +686,7 @@ internal fun TimetableImport(
     account: AccountViewModel,
     link: String,
     inSettings: Boolean = false,
+    added: MotionClock? = null,
     onLink: (String) -> Unit,
 ) {
     val field =
@@ -627,21 +712,26 @@ internal fun TimetableImport(
             )
         }
     } else {
-        field(Modifier.fillMaxWidth())
-        Hint(stringResource(R.string.nusmods_hint), Modifier.padding(top = 4.dp))
+        val press = remember { MutableInteractionSource() }
+        field(Modifier.stepBlock(2).fillMaxWidth())
+        Hint(stringResource(R.string.nusmods_hint), Modifier.stepBlock(3).padding(top = 4.dp))
         Button(
             onClick = { account.import(link) },
             enabled = link.isNotBlank() && !state.importing,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.stepBlock(3).padding(top = 8.dp).pressed(press),
+            interactionSource = press,
         ) {
             Text(label)
         }
     }
     val r = state.imported
     if (r != null) {
+        val rise =
+            if (added == null) Modifier
+            else Modifier.stepBlock(4).rises(added, SetupMotion.Inside.added, dy = SetupMotion.Inside.ADDED_RISE)
         Text(
             if (r.classes == 1) stringResource(R.string.imported_one, r.term) else stringResource(R.string.imported_n, r.classes, r.term),
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = rise.padding(top = 8.dp),
         )
         Unplaced(state, account)
         if (r.missing.isNotEmpty())
@@ -657,12 +747,13 @@ internal fun TimetableImport(
 }
 
 @Composable
-private fun ColumnScope.PermissionsStep(
+private fun PermissionsStep(
     state: AccountState,
     account: AccountViewModel,
     main: MainViewModel,
     next: () -> Unit,
     back: () -> Unit,
+    show: (StepBar) -> Unit,
 ) {
     val ctx = LocalContext.current
     val mainState by main.state.collectAsStateWithLifecycle()
@@ -678,41 +769,38 @@ private fun ColumnScope.PermissionsStep(
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted && LeaveAlerts.canNotify(ctx, LeaveAlerts.CHANNEL)) main.setLeaveAlerts(true)
         }
-    StepPage(
-        state,
-        account,
-        {
-            StepButtons(state.leaving, next = next, back = back, nextLabel = stringResource(R.string.start_using))
-        },
-    ) {
+    show(StepBar(NextLabel.of(STEPS - 1, STEPS, chosen = true), next, back))
+    StepPage(state, account) {
         Title(stringResource(R.string.last_things))
-        Group(null) {
-            PermissionRow(
-                title = stringResource(R.string.notify_leave),
-                hint = stringResource(R.string.notify_leave_short),
-                done = mainState.leaveAlerts,
-                ask = stringResource(R.string.turn_on),
-            ) {
-                when {
-                    LeaveAlerts.canNotify(ctx, LeaveAlerts.CHANNEL) -> main.setLeaveAlerts(true)
-                    LeaveAlerts.needsPermission(ctx) -> @Suppress("InlinedApi") askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    else -> ctx.openAppSettings()
+        Box(Modifier.stepBlock(1)) {
+            Group(null) {
+                PermissionRow(
+                    title = stringResource(R.string.notify_leave),
+                    hint = stringResource(R.string.notify_leave_short),
+                    done = mainState.leaveAlerts,
+                    ask = stringResource(R.string.turn_on),
+                ) {
+                    when {
+                        LeaveAlerts.canNotify(ctx, LeaveAlerts.CHANNEL) -> main.setLeaveAlerts(true)
+                        LeaveAlerts.needsPermission(ctx) -> @Suppress("InlinedApi") askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else -> ctx.openAppSettings()
+                    }
                 }
-            }
-            if (mainState.leaveAlerts && needsExact) {
+                if (mainState.leaveAlerts && needsExact) {
+                    RowDivider()
+                    PermissionRow(title = stringResource(R.string.on_time_title), done = exact, ask = stringResource(R.string.allow)) {
+                        runCatching { ctx.startActivity(LeaveAlerts.exactAlarmSettings(ctx)) }
+                    }
+                }
                 RowDivider()
-                PermissionRow(title = stringResource(R.string.on_time_title), done = exact, ask = stringResource(R.string.allow)) {
-                    runCatching { ctx.startActivity(LeaveAlerts.exactAlarmSettings(ctx)) }
+                PermissionRow(
+                    title = stringResource(R.string.location_title),
+                    hint = stringResource(R.string.location_text),
+                    done = location.allowed,
+                    ask = stringResource(R.string.turn_on),
+                ) {
+                    if (location.blocked) location.openSettings() else location.ask()
                 }
-            }
-            RowDivider()
-            PermissionRow(
-                title = stringResource(R.string.location_title),
-                hint = stringResource(R.string.location_text),
-                done = location.allowed,
-                ask = stringResource(R.string.turn_on),
-            ) {
-                if (location.blocked) location.openSettings() else location.ask()
             }
         }
     }
@@ -720,6 +808,8 @@ private fun ColumnScope.PermissionsStep(
 
 @Composable
 private fun PermissionRow(title: String, done: Boolean, ask: String, hint: String? = null, onAsk: () -> Unit) {
+    val turned = risesOn(done, SetupMotion.Inside.on.ends(), rises = done)
+    val press = remember { MutableInteractionSource() }
     FieldRow(title, Modifier.heightIn(min = 68.dp), sub = hint) {
         if (done)
             Text(
@@ -727,8 +817,14 @@ private fun PermissionRow(title: String, done: Boolean, ask: String, hint: Strin
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = goodColor(),
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                modifier =
+                    Modifier.rises(turned, SetupMotion.Inside.on, from = SetupMotion.Inside.ON_FROM).semantics {
+                        liveRegion = LiveRegionMode.Polite
+                    },
             )
-        else Button(onClick = onAsk) { Text(ask, Modifier.clearAndSetSemantics { contentDescription = "$ask, $title" }) }
+        else
+            Button(onClick = onAsk, modifier = Modifier.pressed(press), interactionSource = press) {
+                Text(ask, Modifier.clearAndSetSemantics { contentDescription = "$ask, $title" })
+            }
     }
 }

@@ -358,14 +358,14 @@ body.on-map > .nav, body.on-map #tab-now { display: none; }
   flex-direction: column;
   transition: transform 0.2s ease-out;
 }
-.map-sheet.dragging { transition: none; }
+.map-sheet.dragging, .map-sheet.leaving { transition: none; }
 @media (max-height: 420px) {
   .map-sheet { max-height: 50%; }
   .map .maplibregl-ctrl-bottom-right { display: flex; align-items: flex-end; }
-  .map-tab:has(.map-sheet) .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) { display: none; }
+  .map-tab:has(.map-sheet:not(.leaving)) .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) { display: none; }
 }
 @media (max-width: 699.98px) {
-  .map-tab:has(.map-sheet) .maplibregl-ctrl-bottom-right { bottom: var(--sheet-h, 0px); }
+  .map-tab:has(.map-sheet:not(.leaving)) .maplibregl-ctrl-bottom-right { bottom: var(--sheet-h, 0px); }
 }
 @media (min-width: 700px) {
   .map-sheet { inset: auto auto 16px 16px; width: 360px; border-radius: 18px; max-height: calc(100% - 96px); }

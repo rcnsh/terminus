@@ -19,6 +19,7 @@ or subsystem guide for the part you change.
 | Domains, redirects, emailed links or server choice | [Addresses](docs/operations/addresses.md) |
 | Fake feeds or screenshots | [Development](docs/guides/development.md) |
 | Screens and layout checks | [Clients](docs/guides/clients.md) and [window sizes](docs/guides/window-sizes.md) |
+| Setup, sign-in or map sheet animation | [Motion](docs/guides/motion.md) |
 | Building or testing apps, CI | [Testing](docs/guides/testing.md) and the client README |
 | Linux container | [Cloud sessions](docs/guides/cloud.md) |
 | Deploy, migration or rollback | [Deployment](docs/operations/deployment.md) |

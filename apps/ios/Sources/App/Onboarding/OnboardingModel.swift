@@ -10,6 +10,8 @@ final class OnboardingModel {
 
     var step = 0
     private(set) var forward = true
+    private(set) var moved = false
+    @ObservationIgnored private(set) var taps = StepTaps()
 
     var profile: ProfileDoc? { saver.doc }
     private var doc: ProfileDoc { profile ?? ProfileDoc([:]) }
@@ -174,6 +176,8 @@ final class OnboardingModel {
         WelcomeModel.shared.pairError = nil
         saver.sendNow()
         forward = true
+        moved = true
+        taps.stepChanged()
         step += 1
         Timings.drop(.getStarted, .setupQuestion)
         Timings.begin(.setupStep(step))
@@ -184,6 +188,8 @@ final class OnboardingModel {
         WelcomeModel.shared.pairError = nil
         saver.sendNow()
         forward = false
+        moved = true
+        taps.stepChanged()
         step -= 1
     }
 

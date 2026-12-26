@@ -114,6 +114,33 @@ changes panels. See [window sizes](../../docs/guides/window-sizes.md).
   the map pills take taps. Under an iPad tab bar leave 8 points above
   the pills instead of SwiftUI's default 20.
 
+## Setup motion
+
+[Motion](../../docs/guides/motion.md) has the timings shared with the web
+and Android. [Motion.swift](Sources/App/UI/Motion.swift) plays them.
+
+- **Stages.** An arriving screen is a stage (`stages(arriving:)`). Each piece
+  says when it comes with `arrives(_:)`, in the order given, using the offset
+  and times set by `pieces`. A piece drawn after the stage began, such as
+  the card replacing its skeleton, waits only for what is left of its start.
+- **Setup's first step** belongs to setup's own stage
+  (`stages(arriving:within:)`). A profile that loads late then replaces the
+  skeleton in one frame. The skeleton arrives as the step's blocks would,
+  never over the screen still leaving.
+- **Which screens arrive.** `RootView` keeps all three in one stack with a
+  `ScreenTrail`. A screen arrives only within 2 s of the one before it, so
+  opening the app or changing its language moves nothing.
+- **Welcome under setup.** The welcome screen stays drawn until its livery
+  has gone (`Leaves`). Setup's own background comes only then.
+- **Double taps.** `StepTaps` ignores a step's buttons for 300 ms after the
+  step changes.
+- **The tab bar is the system's and can't be moved.** At the bottom of a
+  compact width, hide it until 320 ms, then let the system fade it in. At the
+  top of a regular width leave it alone, since hiding it would move the page
+  under it. Sign-in and pairing use the system's push.
+
+Set `TERMINUS_SLOW=5` in a debug build to watch the moves frame by frame.
+
 ## Shared code and extensions
 
 [Shared](Sources/Shared) builds for the phone, extensions and watch.

@@ -20,6 +20,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -36,6 +42,15 @@ internal fun rememberDrawn(): Boolean {
     return drawn
 }
 
+internal val foldAway = fadeOut(tween(150)) + shrinkVertically(tween(FOLD_MS, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top)
+
+internal fun Modifier.outOfReach(on: Boolean): Modifier =
+    pointerInput(on) {
+            if (on) awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+        }
+        .onPreviewKeyEvent { on && it.key != Key.Back }
+        .then(if (on) Modifier.clearAndSetSemantics {} else Modifier)
+
 @Composable
 internal fun FoldRow(shown: Boolean, arriving: Boolean, content: @Composable () -> Unit) {
     val state = remember { MutableTransitionState(!arriving) }
@@ -51,7 +66,7 @@ internal fun FoldRow(shown: Boolean, arriving: Boolean, content: @Composable () 
         state,
         enter =
             expandVertically(tween(260, easing = FastOutSlowInEasing), expandFrom = Alignment.Top) + fadeIn(tween(200, delayMillis = 100)),
-        exit = fadeOut(tween(150)) + shrinkVertically(tween(FOLD_MS, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top),
+        exit = foldAway,
     ) {
         Box(Modifier.drawBehind { if (wash.value > 0f) drawRect(accent.copy(alpha = 0.14f * wash.value)) }) { content() }
     }

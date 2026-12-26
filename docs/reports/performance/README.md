@@ -20,3 +20,11 @@ of 4,822 ms on 3.12.2 and 2,722 ms on the performance branch.
 The [23 December baseline](baseline.md) is kept for reproducibility.
 It overstates some waits because a handshake delayed traffic on other
 connections. Use the remeasured 3.12.2 column in the comparison for deltas.
+
+### Setup motion on Android
+
+The frame after “Get started” draws both the welcome screen and setup.
+On a debug build in the emulator it took about 150–200 ms, against 135 ms
+before [the moves](../../../apps/android/README.md#setup-and-sheet-motion).
+Composition took the same time. This was a one-off check outside the
+comparison above.

@@ -111,6 +111,7 @@ private struct DayRow<End: View>: View {
 private struct RemovedRow: View {
     let note: AppModel.Removed
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var still
     @ScaledMetric(relativeTo: .subheadline) private var timeWidth: CGFloat = 72
 
     var body: some View {
@@ -134,7 +135,7 @@ private struct RemovedRow: View {
         .announced(text)
         .task(id: note.item.key) {
             guard (try? await Task.sleep(for: .seconds(20))) != nil else { return }
-            app.dismissRemoved(note.item.key)
+            withAnimation(still ? .easeOut(duration: 0.15) : .snappy(duration: 0.22)) { app.dismissRemoved(note.item.key) }
         }
         .transition(.opacity)
     }

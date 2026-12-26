@@ -23,7 +23,8 @@ Group a control with what it changes. Make the action clear before anyone
 taps or hovers. Add supporting words only when they affect the choice, such
 as what a reminder shares or when it arrives. Keep privacy details in the
 privacy policy. Follow [window sizes](window-sizes.md) for the panes and
-each platform's navigation.
+each platform's navigation, and [motion](motion.md) for the timings setup
+and the map's sheet share.
 
 ## Keep the answer current
 

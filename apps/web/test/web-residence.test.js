@@ -47,7 +47,7 @@ async function open(home, { serves = asServed, part }) {
   const click = async (el) => {
     el.click();
     await settle(20);
-    await pass(160);
+    await pass(300);
     await drawn();
   };
   const answered = async () => {

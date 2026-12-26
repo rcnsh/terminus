@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import NEW_PROFILE from '../../../fixtures/setup/profile.json' with { type: 'json' };
 import { CAMPUS } from './_campus.mjs';
@@ -67,7 +68,7 @@ async function openAccount({ search = '?next=/app/', me = null, tab = {} } = {})
   const click = async (el) => {
     el.click();
     await settle(20);
-    await pass(160);
+    await pass(300);
   };
   let left = null;
   let reloads = 0;
@@ -99,6 +100,7 @@ async function openAccount({ search = '?next=/app/', me = null, tab = {} } = {})
     pickHome: () => click($('.ob-common .ob-tile')),
     pages: () => asked.map((x) => x.path),
     say: () => sessionStorage.getItem('terminus.say'),
+    arriving: () => sessionStorage.getItem('terminus.arriving'),
   };
 }
 const waitLine = (s) => s.$('.ob-wait').textContent;
@@ -110,12 +112,14 @@ test('setup is on screen at the tap, with the account still being made', async (
   const s = await openAccount();
   await s.tapStart();
   assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.$('.signin:not([inert])'), null, 'the form is gone at the tap, and only its picture is left to move off');
   assert.equal(s.accounts().length, 1);
   assert.deepEqual(s.pages(), ['/api/me', '/api/auth/anon/web'], 'and nothing else asked for');
   await landed(s);
   assert.equal(s.heading(), 'Welcome to terminus', 'the reply changes nothing on screen');
   assert.equal(s.campus().length, 1);
   assert.equal(s.puts().length, 0);
+  await pass(444);
   assert.equal(s.$('.signin'), null);
   assert.deepEqual(s.registered, ['/sw.js']);
 });
@@ -165,10 +169,84 @@ test('a step does not wait for its save, and the last tap saves with what is sti
   assert.deepEqual(s.puts()[1].body.seen, ['onboarding']);
   assert.equal(s.puts()[1].body.walkPace, 'normal');
   assert.equal(s.left(), null);
+  assert.equal(s.arriving(), null);
   await saved(s.puts()[1], 2);
   await pass(240);
   assert.equal(s.left(), '/app/');
   assert.equal(s.say(), null);
+  assert.ok(s.arriving(), 'and Now is told it comes after setup');
+});
+
+test('a step changes at the tap, and the one left is a picture that goes once it has moved off', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await pass(444);
+  s.$('.ob-actions .btn.accent').click();
+  await settle(20);
+  assert.equal(s.heading(), 'Your timetable');
+  const picture = document.querySelector('.ob-ghost');
+  assert.equal(picture.querySelector('h1').textContent, 'Welcome to terminus');
+  assert.deepEqual([picture.inert, picture.getAttribute('aria-hidden')], [true, 'true'], 'it takes no tap and is not read out');
+  assert.equal(document.querySelectorAll('.onboard h1').length, 1, 'one step is in the page');
+  await pass(260);
+  assert.equal(document.querySelector('.ob-ghost'), null);
+});
+
+test('the second tap of a double tap is not taken by the step that has just come', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await pass(444);
+  s.$('.ob-actions .btn.accent').click();
+  await settle(20);
+  await pass(150);
+  s.$('.ob-actions .btn.accent').click();
+  s.$('.ob-actions .link-btn').click();
+  s.$('.ob-actions .ob-back').click();
+  await settle(20);
+  assert.equal(s.heading(), 'Your timetable');
+  assert.equal(s.$('.ob-actions .btn.accent').disabled, false, 'and the button is not left busy');
+  await pass(150);
+  s.$('.ob-actions .btn.accent').click();
+  await settle(20);
+  assert.equal(s.heading(), 'Where your day starts', 'a tap after that is taken');
+});
+
+test('someone already set up, passing through on the way to the app, is not told Now comes after setup', async () => {
+  const s = await openAccount({ me: EMAIL });
+  await s.of('/api/me/profile')[0].answer(A_HOME, 200, { etag: '"4"' });
+  await s.campus()[0].answer(CAMPUS);
+  await settle(20);
+  assert.equal(s.left(), '/app/');
+  assert.equal(s.arriving(), null);
+});
+
+test('the sign-in form is styled by class alone, since its picture carries no ids', async () => {
+  const s = await openAccount();
+  const ids = [...document.querySelectorAll('.signin [id]')].map((el) => el.id);
+  assert.ok(ids.includes('sent-step'));
+  const css = readFileSync(new URL('../public/account/account.css', import.meta.url), 'utf8');
+  assert.deepEqual(
+    ids.filter((id) => css.includes(`#${id} `) || css.includes(`#${id}:`) || css.includes(`#${id},`) || css.includes(`#${id}.`)),
+    [],
+  );
+  assert.ok(s.$('.signin .sent-step'));
+});
+
+test('with reduced motion asked for, the form and a step change at once and leave no picture', async () => {
+  const s = await openAccount();
+  globalThis.matchMedia = window.matchMedia = (q) => ({
+    matches: /reduced-motion/.test(q),
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  s.$('.signin-alt .link-btn').click();
+  await settle(20);
+  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.$('.signin'), null);
+  s.$('.ob-actions .btn.accent').click();
+  await settle(20);
+  assert.equal(s.heading(), 'Your timetable');
+  assert.equal(document.querySelector('.ob-ghost'), null);
 });
 
 for (const [name, fail, reason] of [
@@ -360,6 +438,7 @@ for (const search of ['?next=/app/', '?add=1&next=/app/'])
     await codeTyped(s, HELD);
     assert.deepEqual(s.pages(), ['/api/auth/code']);
     assert.equal(s.left(), '/app/');
+    assert.ok(s.arriving(), 'and Now is told it comes after a sign-in');
     assert.equal(s.reloads(), 0);
     assert.equal(localStorage.getItem('terminus.clock'), '12', 'the first card is in the account’s clock');
   });
@@ -451,7 +530,7 @@ test('an import before the reply says Importing… until there is an account to 
   await landed(s);
   assert.equal(s.imports().length, 1);
   await s.imports()[0].answer({ profile: { ...MADE.profile, trips: [{}] }, term: 'AY2026/27 Sem 1' }, 200, { etag: '"1"' });
-  await pass(160);
+  await pass(300);
   assert.equal(s.heading(), 'Where your day starts');
 });
 

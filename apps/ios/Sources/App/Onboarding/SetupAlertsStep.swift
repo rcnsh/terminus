@@ -8,12 +8,6 @@ struct SetupAlertsStep: View {
 
     var body: some View {
         SetupPage(title: L("Turn these on?"), model: model) {
-            SetupButtons(
-                back: model.back, nextLabel: model.leaving == .last ? L("Starting…") : L("Start using terminus"),
-                leaving: model.leaving == .last,
-                next: { model.finish() }
-            )
-        } content: {
             VStack(spacing: 0) {
                 SetupPermissionRow(
                     title: L("Departure reminders"),
@@ -41,6 +35,7 @@ struct SetupAlertsStep: View {
             }
             .background(Color.surface, in: SetupPermissionRow.card)
             .overlay(SetupPermissionRow.card.strokeBorder(Color.line))
+            .arrives(2)
         }
         .onChange(of: scenePhase) { _, p in if p == .active { Task { await model.refreshAlerts() } } }
     }
@@ -69,6 +64,7 @@ private struct SetupPermissionRow: View {
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(Color.good)
                     .accessibilityIdentifier("\(id).done")
+                    .transition(Drift(grows: 0.9))
             } else {
                 Button(ask, action: action)
                     .buttonStyle(ChipButtonStyle(filled: true))
@@ -79,5 +75,6 @@ private struct SetupPermissionRow: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(minHeight: 68)
+        .animation(Motion.out(220), value: done)
     }
 }

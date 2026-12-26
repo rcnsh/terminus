@@ -9,14 +9,15 @@ struct JourneyTop: View {
     var body: some View {
         let a = answer
         let j = journey
-        Text(JourneyText.to(j)).foregroundStyle(inks.muted).lineLimit(2)
-        LeaveHead(answer: a, journey: j, now: now)
+        Text(JourneyText.to(j)).foregroundStyle(inks.muted).lineLimit(2).arrives(3)
+        LeaveHead(answer: a, journey: j, now: now).arrives(4)
         HStack(spacing: 8) {
             let under = [JourneyText.by(a, j, now: now), j.slack].compactMap { $0 }.joined(separator: " · ")
             if !under.isEmpty { Text(under).foregroundStyle(a.leaveLate ? inks.late : inks.muted) }
             if j.live { SkyPill(text: L("Live"), color: inks.good) }
             if !a.isClassPlan, let crowd = a.card?.crowd { SkyPill(text: crowd, color: inks.muted) }
         }
+        .arrives(5)
     }
 }
 

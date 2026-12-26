@@ -85,6 +85,7 @@ calls. Check `curl -fsS http://127.0.0.1:8787/` on the host first.
 | `TERMINUS_TOKEN`, `TERMINUS_EMAIL` | Start signed in with a stub session |
 | `TERMINUS_LANG`, `TERMINUS_THEME`, `TERMINUS_SKY` | `en/zh/auto`, `light/dark`, `night/dawn/day/golden/dusk` |
 | `TERMINUS_NEW_TO_NUS`, `TERMINUS_ALERTS`, `TERMINUS_LIVE` | New student, leave alerts or Live Activity |
+| `TERMINUS_SLOW=5` | Make [setup's moves](motion.md) five times as long to record and read frame by frame |
 | `TERMINUS_VIEW=nearby`, `TERMINUS_OPEN_STOP` | Open Nearby or a stop code |
 | `TERMINUS_MAP_SVC`, `TERMINUS_MAP_STOP`, `TERMINUS_MAP_BUS=1` | Select a service, stop or the first bus |
 

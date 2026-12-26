@@ -1,8 +1,12 @@
 package sh.rcn.terminus.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +35,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +44,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -167,18 +175,51 @@ internal fun ChoiceTile(
 ) {
     val c = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
+    val press = remember { MutableInteractionSource() }
+    val chosen by
+        animateFloatAsState(
+            if (selected) 1f else 0f,
+            tween(SetupMotion.Inside.TILE_MS, easing = SetupMotion.Ease),
+            label = "chosen",
+        )
+    val tick = animateFloatAsState(if (selected) 1f else 0f, tween(SetupMotion.Inside.TICK_MS, easing = SetupMotion.Out), label = "tick")
+    val ticked =
+        animateFloatAsState(
+            if (selected) 1f else 0f,
+            tween(SetupMotion.Inside.TICK_FADE_MS, easing = SetupMotion.Ease),
+            label = "ticked",
+        )
+    val hasTick by remember { derivedStateOf { ticked.value > 0f } }
     Box(
         modifier
+            .pressed(press)
             .heightIn(min = 64.dp)
             .clip(shape)
-            .background(if (selected) c.primaryContainer else Color.Transparent)
-            .border(if (selected) 2.dp else 1.dp, if (selected) c.primary else c.outlineVariant, shape)
-            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .background(c.primaryContainer.copy(alpha = c.primaryContainer.alpha * chosen))
+            .border(1.dp + 1.dp * chosen, lerp(c.outlineVariant, c.primary, chosen), shape)
+            .selectable(
+                selected,
+                interactionSource = press,
+                indication = LocalIndication.current,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
             .padding(horizontal = 13.dp, vertical = 11.dp)
     ) {
         Column(Modifier.padding(end = if (selected) 22.dp else 0.dp), content = content)
-        if (selected) {
-            Box(Modifier.align(Alignment.TopEnd).size(20.dp).background(c.primary, CircleShape), contentAlignment = Alignment.Center) {
+        if (selected || hasTick) {
+            Box(
+                Modifier.align(Alignment.TopEnd)
+                    .graphicsLayer {
+                        alpha = ticked.value
+                        val grown = SetupMotion.Inside.TICK_FROM + (1f - SetupMotion.Inside.TICK_FROM) * tick.value
+                        scaleX = grown
+                        scaleY = grown
+                    }
+                    .size(20.dp)
+                    .background(c.primary, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = c.onPrimary, modifier = Modifier.size(13.dp))
             }
         }

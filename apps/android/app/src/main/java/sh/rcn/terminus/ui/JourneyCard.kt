@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,7 +56,7 @@ import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.widget.clock
 
 @Composable
-internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable ColumnScope.() -> Unit = {}) {
+internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable () -> Unit = {}) {
     val now by
         produceState(ServerClock.now(), answer.leaveAtMs, journey.boardAtMs) {
             while (true) {
@@ -71,16 +70,21 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable
     listOfNotNull(answer.leaveNote, answer.card?.estimate)
         .takeIf { it.isNotEmpty() }
         ?.let {
-            Text(it.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(top = 8.dp))
+            Text(
+                it.joinToString("\n"),
+                style = MaterialTheme.typography.bodySmall,
+                color = muted,
+                modifier = Modifier.nowPart(2).padding(top = 8.dp),
+            )
         }
     if (journey.bus != null && !journey.live)
         answer.qualityText?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(top = 4.dp))
+            Text(it, style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.nowPart(2).padding(top = 4.dp))
         }
 }
 
 @Composable
-private fun Steps(answer: NextAnswer, journey: Journey, now: Long, lead: @Composable ColumnScope.() -> Unit) {
+private fun Steps(answer: NextAnswer, journey: Journey, now: Long, lead: @Composable () -> Unit) {
     val late = answer.leaveLate
     SkyHead {
         lead()
@@ -102,7 +106,7 @@ private fun Steps(answer: NextAnswer, journey: Journey, now: Long, lead: @Compos
     RoadLine(journey, now)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val bus = journey.bus
-    Column(Modifier.padding(top = 18.dp)) {
+    Column(Modifier.nowPart(1).padding(top = 18.dp)) {
         val walk = journey.walk
         if (walk != null) {
             LinePoint(journey.leave ?: stringResource(R.string.now), Dot.START, Line.Walk, JourneyText.walk(journey).orEmpty()) {
@@ -165,7 +169,7 @@ private fun Steps(answer: NextAnswer, journey: Journey, now: Long, lead: @Compos
         }
     }
     JourneyText.backup(answer, journey)?.let {
-        Row(Modifier.padding(top = 14.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.nowPart(2).padding(top = 14.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_bus), contentDescription = null, tint = muted, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(it, style = MaterialTheme.typography.bodyMedium, color = muted)
@@ -270,7 +274,7 @@ private fun RoadLine(journey: Journey, now: Long) {
     val bus = journey.bus ?: return
     val text = roadWords(bus.stop, dueIn(journey, now), journey.live)
     Row(
-        Modifier.layout { m, c ->
+        Modifier.nowPart(0).layout { m, c ->
             val p = m.measure(c)
             val up = 12.dp.roundToPx()
             layout(p.width, p.height - up) { p.place(0, -up) }

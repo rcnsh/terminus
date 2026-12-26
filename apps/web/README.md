@@ -60,6 +60,42 @@ Home Screen install has its own cookies. Enter the sign-in code there
 because an emailed link opens Safari. A shared NUSMods link opens
 Settings with the input filled and waits for confirmation.
 
+### Setup and sheet motion
+
+[Motion](../../docs/guides/motion.md) has the timings shared with the phones.
+[motion.js](public/assets/motion.js) plays them as Web Animations.
+
+**What leaves is a copy**, inert and without ids, removed once it has moved
+off. For the form or step, `ghostOf` copies it just before Preact replaces
+it and the copy goes on `body`. For the map's sheet, `sink` makes its own
+as Preact takes the sheet out.
+
+**The setup card.** Steps sit in a card, so its frame fades in over 200 ms
+from 180. When the next step is taller or shorter, the height changes over
+380 ms (in-out) with the buttons riding the bottom edge. A step change
+during that restarts from the height reached. The next step's buttons land
+where the last one's were. Ignore taps for 300 ms, or the second tap of a
+double tap could skip a step or end setup.
+
+**From setup to Now.** This crosses to another page. Account leaves
+`terminus.arriving` in the tab's `sessionStorage`, read once and good for
+10 s. Set it only when setup has just ended or a code has just signed
+someone in. The landing page's Web tile and an emailed link opened in a new
+tab also pass through Account, but no screen was left behind, so they open
+like any other visit. The app starts every piece on one page clock. For
+1.3 s a piece drawn late, such as the card replacing its skeleton, joins at
+the point the others have reached.
+
+**The step line.** Its marker sits in a box two thirds of the line wide,
+moved by its own width. Keep `overflow-x: clip` on the line. Without it
+a finger can drag the page sideways.
+
+**The map's sheet.** `rise` and `sink` in [map.js](public/app/map.js) slide
+it. A leaving copy starts from where a drag or unfinished slide left the
+sheet. When a bus's sheet becomes a stop's, both happen in one draw and
+`isSwap` skips the slide. Measure what the camera must clear with `atRest`,
+never mid-slide. See [web-map-start.test.js](test/web-map-start.test.js).
+
 ## Add a component
 
 ```js

@@ -3,6 +3,7 @@ import SwiftUI
 struct WelcomeFlow: View {
     @State private var path: [Page] = []
     @State private var model = WelcomeModel.shared
+    @Binding var deep: Bool
 
     enum Page: Hashable { case signIn, pair }
 
@@ -17,6 +18,7 @@ struct WelcomeFlow: View {
                     }
                 }
         }
+        .onChange(of: path.isEmpty, initial: true) { _, empty in deep = !empty }
     }
 }
 
@@ -71,6 +73,7 @@ struct WelcomeView: View {
             LanguageSwitch()
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.horizontal, 12)
+                .departs(ms: 140)
             ZStack(alignment: .bottom) {
                 WelcomeLivery()
                 TerminusMark()
@@ -78,25 +81,29 @@ struct WelcomeView: View {
                     .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
                     .padding(6)
                     .background(Color.page, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                    .departs(to: CGSize(width: -40, height: 0), shrinking: 0.95, ms: 180)
             }
             .frame(minHeight: livery.lowerBound, maxHeight: livery.upperBound)
-            Wordmark(size: 46)
-                .tracking(-1)
-                .padding(.top, 16)
-            Text(L("When to leave for class, and which bus to catch."))
-                .font(.title3)
-                .foregroundStyle(Color.muted)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 40)
-                .padding(.top, 8)
-            HStack(spacing: 6) {
-                ForEach(WelcomeLivery.services, id: \.svc) { BusBadge(svc: $0.svc, color: $0.color, size: 13) }
+            VStack(spacing: 0) {
+                Wordmark(size: 46)
+                    .tracking(-1)
+                    .padding(.top, 16)
+                Text(L("When to leave for class, and which bus to catch."))
+                    .font(.title3)
+                    .foregroundStyle(Color.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 40)
+                    .padding(.top, 8)
+                HStack(spacing: 6) {
+                    ForEach(WelcomeLivery.services, id: \.svc) { BusBadge(svc: $0.svc, color: $0.color, size: 13) }
+                }
+                .padding(.top, 14)
+                .accessibilityHidden(true)
+                Spacer(minLength: 24)
+                actions
             }
-            .padding(.top, 14)
-            .accessibilityHidden(true)
-            Spacer(minLength: 24)
-            actions
+            .departs(to: CGSize(width: -48, height: 0), ms: 200)
         }
     }
 
@@ -174,30 +181,52 @@ struct WelcomeLivery: View {
         ("K", "#2B9AD6"), ("R1", "#F57C1F"), ("R2", "#34A853"), ("P", "#8A939C"),
     ]
 
+    @Environment(\.departing) private var departing
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        LiveryStripes(gone: departing && !still ? 1 : 0)
+            .animation(Motion.linear(Motion.liveryMs), value: departing)
+            .opacity(departing && still ? 0 : 1)
+            .animation(Motion.calm, value: departing)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct LiveryStripes: View, Animatable {
+    var gone: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { gone }
+        set { gone = newValue }
+    }
+
     var body: some View {
         Canvas { g, size in
             let rise = min(size.width * 0.25, 110)
             let unit = size.height / 300
             let left = size.height - 60 * unit + rise / 2
-            let right = left - rise
-            func strip(_ from: CGFloat, _ to: CGFloat, _ color: Color) {
+            func strip(_ order: Int, _ from: CGFloat, _ to: CGFloat, _ color: Color) {
+                let end = size.width * (1 - 1.05 * Motion.liveryLeft(order, of: gone))
+                guard end > 0 else { return }
+                let lift = rise * end / size.width
                 var p = Path()
                 p.move(to: CGPoint(x: 0, y: left - from))
-                p.addLine(to: CGPoint(x: size.width, y: right - from))
-                p.addLine(to: CGPoint(x: size.width, y: right - to - 1))
+                p.addLine(to: CGPoint(x: end, y: left - lift - from))
+                p.addLine(to: CGPoint(x: end, y: left - lift - to - 1))
                 p.addLine(to: CGPoint(x: 0, y: left - to - 1))
                 p.closeSubpath()
                 g.fill(p, with: .color(color))
             }
-            strip(0, 6 * unit, .brand)
+            let shuttles = WelcomeLivery.services.filter { $0.svc != "P" }
+            strip(shuttles.count, 0, 6 * unit, .brand)
             let stripe = 20 * unit
             var at = 16 * unit
-            for s in Self.services.filter({ $0.svc != "P" }).reversed() {
-                strip(at, at + stripe, Color(hex: s.color) ?? .gray)
+            for (order, s) in shuttles.reversed().enumerated() {
+                strip(order, at, at + stripe, Color(hex: s.color) ?? .gray)
                 at += stripe
             }
         }
-        .accessibilityHidden(true)
     }
 }
 

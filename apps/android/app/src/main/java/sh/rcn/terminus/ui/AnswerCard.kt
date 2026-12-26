@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -113,7 +112,7 @@ internal fun AnswerCard(
                 Actions(answer, onAction, busy, onSuggestion)
                 return@Column
             }
-            val lead: @Composable ColumnScope.() -> Unit = {
+            val lead: @Composable () -> Unit = {
                 answer.card?.notice?.let { ToneText(it, MaterialTheme.colorScheme.tertiary, MaterialTheme.typography.bodySmall) }
                 answer.phaseText?.let { Pill(it, smallAccent()) }
                 answer.card?.ride?.let { RideProgress(it) }
@@ -127,8 +126,8 @@ internal fun AnswerCard(
                 ) {
                     JourneyCard(answer, journey, lead)
                 }
-                StepBus(answer, onStep, busy)
-                Actions(answer, onAction, busy, onSuggestion)
+                StepBus(answer, onStep, busy, turn = 3)
+                Actions(answer, onAction, busy, onSuggestion, turn = 4)
                 return@Column
             }
             if (answer.isClassPlan && !old) {
@@ -247,9 +246,9 @@ internal fun withoutLocalUndo(answer: NextAnswer?, undoing: String?): NextAnswer
 }
 
 @Composable
-private fun StepBus(answer: NextAnswer, onStep: (Step, StepTarget?, String?) -> Unit, busy: Boolean) {
+private fun StepBus(answer: NextAnswer, onStep: (Step, StepTarget?, String?) -> Unit, busy: Boolean, turn: Int = 0) {
     val step = answer.card?.step ?: return
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.nowPart(turn).fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val wide = Modifier.weight(1f).heightIn(min = 48.dp)
         val pad = PaddingValues(horizontal = 8.dp)
         LineButton(
@@ -286,6 +285,7 @@ internal fun Actions(
     onAction: (CardAction) -> Unit,
     busy: Boolean,
     onSuggestion: (Suggestion, Boolean) -> Unit = { _, _ -> },
+    turn: Int = 1,
 ) {
     val walkTo = answer.card?.walkTo
     val all = answer.card?.actions.orEmpty()
@@ -293,7 +293,7 @@ internal fun Actions(
     val actions = all - skips.toSet()
     walkTo?.let { w ->
         val ctx = LocalContext.current
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.nowPart(turn).fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, w.mapsUri())) } },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
@@ -314,7 +314,7 @@ internal fun Actions(
     if (rest.isNotEmpty() || skipButton) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(top = if (walkTo != null) 6.dp else 10.dp),
+            modifier = Modifier.nowPart(turn).padding(top = if (walkTo != null) 6.dp else 10.dp),
         ) {
             rest.forEachIndexed { i, a ->
                 if (i == 0 && walkTo == null && a.id != "skipped" && a.id != "reset") {
@@ -327,7 +327,7 @@ internal fun Actions(
         }
     }
     answer.card?.suggestion?.let { s ->
-        OutlinedCard(Modifier.padding(top = 14.dp)) {
+        OutlinedCard(Modifier.nowPart(turn + 1).padding(top = 14.dp)) {
             Column(Modifier.padding(12.dp)) {
                 Text(s.text, style = MaterialTheme.typography.bodyMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
@@ -472,11 +472,11 @@ private fun DayDone(answer: NextAnswer, aged: String?, onPlace: (String) -> Unit
         upcoming?.let { UpcomingCard(it) }
     }
     SkyGround()
-    if (places) Label(stringResource(R.string.going_anyway), Modifier.padding(top = 4.dp, bottom = 10.dp))
+    if (places) Label(stringResource(R.string.going_anyway), Modifier.nowPart(0).padding(top = 4.dp, bottom = 10.dp))
     if (places) {
         for (row in answer.places.chunked(3)) {
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp).height(IntrinsicSize.Min),
+                Modifier.nowPart(1).fillMaxWidth().padding(bottom = 8.dp).height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (p in row) {
@@ -635,7 +635,7 @@ private fun NowSkeleton() {
             }
         }
         SkyGround()
-        Column(Modifier.padding(top = 18.dp)) {
+        Column(Modifier.nowPart(0).padding(top = 18.dp)) {
             SkeletonPoint(rail = true, title = 0.30f, below = 0.38f)
             SkeletonPoint(rail = true, title = 0.42f, below = 0.34f)
             SkeletonPoint(rail = false, title = 0.34f, below = null)
