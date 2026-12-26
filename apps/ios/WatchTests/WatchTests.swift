@@ -80,6 +80,13 @@ func nextGoldens() -> [String] {
         #expect(after.countdownTo == nil)
     }
 
+    @Test func theTimerEndsByTheWatchsOwnClock() throws {
+        let (a, _) = try holding("class-bus")
+        let leave = try #require(a.leaveAt)
+        let g = Glance.of(paired: true, answer: a, error: nil, now: leave.addingTimeInterval(-90), skew: 20)
+        #expect(g.countdownTo == leave.addingTimeInterval(-20))
+    }
+
     @Test func onFootSaysWhenYouGetThere() throws {
         let (a, now) = try golden("class-walk")
         let g = Glance.of(paired: true, answer: a, error: nil, now: now)
