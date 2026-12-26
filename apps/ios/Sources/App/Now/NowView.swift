@@ -119,7 +119,7 @@ struct NowView: View {
                         HStack(alignment: .top, spacing: Self.halvesGap) {
                             VStack(alignment: .leading, spacing: 0) {
                                 card
-                                goLater.arrives(3).modifier(CardFades(gone: app.leavingSkeleton, live: true))
+                                goLater.arrives(3)
                                 if noticesAt == .underCard { notices(under: true).arrives(3) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -141,17 +141,14 @@ struct NowView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             card
                             if noticesAt == .underCard {
-                                goLater.arrives(3).modifier(CardFades(gone: app.leavingSkeleton, live: true))
+                                goLater.arrives(3)
                                 notices(under: true).arrives(3)
                             }
-                            Group {
-                                if app.target == .plan, hasDay, let day = app.day {
-                                    TodayPart(day: day, top: 20).arrives(4)
-                                }
-                                if noticesAt != .underCard { goLater.arrives(3) }
-                                footer.arrives(5)
+                            if app.target == .plan, hasDay, let day = app.day {
+                                TodayPart(day: day, top: 20).arrives(4).modifier(CardFades(gone: app.leavingSkeleton, live: true))
                             }
-                            .modifier(CardFades(gone: app.leavingSkeleton, live: true))
+                            if noticesAt != .underCard { goLater.arrives(3) }
+                            footer.arrives(5).modifier(CardFades(gone: app.leavingSkeleton, live: true))
                         }
                         .pieces(from: CGSize(width: 0, height: 24), lasts: 380, starts: 320, gap: 55)
                         .column()
@@ -224,6 +221,7 @@ struct NowView: View {
                 .buttonStyle(ChipButtonStyle())
                 .padding(.top, 14)
                 .accessibilityIdentifier("goLater")
+                .modifier(CardFades(gone: app.leavingSkeleton, live: true))
         }
     }
 
@@ -389,6 +387,7 @@ private struct CardFades: ViewModifier {
                     LinearKeyframe(1, duration: 0.21 * Motion.slow, timingCurve: Motion.outCurve)
                 }
             }
+            .onChange(of: gone) { _, gone in if !gone { first = 1 } }
             .allowsHitTesting(live || !gone)
             .accessibilityHidden(gone && !live)
     }
