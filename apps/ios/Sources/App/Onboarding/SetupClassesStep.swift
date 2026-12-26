@@ -9,7 +9,7 @@ struct SetupClassesStep: View {
         let classes = model.classes
         SetupPage(
             title: L("Your timetable"), sub: L("Paste your NUSMods share link."),
-            model: model
+            failure: model.importError, model: model
         ) {
             SetupTimetableImport(model: model).arrives(2)
             SetupWeek(classes: classes, campus: model.campus, rising: seen).arrives(3)

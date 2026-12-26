@@ -436,7 +436,10 @@ private fun App(
                                         account.beginSignIn()
                                         show(Screen.SignIn)
                                     },
-                                    onPair = { show(Screen.Pair) },
+                                    onPair = {
+                                        vm.openPairing()
+                                        show(Screen.Pair)
+                                    },
                                     onLang = { pref ->
                                         Lang.set(ctx, pref)
                                         vm.forgetFailedPair()
@@ -470,8 +473,12 @@ private fun App(
                             Showing.Setup ->
                                 Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().column().padding(horizontal = 16.dp)) {
                                     if (on == Showing.Pair) {
-                                        BackHandler(enabled = !leaves) { screen = Screen.Main }
-                                        PairScreen(lastWhile(!leaves, state), vm::pair, onBack = { screen = Screen.Main })
+                                        val back = {
+                                            vm.leavePairing()
+                                            screen = Screen.Main
+                                        }
+                                        BackHandler(enabled = !leaves, onBack = back)
+                                        PairScreen(lastWhile(!leaves, state), vm::pair, onBack = back)
                                     } else OnboardingScreen(lastWhile(!leaves, acct), account, vm, lastWhile(!leaves, state.pairMessage()))
                                 }
                         }

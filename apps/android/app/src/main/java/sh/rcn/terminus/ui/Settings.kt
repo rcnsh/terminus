@@ -161,6 +161,11 @@ internal fun SettingsScreen(
     val top = insets.calculateTopPadding()
     val bottom = insets.calculateBottomPadding()
     val notices = LocalNotices.current
+    LaunchedEffect(state.importError) {
+        val said = state.importError ?: return@LaunchedEffect
+        notices?.showSnackbar(Notice(said, duration = SnackbarDuration.Long))
+        account.clearImportError()
+    }
     LaunchedEffect(state.message) {
         val said = state.message ?: return@LaunchedEffect
         notices?.showSnackbar(Notice(said, duration = SnackbarDuration.Long))

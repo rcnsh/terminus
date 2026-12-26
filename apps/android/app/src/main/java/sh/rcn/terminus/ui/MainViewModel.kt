@@ -328,8 +328,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var nearbyAnsweredAt: Long? = null
 
+    private var leftPairing = false
+
+    fun openPairing() {
+        leftPairing = false
+    }
+
+    fun leavePairing() {
+        leftPairing = true
+        forgetFailedPair()
+    }
+
     fun pair(code: String) {
         if (_state.value.pairing) return
+        leftPairing = false
         _state.update { it.withoutPairError().copy(pairing = true, pendingPair = null) }
         viewModelScope.launch {
             try {
@@ -343,11 +355,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 Push.sync(getApplication())
                 load()
             } catch (e: ApiError) {
-                _state.update { it.copy(pairing = false, pairError = e.message) }
+                _state.update { it.copy(pairing = false, pairError = e.message.takeIf { !leftPairing }) }
             } catch (e: TokenNotKept) {
                 _state.update { it.copy(pairing = false, pairError = e.said()) }
             } catch (e: Exception) {
-                _state.update { it.copy(pairing = false, pairError = L.s(R.string.cant_reach)) }
+                _state.update { it.copy(pairing = false, pairError = L.s(R.string.cant_reach).takeIf { !leftPairing }) }
             }
         }
     }

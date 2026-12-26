@@ -415,6 +415,39 @@ test('while sign-in emails are turned away, the page says a code may not come an
   assert.equal(s.accounts().length, 1);
 });
 
+test('a start that failed on the code page is not said again on the email form', async () => {
+  parts.fail = true;
+  try {
+    const s = await openAccount();
+    await codeAsked(s, { ok: true, busy: true });
+    await s.click(s.$('.signin-other .link-btn'));
+    assert.match(s.$('.signin-other .form-error').textContent, /Couldn't reach terminus/);
+    await s.click(s.$('#sent-step .btn.ghost'));
+    assert.equal(s.$('#sent-step').hidden, true);
+    assert.equal(s.$('#login-error').textContent, '');
+  } finally {
+    parts.fail = false;
+  }
+});
+
+test('a start that fails after the code page was left is not said on the email form', async () => {
+  parts.fail = true;
+  try {
+    const s = await openAccount();
+    await codeAsked(s, { ok: true, busy: true });
+    s.$('.signin-other .link-btn').click();
+    s.$('#sent-step .btn.ghost').click();
+    await settle(20);
+    await pass(300);
+    assert.equal(s.$('#sent-step').hidden, true);
+    assert.equal(s.$('#login-error').textContent, '');
+    await s.tapStart();
+    assert.match(s.$('#login-error').textContent, /Couldn't reach terminus/);
+  } finally {
+    parts.fail = false;
+  }
+});
+
 for (const busy of [false, undefined])
   test(`at other times it says the code was sent, and nothing of other ways (busy: ${busy})`, async () => {
     const s = await openAccount();

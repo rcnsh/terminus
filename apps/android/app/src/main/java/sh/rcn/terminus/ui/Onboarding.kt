@@ -290,7 +290,7 @@ private fun StepLine(step: Int, modifier: Modifier = Modifier) {
 internal class StepBar(val label: NextLabel, val next: () -> Unit, val back: (() -> Unit)?, val enabled: Boolean = true)
 
 @Composable
-private fun StepPage(state: AccountState, account: AccountViewModel, content: @Composable ColumnScope.() -> Unit) {
+private fun StepPage(state: AccountState, account: AccountViewModel, error: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val failed = state.newAccount as? NewAccount.Failed
     val scroll = rememberScrollState()
     var waited by remember { mutableStateOf(false) }
@@ -309,7 +309,7 @@ private fun StepPage(state: AccountState, account: AccountViewModel, content: @C
             .padding(top = 12.dp)
     ) {
         content()
-        for (said in listOfNotNull(state.message, (state.saveNote as? SaveNote.NotSaved)?.why, failed?.why)) Text(
+        for (said in listOfNotNull(error, state.message, (state.saveNote as? SaveNote.NotSaved)?.why, failed?.why)) Text(
             said,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.stepBlock(SetupMotion.LAST_BLOCK).padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Assertive },
@@ -609,7 +609,7 @@ private fun TimetableStep(state: AccountState, account: AccountViewModel, next: 
             enabled = !state.importing,
         )
     )
-    StepPage(state, account) {
+    StepPage(state, account, state.importError) {
         Title(stringResource(R.string.your_timetable), stringResource(R.string.your_timetable_sub))
         TimetableImport(state, account, link, added = added) { link = it }
         Week(classes, state.campus, added)

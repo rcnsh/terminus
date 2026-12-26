@@ -113,4 +113,15 @@ extension TokenStoreTests {
         #expect(setup.pairCode == "K7QX4M")
         #expect(setup.devices?.map(\.id) == ["mac", "pixel"])
     }
+
+    @MainActor @Test func aFailedImportIsKeptApartFromWhatEveryStepSays() async throws {
+        let setup = try devicesScreen()
+        defer { leave() }
+        FakeServer.answer("/api/me/import", status: 400)
+        await setup.importTimetable("https://example.com")
+        #expect(setup.importError != nil)
+        #expect(setup.message == nil)
+        setup.reset()
+        #expect(setup.importError == nil)
+    }
 }

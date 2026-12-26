@@ -177,6 +177,9 @@ struct SettingsPaneView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let error = setup.importError, pane == .timetable {
+                Text(error).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(error)
+            }
             if let message = setup.message, pane != .devices {
                 Text(message).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true).announced(message)
             }

@@ -222,6 +222,7 @@ private struct SetupStepStop: View {
 struct SetupPage<Content: View>: View {
     let title: String
     var sub: String?
+    var failure: String?
     let model: OnboardingModel
     @ViewBuilder var content: Content
     @AccessibilityFocusState private var titleFocused: Bool
@@ -247,7 +248,7 @@ struct SetupPage<Content: View>: View {
                             .arrives(1)
                     }
                     content
-                    if let message = model.message {
+                    ForEach([failure, model.message].compactMap { $0 }, id: \.self) { message in
                         Text(message)
                             .font(.subheadline)
                             .foregroundStyle(Color.bad)

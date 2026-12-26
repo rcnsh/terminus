@@ -80,6 +80,7 @@ final class SetupModel {
     @ObservationIgnored private var campusChanges = 0
     var message: String?
     private(set) var importing = false
+    private(set) var importError: String?
     private(set) var imported: ImportResult?
     private(set) var devices: [Device]?
     private(set) var pairCode: String?
@@ -155,6 +156,7 @@ final class SetupModel {
         saveState = nil
         profile = nil
         message = nil
+        importError = nil
         imported = nil
         unplaced = []
         devices = nil
@@ -170,6 +172,7 @@ final class SetupModel {
         let s = session()
         if owner != s { reset() }
         message = nil
+        importError = nil
         if let new, let base = new.profile {
             profile = base
             version = new.version
@@ -449,6 +452,7 @@ final class SetupModel {
                 lost = lost.flatMap { $0.after(changes, server: confirmed ?? [:]) }
                 showPending()
                 message = nil
+                importError = nil
                 onSaved()
                 if pending.isEmpty { saved() }
             } catch {
@@ -725,6 +729,7 @@ final class SetupModel {
         importing = true
         imported = nil
         message = nil
+        importError = nil
         defer { importing = false }
         guard owner == session() else { return }
         await flush()
@@ -742,7 +747,7 @@ final class SetupModel {
             me = who
         } catch {
             guard current(s) else { return }
-            message = failureMessage(error)
+            importError = failureMessage(error)
         }
     }
 
@@ -914,7 +919,10 @@ struct SetupView: View {
                             case 1: TimetableStep(setup: setup)
                             default: PermissionsStep(app: app)
                             }
-                            if let m = setup.message { Text(m).font(.callout).foregroundStyle(Color.bad).announced(m) }
+                            if step == 1, let e = setup.importError { Text(e).font(.callout).foregroundStyle(Color.bad).announced(e) }
+                            if let m = setup.message {
+                                Text(m).font(.callout).foregroundStyle(Color.bad).announced(m)
+                            }
                             SaveLine(state: setup.saveState)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
