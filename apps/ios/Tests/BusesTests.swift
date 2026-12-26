@@ -327,6 +327,19 @@ final class BusesTests: XCTestCase {
         if case .between(_, let buses) = items[1] { XCTAssertEqual(buses.map(\.id), ["2"]) } else { XCTFail() }
     }
 
+    func testAMoveBetweenTwoGapsThatKeepABusChangesTheirPlaces() throws {
+        func places(_ buses: String) throws -> [[String]] {
+            let json =
+                #"{"svc":"D2","stops":[{"code":"A","name":"A"},{"code":"B","name":"B"},{"code":"C","name":"C"}],"buses":[\#(buses)]}"#
+            return BusLineItem.of(try JSONDecoder().decode(Line.self, from: Data(json.utf8))).map(\.place)
+        }
+        let before = try places(#"{"id":"1","after":0},{"id":"2","after":0,"crowd":"low"},{"id":"3","after":1}"#)
+        let moved = try places(#"{"id":"1","after":0},{"id":"2","after":1,"crowd":"low"},{"id":"3","after":1}"#)
+        let fuller = try places(#"{"id":"1","after":0},{"id":"2","after":0,"crowd":"high"},{"id":"3","after":1}"#)
+        XCTAssertNotEqual(before, moved)
+        XCTAssertEqual(before, fuller)
+    }
+
     func testThenIsTheServersElseWorkedOut() throws {
         Lang.pref = "en"
         XCTAssertEqual(BusWords.then(try row(#"{"svc":"A1","etaS":60,"laterText":"then 9 min","later":[{"etaS":600}]}"#)), "then 9 min")

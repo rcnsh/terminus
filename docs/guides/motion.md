@@ -133,6 +133,9 @@ replaces the content without a slide.
 | Elsewhere closing | Field and results fade in 120 while the space closes | 220 | out | iPhone |
 | The NUS note in a report | Arrives from 10 below on the iPhone, unfolds on Android. The form moves with it. | 260, away in 220 | out | iPhone, Android |
 | A class in Settings → Timetable, its stop picker and the form to add one | Unfold and fold. The form scrolls into view once it is open. | 260, away in 220 | out | Android |
+| A stop's star | Fills, growing from 0.7. “Pinned” fades in 180 beside the code. | 220 | out | iPhone, Android |
+| A switch's highlight on Stops | Slides to the chosen side. Android's pinned stops follow the pager. | 180 | in-out | iPhone, Android |
+| A bus moving on along a service's page | Its old gap closes as the new one opens | 260 | in-out | Android, iPhone |
 
 ## Check a change
 

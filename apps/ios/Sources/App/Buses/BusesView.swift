@@ -312,15 +312,17 @@ private struct PinSegments: View {
     let names: [String]
     let selected: String?
     let onSelect: (String) -> Void
+    @Namespace private var even
+    @Namespace private var rolling
 
     var body: some View {
         ScrollViewReader { proxy in
             ViewThatFits(in: .horizontal) {
-                EvenRow(spacing: 4) { segments(fill: true) }
-                    .segmentTrack()
+                EvenRow(spacing: 4) { segments(fill: true, in: even) }
+                    .segmentTrack(codes.first { $0 == selected }, in: even)
                 ScrollView(.horizontal) {
-                    HStack(spacing: 4) { segments(fill: false) }
-                        .segmentTrack()
+                    HStack(spacing: 4) { segments(fill: false, in: rolling) }
+                        .segmentTrack(codes.first { $0 == selected }, in: rolling)
                 }
                 .scrollIndicators(.hidden)
             }
@@ -334,9 +336,10 @@ private struct PinSegments: View {
         .accessibilityAddTraits(.isTabBar)
     }
 
-    private func segments(fill: Bool) -> some View {
+    private func segments(fill: Bool, in track: Namespace.ID) -> some View {
         ForEach(Array(codes.enumerated()), id: \.element) { i, code in
             Segment(text: names[i], on: code == selected, lines: 1, wide: fill) { onSelect(code) }
+                .matchedGeometryEffect(id: code, in: track)
                 .id(code)
                 .accessibilityIdentifier("pinned-\(code)")
         }
@@ -561,6 +564,23 @@ private struct ServiceList: View {
     }
 }
 
+private struct PinMark: View {
+    let on: Bool
+    let off: Color
+    @Environment(\.inks) private var inks
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        ZStack {
+            Image(systemName: on ? "star.fill" : "star")
+                .foregroundStyle(on ? inks.accent : off)
+                .id(on)
+                .transition(AsymmetricTransition(insertion: Drift(grows: 0.7), removal: OpacityTransition()))
+        }
+        .animation(still ? nil : Motion.out(220), value: on)
+    }
+}
+
 struct BusStar: View {
     let code: String
     let name: String
@@ -573,9 +593,8 @@ struct BusStar: View {
         Button {
             model.togglePin(code)
         } label: {
-            Image(systemName: starred ? "star.fill" : "star")
+            PinMark(on: starred, off: Color.muted)
                 .font(.system(size: 18 * scale, weight: .semibold))
-                .foregroundStyle(starred ? inks.accent : Color.muted)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -698,7 +717,6 @@ struct BusStopHeader: View {
         let starred = model.pins.contains(shown)
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                if starred { Text(L("Pinned")).font(.subheadline).foregroundStyle(inks.muted) }
                 Text(verbatim: model.stopName(shown))
                     .font(.title.weight(.heavy))
                     .foregroundStyle(inks.ink)
@@ -706,16 +724,23 @@ struct BusStopHeader: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("stop-name")
-                Text(verbatim: shown).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(inks.muted)
+                HStack(spacing: 8) {
+                    Text(verbatim: shown).font(.caption.weight(.semibold)).tracking(0.8)
+                    Text(L("Pinned")).font(.caption)
+                        .opacity(starred ? 1 : 0)
+                        .animation(Motion.ease(180), value: starred)
+                        .accessibilityHidden(!starred)
+                }
+                .id(shown)
+                .foregroundStyle(inks.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if model.pinsState == .ready {
                 Button {
                     model.togglePin(shown)
                 } label: {
-                    Image(systemName: starred ? "star.fill" : "star")
+                    PinMark(on: starred, off: inks.ink)
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(starred ? inks.accent : inks.ink)
                         .frame(width: 44, height: 44)
                         .background(inks.raised, in: Circle())
                         .overlay(Circle().strokeBorder(inks.line))
@@ -765,16 +790,18 @@ private struct Sides: View {
     let options: [String]
     let selected: Int
     let onSelect: (Int) -> Void
+    @Namespace private var track
 
     var body: some View {
         HStack(spacing: 4) {
             ForEach(Array(options.enumerated()), id: \.offset) { i, text in
                 Segment(text: text, on: i == selected) { onSelect(i) }
+                    .matchedGeometryEffect(id: i, in: track)
                     .accessibilityIdentifier("side-\(i)")
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .segmentTrack()
+        .segmentTrack(selected, in: track)
     }
 }
 
@@ -796,8 +823,6 @@ private struct Segment: View {
                 .padding(.vertical, 9)
                 .padding(.horizontal, wide ? 8 : 14)
                 .frame(maxWidth: wide ? .infinity : nil, maxHeight: .infinity)
-                .background(on ? Color.surface : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .shadow(color: .black.opacity(on ? 0.08 : 0), radius: 2, y: 1)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -805,9 +830,28 @@ private struct Segment: View {
     }
 }
 
+private struct SegmentPill<ID: Hashable>: View {
+    let selected: ID?
+    let track: Namespace.ID
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        ZStack {
+            if let selected {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.surface)
+                    .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+                    .matchedGeometryEffect(id: selected, in: track, isSource: false)
+            }
+        }
+        .animation(still ? nil : Motion.inOut(180), value: selected)
+    }
+}
+
 extension View {
-    fileprivate func segmentTrack() -> some View {
-        padding(4)
+    fileprivate func segmentTrack<ID: Hashable>(_ selected: ID?, in track: Namespace.ID) -> some View {
+        background { SegmentPill(selected: selected, track: track) }
+            .padding(4)
             .background(Color.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.line))
     }

@@ -193,10 +193,10 @@ body.sky .buses-tab > .bt-sky .night-sky .moon { top: calc(env(safe-area-inset-t
 
 .bt-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 4px 0; }
 .bt-title { min-width: 0; }
-.bt-kicker { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.85rem; font-weight: 500; color: var(--muted); }
-.bt-kicker-icon { width: 13px; height: 13px; fill: var(--warn); }
+.bt-kicker { display: flex; align-items: center; gap: 4px; font: 500 0.75rem/1 var(--font); letter-spacing: 0; }
+.bt-kicker-icon { width: 0.75rem; height: 0.75rem; fill: var(--warn); }
 .bt-title h2 { margin-top: 6px; font: 700 2.2rem/1.05 var(--display); letter-spacing: -0.025em; overflow-wrap: anywhere; }
-.bt-code { margin-top: 6px; font: 600 0.7rem/1 var(--display); letter-spacing: 0.08em; color: var(--muted); }
+.bt-code { display: flex; align-items: center; gap: 8px; min-height: 0.75rem; margin-top: 6px; font: 600 0.7rem/1 var(--display); letter-spacing: 0.08em; color: var(--muted); }
 .bt-star { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--muted); cursor: pointer; }
 .bt-star svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
 .bt-star.on, .plate-star.on { color: var(--warn); }
