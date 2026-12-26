@@ -1984,6 +1984,13 @@ map; and Settings. It uses the same routes as the account page, with the session
   otherwise the screen would end on the other tab with the address on this
   one. A change to a third tab meanwhile stops the fade before it and
   starts its own, so one fade runs at a time (web-tab-back.test.js).
+- **The map's sheet** (`rise` and `sink` in app/map.js) slides up in 280 ms
+  and away in 200 ms, or fades in 150 ms with reduced motion. What slides
+  away is a copy (`.map-sheet.leaving`: inert, without ids), since Preact has
+  already taken the sheet out; it starts from where a drag or an unfinished
+  slide left the sheet. A bus's sheet that becomes a stop's is taken out and
+  put in within one draw (`isSwap`), so nothing slides. What the camera must
+  clear is measured at rest (`atRest`), never mid-slide.
 - **When Now asks again** (`app/timing.js`, tested by web-timing.test.js).
   Every 30 s while Now is on screen, with Today at most every 2 minutes
   (`DAY_MS`: each is an answer per class on the server), and sooner at the
@@ -4980,6 +4987,13 @@ How `apps/android` behaves where the code alone doesn't say why
   service that stays on it, as the Mac's and iPhone's `coreBounds` and the
   web's `campusBounds`. Slides time on `elapsedRealtime`, which runs on while
   the phone sleeps, so a map left asleep reads as stale.
+- **The map's sheet** (`ui/OpenSheets.kt`) slides on the web's numbers. The
+  last stop or bus stays drawn while it leaves (`drawn`), and each opening is
+  a new sheet (`opened`), so one opened during the slide starts afresh. One
+  dragged off is already below the edge and isn't seen leaving.
+- **Today's rows** (`ui/TodaySlots.kt`). A removed class and its Undo line
+  are one slot, so one fades into the other in place. A line whose time is up
+  stays in the list as `folding` until it has shrunk away.
 - **The Stops tab** (`Buses.kt`). Times count down from when the phone got
   the answer, on the server's clock, never from the feed's `asOf` (the
   server already took that off); once an answer is 30 s old (a refresh

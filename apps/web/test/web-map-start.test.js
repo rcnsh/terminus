@@ -21,6 +21,7 @@ const FAKE_MAP = `export class Map {
   getZoom() { return 15; }
   resize() { for (const type of ['movestart', 'move', 'resize', 'moveend']) this.fire(type); }
   setStyle(style) { this.style = style; }
+  setFilter() {} setPaintProperty() {}
   getLayer() {} hasImage() {} addImage() {} getPadding() { return {}; } loaded() { return false; } once() {} setMaxBounds() {} isSourceLoaded() { return false; }
 }
 export class NavigationControl {}
@@ -49,12 +50,18 @@ const CAMPUS = {
 };
 const ANSWERS = { '/api/campus': CAMPUS, '/api/me/profile': PROFILE };
 const AT_PGP = [{ center: [PGP.lon, PGP.lat], zoom: 17 }];
+const BUS = { id: 'b1', lat: PGP.lat, lon: PGP.lon, moving: true, heading: 0, nextStop: { code: 'PGP', name: 'PGP' }, upcoming: [] };
+const BUS_UNDER_TAP = {
+  layer: { id: 'buses' },
+  geometry: { coordinates: [PGP.lon, PGP.lat] },
+  properties: { id: 'b1', svc: 'D2', heading: 0, offset: [0, 0] },
+};
 const STOP_UNDER_TAP = { layer: { id: 'stops' }, geometry: { coordinates: [PGP.lon, PGP.lat] }, properties: { code: 'PGP' } };
 
 test.beforeEach(() => setNow(NINE));
 
 async function openMap() {
-  const { load } = visit('https://terminus.run/app/#map', '<div id="root"></div>');
+  const { load } = visit('https://terminus.run/app/#map', '<div id="root" class="map-tab"></div>');
   globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   globalThis.fetch = async (path) =>
     Response.json(ANSWERS[new URL(path, location.href).pathname] ?? { available: true, buses: [], board: [] });
@@ -191,4 +198,67 @@ test('the Map tab pressed again while the map is still loading: the map still op
   await place.arrives(fixAt(PGP.lat));
   assert.deepEqual(map.flights, []);
   assert.deepEqual(map.jumps, AT_PGP);
+});
+
+const sheets = () => [...document.querySelectorAll('.map-sheet')].map((el) => (el.classList.contains('leaving') ? 'leaving' : 'open'));
+
+function tapOn(map, feature) {
+  map.under = feature ? [feature] : [];
+  map.fire('click', { point: { x: 0, y: 0 } });
+  return drawn();
+}
+
+function watchSlides() {
+  const slides = [];
+  const plain = Element.prototype.animate;
+  Element.prototype.animate = function (frames, options) {
+    if (this.classList.contains('map-sheet')) slides.push(this.classList.contains('leaving') ? 'out' : 'in');
+    return { ...plain.call(this, frames, options), finish() {} };
+  };
+  return slides;
+}
+
+test('a stop’s sheet slides in, and slides out as a copy nobody can press that is then gone', async () => {
+  const { map, close } = await openMap();
+  const slides = watchSlides();
+  await tapOn(map, STOP_UNDER_TAP);
+  assert.deepEqual([sheets(), slides], [['open'], ['in']]);
+  await tapOn(map, null);
+  assert.deepEqual([sheets(), slides], [['leaving'], ['in', 'out']]);
+  const copy = document.querySelector('.map-sheet.leaving');
+  assert.deepEqual([copy.inert, copy.getAttribute('aria-hidden'), copy.querySelectorAll('[id]').length], [true, 'true', 0]);
+  await pass(200);
+  assert.deepEqual(sheets(), []);
+  close();
+});
+
+test('a stop opened while the last sheet is still leaving takes its place', async () => {
+  const { map, close } = await openMap();
+  const slides = watchSlides();
+  await tapOn(map, STOP_UNDER_TAP);
+  await tapOn(map, null);
+  await pass(50);
+  await tapOn(map, STOP_UNDER_TAP);
+  assert.deepEqual([sheets(), slides], [['open'], ['in', 'out', 'in']]);
+  close();
+});
+
+test('a bus’s sheet turns into its stop’s in place, with nothing sliding', async () => {
+  ANSWERS['/api/buses'] = { svc: 'D2', color: '#123456', buses: [BUS] };
+  const { map, close } = await openMap();
+  map.getBearing = () => 0;
+  document.querySelector('.map-pills button').click();
+  await drawn();
+  const slides = watchSlides();
+  await tapOn(map, BUS_UNDER_TAP);
+  assert.deepEqual([sheets(), slides], [['open'], ['in']]);
+  await tapOn(map, STOP_UNDER_TAP);
+  assert.equal(document.querySelector('.map-sheet h2').textContent, 'PGP');
+  assert.deepEqual(sheets(), ['open']);
+  assert.deepEqual(
+    slides.filter((way) => way === 'in'),
+    ['in'],
+  );
+  close();
+  delete ANSWERS['/api/buses'];
 });

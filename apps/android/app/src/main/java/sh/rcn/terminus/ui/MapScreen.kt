@@ -5,11 +5,17 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -68,6 +74,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -403,6 +410,10 @@ internal class MapActions(
     val showStop: (code: String, from: MapSheet.Bus?) -> Unit,
 )
 
+private const val SHEET_IN_MS = 280
+private const val SHEET_OUT_MS = 200
+private val SHEET_EASING = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+
 @Composable
 internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow<Unit>, bottomInset: Dp = 0.dp) {
     val campus = ui.campus
@@ -414,6 +425,9 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
     val floats = Widths.floatingSheet(LocalWindowDp.current)
     val density = LocalDensity.current
     var height by remember { mutableIntStateOf(0) }
+    val sheets = remember { OpenSheets() }
+    val open = sheets.follow(ui)
+    val sliding = updateTransition(open, label = "sheet")
     cover.inset = with(density) { bottomInset.roundToPx() }
     LaunchedEffect(ui.sheet == null, floats) {
         if (ui.sheet == null || floats) cover.sheet = 0
@@ -449,7 +463,7 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
                     ui.downloadFailed -> StatusChip(stringResource(R.string.map_download_failed))
                 }
             }
-            if (ui.sheet == null || floats) {
+            if (floats || !(sliding.currentState && sliding.targetState)) {
                 SmallFloatingActionButton(
                     onClick = { recentre++ },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 40.dp + bottomInset),
@@ -459,33 +473,40 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
                     Icon(painterResource(R.drawable.ic_recentre), contentDescription = stringResource(R.string.map_recentre))
                 }
             }
-            ui.sheet?.let { sheet ->
+            sliding.AnimatedVisibility(
+                visible = { it },
+                modifier = if (floats) Modifier.align(Alignment.BottomStart) else Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                enter = slideInVertically(tween(SHEET_IN_MS, easing = SHEET_EASING)) { it },
+                exit = slideOutVertically(tween(SHEET_OUT_MS, easing = SHEET_EASING)) { it },
+            ) {
+                val drawn = sheets.drawn ?: return@AnimatedVisibility
                 val gap = with(density) { FLOAT_GAP.roundToPx() }
-                Box(
-                    if (floats)
-                        Modifier.align(Alignment.BottomStart)
-                            .padding(start = FLOAT_GAP, top = FLOAT_GAP, end = FLOAT_GAP, bottom = FLOAT_GAP + bottomInset)
-                            .width(Widths.PANE.dp)
-                            .onSizeChanged {
-                                cover.left = it.width + gap
-                                cover.floatTop = it.height + gap * 2
-                            }
-                    else Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { cover.sheet = it.height }
-                ) {
-                    val room = with(density) { (height - cover.top).toDp() } - FLOAT_GAP * 2 - bottomInset
-                    CompositionLocalProvider(
-                        LocalSheetRoom provides if (floats) room.coerceAtLeast(120.dp) else null,
-                        LocalSheetInset provides if (floats) 0.dp else bottomInset,
+                key(sheets.opened) {
+                    Box(
+                        if (floats)
+                            Modifier.padding(start = FLOAT_GAP, top = FLOAT_GAP, end = FLOAT_GAP, bottom = FLOAT_GAP + bottomInset)
+                                .width(Widths.PANE.dp)
+                                .onSizeChanged {
+                                    if (!sheets.open) return@onSizeChanged
+                                    cover.left = it.width + gap
+                                    cover.floatTop = it.height + gap * 2
+                                }
+                        else Modifier.fillMaxWidth().onSizeChanged { if (sheets.open) cover.sheet = it.height }
                     ) {
-                        when (sheet) {
-                            is MapSheet.Stop -> campus.stop(sheet.code)?.let { StopSheet(it, ui, campus, actions) }
-                            is MapSheet.Bus ->
-                                ui.buses
-                                    .firstOrNull { it.id == sheet.id }
-                                    ?.let { bus ->
-                                        val svc = ui.selected.orEmpty()
+                        val room = with(density) { (height - cover.top).toDp() } - FLOAT_GAP * 2 - bottomInset
+                        CompositionLocalProvider(
+                            LocalSheetRoom provides if (floats) room.coerceAtLeast(120.dp) else null,
+                            LocalSheetInset provides if (floats) 0.dp else bottomInset,
+                        ) {
+                            when (val sheet = drawn.sheet) {
+                                is MapSheet.Stop -> campus.stop(sheet.code)?.let { StopSheet(it, drawn, campus, actions) }
+                                is MapSheet.Bus ->
+                                    drawn.openBus()?.let { bus ->
+                                        val svc = drawn.selected.orEmpty()
                                         BusSheet(bus, svc, campus.routes[svc]?.color?.color() ?: Color.Gray, campus, actions, sheet)
                                     }
+                                null -> {}
+                            }
                         }
                     }
                 }
