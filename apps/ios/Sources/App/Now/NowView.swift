@@ -61,7 +61,8 @@ struct NowView: View {
                         TimelineView(.periodic(from: .now, by: 1)) { _ in
                             let shows = NowShows.of(app, now: ServerClock.now)
                             let hasBus = shows.road.bus != nil
-                            let place = Self.busPlace(shows)
+                            let place = Self.busPlace(shows, now: ServerClock.now)
+                            let due = Self.busPlace(shows, now: .distantFuture)
                             VStack(alignment: .leading, spacing: 0) {
                                 Room(height: shows.room, phase: phase, scrolled: scrolled)
                                     .arrives(lasts: 320, starts: 260)
@@ -86,7 +87,7 @@ struct NowView: View {
                                             place: place, road: shows.road, palette: p, phase: phase, scrolled: scrolled,
                                             coming: above ? 1 : 0
                                         )
-                                        .animation(still || !hadBus || !hasBus ? nil : Motion.inOut(260), value: place)
+                                        .animation(still || !hadBus || !hasBus ? nil : Motion.inOut(260), value: due)
                                         .animation(Motion.out(800, after: 420), value: above)
                                         .onChange(of: hasBus, initial: true) { _, has in hadBus = has }
                                     }
@@ -220,9 +221,9 @@ struct NowView: View {
         }
     }
 
-    private static func busPlace(_ shows: NowShows) -> RoadDrive.Place {
+    private static func busPlace(_ shows: NowShows, now: Date) -> RoadDrive.Place {
         guard case .journey(_, let j) = shows, let bus = shows.road.bus else { return .zero }
-        return RoadDrive.place(due: j.boardDate, color: bus.color, now: ServerClock.now)
+        return RoadDrive.place(due: j.boardDate, color: bus.color, now: now)
     }
 
     private static func road(_ app: AppModel) -> Road {

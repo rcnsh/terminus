@@ -55,7 +55,8 @@ class SkyTest {
         }
     }
 
-    private fun road(s: Int, color: Long = 0xFF104080) = Road(true, RoadBus(color, s / 900f, live = true), shuttle = false)
+    private fun road(s: Int, color: Long = 0xFF104080, at: Int = 0) =
+        Road(true, RoadBus(color, s / 900f, live = true), shuttle = false, at = at * 1000L)
 
     @Test
     fun theBusDrivesOnlyWhenAnotherReplacesIt() {
@@ -74,6 +75,20 @@ class SkyTest {
         assertEquals(from, RoadDrive.between(from, to, 0f))
         assertEquals(to, RoadDrive.between(from, to, 1f))
         assertEquals(0.5f, RoadDrive.between(from, to, 0.5f).bus!!.far)
+    }
+
+    @Test
+    fun theCountdownAloneNeverDrivesTheBus() {
+        val sky = SkyState()
+        sky.put(road(300))
+        sky.put(road(60, at = 240))
+        assertEquals("back after four minutes", 0, sky.drives)
+        assertEquals(road(60, at = 240), sky.drawnRoad)
+        sky.put(road(0, at = 400))
+        assertEquals("after it was due", 0, sky.drives)
+        sky.put(road(600, at = 500))
+        assertEquals("another bus", 1, sky.drives)
+        assertEquals("from where the last one is now", 0f, sky.drawnRoad.bus!!.far)
     }
 
     @Test

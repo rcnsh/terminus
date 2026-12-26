@@ -94,7 +94,12 @@ internal fun parallax(s: Float): Parallax {
 
 internal data class RoadBus(val color: Long, val far: Float, val live: Boolean)
 
-internal data class Road(val stop: Boolean = false, val bus: RoadBus? = null, val shuttle: Boolean = true)
+internal data class Road(val stop: Boolean = false, val bus: RoadBus? = null, val shuttle: Boolean = true, val at: Long = 0) {
+    fun by(later: Long): Road {
+        val passed = (later - at) / 900_000f
+        return copy(bus = bus?.let { it.copy(far = (it.far - passed).coerceAtLeast(0f)) }, at = later)
+    }
+}
 
 internal object RoadDrive {
     const val MS = 260
@@ -135,8 +140,8 @@ internal class SkyState {
         get() = drivesFrom?.let { RoadDrive.between(it, road, driven) } ?: road
 
     fun put(next: Road) {
-        if (!still && RoadDrive.moves(road, next)) {
-            drivesFrom = drawnRoad
+        if (!still && RoadDrive.moves(road.by(next.at), next)) {
+            drivesFrom = drawnRoad.by(next.at)
             driven = 0f
             drives++
         }

@@ -256,7 +256,7 @@ private fun dueIn(journey: Journey, now: Long): Int = journey.boardAtMs?.let { (
 
 internal fun roadFor(journey: Journey, now: Long): Road {
     val bus = journey.bus ?: return Road(shuttle = false)
-    return Road(true, RoadBus(bus.color, dueIn(journey, now).coerceAtLeast(0) / 900f, journey.live), shuttle = false)
+    return Road(true, RoadBus(bus.color, dueIn(journey, now).coerceAtLeast(0) / 900f, journey.live), shuttle = false, at = now)
 }
 
 internal fun roadWords(stop: String, left: Int, live: Boolean): String {
