@@ -4546,6 +4546,132 @@ session. Each happens once for an install, in debug builds only, and the
 developer pairs with the stub again. A release has one server and none of
 this: its session is read where it always was.
 
+### How setup moves
+
+The welcome screen, setup and the first look at Now move as one sequence on
+the iPhone, Android and the website. The Mac's setup is a window of its own
+and stays as it is. The three share one set of numbers, so they stay alike:
+change one here and in all three. Times are in milliseconds, distances in
+points, dp or CSS pixels.
+
+Three curves, as `cubic-bezier`: **out** `(0.23, 1, 0.32, 1)` for what
+arrives or leaves, **in-out** `(0.77, 0, 0.175, 1)` for what moves and stays
+on screen, **drawer** `(0.32, 0.72, 0, 1)` for the sky and the tab bar. A
+piece that "arrives" goes from clear to opaque while it moves from the offset
+given to its place; one that "leaves" does the reverse. A list of pieces
+starts one after another, each later by the gap given.
+
+**Welcome to setup** (about 0.8 s). Both screens are drawn at once, setup
+over the welcome screen, neither with a background of its own.
+
+| Piece | Motion | Lasts | Starts | Curve |
+| --- | --- | --- | --- | --- |
+| Livery stripes | each pulls back along its own slope to the leading edge, the lowest service stripe first, the accent line last | 360 | 0, gap 12 | in-out |
+| App icon | leaves, 40 towards the leading edge, shrinking to 0.95 | 180 | 0 | out |
+| Language switch | fades out | 140 | 0 | out |
+| Name, tagline, badges, buttons | leave as one, 48 towards the leading edge | 200 | 0 | out |
+| Step line's track | grows from its leading end | 460 | 180 | out |
+| Step line's marker | arrives, growing from 0.6 | 260 | 180 | out |
+| Step line's other stops | arrive, growing from 0.6 | 260 | 300, gap 80 | out |
+| Step names | fade in | 220 | 220, gap 80 | out |
+| "Skip setup" | fades in | 220 | 320 | out |
+| The step's blocks (title, line under it, each group) | arrive from 56 on the trailing side | 420 | 270, gap 45 | out |
+| Bottom buttons | arrive from 24 below | 380 | 320 | out |
+
+**Step to step** (about 0.6 s). `d` is 1 going on and -1 going back.
+
+| Piece | Motion | Lasts | Starts | Curve |
+| --- | --- | --- | --- | --- |
+| The old step | leaves as one, 48 against `d` | 170 | 0 | out |
+| The new step's blocks | arrive from 72 on the side of `d` | 400 | 50, gap 45 | out |
+| Step line's fill and marker | travel to the new stop | 380 | 0 | in-out |
+| A stop just passed | takes the accent colour | 160 | 140 | ease |
+| Step names | change colour | 200 | 0 | ease |
+| Bottom buttons | stay where they are; a changed label or look cross-fades | 200 | 0 | ease |
+| "Back" | slides in from the leading edge, or out to it | 260 | 0 | out |
+
+**Setup, or a sign-in, to Now** (about 1.2 s).
+
+| Piece | Motion | Lasts | Starts | Curve |
+| --- | --- | --- | --- | --- |
+| Setup | leaves as one, 16 downwards | 200 | 0 | out |
+| Now's sky, with its horizon | comes down from above the window, by its own height | 560 | 0 | drawer |
+| The sky's words (name, chips, each line of the head) | arrive from 12 below | 320 | 260, gap 40 | out |
+| The card's parts under the horizon | arrive from 24 below | 380 | 320, gap 55 | out |
+| Tab bar | comes up from below the window | 420 | 320 | drawer |
+| The road's bus | drives in from the leading edge, wheels turning | 800 | 420 | out |
+
+Now is whatever it would have been: the card, its skeleton while the card
+loads, or "No timetable yet".
+
+**Welcome to sign-in or pairing, and back**: the new page slides in over the
+old from the trailing edge while the old moves 30% of the width the other
+way, 420 on the drawer curve (the iPhone's own push does this).
+
+**Inside a step.** A pressed button, tile or chip shrinks to 0.97 (140,
+out). A chosen tile's fill and outline change over 180, and its tick grows
+from 0.7 (220, out). What a choice adds under it ("Your stops", the walk, the
+imported classes row by row) arrives from 10 below (260, out, gap 45); the
+tiles "All halls and colleges" adds arrive from 8 below (220, gap 30). A
+permission's "On" arrives growing from 0.9 (220, out).
+
+**Rules.** Nothing waits for motion: every control takes a tap while it
+moves, and a tap ends what is still moving at its end state. The one wait is
+for a double tap, not for motion: a step's buttons take no tap for 300 after
+the step changes. With reduced motion asked for, the iPhone makes every row
+above a 180 cross-fade with no movement (Back and the button beside it change
+places at once), and the website moves nothing and cuts straight across, as
+the rest of the site does (with Android's animations off, nothing moves there
+either).
+Only the first look at Now after setup or a sign-in moves; opening the app
+never does.
+
+**On the website** the moves are Web Animations, asked for through
+`assets/motion.js`. What leaves is a picture: the form or the step is gone
+from the page at the tap, so an inert copy of it (`ghostOf`) is laid over
+where it was, on `body`, and removed once it has moved off. The steps sit in
+a card there, so the card's frame fades in (200, from 180), and when the new
+step is taller or shorter the card's height changes over 380 (in-out) with
+the buttons riding its bottom edge; a step change while that is still going
+ends it and starts again from the height the card has reached. The step that
+comes puts its buttons where the last one's were, so for 300 after a step
+change they take no tap: the second tap of a double tap would otherwise skip a
+step, or end setup. Setup and sign-in end on another page, so the account page
+leaves word for the app in the tab's `sessionStorage` (`terminus.arriving`,
+good for 10 s and read once), and only when setup has just ended or a code
+has just signed someone in: an account that passes through the account page
+on its way to the app (the landing page's Web tile, an emailed link opened in
+a new tab) has left no screen, and opens the app like any other visit. The
+app starts every piece on the page's one clock, and for 1.3 s a piece drawn
+late (the card in place of its skeleton) joins at the point the others have
+reached. The step line's marker is a box two thirds of the line wide, moved
+by its own width, so the line clips what reaches past its end
+(`overflow-x: clip`); without that a finger can drag the page sideways.
+
+**On the iPhone** it is in `UI/Motion.swift`. A screen that arrives is a
+stage (`stages(arriving:)`), and each piece on it says when it comes
+(`arrives(_:)`, in the order given, with the offset and times its `pieces`
+set). `RootView` shows the three screens in one stack and keeps a
+`ScreenTrail`: a screen arrives only within 2 s of the one before it, so
+opening the app, or changing its language, moves nothing. The welcome screen
+stays drawn under setup until its livery has gone (`Leaves`), and setup's own
+background comes only then. A piece drawn after its stage began (the card in
+place of its skeleton) waits only for what is left of its start. Setup's first
+step is a piece of setup's own stage (`stages(arriving:within:)`), so a
+profile that loads late puts the step where its skeleton was in one frame,
+and the skeleton arrives as the step's blocks would, never over the screen
+that is still leaving. A step's buttons take no tap for 300 after the step
+changes (`StepTaps`). The tab bar
+is the system's, which cannot be moved: at the bottom of a compact width it
+is hidden until 320 and then fades in as the system does it, and at the top
+of a regular width it stays, since hiding it there would move the page under
+it. The pages for sign-in and pairing use the system's own push. In a debug build `TERMINUS_SLOW=5` makes every one of these moves
+five times as long, to look at it frame by frame.
+
+**On Android** it is in `SetupMotion.kt` (the numbers above, as plain Kotlin
+with its own tests) and `Moves.kt` (the one clock every piece reads); how
+they work is under "Setup's moves" in the Android app's list below.
+
 ### The Android app
 
 How `apps/android` behaves where the code alone doesn't say why
@@ -4916,6 +5042,39 @@ How `apps/android` behaves where the code alone doesn't say why
   the day or `/api/me` (`needsSetup` holds back the widgets' refresh too).
   The last tap sends what's unsaved: `next` and `day` go beside it when
   that is only the "onboarding seen" mark, and after it otherwise.
+- **Setup's moves** (`SetupMotion.kt`, `Moves.kt`). The numbers of "How
+  setup moves" are in `SetupMotion`, plain Kotlin with its own tests; a
+  `Piece` says how far along it is at a time in milliseconds. One clock
+  (`Moves`) runs the move in progress and every piece reads it while it is
+  drawn, in a `graphicsLayer`, so a move composes nothing again and starting
+  the next one puts the one before at its end. `App` names the screen that
+  shows (`Showing`) and starts the move from the last one to it
+  (`SetupMotion.between`) in the composition that draws the new screen, so
+  the new screen is first drawn in the frame it always was and the waits
+  (`start_tap_next_screen`, `onboarding_step`, `onboarding_first_card`) mean
+  what they did. That frame draws two screens: on a debug build in the
+  emulator it took about 150 to 200 ms after "Get started" against 135,
+  with the same time spent composing (December 2026). The screen that leaves
+  stays composed only until it is gone (`Moves.leaving`), with the values it
+  last had and taking no input; a tap on one that leaves over the new screen
+  (Back from sign-in or pairing) ends the move. A part that stops taking
+  input (`inert`) gives up the focus only when it holds it, so the heading
+  of the step that comes keeps the focus it asks for. The tabs' `Scaffold`
+  has no background of its own, so the leaving screen shows under Now; the page
+  colour is the `Surface` behind every screen. Setup's steps overlap the
+  same way inside `OnboardingScreen`, and the buttons under them are one row
+  outside the steps: the step on screen says what the row shows (`StepBar`),
+  so the row stays where it is and only its label and look change. The last
+  screen is remembered, not saved, so a launch, a restored process and an
+  activity made again (a new language or text size) start no move; a
+  rotation or a resized window is handled in place and a move in progress
+  carries on. With animations off (`animationsOff()`) no move starts and
+  nothing shrinks under a press. Adding an email from Settings, giving up a
+  sign-in, signing out, setup asked for from the tabs and setup that ends on
+  another tab are cuts. In a wide window the road's bus is cut off at the
+  sky's leading edge until it drives in, since the rail sits beside the sky.
+  Under 600 wide the app stays upright, so a phone has no rotation to
+  handle.
 - **Leave alerts** (`LeaveAlerts.kt`). The server says when (`remindAt`).
   An exact alarm two minutes before fetches a fresh answer, and that
   answer decides: with exact alarms allowed the heads-up posts at

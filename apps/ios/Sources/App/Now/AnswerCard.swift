@@ -21,16 +21,16 @@ struct NowHead: View {
             case .nearby:
                 EmptyView()
             case .checking:
-                NowSkeletonHead()
+                NowSkeletonHead().arrives(3)
             case .waiting(let text):
-                Text(text).font(.title2.weight(.semibold)).accessibilityIdentifier("now.waiting")
+                Text(text).font(.title2.weight(.semibold)).accessibilityIdentifier("now.waiting").arrives(3)
             case .offline(let lines):
-                OfflinePlan(lines: lines)
+                OfflinePlan(lines: lines).arrives(3)
             case .dayDone(let a):
                 DayDoneHead(answer: a)
             case .journey(let a, let j):
                 VStack(alignment: .leading, spacing: 4) {
-                    CardLead(answer: a, now: now)
+                    CardLead(answer: a, now: now).arrives(3)
                     JourneyTop(answer: a, journey: j, now: now)
                 }
                 .accessibilityElement(children: .ignore)
@@ -38,7 +38,7 @@ struct NowHead: View {
                 .accessibilityIdentifier("now.card")
             case .classPlan(let a):
                 VStack(alignment: .leading, spacing: 4) {
-                    CardLead(answer: a, now: now)
+                    CardLead(answer: a, now: now).arrives(3)
                     ClassPlan(answer: a, now: now)
                 }
                 .accessibilityElement(children: .ignore)
@@ -142,29 +142,33 @@ struct PlainCard: View {
 
     var body: some View {
         let a = answer
-        if !old { CardLead(answer: a, now: now) }
-        if let head = a.plainHeading { Text(head).foregroundStyle(inks.muted).accessibilityAddTraits(.isHeader) }
+        if !old { CardLead(answer: a, now: now).arrives(3) }
+        if let head = a.plainHeading { Text(head).foregroundStyle(inks.muted).accessibilityAddTraits(.isHeader).arrives(3) }
         VStack(alignment: .leading, spacing: 4) {
             Text(a.title)
                 .font(.system(size: 30 * scale, weight: .bold))
                 .foregroundStyle(old ? inks.muted : inks.ink)
-            if old {
-                Text(app.lastLoadFailed ? L("These times are old") : L("Updating times…")).foregroundStyle(inks.muted)
-            } else {
-                Countdown(answer: a, now: now)
-                if !a.detail.isEmpty { Text(a.detail) }
-                if let leave = a.leaveText(now: now) {
-                    Text(leave).font(.headline).padding(.top, 4)
+                .arrives(4)
+            Group {
+                if old {
+                    Text(app.lastLoadFailed ? L("These times are old") : L("Updating times…")).foregroundStyle(inks.muted)
+                } else {
+                    Countdown(answer: a, now: now)
+                    if !a.detail.isEmpty { Text(a.detail) }
+                    if let leave = a.leaveText(now: now) {
+                        Text(leave).font(.headline).padding(.top, 4)
+                    }
                 }
+                let pills = [
+                    (a.card?.ride == nil ? a.timing?.text : nil).map { ($0, timingColor(a.timing?.status, inks)) },
+                    a.crowdText.map { ($0, inks.muted) },
+                ].compactMap { $0 }
+                if !old, !pills.isEmpty {
+                    HStack(spacing: 6) { ForEach(pills, id: \.0) { SkyPill(text: $0.0, color: $0.1) } }.padding(.top, 4)
+                }
+                if !old, let q = a.qualityText { Text(q).font(.footnote).foregroundStyle(inks.muted) }
             }
-            let pills = [
-                (a.card?.ride == nil ? a.timing?.text : nil).map { ($0, timingColor(a.timing?.status, inks)) },
-                a.crowdText.map { ($0, inks.muted) },
-            ].compactMap { $0 }
-            if !old, !pills.isEmpty {
-                HStack(spacing: 6) { ForEach(pills, id: \.0) { SkyPill(text: $0.0, color: $0.1) } }.padding(.top, 4)
-            }
-            if !old, let q = a.qualityText { Text(q).font(.footnote).foregroundStyle(inks.muted) }
+            .arrives(5)
         }
         .accessibilityElement(children: old ? .contain : .ignore)
         .accessibilityLabel(old ? "" : spokenCard(a, now: now, withLead: false))
@@ -199,27 +203,32 @@ struct ClassPlan: View {
             let late = a.leaveLate
             Text([a.dest?.label, a.classAt.map(a.startsAt)].compactMap { $0 }.joined(separator: " · "))
                 .foregroundStyle(inks.muted)
+                .arrives(3)
             Text(a.leaveHeadline(now: now) ?? "")
                 .font(.system(size: 30 * scale, weight: .bold))
                 .foregroundStyle(late ? inks.late : inks.ink)
-            let left = a.phase == "waiting" ? 0 : Int(at.timeIntervalSince(now))
-            if left > 0 {
-                Text(JourneyText.inTime(left))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(inks.smallAccent)
-                    .monospacedDigit()
+                .arrives(4)
+            Group {
+                let left = a.phase == "waiting" ? 0 : Int(at.timeIntervalSince(now))
+                if left > 0 {
+                    Text(JourneyText.inTime(left))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(inks.smallAccent)
+                        .monospacedDigit()
+                }
+                if let how = a.card?.catch {
+                    Text(how).font(.body.weight(.semibold)).foregroundStyle(late ? inks.late : inks.ink).padding(.top, 4)
+                }
+                if let arrive = a.card?.arrive { Text(arrive).font(.subheadline).foregroundStyle(late ? inks.late : inks.muted) }
+                let small = [a.leaveNote, a.card?.estimate].compactMap { $0 }
+                if !small.isEmpty { Text(small.joined(separator: "\n")).font(.footnote).foregroundStyle(inks.muted).padding(.top, 4) }
+                if let goNow = a.card?.goNow {
+                    Rectangle().fill(inks.line).frame(height: 1).padding(.vertical, 8)
+                    Text(goNow).font(.subheadline).foregroundStyle(inks.muted)
+                }
+                if let q = a.qualityText { Text(q).font(.footnote).foregroundStyle(inks.muted).padding(.top, 6) }
             }
-            if let how = a.card?.catch {
-                Text(how).font(.body.weight(.semibold)).foregroundStyle(late ? inks.late : inks.ink).padding(.top, 4)
-            }
-            if let arrive = a.card?.arrive { Text(arrive).font(.subheadline).foregroundStyle(late ? inks.late : inks.muted) }
-            let small = [a.leaveNote, a.card?.estimate].compactMap { $0 }
-            if !small.isEmpty { Text(small.joined(separator: "\n")).font(.footnote).foregroundStyle(inks.muted).padding(.top, 4) }
-            if let goNow = a.card?.goNow {
-                Rectangle().fill(inks.line).frame(height: 1).padding(.vertical, 8)
-                Text(goNow).font(.subheadline).foregroundStyle(inks.muted)
-            }
-            if let q = a.qualityText { Text(q).font(.footnote).foregroundStyle(inks.muted).padding(.top, 6) }
+            .arrives(5)
         }
     }
 }
@@ -258,8 +267,9 @@ struct DayDoneHead: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("now.label")
-        if let sub { Text(sub).font(.body).foregroundStyle(inks.muted).padding(.top, 4) }
-        if let upcoming { UpcomingCard(upcoming: upcoming) }
+            .arrives(3)
+        if let sub { Text(sub).font(.body).foregroundStyle(inks.muted).padding(.top, 4).arrives(4) }
+        if let upcoming { UpcomingCard(upcoming: upcoming).arrives(5) }
     }
 }
 
@@ -291,23 +301,23 @@ struct NowGround: View {
         VStack(alignment: .leading, spacing: 0) {
             switch shows {
             case .checking:
-                NowSkeletonGround()
+                NowSkeletonGround().arrives(0)
             case .nearby, .waiting, .offline:
                 EmptyView()
             case .dayDone(let a):
-                DayDoneGround(answer: a)
-                CardActions(answer: a)
+                DayDoneGround(answer: a).arrives(0)
+                CardActions(answer: a).arrives(2)
             case .journey(let a, let j):
-                JourneyGround(answer: a, journey: j, now: now)
-                StepBus(answer: a)
-                CardActions(answer: a)
+                JourneyGround(answer: a, journey: j, now: now).arrives(0)
+                StepBus(answer: a).arrives(1)
+                CardActions(answer: a).arrives(2)
             case .classPlan(let a):
-                StepBus(answer: a)
-                CardActions(answer: a)
+                StepBus(answer: a).arrives(1)
+                CardActions(answer: a).arrives(2)
             case .plain(let a, let old):
-                if !old { StepBus(answer: a) }
-                if old, a.mode == "rest" || a.isFree || a.arrived, !a.places.isEmpty { DayDoneGround(answer: a) }
-                CardActions(answer: a)
+                if !old { StepBus(answer: a).arrives(1) }
+                if old, a.mode == "rest" || a.isFree || a.arrived, !a.places.isEmpty { DayDoneGround(answer: a).arrives(0) }
+                CardActions(answer: a).arrives(2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

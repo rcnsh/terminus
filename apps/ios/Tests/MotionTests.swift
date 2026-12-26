@@ -1,0 +1,72 @@
+import SwiftUI
+import Testing
+
+@testable import Terminus
+
+@MainActor
+struct MotionTests {
+    private let opened = Date(timeIntervalSince1970: 1_790_000_000)
+
+    @Test func theScreenTheAppOpensOnDoesNotArrive() {
+        let trail = ScreenTrail()
+        #expect(!trail.came(to: .tabs, at: opened))
+        #expect(!trail.came(to: .tabs, at: opened.addingTimeInterval(1)))
+    }
+
+    @Test func aScreenArrivesOnlyJustAfterTheOneBefore() {
+        let trail = ScreenTrail()
+        _ = trail.came(to: .welcome, at: opened)
+        let left = opened.addingTimeInterval(60)
+        #expect(trail.came(to: .setup, at: left))
+        #expect(trail.came(to: .setup, at: left.addingTimeInterval(ScreenTrail.fresh - 0.1)))
+        #expect(!trail.came(to: .setup, at: left.addingTimeInterval(ScreenTrail.fresh)))
+        #expect(trail.came(to: .tabs, at: left.addingTimeInterval(300)))
+    }
+
+    @Test func aPieceThatTurnsUpLateWaitsOnlyForWhatIsLeft() {
+        let arrival = Arrival(began: opened, lasts: 380)
+        #expect(arrival.left(of: 320, at: opened) == 320)
+        #expect(arrival.left(of: 320, at: opened.addingTimeInterval(0.2)).map { Int($0.rounded()) } == 120)
+        #expect(arrival.left(of: 320, at: opened.addingTimeInterval(0.5)) == 0)
+        #expect(arrival.left(of: 320, at: opened.addingTimeInterval(0.7)) == nil)
+        #expect(Arrival(lasts: 380).left(of: 320, at: opened) == nil)
+    }
+
+    @Test func thePiecesOfAStageStartOneAfterAnother() {
+        let arrival = Arrival(starts: 270, gap: 45)
+        #expect(arrival.start(of: 0) == 270)
+        #expect(arrival.start(of: 3) == 405)
+    }
+
+    @Test func aStepsButtonsTakeNoTapJustAfterTheStepChanges() {
+        var taps = StepTaps()
+        #expect(taps.taken(at: opened))
+        taps.stepChanged(at: opened)
+        #expect(!taps.taken(at: opened))
+        #expect(!taps.taken(at: opened.addingTimeInterval(StepTaps.hold - 0.01)))
+        #expect(taps.taken(at: opened.addingTimeInterval(StepTaps.hold + 0.01)))
+    }
+
+    @Test func aStepChangeStartsTheWaitForASecondTap() {
+        let setup = OnboardingModel()
+        #expect(setup.taps.taken())
+        setup.next()
+        #expect(setup.step == 1)
+        #expect(!setup.taps.taken())
+        #expect(setup.taps.taken(at: Date().addingTimeInterval(StepTaps.hold + 0.01)))
+        setup.back()
+        #expect(!setup.taps.taken())
+    }
+
+    @Test func theLiveryLeavesStripeByStripe() {
+        let last = Motion.liveryStripes - 1
+        for stripe in 0...last {
+            #expect(Motion.liveryLeft(stripe, of: 0) == 0)
+            #expect(abs(Motion.liveryLeft(stripe, of: 1) - 1) < 0.001)
+        }
+        #expect(Motion.liveryLeft(0, of: 0.5) > Motion.liveryLeft(last, of: 0.5))
+        let firstDone = CGFloat(Motion.liveryStripeMs / Motion.liveryMs)
+        #expect(abs(Motion.liveryLeft(0, of: firstDone) - 1) < 0.001)
+        #expect(Motion.liveryLeft(last, of: firstDone) < 1)
+    }
+}

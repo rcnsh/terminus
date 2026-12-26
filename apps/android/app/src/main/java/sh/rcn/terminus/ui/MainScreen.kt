@@ -190,6 +190,7 @@ internal fun MainScreen(
 
     val scroll = rememberScrollState()
     val sky = rememberSky(scroll, skyPhase(minute))
+    val moves = LocalMoves.current
     val page = MaterialTheme.colorScheme.background
     val shown = sky.end != null
     val light = sky.palette.lightInk
@@ -226,16 +227,16 @@ internal fun MainScreen(
                     Modifier.fillMaxSize()
                         .verticalScroll(scroll)
                         .onGloballyPositioned { sky.contentTop = it.positionInRoot().y }
-                        .skyBehind(sky, page, pull)
+                        .skyBehind(sky, page, pull, moves)
                         .padding(top = insets.calculateTopPadding(), bottom = insets.calculateBottomPadding())
                         .column(Widths.nowColumn(LocalWindowDp.current, beside).dp)
                         .padding(horizontal = 16.dp)
                 ) {
                     SkyInk(shown, light) {
-                        Column(Modifier.pullLead(pull)) {
-                            if (!short) TabHeader { HeaderWordmark() }
+                        Column(Modifier.pullLead(pull).skyDrop(sky)) {
+                            if (!short) TabHeader(Modifier.skyWords(0)) { HeaderWordmark() }
 
-                            if (notices == Notices.AboveChips) noticeCards(Modifier.padding(bottom = 12.dp))
+                            if (notices == Notices.AboveChips) noticeCards(Modifier.skyWords(1).padding(bottom = 12.dp))
 
                             val chips = rememberScrollState()
                             var searching by rememberSaveable { mutableStateOf(false) }
@@ -253,7 +254,10 @@ internal fun MainScreen(
                                 )
                             }
                             val searchInRow = LocalDensity.current.fontScale >= SEARCH_IN_ROW_SCALE
-                            Row(if (short) Modifier.heightIn(min = 56.dp) else Modifier, verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                Modifier.skyWords(1).then(if (short) Modifier.heightIn(min = 56.dp) else Modifier),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Row(
                                     Modifier.weight(1f).fadeEnd(chips).horizontalScroll(chips),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -328,11 +332,11 @@ internal fun MainScreen(
                                 stringResource(R.string.go_later),
                                 null,
                                 vm::goLater,
-                                Modifier.padding(top = 8.dp),
+                                Modifier.nowPart(AFTER_CARD).padding(top = 8.dp),
                                 initial = ::soonOnCampus,
                             )
                         }
-                        if (notices == Notices.UnderCard) noticeCards(Modifier.padding(top = 12.dp))
+                        if (notices == Notices.UnderCard) noticeCards(Modifier.nowPart(AFTER_CARD).padding(top = 12.dp))
                     }
                     val footerRow: @Composable () -> Unit = {
                         val footer =
@@ -346,7 +350,7 @@ internal fun MainScreen(
                         val small = MaterialTheme.typography.bodySmall
                         val muted = MaterialTheme.colorScheme.onSurfaceVariant
                         Row(
-                            Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 20.dp),
+                            Modifier.nowPart(AFTER_CARD + 1).fillMaxWidth().padding(top = 8.dp).heightIn(min = 20.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (state.loading || state.finding) {
@@ -410,7 +414,9 @@ internal fun MainScreen(
                     val today: @Composable () -> Unit = {
                         state.day?.let { day ->
                             val old = todayOldNow(state.dayAt, state.nextAnswer)
-                            DayTimeline(day, old, state.removed, vm::removeFromToday, vm::undoRemove, vm::dismissRemoved)
+                            Box(Modifier.nowPart(AFTER_CARD + 1)) {
+                                DayTimeline(day, old, state.removed, vm::removeFromToday, vm::undoRemove, vm::dismissRemoved)
+                            }
                         }
                     }
                     when {
@@ -426,7 +432,7 @@ internal fun MainScreen(
                                 {
                                     when (state.today) {
                                         Today.Rows -> today()
-                                        Today.Waiting -> TodayToCome()
+                                        Today.Waiting -> Box(Modifier.nowPart(AFTER_CARD + 1)) { TodayToCome() }
                                         Today.Blank,
                                         Today.None -> {}
                                     }
@@ -826,6 +832,8 @@ private const val SEARCH_IN_ROW_SCALE = 1.5f
 private const val SEARCH_IN_MS = 200
 private const val SEARCH_OUT_MS = 150
 private val SEARCH_EASING = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+
+private const val AFTER_CARD = 5
 
 private fun Modifier.fadeEnd(scroll: ScrollState, width: Dp = 32.dp): Modifier =
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {

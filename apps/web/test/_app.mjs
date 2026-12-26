@@ -59,6 +59,8 @@ function leavePage() {
   drawFrame();
 }
 
+export let moves = [];
+
 export function visit(url, html = '') {
   leavePage();
   const w = page({ url, html });
@@ -71,7 +73,11 @@ export function visit(url, html = '') {
   localStorage.clear();
   localStorage.setItem('terminus.clock', '24');
   globalThis.terminusOpenedHidden = false;
-  Element.prototype.animate = (_, { duration }) => ({ finished: new Promise((done) => setTimeout(done, duration)), cancel() {} });
+  moves = [];
+  Element.prototype.animate = function (frames, timing) {
+    moves.push({ el: this, frames, ...timing });
+    return { finished: new Promise((done) => setTimeout(done, timing.duration)), cancel() {} };
+  };
   globalThis.ResizeObserver ??= class {
     observe() {}
     disconnect() {}
@@ -157,8 +163,10 @@ export async function openApp({
   held = [],
   files = new Map(),
   onFirstFrame = () => {},
+  tab = {},
 } = {}) {
   const { load } = visit(`https://terminus.run/app/${search}${hash}`, '<div id="rail"></div><div id="root"></div>');
+  for (const [key, value] of Object.entries(tab)) sessionStorage.setItem(key, value);
   globalThis.matchMedia = (q) => ({ matches: wide && /min-width/.test(q), addEventListener() {}, removeEventListener() {} });
   const asked = [];
   globalThis.caches = {

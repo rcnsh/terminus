@@ -22,6 +22,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -78,6 +80,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -302,12 +305,6 @@ private fun fading(to: ColorScheme): ColorScheme {
     )
 }
 
-private enum class Screen {
-    Main,
-    SignIn,
-    Pair,
-}
-
 @Composable
 private fun App(
     vm: MainViewModel,
@@ -325,8 +322,11 @@ private fun App(
     val store = remember { Store(ctx) }
     var screen by rememberSaveable { mutableStateOf(Screen.Main) }
     var tab by rememberSaveable { mutableStateOf(linkTab ?: Tab.Now) }
+    val still = animationsOff()
+    val moves = remember { Moves() }
     val go = { to: Tab ->
         if (to != tab) {
+            moves.end()
             Waits.left()
             vm.leftTab()
         }
@@ -344,7 +344,17 @@ private fun App(
         }
     }
     var setup by rememberSaveable { mutableStateOf(store.needsSetup) }
+    val starting = acct.newAccount != null
+    val showing = Showing.of(state.paired, setup, starting, screen)
+    val last = remember { Shown(showing) }
+    if (last.showing != showing) {
+        moves.start(if (still) null else SetupMotion.between(last.showing, showing, onNow = tab == Tab.Now, signedIn = last.signedIn))
+        last.showing = showing
+        last.signedIn = false
+    }
+    Plays(moves)
     val signedIn = {
+        last.signedIn = true
         setup = store.needsSetup
         screen = Screen.Main
         tab = Tab.Now
@@ -377,73 +387,96 @@ private fun App(
             account.setupLeft()
         }
     }
-    val starting = acct.newAccount != null
-    val cardShows = state.paired && !setup && screen == Screen.Main && tab == Tab.Now
+    val cardShows = showing == Showing.Tabs && tab == Tab.Now
     SideEffect { onCard(cardShows) }
     if (!cardShows) NotShown(Seen(Wait.FirstCard), Seen(Wait.FreshCard), Seen(Wait.CardSettled), Seen(Wait.OldCard))
-    if (state.paired && !setup && screen == Screen.Main) {
-        Tabs(
-            tab,
-            go,
-            vm,
-            account,
-            map,
-            buses,
-            acct,
-            onAddEmail = {
-                account.beginSignIn()
-                show(Screen.SignIn)
-            },
-            onSignedOut = signedOut,
-        )
-    } else if (!state.paired && !starting && screen == Screen.Main) {
-        WelcomeScreen(
-            busy = acct.busy,
-            message = acct.message ?: state.pairError,
-            onShown = account::welcomeShown,
-            onStart = {
-                vm.forgetPairError()
-                account.start(onStarted = { setup = true }, onMade = vm::accountMade)
-            },
-            onSignIn = {
-                account.beginSignIn()
-                show(Screen.SignIn)
-            },
-            onPair = { show(Screen.Pair) },
-            onLang = { pref ->
-                Lang.set(ctx, pref)
-                recreateOn12(ctx)
-            },
-        )
-    } else if (screen == Screen.SignIn) {
-        BackHandler {
-            account.cancelSignIn()
-            screen = Screen.Main
-        }
-        SignInScreen(
-            acct,
-            adding = state.paired,
-            phase = skyPhase(),
-            onSend = { account.sendSignIn(it, signedIn) },
-            onCode = { account.enterCode(it, signedIn) },
-            onChoose = { keepPhone -> account.choose(keepPhone, signedIn) },
-            onDifferentEmail = account::differentEmail,
-            onEdit = account::clearMessage,
-            onCancel = {
-                account.cancelSignIn()
-                screen = Screen.Main
-            },
-        )
-    } else
-        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().column().padding(horizontal = 16.dp)) {
-            when {
-                screen == Screen.Pair -> {
-                    BackHandler { screen = Screen.Main }
-                    PairScreen(state, vm::pair, onBack = { screen = Screen.Main })
+    val page = MaterialTheme.colorScheme.background
+    val leaving = moves.leaving?.takeIf { it != showing }
+    val leavingOnTop = moves.move?.leavingOnTop == true
+    CompositionLocalProvider(LocalMoves provides moves, LocalStill provides still) {
+        Box(Modifier.fillMaxSize()) {
+            for (on in listOfNotNull(leaving, showing)) key(on) {
+                val leaves = on != showing
+                val opaque = on == Showing.SignIn || on == Showing.Pair
+                Box(
+                    Modifier.fillMaxSize()
+                        .zIndex(if (leaves && leavingOnTop) 1f else 0f)
+                        .screenMoved(leaves)
+                        .then(if (opaque) Modifier.background(page) else Modifier)
+                        .inert(leaves, onTouch = moves::end)
+                ) {
+                    CompositionLocalProvider(LocalLeaves provides leaves) {
+                        when (on) {
+                            Showing.Tabs ->
+                                Tabs(
+                                    tab,
+                                    go,
+                                    vm,
+                                    account,
+                                    map,
+                                    buses,
+                                    acct,
+                                    onAddEmail = {
+                                        account.beginSignIn()
+                                        show(Screen.SignIn)
+                                    },
+                                    onSignedOut = signedOut,
+                                )
+                            Showing.Welcome ->
+                                WelcomeScreen(
+                                    busy = lastWhile(!leaves, acct.busy),
+                                    message = lastWhile(!leaves, acct.message ?: state.pairError),
+                                    onShown = account::welcomeShown,
+                                    onStart = {
+                                        vm.forgetPairError()
+                                        account.start(onStarted = { setup = true }, onMade = vm::accountMade)
+                                    },
+                                    onSignIn = {
+                                        account.beginSignIn()
+                                        show(Screen.SignIn)
+                                    },
+                                    onPair = { show(Screen.Pair) },
+                                    onLang = { pref ->
+                                        Lang.set(ctx, pref)
+                                        recreateOn12(ctx)
+                                    },
+                                )
+                            Showing.SignIn -> {
+                                BackHandler(enabled = !leaves) {
+                                    last.signedIn = false
+                                    account.cancelSignIn()
+                                    screen = Screen.Main
+                                }
+                                SignInScreen(
+                                    lastWhile(!leaves, acct),
+                                    adding = lastWhile(!leaves, state.paired),
+                                    phase = skyPhase(),
+                                    onSend = { account.sendSignIn(it, signedIn) },
+                                    onCode = { account.enterCode(it, signedIn) },
+                                    onChoose = { keepPhone -> account.choose(keepPhone, signedIn) },
+                                    onDifferentEmail = account::differentEmail,
+                                    onEdit = account::clearMessage,
+                                    onCancel = {
+                                        last.signedIn = false
+                                        account.cancelSignIn()
+                                        screen = Screen.Main
+                                    },
+                                )
+                            }
+                            Showing.Pair,
+                            Showing.Setup ->
+                                Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().column().padding(horizontal = 16.dp)) {
+                                    if (on == Showing.Pair) {
+                                        BackHandler(enabled = !leaves) { screen = Screen.Main }
+                                        PairScreen(lastWhile(!leaves, state), vm::pair, onBack = { screen = Screen.Main })
+                                    } else OnboardingScreen(lastWhile(!leaves, acct), account, vm, lastWhile(!leaves, state.pairError))
+                                }
+                        }
+                    }
                 }
-                else -> OnboardingScreen(acct, account, vm, state.pairError)
             }
         }
+    }
     LaunchedEffect(acct.langChanged) {
         if (acct.langChanged) {
             account.langShown()
@@ -477,6 +510,13 @@ private fun App(
             dismissButton = { TextButton(onClick = vm::dismissPairLink) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+private class Shown(var showing: Showing, var signedIn: Boolean = false)
+
+@Composable
+private fun Plays(moves: Moves) {
+    LaunchedEffect(moves.run) { moves.play() }
 }
 
 @Composable
@@ -536,11 +576,18 @@ private fun Tabs(
         account.saveNoteShown(note)
     }
     val rail = windowWidth().rail
+    val side = trailing()
     Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         snackbarHost = { SnackbarHost(snackbars) { NoticeBar(it) } },
         bottomBar = {
             if (!rail)
-                NavigationBar {
+                NavigationBar(
+                    Modifier.moved { move, ms ->
+                        if (move is Move.ToNow) translationY = (1f - SetupMotion.ToNow.bar.at(ms)) * size.height
+                    }
+                ) {
                     for ((t, label, icon) in tabs) {
                         NavigationBarItem(
                             selected = tab == t,
@@ -554,7 +601,11 @@ private fun Tabs(
     ) { inner ->
         Row(Modifier.fillMaxSize()) {
             if (rail)
-                Box {
+                Box(
+                    Modifier.moved { move, ms ->
+                        if (move is Move.ToNow) translationX = -side * (1f - SetupMotion.ToNow.bar.at(ms)) * size.width
+                    }
+                ) {
                     NavigationRail(
                         windowInsets =
                             WindowInsets.systemBars

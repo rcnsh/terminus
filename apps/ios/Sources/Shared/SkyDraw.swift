@@ -167,7 +167,7 @@ let shuttleBand = Color(rgb: 0xD32F2F)
 enum SkyDraw {
     static func horizon(
         _ g: inout GraphicsContext, size: CGSize, top: CGFloat, page: Color, p: SkyPalette, phase: SkyPhase, road: Road, far: CGFloat = 0,
-        scale: CGFloat = 1, withSun: Bool = true
+        scale: CGFloat = 1, withSun: Bool = true, busShift: CGFloat = 0, busTurn: CGFloat? = nil
     ) {
         let d = scale
         let w = size.width / d
@@ -269,10 +269,10 @@ enum SkyDraw {
         }
         if let bus = road.bus, road.stop {
             shuttle(
-                &g, origin: at(roadBusX(sx, bus.far), 57), d: d, paint: Color(rgb: bus.color), band: bus.live ? .white.opacity(0.85) : nil,
-                glass: p.window)
+                &g, origin: at(roadBusX(sx, bus.far) + busShift, 57), d: d, paint: Color(rgb: bus.color),
+                band: bus.live ? .white.opacity(0.85) : nil, glass: p.window, turn: busTurn)
         } else if road.shuttle {
-            let x = shuttleX(w)
+            let x = shuttleX(w) + busShift
             if lights {
                 var beam = Path()
                 beam.move(to: at(x + 38, 66))
@@ -281,7 +281,7 @@ enum SkyDraw {
                 beam.closeSubpath()
                 g.fill(beam, with: .color(moonColour.opacity(0.12)))
             }
-            shuttle(&g, origin: at(x, 57), d: d, paint: shuttlePaint, band: shuttleBand, glass: p.window, dim: 3)
+            shuttle(&g, origin: at(x, 57), d: d, paint: shuttlePaint, band: shuttleBand, glass: p.window, dim: 3, turn: busTurn)
         }
     }
 
@@ -305,7 +305,7 @@ enum SkyDraw {
 
     static func shuttle(
         _ g: inout GraphicsContext, origin o: CGPoint, d: CGFloat, paint: Color, band: Color?, glass: Color, dim: Int = -1,
-        wheels: Bool = true
+        wheels: Bool = true, turn: CGFloat? = nil
     ) {
         let solid = band != nil
         func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: o.x + x * d, y: o.y + y * d) }
@@ -360,7 +360,7 @@ enum SkyDraw {
             } else {
                 g.stroke(arch, with: .color(paint), lineWidth: 1.2 * d)
             }
-            if wheels { shuttleWheel(&g, centre: c, d: d) }
+            if wheels { shuttleWheel(&g, centre: c, d: d, turn: turn) }
         }
     }
 

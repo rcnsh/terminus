@@ -3,29 +3,18 @@ import SwiftUI
 struct SetupClassesStep: View {
     @Bindable var model: OnboardingModel
 
+    @State private var seen = false
+
     var body: some View {
         let classes = model.classes
-        let pending = model.linkPending
         SetupPage(
             title: L("Your timetable"), sub: L("Paste your NUSMods share link."),
             model: model
         ) {
-            SetupButtons(
-                back: model.back,
-                skip: classes.isEmpty && !pending ? L("I'll do this later") : nil,
-                enabled: !model.importing,
-                busy: model.importing && pending
-            ) {
-                if pending {
-                    Task { if await model.importTimetable() { model.next() } }
-                } else {
-                    model.next()
-                }
-            }
-        } content: {
-            SetupTimetableImport(model: model)
-            SetupWeek(classes: classes, campus: model.campus)
+            SetupTimetableImport(model: model).arrives(2)
+            SetupWeek(classes: classes, campus: model.campus, rising: seen).arrives(3)
         }
+        .onAppear { seen = true }
     }
 }
 
@@ -84,6 +73,7 @@ private struct SetupTimetableImport: View {
                     .padding(.top, 6)
                     .announced(r.summary)
                     .accessibilityIdentifier("classes.summary")
+                    .transition(Drift(y: 10))
                 SetupUnplaced(model: model)
                 if let m = r.missingText { SettingsHint(m) }
             } else if model.importedClasses > 0 {
@@ -91,6 +81,7 @@ private struct SetupTimetableImport: View {
                     .padding(.top, 6)
             }
         }
+        .animation(Motion.out(260), value: model.imported == nil)
     }
 }
 
@@ -187,6 +178,7 @@ private struct SetupWherePicker: View {
 private struct SetupWeek: View {
     let classes: [ClassEntry]
     let campus: Campus?
+    let rising: Bool
 
     var body: some View {
         if !classes.isEmpty {
@@ -194,8 +186,9 @@ private struct SetupWeek: View {
                 if out.last?.0 == c.trip.day { out[out.count - 1].1.append(c) } else { out.append((c.trip.day, [c])) }
             }
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(days, id: \.0) { day, list in
-                    Divider()
+                ForEach(Array(days.enumerated()), id: \.element.0) { row, entry in
+                    let (day, list) = entry
+                    Divider().arrives(row)
                     HStack(alignment: .top, spacing: 0) {
                         Text(setupDay(day))
                             .font(.subheadline.weight(.bold))
@@ -224,8 +217,11 @@ private struct SetupWeek: View {
                         }
                     }
                     .padding(.vertical, 10)
+                    .arrives(row)
                 }
             }
+            .pieces(from: CGSize(width: 0, height: 10), lasts: 260, starts: 0, gap: 45)
+            .stages(arriving: rising)
             .padding(.top, 18)
             .accessibilityIdentifier("classes.week")
         }

@@ -112,6 +112,8 @@ each agent its own `PORT` and stop only the stub you started, by its PID.
     account rather than the other way round; `TERMINUS_THEME=light|dark`;
     `TERMINUS_NEW_TO_NUS=1|0`;
     `TERMINUS_SKY=night|dawn|day|golden|dusk` one hour's sky.
+  - `TERMINUS_SLOW=5` makes setup's moves (internals.md, "How setup
+    moves") five times as long, to record and read them frame by frame.
   - `TERMINUS_VIEW=nearby` opens on Nearby; `TERMINUS_OPEN_STOP=<code>` a
     stop's page on Stops; `TERMINUS_MAP_SVC` turns a map pill on,
     `TERMINUS_MAP_STOP` opens a stop's sheet, `TERMINUS_MAP_BUS=1` the

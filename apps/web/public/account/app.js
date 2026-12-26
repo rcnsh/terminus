@@ -2,6 +2,7 @@ import { Fill, MARK, Rich, html, render, store, useEffect, useInterval, useRef, 
 import {
   SAY_KEY,
   api,
+  arriveSoon,
   carryTiming,
   dropTiming,
   endTiming,
@@ -27,8 +28,9 @@ function loadParts() {
     import('./settings-pages.js'),
     import('./search-box.js'),
     import('./search.js'),
+    import('../assets/motion.js'),
   ]).then(([s, o]) => {
-    parts.set({ Settings: s.Settings, Onboarding: o.Onboarding });
+    parts.set({ Settings: s.Settings, Onboarding: o.Onboarding, signInLeaves: o.signInLeaves });
   });
   loading.catch(() => (loading = null));
   return loading;
@@ -81,6 +83,8 @@ async function createAccount() {
     throw err;
   }
 }
+
+let cameFromSignIn = false;
 
 function OtherWays({ adding, busy, error, onNoEmail }) {
   return html`
@@ -142,6 +146,7 @@ function SignIn({ adding }) {
       const signedIn = await api('/api/auth/code', { method: 'POST', body: { email: email.trim(), code: value } });
       if (!NEXT || !signedIn.me || signedIn.me.onboarding === 'full') return location.reload();
       setClockPref(signedIn.profile.clock);
+      arriveSoon();
       location.replace(NEXT);
     } catch (err) {
       setCodeError(err.message);
@@ -164,6 +169,8 @@ function SignIn({ adding }) {
     }
     startDraft();
     account.set({ status: 'making' });
+    parts.get().signInLeaves();
+    cameFromSignIn = true;
     set({ view: 'onboarding' });
     endTiming('start_tap_next_screen');
     haveAccount().catch(() => {});
@@ -227,7 +234,7 @@ function SignIn({ adding }) {
         </div>
       </div>
 
-      <div class="signin-step" id="sent-step" hidden=${step !== 'sent'}>
+      <div class="signin-step sent-step" id="sent-step" hidden=${step !== 'sent'}>
         <div class="signin-intro">
           <div class="sent-icon" aria-hidden="true">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>
@@ -384,7 +391,8 @@ function AccountPage() {
   const { Onboarding, Settings } = p ?? {};
   if (view === 'signin') return html`<${SignIn} adding=${false} /><${Toast} />`;
   if (!p) return null;
-  if (view === 'onboarding') return html`<${Onboarding} onDone=${afterSetup} account=${state} ready=${haveAccount} /><${Toast} />`;
+  if (view === 'onboarding')
+    return html`<${Onboarding} onDone=${afterSetup} account=${state} ready=${haveAccount} arriving=${cameFromSignIn} /><${Toast} />`;
   return html`
     ${adding && html`<${SignIn} adding=${true} />`}
     <div id="app" hidden=${adding}>
@@ -394,12 +402,15 @@ function AccountPage() {
   `;
 }
 
-function afterSetup(failed = null) {
+const afterSetup = (failed = null) => showAccount(failed, true);
+
+function showAccount(failed, fromSetup) {
   const { me } = page.get();
   const adding = ADD && me.anonymous === true;
   if (NEXT && !adding) {
     if (failed) perTab.set(SAY_KEY, failed);
     carryTiming('onboarding_first_card');
+    if (fromSetup) arriveSoon();
     return location.replace(NEXT);
   }
   if (failed) toast(failed, { error: true });
@@ -430,7 +441,7 @@ async function start() {
     if (NEXT) navigator.serviceWorker?.register('/sw.js').catch(() => {});
     return set({ view: 'onboarding' });
   }
-  afterSetup();
+  showAccount(null, false);
 }
 
 render(html`<${AccountPage} />`, document.getElementById('root'));
