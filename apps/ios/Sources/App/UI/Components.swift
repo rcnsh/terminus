@@ -77,6 +77,14 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
+struct ChipPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .transaction { $0.animation = nil }
+    }
+}
+
 struct ChipButtonStyle: ButtonStyle {
     var filled = false
     var wide = false

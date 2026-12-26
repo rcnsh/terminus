@@ -390,7 +390,7 @@ struct NowChip: View {
                     .frame(minHeight: 36)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ChipPress())
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityIdentifier(id ?? "chip.\(label)")
             if let remove {
@@ -438,7 +438,7 @@ struct ElsewhereChip: View {
             .frame(minHeight: 36)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ChipPress())
         .foregroundStyle(inks.ink)
         .overlay(Capsule().strokeBorder(open ? inks.ink : inks.line.opacity(inks.inSky ? 1.6 : 1), lineWidth: 1))
         .accessibilityAddTraits(open ? .isSelected : [])
