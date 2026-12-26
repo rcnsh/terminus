@@ -15,8 +15,9 @@ every expected part so a broken decoder cannot silently lose data.
 - **iPhone.** An unknown card kind falls back to a trip. If a bus was
   present but unreadable, discard the journey. A missing bus would turn it
   into a walk. Keep raw answer bytes for feedback.
-- **Mac.** Unknown phase or quality gives a grey indicator and no reminder.
-  Discard replies and in-progress setup edits belonging to a previous session.
+- **Mac.** An unknown quality is never shown as live; an unknown phase gives
+  no reminder. Discard replies and in-progress setup edits belonging to a
+  previous session.
 - **Profiles.** Preserve unknown JSON fields across saves. On a conflicting
   edit reread the profile and reapply the change to the intended item,
   even when a class has moved in the list.

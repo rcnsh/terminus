@@ -116,10 +116,10 @@ in 90 seconds on a 15-second-old board leaves 75 seconds. A 60-second
 walk plus the 20-second boarding margin misses it. Comparing the original
 90 seconds to that walk would recommend a bus the rider cannot reach.
 
-Within 30 m of the stop and no closer to its opposite, the walk and
-margin disappear. A bus just arriving has a 30-second allowance at the
-stop. This is separate from the more generous radius used to recognise
-a [trip phase](trips.md).
+Except inside their own residence, within 30 m of the stop and no closer to
+its opposite, the rider's walk and margin disappear. A bus just arriving has
+a 30-second allowance at the stop. This is separate from the more generous
+radius used to recognise a [trip phase](trips.md).
 
 | Quality | What the time means |
 | --- | --- |
@@ -201,7 +201,7 @@ fourteen more reliably than four from five. The
 
 `scoreOptions` orders measured times first, then the cost of reaching
 the destination. Add half a second for every second on foot, including
-crossings and the final walk. Turning off `preferBus` removes this
+a change's crossing and the final walk. Turning off `preferBus` removes this
 extra weight. Times shown to the rider always use actual seconds.
 [walkVerdict](../../apps/api/src/answer/format.ts) requires a weighted
 advantage of more than two minutes for walking to beat a measured bus.
@@ -256,11 +256,10 @@ Singapore Open Data Licence. See [public tests](../../apps/api/test/public.test.
 
 ## Leaving for class
 
-[leave.ts](../../apps/api/src/answer/leave.ts) works backwards from
-the deadline, allowing the walk from the actual alighting stop and the
-ride, then the walk to board. This answers a different question from
-"what can I catch now?" A leave time within a minute reads as now.
-Estimated and stale times stay marked, even on a saved plan.
+[leave.ts](../../apps/api/src/answer/leave.ts) works backwards from the
+deadline, allowing the walk from the actual alighting stop and the ride,
+then the walk to board. This answers a different question from "what can I
+catch now?" Estimated and stale times stay marked, even on a saved plan.
 
 [crowd.ts](../../apps/api/src/answer/crowd.ts) uses boards people have
 already requested. A bus with a plate and crowd reading due within two

@@ -1,6 +1,6 @@
 # Feed limits (CLAUDE.md, rule 2)
 
-Every call terminus makes to NUS's shuttle feed and LTA DataMall, and the
+The Worker's and probes' calls to NUS's shuttle feed and LTA DataMall, and the
 limits on each: the detail behind rule 2 in CLAUDE.md.
 [Tests](../../apps/api/test/feed-limits.test.js) enforce the minimums.
 See [the decisions](../adr/README.md) for the reasons.
@@ -91,7 +91,7 @@ The stable Worker's 15-minute cron health check asks NUS for one stop
 and LTA for one stop each run, past the cache on purpose
 (`src/ops/monitor.ts`). While NUS refuses our uNivUS version, the same check
 reads Google Play at most hourly and tries at most three new version
-strings on that stop per run, ten per release, never one twice
+strings on that stop per run, ten per release, never a refused one twice
 (`src/feeds/appversion.ts`). The beta's cron makes no health check: it reads
 the breakers its own traffic opened (`src/feeds/feedwatch.ts`), and runs
 the version search only while NUS is refusing the beta. Both crons
@@ -117,7 +117,7 @@ it is in [deployment](deployment.md#settings-copies-and-the-two-minute-trigger).
 The probes enforce their limits in code. `probe_buses.py` polls at most 6
 services (`MAX_SERVICES`), none faster than every 5 s (`MIN_EVERY_S`, the
 map's `TTL.busesMs`), for at most 10 minutes; after an error it backs off
-10, 20, 40 s (at most 60) before a fresh token, and stops after 5 errors.
+10, 20, 40 s (at most 60) before a fresh token, and stops at the sixth error.
 `probe_arrivals.py` polls at most 4 stops (`MAX_STOPS`) every 5 s for at
 most 15 minutes, ends on any refusal, 429, 5xx or timeout, and sends a fresh
 random device id, never the Worker's, as each uNivUS install has its own.

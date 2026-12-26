@@ -184,8 +184,8 @@ gone. Review the fixture diff after intentional changes and run the
    or prevent another phone starting. Retry failed starts alone while
    still due or missed.
 3. Deliver updates to the activity token with the live activity topic.
-   Timestamps order them. Use priority 10 for phase changes and 5
-   for content-only updates. The card supplies the stale date.
+   Timestamps order them. Use priority 10 for the alarm's phase
+   changes and 5 otherwise. The card supplies the stale date.
 4. End on arrival or when the trip disappears, with dismissal ten
    minutes later. Forget an accepted end's activity token. Check it
    still matches so a new activity survives a late response.

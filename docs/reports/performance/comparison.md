@@ -277,7 +277,8 @@ ms, and no run was retaken for a stall.
   and drew nothing. It now gets a new map, which is the 67 to 87 ms.
 - `P3` is now the kept card, drawn without waiting for the network, so it takes about 270 ms on either link:
   476 ms sooner on slow 4G and 21 ms later on Wi-Fi.
-- The popover rows under 100 ms move by a few ms either way, inside their own spread (compare the p90s below).
+- The popover rows under 100 ms move by a few ms either way, inside their own spread (compare the p90s below),
+  except `P3.popover.fix` cold on slow 4G (43 → 72).
 
 ## Live, after
 

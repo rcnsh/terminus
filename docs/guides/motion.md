@@ -13,8 +13,7 @@ window and stays still.
 
 ## Rules
 
-- **Nothing waits for motion.** Every control takes a tap while it moves,
-  and a tap ends what is still moving at its end state.
+- **Nothing waits for motion.** Every control takes a tap while it moves.
 - **A double tap must not skip a step.** A step's buttons take no tap for
   300 ms after the step changes. This is the only wait.
 - **Only the first look at Now after setup or a sign-in moves.** Opening
@@ -26,7 +25,7 @@ window and stays still.
 
 | Client | Setup and the first look at Now |
 | --- | --- |
-| iPhone | Every row becomes a 180 ms cross-fade. Back and the button beside it change places at once. Nothing shrinks under a press. |
+| iPhone | Every row cross-fades or cuts. Back and the button beside it change places at once. Nothing shrinks under a press. |
 | Web | Cuts straight across |
 | Android, with animations off | Cuts straight across. Nothing shrinks under a press. |
 
@@ -103,8 +102,8 @@ About 1.2 s.
 | Now's sky, with its horizon | Comes down from above the window, by its own height | 560 | 0 | drawer |
 | The sky's words (name, chips, each line of the head) | Arrive from 12 below | 320 | 260, gap 40 | out |
 | The card's parts under the horizon | Arrive from 24 below | 380 | 320, gap 55 | out |
-| Tab bar | Comes up from below the window. A [navigation rail](window-sizes.md#navigation-and-rotation) on the web or Android comes from the leading edge. | 420 | 320 | drawer |
-| The road's bus | Drives in from the leading edge, wheels turning | 800 | 420 | out |
+| Tab bar | Comes up from below the window; the iPhone's system bar fades in instead. A [navigation rail](window-sizes.md#navigation-and-rotation) on the web or Android comes from the leading edge. | 420 | 320 | drawer |
+| The road's bus | Drives in from the leading edge, wheels turning on the phones | 800 | 420 | out |
 
 ## The map's sheet
 

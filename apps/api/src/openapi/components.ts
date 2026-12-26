@@ -1163,7 +1163,7 @@ export function components(): Record<string, unknown> {
         required: ['email', 'anonymous', 'kind', 'needsReimport', 'reimportReason', 'term', 'onboarding'],
         properties: {
           email: { type: ['string', 'null'] },
-          anonymous: { type: 'boolean', description: 'No email yet: an app’s first launch, or "Use terminus without an email".' },
+          anonymous: { type: 'boolean', description: 'No email yet: an app’s first launch, or "Use terminus in this browser only".' },
           kind: { type: 'string', enum: ['web', 'device'] },
           needsReimport: { type: 'boolean' },
           reimportReason: { type: ['string', 'null'] },

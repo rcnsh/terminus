@@ -205,8 +205,8 @@ expired credentials are left to demand. See
 `10009` can come from either host. [appversion.ts](../../apps/api/src/feeds/appversion.ts)
 uses a version named by the refusal or the newer Android version name
 from Google Play. The store omits the build code. The bounded search
-tries at most three candidates per check, ten codes per release, each
-once, reading Play at most hourly. Each trial must both mint and fetch
+tries at most three candidates per check, ten codes per release, none
+refused twice, reading Play at most hourly. Each trial must both mint and fetch
 one stop. Do not repeat that search manually.
 
 The accepted `config:appVersion` in KV overrides `NEXTBUS_APP_VERSION`

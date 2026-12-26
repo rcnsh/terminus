@@ -285,7 +285,7 @@ A runner may add its own fields. The web's: `lcp`, `cls`, `totalBlockingMs`
 (long tasks over 50 ms, in the last page of the path), P1's `waits` and
 `appMs`: `{ runs, median, p90 }`, what the app's own mark said for the same
 wait in the same runs, where it has one
-(Timing marks, under [the web app](../../../apps/web/README.md)), and `clock`, the
+(`startTiming` in `account/dom.js`), and `clock`, the
 time the stub and the page started at.
 
 ## The paths
@@ -419,9 +419,8 @@ before a `cold` run puts it back.
 ### Android
 
 `scripts/perf/android.mjs` drives the real app on an emulator, with the stub
-and the link on the Mac. The app times itself (`Waits.kt`, how it works in
-[Android](../../../apps/android/README.md)) and logs a line per wait, which
-the runner reads:
+and the link on the Mac. The app times itself (`Waits.kt`, `ui/Drawn.kt`)
+and logs a line per wait, which the runner reads:
 
 ```
 perf tab_switch 151 cold Nearby
@@ -506,7 +505,7 @@ frame showing the content has been drawn.
 | `P2.frame` | tapping Get started | the first frame of the next screen, skeleton or not |
 | P3 | opening the app, signed in | a card, saved or fresh |
 | P3b | opening the app, signed in | a card asked for since |
-| `P3.old` | opening the app, its kept card 20 minutes old | the old card (`launch_old_card`), or in a build without that mark the first card |
+| `P3.old` | opening the app, its kept card 20 minutes old | the old card (`launch_old_card`), or in a build without that mark the fresh card |
 | `P3b.old` | the same | a card asked for since |
 | P4.nearby, P4.stops, P4.settings, P4.now | tapping the tab | its content, saved or fresh: the stops, a number of buses out, the rows, the card |
 | `P4.now.fresh`, `P4.nearby.nofix` | tapping the tab | an answer asked for since |
@@ -749,7 +748,7 @@ and connections carry over to a phone and the milliseconds don't: on
 node scripts/perf/mac.mjs                                         # build, then every path on both profiles
 node scripts/perf/mac.mjs --stub 8860 --links 8861                # on other ports
 node scripts/perf/mac.mjs --links 8802,8803,8804,8805             # four apps at once: quicker, and slower results
-node scripts/perf/mac.mjs --profile slow4g --group map            # a part: app, relaunch, map, mapFirst, firstRun, pair
+node scripts/perf/mac.mjs --profile slow4g --group map            # a part: app, relaunch, relaunchOld, map, mapFirst, mapAhead, firstRun, pair
 ```
 
 `--bin <folder>` takes a bench build already made, and `--runs` is as for the
@@ -761,16 +760,15 @@ result's `notes`: compare only results with the same one.
 The stub's clock starts where the API's does, and each run begins with a
 class 50 minutes away, so the card is the same one at any time of day.
 
-**The bench build** runs beside an installed terminus without touching it
-(see [Mac](../../../apps/macos/README.md)). It is the
-app compiled with release optimisation and `DEBUG`, signed ad hoc, in a
-bundle of its own per port (`sh.rcn.terminus.bench.<port>`). Its token, map
-files and crash reports go in `build/perf/mac/state-<port>`. What macOS
+**The bench build** runs beside an installed terminus without touching it.
+It is the app compiled with release optimisation and `DEBUG`, signed ad hoc,
+in a bundle of its own per port (`sh.rcn.terminus.bench.<port>`). Its token,
+map files and crash reports go in `build/perf/mac/state-<port>`. What macOS
 keeps by bundle id (preferences, the HTTP cache, MapLibre's cache) goes
 under that id in `~/Library`, and the runner deletes it after each job; the
-graphics driver's compiled shaders stay until the end of the run. It
-exits at once unless its server is on this Mac, refuses a redirect to any
-other, and never asks for a permission, starts Sparkle or adds a login item.
+graphics driver's compiled shaders stay until the end of the run. It exits
+at once unless its server is on this Mac, refuses a redirect to any other,
+and never asks for a permission, starts Sparkle or adds a login item.
 
 **The screen.** The Mac must be awake and unlocked, as a hidden window draws
 nothing; the runner keeps it awake. It never takes the keyboard or the
@@ -809,10 +807,11 @@ the frame is rendered.
 | P2.pair, P1.pair | the same with a pairing code, from the code's last character | the same |
 
 - **Location.** The rows down to P3.popover.fresh, and P4.nearby cold, are
-  taken three times. Plain is macOS not having asked yet, `.fix` is allowed
-  with a location at once, and `.nofix` is allowed with none coming, which
-  the app gives up on after 5 s. The bench build stands in for macOS's
-  answer, so nothing is asked. A real fix falls between the two.
+  taken three times, except P3.old and P3b.old (`.fix` only). Plain is macOS
+  not having asked yet, `.fix` is allowed with a location at once, and
+  `.nofix` is allowed with none coming, which the app gives up on after 5 s.
+  The bench build stands in for macOS's answer, so nothing is asked. A real
+  fix falls between the two.
 - **Feed calls** (rule 2). `node scripts/perf/mac-feeds.mjs --bin <folder>`
   counts what one build makes the stub ask NUS and LTA (`/__stub/feeds`) in
   eight cases, each on a stub of its own: a relaunch with a location at once
@@ -831,8 +830,7 @@ the frame is rendered.
   random, though the answer arrives as fast each time. Why isn't known. Their
   median is whichever came more often: compare the runs.
 - The popover fades in over 0.18 s. The paths end on its first frame.
-- P5 and P5c warm show a window SwiftUI kept, so they are only the time to
-  put it back on screen.
+- P5 and P5c warm reopen the window, which builds a new map.
 - P1 and P2 are cold only: a second first run needs signing out.
 - No Mac equivalent: P4.stops (no Stops tab) and P10. P8 is choosing a
   place, as on the web: nothing on the Mac starts a trip.

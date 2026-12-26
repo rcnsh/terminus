@@ -6,8 +6,8 @@ NUS's bus feed on everyone's behalf:
 - **Never commit keys or captured traffic.** `.dev.vars` and `dev/` are
   gitignored. The NUS feed keys and the LTA DataMall key are not part of
   this repository.
-- **Don't add load on NUS.** Every feed call goes through the edge cache and
-  the feed gate, and those limits only ever rise. No new pollers, no bulk
+- **Don't add load on NUS.** Every rider's feed call goes through the edge cache
+  and the feed gate, and those limits only ever rise. No new pollers, no bulk
   polling, no scanning for endpoints.
 - **No NUSNET credentials,** ever. The feed uses a public guest token.
 

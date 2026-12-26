@@ -363,8 +363,8 @@ window.TERMINUS_ZH = {
   'arrive by {0}': '{0} 前到',
   'terminus': 'terminus',
   'terminus on GitHub': 'GitHub 上的 terminus',
-  "terminus checks NUS's shuttle feed every 15 minutes. When the feed is down, the apps show estimated times based on the usual gap between buses and label them as estimates. Outages are on NUS's side.":
-    'terminus 每 15 分钟检查一次 NUS 的校园巴士数据。数据中断时，应用会按巴士通常的间隔显示估计时间，并标注为估计。中断源于 NUS 一方。',
+  "terminus checks NUS's shuttle feed every 15 minutes. When the feed is down, bus times may be missing, and leave-by times for classes are estimates, labelled as such. Outages are on NUS's side.":
+    'terminus 每 15 分钟检查一次 NUS 的校园巴士数据。数据中断时，可能没有巴士时间，上课的出发时间是估计，并会标明。中断源于 NUS 一方。',
   'terminus is an independent student project, not affiliated with NUS.': 'terminus 是一个独立的学生项目，与 NUS 没有关联。',
   "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed.":
     'terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据。',

@@ -86,13 +86,13 @@ beyond the language.
    half a lap away; it came 25 to 30 minutes later.
 8. **The blend.** Per horizon (under 2 min, 2 to 5, 5 to 10, 10 to 30), a
    weight on gated history against the corrected feed, picked in tenths to
-   minimise absolute error among the weights that leave no more buses
-   early than the feed's own times did (`weightGrid`, `weightsFrom`; ties
-   go to the feed, and the corrected feed alone where no weight does),
-   then checked. Both limits hold on the days fitted on; on later days
-   early buses can drift a little past the feed's (eta-backtest.md, round
-   7). Without history it's the corrected feed; without
-   the feed, history.
+   minimise absolute error among the weights that leave no more buses early
+   than the feed's own times did (`weightGrid`, `weightsFrom`; ties go to
+   the feed, and where no weight does, it picks among those leaving the
+   fewest early), then checked. Both limits hold on the days fitted on; on
+   later days early buses can drift a little past the feed's
+   (eta-backtest.md, round 7). Without history it's the corrected feed;
+   without the feed, history.
 
 Nothing in the answer path calls it. Users see the feed's times as before.
 
@@ -173,13 +173,13 @@ without those days, and a table lists every day.
 What counts as the actual arrival (`actualFor`): the first arrival of that
 plate (for a board without plates, any of the service's buses) from the
 moment of asking to 30 minutes after the time said. A bus said to be about
-there may already have arrived: a plate said to be 2 minutes or less away
-is looked for from a minute before (as `scoreEtas`), a board's next bus said
-to be a minute or less away from 30 s before. A time at a route's first
-stop for the bus leaving (the `-S` berth) isn't scored: the bus arrived
-there minutes before it leaves, so its arrival says nothing about it
-(`departs`, in eta.ts, the shadow and the backtest alike). Questions whose bus could have come after the data ends
-aren't asked.
+there may already have arrived: a plate said to be 2 minutes or less away is
+looked for from a minute before (as `scoreEtas`), a board's next bus said to
+be a minute or less away from 30 s before. A time at a route's first stop
+for the bus leaving (the `-S` berth) isn't scored: the bus arrived there
+minutes before it leaves, so its arrival says nothing about it (`departs`,
+in eta.ts, the shadow and the backtest alike). Questions due later than 10
+minutes before the data ends aren't asked.
 
 With one day, the first `--split` (0.6) of its time trains and the rest
 tests, and training sees only what was known before the cut: passings seen
@@ -265,15 +265,15 @@ and the shadow runs each again once it has.
 
 `ETA_MODEL` is set in `cloudflare.config.ts`: `shadow` on the stable site,
 `off` on the beta. The `eta` collector is the dashboard's switch (`POST
-/api/admin/collect`). Because each day is scored only by the days before
-it, the first days have no segment times to build from: history can answer
-almost nothing, and every method but the feed and the corrected feed looks
-empty. Coverage grows as segment days build up. Read the days from about a
-week in, and judge after about four weeks.
+/api/admin/collect`). Because each day is scored only by the days before it,
+the first days have no segment times to build from: history can answer
+almost nothing, so hardly any question is scored, for any method. Coverage
+grows as segment days build up. Read the days from about a week in, and
+judge after about four weeks.
 
 ## How much data a verdict needs
 
-- **Segment times.** About 105 stop pairs over the 8 services. A bus laps
+- **Segment times.** About 90 stop pairs over the 8 services. A bus laps
   in 30 to 40 minutes, so each pair gets about 6 to 10 samples an hour of
   service from a recorder day. An hourly slot needs about 5 to stand on its
   own, so one weekday fills the weekday slots thinly; **5 weekdays and 2

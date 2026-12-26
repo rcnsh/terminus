@@ -45,7 +45,8 @@ Update the resource IDs in the config, D1 migration commands in
 [package.json](../../apps/api/package.json) and KV IDs used by
 [operator alerts](../../apps/api/src/ops/monitor.ts). Set your own
 [domains and email links](addresses.md). Email Sending requires Workers
-Paid and an onboarded sender domain. Set `EMAIL_FROM` accordingly.
+Paid and an onboarded sender domain. Set `EMAIL_FROM` and
+`allowedSenderAddresses` accordingly.
 
 ## Secrets
 

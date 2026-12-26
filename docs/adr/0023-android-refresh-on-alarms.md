@@ -15,7 +15,8 @@ a widget when either notification feature needs it.
 | Time or appearance changes | Redraw locally without waking the phone. Only alerts and the live notification need a waking refresh. |
 | Failed fetch | Retry after 1, 2, 4, 8, then 15 minutes. Respect a longer 429 or 503 wait. |
 | Missed alarm | An hourly fallback checks freshness and whether the next alarm is armed before fetching. |
-| Restart, update, clock, zone or locale change | Rearm refreshes and the cached leave alert. |
+| Restart or update | Rearm refreshes and the cached leave alert. |
+| Clock change | Redraw and queue a refresh. |
 
 ## When the alarm may run late
 

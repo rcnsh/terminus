@@ -14,12 +14,12 @@ ad panel above a shuttle's windows. Its centre QR code is `qr-logo.svg`: high er
 scans with the logo over it (`qr.svg` doesn't). `qr-github.svg` opens the
 GitHub repo.
 
-The HTML is drawn at 1190 × 1684 CSS pixels with the website's own fonts
+The posters are drawn at 1190 × 1684 CSS pixels with the website's own fonts
 (from `apps/web/public/assets/fonts`) and the shuttles' livery colours.
 `qr.svg` (dark) and `qr-white.svg` (for the dark board poster) open
 https://terminus.run. The board's LED rows use Menlo, so export it on a Mac.
 
-To change one, edit its HTML and open it in Chrome to check, then:
+To change a poster, edit its HTML and open it in Chrome to check, then:
 
 - **PDF:** Print, Save as PDF, paper size A3, margins None, background
   graphics on, scale to fit the page.
