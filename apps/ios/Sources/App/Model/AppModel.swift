@@ -478,7 +478,7 @@ final class AppModel {
 
     private func holdCard(for next: Target) {
         letCardGo?.cancel()
-        dropSkeleton()
+        if skeletonShown, onScreen, answer == nil, answers[next] != nil { letSkeletonGo() } else { dropSkeleton() }
         leavingCard = answers[next] == nil ? answer ?? leavingCard : nil
         guard leavingCard != nil else { return }
         letCardGo = Task {

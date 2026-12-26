@@ -91,6 +91,19 @@ import XCTest
         XCTAssertFalse(app.leavingSkeleton)
     }
 
+    func testTheBarsLeaveBeforeACardThatWasAlreadyHere() async {
+        await waitOnBars()
+        app.select(.plan)
+        XCTAssertNotNil(app.answer)
+        XCTAssertTrue(app.leavingSkeleton)
+        XCTAssertTrue(checking)
+        app.skeletonShown = false
+        app.select(utown)
+        app.select(.plan)
+        XCTAssertFalse(app.leavingSkeleton)
+        FakeServer.release(FakeServer.next)
+    }
+
     func testTheBarsOfOneAccountDoNotLeaveInTheNext() async {
         await waitOnBars()
         FakeServer.release(FakeServer.next)
