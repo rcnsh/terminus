@@ -319,7 +319,16 @@ struct SettingsPaneView: View {
 }
 
 private struct FavouritesPane: View {
-    @Bindable var app: AppModel
+    let app: AppModel
+    let setup: SetupModel
+
+    var body: some View {
+        if setup.profile == nil { ProfileWait(setup: setup) } else { LoadedFavourites(app: app, setup: setup) }
+    }
+}
+
+private struct LoadedFavourites: View {
+    let app: AppModel
     let setup: SetupModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var fresh: String?

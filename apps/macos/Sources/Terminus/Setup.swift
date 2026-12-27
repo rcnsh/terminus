@@ -254,6 +254,7 @@ final class SetupModel {
         var homeStops = 3
         var places = 12
         var placeLabel = 24
+        var label = 60
         var homeWalkMin = 0...30
 
         init(_ o: [String: Any]? = nil) {
@@ -261,6 +262,7 @@ final class SetupModel {
             if let n = o["homeStops"] as? Int, n > 0 { homeStops = n }
             if let n = o["places"] as? Int, n > 0 { places = n }
             if let n = o["placeLabel"] as? Int, n > 0 { placeLabel = n }
+            if let n = o["label"] as? Int, n > 0 { label = n }
             if let w = o["homeWalkMin"] as? [String: Any], let lo = w["min"] as? Int, let hi = w["max"] as? Int, lo <= hi {
                 homeWalkMin = lo...hi
             }
@@ -335,7 +337,7 @@ final class SetupModel {
         let to = d.goesTo
         if let same = places.first(where: { $0.to == to }) { return L("Already a favourite: %@", same.label) }
         guard places.count < maxPlaces else { return Self.placesFull }
-        let label = String((d.kind == "building" || d.kind == "room" ? d.code : d.label).prefix(limits.placeLabel))
+        let label = clippedUTF16(d.kind == "building" || d.kind == "room" ? d.code : d.label, limits.placeLabel)
         let slug = label.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression).trimmingCharacters(
             in: CharacterSet(charactersIn: "-"))
         var key = String(slug.prefix(24)).isEmpty ? "place" : String(slug.prefix(24))
@@ -829,7 +831,7 @@ final class SetupModel {
             devices = d
             return d
         } catch {
-            guard current(s) else { return nil }
+            guard current(s), !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return nil }
             message = failureMessage(error)
             return nil
         }
@@ -875,16 +877,17 @@ final class SetupModel {
 
     var added: String?
 
-    func waitForNewDevice(every poll: Duration = .seconds(3)) async {
+    func waitForNewDevice(every poll: Duration = .seconds(3), for lasts: TimeInterval = pairCodeS) async {
         var known = onAccountBeforeCode
         let code = pairCode
         let s = session()
-        let until = pairCodeAt.addingTimeInterval(Self.pairCodeS)
+        let until = pairCodeAt.addingTimeInterval(lasts)
         while !Task.isCancelled, pairCode == code {
             guard Date() < until else {
-                pairCode = nil
-                message = L("That code expired. Choose Add a device for a new one.")
                 await loadDevices()
+                guard current(s), pairCode == code else { return }
+                message = L("That code expired. Choose Add a device for a new one.")
+                pairCode = nil
                 return
             }
             try? await Task.sleep(for: poll)
@@ -1141,6 +1144,18 @@ struct SkeletonRows: View {
     }
 }
 
+struct ProfileWait: View {
+    let setup: SetupModel
+
+    var body: some View {
+        if setup.message == nil {
+            SkeletonRows(count: 3)
+        } else {
+            Button(L("Try again")) { Task { await setup.load() } }
+        }
+    }
+}
+
 struct TimetableStep: View {
     let setup: SetupModel
     @State private var link = ""
@@ -1308,13 +1323,16 @@ func devicePlatformName(_ d: Device) -> String? {
     return switch d.platform {
     case "android": "Android"
     case "mac": "Mac"
-    case "ios": "iPhone"
+    case "ios": isIPad(d) ? "iPad" : "iPhone"
     default: nil
     }
 }
 
+private func isIPad(_ d: Device) -> Bool { d.platform == "ios" && d.name?.hasPrefix("iPad") == true }
+
 func deviceSymbol(_ d: Device) -> String {
     if d.watch == true { return "applewatch" }
+    if isIPad(d) { return "ipad" }
     return d.platform == "mac" ? "laptopcomputer" : "iphone"
 }
 
