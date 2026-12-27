@@ -272,8 +272,10 @@ enum BusTimes {
         out.eta = nil
         out.quality = r.quality == "live" ? "stale" : r.quality
         out.laterText = nil
-        out.later = r.later.map { BoardRow.Later(etaS: $0.etaS - s, quality: $0.quality, eta: nil, at: $0.at) }
-            .filter { $0.etaS > 0 }
+        out.later = r.later.map {
+            BoardRow.Later(etaS: $0.etaS - s, quality: $0.quality == "live" ? "stale" : $0.quality, eta: nil, at: $0.at)
+        }
+        .filter { $0.etaS > 0 }
         return out
     }
 

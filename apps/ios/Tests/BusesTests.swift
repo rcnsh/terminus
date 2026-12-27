@@ -411,14 +411,17 @@ final class BusesTests: XCTestCase {
     }
 
     func testAgedTimesAreCountedDownAndNotLive() throws {
-        let r = try row(#"{"svc":"A1","etaS":300,"quality":"live","eta":"5 min","later":[{"etaS":900,"quality":"live"}]}"#)
+        let r = try row(
+            #"{"svc":"A1","etaS":300,"quality":"live","eta":"5 min","later":[{"etaS":900,"quality":"live"},{"etaS":1800,"quality":"scheduled"}]}"#
+        )
         let got = Date()
         XCTAssertEqual(BusTimes.aged(r, got: got, now: got.addingTimeInterval(20)).etaS, 300)
         let old = BusTimes.aged(r, got: got, now: got.addingTimeInterval(60))
         XCTAssertEqual(old.etaS, 240)
         XCTAssertEqual(old.quality, "stale")
         XCTAssertNil(old.eta)
-        XCTAssertEqual(old.later.map(\.etaS), [840])
+        XCTAssertEqual(old.later.map(\.etaS), [840, 1740])
+        XCTAssertEqual(old.later.map(\.quality), ["stale", "scheduled"])
     }
 
     @MainActor func testTheMapsChipIsTheStopsTabsOneSizeDown() {
