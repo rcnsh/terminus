@@ -132,7 +132,8 @@ object LeaveAlerts {
         val classAt = answer.classAtMs
         val card = answer.card
         val remindAt = card?.remindAtMs
-        val ids = listOfNotNull(card?.actions?.firstOrNull()?.trip?.hashCode()?.toLong(), classAt, remindAt)
+        val date = OfflineDay.sgtDate(classAt ?: leaveAt ?: now)
+        val ids = listOfNotNull(card?.actions?.firstOrNull()?.trip?.let { "$it@$date".hashCode().toLong() }, classAt, remindAt)
         val trip = ids.firstOrNull()
         val noted = trip != null && state.notifiedFor != 0L && state.notifiedFor in ids
         val following = noted && showing
