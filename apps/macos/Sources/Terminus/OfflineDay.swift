@@ -4,7 +4,7 @@ enum OfflineDay {
     static let classGrace: TimeInterval = 15 * 60
     static let homeFor: TimeInterval = 60 * 60
 
-    enum Step: String { case leaveBy, leaveNow, riding, starts, home }
+    enum Step: String { case leaveBy, leaveNow, onBus, noLeave, home }
 
     struct Pick {
         let item: DayPlan.Item
@@ -27,7 +27,7 @@ enum OfflineDay {
             guard let start = parseISODate(item.startsAt) else { continue }
             if item.kind == "class" {
                 if now >= start.addingTimeInterval(classGrace) { continue }
-                return Pick(item: item, step: step(item, now: now))
+                return Pick(item: item, step: step(item, start: start, now: now))
             }
             let end = item.endsAt.flatMap(parseISODate) ?? start.addingTimeInterval(homeFor)
             if now >= end { continue }
@@ -36,12 +36,12 @@ enum OfflineDay {
         return nil
     }
 
-    private static func step(_ item: DayPlan.Item, now: Date) -> Step {
+    private static func step(_ item: DayPlan.Item, start: Date, now: Date) -> Step {
         if let bus = item.onBus {
-            let arrive = bus.arrive.flatMap(parseISODate)
-            return item.line != nil && arrive.map { now < $0 } ?? true ? .riding : .starts
+            let off = bus.arrive.flatMap(parseISODate) ?? start
+            return item.line != nil && now < off ? .onBus : .noLeave
         }
-        guard let leave = item.leave.flatMap({ parseISODate($0.at) }) else { return .starts }
+        guard let leave = item.leave.flatMap({ parseISODate($0.at) }) else { return .noLeave }
         return now < leave ? .leaveBy : .leaveNow
     }
 
@@ -57,9 +57,9 @@ enum OfflineDay {
         let item = p.item
         let start = parseISODate(item.startsAt).map(campusTime) ?? ""
         if p.step == .home { return Lines(head: start, big: item.title, how: nil) }
-        if p.step == .starts { return Lines(head: capitalised(L("starts %@", start)), big: item.title, how: nil) }
+        if p.step == .noLeave { return Lines(head: capitalised(L("starts %@", start)), big: item.title, how: nil) }
         let head = "\(item.title) · \(L("starts %@", start))"
-        if p.step == .riding { return Lines(head: head, big: item.line ?? item.title, how: nil) }
+        if p.step == .onBus { return Lines(head: head, big: item.line ?? item.title, how: nil) }
         let leave = item.leave
         let at = leave.flatMap { parseISODate($0.at) }
         let big: String
@@ -78,7 +78,7 @@ enum OfflineDay {
         switch p.step {
         case .leaveBy: return p.item.leave.flatMap { parseISODate($0.at) }.map { L("Leave %@", L("~%@", campusTime($0))) }
         case .leaveNow: return L("Leave now")
-        case .riding, .starts, .home: return nil
+        case .onBus, .noLeave, .home: return nil
         }
     }
 }

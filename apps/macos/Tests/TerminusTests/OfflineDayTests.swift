@@ -71,7 +71,7 @@ private func oneClass(_ more: String) throws -> DayPlan {
 
 @Test(arguments: ["", #","leave":null"#, #","leave":{"at":"soon"}"#]) func aClassWithNoLeaveTimeDoesNotSayToLeave(_ leave: String) throws {
     let class1 = try pick(try oneClass(leave), at: "2026-08-27T01:00:00Z")
-    #expect(class1.step == .starts)
+    #expect(class1.step == .noLeave)
     let lines = OfflineDay.lines(class1)
     #expect(lines.head.hasPrefix("Starts ") && lines.big == "CS1010 @ COM3" && lines.how == nil)
     #expect(OfflineDay.menuTitle(class1) == nil)
@@ -81,9 +81,11 @@ private func oneClass(_ more: String) throws -> DayPlan {
     let line = "On the D2 · off at UTown"
     let day = try oneClass(#","line":"\#(line)","onBus":{"svc":"D2","off":"UTown","arrive":"2026-08-27T01:40:00Z"}"#)
     let riding = try pick(day, at: "2026-08-27T01:30:00Z")
-    #expect(riding.step == .riding && OfflineDay.lines(riding).big == line && OfflineDay.menuTitle(riding) == nil)
+    #expect(riding.step == .onBus && OfflineDay.lines(riding).big == line && OfflineDay.menuTitle(riding) == nil)
     let there = try pick(day, at: "2026-08-27T01:45:00Z")
-    #expect(there.step == .starts && OfflineDay.lines(there).big == "CS1010 @ COM3")
+    #expect(there.step == .noLeave && OfflineDay.lines(there).big == "CS1010 @ COM3")
     let open = try oneClass(#","line":"\#(line)","onBus":{"svc":"D2","off":null,"arrive":null}"#)
-    #expect(try pick(open, at: "2026-08-27T01:45:00Z").step == .riding)
+    #expect(try pick(open, at: "2026-08-27T01:45:00Z").step == .onBus)
+    let begun = try pick(open, at: "2026-08-27T02:05:00Z")
+    #expect(begun.step == .noLeave && OfflineDay.lines(begun).big == "CS1010 @ COM3")
 }
