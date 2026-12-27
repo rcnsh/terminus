@@ -118,8 +118,11 @@ over plain HTTP uses the stub's `tm_dev` cookie. Check the
 
 ## README artwork
 
-Use Playwright and `cwebp`. [Artwork sources](../readme/) use `#dark` for
-dark mode. Regenerate in order from the root.
+Use Playwright and `cwebp`. In the [artwork sources](../readme/) the client
+and feature panels, architecture graphic and code breakdown use `#dark` for
+dark mode. The banner, `hero.html`, follows the system colour scheme, and
+the link preview, `banner.html`, has one look. Regenerate in order from
+the root.
 
 1. `node docs/readme/shots.mjs` captures Now, Stops and the map under the
    stub. For morning shots set `STUB_NOW` and `SHOTS_AT` to

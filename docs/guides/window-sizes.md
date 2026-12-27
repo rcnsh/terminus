@@ -21,7 +21,7 @@ use that column at every width. The map sheet has its own threshold.
 | --- | --- | --- |
 | [Web](../../apps/web/public/app/app.css) | Bottom bar, then a left rail with icons above labels from 800 | The browser can turn at any size |
 | [Android](../../apps/android/app/src/main/java/sh/rcn/terminus/ui/Widths.kt) | Bottom bar, then Material NavigationRail from 600 | Portrait below 600 on the short side. Android 16 can ignore locks on larger screens. |
-| [iPhone](../../apps/ios/Sources/App/UI/WindowWidth.swift) | System TabView, including the iPad tab bar or sidebar and Duo rail | Portrait below 460 on the short side. Both Duo panels can turn. |
+| [iPhone](../../apps/ios/Sources/App/UI/WindowWidth.swift) | System TabView, including the iPad tab bar and Duo rail | Portrait below 460 on the short side. Both Duo panels can turn. |
 
 Device identity matters only for words such as “this tablet”. Android
 checks for a narrowest width of at least 600 dp and no hinge once.
