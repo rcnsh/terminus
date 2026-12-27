@@ -410,16 +410,22 @@ async function isFromPageLeft(req) {
 let undecided = 0;
 
 async function changeAccount(req, path) {
+  undecided++;
+  try {
+    return await changedAccount(req, path);
+  } finally {
+    undecided--;
+  }
+}
+
+async function changedAccount(req, path) {
   const isLeft = await isFromPageLeft(req);
   const forgotten = isLeft ? Promise.resolve() : forgetData();
   const forget = () => forgotten.then(forgetData);
-  undecided++;
-  const res = await fetch(req)
-    .catch(async (err) => {
-      await forget();
-      throw err;
-    })
-    .finally(() => undecided--);
+  const res = await fetch(req).catch(async (err) => {
+    await forget();
+    throw err;
+  });
   if (!isLeft || res.status !== 412) await forget();
   if (res.ok && SIGN_IN.includes(path)) await endSignedOut();
   if (res.ok || res.type === 'opaqueredirect') await tellPages({ kind: 'account' }).catch(() => {});
