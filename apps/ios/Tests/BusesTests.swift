@@ -297,12 +297,10 @@ final class BusesTests: XCTestCase {
         XCTAssertEqual(stops[1].walkS, 240)
     }
 
-    func testAServiceSaysWhereItGoes() throws {
-        Lang.pref = "en"
+    func testTheCampusListsItsServicesAndTheirColours() throws {
         let json = #"""
-            {"stops":[{"code":"COM3","name":"COM 3","services":["D1"]},{"code":"PGP","name":"PGP","longName":"Prince George's Park"},
-              {"code":"PGPR","name":"PGP Foyer"}],
-             "routes":{"D1":{"seq":["COM3","PGP"],"loop":true,"color":"#c1a6ff"},"K":{"seq":["PGP","COM3","PGPR"],"loop":false},"X":{}}}
+            {"stops":[{"code":"COM3","name":"COM 3"},{"code":"PGP","name":"PGP"}],
+             "routes":{"D1":{"seq":["COM3","PGP"],"loop":true,"color":"#c1a6ff"},"K":{"seq":["PGP","COM3"],"loop":false},"X":{}}}
             """#
         let campus = try JSONDecoder().decode(BusCampus.self, from: Data(json.utf8))
         XCTAssertEqual(campus.services, ["D1", "K", "X"])
