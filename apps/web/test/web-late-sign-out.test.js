@@ -247,11 +247,21 @@ test('an account that arrives while a session that ended is cleared away keeps i
   assert.deepEqual(s.W.left, []);
 });
 
-for (const isStale of [false, true])
-  test(`a refused look for a new campus map ${isStale ? 'from the account before leaves the next one signed in' : 'signs out the account that asked'}`, async () => {
+for (const [isStale, isFull] of [
+  [false, false],
+  [false, true],
+  [true, false],
+  [true, true],
+])
+  test(`a refused look for a new campus map ${isStale ? 'from the account before leaves the next one signed in' : 'signs out the account that asked'}${isFull ? ', with storage full' : ''}`, async () => {
     const { W, seen, becomesB, asked } = await signedIn();
     const kept = Response.json({ stops: [] }, { headers: { 'x-terminus-cached': '1' } });
     await (await W.caches.open('map-v1')).put(`${ORIGIN}/api/campus`, kept);
+    if (isFull) {
+      W.fillsStorage();
+      await W.changesAccount(A);
+      await W.lands(off());
+    }
     await W.fetch('/api/campus');
     await drawn();
     const look = asked(['GET', '/api/campus']);
@@ -265,5 +275,27 @@ for (const isStale of [false, true])
     assert.equal(localStorage.getItem('terminus.account'), isStale ? `of ${B}+` : '');
     assert.equal(seen.unsubscribed, isStale ? 0 : 1);
     assert.deepEqual(W.left, isStale ? [] : ['/account/?next=/app/']);
-    assert.equal(Boolean(await W.kept('/api/me')), isStale);
+    if (!isFull) assert.equal(Boolean(await W.kept('/api/me')), isStale);
   });
+
+test('a launch that finds nobody signed in starts again when another tab signs in before it has left', async () => {
+  setNow(NINE);
+  const W = world();
+  W.isTagged = true;
+  W.holdsMe = true;
+  await W.open();
+  const lookup = gate();
+  let reloads = 0;
+  Object.defineProperty(location, 'reload', { value: () => reloads++, configurable: true });
+  navigator.serviceWorker.getRegistration = async () => void (await lookup.opened);
+  for (const x of W.waiting('/api/me')) await x.reply(new Response('{}', { status: 401 }));
+  await drawn();
+  W.holdsMe = false;
+  W.who = B;
+  localStorage.setItem('terminus.account', `of ${B}+`);
+  dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `of ${B}+` }));
+  await drawn();
+  lookup.open();
+  await pass(2_000);
+  assert.deepEqual([W.left, reloads > 0], [[], true]);
+});

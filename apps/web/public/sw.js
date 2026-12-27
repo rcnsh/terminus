@@ -266,7 +266,7 @@ function recheckCampus(req, cache, kept) {
   const lang = req.headers.get('accept-language') ?? '';
   if (campusChecking.has(lang)) return campusChecking.get(lang);
   const check = (async () => {
-    const opening = openData();
+    const before = timesForgotten;
     const etag = kept.headers.get('etag');
     const headers = new Headers(req.headers);
     if (etag) headers.set('if-none-match', etag);
@@ -276,8 +276,7 @@ function recheckCampus(req, cache, kept) {
       return keepCampus(cache, req, kept);
     }
     if (res.status === 401) {
-      const { mark } = await opening;
-      if (mark !== null && !(await isCurrent(mark))) return undefined;
+      if (before !== timesForgotten) return undefined;
       await forgetData();
       return tellPages({ kind: 'campus', status: 401 });
     }
@@ -391,7 +390,10 @@ async function openData() {
 
 const endSignedOut = () => caches.delete(SIGNED_OUT).catch(() => {});
 
+let timesForgotten = 0;
+
 async function forgetData() {
+  timesForgotten++;
   isMarkOver = true;
   await Promise.allSettled([caches.delete(DATA), caches.open(SIGNED_OUT)]);
   return newMark();

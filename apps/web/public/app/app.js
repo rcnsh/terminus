@@ -896,6 +896,7 @@ function nowGuessed(who) {
 }
 
 function nowKnown({ who, mark }) {
+  if (areStopped) return location.reload();
   people.set(accounts, who);
   if (lateWords && !isSamePerson(lateWords.account) && toastText.get() === lateWords.said) toastText.set(null);
   lateWords = null;
