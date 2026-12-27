@@ -1,6 +1,6 @@
 # Testing a change
 
-Use Node 24 as in [CI](../../.github/workflows/ci.yml) (22.18 or newer
+Use Node 24 as in [CI](../../.github/workflows/js.yml) (22.18 or newer
 works), Python 3 and the pnpm version in [package.json](../../package.json).
 Run `pnpm install` at the root of a fresh checkout. The API and website
 tests need neither live feeds nor keys.
@@ -115,14 +115,20 @@ Set `PHONE` and `WATCH` to simulator UDIDs. The phone script builds
 extensions. Simulator tests need ad hoc signing for keychain entitlements.
 Run the UI suites separately and inspect their screenshots.
 
-### When an Apple job skips
+### When an Android or Apple job skips
 
-[apple.yml](../../.github/workflows/apple.yml) runs inside CI. Its Linux
-`changes` job looks for a pass with identical inputs on main, the branch
-or an eligible pull request from this repository
-([ADR 0028](../adr/0028-ci-jobs-split-by-what-they-hold.md)). Add external
-inputs to the corresponding hash when a job starts reading them. Mac
-already includes every Swift source and iPhone includes its whole tree.
+[ci.yml](../../.github/workflows/ci.yml) calls
+[js.yml](../../.github/workflows/js.yml), which always runs, and
+[android.yml](../../.github/workflows/android.yml) and
+[apple.yml](../../.github/workflows/apple.yml), whose Linux `changes` jobs
+[look for a pass](../../.github/actions/passed/action.yml) with identical
+inputs on main, the branch or an eligible pull request from this repository
+([ADR 0028](../adr/0028-ci-jobs-split-by-what-they-hold.md)). On main,
+Android counts only main's own passes, because only main's runs write the
+Gradle cache. Add external inputs to the corresponding hash when a job
+starts reading them, and for Android tests to the `Test` inputs in
+[build.gradle.kts](../../apps/android/app/build.gradle.kts) too. Mac
+already includes every Swift source, and iPhone and Android their whole trees.
 For [shared Swift files](repo-map.md), edit the source under
 `apps/ios/Sources`, build and test both apps, then run
 [shared-swift.test.js](../../apps/api/test/shared-swift.test.js) with `pnpm test`.

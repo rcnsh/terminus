@@ -1,0 +1,46 @@
+name: passed
+description: Says whether a trusted run already passed with this key
+
+inputs:
+  key:
+    description: The cache key a passing run saves
+    required: true
+  trust-pull-requests:
+    description: Whether a pass on a person's pull request from this repository counts
+    default: "true"
+
+outputs:
+  passed:
+    description: true when a trusted pass exists
+    value: ${{ steps.look.outputs.passed }}
+
+runs:
+  using: composite
+  steps:
+    - id: look
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        KEY: ${{ inputs.key }}
+        PULLS: ${{ inputs.trust-pull-requests }}
+        MINE: ${{ github.ref }}
+      run: |
+        trusted() {
+          case "$1" in
+            refs/heads/main|"$MINE") return 0 ;;
+            refs/pull/*/merge)
+              [ "$PULLS" = true ] || return 1
+              n=${1#refs/pull/}
+              from=$(gh api "repos/$GITHUB_REPOSITORY/pulls/${n%/merge}" --jq '"\(.head.repo.full_name) \(.user.type)"') || return 1
+              [ "$from" = "$GITHUB_REPOSITORY User" ] ;;
+            *) return 1 ;;
+          esac
+        }
+        passed() {
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=$1&per_page=100" --jq ".actions_caches[] | select(.key == \"$1\") | .ref") || return 1
+          for ref in $refs; do
+            if trusted "$ref"; then echo "$1 passed on $ref"; return 0; fi
+          done
+          return 1
+        }
+        if passed "$KEY"; then echo "passed=true" >> "$GITHUB_OUTPUT"; fi

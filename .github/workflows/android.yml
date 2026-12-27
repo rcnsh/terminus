@@ -1,0 +1,78 @@
+name: android
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      passed: ${{ steps.passed.outputs.passed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: key
+        run: |
+          echo "key=android-passed-${{ hashFiles('apps/android/**', 'fixtures/**', 'apps/api/data/stops.json', 'apps/api/data/shapes.json', 'apps/api/src/timings-contract.ts', '.github/workflows/android.yml', '.github/actions/passed/action.yml') }}" >> "$GITHUB_OUTPUT"
+      - id: passed
+        uses: ./.github/actions/passed
+        with:
+          key: ${{ steps.key.outputs.key }}
+          trust-pull-requests: ${{ github.ref != 'refs/heads/main' }}
+
+  checks:
+    needs: changes
+    if: needs.changes.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - run: ./gradlew :app:ktfmtCheck :app:lintStableDebug :app:testStableDebugUnitTest :app:compileBetaDebugKotlin --console=plain
+        working-directory: apps/android
+
+  release:
+    needs: changes
+    if: needs.changes.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        flavour: [Stable, Beta]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - run: ./gradlew :app:assemble${{ matrix.flavour }}Release :app:check${{ matrix.flavour }}ReleaseSize --console=plain
+        working-directory: apps/android
+
+  passed:
+    needs: [changes, checks, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: touch .ci-passed
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-passed
+          key: ${{ needs.changes.outputs.key }}

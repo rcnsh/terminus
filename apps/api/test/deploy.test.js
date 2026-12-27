@@ -338,7 +338,7 @@ test('a Worker bundle over its limit, or none, fails the size check; its source 
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
-  const ci = readFileSync(new URL('../../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const ci = readFileSync(new URL('../../../.github/workflows/js.yml', import.meta.url), 'utf8');
   assert.match(
     ci,
     /cf deploy --dry-run\n.*apps\/api\n\s+- run: node scripts\/deploy\/bundle-size\.mjs/,

@@ -16,41 +16,23 @@ jobs:
       pull-requests: read
     outputs:
       mac-key: ${{ steps.keys.outputs.mac }}
-      mac-passed: ${{ steps.passed.outputs.mac }}
+      mac-passed: ${{ steps.mac.outputs.passed }}
       ios-key: ${{ steps.keys.outputs.ios }}
-      ios-passed: ${{ steps.passed.outputs.ios }}
+      ios-passed: ${{ steps.ios.outputs.passed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: keys
         run: |
-          echo "mac=mac-passed-${{ hashFiles('apps/macos/**', '**/*.swift', '.swift-format', 'scripts/format-swift.sh', 'fixtures/**', 'apps/api/src/timings-contract.ts', '.github/workflows/apple.yml') }}" >> "$GITHUB_OUTPUT"
-          echo "ios=ios-passed-${{ hashFiles('apps/ios/**', 'apps/api/src/timings-contract.ts', 'fixtures/**', '.github/workflows/apple.yml') }}" >> "$GITHUB_OUTPUT"
-      - id: passed
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MAC: ${{ steps.keys.outputs.mac }}
-          IOS: ${{ steps.keys.outputs.ios }}
-          MINE: ${{ github.ref }}
-        run: |
-          trusted() {
-            case "$1" in
-              refs/heads/main|"$MINE") return 0 ;;
-              refs/pull/*/merge)
-                n=${1#refs/pull/}
-                from=$(gh api "repos/$GITHUB_REPOSITORY/pulls/${n%/merge}" --jq '"\(.head.repo.full_name) \(.user.type)"') || return 1
-                [ "$from" = "$GITHUB_REPOSITORY User" ] ;;
-              *) return 1 ;;
-            esac
-          }
-          passed() {
-            refs=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=$1&per_page=100" --jq ".actions_caches[] | select(.key == \"$1\") | .ref") || return 1
-            for ref in $refs; do
-              if trusted "$ref"; then echo "$1 passed on $ref"; return 0; fi
-            done
-            return 1
-          }
-          if passed "$MAC"; then echo "mac=true" >> "$GITHUB_OUTPUT"; fi
-          if passed "$IOS"; then echo "ios=true" >> "$GITHUB_OUTPUT"; fi
+          echo "mac=mac-passed-${{ hashFiles('apps/macos/**', '**/*.swift', '.swift-format', 'scripts/format-swift.sh', 'fixtures/**', 'apps/api/src/timings-contract.ts', '.github/workflows/apple.yml', '.github/actions/passed/action.yml') }}" >> "$GITHUB_OUTPUT"
+          echo "ios=ios-passed-${{ hashFiles('apps/ios/**', 'apps/api/src/timings-contract.ts', 'fixtures/**', '.github/workflows/apple.yml', '.github/actions/passed/action.yml') }}" >> "$GITHUB_OUTPUT"
+      - id: mac
+        uses: ./.github/actions/passed
+        with:
+          key: ${{ steps.keys.outputs.mac }}
+      - id: ios
+        uses: ./.github/actions/passed
+        with:
+          key: ${{ steps.keys.outputs.ios }}
 
   mac:
     needs: [changes, ios-unit-build]
