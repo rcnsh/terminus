@@ -491,7 +491,7 @@ test("a nudge reaches an iPhone as Android's would: words when it's time to look
 
   sent.length = 0;
   await nudgeUser(env, 'u1', { phase: 'missed', urgent: true }, NOW);
-  assert.equal(sent[0].body.aps.alert.title, '错过了。这是下一种到达方式。', "no card: the phase's words in the iPhone's language");
+  assert.equal(sent[0].body.aps.alert.title, '错过了。还可以这样去。', "no card: the phase's words in the iPhone's language");
   assert.equal(sent[1].body.aps.alert.title, "Missed it. Here's the next way there.");
 
   sent.length = 0;

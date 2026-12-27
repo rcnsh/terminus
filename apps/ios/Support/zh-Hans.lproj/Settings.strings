@@ -114,7 +114,7 @@
 "Not allowed" = "未允许";
 "Not asked yet" = "还没询问";
 "Not signed in" = "未登录";
-"Not working" = "未在工作";
+"Not working" = "未正常工作";
 "Notifications" = "通知";
 "Notifications are off for terminus." = "terminus 的通知已关闭。";
 "NUS Acceptable Use Policy" = "NUS 可接受使用政策";
@@ -181,7 +181,7 @@
 "Trip history" = "行程记录";
 "Trip history cleared" = "行程记录已清除";
 "Type a stop, building or room, like COM3 or UTown." = "输入车站、建筑或教室，例如 COM3 或 UTown。";
-"Undo for %@" = "撤销 %@";
+"Undo for %@" = "撤销 %@ 的设置";
 "Use terminus in line with the NUS Acceptable Use Policy for IT Resources." = "使用 terminus 时，请遵守 NUS 的 IT 资源可接受使用政策。";
 "used %@" = "%@使用过";
 "Version %@" = "版本 %@";

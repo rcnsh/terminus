@@ -16,7 +16,7 @@
 "Add a device…" = "添加设备…";
 "Add a stop, building or room" = "添加车站、建筑或教室";
 "Add an email to your account first. Devices can only be added to an account with an email." = "请先为账户添加邮箱。只有绑定了邮箱的账户才能添加设备。";
-"Add where you live and your timetable" = "添加你住在哪里和你的课表";
+"Add where you live and your timetable" = "添加你的住处和课表";
 "Allow" = "允许";
 "Allow for packed buses" = "考虑巴士很挤的情况";
 "Prefer the bus" = "优先搭巴士";
@@ -30,7 +30,7 @@
 "Appearance" = "外观";
 "Back" = "返回";
 "Bus stop" = "车站";
-"Buses near you are under Nearby." = "附近的巴士在“附近”里。";
+"Buses near you are under Nearby." = "在“附近”里查看周围的巴士。";
 "Cancel" = "取消";
 "Check for updates (move to Applications first)" = "检查更新（请先移到“应用程序”）";
 "Check for updates…" = "检查更新…";
@@ -228,10 +228,10 @@
 "Download my data" = "下载我的数据";
 "Delete account" = "删除账户";
 "Delete your account?" = "删除账户？";
-"Your account wasn't deleted, because this Mac had just signed in as %@. To delete it, open the account page." = "你的账户没有删除，因为这台 Mac 刚刚登录为 %@。要删除账户，请打开账户页面。";
+"Your account wasn't deleted, because this Mac had just signed in as %@. To delete it, open the account page." = "你的账户没有删除，因为这台 Mac 刚刚登录了账户 %@。要删除账户，请打开账户页面。";
 "Delete" = "删除";
 "This deletes your timetable, favourites and settings on all your devices. This cannot be undone." = "你所有设备上的课表、收藏和设置都会删除，无法恢复。";
-"Signed in as %@" = "已登录为 %@";
+"Signed in as %@" = "当前登录账户：%@";
 "Sign out of this Mac?" = "在这台 Mac 上退出登录？";
 "Sign out" = "退出登录";
 "In your timetable" = "在你的课表里";
@@ -263,7 +263,7 @@
 "A class no longer in your timetable" = "已不在你课表里的课";
 "One bus earlier" = "提早一班";
 "No reminders" = "不提醒";
-"Undo for %@" = "撤销 %@";
+"Undo for %@" = "撤销 %@ 的设置";
 "Trip history" = "行程记录";
 "1 trip recorded." = "已记录 1 次行程。";
 "%@ trips recorded." = "已记录 %@ 次行程。";
@@ -360,7 +360,7 @@
 "about" = "约";
 "Leaves in %@ min" = "%@ 分钟后开";
 "Leaves in under a minute" = "即将开出";
-"in under a minute" = "不到 1 分钟后";
+"in under a minute" = "1 分钟内";
 "terminus: %@" = "terminus：%@";
 "Find a stop" = "查找车站";
 "Find a %@ bus" = "查找 %@ 巴士";
@@ -382,7 +382,7 @@
 "Your account couldn't be deleted, because it is now under %@. Sign in with that email, then delete it on the account page." = "无法删除你的账户，因为它现在归在 %@ 名下。请用这个邮箱登录，然后在账户页面删除账户。";
 "This Mac's setup was removed after a long time unused. Start again or sign in." = "这台 Mac 的设置因长时间未使用已被删除。请重新开始或登录。";
 "That sign-in was already used. Send a new one." = "这次登录已经用过了。请重新发送。";
-"That code expired. Choose Add a device for a new one." = "这个配对代码已过期。请选择“添加设备”获取新的代码。";
+"That code expired. Choose Add a device for a new one." = "这个配对代码已失效。请选择“添加设备”获取新的配对代码。";
 "Update terminus to keep using it." = "请更新 terminus 以继续使用。";
 
 "Developer" = "开发者";

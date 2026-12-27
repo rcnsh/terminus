@@ -206,7 +206,7 @@ window.TERMINUS_ZH = {
     '你已离线，且尚未保存任何内容。恢复联网后会自动更新。',
   "You're offline. This will update when you're back online.": '你已离线。恢复联网后会自动更新。',
   'Not on campus today': '今天不在学校',
-  'No more classes today': '今天没有更多课了',
+  'No more classes today': '今天没别的课了',
   'The last update saved here is from another day.': '这里保存的上次更新不是今天的。',
   "You're offline. Showing the update from {0}.": '你已离线。显示的是 {0} 的更新内容。',
   'Slow connection. Showing the update from {0}.': '网络较慢。显示的是 {0} 的更新内容。',
@@ -526,7 +526,7 @@ window.TERMINUS_ZH = {
   'Expires in {0}': '{0} 后失效',
   'New code': '获取新代码',
   'Sign-in emails are busy, so a code may not reach {0}. If it does, type it here, or open the link in the same email on this device. Both work once, for 15 minutes.':
-    '登录邮件繁忙，验证码可能无法送达 {0}。如果收到了，在这里输入，或在这台设备上打开同一封邮件里的链接。两者都只能用一次，有效 15 分钟。',
+    '登录邮件服务繁忙，验证码可能无法送达 {0}。如果收到了，在这里输入，或在这台设备上打开同一封邮件里的链接。两者都只能用一次，有效 15 分钟。',
   'If no code comes': '如果没收到验证码',
   'Start now and add your email later.': '现在就开始，之后再添加邮箱。',
   'Your settings are kept. Use terminus as you are and add your email later.':

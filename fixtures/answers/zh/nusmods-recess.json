@@ -1,6 +1,6 @@
 {
   "label": "今天没有课",
-  "detail": "休息周 · 下一节：GEA1000 @ UTown，9月29日（周二）10:00",
+  "detail": "休息周 · 下一节：GEA1000 @ UTown，9 月 29 日（周二）10:00",
   "alt": null,
   "stop": {
     "code": "",
@@ -57,7 +57,7 @@
       "wrong-class"
     ],
     "upcoming": {
-      "when": "9月29日（周二）",
+      "when": "9 月 29 日（周二）",
       "title": "GEA1000，10:00 开始",
       "where": "在 UTown",
       "off": "休息周"

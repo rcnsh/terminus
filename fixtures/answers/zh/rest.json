@@ -1,5 +1,5 @@
 {
-  "label": "10:00 开始一天",
+  "label": "一天从 10:00 开始",
   "detail": "下一节：CS2030 @ COM1，今天 13:00",
   "alt": null,
   "stop": {
@@ -41,7 +41,7 @@
     "phase": "idle",
     "phaseText": null,
     "glance": "10:00 起",
-    "line": "10:00 开始一天 · 下一节：CS2030 @ COM1，今天 13:00",
+    "line": "一天从 10:00 开始 · 下一节：CS2030 @ COM1，今天 13:00",
     "actions": [],
     "warning": null,
     "nextChangeAt": "2026-08-27T02:00:00Z",
@@ -63,7 +63,7 @@
       "off": null
     },
     "step": null,
-    "title": "10:00 开始一天",
+    "title": "一天从 10:00 开始",
     "heading": null,
     "remindAt": null
   }

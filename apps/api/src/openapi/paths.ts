@@ -1435,7 +1435,7 @@ export function paths(): Record<string, unknown> {
               notice: {
                 title: 'Sem 1 2026/27 starts Mon 10 Aug',
                 body: 'Import your new timetable from NUSMods, so your plans are right from the first day.',
-                zhTitle: '2026/27 第 1 学期将于 8月10日（周一）开始',
+                zhTitle: '2026/27 第 1 学期将于 8 月 10 日（周一）开始',
                 zhBody: '从 NUSMods 导入新课表，让第一天起的行程安排都准确无误。',
               },
             },

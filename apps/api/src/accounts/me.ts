@@ -186,7 +186,7 @@ function clientWith(req: Request, body: Record<string, unknown> | null) {
 function sgtTime(ms: number): string {
   const d = new Date(ms + 8 * 3_600_000);
   const hm = `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
-  if (lang() === 'zh') return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日 ${hm}`;
+  if (lang() === 'zh') return `${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日 ${hm}`;
   const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()];
   return `${hm}, ${d.getUTCDate()} ${month}`;
 }

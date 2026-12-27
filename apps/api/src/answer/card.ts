@@ -552,7 +552,7 @@ const roughly = (a: MeAnswer): boolean => a.quality === 'scheduled' || a.quality
 function slotOf(text: string, make: (t: string) => string): string | null {
   const [pre, post] = make('\u0000').split('\u0000');
   return text.length > pre.length + post.length && text.startsWith(pre) && text.endsWith(post)
-    ? text.slice(pre.length, text.length - post.length)
+    ? text.slice(pre.length, text.length - post.length).trim()
     : null;
 }
 

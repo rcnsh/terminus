@@ -403,10 +403,10 @@
     <string name="tuesday">星期二</string>
     <string name="tuesday_short">周二</string>
     <string name="turn_off">关闭</string>
-    <string name="turn_on_location">请打开定位，或设置家</string>
+    <string name="turn_on_location">请打开定位，或设置家附近的车站</string>
     <string name="last_things">要开启这些吗？</string>
     <string name="undo">撤销</string>
-    <string name="unexpected_answer">terminus 返回了意外的响应</string>
+    <string name="unexpected_answer">terminus 返回了无法识别的内容</string>
     <string name="update">更新</string>
     <string name="update_out">terminus %1$s 已发布</string>
     <string name="update_required">请更新 terminus 以继续使用。</string>
@@ -472,7 +472,7 @@
     <string name="diag_optimised">已优化</string>
     <string name="diag_push">推送</string>
     <string name="diag_push_active">正常</string>
-    <string name="diag_push_inactive">未在工作</string>
+    <string name="diag_push_inactive">未正常工作</string>
     <string name="diag_push_unavailable">这台手机不支持</string>
     <string name="diag_push_none">还没有收到推送</string>
     <string name="diag_push_heard">上次推送：%1$s</string>

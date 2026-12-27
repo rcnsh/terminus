@@ -235,7 +235,7 @@ for (const [lang, words] of [
     'en',
     { away: 'Not on campus today', each: 'No more classes today', one: 'GEA1000 removed from today', banner: /You're offline\. Showing/ },
   ],
-  ['zh', { away: '今天不在学校', each: '今天没有更多课了', one: '已从今天移除 GEA1000', banner: /你已离线。显示的是/ }],
+  ['zh', { away: '今天不在学校', each: '今天没别的课了', one: '已从今天移除 GEA1000', banner: /你已离线。显示的是/ }],
 ])
   for (const how of ['away', 'each'])
     test(`closed before the answer to the day’s trips coming off, and reopened offline (${how}, ${lang}): the page says what it knows`, async () => {
@@ -641,7 +641,7 @@ for (const lang of ['en', 'zh'])
 
 for (const [lang, words] of [
   ['en', 'No more classes today'],
-  ['zh', '今天没有更多课了'],
+  ['zh', '今天没别的课了'],
 ])
   test(`a day off here, back on the phone, then each class taken off here: “${words}”, not a day off`, async () => {
     const W = await opened({ lang });
