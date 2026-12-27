@@ -38,7 +38,7 @@ The same answer on your home screen, in your menu bar and on the web, in light o
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/knows-dark.webp">
-  <img alt="Three cards. Follows your timetable: import from NUSMods once a semester; the week before the next one starts, it reminds you. It knows teaching weeks, recess, exams and public holidays, and sends you home in long gaps. Leave at the right time: the latest bus that still gets you there, walks along campus paths at your pace, and a bus earlier when yours is usually busy. The right side of the road: the stop going your way, even when the one across the road is closer. Inside your hall, only the stops you can walk to. Or check any stop with one tap." src="docs/readme/knows-light.webp" width="100%">
+  <img alt="Three cards. Follows your timetable: import from NUSMods once a semester; the week before the next one starts, it reminds you. It knows teaching weeks, recess, exams and public holidays, and sends you home in long gaps. Leave at the right time: the latest bus that still gets you there, walks along campus paths at your pace, and a bus earlier when yours is often packed. The right side of the road: the stop going your way, even when the one across the road is closer. Inside your hall, only the stops you can walk to. Or check any stop with one tap." src="docs/readme/knows-light.webp" width="100%">
 </picture>
 
 ### And a map of campus
