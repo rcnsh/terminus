@@ -48,9 +48,10 @@ Keep these numbers stable. Code and docs cite them.
 ## What to document
 
 Give each fact one home. Update the page that owns it, and link there from
-other guides. A change whose behaviour is clear from code and tests can
-stand alone. Document a constraint, trade-off or failure mode that the
-next maintainer could otherwise miss.
+other guides. Before adding detail, ask what decision it helps a reader
+make or what mistake it prevents. Document constraints, trade-offs and
+failure modes that are easy to miss. Leave implementation details in the
+code and tests unless readers need them to complete a task.
 
 - Start with the reader's question. Use headings people can link to,
   short paragraphs, tables for comparisons and Mermaid for flows.

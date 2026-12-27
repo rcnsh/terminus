@@ -132,17 +132,9 @@ and clears its [Trip object](trips.md). A watch must be paired again.
 
 ## Back from setup to the welcome screen
 
-On the phones and the website, Back on the first step of an anonymous
-setup returns to the welcome screen. The account made at the first tap
-stays. Where the rider is looking and which account the device holds
-are separate facts, so no account is deleted or made by going back.
-
-| Then the rider | What happens to the anonymous account |
-| --- | --- |
-| Starts again | The same setup resumes with its answers. A creation still in flight is awaited, never repeated |
-| Signs in with email | The request carries the anonymous token and follows [the table above](#which-setup-survives) |
-| Pairs with a code | The device switches once the new token is stored, then asks `/api/auth/app/merge` to keep the account |
-| Never returns | The [60-day sweep](#deletion-and-retention) removes it |
+Back on the first step pauses anonymous setup on the phones and website.
+Resuming reuses the account and answers, even if account creation was
+still in progress when the rider went back.
 
 Each client remembers that setup is paused against the token it holds,
 so a restart shows the welcome screen for that session only. The server
@@ -150,19 +142,17 @@ cannot say this: a saved home stop already makes `/api/me` report
 setup as finished. For the same reason an `added-email` or `moved-setup`
 sign-in from a paused setup keeps setup open on the device.
 
-Sign-in waits for the creation, a running timetable import and pending
-profile saves, so the merge sees every answer. A failed or rate-limited
-creation leaves no token and sign-in proceeds without one. So does a
-failed import. A save that fails during the wait stops that attempt and
-says why. Pairing discards the device's answers, so the clients ask
-first when there are any. The merge after pairing is best effort and
-its failure is silent, leaving the account to the sweep.
+Email sign-in waits for account creation, timetable imports and profile
+saves before [merging setups](#which-setup-survives). If creation fails,
+sign-in proceeds without an anonymous token. A failed import leaves the
+token intact. A failed save stops sign-in so unsaved answers aren't lost.
+Keep the [creation limits](#ways-in) separate so a 429 still lets the
+rider sign in or pair.
 
-Deleting an account returns none of the creation allowance, so going
-back and forth cannot be used to make accounts faster than the limits
-in [ways in](#ways-in). Each client keeps a 429 from anonymous creation
-in its own cooldown. Sharing one with sign-in and pairing would leave a
-rate-limited rider with no way in at all.
+On phones, pairing keeps the other account's setup. Ask before discarding
+local answers. Once the new token is stored, the phone asks
+`/api/auth/app/merge` to remove the anonymous account. If that fails,
+the [60-day sweep](#deletion-and-retention) handles it.
 
 ## Pairing and ownership
 

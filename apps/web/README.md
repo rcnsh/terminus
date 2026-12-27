@@ -73,19 +73,10 @@ off. For the form or step, `ghostOf` copies it just before Preact replaces
 it and the copy goes on `body`. For the map's sheet, `sink` makes its own
 as Preact takes the sheet out.
 
-**Setup's buttons.** Under 600 wide they stick to the bottom of the window,
-as on the phones. From 600 they follow the step, so a taller or shorter
-one moves them over 380 ms (in-out) from where they were. A step's page is
-drawn anew, so `buttonsOf` measures the old buttons and `stepArrives`
-animates from their place, width and colours. The new step starts at the top
-of the page, and the copy of the old one is placed as if already there. Ignore taps for 300 ms, or
-the second tap of a double tap could skip a step or end setup.
-
-**Back in setup.** Each step has its own history entry, marked `setupStep`,
-so the browser's Back goes to the step before. Forward stays on the step,
-because only Continue saves what was chosen. Starting and leaving setup first go back over those entries (`dropSteps`), or a reload would leave old
-steps behind and Back from the app would land on each of them in turn.
-Once setup is over, Forward onto one bounces back.
+**Back in setup.** Give each step a history entry so Back returns to
+the previous step. Forward cannot advance setup because only Continue
+saves the answers. Clear old steps when starting or leaving setup so
+Back from the app cannot reopen them after a reload.
 
 **From setup to Now.** This crosses to another page. Account leaves
 `terminus.arriving` in the tab's `sessionStorage`, read once and good for

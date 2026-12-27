@@ -131,25 +131,9 @@ the new fades in over 210, and the height moves in 280 on the drawer curve.
 With reduced motion the height changes at once. The web and Android replace
 the content without a move.
 
-## Inside the tabs
-
-| Piece | Motion | Lasts | Curve | Clients |
-| --- | --- | --- | --- | --- |
-| Map sheet growing or shrinking | Height and rows move as one. On Android the scroll eases back with them. | 280 | drawer | iPhone, Android |
-| “Stops ahead” closing | Rows fade where they are while the sheet's edge passes over them | 280 on the iPhone, 150 on Android | drawer on the iPhone, Compose's default on Android | iPhone, Android |
-| “Show fewer” | The extra rows fade. A row that a live update removes goes at once. Android’s button fades out with them and back in as “Show more”. | 90, the button back in 150 after 60 | ease | iPhone, Android |
-| Now's first card, with what follows it, when it replaces a skeleton that was on screen | The bars fade out in 90, then the card fades in | 210 | out | iPhone, Android |
-| Now's horizon, moon and stars, when that first card's head has another height than the skeleton's | Move to the card's layout, and what is below moves with them. During the entrance a card that beats the skeleton does this too. | 280 | drawer | All |
-| Now's card when a new place loads | Old words fade out in 90 and hold their place up to 150, new ones fade in | 210 | out | iPhone, Android |
-| The parked shuttle, when that first card has a bus | Drives to the bus's place and blends to its colour while the stop's sign fades in | 260 | in-out | iPhone, Android |
-| The road's bus, when another bus replaces it or its time is revised | Moves to its new place and blends to its colour | 260 | in-out | iPhone, Android |
-| A row of Today and its Undo line | One fades out in 90, then the other fades in | 210 | out | iPhone, Android |
-| Elsewhere closing | Field and results fade in 120 while the space closes | 220 | out | iPhone |
-| The NUS note in a report | Arrives from 10 below on the iPhone, unfolds on Android. The form moves with it. | 260, away in 220 | out, away on Android with Compose's default | iPhone, Android |
-| A class in Settings → Timetable, its stop picker and the form to add one | Unfold and fold. Results stay in the picker while it folds. The form scrolls into view once it is open. | 260, away in 220 | out for the picker and the form, Compose's default for the rest | Android |
-| A stop's star | Fills, growing from 0.7. “Pinned” fades in 180 beside the code. | 220 | out | iPhone, Android |
-| A switch's highlight on Stops | Slides to the chosen side. Android's pinned stops follow a swipe. | 180 | in-out | iPhone, Android |
-| A bus moving on along a service's page | Its old gap closes as the new one opens | 260 | in-out | Android, iPhone |
+On both phones, keep the sheet's rows together as its height changes.
+On Android, adjust the scroll position with the sheet. Fade out rows
+the rider collapses, but remove rows dropped by a live update at once.
 
 ## Check a change
 
