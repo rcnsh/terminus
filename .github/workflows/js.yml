@@ -19,6 +19,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+        env:
+          TEST_JOBS: 3
       - run: pnpm exec cf deploy --dry-run
         working-directory: apps/api
       - run: node scripts/deploy/bundle-size.mjs
