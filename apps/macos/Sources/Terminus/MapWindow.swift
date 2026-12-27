@@ -1234,16 +1234,10 @@ struct CampusMapView: NSViewRepresentable {
         }
 
         private func drawCampus(_ style: MLNStyle) {
-            guard let drawnCampus, !Self.drawsAlike(drawnCampus, campus) else { return }
-            self.drawnCampus = campus
+            guard drawnCampus != nil, drawnCampus != campus else { return }
+            drawnCampus = campus
             applied = nil
-            (style.source(withIdentifier: "routes") as? MLNShapeSource)?.shape = MapLayers.shape(MapGeoJson.routes(campus))
-            (style.source(withIdentifier: "stops") as? MLNShapeSource)?.shape = MapLayers.shape(MapGeoJson.stops(campus))
-        }
-
-        private static func drawsAlike(_ a: CampusMap, _ b: CampusMap) -> Bool {
-            a.stops == b.stops && a.routes.count == b.routes.count
-                && a.routes.allSatisfy { svc, was in b.routes[svc].map { $0.color == was.color && $0.line == was.line } ?? false }
+            MapLayers.redraw(style, campus: campus)
         }
 
         func apply() {
