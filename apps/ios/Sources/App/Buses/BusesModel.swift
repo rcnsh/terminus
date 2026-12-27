@@ -174,12 +174,13 @@ final class BusesModel {
 
     func togglePin(_ code: String) {
         guard let token else { return }
-        if !pins.contains(code), pins.count >= pinLimit {
+        let on = !pins.contains(code)
+        if on, pins.count >= pinLimit {
             say(L("You can pin up to %@ stops", "\(pinLimit)"))
             return
         }
         let before = pins
-        setPins(BusPins.toggle(pins, code, max: pinLimit))
+        setPins(BusPins.set(pins, code, on: on, max: pinLimit))
         let s = AppModel.shared.session
         Task {
             do {
@@ -187,7 +188,7 @@ final class BusesModel {
                 let saved = try await Api(token: token).changeProfile { p in
                     let saved = (p["pinnedStops"] as? [String]) ?? []
                     let limit = ((p["limits"] as? [String: Any])?["pinnedStops"] as? Int) ?? fallback
-                    p["pinnedStops"] = BusPins.toggle(saved, code, max: limit)
+                    p["pinnedStops"] = BusPins.set(saved, code, on: on, max: limit)
                 }
                 guard current(s) else { return }
                 apply(saved)

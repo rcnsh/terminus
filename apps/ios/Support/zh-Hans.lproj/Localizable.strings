@@ -9,6 +9,7 @@
 "%@, leaves %@" = "%1$@，%2$@ 发车";
 "%@, live" = "%@，实时";
 "%@, starts %@" = "%@，%@ 开始";
+", " = "、";
 "1 minute" = "1 分钟";
 "about" = "约";
 "about %@" = "约 %@";
@@ -88,6 +89,7 @@
 "Update terminus to keep using it." = "请更新 terminus 以继续使用。";
 "Updating…" = "正在更新…";
 "walk" = "步行";
-"Without your location, these are the stops by your last class or your home." = "没有你的位置时，这里显示的是你上一节课或家附近的车站。";
+"Without your location, these are the stops by your home stop." = "没有你的位置时，这里显示的是家附近的车站。";
+"Your residence and bus stops are saved." = "你的宿舍和车站会被保存。";
 "~%@" = "约 %@";
 "~%@ min" = "约 %@ 分钟";

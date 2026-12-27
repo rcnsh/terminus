@@ -549,6 +549,7 @@ private struct StopRow: View {
                 }
                 if let then = row.thenText {
                     Text(verbatim: then).font(.caption).foregroundStyle(Color.muted).multilineTextAlignment(.trailing)
+                        .accessibilityLabel(spokenTimes(then))
                 }
             }
             .frame(minWidth: 72, alignment: .trailing)

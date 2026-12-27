@@ -322,7 +322,7 @@ private struct HereTime: View {
         VStack(alignment: .trailing, spacing: 2) {
             BusBigTime(etaS: row.etaS, quality: row.quality, eta: row.eta)
             BusQualityTag(row: row)
-            if let t = BusWords.then(row) {
+            if let t = row.thenText {
                 Text(verbatim: t).font(.footnote).foregroundStyle(Color.muted).accessibilityLabel(spokenTimes(t))
             }
         }

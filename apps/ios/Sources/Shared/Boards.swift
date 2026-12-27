@@ -82,8 +82,11 @@ struct BoardRow: Decodable, Hashable, Sendable {
 
     var thenText: String? {
         if let laterText { return laterText }
-        let mins = later.sorted { $0.etaS < $1.etaS }.prefix(2).map { "\(BusTimes.minutes($0.etaS))" }
-        return mins.isEmpty ? nil : L("then %@ min", mins.joined(separator: ", "))
+        let mins = later.sorted { $0.etaS < $1.etaS }.prefix(2).map {
+            let min = "\(BusTimes.minutes($0.etaS))"
+            return ["scheduled", "stale"].contains($0.quality) ? L("~%@", min) : min
+        }
+        return mins.isEmpty ? nil : L("then %@ min", mins.joined(separator: L(", ")))
     }
 }
 

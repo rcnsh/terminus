@@ -65,6 +65,31 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.until("the pin is asked for") { FakeServer.asked(FakeServer.stops).count == 1 }
     }
 
+    private func pins(_ code: String, savedElsewhere saved: [String]) async throws -> [String] {
+        let save = "PUT /api/me/profile"
+        FakeServer.reply(FakeServer.profile, profile(pins: saved, "a2"))
+        FakeServer.reply(save, profile(pins: saved, "a3"))
+        stops.togglePin(code)
+        await FakeServer.quiet()
+        guard let body = FakeServer.asked(save).last?.body else { return saved }
+        return try XCTUnwrap(ProfileDoc(data: Data(body.utf8))?.json["pinnedStops"] as? [String])
+    }
+
+    func testAPinTappedOnStaysOnWhenAnotherDevicePinnedItFirst() async throws {
+        await stops.loadProfile()
+        XCTAssertEqual(stops.pins, ["COM3"])
+        let sent = try await pins("PGP", savedElsewhere: ["COM3", "PGP"])
+        XCTAssertEqual(sent, ["COM3", "PGP"])
+        XCTAssertEqual(stops.pins, ["COM3", "PGP"])
+    }
+
+    func testAPinTappedOffStaysOffWhenAnotherDeviceUnpinnedItFirst() async throws {
+        await stops.loadProfile()
+        let sent = try await pins("COM3", savedElsewhere: [])
+        XCTAssertEqual(sent, [])
+        XCTAssertEqual(stops.pins, [])
+    }
+
     func testStopsPinsDroppedAfterSignInAsAnother() async {
         await holdPins()
         beB(needsSetup: true)
