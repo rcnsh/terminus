@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { installGlobals, makeCtx, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
+import { naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 
 const ME = 'friend@u.nus.edu';
@@ -14,7 +15,7 @@ function world() {
   const env = { ...makeEnv(), DB: makeD1(), EMAIL: email, EMAIL_FROM: 'terminus@example.test' };
   const call = async (method, path, { body, cookie, language = 'en' } = {}) => {
     const ctx = makeCtx();
-    const headers = { 'content-type': 'application/json', 'accept-language': language, ...(cookie ? { cookie } : {}) };
+    const headers = await naming(env, { 'content-type': 'application/json', 'accept-language': language, ...(cookie ? { cookie } : {}) });
     const init = { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) };
     const res = await worker.fetch(new Request(`https://bus.example.test${path}`, init), env, ctx);
     await ctx.settle();

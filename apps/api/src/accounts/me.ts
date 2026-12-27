@@ -41,6 +41,9 @@ import {
   sessionCookie,
   PLATFORMS,
   ProfileTooBig,
+  ACCOUNT_HEADER,
+  accountTag,
+  signsInByCookie,
 } from './accounts.ts';
 import {
   PROFILE_LIMITS,
@@ -279,7 +282,8 @@ async function refreshPushLang(db: D1Database, userId: string, tokenHash: string
 }
 
 const PROFILE_TRIES = 3;
-const OTHER_ACCOUNT = 'nothing was changed, because this browser is now signed in to another account. Reload the page, then try again';
+const OTHER_ACCOUNT =
+  'nothing was changed, because this page is not for the account this browser is signed in to. Reload the page, then try again';
 const PROFILE_CHANGED = 'your settings were changed on another device; try again';
 
 function refuseTooBig(err: unknown): Response {
@@ -329,16 +333,22 @@ interface MeRoute {
   method: string;
   path: string;
   access?: 'web';
+  followedAsLink?: true;
   readsProfile?: true;
   readsDay?: true;
   run: (c: MeContext) => Promise<Response>;
 }
 
-const accountTag = (userId: string) => shortDigest(`account:${userId}`);
+const NOT_THIS_ACCOUNT = { error: OTHER_ACCOUNT, otherAccount: true };
 
-async function isOtherAccount(req: Request, userId: string): Promise<boolean> {
-  const expected = req.headers.get('x-terminus-account');
-  return expected !== null && expected !== (await accountTag(userId));
+async function isForAnotherAccount(named: string | null, mustName: boolean, userId: string): Promise<boolean> {
+  return named === null ? mustName : named !== (await accountTag(userId));
+}
+
+async function refusesBrowserAccount(db: D1Database, req: Request, nowMs: number): Promise<boolean> {
+  if (!signsInByCookie(req)) return false;
+  const current = await authenticate(db, req, nowMs);
+  return current !== null && isForAnotherAccount(req.headers.get(ACCOUNT_HEADER), true, current.user.id);
 }
 
 async function meReply(
@@ -432,6 +442,7 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'GET',
     path: '/api/me/export',
+    followedAsLink: true,
     run: async ({ env, db, session, nowMs }) => {
       return json(await exportAccount(db, session.user, await loadDay(env, session.user.id, nowMs)), 200, {
         'content-disposition': 'attachment; filename="terminus-export.json"',
@@ -982,6 +993,7 @@ export async function handleMe(
   if (path === '/api/auth/code' && req.method === 'POST') {
     if (await limited(env, req, 'code')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
     const { sent: body, nowMs } = await onArrival(readJson(req));
+    if (await refusesBrowserAccount(db, req, nowMs)) return json(NOT_THIS_ACCOUNT, 412);
     const email = normalizeEmail(body?.email);
     const code = normalizePairCode(body?.code);
     if (!email || !code) return json({ error: 'enter the 6-character code from the email' }, 400);
@@ -1035,6 +1047,7 @@ export async function handleMe(
   if (path === '/api/auth/anon/web' && req.method === 'POST') {
     if (await startsLimited(env, req)) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
     const { sent: body, nowMs } = await onArrival(readJson(req));
+    if (await refusesBrowserAccount(db, req, nowMs)) return json(NOT_THIS_ACCOUNT, 412);
     if (!body) return json({ error: 'that request came from another site' }, 403);
     if (await refuses(env.RL_ANON, 'anon:global')) return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
     const made = await createAnonymousWeb(db, nowMs);
@@ -1176,7 +1189,10 @@ export async function handleMe(
   );
   if (session) await loadCalendar(env, nowMs);
 
+  const byCookie = signsInByCookie(req);
   if (path === '/api/auth/logout' && req.method === 'POST') {
+    if (session && byCookie && (await isForAnotherAccount(req.headers.get(ACCOUNT_HEADER), true, session.user.id)))
+      return json(NOT_THIS_ACCOUNT, 412);
     if (session) await endSession(db, session.tokenHash);
     else if (tokenFrom(req) && (await limited(env, req, 'badtoken')))
       return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
@@ -1209,7 +1225,10 @@ export async function handleMe(
   if (await refuses(env.RL_ME, `me:${session.user.id}`)) return json({ error: 'too many requests, slow down' }, 429, retryAfter());
   if (!route) return json({ error: 'not found' }, 404);
   if (route.access === 'web' && session.kind !== 'web') return json({ error: 'do this from the account page' }, 403);
-  if (await isOtherAccount(req, session.user.id)) return json({ error: OTHER_ACCOUNT, otherAccount: true }, 412);
+  const asksWho = req.method === 'GET' && path === '/api/me';
+  const named = req.headers.get(ACCOUNT_HEADER) ?? (route.followedAsLink ? url.searchParams.get('account') : null);
+  const mustName = byCookie && (req.method !== 'GET' || route.followedAsLink === true);
+  if (!asksWho && (await isForAnotherAccount(named, mustName, session.user.id))) return json(NOT_THIS_ACCOUNT, 412);
   const rest = route.path.endsWith('/') ? path.slice(route.path.length) : '';
   return route.run({ req, url, env, ctx, nowMs, deps, db, session, rest }).catch(refuseTooBig);
 }

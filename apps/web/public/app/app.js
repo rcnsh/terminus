@@ -30,6 +30,7 @@ import {
   isAsking,
   isLeaving,
   noteKeptDate,
+  nameKeptAccount,
   onOtherAccount,
   send,
   serverNow,
@@ -355,7 +356,7 @@ function stopFollowing() {
 
 async function refresh({ timed = false, back = false, launch = false } = {}) {
   if (timed && pending && !back) return;
-  if (checks && !me.get()) askWho().catch(() => {});
+  if (!launch && !me.get()) askWho().catch(() => {});
   if (!launch) for (const metric of CARD_WAITS) dropTiming(metric);
   pending++;
   try {
@@ -606,10 +607,10 @@ function sayRemoved({ label }, plan) {
 const seen = new Map();
 const seenKey = (to) => JSON.stringify(to);
 
-async function kept(path, place = null) {
+async function kept(path, place = null, hasClock = true) {
   if (!('caches' in window)) return null;
   const q = new URLSearchParams(place ? { place } : {});
-  if (hour12()) q.set('h12', '1');
+  if (hasClock && hour12()) q.set('h12', '1');
   q.set('lang', window.i18n?.header ?? 'en');
   try {
     const res = await caches.match(`${location.origin}${path}?${q}`);
@@ -638,7 +639,8 @@ async function drawKept() {
   const to = target.get();
   await beginPressed(() => accountChanged({ isHeard: false }));
   const copies = Promise.all([keptCard(to), kept('/api/me/day')]);
-  const [[known, copy]] = await Promise.all([copies, readPressed(copies)]);
+  const [[known, copy], who] = await Promise.all([copies, kept('/api/me', null, false), readPressed(copies)]);
+  if (!me.get()) nameKeptAccount(who?.data);
   drawKnown(to, usableCard(to, known));
   drawKeptDay(copy);
 }
@@ -876,16 +878,15 @@ async function accountChanged({ isHeard = true } = {}) {
   if (found) nowKnown(found);
   if (settings.get().status !== 'loading' && tab.get() === 'settings') openSettings();
   else if (hadProfile) reloadProfile().catch(() => {});
-  if (isNearbyDue && nearbyShown()) refreshNearby();
-  isNearbyDue = false;
+  if (nearbyShown()) refreshNearby();
   await refresh();
 }
 
-let isNearbyDue = false;
-async function refusedHere() {
-  isNearbyDue = nearbyShown();
-  if (unsureFrom === null) await accountChanged({ isHeard: false });
-}
+const shownAccountLeft = () => {
+  if (unsureFrom !== null) return;
+  if (me.get()) accountChanged({ isHeard: false });
+  else askWho().catch(() => {});
+};
 
 function forgetAccount() {
   const left = accounts++;
@@ -1617,7 +1618,9 @@ function GoLater() {
     try {
       const account = accounts;
       const from = stamp();
-      const a = await api(`/api/me/once${query(placeQuery(await placeNow()))}`, { method: 'POST', body: { ...where, atMin: at, date } });
+      const place = query(placeQuery(await placeNow()));
+      if (account !== accounts) return;
+      const a = await api(`/api/me/once${place}`, { method: 'POST', body: { ...where, atMin: at, date } });
       if (account !== accounts) return;
       target.set(PLAN);
       takeAnswer(PLAN, a, from);
@@ -2043,7 +2046,7 @@ async function start() {
     if (e.data?.kind === 'account') accountChanged(e.data);
   });
   campusRefused.subscribe((refused) => refused && signedOut().catch(() => {}));
-  onOtherAccount.run = refusedHere;
+  onOtherAccount.run = shownAccountLeft;
   shared = sharedLink();
   if (shared) history.replaceState(null, '', '/app/#settings');
   const opening = tabInAddress();

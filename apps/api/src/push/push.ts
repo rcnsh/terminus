@@ -21,6 +21,7 @@ import {
 } from './apns.ts';
 import { WEB_PREFIX, type WebSubscription, b64url, parseSubscription, sendWebPush, warnUnusable, webPushEnabled } from './webpush.ts';
 import { OutOfCalls, called } from '../timing.ts';
+import { accountTag } from '../accounts/accounts.ts';
 
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 const TOKEN_KV = 'fcm:access';
@@ -130,7 +131,7 @@ export async function nudgeUser(env: Env, userId: string, nudge: Nudge, nowMs: n
     env,
     userId,
     {
-      web: quiet ? null : { kind: 'card', phase: nudge.phase, urgent: nudge.urgent },
+      web: quiet ? null : { kind: 'card', phase: nudge.phase, urgent: nudge.urgent, account: await accountTag(userId) },
       fcm: data,
       prepare,
       ios: (w, hasLive, alerts) => {

@@ -6,6 +6,7 @@ import { makeD1, makeEmail } from './_d1.mjs';
 import { vapidKey } from './_keys.mjs';
 import { cookieFor, send } from './_caller.mjs';
 import { nudgeUser } from '../src/push/push.ts';
+import { accountTag } from '../src/accounts/accounts.ts';
 import { b64url, fromB64url } from '../src/push/webpush.ts';
 
 const ENDPOINT = 'https://web.push.apple.com/send/abc123';
@@ -77,7 +78,7 @@ test('the web app gets the public key, subscribes, and a nudge arrives signed an
   assert.equal(p.headers.get('content-encoding'), 'aes128gcm');
   assert.equal(p.headers.get('urgency'), 'high');
   assert.equal(p.headers.get('ttl'), '600');
-  assert.deepEqual(await decrypt(b, p.body), { kind: 'card', phase: 'due', urgent: true });
+  assert.deepEqual(await decrypt(b, p.body), { kind: 'card', phase: 'due', urgent: true, account: await accountTag(userId) });
 
   const [, t, k] = p.headers.get('authorization').match(/^vapid t=([^,]+), k=(.+)$/);
   assert.equal(k, key);

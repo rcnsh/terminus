@@ -39,8 +39,9 @@ export function openApiSpec(origin: string): Record<string, unknown> {
         'A signed-in account (a browser session or a device token) may make 120 requests a minute to the answers, and another 120 to the `/api/me` routes, ' +
           'shared by all its devices. Over a limit, the answer is 429 with `Retry-After`. A device token that is not valid answers 401, and too many of those from one IP address 429.',
         '',
-        'A browser page can send the `accountTag` it got from GET /api/me as `x-terminus-account` on any `/api/me` route. If the browser has moved to another account since, ' +
-          'the answer is 412 and nothing changes, so a page left open on one account never acts on another.',
+        'A browser shares one session cookie between its tabs, so a request signed in by the cookie says which account it is for: send the `accountTag` from GET /api/me ' +
+          'as `x-terminus-account`. A request that changes anything, or ends or replaces the session, is refused with 412 unless it names the account the cookie is for, ' +
+          'so a page left open on one account never acts on another. A read is checked when it names one. Bearer tokens belong to one account and need not send it.',
         '',
         'When the account database cannot be reached for a moment, any call that needs a key or a session answers 503 with ' +
           '`Retry-After`: wait that long and try again.',
@@ -73,9 +74,9 @@ const ACCOUNT_429 = {
   headers: RETRY_AFTER,
 };
 const OTHER_ACCOUNT_412 =
-  'Sent with `x-terminus-account`, and that is not the `accountTag` of this account: the browser has moved to another since. Nothing was changed.';
+  'The account named in `x-terminus-account` is not the one this session is for, or a request signed in by the cookie that had to name one did not. Nothing was changed.';
 const OTHER_ACCOUNT_EXAMPLE = {
-  error: 'nothing was changed, because this browser is now signed in to another account. Reload the page, then try again',
+  error: 'nothing was changed, because this page is not for the account this browser is signed in to. Reload the page, then try again',
   otherAccount: true,
 };
 const ACCOUNT_PARAMETER = {
@@ -83,8 +84,17 @@ const ACCOUNT_PARAMETER = {
   in: 'header',
   required: false,
   schema: { type: 'string', example: '5d0c3e1f9a2b47c801234567' },
-  description: 'The `accountTag` from GET /api/me. Refused with 412 if this is another account.',
+  description:
+    'The `accountTag` from GET /api/me. Signed in by the cookie, a request other than a GET must send it. Refused with 412 if it is not this session’s account.',
 };
+const ACCOUNT_IN_ADDRESS = {
+  name: 'account',
+  in: 'query',
+  required: false,
+  schema: { type: 'string', example: '5d0c3e1f9a2b47c801234567' },
+  description: 'The `accountTag`, for a link that cannot send `x-terminus-account`. Signed in by the cookie, one of the two is required.',
+};
+const NAMES_ITS_ACCOUNT = new Set(['/api/auth/logout', '/api/auth/code', '/api/auth/anon/web']);
 const CROSS_SITE = 'The request came from another site with this browser’s session cookie.';
 
 const UPDATE_REQUIRED_426 = errorResponse(
@@ -109,16 +119,18 @@ function withCommonErrors(spec: Record<string, unknown>): Record<string, unknown
       const r = op.responses;
       const needs = !Array.isArray(op.security) || op.security.length > 0;
       if (needs || signIn) r['503'] ??= ACCOUNTS_DOWN_503;
+      const asksWho = path === '/api/me' && method === 'get';
+      if ((session && path !== '/api/auth/app/merge' && !asksWho) || NAMES_ITS_ACCOUNT.has(path)) {
+        const inAddress = path === '/api/me/export' ? [ACCOUNT_IN_ADDRESS] : [];
+        op.parameters = [...(op.parameters ?? []), ACCOUNT_PARAMETER, ...inAddress];
+        const outdated = r['412'];
+        r['412'] = outdated
+          ? { ...outdated, description: `${outdated.description} Or: ${OTHER_ACCOUNT_412}` }
+          : errorResponse(OTHER_ACCOUNT_412, OTHER_ACCOUNT_EXAMPLE);
+      }
       if (session) {
         r['401'] ??= NO_SESSION_401;
         r['429'] ??= path === '/api/auth/app/merge' ? BAD_TOKEN_429 : ACCOUNT_429;
-        if (path !== '/api/auth/app/merge') {
-          op.parameters = [...(op.parameters ?? []), ACCOUNT_PARAMETER];
-          const outdated = r['412'];
-          r['412'] = outdated
-            ? { ...outdated, description: `${outdated.description} Or: ${OTHER_ACCOUNT_412}` }
-            : errorResponse(OTHER_ACCOUNT_412, OTHER_ACCOUNT_EXAMPLE);
-        }
         if (method !== 'get' && op.security?.some((s) => 'cookie' in s)) {
           r['403'] = r['403'] ? { ...r['403'], description: `${r['403'].description} Or: ${CROSS_SITE}` } : errorResponse(CROSS_SITE);
         }

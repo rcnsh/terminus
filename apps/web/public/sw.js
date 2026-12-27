@@ -391,9 +391,42 @@ async function forgetData() {
   return newMark();
 }
 
+async function keptAccount() {
+  const { cache, mark } = await openData();
+  if (mark === null) return null;
+  for (const req of await cache.keys()) {
+    const copy = new URL(req.url).pathname === '/api/me' ? await cache.match(req) : null;
+    if (copy?.headers.get(WHOSE) === mark) return (await copy.json()).accountTag ?? null;
+  }
+  return null;
+}
+
+async function isFromPageLeft(req) {
+  const named = req.headers.get(ACCOUNT_HEADER);
+  const kept = named ? await keptAccount().catch(() => null) : null;
+  return kept !== null && kept !== named;
+}
+
+let undecided = 0;
+
 async function changeAccount(req, path) {
-  const forgotten = forgetData();
-  const res = await fetch(req).finally(() => forgotten.then(forgetData));
+  undecided++;
+  try {
+    return await changedAccount(req, path);
+  } finally {
+    undecided--;
+  }
+}
+
+async function changedAccount(req, path) {
+  const isLeft = await isFromPageLeft(req);
+  const forgotten = isLeft ? Promise.resolve() : forgetData();
+  const forget = () => forgotten.then(forgetData);
+  const res = await fetch(req).catch(async (err) => {
+    await forget();
+    throw err;
+  });
+  if (!isLeft || res.status !== 412) await forget();
   if (res.ok && SIGN_IN.includes(path)) await endSignedOut();
   if (res.ok || res.type === 'opaqueredirect') await tellPages({ kind: 'account' }).catch(() => {});
   return res;
@@ -488,7 +521,8 @@ async function networkFirst(req, event) {
   const pressBefore = lastPressKept.get(key);
   const copyHere = async () => {
     const copy = await cache.match(key);
-    return copy?.headers.get(WHOSE) === mark && (await isCurrent(mark)) ? copy : null;
+    const isOurs = copy?.headers.get(WHOSE) === mark && (await isCurrent(mark));
+    return isOurs && !undecided ? copy : null;
   };
   const network = (async () => {
     const res = await fetch(req);
@@ -555,7 +589,7 @@ self.addEventListener('push', (event) => {
   try {
     nudge = event.data?.json() ?? {};
   } catch {}
-  event.waitUntil(nudge.kind === 'term' ? notifyTerm(nudge) : notifyFromCard(Boolean(nudge.urgent)));
+  event.waitUntil(nudge.kind === 'term' ? notifyTerm(nudge) : notifyFromCard(Boolean(nudge.urgent), accountIn(nudge)));
 });
 
 function notifyTerm(n) {
@@ -568,12 +602,17 @@ function notifyTerm(n) {
   });
 }
 
-async function notifyFromCard(urgent) {
+const ACCOUNT_HEADER = 'x-terminus-account';
+const accountIn = ({ account }) => (typeof account === 'string' && account ? account : null);
+const naming = (account) => (account ? { [ACCOUNT_HEADER]: account } : {});
+
+async function notifyFromCard(urgent, account) {
   const whose = await markNow();
   let a = null;
   try {
     const res = await fetch(`/api/me/next${HOUR12 ? '?h12=1' : ''}`, {
       credentials: 'same-origin',
+      headers: naming(account),
       signal: AbortSignal.timeout?.(PUSH_CARD_MS),
     });
     a = res.ok ? await res.json() : null;
@@ -607,14 +646,14 @@ async function notifyFromCard(urgent) {
     silent: !urgent,
     icon: '/assets/icons/icon-192.png',
     actions: skip ? [{ action: 'skipped', title: skip.label }] : [],
-    data: { url: '/app/', trip: skip?.trip ?? null, whose },
+    data: { url: '/app/', trip: skip?.trip ?? null, whose, account },
   });
 }
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const { trip, whose } = event.notification.data ?? {};
-  if (event.action === 'skipped' && trip) event.waitUntil(skipTrip(trip, whose));
+  const { trip, whose, account } = event.notification.data ?? {};
+  if (event.action === 'skipped' && trip) event.waitUntil(skipTrip(trip, whose, account));
   else event.waitUntil(openApp(event.notification.data?.url));
 });
 
@@ -633,14 +672,14 @@ async function keepSkipped(trip, { cache, mark }) {
   if (await isCurrent(mark)) await cache.put(`/app/pressed/${n}`, new Response(JSON.stringify(one)));
 }
 
-async function skipTrip(trip, whose) {
+async function skipTrip(trip, whose, account) {
   const from = await openData();
   if (from.mark === null || from.mark !== whose) return openApp();
   try {
     const res = await fetch(`/api/me/signal${HOUR12 ? '?h12=1' : ''}`, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...naming(account) },
       body: JSON.stringify({ kind: 'skipped', trip }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

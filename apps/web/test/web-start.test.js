@@ -1273,46 +1273,111 @@ test('first email setup has no Back to sign-in and survives a reload after savin
   assert.equal(again.$('.ob-back'), null);
 });
 
-test('the account page reloads when the browser has moved to another account, and only then', async () => {
+const otherTabShows = async (account) => {
+  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: account }));
+  await settle(20);
+};
+const SETTLED = { ...MADE.profile, seen: ['onboarding'] };
+
+test('the account page reloads when another tab shows the browser on another account, and only then', async () => {
   const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
   const s = await openAccount({ search: '', me });
-  await s.reads()[0].answer({ ...MADE.profile, seen: ['onboarding'] }, 200, { etag: '"1"' });
+  await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
   await s.campus()[0].answer(CAMPUS);
   await drawn();
-  const back = async () => {
-    document.dispatchEvent(new Event('visibilitychange'));
-    window.dispatchEvent(new Event('focus'));
-    await settle(20);
-  };
-  await back();
-  assert.equal(s.of('/api/me').length, 2, 'asked once on coming back');
-  assert.equal(s.reloads(), 0);
-  me.sessionTag = 'again';
-  await back();
-  assert.equal(s.reloads(), 0, 'signing in again to the same account keeps the page');
-  me.email = 'new@u.nus.edu';
-  await back();
-  assert.equal(s.reloads(), 0);
-  assert.match(s.$('#who').textContent, /new@u\.nus\.edu/, 'an email added elsewhere shows');
-  me.accountTag = 'second';
-  await back();
+  assert.equal(localStorage.getItem('terminus.account'), 'first+');
+  document.dispatchEvent(new Event('visibilitychange'));
+  window.dispatchEvent(new Event('focus'));
+  await otherTabShows('first+');
+  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'added-places', newValue: 'second+' }));
+  await settle(20);
+  assert.deepEqual(
+    [s.of('/api/me').length, s.reloads()],
+    [1, 0],
+    'the same account in another tab, or coming back to this one, asks nothing',
+  );
+  await otherTabShows('second+');
   assert.equal(s.reloads(), 1);
+  await otherTabShows('third+');
+  assert.equal(s.reloads(), 1, 'not over and over while it still shows the same account');
 });
 
-test('a check still on its way does not reload an Add an email form opened since', async () => {
+test('an email added in another tab reloads an account page that shows none, also while its own form is open', async () => {
   const me = { ...EMAIL, email: null, anonymous: true, onboarding: null, accountTag: 'first' };
   const s = await openAccount({ search: '', me });
-  await s.reads()[0].answer({ ...MADE.profile, seen: ['onboarding'] }, 200, { etag: '"1"' });
+  await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
   await s.campus()[0].answer(CAMPUS);
   await drawn();
-  me.accountTag = 'second';
-  window.dispatchEvent(new Event('focus'));
+  assert.equal(localStorage.getItem('terminus.account'), 'first');
   s.$('#add-email').click();
   await settle(20);
   assert.ok(s.$('#login-email'));
+  await otherTabShows('first+');
+  assert.equal(s.reloads(), 1);
+});
+
+test('the sign-in page names nobody, and reloads when another tab signs in', async () => {
+  const s = await openAccount({ search: '' });
+  assert.equal(localStorage.getItem('terminus.account') ?? '', '');
+  const email = s.$('#login-email');
+  email.value = 'you@u.nus.edu';
+  email.dispatchEvent(new Event('input', { bubbles: true }));
+  email.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await settle(20);
+  assert.deepEqual(
+    s.of('/api/auth/login').map((x) => x.account),
+    [undefined],
+  );
+  await otherTabShows('');
   assert.equal(s.reloads(), 0);
-  await s.click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel'));
-  assert.equal(s.reloads(), 1, 'Cancel looks again');
+  await otherTabShows('first+');
+  assert.equal(s.reloads(), 1);
+});
+
+test('Sign out on a page the browser has left signs nobody out and forgets nothing here', async () => {
+  const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
+  const s = await openAccount({ search: '', me });
+  await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
+  await s.campus()[0].answer(CAMPUS);
+  await drawn();
+  localStorage.setItem('pinned-count', '2');
+  s.$('#logout').click();
+  await settle(20);
+  const [out] = s.of('/api/auth/logout');
+  assert.equal(out.account, 'first');
+  await out.answer({ error: 'nothing was changed', otherAccount: true }, 412);
+  assert.equal(s.reloads(), 1);
+  assert.equal(localStorage.getItem('pinned-count'), '2');
+});
+
+test('Sign out that does not reach the server leaves here, but does not tell the other tabs that nobody is signed in', async () => {
+  const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
+  const s = await openAccount({ search: '', me });
+  await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
+  await s.campus()[0].answer(CAMPUS);
+  await drawn();
+  s.$('#logout').click();
+  await settle(20);
+  await s.of('/api/auth/logout')[0].fails();
+  await pass(2500);
+  assert.equal(s.reloads(), 1);
+  assert.equal(localStorage.getItem('terminus.account'), 'first+');
+});
+
+test('a session ended elsewhere shows on the account page at its next request, not as a save that failed', async () => {
+  const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
+  const s = await openAccount({ search: '', me });
+  await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
+  await s.campus()[0].answer(CAMPUS);
+  await drawn();
+  if (s.puts()[0]) await saved(s.puts()[0], 2);
+  const P = await s.load('account/profile.js');
+  P.edit((x) => (x.gapHours += 1));
+  await settle(20);
+  await s.puts().at(-1).answer({ error: 'sign in' }, 401);
+  await pass(2500);
+  assert.equal(s.reloads(), 1);
+  assert.equal(localStorage.getItem('terminus.account'), '');
 });
 
 test('a setting is not carried over to the account the browser has moved to', async () => {

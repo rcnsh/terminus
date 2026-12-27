@@ -55,7 +55,8 @@ export function world() {
     new Promise((ok, fail) => {
       const url = new URL(path, ORIGIN);
       if (W.offline) return fail(new TypeError('offline'));
-      const one = { path: url.pathname, method: init.method ?? 'GET', body: init.body, at: Date.now(), done: false };
+      const account = new Headers(init.headers).get('x-terminus-account');
+      const one = { path: url.pathname, method: init.method ?? 'GET', body: init.body, account, at: Date.now(), done: false };
       const finish = (f, x) => {
         one.done = true;
         f(x);
@@ -70,7 +71,10 @@ export function world() {
       if (url.pathname === '/api/me/signal') W.onSignal?.(one);
       net.push(one);
     });
-  W.me = () => (W.who === null ? new Response('{}', { status: 401 }) : { email: W.who || null, anonymous: W.who === '', onboarding: null });
+  W.me = () =>
+    W.who === null
+      ? new Response('{}', { status: 401 })
+      : { email: W.who || null, anonymous: W.who === '', onboarding: null, ...(W.isTagged ? { accountTag: `of ${W.who}` } : {}) };
 
   const listeners = {};
   const self = {
@@ -114,7 +118,7 @@ export function world() {
     fetch: async (req, init = {}) =>
       typeof req === 'string'
         ? request(req, { ...init, body: init.body && JSON.parse(init.body) })
-        : request(req.url, { method: req.method, body: await bodyOf(req) }),
+        : request(req.url, { method: req.method, headers: req.headers, body: await bodyOf(req) }),
   };
   vm.createContext(ctx);
   vm.runInContext(read('sw.js'), ctx);
@@ -128,7 +132,7 @@ export function world() {
       respondWith: (p) => (responded = Promise.resolve(p)),
       waitUntil: (p) => Promise.resolve(p).catch(() => {}),
     });
-    return responded ?? request(path, { method: init.method, body: init.body && JSON.parse(init.body) });
+    return responded ?? request(path, { method: init.method, headers: init.headers, body: init.body && JSON.parse(init.body) });
   };
   W.run = async (type, more) => {
     const waits = [];

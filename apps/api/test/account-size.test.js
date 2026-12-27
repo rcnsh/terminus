@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
 import { vapidKey } from './_keys.mjs';
+import { naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { MAX_DAY_TRIPS, Trip } from '../src/push/tripdo.ts';
 import { MAX_WATCHES } from '../src/accounts/accounts.ts';
@@ -53,7 +54,7 @@ async function world() {
     const res = await worker.fetch(
       new Request(`https://bus.example.test${path}`, {
         method,
-        headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...headers },
+        headers: await naming(env, { ...(body ? { 'content-type': 'application/json' } : {}), ...headers }),
         body: body && JSON.stringify(body),
       }),
       env,

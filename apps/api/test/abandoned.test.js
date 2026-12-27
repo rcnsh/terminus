@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { makeCtx } from './_stubs.mjs';
 import { BASE, KNOWN, cookieOf, world } from './_form.mjs';
+import { naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 
 const NEW = 'newcomer@u.nus.edu';
@@ -48,7 +49,7 @@ async function abandon(w, { reached, go }, { method = 'POST', path, body, form, 
     ...(cookie ? { cookie } : {}),
   };
   const sent = form ? new URLSearchParams(form) : body && JSON.stringify(body);
-  const reply = worker.fetch(new Request(BASE + path, { method, headers, body: sent }), w.env, ctx);
+  const reply = worker.fetch(new Request(BASE + path, { method, headers: await naming(w.env, headers), body: sent }), w.env, ctx);
   await reached;
   let over = false;
   const rest = ctx.settle().then(() => (over = true));

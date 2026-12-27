@@ -317,7 +317,9 @@ async function returningAccount() {
   const profile = await askJson({ port: PORTS.stub, path: '/api/me/profile', headers: { authorization: `Bearer ${token}` } });
   const made = await ask({ port: PORTS.stub, method: 'POST', path: '/api/auth/anon/web', body: {} });
   const [name, value] = made.headers['set-cookie'][0].split(';')[0].split('=');
-  await askJson({ port: PORTS.stub, method: 'PUT', path: '/api/me/profile', body: profile, headers: { cookie: `${name}=${value}` } });
+  const account = JSON.parse(made.body.toString()).me.accountTag;
+  const headers = { cookie: `${name}=${value}`, 'x-terminus-account': account };
+  await askJson({ port: PORTS.stub, method: 'PUT', path: '/api/me/profile', body: profile, headers });
   return { name, value };
 }
 

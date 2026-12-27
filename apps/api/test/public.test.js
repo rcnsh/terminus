@@ -5,7 +5,7 @@ import { installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, FROZEN
 import { Trip } from '../src/push/tripdo.ts';
 import { makeD1, makeEmail } from './_d1.mjs';
 import worker from '../src/index.ts';
-import { BASE, cookieFor, send } from './_caller.mjs';
+import { BASE, cookieFor, naming, send } from './_caller.mjs';
 import { GRAPH, GRAPH_PUBLIC } from '../src/answer/graph.ts';
 import { isPublic, publicCodeOf, rideMetres, shuttleCalls, svcName } from '../src/answer/public.ts';
 import { boardAt, candidateStops, indexGraph, legRideS, reach, scoreOptions } from '../src/answer/resolve.ts';
@@ -469,7 +469,7 @@ test('the way home on a public bus is warned of its last bus, as a shuttle is', 
   const env = { ...key(), DB: makeD1(), EMAIL: makeEmail(), EMAIL_FROM: 'x@example.test' };
   const call = async (path, init = {}) => {
     const ctx = makeCtx();
-    const res = await worker.fetch(new Request(BASE + path, init), env, ctx);
+    const res = await worker.fetch(new Request(BASE + path, { ...init, headers: await naming(env, init.headers) }), env, ctx);
     await ctx.settle();
     return res;
   };

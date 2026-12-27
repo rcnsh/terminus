@@ -77,6 +77,8 @@ export function newToken(): string {
 }
 
 export const hashToken = (token: string): Promise<string> => shortDigest(token, 32);
+export const accountTag = (userId: string): Promise<string> => shortDigest(`account:${userId}`);
+export const ACCOUNT_HEADER = 'x-terminus-account';
 
 function newCode(alphabet: string): string {
   const under = 256 - (256 % alphabet.length);
@@ -611,6 +613,8 @@ export function tokenFrom(req: Request): string | null {
 }
 
 const cookieToken = (req: Request): string | null => onlyCookie(req.headers.get('cookie'), SESSION_COOKIE);
+
+export const signsInByCookie = (req: Request): boolean => !req.headers.get('authorization')?.startsWith('Bearer ') && hasSessionCookie(req);
 
 export function hasSessionCookie(req: Request): boolean {
   return cookieToken(req) !== null;

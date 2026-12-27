@@ -52,7 +52,7 @@ test('deleting an account asks in a dialog, and only Delete goes ahead', async (
   render(null, root);
 });
 
-test('Delete names the account the question was asked for, even if the page has moved on to another', async () => {
+test('a question asked on one account goes when the page moves to another, and Delete names the account shown', async () => {
   const draw = async (accountTag) => {
     showAccountOf({ accountTag });
     render(html`<${Account} me=${{ email: `${accountTag}@u.nus.edu`, anonymous: false, accountTag }} />`, root);
@@ -60,9 +60,20 @@ test('Delete names the account the question was asked for, even if the page has 
   };
   await draw('first');
   await press('Delete account');
+  const sent = deletes.length;
   await draw('second');
+  assert.equal(root.querySelector('dialog'), null);
+  assert.equal(deletes.length, sent);
+  await press('Delete account');
   await press('Delete');
-  assert.equal(tags.at(-1), 'first');
+  assert.equal(tags.at(-1), 'second');
+  render(null, root);
+});
+
+test('the link to download the data names the account in its address', async () => {
+  render(html`<${Account} me=${{ email: 'you@u.nus.edu', anonymous: false, accountTag: 'shown' }} />`, root);
+  await settle();
+  assert.equal(root.querySelector('a[download]').getAttribute('href'), '/api/me/export?account=shown');
   render(null, root);
 });
 

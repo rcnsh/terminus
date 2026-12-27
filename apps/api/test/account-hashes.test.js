@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { FROZEN_NOW, makeCtx } from './_stubs.mjs';
 import { BASE, KNOWN, cookieOf, world } from './_form.mjs';
 import { clearAll } from './_sweeps.mjs';
+import { naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { hashToken, inboxKey } from '../src/accounts/accounts.ts';
 import { HOLD_AGAIN_MS, LOGIN_TTL } from '../src/accounts/applogin.ts';
@@ -27,7 +28,11 @@ test('deleting an account takes the hashes of its address with it, and nobody el
   const cookie = await signedIn(w, MINE);
   await signedIn(w, KNOWN);
   assert.deepEqual(kept(w), { inbox: 2, codes: 2 });
-  const res = await worker.fetch(new Request(`${BASE}/api/me`, { method: 'DELETE', headers: { cookie } }), w.env, makeCtx());
+  const res = await worker.fetch(
+    new Request(`${BASE}/api/me`, { method: 'DELETE', headers: await naming(w.env, { cookie }) }),
+    w.env,
+    makeCtx(),
+  );
   assert.equal(res.status, 200);
   assert.deepEqual(kept(w), { inbox: 1, codes: 1 });
   w.later(2 * MIN);
@@ -46,7 +51,11 @@ test('deleting an account ends the hold “This wasn’t me” put on its addres
     await w.post('/auth/approve', null, { form: { r, n: 'none' } });
     assert.equal(await w.env.KV.get(await hold(email)), '1');
   }
-  const res = await worker.fetch(new Request(`${BASE}/api/me`, { method: 'DELETE', headers: { cookie } }), w.env, makeCtx());
+  const res = await worker.fetch(
+    new Request(`${BASE}/api/me`, { method: 'DELETE', headers: await naming(w.env, { cookie }) }),
+    w.env,
+    makeCtx(),
+  );
   assert.equal(res.status, 200);
   assert.deepEqual([await w.env.KV.get(await hold(MINE)), await w.env.KV.get(await hold(KNOWN))], [null, '1']);
 });
@@ -69,7 +78,11 @@ for (const [times, left, logged] of [
     const errors = t.mock.method(console, 'error', () => {});
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const ctx = makeCtx();
-    const res = await worker.fetch(new Request(`${BASE}/api/me`, { method: 'DELETE', headers: { cookie } }), w.env, ctx);
+    const res = await worker.fetch(
+      new Request(`${BASE}/api/me`, { method: 'DELETE', headers: await naming(w.env, { cookie }) }),
+      w.env,
+      ctx,
+    );
     assert.deepEqual([res.status, w.row("SELECT 1 FROM users WHERE id = 'known'"), refusals], [200, undefined, 1]);
     const settled = ctx.settle();
     t.mock.timers.tick(HOLD_AGAIN_MS);
