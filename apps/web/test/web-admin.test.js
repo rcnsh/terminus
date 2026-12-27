@@ -765,6 +765,9 @@ test('the dashboard’s labels say what their figures cover', () => {
   }));
   const overview = drawn(Overview, { feedback: { last7d: 40, latest } }).tiles();
   assert.deepEqual(overview['Reports this week'], ['40', 'latest 25 listed']);
+  const reports = drawn(Reports, { feedback: { last7d: 40, latest } });
+  assert.deepEqual(reports.tiles()['Listed here'], ['25', 'the latest 25']);
+  assert.match(reports.card('Reports per day').textContent, /Of the ones listed here, from the oldest\./);
   assert.equal(overview['Active, last 24 h'][0], '2');
   assert.equal(drawn(Accounts, {}).tiles()['Active, last 24 h'][0], '2');
   const errors = drawn(Answers, { analytics: { daily: [], errors: [{ route: '/api/me/next', n: '3' }] } }).card(

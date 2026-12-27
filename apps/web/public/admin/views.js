@@ -1289,11 +1289,11 @@ export function Reports({ s, d, query, remove }) {
   return html`
     <${Tiles}>
       <${Tile} k="This week" n=${fb.last7d} />
-      <${Tile} k="Kept here" n=${all.length} sub="the latest 25" />
+      <${Tile} k="Listed here" n=${all.length} sub="the latest 25" />
       <${Tile} k="Can be answered" n=${all.filter((f) => f.email || f.replyTo).length} sub="with an email to reply to" />
       <${Tile} k="Stop suggestions" n=${all.filter(isSuggestion).length} sub="a better stop for a building" />
     <//>
-    <${Card} title="Reports per day" sub="Of the ones kept here, from the oldest.">
+    <${Card} title="Reports per day" sub="Of the ones listed here, from the oldest.">
       <${Chart}
         height=${150}
         rows=${chartDays.map((x) => ({ label: dayLong(x), short: dayShort(x), values: [perDay.get(x) ?? 0] }))}
