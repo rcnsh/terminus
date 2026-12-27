@@ -654,6 +654,25 @@ test('delete account removes every row for the user', async () => {
   assert.equal((await call(env, '/api/me', { token })).status, 401);
 });
 
+test('delete account refuses when the browser has signed in to another account since the page was opened', async () => {
+  const { env, email, db } = setup();
+  const made = await call(env, '/api/auth/anon/web', { method: 'POST', body: {} });
+  const old = (await made.json()).me.sessionTag;
+  const cookie = await signIn(env, email);
+  const users = () => db._db.prepare('SELECT count(*) AS n FROM users').get().n;
+  const before = users();
+
+  const refused = await call(env, '/api/me', { method: 'DELETE', cookie, ifMatch: `"${old}"` });
+  assert.equal(refused.status, 412);
+  assert.match((await refused.json()).error, /^nothing was deleted/);
+  assert.equal(refused.headers.get('set-cookie'), null);
+  assert.equal(users(), before);
+
+  const { sessionTag } = await (await call(env, '/api/me', { cookie })).json();
+  assert.equal((await call(env, '/api/me', { method: 'DELETE', cookie, ifMatch: `"${sessionTag}"` })).status, 200);
+  assert.equal(users(), before - 1);
+});
+
 test('export returns the profile and sessions, never token hashes', async () => {
   const { env, email } = setup();
   const cookie = await signIn(env, email);

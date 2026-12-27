@@ -686,6 +686,8 @@ export const ERRORS_ZH: Record<string, string> = {
   'id must be a report id': 'id 必须是一条反馈的 id',
   'something went wrong on our side': '我们这边出了问题',
   'delete the account from the account page': '请在账户页面删除账户',
+  'nothing was deleted, because this browser has signed in again since you opened this page. Reload it, then try again':
+    '没有删除任何内容，因为打开这个页面后，浏览器重新登录过。请刷新页面，然后再试',
   'only the device that started this account can do that': '只有创建这个账户的设备才能这样做',
   'send the profile as JSON': '请以 JSON 发送资料',
   'that is too much to save: remove some classes or favourites, or shorten their names, then try again':

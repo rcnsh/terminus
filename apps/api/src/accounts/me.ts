@@ -279,6 +279,8 @@ async function refreshPushLang(db: D1Database, userId: string, tokenHash: string
 }
 
 const PROFILE_TRIES = 3;
+const SIGNED_IN_AGAIN =
+  'nothing was deleted, because this browser has signed in again since you opened this page. Reload it, then try again';
 const PROFILE_CHANGED = 'your settings were changed on another device; try again';
 
 function refuseTooBig(err: unknown): Response {
@@ -333,6 +335,8 @@ interface MeRoute {
   run: (c: MeContext) => Promise<Response>;
 }
 
+const sessionTag = (token: string) => shortDigest(`setup:${token}`);
+
 async function meReply(
   { email, kind, saved }: { email: string | null; kind: SessionInfo['kind']; saved: boolean },
   profile: Profile,
@@ -347,7 +351,7 @@ async function meReply(
     needsReimport: reason !== null,
     reimportReason: reason,
     term: profile.term ? termName(profile.term) : null,
-    ...(webToken && { sessionTag: await shortDigest(`setup:${webToken}`) }),
+    ...(webToken && { sessionTag: await sessionTag(webToken) }),
     onboarding: onboardingFor(saved, profile.seen),
   };
 }
@@ -410,9 +414,11 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'DELETE',
     path: '/api/me',
-    run: async ({ env, db, session, nowMs }) => {
+    run: async ({ req, env, db, session, nowMs }) => {
       if (session.kind !== 'web' && session.user.email !== null) return json({ error: 'delete the account from the account page' }, 403);
       if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
+      const expected = req.headers.get('if-match');
+      if (expected !== null && expected !== `"${await sessionTag(tokenFrom(req) ?? '')}"`) return json({ error: SIGNED_IN_AGAIN }, 412);
       const { id, email } = session.user;
       const deleting = deleteAccount(db, session.user, nowMs).then(() =>
         Promise.all([clearTrip(env, id), email === null ? null : forgetHold(env, email)]),

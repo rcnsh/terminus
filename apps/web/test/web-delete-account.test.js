@@ -6,9 +6,11 @@ import { useLang, web } from './_web.mjs';
 useLang('en');
 page({ html: '<div id="root"></div>' });
 const deletes = [];
+const tags = [];
 globalThis.fetch = async (path, init) => {
   if (init?.method !== 'DELETE') return Response.json({ keys: [] });
   deletes.push(String(path));
+  tags.push(init.headers['if-match']);
   return Response.json({ error: 'Try again later' }, { status: 503 });
 };
 const { html, render } = await web('assets/ui.js');
@@ -44,5 +46,18 @@ test('deleting an account asks in a dialog, and only Delete goes ahead', async (
   await press('Delete account');
   await press('Delete');
   assert.equal(deletes.length, 2, 'a failed delete can be tried again');
+  render(null, root);
+});
+
+test('Delete names the session the question was asked for, even if the page has moved on to another', async () => {
+  const draw = async (sessionTag) => {
+    render(html`<${Account} me=${{ email: `${sessionTag}@u.nus.edu`, anonymous: false, sessionTag }} />`, root);
+    await settle();
+  };
+  await draw('first');
+  await press('Delete account');
+  await draw('second');
+  await press('Delete');
+  assert.equal(tags.at(-1), '"first"');
   render(null, root);
 });

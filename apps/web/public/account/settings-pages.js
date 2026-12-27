@@ -1219,7 +1219,7 @@ function ConfirmDialog({ title, text, action, onConfirm, onClose }) {
 
 export function Account({ me, inApp, onAddEmail, onSignOut }) {
   const [msg, setMsg] = useState('');
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState(null);
   const deleting = useRef(false);
   const everywhere = async () => {
     if (!confirm(t('Sign out of every browser and device, including this one?'))) return;
@@ -1230,12 +1230,12 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
     }
     await leaveAccount();
   };
-  const remove = async () => {
+  const remove = async ({ sessionTag }) => {
     if (deleting.current) return;
     deleting.current = true;
     setMsg(t('Deleting…'));
     try {
-      await api('/api/me', { method: 'DELETE' });
+      await api('/api/me', { method: 'DELETE', ifMatch: sessionTag && `"${sessionTag}"` });
       await forgetAccountHere();
       location.href = '/';
     } catch (err) {
@@ -1272,7 +1272,7 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
       <${Keys} />
       <section class="trips-group">
         <div class="card settings-list">
-          <button type="button" class="settings-row danger-row" aria-haspopup="dialog" onClick=${() => setAsking(true)}><span class="row-text"><span class="row-title">${t('Delete account')}</span></span>${chev}</button>
+          <button type="button" class="settings-row danger-row" aria-haspopup="dialog" onClick=${() => setAsking(me)}><span class="row-text"><span class="row-title">${t('Delete account')}</span></span>${chev}</button>
         </div>
         <p class="hint group-hint" role="status">${msg}</p>
       </section>
@@ -1282,8 +1282,8 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
           title=${t('Delete your account?')}
           text=${t("This deletes your timetable, favourites and settings on all your devices. You can't undo it.")}
           action=${t('Delete')}
-          onConfirm=${remove}
-          onClose=${() => setAsking(false)}
+          onConfirm=${() => remove(asking)}
+          onClose=${() => setAsking(null)}
         />`
       }
     </div>

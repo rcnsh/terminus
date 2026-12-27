@@ -1759,15 +1759,26 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Delete the account',
         description:
-          'Deletes the account and everything kept for it, today’s trip included, and signs out every device. From the account page; an account without an email can delete itself from its app.',
+          'Deletes the account and everything kept for it, today’s trip included, and signs out every device. From the account page; an account without an email can delete itself from its app. ' +
+          'Optional: send the `sessionTag` from GET /api/me, in double quotes, as `If-Match`, and nothing is deleted if the browser has signed in again since (412).',
         operationId: 'deleteMe',
         security: [{ bearer: [] }, { cookie: [] }],
+        parameters: [
+          {
+            name: 'If-Match',
+            in: 'header',
+            required: false,
+            schema: { type: 'string', example: '"b3f7c51be7d1a41301234567"' },
+            description: 'The `sessionTag` of the session whose account to delete, in double quotes.',
+          },
+        ],
         responses: {
           '200': ok({ type: 'object', properties: { ok: { type: 'boolean' } } }),
           '401': errorResponse('No valid session.'),
           '403': errorResponse(
             'An account with an email: delete it from the account page. Or a device paired to an account without an email: only the device that started the account can delete it.',
           ),
+          '412': errorResponse('Sent with If-Match, and this is another session.'),
         },
       },
     },

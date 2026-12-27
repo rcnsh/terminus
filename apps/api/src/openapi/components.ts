@@ -1171,7 +1171,8 @@ export function components(): Record<string, unknown> {
           term: { type: ['string', 'null'], example: 'Sem 1 2026/27' },
           sessionTag: {
             type: 'string',
-            description: 'Opaque browser session identifier for resuming setup. Cannot authenticate requests.',
+            description:
+              'Opaque browser session identifier, for resuming setup and as `If-Match` on DELETE /api/me. Cannot authenticate requests.',
           },
           onboarding: { type: ['string', 'null'] },
         },

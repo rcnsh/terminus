@@ -481,6 +481,7 @@ const CASES = [
   ['DELETE /api/me', 200, { auth: 'cookie' }],
   ['DELETE /api/me', 200, { auth: 'anon' }],
   ['DELETE /api/me', 403, { auth: 'device' }],
+  ['DELETE /api/me', 412, { auth: 'cookie', headers: { 'if-match': '"another"' } }],
   ['GET /api/me/next', 200, { auth: 'cookie' }],
   ['GET /api/me/next', 200, { auth: 'device', path: `/api/me/next?place=mrt&${DORM}&h12=1&lang=zh` }],
   ['GET /api/me/next', 401, { auth: 'key' }],
