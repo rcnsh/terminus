@@ -41,10 +41,6 @@ Keep version strings and build numbers in step across
 - Check the [signing material](#signing-material) and unlock the Mac.
   The scripts remove `node_modules` and `apps/macos/.build`, then reinstall
   from lockfiles. Remove any Gradle `apiBase` override.
-- Copy `apps/android/app/google-services.json` into the checkout. Git
-  ignores it. Without an entry for `sh.rcn.terminus`, or
-  `sh.rcn.terminus.beta` for a beta, the Android app builds with
-  [push](../../apps/android/README.md#packaging-and-push) off.
 - Keep [bundled setup data](../../fixtures/README.md) current. Run
   `node apps/api/scripts/data/setup_files.mjs` after changing campus data,
   names, profile limits or defaults. Commit the output with the change.
@@ -87,8 +83,8 @@ before anything links to them.
 | Output | Check |
 | --- | --- |
 | Android | Sign with the certificate in `assetlinks.json`. The unsuffixed APK is arm64. Other builds are armv7 and x86_64. Build the Play Console bundle separately with splits off. |
-| Mac | Keep the Developer ID team stable for permissions. Verify hardened runtime, system or bundled libraries, notarisation status and stapled tickets for app and DMG. Codesign the DMG **before** notarising it. |
-| Sparkle | Make the Sparkle signature **after** stapling the DMG, which changes the file. Verify against `SUPublicEDKey`. Never edit a signed appcast. When upgrading Sparkle check the archive against its package checksum, then update `SPARKLE_VERSION` and `SIGN_UPDATE_SHA256` in [release-lib.sh](../../scripts/release/release-lib.sh). |
+| Mac | Keep the Developer ID team stable for permissions. Verify hardened runtime, system or bundled libraries, notarisation status and stapled tickets for app and DMG. Sign the DMG **after** stapling. |
+| Sparkle | Verify against `SUPublicEDKey`. Never edit a signed appcast. When upgrading Sparkle check the archive against its package checksum, then update `SPARKLE_VERSION` and `SIGN_UPDATE_SHA256` in [release-lib.sh](../../scripts/release/release-lib.sh). |
 
 ## iPhone and Watch
 

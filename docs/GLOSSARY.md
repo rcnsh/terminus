@@ -115,7 +115,7 @@ A live time from a feed answer that has aged a few minutes.
 _Avoid_: old, cached
 
 **Estimate**:
-A shuttle time not taken from any bus in the feed, guessed from the headway and shown with "~". After a live bus it is a headway later; with no bus to go on, it stands for a bus due somewhere within one headway (from when you can be at the stop, or from when the service starts), so the card shows the middle of that headway. A class's leave-by allows for all of it: you're at the stop when it starts and still in time if the bus comes at its end.
+A shuttle time not taken from any bus in the feed, guessed from the headway and shown with "~". After a live bus it is a headway later; with no bus to go on, it stands for a bus due somewhere within one headway (from when you can be at the stop, or from when the service starts), so the card shows the middle of that headway and the leave-by plans on its end.
 _Avoid_: scheduled, timetable estimate, guess
 
 **Timetabled**:
@@ -130,7 +130,7 @@ _Avoid_: unknown, offline
 No bus is left to catch: the services have stopped for the day.
 
 **Crowding**:
-How full a bus is. The card says Crowding: low, medium or high; boards and the map say Seats, Busy or Packed.
+How full a bus is: Seats, Busy or Packed.
 _Avoid_: load, capacity, crowd level, full
 
 ## Answers

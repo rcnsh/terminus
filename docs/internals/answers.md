@@ -148,9 +148,9 @@ When the feed lists a last bus, project the next one by the headway
 at that bus's time. Repeat until the close, adjusting across changes of
 hour. A projection past the close is lost. Without a live anchor, use
 a window a headway wide from when the person can reach the stop, cut at
-the close. The card uses the midpoint. For a class the leave time allows
-for the far end. With a 12-minute gap and no other information that is a
-six-minute expected wait and, for a class, twelve minutes to budget.
+the close. The card uses the midpoint. The leave time allows for the
+far end. With a 12-minute gap and no other information that is a
+six-minute expected wait and twelve minutes to budget.
 
 For a class the windows align with the latest acceptable boarding time.
 They can extend beyond the ordinary one-day horizon. Before opening,

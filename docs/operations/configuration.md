@@ -48,18 +48,6 @@ Update the resource IDs in the config, D1 migration commands in
 Paid and an onboarded sender domain. Set `EMAIL_FROM` and
 `allowedSenderAddresses` accordingly.
 
-Change the names fixed outside the config in the same commit.
-
-| Where | Change |
-| --- | --- |
-| [origin.ts](../../apps/api/src/origin.ts) | `STABLE_ORIGIN`. A site on any other origin counts as the beta. |
-| [site.ts](../../apps/api/src/site/site.ts) | `MOVED`, the old domains and where each redirects |
-| [admin.ts](../../apps/api/src/ops/admin.ts), [eta.ts](../../apps/api/src/ops/eta.ts) | The dataset queried without `AE_DATASET` |
-| [package.json](../../apps/api/package.json) | The address `deploy:beta` smoke-tests |
-| [release.sh](../../scripts/release/release.sh), [release-beta.sh](../../scripts/release/release-beta.sh) | `SITE` and `BUCKET` |
-| [map-tiles.sh](../../scripts/map-tiles.sh) | The bucket for each `CHANNEL` |
-| [deploy.test.js](../../apps/api/test/deploy.test.js), [stats.test.js](../../apps/api/test/stats.test.js), [worker.smoke.js](../../apps/api/test/worker.smoke.js), [ae-sql.json](../../apps/api/test/fixtures/ae-sql.json) | The domains, sender, dataset, buckets and smoke address they expect. Predeploy checks them all and refuses a mismatch. |
-
 ## Secrets
 
 Use Worker secrets (`pnpm exec cf workers secrets update --help`).
