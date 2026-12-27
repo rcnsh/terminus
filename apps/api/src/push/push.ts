@@ -161,7 +161,15 @@ export async function nudgeUser(env: Env, userId: string, nudge: Nudge, nowMs: n
 function startFrom(worded: Wordings['worded'], nowMs: number): NonNullable<Delivery['start']> {
   return (w, alerts) => {
     const a = worded(w);
-    return a ? liveStartPush(liveActivityState(a), liveActivityTrip(a), cardWords(a.card), alerts, Math.floor(nowMs / 1000)) : null;
+    return a
+      ? liveStartPush(
+          liveActivityState(a),
+          liveActivityTrip(a),
+          cardWords(a.card),
+          alerts && a.card.remind !== false,
+          Math.floor(nowMs / 1000),
+        )
+      : null;
   };
 }
 

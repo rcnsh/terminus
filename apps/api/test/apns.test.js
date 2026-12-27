@@ -22,7 +22,7 @@ import {
   signProviderJwt,
 } from '../src/push/apns.ts';
 import { loadWake } from '../src/answer/rider.ts';
-import { nudgeUser, pushEnabled, remindUser, setPushToken, updateLive } from '../src/push/push.ts';
+import { nudgeUser, pushEnabled, remindUser, retryLiveStart, setPushToken, updateLive } from '../src/push/push.ts';
 import { fromB64url } from '../src/push/webpush.ts';
 
 const NOW = Date.parse('2026-08-27T01:00:00Z');
@@ -853,4 +853,25 @@ test('a connection Apple refuses (no HTTP/2, a reset, a timeout) counts as faile
   assert.equal(sent.length, 1, 'nor the next wake');
   await quietly(() => remindUser(env, 'u1', NOTICE, NOW + 61_000));
   assert.equal(sent.length, 2, 'asked again once the pause is over');
+});
+
+test('a Live Activity started by push is silent for a class whose reminders are off, first try and retry alike', async () => {
+  const en = answer('class-bus');
+  const due = (remind) => ({
+    ...en,
+    card: { ...en.card, phase: 'due', remind, actions: [{ id: 'skipped', label: 'x', trip: '4:600:UTOWN' }] },
+  });
+  const { env, sent } = await setup([{ push: `apns:${HEX}`, start: `apnsstart:${START_HEX}` }]);
+  const started = () => sent.splice(0).find((s) => s.url.endsWith(START_HEX)).body.aps;
+  for (const [remind, sound] of [
+    [true, 'default'],
+    [false, undefined],
+  ]) {
+    await nudgeUser(env, 'u1', { phase: 'due', urgent: true, remind, answer: due(remind), lang: 'en', startLive: true }, NOW);
+    const first = started();
+    assert.deepEqual([first.event, first.sound], ['start', sound]);
+    assert.ok(first.alert.title, 'Apple still wants the words');
+    await retryLiveStart(env, 'u1', { answer: due(remind), lang: 'en', startedFor: new Set() }, NOW);
+    assert.equal(started().sound, sound, 'the retry');
+  }
 });
