@@ -249,7 +249,7 @@ class LiveService : Service() {
             b.setContentTitle(title)
                 .setContentText(unconfirmed ?: leave ?: answer.detail)
                 .setStyle(Notification.BigTextStyle().bigText(listOfNotNull(unconfirmed ?: leave, answer.detail).joinToString("\n")))
-            (answer.destLabel ?: if (answer.mode == "nearby") L.s(R.string.chip_nearby) else null)?.let { b.setSubText(it) }
+            answer.destLabel?.let { b.setSubText(it) }
             return b.countdownTo(countdownAt(answer).takeIf { unconfirmed == null }, now).build()
         }
     }

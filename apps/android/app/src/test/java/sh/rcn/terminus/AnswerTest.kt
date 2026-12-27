@@ -170,6 +170,15 @@ class AnswerTest {
     }
 
     @Test
+    fun aModeAndCardKindTheAppDoesNotKnowAreStillRead() {
+        val a = NextAnswer.parse(JSONObject("""{"label":"D2 · 4 min","mode":"nearby","card":{"kind":"nearby","staleAt":null}}"""))
+        assertEquals("D2 · 4 min", a.label)
+        assertEquals("nearby", a.card?.kind)
+        assertNull(a.destLabel)
+        assertFalse(isOld(a, ms("2030-01-01T00:00:00Z")))
+    }
+
+    @Test
     fun aSuggestionParsesAndAnOldQuestionIsIgnored() {
         val a =
             NextAnswer.parse(
