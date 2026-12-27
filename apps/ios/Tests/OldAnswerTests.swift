@@ -28,7 +28,7 @@ private let noDeparture = ["heat-walk", "after-last-bus", "feed-down", "zh/heat-
 }
 
 @Test func anOldRideIsItsTitleDimmedWithNothingThatReadsAsNow() throws {
-    let rides = try goldenNames().compactMap { name -> (String, NextAnswer)? in
+    let rides = goldenNames().compactMap { name -> (String, NextAnswer)? in
         guard let (a, _) = try? golden(name), a.phase == "riding" else { return nil }
         return (name, a)
     }

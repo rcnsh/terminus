@@ -895,7 +895,7 @@ final class AppModel {
             defer { if gen == session { signalling = false } }
             do {
                 let a = try await Api(token: token).step(
-                    trip: s.trip, to: to, dir: dir, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude)
+                    trip: s.trip, to: to, dir: dir, lat: loc?.coordinate.latitude, lon: loc?.coordinate.longitude, acc: loc?.acc)
                 guard gen == session else { return }
                 if t == .plan {
                     applyPlan(a, from: mine)

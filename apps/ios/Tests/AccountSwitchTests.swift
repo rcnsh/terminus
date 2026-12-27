@@ -96,6 +96,21 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(FakeServer.asked(signal).count, 0)
     }
 
+    func testAStepSendsTheAgedAccuracyOfThePlace() async throws {
+        await signInAsFirst()
+        gps.held = fix(acc: 100, ago: 20)
+        let line = "POST /api/me/step"
+        FakeServer.reply(line, .init(body: #"{"label":"D2","mode":"trip","places":[]}"#))
+        let s = try JSONDecoder().decode(
+            Step.self, from: Data(#"{"trip":"a","moved":false,"earlierLabel":"","laterLabel":"","bestLabel":""}"#.utf8))
+        app.step(s, to: nil, dir: "later")
+        await FakeServer.until("the step is sent") { FakeServer.asked(line).count == 1 }
+        await FakeServer.quiet()
+        let body = try XCTUnwrap(FakeServer.asked(line).first?.body)
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])
+        XCTAssertEqual(try XCTUnwrap(sent["acc"] as? Double), 126, accuracy: 10)
+    }
+
     func testAPollWaitingForAFixSendsNothingAsTheFirst() async {
         await signInAsFirst()
         gps.held = nil
