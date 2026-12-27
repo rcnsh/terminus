@@ -206,6 +206,13 @@ function SkipMenu({ skips, press }) {
   const id = `skip-${useId()}`;
   const button = useRef(null);
   const menu = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const choose = async (x) => {
+    menu.current.hidePopover();
+    setBusy(true);
+    await press(x).catch(() => {});
+    setBusy(false);
+  };
   useEffect(() => {
     const el = menu.current;
     const place = () => openMenuAt(el, button.current);
@@ -226,18 +233,9 @@ function SkipMenu({ skips, press }) {
     };
   }, []);
   return html`
-    <button type="button" class="btn small ghost skip" popovertarget=${id} ref=${button}>${skips[0].label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+    <button type="button" class="btn small ghost skip" popovertarget=${id} disabled=${busy} ref=${button}>${skips[0].label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
     <div class="skip-menu" id=${id} popover="auto" ref=${menu}>
-      ${skips.map(
-        (x) => html`<button
-          type="button"
-          key=${x.id}
-          onClick=${() => {
-            menu.current.hidePopover();
-            press(x).catch(() => {});
-          }}
-        >${x.label}</button>`,
-      )}
+      ${skips.map((x) => html`<button type="button" key=${x.id} disabled=${busy} onClick=${() => choose(x)}>${x.label}</button>`)}
     </div>
   `;
 }

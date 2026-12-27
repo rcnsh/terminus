@@ -48,6 +48,19 @@ test('both ways to skip share one button beside the buses, and a choice closes t
   assert.deepEqual(sent, ['away']);
 });
 
+test('the button waits for a choice to be answered', async () => {
+  await draw(BOTH, { hasPopovers: true });
+  let answer;
+  globalThis.fetch = () =>
+    new Promise((done) => (answer = () => done(new Response(JSON.stringify(BOTH), { headers: { 'content-type': 'application/json' } }))));
+  $$('.skip-menu button')[0].click();
+  await settle();
+  assert.ok($$('.skip')[0].disabled);
+  answer();
+  await settle();
+  assert.ok(!$$('.skip')[0].disabled);
+});
+
 test('one way to skip, or a browser without popovers, gets plain buttons', async () => {
   await draw(ALONE, { hasPopovers: true });
   assert.deepEqual(texts('.step-row > button'), ['Not going']);

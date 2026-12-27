@@ -66,6 +66,44 @@ test('Paste imports at once when there are no classes to lose', async () => {
   assert.equal(button().textContent, 'Paste');
 });
 
+test('Paste from the keyboard keeps the focus in the field, then moves it to the result', async () => {
+  clipboard(async () => LINK);
+  await timetable({});
+  const answer = globalThis.fetch;
+  let land;
+  globalThis.fetch = async (...asked) => {
+    if (asked[0] === '/api/me/import') await new Promise((done) => (land = done));
+    return answer(...asked);
+  };
+  button().focus();
+  await click(button());
+  assert.equal(button().textContent, 'Importing…');
+  await click(button());
+  assert.ok($('.link-field').contains(document.activeElement));
+  land();
+  await settle(10);
+  assert.equal(document.activeElement, $('.from-nusmods [role="status"]'));
+  assert.equal(imports(), 1, 'a second press imports nothing more');
+});
+
+test('a double press of Paste imports once', async () => {
+  clipboard(async () => LINK);
+  await timetable({});
+  const paste = button();
+  paste.click();
+  paste.click();
+  await settle(10);
+  assert.equal(imports(), 1);
+});
+
+test('where the browser cannot paste, a saved link can still be imported again', async () => {
+  clipboard(undefined);
+  await timetable({ trips: [LESSON], share: LINK });
+  assert.equal(button().textContent, 'Import');
+  await click(button());
+  assert.equal(imports(), 1);
+});
+
 test('Paste over a timetable waits for Import', async () => {
   clipboard(async () => LINK);
   await timetable({ trips: [LESSON], share: LINK });
@@ -149,6 +187,7 @@ test('the code card takes the place of “Add a device”, and an expired one of
       .join(''),
     'ABC122',
   );
+  assert.equal(document.activeElement, $('.pair-head h3'));
   await click($('.pair-head button'));
   assert.equal($('.pairing'), null);
   assert.ok($('.add-device'));

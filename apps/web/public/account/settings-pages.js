@@ -128,20 +128,24 @@ function Switch({ id, label, sub, checked, onChange }) {
 
 export const nusmodsLink = (text) => /https?:\/\/(?:www\.)?nusmods\.com\/\S+/i.exec(text)?.[0] ?? null;
 
+const canPaste = () => Boolean(navigator.clipboard?.readText);
+
 export function LinkField({ id, value, box, canImport, isImporting, onText, onLink, onImport, onSay }) {
   const paste = async () => {
     try {
       const link = nusmodsLink(await navigator.clipboard.readText());
-      if (link) return onLink(link);
+      if (link) {
+        box.current?.parentNode.focus();
+        return onLink(link);
+      }
       onSay(t('Copy the link in NUSMods first.'));
     } catch {
       onSay(t("Couldn't paste. Press and hold the box to paste the link."));
     }
     box.current?.focus();
   };
-  const canPaste = Boolean(navigator.clipboard?.readText);
   return html`
-    <div class="link-field">
+    <div class="link-field" role="group" aria-label=${t('NUSMods share link')} tabindex="-1">
       <label for=${id}>${t('NUSMods share link')}</label>
       <input
         id=${id}
@@ -162,8 +166,8 @@ export function LinkField({ id, value, box, canImport, isImporting, onText, onLi
       />
       ${
         canImport || isImporting
-          ? html`<button type="button" class="btn small" key="import" aria-disabled=${isImporting ? 'true' : undefined} onClick=${onImport}>${isImporting ? t('Importing…') : t('Import')}</button>`
-          : canPaste && html`<button type="button" class="btn small" key="paste" onClick=${paste}>${t('Paste')}</button>`
+          ? html`<button type="button" class="btn small" key="import" aria-disabled=${isImporting ? 'true' : undefined} onClick=${(e) => e.detail < 2 && onImport()}>${isImporting ? t('Importing…') : t('Import')}</button>`
+          : canPaste() && html`<button type="button" class="btn small" key="paste" onClick=${paste}>${t('Paste')}</button>`
       }
     </div>
   `;
@@ -441,6 +445,7 @@ export function Timetable({ me }) {
   const [msg, setMsg] = useState(null);
   const [isNew, setIsNew] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const importing = useRef(false);
   const [unresolved, setUnresolved] = useState([]);
   const shareBox = useRef(null);
   const status = useRef(null);
@@ -462,10 +467,10 @@ export function Timetable({ me }) {
     fill(link);
     if (!p.trips.length) return runImport(link);
     setMsg({ text: t('Press Import to replace your timetable with this one.') });
-    shareBox.current?.focus();
   };
   const runImport = async (link) => {
-    if (isImporting || !link) return;
+    if (importing.current || !link) return;
+    importing.current = true;
     setIsImporting(true);
     setMsg(null);
     try {
@@ -493,6 +498,7 @@ export function Timetable({ me }) {
         isError: true,
       });
     } finally {
+      importing.current = false;
       setIsImporting(false);
     }
   };
@@ -531,7 +537,7 @@ export function Timetable({ me }) {
           id="share"
           value=${share}
           box=${shareBox}
-          canImport=${isNew && share.trim() !== ''}
+          canImport=${share.trim() !== '' && (isNew || !canPaste())}
           isImporting=${isImporting}
           onText=${fill}
           onLink=${take}
@@ -925,7 +931,7 @@ export function Devices({ me }) {
     if (!isPairing) return;
     pairCard.current?.scrollIntoView({ block: 'nearest' });
     pairCard.current?.querySelector('h3').focus();
-  }, [isPairing]);
+  }, [pairing]);
   const newCode = () => setPairing((n) => (n ?? 0) + 1);
   const load = async () => {
     const { devices: list } = await api('/api/me/devices');
