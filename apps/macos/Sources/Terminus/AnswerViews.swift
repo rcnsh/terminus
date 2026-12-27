@@ -20,7 +20,7 @@ struct AnswerDetail: View {
                 if let w = warning {
                     Row(icon: "exclamationmark.triangle.fill", text: w).fontWeight(.semibold).foregroundStyle(Color.warn)
                 }
-                if !old, let ride = a.card?.ride { RideLine(ride: ride, color: a.card?.journey?.bus?.color) }
+                if !old, let ride = a.card?.ride { RideLine(ride: ride) }
                 if old {
                     Row(icon: "clock.arrow.circlepath", text: failed == nil ? L("Updating times…") : L("These times are old"))
                         .foregroundStyle(.secondary)
@@ -258,7 +258,7 @@ struct AnswerDetail: View {
 
     struct RideLine: View {
         let ride: NextAnswer.Ride
-        var color: String?
+        var color: String? { ride.color }
         @Environment(\.colorScheme) private var scheme
 
         var body: some View {

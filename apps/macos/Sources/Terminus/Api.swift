@@ -198,6 +198,7 @@ struct NextAnswer: Decodable {
             let name: String
         }
         let svc: String
+        let color: String?
         let stops: [Stop]
         let board: String
         let arrive: String
@@ -206,11 +207,12 @@ struct NextAnswer: Decodable {
             let text: String
         }
 
-        enum CodingKeys: String, CodingKey { case svc, stops, board, arrive, change }
+        enum CodingKeys: String, CodingKey { case svc, color, stops, board, arrive, change }
 
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
             svc = try c.decode(String.self, forKey: .svc)
+            color = try? c.decodeIfPresent(String.self, forKey: .color)
             stops = c.lenientList(Stop.self, forKey: .stops) ?? []
             board = try c.decode(String.self, forKey: .board)
             arrive = try c.decode(String.self, forKey: .arrive)
@@ -648,6 +650,9 @@ struct DayPlan: Decodable {
             let stop: String?
             var paid: Bool? = nil
         }
+        struct OnBus: Decodable {
+            let arrive: String?
+        }
         let kind: String
         let key: String
         let label: String
@@ -658,6 +663,7 @@ struct DayPlan: Decodable {
         let startsAt: String
         let endsAt: String?
         let leave: Leave?
+        var onBus: OnBus? = nil
         let removable: Bool?
         var id: String { key }
     }

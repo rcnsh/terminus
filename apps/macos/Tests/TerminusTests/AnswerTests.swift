@@ -550,6 +550,22 @@ private func busRows(_ a: NextAnswer) throws -> [String] {
     #expect(short.card != nil && short.card?.ride == nil, "one stop is no ride")
 }
 
+@MainActor @Test(arguments: ["riding", "riding-live", "assumed-riding", "change-riding", "change-riding-second"])
+func theRideIsDrawnInItsServicesColour(_ name: String) throws {
+    var color: String?
+    let ride = try goldenEdited(name) { o in editCard(&o) { c in color = (c["ride"] as? [String: Any])?["color"] as? String } }.card?.ride
+    let line = AnswerDetail.RideLine(ride: try #require(ride))
+    #expect(color != nil && line.color == color)
+    let older = try goldenEdited(name) { o in
+        editCard(&o) { c in
+            var ride = c["ride"] as? [String: Any] ?? [:]
+            ride["color"] = nil
+            c["ride"] = ride
+        }
+    }
+    #expect(older.card?.ride != nil && older.card?.ride?.color == nil)
+}
+
 extension TokenStoreTests {
     @MainActor @Test func aSetupCardAsksForSetup() throws {
         let m = AppModel(snapshot: true)
