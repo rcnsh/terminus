@@ -2,7 +2,6 @@ package sh.rcn.terminus.ui
 
 import android.content.Intent
 import android.graphics.Bitmap
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -138,7 +137,6 @@ internal fun SettingsScreen(
     toList: Flow<Unit>,
     onAddEmail: () -> Unit,
     onSignedOut: () -> Unit,
-    onClose: () -> Unit,
 ) {
     LifecycleResumeEffect(Unit) {
         account.refresh()
@@ -156,7 +154,6 @@ internal fun SettingsScreen(
     LaunchedEffect(Unit) { toList.collect { open = null } }
     DisposableEffect(open) { onDispose(account::saveNow) }
     val wide = windowWidth() == Width.Wide
-    BackHandler(enabled = wide || open == null, onBack = onClose)
 
     val top = insets.calculateTopPadding()
     val bottom = insets.calculateBottomPadding()

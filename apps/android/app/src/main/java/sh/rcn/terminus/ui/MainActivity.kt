@@ -66,6 +66,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -322,16 +323,23 @@ private fun App(
     val ctx = LocalContext.current
     val store = remember { Store(ctx) }
     var screen by rememberSaveable { mutableStateOf(Screen.Main) }
-    var tab by rememberSaveable { mutableStateOf(linkTab ?: Tab.Now) }
+    var trail by rememberSaveable(stateSaver = TRAIL_SAVER) { mutableStateOf(TabTrail(linkTab ?: Tab.Now)) }
+    val tab = trail.tab
     val still = animationsOff()
     val moves = remember { Moves() }
-    val go = { to: Tab ->
-        if (to != tab) {
+    val follow = { to: TabTrail ->
+        if (to.tab != trail.tab) {
             moves.end()
             Waits.left()
             vm.leftTab()
         }
-        tab = to
+        trail = to
+    }
+    val go = { to: Tab -> follow(trail.to(to)) }
+    val goBack = {
+        if (trail.tab == Tab.Buses) buses.backTo(trail.previous)
+        follow(trail.back())
+        if (trail.tab == Tab.Now) vm.load(restart = true)
     }
     val show = { to: Screen ->
         Waits.left()
@@ -340,7 +348,7 @@ private fun App(
     }
     LaunchedEffect(linkTab) {
         if (linkTab != null) {
-            go(linkTab)
+            follow(TabTrail(linkTab))
             onLinkTab()
         }
     }
@@ -358,14 +366,14 @@ private fun App(
         last.signedIn = true
         setup = store.needsSetup
         screen = Screen.Main
-        tab = Tab.Now
+        trail = TabTrail()
         vm.signedIn()
     }
     val signedOut = {
         account.reset()
         setup = false
         screen = Screen.Main
-        tab = Tab.Now
+        trail = TabTrail()
     }
     LaunchedEffect(state.paired) {
         if (state.paired && screen == Screen.Pair) {
@@ -412,6 +420,8 @@ private fun App(
                                 Tabs(
                                     tab,
                                     go,
+                                    previousTab = trail.previous,
+                                    onBack = goBack,
                                     vm,
                                     account,
                                     map,
@@ -522,6 +532,8 @@ private fun App(
     }
 }
 
+private val TRAIL_SAVER = listSaver<TabTrail, String>(save = { it.saved() }, restore = { TabTrail.of(it) })
+
 private class Shown(var showing: Showing, var signedIn: Boolean = false)
 
 @Composable
@@ -533,6 +545,8 @@ private fun Plays(moves: Moves) {
 private fun Tabs(
     tab: Tab,
     onTab: (Tab) -> Unit,
+    previousTab: Tab?,
+    onBack: () -> Unit,
     vm: MainViewModel,
     account: AccountViewModel,
     map: MapViewModel,
@@ -553,8 +567,7 @@ private fun Tabs(
         account.edit(tell = false) { it.pinnedStops = sh.rcn.terminus.Pins.set(it.pinnedStops, code, on, it.limits.pinnedStops) }
     }
     val openStops = { route: BusRoute? ->
-        buses.home()
-        route?.let(buses::open)
+        if (route == null) buses.home() else buses.openFrom(tab, route)
         onTab(Tab.Buses)
     }
     val tabs =
@@ -577,7 +590,7 @@ private fun Tabs(
         }
         if (t == Tab.Now && tab != Tab.Now) vm.load(restart = true)
         if (t == Tab.Settings && tab == Tab.Settings) settingsAgain.tryEmit(Unit)
-        if (t == Tab.Buses && tab == Tab.Buses) buses.home()
+        if (t == Tab.Buses) if (tab == Tab.Buses) buses.home() else buses.closePageLeft()
         if (t == Tab.Map && tab == Tab.Map) map.home()
     }
     LaunchedEffect(acct.saveNote) {
@@ -647,15 +660,12 @@ private fun Tabs(
                         else Modifier
                     )
             ) {
-                BackHandler(enabled = tab != Tab.Now) {
-                    onTab(Tab.Now)
-                    vm.load(restart = true)
-                }
+                BackHandler(enabled = previousTab != null, onBack = onBack)
                 val saved = rememberSaveableStateHolder()
                 AnimatedContent(targetState = tab, transitionSpec = { fadeThrough() }, label = "tab") { t ->
                     val visible = fadedIn(FADE_DELAY_MS)
                     saved.SaveableStateProvider(t.name) {
-                        CompositionLocalProvider(LocalFadedIn provides visible) {
+                        CompositionLocalProvider(LocalFadedIn provides visible, LocalTabCurrent provides (t == tab)) {
                             if (t != Tab.Settings) LaunchedEffect(Unit) { if (acct.profile == null) account.refresh() }
                             when (t) {
                                 Tab.Map ->
@@ -712,6 +722,7 @@ private fun Tabs(
                                         BusesScreen(
                                             buses,
                                             insets = inner,
+                                            previousTab = previousTab,
                                             pins = pins,
                                             pinsKnown = pinsKnown,
                                             publicBuses = acct.profile?.publicBuses == true,
@@ -734,10 +745,6 @@ private fun Tabs(
                                                 toList = settingsAgain,
                                                 onAddEmail = onAddEmail,
                                                 onSignedOut = onSignedOut,
-                                                onClose = {
-                                                    onTab(Tab.Now)
-                                                    vm.load(restart = true)
-                                                },
                                             )
                                         }
                                     }

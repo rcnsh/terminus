@@ -36,7 +36,7 @@ import sh.rcn.terminus.rankDestinations
 internal fun Search(state: UiState, vm: MainViewModel, open: Boolean, onClose: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
-    BackHandler(enabled = open, onBack = onClose)
+    BackHandler(enabled = open && LocalTabCurrent.current, onBack = onClose)
     val keys = LocalFocusManager.current
     var typing by remember { mutableStateOf(false) }
     var closed by remember { mutableStateOf(false) }

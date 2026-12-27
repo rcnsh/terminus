@@ -210,6 +210,12 @@ for rails, panes and compact headers.
   cross-activity animation (AOSP's `DefaultCrossActivityBackAnimation`),
   drawn by `PageStack` (`ui/PageStack.kt`) rather than by a transition, so the
   swipe and the release each keep their own curve.
+- **Back between tabs** returns to the tab you came from (`TabTrail` in
+  `ui/Tabs.kt`), each tab once, then to Now, and only then leaves the app. A widget or
+  notification starts a new trail. A page opened from another tab goes back
+  to that tab while it is still the one before, and otherwise to the Stops
+  list. The page's own Back button always goes to the list, as on the
+  website.
 - **Scroll across layouts.** Stops and Settings share each page's
   `ScrollState` by key between the one-pane and two-pane layouts
   (`PaneScrolls`): the other layout draws the page in the same frame the

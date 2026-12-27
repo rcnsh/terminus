@@ -38,6 +38,7 @@ internal fun <T> PageStack(
     stack: List<T>,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    takesBack: Boolean = stack.isNotEmpty(),
     content: @Composable (T?) -> Unit,
 ) {
     val back by rememberUpdatedState(onBack)
@@ -47,7 +48,7 @@ internal fun <T> PageStack(
     val peel = motion.peel
     val enter = motion.enter
 
-    PredictiveBackHandler(enabled = stack.isNotEmpty()) { events ->
+    PredictiveBackHandler(enabled = takesBack && LocalTabCurrent.current) { events ->
         var swipe: Peeling<T>? = null
         try {
             events.collect { event ->
@@ -158,6 +159,8 @@ internal fun <T> PageStack(
 internal const val PAGE_IN_MS = 150
 
 internal val LocalPageDepth = compositionLocalOf { 0 }
+
+internal val LocalTabCurrent = compositionLocalOf { true }
 
 private class Layer<T>(val depth: Int, val key: T?, val modifier: Modifier, val page: Boolean = true)
 

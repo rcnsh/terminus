@@ -58,6 +58,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -160,6 +161,7 @@ import sh.rcn.terminus.searchBuses
 internal fun BusesScreen(
     vm: BusesViewModel,
     insets: PaddingValues,
+    previousTab: Tab?,
     pins: List<String>,
     onPin: (String) -> Unit,
     onShowOnMap: (String) -> Unit,
@@ -171,9 +173,12 @@ internal fun BusesScreen(
     vm.publicBuses = publicBuses
     vm.pinLimit = pinLimit
     LaunchedEffect(Unit) { vm.loadCampus() }
+    DisposableEffect(vm) { onDispose(vm::closePageLeft) }
+    val takesBack = state.stack.isNotEmpty() && !state.onPageFrom(previousTab)
     val bar = insets.calculateTopPadding()
     val pane = Modifier.fillMaxSize().padding(bottom = insets.calculateBottomPadding())
     var query by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { if (state.onPageFrom(previousTab)) query = "" }
     val wide = windowWidth() == Width.Wide
     val open = (state.stack.lastOrNull() as? BusRoute.Stop)?.code?.takeIf { wide }
     SideEffect { vm.openStop = open }
@@ -202,7 +207,7 @@ internal fun BusesScreen(
                 picked = false
             }
         }
-        PageStack(state.stack, onBack = vm::back, pane) { top ->
+        PageStack(state.stack, onBack = vm::back, pane, takesBack) { top ->
             if (top == null)
                 Keeps(scrolls, HOME) { Home(state, vm, query, { query = it }, pins, pinsKnown, onPin, bar, onPicked = { picked = true }) }
             else route(top)
@@ -233,12 +238,12 @@ internal fun BusesScreen(
         }
         VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         CompositionLocalProvider(LocalSkyPane provides page) {
-            PageStack(state.stack, onBack = vm::back, Modifier.weight(1f).fillMaxHeight()) { top ->
+            PageStack(state.stack, onBack = vm::back, Modifier.weight(1f).fillMaxHeight(), takesBack) { top ->
                 if (top == null) NothingOpen(bar) else route(top)
             }
         }
     }
-    BackHandler(enabled = query.isNotEmpty()) {
+    BackHandler(enabled = query.isNotEmpty() && LocalTabCurrent.current) {
         query = ""
         focus.clearFocus()
     }
@@ -309,7 +314,7 @@ private fun Home(
         onQuery("")
         focus.clearFocus()
     }
-    BackHandler(enabled = query.isNotEmpty() && state.stack.isEmpty(), onBack = clear)
+    BackHandler(enabled = query.isNotEmpty() && state.stack.isEmpty() && LocalTabCurrent.current, onBack = clear)
     val pinned = Pins.shown(pins, vm.pinLimit)
     if (state.campus != null && pinsKnown && state.out.values.any { it != null } && pinned.all { it in state.pinned })
         WhenDrawn(Seen(Wait.TabSwitch, Tab.Buses.name))

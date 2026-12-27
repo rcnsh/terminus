@@ -13,7 +13,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import sh.rcn.terminus.Store
+import sh.rcn.terminus.ui.BusRoute
 import sh.rcn.terminus.ui.BusesViewModel
+import sh.rcn.terminus.ui.Tab
+import sh.rcn.terminus.ui.TabTrail
 import sh.rcn.terminus.ui.lineKey
 
 class LeftPageTest {
@@ -127,5 +130,56 @@ class LeftPageTest {
         leaves()
         opens { refreshLine("D2", "COM3") }
         assertEquals("a failed answer waits its turn too", 0, asked("/api/line").size)
+    }
+
+    private val stop = BusRoute.Stop("COM3")
+
+    @Test
+    fun aPageOpenedFromAnotherTabClosesOnceBackHasHiddenIt() = phone {
+        vm.openFrom(Tab.Nearby, stop)
+        vm.open(BusRoute.Line("D2", "COM3"))
+        assertEquals("a page over it goes back to it", false, state.onPageFrom(Tab.Nearby))
+        vm.back()
+        assertEquals(true, state.onPageFrom(Tab.Nearby))
+        vm.backTo(Tab.Nearby)
+        assertEquals("still drawn while its tab fades", listOf(stop), state.stack)
+        vm.closePageLeft()
+        assertEquals(emptyList<BusRoute>(), state.stack)
+    }
+
+    @Test
+    fun aPageLeftByTappingAnotherTabStaysOpen() = phone {
+        vm.openFrom(Tab.Nearby, stop)
+        vm.closePageLeft()
+        assertEquals(listOf(stop), state.stack)
+    }
+
+    @Test
+    fun aPageGoesBackToItsListOnceItsTabIsNoLongerTheOneBefore() = phone {
+        vm.openFrom(Tab.Nearby, stop)
+        val back = TabTrail().to(Tab.Nearby).to(Tab.Buses).to(Tab.Nearby).back()
+        assertEquals(Tab.Buses, back.tab)
+        assertEquals(false, state.onPageFrom(back.previous))
+    }
+
+    @Test
+    fun aPageChosenOnTheStopsTabGoesBackToItsList() = phone {
+        vm.openFrom(Tab.Nearby, stop)
+        vm.back()
+        vm.open(BusRoute.Stop("KTR"))
+        assertEquals(false, state.onPageFrom(Tab.Nearby))
+    }
+
+    @Test
+    fun stopsReopenedWhileItsPageFadesForgetsTheClosing() {
+        for (reopen in listOf(BusesViewModel::closePageLeft, BusesViewModel::home)) phone {
+            vm.openFrom(Tab.Map, stop)
+            vm.backTo(Tab.Map)
+            reopen(vm)
+            assertEquals(emptyList<BusRoute>(), state.stack)
+            vm.open(BusRoute.Stop("KTR"))
+            vm.closePageLeft()
+            assertEquals("a page opened since stays", listOf(BusRoute.Stop("KTR")), state.stack)
+        }
     }
 }

@@ -1,6 +1,6 @@
 package sh.rcn.terminus.ui
 
-internal enum class Tab {
+enum class Tab {
     Now,
     Nearby,
     Buses,
@@ -16,5 +16,23 @@ internal enum class Tab {
                 "to" -> Now
                 else -> null
             }
+    }
+}
+
+internal data class TabTrail(val tab: Tab = Tab.Now, private val before: List<Tab> = emptyList()) {
+    val previous: Tab?
+        get() = before.lastOrNull() ?: Tab.Now.takeIf { tab != Tab.Now }
+
+    fun to(next: Tab): TabTrail = if (next == tab) this else TabTrail(next, before - next + tab)
+
+    fun back(): TabTrail = previous?.let { TabTrail(it, before.dropLast(1)) } ?: this
+
+    fun saved(): List<String> = (before + tab).map { it.name }
+
+    companion object {
+        fun of(saved: List<String>): TabTrail {
+            val tabs = saved.mapNotNull { name -> Tab.entries.firstOrNull { it.name == name } }
+            return TabTrail(tabs.lastOrNull() ?: Tab.Now, tabs.dropLast(1))
+        }
     }
 }

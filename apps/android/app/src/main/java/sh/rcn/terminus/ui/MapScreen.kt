@@ -358,7 +358,7 @@ internal fun MapScreen(
         lifecycle.every(15_000) { map.refreshBoard() }
     }
     LaunchedEffect(Unit) { lifecycle.every(20_000) { map.locate() } }
-    BackHandler(enabled = ui.sheet != null) { map.back() }
+    BackHandler(enabled = ui.sheet != null && LocalTabCurrent.current) { map.back() }
     MapLayout(
         ui,
         dark,

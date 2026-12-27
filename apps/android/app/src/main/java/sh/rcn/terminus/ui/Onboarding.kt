@@ -2,6 +2,7 @@ package sh.rcn.terminus.ui
 
 import android.Manifest
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -131,6 +132,11 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
     }
     val late = leavingLate(state.leaving)
     LaunchedEffect(state.sharedLink) { if (state.sharedLink != null && step == 0) go(1) }
+    val back: () -> Unit = {
+        account.saveNow()
+        if (step > 0) go(step - 1)
+    }
+    BackHandler(enabled = step > 0 && !leaves) { if (state.leaving == null) back() }
 
     WhenDrawn(Seen(Wait.StartTapFrame))
     if (step != 0) NotShown(Seen(Wait.StartTap))
@@ -191,10 +197,6 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
                 go(step + 1)
                 Waits.begin(Wait.OnboardingStep, detail = "$step")
             }
-        }
-        val back: () -> Unit = {
-            account.saveNow()
-            if (step > 0) go(step - 1)
         }
         val bar = remember { mutableStateOf<StepBar?>(null) }
         val old = moves.leavingStep?.takeIf { it != step && !leaves }

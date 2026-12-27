@@ -51,7 +51,10 @@ data class BusesUi(
     val lines: Map<String, Line> = emptyMap(),
     val lineFailed: Set<String> = emptySet(),
     val stack: List<BusRoute> = emptyList(),
+    val openedFrom: Tab? = null,
 ) {
+    fun onPageFrom(tab: Tab?): Boolean = tab != null && openedFrom == tab && stack.size == 1
+
     val out: Map<String, LineOut?> = outs.shown
 
     fun shown(code: String): String = boards[code]?.opposite?.takeIf { code in across } ?: code
@@ -334,11 +337,29 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun open(route: BusRoute) = _state.update { it.copy(stack = it.stack + route) }
 
-    fun show(route: BusRoute) = _state.update { it.copy(stack = listOf(route)) }
+    fun show(route: BusRoute) = _state.update { it.copy(stack = listOf(route), openedFrom = null) }
 
-    fun back() = _state.update { it.copy(stack = it.stack.dropLast(1)) }
+    fun openFrom(tab: Tab, route: BusRoute) {
+        closesOnceHidden = false
+        _state.update { it.copy(stack = listOf(route), openedFrom = tab) }
+    }
 
-    fun home() = _state.update { it.copy(stack = emptyList()) }
+    fun back() = _state.update { it.copy(stack = it.stack.dropLast(1), openedFrom = it.openedFrom.takeIf { _ -> it.stack.size > 1 }) }
+
+    fun home() {
+        closesOnceHidden = false
+        _state.update { it.copy(stack = emptyList(), openedFrom = null) }
+    }
+
+    private var closesOnceHidden = false
+
+    fun backTo(tab: Tab?) {
+        closesOnceHidden = _state.value.onPageFrom(tab)
+    }
+
+    fun closePageLeft() {
+        if (closesOnceHidden) home()
+    }
 
     private companion object {
         const val MIN_GAP_MS = 10_000L
