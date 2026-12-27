@@ -144,6 +144,11 @@ are separate facts, so no account is deleted or made by going back.
 | Pairs with a code | The device switches once the new token is stored, then asks `/api/auth/app/merge` to keep the account |
 | Never returns | The [60-day sweep](#deletion-and-retention) removes it |
 
+The Mac has no such step to go back from. Starting without an email
+opens the menu at once and setup is a window that can be closed. From
+there Settings adds an email to the account, or deletes it so the Mac
+can be paired instead.
+
 Each client remembers that setup is paused against the token it holds,
 so a restart shows the welcome screen for that session only. The server
 cannot say this: a saved home stop already makes `/api/me` report

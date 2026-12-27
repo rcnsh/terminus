@@ -17,7 +17,6 @@ import Testing
 
 @Test func signingInAndTheAnswersWaitApart() {
     #expect(Quiet.scope("/api/auth/app/code") == .signIn)
-    #expect(Quiet.scope("/api/auth/anon") == .signIn)
     #expect(Quiet.scope("/api/pair") == .signIn)
     #expect(Quiet.scope("/api/me/next") == .app)
     #expect(Quiet.scope("/api/me/pair-code") == .signIn)
@@ -31,6 +30,16 @@ import Testing
     #expect(Quiet.until(.signIn) <= Date().addingTimeInterval(300))
     Quiet.after("1", scope: .signIn, now: .distantPast)
     #expect(Quiet.until(.signIn) < Date())
+}
+
+@Test func aLimitOnStartingWithoutAnEmailLeavesSignInAndPairingOpen() {
+    #expect(Quiet.scope("/api/auth/anon") == .anon)
+    let signInBefore = Quiet.until(.signIn)
+    Quiet.after("120", scope: Quiet.scope("/api/auth/anon"))
+    #expect(Quiet.until(.anon) > Date().addingTimeInterval(100))
+    #expect(Quiet.until(Quiet.scope("/api/auth/app/start")) == signInBefore)
+    #expect(Quiet.until(Quiet.scope("/api/pair")) == signInBefore)
+    Quiet.after("1", scope: .anon, now: .distantPast)
 }
 
 @Test func a503sRetryAfterIsWaitedOutByThePolls() {

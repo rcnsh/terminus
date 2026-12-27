@@ -722,7 +722,7 @@ struct SignInPoll: Decodable {
 }
 
 enum Quiet {
-    enum Scope { case signIn, app }
+    enum Scope { case anon, signIn, app }
 
     static let maxS: TimeInterval = 300
 
@@ -731,7 +731,8 @@ enum Quiet {
     nonisolated(unsafe) private static var laterDate = Date.distantPast
 
     static func scope(_ path: String) -> Scope {
-        path == "/api/pair" || path == "/api/me/pair-code" || path.hasPrefix("/api/auth/") ? .signIn : .app
+        if path == "/api/auth/anon" { return .anon }
+        return path == "/api/pair" || path == "/api/me/pair-code" || path.hasPrefix("/api/auth/") ? .signIn : .app
     }
 
     static func until(_ scope: Scope) -> Date { lock.withLock { untilDates[scope] ?? .distantPast } }
