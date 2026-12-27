@@ -426,6 +426,12 @@ export function residenceFor(home) {
   return residencesByName().find(isPicked) ?? null;
 }
 
+export function homeWithStop(home, code) {
+  const rest = residenceFor(home) ? [] : (home?.stops ?? []).slice(1).filter((s) => s !== code);
+  const stops = code ? [code, ...rest] : rest;
+  return stops.length ? { stops, residence: null } : null;
+}
+
 export const limit = (key, fallback) => profile.get()?.limits?.[key] ?? fallback;
 
 export const pinMax = () => limit('pinnedStops', 8);

@@ -17,6 +17,7 @@ import { api, clockOpts, forgetAccountHere, holdAccount, leaveAccount, locale, l
 import {
   campus,
   edit,
+  homeWithStop,
   importTimetable,
   lists,
   profile,
@@ -223,17 +224,22 @@ const PACES = () => [
   { value: 'fast', label: t('Fast'), hint: t('400 m in about 4 min') },
 ];
 
+let lookups = 0;
+export const dropLookup = () => void lookups++;
+
 export function locateStop(setMsg, pick) {
   if (!navigator.geolocation) return setMsg(t('This browser cannot share its location.'));
+  const lookup = ++lookups;
   setMsg(t('Finding the nearest stop…'));
   navigator.geolocation.getCurrentPosition(
     ({ coords }) => {
+      if (lookup !== lookups) return;
       const near = stopsNear(coords.latitude, coords.longitude)[0];
       if (!near) return setMsg('');
       pick(near.s.code);
       setMsg(t('Picked {0}. Change it if you use a different stop.', stopName(near.s.code)));
     },
-    (err) => setMsg(locationError(err)),
+    (err) => lookup === lookups && setMsg(locationError(err)),
     { enableHighAccuracy: true, timeout: 10_000 },
   );
 }
@@ -249,12 +255,15 @@ export function Trips() {
   const [msg, setMsg] = useState('');
   const picking = offCampus || !residence;
 
-  const pickStop = (code) =>
-    edit((x) => {
-      const rest = (x.home?.stops ?? []).slice(1).filter((s) => s !== code);
-      const next = code ? [code, ...rest] : rest;
-      x.home = next.length ? { stops: next, residence: null } : null;
-    });
+  const pickStop = (code) => edit((x) => (x.home = homeWithStop(x.home, code)));
+  const endLookup = () => {
+    dropLookup();
+    setMsg('');
+  };
+  const pickByHand = (code) => {
+    endLookup();
+    pickStop(code);
+  };
 
   const locate = () => locateStop(setMsg, pickStop);
 
@@ -283,6 +292,7 @@ export function Trips() {
             class="plain"
             value=${picking ? '' : residence.code}
             onChange=${(e) => {
+              endLookup();
               const r = residences.find((x) => x.code === e.currentTarget.value);
               setOffCampus(!r);
               if (!r) return;
@@ -300,7 +310,7 @@ export function Trips() {
           picking
             ? html`
               <${Field} id="home-1" label=${t('Your stop')}>
-                <${StopSelect} id="home-1" value=${now[0]} onChange=${pickStop} blank=${t('Choose a stop')} />
+                <${StopSelect} id="home-1" value=${now[0]} onChange=${pickByHand} blank=${t('Choose a stop')} />
               <//>
               <div class="field field-note">
                 <button type="button" class="link-btn" onClick=${locate}>${t('Pick the stop nearest me')}</button>

@@ -15,6 +15,7 @@ import {
 import { dropTiming, inkOn, startTiming, t } from './dom.js';
 import {
   campus,
+  homeWithStop,
   importTimetable,
   limit,
   loadCampus,
@@ -27,7 +28,7 @@ import {
   stopName,
   toast,
 } from './profile.js';
-import { DAYS, HowToCopy, LinkField, StopSelect, Unplaced, clockMin, locateStop } from './settings-pages.js';
+import { DAYS, HowToCopy, LinkField, StopSelect, Unplaced, clockMin, dropLookup, locateStop } from './settings-pages.js';
 
 const EXIT_MS = 200;
 const DOUBLE_TAP_MS = 300;
@@ -554,8 +555,8 @@ function Home({ nav }) {
   }, [mode]);
   const [msg, setMsg] = useState('');
   const range = limit('homeWalkMin', { min: 0, max: 30 });
-  const stopsMax = limit('homeStops', 3);
   const pick = (r) => {
+    dropLookup();
     setPickedHere(true);
     setPicked(r);
     setMode(r ? 'hall' : 'off');
@@ -565,6 +566,11 @@ function Home({ nav }) {
     setMsg(t("Stops for {0} added. The app won't direct you home when you're already there.", r.name));
   };
   const locate = () => locateStop(setMsg, setStop);
+  const pickStop = (code) => {
+    dropLookup();
+    setMsg('');
+    setStop(code);
+  };
   const common = residences.filter((r) => r.common);
   const others = residences.filter((r) => !r.common);
   const tiles = others.slice(0, SHOWN);
@@ -582,7 +588,7 @@ function Home({ nav }) {
   const applyHome = (x) => {
     const v = walk.trim() === '' ? NaN : Number(walk);
     if (picked) x.home = { stops: [...pickedStops], residence: picked.code };
-    else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax), residence: null };
+    else if ((pickedHere || stop !== current[0]) && (stop || residenceFor(x.home))) x.home = homeWithStop(x.home, stop);
     if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
   };
   useLayoutEffect(() => {
@@ -621,7 +627,7 @@ function Home({ nav }) {
     ${
       mode === 'off' &&
       html`<label for="ob-stop" ref=${picker}>${t('Home stop')}</label>
-      <${StopSelect} id="ob-stop" aria-label=${t('Home stop')} value=${stop} onChange=${setStop} blank=${t('Choose a stop')} />
+      <${StopSelect} id="ob-stop" aria-label=${t('Home stop')} value=${stop} onChange=${pickStop} blank=${t('Choose a stop')} />
       <button type="button" class="link-btn locate" onClick=${locate}>${t('Pick the stop nearest me')}</button>`
     }
     <p class="hint" role="status">${msg}</p>

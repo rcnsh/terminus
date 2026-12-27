@@ -17,7 +17,7 @@ const asServed = (body) => ({
 });
 const asServedBefore = (body) => ({ ...body, home: body.home && { stops: body.home.stops } });
 
-async function open(home, { serves = asServed, part }) {
+async function open(home, { serves = asServed, part, campus = CAMPUS }) {
   const { load } = visit('https://terminus.run/account/', '<main id="root"></main>');
   const puts = [];
   globalThis.fetch = (path, init = {}) =>
@@ -33,9 +33,9 @@ async function open(home, { serves = asServed, part }) {
     });
   const P = await load('account/profile.js');
   const { html, render } = await load('assets/ui.js');
-  P.campus.set(CAMPUS);
+  P.campus.set(campus);
   P.startProfile({ ...SETUP, home }, '"1"');
-  const { [part]: Part } = await load(part === 'Trips' ? 'account/settings-pages.js' : 'account/onboarding.js');
+  const { [part]: Part } = await load(part === 'Onboarding' ? 'account/onboarding.js' : 'account/settings-pages.js');
   render(html`<${Part} onDone=${() => {}} />`, document.getElementById('root'));
   await drawn();
   const $ = (s) => document.querySelector(s);
@@ -142,7 +142,47 @@ test('Settings: the nearest stop saves no residence', async () => {
   const kr = CAMPUS.stops.find((x) => x.code === 'KR-MRT');
   await place.arrives({ coords: { latitude: kr.lat, longitude: kr.lon, accuracy: 10 }, timestamp: Date.now() });
   await drawn();
-  assert.deepEqual(s.puts[0].body.home, { stops: ['KR-MRT', 'BIZ2'], residence: null });
+  assert.deepEqual(s.puts[0].body.home, { stops: ['KR-MRT'], residence: null });
+});
+
+const nearestTo = (code) => {
+  const { lat, lon } = CAMPUS.stops.find((x) => x.code === code);
+  return { coords: { latitude: lat, longitude: lon, accuracy: 10 }, timestamp: Date.now() };
+};
+const askNearest = (s) => s.click([...document.querySelectorAll('.link-btn')].find((el) => el.textContent === 'Pick the stop nearest me'));
+
+test('Settings: leaving a residence takes all its stops, and a second stop set by hand stays', async () => {
+  for (const [from, picked, saved] of [
+    [homeOf('SHEARES'), 'KR-MRT', { stops: ['KR-MRT'], residence: null }],
+    [homeOf('SHEARES'), '', null],
+    [{ stops: ['KR-MRT', 'BIZ2'], residence: null }, 'COM3', { stops: ['COM3', 'BIZ2'], residence: null }],
+    [{ stops: ['KR-MRT', 'BIZ2'], residence: null }, 'BIZ2', { stops: ['BIZ2'], residence: null }],
+    [{ stops: ['KR-MRT', 'BIZ2'], residence: null }, '', { stops: ['BIZ2'], residence: null }],
+  ]) {
+    const s = await settings(from);
+    if (from.residence) await s.choose(s.$('#residence'), '');
+    await s.choose(s.$('#home-1'), picked);
+    assert.deepEqual(s.puts[0].body.home, saved, `${from.stops} then ${picked || 'no stop'}`);
+  }
+});
+
+test('Settings: a stop or residence picked during the nearest-stop lookup stays', async () => {
+  for (const [select, value, saved] of [
+    ['#home-1', 'COM3', { stops: ['COM3'], residence: null }],
+    ['#residence', 'TEMBUSU', homeOf('TEMBUSU')],
+  ]) {
+    const s = await settings({ stops: ['KR-MRT'], residence: null });
+    const place = fakePlace();
+    place.install();
+    await askNearest(s);
+    assert.match(document.body.textContent, /Finding the nearest stop/);
+    await s.choose(s.$(select), value);
+    assert.doesNotMatch(document.body.textContent, /Finding the nearest stop/);
+    await place.arrives(nearestTo('BIZ2'));
+    await s.answered();
+    assert.deepEqual([s.puts.length, s.puts[0].body.home], [1, saved]);
+    assert.doesNotMatch(document.body.textContent, /Picked /);
+  }
 });
 
 test('Settings: a stop chosen by hand that is a residence’s own shows as that residence once the server says so', async () => {
@@ -278,4 +318,46 @@ test('setup: a profile with no residence in it opens as before, on the first res
   assert.deepEqual((await setup({ stops: ['HSSML-OPP', 'BIZ2'] })).chosen(), ['Kent Ridge Hall']);
   assert.deepEqual((await setup({ stops: ['PGPR', 'PGP'] })).chosen(), ["Prince George's Park (PGP)"]);
   assert.deepEqual((await setup({ stops: ['KR-MRT'] })).chosen(), ['Off campus']);
+});
+
+test('setup: leaving a residence takes all its stops, and a second stop set by hand stays', async () => {
+  for (const [from, picked, saved] of [
+    [homeOf('SHEARES'), 'KR-MRT', { stops: ['KR-MRT'], residence: null }],
+    [homeOf('SHEARES'), null, { stops: ['HSSML-OPP'], residence: null }],
+    [homeOf('SHEARES'), '', null],
+    [{ stops: ['KR-MRT', 'BIZ2'], residence: null }, 'COM3', { stops: ['COM3', 'BIZ2'], residence: null }],
+    [{ stops: ['KR-MRT', 'BIZ2'], residence: null }, null, { stops: ['KR-MRT', 'BIZ2'], residence: null }],
+  ]) {
+    const s = await setup(from);
+    if (from.residence) await s.click(s.tile('Off campus'));
+    if (picked !== null) await s.choose(s.$('#ob-stop'), picked);
+    await s.next();
+    assert.deepEqual(s.puts.at(-1).body.home, saved, `${from.stops} then ${picked}`);
+  }
+});
+
+test('setup: a stop or residence picked during the nearest-stop lookup stays', async () => {
+  for (const [pick, saved] of [
+    [(s) => s.choose(s.$('#ob-stop'), 'COM3'), { stops: ['COM3'], residence: null }],
+    [(s) => s.click(s.tile('Kent Ridge Hall')), homeOf('KRH')],
+  ]) {
+    const s = await setup(null);
+    const place = fakePlace();
+    place.install();
+    await s.click(s.tile('Off campus'));
+    await askNearest(s);
+    await pick(s);
+    await place.arrives(nearestTo('BIZ2'));
+    assert.doesNotMatch(document.body.textContent, /Finding the nearest stop|Picked /);
+    await s.next();
+    assert.deepEqual(s.puts.at(-1).body.home, saved);
+  }
+});
+
+test('setup: Continue leaves a saved home as it was when the campus list arrived late', async () => {
+  const s = await open(homeOf('SHEARES'), { part: 'Onboarding', campus: null });
+  s.P.campus.set(CAMPUS);
+  await drawn();
+  await s.click(s.$('.ob-actions .ob-next'));
+  assert.deepEqual(s.puts.at(-1).body.home, homeOf('SHEARES'));
 });
