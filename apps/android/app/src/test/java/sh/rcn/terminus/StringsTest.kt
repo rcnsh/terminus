@@ -2,6 +2,7 @@ package sh.rcn.terminus
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,6 +26,21 @@ class StringsTest {
     @Test
     fun theChineseIsChinese() {
         for ((k, v) in zh) assertTrue("$k: $v", v.any { it in '\u4e00'..'\u9fff' || it in '\u3000'..'\u303f' || it in '\uff00'..'\uffef' })
+    }
+
+    @Test
+    fun offCampusStandsApartFromTheVenue() {
+        assertEquals(" (off campus)", en["off_campus_paren"])
+    }
+
+    @Test
+    fun remindersAreNotCalledLeaveAlerts() {
+        for ((k, v) in en) assertFalse("$k: $v", "leave alert" in v.lowercase())
+    }
+
+    @Test
+    fun aPairCodeIsForAnyDevice() {
+        for (strings in listOf(en, zh)) assertFalse("Mac" in strings.getValue("on_new_device_enter"))
     }
 
     @Test

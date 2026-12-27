@@ -11,10 +11,14 @@ object TestStrings {
         return (0 until nodes.length).associate { i ->
             val n = nodes.item(i)
             val raw = n.textContent
-            val text = if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) raw.substring(1, raw.length - 1) else raw
+            val text =
+                if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) raw.substring(1, raw.length - 1)
+                else raw.trim().replace(SPACES, " ")
             n.attributes.getNamedItem("name").nodeValue to unescape(text)
         }
     }
+
+    private val SPACES = Regex("""\s+""")
 
     private fun unescape(s: String): String {
         val out = StringBuilder()
