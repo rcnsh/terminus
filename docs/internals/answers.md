@@ -266,10 +266,10 @@ catch now?" Estimated and stale times stay marked, even on a saved plan.
 already requested. A bus with a plate and crowd reading due within two
 minutes counts once per stop and Singapore half hour. Group by service,
 stop, kind of day and half hour. At least ten samples with half or more
-packed means often busy. Allow the previous bus unless `fullBusMargin`
-is off, in which case only warn. Lookup failures leave the answer usable.
-A single bus's current load and this historical risk answer different
-questions. See [leave](../../apps/api/test/leave.test.js) and
+packed means often packed. Allow the previous bus unless `fullBusMargin`
+is off, in which case only warn. With a change this covers the first bus.
+Lookup failures leave the answer usable. A single bus's current load and
+this historical risk answer different questions. See [leave](../../apps/api/test/leave.test.js) and
 [crowd](../../apps/api/test/crowd.test.js) tests.
 
 ### Which arrival is on the card?

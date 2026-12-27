@@ -6,6 +6,9 @@ import { MIN_SAMPLES, RISK_KEPT_MS, dayType, loadCrowdRisk, recordCrowds } from 
 import { leaveBy } from '../src/answer/leave.ts';
 import { RIDE, WALK } from '../src/config.ts';
 import { answerFor } from '../src/answer/answer.ts';
+import { GRAPH } from '../src/answer/graph.ts';
+import { candidateStops, indexGraph } from '../src/answer/resolve.ts';
+import { planTransfers } from '../src/answer/transfer.ts';
 import { makeCtx, makeEnv } from './_stubs.mjs';
 import { until } from './_waits.mjs';
 
@@ -134,7 +137,7 @@ test('often packed: leave-by aims one bus earlier and says why; off, it only war
 
   const careful = leaveBy({ ...base, arriveBy, crowdRisk: risk });
   assert.equal(Date.parse(careful.at), THU + 12 * MIN - walk);
-  assert.equal(careful.note, 'One bus earlier because D2 is often busy at COM 3.');
+  assert.equal(careful.note, 'One bus earlier because D2 is often packed at COM 3.');
 
   const warned = leaveBy({ ...base, arriveBy: { ...arriveBy, fullBusMargin: false }, crowdRisk: risk });
   assert.equal(Date.parse(warned.at), THU + 25 * MIN - walk);
@@ -157,4 +160,31 @@ test("a class's full-bus risk is read from D1 while the arrivals are, not after"
   await answerFor(env, ctx, input, 'CS2030 @ COM1', THU, collect);
   await ctx.settle();
   assert.equal(crowdFirst, true);
+});
+
+test('a class with no single bus reads the crowds at every stop its first bus may leave from', async () => {
+  const db = makeD1();
+  const read = [];
+  const prepare = db.prepare;
+  db.prepare = (sql) => {
+    const s = prepare(sql);
+    if (!/FROM crowd_stats/.test(sql)) return s;
+    const bind = s.bind.bind(s);
+    s.bind = (...args) => (read.push(...args), bind(...args));
+    return s;
+  };
+  const collect = async (_env, _ctx, codes) =>
+    new Map(codes.map((c) => [c, { code: c, arrivals: [], fetchedAt: THU, stale: false, available: true }]));
+  const ctx = makeCtx();
+  const { lat, lon } = indexGraph(GRAPH).byCode.get('AS5');
+  const input = { lat, lon, to: 'CG', originCode: null, arriveBy: { atMs: THU + 90 * MIN, venueWalkS: 0 }, log: false };
+  const cands = candidateStops(GRAPH, input);
+  const origins = planTransfers(GRAPH, input, cands).routes.map((r) => r.origin.code);
+  assert.ok(
+    origins.some((o) => !cands.some((c) => c.stop.code === o)),
+    'a first bus from a stop outside the shortlist',
+  );
+  await answerFor({ ...makeEnv(), DB: db }, ctx, input, 'GEH1001 @ CG', THU, collect);
+  await ctx.settle();
+  for (const o of origins) assert.ok(read.includes(o), o);
 });

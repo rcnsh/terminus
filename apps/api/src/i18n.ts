@@ -267,7 +267,7 @@ const en = {
   noThanks: 'No thanks',
   oneEarlierNote: 'One bus earlier, as you chose for this class.',
   mayBeFull: ((svc: string, stop: string) => `${svc} may be full at ${stop}.`) as Fn<[string, string]>,
-  soOneEarlier: ((svc: string, stop: string) => `One bus earlier because ${svc} is often busy at ${stop}.`) as Fn<[string, string]>,
+  soOneEarlier: ((svc: string, stop: string) => `One bus earlier because ${svc} is often packed at ${stop}.`) as Fn<[string, string]>,
 
   nusmodsNoAnswer: ((mods: string) => `NUSMods didn't respond for ${mods}. Nothing was changed. Try again in a minute.`) as Fn<[string]>,
   modsNoClasses: ((mods: string, many: boolean, term: string) => `${mods} ${many ? 'have' : 'has'} no classes in ${term}`) as Fn<

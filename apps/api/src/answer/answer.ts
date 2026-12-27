@@ -106,11 +106,7 @@ export async function answerFor(
   const transfers = planTransfers(graph, input, cands);
   const crowdLoad =
     input.arriveBy && env.DB
-      ? loadCrowdRisk(
-          env.DB,
-          cands.map((c) => c.stop.code),
-          nowMs,
-        )
+      ? loadCrowdRisk(env.DB, [...cands.map((c) => c.stop.code), ...transfers.routes.map((r) => r.origin.code)], nowMs)
       : undefined;
   const byStop = await collect(env, ctx, [...cands.map((c) => c.stop.code), ...transfers.fetch], nowMs, graph, input.arrivalsFreshMs);
 
