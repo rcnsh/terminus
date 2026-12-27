@@ -365,6 +365,19 @@ test('a public bus keeps its fare mark on the one-line card and at the stop', as
   );
 });
 
+test('a public bus to a place keeps its fare mark on the one-line card', async () => {
+  const live = cardFor(await load('public-wins'));
+  assert.equal(live.line, '95 ($) · 2 min · IT');
+  assert.equal(live.glance, '95 09:02');
+  assert.equal(cardFor(await load('public-timetabled')).line, '151 ($) · ~4 min · IT');
+  assert.equal(cardFor(await load('public-level')).line, 'A2 · 6 min · IT', 'a campus bus is free');
+  const chinese = await load('zh/public-wins');
+  assert.equal(
+    zh(() => cardFor(chinese).line),
+    '95 ($) · 2 分钟 · IT',
+  );
+});
+
 test('the ride says whether its arrival is an estimate', async () => {
   const riding = await load('riding');
   const ride = (quality) => inPhase({ ...riding, quality }, 'riding', false, { rec: { kind: 'boarded', at: 0, boarded: RIDE } }).ride;

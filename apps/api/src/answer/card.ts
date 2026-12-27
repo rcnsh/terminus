@@ -602,6 +602,10 @@ function shortClock(ms: number, h12: boolean, rough = false): string {
   return h12 ? compact(c) : c;
 }
 
+function markFare({ label, bus }: MeAnswer): string {
+  return bus?.paid && label.startsWith(`${bus.svc} `) ? named({ svc: bus.svc, paid: true }) + label.slice(bus.svc.length) : label;
+}
+
 function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, nowMs: number): Pick<Card, PhaseKeys> {
   const at = (t: string) => clockAt(Date.parse(t), h12);
   const short = (t: string, rough: boolean) => shortClock(Date.parse(t), h12, rough);
@@ -613,7 +617,8 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
   const busGlance = (leave: Leave) => (svc ? `${svc} ${leave.board ? short(leave.board, roughLeave(leave)) : m().now}` : m().walkNow);
 
   const goneAt = trip.gone && phase === 'heading' && trip.key && l ? (trip.plan?.board ?? null) : null;
-  let line = a.detail ? `${a.label} · ${a.detail.split(' · ')[0]}` : a.label;
+  const label = markFare(a);
+  let line = a.detail ? `${label} · ${a.detail.split(' · ')[0]}` : label;
   let glance = timedAt(a)
     ? `${a.label.split(' · ')[0]} ${short(a.departsAt!, roughly(a))}`
     : (a.quality === 'ended' && a.foot ? m().walkLabel(mins(a.foot.s)) : a.label).replace(' · ', ' ');
