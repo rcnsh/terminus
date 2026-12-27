@@ -199,9 +199,7 @@ struct WidgetFace {
                 sub: problem ?? (old ? L("Times may be out of date · tap ↻ to refresh") : card?.catchLine)
             )
         }
-        let heading = [card?.phaseText, card?.heading ?? answer.dest?.label ?? (answer.mode == "nearby" ? L("Nearby") : nil)].compactMap {
-            $0
-        }.joined(separator: " · ")
+        let heading = [card?.phaseText, card?.heading ?? answer.dest?.label].compactMap { $0 }.joined(separator: " · ")
         return WidgetFace(
             heading: heading.isEmpty ? nil : heading,
             headline: answer.title,

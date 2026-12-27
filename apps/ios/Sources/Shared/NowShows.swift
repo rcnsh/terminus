@@ -45,7 +45,7 @@ enum NowShows {
 
 extension NextAnswer {
     var plainHeading: String? {
-        card?.heading ?? (mode == "nearby" ? L("Nearby") : dest?.why == "gap-home" ? L("%@ · long gap", dest?.label ?? "") : dest?.label)
+        card?.heading ?? (dest?.why == "gap-home" ? L("%@ · long gap", dest?.label ?? "") : dest?.label)
     }
 
     var doneSub: String? {
