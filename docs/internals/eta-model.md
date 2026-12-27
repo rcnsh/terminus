@@ -34,8 +34,10 @@ beyond the language.
    API. `passingsOf` passes over a reading more than 500 m behind the last
    good one (`BACK_M`: GPS error and A1 and A2 reversing out of KRB stay
    inside it; further back is the far side of a road the line takes both
-   ways) or faster than 20 m/s, and wraps a loop's end to its start within
-   1,200 m of the two ends together. Readings over 2 minutes apart, and
+   ways) or faster than 20 m/s, until three such readings in a row agree
+   with each other (two when the last good one is over 2 minutes old, or
+   there is none yet): the bus is then taken to be there. It wraps a loop's
+   end to its start within 1,200 m of the two ends together. Readings over 2 minutes apart, and
    segments over 20 minutes (a bus out of service), count for nothing; a
    bus's last stop is its position for 20 minutes.
 2. **Segment times.** A bus's consecutive arrivals at adjacent stops of its
@@ -89,9 +91,9 @@ beyond the language.
    minimise absolute error among the weights that leave no more buses early
    than the feed's own times did (`weightGrid`, `weightsFrom`; ties go to
    the feed, and where no weight does, it picks among those leaving the
-   fewest early), then checked. Both limits hold on the days fitted on; on
-   later days early buses can drift a little past the feed's
-   (eta-backtest.md, round 7). Without history it's the corrected feed;
+   fewest early), then checked. Before the check, both limits hold on the
+   days fitted on; the check can then make a bus early. On later days early
+   buses can drift a little past the feed's (eta-backtest.md, round 7). Without history it's the corrected feed;
    without the feed, history.
 
 Nothing in the answer path calls it. Users see the feed's times as before.
@@ -214,7 +216,9 @@ node scripts/probes/eta_backtest.mjs --day "/tmp/day-$first.json.gz" --predictio
   --day "/tmp/day-$last.json.gz" --predictions /tmp/ae.json --out /tmp/backtest.md
 ```
 
-The predictions file must contain a JSON object with a `data` array.
+The predictions file is either the SQL API's reply as it comes (a JSON
+object with a `data` array) or JSON lines of `{t, svc, plate, stop, etaS}`,
+with `t` in epoch milliseconds.
 Each `--day` selects its own recording window and counts a cached answer
 once. With multiple days the last tests the model. Use `--walk-from`
 with a date to test each day against its preceding 28 days.
