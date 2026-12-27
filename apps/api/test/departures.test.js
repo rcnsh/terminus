@@ -376,9 +376,18 @@ test('a class days ahead steps among the buses on its day, either side of its le
 });
 
 test("on K, a class's Earlier and Later are the windows either side of its leave-by's, not overlapping it", () => {
-  for (const cls of ['2026-08-27T11:10', '2026-08-27T11:25', '2026-08-27T12:30']) {
+  for (const [cls, given] of [
+    ['2026-08-27T11:10', []],
+    ['2026-08-27T12:30', ['earlier']],
+    ['2026-08-27T22:55', ['earlier', 'later']],
+  ]) {
     const { leave, steps } = classSteps('K', 'PGP', at('2026-08-27T10:00'), at(cls));
     const end = Date.parse(leave.arrive) - rideS * 1000;
+    assert.deepEqual(
+      ['earlier', 'later'].filter((k) => steps[k]),
+      given,
+      `${cls}: the steps it gives`,
+    );
     if (steps.earlier) assert.ok(Date.parse(steps.earlier.board) < Date.parse(leave.board), `${cls}: Earlier before the leave-by`);
     if (steps.later)
       assert.ok(Date.parse(steps.later.board) >= end, `${cls}: Later from ${hhmmss(Date.parse(steps.later.board))}, after ${hhmmss(end)}`);
