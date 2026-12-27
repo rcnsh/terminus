@@ -16,6 +16,8 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,6 +91,8 @@ data class AccountState(
     val needsReimport: Boolean = false,
     val term: String? = null,
     val unplaced: List<sh.rcn.terminus.Unplaced> = emptyList(),
+    val setupPaused: Boolean = false,
+    val storedAnswers: Boolean = false,
     val setupDue: Boolean = false,
     val newAccount: NewAccount? = null,
     val accountLate: Boolean = false,
@@ -96,12 +100,20 @@ data class AccountState(
     val setupDone: Boolean = false,
     val saveNote: SaveNote? = null,
 ) {
+    val setupAnswers: Boolean
+        get() =
+            importing ||
+                profile?.let { p ->
+                    p.homeStops.isNotEmpty() || listOf("trips", "manual", "places").any { (p.json.optJSONArray(it)?.length() ?: 0) > 0 }
+                } ?: storedAnswers
+
     fun paired() = AccountState(campus = campus, sharedLink = sharedLink, setupDone = true)
 }
 
 class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
-    private val _state = MutableStateFlow(AccountState(email = store.email))
+    private val _state =
+        MutableStateFlow(AccountState(email = store.email, setupPaused = store.setupPaused, storedAnswers = store.setupAnswers))
     val state: StateFlow<AccountState> = _state
 
     private val account = SupervisorJob(viewModelScope.coroutineContext[Job])
@@ -109,6 +121,14 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch { Session.signedOut.collect { reset() } }
         viewModelScope.launch { Session.paired.collect { paired() } }
+        viewModelScope.launch {
+            state
+                .map { it.setupPaused to it.setupAnswers }
+                .distinctUntilChanged()
+                .collect { (paused, answers) ->
+                    if (store.setupPaused != paused || store.setupAnswers != answers) store.rememberSetup(paused, answers)
+                }
+        }
         viewModelScope.launch {
             MapFiles.onCampusChange({ _state.value.campus != null }, Campus::parse) { c -> _state.update { it.copy(campus = c) } }
         }
@@ -182,14 +202,31 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             late = { late -> _state.update { it.copy(accountLate = late) } },
         )
 
-    fun start(onStarted: () -> Unit, onMade: () -> Unit) {
-        if (_state.value.busy || _state.value.newAccount != null) return
+    fun pauseSetup() {
+        val current = state.value
+        if (current.leaving != null || (current.newAccount == null && !store.anonymousSetup)) return
+        saver.flush()
+        _state.update { it.copy(setupPaused = true, message = null) }
+        store.rememberSetup(true, state.value.setupAnswers)
+    }
+
+    fun start(onStarted: () -> Unit, onMade: () -> Unit, load: suspend () -> SetupList = { setupListNow().await() }) {
+        val current = state.value
+        if (current.busy) return
+        if (current.setupPaused) {
+            _state.update { it.copy(setupPaused = false, message = null) }
+            store.rememberSetup(false, current.setupAnswers)
+            onStarted()
+            return
+        }
+        if (current.newAccount != null || store.paired) return
         Waits.begin(Wait.StartTapFrame)
         Waits.begin(Wait.StartTap)
         Waits.begin(Wait.AccountReady)
         _state.update { it.copy(busy = true, message = null) }
         viewModelScope.launch {
-            val list = setupListNow().await()
+            val list = load()
+            if (store.paired || !state.value.busy || state.value.signIn != null) return@launch
             onAccount = onMade
             _state.update { it.copy(busy = false, campus = list.campus, profile = ProfileDoc(list.profile)) }
             maker.start()
@@ -205,12 +242,15 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun makeAccount(): Boolean {
         val made = store.tokenRoom.before { Api(null).anon(deviceName()) }
         saver.accountMade(made.token)
-        if (!withContext(Dispatchers.IO) { store.startWith(made.token) }) return false
+        if (!withContext(Dispatchers.IO) { store.startWith(made.token) { state.value.let { it.setupPaused to it.setupAnswers } } })
+            return false
+        if (store.token != made.token) return false
         Waits.drawn(listOfNotNull(Waits.begun(Wait.AccountReady)))
         onAccount?.invoke()
         onAccount = null
         val got =
             made.profile ?: runCatching { Api(made.token).profile() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+        if (store.token != made.token) return false
         if (got != null) {
             val doc = ProfileDoc(got.json)
             val shown = saver.adopt(doc, got.version, made.token)
@@ -420,6 +460,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun importDone() {
+        if (state.value.setupPaused) store.rememberSetup(true, state.value.setupAnswers)
         saver.held = false
         saver.flush()
     }
@@ -522,7 +563,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val endedOurs = held != null && held == store.token && p.outcome != "choose" && p.outcome != "created"
         if (!endedOurs || p.email == null) return Session.giveBack(getApplication(), token)
         leaveSignIn()
-        signedIn(token, p.email, onSignedIn)
+        signedIn(token, p.email, p.outcome, onSignedIn)
     }
 
     private fun leaveSignIn() {
@@ -552,6 +593,19 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(busy = true, message = null) }
         startJob =
             attempt({ it.copy(busy = false) }) {
+                if (state.value.setupPaused) {
+                    maker.awaitCurrent()
+                    importJob?.join()
+                    if (store.anonymousSetup && saver.saving) {
+                        saver.flush()
+                        saver.settled()
+                        val failed = state.value.saveNote as? SaveNote.NotSaved
+                        if (failed != null || saver.saving || !store.anonymousSetup) {
+                            _state.update { it.copy(busy = false, message = failed?.why ?: L.s(R.string.something_wrong)) }
+                            return@attempt
+                        }
+                    }
+                }
                 anonToken = store.token
                 val r = store.tokenRoom.before { api().signInStart(email.trim(), deviceName()) }
                 request = r
@@ -608,7 +662,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(signIn = SignIn.Choose(email), busy = false) }
             return
         }
-        signedIn(token, email, onSignedIn)
+        signedIn(token, email, outcome, onSignedIn)
     }
 
     fun choose(keepPhone: Boolean, onSignedIn: () -> Unit) {
@@ -628,11 +682,12 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 return@attempt leaveQuestion()
             }
             merging = false
-            signedIn(token, email, onSignedIn)
+            signedIn(token, email, if (keepPhone) "moved-setup" else "signed-in", onSignedIn)
         }
     }
 
-    private fun signedIn(token: String, email: String, onSignedIn: () -> Unit) {
+    private fun signedIn(token: String, email: String, outcome: String?, onSignedIn: () -> Unit) {
+        val unfinished = store.anonymousSetup && (outcome == "added-email" || outcome == "moved-setup")
         approvedToken = null
         anonToken = null
         endAccount()
@@ -650,8 +705,8 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                         delay(1_000)
                         runCatching { Api(token).me() }.getOrNull()
                     }
-            store.needsSetup = me?.needsSetup == true
-            store.setupUnknown = me == null
+            store.needsSetup = unfinished || me?.needsSetup == true
+            store.setupUnknown = !unfinished && me == null
             _state.update { it.copy(signIn = null, busy = false, email = email) }
             refresh()
             onSignedIn()

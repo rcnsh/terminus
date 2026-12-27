@@ -1,5 +1,17 @@
 import { IN_OUT, arriving, ghostOf, leaving, move, moveEach, whenStill } from '../assets/motion.js';
-import { Skeleton, html, reducedMotion, widthOf, useEffect, useLayoutEffect, useMemo, useRef, useState, useStore } from '../assets/ui.js';
+import {
+  Skeleton,
+  html,
+  reducedMotion,
+  store,
+  widthOf,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useStore,
+} from '../assets/ui.js';
 import { browserHour12, dropTiming, inkOn, startTiming, t } from './dom.js';
 import {
   campus,
@@ -28,10 +40,11 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const STEPS = [Welcome, Home, TimetableStep, Apps];
 
 const stepInHistory = () => history.state?.setupStep ?? 0;
+const setupDepth = () => stepInHistory() + (history.state?.setupFirst ? 1 : 0);
 const pushStep = (step) => history.pushState({ ...history.state, setupStep: step }, '');
 let unwinding = null;
 export function dropSteps() {
-  const steps = stepInHistory();
+  const steps = setupDepth();
   if (!steps) return;
   if (!unwinding) {
     unwinding = new Promise((done) => window.addEventListener('popstate', done, { once: true })).then(() => (unwinding = null));
@@ -42,7 +55,7 @@ export function dropSteps() {
 
 let isOver = true;
 window.addEventListener('popstate', () => isOver && dropSteps());
-window.addEventListener('pageshow', (e) => e.persisted && isOver && stepInHistory() && location.reload());
+window.addEventListener('pageshow', (e) => e.persisted && isOver && setupDepth() && location.reload());
 
 const shown = (err) => Object.assign(err, { shown: true });
 const quietly = (work) => work.catch((err) => err.shown || toast(err.message, { error: true }));
@@ -133,7 +146,7 @@ function stepArrives(page, { d, buttons, hadBack }) {
   if (!hadBack) move(actions.querySelector('.ob-back'), arriving(-12), { lasts: 260 });
 }
 
-export function Onboarding({ onDone, account = { status: 'ready' }, ready = async () => {}, arriving: fromSignIn = false }) {
+export function Onboarding({ onDone, draft, onBack, account = { status: 'ready' }, ready = async () => {}, arriving: fromSignIn = false }) {
   const [step, setStep] = useState({ n: 0, dir: 1 });
   const [leaving, setLeaving] = useState(false);
   const [startedBy, setStartedBy] = useState(null);
@@ -147,7 +160,8 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   const justStepped = useRef(false);
   const holding = useRef(null);
   const said = useRef(null);
-  const [plan, setPlan] = useState(planSaved);
+  const [plans] = useState(() => (draft ? (draft.plan ??= store(planSaved())) : store(planSaved())));
+  const plan = useStore(plans);
   const importing = useRef(false);
   const { n } = step;
   const shownStep = useRef(n);
@@ -203,8 +217,8 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   };
 
   const go = (to, d) => {
-    stepped.current = { d, buttons: buttonsOf(page.current), hadBack: shownStep.current > 0 };
-    stepLeaves(page.current, d, to === 0);
+    stepped.current = { d, buttons: buttonsOf(page.current), hadBack: Boolean(onBack) || shownStep.current > 0 };
+    stepLeaves(page.current, d, !onBack && to === 0);
     justStepped.current = true;
     clearTimeout(holding.current);
     holding.current = setTimeout(() => (justStepped.current = false), DOUBLE_TAP_MS);
@@ -213,7 +227,9 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
 
   const showStepInHistory = () => {
     const to = stepInHistory();
-    if (ending.current || to === shownStep.current) return;
+    if (ending.current) return;
+    if (onBack && !history.state?.setupFirst) return onBack();
+    if (to === shownStep.current) return;
     if (to > shownStep.current) history.go(shownStep.current - to);
     else go(to, -1);
   };
@@ -221,7 +237,8 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   onPop.current = showStepInHistory;
 
   const goBack = () => {
-    if (justStepped.current) return;
+    if (justStepped.current || ending.current) return;
+    if (n === 0) return history.back();
     const isOnEntry = stepInHistory() === n;
     go(n - 1, -1);
     if (isOnEntry) history.back();
@@ -235,14 +252,15 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
       pushStep(n + 1);
       go(n + 1, 1);
     },
-    back: n > 0 ? goBack : null,
+    back: n > 0 || onBack ? goBack : null,
+    draft,
     isSecondTap: () => justStepped.current,
     haveAccount,
     waitForAccount,
     saysWait,
     said,
     plan,
-    changePlan: (change) => setPlan((was) => ({ ...was, ...change })),
+    changePlan: (change) => plans.set((was) => ({ ...was, ...change })),
     importing,
     isStarting: startedBy === 'last',
     saysStarting: isSlow && startedBy === 'last',
@@ -252,10 +270,11 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   };
 
   useLayoutEffect(() => {
+    if (onBack) history.pushState({ ...history.state, setupFirst: true, setupStep: 0 }, '');
     if (fromSignIn) setupArrives(section.current);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const popped = () => onPop.current();
     isOver = false;
     const restored = history.scrollRestoration;
@@ -360,8 +379,9 @@ function Actions({ nav, next = t('Continue'), isLater = false, onNext }) {
 }
 
 function Welcome({ nav }) {
-  const [picked, setPicked] = useState(null);
-  const shown = picked ?? (browserHour12() ? '12' : '24');
+  const [picked, setPicked] = useState(nav.draft?.clock ?? null);
+  const saved = profile.get()?.clock;
+  const shown = picked ?? (saved === '12' || saved === '24' ? saved : browserHour12() ? '12' : '24');
   return html`
     <${Heading} text=${t('Welcome to terminus')} sub=${t('It tells you when to leave for class, and which bus to catch.')} />
     <fieldset class="theme-choice ob-clock">
@@ -369,13 +389,16 @@ function Welcome({ nav }) {
       ${CLOCKS().map(
         (c) => html`
           <label class="check" key=${c.value}>
-            <input type="radio" name="ob-clock" value=${c.value} checked=${shown === c.value} onChange=${() => setPicked(c.value)} />
+            <input type="radio" name="ob-clock" value=${c.value} checked=${shown === c.value} onChange=${() => {
+              if (nav.draft) nav.draft.clock = c.value;
+              setPicked(c.value);
+            }} />
             ${' '}${t('{0} ({1})', c.label, c.eg)}
           </label>
         `,
       )}
     </fieldset>
-    <${Actions} nav=${nav} next=${t('Get started')} onNext=${picked ? () => saveSoon((x) => (x.clock = picked)) : undefined} />
+    <${Actions} nav=${nav} next=${t('Get started')} onNext=${picked && picked !== saved ? () => saveSoon((x) => (x.clock = picked)) : undefined} />
   `;
 }
 
@@ -402,7 +425,7 @@ function TimetableStep({ nav }) {
     setMsg(null);
   };
   const runImport = async (link) => {
-    if (importing.current || !link || link === imported) return;
+    if (importing.current || isImporting || !link || link === imported) return;
     importing.current = true;
     changePlan({ isImporting: true });
     setMsg(null);
@@ -514,13 +537,24 @@ function Home({ nav }) {
   const residences = useMemo(() => residencesByName(c), [c]);
   const home = profile.get().home;
   const current = home?.stops ?? [];
-  const [stop, setStop] = useState(current[0] ?? '');
-  const [walk, setWalk] = useState(String(profile.get().homeWalkMin ?? 5));
-  const [picked, setPicked] = useState(
-    () => (home && 'residence' in home ? residenceFor(home) : residences.find((r) => r.stops[0] === current[0])) ?? null,
+  const previous = nav.draft?.home;
+  const [stop, setStop] = useState(previous?.stop ?? current[0] ?? '');
+  const [walk, setWalk] = useState(previous?.walk ?? String(profile.get().homeWalkMin ?? 5));
+  const [picked, setPicked] = useState(() =>
+    previous
+      ? previous.picked
+      : ((home && 'residence' in home ? residenceFor(home) : residences.find((r) => r.stops[0] === current[0])) ?? null),
   );
-  const [mode, setMode] = useState(picked ? 'hall' : current.length ? 'off' : null);
-  const [pickedHere, setPickedHere] = useState(false);
+  const [mode, setMode] = useState(previous ? previous.mode : picked ? 'hall' : current.length ? 'off' : null);
+  const [pickedHere, setPickedHere] = useState(previous?.pickedHere ?? false);
+  useLayoutEffect(() => {
+    if (nav.draft) nav.draft.home = { stop, walk, picked, pickedHere, mode };
+  }, [stop, walk, picked, pickedHere, mode]);
+  const choice = useRef(null);
+  useEffect(() => {
+    if (nav.draft && !previous) nav.draft.homeSaved ??= choice.current.key;
+    return () => nav.draft && nav.draft.homeSaved !== choice.current.key && choice.current.save();
+  }, []);
   const picker = useRef(null);
   const firstMode = useRef(mode);
   useEffect(() => {
@@ -553,6 +587,19 @@ function Home({ nav }) {
   const asSaved = picked && !pickedHere && [...picked.stops].sort().join() === [...current].sort().join();
   const pickedStops = asSaved ? current : picked?.stops;
   const yours = picked ? pickedStops : stop ? [stop] : [];
+  const key = [picked?.code ?? '', picked ? '' : stop, walk].join();
+  choice.current = {
+    key,
+    save() {
+      if (nav.draft) nav.draft.homeSaved = key;
+      saveSoon((x) => {
+        const v = walk.trim() === '' ? NaN : Number(walk);
+        if (picked) x.home = { stops: [...pickedStops], residence: picked.code };
+        else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax), residence: null };
+        if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
+      });
+    },
+  };
   return html`
     <${Heading} text=${t('Where your day starts')} sub=${t('Only your bus stops are saved.')} />
     ${
@@ -598,16 +645,7 @@ function Home({ nav }) {
       <span id="ob-walk-unit">${t('minutes')}</span>
     </div>
     <p class="hint">${t('Used when the app does not have your location.')}</p>
-    <${Actions}
-      nav=${nav}
-      onNext=${() =>
-        saveSoon((x) => {
-          const v = walk.trim() === '' ? NaN : Number(walk);
-          if (picked) x.home = { stops: [...pickedStops], residence: picked.code };
-          else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax), residence: null };
-          if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
-        })}
-    />
+    <${Actions} nav=${nav} onNext=${choice.current.save} />
   `;
 }
 

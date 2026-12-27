@@ -981,3 +981,175 @@ test('Forward onto a step once setup is over comes straight back', async () => {
   await atHistory(() => history.forward());
   assert.equal(inHistory(), 0);
 });
+
+test('Back on the first question and a second start share the unfinished account request', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  assert.ok(s.$('.ob-back'));
+  await s.click(s.$('.ob-back'));
+  assert.ok(s.$('#login-email'));
+  assert.equal(s.heading(), null);
+  await s.tapStart();
+  assert.equal(s.accounts().length, 1);
+  await atHistory(() => history.back());
+  await landed(s);
+  assert.ok(s.$('#login-email'), 'the late reply does not take us back into setup');
+  await atHistory(() => history.forward());
+  assert.equal(s.heading(), null);
+  await s.tapStart();
+  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.accounts().length, 1);
+  assert.equal(s.puts().length, 0);
+});
+
+test('returning to the form keeps choices and an unsubmitted timetable link through a wrong code', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await landed(s);
+  await s.campus()[0].answer(CAMPUS);
+  await s.click(clock24());
+  await s.next();
+  await saved(s.puts()[0]);
+  await s.pickHome();
+  await s.next();
+  await saved(s.puts()[1], 2);
+  await typeLink(s);
+  for (let i = 0; i < 3; i++) await atHistory(() => history.back());
+  assert.equal(s.$('.signin-alt button')?.textContent, 'Resume setup');
+  await codeTyped(s, { error: 'wrong code' }, 400);
+  await s.click(s.$('#sent-step .btn.ghost'));
+  await s.tapStart();
+  assert.equal(clock24().checked, true);
+  await s.next();
+  assert.equal(chosenHome(), 1);
+  await s.next();
+  assert.equal(s.$('#ob-share').value, LINK);
+  assert.equal(s.accounts().length, 0, 'no new account after entering a code');
+});
+
+test('an anonymous creation limit still lets someone request a sign-in email after Back', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await s.accounts()[0].answer({ error: 'too many attempts' }, 429, { 'retry-after': '60' });
+  await atHistory(() => history.back());
+  assert.ok(s.$('#login-email'));
+  await codeAsked(s, { ok: true });
+  assert.equal(s.$('#sent-step').hidden, false);
+  assert.equal(s.accounts().length, 1);
+});
+
+test('a backed-out setup waits for creation and saves before sending a sign-in link', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await s.click(clock24());
+  await s.next();
+  await atHistory(() => history.back());
+  await atHistory(() => history.back());
+  const input = s.$('#login-email');
+  assert.ok(input);
+  input.value = 'a@u.nus.edu';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+  input.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await settle(20);
+  const requests = () => s.of('/api/auth/login').length;
+  assert.equal(requests(), 0);
+  await landed(s);
+  assert.equal(requests(), 0);
+  await saved(s.puts()[0]);
+  assert.equal(requests(), 1);
+});
+
+const submitEmail = async (s) => {
+  const input = s.$('#login-email');
+  input.value = 'a@u.nus.edu';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+  input.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await settle(20);
+};
+const logins = (s) => s.of('/api/auth/login').length;
+
+test('a sign-in link from a backed-out setup waits for an import tapped before the account was made', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await s.next();
+  await s.next();
+  await typeLink(s);
+  await s.click(fieldButton(s));
+  for (let i = 0; i < 3; i++) await atHistory(() => history.back());
+  await submitEmail(s);
+  await landed(s);
+  for (const put of s.puts()) await saved(put);
+  assert.equal(s.imports().length, 1);
+  assert.equal(logins(s), 0);
+  await s.imports()[0].answer({ error: 'that link has no classes' }, 400);
+  await settle(20);
+  assert.equal(logins(s), 1, 'a failed import does not stop the email');
+  assert.equal(s.$('#login-error').textContent, '');
+});
+
+test('a new email added to a backed-out setup carries on with setup, with no Back to the form', async () => {
+  for (const search of ['?next=/app/', '']) {
+    const s = await openAccount({ search });
+    await s.tapStart();
+    await landed(s);
+    await s.campus()[0].answer(CAMPUS);
+    await s.next();
+    await s.pickHome();
+    await s.next();
+    for (let i = 0; i < s.puts().length; i++) await saved(s.puts()[i], i + 1);
+    for (let i = 0; i < 3; i++) await atHistory(() => history.back());
+    const home = s.puts().at(-1).body;
+    const me = { email: 'a@u.nus.edu', anonymous: false, onboarding: null };
+    await codeTyped(s, { ok: true, me, profile: home, profileVersion: '"3"' });
+    assert.deepEqual([s.left(), s.reloads(), sessionStorage.getItem('terminus.setup')], [null, 1, 'active']);
+    const again = await openAccount({ search, me, tab: { 'terminus.setup': 'active' } });
+    await again.reads()[0].answer(home, 200, { etag: '"3"' });
+    await again.campus()[0].answer(CAMPUS);
+    await drawn();
+    assert.equal(again.heading(), 'Welcome to terminus');
+    assert.equal(again.$('.ob-back'), null);
+  }
+});
+
+test('a home chosen and left without Continue is saved on the way back to the form', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await landed(s);
+  await s.campus()[0].answer(CAMPUS);
+  await s.next();
+  await s.pickHome();
+  assert.equal(s.puts().length, 0);
+  for (let i = 0; i < 2; i++) await atHistory(() => history.back());
+  assert.ok(s.$('#login-email'));
+  assert.equal(s.puts().length, 1);
+  assert.ok(s.puts()[0].body.home.stops.length > 0);
+  await saved(s.puts()[0]);
+  await s.tapStart();
+  await s.next();
+  assert.equal(chosenHome(), 1);
+  await atHistory(() => history.back());
+  assert.equal(s.puts().length, 1, 'a saved choice is not sent again');
+});
+
+test('a clock choice alone is not setup to resume, before a reload or after', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await landed(s);
+  await s.campus()[0].answer(CAMPUS);
+  await s.click(clock24());
+  await s.next();
+  await saved(s.puts()[0]);
+  for (let i = 0; i < 2; i++) await atHistory(() => history.back());
+  assert.equal(s.$('.signin-alt .link-btn').textContent, 'Use terminus in this browser only');
+});
+
+test('an email account doing first setup has no Back to anonymous sign-in', async () => {
+  const s = await openAccount({ me: { ...EMAIL, onboarding: 'full' } });
+  await s.reads()[0].answer(MADE.profile, 200, { etag: '"0"' });
+  await s.campus()[0].answer(CAMPUS);
+  await drawn();
+  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.$('.ob-back'), null);
+});

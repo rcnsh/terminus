@@ -171,6 +171,9 @@
     <string name="friday">星期五</string>
     <string name="friday_short">周五</string>
     <string name="gap_home">空档超过这个时长就回家</string>
+    <string name="resume_setup">继续设置</string>
+    <string name="pair_discard">配对后，将放弃你在设置中填写的内容，改用另一个账户的设置。</string>
+    <string name="pair_discard_confirm">放弃并配对</string>
     <string name="get_started">开始</string>
     <string name="getting_off_at">在 %1$s 下车</string>
     <string name="go_later">今天晚些时候出发…</string>

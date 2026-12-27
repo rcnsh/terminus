@@ -15,7 +15,19 @@ import {
   t,
 } from './dom.js';
 import { Card, Message, Report } from './preview.js';
-import { Toast, campusRefused, loadCampus, loadProfile, saves, startDraft, startProfile, toast, walkSpeed } from './profile.js';
+import {
+  Toast,
+  campusRefused,
+  loadCampus,
+  loadProfile,
+  profile,
+  saves,
+  settleProfile,
+  startDraft,
+  startProfile,
+  toast,
+  walkSpeed,
+} from './profile.js';
 import { Livery } from './livery.js';
 import { perTab } from '../assets/storage.js';
 
@@ -47,6 +59,13 @@ let hasEnded = false;
 const set = (patch) => page.set((s) => ({ ...s, ...patch }));
 
 const ENDED_KEY = 'terminus.ended';
+const SETUP_KEY = 'terminus.setup';
+
+function pauseSetup() {
+  perTab.set(SETUP_KEY, 'paused');
+  set({ view: 'signin' });
+  window.scrollTo(0, 0);
+}
 
 async function sessionEnded() {
   if (!hasHeldAccount || hasEnded) return;
@@ -85,15 +104,32 @@ async function createAccount() {
 }
 
 let cameFromSignIn = false;
+let draft = null;
 
-function OtherWays({ adding, busy, error, onNoEmail }) {
+function hasProgress(doc) {
+  return draft && (draft.home?.stop || draft.plan?.get().share || doc?.home?.stops?.length || doc?.trips?.length || doc?.manual?.length);
+}
+
+async function settleSetup() {
+  await making?.catch(() => {});
+  for (;;) {
+    await settleProfile();
+    const plan = draft?.plan;
+    if (!plan?.get().isImporting) return;
+    await new Promise((done) => {
+      const stop = plan.subscribe((p) => p.isImporting || (stop(), done()));
+    });
+  }
+}
+
+function OtherWays({ adding, busy, error, onNoEmail, startLabel }) {
   return html`
     <div class="signin-other">
       <h2>${t('If no code comes')}</h2>
       ${
         adding
           ? html`<p class="signin-alt">${t('Your settings are kept. Use terminus as you are and add your email later.')}</p>`
-          : html`<p class="signin-alt"><button type="button" class="link-btn" disabled=${busy} onClick=${onNoEmail}>${t('Use terminus in this browser only')}</button></p>
+          : html`<p class="signin-alt"><button type="button" class="link-btn" disabled=${busy} onClick=${onNoEmail}>${startLabel}</button></p>
             <p class="hint small">${t('Start now and add your email later.')}</p>
             <p class="form-error" role="alert">${error}</p>
             <p class="signin-alt">${t('Or use the Android, iPhone or Mac app')}</p>
@@ -104,6 +140,8 @@ function OtherWays({ adding, busy, error, onNoEmail }) {
 }
 
 function SignIn({ adding }) {
+  const resume = hasProgress(useStore(profile));
+  const startLabel = resume ? t('Resume setup') : t('Use terminus in this browser only');
   const [step, setStep] = useState('login');
   const [turnedAway, setTurnedAway] = useState(false);
   const [email, setEmail] = useState('');
@@ -126,6 +164,7 @@ function SignIn({ adding }) {
     setError('');
     setBusy(true);
     try {
+      if (draft) await settleSetup();
       const asked = await api('/api/auth/login', {
         method: 'POST',
         body: { email: email.trim(), ...(NEXT ? { next: NEXT } : {}) },
@@ -146,7 +185,10 @@ function SignIn({ adding }) {
     setBusy(true);
     try {
       const signedIn = await api('/api/auth/code', { method: 'POST', body: { email: email.trim(), code: value } });
-      if (!NEXT || !signedIn.me || signedIn.me.onboarding === 'full') return location.reload();
+      const resumes = draft && signedIn.profile && !signedIn.profile.seen?.includes('onboarding');
+      if (resumes) perTab.set(SETUP_KEY, 'active');
+      else perTab.remove(SETUP_KEY);
+      if (resumes || !NEXT || !signedIn.me || signedIn.me.onboarding === 'full') return location.reload();
       setClockPref(signedIn.profile.clock);
       arriveSoon();
       location.replace(NEXT);
@@ -170,8 +212,12 @@ function SignIn({ adding }) {
     } finally {
       setBusy(false);
     }
-    startDraft();
-    account.set({ status: 'making' });
+    if (!draft) {
+      draft = {};
+      startDraft();
+      account.set({ status: 'making' });
+    }
+    perTab.set(SETUP_KEY, 'active');
     parts.get().signInLeaves();
     cameFromSignIn = true;
     set({ view: 'onboarding' });
@@ -216,9 +262,7 @@ function SignIn({ adding }) {
             html`<p class="signin-alt">
               <${Fill}
                 text=${t('No email? {0}', MARK)}
-                parts=${[
-                  html`<button type="button" class="link-btn" disabled=${busy} onClick=${noEmail}>${t('Use terminus in this browser only')}</button>`,
-                ]}
+                parts=${[html`<button type="button" class="link-btn" disabled=${busy} onClick=${noEmail}>${startLabel}</button>`]}
               />
             </p>`
           }
@@ -277,7 +321,7 @@ function SignIn({ adding }) {
             <button type="submit" class="btn accent wide" disabled=${busy}>${t('Sign in')}</button>
           </form>
           <p class="form-error" id="code-error" role="alert">${codeError}</p>
-          ${turnedAway && html`<${OtherWays} adding=${adding} busy=${busy} error=${error} onNoEmail=${noEmail} />`}
+          ${turnedAway && html`<${OtherWays} adding=${adding} busy=${busy} error=${error} onNoEmail=${noEmail} startLabel=${startLabel} />`}
           <p class="hint small">
             <${Fill}
               text=${t('No email after a minute? Check spam, or {0}.', MARK)}
@@ -396,7 +440,7 @@ function AccountPage() {
   if (view === 'signin') return html`<${SignIn} adding=${false} /><${Toast} />`;
   if (!p) return null;
   if (view === 'onboarding')
-    return html`<${Onboarding} onDone=${afterSetup} account=${state} ready=${haveAccount} arriving=${cameFromSignIn} /><${Toast} />`;
+    return html`<${Onboarding} onDone=${afterSetup} draft=${draft} onBack=${draft && pauseSetup} account=${state} ready=${haveAccount} arriving=${cameFromSignIn} /><${Toast} />`;
   return html`
     ${adding && html`<${SignIn} adding=${true} />`}
     <div id="app" hidden=${adding}>
@@ -406,7 +450,11 @@ function AccountPage() {
   `;
 }
 
-const afterSetup = (failed = null) => showAccount(failed, true);
+function afterSetup(failed = null) {
+  perTab.remove(SETUP_KEY);
+  draft = null;
+  showAccount(failed, true);
+}
 
 function showAccount(failed, fromSetup) {
   const { me } = page.get();
@@ -422,7 +470,7 @@ function showAccount(failed, fromSetup) {
 }
 
 async function start() {
-  if (history.state?.setupStep)
+  if (history.state?.setupStep || history.state?.setupFirst)
     await import('./onboarding.js').then(
       (o) => o.dropSteps(),
       () => {},
@@ -434,6 +482,7 @@ async function start() {
     if (err.status === 401) {
       forgetAccountHere();
       perTab.remove(ENDED_KEY);
+      perTab.remove(SETUP_KEY);
       set({ view: 'signin' });
       const warm = () => loadParts().catch(() => {});
       if (document.readyState === 'complete') warm();
@@ -446,10 +495,17 @@ async function start() {
   await Promise.all([loadProfile(), loadCampus(), loadParts()]);
   if (hasEnded) return;
   set({ me });
-  if (me.onboarding === 'full') {
+  const previous = !profile.get().seen?.includes('onboarding') && perTab.get(SETUP_KEY);
+  if (me.onboarding === 'full' || previous) {
     if (NEXT) navigator.serviceWorker?.register('/sw.js').catch(() => {});
+    if (me.anonymous) {
+      draft = {};
+      if (previous === 'paused') return pauseSetup();
+      perTab.set(SETUP_KEY, 'active');
+    }
     return set({ view: 'onboarding' });
   }
+  perTab.remove(SETUP_KEY);
   showAccount(null, false);
 }
 

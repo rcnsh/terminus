@@ -63,6 +63,98 @@ private let (first, second, third) = ("first-token", "second-token", "third-toke
         return model
     }
 
+    func testAnonymousLimitDoesNotBlockSignInOrPairing() async {
+        defer { Shared.defaults.removeObject(forKey: "quiet.anon") }
+        FakeServer.reply(anon, .init(status: 429, headers: ["retry-after": "60"]))
+        welcome.start()
+        let setup = app.starting!
+        await FakeServer.until("limited") { setup.accountFailure != nil }
+        setup.back()
+        XCTAssertGreaterThan(Quiet.until(.anon), Date())
+        XCTAssertLessThan(Quiet.until(Quiet.scope("/api/pair")), Date())
+        let model = await waiting()
+        XCTAssertNil(FakeServer.asked(start).first?.token)
+        XCTAssertEqual(FakeServer.asked(anon).count, 1)
+        model.cancel()
+        XCTAssertTrue(app.setupPaused)
+    }
+
+    func testSignInWaitsForCreationAndSavedAnswersAndContinuesSetup() async {
+        let save = "PUT /api/me/profile"
+        FakeServer.hold(anon)
+        FakeServer.hold(save)
+        defer { FakeServer.release(save) }
+        welcome.start()
+        let setup = app.starting!
+        setup.setHomeStops(["PGP"])
+        setup.back()
+        let model = SignInModel()
+        model.send("mine@u.nus.edu") {}
+        await FakeServer.until("creating") { FakeServer.waiting(anon) == 1 }
+        XCTAssertTrue(FakeServer.asked(start).isEmpty)
+        FakeServer.release(anon)
+        await FakeServer.until("saving") { FakeServer.waiting(save) == 1 }
+        XCTAssertTrue(FakeServer.asked(start).isEmpty)
+        FakeServer.reply(save, .init(status: 400))
+        FakeServer.release(save)
+        await FakeServer.until("save failed") { !model.busy }
+        XCTAssertTrue(FakeServer.asked(start).isEmpty)
+        XCTAssertEqual(setup.homeStops, ["PGP"])
+        FakeServer.reply(save, .init(body: #"{"home":{"stops":["PGP"]}}"#))
+        let retry = await waiting()
+        XCTAssertEqual(FakeServer.asked(start).map(\.token), [first])
+        FakeServer.reply(code, approved("moved-setup"))
+        retry.enter("234567") { self.done = true }
+        await FakeServer.until("signed in") { done }
+        XCTAssertTrue(app.needsSetup)
+        XCTAssertFalse(app.setupPaused)
+        XCTAssertFalse(app.anonymous)
+    }
+
+    func testSignInFirstFetchesAProfileThatDidNotComeWithTheAccount() async {
+        let save = "PUT /api/me/profile"
+        FakeServer.reply(anon, .init(status: 201, body: #"{"token":"\#(first)"}"#))
+        FakeServer.reply(FakeServer.profile, .init(status: 500))
+        welcome.start()
+        let setup = app.starting!
+        setup.setHomeStops(["PGP"])
+        await FakeServer.until("no profile") { setup.accountFailure != nil }
+        setup.back()
+        FakeServer.reply(FakeServer.profile, .init(body: "{}"))
+        FakeServer.reply(save, .init(body: #"{"home":{"stops":["PGP"]}}"#))
+        let model = SignInModel()
+        model.send("mine@u.nus.edu") {}
+        await FakeServer.until("answered") { !model.busy }
+        XCTAssertEqual(FakeServer.asked(save).count, 1)
+        XCTAssertEqual(FakeServer.asked(start).map(\.token), [first])
+        XCTAssertEqual(FakeServer.asked(anon).count, 1)
+        model.cancel()
+    }
+
+    func testASignInLeftForSetupDoesNotReplaceItsAnswers() async {
+        defer { Shared.defaults.removeObject(forKey: "quiet.anon") }
+        FakeServer.reply(anon, .init(status: 429, headers: ["retry-after": "60"]))
+        welcome.start()
+        let setup = app.starting!
+        await FakeServer.until("limited") { setup.accountFailure != nil }
+        setup.back()
+        let model = await waiting()
+        FakeServer.hold(code)
+        FakeServer.reply(code, approved("created"))
+        model.enter("234567") { self.done = true }
+        await FakeServer.until("the code is out") { FakeServer.waiting(code) == 1 }
+        model.cancel()
+        welcome.start()
+        setup.setHomeStops(["PGP"])
+        FakeServer.release(code)
+        await FakeServer.until("ended") { !FakeServer.asked(with: third).isEmpty }
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(with: third), ["POST /api/auth/logout"])
+        XCTAssertTrue(app.starting === setup)
+        XCTAssertEqual(setup.homeStops, ["PGP"])
+        XCTAssertFalse(done)
+    }
+
     private func adding() async -> SignInModel {
         app.signedIn(token: first, anonymous: true)
         await FakeServer.quiet()

@@ -25,7 +25,6 @@ struct SetupHomeStep: View {
 private struct SetupHomePicker: View {
     let model: OnboardingModel
     let campus: Campus
-    @State private var offCampus: Bool?
     @State private var all = false
     @State private var seen = false
     @Environment(\.accessibilityReduceMotion) private var still
@@ -41,7 +40,7 @@ private struct SetupHomePicker: View {
     var body: some View {
         let stops = model.homeStops
         let residence = model.residence
-        let off = offCampus ?? (!stops.isEmpty && residence == nil)
+        let off = model.offCampus ?? (!stops.isEmpty && residence == nil)
         let common = campus.residences.filter { $0.common == true }
         let (shown, collapsed) = others(chosen: residence)
         let cells = shown.map(Cell.residence) + (collapsed ? [.more] : []) + [.off]
@@ -99,7 +98,7 @@ private struct SetupHomePicker: View {
         switch c {
         case .residence(let r):
             SetupChoiceTile(selected: residence == r && !off, id: "home.\(r.code)") {
-                offCampus = false
+                model.offCampus = false
                 model.setResidence(r)
             } content: {
                 Text(r.name)
@@ -124,7 +123,7 @@ private struct SetupHomePicker: View {
             }
         case .off:
             SetupChoiceTile(selected: off, id: "home.off") {
-                offCampus = true
+                model.offCampus = true
             } content: {
                 Text(L("Off campus, or I'll pick a stop"))
                     .font(.subheadline.weight(.semibold))

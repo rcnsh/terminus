@@ -31,6 +31,30 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Get started"].waitForExistence(timeout: 5))
     }
 
+    func testBackToWelcomeAndResume() {
+        for (lang, theme) in [("en", "light"), ("zh", "dark")] {
+            let app = XCUIApplication.terminus(lang: lang, theme: theme)
+            app.launch()
+            start(app)
+            let back = app.buttons["setup.back"]
+            XCTAssertTrue(back.waitForExistence(timeout: 10))
+            back.tap()
+            XCTAssertTrue(app.buttons["welcome.signIn"].waitForExistence(timeout: 5))
+            XCTAssertEqual(app.buttons["welcome.start"].label, lang == "en" ? "Get started" : "开始")
+            start(app)
+            XCTAssertTrue(app.buttons["home.PGP"].waitForExistence(timeout: 10))
+            app.buttons["home.PGP"].tap()
+            back.tap()
+            XCTAssertTrue(app.buttons["welcome.pair"].waitForExistence(timeout: 5))
+            XCTAssertEqual(app.buttons["welcome.start"].label, lang == "en" ? "Resume setup" : "继续设置")
+            shot("welcome-resume-\(lang)", app)
+            start(app)
+            XCTAssertTrue(app.steppers["home.walk"].waitForExistence(timeout: 10))
+            shot("setup-resumed-\(lang)", app)
+            app.terminate()
+        }
+    }
+
     func testGetStartedThroughSetup() {
         let app = XCUIApplication.terminus(lang: "en", theme: "light")
         app.launch()

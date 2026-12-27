@@ -107,6 +107,7 @@ import sh.rcn.terminus.codeEdit
 
 @Composable
 internal fun WelcomeScreen(
+    resume: Boolean,
     busy: Boolean,
     message: String?,
     onShown: () -> Unit,
@@ -182,7 +183,10 @@ internal fun WelcomeScreen(
                     modifier = Modifier.pressed(start).fillMaxWidth().heightIn(min = 52.dp),
                     interactionSource = start,
                 ) {
-                    Text(if (busy) stringResource(R.string.starting) else stringResource(R.string.get_started))
+                    Text(
+                        if (busy) stringResource(R.string.starting)
+                        else stringResource(if (resume) R.string.resume_setup else R.string.get_started)
+                    )
                 }
                 Spacer(Modifier.height(12.dp))
                 LineButton(
@@ -194,7 +198,7 @@ internal fun WelcomeScreen(
                     Text(stringResource(R.string.sign_in))
                 }
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onPair) { Text(stringResource(R.string.pair_instead)) }
+                    TextButton(onClick = onPair, enabled = !busy) { Text(stringResource(R.string.pair_instead)) }
                     TextButton(onClick = { ctx.openWeb("${BuildConfig.LINK_BASE}/privacy") }) {
                         Text(stringResource(R.string.privacy), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

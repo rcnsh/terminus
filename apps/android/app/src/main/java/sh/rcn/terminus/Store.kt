@@ -236,7 +236,7 @@ class Store(context: Context) {
             synchronized(Store) {
                 prefs.edit(commit = true) {
                     if (value == null) remove(KEY_TOKEN) else putString(KEY_TOKEN, encrypt(value))
-                    if (value != cached) (ANSWER_KEYS + KEY_PUSH).forEach { remove(it) }
+                    if (value != cached) (ANSWER_KEYS + KEY_PUSH + KEY_PAUSED + KEY_ANSWERS).forEach { remove(it) }
                 }
                 if (value != cached) dayAt = null
                 cached = value
@@ -248,24 +248,61 @@ class Store(context: Context) {
 
     val tokenRoom = TokenRoom(freeBytes = { app.dataDir.usableSpace }, makeKey = { key() })
 
-    fun startWith(made: String): Boolean =
+    val anonymousSetup: Boolean
+        get() = paired && anonymous && needsSetup
+
+    val setupPaused: Boolean
+        get() = anonymousSetup && prefs.getBoolean(KEY_PAUSED, false)
+
+    val setupAnswers: Boolean
+        get() = anonymousSetup && prefs.getBoolean(KEY_ANSWERS, false)
+
+    fun rememberSetup(paused: Boolean, answers: Boolean) =
+        synchronized(Store) {
+            if (anonymousSetup)
+                prefs.edit {
+                    putBoolean(KEY_PAUSED, paused)
+                    putBoolean(KEY_ANSWERS, answers)
+                }
+        }
+
+    fun startWith(made: String, setup: () -> Pair<Boolean, Boolean> = { false to false }): Boolean =
         synchronized(Store) {
             if (token != null) return@synchronized false
-            token = made
-            email = null
-            anonymous = true
-            needsSetup = true
+            val (paused, answers) = setup()
+            install(made, anonymous = true, paused, answers)
             true
         }
 
-    fun pairWith(paired: String) =
+    fun pairWith(paired: String): String? =
         synchronized(Store) {
-            token = paired
-            email = null
-            anonymous = false
-            needsSetup = false
-            setupUnknown = false
+            val previous = token?.takeIf { anonymousSetup }
+            install(paired, anonymous = false)
+            previous
         }
+
+    private fun install(value: String, anonymous: Boolean, paused: Boolean = false, answers: Boolean = false) {
+        val undo = prefs.edit().putString(KEY_TOKEN, prefs.getString(KEY_TOKEN, null)).putString(KEY_EMAIL, email)
+        for (key in listOf(KEY_ANON, KEY_NEEDS_SETUP, KEY_SETUP_UNKNOWN, KEY_PAUSED, KEY_ANSWERS)) {
+            if (prefs.contains(key)) undo.putBoolean(key, prefs.getBoolean(key, false)) else undo.remove(key)
+        }
+        val edit =
+            prefs.edit().putString(KEY_TOKEN, encrypt(value)).apply {
+                (ANSWER_KEYS + KEY_PUSH + KEY_EMAIL).forEach { remove(it) }
+                putBoolean(KEY_ANON, anonymous)
+                putBoolean(KEY_NEEDS_SETUP, anonymous)
+                putBoolean(KEY_SETUP_UNKNOWN, false)
+                putBoolean(KEY_PAUSED, paused)
+                putBoolean(KEY_ANSWERS, answers)
+            }
+        if (!edit.commit()) {
+            undo.commit()
+            throw TokenNotKept(full = true)
+        }
+        dayAt = null
+        cached = value
+        loaded = true
+    }
 
     fun saveAnswer(json: JSONObject, fetchedAtMs: Long, sentWith: String, askedAtMs: Long = fetchedAtMs): NextAnswer? {
         val answer = NextAnswer.parse(json)
@@ -546,6 +583,8 @@ class Store(context: Context) {
         private const val KEY_DEST_USE = "destination-uses"
         private const val KEY_ADDED = "added-places"
         private const val KEY_LEAVE_NOTIFIED = "leave-notified"
+        private const val KEY_PAUSED = "setup-paused"
+        private const val KEY_ANSWERS = "setup-answers"
         private const val KEY_NEEDS_SETUP = "needs-setup"
         private const val KEY_SETUP_UNKNOWN = "setup-unknown"
         private const val KEY_EMAIL = "email"

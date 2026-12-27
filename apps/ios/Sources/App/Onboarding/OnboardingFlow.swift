@@ -42,6 +42,15 @@ struct OnboardingFlow: View {
             }
             if model.profile == nil {
                 loading
+                if model.canGoBack {
+                    HStack {
+                        SetupBack(model: model)
+                        Spacer()
+                    }
+                    .column(gutter: 20)
+                    .padding(.top, 10)
+                    .padding(.bottom, 8)
+                }
             } else {
                 ZStack {
                     page
@@ -69,6 +78,7 @@ struct OnboardingFlow: View {
         .background { Color.page.ignoresSafeArea().arrives(lasts: 1, starts: Motion.rootHoldMs, curve: .linear) }
         .stages(arriving: arriving)
         .environment(\.pressShrinks, true)
+        .onAppear { AppModel.shared.trackSetup(model) }
         .task { if model.profile == nil { await model.load() } }
     }
 
@@ -299,6 +309,19 @@ private struct SetupAccountFailed: View {
     }
 }
 
+private struct SetupBack: View {
+    let model: OnboardingModel
+
+    var body: some View {
+        Button(L("Back")) { if model.taps.taken() { model.back() } }
+            .font(.body.weight(.semibold))
+            .padding(.horizontal, 12)
+            .frame(minHeight: 52)
+            .disabled(model.importing)
+            .accessibilityIdentifier("setup.back")
+    }
+}
+
 private struct SetupBar: View {
     let model: OnboardingModel
     @Environment(\.accessibilityReduceMotion) private var still
@@ -312,13 +335,9 @@ private struct SetupBar: View {
         let label =
             later ? L("I'll do this later") : !last ? L("Continue") : leaving ? L("Starting…") : L("Start using terminus")
         HStack(spacing: 8) {
-            if step > 0 {
-                Button(L("Back")) { if model.taps.taken() { model.back() } }
-                    .font(.body.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 52)
+            if model.canGoBack {
+                SetupBack(model: model)
                     .disabled(leaving)
-                    .accessibilityIdentifier("setup.back")
                     .transition(Drift(x: -12))
             }
             Button {
@@ -342,7 +361,7 @@ private struct SetupBar: View {
             .accessibilityIdentifier(later ? "setup.later" : "setup.next")
         }
         .frame(minHeight: 52)
-        .animation(still ? nil : Motion.out(260), value: step > 0)
+        .animation(still ? nil : Motion.out(260), value: model.canGoBack)
     }
 }
 

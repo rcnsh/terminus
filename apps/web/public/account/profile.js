@@ -293,6 +293,11 @@ function sendSave() {
   return batch.done;
 }
 
+export async function settleProfile() {
+  sendWaiting();
+  while (!noAccount && busy()) await (importing ? importing.catch(() => {}) : sendSave());
+}
+
 export function saveSoon(change) {
   awaited.add(change);
   keeping.add(change);

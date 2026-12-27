@@ -11,6 +11,17 @@ class QuietTest {
     private val outdated = OutdatedGate { now }
 
     @Test
+    fun anAnonymousLimitLeavesSignInAndPairingAvailable() {
+        quiet.after("/api/auth/anon", "30")
+        assertTrue(quiet.blocked("/api/auth/anon"))
+        for (path in listOf("/api/auth/app/start", "/api/auth/app/poll", "/api/pair/check", "/api/pair")) assertFalse(quiet.blocked(path))
+        now += 30_000
+        assertFalse(quiet.blocked("/api/auth/anon"))
+        quiet.after("/api/me/next", "60")
+        assertTrue(quiet.blocked("/api/auth/anon"))
+    }
+
+    @Test
     fun aSignInLimitHoldsBackOnlySignIn() {
         quiet.after("/api/auth/app/start", "60")
         assertTrue(quiet.blocked("/api/auth/app/poll"))
