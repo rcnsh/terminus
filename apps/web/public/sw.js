@@ -521,7 +521,8 @@ async function networkFirst(req, event) {
   const pressBefore = lastPressKept.get(key);
   const copyHere = async () => {
     const copy = await cache.match(key);
-    return !undecided && copy?.headers.get(WHOSE) === mark && (await isCurrent(mark)) ? copy : null;
+    const isOurs = copy?.headers.get(WHOSE) === mark && (await isCurrent(mark));
+    return isOurs && !undecided ? copy : null;
   };
   const network = (async () => {
     const res = await fetch(req);
