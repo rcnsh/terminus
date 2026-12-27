@@ -700,7 +700,7 @@ async function runChecks(env: Env, nowMs: number): Promise<void> {
     feedUp = state.up && !state.failures;
     if (beta && !state.up) {
       console.error('beta: NUS feed down', state.reason);
-      logCronError(env, 'feed down');
+      logCronError(env, 'feed down', failureReason(state.reason ?? 'the latest check answered, so not yet back up'));
     }
   });
   await step('public feed', () => checkPublicFeed(env, nowMs, beta ? sawTrip(env, 'lta', nowMs) : undefined));

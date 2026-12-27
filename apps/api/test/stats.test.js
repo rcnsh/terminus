@@ -90,6 +90,32 @@ test('a stack frame keeps its offset, which is what symbolicates it', () => {
   assert.equal(scrub('call me on + 6591234567'), 'call me on + <number>', 'and always from a message');
 });
 
+test('a crash report loses the addresses in it, and keeps times, symbols and versions', () => {
+  for (const [said, kept] of [
+    ['Failed to connect to /104.21.5.9:443', 'Failed to connect to /<ip>:443'],
+    ['no route to 192.168.1.23.', 'no route to <ip>.'],
+    ['https://10.0.0.1/api/me?x=1', 'https://<ip>/api/me'],
+    ['connect to [2404:6800:4003:c00::64]:443', 'connect to [<ip>]:443'],
+    ['terminus.run/2606:4700:3030:0:0:0:6815:509 (port 443)', 'terminus.run/<ip> (port 443)'],
+    ['from /2404:6800:4003:c00:0:0:0:64:50412', 'from /<ip>'],
+    ['host:2404:6800::1 is down', 'host:<ip> is down'],
+    ['fe80::1c2d:3e4f%en0 and ::1', '<ip>%en0 and <ip>'],
+    ['via ::ffff:10.0.0.1', 'via <ip>'],
+  ])
+    assert.equal(scrub(said), kept);
+  for (const same of [
+    'late at 09:41:07 on 2026-12-28T09:41:07.123+08:00',
+    'std::vector<int>::at and a::b::c and ::abort and dead::beef()',
+    'cafe::add::face() in Swift.Array::subscript',
+    'terminus 3.12.2 on 26.1, build 1.2.3.4.5, 999.1.2.3',
+    'app.js:10:5 and main.kt:42',
+    'aa:bb:cc:dd:ee:ff',
+  ])
+    assert.equal(scrub(same), same);
+  const frame = '7   Terminus   0x00000001002244b1 $s8Terminus3FooV::bar + 1234567';
+  assert.equal(scrubStack(frame), frame);
+});
+
 test('bare frames alike, the message tells two crashes apart', async () => {
   const stack = (t) => `CoreFoundation +0x${t} (0x18f96b8ec)\nlibobjc.A.dylib +0x1e390 (0x18f6e8390)\nTerminus +0x298a94 (0x1004aca94)`;
   const main = await fingerprintOf('ios', 'NSInternalInconsistencyException', 'Call must be made on main thread', stack('c38ec'));
@@ -115,6 +141,11 @@ test('the same crash gets the same fingerprint, whatever its line numbers', asyn
     await fingerprintOf('web', 'TypeError', 'index 3', ''),
     await fingerprintOf('web', 'TypeError', 'index 4', ''),
     'no stack: the message without its numbers',
+  );
+  assert.equal(
+    await fingerprintOf('ios', 'EXC_BAD_ACCESS', 'bad pointer 0x7ffee4a1b', ''),
+    await fingerprintOf('ios', 'EXC_BAD_ACCESS', 'bad pointer 0x16fdc2f0', ''),
+    'nor its addresses',
   );
 });
 

@@ -11,10 +11,22 @@ const STACK_MAX = 3000;
 const STACK_LINES = 40;
 const FINGERPRINT_FRAMES = 5;
 
+const IPV4 = /(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\w|\.\d)/g;
+const MAYBE_IPV6 = /(?<!\w|\b[0-9a-f]{1,4}:|::)[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,8}(?:(?:\.\d{1,3}){3}|:\d{5})?(?![\w:])/gi;
+const ALLOCATED = /^(?:[23][0-9a-f]{3}|f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]|ff[0-9a-f]{2}|64)$/i;
+
+function isIpv6(text: string): boolean {
+  const groups = text.split(':');
+  if (!text.includes('::')) return groups.length >= 8 && groups.every(Boolean);
+  return /\d/.test(text) && (ALLOCATED.test(groups[0]) || /^::(?:\d|ffff:)/i.test(text));
+}
+
 export function scrub(text: string): string {
   return text
     .replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#"'<>]*)[?#][^\s"'<>]*/gi, '$1')
     .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<email>')
+    .replace(MAYBE_IPV6, (w) => (isIpv6(w) ? '<ip>' : w))
+    .replace(IPV4, '<ip>')
     .replace(/(\/(?:Users|home)\/|\\Users\\)[^/\\\s]+/gi, '$1<user>')
     .replace(/-?\b\d{1,3}\.\d{4,}\b/g, '<number>')
     .replace(/\b\d{6,}\b/g, '<number>')
@@ -46,7 +58,7 @@ export async function fingerprintOf(platform: string, type: string, message: str
       .replace(/\+ ?\d+\b/g, ''),
   );
   const bare = top.length > 0 && top.every((f) => BARE_FRAME.test(f));
-  const said = bare ? message.replace(/0x[0-9a-f]+/gi, '#').replace(/\d+/g, '#') : message.replace(/\d+/g, '#');
+  const said = message.replace(/0x[0-9a-f]+/gi, '#').replace(/\d+/g, '#');
   const basis = [platform, type, ...frames, ...(frames.length && !bare ? [] : [said])].join('\n');
   return shortDigest(basis, 6);
 }

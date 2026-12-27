@@ -119,7 +119,9 @@ test('the beta goes down on trips in two runs in a row, and back up after two wi
     logged.join('\n'),
   );
   assert.ok(logged.some((l) => /beta: terminus: NUS bus feed recovered/.test(l)));
-  assert.equal(ae.filter((p) => named(p).route === 'cron feed down').length, 2, 'each run while down counts on the dashboard');
+  const down = ae.filter((p) => named(p).route === 'cron feed down').map((p) => named(p).reason);
+  assert.equal(down.length, 2, 'each run while down counts on the dashboard');
+  assert.deepEqual(down, ['bus-proxy HTTP 503', 'the latest check answered, so not yet back up'], 'and says why');
 });
 
 test('a version refusal the beta saw runs the automatic update, with the fix in the beta store', async () => {

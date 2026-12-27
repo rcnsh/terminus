@@ -2440,7 +2440,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Service'],
         summary: 'Report a crash or an error in an app or the website',
         description:
-          'What broke, never who it broke for: no account, session, device or install id is asked for or kept. The message and stack are scrubbed of URL queries, email addresses, home folder names, coordinates, long numbers and token-like strings before they are kept, for three months. Each app has a switch to stop sending them. Answers 204 whether or not the report was kept (it is dropped while the operator has `errors` off).',
+          'What broke, never who it broke for: no account, session, device or install id is asked for or kept. The message and stack are scrubbed of URL queries, email addresses, home folder names, IP addresses, coordinates, long numbers and token-like strings before they are kept, for three months. Each app has a switch to stop sending them. Answers 204 whether or not the report was kept (it is dropped while the operator has `errors` off).',
         operationId: 'reportError',
         security: [],
         requestBody: jsonBody({

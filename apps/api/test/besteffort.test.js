@@ -7,6 +7,7 @@ import { cachedFetch } from '../src/feeds/edgecache.ts';
 import { noteBreakerOpen } from '../src/feeds/feedwatch.ts';
 import { loadCalendar } from '../src/timetable/calendarsync.ts';
 import { writeRow } from '../src/analytics-rows.ts';
+import { noteLost } from '../src/besteffort.ts';
 
 const errors = (ae) => ae.named('error').map((r) => r.route);
 
@@ -108,4 +109,14 @@ test('an analytics row the dataset refuses is logged once, and never throws', as
     writeRow(env, 'next', { tookMs: 2 });
   });
   assert.equal(lines.filter((l) => /analytics row next lost: Error: too many data points/.test(l)).length, 1);
+});
+
+test('why a side task failed is written without the credentials in it', async () => {
+  const ae = makeAnalytics();
+  const env = makeEnv(makeKV(), ae);
+  const lines = await collected(() =>
+    noteLost(env, 'edge cache write', new Error('refused: Bearer abc.def-123 {"token":"t0k"}'), FROZEN_NOW),
+  );
+  assert.equal(named(ae.rows('error')[0]).reason, 'Error: refused: Bearer [redacted] {"token":"[redacted]"}');
+  assert.ok(!lines.join().includes('t0k') && !lines.join().includes('abc.def'));
 });
