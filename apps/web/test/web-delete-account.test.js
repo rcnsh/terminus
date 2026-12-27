@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { page, settle } from './_dom.mjs';
+import { useLang, web } from './_web.mjs';
+
+useLang('en');
+page({ html: '<div id="root"></div>' });
+const deletes = [];
+globalThis.fetch = async (path, init) => {
+  if (init?.method !== 'DELETE') return Response.json({ keys: [] });
+  deletes.push(String(path));
+  return Response.json({ error: 'Try again later' }, { status: 503 });
+};
+const { html, render } = await web('assets/ui.js');
+const { Account } = await web('account/settings-pages.js');
+const root = document.getElementById('root');
+const press = async (text) => {
+  [...root.querySelectorAll('button')].find((b) => b.textContent === text).click();
+  await settle();
+};
+
+test('deleting an account asks in a dialog, and only Delete goes ahead', async () => {
+  render(html`<${Account} me=${{ email: 'you@u.nus.edu', anonymous: false }} />`, root);
+  await settle();
+  await press('Delete account');
+  assert.ok(root.querySelector('dialog').open);
+  await press('Cancel');
+  assert.equal(root.querySelector('dialog'), null);
+  assert.deepEqual(deletes, []);
+
+  await press('Delete account');
+  dispatchEvent(new Event('hashchange'));
+  await settle();
+  assert.equal(root.querySelector('dialog'), null, 'leaving the page closes the question');
+  assert.deepEqual(deletes, []);
+
+  await press('Delete account');
+  await press('Delete');
+  assert.equal(root.querySelector('dialog'), null);
+  assert.equal(deletes.length, 1);
+  assert.match(deletes[0], /\/api\/me$/);
+  assert.match(root.textContent, /Try again later/);
+
+  await press('Delete account');
+  await press('Delete');
+  assert.equal(deletes.length, 2, 'a failed delete can be tried again');
+  render(null, root);
+});

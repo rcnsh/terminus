@@ -159,9 +159,9 @@
     <string name="couldnt_load">Couldn\'t load</string>
     <string name="day">Day</string>
     <string name="delete">Delete</string>
-    <string name="delete_account">Delete this account</string>
-    <string name="delete_account_text">Your timetable and settings will be deleted immediately and the app will reset. Without an email on the account, they can\'t be recovered.</string>
-    <string name="delete_account_title">Delete this account?</string>
+    <string name="delete_account">Delete account</string>
+    <string name="delete_account_text">This deletes your timetable, favourites and settings on all your devices. You can\'t undo it.</string>
+    <string name="delete_account_title">Delete your account?</string>
     <string name="device_removed">Device removed. Pair again in the app.</string>
     <string name="device_removed_unused">Removed after a long time unused. Open terminus to start again.</string>
     <string name="directions_to">Directions to %1$s</string>

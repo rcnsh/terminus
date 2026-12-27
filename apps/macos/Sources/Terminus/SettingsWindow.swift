@@ -271,12 +271,12 @@ struct SettingsPaneView: View {
                     .disabled(app.deleting)
             }
             .padding(.top, 8)
-            .confirmationDialog(L("Delete this account?"), isPresented: $confirmDelete) {
+            .confirmationDialog(L("Delete your account?"), isPresented: $confirmDelete) {
                 Button(L("Delete"), role: .destructive) { app.deleteAnonymousAccount(askedIn: askedIn) }
             } message: {
                 Text(
                     L(
-                        "Your timetable and settings will be deleted immediately and this Mac will reset. Without an email on the account, they can't be recovered."
+                        "This deletes your timetable, favourites and settings on all your devices. You can't undo it."
                     ))
             }
             deleteFailure

@@ -54,8 +54,8 @@
 "Day" = "星期";
 "Default" = "默认";
 "Delete" = "删除";
-"Delete this account" = "删除这个账户";
-"Delete this account?" = "删除这个账户？";
+"Delete account" = "删除账户";
+"Delete your account?" = "删除账户？";
 "Departure reminders" = "出发提醒";
 "Dev stub on this Mac, from the simulator" = "这台 Mac 上的开发用模拟服务器，从模拟器连接";
 "Developer" = "开发者";
@@ -201,5 +201,5 @@
 "Your devices" = "你的设备";
 "Your favourites" = "你的收藏";
 "Your stops: %@." = "你的车站：%@。";
-"Your timetable and settings will be deleted immediately and the app will reset. Without an email on the account, they can't be recovered." = "你的课表和设置将被立即删除，应用会重置。由于账户未绑定邮箱，删除后无法恢复。";
+"This deletes your timetable, favourites and settings on all your devices. You can't undo it." = "你所有设备上的课表、收藏和设置都会删除，无法恢复。";
 "Your trips" = "你的行程";

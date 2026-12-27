@@ -303,9 +303,9 @@ struct SettingsAccountPane: View {
         }
         SettingsGroup {
             if app.email == nil {
-                SettingLink(title: L("Delete this account"), color: .bad, id: "settings.delete") { confirmDelete = true }
+                SettingLink(title: L("Delete account"), color: .bad, id: "settings.delete") { confirmDelete = true }
             } else {
-                SettingLink(title: L("Delete this account"), away: true, color: .bad, id: "settings.delete") {
+                SettingLink(title: L("Delete account"), away: true, color: .bad, id: "settings.delete") {
                     openInSafari("\(Api.linkBase)/account/#account")
                 }
             }
@@ -319,13 +319,13 @@ struct SettingsAccountPane: View {
                     "The app and widget will stop showing your timetable. Your account and settings are kept; sign in again with %@.",
                     app.email ?? ""))
         }
-        .alert(L("Delete this account?"), isPresented: $confirmDelete) {
+        .alert(L("Delete your account?"), isPresented: $confirmDelete) {
             Button(L("Delete"), role: .destructive) { model.deleteAccount() }
             Button(L("Cancel"), role: .cancel) {}
         } message: {
             Text(
                 L(
-                    "Your timetable and settings will be deleted immediately and the app will reset. Without an email on the account, they can't be recovered."
+                    "This deletes your timetable, favourites and settings on all your devices. You can't undo it."
                 ))
         }
         .fileExporter(

@@ -523,7 +523,7 @@ frame showing the content has been drawn.
   (`am stop-app` ends it but keeps its alarms), timed from that start.
 - **Warm** is the same process and its connections: the app opened again
   from the home screen, the tab's second visit, onboarding again after
-  "Delete this account". The app says which one each wait was, and the
+  "Delete account". The app says which one each wait was, and the
   runner refuses a cold launch that came warm. P4.now and `P4.now.fresh`
   are only ever warm: the launch has already shown that tab.
 - P5 and P5c have the map's files on the phone already. `P5.first` and

@@ -156,9 +156,9 @@
     <string name="couldnt_load">无法加载</string>
     <string name="day">星期</string>
     <string name="delete">删除</string>
-    <string name="delete_account">删除这个账户</string>
-    <string name="delete_account_text">你的课表和设置将被立即删除，应用会重置。由于账户未绑定邮箱，删除后无法恢复。</string>
-    <string name="delete_account_title">删除这个账户？</string>
+    <string name="delete_account">删除账户</string>
+    <string name="delete_account_text">你所有设备上的课表、收藏和设置都会删除，无法恢复。</string>
+    <string name="delete_account_title">删除账户？</string>
     <string name="device_removed">设备已移除。请在应用里重新配对。</string>
     <string name="device_removed_unused">因长时间未使用已被删除。打开 terminus 重新开始。</string>
     <string name="directions_to">到 %1$s 的路线</string>

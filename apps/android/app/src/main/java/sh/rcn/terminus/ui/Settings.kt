@@ -821,7 +821,7 @@ private fun AccountSection(
         } else {
             LinkRow(
                 stringResource(R.string.delete_account),
-                { ctx.openWeb("${BuildConfig.LINK_BASE}/account") },
+                { ctx.openWeb("${BuildConfig.LINK_BASE}/account/#account") },
                 away = true,
                 color = c.error,
             )
