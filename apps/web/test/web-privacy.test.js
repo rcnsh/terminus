@@ -6,6 +6,7 @@ const page = (path) => fs.readFileSync(new URL(`../public/privacy/${path}index.h
 const SUMMARY = { en: page(''), zh: page('zh/') };
 const POLICY = { en: page('policy/'), zh: page('policy/zh/') };
 const MONTHS = 'January February March April May June July August September October November December'.split(' ');
+const listing = (app) => fs.readFileSync(new URL(`../../${app}/store/listing.md`, import.meta.url), 'utf8');
 
 function entry(html, title) {
   const line = html.split('\n').find((l) => l.includes(`<strong>${title}`));
@@ -156,7 +157,6 @@ test('signing in to an existing account says what goes with the one without an e
 });
 
 test('the store listings say packed, and the account deletion link opens the section it names', () => {
-  const listing = (app) => fs.readFileSync(new URL(`../../${app}/store/listing.md`, import.meta.url), 'utf8');
   for (const app of ['ios', 'android']) {
     assert.match(listing(app), /often packed at that stop and time/);
     assert.doesNotMatch(listing(app), /often busy/);
@@ -165,4 +165,22 @@ test('the store listings say packed, and the account deletion link opens the sec
     /Account deletion URL:\*\* https:\/\/terminus\.run\/privacy\/policy\/#(\w+) \(section "([^"]+)"\)/,
   );
   assert.ok(POLICY.en.includes(`<h2 id="${id}">${section}</h2>`));
+});
+
+test('the store listings say what an email is needed for', () => {
+  for (const app of ['ios', 'android']) {
+    assert.match(listing(app), /on another device, send feedback or report a wrong answer\./);
+    assert.match(listing(app), /只有想在其他设备上使用 terminus、发送反馈或报告答案不对时才需要。/);
+    assert.match(listing(app), /only unlocks sending feedback and reporting a wrong answer/);
+    assert.doesNotMatch(listing(app), /unlocks nothing extra/);
+  }
+});
+
+test('the store listings show the ride only when the location puts you on the bus', () => {
+  for (const app of ['ios', 'android']) {
+    assert.match(listing(app), /After your bus leaves, if your location shows you're on it, terminus shows/);
+    assert.match(listing(app), /巴士开走后，如果你的位置显示你在车上，terminus 会显示/);
+    assert.doesNotMatch(listing(app), /takes it you're on it and shows/);
+    assert.doesNotMatch(listing(app), /当作你已经上车/);
+  }
 });
