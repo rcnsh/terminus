@@ -166,7 +166,8 @@ struct WidgetFace {
         }
         let old = isOld(answer, now: now)
         let card = answer.card
-        let ride = card?.phase == "riding" ? card?.ride : nil
+        let riding = card?.phase == "riding"
+        let ride = riding && !old ? card?.ride : nil
         let journey = card?.journey
         if answer.arrived || answer.mode == "rest" || answer.isFree {
             let next = card?.upcoming
@@ -204,7 +205,9 @@ struct WidgetFace {
                 sub: problem ?? (old ? L("Times may be out of date · tap ↻ to refresh") : card?.catchLine)
             )
         }
-        let heading = [card?.phaseText, card?.heading ?? answer.dest?.label ?? (answer.mode == "nearby" ? L("Nearby") : nil)].compactMap {
+        let heading = [
+            riding && old ? nil : card?.phaseText, card?.heading ?? answer.dest?.label ?? (answer.mode == "nearby" ? L("Nearby") : nil),
+        ].compactMap {
             $0
         }.joined(separator: " · ")
         return WidgetFace(
