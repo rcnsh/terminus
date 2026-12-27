@@ -17,8 +17,9 @@ internal enum class Showing {
     Setup;
 
     companion object {
-        fun of(paired: Boolean, setup: Boolean, starting: Boolean, screen: Screen): Showing =
+        fun of(paired: Boolean, setup: Boolean, starting: Boolean, screen: Screen, paused: Boolean = false): Showing =
             when {
+                paused && screen == Screen.Main -> Welcome
                 paired && !setup && screen == Screen.Main -> Tabs
                 !paired && !starting && screen == Screen.Main -> Welcome
                 screen == Screen.SignIn -> SignIn

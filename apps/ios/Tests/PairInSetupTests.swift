@@ -4,6 +4,7 @@ import XCTest
 
 private let anon = "POST /api/auth/anon"
 private let save = "PUT /api/me/profile"
+private let merge = "POST /api/auth/app/merge"
 private let checking = "POST /api/pair/check"
 private let pairing = "POST /api/pair"
 private let unregister = "DELETE /api/me/push"
@@ -58,7 +59,7 @@ private let (first, second) = ("first-token", "second-token")
 
     private func sayYes() async {
         guard let question = welcome.pendingPair else { return XCTFail("no question to say yes to") }
-        welcome.pair(question.code)
+        welcome.pair(question.code, confirmed: true)
         await FakeServer.until("paired") { TokenStore.read() == second && !welcome.pairing }
     }
 
@@ -75,6 +76,46 @@ private let (first, second) = ("first-token", "second-token")
         setup.edit { $0.walkPace = "fast" }
         await FakeServer.until("the choice is saved") { FakeServer.asked(save).count == 1 }
         XCTAssertEqual(FakeServer.asked(save).map(\.token), [first])
+    }
+
+    func testPairingFromWelcomeNeedsConsentBeforeReplacingAnswers() async throws {
+        let setup = await setupWithItsAccount()
+        setup.link = "unfinished"
+        setup.back()
+        welcome.pair("ABC234")
+        XCTAssertEqual(welcome.pendingPair?.code, "ABC234")
+        XCTAssertTrue(FakeServer.asked(pairing).isEmpty)
+        welcome.pendingPair = nil
+        XCTAssertEqual(app.token, first)
+        XCTAssertTrue(app.setupPaused)
+        await openLink()
+        XCTAssertEqual(welcome.pendingPair?.account, "b•••@u.nus.edu")
+        await sayYes()
+        await FakeServer.until("discarded") { !FakeServer.asked(merge).isEmpty }
+        let request = try XCTUnwrap(FakeServer.asked(merge).first)
+        XCTAssertEqual(request.token, second)
+        let body = try JSONDecoder().decode([String: String].self, from: Data((request.body ?? "").utf8))
+        XCTAssertEqual(body, ["anon": first, "keep": "account"])
+        XCTAssertFalse(AppModel().setupPaused)
+    }
+
+    func testAnAccountMadeAfterPairingFromWelcomeIsMergedAway() async {
+        FakeServer.hold(anon)
+        welcome.start()
+        let setup = app.starting!
+        setup.setHomeStops(["PGP"])
+        setup.back()
+        await FakeServer.until("asked") { FakeServer.waiting(anon) == 1 }
+        welcome.pair("ABC234")
+        XCTAssertNotNil(welcome.pendingPair)
+        await sayYes()
+        FakeServer.release(anon)
+        await FakeServer.until("merged") { !FakeServer.asked(merge).isEmpty }
+        XCTAssertEqual(FakeServer.asked(merge).map(\.token), [second])
+        XCTAssertEqual(TokenStore.read(), second)
+        XCTAssertFalse(app.inSetup)
+        XCTAssertFalse(app.setupPaused)
+        XCTAssertTrue(FakeServer.asked(save).isEmpty)
     }
 
     func testAYesSignsInToTheOtherAccount() async {
@@ -266,6 +307,7 @@ private let (first, second) = ("first-token", "second-token")
         TokenStore.keychain.update = { _, _ in errSecNotAvailable }
         welcome.pair("ABC234")
         await FakeServer.until("it says so") { welcome.pairError != nil }
+        XCTAssertTrue(FakeServer.asked(merge).isEmpty)
         XCTAssertEqual(welcome.pairError, L("Couldn't save. Try again."))
         XCTAssertTrue(app.inSetup)
         XCTAssertEqual(app.token, first)
@@ -289,7 +331,8 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(TokenStore.read(), second, "the account that comes late is dropped")
         XCTAssertFalse(app.inSetup)
         XCTAssertEqual(FakeServer.asked(save).count, 0)
-        XCTAssertEqual(FakeServer.asked(with: first), ["POST /api/auth/logout"], "and ended")
+        XCTAssertEqual(FakeServer.asked(merge).map(\.token), [second])
+        XCTAssertTrue(FakeServer.asked(merge).first?.body?.contains(first) == true)
     }
 
     func testAnAccountWithAnEmailStillBeingSetUpSaysItCannotBePaired() async {

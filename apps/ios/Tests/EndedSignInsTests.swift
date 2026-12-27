@@ -148,6 +148,7 @@ private let (first, second, third, fourth) = ("first-token", "second-token", "th
     }
 
     func testTheSetupAPairingTakesThePlaceOfIsEnded() async {
+        FakeServer.reply(merge, .init(status: 503))
         welcome.start()
         await FakeServer.until("setup's account") { TokenStore.read() == first }
         await FakeServer.quiet()

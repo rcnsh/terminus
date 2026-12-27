@@ -26,6 +26,9 @@
 "Finding the nearest stop…" = "正在找最近的车站…";
 "Fri" = "周五";
 "Get started" = "开始";
+"Resume setup" = "继续设置";
+"Discard and pair" = "放弃并配对";
+"Pairing will discard your setup answers and use the other account’s setup." = "配对后，将放弃你在设置中填写的内容，改用另一个账户的设置。";
 "Home" = "住处";
 "Home stop" = "家附近的车站";
 "I'll do this later" = "稍后设置";

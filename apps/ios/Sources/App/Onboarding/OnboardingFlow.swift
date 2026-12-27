@@ -69,6 +69,7 @@ struct OnboardingFlow: View {
         .background { Color.page.ignoresSafeArea().arrives(lasts: 1, starts: Motion.rootHoldMs, curve: .linear) }
         .stages(arriving: arriving)
         .environment(\.pressShrinks, true)
+        .onAppear { AppModel.shared.trackSetup(model) }
         .task { if model.profile == nil { await model.load() } }
     }
 
@@ -312,12 +313,12 @@ private struct SetupBar: View {
         let label =
             later ? L("I'll do this later") : !last ? L("Continue") : leaving ? L("Starting…") : L("Start using terminus")
         HStack(spacing: 8) {
-            if step > 0 {
+            if model.canGoBack {
                 Button(L("Back")) { if model.taps.taken() { model.back() } }
                     .font(.body.weight(.semibold))
                     .padding(.horizontal, 12)
                     .frame(minHeight: 52)
-                    .disabled(leaving)
+                    .disabled(leaving || model.importing)
                     .accessibilityIdentifier("setup.back")
                     .transition(Drift(x: -12))
             }
@@ -342,7 +343,7 @@ private struct SetupBar: View {
             .accessibilityIdentifier(later ? "setup.later" : "setup.next")
         }
         .frame(minHeight: 52)
-        .animation(still ? nil : Motion.out(260), value: step > 0)
+        .animation(still ? nil : Motion.out(260), value: model.canGoBack)
     }
 }
 

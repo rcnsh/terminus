@@ -8,6 +8,10 @@ import UserNotifications
 final class OnboardingModel {
     static let steps = 3
 
+    var offCampus: Bool?
+    var hasAnswers: Bool { !homeStops.isEmpty || !classes.isEmpty || share != nil || linkPending || !doc.places.isEmpty }
+    var canGoBack: Bool { step > 0 || AppModel.shared.anonymousSetup }
+
     var step = 0
     private(set) var forward = true
     private(set) var moved = false
@@ -52,7 +56,7 @@ final class OnboardingModel {
         if let profile = SetupFiles.profile { model.saver.open(on: profile) }
         model.campus = CampusStore.shared.inMemory?.campus
         model.syncLang()
-        Task { await model.haveAccount() }
+        model.beginAccount()
         if model.campus == nil { Task { await model.loadCampus() } }
         Task { await model.refreshAlerts() }
         return model
@@ -63,10 +67,33 @@ final class OnboardingModel {
         if account != nil, !stillIn { return false }
         if stillIn, !saver.awaitsAccount { return true }
         if let makingAccount { return await makingAccount.value }
-        let making = Task { await makeAccount() }
+        return await beginAccount().value
+    }
+
+    @discardableResult private func beginAccount() -> Task<Bool, Never> {
+        let making = Task {
+            defer { makingAccount = nil }
+            return await makeAccount()
+        }
         makingAccount = making
-        defer { makingAccount = nil }
-        return await making.value
+        return making
+    }
+
+    func resume() {
+        moved = false
+        syncLang()
+        saver.resume()
+    }
+
+    func prepareSignIn() async -> Bool {
+        if let makingAccount { _ = await makingAccount.value }
+        if account == nil { return AppModel.shared.starting === self }
+        if saver.awaitsAccount { _ = await haveAccount() }
+        guard stillIn else { return false }
+        syncLang()
+        saver.resume()
+        await saver.flush()
+        return stillIn && !saver.saving
     }
 
     private func waitForAccount() async -> Bool {
@@ -89,7 +116,12 @@ final class OnboardingModel {
                 guard AppModel.shared.starting === self else { return false }
                 let made = try await Api(token: nil).anon(name: deviceName())
                 guard AppModel.shared.starting === self else {
-                    AppModel.shared.giveUp(made.token)
+                    let app = AppModel.shared
+                    if WelcomeModel.shared.pairedIn == app.visit, let token = app.token {
+                        app.discardSetup(made.token, pairedWith: token)
+                    } else {
+                        app.giveUp(made.token)
+                    }
                     return false
                 }
                 guard AppModel.shared.signedIn(token: made.token, anonymous: true, needsSetup: true, bySetup: true) else {
@@ -120,6 +152,7 @@ final class OnboardingModel {
 
     @ObservationIgnored private lazy var saver: ProfileSaver = {
         let s = ProfileSaver()
+        s.keepsFailedEdits = { [weak self] in AppModel.shared.setupPaused && AppModel.shared.starting === self }
         s.token = { [weak self] in self?.stillIn == true ? self?.account : nil }
         s.say = { [weak self] in self?.message = $0 }
         s.onSaved = { [weak self] _, _ in
@@ -173,7 +206,7 @@ final class OnboardingModel {
 
     private func syncLang() {
         let pref = Lang.pref
-        guard doc.lang == "auto", pref != "auto" else { return }
+        guard pref != "auto", doc.lang != pref, doc.lang == "auto" || AppModel.shared.anonymousSetup else { return }
         edit(by: .app) { $0.lang = pref }
     }
 
@@ -190,9 +223,14 @@ final class OnboardingModel {
     }
 
     func back() {
-        guard !finishing, step > 0 else { return }
+        guard !finishing, !importing, canGoBack else { return }
         WelcomeModel.shared.pairError = nil
         saver.sendNow()
+        if step == 0 {
+            Timings.drop(.getStarted, .setupQuestion)
+            AppModel.shared.pauseSetup(self)
+            return
+        }
         forward = false
         moved = true
         taps.stepChanged()

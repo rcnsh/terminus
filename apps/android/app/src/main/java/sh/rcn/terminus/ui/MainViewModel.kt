@@ -190,7 +190,7 @@ enum class Today {
 
 data class TodayNote(val item: DayItem, val at: Int, val before: String?, val failed: Boolean = false)
 
-data class PendingPair(val code: String, val account: String)
+data class PendingPair(val code: String, val account: String?)
 
 internal fun takesPairLink(paired: Boolean, setup: Boolean) = !paired || setup
 
@@ -339,33 +339,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         forgetFailedPair()
     }
 
+    fun submitPair(code: String, discardAnswers: Boolean) {
+        if (discardAnswers) _state.update { it.copy(pendingPair = PendingPair(code, null)) } else pair(code)
+    }
+
     fun pair(code: String) {
-        if (_state.value.pairing) return
+        if (_state.value.pairing || (store.paired && !store.anonymousSetup)) return
         leftPairing = false
         _state.update { it.withoutPairError().copy(pairing = true, pendingPair = null) }
         viewModelScope.launch {
             try {
                 val token = store.tokenRoom.before { Api(null).pair(code.trim(), deviceName()) }
-                withContext(Dispatchers.IO) { store.pairWith(token) }
-                endAccount()
-                Session.signedIn(getApplication())
-                _state.update { it.copy(paired = true, pairing = false).withoutAccount() }
-                Session.nowPaired()
-                Refresher.schedule(getApplication())
-                Push.sync(getApplication())
-                load()
+                val previous = withContext(Dispatchers.IO) { store.pairWith(token) }
+                if (previous != null) viewModelScope.launch { runCatching { Api(token).merge(previous, keepDevice = false) } }
             } catch (e: ApiError) {
-                _state.update { it.copy(pairing = false, pairError = e.message.takeIf { !leftPairing }) }
+                return@launch _state.update { it.copy(pairing = false, pairError = e.message.takeIf { !leftPairing }) }
             } catch (e: TokenNotKept) {
-                _state.update { it.copy(pairing = false, pairError = e.said()) }
+                return@launch _state.update { it.copy(pairing = false, pairError = e.said()) }
             } catch (e: Exception) {
-                _state.update { it.copy(pairing = false, pairError = L.s(R.string.cant_reach).takeIf { !leftPairing }) }
+                if (e is CancellationException) throw e
+                return@launch _state.update { it.copy(pairing = false, pairError = L.s(R.string.cant_reach).takeIf { !leftPairing }) }
             }
+            nowPaired()
         }
     }
 
+    private suspend fun nowPaired() {
+        endAccount()
+        Session.signedIn(getApplication())
+        _state.update { it.copy(paired = true, pairing = false).withoutAccount() }
+        Session.nowPaired()
+        Refresher.schedule(getApplication())
+        runCatching { Push.sync(getApplication()) }
+        load()
+    }
+
     fun checkPairLink(code: String) {
-        if (!takesPairLink(_state.value.paired, setup = store.anonymous && store.needsSetup)) return
+        if (_state.value.pairing || !takesPairLink(_state.value.paired, setup = store.anonymous && store.needsSetup)) return
         _state.update { it.withoutPairError().copy(pairing = true) }
         viewModelScope.launch {
             try {

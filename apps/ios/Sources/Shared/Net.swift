@@ -98,14 +98,15 @@ func clockText(_ d: Date, in zone: TimeZone) -> String {
 }
 
 enum Quiet {
-    enum Scope: String { case signIn, app }
+    enum Scope: String { case anon, signIn, app }
 
     static let maxS: TimeInterval = 300
 
     private static let laterDate = Mutex(Date.distantPast)
 
     static func scope(_ path: String) -> Scope {
-        path.hasPrefix("/api/pair") || path == "/api/me/pair-code" || path.hasPrefix("/api/auth/") ? .signIn : .app
+        if path == "/api/auth/anon" { return .anon }
+        return path.hasPrefix("/api/pair") || path == "/api/me/pair-code" || path.hasPrefix("/api/auth/") ? .signIn : .app
     }
 
     static func until(_ scope: Scope) -> Date {

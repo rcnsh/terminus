@@ -108,7 +108,7 @@ import sh.rcn.terminus.hour12
 private const val STEPS = 3
 
 @Composable
-internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, main: MainViewModel, pairError: String?) {
+internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, main: MainViewModel, pairError: String?, canPause: Boolean) {
     val c = MaterialTheme.colorScheme
     val moves = LocalMoves.current
     val still = LocalStill.current
@@ -134,9 +134,9 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
     LaunchedEffect(state.sharedLink) { if (state.sharedLink != null && step == 0) go(1) }
     val back: () -> Unit = {
         account.saveNow()
-        if (step > 0) go(step - 1)
+        if (step > 0) go(step - 1) else if (canPause) account.pauseSetup()
     }
-    BackHandler(enabled = step > 0 && !leaves) { if (state.leaving == null) back() }
+    BackHandler(enabled = (step > 0 || canPause) && !leaves) { if (state.leaving == null) back() }
 
     WhenDrawn(Seen(Wait.StartTapFrame))
     if (step != 0) NotShown(Seen(Wait.StartTap))
@@ -175,6 +175,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
                     Title(stringResource(R.string.where_live), stringResource(R.string.only_stops_saved))
                     HomePickerSkeleton()
                 }
+                if (canPause) TextButton(onClick = back) { Text(stringResource(R.string.back)) }
                 return@Column
             }
             Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -186,6 +187,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
                     )
             }
+            if (canPause) TextButton(onClick = back) { Text(stringResource(R.string.back)) }
             if (state.message != null) Button(onClick = account::refresh) { Text(stringResource(R.string.try_again)) }
             return@Column
         }
@@ -207,7 +209,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
                 CompositionLocalProvider(LocalLeaves provides (leaves || !live)) {
                     Box(Modifier.fillMaxSize().stepLeaves(!live).inert(!live)) {
                         when (at) {
-                            0 -> HomeStep(profile, state, account, next, show)
+                            0 -> HomeStep(profile, state, account, next, back.takeIf { canPause }, show)
                             1 -> TimetableStep(state, account, next, back, show)
                             else -> PermissionsStep(state, account, main, next, back, show)
                         }
@@ -424,8 +426,15 @@ private fun Title(text: String, sub: String? = null) {
 }
 
 @Composable
-private fun HomeStep(profile: ProfileDoc, state: AccountState, account: AccountViewModel, next: () -> Unit, show: (StepBar) -> Unit) {
-    show(StepBar(NextLabel.of(0, STEPS, chosen = profile.homeStops.isNotEmpty()), next, back = null))
+private fun HomeStep(
+    profile: ProfileDoc,
+    state: AccountState,
+    account: AccountViewModel,
+    next: () -> Unit,
+    back: (() -> Unit)?,
+    show: (StepBar) -> Unit,
+) {
+    show(StepBar(NextLabel.of(0, STEPS, chosen = profile.homeStops.isNotEmpty()), next, back))
     StepPage(state, account) {
         Title(stringResource(R.string.where_live), stringResource(R.string.only_stops_saved))
         val campus = state.campus

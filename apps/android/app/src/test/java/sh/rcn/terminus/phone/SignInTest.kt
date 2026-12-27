@@ -4,16 +4,22 @@ package sh.rcn.terminus.phone
 
 import androidx.lifecycle.ViewModel
 import androidx.work.impl.QuietWork
+import java.io.File
 import kotlinx.coroutines.test.internal.Pump
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sh.rcn.terminus.Campus
 import sh.rcn.terminus.LogoutWorker
 import sh.rcn.terminus.Session
+import sh.rcn.terminus.SetupList
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.ui.AccountViewModel
+import sh.rcn.terminus.ui.Screen
+import sh.rcn.terminus.ui.Showing
 import sh.rcn.terminus.ui.SignIn
 
 class SignInTest {
@@ -117,10 +123,10 @@ class SignInTest {
             }
         }
 
-        fun close() {
+        fun close(model: ViewModel = vm) {
             val clear = ViewModel::class.java.declaredMethods.first { it.name.startsWith("clear") && it.parameterCount == 0 }
             clear.isAccessible = true
-            clear.invoke(vm)
+            clear.invoke(model)
             Net.conns.forEach { it.disconnect() }
             Net.settle()
         }
@@ -132,6 +138,117 @@ class SignInTest {
             p.test()
         } finally {
             p.close()
+        }
+    }
+
+    private fun Phone.startSetup(): FakeConn {
+        vm.start({}, {}) {
+            val fixtures = File("../../../fixtures/setup")
+            SetupList(
+                Campus.parse(JSONObject(File(fixtures, "campus-en.json").readText())),
+                JSONObject(File(fixtures, "profile.json").readText()),
+            )
+        }
+        Net.settle()
+        return asked("/api/auth/anon")
+    }
+
+    @Test
+    fun backAndResumeShareOneCreationAndSignInWaitsForTheAnswers() =
+        phone(null) {
+            val making = startSetup()
+            vm.edit { it.setHomeStops(listOf("UTOWN")) }
+            vm.pauseSetup()
+            assertTrue(state.setupAnswers)
+            assertEquals(Showing.Welcome, Showing.of(false, true, true, Screen.Main, state.setupPaused))
+            vm.start({}, { error("made twice") }) { error("reloaded") }
+            assertFalse(state.setupPaused)
+            assertEquals(listOf("UTOWN"), state.profile?.homeStops)
+            assertEquals(making, asked("/api/auth/anon"))
+            vm.pauseSetup()
+            vm.beginSignIn()
+            vm.sendSignIn(EMAIL) { signedIn++ }
+            Net.settle()
+            assertTrue(Net.open().none { it.path == "/api/auth/app/start" })
+            answer(making, 200, """{"token":"A","profile":{},"profileVersion":"v1"}""")
+            assertEquals(Showing.Welcome, Showing.of(true, true, false, Screen.Main, state.setupPaused))
+            assertTrue(Store(app).setupPaused)
+            assertTrue(Store(app).setupAnswers)
+            val saving = asked("/api/me/profile")
+            assertEquals("PUT", saving.requestMethod)
+            assertTrue(Net.open().none { it.path == "/api/auth/app/start" })
+            answer(saving, 200, saving.body.toString())
+            val start = asked("/api/auth/app/start")
+            assertEquals("Bearer A", start.props["authorization"])
+            answer(start, 400, """{"error":"Try again"}""")
+            vm.cancelSignIn()
+            assertEquals("A", token)
+            assertEquals(listOf("UTOWN"), state.profile?.homeStops)
+            vm.start({}, {}) { error("reloaded") }
+            assertFalse(Store(app).setupPaused)
+        }
+
+    @Test
+    fun failedCreationDoesNotBlockEmailOrRetryWhenSending() =
+        phone(null) {
+            val making = startSetup()
+            vm.pauseSetup()
+            vm.beginSignIn()
+            vm.sendSignIn(EMAIL) { signedIn++ }
+            Net.settle()
+            answer(making, 400, """{"error":"Unavailable"}""")
+            assertNull(asked("/api/auth/app/start").props["authorization"])
+            assertTrue(Net.open().none { it.path == "/api/auth/anon" })
+            assertTrue(state.setupPaused)
+        }
+
+    @Test
+    fun aRefusedSaveDoesNotBlockEmailOnceNothingIsLeftToSave() =
+        phone(null) {
+            answer(startSetup(), 200, """{"token":"A","profile":{},"profileVersion":"v1"}""")
+            vm.edit { it.setHomeStops(listOf("UTOWN")) }
+            Net.settle()
+            answer(asked("/api/me/profile"), 400, """{"error":"Broken"}""")
+            assertTrue(Net.open().none { it.path == "/api/me/profile" })
+            vm.pauseSetup()
+            vm.beginSignIn()
+            vm.sendSignIn(EMAIL) { signedIn++ }
+            Net.settle()
+            assertEquals("Bearer A", asked("/api/auth/app/start").props["authorization"])
+        }
+
+    @Test
+    fun savedAnswersAreKnownAfterARestartBeforeTheProfileLoads() =
+        phone(null) {
+            answer(startSetup(), 200, """{"token":"A","profile":{},"profileVersion":"v1"}""")
+            vm.edit { it.setHomeStops(listOf("UTOWN")) }
+            Net.settle()
+            val put = asked("/api/me/profile")
+            answer(put, 200, put.body.toString())
+            assertTrue(Store(app).setupAnswers)
+            val restarted = AccountViewModel(app)
+            Net.settle()
+            assertNull(restarted.state.value.profile)
+            restarted.pauseSetup()
+            assertTrue(restarted.state.value.setupAnswers)
+            close(restarted)
+        }
+
+    @Test
+    fun aPausedSessionSurvivesRestartAndKeepsSetupOnlyWhenItsAnswersMove() {
+        for (outcome in listOf("added-email", "moved-setup", "signed-in")) phone("A") {
+            vm.pauseSetup()
+            val restored = AccountViewModel(app)
+            assertTrue(restored.state.value.setupPaused)
+            assertFalse(restored.state.value.setupAnswers)
+            close(restored)
+            approves(entersCode(), outcome)
+            answersTheRest()
+            assertEquals("B", token)
+            assertEquals(outcome != "signed-in", Store(app).needsSetup)
+            assertFalse(Store(app).setupPaused)
+            vm.pauseSetup()
+            assertFalse(state.setupPaused)
         }
     }
 

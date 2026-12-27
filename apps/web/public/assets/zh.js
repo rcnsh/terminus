@@ -106,6 +106,7 @@ window.TERMINUS_ZH = {
     '读取你的 NUSMods 课表，告诉你什么时候出发去上课：搭哪班校园巴士、在哪个车站上车，还是走路过去。',
   'Web': '网页版',
   'Get started': '开始',
+  'Resume setup': '继续设置',
   'Glance': '看一眼',
   'Go home in gaps longer than': '空档超过这个时长就回家',
   'Start using terminus': '开始使用 terminus',

@@ -16,7 +16,59 @@ final class AppModel {
     var signedOutReason: String? { signedOutWhy?() }
     private(set) var session = 0
     private(set) var visit = 0
-    var starting: OnboardingModel? { didSet { if starting != nil { visit += 1 } } }
+    private(set) var starting: OnboardingModel?
+    private static let pausedOwner = Owner(key: "setup.paused")
+    private(set) var setupPaused = false
+    private static let answersKey = "setup.answers"
+    private var savedAnswers = false
+    var anonymousSetup: Bool { inSetup && (!paired || anonymous) }
+    var hasSetupAnswers: Bool {
+        guard anonymousSetup else { return false }
+        guard let starting, starting.profile != nil else { return savedAnswers }
+        return starting.hasAnswers
+    }
+
+    func startSetup() {
+        if setupPaused {
+            setupPaused = false
+            Self.pausedOwner.forget()
+            Shared.defaults.removeObject(forKey: Self.answersKey)
+            starting?.resume()
+        } else if !paired, starting == nil {
+            visit += 1
+            starting = OnboardingModel.start()
+        }
+    }
+
+    func trackSetup(_ model: OnboardingModel) {
+        if anonymousSetup, starting == nil { starting = model }
+    }
+
+    func pauseSetup(_ model: OnboardingModel) {
+        guard anonymousSetup, starting === model else { return }
+        setupPaused = true
+        rememberPause()
+    }
+
+    private func rememberPause() {
+        guard setupPaused, let tokenHeld else { return }
+        Self.pausedOwner.set(tokenHeld)
+        Shared.defaults.set(hasSetupAnswers, forKey: Self.answersKey)
+    }
+
+    private func restorePause() {
+        setupPaused = paired && anonymous && needsSetup && Self.pausedOwner.isNamed && Self.pausedOwner.isHere
+        savedAnswers = anonymousSetup && (Shared.defaults.object(forKey: Self.answersKey) as? Bool ?? true)
+    }
+
+    private func endSetup() {
+        starting = nil
+        setupPaused = false
+        savedAnswers = false
+        Self.pausedOwner.forget()
+        Shared.defaults.removeObject(forKey: Self.answersKey)
+    }
+
     private(set) var setupID = 0
     var inSetup: Bool { starting != nil || (paired && needsSetup) }
     private(set) var note: String?
@@ -175,6 +227,7 @@ final class AppModel {
         needsSetup = Shared.defaults.bool(forKey: "needsSetup")
         setupUnknown = Shared.defaults.bool(forKey: "setupUnknown")
         openAccount(token)
+        restorePause()
         if paired {
             KeptClock.open()
             let now = ServerClock.now
@@ -276,6 +329,7 @@ final class AppModel {
         needsSetup = Shared.defaults.bool(forKey: "needsSetup")
         setupUnknown = Shared.defaults.bool(forKey: "setupUnknown")
         openAccount(token)
+        restorePause()
     }
 
     static var notKept: String { L("Couldn't save. Try again.") }
@@ -289,10 +343,23 @@ final class AppModel {
 
     func pairedWith(_ token: String, email: String?, needsSetup: Bool?) -> Bool {
         let old = tokenHeld
+        let discard = anonymousSetup
         guard TokenStore.save(token) else { return false }
         takeUpAnother(token, anonymous: false, email: email, needsSetup: needsSetup)
-        if let old { giveUp(old) }
+        if let old, old != token {
+            if discard { discardSetup(old, pairedWith: token) } else { giveUp(old) }
+        }
         return true
+    }
+
+    func discardSetup(_ old: String, pairedWith token: String) {
+        Task {
+            do {
+                try await Api(token: token).merge(anon: old, keepDevice: false)
+            } catch {
+                giveUp(old)
+            }
+        }
     }
 
     private func takeUpAnother(_ token: String, anonymous: Bool, email: String? = nil, needsSetup: Bool?) {
@@ -306,12 +373,13 @@ final class AppModel {
         if paired, let tokenHeld, tokenHeld != token { TripSync.signedOut(tokenHeld) }
         hold(token)
         if !bySetup { (setupID, visit) = (setupID + 1, visit + 1) }
-        forgetAccount()
+        forgetAccount(keepingSetup: bySetup)
         paired = true
         self.anonymous = anonymous
         self.email = email
         self.needsSetup = needsSetup ?? false
         setupUnknown = needsSetup == nil
+        if bySetup { rememberPause() }
         signedOutWhy = nil
         TripSync.signedIn()
         if addedEmail { WatchLink.shared.accountChanged(token: token) }
@@ -328,7 +396,7 @@ final class AppModel {
         takeUpAnother(token, anonymous: true, needsSetup: nil)
     }
 
-    private func forgetAccount() {
+    private func forgetAccount(keepingSetup: Bool = false) {
         session += 1
         opening = nil
         dropSecond()
@@ -336,7 +404,7 @@ final class AppModel {
         loadTask = nil
         loadID += 1
         target = .plan
-        starting = nil
+        if !keepingSetup { endSetup() }
         setupSaves = nil
         note = nil
         signalling = false
@@ -366,6 +434,7 @@ final class AppModel {
     }
 
     func setupDone(saves: Task<Void, Never>?) {
+        endSetup()
         setupSaves = saves
         needsSetup = false
     }
@@ -1058,7 +1127,7 @@ final class AppModel {
         TripSync.restyled()
         BusesModel.shared.languageChanged()
         NearbyTabModel.shared.languageChanged()
-        guard paired else { return }
+        guard paired, !inSetup else { return }
         Task { await reload() }
     }
 

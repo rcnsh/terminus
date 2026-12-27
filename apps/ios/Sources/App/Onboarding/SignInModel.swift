@@ -84,6 +84,7 @@ final class SignInModel {
     private var sending: Int?
     private var answering = false
     private var answerLost = false
+    private var keepingPhone = false
     private var settling: Task<Void, Never>?
     private var visit = AppModel.shared.visit
 
@@ -109,13 +110,25 @@ final class SignInModel {
         busy = true
         closed = false
         message = nil
-        anonToken = AppModel.shared.token
-        visit = AppModel.shared.visit
+        let app = AppModel.shared
+        anonToken = app.token
+        visit = app.visit
+        let setup = app.setupPaused ? app.starting : nil
         sends += 1
         let mine = sends
         sending = mine
         Task {
             do {
+                if let setup {
+                    let ready = await setup.prepareSignIn()
+                    guard sending == mine else { return }
+                    guard ready, app.visit == visit, app.setupPaused, !app.paired || app.token != nil else {
+                        dropSending()
+                        message = setup.accountFailure?.text ?? setup.message ?? AppModel.notKept
+                        return
+                    }
+                    anonToken = app.token
+                }
                 let r = try await Api(token: anonToken).signInStart(email: address, name: deviceName())
                 guard sending == mine else { return }
                 (sending, busy) = (nil, false)
@@ -226,7 +239,11 @@ final class SignInModel {
                 if Task.isCancelled { return }
                 guard let gone else { continue }
                 (answerLost, settling) = (false, nil)
-                if gone { await finish(token: token, email: emailAsked, signedIn: signedIn) } else if closed { leaveQuestion(token) }
+                if gone {
+                    await finish(token: token, email: emailAsked, keepingSetup: keepingPhone, signedIn: signedIn)
+                } else if closed {
+                    leaveQuestion(token)
+                }
                 return
             }
             settling = nil
@@ -330,7 +347,7 @@ final class SignInModel {
         let endedOurs = held != nil && p.outcome != "choose" && p.outcome != "created"
         guard visit == AppModel.shared.visit, endedOurs, let email = p.email else { return giveUp(token) }
         restart(nil)
-        await finish(token: token, email: email, signedIn: signedIn)
+        await finish(token: token, email: email, keepingSetup: p.outcome == "added-email" || p.outcome == "moved-setup", signedIn: signedIn)
     }
 
     private func approved(token: String, email: String, outcome: String?, signedIn: @escaping @MainActor () -> Void) async {
@@ -338,6 +355,10 @@ final class SignInModel {
         codeOut = false
         dropSending()
         guard stillWanted(token) else { return }
+        if closed, anonToken == nil, AppModel.shared.starting != nil, !AppModel.shared.setupPaused {
+            restart(nil)
+            return AppModel.shared.giveUp(token)
+        }
         if outcome == "choose" {
             if answering || answerLost { return AppModel.shared.giveUp(token) }
             if closed { return leaveQuestion(token) }
@@ -348,7 +369,7 @@ final class SignInModel {
             step = .choose(email: email)
             return
         }
-        await finish(token: token, email: email, signedIn: signedIn)
+        await finish(token: token, email: email, keepingSetup: outcome == "added-email" || outcome == "moved-setup", signedIn: signedIn)
     }
 
     func choose(keepPhone: Bool, signedIn: @escaping @MainActor () -> Void) {
@@ -358,6 +379,7 @@ final class SignInModel {
         settling?.cancel()
         settling = nil
         answering = true
+        keepingPhone = keepPhone
         let anon = anonToken
         Task {
             AppModel.shared.signInsOut += 1
@@ -365,7 +387,7 @@ final class SignInModel {
             do {
                 if let anon { try await Api(token: token).merge(anon: anon, keepDevice: keepPhone) }
                 answering = false
-                await finish(token: token, email: email, signedIn: signedIn)
+                await finish(token: token, email: email, keepingSetup: keepPhone, signedIn: signedIn)
             } catch {
                 answering = false
                 guard stillWanted(token) else { return }
@@ -377,7 +399,7 @@ final class SignInModel {
         }
     }
 
-    private func finish(token: String, email: String, signedIn: @escaping @MainActor () -> Void) async {
+    private func finish(token: String, email: String, keepingSetup: Bool, signedIn: @escaping @MainActor () -> Void) async {
         busy = true
         endHeld(for: token)
         approvedToken = nil
@@ -386,8 +408,9 @@ final class SignInModel {
         guard stillWanted(token) else { return }
         let me = try? await Api(token: token).me()
         guard stillWanted(token) else { return }
+        let needsSetup = keepingSetup && AppModel.shared.anonymousSetup ? true : me.map { $0.onboarding != nil }
         guard
-            AppModel.shared.signedIn(token: token, anonymous: false, email: me?.email ?? email, needsSetup: me.map { $0.onboarding != nil })
+            AppModel.shared.signedIn(token: token, anonymous: false, email: me?.email ?? email, needsSetup: needsSetup)
         else {
             AppModel.shared.giveUp(token)
             return restart(AppModel.notKept)
@@ -432,9 +455,9 @@ final class WelcomeModel {
     private var leftPairing = false
     private(set) var pairedIn: Int?
     var pairError: String?
-    private var question: (code: String, account: String, visit: Int)?
+    private var question: (code: String, account: String?, visit: Int)?
 
-    var pendingPair: (code: String, account: String)? {
+    var pendingPair: (code: String, account: String?)? {
         get {
             guard let q = question, q.visit == AppModel.shared.visit, phone == .open else { return nil }
             return (q.code, q.account)
@@ -469,12 +492,13 @@ final class WelcomeModel {
     }
 
     func start() {
-        guard !AppModel.shared.paired, AppModel.shared.starting == nil else { return }
+        let app = AppModel.shared
+        guard app.setupPaused || (!app.paired && app.starting == nil) else { return }
         pairError = nil
         Timings.begin(.setupQuestion)
         Timings.begin(.getStarted)
-        Timings.begin(.accountReady)
-        AppModel.shared.starting = OnboardingModel.start()
+        if !app.setupPaused { Timings.begin(.accountReady) }
+        app.startSetup()
     }
 
     func openPairing() {
@@ -487,8 +511,12 @@ final class WelcomeModel {
         pairError = nil
     }
 
-    func pair(_ code: String) {
+    func pair(_ code: String, confirmed: Bool = false) {
         guard !pairing, code.count == SignInCode.length, mayPair() else { return }
+        if AppModel.shared.hasSetupAnswers, !confirmed {
+            pendingPair = (code, nil)
+            return
+        }
         leftPairing = false
         signingIn = true
         pairError = nil

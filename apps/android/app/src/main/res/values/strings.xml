@@ -174,6 +174,9 @@
     <string name="friday">Friday</string>
     <string name="friday_short">Fri</string>
     <string name="gap_home">Go home in gaps longer than</string>
+    <string name="resume_setup">Resume setup</string>
+    <string name="pair_discard">Pairing will discard your setup answers and use the other account’s setup.</string>
+    <string name="pair_discard_confirm">Discard and pair</string>
     <string name="get_started">Get started</string>
     <string name="getting_off_at">Getting off at %1$s</string>
     <string name="go_later">Go later today at…</string>

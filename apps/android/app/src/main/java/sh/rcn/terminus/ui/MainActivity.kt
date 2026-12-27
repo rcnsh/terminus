@@ -195,7 +195,7 @@ class MainActivity : ComponentActivity() {
         val data = intent?.data ?: return
         if (data.scheme == "https" && data.host in Servers.siteHosts && data.path?.startsWith("/pair") == true) {
             val code = data.getQueryParameter("code")?.filter { it.isLetterOrDigit() }?.uppercase()
-            if (code != null && code.length == 6) vm.checkPairLink(code)
+            if (code != null && code.length == 6 && account.state.value.signIn == null) vm.checkPairLink(code)
             return
         }
         if (data.scheme != "terminus") return
@@ -354,7 +354,7 @@ private fun App(
     }
     var setup by rememberSaveable { mutableStateOf(store.needsSetup) }
     val starting = acct.newAccount != null
-    val showing = Showing.of(state.paired, setup, starting, screen)
+    val showing = Showing.of(state.paired, setup, starting, screen, acct.setupPaused)
     val last = remember { Shown(showing) }
     if (last.showing != showing) {
         moves.start(if (still) null else SetupMotion.between(last.showing, showing, onNow = tab == Tab.Now, signedIn = last.signedIn))
@@ -375,8 +375,8 @@ private fun App(
         screen = Screen.Main
         trail = TabTrail()
     }
-    LaunchedEffect(state.paired) {
-        if (state.paired && screen == Screen.Pair) {
+    LaunchedEffect(state.paired, acct.setupDone) {
+        if (state.paired && !store.needsSetup && screen == Screen.Pair) {
             setup = store.needsSetup
             screen = Screen.Main
         }
@@ -412,7 +412,7 @@ private fun App(
                         .zIndex(if (leaves && leavingOnTop) 1f else 0f)
                         .screenMoved(leaves)
                         .then(if (opaque) Modifier.background(page) else Modifier)
-                        .inert(leaves, onTouch = moves::end)
+                        .inert(leaves || (on == Showing.Setup && state.pairing), onTouch = moves::end)
                 ) {
                     CompositionLocalProvider(LocalLeaves provides leaves) {
                         when (on) {
@@ -435,7 +435,8 @@ private fun App(
                                 )
                             Showing.Welcome ->
                                 WelcomeScreen(
-                                    busy = lastWhile(!leaves, acct.busy),
+                                    resume = lastWhile(!leaves, acct.setupPaused && acct.setupAnswers),
+                                    busy = lastWhile(!leaves, acct.busy || state.pairing),
                                     message = lastWhile(!leaves, acct.message ?: state.pairMessage()),
                                     onShown = account::welcomeShown,
                                     onStart = {
@@ -465,7 +466,7 @@ private fun App(
                                 }
                                 SignInScreen(
                                     lastWhile(!leaves, acct),
-                                    adding = lastWhile(!leaves, state.paired),
+                                    adding = lastWhile(!leaves, state.paired && !acct.setupPaused),
                                     phase = skyPhase(),
                                     onSend = { account.sendSignIn(it, signedIn) },
                                     onCode = { account.enterCode(it, signedIn) },
@@ -488,8 +489,15 @@ private fun App(
                                             screen = Screen.Main
                                         }
                                         BackHandler(enabled = !leaves, onBack = back)
-                                        PairScreen(lastWhile(!leaves, state), vm::pair, onBack = back)
-                                    } else OnboardingScreen(lastWhile(!leaves, acct), account, vm, lastWhile(!leaves, state.pairMessage()))
+                                        PairScreen(lastWhile(!leaves, state), { vm.submitPair(it, acct.setupAnswers) }, onBack = back)
+                                    } else
+                                        OnboardingScreen(
+                                            lastWhile(!leaves, acct),
+                                            account,
+                                            vm,
+                                            lastWhile(!leaves, state.pairMessage()),
+                                            starting || store.anonymousSetup,
+                                        )
                                 }
                         }
                     }
@@ -522,11 +530,18 @@ private fun App(
         }
     }
     state.pendingPair?.let { p ->
+        val warning = stringResource(R.string.pair_discard)
+        val details = p.account?.let { stringResource(DeviceKind.word(R.string.pair_phone_text), it) }
+        val warns = details == null || acct.setupAnswers
         AlertDialog(
             onDismissRequest = vm::dismissPairLink,
             title = { Text(stringResource(DeviceKind.word(R.string.pair_phone_title))) },
-            text = { Text(stringResource(DeviceKind.word(R.string.pair_phone_text), p.account)) },
-            confirmButton = { TextButton(onClick = { vm.pair(p.code) }) { Text(stringResource(R.string.pair)) } },
+            text = { Text(listOfNotNull(details, warning.takeIf { warns }).joinToString("\n\n")) },
+            confirmButton = {
+                TextButton(onClick = { vm.pair(p.code) }) {
+                    Text(stringResource(if (warns) R.string.pair_discard_confirm else R.string.pair))
+                }
+            },
             dismissButton = { TextButton(onClick = vm::dismissPairLink) { Text(stringResource(R.string.cancel)) } },
         )
     }

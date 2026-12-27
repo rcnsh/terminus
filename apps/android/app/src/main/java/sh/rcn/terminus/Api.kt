@@ -1071,6 +1071,7 @@ open class QuietGate(
 
     @Volatile private var prefs: android.content.SharedPreferences? = null
     @Volatile private var untilElapsed = 0L
+    @Volatile private var anonUntilElapsed = 0L
     @Volatile private var authUntilElapsed = 0L
     @Volatile private var laterElapsed = 0L
 
@@ -1083,12 +1084,21 @@ open class QuietGate(
 
     fun blocked(path: String): Boolean {
         val now = elapsed()
-        return now < untilElapsed || (auth(path) && now < authUntilElapsed)
+        return now < untilElapsed ||
+            when {
+                path == "/api/auth/anon" -> now < anonUntilElapsed
+                auth(path) -> now < authUntilElapsed
+                else -> false
+            }
     }
 
     fun after(path: String, retryAfter: String?) {
         val s = (retryAfter?.trim()?.toLongOrNull()?.takeIf { it > 0 } ?: DEFAULT_S).coerceAtMost(MAX_S)
         val until = elapsed() + s * 1000
+        if (path == "/api/auth/anon") {
+            anonUntilElapsed = until
+            return
+        }
         if (auth(path)) {
             authUntilElapsed = until
             return

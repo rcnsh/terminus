@@ -15,6 +15,7 @@ final class ProfileSaver {
     private(set) var doc: ProfileDoc?
 
     @ObservationIgnored var token: () -> String? = { AppModel.shared.token }
+    @ObservationIgnored var keepsFailedEdits: () -> Bool = { false }
     @ObservationIgnored var held: () -> Bool = { false }
     @ObservationIgnored var onSaved: (_ saved: ProfileDoc, _ before: ProfileDoc?) -> Void = { _, _ in }
     @ObservationIgnored var onRejected: (_ token: String) -> Void = { _ in }
@@ -261,6 +262,11 @@ final class ProfileSaver {
                     return
                 }
                 if !pendingByUser { doneSaving() }
+                if keepsFailedEdits() {
+                    pending.insert(contentsOf: changes, at: 0)
+                    say(saying(error))
+                    return
+                }
                 if var shown = confirmed {
                     lose(changes, held: shown)
                     for change in pending { change(&shown) }

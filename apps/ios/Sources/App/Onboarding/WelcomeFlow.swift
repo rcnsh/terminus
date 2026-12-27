@@ -29,23 +29,31 @@ private struct PairQuestion: ViewModifier {
     @State private var welcome = WelcomeModel.shared
 
     func body(content: Content) -> some View {
+        let discards = AppModel.shared.hasSetupAnswers
         content
             .alert(
                 (onIPad ? L("Pair this iPad?") : L("Pair this phone?")),
                 isPresented: Binding(get: { welcome.pendingPair != nil }, set: { if !$0 { welcome.pendingPair = nil } }),
                 presenting: welcome.pendingPair
             ) { p in
-                Button(L("Pair")) { welcome.pair(p.code) }
+                Button(discards ? L("Discard and pair") : L("Pair"), role: discards ? .destructive : nil) {
+                    welcome.pair(p.code, confirmed: true)
+                }
                 Button(L("Cancel"), role: .cancel) { welcome.pendingPair = nil }
             } message: { p in
-                Text(
-                    onIPad
-                        ? L(
-                            "This link pairs this iPad with %@. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account.",
-                            p.account)
-                        : L(
-                            "This link pairs this phone with %@. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account.",
-                            p.account))
+                let warning = L("Pairing will discard your setup answers and use the other account’s setup.")
+                if let account = p.account {
+                    Text(
+                        (onIPad
+                            ? L(
+                                "This link pairs this iPad with %@. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account.",
+                                account)
+                            : L(
+                                "This link pairs this phone with %@. Only continue if you created this code on your own account page. A code from someone else would send your trips and location to their account.",
+                                account)) + (discards ? "\n\n" + warning : ""))
+                } else {
+                    Text(warning)
+                }
             }
     }
 }
@@ -131,7 +139,7 @@ struct WelcomeView: View {
                     .padding(.bottom, 12)
                     .transition(Drift(y: -4).animation(still ? Motion.calm : Motion.out(200)))
             }
-            Button(L("Get started")) { model.start() }
+            Button(app.hasSetupAnswers ? L("Resume setup") : L("Get started")) { model.start() }
                 .buttonStyle(.primary)
                 .disabled(model.pairing)
                 .accessibilityIdentifier("welcome.start")

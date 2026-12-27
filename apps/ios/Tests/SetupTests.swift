@@ -44,6 +44,135 @@ private let save = "PUT /api/me/profile"
         }
     }
 
+    func testBackAndResumeShareOneCreationAndRememberWelcomeForItsToken() async {
+        FakeServer.hold(anon)
+        let setup = start()
+        setup.back()
+        XCTAssertTrue(app.setupPaused)
+        XCTAssertFalse(app.hasSetupAnswers)
+        XCTAssertTrue(start() === setup)
+        setup.setHomeStops(["PGP"])
+        setup.back()
+        XCTAssertTrue(app.hasSetupAnswers)
+        FakeServer.reply(save, .init(body: #"{"home":{"stops":["PGP"]}}"#))
+        FakeServer.release(anon)
+        await FakeServer.until("saved") { !FakeServer.asked(save).isEmpty }
+        XCTAssertTrue(app.setupPaused)
+        let reopened = AppModel()
+        XCTAssertTrue(reopened.setupPaused)
+        XCTAssertTrue(reopened.hasSetupAnswers)
+        XCTAssertTrue(start() === setup)
+        XCTAssertEqual(setup.homeStops, ["PGP"])
+        XCTAssertFalse(AppModel().setupPaused)
+        XCTAssertEqual(FakeServer.asked(anon).count, 1)
+        setup.back()
+        app.signedIn(token: "other", anonymous: false, email: "b@u.nus.edu", needsSetup: true)
+        XCTAssertFalse(AppModel().setupPaused)
+        XCTAssertFalse(OnboardingModel().canGoBack)
+    }
+
+    func testAChoiceRefusedWhileWelcomeShowsIsKeptAndSentOnResume() async {
+        let setup = start()
+        await FakeServer.quiet(for: 0.6)
+        FakeServer.forget()
+        FakeServer.hold(save)
+        FakeServer.reply(save, .init(status: 400))
+        setup.setHomeStops(["PGP"])
+        setup.back()
+        await FakeServer.until("the save is out") { FakeServer.waiting(save) == 1 }
+        FakeServer.release(save)
+        await FakeServer.until("it failed") { setup.message != nil }
+        XCTAssertEqual(setup.homeStops, ["PGP"])
+        XCTAssertTrue(app.hasSetupAnswers)
+        FakeServer.reply(save, .init(body: #"{"home":{"stops":["PGP"]}}"#))
+        XCTAssertTrue(start() === setup)
+        await FakeServer.until("sent again") { FakeServer.asked(save).count == 2 }
+        XCTAssertEqual((sent(1)["home"] as? [String: Any])?["stops"] as? [String], ["PGP"])
+    }
+
+    func testAChoiceRefusedDuringSetupDoesNotHoldUpTheMarkThatItIsDone() async {
+        let setup = start()
+        await FakeServer.quiet(for: 0.6)
+        FakeServer.forget()
+        FakeServer.hold(save)
+        FakeServer.reply(save, .init(status: 400))
+        setup.setHomeStops(["PGP"])
+        setup.next()
+        await FakeServer.until("the choice is out") { FakeServer.waiting(save) == 1 }
+        setup.finish()
+        await FakeServer.until("Now") { !app.inSetup }
+        FakeServer.release(save)
+        await FakeServer.until("the mark goes by itself") { FakeServer.asked(save).count == 2 }
+        XCTAssertNil((sent(1)["home"] as? [String: Any])?["stops"] as? [String])
+        XCTAssertEqual(sent(1)["seen"] as? [String], ["onboarding"])
+    }
+
+    func testALanguageChosenOnWelcomeReachesTheSetupAndAsksForNoCard() async {
+        let was = Prefs.shared.lang
+        defer { Prefs.shared.lang = was }
+        Prefs.shared.lang = "en"
+        FakeServer.reply(save, .init(body: #"{"lang":"en"}"#))
+        let setup = start()
+        await FakeServer.until("the first language is saved") { FakeServer.asked(save).count == 1 }
+        await FakeServer.quiet()
+        setup.back()
+        FakeServer.forget()
+        Prefs.shared.lang = "zh"
+        await FakeServer.quiet(for: 0.3)
+        XCTAssertFalse(asked.contains(FakeServer.next), "a card during setup")
+        XCTAssertTrue(start() === setup)
+        await FakeServer.quiet(for: 0.6)
+        XCTAssertEqual(sent()["lang"] as? String, "zh")
+    }
+
+    func testAnswersNotYetLoadedAfterARestartStillCount() async {
+        FakeServer.reply(save, .init(body: #"{"home":{"stops":["PGP"]}}"#))
+        let setup = start()
+        setup.setHomeStops(["PGP"])
+        await FakeServer.until("saved") { app.paired && !FakeServer.asked(save).isEmpty }
+        await FakeServer.quiet()
+        let closedInSetup = AppModel()
+        XCTAssertFalse(closedInSetup.setupPaused)
+        closedInSetup.trackSetup(OnboardingModel())
+        XCTAssertTrue(closedInSetup.hasSetupAnswers)
+        setup.back()
+        let closedOnWelcome = AppModel()
+        XCTAssertTrue(closedOnWelcome.setupPaused)
+        closedOnWelcome.startSetup()
+        let unloaded = OnboardingModel()
+        closedOnWelcome.trackSetup(unloaded)
+        XCTAssertTrue(closedOnWelcome.hasSetupAnswers)
+        closedOnWelcome.pauseSetup(unloaded)
+        XCTAssertTrue(AppModel().hasSetupAnswers)
+        FakeServer.reply(FakeServer.profile, .init(body: #"{"pinnedStops":[]}"#))
+        await unloaded.load()
+        XCTAssertFalse(closedOnWelcome.hasSetupAnswers)
+    }
+
+    func testAPauseIsNotKeptForAnotherToken() async {
+        let setup = start()
+        await FakeServer.until("the account") { app.paired }
+        setup.back()
+        XCTAssertTrue(AppModel().setupPaused)
+        XCTAssertTrue(TokenStore.save("other"))
+        XCTAssertFalse(AppModel().setupPaused)
+    }
+
+    func testAnAccountMadeAfterAnotherSignInIsOnlyEnded() async {
+        FakeServer.hold(anon)
+        let setup = start()
+        setup.setHomeStops(["PGP"])
+        setup.back()
+        await FakeServer.until("asked") { FakeServer.waiting(anon) == 1 }
+        app.signedIn(token: "other", anonymous: false, email: "b@u.nus.edu")
+        FakeServer.release(anon)
+        await FakeServer.until("ended") { !FakeServer.asked(with: "new-token").isEmpty }
+        XCTAssertEqual(FakeServer.asked(with: "new-token"), ["POST /api/auth/logout"])
+        XCTAssertEqual(TokenStore.read(), "other")
+        XCTAssertFalse(app.inSetup)
+        XCTAssertFalse(app.setupPaused)
+    }
+
     func testTheFirstStepIsReadyAtTheTap() async {
         FakeServer.hold(anon)
         let setup = start()

@@ -6,17 +6,17 @@ struct RootView: View {
     @State private var trail = ScreenTrail()
     @State private var welcomeDeep = false
 
-    private var screen: ScreenTrail.Screen { app.inSetup ? .setup : app.paired ? .tabs : .welcome }
+    private var screen: ScreenTrail.Screen { app.setupPaused ? .welcome : app.inSetup ? .setup : app.paired ? .tabs : .welcome }
 
     var body: some View {
         let arriving = trail.came(to: screen)
         ZStack {
             Color.page.ignoresSafeArea()
-            if app.inSetup {
+            if screen == .setup {
                 OnboardingFlow(arriving: arriving).id(app.setupID).transition(Leaves(screen: .setup)).zIndex(2)
-            } else if !app.paired {
+            } else if screen == .welcome {
                 WelcomeFlow(deep: $welcomeDeep)
-                    .transition(Leaves(screen: .welcome, deep: welcomeDeep, inPieces: { [app] in app.inSetup }))
+                    .transition(Leaves(screen: .welcome, deep: welcomeDeep, inPieces: { [app] in app.inSetup && !app.setupPaused }))
                     .zIndex(1)
             } else {
                 MainTabs(arriving: arriving).transition(Leaves(screen: .tabs))

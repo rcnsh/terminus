@@ -12,8 +12,8 @@ export function locationError(err) {
 }
 
 const QUIET_MOST_MS = 300_000;
-const quietUntil = { app: 0, auth: 0 };
-const scopeOf = (path) => (/^\/api\/(auth|pair)(\/|$|\?)/.test(path) ? 'auth' : 'app');
+const quietUntil = { app: 0, auth: 0, anonymous: 0 };
+const scopeOf = (path) => (path === '/api/auth/anon/web' ? 'anonymous' : /^\/api\/(auth|pair)(\/|$|\?)/.test(path) ? 'auth' : 'app');
 
 export const quietMs = (path) => Math.min(QUIET_MOST_MS, Math.max(0, quietUntil[scopeOf(String(path))] - Date.now()));
 
