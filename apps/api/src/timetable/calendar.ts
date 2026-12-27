@@ -88,7 +88,22 @@ export function calendarThrough(data: CalendarData = DATA): string {
   return sgtDate(through);
 }
 
-export function termDay(nowMs: number, data: CalendarData = DATA): TermDay {
+const TERM_DAYS_KEPT = 64;
+const termDays = new WeakMap<CalendarData, Map<number, Readonly<TermDay>>>();
+
+export function termDay(nowMs: number, data: CalendarData = DATA): Readonly<TermDay> {
+  const day = Math.floor((nowMs + SGT_MS) / DAY_MS);
+  let known = termDays.get(data);
+  if (!known) termDays.set(data, (known = new Map()));
+  let found = known.get(day);
+  if (!found) {
+    if (known.size >= TERM_DAYS_KEPT) known.clear();
+    known.set(day, (found = Object.freeze(termDayOf(nowMs, data))));
+  }
+  return found;
+}
+
+function termDayOf(nowMs: number, data: CalendarData): TermDay {
   const today = sgtDate(nowMs);
   const holiday = holidayOn(today, data);
   const dayStart = sgtMidnight(today);
