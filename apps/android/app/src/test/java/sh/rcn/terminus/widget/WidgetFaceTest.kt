@@ -118,6 +118,24 @@ class WidgetFaceTest {
     }
 
     @Test
+    fun anEstimatedArrivalIsMarkedAndALiveOneIsNot() {
+        val ride = JSONObject(File(dir, "riding-live.json").readText())
+        val card = ride.getJSONObject("card")
+        fun said(estimated: Boolean?): Face {
+            card.getJSONObject("ride").put("estimated", estimated)
+            return face(NextAnswer.parse(ride))
+        }
+        TestStrings.install()
+        assertEquals("Off at UTown ~09:15", said(true).headline)
+        assertEquals("~09:15", said(true).big)
+        assertEquals("Off at UTown 09:15", said(false).headline)
+        assertEquals("an older server sends none", "Off at UTown 09:15", said(null).headline)
+        TestStrings.install("values-zh")
+        assertEquals("约 09:15 在 UTown 下车", said(true).headline)
+        TestStrings.install()
+    }
+
+    @Test
     fun anOldRideIsItsTitleDimmedWithNothingThatReadsAsNow() {
         for ((words, folder) in listOf("values" to "", "values-zh" to "zh")) {
             TestStrings.install(words)

@@ -88,7 +88,7 @@ internal data class Face(
                     )
                 }
                 ride != null -> {
-                    val arrive = clock(ride.arriveMs)
+                    val arrive = clock(ride.arriveMs).let { if (ride.estimated) L.s(R.string.approx, it) else it }
                     val color = ride.color ?: SHUTTLE_COLOR
                     Face(
                         heading = listOfNotNull(answer.phaseText, answer.destLabel).joinToString(" · ").ifEmpty { null },

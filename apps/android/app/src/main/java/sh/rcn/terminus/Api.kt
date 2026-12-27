@@ -242,6 +242,7 @@ data class Ride(
     val arriveMs: Long,
     val change: RideChange? = null,
     val color: Long? = null,
+    val estimated: Boolean = false,
 ) {
     fun progress(now: Long): Float = ((now - boardMs).toFloat() / (arriveMs - boardMs)).coerceIn(0f, 1f)
 
@@ -260,7 +261,9 @@ data class Ride(
             val arrive = o.optStringOrNull("arrive")?.let(::parseInstant) ?: return null
             val change = o.optJSONObject("change")?.let { lenient { RideChange.parse(it) } }
             val color = o.optStringOrNull("color")?.let(::parseColor)
-            return Ride(svc, names, board, arrive, change, color).takeIf { names.size >= 2 && arrive > board }
+            return Ride(svc, names, board, arrive, change, color, o.optBoolean("estimated", false)).takeIf {
+                names.size >= 2 && arrive > board
+            }
         }
     }
 
@@ -492,7 +495,7 @@ data class DayItem(
     val paid: Boolean = false,
 )
 
-data class OnBus(val svc: String, val off: String?, val arriveMs: Long?)
+data class OnBus(val svc: String, val off: String?, val arriveMs: Long?, val estimated: Boolean = false)
 
 data class DayPlan(val items: List<DayItem>, val date: String? = null) {
     companion object {
@@ -522,7 +525,12 @@ data class DayPlan(val items: List<DayItem>, val date: String? = null) {
                             timingStatus = timing?.optStringOrNull("status"),
                             onBus =
                                 bus?.let {
-                                    OnBus(it.optString("svc"), it.optStringOrNull("off"), it.optStringOrNull("arrive")?.let(::parseInstant))
+                                    OnBus(
+                                        it.optString("svc"),
+                                        it.optStringOrNull("off"),
+                                        it.optStringOrNull("arrive")?.let(::parseInstant),
+                                        it.optBoolean("estimated", false),
+                                    )
                                 },
                             removable = x.optBoolean("removable", false),
                             line = x.optStringOrNull("line"),

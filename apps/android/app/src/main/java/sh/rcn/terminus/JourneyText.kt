@@ -70,6 +70,14 @@ object JourneyText {
                 .joinToString(" · ")
                 .ifEmpty { null }
 
+    fun onBus(bus: OnBus, clock: (Long) -> String): String =
+        listOfNotNull(
+                L.s(R.string.on_the, bus.svc),
+                bus.off?.let { L.s(R.string.off_at, it) },
+                bus.arriveMs?.let(clock)?.let { L.s(R.string.arrive_at, if (bus.estimated) L.s(R.string.approx, it) else it) },
+            )
+            .joinToString(" · ")
+
     fun arriveWhere(journey: Journey): String =
         journey.slack
             ?: journey.text.arriveWhere
