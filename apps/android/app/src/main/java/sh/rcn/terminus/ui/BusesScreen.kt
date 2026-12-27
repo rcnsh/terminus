@@ -1449,19 +1449,18 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
     val scroll = rememberPaneScroll()
     var hereY by remember { mutableStateOf<Int?>(null) }
     var band by remember { mutableStateOf(0) }
-    var scrolled by rememberSaveable(key) { mutableStateOf(false) }
+    val lineScroll = rememberSaveable(key, saver = LineScroll.Saver) { LineScroll() }
     val gap = with(LocalDensity.current) { 160.dp.roundToPx() }
-    val running = line?.running != false
+    val aim = LineAim.of(line?.running, failure)
     var arrived by rememberSaveable(key) { mutableStateOf(false) }
     LaunchedEffect(line != null) {
         if (line == null || arrived) return@LaunchedEffect
         arrived = true
         if (!line.running) scroll.animateScrollTo(0)
     }
-    LaunchedEffect(running) {
-        if (scrolled || !running) return@LaunchedEffect
-        reachOnce(snapshotFlow { hereY?.let { (band + it - gap).coerceAtLeast(0) } }.filterNotNull()) { scroll.animateScrollTo(it) }
-        scrolled = true
+    LaunchedEffect(aim) {
+        val yourStop = snapshotFlow { hereY?.let { (band + it - gap).coerceAtLeast(0) } }.filterNotNull()
+        lineScroll.follow(aim, { scroll.value }, yourStop) { scroll.animateScrollTo(it) }
     }
     val phase = skyPhase()
     BusPull(

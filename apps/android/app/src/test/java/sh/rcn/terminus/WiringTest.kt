@@ -151,6 +151,14 @@ class WiringTest {
     }
 
     @Test
+    fun aLinePageScrollsToItsMessageOrYourStop() {
+        val page = source("ui/BusesScreen").substringAfter("\nprivate fun LineRoute(").substringBefore("\n}\n")
+        assertTrue("val aim = LineAim.of(line?.running, failure)\n" in page)
+        assertTrue("LaunchedEffect(aim) {" in page)
+        assertTrue("lineScroll.follow(aim, { scroll.value }, yourStop) { scroll.animateScrollTo(it) }" in page)
+    }
+
+    @Test
     fun nearbyTakesBlockedFromWhatTheLocationDialogDid() {
         val ask = source("ui/LocationAsk").substringAfter("\ninternal fun rememberLocationAsk(").substringBefore("\n}\n")
         assertTrue(ask, "dialog = dialog.asked(rationale())\n            launcher.launch(" in ask)
