@@ -15,7 +15,11 @@ function memoryCache() {
   const kept = new Map();
   return {
     kept,
-    match: async (r) => kept.get(keyOf(r))?.clone(),
+    match: async (r, { ignoreSearch = false } = {}) => {
+      const url = keyOf(r);
+      const at = ignoreSearch ? [...kept.keys()].find((x) => x.split('?')[0] === url.split('?')[0]) : url;
+      return kept.get(at)?.clone();
+    },
     put: async (r, res) => {
       const body = await res.arrayBuffer();
       kept.set(keyOf(r), new Response(body, { status: res.status, headers: res.headers }));
@@ -34,9 +38,9 @@ function memoryCaches(stores) {
     delete: async (n) => stores.delete(n),
     has: async (n) => stores.has(n),
     keys: async () => [...stores.keys()],
-    match: async (r) => {
+    match: async (r, options) => {
       for (const c of stores.values()) {
-        const hit = await c.match(r);
+        const hit = await c.match(r, options);
         if (hit) return hit;
       }
     },
@@ -62,7 +66,13 @@ export function world() {
         f(x);
         return drawn();
       };
-      const headers = () => ({ 'content-type': 'application/json', date: new Date(W.serverNow()).toUTCString() });
+      const { accountTag } = W.me();
+      const isTagged = accountTag && !W.isOldServer && one.method === 'GET' && ['/api/me/next', '/api/me/day'].includes(url.pathname);
+      const headers = () => ({
+        'content-type': 'application/json',
+        date: new Date(W.serverNow()).toUTCString(),
+        ...(isTagged && { 'x-terminus-account': accountTag }),
+      });
       one.reply = (body) => finish(ok, body instanceof Response ? body : new Response(JSON.stringify(body), { headers: headers() }));
       one.fails = () => finish(fail, new TypeError('offline'));
       if (url.pathname === '/api/me' && one.method === 'GET' && !W.holdsMe) return void one.reply(W.me());

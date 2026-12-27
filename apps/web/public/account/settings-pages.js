@@ -13,7 +13,7 @@ import {
   useState,
   useStore,
 } from '../assets/ui.js';
-import { api, clockOpts, forgetAccountHere, leaveAccount, locale, locationError, serverNow, spaced, t } from './dom.js';
+import { api, clockOpts, forgetAccountHere, holdAccount, leaveAccount, locale, locationError, serverNow, spaced, t } from './dom.js';
 import {
   campus,
   edit,
@@ -1221,25 +1221,32 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
   const [msg, setMsg] = useState('');
   const [asking, setAsking] = useState(false);
   const deleting = useRef(false);
-  useEffect(() => setAsking(false), [me.accountTag]);
+  useEffect(() => {
+    setAsking(false);
+    setMsg('');
+    deleting.current = false;
+  }, [me.accountTag]);
   const everywhere = async () => {
     if (!confirm(t('Sign out of every browser and device, including this one?'))) return;
+    const isStillHere = holdAccount();
     try {
       await api('/api/me/sessions', { method: 'DELETE' });
     } catch (err) {
-      return toast(err.message, { error: true });
+      return isStillHere() && toast(err.message, { error: true });
     }
-    await leaveAccount();
+    await leaveAccount(true, isStillHere);
   };
   const remove = async () => {
     if (deleting.current) return;
     deleting.current = true;
     setMsg(t('Deleting…'));
+    const isStillHere = holdAccount();
     try {
       await api('/api/me', { method: 'DELETE' });
-      await forgetAccountHere();
-      location.href = '/';
+      await forgetAccountHere(true, isStillHere);
+      if (isStillHere()) location.href = '/';
     } catch (err) {
+      if (!isStillHere()) return;
       deleting.current = false;
       setMsg(err.message);
     }

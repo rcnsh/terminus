@@ -107,8 +107,9 @@ test('planted as the real session cookie, which takes a browser that ignores the
   assert.equal((await w.get('/api/me', mine)).status, 401);
   for (const headers of [{}, { 'x-terminus-client': 'ios-watch/3.13.0' }])
     assert.equal((await w.post('/api/pair', { code, name: 'x' }, { headers })).status, 400);
-  const other = cookieOf(await w.post('/api/auth/anon/web', {}));
-  assert.equal((await w.post('/api/auth/app/merge', { anon: token, keep: 'device' }, { cookie: other })).status, 400);
+  const other = await (await w.post('/api/auth/anon', {})).json();
+  const headers = { authorization: `Bearer ${other.token}` };
+  assert.equal((await w.post('/api/auth/app/merge', { anon: token, keep: 'device' }, { headers })).status, 400);
   assert.equal(w.row('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?', id).n, 1);
 });
 

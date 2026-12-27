@@ -620,16 +620,18 @@ async function openWithPush({ key = 'AAAA', madeWith = null, answer = null } = {
   globalThis.PushManager = window.PushManager = class {};
   globalThis.Notification = window.Notification = { permission: 'granted', requestPermission: async () => 'granted' };
   globalThis.caches = window.caches = { match: async () => undefined };
+  localStorage.setItem('terminus.push-account', 'A');
   const asked = [];
+  const of = { headers: { 'x-terminus-account': 'A' } };
   globalThis.fetch = async (path, init) => {
     if (init?.method === 'POST') posted.push(path);
     else asked.push(String(path).split('?')[0]);
     if (path === '/api/me/push/key') return Response.json({ key });
     if (path === '/api/me/push' && answer) return answer();
-    if (String(path).startsWith('/api/me/next')) return Response.json(LIVE);
+    if (String(path).startsWith('/api/me/next')) return Response.json(LIVE, of);
     if (path === '/api/me/profile') return Response.json(PROFILE);
     if (path === '/api/campus') return Response.json(CAMPUS);
-    return Response.json({ items: [], choices: [], keys: [], devices: [], email: 'a@u.nus.edu' });
+    return Response.json({ items: [], choices: [], keys: [], devices: [], email: 'a@u.nus.edu', accountTag: 'A' }, of);
   };
   await load('app/app.js');
   await settle(30);
@@ -679,6 +681,446 @@ test("notifications made with the server's key are kept, and ones made with any 
     assert.deepEqual([other.ended(), other.remade, other.posted], [1, [[...bytes]], ['/api/me/push']]);
     other.close();
   }
+});
+
+const defer = () => {
+  let done;
+  const answer = new Promise((resolve) => (done = resolve));
+  return { answer, done };
+};
+
+async function openTagged({
+  isOn = false,
+  owner = isOn ? 'A' : null,
+  hash = '#settings/notifications',
+  holdAtLaunch = null,
+  after = null,
+  failures = 0,
+} = {}) {
+  const held = new Map();
+  const reached = [];
+  const hold = (step) => held.set(step, defer());
+  const at = async (step, value) => {
+    reached.push(step);
+    await held.get(step)?.answer;
+    return typeof value === 'function' ? value() : value;
+  };
+  const writes = [];
+  const ended = [];
+  const browser = after ?? { who: 'A', sub: null, permission: isOn ? 'granted' : 'default' };
+  const makeSub = () => ({
+    toJSON: () => ({ endpoint: 'https://push.example/1' }),
+    unsubscribe: () => at('end', () => (ended.push(browser.who), (browser.sub = null), true)),
+  });
+  if (isOn) browser.sub = makeSub();
+  const pushManager = {
+    getSubscription: () => at('find', () => browser.sub),
+    subscribe: () => at('make', () => (browser.sub = makeSub())),
+  };
+  if (holdAtLaunch) hold(holdAtLaunch);
+  const { load } = visit(`https://terminus.run/app/${hash}`, '<div id="rail"></div><div id="root"></div>');
+  if (!after) localStorage.clear();
+  if (owner) localStorage.setItem('terminus.push-account', owner);
+  localStorage.setItem('added-places', JSON.stringify([{ to: 'UTOWN', label: 'UTown stop' }]));
+  const worker = {
+    register: async () => {},
+    addEventListener() {},
+    getRegistration: async () => undefined,
+    get ready() {
+      return at('ready', { pushManager });
+    },
+  };
+  Object.defineProperty(navigator, 'serviceWorker', { value: worker, configurable: true });
+  const getCurrentPosition = (_, fail) => at('place').then(() => fail({ code: 3 }));
+  Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
+  Object.defineProperty(navigator, 'permissions', { value: { query: async () => ({ state: 'granted' }) }, configurable: true });
+  globalThis.PushManager = window.PushManager = class {};
+  globalThis.Notification = window.Notification = {
+    permission: browser.permission,
+    requestPermission: () => at('permission', () => (browser.permission = 'granted')),
+  };
+  globalThis.caches = window.caches = { match: async () => undefined };
+  const refused = new Set();
+  globalThis.fetch = async (path, init = {}) => {
+    const url = String(path).split('?')[0];
+    const method = init.method ?? 'GET';
+    if (url === '/api/me' && failures > 0) {
+      failures--;
+      throw new TypeError('offline');
+    }
+    if (method !== 'GET' && url !== '/api/me/profile') {
+      writes.push(`${method} ${url} ${init.headers['x-terminus-account']}`);
+      return at(`${method} ${url}`, () =>
+        refused.has(url) ? Response.json({ error: 'try later' }, { status: 503 }) : Response.json(url === '/api/me/once' ? LIVE : {}),
+      );
+    }
+    if (url === '/api/me') {
+      const { who } = browser;
+      return at('me', () => Response.json({ email: `${who}@u.nus.edu`, accountTag: who }));
+    }
+    if (url === '/api/me/push/key') return at('key', () => Response.json({ key: 'AAAA' }));
+    if (url === '/api/me/next') return Response.json(LIVE);
+    if (url === '/api/me/profile') return Response.json(PROFILE);
+    if (url === '/api/campus') return Response.json(CAMPUS);
+    return Response.json({ items: [], choices: [], keys: [], devices: [], email: `${browser.who}@u.nus.edu`, accountTag: browser.who });
+  };
+  await load('app/app.js');
+  const shown = async () => {
+    await pass(300);
+    await settle(50);
+    await drawn();
+  };
+  await shown();
+  return {
+    browser,
+    writes,
+    ended,
+    reached,
+    hold,
+    shown,
+    refuse: (url) => refused.add(url),
+    allow: (url) => refused.delete(url),
+    failsToSayWho: () => void (failures = 1),
+    failuresLeft: () => failures,
+    release: async (step) => {
+      held.get(step).done();
+      held.delete(step);
+      await shown();
+    },
+    holdsOnlyThose: (step) => {
+      const { done } = held.get(step);
+      held.delete(step);
+      return async () => {
+        done();
+        await shown();
+      };
+    },
+    becomes: async (next) => {
+      browser.who = next;
+      window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `${next}+` }));
+      await shown();
+      assert.equal(localStorage.getItem('terminus.account'), `${next}+`);
+    },
+    close: () => {
+      delete globalThis.PushManager;
+      delete globalThis.Notification;
+      delete navigator.geolocation;
+      delete navigator.permissions;
+    },
+  };
+}
+
+const reminders = () => document.querySelector('#notify-on');
+const remindersSay = () => document.querySelector('label[for="notify-on"] .field-sub').textContent;
+const REMINDER = '5 min before you leave';
+
+for (const step of ['permission', 'ready', 'key', 'find', 'make'])
+  test(`reminders being turned on stop when the page becomes another account: ${step}`, async () => {
+    const W = await openTagged();
+    W.hold(step);
+    reminders().click();
+    await W.shown();
+    assert.ok(W.reached.includes(step), 'waiting on it');
+    await W.becomes('B');
+    await W.release(step);
+    assert.deepEqual(W.writes, []);
+    assert.deepEqual([reminders().checked, reminders().disabled, remindersSay()], [false, false, REMINDER]);
+    reminders().click();
+    await W.shown();
+    assert.deepEqual(W.writes, ['POST /api/me/push B'], 'its own press still works');
+    assert.equal(reminders().checked, true);
+    W.close();
+  });
+
+for (const isRefused of [false, true])
+  test(`a late answer to turning reminders on says nothing to the next account: ${isRefused ? 'refused' : 'taken'}`, async () => {
+    const W = await openTagged();
+    if (isRefused) W.refuse('/api/me/push');
+    W.hold('POST /api/me/push');
+    reminders().click();
+    await W.shown();
+    await W.becomes('B');
+    await W.release('POST /api/me/push');
+    assert.deepEqual(W.writes, ['POST /api/me/push A']);
+    assert.deepEqual([reminders().checked, remindersSay()], [false, REMINDER]);
+    W.close();
+  });
+
+for (const [step, ended] of [
+  ['ready', []],
+  ['find', []],
+  ['end', ['B']],
+])
+  test(`reminders being turned off stop when the page becomes another account: ${step}`, async () => {
+    const W = await openTagged({ isOn: true });
+    assert.equal(reminders().checked, true);
+    W.writes.length = W.reached.length = 0;
+    W.hold(step);
+    reminders().click();
+    await W.shown();
+    assert.ok(W.reached.includes(step), 'waiting on it');
+    await W.becomes('B');
+    await W.release(step);
+    assert.deepEqual(W.writes, []);
+    assert.deepEqual(W.ended, ended, 'only what was already being ended');
+    assert.deepEqual([reminders().checked, remindersSay()], [false, REMINDER]);
+    W.close();
+  });
+
+test('a late answer to turning reminders off leaves the next account with what it chose', async () => {
+  const W = await openTagged({ isOn: true });
+  W.writes.length = 0;
+  W.hold('DELETE /api/me/push');
+  reminders().click();
+  await W.shown();
+  await W.becomes('B');
+  reminders().click();
+  await W.shown();
+  assert.equal(reminders().checked, true);
+  await W.release('DELETE /api/me/push');
+  assert.deepEqual(W.writes, ['DELETE /api/me/push A', 'POST /api/me/push B']);
+  assert.equal(reminders().checked, true);
+  W.close();
+});
+
+for (const step of ['ready', 'find', 'key', 'POST /api/me/push'])
+  test(`the subscription sent again at launch stops when the page becomes another account: ${step}`, async () => {
+    const W = await openTagged({ isOn: true, holdAtLaunch: step });
+    assert.ok(W.reached.includes(step), 'waiting on it');
+    await W.becomes('B');
+    await W.release(step);
+    assert.deepEqual(W.writes, step.startsWith('POST') ? ['POST /api/me/push A'] : []);
+    assert.equal(reminders().checked, false);
+    W.close();
+  });
+
+const relaunch = (W, who) => {
+  W.close();
+  return openTagged({ after: { ...W.browser, who } });
+};
+
+test('a subscription one account asked for is not sent for the next one until it asks too', async () => {
+  let W = await openTagged();
+  W.hold('make');
+  reminders().click();
+  await W.shown();
+  await W.becomes('B');
+  await W.release('make');
+  assert.deepEqual(W.writes, []);
+
+  W = await relaunch(W, 'B');
+  assert.deepEqual([W.writes, W.ended, reminders().checked], [[], [], false]);
+  assert.ok(W.browser.sub, 'left for a tab that may be using it');
+  reminders().click();
+  await W.shown();
+  assert.deepEqual([W.writes, reminders().checked], [['POST /api/me/push B'], true]);
+
+  W = await relaunch(W, 'B');
+  assert.deepEqual([W.writes, reminders().checked], [['POST /api/me/push B'], true]);
+  W = await relaunch(W, 'A');
+  assert.deepEqual([W.writes, reminders().checked], [[], false]);
+  W.close();
+});
+
+test('a new subscription is not taken for one the last account asked for', async () => {
+  let W = await openTagged({ isOn: true });
+  reminders().click();
+  await W.shown();
+  assert.equal(W.browser.sub, null);
+  await W.becomes('B');
+  W.hold('make');
+  reminders().click();
+  await W.shown();
+  await W.becomes('A');
+  await W.release('make');
+  W = await relaunch(W, 'A');
+  assert.deepEqual([W.writes, reminders().checked], [[], false]);
+  W = await relaunch(W, 'B');
+  assert.deepEqual([W.writes, reminders().checked], [['POST /api/me/push B'], true]);
+  W.close();
+});
+
+test('a subscription made as the page closes is sent when the same account opens it again', async () => {
+  let W = await openTagged();
+  W.hold('POST /api/me/push');
+  reminders().click();
+  await W.shown();
+  W = await relaunch(W, 'A');
+  assert.deepEqual([W.writes, reminders().checked], [['POST /api/me/push A'], true]);
+  W.close();
+});
+
+const pushOwner = () => localStorage.getItem('terminus.push-account');
+
+test('a subscription with no noted owner is sent only once an account asks, and is its own only once taken', async () => {
+  let W = await openTagged({ isOn: true, owner: null });
+  assert.deepEqual([W.writes, W.ended, reminders().checked, pushOwner()], [[], [], false, null]);
+  W = await relaunch(W, 'B');
+  assert.deepEqual([W.writes, reminders().checked, pushOwner()], [[], false, null]);
+  W.refuse('/api/me/push');
+  reminders().click();
+  await W.shown();
+  assert.deepEqual([W.writes, reminders().checked, pushOwner()], [['POST /api/me/push B'], false, null]);
+  W.allow('/api/me/push');
+  reminders().click();
+  await W.shown();
+  assert.deepEqual([reminders().checked, pushOwner()], [true, 'B']);
+  W = await relaunch(W, 'B');
+  assert.deepEqual([W.writes, reminders().checked], [['POST /api/me/push B'], true]);
+  W.close();
+});
+
+test('a subscription is not sent at launch when the browser keeps nothing', async (t) => {
+  const kept = globalThis.localStorage;
+  t.after(() => Object.defineProperty(globalThis, 'localStorage', { value: kept, configurable: true, writable: true }));
+  let W = await openTagged({ isOn: true });
+  W.close();
+  const refuse = () => {
+    throw new Error('SecurityError');
+  };
+  const blocked = { getItem: refuse, setItem: () => {}, removeItem: refuse, clear() {} };
+  Object.defineProperty(globalThis, 'localStorage', { value: blocked, configurable: true, writable: true });
+  W = await relaunch(W, 'A');
+  assert.deepEqual([W.writes, reminders().checked], [[], false]);
+  W.close();
+});
+
+for (const owner of [null, 'A'])
+  test(`a subscription is not sent at launch before the account is known: ${owner ?? 'no'} owner noted`, async () => {
+    const W = await openTagged({ isOn: true, owner, failures: Infinity });
+    assert.deepEqual([W.writes, reminders()?.checked ?? false, pushOwner()], [[], false, owner]);
+    W.close();
+  });
+
+test('a refused press in a tab left on another account does not take the subscription over', async () => {
+  let W = await openTagged();
+  await W.becomes('B');
+  reminders().click();
+  await W.shown();
+  W = await relaunch(W, 'A');
+  W.refuse('/api/me/push');
+  reminders().click();
+  await W.shown();
+  assert.deepEqual([W.writes, reminders().checked], [['POST /api/me/push A'], false]);
+  W = await relaunch(W, 'B');
+  assert.deepEqual([W.writes, reminders().checked], [['POST /api/me/push B'], true]);
+  W.close();
+});
+
+test('two accounts turning reminders on at once leave them with the one the server took', async () => {
+  let W = await openTagged();
+  W.hold('make');
+  reminders().click();
+  await W.shown();
+  localStorage.setItem('terminus.push-account', 'B');
+  await W.release('make');
+  W = await relaunch(W, 'A');
+  assert.deepEqual([W.writes, reminders().checked], [['POST /api/me/push A'], true]);
+  W.close();
+});
+
+test('reminders stay as they were when the page loses its account for a moment, and are off for another one', async () => {
+  const W = await openTagged({ isOn: true });
+  W.failsToSayWho();
+  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: 'B+' }));
+  await W.shown();
+  assert.equal(W.failuresLeft(), 0);
+  assert.equal(reminders().checked, true);
+  await W.becomes('B');
+  assert.equal(reminders().checked, false);
+  assert.deepEqual(W.writes, ['POST /api/me/push A']);
+  W.close();
+});
+
+test('reminders an account left on are on again when the page comes back to it', async () => {
+  const W = await openTagged({ isOn: true });
+  await W.becomes('B');
+  assert.equal(reminders().checked, false);
+  await W.becomes('A');
+  assert.deepEqual([reminders().checked, pushOwner()], [true, 'A']);
+  assert.deepEqual(W.writes, ['POST /api/me/push A', 'POST /api/me/push A']);
+  W.close();
+});
+
+test('reminders are on once a launch that could not say who is signed in finds out', async () => {
+  const W = await openTagged({ isOn: true, failures: 1, hash: '#now' });
+  assert.deepEqual(W.writes, []);
+  window.dispatchEvent(new Event('online'));
+  await W.shown();
+  location.hash = '#settings/notifications';
+  window.dispatchEvent(new Event('hashchange'));
+  await W.shown();
+  assert.deepEqual([W.writes, reminders().checked], [['POST /api/me/push A'], true]);
+  W.close();
+});
+
+test('a refused resend from the launch does not turn off reminders the person has turned on since', async () => {
+  const W = await openTagged({ isOn: true, holdAtLaunch: 'POST /api/me/push' });
+  const resend = W.holdsOnlyThose('POST /api/me/push');
+  reminders().click();
+  await W.shown();
+  assert.equal(reminders().checked, true);
+  W.refuse('/api/me/push');
+  await resend();
+  assert.equal(reminders().checked, true);
+  W.close();
+});
+
+test('an account another tab names while the page is still checking is asked for again', async () => {
+  const W = await openTagged();
+  const says = async (who) => {
+    W.browser.who = who;
+    localStorage.setItem('terminus.account', `${who}+`);
+    window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `${who}+` }));
+    await W.shown();
+  };
+  W.hold('me');
+  await says('B');
+  await says('C');
+  await W.release('me');
+  assert.equal(localStorage.getItem('terminus.account'), 'C+');
+  W.close();
+});
+
+const planLater = async (W) => {
+  buttonSaying('UTown stop').click();
+  await W.shown();
+  document.getElementById('go-later').click();
+  await W.shown();
+};
+const laterForm = () => document.querySelector('.go-later-form');
+const sendLater = async (W) => {
+  laterForm().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await W.shown();
+};
+
+test('Go later waiting for the location stops when the page becomes another account', async () => {
+  const W = await openTagged({ hash: '' });
+  await planLater(W);
+  W.hold('place');
+  await sendLater(W);
+  await W.becomes('B');
+  await W.release('place');
+  assert.deepEqual(W.writes, []);
+  W.close();
+});
+
+test('a late failure of Go later neither blocks nor speaks in the form of the next account', async () => {
+  const W = await openTagged({ hash: '' });
+  await planLater(W);
+  W.refuse('/api/me/once');
+  W.hold('POST /api/me/once');
+  await sendLater(W);
+  assert.deepEqual(W.writes, ['POST /api/me/once A']);
+  assert.equal(laterForm().querySelector('[type="submit"]').disabled, true);
+  await W.becomes('B');
+  localStorage.setItem('added-places', JSON.stringify([{ to: 'UTOWN', label: 'UTown stop' }]));
+  await planLater(W);
+  assert.equal(laterForm().querySelector('[type="submit"]').disabled, false);
+  const before = laterForm().textContent;
+  await W.release('POST /api/me/once');
+  assert.equal(laterForm().textContent, before);
+  W.close();
 });
 
 test('a live card is drawn as soon as it comes, and today when its own answer does', async () => {

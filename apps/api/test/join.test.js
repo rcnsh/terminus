@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { KNOWN, world } from './_form.mjs';
+import { accountOf } from './_caller.mjs';
+import { KNOWN, cookieOf, world } from './_form.mjs';
+import { ACCOUNT_HEADER } from '../src/accounts/accounts.ts';
 
 const MERGE = '/api/auth/app/merge';
 const HOME = { account: 'KR-MRT', device: 'COM3' };
@@ -142,4 +144,46 @@ test('an answer that lands after its session was ended joins nothing and removes
   w.db._db.exec("DELETE FROM sessions WHERE user_id = 'known'");
   assert.deepEqual(await first.land(), NOT_ANONYMOUS);
   assert.deepEqual([w.home(), w.row('SELECT COUNT(*) AS n FROM users').n, w.cleared], [HOME.account, 2, []]);
+});
+
+async function choosingInABrowser() {
+  const w = await choosing();
+  w.later(120_000);
+  await w.login(KNOWN);
+  const cookie = cookieOf(await w.post('/api/auth/code', { email: KNOWN, code: w.email.lastCode() }));
+  assert.ok(cookie);
+  const everything = () => ['users', 'sessions', 'profiles'].map((t) => w.db._db.prepare(`SELECT * FROM ${t}`).all());
+  return { ...w, cookie, everything };
+}
+
+for (const keep of ['device', 'account'])
+  test(`keep: '${keep}' signed in by the cookie is refused, whatever account it names, and changes nothing`, async () => {
+    const w = await choosingInABrowser();
+    const mine = await accountOf(w.env, w.cookie);
+    const before = w.everything();
+    for (const [what, headers] of [
+      ['its own account', { [ACCOUNT_HEADER]: mine }],
+      ['no account', { [ACCOUNT_HEADER]: null }],
+      ['another account', { [ACCOUNT_HEADER]: 'another' }],
+      ['its own account, beside an empty bearer token', { [ACCOUNT_HEADER]: mine, authorization: 'Bearer ' }],
+      ['its own account, beside another kind of authorization', { [ACCOUNT_HEADER]: mine, authorization: 'Basic eDp5' }],
+    ]) {
+      const res = await w.post(MERGE, { anon: w.anon, keep }, { cookie: w.cookie, headers });
+      assert.deepEqual([res.status, await res.json()], [401, { error: 'sign in first' }], what);
+    }
+    assert.deepEqual(w.everything(), before);
+    assert.deepEqual(w.cleared, []);
+    assert.deepEqual(kept(await w.answer(keep)), [200, true, HOME[keep]], 'the app can still answer');
+  });
+
+test('a bearer token is the session even beside a cookie', async () => {
+  const w = await choosingInABrowser();
+  const merge = async (token) => {
+    const headers = { authorization: `Bearer ${token}` };
+    const res = await w.post(MERGE, { anon: w.anon, keep: 'device' }, { cookie: w.cookie, headers });
+    return [res.status, await res.json()];
+  };
+  assert.equal((await merge('nope'))[0], 401);
+  assert.equal(w.home(), HOME.account);
+  assert.deepEqual(kept(await merge(w.token)), [200, true, HOME.device]);
 });

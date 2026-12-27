@@ -161,6 +161,33 @@ test('an account known only from what was kept names the requests, and tells the
   assert.deepEqual(named(), [['GET', '/api/me/next', 'live']], 'what the server said since is not replaced');
 });
 
+test('a change waiting for the account is not sent once the page has dropped what it showed', async () => {
+  showAccountOf(null);
+  let tell;
+  answer = ({ path }) => (path === '/api/me' ? new Promise((done) => (tell = done)) : Response.json({}));
+  const asked = send('/api/me');
+  const change = api('/api/me/signal', { method: 'POST', body: {} }).catch((err) => err);
+  await settle();
+  tell(Response.json({}));
+  await asked;
+  showAccountOf(null);
+  showAccountOf({ accountTag: 'another' });
+  assert.equal((await change).isOtherAccount, true);
+  assert.deepEqual(named(), [['GET', '/api/me', undefined]]);
+  answer = () => Response.json({});
+});
+
+test('a page on a kept account hears another tab say someone else is signed in, and not the same account', async () => {
+  const says = (newValue) => window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue }));
+  showAccountOf(null);
+  nameKeptAccount({ accountTag: 'kept' });
+  says('kept+');
+  says(null);
+  assert.equal(await moved(), 0);
+  says('other');
+  assert.equal(await moved(), 1);
+});
+
 test('a request in an account’s name that finds nobody signed in says the session is over', async () => {
   showAccountOf({ accountTag: 'shown' });
   answer = () => Response.json({ error: 'sign in' }, { status: 401 });
@@ -170,6 +197,41 @@ test('a request in an account’s name that finds nobody signed in says the sess
   await assert.rejects(api('/api/auth/code', { method: 'POST', body: {} }));
   await send('/api/me');
   assert.equal(ends, 1, 'a page that shows nobody had no session to lose');
+  answer = () => Response.json({});
+  sent.length = 0;
+});
+
+test('a 401 is handed on only while the account that asked is still the one here', async () => {
+  const askedAs = async (before, after, path = '/api/campus') => {
+    before();
+    let tell;
+    answer = () => new Promise((done) => (tell = done));
+    const asked = send(path).then(
+      (res) => res.status,
+      (err) => (err.isOtherAccount ? 'left' : err),
+    );
+    await settle();
+    after();
+    tell(Response.json({ error: 'sign in' }, { status: 401 }));
+    return asked;
+  };
+  const shows = (accountTag, email) => () => showAccountOf({ accountTag, email });
+  const unknown = () => showAccountOf(null);
+  ends = 0;
+  assert.equal(await askedAs(shows('a'), shows('b')), 'left');
+  assert.equal(await askedAs(shows('a'), shows('b'), '/api/me/next'), 'left');
+  assert.equal(await askedAs(shows('a'), unknown), 'left', 'the next account is not known yet');
+  assert.equal(await askedAs(shows('a'), () => localStorage.setItem('terminus.account', 'b+')), 'left', 'only another tab has said so');
+  assert.equal(await askedAs(unknown, () => [shows('a')(), unknown(), shows('b')()]), 'left', 'asked before anyone was known');
+  assert.equal(ends, 0);
+
+  assert.equal(await askedAs(shows('a'), () => {}), 401);
+  assert.equal(await askedAs(shows('a'), shows('a', 'you@u.nus.edu')), 401, 'the same account with an email added');
+  assert.equal(await askedAs(shows('a'), showNobody), 401);
+  assert.equal(await askedAs(unknown, shows('a')), 401, 'an early request is the caller’s to ask again');
+  assert.equal(ends, 0, 'none of these named an account');
+  assert.equal(await askedAs(shows('a'), () => {}, '/api/me/next'), 401);
+  assert.equal(ends, 1);
   answer = () => Response.json({});
   sent.length = 0;
 });

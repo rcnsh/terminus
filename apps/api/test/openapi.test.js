@@ -449,6 +449,7 @@ const CASES = [
   ['POST /api/auth/app/merge', 200, { auth: 'device', body: (w) => ({ anon: w.anon, keep: 'account' }) }],
   ['POST /api/auth/app/merge', 400, { auth: 'device', body: { anon: 'nope', keep: 'account' } }],
   ['POST /api/auth/app/merge', 401, { body: { anon: 'nope', keep: 'account' } }],
+  ['POST /api/auth/app/merge', 401, { auth: 'cookie', body: (w) => ({ anon: w.anon, keep: 'account' }), why: 'signed in by the cookie' }],
   ['GET /auth/approve', 200, { before: (w) => startApp(w), path: (w) => `/auth/approve?r=${w.approveLink}` }],
   ['GET /auth/approve', 400, { path: '/auth/approve?r=nope' }],
   ['GET /auth/approve', 429, { block: ['RL_PUBLIC'], path: '/auth/approve?r=nope' }],
@@ -676,8 +677,12 @@ async function conforms(op, res) {
     doc,
     `${op.key} answered ${status}, which the spec does not list (it lists ${Object.keys(op.op.responses).join(', ')}): ${await res.clone().text()}`,
   );
-  for (const name of Object.keys(doc.headers ?? {}))
-    assert.ok(res.headers.has(name), `${op.key} ${status}: no ${name} header, which the spec promises`);
+  for (const [name, header] of Object.entries(doc.headers ?? {}))
+    assert.ok(header.required === false || res.headers.has(name), `${op.key} ${status}: no ${name} header, which the spec promises`);
+  assert.ok(
+    !res.headers.has('x-terminus-account') || doc.headers?.['x-terminus-account'],
+    `${op.key} ${status}: sent x-terminus-account, which the spec does not list`,
+  );
   if (!doc.content) return;
   const type = (res.headers.get('content-type') ?? '').split(';')[0];
   const text = await res.text();

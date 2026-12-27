@@ -25,8 +25,9 @@ registerHooks({
 const unhandled = [];
 process.on('unhandledRejection', (err) => unhandled.push(err));
 
-async function openAccount({ search = '?next=/app/', me = null, tab = {}, steps = 0 } = {}) {
+async function openAccount({ search = '?next=/app/', me = null, meHeaders = {}, tab = {}, steps = 0, said = null } = {}) {
   const { load } = visit(`https://terminus.run/account/${search}`, '<main id="root"></main><nav id="who"></nav>');
+  if (said !== null) localStorage.setItem('terminus.account', said);
   for (let i = 1; i <= steps; i++) history.pushState({ setupStep: i }, '');
   for (const [key, value] of Object.entries(tab)) sessionStorage.setItem(key, value);
   Object.defineProperty(document, 'readyState', { value: 'complete', configurable: true });
@@ -45,7 +46,8 @@ async function openAccount({ search = '?next=/app/', me = null, tab = {}, steps 
     const url = new URL(path, 'https://terminus.run');
     if (url.pathname === '/api/me')
       return (
-        asked.push({ path: '/api/me' }), Promise.resolve(me ? Response.json(me) : Response.json({ error: 'Sign in' }, { status: 401 }))
+        asked.push({ path: '/api/me' }),
+        Promise.resolve(me ? Response.json(me, { headers: meHeaders }) : Response.json({ error: 'Sign in' }, { status: 401 }))
       );
     return new Promise((ok, fail) => {
       const body = init.body ? JSON.parse(init.body) : undefined;
@@ -1301,6 +1303,30 @@ test('the account page reloads when another tab shows the browser on another acc
   await otherTabShows('third+');
   assert.equal(s.reloads(), 1, 'not over and over while it still shows the same account');
 });
+
+for (const [name, live, reloads, words] of [
+  ['the same account', 'first', 0, 'first+'],
+  ['another account', 'second', 1, 'live+'],
+])
+  test(`the account page opened on a kept answer says nothing to the other tabs, and once live finds ${name}`, async () => {
+    const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
+    const meHeaders = { 'x-terminus-cached': '1' };
+    const s = await openAccount({ search: '', me, meHeaders, said: 'live+' });
+    assert.equal(s.reads()[0].account, 'first');
+    await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
+    await s.campus()[0].answer(CAMPUS);
+    await drawn();
+    assert.ok(s.$('#logout'), 'the page is shown');
+    assert.equal(localStorage.getItem('terminus.account'), 'live+');
+    const before = s.of('/api/me').length;
+    await pass(120_000);
+    assert.equal(s.of('/api/me').length, before, 'asks nothing on a timer');
+    delete meHeaders['x-terminus-cached'];
+    me.accountTag = live;
+    window.dispatchEvent(new Event('online'));
+    await settle(20);
+    assert.deepEqual([s.reloads(), localStorage.getItem('terminus.account')], [reloads, words]);
+  });
 
 test('an email added in another tab reloads an account page that shows none, also while its own form is open', async () => {
   const me = { ...EMAIL, email: null, anonymous: true, onboarding: null, accountTag: 'first' };

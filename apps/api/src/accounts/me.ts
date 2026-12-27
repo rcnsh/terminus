@@ -334,6 +334,7 @@ interface MeRoute {
   path: string;
   access?: 'web';
   followedAsLink?: true;
+  saysAccount?: true;
   readsProfile?: true;
   readsDay?: true;
   run: (c: MeContext) => Promise<Response>;
@@ -658,6 +659,7 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'GET',
     path: '/api/me/next',
+    saysAccount: true,
     readsProfile: true,
     readsDay: true,
     run: async ({ url, env, ctx, nowMs, deps, db, session }) => {
@@ -678,6 +680,7 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'GET',
     path: '/api/me/day',
+    saysAccount: true,
     readsProfile: true,
     readsDay: true,
     run: async ({ url, env, ctx, nowMs, deps, db, session }) => {
@@ -1179,6 +1182,9 @@ export async function handleMe(
     return json({ token: paired.token });
   }
 
+  const merging = path === '/api/auth/app/merge' && req.method === 'POST';
+  if (merging && signsInByCookie(req)) return json(SIGN_IN_FIRST, 401);
+
   const route = ME_ROUTES.find((r) => r.method === req.method && (r.path.endsWith('/') ? path.startsWith(r.path) : path === r.path));
   const session = await timed('auth', () =>
     authenticate(db, req, nowMs, ctx, {
@@ -1199,7 +1205,7 @@ export async function handleMe(
     return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
   }
 
-  if (path === '/api/auth/app/merge' && req.method === 'POST' && session) {
+  if (merging && session) {
     const body = await readJson(req);
     const keep = body?.keep === 'device' ? 'device' : body?.keep === 'account' ? 'account' : null;
     if (!keep || typeof body?.anon !== 'string')
@@ -1230,7 +1236,9 @@ export async function handleMe(
   const mustName = byCookie && (req.method !== 'GET' || route.followedAsLink === true);
   if (!asksWho && (await isForAnotherAccount(named, mustName, session.user.id))) return json(NOT_THIS_ACCOUNT, 412);
   const rest = route.path.endsWith('/') ? path.slice(route.path.length) : '';
-  return route.run({ req, url, env, ctx, nowMs, deps, db, session, rest }).catch(refuseTooBig);
+  const res = await route.run({ req, url, env, ctx, nowMs, deps, db, session, rest }).catch(refuseTooBig);
+  if (route.saysAccount && byCookie && res.ok) res.headers.set(ACCOUNT_HEADER, named ?? (await accountTag(session.user.id)));
+  return res;
 }
 
 async function dayCached<T>(ctx: ExecutionContext, nowMs: number, inputs: unknown[], plan: () => Promise<T>): Promise<T> {

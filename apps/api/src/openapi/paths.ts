@@ -24,6 +24,14 @@ const TOO_BIG = errorResponse(
   { error: 'that is too much to save: remove some classes or favourites, or shorten their names, then try again' },
 );
 
+const ANSWERED_ACCOUNT = {
+  'x-terminus-account': {
+    description: 'The `accountTag` of the account this answer is for. Sent only when the request is signed in by the cookie.',
+    required: false,
+    schema: { type: 'string', example: '5d0c3e1f9a2b47c801234567' },
+  },
+};
+
 const SETUP = {
   me: { $ref: '#/components/schemas/Me' },
   profile: { $ref: '#/components/schemas/Profile' },
@@ -1053,7 +1061,10 @@ export function paths(): Record<string, unknown> {
           h12Param,
           langParam,
         ],
-        responses: { '200': ok({ $ref: '#/components/schemas/MeAnswer' }), '401': errorResponse('No valid session.') },
+        responses: {
+          '200': { ...ok({ $ref: '#/components/schemas/MeAnswer' }), headers: ANSWERED_ACCOUNT },
+          '401': errorResponse('No valid session.'),
+        },
       },
     },
     '/api/me/nearby': {
@@ -1136,83 +1147,86 @@ export function paths(): Record<string, unknown> {
         security: [{ bearer: [] }, { cookie: [] }],
         parameters: [...coordParams, h12Param, langParam],
         responses: {
-          '200': ok({
-            type: 'object',
-            properties: {
-              date: { type: 'string' },
-              dayStart: { type: 'string' },
-              dayEnd: { type: 'string' },
-              items: {
-                type: 'array',
+          '200': {
+            ...ok({
+              type: 'object',
+              properties: {
+                date: { type: 'string' },
+                dayStart: { type: 'string' },
+                dayEnd: { type: 'string' },
                 items: {
-                  type: 'object',
-                  required: [
-                    'kind',
-                    'key',
-                    'label',
-                    'title',
-                    'line',
-                    'status',
-                    'from',
-                    'fromName',
-                    'to',
-                    'toName',
-                    'startsAt',
-                    'endsAt',
-                    'removable',
-                  ],
-                  properties: {
-                    kind: { type: 'string', enum: ['class', 'home'] },
-                    key: { type: 'string', example: '4:600:UTOWN', description: 'The trip’s key, for POST /api/me/signal.' },
-                    label: { type: 'string' },
-                    title: {
-                      type: 'string',
-                      example: 'Home, from UTown',
-                      description:
-                        'The row’s first line: the class, "Home, from X" (Chinese "回家，从 X 出发"), or "Home after your last class" when that class has no place.',
-                    },
-                    line: {
-                      type: ['string', 'null'],
-                      example: 'Leave by ~09:38 · D2 from PGP',
-                      description:
-                        'The row’s second line: the leave-by and how ("Leave by ~09:38 · D2 from PGP", "Leave by 13:39 · walk", with "~5 min late" when it will be), or the bus you are on ("On the D2 · off at UTown · arrive 09:52"). Null once done, and with nothing to say yet. Show it as it is.',
-                    },
-                    status: {
-                      type: 'string',
-                      enum: ['done', 'now', 'next', 'later'],
-                      description:
-                        '`now` only on a trip home, once the class before it has ended. Entries taken off today are left out rather than listed.',
-                    },
-                    from: { type: ['string', 'null'] },
-                    fromName: { type: ['string', 'null'] },
-                    to: { type: 'string' },
-                    toName: { type: 'string' },
-                    startsAt: { type: 'string', format: 'date-time' },
-                    endsAt: { type: ['string', 'null'], format: 'date-time' },
-                    venue: { type: 'string' },
-                    leave: {
-                      oneOf: [{ $ref: '#/components/schemas/Leave' }, { type: 'null' }],
-                      description: 'As `leave` on GET /api/me/next.',
-                    },
-                    onBus: {
-                      type: ['object', 'null'],
-                      properties: {
-                        svc: { type: 'string' },
-                        off: { type: ['string', 'null'] },
-                        arrive: { type: ['string', 'null'], format: 'date-time' },
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    required: [
+                      'kind',
+                      'key',
+                      'label',
+                      'title',
+                      'line',
+                      'status',
+                      'from',
+                      'fromName',
+                      'to',
+                      'toName',
+                      'startsAt',
+                      'endsAt',
+                      'removable',
+                    ],
+                    properties: {
+                      kind: { type: 'string', enum: ['class', 'home'] },
+                      key: { type: 'string', example: '4:600:UTOWN', description: 'The trip’s key, for POST /api/me/signal.' },
+                      label: { type: 'string' },
+                      title: {
+                        type: 'string',
+                        example: 'Home, from UTown',
+                        description:
+                          'The row’s first line: the class, "Home, from X" (Chinese "回家，从 X 出发"), or "Home after your last class" when that class has no place.',
                       },
+                      line: {
+                        type: ['string', 'null'],
+                        example: 'Leave by ~09:38 · D2 from PGP',
+                        description:
+                          'The row’s second line: the leave-by and how ("Leave by ~09:38 · D2 from PGP", "Leave by 13:39 · walk", with "~5 min late" when it will be), or the bus you are on ("On the D2 · off at UTown · arrive 09:52"). Null once done, and with nothing to say yet. Show it as it is.',
+                      },
+                      status: {
+                        type: 'string',
+                        enum: ['done', 'now', 'next', 'later'],
+                        description:
+                          '`now` only on a trip home, once the class before it has ended. Entries taken off today are left out rather than listed.',
+                      },
+                      from: { type: ['string', 'null'] },
+                      fromName: { type: ['string', 'null'] },
+                      to: { type: 'string' },
+                      toName: { type: 'string' },
+                      startsAt: { type: 'string', format: 'date-time' },
+                      endsAt: { type: ['string', 'null'], format: 'date-time' },
+                      venue: { type: 'string' },
+                      leave: {
+                        oneOf: [{ $ref: '#/components/schemas/Leave' }, { type: 'null' }],
+                        description: 'As `leave` on GET /api/me/next.',
+                      },
+                      onBus: {
+                        type: ['object', 'null'],
+                        properties: {
+                          svc: { type: 'string' },
+                          off: { type: ['string', 'null'] },
+                          arrive: { type: ['string', 'null'], format: 'date-time' },
+                        },
+                      },
+                      timing: {
+                        oneOf: [{ $ref: '#/components/schemas/Timing' }, { type: 'null' }],
+                        description: 'As `timing` on GET /api/me/next.',
+                      },
+                      removable: { type: 'boolean' },
                     },
-                    timing: {
-                      oneOf: [{ $ref: '#/components/schemas/Timing' }, { type: 'null' }],
-                      description: 'As `timing` on GET /api/me/next.',
-                    },
-                    removable: { type: 'boolean' },
                   },
                 },
+                note: { type: ['string', 'null'] },
               },
-              note: { type: ['string', 'null'] },
-            },
-          }),
+            }),
+            headers: ANSWERED_ACCOUNT,
+          },
         },
       },
     },

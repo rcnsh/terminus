@@ -77,7 +77,7 @@ function keepTiming(metric, start, from) {
   } catch {}
 }
 
-const isCopy = (res) => Boolean(res.headers?.get('x-terminus-cached'));
+export const isCopy = (res) => Boolean(res.headers?.get('x-terminus-cached'));
 
 function readTimingSwitch(path, res) {
   const said = /^\/api\/me(\/|\?|$)/.test(path) && !isCopy(res) && res.headers?.get('x-terminus-timings');
@@ -157,6 +157,7 @@ let shown;
 let said;
 let isTold = false;
 let asking = null;
+let drops = 0;
 export const onOtherAccount = { run: () => {} };
 export const onSessionEnded = { run: () => {} };
 
@@ -182,6 +183,7 @@ function show(account, words) {
 }
 
 export const showNobody = () => show(null, '');
+export const accountNamed = () => shown ?? null;
 export function nameKeptAccount(me) {
   if (shown !== undefined || !me?.accountTag) return;
   shown = me.accountTag;
@@ -190,13 +192,25 @@ export function nameKeptAccount(me) {
 export function showAccountOf(me) {
   if (me?.accountTag) return show(me.accountTag, `${me.accountTag}${me.email ? '+' : ''}`);
   shown = said = undefined;
+  if (!me) drops++;
   heardWho();
 }
 
-function heardFromTabs(words) {
-  if (isTold && said !== undefined && words !== null && words !== said) onOtherAccount.run(said);
+export const isSameAccount = (was, who) =>
+  was.accountTag && who.accountTag
+    ? was.accountTag === who.accountTag
+    : was.email === who.email && Boolean(who.email || !(was.accountTag || who.accountTag));
+
+function heardFromTabs(words, isNews = false) {
+  if (isTold && said !== undefined && words !== null && words !== said) onOtherAccount.run(said, isNews);
 }
-globalThis.window?.addEventListener?.('storage', (e) => e.key === ACCOUNT_KEY && heardFromTabs(e.newValue));
+const tagIn = (words) => words.replace(/\+$/, '');
+globalThis.window?.addEventListener?.('storage', (e) => {
+  if (e.key !== ACCOUNT_KEY) return;
+  const isNews = e.newValue !== null && tagIn(e.newValue) !== shown;
+  if (said !== undefined) heardFromTabs(e.newValue, isNews);
+  else if (isNews && (shown || asking)) onOtherAccount.run('', isNews);
+});
 globalThis.document?.addEventListener('visibilitychange', () => document.hidden || heardFromTabs(local.get(ACCOUNT_KEY)));
 
 const isWhoAsk = (path, method) => method === 'GET' && path === '/api/me';
@@ -207,14 +221,22 @@ async function noteRefused(res, account) {
   if (refused?.otherAccount === true && account === (shown ?? null)) onOtherAccount.run(said ?? '');
 }
 
+const accountLeft = () => Object.assign(unreachable(), { isOtherAccount: true });
+
 async function sendNow(path, { timeoutMs = SEND_TIMEOUT_MS, asked = null, evenIfQuiet = false, ...init } = {}) {
   const scope = scopeOf(String(path));
   if (!evenIfQuiet && Date.now() < quietUntil[scope])
     throw Object.assign(new Error(t('terminus is busy. Try again in a minute.')), { status: 429 });
   const method = init.method ?? 'GET';
   const isNamed = namesAccount(String(path), method);
-  if (isNamed && method !== 'GET' && shown === undefined && asking) await asking.answer;
+  if (isNamed && method !== 'GET' && shown === undefined && asking) {
+    const before = drops;
+    await asking.answer;
+    if (before !== drops) throw accountLeft();
+  }
   const account = isNamed ? (shown ?? null) : undefined;
+  const dropsThen = drops;
+  const isStillHere = shown ? holdAccount() : () => true;
   if (account) init.headers = { ...init.headers, [ACCOUNT_HEADER]: account };
   if (isWhoAsk(String(path), method)) askingWho();
   const signal = init.signal && AbortSignal.any ? AbortSignal.any([init.signal, timeout(timeoutMs)]) : (init.signal ?? timeout(timeoutMs));
@@ -226,6 +248,7 @@ async function sendNow(path, { timeoutMs = SEND_TIMEOUT_MS, asked = null, evenIf
   });
   if (isWhoAsk(String(path), method) && !res.ok) heardWho();
   if (res.status === 412 && account !== undefined) noteRefused(res.clone(), account);
+  if (res.status === 401 && (dropsThen !== drops || !isStillHere())) throw accountLeft();
   if (res.status === 401 && account && account === shown) onSessionEnded.run();
   noteServerDate(res);
   readTimingSwitch(String(path), res);
@@ -254,33 +277,48 @@ const LANG_APPLIED_KEY = 'terminus-lang-applied';
 let leaving = false;
 export const isLeaving = () => leaving;
 
-export async function forgetAccountHere(isOver = true) {
+export function holdAccount() {
+  const account = shown;
+  const words = (isTold && said) || local.get(ACCOUNT_KEY);
+  return () => {
+    if (shown && shown !== account) return false;
+    const heard = local.get(ACCOUNT_KEY);
+    return !heard || heard === words || tagIn(heard) === account;
+  };
+}
+
+export async function forgetAccountHere(isOver = true, isStillHere = holdAccount()) {
+  if (!isStillHere()) return;
   leaving = true;
   if (isOver) showNobody();
   for (const k of [ADDED_PLACES_KEY, PIN_COUNT_KEY, LANG_APPLIED_KEY]) local.remove(k);
   const unsubscribe = (async () => {
     const reg = await navigator.serviceWorker?.getRegistration('/app/');
-    await (await reg?.pushManager?.getSubscription())?.unsubscribe();
+    const subscription = isStillHere() ? await reg?.pushManager?.getSubscription() : null;
+    if (isStillHere()) await subscription?.unsubscribe();
   })().catch(() => {});
   await Promise.race([unsubscribe, new Promise((r) => setTimeout(r, 2000))]);
+  leaving = isStillHere();
 }
 
-export async function leaveAccount(isOver = true) {
-  await forgetAccountHere(isOver);
-  location.reload();
+export async function leaveAccount(isOver = true, isStillHere = holdAccount()) {
+  await forgetAccountHere(isOver, isStillHere);
+  if (isStillHere()) location.reload();
 }
 
 export async function signOut() {
+  const isStillHere = holdAccount();
   const failed = await api('/api/auth/logout', { method: 'POST' }).then(
     () => null,
     (err) => err,
   );
-  if (!failed?.isOtherAccount) await leaveAccount(failed === null);
+  if (!failed?.isOtherAccount) await leaveAccount(failed === null, isStillHere);
 }
 
 export async function signedOut() {
-  await forgetAccountHere();
-  globalThis.location?.replace('/account/?next=/app/');
+  const isStillHere = holdAccount();
+  await forgetAccountHere(true, isStillHere);
+  if (isStillHere()) globalThis.location?.replace('/account/?next=/app/');
   throw new Error('signed out');
 }
 
@@ -332,7 +370,7 @@ export async function apiTagged(
       isOtherAccount: data?.otherAccount === true,
     });
   if (data === null || typeof data !== 'object') throw unreadable();
-  return { data, etag: res.headers?.get('etag') ?? null };
+  return { data, etag: res.headers?.get('etag') ?? null, isKept: isCopy(res) };
 }
 
 function sentence(text) {

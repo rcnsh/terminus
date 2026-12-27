@@ -153,6 +153,15 @@ async function signedInOnTheWeb(w, headers = {}) {
   assert.equal(res.status, 303);
   return { cookie: res.headers.get('set-cookie').split(';')[0] };
 }
+async function signedInOnTheApp(w, device) {
+  installGlobals(undefined, FROZEN_NOW + 120_000);
+  const { request, poll } = await (
+    await w.call('POST', '/api/auth/app/start', { ...device.as, body: { email: ME, name: 'Pixel' } })
+  ).json();
+  const done = await (await w.call('POST', '/api/auth/app/code', { body: { request, poll, code: w.email.lastCode() } })).json();
+  assert.equal(done.status, 'approved');
+  return done;
+}
 const accountOf = (w) => w.db.prepare('SELECT id FROM users WHERE email = ?').get(ME).id;
 
 for (const [size, fits] of [
@@ -163,11 +172,14 @@ for (const [size, fits] of [
     const w = world();
     const device = await w.start();
     w.store(device.id, filledTo(size));
-    const cookie = await signedInOnTheWeb(w);
+    await signedInOnTheWeb(w);
     const account = accountOf(w);
     w.store(account, { ...DEFAULT_PROFILE, home: { stops: ['COM3'] } });
     const before = w.stored(account);
-    const res = await w.call('POST', '/api/auth/app/merge', { ...cookie, body: { anon: device.token, keep: 'device' } });
+    const { token, outcome } = await signedInOnTheApp(w, device);
+    assert.equal(outcome, 'choose');
+    const as = { authorization: `Bearer ${token}` };
+    const res = await w.call('POST', '/api/auth/app/merge', { ...as, body: { anon: device.token, keep: 'device' } });
     if (fits) {
       assert.equal(res.status, 200);
       assert.equal(Buffer.byteLength(w.stored(account).json), CAP);
@@ -184,12 +196,7 @@ for (const [size, fits] of [
     const account = accountOf(w);
     const device = await w.start();
     w.store(device.id, filledTo(size));
-    installGlobals(undefined, FROZEN_NOW + 120_000);
-    const { request, poll } = await (
-      await w.call('POST', '/api/auth/app/start', { ...device.as, body: { email: ME, name: 'Pixel' } })
-    ).json();
-    const done = await (await w.call('POST', '/api/auth/app/code', { body: { request, poll, code: w.email.lastCode() } })).json();
-    assert.equal(done.status, 'approved');
+    const done = await signedInOnTheApp(w, device);
     assert.equal(done.outcome, fits ? 'moved-setup' : 'choose');
     assert.equal(Boolean(w.stored(account)), fits);
     assert.equal(Boolean(w.stored(device.id)), !fits);
