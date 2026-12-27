@@ -30,7 +30,7 @@ private func literals(_ pattern: String, in text: String) throws -> [String] {
     let zh = try chinese()
     var missing: [String] = []
     for (file, text) in try sources() {
-        for key in try literals(#"\bL\("((?:\\.|[^"\\])*)""#, in: text) where zh[key] == nil {
+        for key in try literals(#"\bL\(\s*"((?:\\.|[^"\\])*)""#, in: text) where zh[key] == nil {
             missing.append("\(file): \(key)")
         }
     }
@@ -54,7 +54,7 @@ private func literals(_ pattern: String, in text: String) throws -> [String] {
     var found: [String] = []
     for (file, text) in try sources() {
         for s in try literals(
-            #"\b(?:Text|Button|Toggle|Label|Picker|TextField|Window|Stepper|Hint|help|accessibilityLabel)\("((?:\\.|[^"\\])*[A-Za-z]{2,}(?:\\.|[^"\\])*)""#,
+            #"\b(?:Text|Button|Toggle|Label|Picker|TextField|Window|Stepper|Hint|help|accessibilityLabel)\(\s*"((?:\\.|[^"\\])*[A-Za-z]{2,}(?:\\.|[^"\\])*)""#,
             in: text)
         where !allowed.contains(s) && !s.hasPrefix("\\(") {
             found.append("\(file): \(s)")
