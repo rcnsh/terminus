@@ -125,7 +125,7 @@ test('undo forgets the record and the outcome; a trip home records none', async 
 
 const TO_KV = { svc: 'P', from: 'Kent Vale', fromCode: 'KV', stop: 'Kent Vale', stopCode: 'KV', rideS: 600, estimated: false };
 
-test('"On it" on a trip that changes buses moves the second bus by how late the first is', async () => {
+test('"On it" on a trip that changes buses moves the second bus only as far as a late first bus overruns the change', async () => {
   const two = planned({
     leave: { ...leave, svc: 'K', arrive: iso(30), change: { ...TO_KV, reach: iso(12), board: iso(15) } },
   });
