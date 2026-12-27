@@ -128,7 +128,9 @@ Android counts only main's own passes, because only main's runs write the
 Gradle cache. Add external inputs to the corresponding hash when a job
 starts reading them, and for Android tests to the `Test` inputs in
 [build.gradle.kts](../../apps/android/app/build.gradle.kts) too. Mac
-already includes every Swift source, and iPhone and Android their whole trees.
+already includes every Swift source outside `apps/ios` and the iPhone files it
+links to. iPhone and Android include their whole trees apart from `store/`
+and Markdown.
 For [shared Swift files](repo-map.md), edit the source under
 `apps/ios/Sources`, build and test both apps, then run
 [shared-swift.test.js](../../apps/api/test/shared-swift.test.js) with `pnpm test`.
