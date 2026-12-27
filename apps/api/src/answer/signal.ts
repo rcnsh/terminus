@@ -33,22 +33,7 @@ export async function applySignal(
   const current = key === now.trip.key;
   const p = current ? now.trip.plan : null;
   const gone = p?.board ? Date.parse(p.board) <= nowMs + 60_000 : false;
-  const l = current
-    ? gone && p
-      ? p.change
-        ? { ...now.answer.leave, ...leaveOf(p) }
-        : {
-            ...now.answer.leave,
-            svc: p.svc,
-            stop: p.stop,
-            board: p.board,
-            arrive: p.arrive,
-            off: p.off,
-            stopCode: p.stopCode,
-            offCode: p.alightCode,
-          }
-      : now.answer.leave
-    : null;
+  const l = current ? (gone && p ? leaveOf(p) : now.answer.leave) : null;
   const label = current ? (now.answer.dest?.label ?? undefined) : classesOn(profile, nowMs).find((c) => classKey(c) === key)?.label;
   let rec: TripRecord | null;
   switch (kind) {
