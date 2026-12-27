@@ -153,7 +153,7 @@ fresh_deps() {
   sign_update_tool
 }
 
-SPARKLE_VERSION=2.10.1
+SPARKLE_VERSION=2.11.0
 SIGN_UPDATE_SHA256=43c249771bafc3aa581228abae00731a012d324691b8292860896635050be76b
 sign_update_tool() {
   pinned=$(python3 -c '
