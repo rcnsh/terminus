@@ -697,7 +697,7 @@ struct AddEmail: View {
                     TextField(L("Email"), text: $email, prompt: Text(verbatim: "you@u.nus.edu")).textFieldStyle(.roundedBorder).frame(
                         maxWidth: 260)
                     Button(app.signingIn ? L("Sending…") : L("Email me a code")) {
-                        app.signIn(email: email.trimmingCharacters(in: .whitespaces))
+                        app.askForCode(email: email)
                     }
                     .disabled(!emailOK || app.signingIn || app.deleting)
                 }

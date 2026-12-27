@@ -16,6 +16,14 @@ private let now = Date(timeIntervalSince1970: 1_792_300_000)
         #expect(!Diagnostics.entry(e).contains("lat"))
     }
 
+    @Test func theLogLeavesOutTheIdOfADevice() {
+        RequestLog.clear()
+        RequestLog.record(
+            "DELETE", "/api/me/devices/0123456789abcdef?h12=1", base: "https://terminus.run", status: 500, tookMs: 9, failure: nil, at: now)
+        #expect(RequestLog.entries[0].path == "/api/me/devices/:id")
+        #expect(RequestLog.pathOnly("/api/me/devices") == "/api/me/devices")
+    }
+
     @Test func theLogKeepsTheNewestFifty() {
         RequestLog.clear()
         for i in 0..<(RequestLog.max + 5) {

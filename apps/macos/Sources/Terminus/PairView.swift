@@ -43,9 +43,9 @@ struct Pair: View {
             TextField(L("Email"), text: $email, prompt: Text(verbatim: "you@u.nus.edu"))
                 .textFieldStyle(.roundedBorder)
                 .textContentType(.emailAddress)
-                .onSubmit { if emailOK { model.signIn(email: email.trimmingCharacters(in: .whitespaces)) } }
+                .onSubmit { model.askForCode(email: email) }
             Button {
-                model.signIn(email: email.trimmingCharacters(in: .whitespaces))
+                model.askForCode(email: email)
             } label: {
                 Text(model.signingIn ? L("Sending…") : L("Email me a code")).frame(maxWidth: .infinity)
             }

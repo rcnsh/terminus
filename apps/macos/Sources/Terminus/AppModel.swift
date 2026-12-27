@@ -881,6 +881,11 @@ final class AppModel {
         }
     }
 
+    func askForCode(email: String) {
+        guard !signingIn, looksLikeEmail(email) else { return }
+        signIn(email: email.trimmingCharacters(in: .whitespaces))
+    }
+
     func signIn(email: String) {
         guard !deleting else { return }
         Marks.startFailed()
@@ -1395,7 +1400,7 @@ final class AppModel {
 
     func sendReport() {
         let note = reportNote.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard reportReason != nil || !note.isEmpty, let token = sameToken() else { return }
+        guard !reportSending, reportReason != nil || !note.isEmpty, let token = sameToken() else { return }
         let reason = reportReason
         reportSending = true
         let gen = session

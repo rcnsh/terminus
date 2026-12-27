@@ -31,7 +31,9 @@ enum RequestLog {
     static func clear() { lock.withLock { list = [] } }
 
     static func pathOnly(_ path: String) -> String {
-        String(path.prefix { $0 != "?" && $0 != "#" })
+        let only = String(path.prefix { $0 != "?" && $0 != "#" })
+        let devices = "/api/me/devices/"
+        return only.hasPrefix(devices) ? devices + ":id" : only
     }
 
     static func describe(_ error: Error) -> String {

@@ -445,6 +445,37 @@ extension TokenStoreTests {
         app.cancelReport()
     }
 
+    @MainActor @Test func pressingReturnAgainSendsOneReport() async throws {
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        app.startReport()
+        app.reportNote = "NOTE"
+        FakeServer.hold("/api/me/feedback")
+        app.sendReport()
+        await until(within: 5) { FakeServer.waiting("/api/me/feedback") == 1 }
+        app.sendReport()
+        try await Task.sleep(for: .milliseconds(200))
+        FakeServer.release("/api/me/feedback")
+        await until(within: 5) { !app.reportSending }
+        #expect(FakeServer.senders("POST /api/me/feedback").count == 1 && app.reportSent)
+    }
+
+    @MainActor @Test func pressingReturnAgainAsksForOneSignInEmail() async throws {
+        let start = "/api/auth/app/start"
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        FakeServer.hold(start)
+        app.askForCode(email: "a@example")
+        #expect(!app.signingIn)
+        app.askForCode(email: "a@example.com ")
+        await until(within: 5) { FakeServer.waiting(start) == 1 }
+        app.askForCode(email: "a@example.com")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(FakeServer.senders(start).count == 1 && app.signingIn)
+        app.cancelSignIn()
+        FakeServer.release(start)
+    }
+
     @MainActor @Test func signingOutOfTheLastAccountLeavesTheNewOneSignedIn() async throws {
         let (app, _) = try await settingsOfA()
         defer { quit(app) }
