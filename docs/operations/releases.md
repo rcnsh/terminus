@@ -44,7 +44,7 @@ Keep version strings and build numbers in step across
   [push](../../apps/android/README.md#packaging-and-push).
 - Check the [signing material](#signing-material) and unlock the Mac.
   The scripts remove `node_modules` and `apps/macos/.build`, then reinstall
-  from lockfiles. Remove any Gradle `apiBase` override.
+  from lockfiles.
 - Keep [bundled setup data](../../fixtures/README.md) current. Run
   `node apps/api/scripts/data/setup_files.mjs` after changing campus data,
   names, profile limits or defaults. Commit the output with the change.

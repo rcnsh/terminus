@@ -1,6 +1,6 @@
 """
 Release notes for scripts/release/github-release.sh, as GitHub-flavoured Markdown:
-a beta callout for a pre-release, the hand-written highlights in
+a callout for terminus beta, the hand-written highlights in
 docs/RELEASE_NOTES.md (when its first line is `<!-- <version> -->`), every commit
 since the previous tag (folded away when there are highlights), the downloads
 and the checksums. docs/RELEASE_NOTES.md holds only the latest release's
@@ -36,8 +36,8 @@ def git(*args: str) -> str:
 def escape_text(s: str) -> str:
     """A commit subject shown as typed: HTML ('<', '>', '&') and Markdown's
     links and images ('[', ']', with '\\' so an escape can't be undone)
-    escaped outside `code`, where GitHub already shows them as typed. A
-    subject can't add a link, an image or a tag to the release page."""
+    escaped outside `code`. Bare URLs, @mentions and #numbers still become
+    links."""
     def plain(p: str) -> str:
         p = p.replace('\\', '\\\\').replace('[', '\\[').replace(']', '\\]')
         return p.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
@@ -60,12 +60,6 @@ def notes(version: str, tag: str, prev: str, apk: str, mac: str, channel: str = 
             'with its own account. It installs beside terminus as **terminus beta**. Expect rough edges, and tap '
             '**Is this wrong?** under any answer to tell us.\n'
         )
-    elif '-' in version:
-        out.append(
-            '> [!NOTE]\n'
-            "> **This is a beta.** It's what everyone gets from terminus.run, but expect rough edges. "
-            'Tap **Is this wrong?** under any answer to tell us.\n'
-        )
     out.append(f'<sub>Released {date}</sub>\n')
 
     highlights = open('docs/RELEASE_NOTES.md').read() if os.path.exists('docs/RELEASE_NOTES.md') else ''
@@ -77,30 +71,21 @@ def notes(version: str, tag: str, prev: str, apk: str, mac: str, channel: str = 
     if has_highlights:
         out.append(rest.strip() + '\n')
 
-    if not prev:
-        out.append(
-            'The first public beta.\n\n'
-            '- An Android home-screen widget and app, and a Mac menu bar app\n'
-            '- Imports your NUSMods timetable, and knows teaching weeks, recess, exams and public holidays\n'
-            '- When to leave, which bus and from which side of the road, with arrival estimates and crowding\n'
-            '- Sign in by email, pair devices with a QR code, and export or delete your data at any time\n'
-        )
-    else:
-        changes = []
-        for s in git('log', '--no-merges', '--reverse', '--format=%s', f'{prev}..{tag}').splitlines():
-            s = re.sub(r'^[a-z]+(\([^)]*\))?!?: ', '', s)
-            if re.fullmatch(r'(terminus|nusbus) \d+\.\d+\.\d+(-[a-z]+(\.\d+)?)?', s, re.I):
-                continue
-            if s.startswith('[ImgBot]') or s == 'optimize images':
-                continue
-            s = re.split(r'(?<=[a-z0-9)`"])(?<!\be\.g)(?<!\bi\.e)\. (?=[A-Z`])', s, maxsplit=1)[0].rstrip('.')
-            changes.append('- ' + escape_text(s[:1].upper() + s[1:]))
-        if changes:
-            body = '\n'.join(changes)
-            if has_highlights:
-                out.append(f'<details>\n<summary><b>Every change since {escape_text(prev)}</b></summary>\n\n{body}\n\n</details>\n')
-            else:
-                out.append(f'## What changed\n\n{body}\n')
+    changes = []
+    for s in git('log', '--no-merges', '--reverse', '--format=%s', f'{prev}..{tag}').splitlines():
+        s = re.sub(r'^[a-z]+(\([^)]*\))?!?: ', '', s)
+        if re.fullmatch(r'(terminus|nusbus) \d+\.\d+\.\d+(-[a-z]+(\.\d+)?)?', s, re.I):
+            continue
+        if s.startswith('[ImgBot]') or s == 'optimize images':
+            continue
+        s = re.split(r'(?<=[a-z0-9)`"])(?<!\be\.g)(?<!\bi\.e)\. (?=[A-Z`])', s, maxsplit=1)[0].rstrip('.')
+        changes.append('- ' + escape_text(s[:1].upper() + s[1:]))
+    if changes:
+        body = '\n'.join(changes)
+        if has_highlights:
+            out.append(f'<details>\n<summary><b>Every change since {escape_text(prev)}</b></summary>\n\n{body}\n\n</details>\n')
+        else:
+            out.append(f'## What changed\n\n{body}\n')
 
     a, m = os.path.basename(apk), os.path.basename(mac)
     here = os.path.dirname(apk)

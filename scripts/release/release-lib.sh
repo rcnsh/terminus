@@ -4,18 +4,6 @@ warn_or_die() {
   if [ "$DRY" -eq 1 ]; then echo "warning: $* (a real release would stop here)"; else die "$*"; fi
 }
 
-no_api_base() {
-  for f in "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" apps/android/gradle.properties; do
-    if grep -Eq '^[[:space:]]*apiBase[[:space:]]*[=:]' "$f" 2>/dev/null; then
-      die "apiBase is set in $f: remove it, or the APKs would talk to another host"
-    fi
-  done
-  [ -z "${ORG_GRADLE_PROJECT_apiBase:-}" ] || die "ORG_GRADLE_PROJECT_apiBase is set: unset it, or the APKs would talk to another host"
-  case "${GRADLE_OPTS:-} ${JAVA_OPTS:-}" in
-    *apiBase*) die "GRADLE_OPTS or JAVA_OPTS sets apiBase: unset it, or the APKs would talk to another host" ;;
-  esac
-}
-
 SCRAPE_DATA="apps/api/data/stops.json apps/api/data/calendar.json apps/api/data/shapes.json apps/api/data/public.json fixtures/setup/campus-en.json fixtures/setup/campus-en.etag fixtures/setup/campus-zh.json fixtures/setup/campus-zh.etag fixtures/setup/profile.json"
 SCRAPE_BOT="github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
 
@@ -172,7 +160,6 @@ has_notary_profile() {
 has_release_keys() {
   has_push_config "$1"
   grep -q "^TERMINUS_KEYSTORE=" "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" 2>/dev/null || die "Android release key not configured (TERMINUS_KEYSTORE)"
-  no_api_base
   export SIGN_IDENTITY=7F3D253947DCB57BE2A97FA83D4D8778BFA6314E
   has_sign_identity
   export NOTARY_PROFILE=terminus-notary
