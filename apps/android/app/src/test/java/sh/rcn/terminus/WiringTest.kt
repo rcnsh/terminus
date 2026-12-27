@@ -58,6 +58,14 @@ class WiringTest {
     }
 
     @Test
+    fun eachTodayRowIsOneChildOfTheWidgetsColumnWhichKeepsTen() {
+        val today = source("widget/WidgetLayouts").substringAfter("private fun Today(").substringBefore("\n}\n")
+        val rows = today.substringAfter("items.forEach { item ->\n").substringBefore("\n        }\n")
+        val children = rows.lines().filter { Regex("^ {12}\\S").containsMatchIn(it) }
+        assertEquals(listOf("            Column(GlanceModifier.fillMaxWidth()) {", "            }"), children)
+    }
+
+    @Test
     fun workManagerDoesNotStartItself() {
         val started = metaData().filter { it.getAttribute("android:value") == "androidx.startup" }.map { it.getAttribute("android:name") }
         assertFalse("androidx.work.WorkManagerInitializer" in started)

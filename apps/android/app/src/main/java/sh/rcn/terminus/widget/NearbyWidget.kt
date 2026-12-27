@@ -88,7 +88,7 @@ class NearbyWidget : GlanceAppWidget() {
                     .appWidgetBackground()
                     .background(look.pageColor)
                     .cornerRadius(android.R.dimen.system_app_widget_background_radius)
-                    .semantics { contentDescription = nearbySpoken(ctx, view.stops, board.fetchedAt, board.error) }
+                    .semantics { contentDescription = nearbySpoken(ctx, view, now) }
                     .clickable(actionStartActivity(MainActivity.intentFor(ctx, nearby = true)))
         ) {
             NearbyLayout(look, size.width.value, size.height.value, view, controls)

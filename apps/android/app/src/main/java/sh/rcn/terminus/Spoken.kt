@@ -42,13 +42,19 @@ object Spoken {
         return sentences(
             answer.phaseText?.takeIf { withHead && !(riding && old) },
             answer.destLabel?.takeIf { withHead }?.let { L.s(R.string.a11y_to, it) },
-            if (answer.mode == "rest") answer.label else answer.clockLabel(clock).replace(" · ", L.s(R.string.a11y_leaves)),
+            if (answer.mode == "rest") answer.label else label(answer, clock),
             if (old) L.s(R.string.a11y_old) else answer.detail,
             answer.leaveText(now)?.takeIf { !old },
             answer.timingText?.takeIf { !old && answer.card?.ride == null },
             answer.qualityText?.takeIf { !old },
             problem,
         )
+    }
+
+    private fun label(answer: NextAnswer, clock: (Long) -> String): String {
+        val label = answer.clockLabel(clock)
+        val parts = label.split(" · ")
+        return if (answer.departsAtMs != null && parts.size == 2) parts.joinToString(L.s(R.string.a11y_leaves)) else label
     }
 
     fun countdown(answer: NextAnswer, now: Long): String? {

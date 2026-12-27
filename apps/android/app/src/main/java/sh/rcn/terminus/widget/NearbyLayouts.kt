@@ -58,6 +58,7 @@ import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Spoken
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.ui.Road
+import sh.rcn.terminus.ui.eta
 
 internal class NearbyView(
     val paired: Boolean,
@@ -71,7 +72,30 @@ internal class NearbyView(
     val first: NearbyStop?
         get() = stops?.firstOrNull()
 
-    fun old(now: Long): Boolean = (fetchedAt == null || now - fetchedAt > WidgetModes.NEARBY_OLD_MS) && buses(now).any { !it.first }
+    fun old(now: Long, shown: List<StopBus> = buses(now)): Boolean =
+        first != null && fetchedAt != null && now - fetchedAt > WidgetModes.NEARBY_OLD_MS && (shown.isEmpty() || shown.any { !it.first })
+
+    fun problem(now: Long, shown: List<StopBus> = buses(now)): String? =
+        when {
+            !paired -> L.s(DeviceKind.word(R.string.tap_to_pair))
+            checking -> L.s(R.string.checking)
+            stops == null -> error ?: L.s(R.string.nearby_tap_refresh)
+            first == null -> error ?: L.s(R.string.no_stops_near)
+            shown.isEmpty() -> nothingDue(first!!, now)
+            else -> null
+        }
+
+    fun nothingDue(stop: NearbyStop, now: Long): String =
+        L.s(
+            when {
+                old(now, emptyList()) -> R.string.nearby_tap_refresh
+                stop.available -> R.string.no_buses_due
+                else -> R.string.no_live_data
+            }
+        )
+
+    val checking: Boolean
+        get() = paired && error == UPDATING && stops.isNullOrEmpty()
 
     fun buses(now: Long): List<StopBus> = first?.let { busesAt(it, now) }.orEmpty()
 
@@ -120,19 +144,7 @@ internal fun NearbyLayout(look: WidgetLook, w: Float, h: Float, v: NearbyView, c
     }
 }
 
-private fun problem(v: NearbyView, buses: List<StopBus>): String? {
-    val first = v.first
-    return when {
-        !v.paired -> L.s(DeviceKind.word(R.string.tap_to_pair))
-        checking(v) -> L.s(R.string.checking)
-        v.stops == null -> v.error ?: L.s(R.string.nearby_tap_refresh)
-        first == null -> v.error ?: L.s(R.string.no_stops_near)
-        buses.isEmpty() -> if (first.available) L.s(R.string.no_buses_due) else L.s(R.string.no_live_data)
-        else -> null
-    }
-}
-
-private fun checking(v: NearbyView): Boolean = v.paired && v.error == UPDATING && v.stops.isNullOrEmpty()
+private fun oldWords(ctx: Context, v: NearbyView): String = L.s(R.string.nearby_old, shortClock(ctx, v.fetchedAt!!))
 
 @Composable
 private fun SkeletonRows(rows: Int, inks: Inks) {
@@ -167,8 +179,11 @@ private fun NearbyMini(look: WidgetLook, v: NearbyView, now: Long) {
         }
         val b = buses.firstOrNull()
         if (b == null) {
-            if (checking(v)) Box(GlanceModifier.padding(top = 4.dp)) { HeadlineBar(L.s(R.string.checking), ink, 16.sp, 90.dp) }
-            else Small(problem(v, buses).orEmpty(), ink.ink, 12.sp, lines = 2, modifier = GlanceModifier.padding(top = 2.dp))
+            if (v.checking) Box(GlanceModifier.padding(top = 4.dp)) { HeadlineBar(L.s(R.string.checking), ink, 16.sp, 90.dp) }
+            else {
+                val said = if (old) oldWords(LocalContext.current, v) else v.problem(now, buses).orEmpty()
+                Small(said, if (old) ink.late else ink.ink, 12.sp, lines = 2, modifier = GlanceModifier.padding(top = 2.dp))
+            }
             return@Column
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -189,9 +204,9 @@ private fun NearbyBar(look: WidgetLook, v: NearbyView, now: Long, c: NearbyContr
         val shown = buses.take(2)
         if (shown.isEmpty()) {
             Column(GlanceModifier.defaultWeight().padding(horizontal = 8.dp)) {
-                Small(title(v), ink.muted, 11.sp)
-                if (checking(v)) HeadlineBar(L.s(R.string.checking), ink, 16.sp, 120.dp)
-                else Small(problem(v, buses).orEmpty(), ink.ink, 13.sp, lines = 2)
+                if (old) Small(oldWords(LocalContext.current, v), ink.late, 11.sp) else Small(title(v), ink.muted, 11.sp)
+                if (v.checking) HeadlineBar(L.s(R.string.checking), ink, 16.sp, 120.dp)
+                else Small(v.problem(now, buses).orEmpty(), ink.ink, 13.sp, lines = 2)
             }
         } else {
             shown.forEachIndexed { i, b ->
@@ -229,8 +244,11 @@ private fun NearbySky(
     val sky = look.sky
     val ground = look.ground
     val buses = v.buses(now)
-    val old = v.old(now)
     val besideBuses = beside?.let { v.busesAt(it, now) }.orEmpty()
+    val area = h - skyH
+    val next = if (fit.kind == NearbyFit.Kind.TILES) nextStop(v, buses, fit, area, now) else null
+    val shown = buses + besideBuses + next?.second.orEmpty()
+    val old = v.old(now, shown)
     val moon = Offset(110f, 20f).takeIf { w >= 300f && beside == null }
     val bitmap = skyBitmap(ctx, look, w, skyH, 15f / 92f, Road(stop = true, shuttle = false), moon = moon)
     val other = v.first?.takeIf { beside == null }?.let { NearbySwap.offer(v.all.orEmpty(), v.swap, now, listOf(it.code)) }
@@ -248,7 +266,7 @@ private fun NearbySky(
                         Box(GlanceModifier.defaultWeight()) {
                             Text(title(v), style = TextStyle(color = sky.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp), maxLines = 1)
                         }
-                        HeadWords(v, buses, old, sky, walk = false)
+                        HeadWords(v, shown, old, sky, walk = false)
                         swap?.invoke()
                     }
                 } else if (beside != null) {
@@ -256,21 +274,20 @@ private fun NearbySky(
                         Box(GlanceModifier.defaultWeight()) {
                             Text(title(v), style = TextStyle(color = sky.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp), maxLines = 1)
                         }
-                        Box(GlanceModifier.padding(start = 6.dp)) { HeadWords(v, buses + besideBuses, old, sky, walk = false) }
+                        Box(GlanceModifier.padding(start = 6.dp)) { HeadWords(v, shown, old, sky, walk = false) }
                         c.refresh?.let { RefreshButton(it, sky, 24.dp) }
                     }
                 } else {
                     Row(GlanceModifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(GlanceModifier.defaultWeight()) { HeadWords(v, buses, old, sky, walk = true) }
+                        Box(GlanceModifier.defaultWeight()) { HeadWords(v, shown, old, sky, walk = true) }
                         swap?.invoke()
                         c.refresh?.let { RefreshButton(it, sky, 24.dp) }
                     }
                     Text(title(v), style = TextStyle(color = sky.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp), maxLines = 1)
                 }
             }
-            val area = h - skyH
-            val message = problem(v, buses + besideBuses)
-            if (message != null && checking(v)) {
+            val message = v.problem(now, buses + besideBuses)
+            if (message != null && v.checking) {
                 Box(GlanceModifier.fillMaxWidth().padding(horizontal = PAD).padding(top = 4.dp)) {
                     SkeletonRows(((area - 12f) / 32f).toInt().coerceIn(1, 3), ground)
                 }
@@ -284,11 +301,11 @@ private fun NearbySky(
                     )
                 }
             } else if (beside != null) {
-                Sides(v, beside, buses, besideBuses, fit.rows, ground, old, newcomer)
+                Sides(v, beside, buses, besideBuses, fit.rows, ground, now, newcomer)
             } else if (fit.kind == NearbyFit.Kind.ROWS) {
-                BusRows(buses.take(fit.rows), ground, old, area)
+                BusRows(buses.take(fit.rows), ground, v.old(now), area)
             } else {
-                Tiles(v, buses, fit, ground, old, area, c, now)
+                Tiles(v, buses, next, fit, ground, area, c, now)
             }
         }
     }
@@ -302,7 +319,7 @@ private fun Sides(
     besideBuses: List<StopBus>,
     rows: Int,
     inks: Inks,
-    old: Boolean,
+    now: Long,
     newcomer: Boolean,
 ) {
     val first = v.first ?: return
@@ -312,10 +329,11 @@ private fun Sides(
             Side(
                 if (across) L.s(R.string.buses_this_side) else first.name,
                 if (across) first.name else first.walkWords.orEmpty(),
+                v.nothingDue(first, now),
                 first,
                 buses.take(rows),
                 inks,
-                old,
+                v.old(now, buses),
                 newcomer,
             )
         }
@@ -324,10 +342,11 @@ private fun Sides(
             Side(
                 if (across) L.s(R.string.buses_across) else beside.name,
                 beside.walkWords.orEmpty(),
+                v.nothingDue(beside, now),
                 beside,
                 besideBuses.take(rows),
                 inks,
-                old,
+                v.old(now, besideBuses),
                 newcomer,
             )
         }
@@ -335,7 +354,16 @@ private fun Sides(
 }
 
 @Composable
-private fun Side(head: String, sub: String, stop: NearbyStop, shown: List<StopBus>, inks: Inks, old: Boolean, newcomer: Boolean) {
+private fun Side(
+    head: String,
+    sub: String,
+    nothing: String,
+    stop: NearbyStop,
+    shown: List<StopBus>,
+    inks: Inks,
+    old: Boolean,
+    newcomer: Boolean,
+) {
     Column(GlanceModifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Row(GlanceModifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(head, style = TextStyle(color = inks.ink, fontWeight = FontWeight.Bold, fontSize = 11.sp), maxLines = 1)
@@ -343,12 +371,7 @@ private fun Side(head: String, sub: String, stop: NearbyStop, shown: List<StopBu
         }
         if (newcomer) Small(stop.viaText.orEmpty(), inks.muted, 10.sp, modifier = GlanceModifier.height(14.dp))
         if (shown.isEmpty()) {
-            Small(
-                if (stop.available) L.s(R.string.no_buses_due) else L.s(R.string.no_live_data),
-                inks.muted,
-                12.sp,
-                modifier = GlanceModifier.padding(top = 6.dp),
-            )
+            Small(nothing, inks.muted, 12.sp, lines = 2, modifier = GlanceModifier.padding(top = 6.dp))
             return@Column
         }
         Column(GlanceModifier.fillMaxWidth()) {
@@ -428,18 +451,30 @@ private const val BADGE_DP = 36f
 private const val TILE_MAX_DP = 128f
 private const val STOP_HEAD_DP = 24f
 
+private fun tileRows(buses: List<StopBus>, fit: NearbyFit): Int = minOf(fit.rows, (buses.size + fit.cols - 1) / fit.cols)
+
+private fun nextStop(v: NearbyView, buses: List<StopBus>, fit: NearbyFit, area: Float, now: Long): Pair<NearbyStop, List<StopBus>>? {
+    val rows = tileRows(buses, fit)
+    val room = area - NearbyFit.BOTTOM_DP
+    val spare = minOf(fit.rows - rows, ((room - STOP_HEAD_DP) / (NearbyFit.tileDp(fit.cols) - 4f)).toInt() - rows)
+    if (fit.pager || buses.isEmpty() || spare <= 0 || buses.size > rows * fit.cols) return null
+    val stop = NearbyBoard.nextWithBuses(v.stops.orEmpty()) { v.busesAt(it, now) } ?: return null
+    return stop to v.busesAt(stop, now).take(spare * fit.cols)
+}
+
 @Composable
 private fun Tiles(
     v: NearbyView,
     buses: List<StopBus>,
+    next: Pair<NearbyStop, List<StopBus>>?,
     fit: NearbyFit,
     inks: Inks,
-    old: Boolean,
     area: Float,
     c: NearbyControls,
     now: Long,
 ) {
     val cols = fit.cols
+    val old = v.old(now)
     if (fit.pager) {
         val paged = NearbyBoard.page(buses, cols, v.page)
         val tileH = minOf(area - NearbyFit.PAGER_DP, TILE_MAX_DP)
@@ -447,19 +482,10 @@ private fun Tiles(
         if (paged.pages > 1) Pager(paged.page, paged.pages, inks, c.page)
         return
     }
-    val rows = minOf(fit.rows, (buses.size + cols - 1) / cols)
+    val rows = tileRows(buses, fit)
     val rest = buses.drop(rows * cols)
     val foot = if (fit.footer && rest.isNotEmpty()) NearbyFit.FOOTER_DP else 0f
     val room = area - NearbyFit.BOTTOM_DP
-    val spare = minOf(fit.rows - rows, ((room - STOP_HEAD_DP) / (NearbyFit.tileDp(cols) - 4f)).toInt() - rows)
-    val next =
-        if (spare > 0 && rest.isEmpty())
-            v.stops.orEmpty().drop(1).firstNotNullOfOrNull { st ->
-                NearbyBoard.buses(st, v.fetchedAt ?: 0L, now, ServerClock.skewMs)
-                    .takeIf { it.isNotEmpty() }
-                    ?.let { st to it.take(spare * cols) }
-            }
-        else null
     val nextRows = next?.let { (it.second.size + cols - 1) / cols } ?: 0
     val rules = (rows - 1) + maxOf(nextRows - 1, 0)
     val tileH = minOf((room - foot - rules - (if (next != null) STOP_HEAD_DP else 0f)) / (rows + nextRows), TILE_MAX_DP).dp
@@ -470,7 +496,7 @@ private fun Tiles(
         Box(GlanceModifier.fillMaxWidth().height(STOP_HEAD_DP.dp).padding(horizontal = PAD), contentAlignment = Alignment.BottomStart) {
             Small("${stop.longName ?: stop.name}$walk", inks.muted, 12.sp, bold = true)
         }
-        TileGrid(more, cols, inks, old, tileH)
+        TileGrid(more, cols, inks, v.old(now, more), tileH)
     }
 }
 
@@ -481,8 +507,8 @@ private fun HeadWords(v: NearbyView, buses: List<StopBus>, old: Boolean, inks: I
     val walkText = first?.takeIf { walk }?.walkWords
     when {
         v.error == UPDATING -> Small(L.s(R.string.updating), inks.muted, 12.sp)
-        v.error != null && buses.isNotEmpty() -> Small(v.error, inks.late, 12.sp)
-        old && buses.isNotEmpty() -> Small(L.s(R.string.nearby_old, shortClock(ctx, v.fetchedAt!!)), inks.late, 12.sp)
+        v.error != null && (buses.isNotEmpty() || old) -> Small(v.error, inks.late, 12.sp)
+        old -> Small(oldWords(ctx, v), inks.late, 12.sp)
         first == null -> Small(L.s(R.string.chip_nearby), inks.muted, 12.sp)
         else ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -619,8 +645,7 @@ internal fun NearbyPair(v: NearbyView, inks: Inks, now: Long, rows: Int = 1) {
     val buses = v.buses(now).take(2 * rows)
     if (buses.isEmpty()) return
     val old = v.old(now)
-    val head =
-        if (old) L.s(R.string.nearby_old, shortClock(ctx, v.fetchedAt!!)) else L.s(R.string.nearby_next_buses, first.longName ?: first.name)
+    val head = if (old) oldWords(ctx, v) else L.s(R.string.nearby_next_buses, first.longName ?: first.name)
     Small(head, if (old) inks.late else inks.muted, 11.sp, bold = true, modifier = GlanceModifier.padding(top = 6.dp))
     TileGrid(buses, 2, inks, old, NEARBY_PAIR_DP.dp)
 }
@@ -731,21 +756,26 @@ internal fun shortClock(ctx: Context, deviceMs: Long): String =
         .apply { timeZone = TimeZone.getTimeZone(CAMPUS_ZONE) }
         .format(Date(ServerClock.fromDevice(deviceMs)))
 
-internal fun nearbySpoken(ctx: Context, stops: List<NearbyStop>?, fetchedAt: Long?, error: String?): String {
-    val first =
-        stops?.firstOrNull() ?: return L.s(R.string.a11y_nearby_none, error?.takeIf { it != UPDATING } ?: L.s(R.string.a11y_checking))
-    val age = fetchedAt?.let { (System.currentTimeMillis() - it) / 1000 } ?: 0L
-    val firsts = { NearbyBoard.buses(first, fetchedAt ?: 0L, System.currentTimeMillis(), ServerClock.skewMs).filter { it.first }.take(3) }
+internal fun nearbySpoken(ctx: Context, v: NearbyView, now: Long): String {
+    val first = v.first ?: return L.s(R.string.a11y_nearby_none, v.error?.takeIf { it != UPDATING } ?: L.s(R.string.a11y_checking))
+    val buses = v.buses(now).take(3)
+    val old = v.old(now)
+    if (buses.isEmpty()) {
+        return if (old) L.s(R.string.a11y_nearby_old, first.name) else L.s(R.string.a11y_nearby, first.name, L.s(R.string.a11y_no_buses))
+    }
+    val comma = L.s(R.string.clause_sep)
     val due =
-        BaseWidget.departures(first, age, 3).replace(" · ", L.s(R.string.clause_sep)).ifEmpty {
-            firsts()
-                .takeIf { it.isNotEmpty() }
-                ?.let { f ->
-                    L.s(R.string.nearby_first_spoken, f.joinToString(L.s(R.string.clause_sep)) { "${it.svc} ${shortClock(ctx, it.atMs)}" })
-                } ?: L.s(R.string.a11y_no_buses)
+        if (buses.first().first) {
+            L.s(R.string.nearby_first_spoken, buses.joinToString(comma) { "${it.svc} ${shortClock(ctx, it.atMs)}" })
+        } else {
+            buses.joinToString(comma) { "${it.svc} ${dueWords(it, now)}" }
         }
-    return L.s(R.string.a11y_nearby, first.name, Spoken.spell(due))
+    val said = L.s(R.string.a11y_nearby, first.name, Spoken.spell(due))
+    return if (old) Spoken.sentences(said, L.s(R.string.a11y_old)) else said
 }
+
+private fun dueWords(b: StopBus, now: Long): String =
+    eta(((b.atMs - now) / 1000).toInt().coerceAtLeast(0), if (b.live) "live" else "scheduled")
 
 internal val NEARBY_PAGE = intPreferencesKey("nearby-page")
 

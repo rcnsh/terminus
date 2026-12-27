@@ -283,11 +283,7 @@ object WidgetModes {
         fun busGoes(now: Long, exact: Boolean): Long? {
             if (mode != Mode.Nearby || fetchedAt == null) return null
             val stops = json?.let { runCatching { parseNearby(JSONObject(it)) }.getOrNull() } ?: return null
-            return NearbyBoard.redrawAt(
-                stops.take(2).flatMap { NearbyBoard.buses(it, fetchedAt, now, sh.rcn.terminus.ServerClock.skewMs) },
-                now,
-                (fetchedAt + NEARBY_OLD_MS).takeIf { exact },
-            )
+            return NearbyBoard.drawnRedrawAt(stops, fetchedAt, now, exact, sh.rcn.terminus.ServerClock.skewMs)
         }
     }
 

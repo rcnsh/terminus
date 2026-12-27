@@ -27,8 +27,11 @@ object NearbySwap {
         swap != null && now - swap.at in 0..KEEP_MS && stops.firstOrNull()?.code == swap.from && opposite(stops)?.code == swap.to
 
     fun order(stops: List<NearbyStop>, swap: Swap?, now: Long): List<NearbyStop> {
-        if (!active(stops, swap, now)) return stops
-        val opp = opposite(stops)!!
+        return if (active(stops, swap, now)) oppositeFirst(stops) else stops
+    }
+
+    fun oppositeFirst(stops: List<NearbyStop>): List<NearbyStop> {
+        val opp = opposite(stops) ?: return stops
         return listOf(opp, stops.first()) + stops.drop(1).filter { it.code != opp.code }
     }
 
@@ -37,23 +40,25 @@ object NearbySwap {
         return opposite(stops)?.takeIf { it.code !in onScreen }
     }
 
-    fun undoes(from: String, to: String, storedFrom: String?, storedTo: String?): Boolean =
-        to == from || (storedFrom == from && storedTo == to)
+    fun undoes(from: String, to: String, stored: Swap?, now: Long): Boolean =
+        to == from || (stored != null && stored.from == from && stored.to == to && now - stored.at in 0..KEEP_MS)
 }
 
 class SwapAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val from = parameters[FROM] ?: return
         val to = parameters[TO] ?: return
+        val now = System.currentTimeMillis()
         updateAppWidgetState(context, glanceId) {
-            if (NearbySwap.undoes(from, to, it[NearbySwap.FROM], it[NearbySwap.TO])) {
+            val stored = it[NearbySwap.FROM]?.let { was -> NearbySwap.Swap(was, it[NearbySwap.TO] ?: "", it[NearbySwap.AT] ?: 0L) }
+            if (NearbySwap.undoes(from, to, stored, now)) {
                 it.remove(NearbySwap.FROM)
                 it.remove(NearbySwap.TO)
                 it.remove(NearbySwap.AT)
             } else {
                 it[NearbySwap.FROM] = from
                 it[NearbySwap.TO] = to
-                it[NearbySwap.AT] = System.currentTimeMillis()
+                it[NearbySwap.AT] = now
             }
         }
         redrawWidgets(context)

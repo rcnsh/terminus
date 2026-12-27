@@ -95,12 +95,19 @@ internal object NearbyBoard {
 
     fun boardRedrawAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, exact: Boolean, skewMs: Long = 0L): Long? {
         val old = fetchedAt + WidgetModes.NEARBY_OLD_MS
-        val buses = stops.take(2).flatMap { buses(it, fetchedAt, now, skewMs) }
-        return listOfNotNull(old, redrawAt(buses, now, old.takeIf { exact })).filter { it > now }.minOrNull()
+        return listOfNotNull(old, drawnRedrawAt(stops, fetchedAt, now, exact, skewMs)).filter { it > now }.minOrNull()
     }
 
-    fun boardRefetchAt(stops: List<NearbyStop>, fetchedAt: Long, skewMs: Long = 0L): Long =
-        boardRedrawAt(stops, fetchedAt, fetchedAt, exact = false, skewMs) ?: (fetchedAt + WidgetModes.NEARBY_OLD_MS)
+    fun drawnRedrawAt(stops: List<NearbyStop>, fetchedAt: Long, now: Long, exact: Boolean, skewMs: Long = 0L): Long? {
+        val at = { stop: NearbyStop -> buses(stop, fetchedAt, now, skewMs) }
+        return redrawAt(drawn(stops, at).flatMap(at), now, (fetchedAt + WidgetModes.NEARBY_OLD_MS).takeIf { exact })
+    }
+
+    fun boardRefetchAt(stops: List<NearbyStop>, fetchedAt: Long, skewMs: Long = 0L): Long {
+        val at = { stop: NearbyStop -> buses(stop, fetchedAt, fetchedAt, skewMs) }
+        val sides = listOfNotNull(stops.firstOrNull(), beside(stops, at))
+        return listOfNotNull(fetchedAt + WidgetModes.NEARBY_OLD_MS, redrawAt(sides.flatMap(at), fetchedAt)).min()
+    }
 
     fun page(buses: List<StopBus>, per: Int, page: Int): Paged {
         val pages = maxOf(1, (buses.size + per - 1) / per)
@@ -112,8 +119,16 @@ internal object NearbyBoard {
 
     fun beside(stops: List<NearbyStop>, buses: (NearbyStop) -> List<StopBus>): NearbyStop? {
         val first = stops.firstOrNull() ?: return null
-        return stops.drop(1).firstOrNull { it.code == first.opposite } ?: stops.drop(1).firstOrNull { buses(it).isNotEmpty() }
+        return stops.drop(1).firstOrNull { it.code == first.opposite } ?: nextWithBuses(stops, buses)
     }
+
+    fun nextWithBuses(stops: List<NearbyStop>, buses: (NearbyStop) -> List<StopBus>): NearbyStop? =
+        stops.drop(1).firstOrNull { buses(it).isNotEmpty() }
+
+    fun drawn(stops: List<NearbyStop>, buses: (NearbyStop) -> List<StopBus>): List<NearbyStop> =
+        listOf(stops, NearbySwap.oppositeFirst(stops))
+            .flatMap { listOfNotNull(it.firstOrNull(), beside(it, buses), nextWithBuses(it, buses)) }
+            .distinctBy { it.code }
 }
 
 internal data class NearbyFit(

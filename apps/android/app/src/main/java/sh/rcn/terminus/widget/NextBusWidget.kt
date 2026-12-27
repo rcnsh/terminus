@@ -50,7 +50,6 @@ import sh.rcn.terminus.Target
 import sh.rcn.terminus.hour12
 import sh.rcn.terminus.parseNearby
 import sh.rcn.terminus.ui.MainActivity
-import sh.rcn.terminus.ui.eta
 
 abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
 
@@ -178,7 +177,11 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         val spoken =
             when {
                 mode == Mode.Nearby ->
-                    nearbySpoken(ctx, chosen.nearbyStops?.let { NearbySwap.order(it, chosen.swap, now0) }, chosen.fetchedAt, chosen.error)
+                    nearbySpoken(
+                        ctx,
+                        NearbyView.of(paired, chosen.nearbyStops, chosen.swap, chosen.fetchedAt, chosen.error, chosen.page, now0),
+                        now0,
+                    )
                 frame.offline != null ->
                     OfflineDay.lines(frame.offline) { clock(ctx, it) }
                         .let { Spoken.sentences(L.s(R.string.offline), it.head, it.big, it.how) }
@@ -245,15 +248,6 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                 }
             return Frame(offline, refreshButton, tap)
         }
-
-        fun departures(s: NearbyStop, ageS: Long, n: Int): String =
-            s.board
-                .filter { it.etaS != null }
-                .take(n)
-                .joinToString(" · ") { r ->
-                    val left = (r.etaS!! - ageS).toInt()
-                    "${r.svc} ${r.eta?.takeIf { ageS < SERVER_ETA_S } ?: eta(left.coerceAtLeast(0), r.quality)}"
-                }
     }
 }
 
