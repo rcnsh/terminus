@@ -105,6 +105,12 @@ async function openAccount({ search = '?next=/app/', me = null, tab = {}, steps 
   };
 }
 const waitLine = (s) => s.$('.ob-wait').textContent;
+const walkBox = () => document.querySelector('#ob-walk');
+const walkSeven = async () => {
+  walkBox().value = '7';
+  walkBox().dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+};
 const landed = async (s) => s.accounts().at(-1).answer(MADE, 201);
 const saved = (put, version = 1) => put.answer({ ...put.body }, 200, { etag: `"${version}"` });
 const OFFLINE = "Couldn't create your account. Couldn't reach terminus. Check your connection.";
@@ -112,17 +118,29 @@ const OFFLINE = "Couldn't create your account. Couldn't reach terminus. Check yo
 test('setup is on screen at the tap, with the account still being made', async () => {
   const s = await openAccount();
   await s.tapStart();
-  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.heading(), 'Where do you live?');
   assert.equal(s.$('.signin:not([inert])'), null, 'the form is gone at the tap, and only its picture is left to move off');
   assert.equal(s.accounts().length, 1);
   assert.deepEqual(s.pages(), ['/api/me', '/api/auth/anon/web'], 'and nothing else asked for');
   await landed(s);
-  assert.equal(s.heading(), 'Welcome to terminus', 'the reply changes nothing on screen');
+  assert.equal(s.heading(), 'Where do you live?', 'the reply changes nothing on screen');
   assert.equal(s.campus().length, 1);
   assert.equal(s.puts().length, 0);
   await pass(444);
   assert.equal(s.$('.signin'), null);
   assert.deepEqual(s.registered, ['/sw.js']);
+});
+
+test('the line marks the step on screen, from the first one', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  const line = () => [s.$('.ob-line').getAttribute('aria-label'), s.$('.ob-line [aria-current="step"]')?.textContent];
+  assert.deepEqual(line(), ['Step 1 of 3', 'Your stop']);
+  await s.next();
+  assert.deepEqual(line(), ['Step 2 of 3', 'Classes']);
+  assert.equal(document.querySelectorAll('.ob-line .passed').length, 1);
+  await s.next();
+  assert.deepEqual(line(), ['Step 3 of 3', 'Apps']);
 });
 
 test('nothing makes an account before the tap', async () => {
@@ -134,10 +152,9 @@ test('nothing makes an account before the tap', async () => {
 test('what is chosen before the reply goes in one save, made on the new account', async () => {
   const s = await openAccount();
   await s.tapStart();
-  await s.click(document.querySelector('input[name="ob-clock"][value="24"]'));
-  await s.next();
-  assert.equal(s.heading(), 'Where your day starts');
+  assert.equal(s.heading(), 'Where do you live?');
   assert.ok(s.$('[aria-busy="true"] .ob-tile'), 'the list is still on its way');
+  await walkSeven();
   await s.next();
   assert.equal(s.heading(), 'Your timetable');
   await s.next();
@@ -146,7 +163,7 @@ test('what is chosen before the reply goes in one save, made on the new account'
   await landed(s);
   assert.equal(s.puts().length, 1);
   assert.equal(s.puts()[0].ifMatch, '"0"');
-  assert.deepEqual([s.puts()[0].body.clock, s.puts()[0].body.walkPace, s.puts()[0].body.version], ['24', 'normal', 1]);
+  assert.deepEqual([s.puts()[0].body.homeWalkMin, s.puts()[0].body.walkPace, s.puts()[0].body.version], [7, 'normal', 1]);
   assert.equal(
     s.pages().some((p) => /\/me\/(next|day)/.test(p)),
     false,
@@ -158,7 +175,6 @@ test('a step does not wait for its save, and the last tap saves with what is sti
   await s.tapStart();
   await landed(s);
   await s.campus()[0].answer(CAMPUS);
-  await s.next();
   await s.pickHome();
   await s.next();
   await s.next();
@@ -185,9 +201,9 @@ test('a step changes at the tap, and the one left is a picture that goes once it
   await pass(444);
   s.$('.ob-actions .ob-next').click();
   await settle(20);
-  assert.equal(s.heading(), 'Where your day starts');
+  assert.equal(s.heading(), 'Your timetable');
   const picture = document.querySelector('.ob-ghost');
-  assert.equal(picture.querySelector('h1').textContent, 'Welcome to terminus');
+  assert.equal(picture.querySelector('h1').textContent, 'Where do you live?');
   assert.deepEqual([picture.inert, picture.getAttribute('aria-hidden')], [true, 'true'], 'it takes no tap and is not read out');
   assert.equal(document.querySelectorAll('.onboard h1').length, 1, 'one step is in the page');
   await pass(260);
@@ -204,12 +220,49 @@ test('the second tap of a double tap is not taken by the step that has just come
   s.$('.ob-actions .ob-next').click();
   s.$('.ob-actions .ob-back').click();
   await settle(20);
-  assert.equal(s.heading(), 'Where your day starts');
+  assert.equal(s.heading(), 'Your timetable');
   assert.equal(s.$('.ob-actions .ob-next').disabled, false, 'and the button is not left busy');
   await pass(150);
   s.$('.ob-actions .ob-next').click();
   await settle(20);
-  assert.equal(s.heading(), 'Your timetable', 'a tap after that is taken');
+  assert.equal(s.heading(), 'Get the app', 'a tap after that is taken');
+});
+
+test('the second tap of a double tap on the start link is not taken by what comes under it', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await landed(s);
+  await s.campus()[0].answer(CAMPUS);
+  await s.click(s.$('.ob-back'));
+  s.$('.signin-alt .link-btn').click();
+  await settle(20);
+  const hall = s.$('.ob-common .ob-tile');
+  hall.click();
+  s.skipLink().click();
+  await settle(20);
+  assert.equal(hall.getAttribute('aria-checked'), 'false');
+  assert.equal(s.skipLink().disabled, false, 'nor by Skip setup');
+  await pass(300);
+  hall.click();
+  await settle(20);
+  assert.equal(hall.getAttribute('aria-checked'), 'true', 'a tap after that is taken');
+});
+
+test('Skip setup on the first step, with the account still being made, saves once and leaves', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await s.click(s.skipLink());
+  assert.equal(s.heading(), 'Where do you live?');
+  assert.ok(s.$('.ob-page').hasAttribute('inert'));
+  await landed(s);
+  assert.deepEqual(
+    s.puts().map((put) => put.body.seen),
+    [['onboarding']],
+  );
+  await saved(s.puts()[0]);
+  await pass(500);
+  assert.equal(s.left(), '/app/');
+  assert.equal(s.accounts().length, 1);
 });
 
 test('someone already set up, passing through on the way to the app, is not told Now comes after setup', async () => {
@@ -242,11 +295,12 @@ test('with reduced motion asked for, the form and a step change at once and leav
   });
   s.$('.signin-alt .link-btn').click();
   await settle(20);
-  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.heading(), 'Where do you live?');
   assert.equal(s.$('.signin'), null);
+  await pass(300);
   s.$('.ob-actions .ob-next').click();
   await settle(20);
-  assert.equal(s.heading(), 'Where your day starts');
+  assert.equal(s.heading(), 'Your timetable');
   assert.equal(document.querySelector('.ob-ghost'), null);
 });
 
@@ -257,10 +311,10 @@ for (const [name, fail, reason] of [
   test(`${name}: the step and the choices stay, and Try again makes one more call`, async () => {
     const s = await openAccount();
     await s.tapStart();
-    await s.click(document.querySelector('input[name="ob-clock"][value="24"]'));
+    await walkSeven();
     await s.next();
     await fail(s.accounts()[0]);
-    assert.equal(s.heading(), 'Where your day starts');
+    assert.equal(s.heading(), 'Your timetable');
     assert.equal(s.trouble(), `${reason}Try again`);
     await pass(60_000);
     assert.equal(s.accounts().length, 1, 'never by itself');
@@ -269,7 +323,7 @@ for (const [name, fail, reason] of [
     assert.equal(s.accounts().length, 2);
     await landed(s);
     assert.equal(s.puts().length, 1);
-    assert.equal(s.puts()[0].body.clock, '24');
+    assert.equal(s.puts()[0].body.homeWalkMin, 7);
   });
 
 test('too many attempts: the same, and for the next minute Try again asks the server nothing', async () => {
@@ -285,7 +339,6 @@ test('too many attempts: the same, and for the next minute Try again asks the se
 test('the list of halls says what it waits for after 3 s, until the step is left', async () => {
   const s = await openAccount();
   await s.tapStart();
-  await s.next();
   await drawn();
   await pass(3_000);
   assert.equal(waitLine(s), 'Still making your account…');
@@ -297,7 +350,6 @@ test('the list of halls says what it waits for after 3 s, until the step is left
 test('the list of halls: a skeleton while it comes, gone after a failure, and asked for again when it fails itself', async () => {
   const s = await openAccount();
   await s.tapStart();
-  await s.next();
   const waiting = () => Boolean(s.$('[aria-busy="true"] .ob-tile .sk'));
   assert.equal(waiting(), true);
   await s.accounts()[0].fails();
@@ -314,21 +366,31 @@ test('the list of halls: a skeleton while it comes, gone after a failure, and as
   assert.match(s.$('.ob-common').textContent, /UTown Residence/);
 });
 
+test('the list of halls coming in leaves the walk field as it is, so it keeps its place in the entrance and its focus', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  const box = walkBox();
+  box.focus();
+  await landed(s);
+  await s.campus()[0].answer(CAMPUS);
+  assert.ok(s.$('.ob-common .ob-tile'));
+  assert.equal(walkBox(), box);
+  assert.equal(document.activeElement, box);
+});
+
 const toTimetable = async (s) => {
-  await s.next();
   await s.next();
   assert.equal(s.heading(), 'Your timetable');
 };
 const stepsInert = (s) => s.$('.ob-page').hasAttribute('inert');
-const clock24 = () => document.querySelector('input[name="ob-clock"][value="24"]');
 const lastButton = () => document.querySelector('.ob-actions .ob-next');
 const toLastStep = async (s) => {
-  for (let i = 0; i < 3; i++) await s.next();
+  for (let i = 0; i < 2; i++) await s.next();
   assert.equal(s.heading(), 'Get the app');
 };
 
 for (const [name, reach, button, saves] of [
-  ['Skip setup', async () => {}, (s) => s.skipLink(), [['onboarding']]],
+  ['Skip setup', toTimetable, (s) => s.skipLink(), [[], ['onboarding']]],
   ['the last button', toLastStep, lastButton, [[], ['onboarding']]],
 ])
   test(`${name}, with the account held 20 s: setup stops at once, it says so 150 ms later, and the reply ends it once`, async () => {
@@ -415,7 +477,7 @@ test('while sign-in emails are turned away, the page says a code may not come an
   assert.match(s.$('#sent-hint').textContent, /^Sign-in emails are busy, so a code may not reach a@u\.nus\.edu\./);
   assert.match(s.$('.signin-other').textContent, /Pair with a code instead/);
   await s.click(s.$('.signin-other .link-btn'));
-  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.heading(), 'Where do you live?');
   assert.equal(s.accounts().length, 1);
 });
 
@@ -506,7 +568,7 @@ test('a wrong code stays on the page, with the box ready for another', async () 
 test('Skip setup held, then failed: the steps are back as they were, with the choices made before', async () => {
   const s = await openAccount();
   await s.tapStart();
-  clock24().click();
+  await walkSeven();
   await s.click(s.skipLink());
   await drawn();
   await pass(3_000);
@@ -516,9 +578,9 @@ test('Skip setup held, then failed: the steps are back as they were, with the ch
   assert.equal(stepsInert(s), false);
   assert.equal(waitLine(s), '');
   assert.equal(s.trouble(), `${OFFLINE}Try again`);
-  assert.equal(clock24().checked, true);
+  assert.equal(walkBox().value, '7');
   await s.next();
-  assert.equal(s.heading(), 'Where your day starts');
+  assert.equal(s.heading(), 'Your timetable');
   await pass(20_000);
   assert.deepEqual([s.accounts().length, s.left()], [1, null], 'no leave left waiting');
 });
@@ -579,12 +641,12 @@ test('an import waiting for the account says so, and does not move a step that w
   assert.equal(fieldButton(s).textContent, 'Importing…');
   assert.equal(s.imports().length, 0);
   await s.click(s.$('.ob-back'));
-  assert.equal(s.heading(), 'Where your day starts');
+  assert.equal(s.heading(), 'Where do you live?');
   await landed(s);
   await savesLand(s);
   await importLands(s, [lesson(1, 600, 'CS2030 @ COM3')]);
   await pass(500);
-  assert.equal(s.heading(), 'Where your day starts');
+  assert.equal(s.heading(), 'Where do you live?');
   assert.equal(s.$('.toast.show').textContent.trim(), `Imported 1 class for ${TERM}.`);
 });
 
@@ -723,22 +785,22 @@ test("a step's save that fails for the network goes again with the last one; one
   const s = await openAccount();
   await s.tapStart();
   await landed(s);
-  await s.click(document.querySelector('input[name="ob-clock"][value="24"]'));
+  await walkSeven();
   await s.next();
   await s.puts()[0].fails();
   await s.reads()[0].fails();
   assert.equal(s.puts().length, 1);
   assert.equal(s.$('.toast.show'), null);
   await s.click(s.skipLink());
-  assert.deepEqual([s.puts()[1].body.clock, s.puts()[1].body.seen], ['24', ['onboarding']]);
+  assert.deepEqual([s.puts()[1].body.homeWalkMin, s.puts()[1].body.seen], [7, ['onboarding']]);
 
   const refused = await openAccount();
   await refused.tapStart();
   await landed(refused);
-  await refused.click(document.querySelector('input[name="ob-clock"][value="24"]'));
+  await walkSeven();
   await refused.next();
-  await refused.puts()[0].answer({ error: 'bad clock' }, 400);
-  assert.match(refused.$('.toast.show').textContent, /Not saved. Bad clock./);
+  await refused.puts()[0].answer({ error: 'bad walk' }, 400);
+  assert.match(refused.$('.toast.show').textContent, /Not saved. Bad walk./);
 });
 
 test('setup that has not loaded at the tap leaves the form, and says why', async () => {
@@ -749,7 +811,7 @@ test('setup that has not loaded at the tap leaves the form, and says why', async
   assert.equal(s.accounts().length, 0);
   parts.fail = false;
   await s.tapStart();
-  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.heading(), 'Where do you live?');
   assert.deepEqual(unhandled, []);
 });
 
@@ -774,7 +836,6 @@ async function throughSetup(s) {
   await s.tapStart();
   assert.equal(s.puts().length, 0, 'nothing is saved before there is an account');
   await landed(s);
-  await s.next();
   await s.campus()[0]?.answer(CAMPUS);
   assert.equal(chosenHome(), 0, 'no home stop chosen');
   while (s.puts().some((x) => !x.done)) {
@@ -796,7 +857,6 @@ for (const [name, open] of [
       const s = await openAccount({ search: '' });
       await s.tapStart();
       await landed(s);
-      await s.next();
       await s.campus()[0].answer(CAMPUS);
       await s.pickHome();
       assert.equal(chosenHome(), 1);
@@ -837,7 +897,7 @@ test('word that a session ended leaves the form and setup alone while this page 
   await s.tapStart();
   await s.endedElsewhere();
   assert.equal(s.reloads(), 0);
-  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.heading(), 'Where do you live?');
 });
 
 const ENDED = 'terminus.ended';
@@ -909,13 +969,13 @@ test('the browser’s Back goes to the step before, and Forward stays so no choi
   await landed(s);
   await s.next();
   await s.next();
+  assert.equal(s.heading(), 'Get the app');
+  await atHistory(() => history.back());
   assert.equal(s.heading(), 'Your timetable');
   await atHistory(() => history.back());
-  assert.equal(s.heading(), 'Where your day starts');
-  await atHistory(() => history.back());
-  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.heading(), 'Where do you live?');
   await atHistory(() => history.forward());
-  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.heading(), 'Where do you live?');
   assert.equal(inHistory(), 0);
   assert.equal(s.left(), null);
 });
@@ -926,7 +986,7 @@ test('a page opened on a step an earlier setup left goes back over the steps bef
   assert.ok(s.$('.signin'));
   assert.equal(inHistory(), 0);
   await s.tapStart();
-  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.heading(), 'Where do you live?');
 });
 
 test('the Back on a step takes its history entry with it', async () => {
@@ -936,7 +996,7 @@ test('the Back on a step takes its history entry with it', async () => {
   await s.next();
   assert.equal(inHistory(), 1);
   await atHistory(() => s.$('.ob-back').click());
-  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.heading(), 'Where do you live?');
   assert.equal(inHistory(), 0);
 });
 
@@ -962,10 +1022,10 @@ test('Back while a last save is held is shown once it has failed', async () => {
   await s.next();
   await s.click(s.skipLink());
   await atHistory(() => history.back());
-  assert.equal(s.heading(), 'Your timetable', 'setup is still leaving');
+  assert.equal(s.heading(), 'Get the app', 'setup is still leaving');
   await s.accounts().at(-1).fails();
   await pass(300);
-  assert.equal(s.heading(), 'Where your day starts');
+  assert.equal(s.heading(), 'Your timetable');
 });
 
 test('Forward onto a step once setup is over comes straight back', async () => {
@@ -997,7 +1057,7 @@ test('Back on the first question and a second start share the unfinished account
   await atHistory(() => history.forward());
   assert.equal(s.heading(), null);
   await s.tapStart();
-  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.heading(), 'Where do you live?');
   assert.equal(s.accounts().length, 1);
   assert.equal(s.puts().length, 0);
 });
@@ -1007,20 +1067,15 @@ test('returning to the form keeps choices and an unsubmitted timetable link thro
   await s.tapStart();
   await landed(s);
   await s.campus()[0].answer(CAMPUS);
-  await s.click(clock24());
-  await s.next();
-  await saved(s.puts()[0]);
   await s.pickHome();
   await s.next();
-  await saved(s.puts()[1], 2);
+  await saved(s.puts()[0]);
   await typeLink(s);
-  for (let i = 0; i < 3; i++) await atHistory(() => history.back());
+  for (let i = 0; i < 2; i++) await atHistory(() => history.back());
   assert.equal(s.$('.signin-alt button')?.textContent, 'Resume setup');
   await codeTyped(s, { error: 'wrong code' }, 400);
   await s.click(s.$('#sent-step .btn.ghost'));
   await s.tapStart();
-  assert.equal(clock24().checked, true);
-  await s.next();
   assert.equal(chosenHome(), 1);
   await s.next();
   assert.equal(s.$('#ob-share').value, LINK);
@@ -1041,7 +1096,7 @@ test('an anonymous creation limit still lets someone request a sign-in email aft
 test('a backed-out setup waits for creation and saves before sending a sign-in link', async () => {
   const s = await openAccount();
   await s.tapStart();
-  await s.click(clock24());
+  await walkSeven();
   await s.next();
   await atHistory(() => history.back());
   await atHistory(() => history.back());
@@ -1074,10 +1129,9 @@ test('a sign-in link from a backed-out setup waits for an import tapped before t
   const s = await openAccount();
   await s.tapStart();
   await s.next();
-  await s.next();
   await typeLink(s);
   await s.click(fieldButton(s));
-  for (let i = 0; i < 3; i++) await atHistory(() => history.back());
+  for (let i = 0; i < 2; i++) await atHistory(() => history.back());
   await submitEmail(s);
   await landed(s);
   for (const put of s.puts()) await saved(put);
@@ -1097,7 +1151,6 @@ test('Skip saves a chosen hall with completion before leaving setup', async () =
     await s.tapStart();
     await landed(s);
     await s.campus()[0].answer(CAMPUS);
-    await s.next();
     await s.pickHome();
     await s.click(s.skipLink());
     const [put] = s.puts();
@@ -1138,11 +1191,10 @@ test('a new email added to a backed-out setup carries on with setup, with no Bac
     await s.tapStart();
     await landed(s);
     await s.campus()[0].answer(CAMPUS);
-    await s.next();
     await s.pickHome();
     await s.next();
     for (let i = 0; i < s.puts().length; i++) await saved(s.puts()[i], i + 1);
-    for (let i = 0; i < 3; i++) await atHistory(() => history.back());
+    for (let i = 0; i < 2; i++) await atHistory(() => history.back());
     const home = s.puts().at(-1).body;
     const me = { ...EMAIL, sessionTag: 'signed' };
     await codeTyped(s, { ok: true, me, profile: home, profileVersion: '"3"' });
@@ -1151,7 +1203,7 @@ test('a new email added to a backed-out setup carries on with setup, with no Bac
     await again.reads()[0].answer(home, 200, { etag: '"3"' });
     await again.campus()[0].answer(CAMPUS);
     await drawn();
-    assert.equal(again.heading(), 'Welcome to terminus');
+    assert.equal(again.heading(), 'Where do you live?');
     assert.equal(again.$('.ob-back'), null);
   }
 });
@@ -1161,27 +1213,25 @@ test('a home chosen and left without Continue is saved on the way back to the fo
   await s.tapStart();
   await landed(s);
   await s.campus()[0].answer(CAMPUS);
-  await s.next();
   await s.pickHome();
   assert.equal(s.puts().length, 0);
-  for (let i = 0; i < 2; i++) await atHistory(() => history.back());
+  await atHistory(() => history.back());
   assert.ok(s.$('#login-email'));
   assert.equal(s.puts().length, 1);
   assert.ok(s.puts()[0].body.home.stops.length > 0);
   await saved(s.puts()[0]);
   await s.tapStart();
-  await s.next();
   assert.equal(chosenHome(), 1);
   await atHistory(() => history.back());
   assert.equal(s.puts().length, 1, 'a saved choice is not sent again');
 });
 
-test('a clock choice alone is not setup to resume, before a reload or after', async () => {
+test('a walk time alone is not setup to resume, before a reload or after', async () => {
   const s = await openAccount();
   await s.tapStart();
   await landed(s);
   await s.campus()[0].answer(CAMPUS);
-  await s.click(clock24());
+  await walkSeven();
   await s.next();
   await saved(s.puts()[0]);
   for (let i = 0; i < 2; i++) await atHistory(() => history.back());
@@ -1193,7 +1243,7 @@ test('a clock choice alone is not setup to resume, before a reload or after', as
   await drawn();
   assert.equal(again.$('.signin-alt .link-btn').textContent, 'Use terminus in this browser only');
   await again.tapStart();
-  assert.equal(clock24().checked, true);
+  assert.equal(walkBox().value, '7');
   assert.equal(again.accounts().length, 0);
 });
 
@@ -1203,9 +1253,8 @@ test('first email setup has no Back to sign-in and survives a reload after savin
   await s.reads()[0].answer(MADE.profile, 200, { etag: '"0"' });
   await s.campus()[0].answer(CAMPUS);
   await drawn();
-  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.heading(), 'Where do you live?');
   assert.equal(s.$('.ob-back'), null);
-  await s.next();
   await s.pickHome();
   await s.next();
   await saved(s.puts()[0]);
@@ -1213,6 +1262,6 @@ test('first email setup has no Back to sign-in and survives a reload after savin
   await again.reads()[0].answer(s.puts()[0].body, 200, { etag: '"1"' });
   await again.campus()[0].answer(CAMPUS);
   await drawn();
-  assert.equal(again.heading(), 'Welcome to terminus');
+  assert.equal(again.heading(), 'Where do you live?');
   assert.equal(again.$('.ob-back'), null);
 });

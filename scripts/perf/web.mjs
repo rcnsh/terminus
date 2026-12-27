@@ -208,14 +208,13 @@ async function firstRun(v) {
   const waits = {};
   const start = async () => {
     waits.open = await v.load('/app/', 'signIn');
-    waits.start = await v.tap('.signin-alt .link-btn', ['welcome'], 'start_tap_next_screen');
+    waits.start = await v.tap('.signin-alt .link-btn', ['step1'], 'start_tap_next_screen');
     return waits.start;
   };
   await v.freshPage();
   if (!v.noFix) await v.take('P2', start);
   await v.take('P1', async () => {
     if (v.noFix) await start();
-    waits.welcome = await v.tap(CONTINUE, ['step1']);
     waits.home = await v.tap(CONTINUE, ['step2']);
     waits.timetable = await v.tap(CONTINUE, ['step3']);
     waits.finish = await v.tap(CONTINUE, ['card'], 'onboarding_first_card');

@@ -277,7 +277,7 @@ export function setClockPref(v) {
   local.set(CLOCK_KEY, clockPref);
 }
 
-export const browserHour12 = () => new Intl.DateTimeFormat(locale() ?? [], { hour: 'numeric' }).resolvedOptions().hour12 === true;
+const browserHour12 = () => new Intl.DateTimeFormat(locale() ?? [], { hour: 'numeric' }).resolvedOptions().hour12 === true;
 export const hour12 = () => (clockPref === '12' ? true : clockPref === '24' ? false : browserHour12());
 
 export const clockOpts = () =>

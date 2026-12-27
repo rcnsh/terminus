@@ -12,7 +12,7 @@ import {
   useState,
   useStore,
 } from '../assets/ui.js';
-import { browserHour12, dropTiming, inkOn, startTiming, t } from './dom.js';
+import { dropTiming, inkOn, startTiming, t } from './dom.js';
 import {
   campus,
   importTimetable,
@@ -27,7 +27,7 @@ import {
   stopName,
   toast,
 } from './profile.js';
-import { CLOCKS, DAYS, HowToCopy, LinkField, StopSelect, Unplaced, clockMin, locateStop } from './settings-pages.js';
+import { DAYS, HowToCopy, LinkField, StopSelect, Unplaced, clockMin, locateStop } from './settings-pages.js';
 
 const EXIT_MS = 200;
 const DOUBLE_TAP_MS = 300;
@@ -37,7 +37,7 @@ const WAIT_SHOWS_MS = 3_000;
 const UNWIND_MS = 500;
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-const STEPS = [Welcome, Home, TimetableStep, Apps];
+const STEPS = [Home, TimetableStep, Apps];
 
 const stepInHistory = () => history.state?.setupStep ?? 0;
 const setupDepth = () => stepInHistory() + (history.state?.setupFirst ? 1 : 0);
@@ -72,7 +72,10 @@ function setupArrives(section) {
   const page = section.querySelector('.ob-page');
   const fade = { opacity: [0, 1] };
   move(line, { transform: ['scaleX(0)', 'none'] }, { lasts: 460, starts: 180, pseudo: '::before' });
-  moveEach(line.querySelectorAll('.ob-stop'), arriving(0, 0, 0.6), { lasts: 260, starts: 300, gap: 80 });
+  const [first, ...rest] = line.querySelectorAll('.ob-stop');
+  move(line.querySelector('.ob-marker'), arriving(0, 0, 0.6), { lasts: 260, starts: 180, pseudo: '::before' });
+  move(first, fade, { lasts: 100, starts: 400 });
+  moveEach(rest, arriving(0, 0, 0.6), { lasts: 260, starts: 300, gap: 80 });
   moveEach(line.querySelectorAll('.ob-name'), fade, { lasts: 220, starts: 220, gap: 80 });
   move(section.querySelector('.ob-top .link-btn'), fade, { lasts: 220, starts: 320 });
   moveEach(blocksOf(page), arriving(56), { lasts: 420, starts: 270, gap: 45 });
@@ -159,6 +162,7 @@ export function Onboarding({ onDone, draft, onBack, account = { status: 'ready' 
   const section = useRef(null);
   const stepped = useRef(null);
   const justStepped = useRef(false);
+  const justArrived = useRef(fromSignIn);
   const holding = useRef(null);
   const said = useRef(null);
   const [plans] = useState(() => (draft ? (draft.plan ??= store(planSaved())) : store(planSaved())));
@@ -286,6 +290,7 @@ export function Onboarding({ onDone, draft, onBack, account = { status: 'ready' 
   useLayoutEffect(() => {
     if (onBack) history.pushState({ ...history.state, setupFirst: true, setupStep: 0 }, '');
     if (fromSignIn) setupArrives(section.current);
+    setTimeout(() => (justArrived.current = false), DOUBLE_TAP_MS);
   }, []);
 
   useLayoutEffect(() => {
@@ -333,7 +338,7 @@ export function Onboarding({ onDone, draft, onBack, account = { status: 'ready' 
 
   const Step = STEPS[n];
   return html`
-    <section ref=${section} class=${`onboard${leaving ? ' leaving' : ''}${isSlow ? ' starting' : ''}`} aria-busy=${startedBy ? 'true' : undefined}>
+    <section ref=${section} class=${`onboard${leaving ? ' leaving' : ''}${isSlow ? ' starting' : ''}`} aria-busy=${startedBy ? 'true' : undefined} onClickCapture=${(e) => justArrived.current && e.stopPropagation()}>
       <div class="ob-top">
         <${StepLine} n=${n} />
         <button type="button" class=${startedBy === 'skip' ? 'link-btn is-starting' : 'link-btn'} disabled=${Boolean(startedBy)} onClick=${() => quietly(finish('skip'))}>${isSlow && startedBy === 'skip' ? t('Starting…') : t('Skip setup')}</button>
@@ -351,8 +356,8 @@ const STOPS = () => [t('Your stop'), t('Classes'), t('Apps')];
 function StepLine({ n }) {
   const stops = STOPS();
   return html`
-    <ol class=${n ? 'ob-line' : 'ob-line unstarted'} style=${{ '--done': Math.max(0, n - 1) / (stops.length - 1), '--at': Math.max(0, n - 1) }} aria-label=${n ? t('Step {0} of {1}', n, stops.length) : t('Setup progress')}>
-      ${stops.map((label, i) => html`<li key=${i} class=${i + 1 < n ? 'passed' : i + 1 === n ? 'here' : ''} aria-current=${i + 1 === n ? 'step' : undefined}><span class="ob-stop"></span><span class="ob-name">${label}</span></li>`)}
+    <ol class="ob-line" style=${{ '--done': n / (stops.length - 1), '--at': n }} aria-label=${t('Step {0} of {1}', n + 1, stops.length)}>
+      ${stops.map((label, i) => html`<li key=${i} class=${i < n ? 'passed' : i === n ? 'here' : ''} aria-current=${i === n ? 'step' : undefined}><span class="ob-stop"></span><span class="ob-name">${label}</span></li>`)}
       <li class="ob-marker" aria-hidden="true"></li>
     </ol>
   `;
@@ -389,30 +394,6 @@ function Actions({ nav, next = t('Continue'), isLater = false, onNext }) {
         }}
       ><span ref=${label}>${nav.saysStarting ? t('Starting…') : next}</span></button>
     </div>
-  `;
-}
-
-function Welcome({ nav }) {
-  const [picked, setPicked] = useState(nav.draft?.clock ?? null);
-  const saved = profile.get()?.clock;
-  const shown = picked ?? (saved === '12' || saved === '24' ? saved : browserHour12() ? '12' : '24');
-  return html`
-    <${Heading} text=${t('Welcome to terminus')} sub=${t('It tells you when to leave for class, and which bus to catch.')} />
-    <fieldset class="theme-choice ob-clock">
-      <legend>${t('Show times as')}</legend>
-      ${CLOCKS().map(
-        (c) => html`
-          <label class="check" key=${c.value}>
-            <input type="radio" name="ob-clock" value=${c.value} checked=${shown === c.value} onChange=${() => {
-              if (nav.draft) nav.draft.clock = c.value;
-              setPicked(c.value);
-            }} />
-            ${' '}${t('{0} ({1})', c.label, c.eg)}
-          </label>
-        `,
-      )}
-    </fieldset>
-    <${Actions} nav=${nav} next=${t('Get started')} onNext=${picked && picked !== saved ? () => saveSoon((x) => (x.clock = picked)) : undefined} />
   `;
 }
 
@@ -611,8 +592,8 @@ function Home({ nav }) {
     };
   });
   return html`
-    <${Heading} text=${t('Where your day starts')} sub=${t('Only your bus stops are saved.')} />
-    ${
+    <${Heading} text=${t('Where do you live?')} sub=${t('Only your bus stops are saved.')} />
+    <div>${
       c
         ? html`<div role="radiogroup" aria-label=${t('Where you live')} onKeyDown=${arrowKeys}>
       ${
@@ -628,10 +609,10 @@ function Home({ nav }) {
       </div>
     </div>`
         : html`<${ListAwaited} nav=${nav} />`
-    }
+    }</div>
     ${
       mode === 'more' &&
-      html`<label for="ob-residence" ref=${picker}>${t('Where do you live?')}</label>
+      html`<label for="ob-residence" ref=${picker}>${t('Residence')}</label>
       <select id="ob-residence" value=${picked?.code ?? ''} onChange=${(e) => pick(residences.find((x) => x.code === e.currentTarget.value) ?? null)}>
         <option value="">${t('Choose')}</option>
         <${ResidenceOptions} residences=${residences} />
