@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.rcn.terminus.Api
@@ -236,9 +237,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            MapFiles.onCampusChange({ _state.value.destinations.isNotEmpty() }, { Campus.parse(it).destinations }) { d ->
-                _state.update { it.copy(destinations = d) }
-            }
+            MapFiles.onCampusChange({ _state.value.destinations.isNotEmpty() }, { Campus.parse(it).destinations }, ::showDestinations)
         }
     }
 
@@ -762,6 +761,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         forgetFailedPair()
         load(restart = true, waiting = false)
         if (_state.value.target != Target.Plan) loadDay()
+        if (_state.value.destinations.isNotEmpty() || destinationsJob?.isActive == true) loadDestinations()
     }
 
     private fun dayDue() =
@@ -1050,13 +1050,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var destinationsJob: Job? = null
+    private var destinationsJobLang: String? = null
+    private var destinationsLang: String? = null
+
+    private fun showDestinations(list: List<Destination>) {
+        destinationsLang = MapFiles.campusLang()
+        _state.update { it.copy(destinations = list) }
+    }
 
     fun loadDestinations() {
-        if (_state.value.destinations.isNotEmpty() || destinationsJob?.isActive == true) return
+        val lang = MapFiles.campusLang()
+        if (_state.value.destinations.isNotEmpty() && destinationsLang == lang) return
+        if (destinationsJob?.isActive == true && destinationsJobLang == lang) return
+        destinationsJob?.cancel()
+        destinationsJobLang = lang
         destinationsJob =
             viewModelScope.launch(account) {
                 runCatching { MapFiles.campus(getApplication(), Api(store.token))?.let { MapFiles.destinations(it) } }
-                    .onSuccess { d -> if (d != null) _state.update { it.copy(destinations = d) } }
+                    .onSuccess { d -> if (d != null && isActive) showDestinations(d) }
             }
     }
 }

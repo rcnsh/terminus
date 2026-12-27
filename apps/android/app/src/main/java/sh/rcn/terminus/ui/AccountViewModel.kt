@@ -141,8 +141,13 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 }
         }
         viewModelScope.launch {
-            MapFiles.onCampusChange({ _state.value.campus != null }, Campus::parse) { c -> _state.update { it.copy(campus = c) } }
+            MapFiles.onCampusChange({ _state.value.campus != null }, Campus::parse, ::showCampus)
         }
+    }
+
+    private fun showCampus(campus: Campus) {
+        campusLang = MapFiles.campusLang()
+        _state.update { it.copy(campus = campus) }
     }
 
     private fun api() = Api(store.token)
@@ -245,9 +250,11 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         Waits.begin(Wait.AccountReady)
         _state.update { it.copy(busy = true, message = null) }
         viewModelScope.launch {
+            val lang = MapFiles.campusLang()
             val list = load()
             if (store.paired || !state.value.busy || state.value.signIn != null) return@launch
             onAccount = onMade
+            campusLang = lang
             _state.update { it.copy(busy = false, campus = list.campus, profile = ProfileDoc(list.profile)) }
             maker.start()
             onStarted()
@@ -360,13 +367,16 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             }
     }
 
+    private var campusLang: String? = null
+
     fun loadCampus(again: Boolean = false) {
-        if (_state.value.campus != null && !again) return
+        val lang = MapFiles.campusLang()
+        if (_state.value.campus != null && campusLang == lang && !again) return
         viewModelScope.launch {
             try {
                 val json = MapFiles.campus(getApplication(), Api(store.token)) ?: return@launch Waits.drop(Seen(Wait.StartTap))
                 val c = withContext(Dispatchers.Default) { Campus.parse(json) }
-                _state.update { it.copy(campus = c) }
+                if (lang == MapFiles.campusLang()) showCampus(c) else loadCampus(again = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ParseError) {
@@ -504,12 +514,29 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private fun syncLang(p: ProfileDoc) {
         val app = getApplication<Application>()
         val local = Lang.pref(app)
-        if (p.lang == Lang.AUTO && local != Lang.AUTO && Lang.applied(app) == null) {
+        val applied = Lang.applied(app)
+        if (p.lang == Lang.AUTO && local != Lang.AUTO && applied == null) {
             Lang.noteAccount(app, local)
             edit(tell = false) { it.lang = local }
+        } else if (p.lang == applied) {
+            saveSystemLang(p)
         } else if (Lang.followAccount(app, p.lang)) {
             _state.update { it.copy(langChanged = true, message = null, importError = null) }
         }
+    }
+
+    private fun saveSystemLang(p: ProfileDoc) {
+        val app = getApplication<Application>()
+        val local = Lang.pref(app)
+        if (p.lang != Lang.applied(app) || local == p.lang) return
+        Lang.noteAccount(app, local)
+        edit(tell = false) { it.lang = local }
+    }
+
+    fun languageChanged() {
+        clearMessage()
+        if (_state.value.campus != null) loadCampus()
+        if (store.token != null) _state.value.profile?.let(::saveSystemLang)
     }
 
     fun setLang(pref: String) {
@@ -520,7 +547,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(langChanged = true, message = null, importError = null) }
     }
 
-    fun langShown() = _state.update { it.copy(langChanged = false) }
+    fun langShown() {
+        _state.update { it.copy(langChanged = false) }
+        if (_state.value.campus != null) loadCampus()
+    }
 
     fun setClock(pref: String) {
         val app = getApplication<Application>()

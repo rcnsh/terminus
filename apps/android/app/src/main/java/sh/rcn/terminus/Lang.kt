@@ -73,6 +73,7 @@ object Lang {
 object L {
     @Volatile private var lookup: ((Int, Array<out Any>) -> String)? = null
     @Volatile private var res: Resources? = null
+    @Volatile private var usedZh = false
 
     fun init(ctx: Context) = reset(ctx)
 
@@ -82,7 +83,8 @@ object L {
         lookup = { id, args -> r.getString(id, *args) }
     }
 
-    fun use(f: (Int, Array<out Any>) -> String) {
+    fun use(zh: Boolean = false, f: (Int, Array<out Any>) -> String) {
+        usedZh = zh
         lookup = f
     }
 
@@ -91,5 +93,5 @@ object L {
     fun header(): String = if (zh) "zh-Hans" else "en"
 
     val zh: Boolean
-        get() = res?.let { Lang.isZh(it) } ?: false
+        get() = res?.let { Lang.isZh(it) } ?: usedZh
 }

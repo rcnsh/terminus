@@ -35,7 +35,7 @@ object TestStrings {
     fun install(dir: String = "values") {
         val text = read(dir)
         val names = R.string::class.java.fields.associate { it.getInt(null) to it.name }
-        L.use { id, args ->
+        L.use(zh = dir == "values-zh") { id, args ->
             val raw = text[names[id]] ?: error("no string ${names[id]} in $dir")
             if (args.isEmpty()) raw else String.format(Locale.ROOT, raw, *args)
         }
