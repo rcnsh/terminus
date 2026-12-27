@@ -540,7 +540,7 @@ const CASES = [
   ['POST /api/me/feedback', 403, { auth: 'anon', body: { note: 'hi', platform: 'android' } }],
   [
     'POST /api/me/feedback',
-    429,
+    409,
     {
       auth: 'cookie',
       before: async (w) => {
@@ -550,6 +550,7 @@ const CASES = [
       body: { note: 'again', platform: 'web' },
     },
   ],
+  ['POST /api/me/feedback', 429, { auth: 'cookie', block: ['RL_ME'], body: { note: 'hi', platform: 'web' } }],
   ['GET /api/me/keys', 200, { auth: 'cookie' }],
   ['POST /api/me/keys', 201, { auth: 'cookie', body: { name: 'Another' } }],
   ['POST /api/me/keys', 400, { auth: 'cookie', body: {} }],

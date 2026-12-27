@@ -1378,6 +1378,22 @@ test('"On it" with no bus in the plan (a class a short walk from home) means you
   assert.equal(rec.boarded, undefined);
 });
 
+test('a trip of another day is not today’s to skip or step, though its suggestion can still be answered', async () => {
+  const FRI = `${THU + 1}:600:UTOWN`;
+  const { env, call, phone, signal } = await setup({
+    ...PROFILE,
+    manual: [...PROFILE.manual, { ...cls(600, 'UTOWN', 'Friday'), day: THU + 1 }],
+  });
+  const refused = async (res) => assert.deepEqual([res.status, await res.json()], [400, { error: 'no such trip today' }]);
+  await refused(await signal(phone, { kind: 'skipped', trip: FRI }));
+  await refused(await call('/api/me/step', { method: 'POST', token: phone, body: { trip: FRI, to: null } }));
+  assert.equal(env.DB._db.prepare('SELECT COUNT(*) AS n FROM trip_outcomes').get().n, 0);
+  assert.equal((await loadDay(env, userOf(env), FROZEN_NOW))?.trips[FRI], undefined);
+  assert.equal((await signal(phone, { kind: 'skipped', trip: SECOND })).status, 200, 'a later trip today');
+  const choice = await call('/api/me/choice', { method: 'POST', token: phone, body: { trip: FRI, pref: 'quiet', choice: 'accept' } });
+  assert.equal(choice.status, 200);
+});
+
 test('/api/me/choice refuses what is not a choice, and a trip that is not today', async () => {
   const { call, phone } = await setup();
   const choose = async (body) => call('/api/me/choice', { method: 'POST', token: phone, body });

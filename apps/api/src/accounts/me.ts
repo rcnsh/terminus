@@ -160,12 +160,17 @@ const mailFailed = (e: unknown) => console.error('device email failed', sendFail
 function stepTrip(profile: Profile, key: string, nowMs: number): boolean {
   if (key.startsWith('place:')) return profile.places.some((p) => `place:${p.key}` === key);
   if (key.startsWith('to:')) return /^to:[A-Za-z0-9_-]{1,24}$/.test(key);
-  return knownTrip(profile, key, nowMs);
+  return todaysTrip(profile, key, nowMs);
+}
+
+const isWayHome = (key: string) => /^home:(\d{1,4}|evening)$/.test(key) || /^gap-home:[A-Za-z0-9_-]{1,24}$/.test(key);
+
+function todaysTrip(profile: Profile, key: string, nowMs: number): boolean {
+  return isWayHome(key) || classesOn(profile, nowMs).some((t) => classKey(t) === key);
 }
 
 function knownTrip(profile: Profile, key: string, nowMs: number): boolean {
-  if (/^home:(\d{1,4}|evening)$/.test(key) || /^gap-home:[A-Za-z0-9_-]{1,24}$/.test(key)) return true;
-  return [...profile.trips, ...profile.manual, ...classesOn(profile, nowMs)].some((t) => classKey(t) === key);
+  return todaysTrip(profile, key, nowMs) || [...profile.trips, ...profile.manual].some((t) => classKey(t) === key);
 }
 
 function fixIn(body: Record<string, unknown> | null): Coords | null {
@@ -749,7 +754,7 @@ export const ME_ROUTES: MeRoute[] = [
       const now = await planned(env, ctx, unlogged(deps), { userId: session.user.id, profile, day, prefs: NO_PREFS }, here, nowMs);
       const key = typeof body?.trip === 'string' && body.trip ? body.trip.slice(0, 80) : now.trip.key;
       if (!key) return json({ error: 'no trip in progress to say that about' }, 409);
-      if (key !== now.trip.key && !knownTrip(profile, key, nowMs)) return json({ error: 'no such trip today' }, 400);
+      if (key !== now.trip.key && !todaysTrip(profile, key, nowMs)) return json({ error: 'no such trip today' }, 400);
       const plate: PlateLookup = (stopCode, svc, graph) => plateAt(env, ctx, deps, stopCode, svc, nowMs, graph);
       const { rec, outcome } = await applySignal(kind, key, now, day, profile, nowMs, plate);
       const changed = updateTrip(env, session.user.id, { items: [{ key, rec }] }, nowMs);
@@ -905,7 +910,7 @@ export const ME_ROUTES: MeRoute[] = [
       const parsed = parseFeedback(await readJson(req));
       if (!parsed.ok) return json({ error: parsed.error }, 400);
       const id = await saveFeedback(db, session.user.id, parsed.value, nowMs);
-      if (!id) return json({ error: "that's a lot of reports for one day; thanks, try again tomorrow" }, 429, retryAfter());
+      if (!id) return json({ error: "that's a lot of reports for one day; thanks, try again tomorrow" }, 409);
       ctx.waitUntil(
         inBackground(() => mailFeedback(env, id, parsed.value, nowMs)).catch((e) => console.error('feedback email failed', sendFailure(e))),
       );

@@ -1638,6 +1638,10 @@ test('feedback: a stop suggestion names a building and its stop, and the email c
   assert.equal(sent.subject, 'terminus stop suggestion: COM1 from CLB');
   assert.match(sent.text, /Building: COM1\nThe stop they use: .+ \(CLB\)\nIts stops now: COM3, CLB/);
   assert.ok(sent.text.includes('"COM1": {"stops":["CLB"],"why":"The bridge goes straight there"}'), sent.text);
+  for (const part of [sent.text, sent.html]) {
+    assert.match(part, /Who sent it/);
+    assert.doesNotMatch(part, /the answer they saw/, 'a suggestion comes with no answer');
+  }
   assert.equal((await post({ kind: 'stop', venue: 'LT21', stop: 'UHALL', platform: 'android' })).status, 201, 'no note needed');
   assert.deepEqual(
     db._db
@@ -1702,8 +1706,9 @@ test('feedback: validated, and capped at ten a day per account', async () => {
   assert.equal((await post({ note: 'x', platform: 'web', context: { pad: 'x'.repeat(17_000) } })).status, 400);
   for (let i = 0; i < 10; i++) assert.equal((await post({ note: `report ${i}`, platform: 'web' })).status, 201);
   const capped = await post({ note: 'one more', platform: 'web' });
-  assert.equal(capped.status, 429);
-  assert.equal(capped.headers.get('retry-after'), '60', 'clients hold back every request until then, so not a day');
+  assert.equal(capped.status, 409, 'a 429 would make every client hold back its other requests');
+  assert.equal(capped.headers.get('retry-after'), null);
+  assert.match((await capped.json()).error, /try again tomorrow/);
 });
 
 test('/api/admin/stats: operator only; counts accounts, devices by platform and reports', async () => {
