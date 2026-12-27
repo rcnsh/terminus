@@ -160,7 +160,7 @@
     <string name="day">Day</string>
     <string name="delete">Delete</string>
     <string name="delete_account">Delete account</string>
-    <string name="delete_account_text">This deletes your timetable, favourites and settings on all your devices. You can\'t undo it.</string>
+    <string name="delete_account_text">This deletes your timetable, favourites and settings on all your devices. This cannot be undone.</string>
     <string name="delete_account_title">Delete your account?</string>
     <string name="device_removed">Device removed. Pair again in the app.</string>
     <string name="device_removed_unused">Removed after a long time unused. Open terminus to start again.</string>

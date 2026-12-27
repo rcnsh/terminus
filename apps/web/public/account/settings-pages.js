@@ -1280,7 +1280,7 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
         asking &&
         html`<${ConfirmDialog}
           title=${t('Delete your account?')}
-          text=${t("This deletes your timetable, favourites and settings on all your devices. You can't undo it.")}
+          text=${t('This deletes your timetable, favourites and settings on all your devices. This cannot be undone.')}
           action=${t('Delete')}
           onConfirm=${() => remove(asking)}
           onClose=${() => setAsking(null)}

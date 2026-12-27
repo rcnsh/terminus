@@ -325,7 +325,7 @@ struct SettingsAccountPane: View {
         } message: {
             Text(
                 L(
-                    "This deletes your timetable, favourites and settings on all your devices. You can't undo it."
+                    "This deletes your timetable, favourites and settings on all your devices. This cannot be undone."
                 ))
         }
         .fileExporter(

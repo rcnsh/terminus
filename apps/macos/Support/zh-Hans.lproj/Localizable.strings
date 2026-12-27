@@ -230,7 +230,7 @@
 "Delete your account?" = "删除账户？";
 "Your account wasn't deleted, because this Mac had just signed in as %@. To delete it, open the account page." = "你的账户没有删除，因为这台 Mac 刚刚登录为 %@。要删除账户，请打开账户页面。";
 "Delete" = "删除";
-"This deletes your timetable, favourites and settings on all your devices. You can't undo it." = "你所有设备上的课表、收藏和设置都会删除，无法恢复。";
+"This deletes your timetable, favourites and settings on all your devices. This cannot be undone." = "你所有设备上的课表、收藏和设置都会删除，无法恢复。";
 "Signed in as %@" = "已登录为 %@";
 "Sign out of this Mac?" = "在这台 Mac 上退出登录？";
 "Sign out" = "退出登录";
