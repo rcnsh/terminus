@@ -258,17 +258,77 @@ extension KeepOnMapTests {
         #expect(shape != nil && routes.shape === shape, "the same campus is not drawn again")
     }
 
-    @Test func aMapThatFailedToLoadIsTriedAgain() async throws {
-        URLProtocol.registerClass(MapServer.self)
-        let clear = {
-            for f in (try? FileManager.default.contentsOfDirectory(at: MapFiles.dir, includingPropertiesForKeys: nil)) ?? [] {
-                try? FileManager.default.removeItem(at: f)
-            }
+    private func clearMapFiles() {
+        MapServer.clearAsked()
+        for f in (try? FileManager.default.contentsOfDirectory(at: MapFiles.dir, includingPropertiesForKeys: nil)) ?? [] {
+            try? FileManager.default.removeItem(at: f)
         }
-        clear()
+    }
+
+    @Test func aThemeChangedDuringTheFirstDownloadIsTheOneShown() async throws {
+        URLProtocol.registerClass(MapServer.self)
+        clearMapFiles()
         defer {
             URLProtocol.unregisterClass(MapServer.self)
-            clear()
+            clearMapFiles()
+        }
+        let app = AppModel(snapshot: true)
+        MapServer.up = ["/map/style.json", "/map/campus.pmtiles"]
+        for dark in Array(repeating: [true, false], count: 10).flatMap({ $0 }) {
+            MapFiles.dropTiles()
+            let map = MapModel()
+            map.campus = try #require(CampusMap.parse(Data(Self.campus.utf8)))
+            await map.open(dark: dark, zh: false, app: app)
+            await map.open(dark: !dark, zh: false, app: app)
+            MapFiles.dropTiles()
+            MapServer.hold = true
+            let before = Task { await map.open(dark: !dark, zh: false, app: app) }
+            await until(within: 5) { map.downloading }
+            let after = Task { await map.open(dark: dark, zh: false, app: app) }
+            await until(within: 5) { map.style?.lastPathComponent.contains(dark ? "dark" : "light") == true }
+            MapServer.hold = false
+            await before.value
+            await after.value
+            #expect(map.style?.lastPathComponent.contains(dark ? "dark" : "light") == true)
+            #expect(map.style.map(MapFiles.readsTiles) == true)
+        }
+    }
+
+    @Test func aThemeChangedWhileABrokenMapIsDroppedIsTheOneShown() async throws {
+        URLProtocol.registerClass(MapServer.self)
+        clearMapFiles()
+        defer {
+            MapServer.hold = false
+            URLProtocol.unregisterClass(MapServer.self)
+            clearMapFiles()
+        }
+        let app = AppModel(snapshot: true)
+        let map = MapModel()
+        map.campus = try #require(CampusMap.parse(Data(Self.campus.utf8)))
+        MapServer.up = ["/map/style.json", "/map/campus.pmtiles"]
+        for dark in [true, false] { await map.open(dark: dark, zh: false, app: app) }
+        let shown = try #require(map.style)
+        try Data("broken".utf8).write(to: try #require(MapFiles.current))
+        try FileManager.default.removeItem(at: MapFiles.dir.appendingPathComponent("style-light-en.json"))
+        MapServer.up = ["/map/style.json"]
+        MapServer.hold = true
+        MapServer.clearAsked()
+        let failed = Task { await map.tilesFailed(shown) }
+        await until(within: 5) { MapServer.asked == ["/map/style.json"] }
+        let opened = Task { await map.open(dark: true, zh: false, app: app) }
+        await until(within: 5) { map.style?.lastPathComponent.contains("dark") == true }
+        MapServer.hold = false
+        await failed.value
+        await opened.value
+        #expect(map.style?.lastPathComponent.contains("dark") == true)
+    }
+
+    @Test func aMapThatFailedToLoadIsTriedAgain() async throws {
+        URLProtocol.registerClass(MapServer.self)
+        clearMapFiles()
+        defer {
+            URLProtocol.unregisterClass(MapServer.self)
+            clearMapFiles()
         }
         let app = AppModel(snapshot: true)
         let map = MapModel()

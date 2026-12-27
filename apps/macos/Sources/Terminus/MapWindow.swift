@@ -127,7 +127,13 @@ final class MapModel {
         guard MapFiles.readsTiles(shown), let file = MapFiles.current, !MapFiles.looksLikeTiles(file) else { return }
         MapFiles.dropTiles()
         downloadFailed = true
-        style = await MapFiles.style(dark: look.dark, zh: look.zh)
+        var drawn: URL?
+        var asked = look
+        repeat {
+            asked = look
+            drawn = await MapFiles.style(dark: asked.dark, zh: asked.zh)
+        } while asked != look
+        style = drawn
     }
 
     func choose(_ svc: String?) {
