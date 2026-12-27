@@ -2,11 +2,12 @@ export const quality = {
   type: 'string',
   enum: ['live', 'scheduled', 'unknown', 'stale', 'ended'],
   description:
-    'How reliable the answer is, best to worst. `live`: an ETA from the feed for a tracked bus. ' +
-    '`scheduled`: the feed responded but listed no bus, so the time is an estimate from the usual gap between buses; for a public bus, a time from LTA’s timetable rather than a bus on the road. ' +
-    '`unknown`: the feed could not be reached, so no time is given. ' +
+    'How reliable the answer is, from surest to least sure: `live`, `stale`, `scheduled`, `unknown`. `ended` stands apart from that order. ' +
+    '`live`: an ETA from the feed for a tracked bus, or, with `arrived`, you are already there and there is no bus. ' +
     '`stale`: the last cached live answer, returned because the feed is down; `asOf` is when it was originally fetched. ' +
-    '`ended`: the service is outside its operating hours.',
+    '`scheduled`: the feed responded but listed no bus, so the time is an estimate from the usual gap between buses; for a public bus, a time from LTA’s timetable rather than a bus on the road. ' +
+    '`unknown`: no time is given, because the feed could not be reached or, on a "Set up" answer, there is nothing to start from. ' +
+    '`ended`: there is no bus to time: the service is outside its operating hours, no bus can be offered, or, on `/api/me` routes, `mode` is `rest` or `free`, even while shuttles run.',
 };
 
 export const stoppedParam = {
@@ -57,7 +58,7 @@ export const coordParams = [
     in: 'query',
     description:
       'How far out the location may be, in metres: its accuracy, plus how far the caller could have walked since the fix if it is not fresh. ' +
-      'A location further out than 200 m is treated as none, and the answer follows the timetable instead.',
+      'A location further out than 200 m is treated as not sent.',
     schema: { type: 'number', minimum: 0 },
     example: 25,
   },

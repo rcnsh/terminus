@@ -1036,7 +1036,7 @@ export function paths(): Record<string, unknown> {
           '- between classes: the next one, unless the gap is longer than `gapHours`, in which case home until an hour before it\n' +
           '- after your last class: home\n' +
           '- no classes today, or none left to plan: `mode: free`, nothing to catch (departures near you are on `/api/me/nearby`)\n' +
-          '- outside your day hours (default 06:00-18:00, stretched for early or late classes): `mode: rest`, no bus\n\n' +
+          '- outside your day hours (default 06:00-18:00, stretched for early or late classes): `mode: rest`, no bus; but with a home stop set and a location on campus away from home, the trip home (`mode: trip`)\n\n' +
           'The response also carries your favourites (`places`), so a widget can show them as buttons. ' +
           '`card` has every line worded for display (the headline `title`, the `heading` above it, the trip as steps in `journey`), and `remindAt`, when to post the leave reminder: show the strings as they are, and count down only to the times given.',
         operationId: 'meNext',
@@ -1307,7 +1307,7 @@ export function paths(): Record<string, unknown> {
           "The iPhone app sends `apns:` and its APNs device token in hex (`apns:<hex>`), and while a trip's Live Activity runs, that activity's push token as `apnsla:<hex>`, and from iOS 17.2 with its Live Activity setting on, the token that starts one as `apnsstart:<hex>`; a development build adds `:sandbox` to any of them (`apns:<hex>:sandbox`), so it is sent through Apple's sandbox. " +
           'A device keeps its latest of each; DELETE forgets them all. These are taken even while APNs is not set up on the server: the iPhone is pushed once it is. ' +
           "When the trip's phase changes, an app gets a data message `{kind: 'card', phase}` and should fetch `/api/me/next`. " +
-          'The web app gets the same as an encrypted payload `{kind, phase, urgent}`, only when there is something to show. ' +
+          'The web app gets the same as an encrypted payload `{kind, phase, urgent, account}`, only when there is something to show; `account` is the `accountTag` of the account it is for. ' +
           "An iPhone gets an alert with the card's words (`aps.alert` with `mutable-content: 1`, so its notification service extension may re-word it from /api/me/next, `interruption-level` time-sensitive when it's time to go, passive otherwise) and `kind` and `phase` beside `aps`; " +
           'when there is nothing to show (reminders off, no trip), its Live Activity already shows a quiet change, or it registered with `alerts: false`, a background push (`content-available: 1`) with the same `kind` and `phase`. ' +
           'Its Live Activity is sent `liveactivity` pushes, `event` `update` or `end` with the trip as `content-state`; with none running, one is started when the trip is due or missed (`event: start` to its `apnsstart:` token, once per trip and iPhone; see docs/internals/notifications.md). ' +
@@ -1659,8 +1659,8 @@ export function paths(): Record<string, unknown> {
         summary: 'Add a one-off trip',
         description:
           '"Science library at 14:00 today": `place` (a favourite\'s key) or `to` (a stop, place or room code), `atMin` (minutes past midnight, Singapore time), and optionally `label` ' +
-          "and `date` (today by default, up to a week ahead). Kept in the profile's `once` and planned like a class that day, with its leave-by, " +
-          'question and "Not going". Answers with the new /me/next, planned from `lat` and `lon` when given, as /me/next is. ' +
+          "and `date` (today by default, up to a week ahead). Kept in the profile's `once` and planned like a class that day, with its leave-by " +
+          'and "Not going". Answers with the new /me/next, planned from `lat` and `lon` when given, as /me/next is. ' +
           'A save from another device at the same moment is kept: the trip is added to it.',
         operationId: 'meOnce',
         security: [{ bearer: [] }, { cookie: [] }],
