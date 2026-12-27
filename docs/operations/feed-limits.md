@@ -123,16 +123,15 @@ most 15 minutes, ends on any refusal, 429, 5xx or timeout, and sends a fresh
 random device id, never the Worker's, as each uNivUS install has its own.
 Both take their feed client from `scrape_stops.py`.
 
-Two recorders read a live site's own API instead, so every call goes through
-the Worker's cache and gate. Each signs in as a throwaway account and deletes
-it at the end.
+Two recorders read a live site's API instead, so the Worker's cache, gate
+and breakers apply to them too:
 
-- `record_buses.mjs` reads the live buses of the services named (A1, A2, D1
-  and D2 by default) every 5 s, the map's own rate, for at most 60 minutes.
-- `record_eta.mjs` reads each service's live buses at most every 20 s and one
-  stop's board at a time, every 15 s by default and never faster than every
-  10 s, taking the stops in turn until the time given. With no bus out it asks
-  about one service every 5 minutes. After an error it waits 20 s, doubling to
-  at most 5 minutes. It asks for boards nobody opened, which this page
-  otherwise prohibits. The owner approved it as an exception, run by hand
-  only: never schedule it.
+- `record_buses.mjs` reads `/api/buses` every 5 s per service, for at most
+  60 minutes.
+- `record_eta.mjs` reads `/api/buses` at most every 20 s per service and one
+  `/api/arrivals` board at most every 10 s (15 s unless told otherwise),
+  until a clock time at most a day away. While no bus is out it asks only
+  for one service every 5 minutes. After an error it waits 20 s, doubling
+  to 5 minutes. It takes every stop on its services' routes in turn, boards
+  nobody opened included. The owner approved that as an exception, for runs
+  by hand only: never schedule it or copy it into another probe.

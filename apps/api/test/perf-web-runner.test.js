@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { termDay } from '../src/timetable/calendar.ts';
 import { takeRuns, wholePaths } from '../../../scripts/perf/runs.mjs';
-import { installProbe, sayWifi, shiftClock } from '../../../scripts/perf/web-page.mjs';
+import { installProbe, sayOnWifi, shiftClock } from '../../../scripts/perf/web-page.mjs';
 import {
   SERVICES,
   Steps,
@@ -235,16 +235,17 @@ test('with no teaching Wednesday left, the calendar is said to need fetching: sp
   assert.throws(() => teachingWednesday(Date.parse('2027-04-20T00:00:00Z')), /no teaching Wednesday after 2027-04-20.*fetch_calendar\.py/);
 });
 
-test('every profile and temperature taps the same services as often, the map groups alone and last', () => {
-  const groups = ['landing', 'firstRun', 'app', 'map.ahead', 'map', 'firstRun.nofix', 'app.nofix'];
+test('every profile and temperature taps the same services as often, the map alone and last', () => {
+  const groups = ['map.ahead', 'landing', 'firstRun', 'app', 'map', 'firstRun.nofix', 'app.nofix'];
+  const maps = ['map', 'map.ahead'];
   const tapped = [];
   for (const profile of ['wifi', 'slow4g']) {
     const { together, alone } = jobsFor({ profile, temps: ['cold', 'warm'], groups, runs: 10 });
     assert.deepEqual(
-      alone.map((job) => job.group),
-      ['map', 'map', 'map.ahead', 'map.ahead'],
+      alone.map((job) => `${job.group} ${job.temp}`),
+      ['map cold', 'map warm', 'map.ahead cold', 'map.ahead warm'],
     );
-    assert.ok(together.every((job) => !job.group.startsWith('map')));
+    assert.ok(together.every((job) => !maps.includes(job.group)));
     for (const temp of ['cold', 'warm']) {
       for (const group of groups) {
         const numbers = [...together, ...alone]
@@ -284,12 +285,6 @@ test('a sum of waits on one page takes its layout shift from the last, which has
   const wait = (cls) => ({ ms: 10, requests: 2, bytes: 100, blocked: 1, cls });
   const waits = { open: wait(0.1), start: wait(0.1), finish: wait(0.15) };
   assert.deepEqual(sumOfWaits(waits), { ms: 30, requests: 6, bytes: 300, blocked: 3, cls: 0.15, waits, spans: Object.values(waits) });
-});
-
-test('a page can be told twice that it is on Wi-Fi, as each visit of a warm browser does', () => {
-  const page = vm.createContext({ navigator: {} });
-  for (let i = 0; i < 2; i++) vm.runInContext(`(${sayWifi})()`, page);
-  assert.equal(vm.runInContext('navigator.connection.type', page), 'wifi');
 });
 
 function pageWith({ opacity, parentOpacity = '1', wanted = 'card', updated = '', banner = null }) {
@@ -373,4 +368,11 @@ test("the page's date moves to the stub's; its timers, frames and performance cl
   assert.equal(run("Date.parse('2026-01-05') === Date.UTC(2026, 0, 5) && new Date() instanceof Date"), true);
   assert.equal(run('new GeolocationPosition().timestamp'), 1_000 + DAY);
   for (const name of Object.keys(own)) assert.equal(page[name], own[name], name);
+});
+
+test('a page told more than once that it is on Wi-Fi still opens, as a warm visit tells it again', () => {
+  const page = vm.createContext({ navigator: {} });
+  for (let i = 0; i < 3; i++) vm.runInContext(`(${sayOnWifi})()`, page);
+  assert.equal(vm.runInContext('navigator.connection.type', page), 'wifi');
+  assert.equal(vm.runInContext('navigator.connection.saveData', page), false);
 });

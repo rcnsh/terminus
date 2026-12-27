@@ -115,7 +115,7 @@ const COLD_SHARDS = {
   slow4g: { firstRun: 2, app: 2, 'firstRun.nofix': 2, 'app.nofix': 3 },
 };
 const SLOWEST_FIRST = ['app.nofix', 'app', 'app.old', 'firstRun.nofix', 'firstRun', 'landing', 'map', 'map.ahead'];
-const ALONE = new Set(['map', 'map.ahead']);
+const ALONE = ['map', 'map.ahead'];
 
 export function jobsFor({ profile, temps, groups, runs }) {
   const jobs = temps.flatMap((temp) =>
@@ -130,7 +130,7 @@ export function jobsFor({ profile, temps, groups, runs }) {
     }),
   );
   jobs.sort((a, b) => SLOWEST_FIRST.indexOf(a.group) - SLOWEST_FIRST.indexOf(b.group));
-  return { together: jobs.filter((job) => !ALONE.has(job.group)), alone: jobs.filter((job) => ALONE.has(job.group)) };
+  return { together: jobs.filter((job) => !ALONE.includes(job.group)), alone: jobs.filter((job) => ALONE.includes(job.group)) };
 }
 
 export const USUAL_GROUPS = ['landing', 'firstRun', 'app', 'app.old', 'map', 'firstRun.nofix', 'app.nofix'];

@@ -55,6 +55,7 @@ first deploy, because predeploy runs the tests and refuses a mismatch.
 | --- | --- |
 | [origin.ts](../../apps/api/src/origin.ts) | `STABLE_ORIGIN`. A site with any other origin counts as the beta: hidden from search engines, with a beta tag and without operator alerts. |
 | [site.ts](../../apps/api/src/site/site.ts) | `MOVED`, the old hosts and where each one redirects |
+| [admin.ts](../../apps/api/src/ops/admin.ts), [eta.ts](../../apps/api/src/ops/eta.ts) | The dataset queried without `AE_DATASET`, which is the stable one |
 | [package.json](../../apps/api/package.json) | The address `deploy:beta` smoke-tests |
 | [release.sh](../../scripts/release/release.sh), [release-beta.sh](../../scripts/release/release-beta.sh) | `SITE` and `BUCKET` |
 | [map-tiles.sh](../../scripts/map-tiles.sh) | `BUCKETS` for each channel |
