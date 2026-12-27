@@ -494,6 +494,41 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     #expect(r.change?.text == "Then P at 09:42 from Kent Vale")
 }
 
+private func busRows(_ a: NextAnswer) throws -> [String] {
+    AnswerDetail.JourneyRows.steps(try #require(a.card?.journey)).filter { $0.icon == "bus.fill" }.map(\.text)
+}
+
+@Test func theJourneySaysWhereToBoard() throws {
+    #expect(try busRows(golden("place")) == ["A1 from PGP · 2 min ride"])
+    #expect(try busRows(golden("cross-road")) == ["D2 from Opp KR MRT · 5 min ride"])
+    #expect(
+        try busRows(golden("change-class")) == ["K from PGP · 14 min ride · off at Kent Vale", "P from Kent Vale · 14 min ride"])
+    let bare = try goldenEdited("place") { o in
+        editCard(&o) { c in
+            var j = c["journey"] as? [String: Any] ?? [:]
+            j["bus"] = ["svc": "A1", "stop": 7, "paid": "yes"] as [String: Any]
+            c["journey"] = j
+        }
+    }
+    #expect(try busRows(bare) == ["A1 · 2 min ride"])
+}
+
+@Test func aBusWithAFareIsMarkedInTheJourney() throws {
+    #expect(try busRows(golden("public-wins")) == ["95 ($) from IT · 5 min ride"])
+    let change = try goldenEdited("change-class") { o in
+        editCard(&o) { c in
+            var j = c["journey"] as? [String: Any] ?? [:]
+            var second = j["change"] as? [String: Any] ?? [:]
+            var bus = second["bus"] as? [String: Any] ?? [:]
+            bus["paid"] = true
+            second["bus"] = bus
+            j["change"] = second
+            c["journey"] = j
+        }
+    }
+    #expect(try busRows(change).last == "P ($) from Kent Vale · 14 min ride")
+}
+
 @Test func theRideGoesFromBoardingToGettingOff() throws {
     let r = try #require(try golden("riding").card?.ride)
     #expect(r.svc == "R2")

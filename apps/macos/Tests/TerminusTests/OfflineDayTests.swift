@@ -55,3 +55,10 @@ private func pick(_ day: DayPlan, at iso: String) throws -> OfflineDay.Pick {
     #expect(OfflineDay.lines(home).big == "Home, from COM 3")
     #expect(OfflineDay.lines(home).how == nil)
 }
+
+@Test func aBusWithAFareIsMarkedOffline() throws {
+    let plan =
+        #"{"date":"2026-08-27","items":[{"kind":"class","key":"c","label":"CS1010","title":"CS1010","status":"next","startsAt":"2026-08-27T02:00:00Z","leave":{"at":"2026-08-27T01:30:00Z","svc":"95","stop":"IT","paid":true}}]}"#
+    let day = try JSONDecoder().decode(DayPlan.self, from: Data(plan.utf8))
+    #expect(OfflineDay.lines(try pick(day, at: "2026-08-27T01:00:00Z")).how == "95 ($) from IT")
+}

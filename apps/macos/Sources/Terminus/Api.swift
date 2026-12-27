@@ -152,6 +152,18 @@ struct NextAnswer: Decodable {
         struct Bus: Decodable {
             let svc: String
             let color: String?
+            let stop: String?
+            let paid: Bool
+
+            enum CodingKeys: String, CodingKey { case svc, color, stop, paid }
+
+            init(from d: Decoder) throws {
+                let c = try d.container(keyedBy: CodingKeys.self)
+                svc = try c.decode(String.self, forKey: .svc)
+                color = try? c.decodeIfPresent(String.self, forKey: .color)
+                stop = try? c.decodeIfPresent(String.self, forKey: .stop)
+                paid = (try? c.decodeIfPresent(Bool.self, forKey: .paid)) == true
+            }
         }
         let change: Change?
         struct Change: Decodable {
@@ -617,6 +629,8 @@ struct Choices: Decodable {
     let history: Int
 }
 
+func busName(_ svc: String, paid: Bool) -> String { paid ? "\(svc) ($)" : svc }
+
 struct Device: Decodable, Identifiable, Hashable {
     let id: String
     let name: String?
@@ -632,6 +646,7 @@ struct DayPlan: Decodable {
             let at: String
             let svc: String?
             let stop: String?
+            var paid: Bool? = nil
         }
         let kind: String
         let key: String

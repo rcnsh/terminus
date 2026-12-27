@@ -55,7 +55,9 @@ enum OfflineDay {
         } else {
             big = L("Leave now")
         }
-        let how = leave.map { l in l.svc.map { L("%@ from %@", $0, l.stop ?? item.fromName ?? "") } ?? L("walk") }
+        let how = leave.map { l in
+            l.svc.map { L("%@ from %@", busName($0, paid: l.paid == true), l.stop ?? item.fromName ?? "") } ?? L("walk")
+        }
         return Lines(
             head: "\(item.title) · \(L("starts %@", start))", big: big, how: how.map { $0.prefix(1).uppercased() + $0.dropFirst() })
     }
