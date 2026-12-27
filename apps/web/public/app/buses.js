@@ -7,6 +7,7 @@ import {
   reducedMotion,
   store,
   useEffect,
+  useLayoutEffect,
   useMedia,
   useMemo,
   useRef,
@@ -1003,6 +1004,10 @@ export function BusesTab({ visible, locate: where = null }) {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  useLayoutEffect(() => {
+    if (visible) tick.set(serverNow());
+  }, [visible]);
 
   useEffect(() => {
     if (!visible) return;

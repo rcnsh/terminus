@@ -128,6 +128,7 @@ let map = null;
 let visible = false;
 let busTimer = null;
 let watchId = null;
+let mePoint = null;
 let glides = new Map();
 let lastAnswer = -Infinity;
 let dimmed = false;
@@ -307,10 +308,10 @@ async function followMe() {
   if (watchId !== null || !(await allowed()) || !visible) return;
   if (watchId !== null) return;
   watchId = navigator.geolocation.watchPosition(
-    (p) =>
-      map
-        .getSource('me')
-        ?.setData({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [p.coords.longitude, p.coords.latitude] } }),
+    (p) => {
+      mePoint = { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [p.coords.longitude, p.coords.latitude] } };
+      map.getSource('me')?.setData(mePoint);
+    },
     () => {},
     { maximumAge: 15_000, enableHighAccuracy: true },
   );
@@ -374,7 +375,7 @@ function addLayers() {
   map.addSource('routes', { type: 'geojson', data: routesOf(campus) });
   map.addSource('stops', { type: 'geojson', data: stopsOf(campus) });
   map.addSource('buses', { type: 'geojson', data: empty });
-  map.addSource('me', { type: 'geojson', data: empty });
+  map.addSource('me', { type: 'geojson', data: mePoint ?? empty });
   map.addSource('stretch', { type: 'geojson', data: empty });
 
   const width = ['interpolate', ['linear'], ['zoom'], 13, 1.5, 16, 4, 18, 7];
