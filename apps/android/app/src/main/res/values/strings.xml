@@ -596,7 +596,7 @@
     <string name="buses_busy">Busy</string>
     <string name="buses_packed">Packed</string>
     <string name="buses_then">then %1$s min</string>
-    <string name="buses_then_scheduled">then %1$s min, estimated</string>
+    <string name="buses_then_approx">then %1$s min</string>
     <string name="buses_no_time_yet">No time yet</string>
     <string name="buses_no_live_times">No live times</string>
     <string name="buses_none_here">No buses are running here now</string>

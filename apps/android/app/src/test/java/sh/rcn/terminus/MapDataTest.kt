@@ -136,8 +136,16 @@ class MapDataTest {
         assertEquals(500.0, s.at(5_000)[0].along!!, 1e-9)
         s.update(listOf(atStop.copy(along = 700.0, at = null)), path, 25_000)
         assertEquals(700.0, s.at(25_000)[0].along!!, 1e-9)
-        assertNull(path.aheadBy(between, atStop.copy(along = 2_000.0)))
-        assertNull(path.aheadBy(between, atStop.copy(along = 5_000.0)))
+    }
+
+    @Test
+    fun aBusSlidesNoFurtherThanTheLimitAndNeverOffTheLine() {
+        val path = RoutePath(listOf(doubleArrayOf(103.0, 1.0), doubleArrayOf(103.03, 1.0)))
+        fun at(m: Double) = LiveBus("b1", 1.0, 103.0, 90.0, true, null, null, along = m)
+        assertTrue("the line is longer than the slide", path.total > 2_000)
+        assertEquals(1_500.0, path.aheadBy(at(300.0), at(1_800.0))!!, 1e-9)
+        assertNull("on the line but too far ahead", path.aheadBy(at(300.0), at(2_000.0)))
+        assertNull("near enough but off the line", path.aheadBy(at(path.total - 100), at(path.total + 100)))
     }
 
     @Test

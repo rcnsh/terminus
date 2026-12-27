@@ -566,7 +566,10 @@ data class BoardRow(
     val destPlace: String? = null,
 )
 
-data class LaterBus(val etaS: Int, val quality: String, val eta: String? = null)
+data class LaterBus(val etaS: Int, val quality: String, val eta: String? = null) {
+    val guess: Boolean
+        get() = quality == "scheduled" || quality == "stale"
+}
 
 private fun parseLater(r: JSONObject): List<LaterBus> {
     val a = r.optJSONArray("later") ?: return emptyList()
@@ -848,10 +851,11 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
         return request("POST", "/api/me/signal" + if (hour12) "?h12=1" else "", body)
     }
 
-    suspend fun step(step: Step, to: StepTarget?, dir: String?, lat: Double? = null, lon: Double? = null): JSONObject {
+    suspend fun step(step: Step, to: StepTarget?, dir: String?, at: Fix?): JSONObject {
         val body = JSONObject().put("trip", step.trip).put("to", to?.let { JSONObject(it.json) } ?: JSONObject.NULL)
         dir?.let { body.put("dir", it) }
-        if (lat != null && lon != null) body.put("lat", coord(lat).toDouble()).put("lon", coord(lon).toDouble())
+        at?.let { body.put("lat", coord(it.lat).toDouble()).put("lon", coord(it.lon).toDouble()) }
+        at?.accM?.let { body.put("acc", Math.round(it)) }
         return request("POST", "/api/me/step" + if (hour12) "?h12=1" else "", body)
     }
 

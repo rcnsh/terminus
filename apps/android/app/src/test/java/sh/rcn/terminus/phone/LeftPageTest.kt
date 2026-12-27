@@ -1,18 +1,8 @@
-@file:Suppress("RestrictedApi")
-
 package sh.rcn.terminus.phone
 
-import androidx.lifecycle.ViewModel
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.internal.Pump
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import sh.rcn.terminus.Store
 import sh.rcn.terminus.ui.BusRoute
 import sh.rcn.terminus.ui.BusesUi
 import sh.rcn.terminus.ui.BusesViewModel
@@ -21,64 +11,6 @@ import sh.rcn.terminus.ui.TabTrail
 import sh.rcn.terminus.ui.lineKey
 
 class LeftPageTest {
-    private class Phone {
-        val app = App()
-        val vm: BusesViewModel
-        private var page: CoroutineScope? = null
-
-        val state
-            get() = vm.state.value
-
-        init {
-            Net.install()
-            Net.conns.forEach { it.disconnect() }
-            Net.settle()
-            forgetStatics()
-            Net.onAsk = {}
-            app.prefs.values["crash-reports"] = false
-            Store(app).startWith("A")
-            Pump.thread = Thread.currentThread()
-            vm = BusesViewModel(app)
-            Net.settle()
-        }
-
-        fun asked(path: String) = Net.open().filter { it.path == path }
-
-        fun opens(refresh: suspend BusesViewModel.() -> Unit) {
-            page = CoroutineScope(Job() + Dispatchers.Main).also { it.launch { vm.refresh() } }
-            Net.settle()
-        }
-
-        fun leaves() {
-            page?.cancel()
-            page = null
-            Net.settle()
-        }
-
-        fun answer(c: FakeConn, status: Int, json: String) {
-            c.reply.complete(Reply(status, json))
-            Net.settle()
-        }
-
-        fun close() {
-            leaves()
-            val clear = ViewModel::class.java.declaredMethods.first { it.name.startsWith("clear") && it.parameterCount == 0 }
-            clear.isAccessible = true
-            clear.invoke(vm)
-            Net.conns.forEach { it.disconnect() }
-            Net.settle()
-        }
-    }
-
-    private fun phone(test: Phone.() -> Unit) {
-        val p = Phone()
-        try {
-            p.test()
-        } finally {
-            p.close()
-        }
-    }
-
     private val board =
         """{"stop": {"code": "COM3", "name": "COM 3"}, "board": [{"svc": "D2", "etaS": 120, "quality": "live", "later": []}], "available": true}"""
     private val line = """{"svc": "D2", "stops": [{"code": "COM3", "name": "COM 3", "services": []}], "buses": []}"""

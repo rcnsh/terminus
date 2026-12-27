@@ -18,6 +18,8 @@ data class Board(
 ) {
     fun aged(nowMs: Long): Board = if (gotMs == null) this else copy(rows = rows.map { BusTimes.aged(it, gotMs, nowMs) })
 
+    fun live(nowMs: Long): Boolean = available && aged(nowMs).rows.any { it.running && it.etaS != null && it.quality == "live" }
+
     companion object {
         fun parse(o: JSONObject): Board {
             val stop = o.optJSONObject("stop") ?: JSONObject()
@@ -164,11 +166,20 @@ object BusTimes {
 
     fun arriving(etaS: Int?, quality: String): Boolean = etaS != null && etaS < ARRIVING_S && quality == "live"
 
-    const val THEN_MAX = 2
+    private const val THEN_MAX = 2
 
-    fun later(row: BoardRow, max: Int = THEN_MAX): List<Int> = row.later.sortedBy { it.etaS }.take(max).map { minutes(it.etaS) }
-
-    fun laterScheduled(row: BoardRow): Boolean = row.quality != "scheduled" && row.later.take(THEN_MAX).any { it.quality == "scheduled" }
+    fun thenText(row: BoardRow): String? {
+        row.laterText?.let {
+            return it
+        }
+        val later = row.later.sortedBy { it.etaS }.take(THEN_MAX)
+        if (later.isEmpty()) return null
+        val times =
+            later.joinToString(L.s(R.string.list_sep)) { bus ->
+                "${minutes(bus.etaS)}".let { if (bus.guess) L.s(R.string.approx, it) else it }
+            }
+        return L.s(if (later.first().guess) R.string.buses_then_approx else R.string.buses_then, times)
+    }
 
     fun endingSoon(rows: List<BoardRow>, nowMs: Long, withinMs: Long = 2 * 3_600_000L): List<Pair<String, Long>> =
         rows
@@ -265,7 +276,7 @@ data class PinnedStop(val stop: NearbyStop, val gotMs: Long?, val answeredMs: Lo
     fun withBoard(board: Board): PinnedStop {
         val now = board.gotMs ?: gotMs
         val since = if (now != null && answeredMs != null) ((now - answeredMs) / 1000).toInt() else 0
-        val left = board.rows.filterNot { it.paid }.toMutableList()
+        val left = board.rows.toMutableList()
         val exact = own.board.map { row -> left.firstOrNull { it.svc == row.svc && it.towards == row.towards }?.also { left.remove(it) } }
         val taken = own.board.mapIndexed { i, row -> exact[i] ?: left.firstOrNull { it.svc == row.svc }?.also { left.remove(it) } }
         val rows =

@@ -9,6 +9,10 @@ import org.junit.Test
 import sh.rcn.terminus.ui.roadWords
 
 class BusesTest {
+    init {
+        TestStrings.install()
+    }
+
     private val arrivals =
         JSONObject(
             """
@@ -133,11 +137,9 @@ class BusesTest {
     @Test
     fun timesComeOnlyFromTheApi() {
         val k = Board.parse(arrivals).rows[0]
-        assertEquals(listOf(9, 21), BusTimes.later(k))
-        assertTrue("a timetabled later bus after a live one says so", BusTimes.laterScheduled(k))
+        assertEquals("a timetabled later bus is marked", "then 9, ~21 min", BusTimes.thenText(k))
         val r1 = Board.parse(arrivals).rows[1]
-        assertEquals("no later buses given: none shown", emptyList<Int>(), BusTimes.later(r1))
-        assertFalse(BusTimes.laterScheduled(r1))
+        assertNull("no later buses given: none shown", BusTimes.thenText(r1))
         assertEquals(1, BusTimes.minutes(50))
         assertEquals(4, BusTimes.minutes(240))
         assertEquals(5, BusTimes.minutes(270))
@@ -282,6 +284,47 @@ class BusesTest {
     fun theStopOpenBesideTheHomeIsLeftToItsPage() {
         assertEquals(listOf("A", "C"), PinPages.due(listOf("A", "B", "C"), { null }, 100_000L, 10_000L, open = "B"))
         assertEquals(listOf("A", "B", "C"), PinPages.due(listOf("A", "B", "C"), { null }, 100_000L, 10_000L, open = null))
+    }
+
+    @Test
+    fun laterBusesThatAreNotLiveAreEachMarked() {
+        val live = BoardRow("D2", 120, "live", later = listOf(LaterBus(540, "live"), LaterBus(1_020, "live")))
+        assertEquals("then 9, 17 min", BusTimes.thenText(live))
+        val old = BusTimes.aged(live, 0L, 60_000L)
+        assertEquals("then ~8, ~16 min", BusTimes.thenText(old))
+        assertEquals("then about 8, about 16 min", Spoken.spell(BusTimes.thenText(old)!!))
+        val guessed = live.copy(quality = "scheduled", later = live.later.map { it.copy(quality = "scheduled") })
+        assertEquals("after a scheduled first bus too", "then ~9, ~17 min", BusTimes.thenText(guessed))
+        assertEquals("the server's words as they came", "then 15, ~25 min", BusTimes.thenText(live.copy(laterText = "then 15, ~25 min")))
+        TestStrings.install("values-zh")
+        assertEquals("之后 9、17 分钟", BusTimes.thenText(live))
+        assertEquals("之后约 8、约 16 分钟", BusTimes.thenText(old))
+        TestStrings.install()
+    }
+
+    @Test
+    fun aBoardIsLiveOnlyWhileItsTimesAre() {
+        val got = 1_000_000L
+        val b = Board.parse(arrivals).copy(gotMs = got)
+        assertTrue(b.live(got + BusTimes.OLD_MS))
+        assertFalse(b.live(got + BusTimes.OLD_MS + 1))
+        assertFalse(b.copy(available = false).live(got))
+        assertFalse("a stopped service", b.copy(rows = b.rows.map { it.copy(running = false) }).live(got))
+        assertFalse("only timetabled", b.copy(rows = b.rows.drop(1)).live(got))
+    }
+
+    @Test
+    fun aPublicBusOnThePinnedCardTakesItsOpenPagesTimes() {
+        val card =
+            PinnedStop(
+                NearbyStop("COM3", "COM 3", null, true, listOf(BoardRow("D1", 600, "live"), BoardRow("95", 500, "live", paid = true))),
+                gotMs = 0L,
+            )
+        val rows = listOf(BoardRow("95", 300, "live", paid = true), BoardRow("151", 60, "live", paid = true), BoardRow("D1", 400, "live"))
+        val now = card.withBoard(Board("COM3", "Computing 3", null, true, rows, null, gotMs = 100_000L)).stop.board
+        assertEquals("151 does not join", listOf("D1", "95"), now.map { it.svc })
+        assertEquals(listOf(400, 300), now.map { it.etaS })
+        assertEquals(listOf("live", "live"), now.map { it.quality })
     }
 
     @Test

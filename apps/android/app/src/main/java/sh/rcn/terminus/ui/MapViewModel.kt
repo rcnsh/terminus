@@ -268,7 +268,8 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openStop(code: String) = _state.update {
-        it.copy(sheet = MapSheet.Stop(code), board = null, boardFailed = false, boardError = false)
+        if ((it.sheet as? MapSheet.Stop)?.code == code) it
+        else it.copy(sheet = MapSheet.Stop(code), board = null, boardFailed = false, boardError = false)
     }
 
     fun showStop(code: String, from: MapSheet.Bus? = null) = _state.update {

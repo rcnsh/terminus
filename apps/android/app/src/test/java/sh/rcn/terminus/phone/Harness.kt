@@ -6,8 +6,10 @@ import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.Resources
+import androidx.lifecycle.ViewModel
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -26,7 +28,6 @@ import kotlinx.coroutines.test.internal.Pump
 import org.json.JSONArray
 import org.json.JSONObject
 import sh.rcn.terminus.*
-import sh.rcn.terminus.ui.MainViewModel
 
 class Reply(val status: Int, val text: String, val lost: Boolean = false, val headers: Map<String, String> = emptyMap())
 
@@ -207,6 +208,13 @@ internal class App : Application() {
             override fun getResources(): Resources? = null
         }
 
+    @Volatile var fixesAsked = 0
+
+    override fun checkSelfPermission(permission: String): Int {
+        if (Throwable().stackTrace.any { it.className == Locator::class.java.name && it.methodName == "fresh" }) fixesAsked++
+        return PackageManager.PERMISSION_GRANTED
+    }
+
     override fun getPackageName() = "sh.rcn.terminus"
 
     override fun getFilesDir() = dir
@@ -299,7 +307,7 @@ class Server {
         )
 }
 
-fun close(vm: MainViewModel) {
+fun close(vm: ViewModel) {
     val m =
         generateSequence(vm.javaClass as Class<*>) { it.superclass }
             .flatMap { it.declaredMethods.asSequence() }
