@@ -372,6 +372,7 @@ let listAskedAt = 0;
 let pending = 0;
 
 let fetchedAt = 0;
+let fetchedFor = null;
 
 let following = 0;
 function stopFollowing() {
@@ -423,6 +424,7 @@ function showAnswer(to, { data, cached, asked, owner }) {
     endTiming('launch_fresh_card');
     endTiming('onboarding_first_card');
     fetchedAt = Date.now();
+    fetchedFor = seenKey(to);
     atMarks(data);
     if (!aheadTimer) mapAheadSoon();
   } else dropCardWaits();
@@ -612,6 +614,7 @@ async function refreshNow({ timed, waiting, launch }) {
     dropCardWaits();
     const onlyEarlier = !navigator.onLine && err.isEarlierDay;
     card.set((c) => (c.a ? { ...c, failed: true } : onlyEarlier ? { text: t('The last update saved here is from another day.') } : c));
+    if (updated.get() === t('Updating…')) updated.set(updatedAt(Date.parse(card.get().a.asOf)));
     banner.set(
       navigator.onLine
         ? t("Couldn't update. Trying again soon.")
@@ -818,7 +821,7 @@ async function followNearby({ mine, sent, sentAt, fresh, show }) {
 }
 
 async function pullNow() {
-  if (Date.now() - fetchedAt < PULL_FRESH_MS) return 'fresh';
+  if (fetchedFor === seenKey(target.get()) && Date.now() - fetchedAt < PULL_FRESH_MS) return 'fresh';
   const asked = Date.now();
   await refresh();
   return fetchedAt >= asked ? 'updated' : 'failed';
@@ -963,6 +966,7 @@ const shownAccountLeft = (_, isNews = false) => {
 function forgetAccount() {
   const left = accounts++;
   generation++;
+  fetchedFor = null;
   stopFollowing();
   forgetPressed();
   seen.clear();
@@ -1404,7 +1408,7 @@ function InstallHint() {
       <ol class="install-steps">
         <li>
           <${Fill}
-            text=${t('Tap {0} at the bottom of Safari.', MARK)}
+            text=${t('Tap {0} in Safari.', MARK)}
             parts=${[
               html`<span class="ios-share" role="img" aria-label=${t('the Share button')}><${Icon} paths=${share} size="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></span>`,
             ]}
@@ -1753,7 +1757,7 @@ function GoLater() {
       <h3 class="eyebrow">${label ? t('Go later to {0}', label) : t('Go later at…')}</h3>
       <div class="card settings-list">
         <div class="settings-row inline">
-          <span class="row-text"><span class="row-title" id="go-later-day">${t('Day')}</span></span>
+          <span class="row-text"><span class="row-title" id="go-later-day">${t('Date')}</span></span>
           <div class="segmented" role="radiogroup" aria-labelledby="go-later-day">
             ${days.map(
               (d) => html`<label key=${d.i}>

@@ -64,6 +64,9 @@ test('an old kept card says so, counts nothing down, and gives way to the fresh 
 
 test('the kept card is judged by the clock it was kept with: a phone ten minutes fast shows it as it is', async () => {
   setNow(NINE + minutes(11));
+  await openApp({ keptNext: CARD, keptAt: NINE + minutes(10), phoneFastMs: minutes(10) });
+  assert.match(cardText(), /Leave in 36 min/);
+  assert.equal(isOldCard(), false);
   const { load } = await openApp({ keptNext: null });
   const D = await load('account/dom.js');
   const keptThen = { 'x-terminus-cached': String(Date.now() - 60_000), date: new Date(NINE).toUTCString() };
@@ -156,6 +159,18 @@ test('when the fresh answer fails, the old card stays and says its times are old
   await app.next().at(-1).answer(fresh);
   assert.equal(isOldCard(), false);
   assert.equal($('#tab-now .offline'), null);
+  setNow(NINE);
+});
+
+test('when the fresh answer fails, the foot of a card still in time says when it is from', async () => {
+  setNow(NINE + minutes(1));
+  const app = await openApp({ keptNext: CARD, keptAt: NINE });
+  assert.equal(foot(), 'Updating…');
+  await app.day()[0].answer({ error: 'busy' }, { status: 429 });
+  await app.next()[0].answer({ error: 'busy' }, { status: 429 });
+  assert.equal(isOldCard(), false);
+  assert.match($('#tab-now .offline').textContent, /Couldn't update/);
+  assert.equal(foot(), 'Updated 09:00');
   setNow(NINE);
 });
 
