@@ -1350,6 +1350,36 @@ test('Sign out on a page the browser has left signs nobody out and forgets nothi
   assert.equal(localStorage.getItem('pinned-count'), '2');
 });
 
+test('Sign out that does not reach the server leaves here, but does not tell the other tabs that nobody is signed in', async () => {
+  const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
+  const s = await openAccount({ search: '', me });
+  await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
+  await s.campus()[0].answer(CAMPUS);
+  await drawn();
+  s.$('#logout').click();
+  await settle(20);
+  await s.of('/api/auth/logout')[0].fails();
+  await pass(2500);
+  assert.equal(s.reloads(), 1);
+  assert.equal(localStorage.getItem('terminus.account'), 'first+');
+});
+
+test('a session ended elsewhere shows on the account page at its next request, not as a save that failed', async () => {
+  const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
+  const s = await openAccount({ search: '', me });
+  await s.reads()[0].answer(SETTLED, 200, { etag: '"1"' });
+  await s.campus()[0].answer(CAMPUS);
+  await drawn();
+  if (s.puts()[0]) await saved(s.puts()[0], 2);
+  const P = await s.load('account/profile.js');
+  P.edit((x) => (x.gapHours += 1));
+  await settle(20);
+  await s.puts().at(-1).answer({ error: 'sign in' }, 401);
+  await pass(2500);
+  assert.equal(s.reloads(), 1);
+  assert.equal(localStorage.getItem('terminus.account'), '');
+});
+
 test('a setting is not carried over to the account the browser has moved to', async () => {
   const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
   const s = await openAccount({ search: '', me });

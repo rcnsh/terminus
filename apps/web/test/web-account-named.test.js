@@ -12,11 +12,13 @@ globalThis.fetch = (path, init = {}) => {
   sent.push(one);
   return Promise.resolve().then(() => answer(one));
 };
-const { api, onOtherAccount, send, showAccountOf, showNobody } = await web('account/dom.js');
+const { api, nameKeptAccount, onOtherAccount, onSessionEnded, send, showAccountOf, showNobody } = await web('account/dom.js');
 const named = () => sent.splice(0).map(({ method, path, account }) => [method, path, account]);
 const REFUSED = { error: 'nothing was changed', otherAccount: true };
 let moves = 0;
 onOtherAccount.run = () => moves++;
+let ends = 0;
+onSessionEnded.run = () => ends++;
 const moved = async () => {
   await settle();
   const n = moves;
@@ -142,4 +144,32 @@ test('a page that missed what another tab said sees it when it is shown again, a
   window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: 'other+' }));
   assert.equal(await moved(), 0, 'what is kept there is not what this page said');
   localStorage.setItem = setItem;
+});
+
+test('an account known only from what was kept names the requests, and tells the other tabs nothing', async () => {
+  showAccountOf(null);
+  localStorage.setItem('terminus.account', 'live+');
+  nameKeptAccount({ accountTag: 'kept', email: null });
+  await api('/api/me/signal', { method: 'POST', body: {} });
+  assert.deepEqual(named(), [['POST', '/api/me/signal', 'kept']]);
+  assert.equal(localStorage.getItem('terminus.account'), 'live+');
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(await moved(), 0);
+  showAccountOf({ accountTag: 'live', email: 'you@u.nus.edu' });
+  nameKeptAccount({ accountTag: 'kept' });
+  await send('/api/me/next');
+  assert.deepEqual(named(), [['GET', '/api/me/next', 'live']], 'what the server said since is not replaced');
+});
+
+test('a request in an account’s name that finds nobody signed in says the session is over', async () => {
+  showAccountOf({ accountTag: 'shown' });
+  answer = () => Response.json({ error: 'sign in' }, { status: 401 });
+  await assert.rejects(api('/api/me/profile', { method: 'PUT', body: {} }), (err) => err.status === 401);
+  assert.equal(ends, 1);
+  showNobody();
+  await assert.rejects(api('/api/auth/code', { method: 'POST', body: {} }));
+  await send('/api/me');
+  assert.equal(ends, 1, 'a page that shows nobody had no session to lose');
+  answer = () => Response.json({});
+  sent.length = 0;
 });

@@ -10,6 +10,7 @@ import {
   hour12,
   leaveAccount,
   onOtherAccount,
+  onSessionEnded,
   setClockPref,
   showAccountOf,
   signOut,
@@ -537,5 +538,6 @@ render(html`<${AccountPage} />`, document.getElementById('root'));
 render(html`<${Who} />`, document.getElementById('who'));
 campusRefused.subscribe((refused) => refused && sessionEnded());
 onOtherAccount.run = accountMoved;
+onSessionEnded.run = sessionEnded;
 
 start().catch((err) => hasEnded || set({ view: 'error', error: err.message }));

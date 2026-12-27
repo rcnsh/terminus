@@ -30,6 +30,7 @@ import {
   isAsking,
   isLeaving,
   noteKeptDate,
+  nameKeptAccount,
   onOtherAccount,
   send,
   serverNow,
@@ -355,7 +356,7 @@ function stopFollowing() {
 
 async function refresh({ timed = false, back = false, launch = false } = {}) {
   if (timed && pending && !back) return;
-  if (checks && !me.get()) askWho().catch(() => {});
+  if (!launch && !me.get()) askWho().catch(() => {});
   if (!launch) for (const metric of CARD_WAITS) dropTiming(metric);
   pending++;
   try {
@@ -639,7 +640,7 @@ async function drawKept() {
   await beginPressed(() => accountChanged({ isHeard: false }));
   const copies = Promise.all([keptCard(to), kept('/api/me/day')]);
   const [[known, copy], who] = await Promise.all([copies, kept('/api/me', null, false), readPressed(copies)]);
-  if (!me.get() && isWho(who?.data)) showAccountOf(who.data);
+  if (!me.get()) nameKeptAccount(who?.data);
   drawKnown(to, usableCard(to, known));
   drawKeptDay(copy);
 }

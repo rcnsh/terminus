@@ -158,6 +158,7 @@ let said;
 let isTold = false;
 let asking = null;
 export const onOtherAccount = { run: () => {} };
+export const onSessionEnded = { run: () => {} };
 
 function heardWho() {
   clearTimeout(asking?.timer);
@@ -181,6 +182,11 @@ function show(account, words) {
 }
 
 export const showNobody = () => show(null, '');
+export function nameKeptAccount(me) {
+  if (shown !== undefined || !me?.accountTag) return;
+  shown = me.accountTag;
+  heardWho();
+}
 export function showAccountOf(me) {
   if (me?.accountTag) return show(me.accountTag, `${me.accountTag}${me.email ? '+' : ''}`);
   shown = said = undefined;
@@ -220,6 +226,7 @@ async function sendNow(path, { timeoutMs = SEND_TIMEOUT_MS, asked = null, evenIf
   });
   if (isWhoAsk(String(path), method) && !res.ok) heardWho();
   if (res.status === 412 && account !== undefined) noteRefused(res.clone(), account);
+  if (res.status === 401 && account && account === shown) onSessionEnded.run();
   noteServerDate(res);
   readTimingSwitch(String(path), res);
   timeRequest(String(path), res, start, sentAt);
@@ -247,9 +254,9 @@ const LANG_APPLIED_KEY = 'terminus-lang-applied';
 let leaving = false;
 export const isLeaving = () => leaving;
 
-export async function forgetAccountHere() {
+export async function forgetAccountHere(isOver = true) {
   leaving = true;
-  showNobody();
+  if (isOver) showNobody();
   for (const k of [ADDED_PLACES_KEY, PIN_COUNT_KEY, LANG_APPLIED_KEY]) local.remove(k);
   const unsubscribe = (async () => {
     const reg = await navigator.serviceWorker?.getRegistration('/app/');
@@ -258,17 +265,17 @@ export async function forgetAccountHere() {
   await Promise.race([unsubscribe, new Promise((r) => setTimeout(r, 2000))]);
 }
 
-export async function leaveAccount() {
-  await forgetAccountHere();
+export async function leaveAccount(isOver = true) {
+  await forgetAccountHere(isOver);
   location.reload();
 }
 
 export async function signOut() {
-  const isRefused = await api('/api/auth/logout', { method: 'POST' }).then(
-    () => false,
-    (err) => err.isOtherAccount === true,
+  const failed = await api('/api/auth/logout', { method: 'POST' }).then(
+    () => null,
+    (err) => err,
   );
-  if (!isRefused) await leaveAccount();
+  if (!failed?.isOtherAccount) await leaveAccount(failed === null);
 }
 
 export async function signedOut() {
