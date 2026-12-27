@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { page, settle } from './_dom.mjs';
 import { memoryStorage, web } from './_web.mjs';
 
-const { Accounts, Arrivals, Overview, attention, derive, keyRows } = await web('admin/views.js');
+const { Accounts, Answers, Arrivals, Crashes, Devices, Feed, Overview, Reports, attention, derive, keyRows } = await web('admin/views.js');
 const { Model } = await web('admin/model.js');
 const { html, render } = await web('assets/ui.js');
 const { Chart, ticks } = await web('admin/charts.js');
@@ -684,4 +684,142 @@ test('a resting recorder is not said to be waiting for the first bus, which may 
   render(html`<${Timelapse} />`, root);
   for (let i = 0; i < 100 && !root.querySelector('.rec'); i++) await settle();
   assert.equal(root.querySelector('.rec').textContent, 'Today: resting, no buses just now · 1,520 readings so far');
+});
+
+const NOW = '2026-10-23T22:00:00Z';
+
+function drawn(View, stats, props = {}) {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  const s = { now: NOW, accounts: { total: 3, active1d: 2, active7d: 3 }, analytics: { daily: [] }, collect: {}, ...stats };
+  render(html`<${View} s=${s} d=${derive(s)} query=${{}} ...${props} />`, root);
+  return {
+    root,
+    tiles: () =>
+      Object.fromEntries(
+        [...root.querySelectorAll('.tile')].map((x) => [
+          x.querySelector('.k').textContent,
+          [x.querySelector('.n').textContent, x.querySelector('.sub')?.textContent.trim()],
+        ]),
+      ),
+    card: (title) => [...root.querySelectorAll('.card')].find((c) => c.querySelector('h2, h3')?.textContent === title),
+  };
+}
+
+test('crash totals cover the errors past the 25 listed, and an older server’s stats still add up', () => {
+  const crash = (fingerprint, n, fatal) => ({
+    fingerprint,
+    platform: 'android',
+    type: 'E',
+    message: '',
+    stack: '',
+    n,
+    fatal,
+    versions: [],
+    last: NOW,
+  });
+  const appErrors = [crash('a', 9, 0), crash('b', 8, 1)];
+  const appErrorsUnlisted = [
+    { platform: 'android', errors: 3, n: 6, fatal: 2 },
+    { platform: 'ios', errors: 1, n: 2, fatal: 2 },
+  ];
+  const analytics = { daily: [], appErrors, appErrorsUnlisted };
+  const tiles = drawn(Crashes, { analytics }).tiles();
+  assert.equal(tiles['Reports this week'][0], '25');
+  assert.equal(tiles['Closed the app'][0], '5');
+  assert.deepEqual(tiles['Different errors'], ['6', 'the 25 most reported are listed']);
+  assert.equal(tiles.Android[0], '23');
+  assert.equal(tiles.iPhone[0], '2');
+  assert.deepEqual(drawn(Overview, { analytics }).tiles()['Crash reports this week'], ['25', '5 closed the app · 6 different errors']);
+  const s = { now: NOW, analytics, collect: {} };
+  assert.ok(attention(s, derive(s)).some(([, text]) => text === '5 crashes closed an app this week.'));
+
+  const old = derive({ now: NOW, analytics: { daily: [], appErrors } });
+  assert.deepEqual([old.crashErrors, old.crashReports, old.crashFatal], [2, 17, 1]);
+
+  const allDismissed = drawn(Crashes, { analytics: { daily: [], appErrors: [], appErrorsUnlisted } });
+  assert.match(allDismissed.root.textContent, /Refresh to list the rest\./);
+});
+
+test('the Overview says the NUS feed was down, not that a cron step failed', () => {
+  const errors = [
+    { route: 'cron feed down', n: '12' },
+    { route: 'cron token', n: '15' },
+  ];
+  const s = { now: NOW, analytics: { daily: [], errors }, collect: {} };
+  const said = attention(s, derive(s)).filter(([, text]) => /cron/.test(text));
+  assert.deepEqual(said, [
+    ['warn', 'The NUS feed was down at 12 cron runs this week.', '#/feed'],
+    ['warn', 'The cron’s token step failed 15 times this week.', '#/answers'],
+  ]);
+});
+
+test('the dashboard’s labels say what their figures cover', () => {
+  const latest = Array.from({ length: 25 }, (_, i) => ({
+    id: `r${i}`,
+    created: NOW,
+    platform: 'web',
+    note: 'n',
+    kind: 'wrong',
+    answer: 'D2',
+  }));
+  const overview = drawn(Overview, { feedback: { last7d: 40, latest } }).tiles();
+  assert.deepEqual(overview['Reports this week'], ['40', 'latest 25 listed']);
+  assert.equal(overview['Active, last 24 h'][0], '2');
+  assert.equal(drawn(Accounts, {}).tiles()['Active, last 24 h'][0], '2');
+  const errors = drawn(Answers, { analytics: { daily: [], errors: [{ route: '/api/me/next', n: '3' }] } }).card(
+    'Errors by route, this week',
+  );
+  assert.match(errors.textContent, /Of those listed/);
+  assert.match(drawn(Feed, {}).card('Outages').textContent, /The latest five\. The status page lists up to 20\./);
+});
+
+test('a retry is a request inside a poll, not another poll, in the share answered from the cache', () => {
+  const at = (outcome, n) => ({ day: '2026-10-23', outcome, n: String(n) });
+  const timelapse = [at('upstream', 40), at('error', 10), at('retry', 50), at('hit', 50)];
+  const tiles = drawn(Feed, { analytics: { daily: [], timelapse } }).tiles();
+  assert.deepEqual(tiles['From the cache'], ['50', '50% of polls']);
+  assert.equal(tiles['Requests to NUS, 14 days'][0], '100');
+  assert.equal(tiles.Failed[1], '10.0% of requests');
+});
+
+test('a stop suggestion is called one, and an answer is still called an answer', () => {
+  const report = (id, answer, context) => ({ id, created: NOW, platform: 'web', reason: null, note: id, kind: 'other', answer, context });
+  const latest = [
+    report('stop', 'LT21: use X', { venue: 'LT21', stop: 'X', stopName: 'X', now: [] }),
+    report('wrong', 'D2 at UTown', { label: 'D2', stop: { name: 'UTown' } }),
+  ];
+  const { root } = drawn(Reports, { feedback: { last7d: 2, latest } });
+  assert.deepEqual(
+    [...root.querySelectorAll('.items .item-body')].map((x) => [
+      x.querySelector('dt').textContent,
+      x.querySelector('.pre-h .hint').textContent,
+    ]),
+    [
+      ['Suggestion', 'The suggestion'],
+      ['Answer', 'The answer they saw'],
+    ],
+  );
+});
+
+test('the old ways in: a kind past the 100 rows listed still shows, with its requests', () => {
+  const legacy = [{ what: 'path', client: 'android/3.1', route: '/next', n: '90', last: '2026-10-23 02:00:00' }];
+  const legacyUnlisted = [
+    { what: 'path', n: 7, last: null },
+    { what: 'address', n: 2, last: '2026-10-22 02:00:00' },
+  ];
+  const shown = (analytics) =>
+    drawn(Devices, { analytics: { daily: [], ...analytics }, collect: { legacy: true } }).card('Still using the old ways in');
+  const rows = (card) =>
+    [...card.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].slice(0, 4).map((x) => x.textContent.trim()));
+  const cut = shown({ legacy, legacyUnlisted });
+  assert.deepEqual(rows(cut), [
+    ['The API’s paths from before 3.0', 'android/3.1', '/next', '90'],
+    ['The API’s paths from before 3.0', 'Not listed', '—', '7'],
+    ['The old address (terminus.rcn.sh)', 'Not listed', '—', '2'],
+  ]);
+  assert.match(cut.textContent, /Only the 100 rows with the most requests are listed/);
+  const whole = shown({ legacy });
+  assert.equal(rows(whole).length, 1);
+  assert.doesNotMatch(whole.textContent, /Only the 100/);
 });
