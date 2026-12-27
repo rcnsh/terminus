@@ -775,6 +775,10 @@ test('the dashboard’s labels say what their figures cover', () => {
   );
   assert.match(errors.textContent, /Of those listed/);
   assert.match(drawn(Feed, {}).card('Outages').textContent, /The latest five\. The status page lists up to 20\./);
+  const settings = [{ day: '2026-10-23', setting: 'pinnedStops', value: 'yes', n: '1', of: '3' }];
+  const pinned = drawn(Accounts, { analytics: { daily: [], settings } }).card('Settings').textContent;
+  assert.match(pinned, /Pinned stops/);
+  assert.doesNotMatch(pinned, /Stops pinned to Buses/);
 });
 
 test('a retry is a request inside a poll, not another poll, in the share answered from the cache', () => {
