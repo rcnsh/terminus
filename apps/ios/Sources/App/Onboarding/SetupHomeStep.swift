@@ -184,7 +184,8 @@ private struct SetupHomePicker: View {
                 .accessibilityValue(L("%@ min", "\(model.homeWalkMin)"))
                 .accessibilityIdentifier("home.walk")
             }
-            SettingsHint(L("Included in your departure time when your location isn't available."))
+            SettingsHint(
+                L("Used when your location isn't available, and as the shortest walk to your stop when you're in your residence."))
         }
     }
 }

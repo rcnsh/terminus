@@ -25,7 +25,7 @@ struct SettingsAboutPane: View {
                 .fixedSize(horizontal: false, vertical: true)
             SettingsHint(
                 L(
-                    "terminus is an independent student project, not affiliated with NUS. Live bus times come from NUS. Walking routes and the map use data from OpenStreetMap contributors."
+                    "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA's for public buses. Walking routes and the map use data from OpenStreetMap contributors."
                 ))
         }
         .padding(.horizontal, 4)
