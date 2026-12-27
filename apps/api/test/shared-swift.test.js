@@ -13,9 +13,16 @@ const IPHONE = 'apps/ios/Sources/';
 const links = tracked({ links: true });
 const files = tracked();
 
-test('the only links in the repo are Mac sources that are the iPhone’s file of the same name', () => {
-  assert.ok(links.length > 0, 'the Mac compiles some of the iPhone’s files');
-  for (const link of links) {
+test('Claude reads the tracked agent instructions through a relative link', () => {
+  assert.ok(files.includes('AGENTS.md'));
+  assert.ok(links.includes('CLAUDE.md'));
+  assert.equal(readlinkSync(join(root, 'CLAUDE.md')), 'AGENTS.md');
+});
+
+test('all other links are Mac sources that are the iPhone’s file of the same name', () => {
+  const sources = links.filter((link) => link !== 'CLAUDE.md');
+  assert.ok(sources.length > 0, 'the Mac compiles some of the iPhone’s files');
+  for (const link of sources) {
     assert.ok(link.startsWith(MAC) && link.endsWith('.swift'), `${link} is a link outside ${MAC}`);
     assert.ok(lstatSync(join(root, link)).isSymbolicLink(), `${link} was checked out as a file: this checkout has no symbolic links`);
     const to = readlinkSync(join(root, link));
