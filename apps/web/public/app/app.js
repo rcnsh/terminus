@@ -1565,7 +1565,7 @@ function OfflineCard({ item, step, label }) {
     const text = OFF_TODAY[step](label);
     return html`<div class="widget offline-plan"><h2 class="big">${text}</h2><${Say} text=${text} /></div>`;
   }
-  if (step === 'home' || step === 'class') {
+  if (step === 'home' || step === 'noLeave') {
     return html`
       <div class="widget offline-plan">
         <div class="where">${clock(item.startsAt)}</div>

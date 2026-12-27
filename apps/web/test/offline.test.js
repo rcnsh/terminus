@@ -30,12 +30,12 @@ test('offline: a class with no leave-by is just the class, and one you are on th
   const [first, ...rest] = day.items;
   const next = (more, at) => offlineNext({ ...day, items: [{ ...first, leave: null, line: null, ...more }, ...rest] }, Date.parse(at));
   for (const at of ['2026-08-27T01:00:00Z', '2026-08-27T02:10:00Z'])
-    for (const leave of [null, undefined, { at: null }]) assert.equal(next({ leave }, at).step, 'class', at);
+    for (const leave of [null, undefined, { at: null }]) assert.equal(next({ leave }, at).step, 'noLeave', at);
   const riding = { onBus: { svc: 'R2', off: 'UTown', arrive: '2026-08-27T01:51:30Z' }, line: 'On the R2 · off at UTown · arrive 09:51' };
   assert.equal(next(riding, '2026-08-27T01:45:00Z').step, 'onBus');
-  assert.equal(next(riding, '2026-08-27T01:55:00Z').step, 'class');
-  assert.equal(next({ ...riding, line: null }, '2026-08-27T01:45:00Z').step, 'class');
+  assert.equal(next(riding, '2026-08-27T01:55:00Z').step, 'noLeave');
+  assert.equal(next({ ...riding, line: null }, '2026-08-27T01:45:00Z').step, 'noLeave');
   const open = { ...riding, onBus: { ...riding.onBus, arrive: null } };
   assert.equal(next(open, '2026-08-27T01:59:00Z').step, 'onBus');
-  assert.equal(next(open, '2026-08-27T02:01:00Z').step, 'class');
+  assert.equal(next(open, '2026-08-27T02:01:00Z').step, 'noLeave');
 });
