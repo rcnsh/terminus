@@ -200,7 +200,7 @@
 "24-hour (%@)" = "24 小时制（%@）";
 "6:36 PM" = "下午 6:36";
 "Where you live" = "你的住处";
-"Only your stops are saved." = "只保存车站。";
+"Your residence and stops are saved." = "会保存你的宿舍和车站。";
 "Off campus" = "校外";
 "Most common" = "最常见";
 "Other residences" = "其他宿舍";
@@ -209,7 +209,7 @@
 "Walk to your stop" = "步行到车站";
 "%@ min" = "%@ 分钟";
 "Your day" = "你的一天";
-"Outside these hours, you see your next class instead of a bus." = "在这段时间以外，显示的是你的下一节课，而不是巴士。";
+"Outside these hours, you see your next class, or the way home if you're still on campus." = "在这段时间以外，显示的是你的下一节课；如果你还在校园里，则显示回家的路线。";
 "Show buses between" = "在这段时间显示巴士";
 "and" = "到";
 "Go home in gaps longer than" = "空档超过这个时长就回家";
@@ -289,7 +289,7 @@
 "Add an email to back up your settings and use other devices." = "添加邮箱，即可备份设置，并在其他设备上使用。";
 "Couldn't add it. Check your connection." = "无法添加。请检查网络连接。";
 "Use terminus without an email" = "不用邮箱使用 terminus";
-"Your setup stays on this Mac. Add an email any time in Settings to use it on your other devices, or to keep it if this Mac is lost." = "你的设置保存在这台 Mac 上。随时可以在设置里添加邮箱，以便在其他设备上使用，或在这台 Mac 丢失时保留设置。";
+"Only this Mac can open your setup. Add an email any time in Settings to use it on your other devices, or to keep it if this Mac is lost." = "只有这台 Mac 能打开你的设置。随时可以在设置里添加邮箱，以便在其他设备上使用，或在这台 Mac 丢失时保留设置。";
 "Go later today at…" = "今天晚些时候出发…";
 "Plan it" = "安排";
 "Couldn't save your data. %@" = "无法保存你的数据。%@";
@@ -420,7 +420,6 @@
 "Send crash and performance reports" = "发送崩溃和性能报告";
 "Excludes your identity and location." = "不含你的身份信息和位置。";
 "Manage account" = "管理账户";
-"Only your bus stops are saved." = "只保存你的车站。";
 "Replaces your account's on all your devices" = "会替换账户的，你的所有设备都会更改";
 "You're signing in as %@." = "你正在登录 %@。";
 "What happened?" = "发生了什么？";

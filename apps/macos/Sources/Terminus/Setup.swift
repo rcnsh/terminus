@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage.CIFilterBuiltins
+import CoreLocation
 import Observation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -141,6 +142,7 @@ final class SetupModel {
     #endif
 
     func reset() {
+        dropLookup()
         owner = nil
         saveTask?.cancel()
         saveTask = nil
@@ -266,24 +268,46 @@ final class SetupModel {
 
     var limits: Limits { Limits(profile?["limits"] as? [String: Any]) }
 
+    private(set) var nearestNote: String?
+    @ObservationIgnored private var lookups = 0
+
+    private func dropLookup() {
+        lookups += 1
+        nearestNote = nil
+    }
+
     func setHomeStops(_ stops: [String]) {
+        dropLookup()
         let home = Array(stops.prefix(limits.homeStops))
         edit { $0["home"] = home.isEmpty ? NSNull() : ["stops": home, "residence": NSNull()] as [String: Any] }
     }
 
     func setFirstHomeStop(_ code: String) {
-        setHomeStops((code.isEmpty ? [] : [code]) + homeStops.dropFirst().filter { $0 != code })
+        let kept = homeNamesAResidence ? [] : homeStops.dropFirst().filter { $0 != code }
+        setHomeStops((code.isEmpty ? [] : [code]) + kept)
     }
 
-    func pickNearestStop(app: AppModel, campus: Campus) async -> String {
-        guard let loc = await app.whereAmI(), let near = campus.nearest(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude) else {
-            return L("Couldn't get this Mac's location. Choose your stop instead.")
+    private var homeNamesAResidence: Bool {
+        guard let named = (profile?["home"] as? [String: Any])?["residence"] else { return residence != nil }
+        return !(named is NSNull)
+    }
+
+    func pickNearestStop(_ campus: Campus, here: () async -> CLLocation?) async {
+        dropLookup()
+        let mine = lookups
+        nearestNote = L("Finding the nearest stop…")
+        let loc = await here()
+        guard mine == lookups else { return }
+        guard let loc, let near = campus.nearest(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude) else {
+            nearestNote = L("Couldn't get this Mac's location. Choose your stop instead.")
+            return
         }
-        setHomeStops([near.code] + homeStops.filter { $0 != near.code })
-        return L("Picked %@. Change it if you use a different stop.", near.name)
+        setFirstHomeStop(near.code)
+        nearestNote = L("Picked %@. Change it if you use a different stop.", near.name)
     }
 
     func setResidence(_ r: Campus.Residence) {
+        dropLookup()
         let walk = Self.homeWalk(r, within: limits.homeWalkMin)
         let (stops, code) = (r.stops, r.code)
         edit {
@@ -1027,12 +1051,11 @@ struct HomeStep: View {
     let setup: SetupModel
     let app: AppModel
     @State private var offCampus = false
-    @State private var locating: String?
 
     var body: some View {
         StepTitle(
             title: L("Where do you live?"),
-            sub: L("Only your bus stops are saved."))
+            sub: L("Your residence and stops are saved."))
         if let campus = setup.campus {
             ResidenceItems.picker(of: setup, offCampus: $offCampus, offCampusRow: L("Off campus, or I'll pick a stop"))
             if let r = setup.residence, !offCampus {
@@ -1052,11 +1075,10 @@ struct HomeStep: View {
                     ForEach(campus.stops, id: \.code) { Text($0.name).tag($0.code) }
                 }
                 Button(L("Pick the stop nearest me")) {
-                    locating = L("Finding the nearest stop…")
-                    Task { locating = await setup.pickNearestStop(app: app, campus: campus) }
+                    Task { await setup.pickNearestStop(campus) { await app.whereAmI() } }
                 }
                 .buttonStyle(.link)
-                if let locating { Hint(locating) }
+                if let note = setup.nearestNote { Hint(note) }
             }
             Stepper(
                 L("Walk from home to your stop: %@ min", "\(setup.homeWalkMin)"),

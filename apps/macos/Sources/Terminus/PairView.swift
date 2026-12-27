@@ -67,7 +67,7 @@ struct Pair: View {
             .controlSize(.large)
             Text(
                 L(
-                    "Your setup stays on this Mac. Add an email any time in Settings to use it on your other devices, or to keep it if this Mac is lost."
+                    "Only this Mac can open your setup. Add an email any time in Settings to use it on your other devices, or to keep it if this Mac is lost."
                 )
             )
             .font(.caption)

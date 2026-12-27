@@ -443,14 +443,15 @@ struct TripsPane: View {
     let setup: SetupModel
     let app: AppModel
     @State private var offCampus = false
-    @State private var locating: String?
 
     private let paces = WalkPace.all
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            TripsGroup(title: L("Where you live"), hint: L("Only your stops are saved.")) { home }
-            TripsGroup(title: L("Your day"), hint: L("Outside these hours, you see your next class instead of a bus.")) { day }
+            TripsGroup(title: L("Where you live"), hint: L("Your residence and stops are saved.")) { home }
+            TripsGroup(
+                title: L("Your day"), hint: L("Outside these hours, you see your next class, or the way home if you're still on campus.")
+            ) { day }
             TripsGroup(title: L("Walking")) { walking }
         }
         .onChange(of: setup.homeStops) { offCampus = false }
@@ -484,11 +485,10 @@ struct TripsPane: View {
                 }
                 HStack {
                     Button(L("Pick the stop nearest me")) {
-                        locating = L("Finding the nearest stop…")
-                        Task { locating = await setup.pickNearestStop(app: app, campus: campus) }
+                        Task { await setup.pickNearestStop(campus) { await app.whereAmI() } }
                     }
                     .buttonStyle(.link)
-                    if let locating { Hint(locating) }
+                    if let note = setup.nearestNote { Hint(note) }
                 }
             }
             Divider()
