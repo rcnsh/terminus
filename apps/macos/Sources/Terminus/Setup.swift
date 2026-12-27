@@ -149,6 +149,7 @@ final class SetupModel {
         sends += 1
         sending = nil
         pending = []
+        adding = []
         confirmed = nil
         lost = nil
         version = nil
@@ -332,19 +333,32 @@ final class SetupModel {
     @discardableResult
     func addPlace(_ d: Destination) -> String? {
         let to = d.goesTo
-        if let same = places.first(where: { $0.to == to }) { return same.label }
+        if let same = places.first(where: { $0.to == to }) { return L("Already a favourite: %@", same.label) }
+        guard places.count < maxPlaces else { return Self.placesFull }
         let label = String((d.kind == "building" || d.kind == "room" ? d.code : d.label).prefix(limits.placeLabel))
         let slug = label.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression).trimmingCharacters(
             in: CharacterSet(charactersIn: "-"))
         var key = String(slug.prefix(24)).isEmpty ? "place" : String(slug.prefix(24))
         while places.contains(where: { $0.key == key }) { key = "\(key.prefix(21))-\(Int.random(in: 10...99))" }
         let place = ["key": key, "label": label, "to": to]
-        edit {
+        edit(adding: key) {
             var list = $0["places"] as? [[String: Any]] ?? []
+            guard Self.hasRoom(list, in: $0) else { return }
             list.append(place)
             $0["places"] = list
         }
         return nil
+    }
+
+    private static var placesFull: String { L("Favourites are full. Remove one first.") }
+
+    nonisolated private static func hasRoom(_ places: [[String: Any]], in profile: [String: Any]) -> Bool {
+        places.count < Limits(profile["limits"] as? [String: Any]).places
+    }
+
+    private func turnedAway(_ keys: Set<String>) -> Bool {
+        let held = confirmed?["places"] as? [[String: Any]] ?? []
+        return !Self.hasRoom(held, in: confirmed ?? [:]) && !keys.isSubset(of: held.compactMap { $0["key"] as? String })
     }
 
     struct RemovedPlace {
@@ -359,6 +373,7 @@ final class SetupModel {
         let list = profile?["places"] as? [[String: Any]] ?? []
         guard let index = list.firstIndex(where: { $0["key"] as? String == key }) else { return nil }
         let usual = (profile?["usual"] as? [[String: Any]] ?? []).filter { $0["place"] as? String == key }
+        adding.remove(key)
         edit {
             $0["places"] = ($0["places"] as? [[String: Any]] ?? []).filter { $0["key"] as? String != key }
             $0["usual"] = ($0["usual"] as? [[String: Any]] ?? []).filter { $0["place"] as? String != key }
@@ -373,8 +388,9 @@ final class SetupModel {
         nonisolated(unsafe) let place = r.place
         nonisolated(unsafe) let usual = r.usual
         let index = r.index
-        edit {
+        edit(adding: r.place["key"] as? String) {
             var list = $0["places"] as? [[String: Any]] ?? []
+            guard Self.hasRoom(list, in: $0) else { return }
             list.insert(place, at: min(index, list.count))
             $0["places"] = list
             if !usual.isEmpty { $0["usual"] = ($0["usual"] as? [[String: Any]] ?? []) + usual }
@@ -432,12 +448,13 @@ final class SetupModel {
     private var sends = 0
     private var editedAt = Marks.now
     private var pending: [@Sendable (inout [String: Any]) -> Void] = []
+    @ObservationIgnored private var adding: Set<String> = []
     private var confirmed: [String: Any]?
     private var lost: Lost?
     private var version: String?
     var saving: Bool { saveTask != nil || sending != nil || !pending.isEmpty }
 
-    func edit(_ pace: Pace = .tap, _ change: @escaping @Sendable (inout [String: Any]) -> Void) {
+    func edit(_ pace: Pace = .tap, adding key: String? = nil, _ change: @escaping @Sendable (inout [String: Any]) -> Void) {
         guard let current = profile, !importing, owner == session() else { return }
         if !saving { confirmed = current }
         var next = current
@@ -445,6 +462,7 @@ final class SetupModel {
         profile = next
         editedAt = Marks.now
         pending.append(change)
+        if let key { adding.insert(key) }
         saveTask?.cancel()
         saveTask = nil
         guard pace == .run else { return send() }
@@ -460,10 +478,11 @@ final class SetupModel {
         guard sending == nil, !pending.isEmpty else { return }
         guard owner != nil, let (api, mine) = mine() else {
             pending = []
+            adding = []
             return
         }
-        let changes = pending
-        pending = []
+        let (changes, added) = (pending, adding)
+        (pending, adding) = ([], [])
         let server = server?() ?? .account(api)
         sends += 1
         let id = sends
@@ -479,6 +498,7 @@ final class SetupModel {
                 importError = nil
                 onSaved()
                 if pending.isEmpty { saved() }
+                if turnedAway(added) { say(.failed(Self.placesFull), for: failureShows) }
             } catch {
                 if sends == id { sending = nil }
                 guard current(mine) else { return }

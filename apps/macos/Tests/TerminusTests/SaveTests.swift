@@ -307,6 +307,53 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         #expect(setup.places.map(\.label) == [oneLine(String(name.prefix(24)))])
     }
 
+    private func place(_ code: String) throws -> Destination {
+        try JSONDecoder().decode(
+            Destination.self, from: JSONEncoder().encode(["code": code, "label": code, "stopCode": code, "kind": "stop"]))
+    }
+
+    private func favourites(_ n: Int) -> [[String: any Sendable]] {
+        (0..<n).map { ["key": "p\($0)", "label": "P\($0)", "to": "STOP\($0)"] }
+    }
+
+    @Test func aFavouriteAddedToAListThatFilledUpElsewhereIsTurnedAway() async throws {
+        let account = Account()
+        let setup = try settings(account, version: "\"0\"")
+        await account.start("places", favourites(12))
+        #expect(setup.addPlace(try place("UTOWN")) == nil)
+        await setup.flush()
+        #expect(setup.places.map(\.key) == (0..<12).map { "p\($0)" })
+        #expect(setup.saveState == .failed("Favourites are full. Remove one first."))
+        #expect(setup.addPlace(try place("COM3")) == "Favourites are full. Remove one first.")
+        #expect(setup.places.count == 12 && !setup.saving)
+        #expect(setup.addPlace(try place("STOP3")) == "Already a favourite: P3")
+    }
+
+    @Test func aFavouritePutBackIntoAFullListIsTurnedAway() async throws {
+        let account = Account()
+        await account.start("places", favourites(1))
+        let setup = try settings(account, version: nil)
+        setup.setPace("fast")
+        await setup.flush()
+        let removed = try #require(setup.removePlace("p0"))
+        await setup.flush()
+        await account.start("places", Array(favourites(13).dropFirst()))
+        await account.changedElsewhere()
+        setup.restorePlace(removed)
+        await setup.flush()
+        #expect(setup.places.count == 12 && !setup.places.contains { $0.key == "p0" })
+        #expect(setup.saveState?.failed == true)
+    }
+
+    @Test func aFavouriteThatFillsTheListIsSaved() async throws {
+        let account = Account()
+        await account.start("places", favourites(11))
+        let setup = try settings(account, version: nil)
+        #expect(setup.addPlace(try place("UTOWN")) == nil)
+        await setup.flush()
+        #expect(setup.places.count == 12 && setup.places.last?.to == "UTOWN" && setup.saveState == nil)
+    }
+
     @Test func namesAreComparedAsTheServerTidiesThem() {
         let landed = { (key: String, sent: [[String: Any]], held: [[String: Any]]) in ProfileLists.landed([key: sent], [key: held]) }
         let place = { (key: String, label: String) in ["key": key, "label": label, "to": "COM3"] as [String: Any] }

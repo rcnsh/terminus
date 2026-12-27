@@ -408,7 +408,7 @@ private struct FavouriteSearch: View {
             ForEach(list, id: \.self) { d in
                 Button {
                     query = ""
-                    withAnimation(motion) { note = setup.addPlace(d).map { L("Already a favourite: %@", $0) } }
+                    withAnimation(motion) { note = setup.addPlace(d) }
                     if note == nil, let key = setup.places.first(where: { $0.to == d.goesTo })?.key { onAdded(key) }
                 } label: {
                     DestinationLabel(destination: d)

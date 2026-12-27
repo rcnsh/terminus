@@ -26,6 +26,7 @@
 "Allow terminus in System Settings → General → Login Items" = "请在“系统设置”→“通用”→“登录项”中允许 terminus";
 "Allow terminus in System Settings → Notifications" = "请在“系统设置”→“通知”中允许 terminus";
 "Already a favourite: %@" = "已经收藏了：%@";
+"Favourites are full. Remove one first." = "收藏已满。请先移除一个。";
 "%@ removed from favourites" = "已取消收藏 %@";
 "Appearance" = "外观";
 "Back" = "返回";
