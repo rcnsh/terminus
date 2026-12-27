@@ -26,7 +26,7 @@ session lasts 12 hours in that tab and cannot register another passkey.
 | Shuttle times down | Check the cause and last success. Code `10009` means the app version was refused. Check the automatic update before changing `config:appVersion`. |
 | Only map positions missing | The live-bus endpoint can fail independently of arrivals. Check its breaker before assuming a campus-wide outage. |
 | Sign-in emails refused | Check which [share](../adr/0038-sign-in-emails-in-shares.md) is full. For sustained abuse see the [human check recovery steps](../adr/0034-the-website-has-no-human-check.md). |
-| Classes appear during recess | Check `cron calendar` and coverage of the academic year. The calendar refreshes weekly. Beyond its coverage imported classes repeat every week. |
+| Classes appear during recess | Check `cron calendar` and coverage of the academic year. The calendar refreshes weekly. Beyond its coverage, imported classes for unlisted terms repeat every week. |
 | Slow card | Compare the `next` and `request` rows in [analytics](analytics.md), then check [phase timings](#where-a-requests-time-goes). |
 | Late push | Inspect `tripwake` for alarm lag and arrival age before changing [wake behaviour](../internals/notifications.md). |
 

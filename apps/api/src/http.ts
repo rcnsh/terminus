@@ -9,7 +9,7 @@ export function timingSafeEqual(given: Uint8Array, secret: Uint8Array): boolean 
 
 export const CORS = {
   'access-control-allow-origin': '*',
-  'access-control-allow-headers': 'content-type, authorization, x-api-key, if-match, x-terminus-client, x-terminus-account',
+  'access-control-allow-headers': 'content-type, authorization, x-api-key, if-match, if-none-match, x-terminus-client, x-terminus-account',
   'access-control-allow-methods': 'GET,POST,PUT,DELETE,OPTIONS',
   'access-control-expose-headers': 'etag, retry-after',
 };
