@@ -57,3 +57,27 @@ test('a Chinese page: zh.js loaded first, its language on <html>, the API asked 
   assert.equal(en.i18n.header, 'en');
   assert.equal(en.i18n.locale, undefined);
 });
+
+test('the English original opened from a Chinese page is all in English, keeps the choice, and its switch goes to the Chinese page', () => {
+  const alt = { altZh: '/privacy/zh/' };
+  for (const chosen of [{ stored: 'zh' }, { languages: ['zh-CN'] }]) {
+    const footer = { press: [], links: [], append: (a) => footer.links.push(a) };
+    const page = loadI18n({ ...chosen, alt, footer, search: '?original', withZh: false });
+    assert.equal(page.i18n.lang, 'en');
+    assert.equal(page.document.documentElement.lang, 'en');
+    assert.deepEqual(page.written, [], 'no Chinese is loaded');
+    assert.deepEqual(page.went, []);
+    assert.equal(page.storage.getItem('terminus-lang'), chosen.stored ?? null);
+    assert.deepEqual(
+      footer.links.map((a) => a.textContent),
+      ['中文'],
+    );
+    footer.press[0]({ preventDefault() {} });
+    assert.deepEqual(page.went, ['/privacy/zh/']);
+    assert.equal(page.storage.getItem('terminus-lang'), 'zh');
+  }
+  assert.deepEqual(loadI18n({ stored: 'zh', alt }).went, ['/privacy/zh/']);
+  assert.deepEqual(loadI18n({ stored: 'en', alt }).went, []);
+  assert.deepEqual(loadI18n({ stored: 'en', alt: { altEn: '/privacy/' } }).went, ['/privacy/']);
+  assert.equal(loadI18n({ stored: 'zh', search: '?original' }).i18n.lang, 'zh', 'a page with no Chinese one of its own is translated');
+});

@@ -29,9 +29,11 @@
     const v = read(KEY);
     return v === 'en' || v === 'zh' ? v : 'auto';
   };
-  const lang = pref() === 'auto' ? browserLang() : pref();
-  const alt = document.documentElement.dataset[lang === 'zh' ? 'altZh' : 'altEn'];
-  if (alt && !location.search.includes('original')) location.replace(alt);
+  const { altZh, altEn } = document.documentElement.dataset;
+  const isOriginal = Boolean(altZh) && location.search.includes('original');
+  const lang = isOriginal ? 'en' : pref() === 'auto' ? browserLang() : pref();
+  const alt = lang === 'zh' ? altZh : altEn;
+  if (alt) location.replace(alt);
   document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : 'en';
   if (lang === 'zh' && !window.TERMINUS_ZH) document.write('<script src="/assets/zh.js"></script>');
 
@@ -89,7 +91,8 @@
   function setLang(p) {
     write(KEY, p === 'auto' ? null : p);
     cookie(p);
-    location.reload();
+    if (isOriginal && p === 'zh') location.assign(altZh);
+    else location.reload();
   }
 
   function addSwitch() {
