@@ -63,7 +63,7 @@ private let save = "PUT /api/me/profile"
         XCTAssertTrue(reopened.hasSetupAnswers)
         XCTAssertTrue(start() === setup)
         XCTAssertEqual(setup.homeStops, ["PGP"])
-        XCTAssertFalse(AppModel().setupPaused)
+        XCTAssertFalse(app.setupPaused)
         XCTAssertEqual(FakeServer.asked(anon).count, 1)
         setup.back()
         app.signedIn(token: "other", anonymous: false, email: "b@u.nus.edu", needsSetup: true)
@@ -132,6 +132,9 @@ private let save = "PUT /api/me/profile"
         await FakeServer.until("saved") { app.paired && !FakeServer.asked(save).isEmpty }
         await FakeServer.quiet()
         let closedInSetup = AppModel()
+        XCTAssertTrue(closedInSetup.setupPaused)
+        XCTAssertTrue(closedInSetup.hasSetupAnswers)
+        closedInSetup.startSetup()
         XCTAssertFalse(closedInSetup.setupPaused)
         closedInSetup.trackSetup(OnboardingModel())
         XCTAssertTrue(closedInSetup.hasSetupAnswers)
@@ -149,6 +152,77 @@ private let save = "PUT /api/me/profile"
         XCTAssertFalse(closedOnWelcome.hasSetupAnswers)
     }
 
+    func testClosingBeforeAnyAnswerOffersToGetStarted() async {
+        let setup = start()
+        await FakeServer.until("the account") { app.paired }
+        XCTAssertFalse(app.setupPaused)
+        let reopened = AppModel()
+        XCTAssertTrue(reopened.setupPaused)
+        XCTAssertFalse(reopened.hasSetupAnswers)
+        setup.setHomeStops(["PGP"])
+        app.rememberSetup()
+        XCTAssertTrue(AppModel().hasSetupAnswers)
+    }
+
+    func testResumingAfterAColdLaunchReturnsToTheStepLeft() async {
+        let setup = start()
+        await FakeServer.until("the account") { app.paired }
+        setup.next()
+        app.rememberSetup()
+        let reopened = AppModel()
+        XCTAssertTrue(reopened.setupPaused)
+        XCTAssertFalse(reopened.hasSetupAnswers)
+        XCTAssertTrue(reopened.resumesSetup, "past the first step with nothing chosen")
+        XCTAssertEqual(OnboardingModel(at: reopened.savedStep).step, 1)
+        XCTAssertEqual(OnboardingModel(at: 9).step, OnboardingModel.steps - 1)
+        setup.back()
+        app.rememberSetup()
+        XCTAssertFalse(AppModel().resumesSetup)
+        setup.next()
+        app.rememberSetup()
+        setup.finish(by: .skip)
+        await FakeServer.until("Now") { !app.inSetup }
+        XCTAssertEqual(app.savedStep, 0)
+        app.signedIn(token: "new-token", anonymous: true, needsSetup: true)
+        XCTAssertEqual(AppModel().savedStep, 0)
+    }
+
+    func testResumingPastTheFirstStepTimesNoFirstStep() async {
+        let setup = start()
+        await FakeServer.until("the account") { app.paired }
+        setup.next()
+        app.pauseSetup(setup)
+        Timings.dropAll()
+        WelcomeModel.shared.start()
+        XCTAssertFalse(app.setupPaused)
+        XCTAssertFalse(Timings.waiting(.getStarted))
+        XCTAssertFalse(Timings.waiting(.setupQuestion))
+        setup.back()
+        setup.back()
+        WelcomeModel.shared.start()
+        XCTAssertTrue(Timings.waiting(.getStarted))
+        Timings.dropAll()
+    }
+
+    func testAStepTakenBeforeTheAccountIsMadeIsKeptOnceItIs() async {
+        FakeServer.hold(anon)
+        let setup = start()
+        setup.next()
+        app.rememberSetup()
+        XCTAssertEqual(app.savedStep, 0)
+        FakeServer.release(anon)
+        await FakeServer.until("the account") { app.paired }
+        XCTAssertEqual(AppModel().savedStep, 1)
+    }
+
+    func testAnEmailAccountReopensInSetup() async {
+        app.signedIn(token: "other", anonymous: false, email: "b@u.nus.edu", needsSetup: true)
+        let reopened = AppModel()
+        XCTAssertTrue(reopened.inSetup)
+        XCTAssertFalse(reopened.setupPaused)
+        XCTAssertEqual(reopened.savedStep, 0)
+    }
+
     func testAPauseIsNotKeptForAnotherToken() async {
         let setup = start()
         await FakeServer.until("the account") { app.paired }
@@ -156,6 +230,20 @@ private let save = "PUT /api/me/profile"
         XCTAssertTrue(AppModel().setupPaused)
         XCTAssertTrue(TokenStore.save("other"))
         XCTAssertFalse(AppModel().setupPaused)
+    }
+
+    func testAStepIsNotKeptForAnotherToken() async {
+        let setup = start()
+        await FakeServer.until("the account") { app.paired }
+        setup.setHomeStops(["PGP"])
+        setup.next()
+        app.rememberSetup()
+        XCTAssertEqual(AppModel().savedStep, 1)
+        XCTAssertTrue(TokenStore.save("other"))
+        AppModel().needsSetup = true
+        let reopened = AppModel()
+        XCTAssertTrue(reopened.setupPaused)
+        XCTAssertEqual(reopened.savedStep, 0)
     }
 
     func testAnAccountMadeAfterAnotherSignInIsOnlyEnded() async {

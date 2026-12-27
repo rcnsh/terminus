@@ -139,7 +139,7 @@ struct WelcomeView: View {
                     .padding(.bottom, 12)
                     .transition(Drift(y: -4).animation(still ? Motion.calm : Motion.out(200)))
             }
-            Button(app.hasSetupAnswers ? L("Resume setup") : L("Get started")) { model.start() }
+            Button(app.resumesSetup ? L("Resume setup") : L("Get started")) { model.start() }
                 .buttonStyle(.primary)
                 .disabled(model.pairing)
                 .accessibilityIdentifier("welcome.start")

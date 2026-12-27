@@ -495,8 +495,11 @@ final class WelcomeModel {
         let app = AppModel.shared
         guard app.setupPaused || (!app.paired && app.starting == nil) else { return }
         pairError = nil
-        Timings.begin(.setupQuestion)
-        Timings.begin(.getStarted)
+        let step = app.setupPaused ? app.starting?.step ?? app.savedStep : 0
+        if step == 0 {
+            Timings.begin(.setupQuestion)
+            Timings.begin(.getStarted)
+        }
         if !app.setupPaused { Timings.begin(.accountReady) }
         app.startSetup()
     }

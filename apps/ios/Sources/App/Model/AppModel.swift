@@ -17,10 +17,12 @@ final class AppModel {
     private(set) var session = 0
     private(set) var visit = 0
     private(set) var starting: OnboardingModel?
-    private static let pausedOwner = Owner(key: "setup.paused")
     private(set) var setupPaused = false
     private static let answersKey = "setup.answers"
     private var savedAnswers = false
+    private static let stepKey = "setup.step"
+    private(set) var savedStep = 0
+    var resumesSetup: Bool { hasSetupAnswers || savedStep > 0 }
     var anonymousSetup: Bool { inSetup && (!paired || anonymous) }
     var hasSetupAnswers: Bool {
         guard anonymousSetup else { return false }
@@ -31,8 +33,6 @@ final class AppModel {
     func startSetup() {
         if setupPaused {
             setupPaused = false
-            Self.pausedOwner.forget()
-            Shared.defaults.removeObject(forKey: Self.answersKey)
             starting?.resume()
         } else if !paired, starting == nil {
             visit += 1
@@ -47,26 +47,30 @@ final class AppModel {
     func pauseSetup(_ model: OnboardingModel) {
         guard anonymousSetup, starting === model else { return }
         setupPaused = true
-        rememberPause()
+        rememberSetup()
     }
 
-    private func rememberPause() {
-        guard setupPaused, let tokenHeld else { return }
-        Self.pausedOwner.set(tokenHeld)
+    func rememberSetup() {
+        guard anonymousSetup, tokenHeld != nil else { return }
         Shared.defaults.set(hasSetupAnswers, forKey: Self.answersKey)
+        guard let starting else { return }
+        savedStep = starting.step
+        Shared.defaults.set(savedStep, forKey: Self.stepKey)
     }
 
-    private func restorePause() {
-        setupPaused = paired && anonymous && needsSetup && Self.pausedOwner.isNamed && Self.pausedOwner.isHere
+    private func reopenOnWelcome() {
+        setupPaused = paired && anonymous && needsSetup
         savedAnswers = anonymousSetup && (Shared.defaults.object(forKey: Self.answersKey) as? Bool ?? true)
+        savedStep = anonymousSetup ? Shared.defaults.integer(forKey: Self.stepKey) : 0
     }
 
     private func endSetup() {
         starting = nil
         setupPaused = false
         savedAnswers = false
-        Self.pausedOwner.forget()
+        savedStep = 0
         Shared.defaults.removeObject(forKey: Self.answersKey)
+        Shared.defaults.removeObject(forKey: Self.stepKey)
     }
 
     private(set) var setupID = 0
@@ -227,7 +231,7 @@ final class AppModel {
         needsSetup = Shared.defaults.bool(forKey: "needsSetup")
         setupUnknown = Shared.defaults.bool(forKey: "setupUnknown")
         openAccount(token)
-        restorePause()
+        reopenOnWelcome()
         if paired {
             KeptClock.open()
             let now = ServerClock.now
@@ -302,6 +306,8 @@ final class AppModel {
         setAdded([])
         email = nil
         needsSetup = false
+        Shared.defaults.removeObject(forKey: Self.answersKey)
+        Shared.defaults.removeObject(forKey: Self.stepKey)
         anonymous = token != nil
         setupUnknown = token != nil
         hold(token)
@@ -329,7 +335,7 @@ final class AppModel {
         needsSetup = Shared.defaults.bool(forKey: "needsSetup")
         setupUnknown = Shared.defaults.bool(forKey: "setupUnknown")
         openAccount(token)
-        restorePause()
+        reopenOnWelcome()
     }
 
     static var notKept: String { L("Couldn't save. Try again.") }
@@ -379,7 +385,7 @@ final class AppModel {
         self.email = email
         self.needsSetup = needsSetup ?? false
         setupUnknown = needsSetup == nil
-        if bySetup { rememberPause() }
+        if bySetup { rememberSetup() }
         signedOutWhy = nil
         TripSync.signedIn()
         if addedEmail { WatchLink.shared.accountChanged(token: token) }

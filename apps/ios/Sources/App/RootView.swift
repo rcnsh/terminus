@@ -31,6 +31,8 @@ struct RootView: View {
         .tint(.brand)
         .preferredColorScheme(prefs.colorScheme)
         .onChange(of: app.paired && !app.needsSetup, initial: true) { _, tabs in StatusBar.inTabs = tabs }
+        .onChange(of: app.hasSetupAnswers) { app.rememberSetup() }
+        .onChange(of: app.starting?.step) { app.rememberSetup() }
         .id(prefs.lang)
         .onOpenURL { url in
             #if DEBUG
