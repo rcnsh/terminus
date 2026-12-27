@@ -14,7 +14,7 @@ the Worker](architecture.md). You can do both without a feed key.
 | Build a client | [Web](../apps/web/README.md) · [Android](../apps/android/README.md) · [Mac](../apps/macos/README.md) · [iPhone and Watch](../apps/ios/README.md) |
 | Work on the API | [Worker](../apps/api/README.md) · [Endpoints and examples](https://terminus.run/docs) |
 | Check a change | [Testing](guides/testing.md) · [Measuring performance](guides/performance.md) |
-| Send a change | [Contributing](../.github/CONTRIBUTING.md) · [Project rules](../CLAUDE.md) |
+| Send a change | [Contributing](../.github/CONTRIBUTING.md) · [Project rules](../AGENTS.md) |
 
 ## Understand a journey
 

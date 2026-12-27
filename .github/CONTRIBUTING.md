@@ -15,7 +15,7 @@ NUS's bus feed on everyone's behalf:
 
 1. [Start the site with fake buses](../docs/guides/development.md).
 2. Find the relevant [guide and client README](../docs/README.md).
-   Read the [project rules](../CLAUDE.md) and [feed limits](../docs/operations/feed-limits.md).
+   Read the [project rules](../AGENTS.md) and [feed limits](../docs/operations/feed-limits.md).
 3. Run `pnpm lint` and `pnpm check`. Follow [the testing guide](../docs/guides/testing.md)
    for formatting, CI and the platforms you touch.
 
@@ -24,10 +24,10 @@ NUS's bus feed on everyone's behalf:
 Work on a branch (from a fork if you don't have write access) and open a
 pull request against `main`. Commit under your own name. Commit messages
 follow [Conventional Commits](https://www.conventionalcommits.org), for
-example `fix(map): make stops easier to tap on a phone`; CLAUDE.md lists the
+example `fix(map): make stops easier to tap on a phone`; AGENTS.md lists the
 types and scopes. PRs are squash-merged, so the PR title becomes the
 commit on `main`: give it the same form. If an agent such as Claude Code
-writes your commits, it follows [CLAUDE.md](../CLAUDE.md), which tells it to
+writes your commits, it follows [AGENTS.md](../AGENTS.md), which tells it to
 use your git identity and never anyone else's.
 
 ## Before you open a PR

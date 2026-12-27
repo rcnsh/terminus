@@ -1,7 +1,7 @@
-# Feed limits (CLAUDE.md, rule 2)
+# Feed limits (AGENTS.md, rule 2)
 
 The Worker's and probes' calls to NUS's shuttle feed and LTA DataMall, and the
-limits on each: the detail behind rule 2 in CLAUDE.md.
+limits on each: the detail behind rule 2 in AGENTS.md.
 [Tests](../../apps/api/test/feed-limits.test.js) enforce the minimums.
 See [the decisions](../adr/README.md) for the reasons.
 
