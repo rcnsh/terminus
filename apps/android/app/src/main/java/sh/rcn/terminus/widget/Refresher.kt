@@ -434,7 +434,7 @@ class RefreshReceiver : BroadcastReceiver() {
                 val woken = Waits.woken(Wait.WidgetRefresh)
                 val store = Store(context)
                 val alarm = intent.action == Refresher.ACTION_REFRESH
-                val trip = store.lastAnswer()?.first?.card?.phase in LiveService.TRIP_PHASES
+                val trip = LiveService.showable(store.lastAnswer()?.first, ServerClock.now())?.card?.phase in LiveService.TRIP_PHASES
                 val live = (!alarm || trip) && LiveService.start(context)
                 if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Refresher.dropOldFloor(context)
                 if (Refresher.active(context)) {

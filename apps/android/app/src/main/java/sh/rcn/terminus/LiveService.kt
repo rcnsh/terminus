@@ -51,8 +51,8 @@ class LiveService : Service() {
         lastStartId = startId
         if (intent?.getBooleanExtra(EXTRA_FORCE, false) == true) force.set(true)
         val store = Store(this)
-        val cached = store.lastAnswer()
-        if (runCatching { foreground(cached?.first) }.isFailure) {
+        val cached = KeptCard.toShow(store.lastAnswer()?.first, ServerClock.now())
+        if (runCatching { foreground(cached) }.isFailure) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -93,9 +93,10 @@ class LiveService : Service() {
                 if (Refresher.refresh(this, force = pushed) != null) failures = 0 else failures++
             }
             if (Outdated.holding() || !store.paired) break
-            val answer = store.lastAnswer()?.first
+            val kept = store.lastAnswer()?.first
+            val answer = showable(kept, ServerClock.now())
             if (answer == null || answer.mode == "rest" || answer.card?.phase !in TRIP_PHASES) {
-                betweenTripsWakeAt(answer, ServerClock.now())?.let { wakeAt(this, ServerClock.toDevice(it)) }
+                betweenTripsWakeAt(kept, ServerClock.now())?.let { wakeAt(this, ServerClock.toDevice(it)) }
                 break
             }
             nm?.notify(NOTIFICATION_ID, build(this, answer))
@@ -160,6 +161,15 @@ class LiveService : Service() {
 
         internal fun betweenTripsWakeAt(answer: NextAnswer?, now: Long): Long? =
             listOfNotNull(answer?.card?.remindAtMs, answer?.refreshAtMs).filter { it > now }.minOrNull()?.coerceAtLeast(now + MIN_WAKE_MS)
+
+        internal fun showable(kept: NextAnswer?, now: Long): NextAnswer? =
+            KeptCard.toShow(kept, now)?.takeIf { answer -> !isOld(answer, now) || tripOverAt(answer)?.let { now < it } ?: true }
+
+        private fun tripOverAt(answer: NextAnswer): Long? {
+            val ride = answer.card?.ride?.takeIf { answer.card.phase == "riding" }
+            return listOfNotNull(ride?.arriveMs, answer.classAtMs).maxOrNull()?.plus(OfflineDay.CLASS_GRACE_MS)
+                ?: (answer.departsAtMs ?: answer.leaveAtMs)?.plus(OfflineDay.HOME_FOR_MS)
+        }
 
         internal fun countdownAt(answer: NextAnswer): Long? {
             val card = answer.card
