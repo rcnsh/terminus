@@ -579,8 +579,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun step(step: Step, to: StepTarget?, dir: String?) {
         val token = store.token ?: return
         send(token, _state.value.target) { api, ctx ->
-            val loc = Locator.lastKnown(ctx, maxAgeMs = 60_000)
-            api.step(step, to, dir, loc?.latitude, loc?.longitude)
+            api.step(step, to, dir, Locator.lastKnown(ctx, maxAgeMs = 60_000)?.let(Locator::fixOf))
         }
     }
 
