@@ -21,6 +21,7 @@ import sh.rcn.terminus.ui.AccountViewModel
 import sh.rcn.terminus.ui.Screen
 import sh.rcn.terminus.ui.Showing
 import sh.rcn.terminus.ui.SignIn
+import sh.rcn.terminus.ui.stepForShare
 
 class SignInTest {
     private class Phone(account: String?) {
@@ -316,6 +317,12 @@ class SignInTest {
             assertTrue(Store(app).startWith("C"))
             assertEquals("another account starts at the first step", 0, Store(app).setupStep)
         }
+
+    @Test
+    fun aSharedTimetableOpensTheTimetableStepFromAnyStep() {
+        for (step in 0..2) assertEquals(1, stepForShare(step, "https://nusmods.com/timetable/sem-1/share?CS2030=LAB:1"))
+        for (step in 0..2) assertEquals(step, stepForShare(step, null))
+    }
 
     @Test
     fun aFreshLaunchWithAnEmailAccountStaysInSetup() =

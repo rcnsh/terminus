@@ -306,6 +306,8 @@ final class AppModel {
         setAdded([])
         email = nil
         needsSetup = false
+        Shared.defaults.removeObject(forKey: Self.answersKey)
+        Shared.defaults.removeObject(forKey: Self.stepKey)
         anonymous = token != nil
         setupUnknown = token != nil
         hold(token)

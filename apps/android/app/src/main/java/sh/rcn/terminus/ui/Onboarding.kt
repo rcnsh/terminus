@@ -107,6 +107,8 @@ import sh.rcn.terminus.hour12
 
 private const val STEPS = 3
 
+internal fun stepForShare(step: Int, link: String?) = if (link != null) 1 else step
+
 @Composable
 internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, main: MainViewModel, pairError: String?, canPause: Boolean) {
     val c = MaterialTheme.colorScheme
@@ -132,7 +134,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
         }
     }
     val late = leavingLate(state.leaving)
-    LaunchedEffect(state.sharedLink) { if (state.sharedLink != null && step == 0) go(1) }
+    LaunchedEffect(state.sharedLink) { go(stepForShare(step, state.sharedLink)) }
     val back: () -> Unit = {
         account.saveNow()
         if (step > 0) go(step - 1) else if (canPause) account.pauseSetup()

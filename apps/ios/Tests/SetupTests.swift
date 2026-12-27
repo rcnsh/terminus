@@ -232,6 +232,20 @@ private let save = "PUT /api/me/profile"
         XCTAssertFalse(AppModel().setupPaused)
     }
 
+    func testAStepIsNotKeptForAnotherToken() async {
+        let setup = start()
+        await FakeServer.until("the account") { app.paired }
+        setup.setHomeStops(["PGP"])
+        setup.next()
+        app.rememberSetup()
+        XCTAssertEqual(AppModel().savedStep, 1)
+        XCTAssertTrue(TokenStore.save("other"))
+        AppModel().needsSetup = true
+        let reopened = AppModel()
+        XCTAssertTrue(reopened.setupPaused)
+        XCTAssertEqual(reopened.savedStep, 0)
+    }
+
     func testAnAccountMadeAfterAnotherSignInIsOnlyEnded() async {
         FakeServer.hold(anon)
         let setup = start()
