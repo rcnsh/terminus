@@ -1108,7 +1108,7 @@ struct HomeStep: View {
                 value: Binding(get: { setup.homeWalkMin }, set: { setup.setHomeWalk($0) }), in: setup.limits.homeWalkMin
             )
             .padding(.top, 6)
-            Hint(L("Included in your departure time when your location isn't available."))
+            Hint(L("Used when your location isn't available, and as the shortest walk to your stop when you're in your residence."))
         } else {
             SkeletonRows(count: 3)
         }

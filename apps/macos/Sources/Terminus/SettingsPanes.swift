@@ -386,7 +386,7 @@ struct AboutPane: View {
                 .fixedSize(horizontal: false, vertical: true)
             Hint(
                 L(
-                    "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed. Walking routes and the map use data from OpenStreetMap contributors."
+                    "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA's for public buses. Walking routes and the map use data from OpenStreetMap contributors."
                 ))
             Hint(L("Use terminus in line with the NUS Acceptable Use Policy for IT Resources."))
             Hint(L("Version %@", version))
