@@ -2157,3 +2157,70 @@ test('a form on another site cannot sign a visitor out, from a browser that send
   assert.equal((await out({ origin: new URL(BASE).origin, cookie })).status, 200);
   assert.equal((await out({})).status, 200);
 });
+
+const lessonAt = (venue, endTime = '1200') => ({
+  semesterData: [
+    {
+      semester: 1,
+      timetable: [{ lessonType: 'Laboratory', classNo: 'B1', day: 'Monday', startTime: '1000', endTime, venue, weeks: [3, 4, 5] }],
+    },
+  ],
+});
+const importing = async (env, cookie, link = 'CS2030=LAB:B1', query = '') => {
+  const body = { share: `https://nusmods.com/timetable/sem-1/share?${link}` };
+  const res = await call(env, `/api/me/import${query}`, { method: 'POST', cookie, body });
+  return { status: res.status, ...(await res.json()) };
+};
+
+test('import: a class placed by hand is not asked about again, and takes its new end time', async () => {
+  const { env, email } = setup();
+  const cookie = await signIn(env, email);
+  const placed = { day: 1, arriveByMin: 600, endMin: 720, to: 'COM3', label: 'CS2030 @ NOWHERE', venue: 'NOWHERE-01' };
+  const gym = { day: 1, arriveByMin: 600, endMin: 660, to: 'KV', label: 'Gym', venue: '' };
+  withNusmods({ CS2030: lessonAt('NOWHERE-01') });
+  assert.equal((await importing(env, cookie)).unresolved.length, 1, 'asked about the first time');
+  await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { manual: [placed, gym] } });
+  const again = await importing(env, cookie);
+  assert.deepEqual([again.unresolved, again.profile.manual], [[], [placed, gym]]);
+
+  withNusmods({ CS2030: lessonAt('NOWHERE-01', '1300') });
+  const longer = await importing(env, cookie);
+  assert.deepEqual([longer.unresolved, longer.profile.manual], [[], [{ ...placed, endMin: 780 }, gym]]);
+  assert.deepEqual((await (await call(env, '/api/me/profile', { cookie })).json()).manual, longer.profile.manual, 'saved');
+
+  withNusmods({ CS2030: lessonAt('NOWHERE-02') });
+  const moved = await importing(env, cookie);
+  assert.deepEqual([moved.unresolved.map((u) => u.venue), moved.profile.manual], [['NOWHERE-02'], longer.profile.manual]);
+});
+
+test('import: a timetable that is all online says so, in both languages, and changes nothing', async () => {
+  const { env, email } = setup();
+  const cookie = await signIn(env, email);
+  withNusmods({ CS2030: lessonAt('E-Learn_C') });
+  const en = await importing(env, cookie);
+  assert.deepEqual(
+    [en.status, en.error],
+    [422, 'Nothing imported: the classes in that link are online or have no venue yet. Your timetable was not changed.'],
+  );
+  const zh = await importing(env, cookie, 'CS2030=LAB:B1', '?lang=zh');
+  assert.equal(zh.error, '没有导入任何课：这个链接里的课是线上课，或还没有上课地点。你的课表没有改动。');
+  const none = await importing(env, cookie, 'CS2030=LAB:B9');
+  assert.match(none.error, /no classes in that link run in Sem 1 2026\/27/);
+  const half = await importing(env, cookie, 'CS2030=LAB:B1&CS9999=LEC:1');
+  assert.match(half.error, /CS9999 has no classes/);
+});
+
+test('import: a link for a semester that has ended still needs a re-import', async () => {
+  const { env, email } = setup();
+  const cookie = await signIn(env, email);
+  withNusmods({ CS2030: lessonAt('COM3-0120') });
+  const now = await importing(env, cookie);
+  assert.deepEqual([now.needsReimport, now.reimportReason], [false, null]);
+  installGlobals(makeFetch(), Date.parse('2026-12-28T02:00:00Z'));
+  withNusmods({ CS2030: lessonAt('COM3-0120') });
+  const late = await signIn(env, email);
+  const ended = await importing(env, late);
+  assert.deepEqual([ended.status, ended.needsReimport, ended.reimportReason], [200, true, 'ended']);
+  const me = await (await call(env, '/api/me', { cookie: late })).json();
+  assert.deepEqual([me.needsReimport, me.reimportReason], [true, 'ended']);
+});

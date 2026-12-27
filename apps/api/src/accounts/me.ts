@@ -51,6 +51,7 @@ import {
   type Profile,
   profileReply,
   classKey,
+  carryPlaced,
   classesOn,
   nameOr,
   parseProfile,
@@ -94,7 +95,7 @@ import { GRAPH, GRAPH_PUBLIC, oppositeOrPartner, oppositeOf } from '../answer/gr
 import { residenceStops } from '../answer/residences.ts';
 import { MAX_KEYS, createKey, listKeys, revokeKey } from './access.ts';
 import { buildingStops, footM, paceSpeed } from '../answer/walk.ts';
-import { clientKey, coords, coordsFrom, json, shortDigest } from '../http.ts';
+import { type Coords, clientKey, coords, coordsFrom, json, shortDigest } from '../http.ts';
 import { parseTarget } from '../answer/step.ts';
 import { linkOrigin } from '../origin.ts';
 import { type Lang, type LangPref, lang, m } from '../i18n.ts';
@@ -165,6 +166,11 @@ function stepTrip(profile: Profile, key: string, nowMs: number): boolean {
 function knownTrip(profile: Profile, key: string, nowMs: number): boolean {
   if (/^home:(\d{1,4}|evening)$/.test(key) || /^gap-home:[A-Za-z0-9_-]{1,24}$/.test(key)) return true;
   return [...profile.trips, ...profile.manual, ...classesOn(profile, nowMs)].some((t) => classKey(t) === key);
+}
+
+function fixIn(body: Record<string, unknown> | null): Coords | null {
+  if (typeof body?.lat !== 'number' || typeof body.lon !== 'number') return null;
+  return coords(body.lat, body.lon, typeof body.acc === 'number' ? body.acc : null);
 }
 
 function deviceName(body: Record<string, unknown> | null): string {
@@ -353,19 +359,22 @@ async function refusesBrowserAccount(db: D1Database, req: Request, nowMs: number
   return current !== null && isForAnotherAccount(req.headers.get(ACCOUNT_HEADER), true, current.user.id);
 }
 
+function reimportState(profile: Profile, nowMs: number) {
+  const reason = reimportReason(profile, nowMs);
+  return { needsReimport: reason !== null, reimportReason: reason };
+}
+
 async function meReply(
   { email, kind, saved }: { email: string | null; kind: SessionInfo['kind']; saved: boolean },
   profile: Profile,
   nowMs: number,
   web?: { token: string; userId: string } | null,
 ) {
-  const reason = reimportReason(profile, nowMs);
   return {
     email,
     anonymous: email === null,
     kind,
-    needsReimport: reason !== null,
-    reimportReason: reason,
+    ...reimportState(profile, nowMs),
     term: profile.term ? termName(profile.term) : null,
     ...(web && { sessionTag: await shortDigest(`setup:${web.token}`), accountTag: await accountTag(web.userId) }),
     onboarding: onboardingFor(saved, profile.seen),
@@ -576,25 +585,30 @@ export const ME_ROUTES: MeRoute[] = [
         return json({ error: m().nusmodsNoAnswer(r.failed.join(', ')), failed: r.failed }, 502);
       }
       if (!r.trips.length && !r.unresolved.length) {
-        const why = r.missing.length ? m().modsNoClasses(r.missing.join(', '), r.missing.length !== 1, term) : m().linkNoClasses(term);
+        const why = r.missing.length
+          ? m().modsNoClasses(r.missing.join(', '), r.missing.length !== 1, term)
+          : r.online
+            ? m().linkAllOnline
+            : m().linkNoClasses(term);
         return json({ error: m().nothingImported(why), missing: r.missing }, 422);
       }
-      const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => ({
-        ...profile,
-        trips: r.trips.slice(0, PROFILE_LIMITS.trips),
-        share,
-        term: r.term,
-      }));
+      let unresolved = r.unresolved;
+      const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => {
+        const carried = carryPlaced(profile.manual, r.unresolved);
+        unresolved = carried.unresolved;
+        return { ...profile, trips: r.trips.slice(0, PROFILE_LIMITS.trips), manual: carried.manual, share, term: r.term };
+      });
       if (changed instanceof Response) return changed;
       const { profile } = changed;
       const dropped = Math.max(0, r.trips.length - PROFILE_LIMITS.trips);
       return json(
         {
           profile: profileReply(profile),
-          unresolved: r.unresolved,
+          unresolved,
           missing: r.missing,
           online: r.online,
           term,
+          ...reimportState(profile, nowMs),
           ...(dropped ? { dropped } : {}),
         },
         200,
@@ -708,7 +722,7 @@ export const ME_ROUTES: MeRoute[] = [
       if (!kind) return json({ error: m().signalKinds(SIGNALS.join(', ')) }, 400);
       const profile = await ownProfile(db, session);
       const asked = askOf(url);
-      const here = typeof body?.lat === 'number' && typeof body?.lon === 'number' ? { ...asked, at: coords(body.lat, body.lon) } : asked;
+      const here = { ...asked, at: fixIn(body) ?? asked.at };
       if (kind === 'location') {
         const rider = await loadRider(env, ctx, session.user.id, nowMs, {
           profile,
@@ -767,7 +781,7 @@ export const ME_ROUTES: MeRoute[] = [
       const profile = await ownProfile(db, session);
       if (!stepTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
       const query = askOf(url);
-      const at = typeof body?.lat === 'number' && typeof body?.lon === 'number' ? coords(body.lat, body.lon) : query.at;
+      const at = fixIn(body) ?? query.at;
       const asked = trip.startsWith('place:')
         ? { ...query, at, place: trip.slice(6), to: null }
         : trip.startsWith('to:')
@@ -853,7 +867,7 @@ export const ME_ROUTES: MeRoute[] = [
         );
       }
       const profile = await ownProfile(db, session);
-      if (!knownTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
+      if (choice !== 'undo' && !knownTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
       const label = [...profile.trips, ...profile.manual, ...classesOn(profile, nowMs)].find((t) => classKey(t) === trip)?.label ?? null;
       await setPref(db, session.user.id, trip, pref as PrefKind, choice, label, nowMs);
       return json({ ok: true, choices: await listPrefs(db, session.user.id) });

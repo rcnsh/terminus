@@ -1242,7 +1242,7 @@ export function paths(): Record<string, unknown> {
           'on an idle trip: every trip left today, not counted as outcomes) and `back` (undoes it), and `reset` (undo). Nothing asks what ' +
           'happened: no answer is taken as on the planned bus a few minutes after it leaves. `boarded`, `missed`, `left` and `arrived` ' +
           'still work, for older apps. `trip` is the key from a card action or /me/day; without it, the trip in progress. Recorded for the day ' +
-          'on every device, and answered with the new `/api/me/next`. Deleted at the end of the day. `location` (with `lat` and `lon`), which older ' +
+          'on every device, and answered with the new `/api/me/next`. Deleted at the end of the day. `location` (with `lat`, `lon` and `acc`), which older ' +
           'Android apps send during a trip, records nothing: it is answered like `/api/me/next` from there. What was said, and "Not going", is kept ' +
           "35 days as the trip's outcome (in the export, deleted with the account); repeated misses or skips produce a `card.suggestion`.",
         operationId: 'meSignal',
@@ -1257,6 +1257,11 @@ export function paths(): Record<string, unknown> {
               trip: { type: 'string' },
               lat: { type: 'number' },
               lon: { type: 'number' },
+              acc: {
+                type: 'number',
+                minimum: 0,
+                description: 'How far out `lat` and `lon` may be, in metres, as on `/api/me/next`: past 200 m they are treated as none.',
+              },
             },
           },
           { kind: 'boarded', trip: '4:600:UTOWN' },
@@ -1276,7 +1281,7 @@ export function paths(): Record<string, unknown> {
         description:
           'Takes the bus `card.step` offered for a trip in place of the best one, until the trip ends: `to` is `card.step.earlier` or `card.step.later` as it is, or null for the best bus again. ' +
           'Kept for the day on every device; the leave reminder, widgets and Live Activity follow it. When the feed no longer lists that bus, the next of the same service from the same stop. ' +
-          '`dir` (`earlier` or `later`) only counts the step for the operator, by kind of trip, with no account on it. Answered with the new `/api/me/next` for that trip (a favourite or a stop asked for, by its key), from `lat` and `lon` when given; the location is not kept.',
+          '`dir` (`earlier` or `later`) only counts the step for the operator, by kind of trip, with no account on it. Answered with the new `/api/me/next` for that trip (a favourite or a stop asked for, by its key), from `lat` and `lon` (with `acc`) when given; the location is not kept.',
         operationId: 'meStep',
         security: [{ bearer: [] }, { cookie: [] }],
         parameters: [h12Param, langParam],
@@ -1290,6 +1295,11 @@ export function paths(): Record<string, unknown> {
               dir: { type: 'string', enum: ['earlier', 'later'] },
               lat: { type: 'number' },
               lon: { type: 'number' },
+              acc: {
+                type: 'number',
+                minimum: 0,
+                description: 'How far out `lat` and `lon` may be, in metres, as on `/api/me/next`: past 200 m they are treated as none.',
+              },
             },
           },
           { trip: '4:600:UTOWN', to: { svc: 'D2', stop: 'COM3', board: '2026-10-07T01:52:00Z' }, dir: 'later' },
@@ -1697,8 +1707,8 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Import a NUSMods timetable',
         description:
-          'Replaces `trips` with the classes in a NUSMods share link, and `term` with the semester they were read for. Hand-entered classes in `manual` are kept. ' +
-          'An import that would leave out a module NUSMods did not answer for (502), or that finds no classes at all (422), changes nothing. The new profile’s version comes back as `ETag`.',
+          'Replaces `trips` with the classes in a NUSMods share link, and `term` with the semester they were read for. Hand-entered classes in `manual` are kept: one already placed there by hand is not listed in `unresolved` again, and takes the lesson’s new end time if that has moved. ' +
+          'An import that would leave out a module NUSMods did not answer for (502), or that finds no classes with a place at all (422), changes nothing. The new profile’s version comes back as `ETag`.',
         operationId: 'meImport',
         security: [{ bearer: [] }, { cookie: [] }],
         requestBody: jsonBody(
@@ -1709,12 +1719,13 @@ export function paths(): Record<string, unknown> {
           '200': {
             ...ok({
               type: 'object',
-              required: ['profile', 'unresolved', 'missing', 'online', 'term'],
+              required: ['profile', 'unresolved', 'missing', 'online', 'term', 'needsReimport', 'reimportReason'],
               properties: {
                 profile: { $ref: '#/components/schemas/Profile' },
                 unresolved: {
                   type: 'array',
-                  description: 'Classes whose venue could not be matched to a stop, to place by hand.',
+                  description:
+                    'Classes whose venue could not be matched to a stop, to place by hand. Those in `manual` already are left out.',
                   items: { $ref: '#/components/schemas/Unresolved' },
                 },
                 missing: {
@@ -1725,6 +1736,11 @@ export function paths(): Record<string, unknown> {
                 },
                 online: { type: 'integer', minimum: 0, description: 'Online or TBA lessons, which have no stop and are left out.' },
                 term: { type: 'string', example: 'Sem 1 2026/27', description: 'The semester the classes were read for, in words.' },
+                needsReimport: {
+                  type: 'boolean',
+                  description: 'As on GET /api/me, after this import: true when the link was for a semester that has ended.',
+                },
+                reimportReason: { type: ['string', 'null'], example: null },
                 dropped: {
                   type: 'integer',
                   minimum: 1,
@@ -1741,7 +1757,7 @@ export function paths(): Record<string, unknown> {
           '409': errorResponse('Other devices kept saving the profile meanwhile; try again.'),
           '413': TOO_BIG,
           '422': errorResponse(
-            'Nothing to import: no classes in the link for that semester. `missing` lists the modules NUSMods has none for.',
+            'Nothing to import: no classes in the link for that semester, or only ones that are online or have no venue yet. `missing` lists the modules NUSMods has none for.',
             {
               error: 'Nothing imported: CS9999 has no classes in Sem 1 2026/27. Your timetable was not changed.',
               missing: ['CS9999'],

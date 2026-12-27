@@ -1504,3 +1504,25 @@ test('the Trip object answers a request without waiting for KV: no request to it
   await clearTrip(env, 'u');
   assert.deepEqual(reads, []);
 });
+
+test('a choice is undone after its class has gone from the timetable, or on a day it does not run', async () => {
+  const usual = { places: [{ key: 'gym', label: 'Gym', to: 'KV' }], usual: [{ place: 'gym', day: THU, atMin: 1080 }] };
+  const { call, cookie, phone, clock } = await setup({ ...PROFILE, ...usual });
+  const choose = (trip, choice) => call('/api/me/choice', { method: 'POST', token: phone, body: { trip, pref: 'quiet', choice } });
+  const GYM = `${THU}:1080:KV`;
+  for (const trip of [FIRST, GYM]) assert.equal((await choose(trip, 'accept')).status, 200);
+  assert.equal((await call('/api/me/profile', { method: 'PUT', cookie, body: { ...PROFILE, ...usual, manual: [] } })).status, 200);
+  clock(FROZEN_NOW + 24 * 3_600_000);
+  for (const [trip, left] of [
+    [FIRST, [GYM]],
+    [GYM, []],
+  ]) {
+    assert.equal((await choose(trip, 'accept')).status, 400, 'still nothing to choose for');
+    const res = await choose(trip, 'undo');
+    assert.equal(res.status, 200, trip);
+    assert.deepEqual(
+      (await res.json()).choices.map((c) => c.trip),
+      left,
+    );
+  }
+});

@@ -119,9 +119,18 @@ export interface TimetableClass {
   venue: string;
 }
 
+export interface Unresolved {
+  module: string;
+  venue: string;
+  day: number;
+  arriveByMin: number;
+  endMin?: number;
+  offCampus?: boolean;
+}
+
 export interface ImportResult {
   trips: TimetableClass[];
-  unresolved: Array<{ module: string; venue: string; day: number; arriveByMin: number; endMin?: number; offCampus?: boolean }>;
+  unresolved: Unresolved[];
   term: Term;
   missing: string[];
   failed: string[];

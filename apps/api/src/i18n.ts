@@ -272,6 +272,7 @@ const en = {
     [string, boolean, string]
   >,
   linkNoClasses: ((term: string) => `no classes in that link run in ${term}`) as Fn<[string]>,
+  linkAllOnline: 'the classes in that link are online or have no venue yet',
   nothingImported: ((why: string) => `Nothing imported: ${why}. Your timetable was not changed.`) as Fn<[string]>,
   tooManyModules: ((n: number, max: number) => `that link has ${n} modules; the limit is ${max}`) as Fn<[number, number]>,
   notAModule: ((code: string) => `"${code}" is not a module code`) as Fn<[string]>,
@@ -594,6 +595,7 @@ const zh: Msgs = {
   nusmodsNoAnswer: (mods) => zs`查询${mods}时 NUSMods 没有响应。没有做任何改动，请一分钟后再试。`,
   modsNoClasses: (mods, _many, term) => zs`${mods}在${term}没有课`,
   linkNoClasses: (term) => zs`这个链接里没有在${term}期间开设的课`,
+  linkAllOnline: '这个链接里的课是线上课，或还没有上课地点',
   nothingImported: (why) => `没有导入任何课：${why}。你的课表没有改动。`,
   tooManyModules: (n, max) => `这个链接有 ${n} 个模块，最多 ${max} 个`,
   notAModule: (code) => `“${code}”不是模块代码`,
