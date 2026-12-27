@@ -240,8 +240,8 @@ function SignIn({ adding }) {
           <p class="hint">
             ${
               adding
-                ? t("We'll send you a code. Your settings are kept. If this email already has an account, you'll be switched to it.")
-                : t("Enter your email and we'll send you a code. No password, and the same code creates an account if you're new.")
+                ? t("If this email already has saved settings, they'll replace the ones here.")
+                : t("New here? We'll create an account for you.")
             }
           </p>
         </div>

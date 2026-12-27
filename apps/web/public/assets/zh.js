@@ -80,8 +80,7 @@ window.TERMINUS_ZH = {
   'Email me a code': '给我发验证码',
   'Email me a sign-in code': '给我发登录验证码',
   'Ends': '结束',
-  "Enter your email and we'll send you a code. No password, and the same code creates an account if you're new.":
-    '输入你的邮箱，我们会给你发一个验证码。不需要密码；如果你是新用户，同一个验证码会为你创建账户。',
+  "New here? We'll create an account for you.": '第一次使用？我们会为你创建账户。',
   'Expired': '已失效',
   'Fast': '快',
   'Favourites': '收藏',
@@ -321,8 +320,7 @@ window.TERMINUS_ZH = {
   'Version {0}.': '版本 {0}。',
   'Walk from home to that stop': '从家步行到那个车站',
   'Walking pace': '步速',
-  "We'll send you a code. Your settings are kept. If this email already has an account, you'll be switched to it.":
-    '我们会发送验证码给你。你的设置会保留。如果此邮箱已有账户，你将切换到该账户。',
+  "If this email already has saved settings, they'll replace the ones here.": '如果这个邮箱已有保存的设置，它们会替换这里的设置。',
   'Wed': '周三',
   'Wednesday': '星期三',
   'Welcome to terminus': '欢迎使用 terminus',
