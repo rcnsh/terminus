@@ -116,7 +116,7 @@ ORDER BY n DESC
 buses. At peak, what matters is whether you get on.
 
 ```sql
-SELECT toHour(timestamp) AS hr, blob3 AS svc,
+SELECT formatDateTime(timestamp, '%H', 'Asia/Singapore') AS hr, blob3 AS svc,
        countIf(blob7 = 'high') / count() AS pct_packed
 FROM terminus WHERE blob1 = 'arrival' AND blob7 != ''
 GROUP BY hr, svc ORDER BY hr
@@ -559,10 +559,13 @@ No row holds an account id, email, IP address or coordinates. `apikey` rows
 are indexed by the key's id, and a key belongs to one account, which the
 operator's dashboard shows while the key exists; no other row is indexed by
 anything about a person. An `answer` or `arrival` row's stop is where to
-board, usually near the caller when the app sent a location, `double6` is
-the walk to it, and `blob4` is the destination (a class's venue, a place):
-together with the time, that is a rough idea of where someone was and where
-they were going. The privacy policy says so; don't add anything finer.
+board, usually near the caller when the app sent a location, and
+`blob4` is the destination (a class's venue, a place). On an `answer` row
+`double6` is the walk to the stop and `double10` the walk the whole way to
+the destination, both measured from the caller when the app sent a
+location; `arrival` rows carry neither (-1). Together with the time, that
+is a rough idea of where someone was and where they were going. The
+privacy policy says so; don't add anything finer.
 
 A `next` row is a time and nothing else, and a `request` row is a route's
 name, its method and status class, times and counts, and the data centres
