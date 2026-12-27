@@ -142,6 +142,7 @@ test('the week’s crashes past the 25 listed are added up by platform, without 
   const all = Array.from({ length: 130 }, (_, i) => ({
     fingerprint: (1000 + i).toString(16).padStart(12, '0'),
     platform: i < 120 ? 'android' : 'ios',
+    type: 'E',
     n: String(200 - i),
     fatal: i < 120 ? '0' : '2',
     last,
@@ -150,7 +151,7 @@ test('the week’s crashes past the 25 listed are added up by platform, without 
   const { appErrors, appErrorsUnlisted } = await analyticsOf(
     (body) => {
       if (!body.includes(`${COL.apperror.fingerprint} AS fingerprint`) || body.includes('AS version')) return [];
-      return body.includes('AS stack') ? all.map((r) => ({ ...r, type: 'E', message: 'm', stack: 's' })) : all;
+      return body.includes('AS stack') ? all.map((r) => ({ ...r, message: 'm', stack: 's' })) : all;
     },
     { 'config:crashes:dismissed': dismissed },
   );
@@ -160,6 +161,42 @@ test('the week’s crashes past the 25 listed are added up by platform, without 
     { platform: 'android', errors: 94, n: counted(26, 120), fatal: 0 },
     { platform: 'ios', errors: 9, n: counted(120, 129), fatal: 18 },
   ]);
+});
+
+test('a crash told in more ways than the 100 texts read still counts every report, and is listed in its place', async () => {
+  const last = '2026-10-20 10:00:00';
+  const total = (fingerprint, n, fatal) => ({ fingerprint, platform: 'ios', type: 'E', n: String(n), fatal: String(fatal), last });
+  const totals = [total('aa', 260, 260), total('bb', 220, 0), total('cc', 110, 5)];
+  const text = (fingerprint, i, n) => ({ ...total(fingerprint, n, 0), message: `m${i}`, stack: `s${i}` });
+  const texts = [
+    text('bb', 0, 220),
+    text('aa', 0, 3),
+    ...Array.from({ length: 128 }, (_, i) => text('aa', i + 1, 2)),
+    text('aa', 129, 1),
+    ...Array.from({ length: 110 }, (_, i) => text('cc', i, 1)),
+  ];
+  const { appErrors, appErrorsUnlisted } = await analyticsOf((body) => {
+    if (!body.includes(`${COL.apperror.fingerprint} AS fingerprint`)) return [];
+    if (body.includes('AS version')) return [{ fingerprint: 'aa', version: '3.1', os: 'iOS 26', n: '260' }];
+    return body.includes('AS stack') ? texts : totals;
+  });
+  const crash = (fingerprint, n, fatal, message, stack, versions = []) => ({
+    fingerprint,
+    platform: 'ios',
+    type: 'E',
+    message,
+    stack,
+    n,
+    fatal,
+    last,
+    versions,
+  });
+  assert.deepEqual(appErrors, [
+    crash('aa', 260, 260, 'm0', 's0', [{ version: '3.1', os: 'iOS 26', n: 260 }]),
+    crash('bb', 220, 0, 'm0', 's0'),
+    crash('cc', 110, 5, '', ''),
+  ]);
+  assert.deepEqual(appErrorsUnlisted, []);
 });
 
 test('the old ways in past the 100 rows listed are added up by kind, so none disappears', async () => {

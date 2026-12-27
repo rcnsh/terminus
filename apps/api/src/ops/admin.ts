@@ -232,7 +232,7 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
         routeErrors,
         timelapse,
         active,
-        appErrors,
+        appErrorTexts,
         appErrorVersions,
         appErrorTotals,
         legacy,
@@ -260,17 +260,16 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
            WHERE timestamp > NOW() - INTERVAL '14' DAY AND ${poll.kind} = 'timelapse' GROUP BY day, outcome ORDER BY day`),
         sql(`SELECT ${act.day} AS day, ${act.scope} AS scope, ${act.name} AS name, max(${act.d1}) AS d1, max(${act.d7}) AS d7, max(${act.d30}) AS d30 FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '31' DAY AND ${act.kind} = 'active' GROUP BY day, scope, name ORDER BY day`),
-        sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.platform} AS platform, ${crash.type} AS type, ${crash.message} AS message, ${crash.stack} AS stack,
-                  SUM(_sample_interval) AS n, SUM(_sample_interval * ${crash.fatal}) AS fatal, max(timestamp) AS last FROM ${dataset}
+        sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.message} AS message, ${crash.stack} AS stack, SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror'
-           GROUP BY fingerprint, platform, type, message, stack ORDER BY n DESC LIMIT ${CRASH_ROWS}`),
+           GROUP BY fingerprint, message, stack ORDER BY n DESC LIMIT ${CRASH_ROWS}`),
         sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.version} AS version, ${crash.os} AS os, SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror'
            GROUP BY fingerprint, version, os ORDER BY n DESC LIMIT ${CRASH_ROWS * 5}`),
-        sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.platform} AS platform,
+        sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.platform} AS platform, ${crash.type} AS type,
                   SUM(_sample_interval) AS n, SUM(_sample_interval * ${crash.fatal}) AS fatal, max(timestamp) AS last FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror'
-           GROUP BY fingerprint, platform ORDER BY n DESC LIMIT ${CRASH_TOTAL_ROWS}`),
+           GROUP BY fingerprint, platform, type ORDER BY n DESC LIMIT ${CRASH_TOTAL_ROWS}`),
         sql(`SELECT ${old.what} AS what, ${old.client} AS client, ${old.route} AS route, SUM(_sample_interval) AS n, max(timestamp) AS last FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '30' DAY AND ${old.kind} = 'legacy'
            GROUP BY what, client, route ORDER BY n DESC LIMIT ${LEGACY_SHOWN + 1}`),
@@ -292,7 +291,7 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
            GROUP BY route`),
       ]),
     ]);
-    const crashes = undismissed(groupErrors(appErrors, appErrorVersions), dismissed).slice(0, CRASHES_SHOWN);
+    const crashes = undismissed(appErrorTotals, dismissed);
     const oldWays = legacy.slice(0, LEGACY_SHOWN);
     return {
       daily,
@@ -300,8 +299,8 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
       errors: [...cronErrors, ...routeErrors].sort((a, b) => Number(b.n) - Number(a.n)),
       timelapse,
       active,
-      appErrors: crashes,
-      appErrorsUnlisted: unlistedCrashes(undismissed(groupErrors(appErrorTotals, []), dismissed), crashes),
+      appErrors: crashes.slice(0, CRASHES_SHOWN).map((e) => crashDetails(e, appErrorTexts, appErrorVersions)),
+      appErrorsUnlisted: crashesByPlatform(crashes.slice(CRASHES_SHOWN)),
       legacy: oldWays,
       legacyUnlisted: legacy.length > LEGACY_SHOWN ? unlistedLegacy(legacyTotals, oldWays) : [],
       settings,
@@ -322,59 +321,30 @@ export function nextTook(rows: Record<string, unknown>[]): { p50: number; p95: n
   return { p50: Math.round(p50), p95: Math.round(p95), n };
 }
 
-export function groupErrors(rows: Record<string, unknown>[], versions: Record<string, unknown>[]): Record<string, unknown>[] {
-  const out = new Map<
-    string,
-    {
-      fingerprint: string;
-      platform: string;
-      type: string;
-      message: string;
-      stack: string;
-      n: number;
-      fatal: number;
-      last: string;
-      top: number;
-      versions: { version: string; os: string; n: number }[];
-    }
-  >();
-  for (const r of rows) {
-    const fp = String(r.fingerprint);
-    const n = Number(r.n);
-    const e = out.get(fp);
-    const last = String(r.last);
-    if (!e) {
-      out.set(fp, {
-        fingerprint: fp,
-        platform: String(r.platform),
-        type: String(r.type),
-        message: String(r.message),
-        stack: String(r.stack),
-        n,
-        fatal: Number(r.fatal),
-        last,
-        top: n,
-        versions: [],
-      });
-      continue;
-    }
-    e.n += n;
-    e.fatal += Number(r.fatal);
-    if (last > e.last) e.last = last;
-    if (n > e.top) Object.assign(e, { message: String(r.message), stack: String(r.stack), top: n });
-  }
-  for (const v of versions) out.get(String(v.fingerprint))?.versions.push({ version: String(v.version), os: String(v.os), n: Number(v.n) });
-  return [...out.values()].sort((a, b) => b.n - a.n).map(({ top: _top, ...e }) => e);
+function crashDetails(
+  total: Record<string, unknown>,
+  texts: Record<string, unknown>[],
+  versions: Record<string, unknown>[],
+): Record<string, unknown> {
+  const text = texts.find((t) => t.fingerprint === total.fingerprint);
+  return {
+    fingerprint: String(total.fingerprint),
+    platform: String(total.platform),
+    type: String(total.type),
+    message: String(text?.message ?? ''),
+    stack: String(text?.stack ?? ''),
+    n: Number(total.n),
+    fatal: Number(total.fatal),
+    last: String(total.last),
+    versions: versions
+      .filter((v) => v.fingerprint === total.fingerprint)
+      .map((v) => ({ version: String(v.version), os: String(v.os), n: Number(v.n) })),
+  };
 }
 
-function unlistedCrashes(
-  all: Record<string, unknown>[],
-  listed: Record<string, unknown>[],
-): { platform: string; errors: number; n: number; fatal: number }[] {
-  const shown = new Set(listed.map((e) => e.fingerprint));
+function crashesByPlatform(crashes: Record<string, unknown>[]): { platform: string; errors: number; n: number; fatal: number }[] {
   const out = new Map<string, { platform: string; errors: number; n: number; fatal: number }>();
-  for (const e of all) {
-    if (shown.has(e.fingerprint)) continue;
+  for (const e of crashes) {
     const platform = String(e.platform);
     const rest = out.get(platform) ?? { platform, errors: 0, n: 0, fatal: 0 };
     rest.errors++;
