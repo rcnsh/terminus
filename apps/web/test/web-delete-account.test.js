@@ -88,6 +88,20 @@ test('Sign out everywhere names the account the page shows', async () => {
   render(null, root);
 });
 
+test('Sign out everywhere is offered only to an account with an email to come back with', async () => {
+  for (const [me, offered] of [
+    [{ email: null, anonymous: true }, false],
+    [{ email: 'you@u.nus.edu', anonymous: false }, true],
+    [{ email: 'you@u.nus.edu' }, true],
+  ]) {
+    render(html`<${Account} me=${me} />`, root);
+    await settle();
+    const rows = [...root.querySelectorAll('button')].map((b) => b.textContent);
+    assert.deepEqual([rows.includes('Sign out everywhere'), rows.includes('Delete account')], [offered, true]);
+    render(null, root);
+  }
+});
+
 test('a pairing code and an API key are asked for on the account the page shows', async () => {
   const me = { email: 'you@u.nus.edu', anonymous: false, accountTag: 'shown' };
   render(html`<${Devices} me=${me} />`, root);

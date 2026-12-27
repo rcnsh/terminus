@@ -1274,7 +1274,7 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
       }
       <${Group} title=${t('Your data')}>
         <a class="settings-row" href=${`/api/me/export?account=${me.accountTag ?? ''}`} download><span class="row-text"><span class="row-title">${t('Download my data')}</span></span>${chev}</a>
-        <button type="button" class="settings-row" onClick=${everywhere}><span class="row-text"><span class="row-title">${t('Sign out everywhere')}</span></span>${chev}</button>
+        ${me.anonymous !== true && html`<button type="button" class="settings-row" onClick=${everywhere}><span class="row-text"><span class="row-title">${t('Sign out everywhere')}</span></span>${chev}</button>`}
         <${ErrorReports} />
       <//>
       <${Keys} />
