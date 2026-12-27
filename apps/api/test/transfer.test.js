@@ -259,12 +259,8 @@ test('a guessed single bus still loses to a measured change only when the change
     const options = scoreOptions(GRAPH, cands, byStop, NOW, () => 0, { transfers: plan.routes });
     const change = options.find((o) => o.change);
     const single = options.find((o) => !o.change && o.quality !== 'unknown');
-    if (change && single && single.totalS <= change.totalS + TRANSFER.worthS)
-      assert.equal(
-        options[0].change,
-        undefined,
-        'the measured change ranks first by tier unless the guessed single bus is sooner by worthS',
-      );
+    assert.ok(change && single && single.totalS <= change.totalS + TRANSFER.worthS);
+    assert.equal(options[0].change, undefined, 'a guessed single bus ranks first unless the measured change saves more than worthS');
   } finally {
     TRANSFER.mode = was;
   }

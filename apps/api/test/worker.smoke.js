@@ -646,7 +646,9 @@ test('/api/next with coordinates but no timetable shows nearby buses, no invente
   const a = await res.json();
   assert.ok(a.stop.code.length > 0, 'a real nearby stop');
   assert.ok(a.label.length > 0);
-  assert.ok(!/~\d+ min\b.*(UTown|PGP|COM)/.test(a.detail), 'no destination chosen, so the detail sends you nowhere');
+  assert.equal(a.foot, undefined, 'no destination chosen, so nowhere to walk to');
+  assert.equal(a.bus.rideS, 0, 'no destination chosen, so no ride');
+  assert.equal(a.leave.rideS, 0, 'no destination chosen, so no ride');
   assert.notEqual(a.quality, undefined);
 });
 

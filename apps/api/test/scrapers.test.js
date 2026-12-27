@@ -79,16 +79,18 @@ print(json.dumps({"r": r, "hits": [h["path"] for h in hits]}))
 
 test('every scraper caps the bytes it reads, and the LTA scraper the pages', { skip }, () => {
   const out = py(`${SERVER}
-import scrape_lta, scrape_stops, fetch_calendar, walk_routes
-for m in (scrape_lta, scrape_stops, fetch_calendar, walk_routes):
+import scrape_lta, scrape_stops, fetch_calendar, walk_routes, route_shapes
+for m in (scrape_lta, scrape_stops, fetch_calendar, walk_routes, route_shapes):
     m.MAX_BYTES = 1000
 scrape_lta.BASE = base + "/"
+route_shapes.OVERPASS = base + "/big"
 scrape_lta.MAX_PAGES = 3
 r = {
     "lta": attempt(lambda: scrape_lta.get_json("big")),
     "stops": attempt(lambda: scrape_stops.post_json(base + "/big", {}, {})),
     "calendar": attempt(lambda: fetch_calendar.get_json(base + "/big")),
     "walks": attempt(lambda: walk_routes.fetch(base + "/big")),
+    "shapes": attempt(lambda: route_shapes.fetch("x")),
     "small": attempt(lambda: scrape_lta.get_json("small")),
 }
 scrape_lta.MAX_BYTES = 100_000
@@ -96,7 +98,7 @@ pages = attempt(lambda: scrape_lta.dataset("page"))
 r["more"] = {"pages": pages, "pageHits": len([h for h in hits if h["path"].startswith("/page")])}
 print(json.dumps(r))
 `);
-  for (const k of ['lta', 'stops', 'calendar', 'walks']) assert.match(out[k], /more than 1000 bytes/, k);
+  for (const k of ['lta', 'stops', 'calendar', 'walks', 'shapes']) assert.match(out[k], /more than 1000 bytes/, k);
   assert.equal(out.small, 'ok');
   assert.match(out.more.pages, /still going after 3 pages/);
   assert.equal(out.more.pageHits, 3);
