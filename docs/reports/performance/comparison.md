@@ -13,8 +13,8 @@ ms, and no run was retaken for a stall.
 - **The new runs** are commit `71f3886af` for the API, the website, the Mac and Android and `93bdbc5a6` for the
   iPhone. Only the iPhone runner changed between the two.
 - A cell with one number is a path only the new harness takes. Its "before" is the path beside it: `P3b` for
-  `P3b.old`, the Mac's `P3` for its `P3.fresh` (3.12.2's first card was a fresh one), and `P5c.first` (or the
-  web's cold `P5c`) for `P5c.ahead`.
+  `P3b.old` (on the Mac, `P3`), the Mac's `P3` for its `P3.fresh` (3.12.2's first card was a fresh one), and
+  `P5c.first` (or the web's cold `P5c`) for `P5c.ahead`.
 - The iPhone runs were taken twice. The first sitting ran beside another project's jobs, each using a whole
   core; these are the second, with the Mac quiet. Most rows agree within 5% between the sittings. The ones that
   don't are the paths that end within a frame or two of a tap, which moved by a frame (17 ms) in both versions,
