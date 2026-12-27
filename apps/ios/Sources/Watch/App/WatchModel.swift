@@ -159,7 +159,7 @@ final class WatchModel {
             defer { if gen == session { signalling = false } }
             let loc = WidgetStore.location
             do {
-                let a = try await Api(token: token).step(trip: s.trip, to: to, dir: dir, lat: loc?.lat, lon: loc?.lon)
+                let a = try await Api(token: token).step(trip: s.trip, to: to, dir: dir, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
                 guard gen == session else { return }
                 if case .place(let key, _) = v, s.trip.hasPrefix("place:") || s.trip.hasPrefix("to:") {
                     placeAnswers[key] = a

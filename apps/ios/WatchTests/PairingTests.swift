@@ -18,6 +18,7 @@ private enum PairServer {
 
     private struct State: Sendable {
         var asked: [(line: String, token: String?)] = []
+        var stepBody: Data?
         var held: Set<String> = [pairing]
         var waiting: [(id: UUID, ask: String)] = []
         var replies: [UUID: Reply] = [:]
@@ -29,6 +30,7 @@ private enum PairServer {
 
     static func start() { state.withLock { $0 = State() } }
 
+    static var stepBody: Data? { state.withLock { $0.stepBody } }
     static var waiting: Int { state.withLock { $0.waiting.count } }
     static func asked(_ line: String) -> [String?] { state.withLock { $0.asked.filter { $0.line == line }.map(\.token) } }
 
@@ -53,6 +55,7 @@ private enum PairServer {
         let ask = line == next && request.url?.query?.contains("place=") == true ? favourite : line
         let holds = state.withLock { s in
             s.asked.append((line, token))
+            if line == step { s.stepBody = request.httpBody }
             let holds = s.held.contains(ask)
             if holds { s.waiting.append((id, ask)) }
             return holds
@@ -268,6 +271,19 @@ private enum PairServer {
     private func later() throws -> Step {
         try JSONDecoder().decode(
             Step.self, from: Data(#"{"trip":"place:home","earlierLabel":"Earlier","laterLabel":"Later","bestLabel":"Best"}"#.utf8))
+    }
+
+    @Test func aStepSendsThePlacesAgedAccuracy() async throws {
+        try await signedInWatch { model in
+            let anHourAgo = Date(timeIntervalSinceNow: -3_600)
+            WidgetStore.saveLocation(lat: 1.2927, lon: 103.7803, acc: 10, at: anHourAgo, savedAt: anHourAgo)
+            defer { WidgetStore.forgetLocation() }
+            model.step(try later(), to: nil, dir: "later")
+            #expect(await until { !model.signalling })
+            let body = try #require(PairServer.stepBody)
+            let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            #expect(try #require(sent["acc"] as? Int) >= 4_690)
+        }
     }
 
     @Test func aStepThatFailsSaysSoOnItsCard() async throws {
