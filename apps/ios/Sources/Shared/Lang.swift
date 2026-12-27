@@ -16,11 +16,20 @@ enum Lang {
         switch pref {
         case "zh": true
         case "en": false
-        default: Locale.preferredLanguages.first?.hasPrefix("zh") == true
+        default: systemZh
         }
     }
 
+    private static var systemZh: Bool { Locale.preferredLanguages.first?.hasPrefix("zh") == true }
+
     static var header: String { zh ? "zh-Hans" : "en" }
+
+    static func header(signedIn: Bool) -> String {
+        #if os(watchOS)
+            if signedIn { return systemZh ? "zh-Hans" : "en" }
+        #endif
+        return header
+    }
 
     static var locale: Locale { locale(on: .current) }
 

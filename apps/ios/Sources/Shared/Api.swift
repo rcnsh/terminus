@@ -349,7 +349,7 @@ struct Api: Sendable {
             req.httpMethod = method
             req.setValue("application/json", forHTTPHeaderField: "accept")
             req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
-            req.setValue(Lang.header, forHTTPHeaderField: "accept-language")
+            req.setValue(Lang.header(signedIn: token != nil), forHTTPHeaderField: "accept-language")
             if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization") }
             if let ifNoneMatch { req.setValue(ifNoneMatch, forHTTPHeaderField: "if-none-match") }
             if let ifMatch { req.setValue(ifMatch, forHTTPHeaderField: "if-match") }

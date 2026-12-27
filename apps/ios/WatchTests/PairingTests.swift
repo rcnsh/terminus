@@ -20,6 +20,8 @@ private enum PairServer {
     private struct State: Sendable {
         var asked: [(line: String, token: String?)] = []
         var stepBody: Data?
+        var languages: [String?] = []
+        var bodies: [String: String] = [:]
         var held: Set<String> = [pairing]
         var waiting: [(id: UUID, ask: String)] = []
         var replies: [UUID: Reply] = [:]
@@ -31,6 +33,7 @@ private enum PairServer {
 
     static func start() { state.withLock { $0 = State() } }
 
+    static var languages: [String?] { state.withLock { $0.languages } }
     static var stepBody: Data? { state.withLock { $0.stepBody } }
     static var waiting: Int { state.withLock { $0.waiting.count } }
     static func asked(_ line: String) -> [String?] { state.withLock { $0.asked.filter { $0.line == line }.map(\.token) } }
@@ -42,9 +45,13 @@ private enum PairServer {
         }
     }
 
-    private static func body(_ ask: String) -> String { ask == favourite ? home : "{}" }
+    private static func body(_ ask: String) -> String {
+        state.withLock { $0.bodies[ask] } ?? (ask == favourite ? home : "{}")
+    }
 
     static func answerPairing(_ status: Int, _ body: String) { answer(pairing, Reply(status: status, body: body)) }
+    static func reply(_ ask: String, _ body: String) { state.withLock { $0.bodies[ask] = body } }
+    static func refuse(_ ask: String) { answer(ask, Reply(status: 401, body: "{}")) }
     static func hold(_ ask: String) { state.withLock { _ = $0.held.insert(ask) } }
     static func lose(_ ask: String) { answer(ask, Reply(status: unreached, body: "")) }
     static func arrive(_ ask: String) { answer(ask, Reply(status: 200, body: body(ask))) }
@@ -56,6 +63,7 @@ private enum PairServer {
         let ask = line == next && request.url?.query?.contains("place=") == true ? favourite : line
         let holds = state.withLock { s in
             s.asked.append((line, token))
+            s.languages.append(request.value(forHTTPHeaderField: "accept-language"))
             if line == step { s.stepBody = request.httpBody }
             let holds = s.held.contains(ask)
             if holds { s.waiting.append((id, ask)) }
@@ -213,6 +221,7 @@ private enum PairServer {
         var card = try #require(raw["card"] as? [String: Any])
         edit(&card)
         raw["card"] = card
+        raw["asOf"] = ISO8601DateFormatter().string(from: ServerClock.now)
         WidgetStore.keep(try NextAnswer.decode(JSONSerialization.data(withJSONObject: raw)), at: Date(timeIntervalSinceNow: -3_600))
         model.reopened()
     }
@@ -256,6 +265,23 @@ private enum PairServer {
             PairServer.lose(next)
             await plan.value
             #expect(model.oldWords == L("These times are old"))
+        }
+    }
+
+    @Test func aFinishedDayIsGoneTheNextDay() async throws {
+        try await signedInWatch { model in
+            let (a, now) = try golden("rest")
+            func shows(_ now: Date) -> NowShows {
+                .of(nearby: false, answer: a, old: false, onPlan: true, paired: true, error: nil, loading: false, day: nil, now: now)
+            }
+            guard case .dayDone = shows(now) else {
+                Issue.record("not shown on its own day")
+                return
+            }
+            guard case .checking = shows(now.addingTimeInterval(24 * 3_600)) else {
+                Issue.record("yesterday's card is still shown")
+                return
+            }
         }
     }
 
@@ -324,6 +350,112 @@ private enum PairServer {
     private func later() throws -> Step {
         try JSONDecoder().decode(
             Step.self, from: Data(#"{"trip":"place:home","earlierLabel":"Earlier","laterLabel":"Later","bestLabel":"Best"}"#.utf8))
+    }
+
+    private func card(_ label: String) -> String {
+        #"{"label":"\#(label)","mode":"trip","places":[],"card":{"kind":"trip","title":"\#(label)"}}"#
+    }
+
+    @Test func aCardAskedForBeforeAStepDoesNotReplaceItsReply() async throws {
+        try await signedInWatch { model in
+            Kept.forget()
+            defer { Kept.forget() }
+            PairServer.reply(next, card("Old bus"))
+            PairServer.reply(step, card("New bus"))
+            PairServer.hold(next)
+            let plan = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            model.step(try later(), to: nil, dir: "later")
+            #expect(await until { !model.signalling })
+            #expect(model.plan?.label == "New bus")
+            PairServer.arrive(next)
+            await plan.value
+            #expect(model.plan?.label == "New bus")
+            #expect(WidgetStore.plan()?.0.label == "New bus")
+        }
+    }
+
+    @Test func aFavouriteAskedForBeforeAStepDoesNotReplaceItsReply() async throws {
+        try await signedInWatch { model in
+            PairServer.reply(favourite, card("Old bus"))
+            PairServer.reply(step, card("New bus"))
+            PairServer.hold(favourite)
+            model.choose(home)
+            let place = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            model.step(try later(), to: nil, dir: "later")
+            #expect(await until { !model.signalling })
+            #expect(model.answer?.label == "New bus")
+            PairServer.arrive(favourite)
+            await place.value
+            #expect(model.answer?.label == "New bus")
+        }
+    }
+
+    @Test func theButtonsWorkAgainAfterASignOutDuringAStep() async throws {
+        for signsOut in [true, false] {
+            try await signedInWatch { model in
+                PairServer.hold(step)
+                model.step(try later(), to: nil, dir: "later")
+                #expect(await until { PairServer.waiting == 1 })
+                #expect(model.signalling)
+                if signsOut { model.signOut() } else { PairServer.refuse(step) }
+                #expect(await until { !model.paired })
+                #expect(!model.signalling)
+            }
+        }
+    }
+
+    @Test func theButtonsWorkAgainAfterAPairingDuringAStep() async throws {
+        try await signedInWatch { model in
+            PairServer.hold(step)
+            model.step(try later(), to: nil, dir: "later")
+            #expect(await until { PairServer.waiting == 1 })
+            let paired = Task { await model.redeem(code("ABC234")) }
+            #expect(await until { PairServer.waiting == 2 })
+            PairServer.answerPairing(200, #"{"token":"new-token"}"#)
+            await paired.value
+            #expect(model.paired)
+            #expect(!model.signalling)
+        }
+    }
+
+    @Test func aSignedInWatchAsksInItsOwnLanguage() async throws {
+        let before = Lang.pref
+        defer { Lang.pref = before }
+        Lang.pref = "auto"
+        let own = Lang.header
+        for pinned in ["zh", "en"] {
+            Lang.pref = pinned
+            try await signedInWatch { model in
+                model.choose(home)
+                await model.load()
+                #expect(PairServer.languages == [own])
+                #expect(Lang.zh == (pinned == "zh"))
+            }
+        }
+        Lang.pref = "zh"
+        #expect(Lang.header(signedIn: false) == "zh-Hans")
+    }
+
+    private func stopImage(_ model: WatchModel, _ destinations: [String]) async throws -> Data {
+        let rows = destinations.map { #"{"svc":"151","etaS":300,"quality":"live","running":true,"dest":"\#($0)","towards":["\#($0)"]}"# }
+        PairServer.reply(
+            nearby,
+            #"{"stops":[{"stop":{"code":"16009","name":"16009"},"walkS":60,"available":true,"board":[\#(rows.joined(separator: ","))]}]}"#)
+        model.choose(.nearby)
+        await model.load()
+        #expect(model.nearby?.first?.board.count == destinations.count)
+        let list = NearbyList(now: try #require(model.nearbyAt)).frame(width: 180).environment(model)
+        return try #require(ImageRenderer(content: list).uiImage?.pngData())
+    }
+
+    @Test func bothRowsOfOneServiceAreDrawn() async throws {
+        try await signedInWatch { model in
+            let both = try await stopImage(model, ["Hougang", "Bukit Merah"])
+            let first = try await stopImage(model, ["Hougang", "Hougang"])
+            #expect(both != first)
+        }
     }
 
     @Test func aStepSendsThePlacesAgedAccuracy() async throws {
