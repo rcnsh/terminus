@@ -130,3 +130,37 @@ test('a day of D1 failing: the dashboard still hears of every cron step that fai
     'the most first',
   );
 });
+
+const analyticsOf = async (rowsFor, kv = {}) => {
+  const ask = async (_url, { body }) => {
+    const most = Number(/LIMIT (\d+)/.exec(body)?.[1] ?? Infinity);
+    return Response.json({ data: rowsFor(body).slice(0, most) });
+  };
+  const { analytics } = await adminStats({ KV: makeKV(kv), ANALYTICS_TOKEN: 't', CF_ACCOUNT_ID: 'a' }, Date.now(), ask);
+  return analytics;
+};
+
+test('the week’s crashes past the 25 listed are added up by platform, without the dismissed ones', async () => {
+  const last = '2026-10-20 10:00:00';
+  const all = Array.from({ length: 130 }, (_, i) => ({
+    fingerprint: (1000 + i).toString(16).padStart(12, '0'),
+    platform: i < 120 ? 'android' : 'ios',
+    n: String(200 - i),
+    fatal: i < 120 ? '0' : '2',
+    last,
+  }));
+  const dismissed = Object.fromEntries([0, 129].map((i) => [all[i].fingerprint, Date.parse('2026-10-21T00:00:00Z')]));
+  const { appErrors, appErrorsUnlisted } = await analyticsOf(
+    (body) => {
+      if (!body.includes(`${COL.apperror.fingerprint} AS fingerprint`) || body.includes('AS version')) return [];
+      return body.includes('AS stack') ? all.map((r) => ({ ...r, type: 'E', message: 'm', stack: 's' })) : all;
+    },
+    { 'config:crashes:dismissed': dismissed },
+  );
+  const counted = (from, to) => all.slice(from, to).reduce((t, r) => t + Number(r.n), 0);
+  assert.equal(appErrors.length, 25);
+  assert.deepEqual(appErrorsUnlisted, [
+    { platform: 'android', errors: 94, n: counted(26, 120), fatal: 0 },
+    { platform: 'ios', errors: 9, n: counted(120, 129), fatal: 18 },
+  ]);
+});
