@@ -115,7 +115,7 @@ A live time from a feed answer that has aged a few minutes.
 _Avoid_: old, cached
 
 **Estimate**:
-A shuttle time not taken from any bus in the feed, guessed from the headway and shown with "~". After a live bus it is a headway later; with no bus to go on, it stands for a bus due somewhere within one headway (from when you can be at the stop, or from when the service starts), so the card shows the middle of that headway and the leave-by plans on its end.
+A shuttle time not taken from any bus in the feed, guessed from the headway and shown with "~". After a live bus it is a headway later; with no bus to go on, it stands for a bus due somewhere within one headway (from when you can be at the stop, or from when the service starts), so the card shows the middle of that headway. A class's leave-by allows for all of it: you're at the stop when it starts and still in time if the bus comes at its end.
 _Avoid_: scheduled, timetable estimate, guess
 
 **Timetabled**:
@@ -130,7 +130,7 @@ _Avoid_: unknown, offline
 No bus is left to catch: the services have stopped for the day.
 
 **Crowding**:
-How full a bus is: Seats, Busy or Packed.
+How full a bus is. The card says Crowding: low, medium or high; boards and the map say Seats, Busy or Packed.
 _Avoid_: load, capacity, crowd level, full
 
 ## Answers
@@ -205,7 +205,7 @@ One of up to three stops the user boards at near where they live.
 _Avoid_: home, home address
 
 **Destination**:
-Anywhere a trip can go: a stop, a building, a room, a landmark or a residence.
+Anywhere a trip can go: a stop, a building, a room or a landmark.
 _Avoid_: target, place, to
 
 **Building**:
@@ -330,7 +330,7 @@ Everything terminus keeps for one person: their profile, devices and trip histor
 _Avoid_: user (in copy), person
 
 **Anonymous account**:
-An account with no email, made when an app first opens or a browser chooses to go without one.
+An account with no email, made when someone chooses to start without one, in an app or a browser.
 _Avoid_: guest, anon user
 
 **Profile**:
@@ -350,7 +350,7 @@ The short code in a sign-in email, typed to sign in.
 _Avoid_: OTP, verification code, magic code
 
 **Sign-in link**:
-The link in a sign-in email that signs in by being opened.
+The link in a sign-in email. It opens a page whose Sign in button signs that browser in.
 _Avoid_: magic link
 
 **App sign-in**:
@@ -400,8 +400,8 @@ timetable 课表, class 课, favourite 收藏, Today 今天, Nearby 附近, widg
 小组件, Settings 设置, sign in 登录, sign out 退出登录, device 设备, pair 配对,
 sign-in code 验证码, pairing code 配对代码, expired (a code, link or request)
 失效, service 线路 (a drawn route line or walking directions 路线), timetabled
-(a public bus's LTA timetable time) 按时刻表, home stop 家附近的车站, shuttle
-校园巴士, public bus 公共巴士, fare 车费, account 账户, trip 行程, location (the
+(a public bus's LTA timetable time) 估计, as for an estimate, home stop
+家附近的车站, shuttle 校园巴士, public bus 公共巴士, fare 车费, account 账户, trip 行程, location (the
 setting) 定位 (where you are 位置), a bus that's often packed 很挤, crowding
 拥挤程度 (low 低, medium 中, high 高; on a board Seats 有座位, Busy 有点挤,
 Packed 很挤), estimate 估计, live 实时, change (buses) 换乘, an email address
