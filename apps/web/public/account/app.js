@@ -55,7 +55,10 @@ const NEXT = params.get('next') === '/app/' ? '/app/' : null;
 const ADD = params.get('add') === '1';
 
 const page = store({ view: 'loading', me: null, adding: false, error: null });
-page.subscribe(({ me }) => me && showAccountOf(me));
+let shownMe = null;
+page.subscribe(({ me }) => {
+  if (me && me !== shownMe) showAccountOf((shownMe = me));
+});
 const account = store({ status: 'ready' });
 let hasHeldAccount = false;
 let hasEnded = false;

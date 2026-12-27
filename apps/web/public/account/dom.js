@@ -153,9 +153,9 @@ export async function send(path, options) {
 
 const ACCOUNT_KEY = 'terminus.account';
 const ACCOUNT_HEADER = 'x-terminus-account';
-const WHO_WAIT_MS = 10_000;
 let shown;
 let said;
+let isTold = false;
 let asking = null;
 export const onOtherAccount = { run: () => {} };
 
@@ -169,7 +169,7 @@ function askingWho() {
   if (shown !== undefined || asking) return;
   let heard;
   const answer = new Promise((done) => (heard = done));
-  asking = { answer, heard, timer: setTimeout(heardWho, WHO_WAIT_MS) };
+  asking = { answer, heard, timer: setTimeout(heardWho, SEND_TIMEOUT_MS) };
 }
 
 function show(account, words) {
@@ -177,7 +177,7 @@ function show(account, words) {
   heardWho();
   if (words === said) return;
   said = words;
-  if ((local.get(ACCOUNT_KEY) ?? '') !== words) local.set(ACCOUNT_KEY, words);
+  isTold = local.get(ACCOUNT_KEY) === words || local.set(ACCOUNT_KEY, words);
 }
 
 export const showNobody = () => show(null, '');
@@ -187,9 +187,11 @@ export function showAccountOf(me) {
   heardWho();
 }
 
-globalThis.window?.addEventListener?.('storage', (e) => {
-  if (e.key === ACCOUNT_KEY && said !== undefined && (e.newValue ?? '') !== said) onOtherAccount.run(said);
-});
+function heardFromTabs(words) {
+  if (isTold && said !== undefined && words !== null && words !== said) onOtherAccount.run(said);
+}
+globalThis.window?.addEventListener?.('storage', (e) => e.key === ACCOUNT_KEY && heardFromTabs(e.newValue));
+globalThis.document?.addEventListener('visibilitychange', () => document.hidden || heardFromTabs(local.get(ACCOUNT_KEY)));
 
 const isWhoAsk = (path, method) => method === 'GET' && path === '/api/me';
 const namesAccount = (path, method) => !isWhoAsk(path, method) && /^\/api\/(me|auth)(\/|\?|$)/.test(path);

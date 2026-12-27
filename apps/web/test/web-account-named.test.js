@@ -115,9 +115,31 @@ test('another tab that shows a different account, or the same one with an email 
   assert.equal(await moved(), 0);
   says('terminus.account', 'shown+');
   says('terminus.account', 'other');
-  says('terminus.account', null);
+  says('terminus.account', '');
   assert.equal(await moved(), 3);
+  says('terminus.account', null);
+  assert.equal(await moved(), 0, 'storage that was cleared says nothing about who is signed in');
   showAccountOf(null);
   says('terminus.account', 'other');
   assert.equal(await moved(), 0, 'a page that does not know yet finds out for itself');
+});
+
+test('a page that missed what another tab said sees it when it is shown again, and a browser that keeps nothing is not asked', async () => {
+  const shownAgain = () => document.dispatchEvent(new Event('visibilitychange'));
+  showAccountOf({ accountTag: 'shown' });
+  shownAgain();
+  assert.equal(await moved(), 0);
+  localStorage.setItem('terminus.account', 'other+');
+  shownAgain();
+  assert.equal(await moved(), 1);
+
+  const { setItem } = localStorage;
+  localStorage.setItem = () => {
+    throw new DOMException('Quota exceeded.', 'QuotaExceededError');
+  };
+  showAccountOf({ accountTag: 'unsaid' });
+  shownAgain();
+  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: 'other+' }));
+  assert.equal(await moved(), 0, 'what is kept there is not what this page said');
+  localStorage.setItem = setItem;
 });
