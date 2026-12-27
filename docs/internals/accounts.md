@@ -138,20 +138,23 @@ still in progress when the rider went back.
 
 Keep setup progress separate from the server’s onboarding decision.
 Even saving a clock preference makes `/api/me` stop suggesting setup.
-On the web, only restore a tab’s progress for the same session. Another
-tab can change the sign-in cookie without clearing this tab’s storage.
 
-Email sign-in waits for account creation, timetable imports and profile
-saves before [merging setups](#which-setup-survives). If creation fails,
-sign-in proceeds without an anonymous token. A failed import leaves the
-token intact. A failed save stops sign-in so unsaved answers aren't lost.
-Keep the [creation limits](#ways-in) separate so a 429 still lets the
-rider sign in or pair.
+| Client | Restoring anonymous setup |
+| --- | --- |
+| [Android](../../apps/android/app/src/test/java/sh/rcn/terminus/phone/SignInTest.kt) | Restore the saved pause and whether the rider has answers. |
+| [iPhone](../../apps/ios/Tests/SetupTests.swift) | Restore a pause only if it belongs to the current anonymous account. |
+| [Web](../../apps/web/test/web-start.test.js) | Reload restores active or paused status only for the same session. Another tab can change the cookie. |
 
-On phones, pairing keeps the other account's setup. Ask before discarding
-local answers. Once the new token is stored, the phone asks
-`/api/auth/app/merge` to remove the anonymous account. If that fails,
-the [60-day sweep](#deletion-and-retention) handles it.
+**Signing in** waits for creation, imports and saves before
+[merging](#which-setup-survives). If creation fails, proceed without a
+token. If import fails, keep the token. If saving fails, stop to protect
+unsaved answers. A [creation limit](#ways-in) must still allow sign-in
+and pairing.
+
+**Pairing a phone** keeps the other account’s setup. Confirm before
+discarding answers. Store the new token before calling `/api/auth/app/merge`
+to remove the anonymous account. The [60-day sweep](#deletion-and-retention)
+covers failures.
 
 ## Pairing and ownership
 

@@ -227,48 +227,23 @@ for rails, panes and compact headers.
 
 ### Setup and sheet motion
 
-[Motion](../../docs/guides/motion.md) has the timings shared with the web
-and iPhone. `SetupMotion` holds them in plain Kotlin. A `Piece` says how far
-along it is at a time in milliseconds.
+Follow the [shared motion rules](../../docs/guides/motion.md).
 
-- **One clock.** `Moves` runs the current move. Pieces read it while drawing
-  in a `graphicsLayer`, so moving recomposes nothing. Starting the next move
-  puts the last one at its end.
-- **The new screen draws in its usual frame.** `App` names the screen
-  (`Showing`) and starts the move (`SetupMotion.between`) in the composition
-  that draws it. The waits `start_tap_next_screen`, `onboarding_step` and
-  `onboarding_first_card` therefore keep their meaning. That frame draws two
-  screens ([measured cost](../../docs/reports/performance/README.md#setup-motion-on-android)).
-- **The old screen** stays composed until it is gone (`Moves.leaving`), with
-  its last values and no input. A tap on one leaving over the new screen,
-  as with Back from sign-in or pairing, ends the move. A part made `inert`
-  gives up focus only if it holds it, so the next step's heading keeps the
-  focus it asks for.
-- **The welcome screen ignores the keyboard.** Sign-in and pairing open it
-  while the welcome screen is still drawn, so padding that includes the
-  keyboard (`safeDrawingPadding`) would squeeze it mid-slide.
-- **Backgrounds.** The tabs' `Scaffold` has none, so the leaving screen shows
-  under Now. The `Surface` behind every screen supplies the page colour.
-- **Setup's buttons** are one row outside the steps in `OnboardingScreen`.
-  The current step supplies its label and look through `StepBar`.
-- **What starts no move.** The last screen is remembered, not saved, so a
-  launch, a restored process and a recreated activity (a new language or
-  text size) stay still. A resized window is handled in place and a move
-  carries on. Phones under 600 wide stay upright. Adding an email from
-  Settings, giving up a sign-in, signing out, opening setup from the tabs
-  and ending setup on another tab are cuts. So is everything with animations
-  off (`animationsOff()`).
-- **In a wide window** the road's bus is cut off at the sky's leading edge
-  until it drives in, because the rail sits beside the sky.
-- **The map's sheet** (`ui/OpenSheets.kt`). The last stop or bus stays drawn
-  while leaving (`drawn`). Each opening is a new sheet (`opened`), so one
-  opened during the slide starts afresh. One dragged off is already below
-  the edge and isn't seen leaving. A leaving sheet, like the closing
-  Elsewhere search, takes no taps or keys and is hidden from TalkBack
-  (`outOfReach`).
-- **Today's rows** (`ui/TodaySlots.kt`). A removed class and its Undo line
-  share one slot, so one fades into the other in place. An expired line
-  stays in the list as `folding` until it has shrunk away.
+- Draw the new screen in the first frame so the [setup measurements](../../docs/reports/performance/README.md#setup-motion-on-android)
+  still include it. Read the `Moves` clock in `graphicsLayer` to avoid
+  recomposing the screen every frame.
+- Keep the outgoing screen’s last values until it leaves. Put the
+  background behind both screens. Exclude keyboard padding on Welcome
+  so opening the sign-in keyboard cannot squeeze it mid-slide.
+- Clear focus only if the outgoing view owns it. Otherwise the new
+  heading loses focus. Keep the step buttons outside the moving content.
+- Remember the previous screen in memory only. Activity recreation
+  must not replay the entrance. A resize during a move should carry on.
+- [OpenSheets](app/src/main/java/sh/rcn/terminus/ui/OpenSheets.kt) gives
+  each opening its own identity. A late dismissal must never close a
+  newly opened sheet. Skip the exit slide after dragging it off screen.
+- [TodaySlots](app/src/main/java/sh/rcn/terminus/ui/TodaySlots.kt) keeps
+  a class and its Undo line in one slot until the line folds away.
 
 ### Permissions and account changes
 

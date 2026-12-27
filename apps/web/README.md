@@ -65,37 +65,22 @@ timetable import at once. All use `LinkField` in
 
 ### Setup and sheet motion
 
-[Motion](../../docs/guides/motion.md) has the timings shared with the phones.
-[motion.js](public/assets/motion.js) plays them as Web Animations.
+Follow the [shared motion rules](../../docs/guides/motion.md).
 
-**What leaves is a copy**, inert and without ids, removed once it has moved
-off. For the form or step, `ghostOf` copies it just before Preact replaces
-it and the copy goes on `body`. For the map's sheet, `sink` makes its own
-as Preact takes the sheet out.
-
-**Back in setup.** Give each step a history entry so Back returns to
-the previous step. Forward must not bypass a step’s validation.
-Clear old steps when starting or leaving setup so
-Back from the app cannot reopen them after a reload.
-
-**From setup to Now.** This crosses to another page. Account leaves
-`terminus.arriving` in the tab's `sessionStorage`, read once and good for
-10 s. Set it only when setup has just ended or a code has just signed
-someone in. The landing page's Web tile and an emailed link opened in a new
-tab also pass through Account, but no screen was left behind, so they open
-like any other visit. The app starts every piece on one page clock. For
-1.3 s a piece drawn late, such as the card replacing its skeleton, joins at
-the point the others have reached.
-
-**The step line.** Its marker sits in a box two thirds of the line wide,
-moved by its own width. Keep `overflow-x: clip` on the line. Without it
-a finger can drag the page sideways.
-
-**The map's sheet.** `rise` and `sink` in [map.js](public/app/map.js) slide
-it. A leaving copy starts from where a drag or unfinished slide left the
-sheet. When a bus's sheet becomes a stop's, both happen in one draw and
-`isSwap` skips the slide. Measure what the camera must clear with `atRest`,
-never mid-slide. See [web-map-start.test.js](test/web-map-start.test.js).
+- **Outgoing views.** [ghostOf](public/assets/motion.js) copies a form or
+  step just before Preact replaces it. The copy on `body` is inert, has
+  no IDs and disappears when the animation ends.
+- **History.** Give each step an entry. Forward must respect validation.
+  Clear old steps on entry and exit so Back cannot reopen finished setup.
+- **Crossing pages.** Account sets `terminus.arriving` in tab storage only
+  after setup or code sign-in. Consume it once within 10 seconds. A fresh
+  visit through Account or an emailed link in another tab skips the
+  entrance. Late content joins the same animation clock.
+- **Step marker.** Keep `overflow-x: clip` so moving the marker cannot
+  make the page scroll sideways.
+- **Map.** [sink](public/app/map.js) copies the sheet where a drag or slide
+  left it. Measure camera clearance at rest. Check [sheet swaps](test/web-map-start.test.js)
+  for an unwanted second slide.
 
 ## Add a component
 
