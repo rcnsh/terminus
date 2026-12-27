@@ -135,6 +135,7 @@ export async function answerFor(
   const walkEndS = walk?.endS ?? endWalkFromS(input);
   const answer = buildAnswer({
     options,
+    noRoute: !transfers.routes.length && cands.every((c) => !c.legs.length),
     alt,
     fallbackStop,
     nearestStop: nearestStop(graph, input.lat, input.lon),

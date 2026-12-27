@@ -390,7 +390,7 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     let stale = try #require(m.plan?.card?.staleAt.flatMap(parseISODate))
     for error in [nil, "Offline"] {
         m.error = error
-        #expect(m.menuTitle(at: stale.addingTimeInterval(-1)) == "Leave 09:36")
+        #expect(m.menuTitle(at: stale.addingTimeInterval(-1)) == "Leave ~09:36")
         #expect(m.menuTitle(at: stale) == nil)
     }
 }

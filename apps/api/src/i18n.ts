@@ -95,6 +95,8 @@ const en = {
   walkLabel: ((t: string) => `Walk · ${t}`) as Fn<[string]>,
   noBusWalk: ((t: string) => `No bus · walk ${t}`) as Fn<[string]>,
   servicesEnded: 'Services ended for the night',
+  noBusThere: 'No bus goes there from here',
+  noBusWalkTo: ((t: string, dest: string | null) => `No bus goes there · ${t} walk to ${dest ?? 'there'}`) as Fn<[string, string | null]>,
   isAWalk: ((dest: string | null, t: string) => `${dest ?? 'It'} is a ${t} walk`) as Fn<[string | null, string]>,
   endedWalkTo: ((t: string, dest: string | null) => `Services ended · ${t} walk to ${dest ?? 'there'}`) as Fn<[string, string | null]>,
   busNoLive: ((svc: string) => `${svc} has no live times`) as Fn<[string]>,
@@ -156,6 +158,7 @@ const en = {
   svcFrom: ((svc: string, stop: string) => `${svc} from ${stop}`) as Fn<[string, string]>,
   walk: 'walk',
   leaveGlance: ((t: string) => `Leave ${t}`) as Fn<[string]>,
+  leaveGlanceShort: ((t: string) => `By ${t}`) as Fn<[string]>,
   svcAtStop: ((svc: string, t: string | null, stop: string) => `${svc} ${t ? `${t} ` : ''}at ${stop}`) as Fn<
     [string, string | null, string]
   >,
@@ -430,6 +433,8 @@ const zh: Msgs = {
   walkLabel: (t) => `步行 · ${t}`,
   noBusWalk: (t) => zs`无巴士 · 步行${t}`,
   servicesEnded: '今晚已停运',
+  noBusThere: '这里没有巴士前往目的地',
+  noBusWalkTo: (t, dest) => (dest ? zs`没有巴士前往 · 步行${t}${zhTo(dest)}` : zs`没有巴士前往 · 步行${t}`),
   isAWalk: (dest, t) => (dest ? zs`步行${t}${zhTo(dest)}` : zs`步行${t}`),
   endedWalkTo: (t, dest) => (dest ? zs`已停运 · 步行${t}${zhTo(dest)}` : zs`已停运 · 步行${t}`),
   busNoLive: (svc) => zs`${svc}暂无实时时间`,
@@ -486,6 +491,7 @@ const zh: Msgs = {
   svcFrom: (svc, stop) => zs`在${stop}搭${svc}`,
   walk: '步行',
   leaveGlance: (t) => zs`${t}出发`,
+  leaveGlanceShort: (t) => zs`${t}走`,
   svcAtStop: (svc, t, stop) => zs`在${stop}搭${t ? zs`${t}的` : ''}${svc}`,
   walkThereNow: '现在走过去',
   walkNow: '现在走',

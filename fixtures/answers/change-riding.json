@@ -51,7 +51,7 @@
     "estimate": null,
     "phase": "riding",
     "phaseText": "On the bus",
-    "glance": "Off 09:38",
+    "glance": "Off ~09:38",
     "line": "On the R2 · change at Kent Vale ~09:38 to P",
     "actions": [],
     "warning": null,
@@ -101,6 +101,7 @@
       ],
       "board": "2026-08-27T01:26:00Z",
       "arrive": "2026-08-27T01:38:40Z",
+      "estimated": true,
       "change": {
         "svc": "P",
         "color": "#8a939c",

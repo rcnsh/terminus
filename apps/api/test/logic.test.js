@@ -39,6 +39,7 @@ import {
 } from '../src/feeds/fms.ts';
 import { buildAnswer, clampLabel, mins, shortStop, walkVerdict } from '../src/answer/format.ts';
 import { LABEL_MAX, PUBLIC, WALK } from '../src/config.ts';
+import { withLang } from '../src/i18n.ts';
 import { apiKeyHeaders, authUrl, extractSession, jwtExpMs, jwtLifeMs, proxyHeaders } from '../src/feeds/auth.ts';
 import { GRAPH as BUNDLED_GRAPH } from '../src/answer/graph.ts';
 
@@ -436,6 +437,33 @@ test('label is never longer than 40 characters', () => {
   assert.equal(clampLabel('x'.repeat(80)).length, LABEL_MAX);
 });
 
+test('an estimated or old time under a minute is "~1 min" in the label, the alternative and the detail', () => {
+  const said = (best, alt) =>
+    buildAnswer({
+      options: [best],
+      alt,
+      fallbackStop: best.stop,
+      nearestStop: null,
+      destLabel: 'UTown',
+      walkAllS: null,
+      confidence: 1,
+      arrivals: [],
+      nowMs: NOW,
+    });
+  const guess = said(opt({ quality: 'scheduled', boardS: 20 }), opt({ svc: 'A1', quality: 'scheduled', boardS: 20 }));
+  assert.equal(guess.label, 'D2 · ~1 min');
+  assert.match(guess.alt, /^A1 · ~1 min · /);
+  assert.match(guess.detail, / · or A1 in ~1 min$/);
+  const old = said(opt({ quality: 'stale', boardS: 20, fetchedAt: NOW - 3 * 60_000 }), null);
+  assert.equal(old.label, 'D2 · 1 min (3 min ago)');
+  const live = said(opt({ boardS: 20 }), opt({ svc: 'A1', boardS: 20 }));
+  assert.equal(live.label, 'D2 · now');
+  assert.match(live.detail, / · or A1 now$/);
+  const zh = withLang('zh', () => said(opt({ quality: 'scheduled', boardS: 20 }), opt({ svc: 'A1', quality: 'scheduled', boardS: 20 })));
+  assert.equal(zh.label, 'D2 · 约 1 分钟');
+  assert.match(zh.detail, /或 A1，约 1 分钟后$/);
+});
+
 function buildLabelOf(o) {
   return buildAnswer({
     options: [o],
@@ -570,7 +598,6 @@ test('a stale stop marks every option stale and keeps the original timestamp', (
 });
 
 test('a stale answer under a minute old never reads "0 min old"', async () => {
-  const { withLang } = await import('../src/i18n.ts');
   const fetchedAt = NOW - 20_000;
   const cands = candidateStops(GRAPH, { lat: null, lon: null, to: 'COM3', originCode: 'PGP' });
   const options = scoreOptions(

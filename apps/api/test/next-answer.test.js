@@ -278,6 +278,21 @@ test('a leave-by from a stale feed is not shown as live', () => {
   assert.equal(noClass.stale, true);
 });
 
+test('with an empty board and no class, only a bus after a listed one gets a leave-by', () => {
+  const now = at('2026-08-27T14:00');
+  const cands = candidateStops(GRAPH, FROM_PGP);
+  const leaveOn = (rows) => {
+    const byStop = boards(codesOf(cands), now, rows);
+    const options = scoreOptions(GRAPH, cands, byStop, now).filter((o) => o.svc === 'D2');
+    assert.equal(options[0].quality, 'scheduled');
+    return leaveBy({ options, candidates: cands, byStop, graph: GRAPH, arriveBy: null, walkAllS: null, nowMs: now });
+  };
+  assert.equal(leaveOn({}), null);
+  const after = leaveOn({ PGP: [{ svc: 'D2', etaS: 200 }] });
+  assert.equal(after.estimated, true);
+  assert.equal(Date.parse(after.at), Date.parse(after.board) - 320_000);
+});
+
 test("a timetabled public bus in a class's leave-by is an estimate", () => {
   const now = at('2026-08-27T09:00');
   const input = { lat: 1.293619, lon: 103.771475, to: 'IT', originCode: null };

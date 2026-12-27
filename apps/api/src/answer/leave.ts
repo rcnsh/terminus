@@ -5,7 +5,7 @@ import { type Departure, type ServiceBoard, departuresFrom, headwayMs, nextDepar
 import { serviceResumesAt } from './hours.ts';
 import { isPublic, svcName } from './public.ts';
 import { ON_TIME_SLACK_S } from '../timetable/profile.ts';
-import { busChange, isoSeconds, shortStop } from './format.ts';
+import { busChange, isoSeconds, paidOf, shortStop } from './format.ts';
 import { type CrowdRisk, OFTEN_PACKED } from './crowd.ts';
 import { m } from '../i18n.ts';
 
@@ -46,8 +46,6 @@ interface Leg {
 }
 
 const fareMs = (leg: { paid?: true }) => (leg.paid ? PUBLIC.fareWorthS * 1000 : 0);
-const paidOf = (leg: { svc: string; paid?: true }) =>
-  leg.paid ? { paid: true as const, ...(leg.svc !== svcName(leg.svc) ? { route: leg.svc } : {}) } : {};
 
 const venueWalkOf = (arriveBy: ArriveBy, leg: Leg) => arriveBy.walkByStopS?.[leg.to?.code ?? ''] ?? arriveBy.venueWalkS;
 
@@ -79,7 +77,7 @@ export function leaveBy(f: LeaveInput): Leave | null {
   if (!f.arriveBy) {
     const b = f.options[0];
     if (!b || b.quality === 'unknown') return null;
-    const at = b.fromMs + b.boardS * 1000 - walkMs(b);
+    const at = b.fromMs + (b.boardFromS ?? b.boardS) * 1000 - walkMs(b);
     if (at - f.nowMs < NOW_S * 1000) return null;
     const endWalkS = f.endWalk?.(b) ?? 0;
     return {

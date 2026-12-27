@@ -485,8 +485,9 @@ test('the way home on a public bus is warned of its last bus, as a shuttle is', 
   assert.equal((await call('/api/me/profile', { method: 'PUT', headers: { cookie, ...json }, body: JSON.stringify(profile) })).status, 200);
   const next = await call(`/api/me/next?lat=${AT_IT.lat}&lon=${AT_IT.lon}`, { headers: { cookie } }).then((r) => r.json());
   assert.equal(next.dest.why, 'home');
-  assert.equal(next.leave.svc, '95');
-  assert.equal(next.leave.paid, true);
+  assert.equal(next.leave, null, 'the next 95 may come at once: go now');
+  assert.equal(next.bus.svc, '95');
+  assert.equal(next.bus.paid, true);
   assert.equal(inService(GRAPH_PUBLIC, '95', late + 19 * 60_000), true);
   assert.equal(inService(GRAPH_PUBLIC, '95', late + 20 * 60_000), false);
   assert.equal(next.warning, 'Last 95 from IT in 20 min');
@@ -499,7 +500,7 @@ test('the way home on a public bus is warned of its last bus, as a shuttle is', 
   const twoWay = { home: { stops: ['CG'] }, publicBuses: true };
   assert.equal((await call('/api/me/profile', { method: 'PUT', headers: { cookie, ...json }, body: JSON.stringify(twoWay) })).status, 200);
   const cg = await call(`/api/me/next?lat=${AT_IT.lat}&lon=${AT_IT.lon}`, { headers: { cookie } }).then((r) => r.json());
-  assert.deepEqual([cg.leave.svc, cg.leave.route], ['151', '151/2']);
+  assert.deepEqual([cg.bus.svc, cg.bus.route], ['151', '151/2']);
   assert.equal(pub.serviceHours['151/2'].weekday[1], '23:00');
   assert.equal(cg.warning, 'Last 151 from IT in 25 min');
 });

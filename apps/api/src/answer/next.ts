@@ -28,7 +28,7 @@ import { GRAPH } from './graph.ts';
 import { haversineM } from '../geo.ts';
 import { clockAt, clockMin, slackText } from '../clock.ts';
 import { sgt } from '../config.ts';
-import { blankAnswer, isoSeconds, mins, shortStop } from './format.ts';
+import { blankAnswer, clampLabel, etaText, isoSeconds, shortStop } from './format.ts';
 import { landmark, targetStops } from './landmarks.ts';
 import { atHome } from './residences.ts';
 import { footM, paceSpeed } from './walk.ts';
@@ -301,9 +301,12 @@ export async function tripAnswer(
   };
   const answer = await deps.answerFor(env, ctx, input, dest.label, nowMs);
   const offWalkS = offWalk(walks, answer.leave?.toCode);
-  const timing = dest.trip
-    ? timingFor(answer.arriveAt, dest.trip, offWalkS ?? venueWalkS, nowMs, h12, answer.leave?.estimated === true)
-    : null;
+  const onFoot = answer.foot && venueWalkS <= MAX_VENUE_WALK_S ? isoSeconds(nowMs + answer.foot.s * 1000) : null;
+  const timing = !dest.trip
+    ? null
+    : onFoot
+      ? timingFor(onFoot, dest.trip, 0, nowMs, h12)
+      : timingFor(answer.arriveAt, dest.trip, offWalkS ?? venueWalkS, nowMs, h12, answer.leave?.estimated === true);
   const endWalkSOff = offWalkS ?? endWalkS;
   const endWalk = endWalkSOff > 0 ? { endWalk: { s: endWalkSOff, inLeave: input.arriveBy != null } } : {};
   return { ...answer, mode: 'trip', dest: destOf(dest), timing, places, ...endWalk };
@@ -314,7 +317,7 @@ function onCampus(lat: number, lon: number): boolean {
 }
 
 function lastBusWarning(a: MeAnswer, nowMs: number): string | null {
-  const l = a.leave;
+  const l = a.leave ?? a.bus;
   if (!l?.svc || !l.stop) return null;
   const buses = [
     { svc: l.svc, route: l.route ?? l.svc, stop: l.stop, graph: busGraph(l) },
@@ -421,7 +424,7 @@ function ridingAnswer(nowMs: number, dest: Dest, b: Plan, live: boolean, places:
 function changeAnswer(nowMs: number, dest: Dest, b: Plan, live: boolean, places: PlaceChip[], h12: boolean, profile: Profile): MeAnswer {
   const c = b.change!;
   const boardMs = c.board ? Date.parse(c.board) : nowMs;
-  const wait = mins(Math.max(0, (boardMs - nowMs) / 1000));
+  const wait = etaText(Math.max(0, (boardMs - nowMs) / 1000), live ? 'live' : 'scheduled');
   const end = c.arrive;
   const parts = [m().changeCap(offStop(b) ?? c.stop)];
   if (end) parts.push(m().arriveAt(roughClock(Date.parse(end), live && !c.estimated, h12)));
@@ -429,7 +432,7 @@ function changeAnswer(nowMs: number, dest: Dest, b: Plan, live: boolean, places:
   if (words) parts.push(words);
   const stop = indexGraph(GRAPH).byCode.get(c.stopCode ?? '');
   return {
-    ...blankAnswer(nowMs, `${c.svc} · ${live ? wait : m().approx(wait)}`, parts.join(' · ')),
+    ...blankAnswer(nowMs, `${c.svc} · ${wait}`, parts.join(' · ')),
     stop: { code: c.stopCode ?? '', name: stop?.name ?? c.stop, confidence: 0.9 },
     quality: live ? 'live' : 'scheduled',
     departsAt: c.board,
@@ -481,7 +484,7 @@ function thereAnswer(
   const end = dest.trip?.endMin !== undefined ? endOf(dest.trip) : undefined;
   const early = dest.trip && sgt(nowMs).minutes < dest.trip.arriveByMin;
   const place = !dest.trip || dest.trip.place;
-  const label = early ? m().youreThere : place ? m().atPlace(dest.label) : m().inClass(dest.trip!.label);
+  const label = clampLabel(early ? m().youreThere : place ? m().atPlace(dest.label) : m().inClass(dest.trip!.label));
   const when = early
     ? place
       ? m().atPlace(dest.label)

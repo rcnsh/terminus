@@ -34,20 +34,7 @@
     "estimated": true,
     "toStop": "KR MRT"
   },
-  "leave": {
-    "at": "2026-08-27T01:06:00Z",
-    "estimated": true,
-    "svc": "A1",
-    "stop": "PGP",
-    "stopCode": "PGP",
-    "board": "2026-08-27T01:11:20Z",
-    "arrive": "2026-08-27T01:12:55Z",
-    "note": null,
-    "walkS": 300,
-    "rideS": 95,
-    "toStop": "KR MRT",
-    "toCode": "KR-MRT"
-  },
+  "leave": null,
   "steps": {
     "trip": "place:mrt",
     "earlier": null,
@@ -81,8 +68,8 @@
     "staleAt": "2026-08-27T01:11:50Z",
     "crowd": null,
     "quality": "估计时间",
-    "leaveBy": "约 09:06 前出发",
-    "leaveVia": "在 PGP 搭约 09:11 的 A1",
+    "leaveBy": null,
+    "leaveVia": null,
     "catch": null,
     "arrive": null,
     "catchLine": null,
@@ -109,7 +96,7 @@
     "notice": null,
     "h12": false,
     "journey": {
-      "leave": "约 09:06",
+      "leave": null,
       "walk": "5 分钟",
       "bus": {
         "svc": "A1",
@@ -137,7 +124,7 @@
       "change": null,
       "title": "去 KR MRT",
       "place": "KR MRT",
-      "byText": "约 09:06 前出发",
+      "byText": null,
       "walkText": "步行 5 分钟",
       "rideText": "乘车 2 分钟",
       "walkEndText": null,

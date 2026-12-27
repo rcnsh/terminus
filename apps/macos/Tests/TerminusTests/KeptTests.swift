@@ -60,7 +60,7 @@ extension TokenStoreTests {
     @MainActor @Test func aKeptAnswerStillGoodPutsItsTextInTheMenuBarAtOnce() throws {
         defer { done() }
         let app = try reopened(at: staleAt.addingTimeInterval(-300))
-        #expect(app.planKept && app.menuTitle(at: app.clock) == "Leave 09:36")
+        #expect(app.planKept && app.menuTitle(at: app.clock) == "Leave ~09:36")
         #expect(app.menuTitle(at: staleAt) == nil)
     }
 

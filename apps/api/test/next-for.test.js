@@ -4,6 +4,10 @@ import { nextFor } from '../src/answer/next.ts';
 import { DEFAULT_PROFILE } from '../src/timetable/profile.ts';
 import { NO_PREFS } from '../src/accounts/outcomes.ts';
 import { answerFor } from '../src/answer/answer.ts';
+import { GRAPH } from '../src/answer/graph.ts';
+import { indexGraph } from '../src/answer/resolve.ts';
+import { LABEL_MAX } from '../src/config.ts';
+import { withLang } from '../src/i18n.ts';
 
 const NOW = Date.parse('2026-08-27T02:00:00Z');
 const asked = [];
@@ -26,4 +30,97 @@ test('a favourite asked for is answered from where you are, in the ask clock, an
   assert.equal(body.refreshAt, undefined, 'a place never changes by itself');
   assert.ok(asked.length > 0, 'its stops were read through the deps');
   assert.match(JSON.stringify(body.card), /[ap]m/i, '12-hour, as the ask said');
+});
+
+const NOWHERE = { lat: null, lon: null };
+const at = (hhmm) => Date.parse(`2026-08-27T${hhmm}:00+08:00`);
+const classAt = (arriveByMin, over = {}) => ({
+  day: 4,
+  arriveByMin,
+  endMin: arriveByMin + 60,
+  to: 'UTOWN',
+  label: 'GEA1000 @ UTown',
+  venue: '',
+  ...over,
+});
+const next = async (r, ask, nowMs, d = deps) => (await nextFor({}, ctx, d, r, { place: null, to: null, h12: false, ...ask }, nowMs)).body;
+const { lat, lon } = indexGraph(GRAPH).byCode.get('RAFFLES');
+const RAFFLES = { lat, lon };
+
+test('at midday, somewhere no bus goes is not called the end of service', async () => {
+  const ask = { at: RAFFLES, to: 'SDE3-OPP' };
+  const a = await next(rider({}), ask, at('12:00'));
+  assert.equal(a.quality, 'ended');
+  assert.match(a.label, /^No bus · walk \d+ min$/);
+  assert.match(a.detail, /^No bus goes there · \d+ min walk to /);
+  assert.equal(a.foot.why, 'No bus goes there from here');
+  assert.equal(a.card.journey.why, 'No bus goes there from here');
+  const z = await withLang('zh', () => next(rider({}), ask, at('12:00')));
+  assert.equal(z.foot.why, '这里没有巴士前往目的地');
+  assert.match(z.detail, /^没有巴士前往 · 步行/);
+});
+
+test('late at night a place buses do go to still says services have ended', async () => {
+  const a = await next(rider({}), { at: RAFFLES, to: 'KR-MRT' }, at('03:00'));
+  assert.equal(a.foot.why, 'Services ended for the night');
+  assert.match(a.detail, /^Services ended · /);
+});
+
+test('walking straight to a class, the timing is the walk itself', async () => {
+  const near = { lat: 1.2966, lon: 103.7724 };
+  const r = rider({ manual: [classAt(660, { to: 'COM3', label: 'CS2030 @ COM1', venue: 'COM1' })] });
+  const a = await next(r, { at: near }, at('10:00'));
+  assert.ok(a.foot, 'a walk');
+  assert.ok(a.foot.s > 45);
+  assert.equal(Date.parse(a.timing.reachAt), at('10:00') + a.foot.s * 1000);
+  assert.equal(a.timing.status, 'on-time');
+});
+
+test('in a class with a long name, the label keeps to its limit and the detail follows', async () => {
+  const label = 'A seminar on the history of buses in Singapore, week by week';
+  assert.equal(label.length, 60);
+  const manual = [classAt(570, { endMin: 660, label })];
+  for (const place of [undefined, true]) {
+    const r = rider({ manual: [{ ...manual[0], ...(place ? { place } : {}) }] });
+    const boarded = {
+      svc: 'D2',
+      stop: 'PGP',
+      stopCode: 'PGP',
+      board: '2026-08-27T01:15:00Z',
+      arrive: '2026-08-27T01:25:00Z',
+      alightCode: 'UTOWN',
+    };
+    const day = { date: '2026-08-27', trips: { '4:570:UTOWN': { kind: 'boarded', at: at('09:15'), boarded } } };
+    const { body } = await nextFor({}, ctx, deps, { ...r, day }, { at: NOWHERE, place: null, to: null, h12: false }, at('09:40'));
+    assert.equal(body.arrived, true);
+    assert.equal(body.label.length, LABEL_MAX, body.label);
+    assert.equal(body.dest.label, label);
+  }
+});
+
+test('waiting for a second bus with no live time, a bus due any second is "~1 min", never "~now"', async () => {
+  const change = {
+    svc: 'P',
+    stop: 'Kent Vale',
+    stopCode: 'KV',
+    board: '2026-08-27T01:30:20Z',
+    arrive: '2026-08-27T01:45:00Z',
+    alightCode: 'UTOWN',
+    rideS: 880,
+    estimated: true,
+  };
+  const boarded = {
+    svc: 'K',
+    stop: 'PGP',
+    stopCode: 'PGP',
+    board: '2026-08-27T01:10:00Z',
+    arrive: '2026-08-27T01:25:00Z',
+    alightCode: 'KV',
+    change,
+  };
+  const day = { date: '2026-08-27', trips: { '4:600:UTOWN': { kind: 'boarded', at: at('09:10'), boarded } } };
+  const r = { ...rider({ manual: [classAt(600)] }), day };
+  const a = await next(r, { at: NOWHERE }, at('09:30'));
+  assert.equal(a.card.phase, 'waiting');
+  assert.equal(a.label, 'P · ~1 min');
 });

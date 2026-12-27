@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 
 import { cardFor, headingOf, remindAtOf, titleOf } from '../src/answer/card.ts';
 import { dayLine } from '../src/timetable/day.ts';
-import { etaText, thenText, towardsText } from '../src/answer/resolve.ts';
+import { etaText } from '../src/answer/format.ts';
+import { thenText, towardsText } from '../src/answer/resolve.ts';
 import { DUE_MS } from '../src/answer/phase.ts';
 import { withLang } from '../src/i18n.ts';
 
@@ -266,4 +267,100 @@ test('the class card’s sooner bus says where to get off, when that isn’t the
     'with a change, off is where the second bus drops you: not said of the first',
   );
   assert.equal(twoBuses.journey.backupText, 'Or go now: R2 at 09:06 from PGP');
+});
+
+const TRIP = '4:600:UTOWN';
+const inPhase = (a, phase, h12 = false, more = {}) => cardFor(a, h12, { key: TRIP, phase, ...more });
+const RIDE = {
+  svc: 'D2',
+  stop: 'PGP',
+  board: '2026-08-27T02:30:00Z',
+  arrive: '2026-08-27T02:36:00Z',
+  stopCode: 'PGP',
+  alightCode: 'UTOWN',
+};
+
+test('the glance of a trip marks an estimate and always fits, in both clocks and languages', async () => {
+  const cls = await load('class-bus');
+  const late = { ...cls, leave: { ...cls.leave, at: '2026-08-27T02:36:00Z', board: '2026-08-27T02:41:00Z' } };
+  const riding = { ...(await load('riding')), quality: 'scheduled' };
+  const glances = (h12) => [
+    inPhase(late, 'due', h12).glance,
+    inPhase(late, 'waiting', h12).glance,
+    inPhase(late, 'missed', h12).glance,
+    inPhase(riding, 'riding', h12, { rec: { kind: 'boarded', at: 0, boarded: RIDE } }).glance,
+  ];
+  assert.deepEqual(glances(false), ['Leave ~10:36', 'R2 ~10:41', 'R2 ~10:41', 'Off ~10:36']);
+  assert.deepEqual(glances(true), ['By ~10:36a', 'R2 ~10:41a', 'R2 ~10:41a', 'Off ~10:36a']);
+  assert.deepEqual(
+    zh(() => glances(false)),
+    ['约 10:36 出发', 'R2 约 10:41', 'R2 约 10:41', '约 10:36 下车'],
+  );
+  assert.deepEqual(
+    zh(() => glances(true)),
+    ['约上午10:36 出发', 'R2 约上午10:41', 'R2 约上午10:41', '约上午10:36 下车'],
+  );
+  const live = { ...late, leave: { ...late.leave, estimated: false } };
+  assert.equal(inPhase(live, 'due').glance, 'Leave 10:36');
+  assert.equal(inPhase(live, 'due', true).glance, 'Leave 10:36a');
+  assert.equal(
+    inPhase({ ...riding, quality: 'live' }, 'riding', false, { rec: { kind: 'boarded', at: 0, boarded: RIDE } }).glance,
+    'Off 10:36',
+  );
+});
+
+test('a leave-by on an old reading marks every time on the card, not only the title', async () => {
+  const cls = await load('class-bus');
+  const old = { ...cls, leave: { ...cls.leave, estimated: false, stale: true } };
+  const due = inPhase(old, 'due');
+  assert.equal(due.title, 'R2 · ~09:42');
+  assert.equal(due.leaveBy, 'Leave by ~09:36');
+  assert.equal(due.line, 'Leave by ~09:36 · R2 from PGP');
+  assert.equal(due.glance, 'Leave ~09:36');
+  assert.equal(due.catch, 'Catch the ~09:42 R2 at PGP');
+  assert.equal(due.arrive, 'Arrive ~09:51 · 9 min early');
+  assert.equal(due.journey.byText, 'by ~09:36');
+  assert.equal(due.journey.bus.board, '~09:42');
+  assert.equal(due.journey.live, false);
+  assert.equal(due.estimate, null, 'an old reading is not an estimate from the gap between buses');
+  const waiting = inPhase(old, 'waiting');
+  assert.equal(waiting.leaveBy, 'R2 at ~09:42');
+  assert.match(waiting.line, /^R2 ~09:42 at PGP · arrive ~09:51/);
+  const change = {
+    svc: 'P',
+    from: 'Kent Vale',
+    fromCode: 'KV',
+    stop: 'Kent Vale',
+    stopCode: 'KV',
+    reach: '2026-08-27T01:45:00Z',
+    board: '2026-08-27T01:47:00Z',
+    rideS: 240,
+    estimated: false,
+  };
+  assert.equal(inPhase({ ...old, leave: { ...old.leave, change } }, 'due').journey.change.bus.board, '~09:47');
+  const row = { status: 'next', leave: old.leave, fromName: 'PGP' };
+  assert.equal(dayLine(row, false), 'Leave by ~09:36 · R2 from PGP');
+});
+
+test('a public bus keeps its fare mark on the one-line card and at the stop', async () => {
+  const cls = await load('class-bus');
+  const paid = { ...cls, leave: { ...cls.leave, svc: '95', paid: true } };
+  assert.equal(inPhase(paid, 'due').line, 'Leave by ~09:36 · 95 ($) from PGP');
+  assert.match(inPhase(paid, 'heading').line, /^95 \(\$\) ~09:42 at PGP/);
+  assert.equal(inPhase(paid, 'waiting').leaveBy, '95 ($) at ~09:42');
+  assert.match(inPhase(paid, 'missed').line, /95 \(\$\) ~09:42/);
+  const gone = { gone: true, plan: { ...RIDE, board: '2026-08-27T01:00:00Z' } };
+  assert.match(inPhase(paid, 'heading', false, gone).line, /95 \(\$\) ~09:42/);
+  assert.equal(
+    zh(() => inPhase(paid, 'due').line),
+    '约 09:36 前出发 · 在 PGP 搭 95 ($)',
+  );
+});
+
+test('the ride says whether its arrival is an estimate', async () => {
+  const riding = await load('riding');
+  const ride = (quality) => inPhase({ ...riding, quality }, 'riding', false, { rec: { kind: 'boarded', at: 0, boarded: RIDE } }).ride;
+  assert.equal(ride('live').estimated, false);
+  assert.equal(ride('scheduled').estimated, true);
+  assert.equal(ride('stale').estimated, true);
 });

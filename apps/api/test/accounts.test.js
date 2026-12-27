@@ -1310,8 +1310,8 @@ test('/api/me/next from inside your residence counts your own walk to your stop'
   const { PGPR, PGP } = residencesJson.residences.PGP.stops;
   const walkTo = async (homeWalkMin) => {
     await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { home: { stops: ['PGPR', 'PGP'] }, homeWalkMin } });
-    const { leave } = await (await call(env, `/api/me/next?to=UTOWN&lat=${lat}&lon=${lon}`, { cookie })).json();
-    return leave.walkS - (leave.stopCode === 'PGP' ? Math.round((PGP - PGPR) / 1.3) : 0);
+    const { bus } = await (await call(env, `/api/me/next?to=UTOWN&lat=${lat}&lon=${lon}`, { cookie })).json();
+    return bus.walkS - (bus.stopCode === 'PGP' ? Math.round((PGP - PGPR) / 1.3) : 0);
   };
   assert.equal(await walkTo(6), 360, "six minutes, as set, not the hall's outline");
   assert.equal(await walkTo(9), 540);

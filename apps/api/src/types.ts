@@ -99,6 +99,7 @@ export interface BusLeg {
   toStop?: string;
   endWalkS?: number;
   paid?: true;
+  route?: string;
   change?: BusChange;
 }
 
@@ -115,7 +116,7 @@ export interface BusChange {
   estimated: boolean;
 }
 
-export type Mode = 'trip' | 'nearby' | 'rest' | 'free';
+export type Mode = 'trip' | 'rest' | 'free';
 export type Why = 'class' | 'home' | 'gap-home' | 'place';
 
 export interface Dest {
@@ -278,6 +279,7 @@ export interface ScoredOption {
   here?: true;
   hops: number;
   boardS: number;
+  boardFromS?: number;
   rideS: number;
   totalS: number;
   quality: Quality;

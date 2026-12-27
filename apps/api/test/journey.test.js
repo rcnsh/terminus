@@ -38,10 +38,9 @@ test('a kept plan with a bus to catch keeps its bus, though walking now looks fa
   assert.equal(j.why, null);
 });
 
-test('no journey on the bus, once there, or for what is nearby', async () => {
+test('no journey on the bus or once there', async () => {
   assert.equal(cardFor(await load('arrived')).journey, null);
   assert.equal(cardFor(await load('class-walk'), false, { key: 'k', phase: 'arrived' }).journey, null);
-  assert.equal(cardFor({ ...(await load('place')), mode: 'nearby' }).journey, null);
   assert.equal(cardFor(await load('place'), false, { key: 'mrt', phase: 'riding' }).journey, null);
 });
 

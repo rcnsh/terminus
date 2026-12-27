@@ -34,20 +34,7 @@
     "estimated": true,
     "toStop": "KR MRT"
   },
-  "leave": {
-    "at": "2026-08-27T01:06:00Z",
-    "estimated": true,
-    "svc": "A1",
-    "stop": "PGP",
-    "stopCode": "PGP",
-    "board": "2026-08-27T01:11:20Z",
-    "arrive": "2026-08-27T01:12:55Z",
-    "note": null,
-    "walkS": 300,
-    "rideS": 95,
-    "toStop": "KR MRT",
-    "toCode": "KR-MRT"
-  },
+  "leave": null,
   "steps": {
     "trip": "place:mrt",
     "earlier": null,
@@ -81,8 +68,8 @@
     "staleAt": "2026-08-27T01:11:50Z",
     "crowd": null,
     "quality": "Estimated time",
-    "leaveBy": "Leave by ~09:06",
-    "leaveVia": "catch the ~09:11 A1 at PGP",
+    "leaveBy": null,
+    "leaveVia": null,
     "catch": null,
     "arrive": null,
     "catchLine": null,
@@ -109,7 +96,7 @@
     "notice": null,
     "h12": false,
     "journey": {
-      "leave": "~09:06",
+      "leave": null,
       "walk": "5 min",
       "bus": {
         "svc": "A1",
@@ -137,7 +124,7 @@
       "change": null,
       "title": "To KR MRT",
       "place": "KR MRT",
-      "byText": "by ~09:06",
+      "byText": null,
       "walkText": "5 min walk",
       "rideText": "2 min ride",
       "walkEndText": null,

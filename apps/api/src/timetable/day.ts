@@ -205,7 +205,7 @@ export function dayLine(it: DayItem, h12: boolean): string | null {
   }
   const l = it.leave;
   if (!l?.at) return null;
-  const by = m().leaveBy(l.estimated ? m().approx(at(l.at)) : at(l.at));
+  const by = m().leaveBy(l.estimated || l.stale ? m().approx(at(l.at)) : at(l.at));
   const how = l.svc ? m().svcFrom(named({ svc: l.svc, paid: l.paid }), l.stop ?? it.fromName ?? '') : m().walk;
   return [by, how, it.timing?.status === 'late' ? it.timing.text : null].filter(Boolean).join(' · ');
 }

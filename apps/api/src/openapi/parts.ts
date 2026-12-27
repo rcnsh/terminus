@@ -6,7 +6,7 @@ export const quality = {
     '`scheduled`: the feed responded but listed no bus, so the time is an estimate from the usual gap between buses; for a public bus, a time from LTA’s timetable rather than a bus on the road. ' +
     '`unknown`: the feed could not be reached, so no time is given. ' +
     '`stale`: the last cached live answer, returned because the feed is down; `asOf` is when it was originally fetched. ' +
-    '`ended`: the service is outside its operating hours.',
+    '`ended`: the service is outside its operating hours, or no bus goes there from here.',
 };
 
 export const stoppedParam = {

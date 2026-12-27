@@ -51,7 +51,7 @@
     "estimate": null,
     "phase": "riding",
     "phaseText": "在车上",
-    "glance": "09:15 下车",
+    "glance": "约 09:15 下车",
     "line": "在 D2 上 · 约 09:15 在 UTown 下车",
     "actions": [],
     "warning": null,
@@ -92,7 +92,8 @@
         }
       ],
       "board": "2026-08-27T01:06:00Z",
-      "arrive": "2026-08-27T01:15:30Z"
+      "arrive": "2026-08-27T01:15:30Z",
+      "estimated": true
     },
     "gone": false,
     "walkTo": null,

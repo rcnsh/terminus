@@ -20,7 +20,7 @@ class SpokenTest {
     private val hhmm = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("Asia/Singapore"))
     private val clock = { ms: Long -> hhmm.format(Instant.ofEpochMilli(ms)) }
 
-    private fun before(a: NextAnswer) = minOf(a.leaveAtMs!! - 6 * 60_000, (a.card?.staleAtMs ?: Long.MAX_VALUE) - 60_000)
+    private fun before(a: NextAnswer) = minOf((a.leaveAtMs ?: a.departsAtMs!!) - 6 * 60_000, (a.card?.staleAtMs ?: Long.MAX_VALUE) - 60_000)
 
     @Test
     fun aTripIsSentencesOfTheServersWords() {
