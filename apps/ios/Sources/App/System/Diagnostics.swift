@@ -35,12 +35,13 @@ enum Diagnostics {
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
         let notifications = status == .notDetermined ? nil : [.authorized, .provisional, .ephemeral].contains(status)
-        let reminder = await center.pendingNotificationRequests().compactMap {
-            ($0.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()
-                ?? ($0.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()
-        }.min()
+        let reminder = nextReminder(await center.pendingNotificationRequests())
         let refresh = await BGTaskScheduler.shared.pendingTaskRequests().compactMap(\.earliestBeginDate).min()
         return facts(app, notifications: notifications, nextRefresh: refresh, nextReminder: reminder)
+    }
+
+    static func nextReminder(_ pending: [UNNotificationRequest]) -> Date? {
+        pending.compactMap { $0.content.userInfo["at"] as? TimeInterval }.min().map(Date.init(timeIntervalSince1970:))
     }
 
     @MainActor static func facts(_ app: AppModel, notifications: Bool?, nextRefresh: Date?, nextReminder: Date?) -> Facts {
