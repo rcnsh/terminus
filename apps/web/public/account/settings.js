@@ -12,7 +12,7 @@ import {
   useStore,
 } from '../assets/ui.js';
 import { signOut, t } from './dom.js';
-import { edit, lists, profile, reloadProfile, stopName } from './profile.js';
+import { edit, lastImport, lists, profile, reloadProfile, stopName } from './profile.js';
 import {
   About,
   Account,
@@ -25,7 +25,6 @@ import {
   Timetable,
   Trips,
   deviceCount,
-  importDone,
   importOffer,
   theme,
 } from './settings-pages.js';
@@ -66,20 +65,19 @@ export function offerImport(link) {
 
 const paceName = (p) => ({ slow: t('Slow'), normal: t('Normal'), fast: t('Fast') })[p.walkPace ?? 'normal'] ?? t('Normal');
 
-function summaries({ p, me, notifyOn, devices, imported }) {
+function summaries({ p, me, notifyOn, devices, needsReimport }) {
   const pace = paceName(p);
   const home = p.home?.stops?.[0];
   const classes = p.trips.length + p.manual.length;
   return {
     trips: home ? `${stopName(home)} · ${t('{0} pace', pace)}` : t('Choose your stop'),
-    timetable:
-      me.needsReimport && !imported
-        ? t('Re-import needed')
-        : classes === 0
-          ? t('Import from NUSMods')
-          : classes === 1
-            ? t('1 class')
-            : t('{0} classes', classes),
+    timetable: needsReimport
+      ? t('Re-import needed')
+      : classes === 0
+        ? t('Import from NUSMods')
+        : classes === 1
+          ? t('1 class')
+          : t('{0} classes', classes),
     favourites: p.places.map((x) => x.label).join(', ') || t('None yet'),
     notifications: notifyOn ? t('On for this device') : t('Off'),
     devices: me.anonymous
@@ -114,7 +112,7 @@ export function Settings({
 }) {
   const p = useStore(profile);
   const devices = useStore(deviceCount);
-  const imported = useStore(importDone) > 0;
+  const { needsReimport } = useStore(lastImport) ?? me;
   const offer = useStore(importOffer);
   useStore(theme);
   const wide = useMedia('(min-width: 800px)');
@@ -285,10 +283,10 @@ export function Settings({
     document.body.classList.toggle('set-sky', sky);
     return () => document.body.classList.remove('set-sky');
   }, [sky]);
-  const sum = summaries({ p, me, notifyOn, devices, imported });
+  const sum = summaries({ p, me, notifyOn, devices, needsReimport });
   const todo = {
     trips: !p.home?.stops?.length,
-    timetable: (me.needsReimport && !imported) || p.trips.length + p.manual.length === 0,
+    timetable: needsReimport || p.trips.length + p.manual.length === 0,
   };
   const page = (id, body) => html`
     <${Page} id=${id} title=${TITLES[id]} nodes=${nodes} onBack=${closePage} shown=${shown === id} leaving=${leaving?.node === id ? leaving : null} sky=${sky}>${body}<//>

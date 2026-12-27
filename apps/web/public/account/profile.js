@@ -4,6 +4,7 @@ import { api, apiTagged, dropTiming, endTiming, serverNow, setClockPref, sgtDate
 export const profile = store(null);
 profile.subscribe((p) => p && setClockPref(p.clock));
 export const campus = store(null);
+export const lastImport = store(null);
 export const walkSpeed = store(1.3);
 export const saves = store(0);
 export const lists = store(0);
@@ -159,6 +160,7 @@ export function forgetProfile(sayLate = (say) => say()) {
   pending = [];
   saidEnough();
   profile.set(null);
+  lastImport.set(null);
   if (isLost) sayLate(sayNotSaved);
 }
 
@@ -353,6 +355,7 @@ export async function importTimetable(share) {
       confirmed = { doc: data.profile, etag };
       const doc = withChanges(data.profile, pending);
       profile.set(doc);
+      lastImport.set({ term: data.term, needsReimport: data.needsReimport === true });
       const listed = data.unresolved ?? [];
       const carried = structuredClone(doc);
       const unresolved = carryPlaced(carried, listed);

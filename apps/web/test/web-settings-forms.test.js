@@ -8,6 +8,7 @@ useLang('en');
 Element.prototype.scrollIntoView = () => {};
 
 const { html, render } = await web('assets/ui.js');
+const { Settings } = await web('account/settings.js');
 const { Devices, LinkField, Timetable, nusmodsLink } = await web('account/settings-pages.js');
 const { campus, forgetProfile, importTimetable, profile, startProfile } = await web('account/profile.js');
 
@@ -42,16 +43,20 @@ async function draw(node) {
   render(node, root);
   await settle(10);
 }
-async function timetable(doc, unresolved = []) {
+async function timetable(doc, unresolved = [], { me = { term: 'Sem 1' }, ...more } = {}) {
   campus.set({ stops: [{ code: 'COM3', name: 'COM 3' }], destinations: [], residences: [] });
   render(null, root);
   forgetProfile();
   answers({
     'PUT /api/me/profile': ({ body }) => reply(JSON.parse(body)),
-    'POST /api/me/import': () => reply({ profile: { ...PROFILE, ...doc, trips: [LESSON], share: LINK }, term: 'Sem 2', unresolved }),
+    'GET /api/me/choices': () => reply({ choices: [], history: 0 }),
+    'GET /api/me/devices': () => reply({ devices: [] }),
+    'GET /api/me/keys': () => reply({ keys: [] }),
+    'POST /api/me/import': () =>
+      reply({ profile: { ...PROFILE, ...doc, trips: [LESSON], share: LINK }, term: 'Sem 2', unresolved, ...more }),
   });
   startProfile({ ...PROFILE, ...doc }, '"1"');
-  await draw(html`<${Timetable} me=${{ term: 'Sem 1' }} />`);
+  await draw(html`<${Timetable} me=${me} />`);
 }
 const button = () => $('.link-field button');
 const status = () => $('.from-nusmods [role="status"]').textContent;
@@ -120,6 +125,35 @@ test('where the browser cannot paste, the field has no button until something is
   await draw(html`<${LinkField} id="x" value="" box=${{ current: null }} canImport=${false} />`);
   assert.equal(button(), null);
 });
+
+const ENDED = { term: 'Sem 1', email: 'you@u.nus.edu', needsReimport: true };
+const banner = () => $('.banner')?.textContent ?? '';
+
+test('importing a semester that has ended still asks for a re-import, and names that semester', async () => {
+  clipboard(undefined);
+  await timetable({ trips: [LESSON], share: LINK }, [], { me: ENDED, needsReimport: true });
+  assert.match(banner(), /This link is for Sem 1/);
+  await click(button());
+  assert.match(status(), /Imported 1 class for Sem 2\./);
+  assert.match(banner(), /This link is for Sem 2, which has ended/);
+  await draw(html`<${Settings} me=${ENDED} />`);
+  assert.equal($('[data-page="timetable"] .row-sum.todo')?.textContent, 'Re-import needed');
+});
+
+for (const [server, more] of [
+  ['says so', { needsReimport: false }],
+  ['does not say', {}],
+])
+  test(`importing this semester ends the re-import notice when the server ${server}`, async () => {
+    clipboard(undefined);
+    await timetable({ trips: [LESSON], share: LINK }, [], { me: ENDED, ...more });
+    assert.notEqual(banner(), '');
+    await click(button());
+    assert.equal(banner(), '');
+    await draw(html`<${Settings} me=${ENDED} />`);
+    assert.equal($('[data-page="timetable"] .row-sum').textContent, '1 class');
+    assert.equal($('[data-page="timetable"] .row-sum.todo'), null);
+  });
 
 test('a class placed by hand is not asked about again by the next import', async () => {
   const placed = { ...LESSON, day: 3, arriveByMin: 540, endMin: 660, label: 'CS2030 @ DUKENUS', venue: 'DUKENUS-01' };

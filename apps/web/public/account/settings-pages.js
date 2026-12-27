@@ -19,6 +19,7 @@ import {
   edit,
   homeWithStop,
   importTimetable,
+  lastImport,
   lists,
   profile,
   ResidenceOptions,
@@ -455,8 +456,7 @@ const same = (a, b) => a.day === b.day && a.arriveByMin === b.arriveByMin && a.l
 export function Timetable({ me }) {
   const p = useStore(profile);
   const offer = useStore(importOffer);
-  const [term, setTerm] = useState(me.term);
-  const [reimport, setReimport] = useState(Boolean(me.needsReimport));
+  const { term, needsReimport } = useStore(lastImport) ?? me;
   const [share, setShare] = useState(p.share ?? '');
   const [msg, setMsg] = useState(null);
   const [isNew, setIsNew] = useState(false);
@@ -493,7 +493,6 @@ export function Timetable({ me }) {
     setMsg(null);
     try {
       const r = await importTimetable(link);
-      setTerm(r.term);
       const n = r.profile.trips.length;
       const notes = [n === 1 ? t('Imported 1 class for {0}.', r.term) : t('Imported {0} classes for {1}.', n, r.term)];
       if (r.missing?.length)
@@ -507,9 +506,7 @@ export function Timetable({ me }) {
       setMsg({ text: notes.join(' '), isDone: n > 0 });
       if (shown.current.trim() === link) setIsNew(false);
       if (hadFocus) status.current?.focus();
-      setReimport(false);
       setUnresolved(r.unresolved ?? []);
-      importDone.set((x) => x + 1);
     } catch (err) {
       setMsg({
         text: err.status === 500 ? t('Something went wrong on our side. Your timetable was not changed.') : err.message,
@@ -543,10 +540,10 @@ export function Timetable({ me }) {
   return html`
     <div class="trips">
       ${
-        reimport &&
+        needsReimport &&
         html`<div class="banner">
         <strong>${t('Re-import your timetable.')}</strong>${' '}
-        <span>${t("This link is for {0}, which has ended. Copy this semester's link from NUSMods and import it below.", me.term)}</span>
+        <span>${t("This link is for {0}, which has ended. Copy this semester's link from NUSMods and import it below.", term)}</span>
       </div>`
       }
       <section class="trips-group from-nusmods">
@@ -584,8 +581,6 @@ export function Timetable({ me }) {
     </div>
   `;
 }
-
-export const importDone = store(0);
 
 export function weeksText(weeks) {
   if (!Array.isArray(weeks) || !weeks.length || weeks.length >= 13) return '';
