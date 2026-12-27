@@ -213,11 +213,8 @@ struct WidgetFace {
                 sub: problem ?? (old ? oldWords : card?.catchLine)
             )
         }
-        let heading = [
-            riding && old ? nil : card?.phaseText, card?.heading ?? answer.dest?.label ?? (answer.mode == "nearby" ? L("Nearby") : nil),
-        ].compactMap {
-            $0
-        }.joined(separator: " · ")
+        let heading = [riding && old ? nil : card?.phaseText, card?.heading ?? answer.dest?.label].compactMap { $0 }
+            .joined(separator: " · ")
         return WidgetFace(
             heading: heading.isEmpty ? nil : heading,
             headline: answer.title,

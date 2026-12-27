@@ -65,6 +65,107 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.until("the pin is asked for") { FakeServer.asked(FakeServer.stops).count == 1 }
     }
 
+    private func pins(_ code: String, savedElsewhere saved: [String]) async throws -> [String] {
+        let save = "PUT /api/me/profile"
+        FakeServer.reply(FakeServer.profile, profile(pins: saved, "a2"))
+        FakeServer.reply(save, profile(pins: saved, "a3"))
+        stops.togglePin(code)
+        await FakeServer.quiet()
+        guard let body = FakeServer.asked(save).last?.body else { return saved }
+        return try XCTUnwrap(ProfileDoc(data: Data(body.utf8))?.json["pinnedStops"] as? [String])
+    }
+
+    func testAPinTappedOnStaysOnWhenAnotherDevicePinnedItFirst() async throws {
+        await stops.loadProfile()
+        XCTAssertEqual(stops.pins, ["COM3"])
+        let sent = try await pins("PGP", savedElsewhere: ["COM3", "PGP"])
+        XCTAssertEqual(sent, ["COM3", "PGP"])
+        XCTAssertEqual(stops.pins, ["COM3", "PGP"])
+    }
+
+    func testAPinTappedOffStaysOffWhenAnotherDeviceUnpinnedItFirst() async throws {
+        await stops.loadProfile()
+        let sent = try await pins("COM3", savedElsewhere: [])
+        XCTAssertEqual(sent, [])
+        XCTAssertEqual(stops.pins, [])
+    }
+
+    private func pinWhileAsking() async {
+        let save = "PUT /api/me/profile"
+        FakeServer.reply(save, profile(pins: ["COM3", "PGP"], "a2"))
+        FakeServer.hold(FakeServer.profile)
+        Task { await stops.loadProfile() }
+        await FakeServer.until("the profile is asked for") { FakeServer.waiting(FakeServer.profile) == 1 }
+        stops.togglePin("PGP")
+        await FakeServer.until("the pin reads the profile") { FakeServer.waiting(FakeServer.profile) == 2 }
+    }
+
+    func testAProfileAskedForBeforeAPinIsTappedDoesNotUndoIt() async {
+        for saveFirst in [true, false] {
+            FakeServer.reply(FakeServer.profile, profile(pins: ["COM3"], "a1"))
+            await stops.loadProfile()
+            XCTAssertEqual(stops.pins, ["COM3"])
+            await pinWhileAsking()
+            FakeServer.release(FakeServer.profile, nth: saveFirst ? 1 : 0)
+            await FakeServer.quiet()
+            XCTAssertEqual(stops.pins, ["COM3", "PGP"], "save first: \(saveFirst)")
+            FakeServer.release(FakeServer.profile)
+            await FakeServer.quiet()
+            XCTAssertEqual(stops.pins, ["COM3", "PGP"], "save first: \(saveFirst), then the other")
+        }
+    }
+
+    func testAPinThatFailsBeforeThePinsCameAsksForThemAgain() async {
+        beB(needsSetup: true)
+        await FakeServer.quiet()
+        FakeServer.reply(FakeServer.profile, profile(pins: ["UTOWN"], "b1"))
+        stops.sync()
+        XCTAssertEqual(stops.pinsState, .loading)
+        await pinWhileAsking()
+        FakeServer.reply("PUT /api/me/profile", .init(status: 500))
+        FakeServer.release(FakeServer.profile, nth: 0)
+        await FakeServer.quiet()
+        XCTAssertEqual(stops.pinsState, .loading, "the pins shown are only the one tapped")
+        FakeServer.release(FakeServer.profile)
+        await FakeServer.until("the pins") { stops.pinsState == .ready }
+        XCTAssertEqual(stops.pins, ["UTOWN"])
+    }
+
+    func testTheReplyToOnePinDoesNotUndoTheNext() async {
+        let save = "PUT /api/me/profile"
+        await stops.loadProfile()
+        FakeServer.hold(save)
+        defer { FakeServer.release(save) }
+        FakeServer.reply(save, profile(pins: ["COM3", "PGP"], "a2"))
+        stops.togglePin("PGP")
+        await FakeServer.until("the first is sent") { FakeServer.waiting(save) == 1 }
+        stops.togglePin("UTOWN")
+        await FakeServer.until("the second is sent") { FakeServer.waiting(save) == 2 }
+        FakeServer.release(save, nth: 0)
+        await FakeServer.quiet()
+        XCTAssertEqual(stops.pins, ["COM3", "PGP", "UTOWN"])
+        FakeServer.reply(save, profile(pins: ["COM3", "PGP", "UTOWN"], "a3"))
+        FakeServer.release(save)
+        await FakeServer.quiet()
+        XCTAssertEqual(stops.pins, ["COM3", "PGP", "UTOWN"])
+    }
+
+    func testALineIsUnavailableOnlyWhenTheServerDoesNotKnowIt() async {
+        let line = "GET /api/line"
+        let key = BusesModel.lineKey("D2", nil)
+        FakeServer.fail(line, .notConnectedToInternet)
+        await stops.refreshLine("D2", from: nil, force: true)
+        XCTAssertEqual(stops.lineFailed[key], .unreached)
+        FakeServer.fail(line, nil)
+        FakeServer.reply(line, .init(status: 400, body: #"{"error":"unknown service"}"#))
+        await stops.refreshLine("D2", from: nil, force: true)
+        XCTAssertEqual(stops.lineFailed[key], .unknown)
+        FakeServer.reply(line, .init(status: 503, body: #"{"error":"busy"}"#))
+        await stops.refreshLine("D2", from: nil, force: true)
+        XCTAssertEqual(stops.lineFailed[key], .unreached)
+        XCTAssertNotEqual(LineFailure.unknown.words, LineFailure.unreached.words)
+    }
+
     func testStopsPinsDroppedAfterSignInAsAnother() async {
         await holdPins()
         beB(needsSetup: true)

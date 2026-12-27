@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UserNotifications
 
 @testable import Terminus
 
@@ -14,6 +15,12 @@ private let now = Date(timeIntervalSince1970: 1_792_300_000)
         #expect(e.path == "/api/me/next")
         #expect(e.host == "terminus.run")
         #expect(!Diagnostics.entry(e).contains("lat"))
+    }
+
+    @Test func theLogNamesNoDevice() {
+        #expect(RequestLog.pathOnly("/api/me/devices/0123456789abcdef") == "/api/me/devices/:id")
+        #expect(RequestLog.pathOnly("/api/me/devices/0123456789abcdef?x=1") == "/api/me/devices/:id")
+        #expect(RequestLog.pathOnly("/api/me/devices") == "/api/me/devices")
     }
 
     @Test func theLogKeepsTheNewestFifty() {
@@ -33,6 +40,17 @@ private let now = Date(timeIntervalSince1970: 1_792_300_000)
     #expect(Diagnostics.outcome(failed) == "no answer")
     failed.failure = RequestLog.describe(URLError(.cannotFindHost))
     #expect(Diagnostics.outcome(failed) == "URLError -1003")
+}
+
+@MainActor @Test func theNextReminderIsWhenItFiresHoweverLateItIsRead() async throws {
+    let data = try Data(contentsOf: fixtures.appendingPathComponent("answers/class-bus.json"))
+    let plan = try NextAnswer.decode(data)
+    func reminder(_ id: String, in s: TimeInterval) -> UNNotificationRequest {
+        Reminders.request(id, at: now.addingTimeInterval(s), now: now, plan: plan, trip: "t", leaveNow: false, checked: now)
+    }
+    let pending = [reminder("now", in: 900), reminder("soon", in: 600)]
+    #expect(Diagnostics.nextReminder(pending) == now.addingTimeInterval(600))
+    #expect(Diagnostics.nextReminder([]) == nil)
 }
 
 @Test func diagnosticTimesAreSaidPlainly() {

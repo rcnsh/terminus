@@ -13,6 +13,7 @@ struct ProfileWire: Sendable {
 @MainActor @Observable
 final class ProfileSaver {
     private(set) var doc: ProfileDoc?
+    @ObservationIgnored private(set) var revision = 0
 
     @ObservationIgnored var token: () -> String? = { AppModel.shared.token }
     @ObservationIgnored var keepsFailedEdits: () -> Bool = { false }
@@ -87,8 +88,8 @@ final class ProfileSaver {
     var saving: Bool { saveTask != nil || sending != nil || !pending.isEmpty }
 
     @discardableResult
-    func loaded(_ p: ProfileDoc, tag: String?) -> Bool {
-        guard !saving else { return false }
+    func loaded(_ p: ProfileDoc, tag: String?, askedAt: Int? = nil) -> Bool {
+        guard !saving, askedAt == nil || askedAt == revision else { return false }
         doc = p
         version = tag
         return true
@@ -96,6 +97,7 @@ final class ProfileSaver {
 
     func adopt(_ saved: ProfileDoc, tag: String?) {
         awaitsAccount = false
+        revision += 1
         confirmed = saved
         if let tag { version = tag }
         var shown = saved
@@ -106,6 +108,9 @@ final class ProfileSaver {
 
     func edit(by editor: Editor = .user, as kind: Change = .partOfRun, _ change: @escaping (inout ProfileDoc) -> Void) {
         guard var next = doc, awaitsAccount || token() != nil else { return }
+        next.foundFull = false
+        change(&next)
+        if next.foundFull { return sayFull() }
         if !saving {
             confirmed = doc
             changesFor = awaitsAccount ? nil : token()
@@ -121,7 +126,7 @@ final class ProfileSaver {
                 }
             }
         }
-        change(&next)
+        revision += 1
         pending.append(change)
         doc = next
         Timings.reached(.profileShown)
@@ -167,6 +172,8 @@ final class ProfileSaver {
         doneSaving()
     }
 
+    private func sayFull() { say(L("That's the most favourites you can have. Remove one to add another.")) }
+
     private func doneSaving() {
         slow?.cancel()
         slow = nil
@@ -194,6 +201,7 @@ final class ProfileSaver {
         pendingByUser = false
         var body = base
         for change in changes { change(&body) }
+        if body.foundFull { sayFull() }
         let from = version
         let mine = epoch
         let wire = wire
@@ -218,6 +226,7 @@ final class ProfileSaver {
                         }
                         for change in changes { change(&latest) }
                         if latest.missed { say(L("A class was changed on another device. Check it and try again.")) }
+                        if latest.foundFull { sayFull() }
                         (put, match) = (latest, freshTag)
                     } catch let e where Api.mayHaveSaved(e) {
                         guard let (fresh, freshTag) = try? await wire.fetch(token), let now = ProfileDoc(data: fresh) else { throw e }
@@ -237,6 +246,7 @@ final class ProfileSaver {
                 guard let saved = ProfileDoc(data: data) else { throw URLError(.cannotParseResponse) }
                 version = tag
                 let before = confirmed
+                revision += 1
                 confirmed = saved
                 lost = lost?.after(changes, held: saved)
                 var shown = saved

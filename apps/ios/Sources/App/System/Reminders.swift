@@ -36,11 +36,12 @@ import UserNotifications
             if let soon {
                 d.set(TripReminders.soonKey(plan, now: now), forKey: "soonTrip")
                 d.set(max(soon, now), forKey: "soonAt")
-                schedule(
-                    TripReminders.soonID, at: soon, now: now, plan: plan, trip: trip, leaveNow: false, checked: checked,
-                    soonKey: TripReminders.soonKey(plan, now: now))
+                center.add(
+                    request(
+                        TripReminders.soonID, at: soon, now: now, plan: plan, trip: trip, leaveNow: false, checked: checked,
+                        soonKey: TripReminders.soonKey(plan, now: now)))
             }
-            schedule(TripReminders.nowID, at: leaveAt, now: now, plan: plan, trip: trip, leaveNow: true, checked: checked)
+            center.add(request(TripReminders.nowID, at: leaveAt, now: now, plan: plan, trip: trip, leaveNow: true, checked: checked))
         }
     }
 
@@ -75,9 +76,9 @@ import UserNotifications
         ])
     }
 
-    private static func schedule(
+    static func request(
         _ id: String, at: Date, now: Date, plan: NextAnswer, trip: String, leaveNow: Bool, checked: Date, soonKey: String? = nil
-    ) {
+    ) -> UNNotificationRequest {
         let words = TripReminders.words(plan, leaveNow: leaveNow, firesAt: max(at, now), checked: checked)
         let c = UNMutableNotificationContent()
         c.title = words.title
@@ -87,13 +88,15 @@ import UserNotifications
         c.threadIdentifier = "trip"
         c.categoryIdentifier =
             plan.card?.actions.contains { $0.id == "skipped" } == true ? TripReminders.category : TripReminders.quietCategory
-        var info: [String: Any] = ["trip": plan.card?.actions.first { $0.id == "skipped" }?.trip ?? trip]
+        var info: [String: Any] = [
+            "trip": plan.card?.actions.first { $0.id == "skipped" }?.trip ?? trip, "at": max(at, now).timeIntervalSince1970,
+        ]
         if let soonKey { info["soonKey"] = soonKey }
         c.userInfo = info
         c.interruptionLevel = .timeSensitive
         c.relevanceScore = 1
         let wait = at.timeIntervalSince(now)
         let trigger = wait > 1 ? UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false) : nil
-        center.add(UNNotificationRequest(identifier: id, content: c, trigger: trigger))
+        return UNNotificationRequest(identifier: id, content: c, trigger: trigger)
     }
 }

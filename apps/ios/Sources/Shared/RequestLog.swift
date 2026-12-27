@@ -12,6 +12,7 @@ enum RequestLog {
     }
 
     static let max = 50
+    private static let devices = "/api/me/devices/"
     private static let list = Mutex<[Entry]>([])
 
     static func record(_ method: String, _ path: String, base: String, status: Int?, tookMs: Int, failure: Error?, at: Date = Date()) {
@@ -29,7 +30,8 @@ enum RequestLog {
     static func clear() { list.withLock { $0 = [] } }
 
     static func pathOnly(_ path: String) -> String {
-        String(path.prefix { $0 != "?" && $0 != "#" })
+        let bare = String(path.prefix { $0 != "?" && $0 != "#" })
+        return bare.hasPrefix(devices) && bare != devices ? devices + ":id" : bare
     }
 
     static func describe(_ error: Error) -> String {

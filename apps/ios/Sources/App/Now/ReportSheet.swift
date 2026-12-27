@@ -263,8 +263,13 @@ struct GoLaterSheet: View {
     }
 }
 
+private let lastMinute = 23 * 60 + 59
+
+func canGoLater(_ now: Date) -> Bool { SettingsTime.minutes(now, in: .campus) < lastMinute }
+
 func soonOnCampus(_ now: Date = ServerClock.now) -> Date {
-    let m = min(23 * 60 + 55, (SettingsTime.minutes(now, in: .campus) + 30 + 4) / 5 * 5)
+    let at = SettingsTime.minutes(now, in: .campus)
+    let m = min(lastMinute, max(at + 1, min(23 * 60 + 55, (at + 30 + 4) / 5 * 5)))
     return Calendar.campus.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: now) ?? now
 }
 

@@ -37,11 +37,51 @@ import XCTest
         }
     }
 
+    func testSigningOutStopsPushesToThePhoneEvenOffline() {
+        let real = Push.unregister
+        defer { Push.unregister = real }
+        var stopped = 0
+        Push.unregister = { stopped += 1 }
+        AppModel.shared.clearLocal()
+        XCTAssertEqual(stopped, 1)
+    }
+
+    func testTheSemesterReminderIsInTheAppsLanguage() async throws {
+        let was = Lang.pref
+        defer { Lang.pref = was }
+        let line = "GET /api/me/notice"
+        FakeServer.reply(line, .init(body: #"{"notice":{"title":"Soon","body":"Import","zhTitle":"快开学了","zhBody":"导入"}}"#))
+        Lang.pref = "zh"
+        let zh = try await Api(token: "test-token").notice()
+        XCTAssertEqual(zh.map { [$0.title, $0.body] }, ["快开学了", "导入"])
+        Lang.pref = "en"
+        let en = try await Api(token: "test-token").notice()
+        XCTAssertEqual(en.map { [$0.title, $0.body] }, ["Soon", "Import"])
+        Lang.pref = "zh"
+        FakeServer.reply(line, .init(body: #"{"notice":{"title":"Soon","body":"Import"}}"#))
+        let old = try await Api(token: "test-token").notice()
+        XCTAssertEqual(old.map { [$0.title, $0.body] }, ["Soon", "Import"])
+    }
+
     func testEachTokenGoesOnceAndALaunchThatChangesNothingSendsNone() async {
         await Push.send()
         XCTAssertEqual(sent(), ["apns:aa", "apnsstart:bb"])
         FakeServer.forget()
         Push.startToken = "apnsstart:bb"
+        await Push.send()
+        XCTAssertEqual(sent(), [])
+    }
+
+    func testAChangeOfLanguageTellsTheServerAgain() async {
+        let was = Lang.pref
+        defer { Lang.pref = was }
+        Lang.pref = "en"
+        await Push.send()
+        FakeServer.forget()
+        Lang.pref = "zh"
+        await Push.send()
+        XCTAssertEqual(sent(), ["apns:aa"])
+        FakeServer.forget()
         await Push.send()
         XCTAssertEqual(sent(), [])
     }

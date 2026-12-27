@@ -35,7 +35,6 @@
 "Import" = "导入";
 "Importing…" = "正在导入…";
 "In NUSMods: Timetable, then Share/Sync. Copy the link and paste it here." = "在 NUSMods 中：打开 Timetable，然后 Share/Sync。复制链接并粘贴到这里。";
-"Included in your departure time when your location isn't available." = "无法获取你的位置时，会计入出发时间。";
 "Mon" = "周一";
 "Most common" = "最常见";
 "Normal" = "正常";
@@ -44,7 +43,6 @@
 "Off campus, or I'll pick a stop" = "校外，或我自己选车站";
 "On a phone" = "在手机上";
 "On the web" = "在网页上";
-"Only your bus stops are saved." = "只保存你的车站。";
 "Open NUSMods" = "打开 NUSMods";
 "Open the link in the email, then choose" = "打开邮件里的链接，然后选择";
 "Pair" = "配对";
@@ -96,6 +94,7 @@
 "Type the code from a phone or computer that's already signed in." = "输入已登录的手机或电脑上显示的代码。";
 "Use a different email" = "换一个邮箱";
 "Use my location" = "使用我的位置";
+"Used when your location isn't available, and as the shortest walk to your stop when you're in your residence." = "无法获取你的位置时使用；你在宿舍时，步行到车站的时间也不会少于这个值。";
 "Use the email you set up terminus with. We'll email you a code to type here." = "使用你设置 terminus 时用的邮箱。我们会发一个验证码给你，在这里输入。";
 "Walk from home to your stop" = "从家步行到车站";
 "Wed" = "周三";

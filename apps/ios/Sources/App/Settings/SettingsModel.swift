@@ -48,6 +48,8 @@ final class SettingsModel {
     private(set) var devices: [Device]?
     private(set) var choices: [TripChoice] = []
     private(set) var history = 0
+    @ObservationIgnored private var choicesAsked = 0
+    @ObservationIgnored private var choicesShown = 0
     private(set) var message: String?
     private(set) var messageID = 0
     private(set) var messageS: Double? = 4
@@ -62,6 +64,8 @@ final class SettingsModel {
     var sharedLink: String?
 
     var pairCode: String?
+
+    let nearestStop = NearestStop()
 
     private var app: AppModel { AppModel.shared }
 
@@ -104,14 +108,12 @@ final class SettingsModel {
 
     func refresh() async {
         guard app.token != nil else { return }
-        let withEmail = app.email != nil
         async let me: Void = loadMe()
         async let profile: Void = loadProfile()
         async let campus: Void = loadCampus()
         async let choices: Void = loadChoices()
-        if withEmail { await loadDevices() }
-        _ = await (me, profile, campus, choices)
-        if !withEmail, app.email != nil { await loadDevices() }
+        async let devices: Void = loadDevices()
+        _ = await (me, profile, campus, choices, devices)
     }
 
     private func loadMe() async {
@@ -130,11 +132,12 @@ final class SettingsModel {
     private func loadProfile(quietly: Bool = false) async {
         guard let token = app.token else { return }
         profileAskedAt = Date()
+        let revision = saver.revision
         do {
             let (data, tag) = try await Api(token: token).profileData()
             guard token == app.token else { return }
             guard let p = ProfileDoc(data: data) else { return Timings.drop(.tab(.settings)) }
-            if saver.loaded(p, tag: tag) { followAccount(p) }
+            if saver.loaded(p, tag: tag, askedAt: revision) { followAccount(p) }
         } catch {
             if token == app.token { profileAskedAt = nil }
             if rejected(error, token) { return }
@@ -162,9 +165,12 @@ final class SettingsModel {
     func loadChoices() async {
         guard let token = app.token else { return }
         let session = app.session
+        choicesAsked += 1
+        let mine = choicesAsked
         do {
             let c = try await Api(token: token).choices()
-            guard app.session == session else { return }
+            guard app.session == session, mine > choicesShown else { return }
+            choicesShown = mine
             choices = c.choices
             history = c.history ?? 0
         } catch {
@@ -197,6 +203,7 @@ final class SettingsModel {
         sharedLink = nil
         unplaced = []
         pairCode = nil
+        nearestStop.cancel()
         message = nil
         undo = nil
         busy = false
@@ -206,7 +213,20 @@ final class SettingsModel {
 
     var residence: Campus.Residence? { campus.flatMap { profile?.residence(in: $0) } }
 
-    func setResidence(_ r: Campus.Residence) { edit { $0.setResidence(r) } }
+    func setResidence(_ r: Campus.Residence) {
+        nearestStop.cancel()
+        edit { $0.setResidence(r) }
+    }
+
+    func setFirstHomeStop(_ code: String) {
+        nearestStop.cancel()
+        edit { [campus] in $0.setFirstHomeStop(code, in: campus) }
+    }
+
+    func pickNearest() async {
+        guard let campus, let near = await nearestStop.find(in: campus) else { return }
+        edit { $0.setFirstHomeStop(near.code, in: campus) }
+    }
 
     func leftPage() { saver.sendNow() }
 
@@ -275,8 +295,11 @@ final class SettingsModel {
                 saver.adopt(ProfileDoc(r.profile), tag: tag)
                 sharedLink = nil
                 if let m = me {
-                    me = Me(email: m.email, anonymous: m.anonymous, onboarding: m.onboarding, needsReimport: false, term: r.term)
+                    me = Me(
+                        email: m.email, anonymous: m.anonymous, onboarding: m.onboarding, needsReimport: r.needsReimport ?? m.needsReimport,
+                        term: r.term)
                 }
+                if r.needsReimport == nil { Task { await loadMe() } }
                 announce(r.summary)
             } catch {
                 guard app.session == session else { return }
@@ -316,6 +339,7 @@ final class SettingsModel {
             do {
                 try await Api(token: token).undoChoice(trip: c.trip, pref: c.pref)
                 guard app.session == session else { return }
+                choicesShown = choicesAsked
                 choices.removeAll { $0 == c }
                 await loadChoices()
             } catch {
@@ -331,8 +355,10 @@ final class SettingsModel {
             do {
                 try await Api(token: token).clearHistory()
                 guard app.session == session else { return }
+                choicesShown = choicesAsked
                 history = 0
                 say(L("Trip history cleared"))
+                await loadChoices()
             } catch {
                 failed(error, token)
             }

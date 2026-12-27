@@ -251,7 +251,7 @@ private let (first, second) = ("first-token", "second-token")
         let before = Prefs.shared.lang
         defer { Prefs.shared.lang = before }
         Prefs.shared.lang = "zh"
-        FakeServer.reply(pairing, .init(status: 400, body: #"{"error":"验证码不对或已失效"}"#))
+        FakeServer.reply(pairing, .init(status: 400, body: #"{"error":"配对代码不对或已失效"}"#))
         welcome.pair("ABC234")
         await FakeServer.until("it says why") { welcome.pairError != nil }
         Prefs.shared.lang = "en"

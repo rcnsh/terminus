@@ -56,6 +56,7 @@ struct ImportResult: @unchecked Sendable {
     let unplaced: [Unplaced]
     let missing: [String]
     let term: String
+    let needsReimport: Bool?
 
     init(_ o: [String: Any]) {
         profile = o["profile"] as? [String: Any] ?? [:]
@@ -67,6 +68,7 @@ struct ImportResult: @unchecked Sendable {
         }
         missing = o["missing"] as? [String] ?? []
         term = o["term"] as? String ?? ""
+        needsReimport = o["needsReimport"] as? Bool
     }
 
     var summary: String {

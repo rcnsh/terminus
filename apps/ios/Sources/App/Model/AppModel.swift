@@ -247,6 +247,7 @@ final class AppModel {
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) {
             [weak self] _ in
             MainActor.assumeIsolated {
+                Task { await SignOuts.resume() }
                 self?.checkToken()
                 self?.dropEarlierDays()
                 self?.askOnReturn()
@@ -471,6 +472,7 @@ final class AppModel {
     func giveUp(_ token: String) {
         guard token != TokenStore.read() else { return }
         SignOuts.send(token)
+        Background.schedule()
     }
 
     func rejected(_ token: String, reason: @autoclosure @escaping () -> String) {
@@ -1102,11 +1104,15 @@ final class AppModel {
 
     private func applyPlan(_ a: NextAnswer, from press: Int) {
         guard isNewestCard(from: press) else { return }
+        showPlan(a)
+        (cardFrom, dayWaiting) = (nil, nil)
+    }
+
+    func showPlan(_ a: NextAnswer) {
         replaced(.plan)
         answers[.plan] = a
         places = a.places
         keep(a)
-        (cardFrom, dayWaiting) = (nil, nil)
         fetchedAt = Date()
         answeredAt["plan"] = Date()
     }

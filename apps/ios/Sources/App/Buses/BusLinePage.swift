@@ -15,7 +15,7 @@ struct BusLinePage: View {
             let line = model.lines[key]?.aged(now)
             let color = line?.color ?? model.color(svc)
             let waitingAt =
-                line == nil && !model.lineFailed.contains(key)
+                line == nil && model.lineFailed[key] == nil
                 ? from.flatMap { LineSkeleton.stops(svc, campus: model.campus)?.firstIndex(of: $0) } : nil
             ScrollViewReader { proxy in
                 ScrollView {
@@ -64,7 +64,7 @@ struct BusLinePage: View {
     }
 
     private func heading(_ line: Line?, _ color: String?) -> some View {
-        let waiting = line == nil && !model.lineFailed.contains(key) && LineSkeleton.stops(svc, campus: model.campus) != nil
+        let waiting = line == nil && model.lineFailed[key] == nil && LineSkeleton.stops(svc, campus: model.campus) != nil
         return SkyHeading(svc: svc, line: line, color: color, waiting: waiting)
             .column()
             .padding(.top, 8)
@@ -102,10 +102,14 @@ struct BusLinePage: View {
             if line.here != nil && line.running {
                 Text(L("Times are shown for your stop only.")).font(.footnote).foregroundStyle(Color.muted).padding(.top, 12)
             }
-        } else if model.lineFailed.contains(key) {
-            Text(L("This service's line isn't available."))
+        } else if let failure = model.lineFailed[key] {
+            Text(failure.words)
                 .foregroundStyle(Color.muted)
                 .padding(.vertical, 16)
+                .accessibilityIdentifier("line-failed")
+            if failure == .unreached, LineSkeleton.stops(svc, campus: model.campus) != nil {
+                LineSkeleton(svc: svc, from: from, campus: model.campus, color: color) { model.path.append(.stop($0)) }
+            }
         } else {
             LineSkeleton(svc: svc, from: from, campus: model.campus, color: color)
         }
@@ -117,6 +121,7 @@ private struct LineSkeleton: View {
     let from: String?
     let campus: BusCampus?
     let color: String?
+    var onStop: ((String) -> Void)?
 
     static func stops(_ svc: String, campus: BusCampus?) -> [String]? {
         guard let r = campus?.routes[svc], !r.seq.isEmpty else { return nil }
@@ -131,32 +136,30 @@ private struct LineSkeleton: View {
                 HStack {
                     SectionLabel(L("%@ stops", "\(Set(seq).count)"))
                     Spacer()
-                    SkeletonLine(font: .footnote, points: 90).skeletonSpoken()
+                    if onStop == nil { SkeletonLine(font: .footnote, points: 90).skeletonSpoken() }
                 }
                 .padding(.top, 14)
                 .padding(.bottom, 8)
                 VStack(spacing: 0) {
                     ForEach(Array(seq.enumerated()), id: \.offset) { i, code in
-                        let stop = campus?.stop(code)
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(alignment: .center, spacing: 8) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(verbatim: Line.Stop.named(code, name: stop?.name, longName: stop?.longName))
-                                        .font(.headline).foregroundStyle(Color.ink)
-                                    badges(stop)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                if i == here { hereTime }
+                        let rail = Rail(rgb: rgb, first: i == 0, last: i == seq.count - 1, bus: false, here: i == here)
+                        if let onStop {
+                            Button {
+                                onStop(code)
+                            } label: {
+                                row(code, rail).contentShape(Rectangle())
                             }
-                            if i == here { BusTag(text: L("Your stop"), color: .brand) }
+                            .buttonStyle(.plain)
+                            .accessibilityHint(L("See this stop's buses"))
+                            .accessibilityIdentifier("line-stop-\(code)")
+                            .id("s\(i)")
+                        } else {
+                            row(code, rail).id("s\(i)")
                         }
-                        .onRail(Rail(rgb: rgb, first: i == 0, last: i == seq.count - 1, bus: false, here: i == here))
-                        .background(i == here ? Color.brandSoft : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .id("s\(i)")
                     }
                 }
             }
-            .shimmering()
+            .shimmering(onStop == nil)
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
@@ -175,6 +178,24 @@ private struct LineSkeleton: View {
             .shimmering()
             .skeletonSpoken()
         }
+    }
+
+    private func row(_ code: String, _ rail: Rail) -> some View {
+        let stop = campus?.stop(code)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: Line.Stop.named(code, name: stop?.name, longName: stop?.longName))
+                        .font(.headline).foregroundStyle(Color.ink)
+                    badges(stop)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if rail.here, onStop == nil { hereTime }
+            }
+            if rail.here { BusTag(text: L("Your stop"), color: .brand) }
+        }
+        .onRail(rail)
+        .background(rail.here ? Color.brandSoft : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var hereTime: some View {
@@ -322,7 +343,7 @@ private struct HereTime: View {
         VStack(alignment: .trailing, spacing: 2) {
             BusBigTime(etaS: row.etaS, quality: row.quality, eta: row.eta)
             BusQualityTag(row: row)
-            if let t = BusWords.then(row) {
+            if let t = row.thenText {
                 Text(verbatim: t).font(.footnote).foregroundStyle(Color.muted).accessibilityLabel(spokenTimes(t))
             }
         }
