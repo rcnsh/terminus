@@ -547,6 +547,7 @@ function Home({ nav }) {
     if (nav.draft) nav.draft.home = { stop, walk, picked, pickedHere, mode };
   }, [stop, walk, picked, pickedHere, mode]);
   const picker = useRef(null);
+  const walkBox = useRef(null);
   const firstMode = useRef(mode);
   useEffect(() => {
     if (mode === firstMode.current) return;
@@ -590,6 +591,10 @@ function Home({ nav }) {
     if (picked) x.home = { stops: [...pickedStops], residence: picked.code };
     else if ((pickedHere || stop !== current[0]) && (stop || residenceFor(x.home))) x.home = homeWithStop(x.home, stop);
     if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
+  };
+  const saveHome = () => {
+    if (!walkBox.current.validity.valid) throw new Error(t('Enter the walk as a whole number from {0} to {1}.', range.min, range.max));
+    return saveSoon(applyHome);
   };
   useLayoutEffect(() => {
     nav.pendingHome.current = initial.current === key ? null : applyHome;
@@ -638,11 +643,11 @@ function Home({ nav }) {
     }
     <label for="ob-walk">${t('Walk from home to that stop')}</label>
     <div class="row tight">
-      <input id="ob-walk" type="number" min=${range.min} max=${range.max} step="1" aria-describedby="ob-walk-unit" value=${walk} onInput=${(e) => setWalk(e.currentTarget.value)} />
+      <input id="ob-walk" ref=${walkBox} type="number" min=${range.min} max=${range.max} step="1" aria-describedby="ob-walk-unit" value=${walk} onInput=${(e) => setWalk(e.currentTarget.value)} />
       <span id="ob-walk-unit">${t('minutes')}</span>
     </div>
     <p class="hint">${t('Used when the app does not have your location.')}</p>
-    <${Actions} nav=${nav} onNext=${() => saveSoon(applyHome)} />
+    <${Actions} nav=${nav} onNext=${saveHome} />
   `;
 }
 

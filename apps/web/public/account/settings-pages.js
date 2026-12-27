@@ -699,14 +699,21 @@ export function Unplaced({ list, onDone }) {
   `;
 }
 
+function servedBy(code) {
+  const c = campus.get();
+  if (c?.stops.some((s) => s.code === code)) return {};
+  const { stops, detail } = c?.destinations?.find((d) => d.kind === 'landmark' && d.code === code) ?? {};
+  return stops ? { stops, detail } : {};
+}
+
 function mySuggestions() {
   const p = profile.get();
-  const places = (p?.places ?? []).map((x) => ({ code: x.to, label: x.label, stopCode: x.to, kind: 'place' }));
+  const places = (p?.places ?? []).map((x) => ({ code: x.to, label: x.label, stopCode: x.to, kind: 'place', ...servedBy(x.to) }));
   const seen = new Set();
   const classes = [...(p?.trips ?? []), ...(p?.manual ?? [])]
     .filter((c) => !seen.has(c.to) && seen.add(c.to))
     .slice(0, 4)
-    .map((c) => ({ code: c.to, label: c.label, stopCode: c.to, kind: 'class' }));
+    .map((c) => ({ code: c.to, label: c.label, stopCode: c.to, kind: 'class', ...servedBy(c.to) }));
   return [...places.slice(0, 4), ...classes];
 }
 
@@ -721,6 +728,7 @@ function AddClass() {
   const [end, setEnd] = useState('');
   const [label, setLabel] = useState('');
   const endBox = useRef(null);
+  const nameBox = useRef(null);
   const form = useRef(null);
   useEffect(() => {
     if (open) form.current?.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
@@ -732,6 +740,7 @@ function AddClass() {
     const a = toMin(start);
     const b = toMin(end);
     if (b != null && b <= a) return refuse(endBox.current, t('The end time must be after the start time'));
+    if (!label.trim()) return refuse(nameBox.current, t('Enter a name'));
     edit((x) =>
       x.manual.push({ day: Number(day), arriveByMin: a, ...(b && b > a ? { endMin: b } : {}), to, label: label.trim(), venue: '' }),
     );
@@ -759,7 +768,12 @@ function AddClass() {
           e.currentTarget.setCustomValidity('');
           setEnd(e.currentTarget.value);
         }} /></label>
-        <label class="wide boxed">${t('Name')} <input name="label" maxlength=${limit('label', 60)} required placeholder=${t('e.g. Gym')} value=${label} onInput=${(e) => setLabel(e.currentTarget.value)} /></label>
+        <label class="wide boxed">${t('Name')} <input name="label" maxlength=${limit('label', 60)} required placeholder=${t('e.g. Gym')} ref=${nameBox} value=${label} onInput=${(
+          e,
+        ) => {
+          e.currentTarget.setCustomValidity('');
+          setLabel(e.currentTarget.value);
+        }} /></label>
         <label class="wide boxed">${t('Where')}
           <${SearchBox}
             name="where"
@@ -1340,7 +1354,7 @@ function Keys() {
                 aria-label=${t('Revoke {0}', k.name)}
                 onClick=${async (e) => {
                   const refocus = noteRow(e.currentTarget);
-                  if (!confirm(t('Revoke "{0}"? Anything using it stops working straight away.', k.name))) return;
+                  if (!confirm(t('Revoke "{0}"? Anything using it stops working within a minute.', k.name))) return;
                   setMsg('');
                   try {
                     await api(`/api/me/keys/${k.id}`, { method: 'DELETE' });
@@ -1465,7 +1479,7 @@ export function Feedback({ me, onAddEmail }) {
   const [sending, setSending] = useState(false);
   const send = async (e) => {
     e.preventDefault();
-    if (!note.trim()) return setMsg(t('Write something first.'));
+    if (!note.trim()) return;
     setSending(true);
     try {
       await api('/api/me/feedback', { method: 'POST', body: { kind: 'other', note: note.trim(), platform: 'web' } });

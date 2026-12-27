@@ -235,3 +235,61 @@ test('the code card takes the place of “Add a device”, and an expired one of
   assert.ok($('.add-device'));
   render(null, root);
 });
+
+test('a class named with only spaces is refused, keeps what was typed and saves nothing', async () => {
+  await timetable({});
+  await click($('.add-row'));
+  const type = async (name, value) => {
+    const el = $(`.add-grid [name="${name}"]`);
+    el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(3);
+  };
+  const add = async () => {
+    $('.add-grid').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(10);
+  };
+  await type('start', '18:00');
+  await type('label', '   ');
+  await type('where', 'COM3');
+  await add();
+  const name = $('.add-grid [name="label"]');
+  assert.deepEqual(profile.get().manual, []);
+  assert.equal(name.validationMessage, 'Enter a name');
+  assert.equal($('.add-grid [name="start"]').value, '18:00');
+  await type('label', ' Gym ');
+  assert.equal(name.validationMessage, '');
+  await add();
+  assert.equal(profile.get().manual[0].label, 'Gym');
+});
+
+test('a favourite or class at a food court is suggested with the stops that serve it, and one at a stop with that stop', async () => {
+  const at = { day: 1, arriveByMin: 600, venue: '' };
+  await timetable({
+    places: [
+      { key: 'lunch', label: 'Lunch', to: 'THE-DECK' },
+      { key: 'com', label: 'Lab', to: 'COM3' },
+    ],
+    manual: [{ ...at, label: 'Study', to: 'THE-DECK' }],
+  });
+  const deck = { code: 'THE-DECK', label: 'The Deck', stopCode: 'LT13', kind: 'landmark', stops: ['LT13', 'AS5'], detail: 'Food court' };
+  campus.set({
+    stops: [
+      { code: 'COM3', name: 'COM 3' },
+      { code: 'LT13', name: 'LT13' },
+      { code: 'AS5', name: 'AS 5' },
+    ],
+    destinations: [deck],
+    residences: [],
+  });
+  await click($('.add-row'));
+  $('.add-grid [name="where"]').dispatchEvent(new Event('focus'));
+  await settle(5);
+  const rows = $$('.add-grid [role="option"]').map((x) => [...x.children].map((y) => y.textContent));
+  assert.deepEqual(rows, [
+    ['Lunch', 'Food court · LT13 or AS 5 stop'],
+    ['Lab', 'COM 3 stop'],
+    ['Study', 'Food court · LT13 or AS 5 stop'],
+  ]);
+  render(null, root);
+});
