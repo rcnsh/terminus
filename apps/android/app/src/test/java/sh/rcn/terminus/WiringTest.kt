@@ -135,6 +135,22 @@ class WiringTest {
     }
 
     @Test
+    fun bothHomeStopMenusLeaveTheOtherStopsToHomePick() {
+        for (screen in listOf("ui/Onboarding", "ui/TripsSettings")) {
+            val code = source(screen)
+            assertTrue(screen, "onSelect = { code -> pick.stop(campus, code) }" in code)
+            assertFalse("$screen sets the stops itself", "setHomeStops(" in code)
+        }
+    }
+
+    @Test
+    fun setupMovesOnOnlyFromATimetableReadWhole() {
+        val step = source("ui/Onboarding").substringAfter("\nprivate fun TimetableStep(").substringBefore("\n}\n")
+        val read = step.substringAfter("if (waiting && !state.importing) {").substringBefore("\n        }\n")
+        assertEquals(listOf("waiting = false", "if (state.importedWhole) next()"), read.trim().lines().map { it.trim() })
+    }
+
+    @Test
     fun nearbyTakesBlockedFromWhatTheLocationDialogDid() {
         val ask = source("ui/LocationAsk").substringAfter("\ninternal fun rememberLocationAsk(").substringBefore("\n}\n")
         assertTrue(ask, "dialog = dialog.asked(rationale())\n            launcher.launch(" in ask)
