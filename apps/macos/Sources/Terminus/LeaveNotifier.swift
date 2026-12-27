@@ -130,6 +130,10 @@ final class LeaveNotifier: NSObject, UNUserNotificationCenterDelegate {
         add(id, content: content, trigger: wait > 1 ? UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false) : nil)
     }
 
+    nonisolated static func firesAt(_ content: UNNotificationContent) -> Date? {
+        (content.userInfo["at"] as? Double).map(Date.init(timeIntervalSince1970:))
+    }
+
     private func add(_ id: String, content: UNNotificationContent, trigger: UNNotificationTrigger?) {
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger)) { err in
             if let err { log.error("schedule \(id, privacy: .public): \(err.localizedDescription, privacy: .public)") }
@@ -145,10 +149,10 @@ final class LeaveNotifier: NSObject, UNUserNotificationCenterDelegate {
             let pending = await center.pendingNotificationRequests()
             for r in pending where r.identifier == Self.soonID || r.identifier == Self.nowID {
                 guard enabled, gen == generation else { return }
-                guard let at = r.content.userInfo["at"] as? Double,
+                guard let at = Self.firesAt(r.content),
                     let content = r.content.mutableCopy() as? UNMutableNotificationContent
                 else { continue }
-                let wait = at - ServerClock.now.timeIntervalSince1970
+                let wait = at.timeIntervalSince(ServerClock.now)
                 guard wait > 1 else { continue }
                 let body = content.userInfo["body"] as? String ?? content.body
                 let worded = body.isEmpty ? note : "\(body)\n\(note)"
