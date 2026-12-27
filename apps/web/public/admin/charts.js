@@ -38,11 +38,11 @@ function bar(x, w, yTop, yBase, round) {
 export function Legend({ series, hidden, onToggle, line }) {
   return html`<div class="legend">
     ${series.map(
-      (s, i) => html`<button
+      (s) => html`<button
         type="button"
-        class=${`key ${hidden?.has(i) ? 'off' : ''}`}
-        aria-pressed=${!hidden?.has(i)}
-        onClick=${() => onToggle?.(i)}
+        class=${`key ${hidden?.has(s.name) ? 'off' : ''}`}
+        aria-pressed=${!hidden?.has(s.name)}
+        onClick=${() => onToggle?.(s.name)}
         disabled=${!onToggle}
       >
         <i class=${line ? 'line' : ''} style=${{ background: s.color }}></i>${s.name}
@@ -72,14 +72,14 @@ export function Chart({
   const w = useWidth(box);
   const [hover, setHover] = useState(null);
   const [hidden, setHidden] = useState(() => new Set());
-  const toggle = (i) =>
+  const toggle = (name) =>
     setHidden((h) => {
       const next = new Set(h);
-      if (next.has(i)) next.delete(i);
-      else if (next.size < series.length - 1) next.add(i);
+      if (next.has(name)) next.delete(name);
+      else if (series.filter((s) => !next.has(s.name)).length > 1) next.add(name);
       return next;
     });
-  const shown = series.map((_, i) => !hidden.has(i));
+  const shown = series.map((s) => !legend || !hidden.has(s.name));
   const vals = (r) => r.values.map((v, i) => (shown[i] ? (v ?? 0) : 0));
   const tops = rows.map((r) => (stacked ? vals(r).reduce((a, b) => a + b, 0) : Math.max(0, ...vals(r))));
   const low = fromZero ? 0 : Math.min(...rows.flatMap((r) => r.values.filter((v, i) => shown[i] && v != null)));

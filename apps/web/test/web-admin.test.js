@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { page, settle } from './_dom.mjs';
 import { memoryStorage, web } from './_web.mjs';
 
-const { Accounts, attention, derive, keyRows } = await web('admin/views.js');
+const { Accounts, Arrivals, Overview, attention, derive, keyRows } = await web('admin/views.js');
+const { Model } = await web('admin/model.js');
 const { html, render } = await web('assets/ui.js');
 const { Chart, ticks } = await web('admin/charts.js');
 const { Table } = await web('admin/parts.js');
@@ -556,4 +557,131 @@ test('a Delete refused as signed out locks the dashboard and says so', async (t)
   await settle(10);
   assert.equal(root.querySelector('.gate-msg').textContent, 'Signed out. Sign in again.');
   assert.equal(sessionStorage.getItem('terminus-operator-token'), null);
+});
+
+test('the Active accounts tile draws only the days counted, never a fall to zero for today', () => {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  const strokes = (active) => {
+    const s = {
+      now: '2026-10-23T22:00:00Z',
+      accounts: { total: 3, active1d: 2, active7d: 3 },
+      analytics: { daily: [], active },
+      collect: {},
+    };
+    render(null, root);
+    render(html`<${Overview} s=${s} d=${derive(s)} />`, root);
+    const tile = [...root.querySelectorAll('.tile')].find((x) => x.querySelector('.k').textContent.startsWith('Active'));
+    return [...tile.querySelectorAll('.spark .stroke')].map((x) => x.getAttribute('d'));
+  };
+  const on = (day, d1) => ({ scope: 'all', name: 'all', day, d1, d7: d1, d30: d1 });
+  assert.deepEqual(strokes([on('2026-10-21', 5), on('2026-10-22', 5), on('2026-10-23', 5)]), ['M0.00,2.00L50.00,2.00L100.00,2.00']);
+  assert.deepEqual(strokes([on('2026-10-23', 5)]), [], 'one day counted is no line');
+});
+
+test('a series hidden in a legend does not hide the one shown after the view changes', async (t) => {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  t.after(() => render(null, root));
+  const hour = { hour: 8, n: 40, medianS: 20, within1: 0.6, late2: 0.2, early1: 0.1 };
+  const eta = {
+    overall: hour,
+    days: [{ date: '2026-10-22', matched: 40, predictions: 50, n: 40 }],
+    horizons: [],
+    services: [],
+    hours: [hour, { ...hour, hour: 9 }],
+  };
+  render(html`<${Arrivals} s=${{ eta, collect: { eta: true } }} />`, root);
+  const button = (text) => [...root.querySelectorAll('button')].find((b) => b.textContent.trim() === text);
+  const press = async (text) => {
+    button(text).click();
+    await settle();
+  };
+  const lines = () => root.querySelectorAll('.chart .lines .stroke').length;
+  assert.equal(lines(), 3);
+  await press('Within 1 min');
+  assert.equal(lines(), 2);
+  await press('Scored');
+  assert.equal(root.querySelector('.chart').querySelectorAll('.bars .col').length, 2, 'the hours scored are drawn');
+  await press('Shares');
+  assert.equal(lines(), 2, 'and the choice made in the legend is kept');
+  await press('Over 2 min late');
+  await press('Over 1 min early');
+  assert.equal(lines(), 1, 'the last one shown cannot be hidden');
+  assert.equal(button('Over 1 min early').getAttribute('aria-pressed'), 'true');
+});
+
+test('the Arrival model says what its table, weights and measures are, and how days are answered', () => {
+  page({ html: '<div id="root"></div>' });
+  const root = document.getElementById('root');
+  const text = (days) => {
+    render(null, root);
+    render(html`<${Model} s=${{ model: { on: true, historyDays: 28, days }, collect: { eta: true } }} />`, root);
+    return root.textContent.replace(/\s+/g, ' ');
+  };
+  assert.match(text([]), /answers the recorded days of the last 28, oldest first, one every 15 minutes/);
+  const stats = Object.fromEntries(
+    ['feed', 'corrected', 'checked', 'history', 'gated', 'recent', 'blend'].map((k) => [k, { n: 9, mae: 60, p90: 120, bias: 5, miss: 0 }]),
+  );
+  const said = text([
+    {
+      date: '2026-10-22',
+      predictions: 20,
+      cases: 10,
+      coverage: 0.9,
+      built: { days: 3, pairs: 40 },
+      weights: [0.5],
+      overall: stats,
+      horizons: [{ label: '0 to 2 min', stats }],
+    },
+  ]);
+  assert.match(said, /A rough guide: it does not count buses that come earlier than said/);
+  assert.match(said, /“Is it better than the feed\?” in docs\/internals\/eta-model\.md/);
+  assert.doesNotMatch(said, /The test before it answers anyone: the blend/);
+  assert.match(said, /0 is the corrected feed alone/);
+  assert.match(said, /Lower is better, except Signed, where closer to zero is better/);
+});
+
+test('cancelling a new passkey says none was added and keeps the token form open; cancelling a sign-in says none was used', async (t) => {
+  page({ url: 'https://terminus.run/admin/', html: '<div id="admin"></div>' });
+  globalThis.sessionStorage = memoryStorage();
+  const cancelled = async () => {
+    throw new DOMException('cancelled', 'NotAllowedError');
+  };
+  globalThis.PublicKeyCredential = class {};
+  t.after(() => delete globalThis.PublicKeyCredential);
+  Object.defineProperty(navigator, 'credentials', { value: { get: cancelled, create: cancelled }, configurable: true });
+  globalThis.fetch = async () => Response.json({ challenge: 'YWJj', rpId: 'terminus.run', algs: [-7], exclude: [] });
+  await web('admin/admin.js?passkey');
+  const root = document.getElementById('admin');
+  t.after(() => render(null, root));
+  await settle();
+  const said = () => root.querySelector('.gate-msg').textContent;
+  const box = () => root.querySelector('#token');
+
+  root.querySelector('.unlock > button').click();
+  await settle(10);
+  assert.equal(said(), 'No passkey was used. If this device has none, add one below.');
+
+  box().value = 'operator';
+  box()
+    .closest('form')
+    .dispatchEvent(new Event('submit', { cancelable: true }));
+  await settle(10);
+  assert.equal(said(), 'No passkey was added. Enter the operator token to try again.');
+  assert.equal(Boolean(box().closest('details').open), true);
+});
+
+test('a resting recorder is not said to be waiting for the first bus, which may have run hours ago', async (t) => {
+  const w = page({ url: 'https://terminus.run/admin/#/timelapse', html: '<div id="root"></div>' });
+  globalThis.Image = w.Image;
+  globalThis.fetch = async () =>
+    Response.json({ days: [], recording: { date: '2026-11-06', enabled: true, state: 'resting', samples: 1520 } });
+  const { Timelapse, connect } = await web('admin/timelapse/timelapse.js?resting');
+  connect({ token: () => 'token', signedOut() {} });
+  const root = document.getElementById('root');
+  t.after(() => render(null, root));
+  render(html`<${Timelapse} />`, root);
+  for (let i = 0; i < 100 && !root.querySelector('.rec'); i++) await settle();
+  assert.equal(root.querySelector('.rec').textContent, 'Today: resting, no buses just now · 1,520 readings so far');
 });

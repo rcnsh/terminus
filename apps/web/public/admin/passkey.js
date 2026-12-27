@@ -33,8 +33,8 @@ async function challenge(token) {
   return res.json();
 }
 
-function said(err) {
-  if (err?.name === 'NotAllowedError') return new Error('No passkey was used. If this device has none, add one below.');
+function said(err, refused) {
+  if (err?.name === 'NotAllowedError') return new Error(refused);
   if (err?.name === 'InvalidStateError') return new Error('This device already has a passkey for this page.');
   return err instanceof Error ? err : new Error(String(err));
 }
@@ -47,7 +47,7 @@ export async function signIn() {
       publicKey: { challenge: bytes(c.challenge), rpId: c.rpId, userVerification: 'required', timeout: 120_000 },
     });
   } catch (err) {
-    throw said(err);
+    throw said(err, 'No passkey was used. If this device has none, add one below.');
   }
   const r = cred.response;
   return post('/api/admin/passkey/signin', {
@@ -75,7 +75,7 @@ export async function addPasskey(token, name) {
       },
     });
   } catch (err) {
-    throw said(err);
+    throw said(err, 'No passkey was added. Enter the operator token to try again.');
   }
   const r = cred.response;
   const key = r.getPublicKey?.();

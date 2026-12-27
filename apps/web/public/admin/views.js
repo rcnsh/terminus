@@ -168,7 +168,7 @@ export function Overview({ s, d }) {
   return html`
     <${Tiles}>
       <${Tile} k="Accounts" n=${a.total} sub=${`+${fmt(a.new7d)} this week`} spark=${d.accountsRun} href="#/accounts" />
-      <${Tile} k="Active today" n=${a.active1d} sub=${`${fmt(a.active7d)} this week`} spark=${d.an ? d.active : null} href="#/accounts" />
+      <${Tile} k="Active today" n=${a.active1d} sub=${`${fmt(a.active7d)} this week`} spark=${d.an ? d.active.filter((n) => n != null) : null} href="#/accounts" />
       <${Tile}
         k="Answers, 7 days to yesterday"
         n=${d.an ? d.answers7 : null}
@@ -679,7 +679,7 @@ const SETTINGS = {
   manualClasses: 'Classes added by hand',
   favourites: 'Favourites',
   usualTimes: 'Usual times',
-  pinnedStops: 'Stops pinned to Buses',
+  pinnedStops: 'Pinned stops',
   notifications: 'Devices taking pushes',
 };
 
