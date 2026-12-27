@@ -645,7 +645,7 @@ sealed interface Target {
     data class Code(val code: String, val label: String) : Target
 }
 
-open class ApiError(val status: Int, message: String) : IOException(sentence(message))
+open class ApiError(val status: Int, message: String, val state: String? = null) : IOException(sentence(message))
 
 class UpdateRequired(message: String) : ApiError(426, message)
 
@@ -1034,7 +1034,8 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
             Outdated.refused()
             throw UpdateRequired(L.s(R.string.update_required))
         }
-        if (status !in 200..299) throw ApiError(status, json?.optStringOrNull("error") ?: L.s(R.string.server_not_answering))
+        if (status !in 200..299)
+            throw ApiError(status, json?.optStringOrNull("error") ?: L.s(R.string.server_not_answering), json?.optStringOrNull("status"))
         if (token != null && Outdated.gated(method, path)) Outdated.served()
         return json ?: throw ParseError("not JSON")
     }

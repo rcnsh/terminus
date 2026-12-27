@@ -600,13 +600,26 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (request == r) throw e
+                    if (request != r) return@attempt
+                    if (!codeEnded((e as? ApiError)?.state, e.message)) throw e
                     return@attempt
                 }
             if (request != r) return@attempt cameLate(p, held, onSignedIn)
             if (p.status == "approved" && p.token != null && p.email != null) approved(p.token, p.email, p.outcome, onSignedIn)
-            else _state.update { it.copy(busy = false) }
+            else if (!codeEnded(p.status, null)) _state.update { it.copy(busy = false) }
         }
+    }
+
+    private fun codeEnded(status: String?, said: String?): Boolean {
+        val why =
+            when (status) {
+                "denied" -> said ?: L.s(R.string.signin_cancelled)
+                "expired" -> L.s(R.string.request_expired)
+                else -> return false
+            }
+        request = null
+        _state.update { it.copy(signIn = SignIn.Email, busy = false, message = why) }
+        return true
     }
 
     private fun cameLate(p: SignInPoll, held: String?, onSignedIn: () -> Unit) {
