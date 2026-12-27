@@ -111,6 +111,28 @@ extension TokenStoreTests {
         #expect(Lang.followAccount("en") == "zh")
     }
 
+    @MainActor @Test(arguments: [200, 500]) func aLanguageChosenInSettingsCountsAsSavedOnlyOnceItIs(_ status: Int) async {
+        defer { forgetLang() }
+        let app = await launchedInChinese(account: "en", applied: "en")
+        defer { quit(app) }
+        Lang.set("en")
+        FakeServer.answer("/api/me/profile", status: status)
+        var restarts = 0
+        app.setLang("zh") { restarts += 1 }
+        await until { restarts == 1 }
+        #expect(Lang.pref == "zh" && applied == (status == 200 ? "zh" : "en"))
+        if status == 500 { #expect(Lang.followAccount("en") == "zh", "the next launch sends it again") }
+        #expect(Lang.pref == "zh")
+    }
+
+    @MainActor @Test func aFirstLanguageIsNotTakenAsSavedBeforeItIsSent() {
+        defer { forgetLang() }
+        forgetLang()
+        Lang.set("zh")
+        for _ in 0..<2 { #expect(Lang.followAccount("auto") == "zh") }
+        #expect(Lang.pref == "zh" && applied == nil)
+    }
+
     @MainActor @Test func aLanguageChosenOnAnotherDeviceStillComesToThisMac() {
         defer { forgetLang() }
         Lang.set("zh")

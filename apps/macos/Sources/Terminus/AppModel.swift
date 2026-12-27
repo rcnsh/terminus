@@ -1483,10 +1483,14 @@ final class AppModel {
 
     func setLang(_ pref: String, then restart: @escaping @MainActor () -> Void = Lang.relaunch) {
         Lang.set(pref)
-        Lang.noteAccount(pref)
         let token = sameToken()
         Task {
-            if let token { _ = try? await Api(token: token).changeProfile { $0["lang"] = pref } }
+            if let token {
+                let saved = try? await Api(token: token).changeProfile { $0["lang"] = pref }
+                if saved != nil { Lang.noteAccount(pref) }
+            } else {
+                Lang.noteAccount(pref)
+            }
             await settleQuestion()
             restart()
         }
