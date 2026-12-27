@@ -61,6 +61,21 @@ class ChoiceTest {
     }
 
     @Test
+    fun aChoiceSavedDropsTheCardAskedForBeforeIt() {
+        for (accept in listOf(true, false)) {
+            val p = RealPhone()
+            p.polls(due = false)
+            val before = p.cards().single()
+            p.answer(p.chooses(accept), Reply(200, """{"choices":[]}"""))
+            assertEquals("the card is asked for again", 1, p.cards().count { it !== before })
+            assertFalse("the card asked for before is dropped", before in p.cards())
+            p.answerAll()
+            assertFalse(p.vm.state.value.loading)
+            close(p.vm)
+        }
+    }
+
+    @Test
     fun aChoiceSavedSaysNothing() {
         val p = RealPhone()
         p.answer(p.chooses(accept = false), Reply(200, """{"choices":[]}"""))

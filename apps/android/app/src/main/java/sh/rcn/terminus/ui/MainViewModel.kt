@@ -643,7 +643,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 Api(token).choice(if (accept) "accept" else "dismiss", id = s.id)
                 _state.update { it.copy(signalling = false) }
-                load()
+                load(restart = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
