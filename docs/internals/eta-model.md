@@ -99,7 +99,7 @@ Nothing in the answer path calls it. Users see the feed's times as before.
 ### Why an answer is far off
 
 An answer over 5 minutes off (`MISS_S`) is a **miss**. The feed's misses
-are about 1 question in 20 and nearly half its error, so each method's
+are about 1 question in 25 and over a third of its error, so each method's
 share of misses (`ErrorStats.miss`) is scored beside its MAE, and each of
 the feed's misses is put down to the first cause that fits (`causeOf`, on
 what `casesOf` keeps about the bus in `Case.why`):
@@ -276,12 +276,18 @@ judge after about four weeks.
 - **Segment times.** About 90 stop pairs over the 8 services. A bus laps
   in 30 to 40 minutes, so each pair gets about 6 to 10 samples an hour of
   service from a recorder day. An hourly slot needs about 5 to stand on its
-  own, so one weekday fills the weekday slots thinly; **5 weekdays and 2
-  weekends** fill each slot with 30 or more.
+  own, so one weekday fills the weekday slots thinly, and 5 weekdays
+  fill each with 30 or more. Weekend buses are further apart, so weekend
+  slots stay thinner.
+- **Days.** **At least 8 recorder days, 5 or more of them weekdays and 2
+  or more weekend days**, run with `--walk-from` set to the second day.
+  The first day only trains, which leaves at least the 7 tested days
+  (`PAIRED_MIN_DAYS`) the paired test needs. Without `--walk-from` only
+  the last day is tested, so the verdict is always **too few days**.
 - **Questions.** To tell a 10 s difference in MAE apart when errors spread
   about a minute, a few hundred scored questions per horizon: **at least
-  500 matched predictions a day over 5 days or more**, with test days
-  after training days (never the same day).
+  500 matched predictions on each tested day**, with test days after
+  training days (never the same day).
 - **A decision.** **4 weeks of shadow days** (the model's own window),
   across term and a vacation week if possible: timetables and traffic
   change between them, and medians from one won't fit the other.
