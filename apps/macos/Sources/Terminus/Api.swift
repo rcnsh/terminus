@@ -72,7 +72,7 @@ struct NextAnswer: Decodable {
         let step: Step?
         let h12: Bool?
 
-        static let kinds: Set = ["class", "trip", "nearby", "rest", "arrived", "setup", "free"]
+        static let kinds: Set = ["class", "trip", "rest", "arrived", "setup", "free"]
 
         enum CodingKeys: String, CodingKey {
             case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, goNow, note, estimate, phase, phaseText, glance,

@@ -146,7 +146,6 @@ struct Header: View {
         if a.isFree { return L("Today") }
         if !old, let p = a.card?.phaseText, let d = a.dest { return "\(p) · \(d.label)" }
         if let h = a.card?.heading { return h }
-        if a.mode == "nearby" { return L("Nearby") }
         return L("Next bus")
     }
 

@@ -344,10 +344,10 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     #expect(card.glance == "No classes")
 }
 
-@Test func aMissingOrUnknownKindIsATrip() throws {
+@Test(arguments: ["teleport", "nearby"]) func aMissingOrUnknownKindIsATrip(_ other: String) throws {
     let missing = try goldenEdited("place") { o in editCard(&o) { $0.removeValue(forKey: "kind") } }
     #expect(missing.card?.kind == "trip")
-    let unknown = try goldenEdited("class-bus") { o in editCard(&o) { $0["kind"] = "teleport" } }
+    let unknown = try goldenEdited("class-bus") { o in editCard(&o) { $0["kind"] = other } }
     #expect(unknown.card?.kind == "trip")
     #expect(unknown.card?.leaveBy == "Leave by ~09:36")
     let number = try goldenEdited("place") { o in editCard(&o) { $0["kind"] = 3 } }
