@@ -26,6 +26,7 @@ struct NextAnswer: Decodable, Sendable {
         let note: String?
         let off: String?
         let toStop: String?
+        let paid: Bool?
     }
 
     let label: String
@@ -474,6 +475,7 @@ struct DayPlan: Decodable, Sendable {
             let at: String
             let svc: String?
             let stop: String?
+            let paid: Bool?
         }
         let kind: String
         let key: String

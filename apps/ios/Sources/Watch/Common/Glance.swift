@@ -18,7 +18,7 @@ struct Glance: Equatable {
     var isCountdown = false
 
     var inline: String {
-        if isCountdown { return svc.map { "\(headline) · \($0)" } ?? headline }
+        if isCountdown { return svc.map { "\(headline) · \(busMark($0, paid: paid))" } ?? headline }
         return short ?? headline
     }
 
@@ -85,7 +85,7 @@ struct InlineGlance: View {
         if let to = g.countdownTo {
             let parts = L("Leave in %@", "\u{1}").components(separatedBy: "\u{1}")
             Text(verbatim: parts.first ?? "") + Text(timerInterval: Date.now...max(Date.now, to), countsDown: true)
-                + Text(verbatim: (parts.count > 1 ? parts[1] : "") + (g.svc.map { " · \($0)" } ?? ""))
+                + Text(verbatim: (parts.count > 1 ? parts[1] : "") + (g.svc.map { " · \(busMark($0, paid: g.paid))" } ?? ""))
         } else {
             Label {
                 Text(verbatim: g.inline)
@@ -104,7 +104,7 @@ struct CircularGlance: View {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
                 if let svc = g.svc {
-                    Text(verbatim: svc).font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(verbatim: busMark(svc, paid: g.paid)).font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
                         .foregroundStyle(Color(hex: g.color) ?? ink).widgetAccentable()
                 } else {
                     Image(systemName: "bus.fill").font(.system(size: 12)).widgetAccentable()
@@ -133,7 +133,7 @@ struct RectangularGlance: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 4) {
                 if let svc = g.svc {
-                    Text(verbatim: g.paid ? "\(svc) $" : svc).font(.system(size: 13, weight: .heavy)).foregroundStyle(
+                    Text(verbatim: busMark(svc, paid: g.paid)).font(.system(size: 13, weight: .heavy)).foregroundStyle(
                         inkOn(hexRGB(g.color ?? ""))
                     )
                     .padding(.horizontal, 4)

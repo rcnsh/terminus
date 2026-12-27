@@ -104,6 +104,22 @@ func nextGoldens() -> [String] {
         #expect(g.inline == a.card?.glance)
     }
 
+    @Test func anOldRideIsDimmedAndNamesNoStopToGetOffAt() throws {
+        let (a, _) = try golden("riding")
+        let g = Glance.of(paired: true, answer: a, error: nil, now: try #require(a.staleAt))
+        #expect(g.headline == a.title)
+        #expect(g.dim)
+        #expect(g.svc == nil)
+        #expect(g.inline == a.title)
+    }
+
+    @Test func aPaidBusIsMarkedOnTheInlineGlance() throws {
+        let (a, now) = try golden("public-wins")
+        let g = Glance.of(paired: true, answer: a, error: nil, now: now)
+        #expect(g.paid)
+        #expect(!g.isCountdown || g.inline.hasSuffix("· 95 $"))
+    }
+
     @Test func aDayThatsDoneSaysSo() throws {
         for name in ["rest", "free"] {
             let (a, now) = try golden(name)

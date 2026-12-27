@@ -132,6 +132,11 @@ struct WidgetFace {
     var tile: WidgetTile?
     var journey: Journey?
 
+    var busShown: String? {
+        if let bus = journey?.bus { return busMark(bus.svc, paid: bus.paid) }
+        return leg.flatMap { leg in leg.svc.map { busMark($0, paid: leg.paid) } }
+    }
+
     var big: String? { accent.flatMap { !$0.isEmpty && headline.contains($0) ? $0 : nil } }
 
     var bigLabel: String? {

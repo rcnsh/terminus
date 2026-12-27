@@ -61,7 +61,7 @@ enum OfflineDay {
         let big = p.step == .leaveBy && at != nil ? L("Leave by %@", L("~%@", campusTime(at!))) : L("Leave now")
         var how: String?
         if let svc = item.leave?.svc {
-            how = L("%@ from %@", svc, item.leave?.stop ?? item.fromName ?? "")
+            how = L("%@ from %@", item.leave?.paid == true ? "\(svc) ($)" : svc, item.leave?.stop ?? item.fromName ?? "")
         } else if at != nil {
             how = L("walk")
         }

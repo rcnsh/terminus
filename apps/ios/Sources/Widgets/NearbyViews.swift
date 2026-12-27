@@ -565,7 +565,7 @@ private struct NearbyRectangular: View {
             } else {
                 ForEach(Array(buses.prefix(2).enumerated()), id: \.offset) { _, b in
                     HStack(spacing: 5) {
-                        Text(verbatim: b.svc).font(.system(size: 12, weight: .heavy)).padding(.horizontal, 4)
+                        Text(verbatim: busMark(b.svc, paid: b.paid)).font(.system(size: 12, weight: .heavy)).padding(.horizontal, 4)
                             .background(RoundedRectangle(cornerRadius: 4).strokeBorder(lineWidth: 1))
                         Text(verbatim: v.timeText(b)).font(.system(size: 15, weight: .bold)).monospacedDigit()
                         if b.first {

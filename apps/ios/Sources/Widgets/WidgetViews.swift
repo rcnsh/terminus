@@ -498,7 +498,7 @@ struct RectangularView: View {
         let f = s.face
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
-                if let svc = f.journey?.bus?.svc ?? f.leg?.svc {
+                if let svc = f.busShown {
                     Text(verbatim: svc).font(.system(size: 12, weight: .heavy)).padding(.horizontal, 4).background(
                         RoundedRectangle(cornerRadius: 4).strokeBorder(lineWidth: 1))
                 }
@@ -521,12 +521,12 @@ struct CircularView: View {
 
     var body: some View {
         let f = s.face
-        let svc = f.journey?.bus?.svc ?? f.leg?.svc
+        let svc = f.busShown
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
                 if let svc {
-                    Text(verbatim: svc).font(.system(size: 12, weight: .heavy))
+                    Text(verbatim: svc).font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
                 } else {
                     Image(systemName: "bus.fill").font(.system(size: 12))
                 }
