@@ -422,6 +422,11 @@ function showAccount(failed, fromSetup) {
 }
 
 async function start() {
+  if (history.state?.setupStep)
+    await import('./onboarding.js').then(
+      (o) => o.dropSteps(),
+      () => {},
+    );
   let me;
   try {
     me = await api('/api/me');

@@ -81,6 +81,12 @@ animates from their place, width and colours. The new step starts at the top
 of the page, and the copy of the old one is placed as if already there. Ignore taps for 300 ms, or
 the second tap of a double tap could skip a step or end setup.
 
+**Back in setup.** Each step has its own history entry, marked `setupStep`,
+so the browser's Back goes to the step before. Forward stays on the step,
+because only Continue saves what was chosen. Starting and leaving setup first go back over those entries (`dropSteps`), or a reload would leave old
+steps behind and Back from the app would land on each of them in turn.
+Once setup is over, Forward onto one bounces back.
+
 **From setup to Now.** This crosses to another page. Account leaves
 `terminus.arriving` in the tab's `sessionStorage`, read once and good for
 10 s. Set it only when setup has just ended or a code has just signed

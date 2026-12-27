@@ -22,9 +22,27 @@ const DOUBLE_TAP_MS = 300;
 const SAVE_SHOWS_MS = 1_000;
 const LEAVE_SHOWS_MS = 150;
 const WAIT_SHOWS_MS = 3_000;
+const UNWIND_MS = 500;
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const STEPS = [Welcome, Home, TimetableStep, Apps];
+
+const stepInHistory = () => history.state?.setupStep ?? 0;
+const pushStep = (step) => history.pushState({ ...history.state, setupStep: step }, '');
+let unwinding = null;
+export function dropSteps() {
+  const steps = stepInHistory();
+  if (!steps) return;
+  if (!unwinding) {
+    unwinding = new Promise((done) => window.addEventListener('popstate', done, { once: true })).then(() => (unwinding = null));
+    history.go(-steps);
+  }
+  return Promise.race([unwinding, pause(UNWIND_MS)]);
+}
+
+let isOver = true;
+window.addEventListener('popstate', () => isOver && dropSteps());
+window.addEventListener('pageshow', (e) => e.persisted && isOver && stepInHistory() && location.reload());
 
 const shown = (err) => Object.assign(err, { shown: true });
 const quietly = (work) => work.catch((err) => err.shown || toast(err.message, { error: true }));
@@ -127,6 +145,7 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   const section = useRef(null);
   const stepped = useRef(null);
   const justStepped = useRef(false);
+  const holding = useRef(null);
   const said = useRef(null);
   const [plan, setPlan] = useState(planSaved);
   const importing = useRef(false);
@@ -157,6 +176,7 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
       dropTiming('onboarding_first_card');
       ending.current = false;
       setStartedBy(null);
+      showStepInHistory();
       throw err;
     }
     const save = saveNow((x) => (x.seen = [...new Set([...(x.seen ?? []), 'onboarding'])])).then(
@@ -176,16 +196,35 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
       failed = await save;
       await leave();
     }
+    await dropSteps();
+    isOver = true;
     window.scrollTo({ top: 0 });
     onDone(failed && (failed.status ? t('Not saved. {0}', failed.message) : t('Not saved. Check your connection.')));
   };
 
   const go = (to, d) => {
-    stepped.current = { d, buttons: buttonsOf(page.current), hadBack: n > 0 };
+    stepped.current = { d, buttons: buttonsOf(page.current), hadBack: shownStep.current > 0 };
     stepLeaves(page.current, d, to === 0);
     justStepped.current = true;
-    setTimeout(() => (justStepped.current = false), DOUBLE_TAP_MS);
+    clearTimeout(holding.current);
+    holding.current = setTimeout(() => (justStepped.current = false), DOUBLE_TAP_MS);
     setStep({ n: to, dir: d });
+  };
+
+  const showStepInHistory = () => {
+    const to = stepInHistory();
+    if (ending.current || to === shownStep.current) return;
+    if (to > shownStep.current) history.go(shownStep.current - to);
+    else go(to, -1);
+  };
+  const onPop = useRef(null);
+  onPop.current = showStepInHistory;
+
+  const goBack = () => {
+    if (justStepped.current) return;
+    const isOnEntry = stepInHistory() === n;
+    go(n - 1, -1);
+    if (isOnEntry) history.back();
   };
 
   const nav = {
@@ -193,9 +232,10 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
       if (work) await work();
       if (ending.current || shownStep.current !== n) return;
       if (n + 1 >= STEPS.length) return finish('last');
+      pushStep(n + 1);
       go(n + 1, 1);
     },
-    back: n > 0 ? () => justStepped.current || go(n - 1, -1) : null,
+    back: n > 0 ? goBack : null,
     isSecondTap: () => justStepped.current,
     haveAccount,
     waitForAccount,
@@ -213,6 +253,20 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
 
   useLayoutEffect(() => {
     if (fromSignIn) setupArrives(section.current);
+  }, []);
+
+  useEffect(() => {
+    const popped = () => onPop.current();
+    isOver = false;
+    const restored = history.scrollRestoration;
+    history.scrollRestoration = 'manual';
+    window.addEventListener('popstate', popped);
+    return () => {
+      window.removeEventListener('popstate', popped);
+      history.scrollRestoration = restored;
+      isOver = true;
+      dropSteps();
+    };
   }, []);
 
   useLayoutEffect(() => {

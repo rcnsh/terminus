@@ -25,8 +25,9 @@ registerHooks({
 const unhandled = [];
 process.on('unhandledRejection', (err) => unhandled.push(err));
 
-async function openAccount({ search = '?next=/app/', me = null, tab = {} } = {}) {
+async function openAccount({ search = '?next=/app/', me = null, tab = {}, steps = 0 } = {}) {
   const { load } = visit(`https://terminus.run/account/${search}`, '<main id="root"></main><nav id="who"></nav>');
+  for (let i = 1; i <= steps; i++) history.pushState({ setupStep: i }, '');
   for (const [key, value] of Object.entries(tab)) sessionStorage.setItem(key, value);
   Object.defineProperty(document, 'readyState', { value: 'complete', configurable: true });
   const registered = [];
@@ -892,4 +893,91 @@ test('with storage blocked nothing can count the reloads, so there are none', as
   await drawn();
   assert.equal(s.reloads(), 0);
   assert.match(s.$('#root').textContent, /You’re signed out/);
+});
+
+const atHistory = async (move) => {
+  move();
+  await pass(50);
+  await settle(20);
+  await pass(300);
+};
+const inHistory = () => history.state?.setupStep ?? 0;
+
+test('the browser’s Back goes to the step before, and Forward stays so no choice goes unsaved', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await landed(s);
+  await s.next();
+  await s.next();
+  assert.equal(s.heading(), 'Your timetable');
+  await atHistory(() => history.back());
+  assert.equal(s.heading(), 'Where your day starts');
+  await atHistory(() => history.back());
+  assert.equal(s.heading(), 'Welcome to terminus');
+  await atHistory(() => history.forward());
+  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(inHistory(), 0);
+  assert.equal(s.left(), null);
+});
+
+test('a page opened on a step an earlier setup left goes back over the steps before sign-in shows', async () => {
+  const s = await openAccount({ steps: 2 });
+  await atHistory(() => {});
+  assert.ok(s.$('.signin'));
+  assert.equal(inHistory(), 0);
+  await s.tapStart();
+  assert.equal(s.heading(), 'Welcome to terminus');
+});
+
+test('the Back on a step takes its history entry with it', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await landed(s);
+  await s.next();
+  assert.equal(inHistory(), 1);
+  await atHistory(() => s.$('.ob-back').click());
+  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(inHistory(), 0);
+});
+
+test('leaving setup goes back over its steps, so Back from the app does not land on them', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await landed(s);
+  await s.next();
+  await s.next();
+  assert.equal(inHistory(), 2);
+  await s.click(s.skipLink());
+  await saved(s.puts()[0]);
+  if (s.puts()[1]) await saved(s.puts()[1], 2);
+  for (let i = 0; i < 4; i++) await atHistory(() => {});
+  assert.equal(s.left(), '/app/');
+  assert.equal(inHistory(), 0);
+});
+
+test('Back while a last save is held is shown once it has failed', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await s.next();
+  await s.next();
+  await s.click(s.skipLink());
+  await atHistory(() => history.back());
+  assert.equal(s.heading(), 'Your timetable', 'setup is still leaving');
+  await s.accounts().at(-1).fails();
+  await pass(300);
+  assert.equal(s.heading(), 'Where your day starts');
+});
+
+test('Forward onto a step once setup is over comes straight back', async () => {
+  const s = await openAccount({ search: '' });
+  await s.tapStart();
+  await landed(s);
+  await s.next();
+  await s.click(s.skipLink());
+  await saved(s.puts()[0]);
+  if (s.puts()[1]) await saved(s.puts()[1], 2);
+  for (let i = 0; i < 4; i++) await atHistory(() => {});
+  assert.equal(s.heading(), null, 'Settings is on screen');
+  await atHistory(() => history.forward());
+  assert.equal(inHistory(), 0);
 });
