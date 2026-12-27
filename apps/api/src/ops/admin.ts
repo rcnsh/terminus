@@ -214,6 +214,8 @@ const SG_DAY = `formatDateTime(timestamp, '%Y-%m-%d', 'Asia/Singapore')`;
 
 const CRASHES_SHOWN = 25;
 const CRASH_ROWS = 100;
+const CRASH_TOTAL_ROWS = 10_000;
+const LEGACY_SHOWN = 100;
 
 async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch): Promise<Record<string, unknown> | null> {
   if (!env.ANALYTICS_TOKEN || !env.CF_ACCOUNT_ID) return null;
@@ -232,7 +234,9 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
         active,
         appErrors,
         appErrorVersions,
+        appErrorTotals,
         legacy,
+        legacyTotals,
         settings,
         nextMs,
         keyUse,
@@ -263,9 +267,15 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
         sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.version} AS version, ${crash.os} AS os, SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror'
            GROUP BY fingerprint, version, os ORDER BY n DESC LIMIT ${CRASH_ROWS * 5}`),
+        sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.platform} AS platform,
+                  SUM(_sample_interval) AS n, SUM(_sample_interval * ${crash.fatal}) AS fatal, max(timestamp) AS last FROM ${dataset}
+           WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror'
+           GROUP BY fingerprint, platform ORDER BY n DESC LIMIT ${CRASH_TOTAL_ROWS}`),
         sql(`SELECT ${old.what} AS what, ${old.client} AS client, ${old.route} AS route, SUM(_sample_interval) AS n, max(timestamp) AS last FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '30' DAY AND ${old.kind} = 'legacy'
-           GROUP BY what, client, route ORDER BY n DESC LIMIT 100`),
+           GROUP BY what, client, route ORDER BY n DESC LIMIT ${LEGACY_SHOWN + 1}`),
+        sql(`SELECT ${old.what} AS what, SUM(_sample_interval) AS n, max(timestamp) AS last FROM ${dataset}
+           WHERE timestamp > NOW() - INTERVAL '30' DAY AND ${old.kind} = 'legacy' GROUP BY what`),
         sql(`SELECT ${set.day} AS day, ${set.setting} AS setting, ${set.value} AS value, max(${set.n}) AS n, max(${set.of}) AS of FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '31' DAY AND ${set.kind} = 'settings' GROUP BY day, setting, value ORDER BY day`),
         sql(`SELECT quantileExactWeighted(0.5)(${next.tookMs}, _sample_interval) AS p50,
@@ -282,14 +292,18 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
            GROUP BY route`),
       ]),
     ]);
+    const crashes = undismissed(groupErrors(appErrors, appErrorVersions), dismissed).slice(0, CRASHES_SHOWN);
+    const oldWays = legacy.slice(0, LEGACY_SHOWN);
     return {
       daily,
       quality,
       errors: [...cronErrors, ...routeErrors].sort((a, b) => Number(b.n) - Number(a.n)),
       timelapse,
       active,
-      appErrors: undismissed(groupErrors(appErrors, appErrorVersions), dismissed).slice(0, CRASHES_SHOWN),
-      legacy,
+      appErrors: crashes,
+      appErrorsUnlisted: unlistedCrashes(undismissed(groupErrors(appErrorTotals, []), dismissed), crashes),
+      legacy: oldWays,
+      legacyUnlisted: legacy.length > LEGACY_SHOWN ? unlistedLegacy(legacyTotals, oldWays) : [],
       settings,
       next: nextTook(nextMs),
       keys: keyUse,
@@ -351,6 +365,37 @@ export function groupErrors(rows: Record<string, unknown>[], versions: Record<st
   }
   for (const v of versions) out.get(String(v.fingerprint))?.versions.push({ version: String(v.version), os: String(v.os), n: Number(v.n) });
   return [...out.values()].sort((a, b) => b.n - a.n).map(({ top: _top, ...e }) => e);
+}
+
+function unlistedCrashes(
+  all: Record<string, unknown>[],
+  listed: Record<string, unknown>[],
+): { platform: string; errors: number; n: number; fatal: number }[] {
+  const shown = new Set(listed.map((e) => e.fingerprint));
+  const out = new Map<string, { platform: string; errors: number; n: number; fatal: number }>();
+  for (const e of all) {
+    if (shown.has(e.fingerprint)) continue;
+    const platform = String(e.platform);
+    const rest = out.get(platform) ?? { platform, errors: 0, n: 0, fatal: 0 };
+    rest.errors++;
+    rest.n += Number(e.n);
+    rest.fatal += Number(e.fatal);
+    out.set(platform, rest);
+  }
+  return [...out.values()];
+}
+
+function unlistedLegacy(
+  totals: Record<string, unknown>[],
+  listed: Record<string, unknown>[],
+): { what: string; n: number; last: string | null }[] {
+  return totals
+    .map((t) => {
+      const shown = listed.filter((r) => r.what === t.what);
+      const n = Number(t.n) - shown.reduce((sum, r) => sum + Number(r.n), 0);
+      return { what: String(t.what), n, last: shown.length ? null : String(t.last) };
+    })
+    .filter((r) => r.n > 0);
 }
 
 const DISMISSED_KEY = 'config:crashes:dismissed';
