@@ -71,7 +71,8 @@ private actor Account {
 @MainActor private func settings(_ campus: Campus, home: [String: Any]?) -> SetupModel {
     var profile: [String: Any] = ["walkPace": "normal", "homeWalkMin": 5]
     if let home { profile["home"] = home }
-    return SetupModel(profile: profile, campus: campus)
+    let offline = URLError(.notConnectedToInternet)
+    return SetupModel(profile: profile, campus: campus, server: { .init(read: { throw offline }, save: { _, _ in throw offline }) })
 }
 
 @MainActor @Test func theResidencePickedIsTheOneShownThoughAnotherSharesItsStops() async throws {

@@ -86,7 +86,7 @@ import Testing
 }
 
 extension KeepOnMapTests {
-    private static let campus = """
+    fileprivate static let campus = """
         {"stops":[{"code":"W","name":"W","lat":1.295,"lon":103.775},{"code":"E","name":"E","lat":1.305,"lon":103.785}],
          "routes":{"D2":{"color":"#CC3300","line":[[103.775,1.295],[103.785,1.305]]},
                    "A1":{"color":"#CC3300","line":[[103.776,1.294],[103.786,1.306]]}}}
@@ -257,15 +257,15 @@ extension KeepOnMapTests {
         c.apply()
         #expect(shape != nil && routes.shape === shape, "the same campus is not drawn again")
     }
+}
 
+extension TokenStoreTests {
     private func clearMapFiles() {
         MapServer.clearAsked()
-        for f in (try? FileManager.default.contentsOfDirectory(at: MapFiles.dir, includingPropertiesForKeys: nil)) ?? [] {
-            try? FileManager.default.removeItem(at: f)
-        }
+        try? FileManager.default.removeItem(at: dir)
     }
 
-    @Test func aThemeChangedDuringTheFirstDownloadIsTheOneShown() async throws {
+    @MainActor @Test func aThemeChangedDuringTheFirstDownloadIsTheOneShown() async throws {
         URLProtocol.registerClass(MapServer.self)
         clearMapFiles()
         defer {
@@ -277,7 +277,7 @@ extension KeepOnMapTests {
         for dark in Array(repeating: [true, false], count: 10).flatMap({ $0 }) {
             MapFiles.dropTiles()
             let map = MapModel()
-            map.campus = try #require(CampusMap.parse(Data(Self.campus.utf8)))
+            map.campus = try #require(CampusMap.parse(Data(KeepOnMapTests.campus.utf8)))
             await map.open(dark: dark, zh: false, app: app)
             await map.open(dark: !dark, zh: false, app: app)
             MapFiles.dropTiles()
@@ -294,7 +294,7 @@ extension KeepOnMapTests {
         }
     }
 
-    @Test func aThemeChangedWhileABrokenMapIsDroppedIsTheOneShown() async throws {
+    @MainActor @Test func aThemeChangedWhileABrokenMapIsDroppedIsTheOneShown() async throws {
         URLProtocol.registerClass(MapServer.self)
         clearMapFiles()
         defer {
@@ -304,7 +304,7 @@ extension KeepOnMapTests {
         }
         let app = AppModel(snapshot: true)
         let map = MapModel()
-        map.campus = try #require(CampusMap.parse(Data(Self.campus.utf8)))
+        map.campus = try #require(CampusMap.parse(Data(KeepOnMapTests.campus.utf8)))
         MapServer.up = ["/map/style.json", "/map/campus.pmtiles"]
         for dark in [true, false] { await map.open(dark: dark, zh: false, app: app) }
         let shown = try #require(map.style)
@@ -323,7 +323,7 @@ extension KeepOnMapTests {
         #expect(map.style?.lastPathComponent.contains("dark") == true)
     }
 
-    @Test func aMapThatFailedToLoadIsTriedAgain() async throws {
+    @MainActor @Test func aMapThatFailedToLoadIsTriedAgain() async throws {
         URLProtocol.registerClass(MapServer.self)
         clearMapFiles()
         defer {
@@ -332,7 +332,7 @@ extension KeepOnMapTests {
         }
         let app = AppModel(snapshot: true)
         let map = MapModel()
-        map.campus = try #require(CampusMap.parse(Data(Self.campus.utf8)))
+        map.campus = try #require(CampusMap.parse(Data(KeepOnMapTests.campus.utf8)))
         await map.retry(app: app)
         #expect(MapServer.asked == [], "the window's own first load has not begun")
 
