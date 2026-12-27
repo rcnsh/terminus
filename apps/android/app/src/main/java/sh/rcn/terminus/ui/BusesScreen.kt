@@ -1441,6 +1441,7 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
     Refreshing(key, next = { vm.pageTimedAt = it }) { vm.refreshLine(route.svc, route.from) }
     val now = ticking()
     val line = state.lines[key]?.aged(now)
+    val failure = state.lineFailed[key]
     val c = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val h12 = remember { hour12(ctx) }
@@ -1504,7 +1505,7 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
                             ) {
                                 SvcChip(route.svc, color, big = true)
                                 Column {
-                                    if (line == null && key !in state.lineFailed)
+                                    if (line == null && failure == null)
                                         Skeleton(stringResource(R.string.checking)) {
                                             TextBar(MaterialTheme.typography.titleMedium, width = 150.dp, sky = true)
                                         }
@@ -1553,36 +1554,23 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
                         remember(state.campus, route.svc, route.from) { state.campus?.let { Line.fromCampus(it, route.svc, route.from) } }
                     HorizontalDivider(Modifier.padding(top = 16.dp), color = c.outlineVariant)
                     when {
-                        line == null && key in state.lineFailed ->
-                            Text(
-                                stringResource(R.string.buses_unknown_line),
-                                color = c.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 16.dp),
-                            )
                         line == null -> {
-                            if (known == null) LineSkeleton(Color(color))
-                            else
-                                Skeleton(stringResource(R.string.checking), real = true) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Label(
-                                            stringResource(R.string.buses_n_stops, known.stops.distinctBy { it.code }.size),
-                                            Modifier.weight(1f),
-                                        )
-                                        TextBar(MaterialTheme.typography.bodySmall, width = 96.dp)
-                                    }
-                                    LineList(
-                                        known,
-                                        Color(color),
-                                        colors = routeColors,
-                                        onHere = { hereY = it },
-                                        waiting = true,
-                                    ) { code ->
-                                        vm.open(BusRoute.Stop(code))
-                                    }
+                            if (failure != null)
+                                Text(
+                                    stringResource(failure.words),
+                                    color = c.onSurfaceVariant,
+                                    modifier = Modifier.padding(vertical = 16.dp),
+                                )
+                            val stops: @Composable (Line) -> Unit = {
+                                KnownLine(it, Color(color), routeColors, onHere = { y -> hereY = y }, waiting = failure == null) { code ->
+                                    vm.open(BusRoute.Stop(code))
                                 }
+                            }
+                            when {
+                                failure != null -> if (failure.keepsStops && known != null) stops(known)
+                                known == null -> LineSkeleton(Color(color))
+                                else -> Skeleton(stringResource(R.string.checking), real = true) { stops(known) }
+                            }
                         }
                         else -> {
                             Row(
@@ -1616,6 +1604,22 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
             StatusStrip(phase, top, scroll)
         }
     }
+}
+
+@Composable
+private fun KnownLine(
+    line: Line,
+    color: Color,
+    colors: Map<String, Long>,
+    onHere: (Int) -> Unit,
+    waiting: Boolean,
+    onStop: (String) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label(stringResource(R.string.buses_n_stops, line.stops.distinctBy { it.code }.size), Modifier.weight(1f))
+        if (waiting) TextBar(MaterialTheme.typography.bodySmall, width = 96.dp)
+    }
+    LineList(line, color, colors, onHere, waiting, onStop)
 }
 
 @Composable

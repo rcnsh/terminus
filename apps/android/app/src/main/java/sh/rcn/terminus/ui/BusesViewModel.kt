@@ -1,6 +1,7 @@
 package sh.rcn.terminus.ui
 
 import android.app.Application
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -27,6 +28,7 @@ import sh.rcn.terminus.PinPages
 import sh.rcn.terminus.PinnedStop
 import sh.rcn.terminus.Pull
 import sh.rcn.terminus.PullOutcome
+import sh.rcn.terminus.R
 import sh.rcn.terminus.Seen
 import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.Session
@@ -40,6 +42,11 @@ sealed interface BusRoute {
     data class Line(val svc: String, val from: String?) : BusRoute
 }
 
+enum class LineFailure(@StringRes val words: Int, val keepsStops: Boolean) {
+    Unknown(R.string.buses_unknown_line, keepsStops = false),
+    Unreached(R.string.cant_reach, keepsStops = true),
+}
+
 data class BusesUi(
     val campus: CampusMap? = null,
     val boards: Map<String, Board> = emptyMap(),
@@ -50,7 +57,7 @@ data class BusesUi(
     val pinMissing: Set<String> = emptySet(),
     val outs: Outs = Outs(),
     val lines: Map<String, Line> = emptyMap(),
-    val lineFailed: Set<String> = emptySet(),
+    val lineFailed: Map<String, LineFailure> = emptyMap(),
     val stack: List<BusRoute> = emptyList(),
     val openedFrom: Tab? = null,
 ) {
@@ -315,15 +322,10 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
             throw e
         } catch (e: Exception) {
             if (refused(e, token)) return
-            if (from != null && e is ApiError && e.status == 400) {
-                try {
-                    got(key, svc, Api(token).line(svc).copy(gotMs = ServerClock.now()))
-                    return
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {}
-            }
-            _state.update { it.copy(lineFailed = it.lineFailed + key) }
+            val unknown = e is ApiError && e.status == 400
+            if (unknown && from != null) return line(token, svc, null, key)
+            val why = if (unknown) LineFailure.Unknown else LineFailure.Unreached
+            _state.update { it.copy(lineFailed = it.lineFailed + (key to why)) }
         }
     }
 
