@@ -44,8 +44,9 @@ decides when that is. The times don't follow it; `bytes`, `bodyBytes` and
   the ten.
 - `/api/me/export` is 1,324 bytes while its account has a push token and
   1,270 without. `POST` and `DELETE /api/me/push` take their runs on that
-  account on two other links at the same moment, and the one that ends last
-  decides. Both splits gave both sizes.
+  account too, either before it on the same link or on another link at the
+  same time, and whichever ran last before the export decides. Both splits
+  gave both sizes.
 - A whole run starts its links when the in-process part ends, which the
   Mac's load decides. Two whole runs of one commit differed in the body of
   14 of `wifi`'s 76 results and 16 of `slow4g`'s, and of none of the 76 in
@@ -161,7 +162,7 @@ node scripts/perf/link.mjs --profile slow4g --listen 8802 --target 127.0.0.1:880
 - `--real-dates` gives each reply a client may keep the time of this Mac in
   `Date`, as Cloudflare's edge does, instead of the stub's. Without it, a
   client whose stub runs at a fixed date thinks what it kept is months old
-  and asks again. The Mac runner turns it on. Android and the web app read the
+  and asks again. The Mac and iPhone runners turn it on. Android and the web app read the
   clock from every reply, so there it would undo the fixed date.
 
 Not modelled: DNS, packet loss, TCP slow start, HTTP/3, the phone's radio
@@ -405,7 +406,8 @@ runs is the quickest of 10 in a row, and the runs go round all the routes in
 turn. macOS can also move the runner to a slower core, where everything takes
 about twice as long: a fixed piece of work timed around each run shows it,
 and the run is taken again until the processor is at full speed, or the
-runner gives up and saves nothing. That work's time is in each result as
+runner gives up and stops. It then saves nothing from that pass or any after
+it, but a `cold` pass already finished stays written. That work's time is in each result as
 `yardstickMs`: compare a pair only when theirs are within a few per cent.
 Even so, a route can differ by a fifth between two identical runs, so a
 change under a quarter shows nothing. Through the link, `cold`
@@ -654,8 +656,8 @@ tick after the content was set: a frame that has it has been drawn.
 | P3 | `didFinishLaunching`, signed in | a card, kept or fresh |
 | P3b | `didFinishLaunching`, signed in | a card whose answer was asked for since the launch |
 | P3.old | as P3, the kept card 20 minutes old | the kept card marked old, or the fresh one if that comes first |
-| P3b.old | as P3b, the kept card 20 minutes old | the same |
-| P3b.known | as P3b, the last fix 70 s old and no new one to be had | the same |
+| P3b.old | as P3b, the kept card 20 minutes old | as P3b |
+| P3b.known | as P3b, the last fix 70 s old and no new one to be had | as P3b |
 | P4.nearby | tapping Nearby | the stops |
 | P4.stops | tapping Stops, no stop pinned | a number of buses out beside a service |
 | P4.settings | tapping Settings | the profile's settings; the app reads it behind the launch's card, so it's nearly always there |
@@ -674,8 +676,10 @@ tick after the content was set: a frame that has it has been drawn.
 
 - `P1`, `P3b`, `P4.nearby` and `P4.now` are also taken with `.nofix` after
   the id: location allowed, and none to be had. Nearby waits up to 1.5 s for
-  one; the card goes without. Everywhere else the last fix is seconds old, at PGP. Each run checks
-  the app's own `location_wait` line, and is taken again if it was wrong.
+  one; the card goes without. Everywhere else the last fix is seconds old, at PGP. The runs of
+  setup, the launches (`openOld` and `openKnown` too) and the cold tabs check
+  the app's own `location_wait` line, and are taken again if it was wrong.
+  Those of the warm tabs, the map, Live Activity and the widget don't.
 - `openOld` makes the kept card old by changing two times in the app's kept
   answer (`next.json` in its group folder) between runs: when it was said and
   when it goes stale. `openKnown` clears the simulator's location after a
