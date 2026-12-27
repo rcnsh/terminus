@@ -6,7 +6,7 @@ struct SetupHomeStep: View {
     var body: some View {
         SetupPage(
             title: L("Where do you live?"),
-            sub: L("Only your bus stops are saved."), model: model
+            sub: L("Your residence and bus stops are saved."), model: model
         ) {
             if let campus = model.campus {
                 SetupHomePicker(model: model, campus: campus)

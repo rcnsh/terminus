@@ -88,6 +88,21 @@ private let (first, second) = ("first-token", "second-token")
         await failsForTheNextAccount(device) { settings.removeDevice(d) }
     }
 
+    func testAnAccountWithoutAnEmailListsItsWatchAndCanRemoveIt() async throws {
+        FakeServer.reply(FakeServer.me, .init(body: #"{"email":null,"anonymous":true}"#))
+        FakeServer.reply(
+            FakeServer.devices,
+            .init(body: #"{"devices":[{"id":"d0","name":"iPhone","current":true},{"id":"d1","name":"Watch","current":false}]}"#))
+        await settings.refresh()
+        XCTAssertNil(app.email)
+        let devices = try XCTUnwrap(settings.devices)
+        XCTAssertEqual(devices.map(\.id), ["d0", "d1"])
+        XCTAssertEqual(devices.map { SettingsDevicesPane.canRemove($0, email: nil) }, [false, true])
+        XCTAssertEqual(devices.map { SettingsDevicesPane.canRemove($0, email: "a@u.nus.edu") }, [true, true])
+        settings.removeDevice(devices[1])
+        await FakeServer.until("it is removed") { !FakeServer.asked(device).isEmpty }
+    }
+
     func testAPairingCodesFailureIsNotShownToTheNextAccount() async {
         await failsForTheNextAccount(pairCode) { settings.newPairCode() }
     }

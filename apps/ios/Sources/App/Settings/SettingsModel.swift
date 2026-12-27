@@ -63,6 +63,8 @@ final class SettingsModel {
 
     var pairCode: String?
 
+    let nearestStop = NearestStop()
+
     private var app: AppModel { AppModel.shared }
 
     @ObservationIgnored private lazy var saver: ProfileSaver = {
@@ -104,14 +106,12 @@ final class SettingsModel {
 
     func refresh() async {
         guard app.token != nil else { return }
-        let withEmail = app.email != nil
         async let me: Void = loadMe()
         async let profile: Void = loadProfile()
         async let campus: Void = loadCampus()
         async let choices: Void = loadChoices()
-        if withEmail { await loadDevices() }
-        _ = await (me, profile, campus, choices)
-        if !withEmail, app.email != nil { await loadDevices() }
+        async let devices: Void = loadDevices()
+        _ = await (me, profile, campus, choices, devices)
     }
 
     private func loadMe() async {
@@ -197,6 +197,7 @@ final class SettingsModel {
         sharedLink = nil
         unplaced = []
         pairCode = nil
+        nearestStop.cancel()
         message = nil
         undo = nil
         busy = false
@@ -206,7 +207,20 @@ final class SettingsModel {
 
     var residence: Campus.Residence? { campus.flatMap { profile?.residence(in: $0) } }
 
-    func setResidence(_ r: Campus.Residence) { edit { $0.setResidence(r) } }
+    func setResidence(_ r: Campus.Residence) {
+        nearestStop.cancel()
+        edit { $0.setResidence(r) }
+    }
+
+    func setFirstHomeStop(_ code: String) {
+        nearestStop.cancel()
+        edit { [campus] in $0.setFirstHomeStop(code, in: campus) }
+    }
+
+    func pickNearest() async {
+        guard let campus, let near = await nearestStop.find(in: campus) else { return }
+        edit { $0.setFirstHomeStop(near.code, in: campus) }
+    }
 
     func leftPage() { saver.sendNow() }
 

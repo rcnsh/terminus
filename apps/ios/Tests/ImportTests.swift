@@ -22,6 +22,31 @@ import XCTest
         XCTAssertEqual(FakeServer.asked(save).map(\.ifMatch), ["\"p2\""])
     }
 
+    private func stepAfterContinue(_ reply: String) async -> OnboardingModel {
+        let link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"
+        FakeServer.reply(
+            "POST /api/me/import",
+            .init(body: #"{"profile":{"trips":[],"share":"\#(link)"}\#(reply)}"#, headers: ["etag": "\"p2\""]))
+        let setup = OnboardingModel(at: 1)
+        await setup.load()
+        setup.link = link
+        await setup.importAndContinue()
+        XCTAssertNotNil(setup.imported)
+        XCTAssertFalse(setup.linkPending, "the next Continue moves on")
+        return setup
+    }
+
+    func testContinueStaysToShowClassesItCouldNotPlace() async {
+        let unplaced = await stepAfterContinue(
+            #","unresolved":[{"module":"CS2030S","venue":"MYSTERY-1","day":1,"arriveByMin":600}]"#)
+        XCTAssertEqual(unplaced.step, 1)
+        XCTAssertEqual(unplaced.unplaced.map(\.venue), ["MYSTERY-1"])
+        let missing = await stepAfterContinue(#","missing":["CS2040S"]"#)
+        XCTAssertEqual(missing.step, 1)
+        let clean = await stepAfterContinue("")
+        XCTAssertEqual(clean.step, 2)
+    }
+
     func testAFailedImportIsKeptApartFromWhatEveryStepSays() async {
         let line = "POST /api/me/import"
         FakeServer.reply(line, .init(status: 400, body: #"{"error":"that is not a share link"}"#))

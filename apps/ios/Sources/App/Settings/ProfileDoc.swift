@@ -48,6 +48,11 @@ struct ProfileDoc: @unchecked Sendable {
 
     mutating func setHomeStops(_ stops: [String]) { setHome(stops, residence: nil) }
 
+    mutating func setFirstHomeStop(_ code: String, in campus: Campus?) {
+        let fromResidence = residenceCode != nil || campus.flatMap { residence(in: $0) } != nil
+        setHomeStops([code] + (fromResidence ? [] : homeStops.dropFirst()))
+    }
+
     mutating func setResidence(_ r: Campus.Residence) {
         setHome(r.stops, residence: r.code)
         homeWalkMin = r.minutes
