@@ -61,6 +61,7 @@ first deploy, because predeploy runs the tests and refuses a mismatch.
 | [map-tiles.sh](../../scripts/map-tiles.sh) | `BUCKETS` for each channel |
 | [deploy.test.js](../../apps/api/test/deploy.test.js) | The expected domains, `EMAIL_FROM`, stable dataset and beta smoke address |
 | [worker.smoke.js](../../apps/api/test/worker.smoke.js) | The expected addresses for redirects, robots.txt and the sitemap |
+| [stats.test.js](../../apps/api/test/stats.test.js), [ae-sql.json](../../apps/api/test/fixtures/ae-sql.json) | The expected buckets and dataset |
 
 `git grep -n 'terminus\.run'` finds the rest, such as links in pages and
 the API reference.
