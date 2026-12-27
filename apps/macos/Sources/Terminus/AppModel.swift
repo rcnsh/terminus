@@ -1459,7 +1459,12 @@ final class AppModel {
     private func followLang(_ profile: [String: Any], _ api: Api) {
         langSynced = true
         guard let mine = Lang.followAccount(profile["lang"] as? String ?? "auto") else { return }
-        Task { _ = try? await api.changeProfile { $0["lang"] = mine } }
+        let gen = session
+        Task {
+            guard (try? await api.changeProfile { $0["lang"] = mine }) != nil, gen == session else { return }
+            Lang.noteAccount(mine)
+            await refresh(waiting: false)
+        }
     }
 
     func setupDone() async {

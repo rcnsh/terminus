@@ -41,7 +41,8 @@ enum Lang {
             AppData.settings.set(pref, forKey: appliedKey)
             return pref
         }
-        guard let lang = accountLang, ["auto", "en", "zh"].contains(lang), lang != applied else { return nil }
+        guard let lang = accountLang, ["auto", "en", "zh"].contains(lang) else { return nil }
+        guard lang != applied else { return lang == pref ? nil : pref }
         AppData.settings.set(lang, forKey: appliedKey)
         if lang != pref { set(lang) }
         return nil

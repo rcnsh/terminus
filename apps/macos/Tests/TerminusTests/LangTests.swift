@@ -67,3 +67,57 @@ private func literals(_ pattern: String, in text: String) throws -> [String] {
     #expect(sentence("请先登录") == "请先登录。")
     #expect(sentence("not a valid link") == "Not a valid link.")
 }
+
+extension TokenStoreTests {
+    @MainActor private func launchedInChinese(account: String, applied: String) async -> AppModel {
+        Lang.set("zh")
+        Lang.noteAccount(applied)
+        #expect(Lang.pref == "zh")
+        #expect(TokenStore.write(FakeServer.token))
+        FakeServer.start()
+        FakeServer.answer("/api/me/profile", to: FakeServer.token, with: #"{"lang":"\#(account)"}"#)
+        let app = AppModel(snapshot: true)
+        app.paired = true
+        return app
+    }
+
+    private func forgetLang() {
+        AppData.settings.removeObject(forKey: "AppleLanguages")
+        AppData.settings.removeObject(forKey: "langApplied")
+    }
+
+    private var applied: String? { AppData.settings.string(forKey: "langApplied") }
+    private var saves: Int { FakeServer.senders("PUT /api/me/profile").count }
+
+    @MainActor @Test(arguments: ["en", "auto"]) func aLanguagePickedInSystemSettingsIsSavedToTheAccount(_ account: String) async {
+        defer { forgetLang() }
+        let app = await launchedInChinese(account: account, applied: account)
+        defer { quit(app) }
+        await app.refresh()
+        await until { saves == 1 && applied == "zh" }
+        #expect(Lang.pref == "zh")
+        #expect(Lang.followAccount("zh") == nil)
+    }
+
+    @MainActor @Test func aLanguageThatCouldNotBeSavedIsSentAtTheNextLaunch() async {
+        defer { forgetLang() }
+        let app = await launchedInChinese(account: "en", applied: "en")
+        defer { quit(app) }
+        FakeServer.answer("/api/me/profile", status: 500)
+        #expect(Lang.followAccount("en") == "zh")
+        await app.refresh()
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(applied == "en" && Lang.pref == "zh")
+        #expect(Lang.followAccount("en") == "zh")
+    }
+
+    @MainActor @Test func aLanguageChosenOnAnotherDeviceStillComesToThisMac() {
+        defer { forgetLang() }
+        Lang.set("zh")
+        Lang.noteAccount("zh")
+        #expect(Lang.followAccount("en") == nil)
+        #expect(Lang.pref == "en" && applied == "en")
+        Lang.set("auto")
+        #expect(Lang.followAccount("en") == "auto", "the choice was removed in System Settings")
+    }
+}
