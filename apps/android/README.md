@@ -6,8 +6,8 @@ a QR code, a typed code or a `https://terminus.run/pair` link.
 
 The three home-screen widgets show when to leave, favourite destinations
 or nearby buses. From 4×2, the nearby widget includes the opposite stop.
-It shows clock times. With exact alarms it also shows minutes for buses
-under 15 minutes away and redraws as each minute passes.
+It shows clock times. With exact alarms, the layout with both sides of
+the road also shows minutes for buses under 15 minutes away.
 
 ## Run against the stub
 
@@ -263,8 +263,8 @@ Follow the [shared motion rules](../../docs/guides/motion.md).
   rather than Spacers, long lists sit in nested Columns, and a row has at
   most 8 buttons (`WidgetModes.MAX_BUTTONS`) or pager dots.
 - It can't measure text: how many buttons fit a row is estimated at
-  7.2 dp a character, 28 dp of padding each and 6 dp between
-  (`WidgetModes.fitting`), as a button cut in half is worse than one
+  7.2 dp a character, 13 dp a Chinese one, 28 dp of padding each and
+  6 dp between (`WidgetModes.fitting`), as a button cut in half is worse than one
   fewer. It can't colour part of a line either, so the headline is three
   Texts in a row.
 - A weighted `Text` beside the clock's RemoteViews gets no width, so it

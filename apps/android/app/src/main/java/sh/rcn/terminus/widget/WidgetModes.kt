@@ -99,6 +99,7 @@ object WidgetModes {
     const val KEEP_MS = 30 * 60_000L
     private const val REFETCH_MS = 60_000L
     const val NEARBY_OLD_MS = 180_000L
+    private const val FIRST_WIDE = 0x2E80
 
     val MODE = stringPreferencesKey("mode")
     val MODE_LABEL = stringPreferencesKey("mode-label")
@@ -131,10 +132,12 @@ object WidgetModes {
         return chosen
     }
 
+    private fun labelWidth(label: String): Float = label.codePoints().toArray().sumOf { if (it >= FIRST_WIDE) 13.0 else 7.2 }.toFloat()
+
     fun fitting(labels: List<String>, widthDp: Float): Int {
         var used = 0f
         labels.forEachIndexed { i, l ->
-            used += (if (i > 0) 6f else 0f) + 28f + l.length * 7.2f
+            used += (if (i > 0) 6f else 0f) + 28f + labelWidth(l)
             if (used > widthDp) return i
         }
         return labels.size

@@ -321,9 +321,9 @@
     <string name="picked_stop">已选择 %1$s。如果你用别的车站，可以修改。</string>
     <string name="place">地点</string>
     <string name="preview_arrive">09:52 到达 · 早到 8 分钟</string>
-    <string name="preview_detail">PGP · 步行 3 分钟 · 约 9 分钟到 COM3</string>
+    <string name="preview_detail">PGP Foyer · 步行 3 分钟 · 约 9 分钟到 COM3</string>
     <string name="preview_heading">下一节课 · CS2030 @ COM1</string>
-    <string name="preview_leave">9:39 前出发</string>
+    <string name="preview_leave">09:39 前出发</string>
     <string name="qr_desc">配对代码 %1$s 的二维码</string>
     <string name="refresh">刷新</string>
     <string name="refreshing">正在刷新</string>

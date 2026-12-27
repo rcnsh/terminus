@@ -66,6 +66,28 @@ class WiringTest {
     }
 
     @Test
+    fun theWidgetsDrawOnlyTheAnswerTheirFrameKeeps() {
+        val content = source("widget/NextBusWidget").substringAfter("private fun Content(").substringBefore("sealed interface Tap")
+        assertTrue("val answer = frame.answer\n" in content)
+        assertEquals("kept is only for the frame", 2, Regex("\\bkept\\b").findAll(content).count())
+    }
+
+    @Test
+    fun noWidgetCountsDownToABusAsNothingRedrawsItEachMinute() {
+        val widgets = File("src/main/java/sh/rcn/terminus/widget").listFiles()!!
+        assertTrue(widgets.any { it.name == "WidgetJourney.kt" })
+        assertEquals(emptyList<String>(), widgets.filter { "busIn(" in it.readText() }.map { it.name })
+    }
+
+    @Test
+    fun theLiveNotificationShowsAndRestartsOnlyForATripThatIsNotOver() {
+        val live = source("LiveService")
+        assertTrue("val cached = KeptCard.toShow(store.lastAnswer()?.first, ServerClock.now())" in live)
+        assertTrue("val answer = showable(kept, ServerClock.now())" in live.substringAfter("private suspend fun run()"))
+        assertTrue("LiveService.showable(store.lastAnswer()?.first" in source("widget/Refresher").substringAfter("class RefreshReceiver"))
+    }
+
+    @Test
     fun workManagerDoesNotStartItself() {
         val started = metaData().filter { it.getAttribute("android:value") == "androidx.startup" }.map { it.getAttribute("android:name") }
         assertFalse("androidx.work.WorkManagerInitializer" in started)

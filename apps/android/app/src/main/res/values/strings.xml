@@ -324,9 +324,9 @@
     <string name="picked_stop">Picked %1$s. Change it if you use a different stop.</string>
     <string name="place">Place</string>
     <string name="preview_arrive">Arrive 09:52 · 8 min early</string>
-    <string name="preview_detail">PGP · 3 min walk · COM3 ~9 min</string>
+    <string name="preview_detail">PGP Foyer · 3 min walk · COM3 ~9 min</string>
     <string name="preview_heading">Next class · CS2030 @ COM1</string>
-    <string name="preview_leave">Leave by 9:39</string>
+    <string name="preview_leave">Leave by 09:39</string>
     <string name="qr_desc">QR code for pairing code %1$s</string>
     <string name="refresh">Refresh</string>
     <string name="refreshing">Refreshing</string>

@@ -68,6 +68,28 @@ class WidgetFrameTest {
     }
 
     @Test
+    fun askingForARefreshShowsTheButtonForIt() {
+        assertEquals(false, frame(live = true, error = null, now = staleAt - 1).refreshButton)
+        assertEquals(true, frame(live = true, error = null).refreshButton)
+        assertEquals(false, frame(live = true, error = UPDATING).refreshButton)
+        assertEquals(false, frame(live = true, error = null, answer = null).refreshButton)
+    }
+
+    @Test
+    fun aCardFromAnEarlierDayIsNotDrawn() {
+        val midnight = Instant.parse("2026-08-27T16:00:00Z").toEpochMilli()
+        val rest = NextAnswer.parse(JSONObject(File(dir, "rest.json").readText()))
+        for (kept in listOf(plan, rest)) {
+            assertEquals(kept, frame(answer = kept, now = midnight - 1).answer)
+            for (error in listOf(null, "No connection")) assertNull(frame(answer = kept, error = error, now = midnight).answer)
+            assertNull(frame(answer = kept, mode = Mode.To(Destinations.Dest("place:mrt", "KR MRT")), now = midnight).answer)
+        }
+        val tomorrow = day.copy(date = "2026-08-28", items = day.items.map { it.copy(startsAtMs = it.startsAtMs + 86_400_000) })
+        assertNotNull(BaseWidget.frame(true, Mode.Timetable, rest, "No connection", false, midnight) { tomorrow }.offline)
+        assertEquals(true, frame(live = true, error = null, now = midnight).refreshButton)
+    }
+
+    @Test
     fun aTapOpensTheSameView() {
         assertEquals(Tap.Plan, frame().tap)
         assertEquals(Tap.Nearby, frame(mode = Mode.Nearby).tap)

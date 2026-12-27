@@ -135,14 +135,15 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         val chips = if (chipsWanted) WidgetModes.chips(snap.uses, plan?.places.orEmpty(), snap.added, chipsWidth, now0) else emptyList()
         val mode = WidgetModes.effective(chosen.mode, chosen.at, plan, chips.isNotEmpty(), now0, ServerClock::toDevice)
         val onTimetable = mode == Mode.Timetable
-        val answer =
+        val kept =
             when (mode) {
                 Mode.Timetable -> plan
                 is Mode.To -> chosen.answer
                 Mode.Nearby -> null
             }
         val error = if (onTimetable) snap.error else chosen.error
-        val frame = frame(paired, mode, answer, error, snap.live, ServerClock.now()) { snap.day }
+        val frame = frame(paired, mode, kept, error, snap.live, ServerClock.now()) { snap.day }
+        val answer = frame.answer
         val refresh = if (onTimetable) actionRunCallback<RefreshAction>() else chipAction(ctx, mode, appWidgetId)
         val tap =
             actionStartActivity(
@@ -228,16 +229,18 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
         data class Stop(val code: String, val label: String) : Tap
     }
 
-    data class Frame(val offline: OfflineDay.Pick?, val refreshButton: Boolean, val tap: Tap)
+    data class Frame(val answer: NextAnswer?, val offline: OfflineDay.Pick?, val refreshButton: Boolean, val tap: Tap)
 
     companion object {
-        fun frame(paired: Boolean, mode: Mode, answer: NextAnswer?, error: String?, live: Boolean, now: Long, day: () -> DayPlan?): Frame {
+        fun frame(paired: Boolean, mode: Mode, kept: NextAnswer?, error: String?, live: Boolean, now: Long, day: () -> DayPlan?): Frame {
+            val answer = KeptCard.toShow(kept, now)
             val onTimetable = mode == Mode.Timetable
             val offline =
                 if (onTimetable && paired && error != null && error != UPDATING && (answer == null || isOld(answer, now)))
                     OfflineDay.next(day(), now)
                 else null
-            val refreshButton = paired && (!live || !onTimetable)
+            val asksForRefresh = error == null && kept != null && KeptCard.old(kept, now)
+            val refreshButton = paired && (!live || !onTimetable || asksForRefresh)
             val tap =
                 when (mode) {
                     Mode.Timetable -> Tap.Plan
@@ -246,7 +249,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
                         (mode.target as? Target.SavedPlace)?.let { Tap.Place(it.key) }
                             ?: Tap.Stop(mode.dest.id.removePrefix("stop:"), mode.label)
                 }
-            return Frame(offline, refreshButton, tap)
+            return Frame(answer, offline, refreshButton, tap)
         }
     }
 }
