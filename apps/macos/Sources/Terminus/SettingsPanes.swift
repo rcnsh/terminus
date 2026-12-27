@@ -562,7 +562,7 @@ struct FeedbackPane: View {
     private var canSend: Bool { !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending }
 
     var body: some View {
-        if app.anonymous || setup.me?.anonymous == true { needsEmail } else { compose }
+        if app.hasNoEmail(setup.me) { needsEmail } else { compose }
     }
 
     private var needsEmail: some View {

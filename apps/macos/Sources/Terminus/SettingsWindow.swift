@@ -199,7 +199,7 @@ struct SettingsPaneView: View {
                     }
                 }
             case .devices:
-                DevicesView(setup: setup)
+                if app.hasNoEmail(setup.me) { devicesNeedEmail } else { DevicesView(setup: setup) }
             case .language:
                 Picker(L("Language"), selection: Binding(get: { Lang.pref }, set: { app.setLang($0) })) {
                     Text(L("Follow this Mac")).tag("auto")
@@ -234,6 +234,14 @@ struct SettingsPaneView: View {
         .onChange(of: app.session) { (confirmDelete, confirmSignOut) = (false, false) }
     }
 
+    private var devicesNeedEmail: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("Add an email to use other devices")).fontWeight(.semibold)
+            Button(L("Add an email…")) { app.settingsPane = .account }.buttonStyle(.borderedProminent)
+        }
+        .card(padding: 12)
+    }
+
     @ViewBuilder private var account: some View {
         Toggle(
             app.misplaced ? L("Open at login (move to Applications first)") : L("Open at login"),
@@ -262,7 +270,7 @@ struct SettingsPaneView: View {
         }
         .padding(.top, 8)
         Divider().padding(.vertical, 8)
-        if app.anonymous || setup.me?.anonymous == true {
+        if app.hasNoEmail(setup.me) {
             Text(L("No email")).fontWeight(.medium)
             AddEmail(app: app)
             HStack {

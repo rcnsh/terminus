@@ -352,6 +352,7 @@
 "%@ of %@ characters" = "%@ / %@ 个字符";
 "Add an email…" = "添加邮箱…";
 "Add an email to report a wrong answer, so we can reply to you." = "添加邮箱后才能报告错误的答案，方便我们回复你。";
+"Add an email to use other devices" = "添加邮箱后可在其他设备上使用";
 "Add an email to send feedback" = "添加邮箱后才能发送反馈";
 "So we can reply." = "方便我们回复你。";
 "Last checked %@. Times may have changed." = "上次检查：%@。时间可能已有变化。";

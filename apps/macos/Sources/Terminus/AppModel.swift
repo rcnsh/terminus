@@ -1225,6 +1225,10 @@ final class AppModel {
         if signInRequest == r { requestExpired() }
     }
 
+    var canSignOut: Bool { paired && !anonymous }
+
+    func hasNoEmail(_ me: Me?) -> Bool { anonymous || me?.anonymous == true }
+
     func unpair(askedIn asked: Int? = nil) {
         let before = asked ?? session
         let last = lastToken
