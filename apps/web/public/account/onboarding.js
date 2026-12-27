@@ -15,6 +15,7 @@ import {
 import { dropTiming, inkOn, startTiming, t } from './dom.js';
 import {
   campus,
+  homeWithStop,
   importTimetable,
   limit,
   loadCampus,
@@ -27,7 +28,7 @@ import {
   stopName,
   toast,
 } from './profile.js';
-import { DAYS, HowToCopy, LinkField, StopSelect, Unplaced, clockMin, locateStop } from './settings-pages.js';
+import { DAYS, HowToCopy, LinkField, StopSelect, Unplaced, clockMin, dropLookup, locateStop } from './settings-pages.js';
 
 const EXIT_MS = 200;
 const DOUBLE_TAP_MS = 300;
@@ -546,6 +547,7 @@ function Home({ nav }) {
     if (nav.draft) nav.draft.home = { stop, walk, picked, pickedHere, mode };
   }, [stop, walk, picked, pickedHere, mode]);
   const picker = useRef(null);
+  const walkBox = useRef(null);
   const firstMode = useRef(mode);
   useEffect(() => {
     if (mode === firstMode.current) return;
@@ -554,8 +556,8 @@ function Home({ nav }) {
   }, [mode]);
   const [msg, setMsg] = useState('');
   const range = limit('homeWalkMin', { min: 0, max: 30 });
-  const stopsMax = limit('homeStops', 3);
   const pick = (r) => {
+    dropLookup();
     setPickedHere(true);
     setPicked(r);
     setMode(r ? 'hall' : 'off');
@@ -565,6 +567,11 @@ function Home({ nav }) {
     setMsg(t("Stops for {0} added. The app won't direct you home when you're already there.", r.name));
   };
   const locate = () => locateStop(setMsg, setStop);
+  const pickStop = (code) => {
+    dropLookup();
+    setMsg('');
+    setStop(code);
+  };
   const common = residences.filter((r) => r.common);
   const others = residences.filter((r) => !r.common);
   const tiles = others.slice(0, SHOWN);
@@ -582,8 +589,12 @@ function Home({ nav }) {
   const applyHome = (x) => {
     const v = walk.trim() === '' ? NaN : Number(walk);
     if (picked) x.home = { stops: [...pickedStops], residence: picked.code };
-    else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax), residence: null };
+    else if ((pickedHere || stop !== current[0]) && (stop || residenceFor(x.home))) x.home = homeWithStop(x.home, stop);
     if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
+  };
+  const saveHome = () => {
+    if (!walkBox.current.validity.valid) throw new Error(t('Enter the walk as a whole number from {0} to {1}.', range.min, range.max));
+    return saveSoon(applyHome);
   };
   useLayoutEffect(() => {
     nav.pendingHome.current = initial.current === key ? null : applyHome;
@@ -592,7 +603,7 @@ function Home({ nav }) {
     };
   });
   return html`
-    <${Heading} text=${t('Where do you live?')} sub=${t('Only your bus stops are saved.')} />
+    <${Heading} text=${t('Where do you live?')} />
     <div>${
       c
         ? html`<div role="radiogroup" aria-label=${t('Where you live')} onKeyDown=${arrowKeys}>
@@ -621,7 +632,7 @@ function Home({ nav }) {
     ${
       mode === 'off' &&
       html`<label for="ob-stop" ref=${picker}>${t('Home stop')}</label>
-      <${StopSelect} id="ob-stop" aria-label=${t('Home stop')} value=${stop} onChange=${setStop} blank=${t('Choose a stop')} />
+      <${StopSelect} id="ob-stop" aria-label=${t('Home stop')} value=${stop} onChange=${pickStop} blank=${t('Choose a stop')} />
       <button type="button" class="link-btn locate" onClick=${locate}>${t('Pick the stop nearest me')}</button>`
     }
     <p class="hint" role="status">${msg}</p>
@@ -632,11 +643,11 @@ function Home({ nav }) {
     }
     <label for="ob-walk">${t('Walk from home to that stop')}</label>
     <div class="row tight">
-      <input id="ob-walk" type="number" min=${range.min} max=${range.max} step="1" aria-describedby="ob-walk-unit" value=${walk} onInput=${(e) => setWalk(e.currentTarget.value)} />
+      <input id="ob-walk" ref=${walkBox} type="number" min=${range.min} max=${range.max} step="1" aria-describedby="ob-walk-unit" value=${walk} onInput=${(e) => setWalk(e.currentTarget.value)} />
       <span id="ob-walk-unit">${t('minutes')}</span>
     </div>
-    <p class="hint">${t('Used when the app does not have your location.')}</p>
-    <${Actions} nav=${nav} onNext=${() => saveSoon(applyHome)} />
+    <p class="hint">${t("Used when your location isn't available, and as the shortest walk to your stop when you're in your residence.")}</p>
+    <${Actions} nav=${nav} onNext=${saveHome} />
   `;
 }
 

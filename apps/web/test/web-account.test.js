@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-const calls = { next: [], choices: [] };
+const calls = { next: [], choices: [], pressed: [] };
 const deferred = () => {
   const d = {};
   d.promise = new Promise((resolve) => (d.answer = (body, status = 200) => resolve(Response.json(body, { status }))));
@@ -26,6 +26,7 @@ globalThis.fetch = async (input) => {
   if (path === '/api/auth/config') return Response.json({});
   if (path.startsWith('/api/me/next')) return calls.next[calls.next.push(deferred()) - 1].promise;
   if (path === '/api/me/choices') return calls.choices[calls.choices.push(deferred()) - 1].promise;
+  if (/^\/api\/me\/(signal|step|choice)\b/.test(path)) return calls.pressed[calls.pressed.push(deferred()) - 1].promise;
   throw new Error(`unexpected fetch ${path}`);
 };
 
@@ -42,7 +43,7 @@ const app = await web('account/app.js');
 await settle(20);
 offline = false;
 const { html, render } = await web('assets/ui.js');
-const { lists, saves } = await web('account/profile.js');
+const { lists, saves, toastText } = await web('account/profile.js');
 const { Choices } = await web('account/settings-pages.js');
 
 function draw(t, vnode) {
@@ -109,3 +110,82 @@ test('Your classes shows the newest list asked for, not the last to arrive', asy
   await settle();
   assert.equal(box.querySelector('#trip-choices li span span')?.textContent, 'After the undo', 'the older list does not take its place');
 });
+
+const ME = { anonymous: false, email: 'a@u.nus.edu' };
+const big = (box) => box.querySelector('.big')?.textContent;
+const pressIn = (box, text) => [...box.querySelectorAll('button')].find((x) => x.textContent.includes(text)).click();
+const plain = (title) => ({ ...answer(title), card: { ...answer(title).card, journey: null, kind: 'bus' } });
+const WITH_ALL = {
+  ...plain('Before the press'),
+  card: {
+    ...plain('Before the press').card,
+    actions: [{ id: 'skipped', label: 'Not going', trip: 'a' }],
+    step: { trip: 'a', earlier: null, later: 'b', earlierLabel: 'Earlier', laterLabel: 'Later', moved: false },
+    suggestion: { id: 'one', text: 'Always?', accept: 'Yes please', dismiss: 'No thanks' },
+  },
+};
+
+async function previewed(t, Part = app.Preview) {
+  const now = Date.now;
+  Date.now = () => Date.parse(GOLDEN.asOf);
+  t.after(() => {
+    Date.now = now;
+    toastText.set(null);
+  });
+  const preview = draw(t, html`<${app.Preview} me=${ME} />`);
+  await settle();
+  calls.next.at(-1).answer(WITH_ALL);
+  await settle();
+  if (Part === app.Preview) return preview;
+  const box = draw(t, html`<${Part} />`);
+  box.querySelector('.peek-bar').click();
+  await settle();
+  return box;
+}
+
+for (const name of ['Preview', 'Peek'])
+  for (const button of ['Not going', 'Later'])
+    test(`${name}: an answer asked for before ${button} was pressed does not take the place of the reply`, async (t) => {
+      const box = await previewed(t, app[name]);
+      saves.set((n) => n + 1);
+      await settle();
+      const before = calls.next.at(-1);
+      pressIn(box, button);
+      await settle();
+      calls.pressed.at(-1).answer(plain('After the press'));
+      await settle();
+      assert.equal(big(box), 'After the press');
+      before.answer(plain('Before the press'));
+      await settle();
+      assert.equal(big(box), 'After the press');
+    });
+
+test('a reply to a press that something newer was asked after is asked for again, not shown', async (t) => {
+  const box = await previewed(t);
+  pressIn(box, 'Later');
+  await settle();
+  saves.set((n) => n + 1);
+  await settle();
+  calls.next.at(-1).answer(plain('After the save'));
+  await settle();
+  const asked = calls.next.length;
+  calls.pressed.at(-1).answer(plain('Before the save'));
+  await settle();
+  assert.equal(big(box), 'After the save');
+  assert.equal(calls.next.length, asked + 1);
+  calls.next.at(-1).answer(plain('After both'));
+  await settle();
+  assert.equal(big(box), 'After both');
+});
+
+for (const button of ['Not going', 'Later', 'Yes please'])
+  test(`${button} that fails says so and leaves the card as it was`, async (t) => {
+    const box = await previewed(t);
+    pressIn(box, button);
+    await settle();
+    calls.pressed.at(-1).answer({ error: 'It did not work' }, 500);
+    await settle();
+    assert.deepEqual(toastText.get(), { text: 'It did not work.', error: true });
+    assert.equal(big(box), 'Before the press');
+    assert.ok([...box.querySelectorAll('button')].every((x) => !x.textContent.includes(button) || !x.disabled));
+  });

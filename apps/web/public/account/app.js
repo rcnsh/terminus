@@ -403,40 +403,50 @@ function SignIn({ adding }) {
   `;
 }
 
-const latest = store({ a: null, load: null });
+const latest = store({ a: null, failed: false });
+let asks = 0;
+
+function showLatest(a) {
+  if (a?.walkSpeedMs) walkSpeed.set(a.walkSpeedMs);
+  latest.set({ a, failed: false });
+}
+
+async function loadLatest() {
+  const n = ++asks;
+  try {
+    const a = await api(`/api/me/next${hour12() ? '?h12=1' : ''}`);
+    if (n === asks) showLatest(a);
+  } catch {
+    if (n === asks) latest.set({ a: null, failed: true });
+  }
+}
+
+async function showPressed(asked) {
+  const n = asks;
+  const a = await asked.catch((err) => {
+    if (err.replied) return null;
+    throw err;
+  });
+  if (!a || n !== asks) return loadLatest();
+  asks++;
+  showLatest(a);
+}
 
 export function Preview({ me }) {
-  const { a } = useStore(latest);
-  const setA = (x) => latest.set({ a: x, load });
-  const [failed, setFailed] = useState(false);
+  const { a, failed } = useStore(latest);
   const saved = useStore(saves);
-  const asked = useRef(0);
-  const load = async () => {
-    const n = ++asked.current;
-    try {
-      const answer = await api(`/api/me/next${hour12() ? '?h12=1' : ''}`);
-      if (n !== asked.current) return;
-      if (answer?.walkSpeedMs) walkSpeed.set(answer.walkSpeedMs);
-      setA(answer);
-      setFailed(false);
-    } catch {
-      if (n !== asked.current) return;
-      setA(null);
-      setFailed(true);
-    }
-  };
   useEffect(() => {
-    load();
+    loadLatest();
   }, [saved]);
-  useInterval(() => document.visibilityState === 'visible' && load(), 60_000);
+  useInterval(() => document.visibilityState === 'visible' && loadLatest(), 60_000);
   return html`
     <section class="side-preview">
       <p class="eyebrow">${t('Your widget right now')}</p>
       ${
         a
-          ? html`<${Card} a=${a} onAnswer=${setA} onChoice=${load} chips />`
+          ? html`<${Card} a=${a} onSend=${showPressed} onChoice=${loadLatest} chips />`
           : failed
-            ? html`<${Message} text=${t('Preview unavailable right now.')}><button type="button" class="link-btn" onClick=${load}>${t('Try again')}</button><//>`
+            ? html`<${Message} text=${t('Preview unavailable right now.')}><button type="button" class="link-btn" onClick=${loadLatest}>${t('Try again')}</button><//>`
             : html`<${Message} text="…" quiet />`
       }
       <${Report} answer=${a} anonymous=${me.anonymous === true} email=${me.email ?? null} onAddEmail=${startAdding} />
@@ -444,8 +454,8 @@ export function Preview({ me }) {
   `;
 }
 
-function Peek() {
-  const { a, load } = useStore(latest);
+export function Peek() {
+  const { a } = useStore(latest);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -456,7 +466,7 @@ function Peek() {
   if (!a) return null;
   return html`
     <div class=${open ? 'peek open' : 'peek'} onClick=${(e) => e.target === e.currentTarget && setOpen(false)}>
-      ${open && html`<div class="peek-card"><${Card} a=${a} onAnswer=${(x) => latest.set({ a: x, load })} onChoice=${load} chips /></div>`}
+      ${open && html`<div class="peek-card"><${Card} a=${a} onSend=${showPressed} onChoice=${loadLatest} chips /></div>`}
       <button type="button" class="peek-bar" aria-expanded=${open} onClick=${() => setOpen(!open)}>
         <span class="peek-text"><span class="eyebrow">${t('Your widget right now')}</span><span class="peek-title">${a.card?.line ?? a.card?.title ?? a.label}</span></span>
         <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d=${open ? 'm6 9 6 6 6-6' : 'm6 15 6-6 6 6'} /></svg>

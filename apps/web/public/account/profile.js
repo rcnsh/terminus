@@ -4,6 +4,7 @@ import { api, apiTagged, dropTiming, endTiming, serverNow, setClockPref, sgtDate
 export const profile = store(null);
 profile.subscribe((p) => p && setClockPref(p.clock));
 export const campus = store(null);
+export const lastImport = store(null);
 export const walkSpeed = store(1.3);
 export const saves = store(0);
 export const lists = store(0);
@@ -160,6 +161,7 @@ export function forgetProfile(sayLate = (say) => say()) {
   pending = [];
   saidEnough();
   profile.set(null);
+  lastImport.set(null);
   if (isLost) sayLate(sayNotSaved);
 }
 
@@ -356,6 +358,7 @@ export async function importTimetable(share) {
       confirmed = { doc: data.profile, etag };
       const doc = withChanges(data.profile, pending);
       profile.set(doc);
+      lastImport.set({ term: data.term, needsReimport: data.needsReimport === true });
       const listed = data.unresolved ?? [];
       const carried = structuredClone(doc);
       const unresolved = carryPlaced(carried, listed);
@@ -427,6 +430,12 @@ export function residenceFor(home) {
   if (!home) return null;
   const isPicked = 'residence' in home ? (r) => r.code === home.residence : (r) => stopSet(r.stops) === stopSet(home.stops);
   return residencesByName().find(isPicked) ?? null;
+}
+
+export function homeWithStop(home, code) {
+  const rest = residenceFor(home) ? [] : (home?.stops ?? []).slice(1).filter((s) => s !== code);
+  const stops = code ? [code, ...rest] : rest;
+  return stops.length ? { stops, residence: null } : null;
 }
 
 export const limit = (key, fallback) => profile.get()?.limits?.[key] ?? fallback;

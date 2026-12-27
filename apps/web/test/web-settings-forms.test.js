@@ -8,7 +8,9 @@ useLang('en');
 Element.prototype.scrollIntoView = () => {};
 
 const { html, render } = await web('assets/ui.js');
-const { Devices, Favourites, LinkField, Timetable, nusmodsLink } = await web('account/settings-pages.js');
+const { Settings } = await web('account/settings.js');
+const settingsPages = await web('account/settings-pages.js');
+const { Devices, Favourites, LinkField, Timetable, nusmodsLink } = settingsPages;
 const { campus, forgetProfile, importTimetable, profile, startProfile, toastText } = await web('account/profile.js');
 
 const LINK = 'https://nusmods.com/timetable/sem-2/share?CS2030=LEC:1';
@@ -42,16 +44,20 @@ async function draw(node) {
   render(node, root);
   await settle(10);
 }
-async function timetable(doc, unresolved = []) {
+async function timetable(doc, unresolved = [], { me = { term: 'Sem 1' }, ...more } = {}) {
   campus.set({ stops: [{ code: 'COM3', name: 'COM 3' }], destinations: [], residences: [] });
   render(null, root);
   forgetProfile();
   answers({
     'PUT /api/me/profile': ({ body }) => reply(JSON.parse(body)),
-    'POST /api/me/import': () => reply({ profile: { ...PROFILE, ...doc, trips: [LESSON], share: LINK }, term: 'Sem 2', unresolved }),
+    'GET /api/me/choices': () => reply({ choices: [], history: 0 }),
+    'GET /api/me/devices': () => reply({ devices: [] }),
+    'GET /api/me/keys': () => reply({ keys: [] }),
+    'POST /api/me/import': () =>
+      reply({ profile: { ...PROFILE, ...doc, trips: [LESSON], share: LINK }, term: 'Sem 2', unresolved, ...more }),
   });
   startProfile({ ...PROFILE, ...doc }, '"1"');
-  await draw(html`<${Timetable} me=${{ term: 'Sem 1' }} />`);
+  await draw(html`<${Timetable} me=${me} />`);
 }
 const button = () => $('.link-field button');
 const status = () => $('.from-nusmods [role="status"]').textContent;
@@ -119,6 +125,48 @@ test('where the browser cannot paste, the field has no button until something is
   clipboard(undefined);
   await draw(html`<${LinkField} id="x" value="" box=${{ current: null }} canImport=${false} />`);
   assert.equal(button(), null);
+});
+
+const ENDED = { term: 'Sem 1', email: 'you@u.nus.edu', needsReimport: true };
+const banner = () => $('.banner')?.textContent ?? '';
+
+test('importing a semester that has ended still asks for a re-import, and names that semester', async () => {
+  clipboard(undefined);
+  await timetable({ trips: [LESSON], share: LINK }, [], { me: ENDED, needsReimport: true });
+  assert.match(banner(), /This link is for Sem 1/);
+  await click(button());
+  assert.match(status(), /Imported 1 class for Sem 2\./);
+  assert.match(banner(), /This link is for Sem 2, which has ended/);
+  await draw(html`<${Settings} me=${ENDED} pages=${settingsPages} />`);
+  assert.equal($('[data-page="timetable"] .row-sum.todo')?.textContent, 'Re-import needed');
+});
+
+for (const [server, more] of [
+  ['says so', { needsReimport: false }],
+  ['does not say', {}],
+])
+  test(`importing this semester ends the re-import notice when the server ${server}`, async () => {
+    clipboard(undefined);
+    await timetable({ trips: [LESSON], share: LINK }, [], { me: ENDED, ...more });
+    assert.notEqual(banner(), '');
+    await click(button());
+    assert.equal(banner(), '');
+    await draw(html`<${Settings} me=${ENDED} pages=${settingsPages} />`);
+    assert.equal($('[data-page="timetable"] .row-sum').textContent, '1 class');
+    assert.equal($('[data-page="timetable"] .row-sum.todo'), null);
+  });
+
+test('an import made in setup counts in Settings until a newer answer about the account', async () => {
+  await timetable({ trips: [LESSON] }, [], { me: ENDED });
+  render(null, root);
+  await importTimetable(LINK);
+  const settings = (me) => draw(html`<${Settings} me=${me} pages=${settingsPages} />`);
+  await settings(ENDED);
+  assert.equal(banner(), '');
+  assert.equal($('[data-page="timetable"] .row-sum.todo'), null);
+  await settings({ ...ENDED, term: 'Sem 3' });
+  assert.match(banner(), /This link is for Sem 3/);
+  assert.ok($('[data-page="timetable"] .row-sum.todo'));
 });
 
 test('a class placed by hand is not asked about again by the next import', async () => {
@@ -275,8 +323,7 @@ test('a full list of favourites takes no more, here or once the save meets a lis
     await settle(20);
   };
   await changedElsewhere({ places }, { places }, html`<${Favourites} />`);
-  await add();
-  assert.deepEqual([said(), sent, profile.get().places.length], [FULL, [], 12]);
+  assert.equal($('#place-form'), null);
 
   const saved = await changedElsewhere({ places: places.slice(1) }, { places }, html`<${Favourites} />`);
   await add();
@@ -320,5 +367,63 @@ test('the code card takes the place of “Add a device”, and an expired one of
   await click($('.pair-head button'));
   assert.equal($('.pairing'), null);
   assert.ok($('.add-device'));
+  render(null, root);
+});
+
+test('a class named with only spaces is refused, keeps what was typed and saves nothing', async () => {
+  await timetable({});
+  await click($('.add-row'));
+  const type = async (name, value) => {
+    const el = $(`.add-grid [name="${name}"]`);
+    el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(3);
+  };
+  const add = async () => {
+    $('.add-grid').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(10);
+  };
+  await type('start', '18:00');
+  await type('label', '   ');
+  await type('where', 'COM3');
+  await add();
+  const name = $('.add-grid [name="label"]');
+  assert.deepEqual(profile.get().manual, []);
+  assert.equal(name.validationMessage, 'Enter a name');
+  assert.equal($('.add-grid [name="start"]').value, '18:00');
+  await type('label', ' Gym ');
+  assert.equal(name.validationMessage, '');
+  await add();
+  assert.equal(profile.get().manual[0].label, 'Gym');
+});
+
+test('a favourite or class at a food court is suggested with the stops that serve it, and one at a stop with that stop', async () => {
+  const at = { day: 1, arriveByMin: 600, venue: '' };
+  await timetable({
+    places: [
+      { key: 'lunch', label: 'Lunch', to: 'THE-DECK' },
+      { key: 'com', label: 'Lab', to: 'COM3' },
+    ],
+    manual: [{ ...at, label: 'Study', to: 'THE-DECK' }],
+  });
+  const deck = { code: 'THE-DECK', label: 'The Deck', stopCode: 'LT13', kind: 'landmark', stops: ['LT13', 'AS5'], detail: 'Food court' };
+  campus.set({
+    stops: [
+      { code: 'COM3', name: 'COM 3' },
+      { code: 'LT13', name: 'LT13' },
+      { code: 'AS5', name: 'AS 5' },
+    ],
+    destinations: [deck],
+    residences: [],
+  });
+  await click($('.add-row'));
+  $('.add-grid [name="where"]').dispatchEvent(new Event('focus'));
+  await settle(5);
+  const rows = $$('.add-grid [role="option"]').map((x) => [...x.children].map((y) => y.textContent));
+  assert.deepEqual(rows, [
+    ['Lunch', 'Food court · LT13 or AS 5 stop'],
+    ['Lab', 'COM 3 stop'],
+    ['Study', 'Food court · LT13 or AS 5 stop'],
+  ]);
   render(null, root);
 });

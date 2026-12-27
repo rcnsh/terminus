@@ -103,6 +103,15 @@ test('an import here shows at once, and an answer asked for before it does not u
   assert.deepEqual(shows(), { isAsked: true, isTodo: true, term: 'Sem 3' }, 'and a later one is believed');
 });
 
+test('an import here of a semester that has ended still asks, and a newer answer ends that', async () => {
+  const { app, mes } = await openSettings();
+  await importHere();
+  await app.asked.find((x) => x.path === '/api/me/import').answer({ ...IMPORTED, needsReimport: true });
+  assert.deepEqual(shows(), { isAsked: true, isTodo: true, term: 'Sem 2' });
+  await mes[1]({ ...NEW, term: 'Sem 3' });
+  assert.deepEqual(shows(), { isAsked: false, isTodo: false, term: 'Sem 3' });
+});
+
 test('the account page asks again too', async () => {
   const { load } = visit('https://terminus.run/account/', '<main id="root"></main><nav id="who"></nav>');
   globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });

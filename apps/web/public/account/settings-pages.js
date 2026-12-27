@@ -17,7 +17,9 @@ import { api, clockOpts, forgetAccountHere, holdAccount, leaveAccount, locale, l
 import {
   campus,
   edit,
+  homeWithStop,
   importTimetable,
+  lastImport,
   lists,
   profile,
   ResidenceOptions,
@@ -224,17 +226,23 @@ const PACES = () => [
   { value: 'fast', label: t('Fast'), hint: t('400 m in about 4 min') },
 ];
 
+let lookups = 0;
+export const dropLookup = () => void lookups++;
+profile.subscribe((p) => p || dropLookup());
+
 export function locateStop(setMsg, pick) {
   if (!navigator.geolocation) return setMsg(t('This browser cannot share its location.'));
+  const lookup = ++lookups;
   setMsg(t('Finding the nearest stop…'));
   navigator.geolocation.getCurrentPosition(
     ({ coords }) => {
+      if (lookup !== lookups) return;
       const near = stopsNear(coords.latitude, coords.longitude)[0];
       if (!near) return setMsg('');
       pick(near.s.code);
       setMsg(t('Picked {0}. Change it if you use a different stop.', stopName(near.s.code)));
     },
-    (err) => setMsg(locationError(err)),
+    (err) => lookup === lookups && setMsg(locationError(err)),
     { enableHighAccuracy: true, timeout: 10_000 },
   );
 }
@@ -250,12 +258,15 @@ export function Trips() {
   const [msg, setMsg] = useState('');
   const picking = offCampus || !residence;
 
-  const pickStop = (code) =>
-    edit((x) => {
-      const rest = (x.home?.stops ?? []).slice(1).filter((s) => s !== code);
-      const next = code ? [code, ...rest] : rest;
-      x.home = next.length ? { stops: next, residence: null } : null;
-    });
+  const pickStop = (code) => edit((x) => (x.home = homeWithStop(x.home, code)));
+  const endLookup = () => {
+    dropLookup();
+    setMsg('');
+  };
+  const pickByHand = (code) => {
+    endLookup();
+    pickStop(code);
+  };
 
   const locate = () => locateStop(setMsg, pickStop);
 
@@ -277,13 +288,14 @@ export function Trips() {
 
   return html`
     <div class="trips">
-      <${Group} title=${t('Where you live')} hint=${t('Only your stops are saved.')}>
+      <${Group} title=${t('Where you live')}>
         <${Field} id="residence" label=${t('Residence')} sub=${picking ? '' : t('Your stops: {0}.', now.map(stopName).join(', '))}>
           <select
             id="residence"
             class="plain"
             value=${picking ? '' : residence.code}
             onChange=${(e) => {
+              endLookup();
               const r = residences.find((x) => x.code === e.currentTarget.value);
               setOffCampus(!r);
               if (!r) return;
@@ -301,7 +313,7 @@ export function Trips() {
           picking
             ? html`
               <${Field} id="home-1" label=${t('Your stop')}>
-                <${StopSelect} id="home-1" value=${now[0]} onChange=${pickStop} blank=${t('Choose a stop')} />
+                <${StopSelect} id="home-1" value=${now[0]} onChange=${pickByHand} blank=${t('Choose a stop')} />
               <//>
               <div class="field field-note">
                 <button type="button" class="link-btn" onClick=${locate}>${t('Pick the stop nearest me')}</button>
@@ -326,7 +338,7 @@ export function Trips() {
         </div>
       <//>
 
-      <${Group} title=${t('Your day')} hint=${t('Outside these hours, you see your next class instead of a bus.')}>
+      <${Group} title=${t('Your day')} hint=${t("Outside these hours, you see your next class, or the way home if you're still on campus.")}>
         <${Field} id="day-start" label=${t('Show buses between')}>
           <span class="unit">
             <input id="day-start" type="time" value=${hhmm(p.dayStartMin ?? 360)} onChange=${dayTime('dayStartMin')} />
@@ -444,19 +456,19 @@ export function Choices() {
 const isSlot = (a, b) => a.day === b.day && a.arriveByMin === b.arriveByMin && a.label === b.label;
 const same = (a, b) => isSlot(a, b) && a.to === b.to;
 
-const importDone = store(null);
-
 export function useTerm(me) {
-  const done = useStore(importDone);
-  return done?.me === me ? { term: done.term, needsReimport: false } : { term: me.term, needsReimport: Boolean(me.needsReimport) };
+  const done = useStore(lastImport);
+  useLayoutEffect(() => {
+    if (done && !done.me) lastImport.set((x) => (x === done ? { ...x, me } : x));
+  }, [done, me]);
+  const { term, needsReimport } = done && (done.me ?? me) === me ? done : me;
+  return { term, needsReimport: Boolean(needsReimport) };
 }
 
 export function Timetable({ me, onImported = () => {} }) {
   const p = useStore(profile);
   const offer = useStore(importOffer);
   const { term, needsReimport } = useTerm(me);
-  const who = useRef(me);
-  who.current = me;
   const [share, setShare] = useState(p.share ?? '');
   const [msg, setMsg] = useState(null);
   const [isNew, setIsNew] = useState(false);
@@ -507,7 +519,6 @@ export function Timetable({ me, onImported = () => {} }) {
       if (shown.current.trim() === link) setIsNew(false);
       if (hadFocus) status.current?.focus();
       setUnresolved(r.unresolved ?? []);
-      importDone.set({ me: who.current, term: r.term });
       onImported();
     } catch (err) {
       setMsg({
@@ -545,7 +556,7 @@ export function Timetable({ me, onImported = () => {} }) {
         needsReimport &&
         html`<div class="banner">
         <strong>${t('Re-import your timetable.')}</strong>${' '}
-        <span>${t("This link is for {0}, which has ended. Copy this semester's link from NUSMods and import it below.", me.term)}</span>
+        <span>${t("This link is for {0}, which has ended. Copy this semester's link from NUSMods and import it below.", term)}</span>
       </div>`
       }
       <section class="trips-group from-nusmods">
@@ -719,14 +730,21 @@ export function Unplaced({ list, onDone }) {
   `;
 }
 
+function servedBy(code) {
+  const c = campus.get();
+  if (c?.stops.some((s) => s.code === code)) return {};
+  const { stops, detail } = c?.destinations?.find((d) => d.kind === 'landmark' && d.code === code) ?? {};
+  return stops ? { stops, detail } : {};
+}
+
 function mySuggestions() {
   const p = profile.get();
-  const places = (p?.places ?? []).map((x) => ({ code: x.to, label: x.label, stopCode: x.to, kind: 'place' }));
+  const places = (p?.places ?? []).map((x) => ({ code: x.to, label: x.label, stopCode: x.to, kind: 'place', ...servedBy(x.to) }));
   const seen = new Set();
   const classes = [...(p?.trips ?? []), ...(p?.manual ?? [])]
     .filter((c) => !seen.has(c.to) && seen.add(c.to))
     .slice(0, 4)
-    .map((c) => ({ code: c.to, label: c.label, stopCode: c.to, kind: 'class' }));
+    .map((c) => ({ code: c.to, label: c.label, stopCode: c.to, kind: 'class', ...servedBy(c.to) }));
   return [...places.slice(0, 4), ...classes];
 }
 
@@ -741,6 +759,7 @@ function AddClass() {
   const [end, setEnd] = useState('');
   const [label, setLabel] = useState('');
   const endBox = useRef(null);
+  const nameBox = useRef(null);
   const form = useRef(null);
   useEffect(() => {
     if (open) form.current?.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
@@ -752,6 +771,7 @@ function AddClass() {
     const a = toMin(start);
     const b = toMin(end);
     if (b != null && b <= a) return refuse(endBox.current, t('The end time must be after the start time'));
+    if (!label.trim()) return refuse(nameBox.current, t('Enter a name'));
     edit((x) =>
       x.manual.push({ day: Number(day), arriveByMin: a, ...(b && b > a ? { endMin: b } : {}), to, label: label.trim(), venue: '' }),
     );
@@ -779,7 +799,12 @@ function AddClass() {
           e.currentTarget.setCustomValidity('');
           setEnd(e.currentTarget.value);
         }} /></label>
-        <label class="wide boxed">${t('Name')} <input name="label" maxlength=${limit('label', 60)} required placeholder=${t('e.g. Gym')} value=${label} onInput=${(e) => setLabel(e.currentTarget.value)} /></label>
+        <label class="wide boxed">${t('Name')} <input name="label" maxlength=${limit('label', 60)} required placeholder=${t('e.g. Gym')} ref=${nameBox} value=${label} onInput=${(
+          e,
+        ) => {
+          e.currentTarget.setCustomValidity('');
+          setLabel(e.currentTarget.value);
+        }} /></label>
         <label class="wide boxed">${t('Where')}
           <${SearchBox}
             name="where"
@@ -816,15 +841,14 @@ function timetableStops() {
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-const sayFavouritesFull = () => toast(t('You can have up to {0} favourites.', placeMax()), { error: true });
-
 function addFavourite(to, label) {
   const { places } = profile.get();
   const already = places.find((x) => x.to === to);
   if (already) return toast(t('Already a favourite: {0}', already.label));
-  if (places.length >= placeMax()) return sayFavouritesFull();
   const keep = {};
-  edit((x) => void withPlace(x, to, label, keep), { saved: () => keep.isFull && sayFavouritesFull() });
+  edit((x) => void withPlace(x, to, label, keep), {
+    saved: () => keep.isFull && toast(t('You can have up to {0} favourites.', placeMax()), { error: true }),
+  });
 }
 
 export function Favourites() {
@@ -834,11 +858,14 @@ export function Favourites() {
   useEffect(() => {
     drawn.current = new Set(p.places.map((x) => x.key));
   });
+  const isFull = p.places.length >= placeMax();
   return html`
     <div class="trips">
-      <${Group} title=${t('Your favourites')}>
+      <${Group} title=${t('Your favourites')} hint=${isFull && t("That's the most favourites you can have. Remove one to add another.")}>
         ${p.places.length > 0 && html`<ul class="list group-body">${p.places.map((place) => html`<${Place} key=${place.key} place=${place} arriving=${drawn.current !== null && !drawn.current.has(place.key)} />`)}</ul>`}
-        <form
+        ${
+          !isFull &&
+          html`<form
           id="place-form"
           class="field"
           onSubmit=${(e) => {
@@ -864,7 +891,8 @@ export function Favourites() {
               search.current.clear();
             }}
           />
-        </form>
+        </form>`
+        }
       <//>
     </div>
   `;
@@ -1306,7 +1334,7 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
       }
       <${Group} title=${t('Your data')}>
         <a class="settings-row" href=${`/api/me/export?account=${me.accountTag ?? ''}`} download><span class="row-text"><span class="row-title">${t('Download my data')}</span></span>${chev}</a>
-        <button type="button" class="settings-row" onClick=${everywhere}><span class="row-text"><span class="row-title">${t('Sign out everywhere')}</span></span>${chev}</button>
+        ${me.anonymous !== true && html`<button type="button" class="settings-row" onClick=${everywhere}><span class="row-text"><span class="row-title">${t('Sign out everywhere')}</span></span>${chev}</button>`}
         <${ErrorReports} />
       <//>
       <${Keys} />
@@ -1358,7 +1386,7 @@ function Keys() {
                 aria-label=${t('Revoke {0}', k.name)}
                 onClick=${async (e) => {
                   const refocus = noteRow(e.currentTarget);
-                  if (!confirm(t('Revoke "{0}"? Anything using it stops working straight away.', k.name))) return;
+                  if (!confirm(t('Revoke "{0}"? Anything using it stops working within a minute.', k.name))) return;
                   setMsg('');
                   try {
                     await api(`/api/me/keys/${k.id}`, { method: 'DELETE' });
@@ -1454,7 +1482,7 @@ export function About() {
       <div class="about-text">
         <div class="about-head"><img src="/assets/mark.svg" alt="" /><strong>terminus</strong></div>
         <p>${t('terminus tells you which NUS shuttle bus to catch, from which stop, and when to leave, from your NUSMods timetable.')}</p>
-        <p class="hint">${t("terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed. Walking routes and the map use data from OpenStreetMap contributors.")}</p>
+        <p class="hint">${t("terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA's for public buses. Walking routes and the map use data from OpenStreetMap contributors.")}</p>
       </div>
       <section class="trips-group">
         <h3 class="eyebrow" id="about-links">${t('More')}</h3>
@@ -1483,7 +1511,7 @@ export function Feedback({ me, onAddEmail }) {
   const [sending, setSending] = useState(false);
   const send = async (e) => {
     e.preventDefault();
-    if (!note.trim()) return setMsg(t('Write something first.'));
+    if (!note.trim()) return;
     setSending(true);
     try {
       await api('/api/me/feedback', { method: 'POST', body: { kind: 'other', note: note.trim(), platform: 'web' } });
