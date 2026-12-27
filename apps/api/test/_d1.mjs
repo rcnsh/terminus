@@ -3,14 +3,24 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 const MIGRATIONS = new URL('../migrations/', import.meta.url);
 
-export function makeD1() {
+let migrated = null;
+
+function openMigrated() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
-  for (const f of readdirSync(MIGRATIONS)
-    .filter((n) => n.endsWith('.sql'))
-    .sort()) {
-    db.exec(readFileSync(new URL(f, MIGRATIONS), 'utf8'));
-  }
+  if (migrated) db.deserialize(migrated);
+  else
+    for (const f of readdirSync(MIGRATIONS)
+      .filter((n) => n.endsWith('.sql'))
+      .sort()) {
+      db.exec(readFileSync(new URL(f, MIGRATIONS), 'utf8'));
+    }
+  migrated ??= db.serialize?.() ?? null;
+  return db;
+}
+
+export function makeD1() {
+  const db = openMigrated();
 
   const pages = db.prepare('SELECT (SELECT * FROM pragma_page_count) - (SELECT * FROM pragma_freelist_count) AS n');
   const pageSize = db.prepare('PRAGMA page_size').get().page_size;
