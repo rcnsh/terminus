@@ -35,6 +35,12 @@ async function draw(a, { hasPopovers }) {
   return { sent, hidden };
 }
 
+test('a card is named by its heading, whatever its mode says', async () => {
+  const { journey: _, ...card } = BOTH.card;
+  await draw({ ...BOTH, mode: 'nearby', card: { ...card, kind: 'nearby', heading: 'Going to UTown' } }, { hasPopovers: true });
+  assert.deepEqual(texts('.where'), ['Going to UTown']);
+});
+
 test('both ways to skip share one button beside the buses, and a choice closes the menu and is sent', async () => {
   const { sent, hidden } = await draw(BOTH, { hasPopovers: true });
   assert.deepEqual(texts('.step-row > button'), ['Not going']);

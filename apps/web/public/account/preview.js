@@ -352,7 +352,7 @@ const Chips = ({ a }) => html`
 const OldCard = ({ a, sky, failed, children }) => html`
   <div class="widget old">
     <${InSky} sky=${sky}>
-      <div class="where">${a.card?.heading ?? '\u00a0'}</div>
+      <div class="where">${(a.arrived ? null : a.card?.heading) ?? '\u00a0'}</div>
       <h2 class="big">${a.card?.title ?? a.label}</h2>
       <div class="detail">${failed ? t('These times are old') : t('Updating times…')}</div>
     <//>
@@ -390,7 +390,7 @@ export function Card({
   if (a.card?.kind === 'class') {
     return html`<div class="widget"><${InSky} sky=${sky}><${Phase} a=${a} /><${ClassPlan} a=${a} /><//>${steps}${actions}${row}</div>`;
   }
-  const where = a.mode === 'nearby' ? t('Nearby') : (a.card?.heading ?? t('Next bus'));
+  const where = a.card?.heading ?? t('Next bus');
   const timed = a.departsAt && a.quality !== 'unknown' && a.quality !== 'ended';
   const big = a.card?.title;
   const crowd = a.card?.crowd && !a.detail?.toLowerCase().includes(a.card.crowd.toLowerCase()) ? a.card.crowd : null;

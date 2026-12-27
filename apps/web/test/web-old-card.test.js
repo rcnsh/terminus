@@ -121,6 +121,18 @@ for (const [name, title, points] of [
     setNow(NINE);
   });
 
+for (const name of ['riding-there', 'home', 'arrived'])
+  test(`an old card does not name a trip that is over as the next one: ${name}`, async () => {
+    const answer = fixture(name);
+    setNow(Date.parse(answer.card.staleAt) + 1_000);
+    for (const heading of [answer.card.heading, null]) {
+      await openApp({ keptNext: { ...answer, card: { ...answer.card, heading } }, keptAt: NINE });
+      assert.ok(isOldCard());
+      assert.equal($('#tab-now .widget.old .where').textContent, '\u00a0');
+    }
+    setNow(NINE);
+  });
+
 test('the held place goes when the answer fails', async () => {
   setNow(NINE + minutes(20));
   const app = await openApp({ keptNext: CARD, keptAt: NINE });
@@ -206,6 +218,51 @@ test('offline with only another day’s answer kept, the page says so and stops 
     .answer({ ...CARD, asOf: new Date(Date.now()).toISOString(), card: { ...CARD.card, staleAt: null } });
   assert.match(cardText(), /GEA1000/);
   assert.equal($('#tab-now .offline'), null);
+  setNow(NINE);
+});
+
+const ANOTHER_DAY = 'The last update saved here is from another day.';
+const failsBoth = async (app) => {
+  for (const x of [...app.day(), ...app.next()]) if (!x.done) await x.fails();
+};
+const offlinePlan = async () => {
+  const app = await openApp();
+  await app.day()[0].answer(DAY);
+  await app.next()[0].fails();
+  assert.ok($('#tab-now .offline-plan'), 'the plan stands in for the card');
+  return app;
+};
+
+for (const online of [true, false])
+  test(`the plan standing in for the card goes the next day when nothing newer comes: ${online ? 'online' : 'offline'}`, async (t) => {
+    const app = await offlinePlan();
+    t.mock.getter(navigator, 'onLine', () => online);
+    setNow(NINE + minutes(24 * 60));
+    for (let i = 0; i < 2; i++) {
+      dispatchEvent(new Event('online'));
+      await drawn();
+      await failsBoth(app);
+      assert.equal(cardText(), ANOTHER_DAY);
+      assert.equal(
+        $('#tab-now .offline').textContent,
+        online ? "Couldn't update. Trying again soon." : "You're offline. This will update when you're back online.",
+      );
+    }
+    setNow(NINE);
+  });
+
+test('the plan standing in for the card goes at midnight on an open page', async () => {
+  const LATE = Date.parse('2026-08-27T15:59:00Z');
+  setNow(LATE);
+  const app = await openApp();
+  const home = { ...DAY.items.at(-1), key: 'late', kind: 'home', status: 'next', startsAt: new Date(LATE).toISOString(), endsAt: null };
+  await app.day()[0].answer({ ...DAY, items: [home] });
+  await app.next()[0].fails();
+  assert.ok($('#tab-now .offline-plan'));
+  await pass(61_000);
+  await drawn();
+  assert.equal($('#tab-now .offline-plan'), null);
+  assert.equal(cardText(), ANOTHER_DAY);
   setNow(NINE);
 });
 

@@ -612,7 +612,7 @@ async function refreshNow({ timed, waiting, launch }) {
     if (live || answers.second) return;
     const fallback = to.kind === 'plan' && (!next || isStale(next.data)) ? offlineNext(shownOf(plan), serverNow()) : null;
     if (fallback) {
-      card.set((c) => ({ offline: fallback, under: next?.data ?? c.a ?? c.under ?? null }));
+      card.set((c) => ({ offline: fallback, date: today(), under: next?.data ?? c.a ?? c.under ?? null }));
       dropCardWaits();
       stale(plan.cached ?? planAt, !next);
       updated.set('');
@@ -628,8 +628,11 @@ async function refreshNow({ timed, waiting, launch }) {
   } catch (err) {
     if (err.message === 'signed out' || mine !== generation) return;
     dropCardWaits();
-    const onlyEarlier = !navigator.onLine && err.isEarlierDay;
-    card.set((c) => (c.a ? { ...c, failed: true } : onlyEarlier ? { text: t('The last update saved here is from another day.') } : c));
+    card.set((c) => {
+      if (c.a) return { ...c, failed: true };
+      return isOldOffline(c) || (!navigator.onLine && err.isEarlierDay) ? { text: FROM_ANOTHER_DAY(), isFromAnotherDay: true } : c;
+    });
+    const onlyEarlier = !navigator.onLine && (err.isEarlierDay || card.get().isFromAnotherDay);
     if (updated.get() === t('Updating…')) updated.set(updatedAt(Date.parse(card.get().a.asOf)));
     banner.set(
       navigator.onLine
@@ -641,9 +644,12 @@ async function refreshNow({ timed, waiting, launch }) {
   }
 }
 
+const isOldOffline = (c) => Boolean(c.offline) && c.date !== today();
+const FROM_ANOTHER_DAY = () => t('The last update saved here is from another day.');
+
 function sayRemoved({ label }, plan) {
   const step = isDayOff(plan && { ...plan.data, asked: plan.asked }) ? 'away' : plan ? 'over' : 'removed';
-  card.set((c) => ({ offline: { step, label }, under: c.a ?? c.under ?? null }));
+  card.set((c) => ({ offline: { step, label }, date: today(), under: c.a ?? c.under ?? null }));
   dropCardWaits();
   updated.set('');
   if (plan) return stale(plan.cached ?? planAt, true);
@@ -1682,15 +1688,16 @@ function CardArea() {
     c.a?.card && bar?.undo
       ? { ...c.a, card: { ...c.a.card, actions: c.a.card.actions.filter((x) => !(x.id === 'reset' && x.trip === bar.it.key)) } }
       : c.a;
+  useRedrawAt(c.offline ? midnightAfter(serverNow()) : null);
   useSkyFromBars(!a && !c.offline && Boolean(c.loading));
   useNowSky(useSkyPhase());
   const body = a
     ? html`<${Card} a=${a} failed=${c.failed} sky onSend=${answered} onChoice=${refresh} onPlace=${(key) => choose({ kind: 'place', key })} />`
-    : c.offline
+    : c.offline && !isOldOffline(c)
       ? html`<${InSky} sky><${OfflineCard} ...${c.offline} /><//>`
       : c.loading
         ? html`<${CardSkeleton} />`
-        : html`<${InSky} sky><${Message} text=${c.text} /><//>`;
+        : html`<${InSky} sky><${Message} text=${c.offline ? FROM_ANOTHER_DAY() : c.text} /><//>`;
   return html`
     <section class=${c.loading ? 'card app-card loading' : 'card app-card'} onClickCapture=${(e) => e.target.closest('.widget button') && stopFollowing()}>
       ${body}
