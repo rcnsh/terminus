@@ -49,7 +49,7 @@ const newAccount = (first: Record<string, unknown>, kind: 'web' | 'device', exam
         email: null,
         anonymous: true,
         kind,
-        ...(kind === 'web' && { sessionTag: 'b3f7c51be7d1a41301234567' }),
+        ...(kind === 'web' && { sessionTag: 'b3f7c51be7d1a41301234567', accountTag: '5d0c3e1f9a2b47c801234567' }),
         needsReimport: false,
         reimportReason: null,
         term: null,
@@ -1565,19 +1565,9 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Make an API key',
         description:
-          'From the account page only (a signed-in browser). Up to five per account. The response is the only time the key is shown. ' +
-          'Optional: send the `sessionTag` from GET /api/me, in double quotes, as `If-Match`, and none is made if the browser has signed in again since (412).',
+          'From the account page only (a signed-in browser). Up to five per account. The response is the only time the key is shown.',
         operationId: 'createKey',
         security: [{ cookie: [] }],
-        parameters: [
-          {
-            name: 'If-Match',
-            in: 'header',
-            required: false,
-            schema: { type: 'string', example: '"b3f7c51be7d1a41301234567"' },
-            description: 'The `sessionTag` of the session to make the key for, in double quotes.',
-          },
-        ],
         requestBody: jsonBody(
           { type: 'object', required: ['name'], properties: { name: { type: 'string', maxLength: 40 } } },
           { name: 'My script' },
@@ -1597,7 +1587,6 @@ export function paths(): Record<string, unknown> {
           '400': errorResponse('No name.'),
           '403': errorResponse('Not from the account page.'),
           '409': errorResponse('Five keys already.'),
-          '412': errorResponse('Sent with If-Match, and this is another session.'),
         },
       },
     },
@@ -1758,7 +1747,7 @@ export function paths(): Record<string, unknown> {
         summary: 'Who you are signed in as',
         description:
           'The first thing every page and app asks. `kind` is how this request signed in: a browser (`web`) or an app (`device`). `needsReimport` (with `reimportReason`) says the timetable is from an old term or semester. ' +
-          '`onboarding` is the first-time setup step to show, or null. In a browser this keeps the session going and returns `sessionTag` so a tab can recognise the same session after a reload.',
+          '`onboarding` is the first-time setup step to show, or null. In a browser this keeps the session going and returns `sessionTag`, so a tab can recognise the same session after a reload, and `accountTag`, to send as `x-terminus-account`.',
         operationId: 'me',
         security: [{ bearer: [] }, { cookie: [] }],
         responses: {
@@ -1770,26 +1759,15 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Delete the account',
         description:
-          'Deletes the account and everything kept for it, today’s trip included, and signs out every device. From the account page; an account without an email can delete itself from its app. ' +
-          'Optional: send the `sessionTag` from GET /api/me, in double quotes, as `If-Match`, and nothing is deleted if the browser has signed in again since (412).',
+          'Deletes the account and everything kept for it, today’s trip included, and signs out every device. From the account page; an account without an email can delete itself from its app.',
         operationId: 'deleteMe',
         security: [{ bearer: [] }, { cookie: [] }],
-        parameters: [
-          {
-            name: 'If-Match',
-            in: 'header',
-            required: false,
-            schema: { type: 'string', example: '"b3f7c51be7d1a41301234567"' },
-            description: 'The `sessionTag` of the session whose account to delete, in double quotes.',
-          },
-        ],
         responses: {
           '200': ok({ type: 'object', properties: { ok: { type: 'boolean' } } }),
           '401': errorResponse('No valid session.'),
           '403': errorResponse(
             'An account with an email: delete it from the account page. Or a device paired to an account without an email: only the device that started the account can delete it.',
           ),
-          '412': errorResponse('Sent with If-Match, and this is another session.'),
         },
       },
     },
@@ -1930,20 +1908,9 @@ export function paths(): Record<string, unknown> {
       delete: {
         tags: ['Account'],
         summary: 'Sign out everywhere',
-        description:
-          'Ends every browser session and removes every device, this browser included. From the account page only. ' +
-          'Optional: send the `sessionTag` from GET /api/me, in double quotes, as `If-Match`, and nothing is signed out if the browser has signed in again since (412).',
+        description: 'Ends every browser session and removes every device, this browser included. From the account page only.',
         operationId: 'endSessions',
         security: [{ cookie: [] }],
-        parameters: [
-          {
-            name: 'If-Match',
-            in: 'header',
-            required: false,
-            schema: { type: 'string', example: '"b3f7c51be7d1a41301234567"' },
-            description: 'The `sessionTag` of the session whose account to sign out, in double quotes.',
-          },
-        ],
         responses: {
           '200': ok({
             type: 'object',
@@ -1954,7 +1921,6 @@ export function paths(): Record<string, unknown> {
           }),
           '401': errorResponse('No valid session.'),
           '403': errorResponse('Not from the account page.'),
-          '412': errorResponse('Sent with If-Match, and this is another session.'),
         },
       },
     },
@@ -1963,19 +1929,9 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Make a pairing code',
         description:
-          'A 6-character code for `/api/pair`, shown on the account page with its QR code, or handed by a signed-in app to another device (the iPhone to its watch). Any signed-in account can make one, an anonymous one too. It works once, for 10 minutes, and a new code replaces the one before. A device added with it emails the account, when the account has an email. On an anonymous account only the device that started it makes codes, and only the watch app can redeem them. ' +
-          'Optional: send the `sessionTag` from GET /api/me, in double quotes, as `If-Match`, and none is made if the browser has signed in again since (412).',
+          'A 6-character code for `/api/pair`, shown on the account page with its QR code, or handed by a signed-in app to another device (the iPhone to its watch). Any signed-in account can make one, an anonymous one too. It works once, for 10 minutes, and a new code replaces the one before. A device added with it emails the account, when the account has an email. On an anonymous account only the device that started it makes codes, and only the watch app can redeem them.',
         operationId: 'pairCode',
         security: [{ bearer: [] }, { cookie: [] }],
-        parameters: [
-          {
-            name: 'If-Match',
-            in: 'header',
-            required: false,
-            schema: { type: 'string', example: '"b3f7c51be7d1a41301234567"' },
-            description: 'The `sessionTag` of the session to make the code for, in double quotes.',
-          },
-        ],
         responses: {
           '200': ok({
             type: 'object',
@@ -1986,7 +1942,6 @@ export function paths(): Record<string, unknown> {
           }),
           '401': errorResponse('No valid session.'),
           '403': errorResponse('A device paired to an account without an email: only the device that started the account makes codes.'),
-          '412': errorResponse('Sent with If-Match, and this is another session.'),
         },
       },
     },

@@ -257,7 +257,7 @@ function sendSave() {
           saved = await putProfile(account, sent, confirmed.etag);
         } catch (err) {
           if (account !== accounts) throw err;
-          const isOutdated = err.status === 412 && tries < SAVE_TRIES;
+          const isOutdated = err.status === 412 && !err.isOtherAccount && tries < SAVE_TRIES;
           if (isOutdated) confirmed = null;
           else if (mayHaveSaved(err, wasOnline)) saved = await savedAfterAll(account, sent);
           if (!isOutdated && !saved) throw err;

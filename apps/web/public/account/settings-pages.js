@@ -929,8 +929,6 @@ const APPS = [
 const DOWNLOAD = '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>';
 export const deviceIcon = (d) => DEVICE_ICONS[d.watch ? 'watch' : d.platform] ?? DEVICE_ICONS.phone;
 
-const onlyFor = ({ sessionTag }) => sessionTag && `"${sessionTag}"`;
-
 export function Devices({ me }) {
   const version = useStore(lists);
   const [devices, setDevices] = useState(null);
@@ -971,7 +969,7 @@ export function Devices({ me }) {
             }}
           >${t('Done')}</button>
         </div>
-        <div class="card"><${Pairing} key=${pairing} me=${me} count=${devices?.length ?? 0} reload=${load} onAgain=${newCode} /></div>
+        <div class="card"><${Pairing} key=${pairing} count=${devices?.length ?? 0} reload=${load} onAgain=${newCode} /></div>
       </section>`
       }
       ${
@@ -1016,7 +1014,7 @@ export function Devices({ me }) {
   `;
 }
 
-function Pairing({ me, count, reload, onAgain }) {
+function Pairing({ count, reload, onAgain }) {
   const [state, setState] = useState({ text: '', hint: '' });
   const [hasQr, setHasQr] = useState(true);
   const qr = useRef(null);
@@ -1027,7 +1025,7 @@ function Pairing({ me, count, reload, onAgain }) {
     (async () => {
       let made;
       try {
-        made = await api('/api/me/pair-code', { method: 'POST', ifMatch: onlyFor(me) });
+        made = await api('/api/me/pair-code', { method: 'POST' });
       } catch (err) {
         if (!gone) setState({ text: '', hint: err.message, isOver: true });
         return;
@@ -1226,7 +1224,7 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
   const everywhere = async () => {
     if (!confirm(t('Sign out of every browser and device, including this one?'))) return;
     try {
-      await api('/api/me/sessions', { method: 'DELETE', ifMatch: onlyFor(me) });
+      await api('/api/me/sessions', { method: 'DELETE' });
     } catch (err) {
       return toast(err.message, { error: true });
     }
@@ -1237,7 +1235,7 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
     deleting.current = true;
     setMsg(t('Deleting…'));
     try {
-      await api('/api/me', { method: 'DELETE', ifMatch: onlyFor(asked) });
+      await api('/api/me', { method: 'DELETE', account: asked.accountTag });
       await forgetAccountHere();
       location.href = '/';
     } catch (err) {
@@ -1271,7 +1269,7 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
         <button type="button" class="settings-row" onClick=${everywhere}><span class="row-text"><span class="row-title">${t('Sign out everywhere')}</span></span>${chev}</button>
         <${ErrorReports} />
       <//>
-      <${Keys} me=${me} />
+      <${Keys} />
       <section class="trips-group">
         <div class="card settings-list">
           <button type="button" class="settings-row danger-row" aria-haspopup="dialog" onClick=${() => setAsking(me)}><span class="row-text"><span class="row-title">${t('Delete account')}</span></span>${chev}</button>
@@ -1292,7 +1290,7 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
   `;
 }
 
-function Keys({ me }) {
+function Keys() {
   const [keys, setKeys] = useState([]);
   const [made, setMade] = useState(null);
   const [name, setName] = useState('');
@@ -1342,7 +1340,7 @@ function Keys({ me }) {
             e.preventDefault();
             setMsg('');
             try {
-              const r = await api('/api/me/keys', { method: 'POST', body: { name: name.trim() }, ifMatch: onlyFor(me) });
+              const r = await api('/api/me/keys', { method: 'POST', body: { name: name.trim() } });
               setName('');
               setMade(r.key);
               load();

@@ -279,8 +279,7 @@ async function refreshPushLang(db: D1Database, userId: string, tokenHash: string
 }
 
 const PROFILE_TRIES = 3;
-const SIGNED_IN_AGAIN =
-  'nothing was changed, because this browser has signed in again since you opened this page. Reload it, then try again';
+const OTHER_ACCOUNT = 'nothing was changed, because this browser is now signed in to another account. Reload the page, then try again';
 const PROFILE_CHANGED = 'your settings were changed on another device; try again';
 
 function refuseTooBig(err: unknown): Response {
@@ -330,24 +329,23 @@ interface MeRoute {
   method: string;
   path: string;
   access?: 'web';
-  matchesSession?: true;
   readsProfile?: true;
   readsDay?: true;
   run: (c: MeContext) => Promise<Response>;
 }
 
-const sessionTag = (token: string) => shortDigest(`setup:${token}`);
+const accountTag = (userId: string) => shortDigest(`account:${userId}`);
 
-async function isOtherSession(req: Request): Promise<boolean> {
-  const expected = req.headers.get('if-match');
-  return expected !== null && expected !== `"${await sessionTag(tokenFrom(req) ?? '')}"`;
+async function isOtherAccount(req: Request, userId: string): Promise<boolean> {
+  const expected = req.headers.get('x-terminus-account');
+  return expected !== null && expected !== (await accountTag(userId));
 }
 
 async function meReply(
   { email, kind, saved }: { email: string | null; kind: SessionInfo['kind']; saved: boolean },
   profile: Profile,
   nowMs: number,
-  webToken?: string | null,
+  web?: { token: string; userId: string } | null,
 ) {
   const reason = reimportReason(profile, nowMs);
   return {
@@ -357,15 +355,15 @@ async function meReply(
     needsReimport: reason !== null,
     reimportReason: reason,
     term: profile.term ? termName(profile.term) : null,
-    ...(webToken && { sessionTag: await sessionTag(webToken) }),
+    ...(web && { sessionTag: await shortDigest(`setup:${web.token}`), accountTag: await accountTag(web.userId) }),
     onboarding: onboardingFor(saved, profile.seen),
   };
 }
 
-async function newAccountSetup(kind: SessionInfo['kind'], nowMs: number, webToken?: string) {
+async function newAccountSetup(kind: SessionInfo['kind'], nowMs: number, web?: { token: string; userId: string }) {
   const profile = readProfile(null, GRAPH);
   return {
-    me: await meReply({ email: null, kind, saved: false }, profile, nowMs, webToken),
+    me: await meReply({ email: null, kind, saved: false }, profile, nowMs, web),
     profile: profileReply(profile),
     profileVersion: versionTag(null),
   };
@@ -376,7 +374,7 @@ async function signedInSetup(env: Env, db: D1Database, { account: { id, email, j
     await loadCalendar(env, nowMs);
     const profile = await getProfile(db, id, GRAPH, saved && fromStored(saved));
     return {
-      me: await meReply({ email, kind: 'web', saved: saved !== null }, profile, nowMs, token),
+      me: await meReply({ email, kind: 'web', saved: saved !== null }, profile, nowMs, { token, userId: id }),
       profile: profileReply(profile),
       profileVersion: versionTag(updated),
     };
@@ -420,7 +418,6 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'DELETE',
     path: '/api/me',
-    matchesSession: true,
     run: async ({ env, db, session, nowMs }) => {
       if (session.kind !== 'web' && session.user.email !== null) return json({ error: 'delete the account from the account page' }, 403);
       if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
@@ -445,7 +442,6 @@ export const ME_ROUTES: MeRoute[] = [
     method: 'DELETE',
     path: '/api/me/sessions',
     access: 'web',
-    matchesSession: true,
     run: async ({ db, session }) => {
       const ended = await endAllSessions(db, session.user);
       return json({ ok: true, ended }, 200, { 'set-cookie': sessionCookie('', 0) });
@@ -464,7 +460,7 @@ export const ME_ROUTES: MeRoute[] = [
           { email: session.user.email, kind: session.kind, saved: Boolean(session.profile) },
           profile,
           nowMs,
-          session.kind === 'web' ? tokenFrom(req) : null,
+          session.kind === 'web' ? { token: tokenFrom(req) ?? '', userId: session.user.id } : null,
         ),
         200,
         token ? { 'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000) } : {},
@@ -596,7 +592,6 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'POST',
     path: '/api/me/pair-code',
-    matchesSession: true,
     run: async ({ nowMs, db, session }) => {
       if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
       const made = await createPairCode(db, session, nowMs);
@@ -614,7 +609,6 @@ export const ME_ROUTES: MeRoute[] = [
     method: 'POST',
     path: '/api/me/keys',
     access: 'web',
-    matchesSession: true,
     run: async ({ req, nowMs, db, session }) => {
       const body = await readJson(req);
       const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 40) : '';
@@ -1043,9 +1037,9 @@ export async function handleMe(
     const { sent: body, nowMs } = await onArrival(readJson(req));
     if (!body) return json({ error: 'that request came from another site' }, 403);
     if (await refuses(env.RL_ANON, 'anon:global')) return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
-    const token = await createAnonymousWeb(db, nowMs);
-    return json({ ok: true, ...(await newAccountSetup('web', nowMs, token)) }, 201, {
-      'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000),
+    const made = await createAnonymousWeb(db, nowMs);
+    return json({ ok: true, ...(await newAccountSetup('web', nowMs, made)) }, 201, {
+      'set-cookie': sessionCookie(made.token, ACCOUNT_TTL.webSessionMs / 1000),
       'cache-control': 'no-store',
     });
   }
@@ -1215,7 +1209,7 @@ export async function handleMe(
   if (await refuses(env.RL_ME, `me:${session.user.id}`)) return json({ error: 'too many requests, slow down' }, 429, retryAfter());
   if (!route) return json({ error: 'not found' }, 404);
   if (route.access === 'web' && session.kind !== 'web') return json({ error: 'do this from the account page' }, 403);
-  if (route.matchesSession && (await isOtherSession(req))) return json({ error: SIGNED_IN_AGAIN }, 412);
+  if (await isOtherAccount(req, session.user.id)) return json({ error: OTHER_ACCOUNT, otherAccount: true }, 412);
   const rest = route.path.endsWith('/') ? path.slice(route.path.length) : '';
   return route.run({ req, url, env, ctx, nowMs, deps, db, session, rest }).catch(refuseTooBig);
 }

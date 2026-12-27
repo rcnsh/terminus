@@ -30,9 +30,11 @@ import {
   isAsking,
   isLeaving,
   noteKeptDate,
+  onOtherAccount,
   send,
   serverNow,
   sgtDate,
+  showAccountOf,
   signedOut,
   startTiming,
   t,
@@ -132,6 +134,7 @@ const target = store(PLAN);
 const places = store([]);
 profile.subscribe((p) => p && places.set(p.places.map(({ key, label }) => ({ key, label }))));
 const me = store(null);
+me.subscribe(showAccountOf);
 const keepPins = () => {
   const p = profile.get();
   const account = pinAccount.get();
@@ -820,7 +823,10 @@ async function whoNow() {
 }
 
 const isWho = (who) => who?.email !== undefined;
-const isSameAccount = (was, who, isOnlyChange) => Boolean(was && who?.email) && (was.email ? was.email === who.email : isOnlyChange);
+const isSameAccount = (was, who, isOnlyChange) =>
+  was?.accountTag && who?.accountTag
+    ? was.accountTag === who.accountTag
+    : Boolean(was && who?.email) && (was.email ? was.email === who.email : isOnlyChange);
 
 const emails = new Map();
 let unsureFrom = null;
@@ -870,7 +876,15 @@ async function accountChanged({ isHeard = true } = {}) {
   if (found) nowKnown(found);
   if (settings.get().status !== 'loading' && tab.get() === 'settings') openSettings();
   else if (hadProfile) reloadProfile().catch(() => {});
+  if (isNearbyDue && nearbyShown()) refreshNearby();
+  isNearbyDue = false;
   await refresh();
+}
+
+let isNearbyDue = false;
+async function refusedHere() {
+  isNearbyDue = nearbyShown();
+  if (unsureFrom === null) await accountChanged({ isHeard: false });
 }
 
 function forgetAccount() {
@@ -2029,6 +2043,7 @@ async function start() {
     if (e.data?.kind === 'account') accountChanged(e.data);
   });
   campusRefused.subscribe((refused) => refused && signedOut().catch(() => {}));
+  onOtherAccount.run = refusedHere;
   shared = sharedLink();
   if (shared) history.replaceState(null, '', '/app/#settings');
   const opening = tabInAddress();

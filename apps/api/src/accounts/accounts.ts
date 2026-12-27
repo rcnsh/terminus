@@ -593,9 +593,9 @@ export async function createAnonymous(db: D1Database, name: string, client: Clie
   return openSession(db, id, 'device', name, nowMs, client, insert);
 }
 
-export async function createAnonymousWeb(db: D1Database, nowMs: number): Promise<string> {
+export async function createAnonymousWeb(db: D1Database, nowMs: number): Promise<{ token: string; userId: string }> {
   const { id, insert } = newAnonymousUser(db, 'web', nowMs);
-  return openSession(db, id, 'web', null, nowMs, NO_CLIENT, insert);
+  return { token: await openSession(db, id, 'web', null, nowMs, NO_CLIENT, insert), userId: id };
 }
 
 function newAnonymousUser(db: D1Database, via: 'app' | 'web', nowMs: number): { id: string; insert: D1PreparedStatement } {

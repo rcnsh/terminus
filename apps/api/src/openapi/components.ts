@@ -1171,8 +1171,11 @@ export function components(): Record<string, unknown> {
           term: { type: ['string', 'null'], example: 'Sem 1 2026/27' },
           sessionTag: {
             type: 'string',
-            description:
-              'Opaque browser session identifier, for resuming setup and as `If-Match` on DELETE /api/me, DELETE /api/me/sessions, POST /api/me/pair-code and POST /api/me/keys. Cannot authenticate requests.',
+            description: 'Opaque browser session identifier for resuming setup. Cannot authenticate requests.',
+          },
+          accountTag: {
+            type: 'string',
+            description: 'Opaque account identifier, in a browser only, to send as `x-terminus-account`. Cannot authenticate requests.',
           },
           onboarding: { type: ['string', 'null'] },
         },
@@ -1759,6 +1762,10 @@ export function components(): Record<string, unknown> {
         properties: {
           error: { type: 'string' },
           update: { type: 'boolean', description: 'True with a 426: the app must be updated before it is served again.' },
+          otherAccount: {
+            type: 'boolean',
+            description: 'True with a 412 about `x-terminus-account`: the browser has moved to another account.',
+          },
         },
         additionalProperties: true,
       },

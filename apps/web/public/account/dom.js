@@ -231,10 +231,33 @@ async function tellWorker() {
   reg?.active?.postMessage({ kind: 'account' });
 }
 
+let shownAccount = null;
+let refusedAccount = null;
+let refusedAt = 0;
+const REFUSED_AGAIN_MS = 10_000;
+export const showAccountOf = (me) => void (shownAccount = me?.accountTag ?? null);
+export const onOtherAccount = { run: () => {} };
+
+function noteOtherAccount(account) {
+  if (account !== shownAccount) return;
+  if (account === refusedAccount && Date.now() - refusedAt < REFUSED_AGAIN_MS) return;
+  refusedAccount = account;
+  refusedAt = Date.now();
+  onOtherAccount.run();
+}
+
 export async function apiTagged(
   path,
-  { method = 'GET', body, ifMatch, evenIfQuiet = false, timeoutMs = method === 'GET' ? SEND_TIMEOUT_MS : WRITE_TIMEOUT_MS } = {},
+  {
+    method = 'GET',
+    body,
+    ifMatch,
+    account = shownAccount,
+    evenIfQuiet = false,
+    timeoutMs = method === 'GET' ? SEND_TIMEOUT_MS : WRITE_TIMEOUT_MS,
+  } = {},
 ) {
+  const isForAccount = path.startsWith('/api/me/') || (path === '/api/me' && method !== 'GET');
   const res = await send(path, {
     method,
     timeoutMs,
@@ -243,6 +266,7 @@ export async function apiTagged(
       'accept-language': window.i18n?.header ?? 'en',
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       ...(ifMatch ? { 'if-match': ifMatch } : {}),
+      ...(account && isForAccount ? { 'x-terminus-account': account } : {}),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     credentials: 'same-origin',
@@ -256,8 +280,13 @@ export async function apiTagged(
   try {
     data = text ? JSON.parse(text) : {};
   } catch {}
+  const isOtherAccount = data?.otherAccount === true;
+  if (isOtherAccount) noteOtherAccount(account);
   if (!res.ok)
-    throw Object.assign(new Error(sentence(data?.error) || t("Couldn't reach terminus. Try again in a moment.")), { status: res.status });
+    throw Object.assign(new Error(sentence(data?.error) || t("Couldn't reach terminus. Try again in a moment.")), {
+      status: res.status,
+      isOtherAccount,
+    });
   if (data === null || typeof data !== 'object') throw unreadable();
   return { data, etag: res.headers?.get('etag') ?? null };
 }

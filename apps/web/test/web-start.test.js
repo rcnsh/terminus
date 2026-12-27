@@ -49,7 +49,13 @@ async function openAccount({ search = '?next=/app/', me = null, tab = {}, steps 
       );
     return new Promise((ok, fail) => {
       const body = init.body ? JSON.parse(init.body) : undefined;
-      const one = { path: url.pathname, method: init.method ?? 'GET', body, ifMatch: init.headers?.['if-match'] };
+      const one = {
+        path: url.pathname,
+        method: init.method ?? 'GET',
+        body,
+        ifMatch: init.headers?.['if-match'],
+        account: init.headers?.['x-terminus-account'],
+      };
       one.answer = async (data, status = 200, headers = {}) => {
         ok(Response.json(data, { status, headers }));
         await settle(20);
@@ -76,6 +82,7 @@ async function openAccount({ search = '?next=/app/', me = null, tab = {}, steps 
   Object.defineProperty(location, 'reload', { value: () => reloads++, configurable: true });
   Object.defineProperty(location, 'replace', { value: (to) => (left = to), configurable: true });
   return {
+    load,
     asked,
     registered,
     $,
@@ -1267,7 +1274,7 @@ test('first email setup has no Back to sign-in and survives a reload after savin
 });
 
 test('the account page reloads when the browser has moved to another account, and only then', async () => {
-  const me = { ...EMAIL, onboarding: null, sessionTag: 'first' };
+  const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
   const s = await openAccount({ search: '', me });
   await s.reads()[0].answer({ ...MADE.profile, seen: ['onboarding'] }, 200, { etag: '"1"' });
   await s.campus()[0].answer(CAMPUS);
@@ -1283,21 +1290,22 @@ test('the account page reloads when the browser has moved to another account, an
   me.sessionTag = 'again';
   await back();
   assert.equal(s.reloads(), 0, 'signing in again to the same account keeps the page');
-  Object.assign(me, { onboarding: 'full', sessionTag: 'remade' });
+  me.email = 'new@u.nus.edu';
   await back();
-  assert.equal(s.reloads(), 1, 'a new account under the same email is another account');
-  Object.assign(me, { email: null, anonymous: true, onboarding: null, sessionTag: 'none' });
+  assert.equal(s.reloads(), 0);
+  assert.match(s.$('#who').textContent, /new@u\.nus\.edu/, 'an email added elsewhere shows');
+  me.accountTag = 'second';
   await back();
-  assert.equal(s.reloads(), 2);
+  assert.equal(s.reloads(), 1);
 });
 
 test('a check still on its way does not reload an Add an email form opened since', async () => {
-  const me = { ...EMAIL, email: null, anonymous: true, onboarding: null, sessionTag: 'first' };
+  const me = { ...EMAIL, email: null, anonymous: true, onboarding: null, accountTag: 'first' };
   const s = await openAccount({ search: '', me });
   await s.reads()[0].answer({ ...MADE.profile, seen: ['onboarding'] }, 200, { etag: '"1"' });
   await s.campus()[0].answer(CAMPUS);
   await drawn();
-  me.sessionTag = 'second';
+  me.accountTag = 'second';
   window.dispatchEvent(new Event('focus'));
   s.$('#add-email').click();
   await settle(20);
@@ -1305,4 +1313,31 @@ test('a check still on its way does not reload an Add an email form opened since
   assert.equal(s.reloads(), 0);
   await s.click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel'));
   assert.equal(s.reloads(), 1, 'Cancel looks again');
+});
+
+test('a setting is not carried over to the account the browser has moved to', async () => {
+  const me = { ...EMAIL, onboarding: null, accountTag: 'first' };
+  const s = await openAccount({ search: '', me });
+  await s.reads()[0].answer({ ...MADE.profile, seen: ['onboarding'] }, 200, { etag: '"1"' });
+  await s.campus()[0].answer(CAMPUS);
+  await drawn();
+  if (s.puts()[0]) await saved(s.puts()[0], 2);
+  const P = await s.load('account/profile.js');
+  const { gapHours } = P.profile.get();
+  const refused = { error: 'nothing was changed', otherAccount: true };
+  const change = async () => {
+    P.edit((x) => (x.gapHours = gapHours + 1));
+    await settle(20);
+    return s.puts().at(-1);
+  };
+
+  const put = await change();
+  assert.equal(put.account, 'first');
+  const puts = s.puts().length;
+  me.accountTag = 'second';
+  await put.answer(refused, 412);
+  assert.deepEqual([s.puts().length, s.reads().length], [puts, 1], 'not tried again on whatever account is there now');
+  assert.equal(P.profile.get().gapHours, gapHours, 'what was not saved is not shown as if it was');
+  assert.match(document.body.textContent, /Not saved\. Nothing was changed/);
+  assert.equal(s.reloads(), 1);
 });

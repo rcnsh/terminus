@@ -9,13 +9,14 @@ const deletes = [];
 const tags = [];
 const asks = [];
 globalThis.fetch = async (path, init) => {
-  if (init?.method === 'POST') asks.push([String(path), init.headers['if-match']]);
+  if (init?.method === 'POST') asks.push([String(path), init.headers['x-terminus-account']]);
   if (init?.method !== 'DELETE') return Response.json({ keys: [], devices: [] });
   deletes.push(String(path));
-  tags.push(init.headers['if-match']);
+  tags.push(init.headers['x-terminus-account']);
   return Response.json({ error: 'Try again later' }, { status: 503 });
 };
 const { html, render } = await web('assets/ui.js');
+const { showAccountOf } = await web('account/dom.js');
 const { Account, Devices } = await web('account/settings-pages.js');
 const root = document.getElementById('root');
 const press = async (text) => {
@@ -51,31 +52,33 @@ test('deleting an account asks in a dialog, and only Delete goes ahead', async (
   render(null, root);
 });
 
-test('Delete names the session the question was asked for, even if the page has moved on to another', async () => {
-  const draw = async (sessionTag) => {
-    render(html`<${Account} me=${{ email: `${sessionTag}@u.nus.edu`, anonymous: false, sessionTag }} />`, root);
+test('Delete names the account the question was asked for, even if the page has moved on to another', async () => {
+  const draw = async (accountTag) => {
+    showAccountOf({ accountTag });
+    render(html`<${Account} me=${{ email: `${accountTag}@u.nus.edu`, anonymous: false, accountTag }} />`, root);
     await settle();
   };
   await draw('first');
   await press('Delete account');
   await draw('second');
   await press('Delete');
-  assert.equal(tags.at(-1), '"first"');
+  assert.equal(tags.at(-1), 'first');
   render(null, root);
 });
 
-test('Sign out everywhere names the session the page shows', async () => {
+test('Sign out everywhere names the account the page shows', async () => {
   globalThis.confirm = () => true;
-  render(html`<${Account} me=${{ email: 'you@u.nus.edu', anonymous: false, sessionTag: 'shown' }} />`, root);
+  showAccountOf({ accountTag: 'shown' });
+  render(html`<${Account} me=${{ email: 'you@u.nus.edu', anonymous: false, accountTag: 'shown' }} />`, root);
   await settle();
   await press('Sign out everywhere');
   assert.match(deletes.at(-1), /\/api\/me\/sessions$/);
-  assert.equal(tags.at(-1), '"shown"');
+  assert.equal(tags.at(-1), 'shown');
   render(null, root);
 });
 
 test('a pairing code and an API key are asked for on the account the page shows', async () => {
-  const me = { email: 'you@u.nus.edu', anonymous: false, sessionTag: 'shown' };
+  const me = { email: 'you@u.nus.edu', anonymous: false, accountTag: 'shown' };
   render(html`<${Devices} me=${me} />`, root);
   await settle();
   await press('Add a device');
@@ -85,8 +88,8 @@ test('a pairing code and an API key are asked for on the account the page shows'
   root.querySelector('.keys-name').form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await settle();
   assert.deepEqual(asks, [
-    ['/api/me/pair-code', '"shown"'],
-    ['/api/me/keys', '"shown"'],
+    ['/api/me/pair-code', 'shown'],
+    ['/api/me/keys', 'shown'],
   ]);
   render(null, root);
 });

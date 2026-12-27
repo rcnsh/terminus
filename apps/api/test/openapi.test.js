@@ -481,7 +481,7 @@ const CASES = [
   ['DELETE /api/me', 200, { auth: 'cookie' }],
   ['DELETE /api/me', 200, { auth: 'anon' }],
   ['DELETE /api/me', 403, { auth: 'device' }],
-  ['DELETE /api/me', 412, { auth: 'cookie', headers: { 'if-match': '"another"' } }],
+  ['DELETE /api/me', 412, { auth: 'cookie', headers: { 'x-terminus-account': 'another' } }],
   ['GET /api/me/next', 200, { auth: 'cookie' }],
   ['GET /api/me/next', 200, { auth: 'device', path: `/api/me/next?place=mrt&${DORM}&h12=1&lang=zh` }],
   ['GET /api/me/next', 401, { auth: 'key' }],
@@ -552,7 +552,7 @@ const CASES = [
   ['POST /api/me/keys', 201, { auth: 'cookie', body: { name: 'Another' } }],
   ['POST /api/me/keys', 400, { auth: 'cookie', body: {} }],
   ['POST /api/me/keys', 403, { auth: 'device', body: { name: 'From a phone' } }],
-  ['POST /api/me/keys', 412, { auth: 'cookie', headers: { 'if-match': '"another"' }, body: { name: 'Another' } }],
+  ['POST /api/me/keys', 412, { auth: 'cookie', headers: { 'x-terminus-account': 'another' }, body: { name: 'Another' } }],
   [
     'POST /api/me/keys',
     409,
@@ -573,6 +573,7 @@ const CASES = [
   ['PUT /api/me/profile', 412, { auth: 'cookie', headers: { 'if-match': '"1"' }, body: PROFILE }],
   ['POST /api/me/once', 200, { auth: 'cookie', body: { to: 'CLB', atMin: 840, label: 'Science library' } }],
   ['POST /api/me/once', 400, { auth: 'cookie', body: { to: 'CLB', atMin: 60 }, why: 'a time already past' }],
+  ['PUT /api/me/profile', 412, { auth: 'cookie', headers: { 'x-terminus-account': 'another' }, body: PROFILE, why: 'another session' }],
   ['POST /api/me/import', 200, { auth: 'cookie', body: { share: 'https://nusmods.com/timetable/sem-1/share?MA1100=LEC:1' } }],
   ['POST /api/me/import', 400, { auth: 'cookie', body: { share: 'https://example.test/' } }],
   [
@@ -601,10 +602,10 @@ const CASES = [
   ],
   ['DELETE /api/me/sessions', 200, { auth: 'cookie' }],
   ['DELETE /api/me/sessions', 403, { auth: 'device' }],
-  ['DELETE /api/me/sessions', 412, { auth: 'cookie', headers: { 'if-match': '"another"' } }],
+  ['DELETE /api/me/sessions', 412, { auth: 'cookie', headers: { 'x-terminus-account': 'another' } }],
   ['POST /api/me/pair-code', 200, { auth: 'cookie' }],
   ['POST /api/me/pair-code', 200, { auth: 'anon' }],
-  ['POST /api/me/pair-code', 412, { auth: 'cookie', headers: { 'if-match': '"another"' } }],
+  ['POST /api/me/pair-code', 412, { auth: 'cookie', headers: { 'x-terminus-account': 'another' } }],
   ['GET /api/me/devices', 200, { auth: 'device' }],
   [
     'DELETE /api/me/devices/{id}',

@@ -39,6 +39,9 @@ export function openApiSpec(origin: string): Record<string, unknown> {
         'A signed-in account (a browser session or a device token) may make 120 requests a minute to the answers, and another 120 to the `/api/me` routes, ' +
           'shared by all its devices. Over a limit, the answer is 429 with `Retry-After`. A device token that is not valid answers 401, and too many of those from one IP address 429.',
         '',
+        'A browser page can send the `accountTag` it got from GET /api/me as `x-terminus-account` on any `/api/me` route. If the browser has moved to another account since, ' +
+          'the answer is 412 and nothing changes, so a page left open on one account never acts on another.',
+        '',
         'When the account database cannot be reached for a moment, any call that needs a key or a session answers 503 with ' +
           '`Retry-After`: wait that long and try again.',
       ].join('\n'),
@@ -69,6 +72,19 @@ const ACCOUNT_429 = {
   ),
   headers: RETRY_AFTER,
 };
+const OTHER_ACCOUNT_412 =
+  'Sent with `x-terminus-account`, and that is not the `accountTag` of this account: the browser has moved to another since. Nothing was changed.';
+const OTHER_ACCOUNT_EXAMPLE = {
+  error: 'nothing was changed, because this browser is now signed in to another account. Reload the page, then try again',
+  otherAccount: true,
+};
+const ACCOUNT_PARAMETER = {
+  name: 'x-terminus-account',
+  in: 'header',
+  required: false,
+  schema: { type: 'string', example: '5d0c3e1f9a2b47c801234567' },
+  description: 'The `accountTag` from GET /api/me. Refused with 412 if this is another account.',
+};
 const CROSS_SITE = 'The request came from another site with this browser’s session cookie.';
 
 const UPDATE_REQUIRED_426 = errorResponse(
@@ -77,7 +93,7 @@ const UPDATE_REQUIRED_426 = errorResponse(
   { error: 'Update terminus to keep using it.', update: true },
 );
 
-type Operation = { security?: Record<string, unknown>[]; responses: Record<string, { description: string }> };
+type Operation = { security?: Record<string, unknown>[]; parameters?: unknown[]; responses: Record<string, { description: string }> };
 
 function withCommonErrors(spec: Record<string, unknown>): Record<string, unknown> {
   const paths = spec.paths as Record<string, Record<string, Operation>>;
@@ -96,6 +112,13 @@ function withCommonErrors(spec: Record<string, unknown>): Record<string, unknown
       if (session) {
         r['401'] ??= NO_SESSION_401;
         r['429'] ??= path === '/api/auth/app/merge' ? BAD_TOKEN_429 : ACCOUNT_429;
+        if (path !== '/api/auth/app/merge') {
+          op.parameters = [...(op.parameters ?? []), ACCOUNT_PARAMETER];
+          const outdated = r['412'];
+          r['412'] = outdated
+            ? { ...outdated, description: `${outdated.description} Or: ${OTHER_ACCOUNT_412}` }
+            : errorResponse(OTHER_ACCOUNT_412, OTHER_ACCOUNT_EXAMPLE);
+        }
         if (method !== 'get' && op.security?.some((s) => 'cookie' in s)) {
           r['403'] = r['403'] ? { ...r['403'], description: `${r['403'].description} Or: ${CROSS_SITE}` } : errorResponse(CROSS_SITE);
         }

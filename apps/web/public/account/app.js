@@ -10,7 +10,9 @@ import {
   hour12,
   isLeaving,
   leaveAccount,
+  onOtherAccount,
   setClockPref,
+  showAccountOf,
   signOut,
   startTiming,
   t,
@@ -54,6 +56,7 @@ const NEXT = params.get('next') === '/app/' ? '/app/' : null;
 const ADD = params.get('add') === '1';
 
 const page = store({ view: 'loading', me: null, adding: false, error: null });
+page.subscribe(({ me }) => showAccountOf(me));
 const account = store({ status: 'ready' });
 let hasHeldAccount = false;
 let hasEnded = false;
@@ -93,10 +96,9 @@ async function checkAccount() {
   checking = true;
   try {
     const now = await api('/api/me');
-    if (now.sessionTag === me.sessionTag || !showsSettingsOf(me)) return;
-    const isSameAccount = now.email !== null && now.email === me.email && now.onboarding !== 'full';
-    if (isSameAccount) set({ me: now });
-    else location.reload();
+    if (!showsSettingsOf(me)) return;
+    if (now.accountTag !== me.accountTag) location.reload();
+    else if (now.email !== me.email) set({ me: now });
   } catch (err) {
     if (err.status === 401 && showsSettingsOf(me)) await sessionEnded();
   } finally {
@@ -523,6 +525,7 @@ async function start() {
     throw err;
   }
   hasHeldAccount = true;
+  showAccountOf(me);
   await Promise.all([loadProfile(), loadCampus(), loadParts()]);
   if (hasEnded) return;
   set({ me });
@@ -546,5 +549,6 @@ render(html`<${Who} />`, document.getElementById('who'));
 campusRefused.subscribe((refused) => refused && sessionEnded());
 document.addEventListener('visibilitychange', checkAccount);
 window.addEventListener('focus', checkAccount);
+onOtherAccount.run = checkAccount;
 
 start().catch((err) => hasEnded || set({ view: 'error', error: err.message }));
