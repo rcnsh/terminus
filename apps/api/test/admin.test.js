@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { installGlobals, makeAnalytics, makeEnv, makeFetch, makeKV, named } from './_stubs.mjs';
+import { makeD1 } from './_d1.mjs';
 import { adminStats, isOperator, nextTook } from '../src/ops/admin.ts';
 import { logError } from '../src/ops/analytics.ts';
 import { runCron } from '../src/ops/monitor.ts';
@@ -109,4 +110,20 @@ test('a day of D1 failing: the dashboard still hears of every cron step that fai
     counts.toSorted((a, b) => b - a),
     'the most first',
   );
+});
+
+test('the installs funnel counts an email only when a new install added it', async () => {
+  const now = Date.parse('2026-10-23T02:00:00Z');
+  const DAY = 86_400_000;
+  const DB = makeD1();
+  const add = DB._db.prepare('INSERT INTO users (id, email, created, last_seen, via, email_added) VALUES (?, ?, ?, ?, ?, ?)');
+  const user = (id, via, age, added) =>
+    add.run(id, added === null ? null : `${id}@u.nus.edu`, now - age * DAY, now, via, added === null ? null : now - added * DAY);
+  user('new-app', 'app', 5, null);
+  user('new-app-email', 'app', 5, 4);
+  user('old-app-email', 'app', 90, 4);
+  user('old-web-email', 'web', 90, 4);
+  user('new-web-email', 'web', 5, 4);
+  const { apps } = await adminStats({ KV: makeKV(), DB }, now);
+  assert.deepEqual(apps, { installs30d: 2, onboarded30d: 0, addedEmail: 4, addedEmail30d: 1 });
 });

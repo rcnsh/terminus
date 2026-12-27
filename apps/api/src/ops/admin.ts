@@ -76,7 +76,8 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
       .prepare(
         `SELECT COUNT(*) AS total, SUM(created > ?1) AS new7, SUM(created > ?2) AS new30,
                 SUM(email IS NULL) AS anonymous, SUM(email_added IS NOT NULL) AS upgraded,
-                SUM(email_added > ?2) AS upgraded30, SUM(via = 'app' AND created > ?2) AS installs30
+                SUM(via = 'app' AND created > ?2 AND email_added IS NOT NULL) AS upgraded30,
+                SUM(via = 'app' AND created > ?2) AS installs30
            FROM users`,
       )
       .bind(d7, d30),
