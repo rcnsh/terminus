@@ -82,13 +82,15 @@ scripts/android-deps.sh 42   # PR 42 in a worktree under build/
 Allow about 15 minutes. Review the changes before using the printed
 commit and push commands.
 
-1. Gradle writes the app and plugin locks and `gradle/verification-metadata.xml`.
+1. Gradle runs `resolveAll` and CI's tasks to write the app and plugin locks
+   and `gradle/verification-metadata.xml`.
    Start from an empty Gradle home. A warm cache misses downloads that
    a fresh CI runner needs and may include local signing properties.
 2. [android_deps.py](../../scripts/android_deps.py) checks new hashes
    against published SHA-1s, rejects changes to known hashes and covers
    `aapt2` for Linux, macOS and Windows.
-3. A second empty home verifies the build with R8 and `resolveAll`.
+3. A second empty home runs CI's tasks, R8 release builds included, with
+   verification on.
    [ADR 0028](../../docs/adr/0028-ci-jobs-split-by-what-they-hold.md)
    explains why Gradle never gets the push token.
 
