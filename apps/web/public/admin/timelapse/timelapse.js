@@ -10,6 +10,7 @@ const PRESETS = {
   wide: { w: 1920, h: 1080, label: 'Landscape' },
 };
 const SETTLE_MS = 5_000;
+const DRAWN_MS = 60_000;
 const THEMES = {
   dark: { paper: '#0f0e0d', ink: '#f2efeb', muted: '#a39d97', casing: '#0f0e0d' },
   light: { paper: '#fafaf9', ink: '#1c1917', muted: '#6b6560', casing: '#ffffff' },
@@ -318,11 +319,32 @@ function settled() {
   });
 }
 
-async function frameAt(t) {
+function drawn() {
+  return new Promise((ok, fail) => {
+    let timer = null;
+    const end = (finish) => {
+      clearTimeout(timer);
+      map.off('idle', done);
+      document.removeEventListener('visibilitychange', wait);
+      finish();
+    };
+    const done = () => end(ok);
+    const wait = () => {
+      clearTimeout(timer);
+      if (!document.hidden) timer = setTimeout(() => end(() => fail(new Error('The map did not finish drawing a frame.'))), DRAWN_MS);
+    };
+    map.on('idle', done);
+    document.addEventListener('visibilitychange', wait);
+    wait();
+    map.triggerRepaint();
+  });
+}
+
+async function frameAt(t, ready = settled) {
   const { day } = view.get();
   if (!map?.getSource('buses')) throw new Error("The map isn't ready yet. Try again in a moment.");
   const buses = busesAt(day, t);
-  const done = settled();
+  const done = ready();
   map.getSource('buses').setData({
     type: 'FeatureCollection',
     features: buses.map((b) => ({
@@ -494,7 +516,7 @@ async function exportVideo() {
         await output.cancel();
         return update({ running: false, done: 0 });
       }
-      await frameAt(r.a + ((r.b - r.a) * i) / Math.max(1, frames - 1));
+      await frameAt(r.a + ((r.b - r.a) * i) / Math.max(1, frames - 1), drawn);
       await source.add(i / FPS, 1 / FPS);
       if (i % 5 === 4 || i === frames - 1) {
         const spent = performance.now() - job.started;
@@ -529,7 +551,7 @@ function Recording({ r }) {
   if (!r) return null;
   const words = {
     polling: 'recording',
-    resting: 'waiting for the first bus',
+    resting: 'resting, no buses just now',
     off: 'switched off',
     done: 'finished for the day',
     idle: 'not started',
@@ -547,6 +569,7 @@ function Progress({ job }) {
         <div class="bar"><div style=${{ width: `${(job.done / job.total) * 100}%` }}></div></div>
         <div class="meta">${`Frame ${job.done} of ${job.total}${job.codec ? ` · ${job.codec}` : ''}${job.eta != null ? ` · about ${mins(job.eta)} left` : ''}`}</div>
         <button class="btn ghost small" type="button" onClick=${() => (job.cancelled = true)}>Cancel</button>
+        <p class="hint">Keep this tab in view. The export pauses while it is hidden.</p>
       </div>
     `;
   }
