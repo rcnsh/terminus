@@ -368,7 +368,7 @@ def main():
     print(f"{room_stops} rooms listed on their own take their building's stops")
 
     if suspect:
-        print(f"kept the last run's figures for {len(suspect)} buildings that routed implausibly long: {', '.join(suspect)}")
+        print(f"kept venues-base.json's figures, with no position or walks out, for {len(suspect)} buildings that routed implausibly long: {', '.join(suspect)}")
     all_ratios = [r for rs in ratios.values() for r in rs]
     overall = statistics.median(all_ratios) if all_ratios else 1.0
     clamp = lambda r: round(min(2.0, max(1.0, r)), 3)

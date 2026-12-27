@@ -304,17 +304,18 @@ w.ROOT, w.OSM_FILE, w.ROOMS_FILE, w.RES_FILE = root, root / "osm.json", root / "
 w.LANDMARKS, w.RESIDENCES, w.OPPOSITES, w.VENUE_STOPS = {}, {}, [], json.loads(${JSON.stringify(JSON.stringify(overrides))})
 error = None
 try:
-    with contextlib.redirect_stdout(io.StringIO()): w.main()
+    with contextlib.redirect_stdout(io.StringIO()) as said: w.main()
 except SystemExit as e:
     error = str(e)
 read = lambda name, key: json.loads((root / "data" / name).read_text())[key] if error is None else None
-print(json.dumps({"error": error, "venues": read("venues.json", "venues"), "rooms": read("rooms.json", "rooms")}))
+print(json.dumps({"error": error, "said": said.getvalue(), "venues": read("venues.json", "venues"), "rooms": read("rooms.json", "rooms")}))
 `);
 
 test('walk_routes.py applies a building listed by hand whatever the map says of it, or stops and names it', { skip }, () => {
   const far = { stops: ['FAR'], why: 'x' };
-  const { venues } = walks({});
+  const { venues, said } = walks({});
   assert.deepEqual(venues.DOUBLED, { stop: 'NEAR', m: 50 }, 'a walk doubled by the map is not believed');
+  assert.match(said, /kept venues-base\.json's figures, with no position or walks out, for 2 buildings .*: DOUBLED 50->/);
   assert.deepEqual(venues.UNPLACED, { stop: 'NEAR', m: 50 });
 
   const listed = walks({ HALL: far, DOUBLED: far, UNPLACED: { ...far, at: [1.3, 103.779] }, ThCom: far });
