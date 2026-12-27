@@ -386,6 +386,9 @@ class Store(context: Context) {
         return answer to prefs.getLong(KEY_FETCHED, 0)
     }
 
+    fun answerKept(): Pair<String, Long>? =
+        synchronized(Store) { prefs.getString(KEY_ANSWER, null)?.let { it to prefs.getLong(KEY_FETCHED, 0) } }
+
     var lastError: String?
         get() = prefs.getString(KEY_ERROR, null)
         set(value) = prefs.edit { putString(KEY_ERROR, value) }
