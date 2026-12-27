@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { installGlobals, makeAnalytics, makeEnv, makeFetch, makeKV, named } from './_stubs.mjs';
+import { makeD1 } from './_d1.mjs';
 import { adminStats, isOperator, nextTook } from '../src/ops/admin.ts';
 import { logError } from '../src/ops/analytics.ts';
 import { runCron } from '../src/ops/monitor.ts';
@@ -23,6 +24,25 @@ test('the dashboard asks Analytics Engine with the token, and says so when it fa
 
   const down = await adminStats(env, Date.now(), async () => new Response('no', { status: 403 }));
   assert.deepEqual(down.analytics, { error: 'Analytics Engine answered 403' });
+});
+
+test('the new installs funnel counts an email only on an account the app opened this month', async () => {
+  const now = Date.parse('2026-12-28T04:00:00Z');
+  const daysAgo = (n) => now - n * 86_400_000;
+  const DB = makeD1();
+  const add = DB._db.prepare('INSERT INTO users (id, email, created, last_seen, via, email_added) VALUES (?, ?, ?, ?, ?, ?)');
+  for (const [id, via, created, emailAdded] of [
+    ['new-app-with-email', 'app', 5, 2],
+    ['new-app-without', 'app', 5, null],
+    ['old-app', 'app', 90, 2],
+    ['old-web', 'web', 90, 2],
+    ['new-web', 'web', 5, 2],
+  ])
+    add.run(id, emailAdded === null ? null : `${id}@example.test`, daysAgo(created), now, via, emailAdded && daysAgo(emailAdded));
+  const { apps } = await adminStats({ KV: makeKV(), DB }, now);
+  assert.equal(apps.installs30d, 2);
+  assert.equal(apps.addedEmail30d, 1);
+  assert.equal(apps.addedEmail, 4, 'the all-time count takes every account');
 });
 
 test('operator check: needs the configured token, exactly', async () => {

@@ -351,15 +351,11 @@ export interface Query {
   plate?: string;
 }
 
-export function historyFor(table: SegmentTable, route: Route, states: BusState[], q: Query, opts: HistoryOptions = {}): number | null {
+function busFor(table: SegmentTable, route: Route, states: BusState[], q: Query, opts: HistoryOptions = {}): BusState | undefined {
+  if (q.plate) return states.find((b) => b.plate === q.plate);
   const early = earlyS(q);
-  const eta = (bus: BusState) => historicalEtaS(table, route, q.svc, bus, q.stop, q.t, early, opts);
-  if (q.plate) {
-    const bus = states.find((b) => b.plate === q.plate);
-    return bus ? eta(bus) : null;
-  }
   const ungated = { ...opts, gate: false };
-  let best: BusState | null = null;
+  let best: BusState | undefined;
   let bestS = Infinity;
   for (const bus of states) {
     const s = historicalEtaS(table, route, q.svc, bus, q.stop, q.t, early, ungated);
@@ -368,8 +364,12 @@ export function historyFor(table: SegmentTable, route: Route, states: BusState[]
       bestS = s;
     }
   }
-  if (!best) return null;
-  return opts.gate ? eta(best) : bestS;
+  return best;
+}
+
+export function historyFor(table: SegmentTable, route: Route, states: BusState[], q: Query, opts: HistoryOptions = {}): number | null {
+  const bus = busFor(table, route, states, q, opts);
+  return bus ? historicalEtaS(table, route, q.svc, bus, q.stop, q.t, earlyS(q), opts) : null;
 }
 
 export function checkS(table: SegmentTable, route: Route, states: BusState[], q: Query, s: number): number {
@@ -556,7 +556,7 @@ export function casesOf(model: EtaModel, routes: Record<string, Route>, rec: Rec
       why: whyOf(
         model.table,
         route,
-        q.plate ? buses.find((b) => b.plate === q.plate) : undefined,
+        busFor(model.table, route, buses, q),
         q,
         steadyS(reads, q),
         !!q.plate && wentBy(route, byBus.get(`${q.svc}|${q.plate}`) ?? [], q, came),
