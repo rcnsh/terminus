@@ -3,6 +3,7 @@ package sh.rcn.terminus.phone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import sh.rcn.terminus.Store
 import sh.rcn.terminus.ui.BusRoute
 import sh.rcn.terminus.ui.BusesUi
 import sh.rcn.terminus.ui.BusesViewModel
@@ -120,7 +121,7 @@ class LeftPageTest {
 
     private var accounts = 0
 
-    private fun Phone.changesAccount() {
+    private fun StopsPhone.changesAccount() {
         Store(app).clear()
         Store(app).startWith("B${accounts++}")
         Net.settle()
