@@ -19,6 +19,7 @@ import UserNotifications
         Background.register()
         if TokenStore.read() != nil { application.registerForRemoteNotifications() }
         Task { await checkPermission() }
+        Task { await SignOuts.resume() }
         LiveTrip.observeTokens()
     }
 
@@ -117,7 +118,10 @@ import UserNotifications
         UIApplication.shared.registerForRemoteNotifications()
     }
 
+    static var unregister: () -> Void = { UIApplication.shared.unregisterForRemoteNotifications() }
+
     static func signedOut(_ token: String?) {
+        unregister()
         if let auth = token, d.object(forKey: "push.sent") != nil {
             Task { try? await Api(token: auth).unregisterPush() }
         }

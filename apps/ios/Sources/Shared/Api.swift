@@ -282,10 +282,14 @@ struct Api: Sendable {
         struct N: Decodable {
             let title: String?
             let body: String?
+            let zhTitle: String?
+            let zhBody: String?
         }
         struct R: Decodable { let notice: N? }
         let r = try JSONDecoder().decode(R.self, from: await send("GET", "/api/me/notice"))
-        guard let t = r.notice?.title, let b = r.notice?.body else { return nil }
+        guard let n = r.notice else { return nil }
+        if Lang.zh, let t = n.zhTitle, let b = n.zhBody { return (t, b) }
+        guard let t = n.title, let b = n.body else { return nil }
         return (t, b)
     }
 

@@ -54,7 +54,11 @@ struct WatchRoot: View {
             }
         }
         .id(model.lang)
-        .onChange(of: phase) { _, p in if p == .active { model.reopened() } }
+        .onChange(of: phase) { _, p in
+            guard p == .active else { return }
+            model.reopened()
+            Task { await SignOuts.resume() }
+        }
         #if DEBUG
             .onAppear {
                 guard !started else { return }

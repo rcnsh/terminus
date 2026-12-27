@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Security
 
@@ -178,5 +179,45 @@ enum TokenStore {
 
     static func clear() {
         SecItemDelete(query() as CFDictionary)
+    }
+
+    private struct Ended: Codable {
+        let token: String
+        let base: String
+    }
+
+    private static func endedQuery(_ extra: [CFString: Any]) -> CFDictionary {
+        var q: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "sh.rcn.terminus.ended"]
+        if accessGroupWorks { q[kSecAttrAccessGroup] = Shared.group }
+        return q.merging(extra) { _, b in b } as CFDictionary
+    }
+
+    private static func endedName(_ token: String) -> String {
+        SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func keepEnded(_ token: String) {
+        guard let data = try? JSONEncoder().encode(Ended(token: token, base: home(of: token) ?? Api.base)) else { return }
+        SecItemAdd(
+            endedQuery([
+                kSecAttrAccount: endedName(token), kSecValueData: data,
+                kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            ]), nil)
+    }
+
+    static var ended: [String] {
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(endedQuery([kSecReturnData: true, kSecMatchLimit: kSecMatchLimitAll]), &out) == errSecSuccess else {
+            return []
+        }
+        return (out as? [Data] ?? []).compactMap { data in
+            guard let kept = try? JSONDecoder().decode(Ended.self, from: data) else { return nil }
+            came(kept.token, from: kept.base)
+            return kept.token
+        }
+    }
+
+    static func dropEnded(_ token: String) {
+        SecItemDelete(endedQuery([kSecAttrAccount: endedName(token)]))
     }
 }

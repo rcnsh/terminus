@@ -34,6 +34,7 @@ final class FakeServer: URLProtocol, @unchecked Sendable {
 
     @MainActor static func start(_ replies: [String: Reply] = [:]) {
         AppModel.pollGap = 3_600
+        Push.unregister = {}
         state.withLock { $0 = State(replies: replies) }
         guard real == nil else { return }
         real = Api.session
