@@ -109,6 +109,7 @@ struct CampusMapView: UIViewRepresentable {
         private var slidesFor: String?
         private var lastAnswer = 0
         private var link: CADisplayLink?
+        private var drawnCampus: CampusMap?
         private var drawnStretch: Data?
         private var drawnMe: Data?
         private var recentred = 0
@@ -253,10 +254,16 @@ struct CampusMapView: UIViewRepresentable {
             let look = MapLayers.Look(
                 paper: paper, ink: ink, edge: edge, edgeAlpha: edgeAlpha, ring: Self.ringImage(ink), heading: Self.headingImage())
             MapLayers.build(style, campus: campus, look: look, labelsOwnSource: true)
+            drawnCampus = campus
         }
 
         func apply() {
             guard loaded, let style = view?.style else { return }
+            if drawnCampus != campus {
+                drawnCampus = campus
+                applied = nil
+                MapLayers.redraw(style, campus: campus)
+            }
             let selected = map.selected
             let open = map.openBus
             let stretchData = MapGeoJson.stretch(color: color, path: path, open?.stretch)
