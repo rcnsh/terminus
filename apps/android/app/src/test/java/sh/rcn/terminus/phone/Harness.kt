@@ -5,6 +5,7 @@ package sh.rcn.terminus.phone
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -196,6 +197,13 @@ internal class App : Application() {
     override fun getApplicationContext(): Context = this
 
     override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = files.getOrPut(name) { FakePrefs() }
+
+    @Volatile var fixesAsked = 0
+
+    override fun checkSelfPermission(permission: String): Int {
+        if (Throwable().stackTrace.any { it.className == Locator::class.java.name && it.methodName == "fresh" }) fixesAsked++
+        return PackageManager.PERMISSION_GRANTED
+    }
 
     override fun getPackageName() = "sh.rcn.terminus"
 

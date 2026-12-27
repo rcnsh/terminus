@@ -457,7 +457,7 @@ private fun PinnedCard(
                             )
                             EstimateFoot(signs.cells[i].flatten())
                         }
-                    else -> PinnedWaiting(state, code, failed = code in state.pinFailed, act)
+                    else -> PinnedWaiting(state, code, act)
                 }
             }
         }
@@ -465,7 +465,13 @@ private fun PinnedCard(
 }
 
 @Composable
-private fun PinnedWaiting(state: BusesUi, code: String, failed: Boolean, act: NearbyActions) {
+private fun PinnedWaiting(state: BusesUi, code: String, act: NearbyActions) {
+    val problem =
+        when (code) {
+            in state.pinMissing -> R.string.no_live_data
+            in state.pinFailed -> R.string.cant_reach
+            else -> null
+        }
     val name = pinName(state, code)
     StopSign(
         name,
@@ -475,9 +481,9 @@ private fun PinnedWaiting(state: BusesUi, code: String, failed: Boolean, act: Ne
             PinStar(code, act.pins, act.pinLimit, act.onPin, name = state.campus?.stop(code)?.fullName ?: name)
         },
     ) {
-        if (failed)
+        if (problem != null)
             Text(
-                stringResource(R.string.cant_reach),
+                stringResource(problem),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(14.dp),
             )
@@ -1180,13 +1186,13 @@ private fun BoardRowView(row: BoardRow, color: Long, onClick: (() -> Unit)?, cli
                 if (row.etaS != null && row.quality == "live") LiveDot()
                 BigTime(row.etaS, row.quality, arriving, row.eta, size = if (compact) 24.sp else 28.sp)
             }
-            thenText(row)?.let {
+            BusTimes.thenText(row)?.let { then ->
                 Text(
-                    it,
+                    then,
                     style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                     color = c.onSurfaceVariant,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = 4.dp).semantics { contentDescription = Spoken.spell(then) },
                 )
             }
         }
@@ -1352,16 +1358,6 @@ private fun BigTime(etaS: Int?, quality: String, arriving: Boolean, words: Strin
     }
 }
 
-private fun thenText(row: BoardRow): String? {
-    row.laterText?.let {
-        return it
-    }
-    val later = BusTimes.later(row)
-    if (later.isEmpty()) return null
-    val list = later.joinToString(L.s(R.string.list_sep))
-    return L.s(if (BusTimes.laterScheduled(row)) R.string.buses_then_scheduled else R.string.buses_then, list)
-}
-
 @Composable
 private fun Foot(board: Board) {
     val ctx = LocalContext.current
@@ -1384,9 +1380,8 @@ private fun Foot(board: Board) {
             }
         }
         board.asOfMs?.let {
-            val live = board.available && board.rows.any { r -> r.running && r.etaS != null && r.quality == "live" }
             Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (live) {
+                if (board.live(now)) {
                     LiveDot(said = false)
                     Text(
                         stringResource(R.string.buses_live_updated, updated(it, now)),
@@ -1757,7 +1752,14 @@ private fun HereTime(row: BoardRow) {
     Column(horizontalAlignment = Alignment.End) {
         BigTime(row.etaS, row.quality, BusTimes.arriving(row.etaS, row.quality), row.eta)
         QualityTag(row)
-        thenText(row)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        BusTimes.thenText(row)?.let { then ->
+            Text(
+                then,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { contentDescription = Spoken.spell(then) },
+            )
+        }
     }
 }
 

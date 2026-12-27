@@ -556,7 +556,10 @@ data class BoardRow(
     val destPlace: String? = null,
 )
 
-data class LaterBus(val etaS: Int, val quality: String, val eta: String? = null)
+data class LaterBus(val etaS: Int, val quality: String, val eta: String? = null) {
+    val guess: Boolean
+        get() = quality == "scheduled" || quality == "stale"
+}
 
 private fun parseLater(r: JSONObject): List<LaterBus> {
     val a = r.optJSONArray("later") ?: return emptyList()

@@ -47,6 +47,7 @@ data class BusesUi(
     val across: Set<String> = emptySet(),
     val pinned: Map<String, PinnedStop> = emptyMap(),
     val pinFailed: Set<String> = emptySet(),
+    val pinMissing: Set<String> = emptySet(),
     val outs: Outs = Outs(),
     val lines: Map<String, Line> = emptyMap(),
     val lineFailed: Set<String> = emptySet(),
@@ -126,6 +127,9 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     var openStop: String? = null
 
+    private val fetchedStop: String?
+        get() = openStop?.let(_state.value::shown)
+
     private fun nextUpdateAt(key: String, timedAt: Long?): Long? {
         val at = timedAt?.takeIf { it > System.currentTimeMillis() } ?: return null
         return if (at - (asked[key] ?: 0) < MIN_GAP_MS) at + BusTimes.REFRESH_MS else at
@@ -133,7 +137,8 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pageNextAt(code: String): Long? = nextUpdateAt(_state.value.shown(code), pageTimedAt)
 
-    fun pinNextAt(code: String): Long? = if (code == openStop) pageNextAt(code) else nextUpdateAt(pinKey(code), pinsTimedAt)
+    fun pinNextAt(code: String): Long? =
+        if (code == fetchedStop) nextUpdateAt(code, pageTimedAt) else nextUpdateAt(pinKey(code), pinsTimedAt)
 
     fun lineNextAt(svc: String, from: String?): Long? = nextUpdateAt("line:${lineKey(svc, from)}", pageTimedAt)
 
@@ -222,7 +227,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
                     { asked[pinKey(it)] },
                     System.currentTimeMillis(),
                     MIN_GAP_MS,
-                    openStop?.takeIf { _state.value.pinned[it]?.answerFresh(ServerClock.now()) == true },
+                    fetchedStop?.takeIf { _state.value.pinned[it]?.answerFresh(ServerClock.now()) == true },
                 )
         if (ask.isEmpty()) return
         val token = store.token ?: return
@@ -240,14 +245,20 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     .toMap()
             if (byCode.size < ask.size) noList()
-            _state.update { s -> s.copy(pinned = s.pinned + byCode, pinFailed = s.pinFailed - byCode.keys + (ask - byCode.keys)) }
+            _state.update { s ->
+                s.copy(
+                    pinned = s.pinned + byCode,
+                    pinFailed = s.pinFailed - ask.toSet(),
+                    pinMissing = s.pinMissing - byCode.keys + (ask - byCode.keys),
+                )
+            }
         } catch (e: CancellationException) {
             keys.forEach { asked.remove(it) }
             throw e
         } catch (e: Exception) {
             noList()
             if (refused(e, token)) return
-            _state.update { it.copy(pinFailed = it.pinFailed + ask) }
+            _state.update { it.copy(pinFailed = it.pinFailed + ask, pinMissing = it.pinMissing - ask.toSet()) }
         } finally {
             asking.update { it - keys.toSet() }
         }
@@ -262,7 +273,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         Locator.lastKnown(ctx)?.let {
             return it
         }
-        if (fixing == null && Locator.hasForeground(ctx)) {
+        if (fixing?.isActive != true && Locator.hasForeground(ctx)) {
             fixing = viewModelScope.launch { Locator.fresh(ctx) }
         }
         return null

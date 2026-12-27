@@ -593,7 +593,7 @@
     <string name="buses_busy">有点挤</string>
     <string name="buses_packed">很挤</string>
     <string name="buses_then">之后 %1$s 分钟</string>
-    <string name="buses_then_scheduled">之后 %1$s 分钟（估计）</string>
+    <string name="buses_then_approx">之后%1$s 分钟</string>
     <string name="buses_no_time_yet">暂无时间</string>
     <string name="buses_no_live_times">暂无实时时间</string>
     <string name="buses_none_here">现在没有巴士在这里运行</string>
