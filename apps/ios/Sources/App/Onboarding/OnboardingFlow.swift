@@ -42,6 +42,15 @@ struct OnboardingFlow: View {
             }
             if model.profile == nil {
                 loading
+                if model.canGoBack {
+                    HStack {
+                        SetupBack(model: model)
+                        Spacer()
+                    }
+                    .column(gutter: 20)
+                    .padding(.top, 10)
+                    .padding(.bottom, 8)
+                }
             } else {
                 ZStack {
                     page
@@ -300,6 +309,19 @@ private struct SetupAccountFailed: View {
     }
 }
 
+private struct SetupBack: View {
+    let model: OnboardingModel
+
+    var body: some View {
+        Button(L("Back")) { if model.taps.taken() { model.back() } }
+            .font(.body.weight(.semibold))
+            .padding(.horizontal, 12)
+            .frame(minHeight: 52)
+            .disabled(model.importing)
+            .accessibilityIdentifier("setup.back")
+    }
+}
+
 private struct SetupBar: View {
     let model: OnboardingModel
     @Environment(\.accessibilityReduceMotion) private var still
@@ -314,12 +336,8 @@ private struct SetupBar: View {
             later ? L("I'll do this later") : !last ? L("Continue") : leaving ? L("Starting…") : L("Start using terminus")
         HStack(spacing: 8) {
             if model.canGoBack {
-                Button(L("Back")) { if model.taps.taken() { model.back() } }
-                    .font(.body.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 52)
-                    .disabled(leaving || model.importing)
-                    .accessibilityIdentifier("setup.back")
+                SetupBack(model: model)
+                    .disabled(leaving)
                     .transition(Drift(x: -12))
             }
             Button {

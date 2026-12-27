@@ -550,6 +550,11 @@ function Home({ nav }) {
   useLayoutEffect(() => {
     if (nav.draft) nav.draft.home = { stop, walk, picked, pickedHere, mode };
   }, [stop, walk, picked, pickedHere, mode]);
+  const choice = useRef(null);
+  useEffect(() => {
+    if (nav.draft && !previous) nav.draft.homeSaved ??= choice.current.key;
+    return () => nav.draft && nav.draft.homeSaved !== choice.current.key && choice.current.save();
+  }, []);
   const picker = useRef(null);
   const firstMode = useRef(mode);
   useEffect(() => {
@@ -582,6 +587,19 @@ function Home({ nav }) {
   const asSaved = picked && !pickedHere && [...picked.stops].sort().join() === [...current].sort().join();
   const pickedStops = asSaved ? current : picked?.stops;
   const yours = picked ? pickedStops : stop ? [stop] : [];
+  const key = [picked?.code ?? '', picked ? '' : stop, walk].join();
+  choice.current = {
+    key,
+    save() {
+      if (nav.draft) nav.draft.homeSaved = key;
+      saveSoon((x) => {
+        const v = walk.trim() === '' ? NaN : Number(walk);
+        if (picked) x.home = { stops: [...pickedStops], residence: picked.code };
+        else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax), residence: null };
+        if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
+      });
+    },
+  };
   return html`
     <${Heading} text=${t('Where your day starts')} sub=${t('Only your bus stops are saved.')} />
     ${
@@ -627,16 +645,7 @@ function Home({ nav }) {
       <span id="ob-walk-unit">${t('minutes')}</span>
     </div>
     <p class="hint">${t('Used when the app does not have your location.')}</p>
-    <${Actions}
-      nav=${nav}
-      onNext=${() =>
-        saveSoon((x) => {
-          const v = walk.trim() === '' ? NaN : Number(walk);
-          if (picked) x.home = { stops: [...pickedStops], residence: picked.code };
-          else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax), residence: null };
-          if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
-        })}
-    />
+    <${Actions} nav=${nav} onNext=${choice.current.save} />
   `;
 }
 

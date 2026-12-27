@@ -1113,6 +1113,26 @@ test('a new email added to a backed-out setup carries on with setup, with no Bac
   }
 });
 
+test('a home chosen and left without Continue is saved on the way back to the form', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await landed(s);
+  await s.campus()[0].answer(CAMPUS);
+  await s.next();
+  await s.pickHome();
+  assert.equal(s.puts().length, 0);
+  for (let i = 0; i < 2; i++) await atHistory(() => history.back());
+  assert.ok(s.$('#login-email'));
+  assert.equal(s.puts().length, 1);
+  assert.ok(s.puts()[0].body.home.stops.length > 0);
+  await saved(s.puts()[0]);
+  await s.tapStart();
+  await s.next();
+  assert.equal(chosenHome(), 1);
+  await atHistory(() => history.back());
+  assert.equal(s.puts().length, 1, 'a saved choice is not sent again');
+});
+
 test('a clock choice alone is not setup to resume, before a reload or after', async () => {
   const s = await openAccount();
   await s.tapStart();
