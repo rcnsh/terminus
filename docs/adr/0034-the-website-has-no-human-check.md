@@ -23,7 +23,7 @@ and check operator alerts for a sustained flood.
    - `2b78bf8c5`, `refactor(web): the website's human check is gone`
 
    To try it on the dev stub, port `25e308990` too.
-2. Set `TURNSTILE` to `on` in `cloudflare.config.ts` for both sites: the removed config had it `off`. A test in `apps/api/test/deploy.test.js` holds that neither site's config names Turnstile, so change it too. The privacy page lost its words about Turnstile in an earlier commit, so write them again, in both languages.
+2. Set `TURNSTILE` to `on` in `cloudflare.config.ts` for both sites: the removed config had it `off`. The privacy page lost its words about Turnstile in an earlier commit, so write them again, in both languages.
 3. Use the widget still in the Cloudflare dashboard, whose site key the removed config names, or make a new one and put its key there. Managed, not invisible: an invisible one leaves a doubted browser with no way in.
 4. Set the widget's secret, `TURNSTILE_SECRET`, on each Worker, then deploy.
 

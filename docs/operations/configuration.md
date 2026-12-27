@@ -58,7 +58,7 @@ Change the names fixed outside the config in the same commit.
 | [package.json](../../apps/api/package.json) | The address `deploy:beta` smoke-tests |
 | [release.sh](../../scripts/release/release.sh), [release-beta.sh](../../scripts/release/release-beta.sh) | `SITE` and `BUCKET` |
 | [map-tiles.sh](../../scripts/map-tiles.sh) | The bucket for each `CHANNEL` |
-| [deploy.test.js](../../apps/api/test/deploy.test.js), [stats.test.js](../../apps/api/test/stats.test.js), [worker.smoke.js](../../apps/api/test/worker.smoke.js) | The domains, sender, dataset, buckets and smoke address they expect. Predeploy runs all three and refuses a mismatch. |
+| [deploy.test.js](../../apps/api/test/deploy.test.js), [stats.test.js](../../apps/api/test/stats.test.js), [worker.smoke.js](../../apps/api/test/worker.smoke.js), [ae-sql.json](../../apps/api/test/fixtures/ae-sql.json) | The domains, sender, dataset, buckets and smoke address they expect. Predeploy checks them all and refuses a mismatch. |
 
 ## Secrets
 
