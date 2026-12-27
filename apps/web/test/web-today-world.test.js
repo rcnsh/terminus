@@ -800,6 +800,31 @@ for (const [what, named, answer, isKept] of [
     assert.equal(Boolean(await W.kept('/api/me/day')), isKept);
   });
 
+test('while a sign-out that names another account than the one kept here is on its way, nothing kept answers a read', async () => {
+  setNow(NINE);
+  const W = world();
+  W.isTagged = true;
+  await W.open();
+  await W.lands(off());
+  W.holdsMe = true;
+  const offline = async () => {
+    const read = W.fetch('/api/me/day', { headers: { 'accept-language': 'en' } }).then(
+      (res) => res.json(),
+      () => null,
+    );
+    await drawn();
+    await W.waiting('/api/me/day').at(-1).fails();
+    return read;
+  };
+  assert.ok(await offline(), 'kept');
+  const out = W.fetch('/api/auth/logout', { method: 'POST', body: '{}', headers: { 'x-terminus-account': 'of someone else' } });
+  await drawn();
+  assert.equal(await offline(), null);
+  await W.waiting('/api/auth/logout')[0].reply(REFUSED());
+  await out;
+  assert.ok(await offline(), 'kept again once it was refused');
+});
+
 for (const [what, method, path, answer] of FORGETS)
   test(`${what}: no answer or press stays kept, nor does a late reply keep one`, async () => {
     const W = await opened();

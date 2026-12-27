@@ -407,14 +407,19 @@ async function isFromPageLeft(req) {
   return kept !== null && kept !== named;
 }
 
+let undecided = 0;
+
 async function changeAccount(req, path) {
   const isLeft = await isFromPageLeft(req);
   const forgotten = isLeft ? Promise.resolve() : forgetData();
   const forget = () => forgotten.then(forgetData);
-  const res = await fetch(req).catch(async (err) => {
-    await forget();
-    throw err;
-  });
+  undecided++;
+  const res = await fetch(req)
+    .catch(async (err) => {
+      await forget();
+      throw err;
+    })
+    .finally(() => undecided--);
   if (!isLeft || res.status !== 412) await forget();
   if (res.ok && SIGN_IN.includes(path)) await endSignedOut();
   if (res.ok || res.type === 'opaqueredirect') await tellPages({ kind: 'account' }).catch(() => {});
@@ -510,7 +515,7 @@ async function networkFirst(req, event) {
   const pressBefore = lastPressKept.get(key);
   const copyHere = async () => {
     const copy = await cache.match(key);
-    return copy?.headers.get(WHOSE) === mark && (await isCurrent(mark)) ? copy : null;
+    return !undecided && copy?.headers.get(WHOSE) === mark && (await isCurrent(mark)) ? copy : null;
   };
   const network = (async () => {
     const res = await fetch(req);
