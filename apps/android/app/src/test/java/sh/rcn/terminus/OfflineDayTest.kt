@@ -92,6 +92,16 @@ class OfflineDayTest {
     }
 
     @Test
+    fun aRideWithNoArrivalTimeEndsWhenTheClassStarts() {
+        val start = ms("2026-08-27T02:00:00Z")
+        val open = { it: DayItem -> it.copy(line = "On the R2 · Off at UTown", onBus = OnBus("R2", "UTown", null)) }
+        assertEquals(OfflineDay.Step.OnBus, withClass("2026-08-27T01:59:00Z", open).step)
+        assertEquals(OfflineDay.Step.NoLeave, withClass("2026-08-27T02:01:00Z", open).step)
+        val edited = day.copy(items = listOf(open(day.items.first()).copy(leaveAtMs = null)))
+        assertEquals(start, OfflineDay.nextChangeAt(edited, ms("2026-08-27T01:45:00Z")))
+    }
+
+    @Test
     fun aPublicBusIsMarkedOffline() {
         val json = JSONObject(File(dir, spec.getString("day")).readText())
         json.getJSONArray("items").getJSONObject(0).getJSONObject("leave").put("svc", "95").put("paid", true)

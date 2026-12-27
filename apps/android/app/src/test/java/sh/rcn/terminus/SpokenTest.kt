@@ -21,9 +21,6 @@ class SpokenTest {
     private val hhmm = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("Asia/Singapore"))
     private val clock = { ms: Long -> hhmm.format(Instant.ofEpochMilli(ms)) }
 
-    private fun nearby(phone: ContextWrapper, stops: List<NearbyStop>?, error: String?) =
-        nearbySpoken(phone, NearbyView(true, stops, stops, null, null, error), 0)
-
     private fun before(a: NextAnswer) = minOf(a.leaveAtMs!! - 6 * 60_000, (a.card?.staleAtMs ?: Long.MAX_VALUE) - 60_000)
 
     @Test
@@ -34,6 +31,9 @@ class SpokenTest {
         assertTrue(said, said.contains("Leave by 09:03"))
         assertFalse(said, said.contains(" · "))
     }
+
+    private fun nearby(phone: ContextWrapper, stops: List<NearbyStop>?, error: String?) =
+        nearbySpoken(phone, NearbyView(true, stops, stops, null, null, error), 0)
 
     @Test
     fun anAnswerWithNoBusTimeIsNotSpokenAsADeparture() {

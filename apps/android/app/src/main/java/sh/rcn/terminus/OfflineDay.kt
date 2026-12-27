@@ -41,9 +41,10 @@ object OfflineDay {
         val leave = item.leaveAtMs
         val bus = item.onBus
         return when {
-            leave != null -> if (now < leave) Step.LeaveBy else Step.LeaveNow
-            bus != null && item.line != null && (bus.arriveMs == null || now < bus.arriveMs) -> Step.OnBus
-            else -> Step.NoLeave
+            bus != null -> if (item.line != null && now < (bus.arriveMs ?: item.startsAtMs)) Step.OnBus else Step.NoLeave
+            leave == null -> Step.NoLeave
+            now < leave -> Step.LeaveBy
+            else -> Step.LeaveNow
         }
     }
 
@@ -53,7 +54,7 @@ object OfflineDay {
             day.items
                 .filter { it.status != "done" && it.status != "skipped" }
                 .flatMap { item ->
-                    if (item.kind == "class") listOfNotNull(item.leaveAtMs, item.onBus?.arriveMs, item.startsAtMs + CLASS_GRACE_MS)
+                    if (item.kind == "class") listOfNotNull(item.leaveAtMs, item.onBus?.let { it.arriveMs ?: item.startsAtMs }, item.startsAtMs + CLASS_GRACE_MS)
                     else listOf(item.endsAtMs ?: (item.startsAtMs + HOME_FOR_MS))
                 }
         return marks.filter { it > now }.minOrNull()
