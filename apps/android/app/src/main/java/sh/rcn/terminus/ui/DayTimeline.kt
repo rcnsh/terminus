@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import sh.rcn.terminus.DayItem
 import sh.rcn.terminus.DayPlan
+import sh.rcn.terminus.JourneyText
 import sh.rcn.terminus.L
 import sh.rcn.terminus.R
 import sh.rcn.terminus.widget.clock
@@ -296,8 +297,13 @@ private fun DayRow(item: DayItem, old: Boolean, fmt: (Long) -> String, end: (@Co
                                     val by = L.s(R.string.leave_by, time)
                                     listOfNotNull(
                                             by,
-                                            item.svc?.let { L.s(R.string.svc_from, it, item.leaveStop ?: item.fromName.orEmpty()) }
-                                                ?: L.s(R.string.walk),
+                                            item.svc?.let {
+                                                L.s(
+                                                    R.string.svc_from,
+                                                    JourneyText.service(it, item.paid),
+                                                    item.leaveStop ?: item.fromName.orEmpty(),
+                                                )
+                                            } ?: L.s(R.string.walk),
                                             item.timingText.takeIf { item.timingStatus == "late" },
                                         )
                                         .joinToString(" · ")

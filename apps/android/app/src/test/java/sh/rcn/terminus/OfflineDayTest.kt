@@ -64,4 +64,38 @@ class OfflineDayTest {
         assertEquals("Home, from COM 3", home.big)
         assertNull(home.how)
     }
+
+    private fun withClass(now: String, change: (DayItem) -> DayItem): OfflineDay.Pick {
+        val edited = day.copy(items = listOf(change(day.items.first())) + day.items.drop(1))
+        return OfflineDay.next(edited, ms(now))!!
+    }
+
+    private val sgt = { at: Long -> Instant.ofEpochMilli(at).atOffset(java.time.ZoneOffset.ofHours(8)).toLocalTime().toString() }
+
+    @Test
+    fun aClassWithNoLeaveByIsNotToldToLeave() {
+        val pick = withClass("2026-08-27T01:00:00Z") { it.copy(leaveAtMs = null, svc = null, leaveStop = null, line = null) }
+        assertEquals(OfflineDay.Step.NoLeave, pick.step)
+        assertEquals(OfflineDay.Lines("starts 10:00", "GEA1000 @ UTown", null), OfflineDay.lines(pick, sgt))
+    }
+
+    @Test
+    fun onTheBusTheOfflinePlanSaysSoUntilItArrives() {
+        val line = "On the R2 · Off at UTown · Arrive 09:51"
+        val arrive = ms("2026-08-27T01:51:30Z")
+        val aboard = { it: DayItem -> it.copy(leaveAtMs = null, svc = null, line = line, onBus = OnBus("R2", "UTown", arrive)) }
+        val pick = withClass("2026-08-27T01:45:00Z", aboard)
+        assertEquals(OfflineDay.Lines("starts 10:00", "GEA1000 @ UTown", line), OfflineDay.lines(pick, sgt))
+        assertNull(OfflineDay.lines(withClass("2026-08-27T01:52:00Z", aboard), sgt).how)
+        val edited = day.copy(items = listOf(aboard(day.items.first())))
+        assertEquals(arrive, OfflineDay.nextChangeAt(edited, ms("2026-08-27T01:45:00Z")))
+    }
+
+    @Test
+    fun aPublicBusIsMarkedOffline() {
+        val json = JSONObject(File(dir, spec.getString("day")).readText())
+        json.getJSONArray("items").getJSONObject(0).getJSONObject("leave").put("svc", "95").put("paid", true)
+        val paid = OfflineDay.next(DayPlan.parse(json), ms("2026-08-27T01:00:00Z"))!!
+        assertEquals("95 ($) from PGP", OfflineDay.lines(paid, sgt).how)
+    }
 }

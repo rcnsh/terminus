@@ -47,6 +47,8 @@ object JourneyText {
         journey.text.arrive
             ?: journey.arrive?.let { listOfNotNull(L.s(R.string.journey_arrive_time, it), journey.slack).joinToString(" · ") }
 
+    fun service(svc: String, paid: Boolean): String = if (paid) "$svc ($)" else svc
+
     fun backup(answer: NextAnswer, journey: Journey): String? =
         journey.text.backup
             ?: if (journey.bus == null) journey.why
@@ -54,7 +56,7 @@ object JourneyText {
                 journey.backup?.let {
                     L.s(
                         if (answer.isClassPlan) R.string.journey_backup_now else R.string.journey_backup,
-                        if (it.paid) "${it.svc} ($)" else it.svc,
+                        service(it.svc, it.paid),
                         it.board,
                         it.stop,
                     )

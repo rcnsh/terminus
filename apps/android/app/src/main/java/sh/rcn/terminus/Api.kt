@@ -487,6 +487,7 @@ data class DayItem(
     val removable: Boolean = false,
     val line: String? = null,
     val title: String? = null,
+    val paid: Boolean = false,
 )
 
 data class OnBus(val svc: String, val off: String?, val arriveMs: Long?)
@@ -524,6 +525,7 @@ data class DayPlan(val items: List<DayItem>, val date: String? = null) {
                             removable = x.optBoolean("removable", false),
                             line = x.optStringOrNull("line"),
                             title = x.optStringOrNull("title"),
+                            paid = leave?.optBoolean("paid", false) ?: false,
                         )
                     },
                 date = o.optStringOrNull("date"),
