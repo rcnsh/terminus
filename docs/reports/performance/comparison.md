@@ -6,11 +6,11 @@ The `perf` branch against terminus 3.12.2, both taken on 24 December 2026 on the
 off, one runner at a time, a client's 3.12.2 run and then its new one back to back). Ten runs a cell, medians in
 ms, and no run was retaken for a stall.
 
-- **3.12.2 was taken again**, so the left-hand numbers are not the tables under "Baseline". When those were
+- **3.12.2 was taken again**, so the left-hand numbers are not the [baseline's tables](baseline.md). When those were
   taken, a new connection's handshake on the link held up the connections already sending, which it no longer
-  does ("The link"), so a path that opens a connection while another is in use read slower than it was. The new
-  3.12.2 runs are `d54d912b` with that one fix (`d4f7dad8`), driven by its own harness.
-- **The new runs** are commit `c9f74a4c` for the API, the website, the Mac and Android and `5b6f18fb` for the
+  does ([The link](method.md#the-link)), so a path that opens a connection while another is in use read slower than it was. The new
+  3.12.2 runs are `2f1fb84ec` with that one fix (`9a08b93ac`) cherry-picked on top, driven by its own harness.
+- **The new runs** are commit `71f3886af` for the API, the website, the Mac and Android and `93bdbc5a6` for the
   iPhone. Only the iPhone runner changed between the two.
 - A cell with one number is a path only the new harness takes. Its "before" is the path beside it: `P3b` for
   `P3b.old`, the Mac's `P3` for its `P3.fresh` (3.12.2's first card was a fresh one), and `P5c.first` (or the
@@ -30,7 +30,7 @@ ms, and no run was retaken for a stall.
 
 | Path | | slow 4G | Wi-Fi |
 | --- | --- | --- | --- |
-| P1 fresh visit to first card | cold | 4,822 → 2,722 | 1,792 → 1,447 |
+| P1 fresh visit to first card | cold | 4,823 → 2,722 | 1,792 → 1,447 |
 | P1 fresh visit to first card | warm | 3,573 → 1,908 | 1,694 → 1,361 |
 | P1.nofix fresh visit to first card, no location fix | cold | 6,312 → 2,824 | 3,293 → 1,553 |
 | P1.nofix fresh visit to first card, no location fix | warm | 5,062 → 2,004 | 3,189 → 1,452 |
@@ -48,9 +48,9 @@ ms, and no run was retaken for a stall.
 | P3b.old relaunch to a fresh card, the kept one 20 minutes old | warm | 541 | 121 |
 | P4.nearby open Nearby | cold | 318 → 318 | 183 → 184 |
 | P4.nearby open Nearby | warm | 318 → 317 | 183 → 183 |
-| P4.nearby.nofix open Nearby, no location fix | cold | 8,149 → 1,917 | 8,148 → 1,784 |
+| P4.nearby.nofix open Nearby, no location fix | cold | 8,149 → 1,917 | 8,148 → 1,785 |
 | P4.nearby.nofix open Nearby, no location fix | warm | 8,149 → 1,917 | 8,148 → 1,784 |
-| P4.now back to Now | cold | 182 → 182 | 182 → 182 |
+| P4.now back to Now | cold | 182 → 182 | 183 → 182 |
 | P4.now back to Now | warm | 182 → 182 | 182 → 182 |
 | P4.now.nofix back to Now, no location fix | cold | 182 → 182 | 180 → 182 |
 | P4.now.nofix back to Now, no location fix | warm | 182 → 182 | 182 → 182 |
@@ -75,65 +75,65 @@ ms, and no run was retaken for a stall.
 
 - `P5b` on Wi-Fi has two modes, about 100 ms and about 260 ms, in both versions, and ten runs can land mostly in
   either. Thirty runs a side gave 114 → 116 cold and 98 → 98 warm: level.
-- `P5.ahead` and `P5c.ahead` were taken cold only. The warm job stops with "Cannot redefine property:
-  connection", because the runner adds its script to one browser context twice.
+- `P5.ahead` and `P5c.ahead` were taken cold only. The warm job stopped with "Cannot redefine property:
+  connection", because the runner added its script to one browser context twice.
 
 ### Android
 
 | Path | | slow 4G | Wi-Fi |
 | --- | --- | --- | --- |
-| P1 fresh install to first card | cold | 1,528 → 822 | 598 → 425 |
-| P1 fresh install to first card | warm | 808 → 301 | 262 → 170 |
+| P1 fresh install to first card | cold | 1,529 → 823 | 598 → 425 |
+| P1 fresh install to first card | warm | 809 → 301 | 262 → 170 |
 | P1.nofix fresh install to first card, no location fix | cold | 2,775 → 496 | 2,017 → 425 |
-| P1.nofix fresh install to first card, no location fix | warm | 2,334 → 287 | 1,744 → 166 |
+| P1.nofix fresh install to first card, no location fix | warm | 2,335 → 287 | 1,745 → 166 |
 | P2 start without an email | cold | 1,092 → 38 | 242 → 30 |
-| P2 start without an email | warm | 536 → 22 | 122 → 22 |
+| P2 start without an email | warm | 537 → 22 | 122 → 23 |
 | P2.frame start without an email, first frame of the next screen | cold | 192 → 38 | 58 → 30 |
-| P2.frame start without an email, first frame of the next screen | warm | 188 → 22 | 55 → 22 |
-| P3 relaunch to a card on screen | cold | 194 → 153 | 198 → 164 |
+| P2.frame start without an email, first frame of the next screen | warm | 188 → 22 | 55 → 23 |
+| P3 relaunch to a card on screen | cold | 195 → 153 | 198 → 164 |
 | P3 relaunch to a card on screen | warm | 26 → 23 | 24 → 24 |
 | P3.old relaunch to a card on screen, the kept one old | cold | 155 | 163 |
 | P3b relaunch to a fresh card | cold | 695 → 531 | 290 → 199 |
-| P3b relaunch to a fresh card | warm | 201 → 198 | 56 → 56 |
-| P3b.nofix relaunch to a fresh card, no location fix | cold | 1,862 → 539 | 1,688 → 196 |
-| P3b.nofix relaunch to a fresh card, no location fix | warm | 762 → 196 | 956 → 60 |
+| P3b relaunch to a fresh card | warm | 201 → 199 | 56 → 56 |
+| P3b.nofix relaunch to a fresh card, no location fix | cold | 1,863 → 539 | 1,689 → 196 |
+| P3b.nofix relaunch to a fresh card, no location fix | warm | 763 → 196 | 956 → 60 |
 | P3b.old relaunch to a fresh card, the kept one old | cold | 549 | 214 |
-| P4.nearby open Nearby | cold | 218 → 234 | 166 → 167 |
+| P4.nearby open Nearby | cold | 218 → 235 | 167 → 167 |
 | P4.nearby open Nearby | warm | 152 → 152 | 149 → 159 |
-| P4.nearby.nofix open Nearby, no location fix | cold | 1,749 → 1,752 | 1,606 → 1,616 |
+| P4.nearby.nofix open Nearby, no location fix | cold | 1,749 → 1,753 | 1,607 → 1,616 |
 | P4.nearby.nofix open Nearby, no location fix | warm | 1,723 → 1,722 | 1,572 → 1,587 |
-| P4.now back to Now | warm | 161 → 168 | 153 → 170 |
-| P4.now.fresh back to Now, a fresh card | warm | 188 → 188 | 153 → 170 |
+| P4.now back to Now | warm | 161 → 169 | 153 → 170 |
+| P4.now.fresh back to Now, a fresh card | warm | 188 → 189 | 153 → 171 |
 | P4.now.fresh.nofix back to Now, a fresh card, no location fix | warm | 1,688 → 188 | 1,553 → 172 |
-| P4.now.nofix back to Now, no location fix | warm | 168 → 174 | 153 → 172 |
+| P4.now.nofix back to Now, no location fix | warm | 169 → 174 | 153 → 172 |
 | P4.settings open Settings | cold | 151 → 151 | 150 → 151 |
-| P4.settings open Settings | warm | 150 → 150 | 150 → 150 |
-| P4.stops open Stops | cold | 205 → 218 | 165 → 166 |
-| P4.stops open Stops | warm | 149 → 152 | 150 → 150 |
+| P4.settings open Settings | warm | 150 → 150 | 150 → 151 |
+| P4.stops open Stops | cold | 205 → 219 | 165 → 167 |
+| P4.stops open Stops | warm | 149 → 152 | 151 → 150 |
 | P5 map first frame (route lines) | cold | 216 → 236 | 228 → 242 |
 | P5 map first frame (route lines) | warm | 186 → 202 | 167 → 190 |
 | P5.ahead first map open, its files fetched ahead, first frame | cold | 292 | 313 |
 | P5.first first map ever on this phone, first frame | cold | 365 → 370 | 218 → 218 |
-| P5b pick a service to its live buses | cold | 340 → 366 | 226 → 241 |
-| P5b pick a service to its live buses | warm | 276 → 292 | 173 → 177 |
-| P5c map streets drawn | cold | 292 → 290 | 307 → 316 |
-| P5c map streets drawn | warm | 283 → 314 | 268 → 295 |
+| P5b pick a service to its live buses | cold | 341 → 366 | 226 → 241 |
+| P5b pick a service to its live buses | warm | 276 → 293 | 173 → 177 |
+| P5c map streets drawn | cold | 292 → 291 | 307 → 316 |
+| P5c map streets drawn | warm | 283 → 315 | 268 → 295 |
 | P5c.ahead first map open, its files fetched ahead, streets drawn | cold | 1,529 | 424 |
-| P5c.first first map ever on this phone, streets drawn | cold | 19,712 → 18,348 | 1,300 → 1,215 |
-| P6 save a profile change | cold | 575 → 202 | 431 → 52 |
+| P5c.first first map ever on this phone, streets drawn | cold | 19,713 → 18,349 | 1,300 → 1,215 |
+| P6 save a profile change | cold | 575 → 202 | 431 → 53 |
 | P6 save a profile change | warm | 574 → 202 | 430 → 52 |
-| P7 refresh alarm to the widget redrawn | cold | 510 → 512 | 106 → 104 |
+| P7 refresh alarm to the widget redrawn | cold | 510 → 512 | 107 → 104 |
 | P7 refresh alarm to the widget redrawn | warm | 188 → 188 | 45 → 41 |
 | P8 plan a trip to a favourite | cold | 192 → 193 | 60 → 58 |
-| P8 plan a trip to a favourite | warm | 186 → 185 | 52 → 52 |
-| start.cold.speed-profile cold start, speed-profile | cold | 181 → 159 | 180 → 154 |
+| P8 plan a trip to a favourite | warm | 186 → 185 | 52 → 53 |
+| start.cold.speed-profile cold start, speed-profile | cold | 181 → 159 | 181 → 154 |
 | start.cold.verify cold start, verify | cold | 225 → 189 | 250 → 191 |
 | start.warm.speed-profile warm start, speed-profile | warm | 22 → 20 | 21 → 18 |
 | start.warm.verify warm start, verify | warm | 26 → 23 | 24 → 24 |
 
 - Nearby with no fix is no faster by design: it waits up to 1.5 s for a place either way, and shows the list's
   outline meanwhile.
-- The map paths and "back to Now" on Wi-Fi read 6 to 13% slower. Two runs of one build differ by as much here:
+- The map paths and "back to Now" on Wi-Fi read up to 14% slower. Two runs of one build differ by as much here:
   the emulator draws a frame every 17 ms and these paths end within a frame or two of the tap. Level.
 
 ### iPhone
@@ -147,16 +147,16 @@ ms, and no run was retaken for a stall.
 | P2 start without an email | cold | 1,316 → 100 | 278 → 98 |
 | P2 start without an email | warm | 382 → 45 | 89 → 46 |
 | P2.question start without an email, to the first question | cold | 1,020 → 100 | 218 → 98 |
-| P2.question start without an email, to the first question | warm | 382 → 45 | 88 → 45 |
-| P3 relaunch to a card on screen, from didFinishLaunching | cold | 280 → 282 | 272 → 294 |
-| P3 relaunch to a card on screen, from didFinishLaunching | warm | 66 → 70 | 68 → 76 |
-| P3.old relaunch to a card on screen, the kept one 20 min old | cold | 254 | 260 |
+| P2.question start without an email, to the first question | warm | 382 → 45 | 89 → 45 |
+| P3 relaunch to a card on screen, from didFinishLaunching | cold | 280 → 282 | 272 → 295 |
+| P3 relaunch to a card on screen, from didFinishLaunching | warm | 66 → 70 | 68 → 77 |
+| P3.old relaunch to a card on screen, the kept one 20 min old | cold | 255 | 260 |
 | P3.process relaunch to a card on screen, from process start | cold | 553 → 553 | 550 → 569 |
-| P3b relaunch to a fresh card, from didFinishLaunching | cold | 798 → 812 | 384 → 396 |
-| P3b relaunch to a fresh card, from didFinishLaunching | warm | 498 → 247 | 355 → 103 |
+| P3b relaunch to a fresh card, from didFinishLaunching | cold | 799 → 813 | 385 → 396 |
+| P3b relaunch to a fresh card, from didFinishLaunching | warm | 499 → 247 | 355 → 103 |
 | P3b.nofix relaunch to a fresh card, from didFinishLaunching, no location fix | cold | 2,019 → 804 | 1,867 → 396 |
 | P3b.nofix relaunch to a fresh card, from didFinishLaunching, no location fix | warm | 2,028 → 247 | 1,873 → 103 |
-| P3b.old relaunch to a fresh card, the kept one 20 min old | cold | 824 | 396 |
+| P3b.old relaunch to a fresh card, the kept one 20 min old | cold | 824 | 397 |
 | P3b.process relaunch to a fresh card, from process start | cold | 1,072 → 1,086 | 658 → 670 |
 | P3b.process.nofix relaunch to a fresh card, from process start, no location fix | cold | 2,294 → 1,079 | 2,141 → 672 |
 | P4.nearby open Nearby | cold | 307 → 339 | 160 → 165 |
@@ -183,7 +183,7 @@ ms, and no run was retaken for a stall.
 | P5c.first map streets drawn, first ever | cold | 19,164 → 18,856 | 1,397 → 1,364 |
 | P6 save a profile change | cold | 594 → 230 | 457 → 62 |
 | P6 save a profile change | warm | 590 → 226 | 463 → 59 |
-| P6.shown a profile change shown | cold | 44 → 46 | 42 → 43 |
+| P6.shown a profile change shown | cold | 44 → 47 | 42 → 43 |
 | P6.shown a profile change shown | warm | 43 → 34 | 42 → 42 |
 | P7 widget reload, asked to ready | cold | 767 → 769 | 347 → 353 |
 | P7 widget reload, asked to ready | warm | 198 → 201 | 54 → 60 |
@@ -193,7 +193,7 @@ ms, and no run was retaken for a stall.
 | P8 plan a trip to a favourite | warm | 216 → 216 | 66 → 82 |
 | P8.live switch the Live Activity on | cold | 38 → 36 | 36 → 36 |
 | P8.live switch the Live Activity on | warm | 11 → 12 | 10 → 12 |
-| start launch to the first frame, from didFinishLaunching | cold | 280 → 281 | 271 → 294 |
+| start launch to the first frame, from didFinishLaunching | cold | 280 → 281 | 271 → 295 |
 | start launch to the first frame, from didFinishLaunching | warm | 66 → 70 | 68 → 76 |
 | start.process launch to the first frame, from process start | cold | 553 → 553 | 550 → 569 |
 
@@ -206,7 +206,7 @@ ms, and no run was retaken for a stall.
   next screen: its median was 993, 1,163 and 1,316 ms in three sittings, and `P1` moved with it (2,157 to
   2,467). The new `P2` waits for no request, so it has one.
 - `P5c.ahead` on Wi-Fi read 846 ms in the first sitting and 622 in this one.
-- A cold launch's first frame is 23 ms later on Wi-Fi (19 in the first sitting) and level on slow 4G. The first
+- A cold launch's first frame is 24 ms later on Wi-Fi (19 in the first sitting) and level on slow 4G. The first
   frame of a return is 4 to 8 ms later, and the fresh card after it about 250 ms sooner.
 - `P5` cold and `P8` on Wi-Fi read one frame later. The same build read `P8` warm at 66 ms in the first sitting
   and 82 in this one, so that is the frame it lands on, not the app.
@@ -221,8 +221,8 @@ ms, and no run was retaken for a stall.
 | Path | | slow 4G | Wi-Fi |
 | --- | --- | --- | --- |
 | P1 first run without an email, to the first card | cold | 606 → 644 | 331 → 336 |
-| P1.pair first run with a pairing code, to the first card | cold | 642 → 646 | 367 → 362 |
-| P2 start without an email to the next screen | cold | 222 → 35 | 76 → 33 |
+| P1.pair first run with a pairing code, to the first card | cold | 643 → 646 | 367 → 362 |
+| P2 start without an email to the next screen | cold | 222 → 35 | 77 → 33 |
 | P2.pair pairing code to the next screen | cold | 221 → 217 | 78 → 75 |
 | P3 relaunch to a card in the popover | cold | 742 → 266 | 251 → 272 |
 | P3.fix relaunch to a card in the popover, location at once | cold | 739 → 270 | 314 → 263 |
@@ -242,20 +242,20 @@ ms, and no run was retaken for a stall.
 | P3.popover.fresh.nofix open the popover to a fresh card, no location in 5 s | cold | 5,682 → 123 | 5,189 → 140 |
 | P3.popover.fresh.nofix open the popover to a fresh card, no location in 5 s | warm | 5,249 → 202 | 5,237 → 64 |
 | P3.popover.nofix open the popover to a card, no location in 5 s | cold | 61 → 63 | 64 → 73 |
-| P3.popover.nofix open the popover to a card, no location in 5 s | warm | 26 → 30 | 35 → 30 |
+| P3.popover.nofix open the popover to a card, no location in 5 s | warm | 26 → 31 | 35 → 30 |
 | P3b relaunch to today's list | cold | 894 → 266 | 309 → 272 |
 | P3b.fix relaunch to today's list, location at once | cold | 890 → 270 | 316 → 263 |
 | P3b.nofix relaunch to today's list, no location in 5 s | cold | 10,787 → 267 | 10,454 → 273 |
 | P3b.old.fix relaunch to a fresh card, the kept one 20 minutes old, location at once | cold | 627 | 273 |
 | P4.nearby open Nearby | cold | 550 → 527 | 150 → 136 |
-| P4.nearby open Nearby | warm | 40 → 28 | 33 → 28 |
+| P4.nearby open Nearby | warm | 41 → 28 | 33 → 28 |
 | P4.nearby.fix open Nearby, location at once | cold | 540 | 143 |
 | P4.nearby.nofix open Nearby, no location in 5 s | cold | 2,045 | 1,696 |
 | P4.now back to Next | cold | 29 → 25 | 30 → 31 |
 | P4.now back to Next | warm | 30 → 23 | 31 → 32 |
 | P4.settings open Settings | cold | 665 → 657 | 271 → 257 |
 | P4.settings open Settings | warm | 36 → 29 | 35 → 32 |
-| P5 map first frame (route lines) | cold | 318 → 319 | 320 → 314 |
+| P5 map first frame (route lines) | cold | 319 → 319 | 321 → 314 |
 | P5 map first frame (route lines) | warm | 41 → 69 | 39 → 67 |
 | P5.ahead first map ever, its files fetched ahead, first frame | cold | 320 | 314 |
 | P5.first first map ever, first frame | cold | 834 → 583 | 203 → 173 |
@@ -282,7 +282,7 @@ ms, and no run was retaken for a stall.
 
 ## Live, after
 
-Read from the beta on 24 December 2026, the way "Live, for scale" was (Worker time, median and p95 of 21 calls a
+Read from the beta on 24 December 2026, the way [Live, for scale](baseline.md#live-for-scale) was (Worker time, median and p95 of 21 calls a
 route; four throwaway accounts, deleted after). The beta's database moved from Hong Kong to Singapore on
 23 December, which production's already was: the middle column is 3.12.2's code after that move, so only the
 step from the middle column to the last is the code's, and only that step is a forecast for production.
@@ -311,6 +311,9 @@ step from the middle column to the last is the code's, and only that step is a f
 ## Through the link, after
 
 Median / p90 in ms, then requests and kB per run.
+
+The Mac's `P3b` and `P3b.nofix` end at today's list, not at the fresh card their rows name. Its fresh card is
+`P3.fresh` and `P3.fresh.nofix`.
 
 ### wifi, cold
 
