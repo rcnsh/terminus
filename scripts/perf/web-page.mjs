@@ -42,11 +42,11 @@ export function installProbe() {
   const cardShown = () => !shown('#tab-now .widget.old') && anyCard();
   const liveCard = () => text('#tab-now .updated').startsWith('Updated ') && !shown('#tab-now .offline') && cardShown();
   const drawn = { inFrame: 0, last: 0 };
-  const step = (n) => () => text('.ob-count').startsWith(`Step ${n} `) && !shown('.ob-out-fwd') && shown('.ob-actions .btn.accent');
+  const step = (n) => () => shown(`.ob-line [aria-current]:nth-child(${n})`) && !shown('.ob-out-fwd') && shown('.ob-actions .ob-next');
 
   const conditions = {
     signIn: () => shown('.signin-alt .link-btn:not([disabled])'),
-    welcome: () => text('.ob-count') === 'Welcome' && shown('.ob-actions .btn.accent'),
+    welcome: () => shown('.ob-line.unstarted') && shown('.ob-actions .ob-next'),
     step1: step(1),
     step2: step(2),
     step3: step(3),

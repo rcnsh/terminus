@@ -941,7 +941,7 @@ function StopList() {
         <option value="">${t('Open a stop…')}</option>
         ${stops.map((x) => html`<option value=${x.code} key=${x.code}>${x.name}</option>`)}
       </select>
-      <button type="submit" class="btn">${t('Open')}</button>
+      <button type="submit" class="btn accent">${t('Open')}</button>
     </form>
     <p class="sr-only">${t("The Stops tab has every stop's buses in words.")}</p>
   `;

@@ -62,8 +62,7 @@ const byHand = (s) => Boolean(s.$('#home-1'));
 
 async function setup(home, options) {
   const s = await open(home, { ...options, part: 'Onboarding' });
-  const next = () => s.click(s.$('.ob-actions .btn.accent'));
-  await next();
+  const next = () => s.click(s.$('.ob-actions .ob-next'));
   await next();
   assert.equal(s.$('.onboard h1').textContent, 'Where your day starts');
   const tile = (text) => [...document.querySelectorAll('.ob-tile')].find((el) => el.textContent.startsWith(text));
@@ -72,7 +71,7 @@ async function setup(home, options) {
     await s.click(tile('All '));
     await s.choose(s.$('#ob-residence'), code);
   };
-  return { ...s, next, tile, chosen, fromAll, back: () => s.click(s.$('.ob-actions .btn.ghost')) };
+  return { ...s, next, tile, chosen, fromAll, back: () => s.click(s.$('.ob-back')) };
 }
 
 test('Settings shows the residence the profile names, not the first one with the same stops', async () => {

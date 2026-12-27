@@ -92,7 +92,7 @@ async function openAccount({ search = '?next=/app/', me = null, tab = {} } = {})
       await settle(20);
     },
     tapStart: () => click($('.signin-alt .link-btn')),
-    next: () => click($('.ob-actions .btn.accent')),
+    next: () => click($('.ob-actions .ob-next')),
     skipLink: () => $('.ob-top .link-btn'),
     heading: () => $('.onboard h1')?.textContent ?? null,
     trouble: () => $('.ob-trouble')?.textContent ?? null,
@@ -135,9 +135,10 @@ test('what is chosen before the reply goes in one save, made on the new account'
   await s.tapStart();
   await s.click(document.querySelector('input[name="ob-clock"][value="24"]'));
   await s.next();
-  await s.next();
   assert.equal(s.heading(), 'Where your day starts');
   assert.ok(s.$('[aria-busy="true"] .ob-tile'), 'the list is still on its way');
+  await s.next();
+  assert.equal(s.heading(), 'Your timetable');
   await s.next();
   assert.equal(s.heading(), 'Get the app');
   assert.equal(s.puts().length, 0);
@@ -157,8 +158,8 @@ test('a step does not wait for its save, and the last tap saves with what is sti
   await landed(s);
   await s.campus()[0].answer(CAMPUS);
   await s.next();
-  await s.next();
   await s.pickHome();
+  await s.next();
   await s.next();
   assert.equal(s.heading(), 'Get the app', 'moved on with the save on its way');
   assert.equal(s.puts().length, 1);
@@ -181,9 +182,9 @@ test('a step changes at the tap, and the one left is a picture that goes once it
   const s = await openAccount();
   await s.tapStart();
   await pass(444);
-  s.$('.ob-actions .btn.accent').click();
+  s.$('.ob-actions .ob-next').click();
   await settle(20);
-  assert.equal(s.heading(), 'Your timetable');
+  assert.equal(s.heading(), 'Where your day starts');
   const picture = document.querySelector('.ob-ghost');
   assert.equal(picture.querySelector('h1').textContent, 'Welcome to terminus');
   assert.deepEqual([picture.inert, picture.getAttribute('aria-hidden')], [true, 'true'], 'it takes no tap and is not read out');
@@ -196,19 +197,18 @@ test('the second tap of a double tap is not taken by the step that has just come
   const s = await openAccount();
   await s.tapStart();
   await pass(444);
-  s.$('.ob-actions .btn.accent').click();
+  s.$('.ob-actions .ob-next').click();
   await settle(20);
   await pass(150);
-  s.$('.ob-actions .btn.accent').click();
-  s.$('.ob-actions .link-btn').click();
+  s.$('.ob-actions .ob-next').click();
   s.$('.ob-actions .ob-back').click();
   await settle(20);
-  assert.equal(s.heading(), 'Your timetable');
-  assert.equal(s.$('.ob-actions .btn.accent').disabled, false, 'and the button is not left busy');
+  assert.equal(s.heading(), 'Where your day starts');
+  assert.equal(s.$('.ob-actions .ob-next').disabled, false, 'and the button is not left busy');
   await pass(150);
-  s.$('.ob-actions .btn.accent').click();
+  s.$('.ob-actions .ob-next').click();
   await settle(20);
-  assert.equal(s.heading(), 'Where your day starts', 'a tap after that is taken');
+  assert.equal(s.heading(), 'Your timetable', 'a tap after that is taken');
 });
 
 test('someone already set up, passing through on the way to the app, is not told Now comes after setup', async () => {
@@ -243,9 +243,9 @@ test('with reduced motion asked for, the form and a step change at once and leav
   await settle(20);
   assert.equal(s.heading(), 'Welcome to terminus');
   assert.equal(s.$('.signin'), null);
-  s.$('.ob-actions .btn.accent').click();
+  s.$('.ob-actions .ob-next').click();
   await settle(20);
-  assert.equal(s.heading(), 'Your timetable');
+  assert.equal(s.heading(), 'Where your day starts');
   assert.equal(document.querySelector('.ob-ghost'), null);
 });
 
@@ -259,7 +259,7 @@ for (const [name, fail, reason] of [
     await s.click(document.querySelector('input[name="ob-clock"][value="24"]'));
     await s.next();
     await fail(s.accounts()[0]);
-    assert.equal(s.heading(), 'Your timetable');
+    assert.equal(s.heading(), 'Where your day starts');
     assert.equal(s.trouble(), `${reason}Try again`);
     await pass(60_000);
     assert.equal(s.accounts().length, 1, 'never by itself');
@@ -285,7 +285,6 @@ test('the list of halls says what it waits for after 3 s, until the step is left
   const s = await openAccount();
   await s.tapStart();
   await s.next();
-  await s.next();
   await drawn();
   await pass(3_000);
   assert.equal(waitLine(s), 'Still making your account…');
@@ -297,7 +296,6 @@ test('the list of halls says what it waits for after 3 s, until the step is left
 test('the list of halls: a skeleton while it comes, gone after a failure, and asked for again when it fails itself', async () => {
   const s = await openAccount();
   await s.tapStart();
-  await s.next();
   await s.next();
   const waiting = () => Boolean(s.$('[aria-busy="true"] .ob-tile .sk'));
   assert.equal(waiting(), true);
@@ -315,9 +313,14 @@ test('the list of halls: a skeleton while it comes, gone after a failure, and as
   assert.match(s.$('.ob-common').textContent, /UTown Residence/);
 });
 
-const stepsInert = (s) => s.$('.ob-card').hasAttribute('inert');
+const toTimetable = async (s) => {
+  await s.next();
+  await s.next();
+  assert.equal(s.heading(), 'Your timetable');
+};
+const stepsInert = (s) => s.$('.ob-page').hasAttribute('inert');
 const clock24 = () => document.querySelector('input[name="ob-clock"][value="24"]');
-const lastButton = () => document.querySelector('.ob-actions .btn.accent');
+const lastButton = () => document.querySelector('.ob-actions .ob-next');
 const toLastStep = async (s) => {
   for (let i = 0; i < 3; i++) await s.next();
   assert.equal(s.heading(), 'Get the app');
@@ -514,7 +517,7 @@ test('Skip setup held, then failed: the steps are back as they were, with the ch
   assert.equal(s.trouble(), `${OFFLINE}Try again`);
   assert.equal(clock24().checked, true);
   await s.next();
-  assert.equal(s.heading(), 'Your timetable');
+  assert.equal(s.heading(), 'Where your day starts');
   await pass(20_000);
   assert.deepEqual([s.accounts().length, s.left()], [1, null], 'no leave left waiting');
 });
@@ -523,33 +526,170 @@ test('the timetable step opens NUSMods in a new tab, so setup is still there to 
   const s = await openAccount();
   await s.tapStart();
   await landed(s);
-  await s.next();
-  assert.equal(s.heading(), 'Your timetable');
-  const link = s.$('.ob-open a');
+  await toTimetable(s);
+  const link = s.$('.open-nusmods a');
   assert.equal(link.textContent, 'Open NUSMods');
   assert.deepEqual([link.href, link.target, link.rel], ['https://nusmods.com/timetable', '_blank', 'noopener']);
 });
 
-test('an import waiting for the account gets the same line, and does not move a step that was left', async () => {
-  const s = await openAccount();
-  await s.tapStart();
-  await s.next();
+const LINK = 'https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1';
+const TERM = 'Sem 1 2026/27';
+const lesson = (day, arriveByMin, label, venue = '') => ({ day, arriveByMin, to: 'COM3', label, venue });
+const typeLink = async (s, text = LINK) => {
   const box = s.$('#ob-share');
-  box.value = 'https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1';
+  box.value = text;
   box.dispatchEvent(new Event('input', { bubbles: true }));
   await settle();
-  await s.next();
+};
+const fieldButton = (s) => s.$('.link-field button');
+const savesLand = async (s) => {
+  for (const put of s.puts().filter((x) => !x.done)) {
+    put.done = true;
+    await saved(put);
+  }
+};
+const nextText = (s) => s.$('.ob-next').textContent;
+const importLands = (s, trips, more = {}) =>
+  s
+    .imports()
+    .at(-1)
+    .answer({ profile: { ...MADE.profile, trips, share: LINK }, term: TERM, unresolved: [], ...more }, 200, { etag: '"1"' });
+async function atTimetable({ readText } = {}) {
+  const s = await openAccount();
+  Object.defineProperty(navigator, 'clipboard', { value: readText && { readText }, configurable: true });
+  await s.tapStart();
+  await landed(s);
+  await s.campus()[0].answer(CAMPUS);
+  await toTimetable(s);
+  await savesLand(s);
+  return s;
+}
+
+test('an import waiting for the account says so, and does not move a step that was left', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await toTimetable(s);
+  await typeLink(s);
+  await s.click(fieldButton(s));
   assert.equal(stepsInert(s), false);
   await drawn();
   await pass(3_000);
   assert.equal(waitLine(s), 'Still making your account…');
-  assert.match(s.$('.onboard').textContent, /Importing…/);
-  await s.click(s.$('.ob-actions .btn.ghost'));
-  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(fieldButton(s).textContent, 'Importing…');
+  assert.equal(s.imports().length, 0);
+  await s.click(s.$('.ob-back'));
+  assert.equal(s.heading(), 'Where your day starts');
   await landed(s);
-  await s.imports()[0].answer({ profile: { ...MADE.profile, trips: [{}] }, term: 'AY2026/27 Sem 1' }, 200, { etag: '"1"' });
+  await savesLand(s);
+  await importLands(s, [lesson(1, 600, 'CS2030 @ COM3')]);
   await pass(500);
-  assert.equal(s.heading(), 'Welcome to terminus');
+  assert.equal(s.heading(), 'Where your day starts');
+  assert.equal(s.$('.toast.show').textContent.trim(), `Imported 1 class for ${TERM}.`);
+});
+
+test('imported classes are listed from Monday, and only then does the main button say Continue', async () => {
+  const s = await atTimetable();
+  assert.equal(nextText(s), "I'll do this later");
+  await typeLink(s);
+  await s.click(fieldButton(s));
+  await s.click(fieldButton(s));
+  assert.equal(s.imports().length, 1, 'a second tap imports nothing more');
+  await importLands(s, [lesson(0, 540, 'PS1101 @ LT9'), lesson(3, 600, 'CS2040 @ COM1'), lesson(3, 480, 'CS2030 @ COM3', 'COM3-0120')]);
+  assert.equal(s.heading(), 'Your timetable', 'it stays, to show them');
+  assert.deepEqual(
+    [...document.querySelectorAll('.ob-week li')].map((el) => [
+      el.querySelector('.ob-day').textContent,
+      el.querySelector('strong').textContent,
+    ]),
+    [
+      ['Wed', 'CS2030 @ COM3'],
+      ['Wed', 'CS2040 @ COM1'],
+      ['Sun', 'PS1101 @ LT9'],
+    ],
+  );
+  assert.equal(nextText(s), 'Continue');
+  assert.equal(fieldButton(s), null);
+  await typeLink(s, `${LINK}&GEA1000=TUT:1`);
+  assert.deepEqual([nextText(s), fieldButton(s).textContent], ["I'll do this later", 'Import'], 'another link is not in yet');
+  await typeLink(s);
+  await s.next();
+  assert.equal(s.heading(), 'Get the app');
+});
+
+test('Paste takes the link out of what was copied and imports it', async () => {
+  const s = await atTimetable({ readText: async () => `My timetable: ${LINK} see you` });
+  assert.equal(fieldButton(s).textContent, 'Paste');
+  await s.click(fieldButton(s));
+  assert.deepEqual([s.$('#ob-share').value, s.imports()[0].body], [LINK, { share: LINK }]);
+});
+
+test('Paste with no link copied, or refused by the browser, says what to do; with no clipboard there is no button', async () => {
+  const said = (s) => s.$('.ob-page [role="status"]').textContent;
+  const other = await atTimetable({ readText: async () => 'hello' });
+  await other.click(fieldButton(other));
+  assert.deepEqual([said(other), other.$('#ob-share').value, other.imports().length], ['Copy the link in NUSMods first.', '', 0]);
+  const refused = await atTimetable({
+    readText: async () => {
+      throw new DOMException('no', 'NotAllowedError');
+    },
+  });
+  await refused.click(fieldButton(refused));
+  assert.match(said(refused), /^Couldn't paste\./);
+  assert.equal(fieldButton(await atTimetable()), null);
+});
+
+test('an import that lands after the step was left and come back to is shown there', async () => {
+  const s = await atTimetable();
+  await typeLink(s);
+  await s.click(fieldButton(s));
+  await s.click(s.$('.ob-back'));
+  await s.next();
+  assert.equal(fieldButton(s).textContent, 'Importing…');
+  await savesLand(s);
+  await importLands(s, [lesson(1, 600, 'CS2030 @ COM3')]);
+  assert.deepEqual([s.$('#ob-share').value, nextText(s)], [LINK, 'Continue']);
+  assert.equal(document.querySelectorAll('.ob-week li').length, 1);
+});
+
+test('a class still to be placed is offered again on coming back, and the same link is not imported twice', async () => {
+  const s = await atTimetable();
+  await typeLink(s);
+  await s.click(fieldButton(s));
+  await importLands(s, [lesson(1, 600, 'CS2030 @ COM3')], {
+    unresolved: [{ module: 'CS2030', day: 3, arriveByMin: 540, venue: 'DUKENUS', offCampus: true }],
+  });
+  await s.next();
+  await s.click(s.$('.ob-back'));
+  assert.ok(s.$('.unplaced select'));
+  s.$('#ob-share').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await settle(20);
+  assert.equal(s.imports().length, 1);
+});
+
+test('an import that is refused is said on the step, which can still be left', async () => {
+  const s = await atTimetable();
+  await typeLink(s, 'hello');
+  await s.click(fieldButton(s));
+  await s.imports()[0].answer({ error: 'not a valid NUSMods share link' }, 400);
+  assert.equal(s.$('.ob-page .form-error').textContent, 'Not a valid NUSMods share link.');
+  assert.deepEqual([nextText(s), fieldButton(s).textContent], ["I'll do this later", 'Import']);
+  await s.next();
+  assert.equal(s.heading(), 'Get the app');
+});
+
+test('a class whose venue has no stop can be placed in setup, and joins the list', async () => {
+  const s = await atTimetable();
+  await typeLink(s);
+  await s.click(fieldButton(s));
+  await importLands(s, [], { unresolved: [{ module: 'CS2030', day: 3, arriveByMin: 540, venue: 'DUKENUS', offCampus: true }] });
+  assert.equal(nextText(s), 'Continue');
+  const stop = s.$('.unplaced select');
+  stop.value = 'COM3';
+  stop.dispatchEvent(new Event('change', { bubbles: true }));
+  await drawn();
+  assert.equal(s.$('.unplaced'), null);
+  assert.equal(s.$('.ob-week strong').textContent, 'CS2030 @ DUKENUS');
+  assert.equal(s.puts().at(-1).body.manual.length, 1);
 });
 
 test('Skip setup after a failure tries again, once', async () => {
@@ -562,24 +702,6 @@ test('Skip setup after a failure tries again, once', async () => {
   assert.equal(s.skipLink().disabled, false);
   assert.equal(s.trouble(), `${OFFLINE}Try again`);
   assert.equal(s.left(), null);
-});
-
-test('an import before the reply says Importing… until there is an account to import into', async () => {
-  const s = await openAccount();
-  await s.tapStart();
-  await s.next();
-  const box = s.$('#ob-share');
-  box.value = 'https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1';
-  box.dispatchEvent(new Event('input', { bubbles: true }));
-  await settle();
-  await s.next();
-  assert.match(s.$('.onboard').textContent, /Importing…/);
-  assert.equal(s.imports().length, 0);
-  await landed(s);
-  assert.equal(s.imports().length, 1);
-  await s.imports()[0].answer({ profile: { ...MADE.profile, trips: [{}] }, term: 'AY2026/27 Sem 1' }, 200, { etag: '"1"' });
-  await pass(300);
-  assert.equal(s.heading(), 'Where your day starts');
 });
 
 test('a last save that fails says so on Now, and the app opens anyway', async () => {
@@ -652,7 +774,6 @@ async function throughSetup(s) {
   assert.equal(s.puts().length, 0, 'nothing is saved before there is an account');
   await landed(s);
   await s.next();
-  await s.next();
   await s.campus()[0]?.answer(CAMPUS);
   assert.equal(chosenHome(), 0, 'no home stop chosen');
   while (s.puts().some((x) => !x.done)) {
@@ -674,7 +795,6 @@ for (const [name, open] of [
       const s = await openAccount({ search: '' });
       await s.tapStart();
       await landed(s);
-      await s.next();
       await s.next();
       await s.campus()[0].answer(CAMPUS);
       await s.pickHome();

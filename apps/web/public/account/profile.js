@@ -107,6 +107,7 @@ const wholeText = (text) => text.replace(/\p{Surrogate}/gu, '');
 // oxlint-disable-next-line no-control-regex
 const GAPS = /[\s\x00-\x1f\x7f]+/g;
 const oneLine = (text) => wholeText(text).replace(GAPS, ' ').trim();
+const venueKept = (venue) => oneLine((venue ?? '').slice(0, VENUE_MAX));
 const spelled = (value) =>
   JSON.stringify(value, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
 
@@ -124,7 +125,7 @@ function asKept(key, value, today) {
     .filter((row) => key !== 'once' || row.date >= today)
     .map((row) => {
       if (typeof row?.label !== 'string') return spelled(row);
-      const venue = HAS_VENUE.has(key) ? { venue: oneLine((row.venue ?? '').slice(0, VENUE_MAX)) } : {};
+      const venue = HAS_VENUE.has(key) ? { venue: venueKept(row.venue) } : {};
       return spelled({ ...row, label: oneLine(row.label), ...venue });
     });
   return spelled(IN_ANY_ORDER.has(key) ? rows.sort() : rows);
@@ -316,6 +317,24 @@ export async function saveNow(mine) {
   }
 }
 
+const isInPlaceOf = (c, u) =>
+  c.day === u.day && c.arriveByMin === u.arriveByMin && venueKept(c.venue) === venueKept(u.venue) && c.label.startsWith(`${u.module} @ `);
+
+const endsAs = (c, u) => (c.endMin ?? null) === (u.endMin ?? null);
+
+function carryPlaced(doc, unresolved) {
+  const placed = doc.manual ?? [];
+  const isKept = (c) => unresolved.some((u) => isInPlaceOf(c, u) && endsAs(c, u));
+  return unresolved.filter((u) => {
+    if (placed.some((c) => isInPlaceOf(c, u) && endsAs(c, u))) return false;
+    const moved = placed.find((c) => isInPlaceOf(c, u) && !isKept(c));
+    if (!moved) return true;
+    if (u.endMin) moved.endMin = u.endMin;
+    else delete moved.endMin;
+    return false;
+  });
+}
+
 export async function importTimetable(share) {
   clearTimeout(saveTimer);
   saveTimer = null;
@@ -327,8 +346,13 @@ export async function importTimetable(share) {
     try {
       const { data, etag } = await askFor(account, { method: 'POST', body: { share } }, '/api/me/import');
       confirmed = { doc: data.profile, etag };
-      profile.set(withChanges(data.profile, pending));
-      return data;
+      const doc = withChanges(data.profile, pending);
+      profile.set(doc);
+      const listed = data.unresolved ?? [];
+      const carried = structuredClone(doc);
+      const unresolved = carryPlaced(carried, listed);
+      if (spelled(carried.manual) !== spelled(doc.manual)) edit((x) => void carryPlaced(x, listed));
+      return { ...data, unresolved };
     } finally {
       if (account === accounts) importing = null;
       if (!saveTimer) sendSave().catch(() => {});

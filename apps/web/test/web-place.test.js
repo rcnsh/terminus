@@ -119,7 +119,7 @@ test('a place good enough to plan from is not said to be uncertain, though a new
 
 for (const [name, act, asks] of [
   ['another place is chosen', () => button('KR MRT').click(), 1],
-  ['a button on the card is tapped', () => $('#tab-now .widget .actions button').click(), 0],
+  ['a button on the card is tapped', () => $('#tab-now .widget .step-row > button').click(), 0],
   ['the tab is left', (app) => app.go('nearby'), 0],
 ])
   test(`the second request is dropped once ${name}`, async () => {

@@ -1,7 +1,7 @@
-import { Fill, MARK, announce, focusSoon, html, useEffect, useInterval, useRef, useState } from '../assets/ui.js';
+import { Fill, MARK, announce, focusSoon, html, useEffect, useId, useInterval, useRef, useState } from '../assets/ui.js';
 import { api, hour12, sentences, serverNow, sgtDate, t } from './dom.js';
 import { lists } from './profile.js';
-import { Journey, JourneySkeleton, spokenJourney, startsAt } from './journey.js';
+import { Journey, JourneySkeleton, StepSkeleton, spokenJourney, startsAt } from './journey.js';
 import { Celestial, Horizon, NightSky } from './sky.js';
 
 export const showsTiming = (a) =>
@@ -186,20 +186,86 @@ function Busy({ onClick, class: cls, children, disabled = false, ...props }) {
   `;
 }
 
-function Actions({ a, onSend, onChoice }) {
+const SKIPS = new Set(['skipped', 'away']);
+const actionsOf = (a) => (fromEarlierDay(a) ? [] : (a.card?.actions ?? []));
+const MENU_GAP = 8;
+const MENU_ROOM = 140;
+
+function openMenuAt(menu, button) {
+  const r = button.getBoundingClientRect();
+  const { clientWidth, clientHeight } = document.documentElement;
+  const isAbove = r.top > MENU_ROOM;
+  const isTrailing = (r.left + r.right) / 2 > clientWidth / 2;
+  menu.style.top = isAbove ? 'auto' : `${r.bottom + MENU_GAP}px`;
+  menu.style.bottom = isAbove ? `${clientHeight - r.top + MENU_GAP}px` : 'auto';
+  menu.style.left = isTrailing ? 'auto' : `${r.left}px`;
+  menu.style.right = isTrailing ? `${clientWidth - r.right}px` : 'auto';
+}
+
+function SkipMenu({ skips, press }) {
+  const id = `skip-${useId()}`;
+  const button = useRef(null);
+  const menu = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const choose = async (x) => {
+    menu.current.hidePopover();
+    setBusy(true);
+    await press(x).catch(() => {});
+    setBusy(false);
+  };
+  useEffect(() => {
+    const el = menu.current;
+    const place = () => openMenuAt(el, button.current);
+    const follow = (isOpen) => {
+      const change = isOpen ? 'addEventListener' : 'removeEventListener';
+      window[change]('scroll', place, { passive: true });
+      window[change]('resize', place);
+    };
+    const toggled = (e) => {
+      const isOpen = e.newState === 'open';
+      if (isOpen) place();
+      follow(isOpen);
+    };
+    el.addEventListener('beforetoggle', toggled);
+    return () => {
+      follow(false);
+      el.removeEventListener('beforetoggle', toggled);
+    };
+  }, []);
+  return html`
+    <button type="button" class="btn small ghost skip" popovertarget=${id} disabled=${busy} ref=${button}>${skips[0].label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+    <div class="skip-menu" id=${id} popover="auto" ref=${menu}>
+      ${skips.map((x) => html`<button type="button" key=${x.id} disabled=${busy} onClick=${() => choose(x)}>${x.label}</button>`)}
+    </div>
+  `;
+}
+
+function Skips({ a, onSend, onChoice }) {
   useRedrawAt(midnightAfter(serverNow()));
-  const list = fromEarlierDay(a) ? [] : (a.card?.actions ?? []);
+  const skips = actionsOf(a).filter((x) => SKIPS.has(x.id));
+  const press = async (x) => (fromEarlierDay(a) ? onChoice?.() : onSend(signal({ kind: x.id, trip: x.trip }), x));
+  if (skips.length > 1 && typeof HTMLElement.prototype.showPopover === 'function')
+    return html`<${SkipMenu} skips=${skips} press=${press} />`;
+  return skips.map((x) => html`<${Busy} key=${x.id} class="btn small ghost" onClick=${() => press(x)}>${x.label}<//>`);
+}
+
+function Actions({ a, onSend, onChoice, hasSkips = true }) {
+  useRedrawAt(midnightAfter(serverNow()));
+  const all = actionsOf(a);
+  const list = all.filter((x) => !SKIPS.has(x.id));
+  const skips = hasSkips && all.length > list.length;
   return html`
     ${
-      list.length > 0 &&
+      (list.length > 0 || skips) &&
       html`<div class="actions">
       ${list.map(
         (x, i) => html`<${Busy}
           key=${x.id}
-          class=${`btn small ${i === 0 && x.id !== 'skipped' && x.id !== 'reset' ? 'accent' : 'ghost'}`}
+          class=${`btn small ${i === 0 && x.id !== 'reset' ? 'accent' : 'ghost'}`}
           onClick=${() => (fromEarlierDay(a) ? onChoice?.() : onSend(signal({ kind: x.id, trip: x.trip }), x))}
         >${x.label}<//>`,
       )}
+      ${skips && html`<${Skips} a=${a} onSend=${onSend} onChoice=${onChoice} />`}
     </div>`
     }
     <${Suggestion} a=${a} onChoice=${onChoice} />
@@ -290,7 +356,7 @@ const OldCard = ({ a, sky, failed, children }) => html`
       <h2 class="big">${a.card?.title ?? a.label}</h2>
       <div class="detail">${failed ? t('These times are old') : t('Updating times…')}</div>
     <//>
-    ${!failed && html`<${JourneySkeleton} j=${a.card?.journey} sky=${sky} print=${Boolean(a.leave?.note || a.card?.estimate)} steps=${Boolean(a.card?.step || !a.card?.journey)} />`}
+    ${!failed && html`<${JourneySkeleton} j=${a.card?.journey} sky=${sky} print=${Boolean(a.leave?.note || a.card?.estimate)} steps=${!a.card?.journey} />`}
     ${children}
   </div>
 `;
@@ -306,12 +372,18 @@ export function Card({
   failed = false,
 }) {
   useRedrawAt(isStale(a) ? null : goesOldAt(a));
-  const actions = html`<${Actions} a=${a} onSend=${onSend} onChoice=${onChoice} />`;
-  const steps = html`<${StepBus} a=${a} onSend=${onSend} />`;
+  const hasSteps = Boolean(a.card?.step);
+  const skips = html`<${Skips} a=${a} onSend=${onSend} onChoice=${onChoice} />`;
+  const steps = hasSteps && html`<div class="step-row"><${StepBus} a=${a} onSend=${onSend} />${skips}</div>`;
+  const actionsBut = (hasSkips) => html`<${Actions} a=${a} onSend=${onSend} onChoice=${onChoice} hasSkips=${hasSkips} />`;
+  const actions = actionsBut(!hasSteps);
   const row = html`${chips && html`<${Chips} a=${a} />`}<${SayCard} a=${a} />`;
-  if (isStale(a)) return html`<${OldCard} a=${a} sky=${sky} failed=${failed}>${actions}${row}<//>`;
+  if (isStale(a))
+    return html`<${OldCard} a=${a} sky=${sky} failed=${failed}>${
+      hasSteps && !failed ? html`<div class="step-row"><${StepSkeleton} />${skips}</div>${actions}` : actionsBut(true)
+    }${row}<//>`;
   if (a.mode === 'rest' || a.mode === 'free' || a.arrived)
-    return html`<${DayDone} a=${a} night=${a.mode === 'rest'} sky=${sky} onPlace=${onPlace}>${actions}${row}<//>`;
+    return html`<${DayDone} a=${a} night=${a.mode === 'rest'} sky=${sky} onPlace=${onPlace}>${actionsBut(true)}${row}<//>`;
   if (a.card?.journey) {
     return html`<div class="widget"><${Journey} a=${a} sky=${sky} lead=${html`<${Phase} a=${a} />`} steps=${steps} />${actions}${row}</div>`;
   }

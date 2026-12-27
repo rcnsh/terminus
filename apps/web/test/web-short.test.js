@@ -54,7 +54,7 @@ test("in a short window the wordmark leads the chips' row, in place of the heade
   assert.match(chips, /const short = useShort\(\);/);
   assert.match(
     chips,
-    /role="group"[^>]*>\s*\$\{short && html`<a class="brand" href="\/app\/">[^`]*<span class="wordmark">termi<b>nus<\/b><\/span><\/a>`\}\s*\$\{chip\(t\('Next'\)/,
+    /role="group"[^>]*>\s*<div class="chips-scroll">\s*\$\{short && html`<a class="brand" href="\/app\/">[^`]*<span class="wordmark">termi<b>nus<\/b><\/span><\/a>`\}\s*\$\{chip\(t\('Next'\)/,
   );
   const css = shortBlock(read('app/app.css'));
   assert.match(css, /\n {2}body\.app > \.nav \{ display: none; \}/);

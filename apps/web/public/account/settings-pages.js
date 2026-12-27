@@ -1,6 +1,7 @@
 import {
   Icon,
   Rich,
+  focusSoon,
   html,
   noteRow,
   reducedMotion,
@@ -36,7 +37,7 @@ import { SearchBox } from './search-box.js';
 import { Band } from './sky.js';
 import { pickedStop } from './search.js';
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => t(d));
+export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => t(d));
 const FULL_DAYS = [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
@@ -125,6 +126,64 @@ function Switch({ id, label, sub, checked, onChange }) {
   `;
 }
 
+const hasSpareBracket = (link) => link.endsWith(')') && link.split(')').length > link.split('(').length;
+
+export function nusmodsLink(text) {
+  let link = /https?:\/\/(?:www\.)?nusmods\.com\/[^\s<>"'`\]]+/i.exec(text)?.[0] ?? null;
+  while (link && (/[.,;:!?*_]$/.test(link) || hasSpareBracket(link))) link = link.slice(0, -1);
+  return link;
+}
+
+const canPaste = () => Boolean(navigator.clipboard?.readText);
+
+export function LinkField({ id, value, box, canImport, isImporting, onText, onLink, onImport, onSay }) {
+  const paste = async () => {
+    try {
+      const link = nusmodsLink(await navigator.clipboard.readText());
+      if (link) {
+        box.current?.parentNode.focus();
+        return onLink(link);
+      }
+      onSay(t('Copy the link in NUSMods first.'));
+    } catch {
+      onSay(t("Couldn't paste. Press and hold the box to paste the link."));
+    }
+    box.current?.focus();
+  };
+  return html`
+    <div class="link-field" role="group" aria-label=${t('NUSMods share link')} tabindex="-1">
+      <label for=${id}>${t('NUSMods share link')}</label>
+      <input
+        id=${id}
+        ref=${box}
+        type="url"
+        autocomplete="off"
+        placeholder="https://nusmods.com/timetable/…"
+        value=${value}
+        readonly=${isImporting}
+        onInput=${(e) => onText(e.currentTarget.value)}
+        onKeyDown=${(e) => e.key === 'Enter' && !e.isComposing && canImport && !isImporting && onImport()}
+        onPaste=${(e) => {
+          const link = nusmodsLink(e.clipboardData?.getData('text') ?? '');
+          if (!link || isImporting) return;
+          e.preventDefault();
+          onLink(link);
+        }}
+      />
+      ${
+        canImport || isImporting
+          ? html`<button type="button" class="btn small" key="import" aria-disabled=${isImporting ? 'true' : undefined} onClick=${(e) => e.detail < 2 && onImport()}>${isImporting ? t('Importing…') : t('Import')}</button>`
+          : canPaste() && html`<button type="button" class="btn small" key="paste" onClick=${paste}>${t('Paste')}</button>`
+      }
+    </div>
+  `;
+}
+
+export const HowToCopy = () => html`
+  <p class="hint how-to-copy">${t('In NUSMods: Timetable, then Share/Sync, then Copy link.')}</p>
+  <div class="open-nusmods"><a class="btn small ghost" href="https://nusmods.com/timetable" target="_blank" rel="noopener">${t('Open NUSMods')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg></a></div>
+`;
+
 function Group({ title, hint, id, children }) {
   return html`
     <section class="trips-group">
@@ -139,8 +198,8 @@ export function Pills({ name, value, options, onChange, labelledBy }) {
   return html`
     <div class="segmented full" role="radiogroup" aria-labelledby=${labelledBy}>
       ${options.map(
-        ([v, label, lang]) => html`<label key=${v}>
-          <input type="radio" name=${name} value=${v} checked=${value === v} onChange=${() => onChange(v)} />
+        ([v, label, lang, spoken]) => html`<label key=${v}>
+          <input type="radio" name=${name} value=${v} checked=${value === v} aria-label=${spoken} onChange=${() => onChange(v)} />
           <span lang=${lang}>${label}</span>
         </label>`,
       )}
@@ -389,23 +448,41 @@ export function Timetable({ me }) {
   const [term, setTerm] = useState(me.term);
   const [reimport, setReimport] = useState(Boolean(me.needsReimport));
   const [share, setShare] = useState(p.share ?? '');
-  const [msg, setMsg] = useState('');
+  const [msg, setMsg] = useState(null);
+  const [isNew, setIsNew] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const importing = useRef(false);
+  const shown = useRef(share);
+  shown.current = share;
   const [unresolved, setUnresolved] = useState([]);
   const shareBox = useRef(null);
+  const status = useRef(null);
 
   useEffect(() => {
     if (!offer) return;
-    setShare(offer);
-    setMsg(t('Press Import to replace your timetable with this one.'));
+    fill(offer);
+    setMsg({ text: t('Press Import to replace your timetable with this one.') });
     importOffer.set(null);
     requestAnimationFrame(() => shareBox.current?.scrollIntoView({ block: 'center' }));
   }, [offer]);
 
-  const runImport = async (e) => {
-    e.preventDefault();
-    setMsg(t('Importing…'));
+  const fill = (text) => {
+    setShare(text);
+    setIsNew(true);
+    setMsg(null);
+  };
+  const take = (link) => {
+    fill(link);
+    if (!p.trips.length) return runImport(link);
+    setMsg({ text: t('Press Import to replace your timetable with this one.') });
+  };
+  const runImport = async (link) => {
+    if (importing.current || !link) return;
+    importing.current = true;
+    setIsImporting(true);
+    setMsg(null);
     try {
-      const r = await importTimetable(share);
+      const r = await importTimetable(link);
       setTerm(r.term);
       const n = r.profile.trips.length;
       const notes = [n === 1 ? t('Imported 1 class for {0}.', r.term) : t('Imported {0} classes for {1}.', n, r.term)];
@@ -416,12 +493,21 @@ export function Timetable({ me }) {
             : t('{0} have no classes that semester.', r.missing.join(', ')),
         );
       if (r.online) notes.push(r.online === 1 ? t('1 online lesson skipped.') : t('{0} online lessons skipped.', r.online));
-      setMsg(notes.join(' '));
+      const hadFocus = shareBox.current?.parentNode.contains(document.activeElement);
+      setMsg({ text: notes.join(' '), isDone: n > 0 });
+      if (shown.current.trim() === link) setIsNew(false);
+      if (hadFocus) status.current?.focus();
       setReimport(false);
       setUnresolved(r.unresolved ?? []);
       importDone.set((x) => x + 1);
     } catch (err) {
-      setMsg(err.status === 500 ? t('Something went wrong on our side. Your timetable was not changed.') : err.message);
+      setMsg({
+        text: err.status === 500 ? t('Something went wrong on our side. Your timetable was not changed.') : err.message,
+        isError: true,
+      });
+    } finally {
+      importing.current = false;
+      setIsImporting(false);
     }
   };
 
@@ -453,18 +539,24 @@ export function Timetable({ me }) {
         <span>${t("This link is for {0}, which has ended. Copy this semester's link from NUSMods and import it below.", me.term)}</span>
       </div>`
       }
-      <${Group} title=${t('From NUSMods')} hint=${t('In NUSMods: Timetable → Share/Sync → Copy. Re-import each semester.')}>
-        <form class="field stack" onSubmit=${runImport}>
-          <label for="share">${t('NUSMods share link')}</label>
-          <div class="row">
-            <input id="share" ref=${shareBox} type="url" placeholder="https://nusmods.com/timetable/sem-1/share?…" value=${share} onInput=${(e) => setShare(e.currentTarget.value)} />
-            <button type="submit" class="btn small">${t('Import')}</button>
-          </div>
-          <p class="hint" role="status">${msg}</p>
-        </form>
-      <//>
+      <section class="trips-group from-nusmods">
+        <h3 class="eyebrow">${t('From NUSMods')}</h3>
+        <${LinkField}
+          id="share"
+          value=${share}
+          box=${shareBox}
+          canImport=${share.trim() !== '' && (isNew || !canPaste())}
+          isImporting=${isImporting}
+          onText=${fill}
+          onLink=${take}
+          onImport=${() => runImport(share.trim())}
+          onSay=${(text) => setMsg({ text })}
+        />
+        <p class=${msg?.isError ? 'form-error' : msg?.isDone ? 'import-done' : 'hint'} role="status" tabindex="-1" ref=${status}>${msg?.text ?? ''}</p>
+        ${!msg?.isDone && html`<${HowToCopy} />`}
+      </section>
+      <${Unplaced} list=${unresolved} onDone=${(u) => setUnresolved((l) => l.filter((x) => x !== u))} />
       <${Group} title=${count} hint=${all.length || usual.length ? '' : t('No classes yet. Import from NUSMods or add them by hand.')}>
-        ${unresolved.length > 0 && html`<div class="group-body"><${Unresolved} list=${unresolved} onDone=${(u) => setUnresolved((l) => l.filter((x) => x !== u))} /></div>`}
         ${
           (all.length > 0 || usual.length > 0) &&
           html`<div class="classes group-body">
@@ -560,16 +652,16 @@ function UsualRow({ u }) {
   `;
 }
 
-function Unresolved({ list, onDone }) {
+export function Unplaced({ list, onDone }) {
+  if (!list.length) return null;
   return html`
-    <div>
-      <p class="warn-text">
-        ${list.length === 1 ? t("1 class had a venue we couldn't place. Pick the nearest stop, or skip it:") : t("{0} classes had a venue we couldn't place. Pick the nearest stop, or skip it:", list.length)}
-      </p>
-      <ul class="list">
+    <section class="unplaced trips-group">
+      <h3 class="eyebrow">${list.length === 1 ? t('1 class needs a stop') : t('{0} classes need a stop', list.length)}</h3>
+      <p class="hint">${list.length === 1 ? t("We couldn't place its venue. Pick the nearest stop, or skip it.") : t("We couldn't place their venues. Pick the nearest stop for each, or skip it.")}</p>
+      <ul>
         ${list.map(
           (u) => html`<li key=${`${u.day}-${u.arriveByMin}-${u.module}`}>
-            <span>${`${DAYS[u.day]} ${clockMin(u.arriveByMin)} · ${u.module} @ ${u.venue}${u.offCampus ? t(' (off campus)') : ''}`}</span>
+            <span class="what"><strong>${`${u.module} @ ${u.venue}`}</strong><span>${`${DAYS[u.day]} ${clockMin(u.arriveByMin)}${u.offCampus ? t(' (off campus)') : ''}`}</span></span>
             <button type="button" class="link-btn" onClick=${() => onDone(u)}>${t('Skip')}</button>
             <${StopSelect}
               value=""
@@ -593,7 +685,7 @@ function Unresolved({ list, onDone }) {
           </li>`,
         )}
       </ul>
-    </div>
+    </section>
   `;
 }
 
@@ -645,19 +737,20 @@ function AddClass() {
     ${
       open &&
       html`<div class="group-body add-form" ref=${form}>
-      <form class="grid" onSubmit=${submit}>
-        <label>${t('Day')}
-          <select name="day" required value=${day} onChange=${(e) => setDay(e.currentTarget.value)}>
-            ${DAY_ORDER.map((d) => html`<option value=${String(d)} key=${d}>${FULL_DAYS[d]}</option>`)}
-          </select>
-        </label>
-        <label>${t('Starts')} <input name="start" type="time" required value=${start} onInput=${(e) => setStart(e.currentTarget.value)} /></label>
-        <label>${t('Ends')} <input name="end" type="time" ref=${endBox} value=${end} onInput=${(e) => {
+      <form class="add-grid" onSubmit=${submit}>
+        <div class="wide days">
+          <span class="sr-only" id="class-day">${t('Day')}</span>
+          <${Pills} name="day" labelledBy="class-day" value=${day} options=${DAY_ORDER.map((d) => [String(d), DAYS[d], null, FULL_DAYS[d]])} onChange=${setDay} />
+        </div>
+        <label class="boxed">${t('Starts')} <input name="start" type="time" required value=${start} onInput=${(e) => setStart(e.currentTarget.value)} /></label>
+        <label class="boxed"><span>${t('Ends')} <span class="optional">${t('optional')}</span></span><input name="end" type="time" ref=${endBox} value=${end} onInput=${(
+          e,
+        ) => {
           e.currentTarget.setCustomValidity('');
           setEnd(e.currentTarget.value);
         }} /></label>
-        <label class="wide">${t('Name')} <input name="label" maxlength=${limit('label', 60)} required placeholder=${t('e.g. Gym')} value=${label} onInput=${(e) => setLabel(e.currentTarget.value)} /></label>
-        <label class="wide">${t('Where')}
+        <label class="wide boxed">${t('Name')} <input name="label" maxlength=${limit('label', 60)} required placeholder=${t('e.g. Gym')} value=${label} onInput=${(e) => setLabel(e.currentTarget.value)} /></label>
+        <label class="wide boxed">${t('Where')}
           <${SearchBox}
             name="where"
             required
@@ -670,7 +763,7 @@ function AddClass() {
             onText=${() => (picked.current = null)}
           />
         </label>
-        <button type="submit" class="btn wide">${t('Add')}</button>
+        <button type="submit" class="btn accent wide">${t('Add')}</button>
       </form>
     </div>`
     }
@@ -829,12 +922,25 @@ const DEVICE_ICONS = {
   mac: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18"/>',
   watch: '<rect x="6.5" y="6.5" width="11" height="11" rx="3"/><path d="M9 6.5 9.5 3h5l.5 3.5M9 17.5l.5 3.5h5l.5-3.5"/>',
 };
+const APPS = [
+  ['Android', '/download/android', DEVICE_ICONS.phone],
+  ['Mac', '/download/mac', DEVICE_ICONS.mac],
+];
+const DOWNLOAD = '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>';
 export const deviceIcon = (d) => DEVICE_ICONS[d.watch ? 'watch' : d.platform] ?? DEVICE_ICONS.phone;
 
 export function Devices({ me }) {
   const version = useStore(lists);
   const [devices, setDevices] = useState(null);
   const [pairing, setPairing] = useState(null);
+  const pairCard = useRef(null);
+  const isPairing = pairing !== null;
+  useEffect(() => {
+    if (!isPairing) return;
+    pairCard.current?.scrollIntoView({ block: 'nearest' });
+    pairCard.current?.querySelector('h3').focus();
+  }, [pairing]);
+  const newCode = () => setPairing((n) => (n ?? 0) + 1);
   const load = async () => {
     const { devices: list } = await api('/api/me/devices');
     setDevices(list);
@@ -849,6 +955,23 @@ export function Devices({ me }) {
     return html`<div class="card"><p class="hint">${t('Add an email to back up your settings and use other devices.')}</p></div>`;
   return html`
     <div class="trips">
+      ${
+        isPairing &&
+        html`<section class="trips-group pair-group" ref=${pairCard}>
+        <div class="pair-head">
+          <h3 class="eyebrow" tabindex="-1">${t('Add a device')}</h3>
+          <button
+            type="button"
+            class="link-btn"
+            onClick=${() => {
+              setPairing(null);
+              focusSoon(() => document.querySelector('.add-device'));
+            }}
+          >${t('Done')}</button>
+        </div>
+        <div class="card"><${Pairing} key=${pairing} count=${devices?.length ?? 0} reload=${load} onAgain=${newCode} /></div>
+      </section>`
+      }
       ${
         devices?.length > 0 &&
         html`<${Group} title=${t('Your devices')}>
@@ -869,7 +992,7 @@ export function Devices({ me }) {
                     return toast(err.message, { error: true });
                   }
                   await load().catch(() => {});
-                  refocus(() => document.querySelector('.add-device'));
+                  refocus(() => document.querySelector('.add-device, .pair-head h3'));
                 }}
               >${t('Remove')}</button>
             </li>`,
@@ -877,17 +1000,23 @@ export function Devices({ me }) {
         </ul>
       <//>`
       }
-      <section class="trips-group">
-        <button type="button" class="btn wide add-device" onClick=${() => setPairing((n) => (n ?? 0) + 1)}>${t('Add a device')}</button>
-        <${Rich} as="p" class="hint group-hint" text=${t('<a href="/download/android">Android app</a> · <a href="/download/mac">Mac app</a>')} />
-        ${pairing && html`<div class="card"><${Pairing} key=${pairing} count=${devices?.length ?? 0} reload=${load} /></div>`}
-      </section>
+      ${!isPairing && html`<button type="button" class="btn accent wide add-device" onClick=${newCode}>${t('Add a device')}</button>`}
+      <${Group} title=${t('Get the app')}>
+        ${APPS.map(
+          ([name, href, icon]) => html`<a class="settings-row get-app" key=${name} href=${href}>
+            <span class="set-ico"><${Icon} paths=${icon} /></span>
+            <span class="row-text"><span class="row-title">${name}</span></span>
+            <${Icon} class="get-ico" paths=${DOWNLOAD} />
+          </a>`,
+        )}
+      <//>
     </div>
   `;
 }
 
-function Pairing({ count, reload }) {
+function Pairing({ count, reload, onAgain }) {
   const [state, setState] = useState({ text: '', hint: '' });
+  const [hasQr, setHasQr] = useState(true);
   const qr = useRef(null);
   useEffect(() => {
     let timer = null;
@@ -898,7 +1027,7 @@ function Pairing({ count, reload }) {
       try {
         made = await api('/api/me/pair-code', { method: 'POST' });
       } catch (err) {
-        setState({ text: '', hint: err.message });
+        if (!gone) setState({ text: '', hint: err.message, isOver: true });
         return;
       }
       if (gone) return;
@@ -910,15 +1039,15 @@ function Pairing({ count, reload }) {
         q.addData(link);
         q.make();
         qr.current.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
-      }
+      } else setHasQr(false);
       const before = await reload().catch(() => count);
       let done = false;
-      const end = (text, hint) => {
+      const end = (text, hint, isOver = false) => {
         done = true;
         clearInterval(timer);
         document.removeEventListener('visibilitychange', paired);
         if (qr.current) qr.current.replaceChildren();
-        setState({ text, hint });
+        setState({ text, hint, isOver, isPaired: !isOver });
       };
       const paired = async () => {
         if (done || gone || document.hidden) return;
@@ -931,15 +1060,12 @@ function Pairing({ count, reload }) {
       cleanup = () => document.removeEventListener('visibilitychange', paired);
       const tick = () => {
         const left = Math.max(0, Math.round((made.expires - serverNow()) / 1000));
-        if (!left) return end(t('Expired'), t('Get a new code to pair.'));
+        if (!left) return end(t('Expired'), t('Get a new code to pair.'), true);
         if (done) return;
         setState({
           code: made.code,
           text: `${made.code.slice(0, 3)} ${made.code.slice(3)}`,
-          hint: t(
-            "Scan with your phone's camera, or type the code in the app. Expires in {0}.",
-            `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`,
-          ),
+          hint: t('Expires in {0}', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`),
         });
         if (left % 4 === 0) paired();
       };
@@ -954,13 +1080,21 @@ function Pairing({ count, reload }) {
   }, []);
   return html`
     <div class="pairing">
-      <div class="qr" ref=${qr} role="img" aria-label=${t('QR code to pair a phone')}></div>
+      ${
+        !state.isOver &&
+        !state.isPaired &&
+        hasQr &&
+        html`<p class="pair-how">${t("Scan with the other device's camera")}</p>
+      <div class="qr" ref=${qr} role="img" aria-label=${t('QR code to pair a phone')}></div>`
+      }
       ${
         state.code
-          ? html`<p class="flaps" role="img" aria-label=${state.text}>${[...state.code].map((c, i) => html`<span class="flap" key=${i}>${c}</span>`)}</p>`
-          : html`<p class="code">${state.text}</p>`
+          ? html`<p class="pair-or">${hasQr ? t('or type this code in the app') : t('Type this code in the app')}</p>
+      <p class="flaps" role="img" aria-label=${state.text}>${[...state.code].map((c, i) => html`<span class="flap" key=${i}>${c}</span>`)}</p>`
+          : state.text && html`<p class="pair-end">${state.text}</p>`
       }
-      <p class="hint">${state.hint || t("Scan with your phone's camera, or type the code in the app.")}</p>
+      ${state.hint && html`<p class="hint">${state.hint}</p>`}
+      ${state.isOver && html`<button type="button" class="btn accent" onClick=${onAgain}>${t('New code')}</button>`}
     </div>
   `;
 }
@@ -1169,7 +1303,7 @@ function Keys() {
           }}
         >
           <input name="name" class="keys-name" maxlength="40" required placeholder=${t("What it's for, e.g. My script")} aria-label=${t('Key name')} value=${name} onInput=${(e) => setName(e.currentTarget.value)} />
-          <button type="submit" class="btn small">${t('Create')}</button>
+          <button type="submit" class="btn small ghost">${t('Create')}</button>
         </form>
         ${
           made &&
@@ -1179,7 +1313,7 @@ function Keys() {
             <code>${made}</code>
             <button
               type="button"
-              class="btn small"
+              class="btn small ghost"
               onClick=${async () => {
                 try {
                   await navigator.clipboard.writeText(made);
@@ -1303,7 +1437,7 @@ export function Feedback({ me, onAddEmail }) {
           <span class=${`compose-count${note.length >= NOTE_WARN ? ' near' : ''}`} aria-live=${note.length >= NOTE_WARN ? 'polite' : 'off'}>
             ${`${note.length} / ${NOTE_MAX}`}
           </span>
-          <button type="submit" class="btn small" disabled=${sending || !note.trim()}>${t('Send')}</button>
+          <button type="submit" class="btn small accent" disabled=${sending || !note.trim()}>${t('Send')}</button>
         </div>
       </div>
       <p class="hint compose-msg" role="status">${msg}</p>
