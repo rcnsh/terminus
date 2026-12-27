@@ -330,7 +330,6 @@ window.TERMINUS_ZH = {
     '我们会发送验证码给你。你的设置会保留。如果此邮箱已有账户，你将切换到该账户。',
   'Wed': '周三',
   'Wednesday': '星期三',
-  'Welcome': '欢迎',
   'Welcome to terminus': '欢迎使用 terminus',
   "What it's for, e.g. My script": '用途，例如：我的脚本',
   'When to leave, in the menu bar. Click for the whole trip, your favourites, or anywhere else on campus.':
@@ -575,6 +574,9 @@ window.TERMINUS_ZH = {
   '~11<small> min</small>': '~11<small> 分钟</small>',
   'No account or password to set up.': '不需要注册账户或设置密码。',
   'Open NUSMods': '打开 NUSMods',
+  'Paste': '粘贴',
+  'Copy the link in NUSMods first.': '请先在 NUSMods 中复制链接。',
+  "Couldn't paste. Press and hold the box to paste the link.": '无法粘贴。请长按输入框来粘贴链接。',
   'Paste your NUSMods share link.': '粘贴你的 NUSMods 分享链接。',
   'Your stop and pace': '你的车站和步速',
   'Pick where you live and how fast you walk.': '选好你住在哪里、走路多快。',

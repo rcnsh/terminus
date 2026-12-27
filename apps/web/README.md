@@ -70,12 +70,13 @@ off. For the form or step, `ghostOf` copies it just before Preact replaces
 it and the copy goes on `body`. For the map's sheet, `sink` makes its own
 as Preact takes the sheet out.
 
-**The setup card.** Steps sit in a card, so its frame fades in over 200 ms
-from 180. When the next step is taller or shorter, the height changes over
-380 ms (in-out) with the buttons riding the bottom edge. A step change
-during that restarts from the height reached. The next step's buttons land
-where the last one's were. Ignore taps for 300 ms, or the second tap of a
-double tap could skip a step or end setup.
+**Setup's buttons.** Under 600 wide they stick to the bottom of the window,
+as on the phones. From 600 they follow the step, so a taller or shorter
+one moves them over 380 ms (in-out) from where they were. A step's page is
+drawn anew, so `buttonsOf` measures the old buttons and `stepArrives`
+animates from their place, width and colours. The new step starts at the top
+of the page, and the copy of the old one is placed as if already there. Ignore taps for 300 ms, or
+the second tap of a double tap could skip a step or end setup.
 
 **From setup to Now.** This crosses to another page. Account leaves
 `terminus.arriving` in the tab's `sessionStorage`, read once and good for

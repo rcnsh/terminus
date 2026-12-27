@@ -15,7 +15,7 @@ import {
   stopName,
   toast,
 } from './profile.js';
-import { CLOCKS, StopSelect, locateStop } from './settings-pages.js';
+import { CLOCKS, DAYS, StopSelect, Unresolved, clockMin, locateStop } from './settings-pages.js';
 
 const EXIT_MS = 200;
 const DOUBLE_TAP_MS = 300;
@@ -24,25 +24,28 @@ const LEAVE_SHOWS_MS = 150;
 const WAIT_SHOWS_MS = 3_000;
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-const STEPS = [Welcome, TimetableStep, Home, Apps];
+const STEPS = [Welcome, Home, TimetableStep, Apps];
 
 const shown = (err) => Object.assign(err, { shown: true });
 const quietly = (work) => work.catch((err) => err.shown || toast(err.message, { error: true }));
 
-const blocksOf = (card) => [...card.children].filter((el) => !el.matches('.ob-actions') && el.offsetHeight > 0);
+const lookOf = (button) => {
+  const { backgroundColor, color, borderTopColor } = getComputedStyle(button);
+  return { backgroundColor, color, borderColor: borderTopColor };
+};
+
+const blocksOf = (page) => [...page.children].filter((el) => !el.matches('.ob-actions') && el.offsetHeight > 0);
 
 function setupArrives(section) {
   const line = section.querySelector('.ob-line');
-  const card = section.querySelector('.ob-card');
+  const page = section.querySelector('.ob-page');
   const fade = { opacity: [0, 1] };
   move(line, { transform: ['scaleX(0)', 'none'] }, { lasts: 460, starts: 180, pseudo: '::before' });
   moveEach(line.querySelectorAll('.ob-stop'), arriving(0, 0, 0.6), { lasts: 260, starts: 300, gap: 80 });
   moveEach(line.querySelectorAll('.ob-name'), fade, { lasts: 220, starts: 220, gap: 80 });
-  move(section.querySelector('.ob-count'), fade, { lasts: 220, starts: 220 });
   move(section.querySelector('.ob-top .link-btn'), fade, { lasts: 220, starts: 320 });
-  move(card, fade, { lasts: 200, starts: 180 });
-  moveEach(blocksOf(card), arriving(56), { lasts: 420, starts: 270, gap: 45 });
-  move(card.querySelector('.ob-actions'), arriving(0, 24), { lasts: 380, starts: 320 });
+  moveEach(blocksOf(page), arriving(56), { lasts: 420, starts: 270, gap: 45 });
+  move(page.querySelector('.ob-actions'), arriving(0, 24), { lasts: 380, starts: 320 });
 }
 
 export function signInLeaves() {
@@ -66,18 +69,20 @@ export function signInLeaves() {
   else ghost.remove();
 }
 
-function stepLeaves(card, d, losesBack) {
-  if (!card?.animate || reducedMotion()) return;
-  const box = card.getBoundingClientRect();
-  const ghost = ghostOf(card);
+function stepLeaves(page, d, losesBack) {
+  if (!page?.animate || reducedMotion()) return;
+  const box = page.getBoundingClientRect();
+  const barTop = page.querySelector('.ob-actions').getBoundingClientRect().top;
+  const ghost = ghostOf(page);
   ghost.classList.add('ob-ghost');
   Object.assign(ghost.style, {
-    top: `${box.top + window.scrollY}px`,
+    top: `${box.top}px`,
     left: `${box.left + window.scrollX}px`,
     width: `${box.width}px`,
-    height: `${box.height}px`,
+    height: `${Math.min(box.bottom, window.innerHeight) - box.top}px`,
   });
   const actions = ghost.querySelector('.ob-actions');
+  actions.style.top = `${barTop - box.top}px`;
   const back = losesBack ? actions?.querySelector('.ob-back') : null;
   for (const el of actions?.children ?? []) if (el !== back) el.style.visibility = 'hidden';
   document.body.append(ghost);
@@ -89,21 +94,25 @@ function stepLeaves(card, d, losesBack) {
   whenStill(played).then(() => ghost.remove());
 }
 
-function stepArrives(card, { d, height, hadBack }, resizing) {
-  const actions = card.querySelector('.ob-actions');
-  resizing.current?.cancel();
-  resizing.current = null;
-  moveEach(blocksOf(card), arriving(72 * d), { lasts: 400, starts: 50, gap: 45 });
-  const grown = card.offsetHeight - height;
-  if (grown) {
-    resizing.current = move(
-      card,
-      { height: [`${height}px`, `${card.offsetHeight}px`], overflow: ['clip', 'clip'] },
-      { lasts: 380, curve: IN_OUT, keeps: 'none' },
-    );
-    move(actions, { transform: [`translateY(${-grown}px)`, 'none'] }, { lasts: 380, curve: IN_OUT });
-  }
-  if (!hadBack) move(actions?.querySelector('.ob-back'), arriving(-12), { lasts: 260 });
+function buttonsOf(page) {
+  const actions = page.querySelector('.ob-actions');
+  const next = actions.querySelector('.ob-next');
+  return { top: actions.getBoundingClientRect().top, left: next.getBoundingClientRect().left, look: lookOf(next) };
+}
+
+function stepArrives(page, { d, buttons, hadBack }) {
+  const actions = page.querySelector('.ob-actions');
+  const next = actions.querySelector('.ob-next');
+  const now = buttonsOf(page);
+  moveEach(blocksOf(page), arriving(72 * d), { lasts: 400, starts: 50, gap: 45 });
+  const risen = buttons.top - now.top;
+  if (risen) move(actions, { transform: [`translateY(${risen}px)`, 'none'] }, { lasts: 380, curve: IN_OUT });
+  const widened = buttons.left - now.left;
+  if (widened) move(next, { marginLeft: [`${widened}px`, '0px'] }, { lasts: 260 });
+  const looks = Object.keys(now.look).filter((key) => now.look[key] !== buttons.look[key]);
+  if (looks.length)
+    move(next, Object.fromEntries(looks.map((key) => [key, [buttons.look[key], now.look[key]]])), { lasts: 200, curve: 'ease' });
+  if (!hadBack) move(actions.querySelector('.ob-back'), arriving(-12), { lasts: 260 });
 }
 
 export function Onboarding({ onDone, account = { status: 'ready' }, ready = async () => {}, arriving: fromSignIn = false }) {
@@ -114,12 +123,13 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   const [needing, setNeeding] = useState(0);
   const [isLong, setLong] = useState(false);
   const ending = useRef(false);
-  const card = useRef(null);
+  const page = useRef(null);
   const section = useRef(null);
   const stepped = useRef(null);
-  const resizing = useRef(null);
   const justStepped = useRef(false);
   const said = useRef(null);
+  const [plan, setPlan] = useState(planSaved);
+  const importing = useRef(false);
   const { n } = step;
   const shownStep = useRef(n);
   shownStep.current = n;
@@ -171,8 +181,8 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   };
 
   const go = (to, d) => {
-    stepped.current = { d, height: card.current?.offsetHeight ?? 0, hadBack: n > 0 };
-    stepLeaves(card.current, d, to === 0);
+    stepped.current = { d, buttons: buttonsOf(page.current), hadBack: n > 0 };
+    stepLeaves(page.current, d, to === 0);
     justStepped.current = true;
     setTimeout(() => (justStepped.current = false), DOUBLE_TAP_MS);
     setStep({ n: to, dir: d });
@@ -191,6 +201,9 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
     waitForAccount,
     saysWait,
     said,
+    plan,
+    changePlan: (change) => setPlan((was) => ({ ...was, ...change })),
+    importing,
     isStarting: startedBy === 'last',
     saysStarting: isSlow && startedBy === 'last',
     trouble:
@@ -205,12 +218,12 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   useLayoutEffect(() => {
     const from = stepped.current;
     stepped.current = null;
-    if (from && card.current) stepArrives(card.current, from, resizing);
+    window.scrollTo({ top: 0 });
+    if (from && page.current) stepArrives(page.current, from);
   }, [n]);
 
   useEffect(() => {
-    card.current?.querySelector('h1')?.focus({ preventScroll: true });
-    window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+    page.current?.querySelector('h1')?.focus({ preventScroll: true });
   }, [n]);
 
   useLayoutEffect(() => {
@@ -235,19 +248,18 @@ export function Onboarding({ onDone, account = { status: 'ready' }, ready = asyn
   return html`
     <section ref=${section} class=${`onboard${leaving ? ' leaving' : ''}${isSlow ? ' starting' : ''}`} aria-busy=${startedBy ? 'true' : undefined}>
       <div class="ob-top">
-        <span class="ob-count">${n ? t('Step {0} of {1}', n, STEPS.length - 1) : t('Welcome')}</span>
+        <${StepLine} n=${n} />
         <button type="button" class=${startedBy === 'skip' ? 'link-btn is-starting' : 'link-btn'} disabled=${Boolean(startedBy)} onClick=${() => quietly(finish('skip'))}>${isSlow && startedBy === 'skip' ? t('Starting…') : t('Skip setup')}</button>
       </div>
-      <${StepLine} n=${n} />
       <p class="ob-wait hint" role="status" hidden=${!saysWhy}>${saysWhy ? t('Still making your account…') : ''}</p>
-      <div class="ob-card" ref=${card} inert=${Boolean(startedBy)}>
+      <div class="ob-page" ref=${page} inert=${Boolean(startedBy)}>
         <${Step} key=${n} nav=${nav} />
       </div>
     </section>
   `;
 }
 
-const STOPS = () => [t('Classes'), t('Your stop'), t('Apps')];
+const STOPS = () => [t('Your stop'), t('Classes'), t('Apps')];
 
 function StepLine({ n }) {
   const stops = STOPS();
@@ -263,22 +275,20 @@ function Heading({ text, sub }) {
   return html`<h1 tabindex="-1">${text}</h1>${sub && html`<p class="ob-sub">${sub}</p>`}`;
 }
 
-function Actions({ nav, next = t('Continue'), skip, onNext }) {
+function Actions({ nav, next = t('Continue'), isLater = false, onNext }) {
   const [busy, setBusy] = useState(false);
   const label = useRef(null);
   useLayoutEffect(() => {
     if (nav.said.current !== null && nav.said.current !== next) move(label.current, { opacity: [0, 1] }, { lasts: 200, curve: 'ease' });
     nav.said.current = next;
-  }, []);
+  }, [next]);
   return html`
     ${nav.trouble}
     <div class="ob-actions">
-      ${nav.back && html`<button type="button" class="btn ghost ob-back" onClick=${nav.back}>${t('Back')}</button>`}
-      <span class="ob-grow"></span>
-      ${skip && html`<button type="button" class="link-btn" onClick=${() => nav.isSecondTap() || quietly(nav.next())}>${skip}</button>`}
+      ${nav.back && html`<button type="button" class="link-btn ob-back" onClick=${nav.back}>${t('Back')}</button>`}
       <button
         type="button"
-        class=${nav.isStarting ? 'btn accent is-starting' : 'btn accent'}
+        class=${`btn ob-next ${isLater ? 'ghost' : 'accent'}${nav.isStarting ? ' is-starting' : ''}`}
         disabled=${busy}
         onClick=${async () => {
           if (nav.isSecondTap()) return;
@@ -299,7 +309,6 @@ function Welcome({ nav }) {
   const [picked, setPicked] = useState(null);
   const shown = picked ?? (browserHour12() ? '12' : '24');
   return html`
-    <img class="ob-mark" src="/assets/mark.svg" alt="" />
     <${Heading} text=${t('Welcome to terminus')} sub=${t('It tells you when to leave for class, and which bus to catch.')} />
     <fieldset class="theme-choice ob-clock">
       <legend>${t('Show times as')}</legend>
@@ -316,43 +325,129 @@ function Welcome({ nav }) {
   `;
 }
 
+const nusmodsLink = (text) => /https?:\/\/(?:www\.)?nusmods\.com\/\S+/i.exec(text)?.[0] ?? null;
+
+function planSaved() {
+  const { trips = [], share } = profile.get() ?? {};
+  return { share: share ?? '', imported: trips.length ? (share ?? '') : null, isImporting: false, unresolved: [] };
+}
+
 function TimetableStep({ nav }) {
-  const p = profile.get();
-  const [share, setShare] = useState(p.share ?? '');
-  const trips = p.trips?.length ?? 0;
-  const [imported, setImported] = useState(trips > 0);
-  const [msg, setMsg] = useState(trips ? (trips === 1 ? t('1 class already imported.') : t('{0} classes already imported.', trips)) : '');
-  const doImport = async () => {
-    setMsg(t('Importing…'));
-    await nav.waitForAccount();
-    const r = await importTimetable(share.trim());
-    setImported(true);
-    const n = r.profile.trips.length;
-    const text = n === 1 ? t('Imported 1 class for {0}.', r.term) : t('Imported {0} classes for {1}.', n, r.term);
-    setMsg(text);
-    toast(text);
+  const { trips = [], manual = [] } = useStore(profile);
+  const { plan, changePlan, importing } = nav;
+  const { share, imported, isImporting, unresolved } = plan;
+  const [msg, setMsg] = useState(null);
+  const box = useRef(null);
+  const field = useRef(null);
+  const status = useRef(null);
+  const isHere = useRef(true);
+  useEffect(() => () => void (isHere.current = false), []);
+  const typed = share.trim();
+  const isReady = imported !== null && typed === imported;
+  const classes = [...trips, ...manual];
+
+  const change = (text) => {
+    changePlan({ share: text });
+    setMsg(null);
   };
+  const runImport = async (link) => {
+    if (importing.current || !link || link === imported) return;
+    importing.current = true;
+    changePlan({ isImporting: true });
+    setMsg(null);
+    try {
+      await nav.waitForAccount();
+      const { term, profile: doc, unresolved: left = [] } = await importTimetable(link);
+      const n = doc.trips.length;
+      const text = n === 1 ? t('Imported 1 class for {0}.', term) : t('Imported {0} classes for {1}.', n, term);
+      changePlan({ share: link, imported: link, unresolved: left });
+      if (!isHere.current) return toast(text);
+      const hadFocus = field.current?.contains(document.activeElement);
+      setMsg({ text });
+      if (hadFocus) status.current.focus();
+    } catch (err) {
+      if (err.shown) return;
+      if (isHere.current) setMsg({ text: err.message, isError: true });
+      else toast(err.message, { error: true });
+    } finally {
+      importing.current = false;
+      changePlan({ isImporting: false });
+    }
+  };
+  const take = (link) => {
+    change(link);
+    runImport(link);
+  };
+  const paste = async () => {
+    try {
+      const link = nusmodsLink(await navigator.clipboard.readText());
+      if (link) return take(link);
+      setMsg({ text: t('Copy the link in NUSMods first.') });
+    } catch {
+      setMsg({ text: t("Couldn't paste. Press and hold the box to paste the link.") });
+    }
+    box.current?.focus();
+  };
+  const already = trips.length === 1 ? t('1 class already imported.') : t('{0} classes already imported.', trips.length);
+  const said = msg ?? (isReady ? { text: already } : null);
+  const look = said?.isError ? 'form-error' : isReady && classes.length ? 'ob-done' : 'hint';
+  const canPaste = Boolean(navigator.clipboard?.readText);
   return html`
     <${Heading} text=${t('Your timetable')} sub=${t('Paste your NUSMods share link.')} />
-    <label for="ob-share">${t('NUSMods share link')}</label>
-    <input id="ob-share" type="url" placeholder="https://nusmods.com/timetable/sem-1/share?…" value=${share} onInput=${(e) => setShare(e.currentTarget.value)} />
-    <p class="hint">${t('In NUSMods: Timetable, then Share/Sync, then Copy link.')}</p>
-    <div class="ob-open"><a class="btn small ghost" href="https://nusmods.com/timetable" target="_blank" rel="noopener">${t('Open NUSMods')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg></a></div>
-    <p class="hint" role="status">${msg}</p>
-    <${Actions}
-      nav=${nav}
-      skip=${t("I'll do this later")}
-      onNext=${async () => {
-        if (share.trim() && (!imported || share.trim() !== profile.get().share)) {
-          try {
-            await doImport();
-          } catch (err) {
-            setMsg(err.shown ? '' : err.message);
-            throw err;
-          }
-        }
-      }}
-    />
+    <div class="ob-field" ref=${field}>
+      <label for="ob-share">${t('NUSMods share link')}</label>
+      <input
+        id="ob-share"
+        ref=${box}
+        type="url"
+        autocomplete="off"
+        placeholder="https://nusmods.com/timetable/…"
+        value=${share}
+        readonly=${isImporting}
+        onInput=${(e) => change(e.currentTarget.value)}
+        onKeyDown=${(e) => e.key === 'Enter' && runImport(typed)}
+        onPaste=${(e) => {
+          const link = nusmodsLink(e.clipboardData?.getData('text') ?? '');
+          if (!link || isImporting) return;
+          e.preventDefault();
+          take(link);
+        }}
+      />
+      ${!typed && canPaste && html`<button type="button" class="btn small" onClick=${paste}>${t('Paste')}</button>`}
+      ${typed && !isReady && html`<button type="button" class="btn small" aria-disabled=${isImporting ? 'true' : undefined} onClick=${() => runImport(typed)}>${isImporting ? t('Importing…') : t('Import')}</button>`}
+    </div>
+    <p class=${look} role="status" tabindex="-1" ref=${status}>${said?.text ?? ''}</p>
+    ${
+      isReady
+        ? html`${unresolved.length > 0 && html`<div class="ob-unresolved"><${Unresolved} list=${unresolved} onDone=${(u) => changePlan({ unresolved: unresolved.filter((x) => x !== u) })} /></div>`}
+    <${Week} classes=${classes} />`
+        : html`<p class="hint ob-how">${t('In NUSMods: Timetable, then Share/Sync, then Copy link.')}</p>
+    <div class="ob-open"><a class="btn small ghost" href="https://nusmods.com/timetable" target="_blank" rel="noopener">${t('Open NUSMods')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg></a></div>`
+    }
+    <${Actions} nav=${nav} next=${isReady ? t('Continue') : t("I'll do this later")} isLater=${!isReady} />
+  `;
+}
+
+const ROW_GAP_MS = 45;
+const fromMonday = (day) => (day + 6) % 7;
+
+function Week({ classes }) {
+  useStore(campus);
+  const rows = [...classes].sort((a, b) => fromMonday(a.day) - fromMonday(b.day) || a.arriveByMin - b.arriveByMin);
+  return html`
+    <ul class="ob-week">
+      ${rows.map(
+        (
+          c,
+          i,
+        ) => html`<li key=${i} class=${rows[i - 1]?.day === c.day ? 'same-day' : ''} style=${{ animationDelay: `${i * ROW_GAP_MS}ms` }}>
+          <span class="ob-day">${DAYS[c.day]}</span>
+          <span class="ob-at">${clockMin(c.arriveByMin)}</span>
+          <span class="ob-class"><strong>${c.label}</strong>${c.venue && !c.label.includes(c.venue) && html`<span class="hint">${c.venue}</span>`}</span>
+          <span class="ob-chip">${stopName(c.to)}</span>
+        </li>`,
+      )}
+    </ul>
   `;
 }
 
@@ -398,6 +493,13 @@ function Home({ nav }) {
   );
   const [mode, setMode] = useState(picked ? 'hall' : current.length ? 'off' : null);
   const [pickedHere, setPickedHere] = useState(false);
+  const picker = useRef(null);
+  const firstMode = useRef(mode);
+  useEffect(() => {
+    if (mode === firstMode.current) return;
+    firstMode.current = null;
+    picker.current?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  }, [mode]);
   const [msg, setMsg] = useState('');
   const range = limit('homeWalkMin', { min: 0, max: 30 });
   const stopsMax = limit('homeStops', 3);
@@ -419,7 +521,7 @@ function Home({ nav }) {
   const first = common[0]?.code ?? tiles[0]?.code ?? 'more';
   const tabStop = (key) => (key === (chosen ?? first) ? 0 : -1);
   const tile = (r) =>
-    html`<${Tile} key=${r.code} on=${mode === 'hall' && picked === r} tab=${tabStop(r.code)} onClick=${() => pick(r)}><strong>${r.name}</strong><//>`;
+    html`<${Tile} key=${r.code} on=${mode === 'hall' && picked === r} tab=${tabStop(r.code)} onClick=${() => pick(r)}><strong>${r.name}</strong><span class="hint">${`${stopName(r.stops[0])} · `}<span class="ob-walk">${t('{0} min walk', r.walkMin)}</span></span><//>`;
   const asSaved = picked && !pickedHere && [...picked.stops].sort().join() === [...current].sort().join();
   const pickedStops = asSaved ? current : picked?.stops;
   const yours = picked ? pickedStops : stop ? [stop] : [];
@@ -444,7 +546,7 @@ function Home({ nav }) {
     }
     ${
       mode === 'more' &&
-      html`<label for="ob-residence">${t('Where do you live?')}</label>
+      html`<label for="ob-residence" ref=${picker}>${t('Where do you live?')}</label>
       <select id="ob-residence" value=${picked?.code ?? ''} onChange=${(e) => pick(residences.find((x) => x.code === e.currentTarget.value) ?? null)}>
         <option value="">${t('Choose')}</option>
         <${ResidenceOptions} residences=${residences} />
@@ -452,7 +554,7 @@ function Home({ nav }) {
     }
     ${
       mode === 'off' &&
-      html`<label for="ob-stop">${t('Home stop')}</label>
+      html`<label for="ob-stop" ref=${picker}>${t('Home stop')}</label>
       <${StopSelect} id="ob-stop" aria-label=${t('Home stop')} value=${stop} onChange=${setStop} blank=${t('Choose a stop')} />
       <button type="button" class="link-btn locate" onClick=${locate}>${t('Pick the stop nearest me')}</button>`
     }

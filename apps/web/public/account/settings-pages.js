@@ -36,7 +36,7 @@ import { SearchBox } from './search-box.js';
 import { Band } from './sky.js';
 import { pickedStop } from './search.js';
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => t(d));
+export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => t(d));
 const FULL_DAYS = [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
@@ -560,7 +560,7 @@ function UsualRow({ u }) {
   `;
 }
 
-function Unresolved({ list, onDone }) {
+export function Unresolved({ list, onDone }) {
   return html`
     <div>
       <p class="warn-text">

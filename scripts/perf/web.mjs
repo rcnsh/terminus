@@ -183,7 +183,7 @@ class Visits {
 }
 
 const TAB = (id) => `.tabbar [data-tab="${id}"]`;
-const CONTINUE = '.ob-actions .btn.accent';
+const CONTINUE = '.ob-actions .ob-next';
 
 async function landing(v) {
   await v.freshPage();
@@ -216,8 +216,8 @@ async function firstRun(v) {
   await v.take('P1', async () => {
     if (v.noFix) await start();
     waits.welcome = await v.tap(CONTINUE, ['step1']);
-    waits.timetable = await v.tap(CONTINUE, ['step2']);
-    waits.home = await v.tap(CONTINUE, ['step3']);
+    waits.home = await v.tap(CONTINUE, ['step2']);
+    waits.timetable = await v.tap(CONTINUE, ['step3']);
     waits.finish = await v.tap(CONTINUE, ['card'], 'onboarding_first_card');
     const sum = (field) => Object.values(waits).reduce((total, wait) => total + wait[field], 0);
     return {
