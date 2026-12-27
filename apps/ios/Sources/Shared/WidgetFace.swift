@@ -274,7 +274,13 @@ enum WidgetTiming {
     }
 
     static func nextRefreshAt(_ a: NextAnswer, fetchedAt: Date, now: Date) -> Date {
-        serverRefreshAt(a, now: now) ?? max(fetchedAt.addingTimeInterval(fallback), now.addingTimeInterval(minLocalGap))
+        let next = serverRefreshAt(a, now: now) ?? max(fetchedAt.addingTimeInterval(fallback), now.addingTimeInterval(minLocalGap))
+        guard let gone = goneAt(a), gone > now else { return next }
+        return min(next, max(gone, now.addingTimeInterval(minGap)))
+    }
+
+    static func goneAt(_ a: NextAnswer) -> Date? {
+        a.saidAt.flatMap(OfflineDay.midnight(after:))?.addingTimeInterval(1)
     }
 
     static func due(_ a: NextAnswer?, fetchedAt: Date?, now: Date) -> Bool {
@@ -297,7 +303,8 @@ enum WidgetTiming {
     }
 
     static func redraws(_ a: NextAnswer, now: Date, until: Date) -> [Date] {
-        var out = [a.nextChange, a.staleAt, a.mode == "rest" ? nil : a.leaveAt, a.departure, a.card?.journey?.boardDate].compactMap { $0 }
+        var out = [a.nextChange, a.staleAt, a.mode == "rest" ? nil : a.leaveAt, a.departure, a.card?.journey?.boardDate, goneAt(a)]
+            .compactMap { $0 }
         if a.phase == "riding", let ride = a.card?.ride {
             let n = ride.stops.count - 1
             let span = ride.arriveAt.timeIntervalSince(ride.boardAt)

@@ -214,6 +214,20 @@ func nextGoldens() -> [String] {
         }
     }
 
+    @Test func anEveningsCardIsRedrawnJustAfterMidnight() throws {
+        let data = try Data(contentsOf: fixtures.appendingPathComponent("answers/sgt-midnight.json"))
+        var raw = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        raw["asOf"] = "2026-08-27T15:30:00Z"
+        let a = try NextAnswer.decode(JSONSerialization.data(withJSONObject: raw))
+        let now = try #require(a.saidAt)
+        let midnight = try #require(parseISODate("2026-08-27T16:00:00Z"))
+        let first = try #require(Glance.redraws(a, now: now, until: now.addingTimeInterval(6 * 3_600)).first)
+        #expect(first > midnight && first <= midnight.addingTimeInterval(2))
+        let empty = Glance.of(paired: true, answer: nil, error: nil, now: now)
+        #expect(Glance.of(paired: true, answer: a, error: nil, now: now) != empty)
+        #expect(Glance.of(paired: true, answer: a, error: nil, now: first) == empty)
+    }
+
     @Test func theSmartStackWantsItNearLeaving() throws {
         let (a, now) = try golden("class-bus")
         #expect(Glance.relevance(paired: true, answer: a, now: now) == 0.8)

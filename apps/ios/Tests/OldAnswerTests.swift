@@ -98,6 +98,27 @@ private let noDeparture = ["heat-walk", "after-last-bus", "feed-down", "zh/heat-
     }
 }
 
+@Test func anEveningsCardIsRedrawnAndAskedForAgainJustAfterMidnight() throws {
+    let data = try Data(contentsOf: fixtures.appendingPathComponent("answers/sgt-midnight.json"))
+    var raw = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    raw["asOf"] = "2026-08-27T15:30:00Z"
+    let a = try NextAnswer.decode(JSONSerialization.data(withJSONObject: raw))
+    let now = try #require(a.saidAt)
+    let midnight = try #require(parseISODate("2026-08-27T16:00:00Z"))
+    let first = try #require(WidgetTiming.redraws(a, now: now, until: now.addingTimeInterval(6 * 3_600)).min())
+    #expect(first > midnight && first <= midnight.addingTimeInterval(2))
+    func headline(at t: Date) -> String {
+        WidgetFace.of(paired: true, mode: .timetable, answer: a, error: nil, offline: nil, now: t).headline
+    }
+    #expect(headline(at: now) != L("Loading…"))
+    #expect(headline(at: first) == L("Loading…"))
+    #expect(WidgetTiming.nextRefreshAt(a, fetchedAt: now, now: now) == first)
+    let late = midnight.addingTimeInterval(-5)
+    #expect(WidgetTiming.nextRefreshAt(a, fetchedAt: late, now: late) == late.addingTimeInterval(WidgetTiming.minGap))
+    let after = midnight.addingTimeInterval(60)
+    #expect(WidgetTiming.nextRefreshAt(a, fetchedAt: now, now: after) == a.staleAt)
+}
+
 @Test func anOldCardNamesTheRefreshButtonOnlyWhereThereIsOne() throws {
     for name in ["class-bus", "place"] {
         let (a, _) = try golden(name)
