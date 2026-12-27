@@ -143,14 +143,16 @@ private struct HeadWords: View {
     var body: some View {
         if v.error == WidgetFace.updating {
             small(L("Updating…"), inks.muted, 12)
-        } else if let e = v.error, !v.shown.isEmpty {
-            small(e, inks.late, 12)
-        } else if v.old, let at = v.fetchedAt {
-            small(L("Times may be old · %@", v.clock(at)), inks.late, 12)
+        } else if let warning = v.warning {
+            small(warning, inks.late, 12)
         } else if let first = v.first {
-            HStack(spacing: 0) {
-                NowClock(inks: inks)
-                if walk { small(" · " + NearbyModel.walk(first), inks.muted, 12) }
+            if #available(iOS 18, *) {
+                HStack(spacing: 0) {
+                    NowClock(inks: inks)
+                    if walk { small(" · " + NearbyModel.walk(first), inks.muted, 12) }
+                }
+            } else if v.beside == nil {
+                small(NearbyModel.walk(first), inks.muted, 12)
             }
         } else {
             small(L("Nearby"), inks.muted, 12)
@@ -158,15 +160,19 @@ private struct HeadWords: View {
     }
 }
 
+@available(iOS 18, *)
 struct NowClock: View {
     let inks: Inks
 
+    private var time: Date.FormatStyle {
+        let locale = Locale(identifier: (Lang.zh ? "zh-Hans" : "en") + (Clock.hour12 ? "-u-hc-h12" : "-u-hc-h23"))
+        return Date.FormatStyle(locale: locale, timeZone: .campus).hour().minute()
+    }
+
     var body: some View {
-        (Text(verbatim: L("Now") + " ").foregroundColor(inks.muted) + Text(Date(), style: .time).foregroundColor(inks.ink))
+        (Text(verbatim: L("Now") + " ").foregroundColor(inks.muted) + Text(.currentDate, format: time).foregroundColor(inks.ink))
             .font(.system(size: 12, weight: .medium))
             .lineLimit(1)
-            .environment(\.timeZone, .campus)
-            .environment(\.locale, Locale(identifier: (Lang.zh ? "zh-Hans" : "en") + (Clock.hour12 ? "-u-hc-h12" : "-u-hc-h23")))
     }
 }
 
@@ -558,7 +564,8 @@ private struct NearbyRectangular: View {
     var body: some View {
         let buses = v.buses
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: v.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+            Text(verbatim: (v.problem == nil ? v.warning : nil) ?? v.title).font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
             if let problem = v.problem {
                 Text(verbatim: problem).font(.system(size: 14, weight: .medium)).lineLimit(2)
             } else {
@@ -567,6 +574,7 @@ private struct NearbyRectangular: View {
                         Text(verbatim: busMark(b.svc, paid: b.paid)).font(.system(size: 12, weight: .heavy)).padding(.horizontal, 4)
                             .background(RoundedRectangle(cornerRadius: 4).strokeBorder(lineWidth: 1))
                         Text(verbatim: v.timeText(b)).font(.system(size: 15, weight: .bold)).monospacedDigit()
+                            .foregroundStyle(v.old && !b.first ? .secondary : .primary)
                         if b.first {
                             Text(verbatim: v.firstLabel(b)).font(.system(size: 12)).lineLimit(1)
                         } else if let left = v.minutes(b) {

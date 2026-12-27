@@ -45,9 +45,43 @@ private let noDeparture = ["heat-walk", "after-last-bus", "feed-down", "zh/heat-
         #expect(f.road == Road(), "\(name)")
         let fresh = WidgetFace.of(paired: true, mode: .timetable, answer: a, error: nil, offline: nil, now: stale.addingTimeInterval(-1))
         #expect(fresh.leg != nil, "\(name)")
+        #expect(ride.color != nil && fresh.leg?.color == ride.color, "\(name)")
+        #expect(fresh.road.bus?.color == ride.color.flatMap(hexRGB), "\(name)")
         let said = Spoken.summary(a, now: stale)
         #expect(said.contains(L("These times are old")), "\(said)")
         #expect(!said.contains(campusTime(ride.arriveAt)), "\(said)")
         if let phase = a.card?.phaseText { #expect(!said.contains(phase), "\(said)") }
     }
+}
+
+@Test func theInlineWidgetDropsAnOldGlance() throws {
+    let (a, now) = try golden("class-bus")
+    let glance = try #require(a.card?.glance)
+    let face = WidgetFace(headline: "Leave by ~14:00")
+    #expect(face.inline(a, now: now) == glance)
+    #expect(face.inline(a, now: try #require(a.staleAt)) == "Leave by ~14:00")
+    #expect(face.inline(nil, now: now) == "Leave by ~14:00")
+}
+
+@Test func aFinishedDayIsCurrentOnlyUntilItsAnswerIsOld() throws {
+    for name in ["rest", "free", "arrived"] {
+        let (a, now) = try golden(name)
+        func shows(old: Bool) -> NowShows {
+            .of(nearby: false, answer: a, old: old, onPlan: true, paired: true, error: nil, loading: false, day: nil, now: now)
+        }
+        guard case .dayDone = shows(old: false) else {
+            Issue.record("\(name)")
+            continue
+        }
+        guard case .plain(_, old: true) = shows(old: true) else {
+            Issue.record("\(name) is not marked old")
+            continue
+        }
+    }
+}
+
+@Test func refreshAsksForWhatTheWidgetShows() {
+    #expect(WidgetMode.timetable.refreshSlot("next.large") == nil)
+    #expect(WidgetMode.nearby.refreshSlot("next.large") == "next.large")
+    #expect(WidgetMode.to(id: "place:home", label: "Home").refreshSlot("places.medium") == "places.medium")
 }

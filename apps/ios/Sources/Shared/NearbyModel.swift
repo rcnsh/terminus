@@ -38,6 +38,11 @@ struct NearbyModel {
         return first != nil && aged && (shown.isEmpty || shown.contains { !$0.first })
     }
 
+    var warning: String? {
+        if let error, error != WidgetFace.updating, !shown.isEmpty { return error }
+        return old ? fetchedAt.map { L("Times may be old · %@", clock($0)) } : nil
+    }
+
     func drawn(both: Bool, at t: Date) -> [NearbyStop] {
         var then = self
         then.now = t
@@ -107,6 +112,6 @@ struct NearbyModel {
                 .joined(separator: " ")
         }
         return Spoken.sentences(
-            L("Buses near you"), first.stop.longName ?? first.stop.name, due.isEmpty ? empty(first) : due.joined(separator: " · "), stale)
+            L("Buses near you"), first.stop.longName ?? first.stop.name, due.isEmpty ? empty(first) : due.joined(separator: " · "), warning)
     }
 }

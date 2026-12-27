@@ -54,6 +54,8 @@ enum WidgetMode: Hashable, Sendable {
         }
     }
 
+    func refreshSlot(_ slot: String?) -> String? { self == .timetable ? nil : slot }
+
     static let keep: TimeInterval = 30 * 60
     static let nearbyOld: TimeInterval = 180
     static let refetch: TimeInterval = 60
@@ -151,6 +153,10 @@ struct WidgetFace {
         return h.hasPrefix(big)
     }
 
+    func inline(_ answer: NextAnswer?, now: Date) -> String {
+        answer.flatMap { Self.isOld($0, now: now) ? nil : $0.card?.glance } ?? headline
+    }
+
     static let updating = "Updating…"
 
     static func of(paired: Bool, mode: WidgetMode, answer: NextAnswer?, error: String?, offline: OfflineDay.Pick?, now: Date) -> WidgetFace
@@ -180,16 +186,15 @@ struct WidgetFace {
         }
         if let ride {
             let arrive = campusTime(ride.arriveAt)
-            let color = journey?.bus.flatMap { $0.svc == ride.svc ? $0.color : nil }
             let heading = [card?.phaseText, answer.dest?.label].compactMap { $0 }.joined(separator: " · ")
             return WidgetFace(
                 heading: heading.isEmpty ? nil : heading,
                 headline: L("Off at %@ %@", ride.stops.last!.name, arrive),
                 accent: arrive,
                 sub: problem ?? answer.timing?.text,
-                leg: WidgetLeg(svc: ride.svc, color: color ?? "#24211e", text: ride.nextText(at: now)),
+                leg: WidgetLeg(svc: ride.svc, color: ride.color ?? "#24211e", text: ride.nextText(at: now)),
                 road: Road(
-                    stop: true, bus: RoadBus(color: color.flatMap(hexRGB) ?? 0x24211E, far: 1 - ride.progress(at: now), live: true),
+                    stop: true, bus: RoadBus(color: ride.color.flatMap(hexRGB) ?? 0x24211E, far: 1 - ride.progress(at: now), live: true),
                     shuttle: false)
             )
         }

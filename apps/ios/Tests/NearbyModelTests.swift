@@ -82,3 +82,18 @@ private func model(
     #expect(WidgetSwap.pressed(kept, from: "A", to: "B", now: expired) == .init(from: "A", to: "B", at: expired))
     #expect(WidgetSwap.pressed(nil, from: "A", to: "B", now: fetched) == kept)
 }
+
+@Test func oldTimesAndAFailedRefreshWarnOverTheBuses() throws {
+    let long = [try stop("A", board: #"[{"svc":"D2","etaS":1200,"quality":"live"}]"#)]
+    let warned = L("Times may be old · %@", shortCampusTime(fetched))
+    #expect(model(long, at: at(60)).warning == nil)
+    let old = model(long, at: at(200))
+    #expect(old.problem == nil)
+    #expect(old.warning == warned)
+    #expect(old.spoken.contains(Spoken.sentences(warned)))
+    #expect(model(long, at: at(200), error: WidgetFace.updating).warning == warned)
+    let failed = model(long, at: at(60), error: "Offline")
+    #expect(failed.problem == nil)
+    #expect(failed.warning == "Offline")
+    #expect(failed.spoken.contains("Offline"))
+}

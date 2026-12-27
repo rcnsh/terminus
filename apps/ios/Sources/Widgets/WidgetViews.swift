@@ -142,6 +142,7 @@ struct Scene {
         return s
     }
 
+    var refreshSlot: String? { mode.refreshSlot(slot) }
     var link: URL { entry.paired ? mode.link : URL(string: "terminus://plan")! }
 
     func nearbyModel(error: String?) -> NearbyModel {
@@ -178,7 +179,7 @@ private struct HeadRow: View {
             small(text ?? "", inks.muted, 12, bold: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .standInHidden()
-            if s.refresh { RefreshButton(slot: s.slot, inks: inks, side: side) }
+            if s.refresh { RefreshButton(slot: s.refreshSlot, inks: inks, side: side) }
         }
         .frame(height: side + 6)
     }
@@ -327,7 +328,7 @@ struct DayLayout: View {
                             Wordmark(size: 15, accent: sky.accent).foregroundStyle(sky.ink)
                         }
                         Spacer(minLength: 0)
-                        if s.refresh { RefreshButton(slot: s.slot, inks: sky, side: 30) }
+                        if s.refresh { RefreshButton(slot: s.refreshSlot, inks: sky, side: 30) }
                     }
                     .frame(height: 36)
                     if let heading = f.heading { small(heading, sky.muted, 12, bold: true).padding(.top, 2) }
@@ -339,7 +340,7 @@ struct DayLayout: View {
                 .frame(height: tallSky, alignment: .topLeading)
                 Spacer().frame(height: 6)
                 if let journey, let a = s.answer {
-                    JourneyView(answer: a, journey: journey, inks: ground, page: s.look.page, now: now).standInHidden()
+                    JourneyView(answer: a, journey: journey, inks: ground, page: s.look.page).standInHidden()
                 } else if let leg = f.leg {
                     LegRow(leg: leg, inks: ground)
                 }
@@ -402,7 +403,7 @@ struct BoardLayout: View {
                         HStack(spacing: 6) {
                             ModeChips(chips: s.chips, showing: s.mode, slot: slot, inks: sky, onChosen: s.onChosenSky)
                             Spacer(minLength: 0)
-                            if s.refresh { RefreshButton(slot: s.slot, inks: sky, side: 30) }
+                            if s.refresh { RefreshButton(slot: s.refreshSlot, inks: sky, side: 30) }
                         }
                         .frame(height: 40)
                     }
@@ -421,7 +422,7 @@ struct BoardLayout: View {
                         if let other, let slot = s.slot, let nearest = all.first, !v.standIn {
                             NearbySwapButton(slot: slot, from: nearest.stop.code, other: other, inks: sky)
                         }
-                        if !large, s.refresh { RefreshButton(slot: s.slot, inks: sky) }
+                        if !large, s.refresh { RefreshButton(slot: s.refreshSlot, inks: sky) }
                     }
                     .frame(height: 34)
                     let name: String = {
@@ -544,7 +545,7 @@ struct InlineView: View {
     let s: Scene
 
     var body: some View {
-        let text = s.answer?.card?.glance ?? s.face.headline
+        let text = s.face.inline(s.answer, now: s.entry.serverNow)
         Label {
             Text(verbatim: text)
         } icon: {

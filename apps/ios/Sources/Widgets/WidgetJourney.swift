@@ -5,7 +5,6 @@ struct JourneyView: View {
     let journey: Journey
     let inks: Inks
     let page: Color
-    let now: Date
 
     static let step: CGFloat = 36
 
@@ -31,8 +30,7 @@ struct JourneyView: View {
             }
             if let c = j.change {
                 stepRow(
-                    time: c.bus.board, dot: .stop, rail: .ride(c.bus.color), name: c.stop, under: c.changeText, bus: c.bus, countdown: false
-                )
+                    time: c.bus.board, dot: .stop, rail: .ride(c.bus.color), name: c.stop, under: c.changeText, bus: c.bus)
             }
             stepRow(time: j.arriveStop ?? j.arrive ?? "", dot: .there, rail: nil, name: there, under: Self.lastUnder(j), bus: nil)
         }
@@ -43,9 +41,7 @@ struct JourneyView: View {
         case ride(String?)
     }
 
-    private func stepRow(time: String, dot: Dot, rail: Rail?, name: String, under: String?, bus: Journey.Bus?, countdown: Bool = true)
-        -> some View
-    {
+    private func stepRow(time: String, dot: Dot, rail: Rail?, name: String, under: String?, bus: Journey.Bus?) -> some View {
         HStack(alignment: .top, spacing: 6) {
             Text(verbatim: time).font(.system(size: 13, weight: .medium)).foregroundStyle(inks.ink).lineLimit(1).frame(
                 width: 64, alignment: .leading)
@@ -71,7 +67,6 @@ struct JourneyView: View {
                     Text(verbatim: name).font(.system(size: 13, weight: .bold)).foregroundStyle(inks.ink).lineLimit(1)
                     if let bus {
                         BusBadge(svc: bus.svc, color: bus.color, size: 11, paid: bus.paid)
-                        if countdown, let inAt = JourneyText.busIn(journey, now: now) { small(inAt, inks.muted, 11) }
                     }
                 }
                 if let under { small(under, inks.muted, 11.5) }
