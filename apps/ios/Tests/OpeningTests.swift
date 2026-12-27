@@ -229,9 +229,10 @@ private let (first, second) = ("first-token", "second-token")
 
     func testTheClockUsesTheTimeTheRequestWasSent() async {
         FakeServer.hold(FakeServer.next)
-        let sent = Date()
+        let beforeSent = Date()
         comeBack()
         await FakeServer.until("asked") { cards.count == 1 }
+        let afterSent = Date()
         try? await Task.sleep(for: .seconds(2))
         let server = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down) + 100)
         let f = DateFormatter()
@@ -241,11 +242,16 @@ private let (first, second) = ("first-token", "second-token")
         var reply = replies("A")[FakeServer.next]!
         reply.headers = ["date": f.string(from: server), "cache-control": "no-store"]
         FakeServer.reply(FakeServer.next, reply)
+        let beforeReceived = Date()
         FakeServer.release(FakeServer.next)
         await FakeServer.until("the clock") { ServerClock.skew != 0 }
-        let middle = sent.addingTimeInterval(Date().timeIntervalSince(sent) / 2)
-        XCTAssertEqual(ServerClock.skew, server.addingTimeInterval(0.5).timeIntervalSince(middle), accuracy: 0.5)
+        let afterReceived = Date()
         let learnt = ServerClock.skew
+        func skew(sent: Date, received: Date) -> TimeInterval {
+            server.addingTimeInterval(0.5).timeIntervalSince(sent.addingTimeInterval(received.timeIntervalSince(sent) / 2))
+        }
+        XCTAssertGreaterThanOrEqual(learnt, skew(sent: afterSent, received: afterReceived) - 0.001)
+        XCTAssertLessThanOrEqual(learnt, skew(sent: beforeSent, received: beforeReceived) + 0.001)
         becomeActive()
         await FakeServer.quiet()
         XCTAssertEqual(ServerClock.skew, learnt)
