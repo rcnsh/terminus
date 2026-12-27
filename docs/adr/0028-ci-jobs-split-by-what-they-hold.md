@@ -35,7 +35,9 @@ Its owner's push does not start another run.
   token to the upload step. These steps share a job.
 - Probe workflows split input into arguments. Accept only plain stop or
   service codes, with no options or globs. Validate again after `--`.
-- [Apple builds](../../.github/workflows/apple.yml) may reuse a pass
+- [Android](../../.github/workflows/android.yml) and
+  [Apple](../../.github/workflows/apple.yml) builds may reuse a pass
   keyed by input hash. Any job on a branch can write a cache entry.
   Trust the same branch, `main` or a human’s in-repo PR. A bot or fork
   cannot establish a pass for other branches.
+  On `main`, Android trusts only `main`, whose runs write the Gradle cache.

@@ -214,6 +214,10 @@ tasks.withType<Test>().configureEach {
         .file(rootDir.resolve("../api/src/timings-contract.ts"))
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName("timingsContract")
+    inputs
+        .files(rootDir.resolve("../api/data/stops.json"), rootDir.resolve("../api/data/shapes.json"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("campusData")
     inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("resources")
     inputs.dir("src/main/java").withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("sources")
 }
