@@ -477,6 +477,9 @@ struct DayPlan: Decodable, Sendable {
             let stop: String?
             let paid: Bool?
         }
+        struct OnBus: Decodable, Sendable {
+            let arrive: String?
+        }
         let kind: String
         let key: String
         let label: String
@@ -487,11 +490,12 @@ struct DayPlan: Decodable, Sendable {
         let startsAt: String
         let endsAt: String?
         let leave: Leave?
+        let onBus: OnBus?
         let removable: Bool
         var id: String { key }
 
         enum CodingKeys: String, CodingKey {
-            case kind, key, label, title, line, status, fromName, startsAt, endsAt, leave, removable
+            case kind, key, label, title, line, status, fromName, startsAt, endsAt, leave, onBus, removable
         }
 
         init(from d: Decoder) throws {
@@ -506,6 +510,7 @@ struct DayPlan: Decodable, Sendable {
             startsAt = try c.decode(String.self, forKey: .startsAt)
             endsAt = c.string(.endsAt)
             leave = try? c.decodeIfPresent(Leave.self, forKey: .leave)
+            onBus = try? c.decodeIfPresent(OnBus.self, forKey: .onBus)
             removable = c.bool(.removable) ?? false
         }
 
