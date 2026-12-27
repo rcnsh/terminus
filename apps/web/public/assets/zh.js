@@ -70,7 +70,10 @@ window.TERMINUS_ZH = {
   'Dark': '深色',
   'Day': '星期',
   'Day ends': '一天结束',
+  'Delete': '删除',
   'Delete account': '删除账户',
+  'Delete your account?': '删除账户？',
+  'Deleting…': '正在删除…',
   'Device': '设备',
   'Devices': '设备',
   'Download': '下载',
@@ -290,8 +293,8 @@ window.TERMINUS_ZH = {
   "This browser can't get reminders. Try another browser.": '这个浏览器无法接收提醒，请换一个浏览器。',
   'This browser cannot share its location.': '这个浏览器无法分享位置。',
   'This code works once, for 10 minutes.': '这个代码只能用一次，有效 10 分钟。',
-  'This deletes your account, timetable, favourites and paired devices immediately. Type DELETE to confirm.':
-    '这会立即删除你的账户、课表、收藏和已配对的设备。输入 DELETE 确认。',
+  "This deletes your timetable, favourites and settings on all your devices. You can't undo it.":
+    '你所有设备上的课表、收藏和设置都会删除，无法恢复。',
   "This phone doesn't have terminus yet": '这部手机还没有安装 terminus',
   'Thu': '周四',
   'Thursday': '星期四',

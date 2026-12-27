@@ -1184,8 +1184,43 @@ const breakAfterAt = (email) => {
   return at < 0 ? email : html`${email.slice(0, at + 1)}<wbr />${email.slice(at + 1)}`;
 };
 
+function ConfirmDialog({ title, text, action, onConfirm, onClose }) {
+  const dialog = useRef(null);
+  const close = () => dialog.current?.close();
+  useLayoutEffect(() => {
+    dialog.current.showModal();
+    addEventListener('hashchange', close);
+    return () => removeEventListener('hashchange', close);
+  }, []);
+  return html`
+    <dialog
+      class="confirm-dialog"
+      role="alertdialog"
+      ref=${dialog}
+      aria-labelledby="confirm-title"
+      aria-describedby="confirm-text"
+      onClose=${onClose}
+      onClick=${(e) => e.target === e.currentTarget && close()}
+    >
+      <div class="confirm-inner">
+        <h2 id="confirm-title">${title}</h2>
+        <p id="confirm-text">${text}</p>
+        <div class="confirm-actions">
+          <button type="button" class="btn ghost" onClick=${close}>${t('Cancel')}</button>
+          <button type="button" class="btn danger" onClick=${() => {
+            close();
+            onConfirm();
+          }}>${action}</button>
+        </div>
+      </div>
+    </dialog>
+  `;
+}
+
 export function Account({ me, inApp, onAddEmail, onSignOut }) {
   const [msg, setMsg] = useState('');
+  const [asking, setAsking] = useState(false);
+  const deleting = useRef(false);
   const everywhere = async () => {
     if (!confirm(t('Sign out of every browser and device, including this one?'))) return;
     try {
@@ -1196,13 +1231,15 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
     await leaveAccount();
   };
   const remove = async () => {
-    const typed = prompt(t('This deletes your account, timetable, favourites and paired devices immediately. Type DELETE to confirm.'));
-    if (typed !== 'DELETE') return;
+    if (deleting.current) return;
+    deleting.current = true;
+    setMsg(t('Deleting…'));
     try {
       await api('/api/me', { method: 'DELETE' });
       await forgetAccountHere();
       location.href = '/';
     } catch (err) {
+      deleting.current = false;
       setMsg(err.message);
     }
   };
@@ -1235,10 +1272,20 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
       <${Keys} />
       <section class="trips-group">
         <div class="card settings-list">
-          <button type="button" class="settings-row danger-row" onClick=${remove}><span class="row-text"><span class="row-title">${t('Delete account')}</span></span>${chev}</button>
+          <button type="button" class="settings-row danger-row" aria-haspopup="dialog" onClick=${() => setAsking(true)}><span class="row-text"><span class="row-title">${t('Delete account')}</span></span>${chev}</button>
         </div>
         <p class="hint group-hint" role="status">${msg}</p>
       </section>
+      ${
+        asking &&
+        html`<${ConfirmDialog}
+          title=${t('Delete your account?')}
+          text=${t("This deletes your timetable, favourites and settings on all your devices. You can't undo it.")}
+          action=${t('Delete')}
+          onConfirm=${remove}
+          onClose=${() => setAsking(false)}
+        />`
+      }
     </div>
   `;
 }

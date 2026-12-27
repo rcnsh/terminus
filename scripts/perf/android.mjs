@@ -419,8 +419,8 @@ async function firstRun(phone, suffix) {
   await phone.link.quiet();
   await phone.press('Settings');
   await phone.press('Not signed in');
-  await phone.press('Delete this account');
-  await agent('wait', 'text', 'Delete this account?');
+  await phone.press('Delete account');
+  await agent('wait', 'text', 'Delete your account?');
   await phone.press('Delete');
   await agent('wait', 'text', 'Get started');
   const [again] = await phone.launchWarm();

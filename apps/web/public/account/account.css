@@ -489,6 +489,19 @@ body:has(.onboard) > main { display: flex; flex-direction: column; }
 .report-sent .hint { margin: 6px 0 0; }
 .report-sent .btn:not(.accent) { background: var(--surface-2); color: var(--ink); }
 
+.confirm-dialog {
+  position: fixed; inset: 0; width: calc(100% - 48px); max-width: 360px; height: fit-content; margin: auto; padding: 0;
+  border: 0; border-radius: 24px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 40px rgb(0 0 0 / 0.25);
+}
+.confirm-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+.confirm-dialog[open] { animation: report-up 0.22s ease-out; }
+.confirm-inner { padding: 24px; }
+.confirm-dialog h2 { margin: 0; font: 600 1.3rem/1.25 var(--display); }
+.confirm-dialog p { margin: 10px 0 0; color: var(--muted); }
+.confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 24px; }
+.confirm-actions .btn { min-height: 48px; }
+.btn.danger { background: #dc2626; color: #fff; }
+
 #place-form .search { flex: 1; }
 .list li.place { flex-direction: column; align-items: stretch; }
 .place-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

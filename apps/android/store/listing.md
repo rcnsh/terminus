@@ -188,7 +188,7 @@ The captures (12 November 2026, a debug build of `main` after 3.12.0-beta.1) wer
 - **Target audience:** 18 and over (university students). Not designed for children.
 - **Exact alarms:** `SCHEDULE_EXACT_ALARM` needs no declaration. The user allows it under "Alarms & reminders".
 - **Location:** `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` only, never `ACCESS_BACKGROUND_LOCATION`. Every use starts from something the user does (the app open, a tap on the widget or the live notification), so it's while-in-use access, and the location foreground service runs only after such a tap. No background location declaration is needed. The foreground service one below is, and so is Location permissions, which asks why precise location is needed: Search nearby and Navigation, since stops are 50 to 200 m apart.
-- **Account deletion URL:** https://terminus.run/privacy (section "Your controls"): an account with an email is deleted from https://terminus.run/account; one without is deleted in the app (Settings → Delete this account), and is deleted anyway 60 days after it was last used.
+- **Account deletion URL:** https://terminus.run/privacy (section "Your controls"): an account with an email is deleted from https://terminus.run/account; one without is deleted in the app (Settings → Delete account), and is deleted anyway 60 days after it was last used.
 - **Data safety:** as given in Play Console:
   - Location: precise, collected, ephemeral, optional, App functionality.
   - Email: optional; Account management and App functionality.

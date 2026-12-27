@@ -227,10 +227,10 @@
 "No email" = "没有邮箱";
 "Download my data" = "下载我的数据";
 "Delete account" = "删除账户";
-"Delete this account?" = "删除这个账户？";
+"Delete your account?" = "删除账户？";
 "Your account wasn't deleted, because this Mac had just signed in as %@. To delete it, open the account page." = "你的账户没有删除，因为这台 Mac 刚刚登录为 %@。要删除账户，请打开账户页面。";
 "Delete" = "删除";
-"Your timetable and settings will be deleted immediately and this Mac will reset. Without an email on the account, they can't be recovered." = "你的课表和设置会立即删除，这台 Mac 也会重置。账户没有邮箱，所以无法恢复。";
+"This deletes your timetable, favourites and settings on all your devices. You can't undo it." = "你所有设备上的课表、收藏和设置都会删除，无法恢复。";
 "Signed in as %@" = "已登录为 %@";
 "Sign out of this Mac?" = "在这台 Mac 上退出登录？";
 "Sign out" = "退出登录";
