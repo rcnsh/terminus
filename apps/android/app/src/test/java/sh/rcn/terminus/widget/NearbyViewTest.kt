@@ -90,6 +90,22 @@ class NearbyViewTest {
     }
 
     @Test
+    fun aWidgetWithNoRefreshButtonIsNotToldToPressOne() {
+        val empty = NearbyView(true, null, null, null, null, null)
+        assertEquals("Tap ↻ to see the buses near you", empty.problem(fetched))
+        assertEquals("Tap to see the buses near you", empty.problem(fetched, button = false))
+        assertEquals("Tap to see the buses near you", view(stop).problem(after(3_600), button = false))
+        val mini =
+            java.io
+                .File("src/main/java/sh/rcn/terminus/widget/NearbyLayouts.kt")
+                .readText()
+                .substringAfter("fun NearbyMini(")
+                .substringBefore("@Composable")
+        assertFalse("RefreshButton" in mini)
+        assertTrue("v.problem(now, buses, button = false)" in mini)
+    }
+
+    @Test
     fun firstBusesToComeAreNotOldUntilTheyHavePassed() {
         val v = view(morning)
         assertFalse(v.old(after(3_600)))

@@ -51,6 +51,7 @@
     <string name="nearby_min_approx">约 %1$d 分钟</string>
     <string name="nearby_then">之后 %1$s</string>
     <string name="nearby_old">时间可能已过时 · %1$s</string>
+    <string name="nearby_tap">点按查看附近的巴士</string>
     <string name="nearby_tap_refresh">点按 ↻ 查看附近的巴士</string>
     <string name="nearby_next_buses">%1$s · 下一班巴士</string>
     <string name="nearby_first">首班车</string>

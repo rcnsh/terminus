@@ -75,24 +75,26 @@ internal class NearbyView(
     fun old(now: Long, shown: List<StopBus> = buses(now)): Boolean =
         first != null && fetchedAt != null && now - fetchedAt > WidgetModes.NEARBY_OLD_MS && (shown.isEmpty() || shown.any { !it.first })
 
-    fun problem(now: Long, shown: List<StopBus> = buses(now)): String? =
+    fun problem(now: Long, shown: List<StopBus> = buses(now), button: Boolean = true): String? =
         when {
             !paired -> L.s(DeviceKind.word(R.string.tap_to_pair))
             checking -> L.s(R.string.checking)
-            stops == null -> error ?: L.s(R.string.nearby_tap_refresh)
+            stops == null -> error ?: L.s(tapToSee(button))
             first == null -> error ?: L.s(R.string.no_stops_near)
-            shown.isEmpty() -> nothingDue(first!!, now)
+            shown.isEmpty() -> nothingDue(first!!, now, button)
             else -> null
         }
 
-    fun nothingDue(stop: NearbyStop, now: Long): String =
+    fun nothingDue(stop: NearbyStop, now: Long, button: Boolean = true): String =
         L.s(
             when {
-                old(now, emptyList()) -> R.string.nearby_tap_refresh
+                old(now, emptyList()) -> tapToSee(button)
                 stop.available -> R.string.no_buses_due
                 else -> R.string.no_live_data
             }
         )
+
+    private fun tapToSee(button: Boolean) = if (button) R.string.nearby_tap_refresh else R.string.nearby_tap
 
     val checking: Boolean
         get() = paired && error == UPDATING && stops.isNullOrEmpty()
@@ -181,7 +183,7 @@ private fun NearbyMini(look: WidgetLook, v: NearbyView, now: Long) {
         if (b == null) {
             if (v.checking) Box(GlanceModifier.padding(top = 4.dp)) { HeadlineBar(L.s(R.string.checking), ink, 16.sp, 90.dp) }
             else {
-                val said = if (old) oldWords(LocalContext.current, v) else v.problem(now, buses).orEmpty()
+                val said = if (old) oldWords(LocalContext.current, v) else v.problem(now, buses, button = false).orEmpty()
                 Small(said, if (old) ink.late else ink.ink, 12.sp, lines = 2, modifier = GlanceModifier.padding(top = 2.dp))
             }
             return@Column
