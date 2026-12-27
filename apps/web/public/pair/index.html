@@ -35,6 +35,11 @@
   .steps h3 { font-size: 1rem; }
   .steps p { color: var(--muted); font-size: 0.93rem; }
   .steps .btn { margin-top: 10px; }
+  .get-code { list-style: none; counter-reset: step; margin: 20px 0 18px; padding: 0; text-align: left; border: 1px solid var(--line); border-radius: 18px; }
+  .get-code li { counter-increment: step; display: grid; grid-template-columns: 26px 1fr; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); font-weight: 500; }
+  .get-code li:first-child { border-top: 0; }
+  .get-code li::before { content: counter(step); display: grid; place-items: center; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 700 0.85rem/1 var(--font); }
+  .pair-card .wide { width: 100%; min-height: 52px; font-size: 1rem; }
 </style>
 </head>
 <body>
@@ -44,18 +49,30 @@
 <main class="wrap narrow">
   <div class="card pair-card">
     <div id="livery"></div>
-    <h1>Add this device</h1>
-    <p class="sub">Type this code in terminus on the new device.</p>
-    <p class="code" id="code">------</p>
-    <p class="expires">This code works once, for 10 minutes.</p>
-    <p class="careful">Only use a code you made on your own account page. Someone else's would sign this device in to their account.</p>
+    <div id="with-code" hidden>
+      <h1>Add this device</h1>
+      <p class="sub">Type this code in terminus on the new device.</p>
+      <p class="code" id="code"></p>
+      <p class="expires">This code works once, for 10 minutes.</p>
+      <p class="careful">Only use a code you made on your own account page. Someone else's would sign this device in to their account.</p>
+    </div>
+    <div id="no-code">
+      <h1>This link has no code</h1>
+      <p class="sub">Get one on a device that's already signed in.</p>
+      <ol class="get-code">
+        <li>Open Settings, then Devices</li>
+        <li>Tap “Add a device”</li>
+        <li>Scan the QR code with this device</li>
+      </ol>
+      <a class="btn accent wide" href="/app/">Open terminus here</a>
+    </div>
   </div>
 
   <h2 class="group-h">This phone doesn't have terminus yet</h2>
   <ol class="steps">
-    <li><div><h3>Install the app</h3><p>Android 12 or later.</p><a class="btn small" href="/download/android">Download the Android app</a></div></li>
+    <li><div><h3>Install the app</h3><p>Android 12 or later.</p><a class="btn small ghost" href="/download/android">Download the Android app</a></div></li>
     <li><div><h3>Open it and tap “Pair with a code instead”</h3><p>Or scan the QR code on the account page again.</p></div></li>
-    <li><div><h3>Type the code above</h3><p>On a Mac, open the terminus menu bar app and type the code.</p></div></li>
+    <li><div><h3 id="type-code">Type the code from your other device</h3><p>On a Mac, open the terminus menu bar app and type the code.</p></div></li>
   </ol>
 </main>
 <script type="module" src="/pair/pair.js"></script>

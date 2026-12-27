@@ -527,7 +527,7 @@ test('the timetable step opens NUSMods in a new tab, so setup is still there to 
   await s.tapStart();
   await landed(s);
   await toTimetable(s);
-  const link = s.$('.ob-open a');
+  const link = s.$('.open-nusmods a');
   assert.equal(link.textContent, 'Open NUSMods');
   assert.deepEqual([link.href, link.target, link.rel], ['https://nusmods.com/timetable', '_blank', 'noopener']);
 });
@@ -541,7 +541,7 @@ const typeLink = async (s, text = LINK) => {
   box.dispatchEvent(new Event('input', { bubbles: true }));
   await settle();
 };
-const fieldButton = (s) => s.$('.ob-field button');
+const fieldButton = (s) => s.$('.link-field button');
 const savesLand = async (s) => {
   for (const put of s.puts().filter((x) => !x.done)) {
     put.done = true;
@@ -660,7 +660,7 @@ test('a class still to be placed is offered again on coming back, and the same l
   });
   await s.next();
   await s.click(s.$('.ob-back'));
-  assert.ok(s.$('.ob-unresolved select'));
+  assert.ok(s.$('.unplaced select'));
   s.$('#ob-share').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   await settle(20);
   assert.equal(s.imports().length, 1);
@@ -683,11 +683,11 @@ test('a class whose venue has no stop can be placed in setup, and joins the list
   await s.click(fieldButton(s));
   await importLands(s, [], { unresolved: [{ module: 'CS2030', day: 3, arriveByMin: 540, venue: 'DUKENUS', offCampus: true }] });
   assert.equal(nextText(s), 'Continue');
-  const stop = s.$('.ob-unresolved select');
+  const stop = s.$('.unplaced select');
   stop.value = 'COM3';
   stop.dispatchEvent(new Event('change', { bubbles: true }));
   await drawn();
-  assert.equal(s.$('.ob-unresolved'), null);
+  assert.equal(s.$('.unplaced'), null);
   assert.equal(s.$('.ob-week strong').textContent, 'CS2030 @ DUKENUS');
   assert.equal(s.puts().at(-1).body.manual.length, 1);
 });

@@ -1307,6 +1307,7 @@ function Chips() {
   `;
   return html`
     <div class="app-chips" role="group" aria-label=${t('Where to')}>
+      <div class="chips-scroll">
       ${short && html`<a class="brand" href="/app/"><img src="/assets/mark.svg" alt="" /><span class="wordmark">termi<b>nus</b></span></a>`}
       ${chip(t('Next'), { kind: 'plan' })}
       ${list.map((p) => chip(p.label, { kind: 'place', key: p.key }))}
@@ -1319,6 +1320,7 @@ function Chips() {
         </span>`,
       )}
       ${to.kind === 'stop' && !extra.some((x) => x.to === to.to) && chip(to.label, to)}
+      </div>
       <button type="button" class="chip-search" aria-expanded=${String(open)} onClick=${() => searching.set(!open)}>
         <${Icon} paths=${SEARCH} />${t('Elsewhere')}
       </button>

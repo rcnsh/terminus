@@ -22,8 +22,10 @@
 body.is-offline .app-card .widget { opacity: 0.6; }
 body.is-offline .app-card .widget.offline-plan { opacity: 1; }
 
-.app-chips { display: flex; align-items: stretch; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-bottom: -8px; padding: 4px 2px; margin-top: -4px; }
-.app-chips::-webkit-scrollbar { display: none; }
+.app-chips { display: flex; align-items: stretch; min-width: 0; margin: -4px 0 -8px; }
+.map-pills, .chips-scroll { display: flex; align-items: stretch; gap: 8px; min-width: 0; padding: 4px 2px; overflow-x: auto; scrollbar-width: none; }
+.chips-scroll { flex: 1; padding-inline-end: 28px; -webkit-mask: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+:is(.map-pills, .chips-scroll)::-webkit-scrollbar { display: none; }
 .app-chips button {
   flex: none;
   padding: 7px 14px;
@@ -40,7 +42,7 @@ body.is-offline .app-card .widget.offline-plan { opacity: 1; }
   .app-chips button[aria-pressed="true"], .app-chips .chip-added:has(> button[aria-pressed="true"]) .chip-x { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText; }
   .map-pills .dot, .bt-bus { forced-color-adjust: none; }
 }
-.app-chips .chip-search { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 7px 14px 7px 10px; }
+.app-chips .chip-search { display: inline-flex; align-items: center; gap: 5px; margin: 4px 2px 4px auto; padding: 7px 14px 7px 10px; }
 .app-chips .chip-search[aria-expanded="true"] { color: var(--ink); border-color: var(--ink); }
 .chip-search svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .app-chips .chip-added { flex: none; display: inline-flex; align-items: stretch; }
@@ -445,7 +447,7 @@ button.svc-tag { cursor: pointer; }
 .svc-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .sheet-actions .btn { flex: 1 1 auto; text-align: center; }
-.sheet-actions .btn.icon { flex: none; display: inline-grid; place-items: center; width: 44px; padding: 0; }
+.sheet-actions .btn.icon { flex: none; display: inline-grid; place-items: center; width: 40px; padding: 0; }
 .sheet-actions .btn.icon svg { width: 20px; height: 20px; fill: none; }
 .sheet-actions .btn.icon.on svg { fill: var(--accent); color: var(--accent); }
 .sheet-actions .btn.icon.on:disabled { opacity: 1; }

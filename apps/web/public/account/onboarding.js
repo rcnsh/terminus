@@ -15,7 +15,7 @@ import {
   stopName,
   toast,
 } from './profile.js';
-import { CLOCKS, DAYS, StopSelect, Unresolved, clockMin, locateStop } from './settings-pages.js';
+import { CLOCKS, DAYS, HowToCopy, LinkField, StopSelect, Unplaced, clockMin, locateStop } from './settings-pages.js';
 
 const EXIT_MS = 200;
 const DOUBLE_TAP_MS = 300;
@@ -325,8 +325,6 @@ function Welcome({ nav }) {
   `;
 }
 
-const nusmodsLink = (text) => /https?:\/\/(?:www\.)?nusmods\.com\/\S+/i.exec(text)?.[0] ?? null;
-
 function planSaved() {
   const { trips = [], share } = profile.get() ?? {};
   return { share: share ?? '', imported: trips.length ? (share ?? '') : null, isImporting: false, unresolved: [] };
@@ -338,7 +336,6 @@ function TimetableStep({ nav }) {
   const { share, imported, isImporting, unresolved } = plan;
   const [msg, setMsg] = useState(null);
   const box = useRef(null);
-  const field = useRef(null);
   const status = useRef(null);
   const isHere = useRef(true);
   useEffect(() => () => void (isHere.current = false), []);
@@ -362,7 +359,7 @@ function TimetableStep({ nav }) {
       const text = n === 1 ? t('Imported 1 class for {0}.', term) : t('Imported {0} classes for {1}.', n, term);
       changePlan({ share: link, imported: link, unresolved: left });
       if (!isHere.current) return toast(text);
-      const hadFocus = field.current?.contains(document.activeElement);
+      const hadFocus = box.current?.parentNode.contains(document.activeElement);
       setMsg({ text });
       if (hadFocus) status.current.focus();
     } catch (err) {
@@ -378,51 +375,28 @@ function TimetableStep({ nav }) {
     change(link);
     runImport(link);
   };
-  const paste = async () => {
-    try {
-      const link = nusmodsLink(await navigator.clipboard.readText());
-      if (link) return take(link);
-      setMsg({ text: t('Copy the link in NUSMods first.') });
-    } catch {
-      setMsg({ text: t("Couldn't paste. Press and hold the box to paste the link.") });
-    }
-    box.current?.focus();
-  };
   const already = trips.length === 1 ? t('1 class already imported.') : t('{0} classes already imported.', trips.length);
   const said = msg ?? (isReady ? { text: already } : null);
-  const look = said?.isError ? 'form-error' : isReady && classes.length ? 'ob-done' : 'hint';
-  const canPaste = Boolean(navigator.clipboard?.readText);
+  const look = said?.isError ? 'form-error' : isReady && classes.length ? 'import-done' : 'hint';
   return html`
     <${Heading} text=${t('Your timetable')} sub=${t('Paste your NUSMods share link.')} />
-    <div class="ob-field" ref=${field}>
-      <label for="ob-share">${t('NUSMods share link')}</label>
-      <input
-        id="ob-share"
-        ref=${box}
-        type="url"
-        autocomplete="off"
-        placeholder="https://nusmods.com/timetable/…"
-        value=${share}
-        readonly=${isImporting}
-        onInput=${(e) => change(e.currentTarget.value)}
-        onKeyDown=${(e) => e.key === 'Enter' && runImport(typed)}
-        onPaste=${(e) => {
-          const link = nusmodsLink(e.clipboardData?.getData('text') ?? '');
-          if (!link || isImporting) return;
-          e.preventDefault();
-          take(link);
-        }}
-      />
-      ${!typed && canPaste && html`<button type="button" class="btn small" onClick=${paste}>${t('Paste')}</button>`}
-      ${typed && !isReady && html`<button type="button" class="btn small" aria-disabled=${isImporting ? 'true' : undefined} onClick=${() => runImport(typed)}>${isImporting ? t('Importing…') : t('Import')}</button>`}
-    </div>
+    <${LinkField}
+      id="ob-share"
+      value=${share}
+      box=${box}
+      canImport=${typed !== '' && !isReady}
+      isImporting=${isImporting}
+      onText=${change}
+      onLink=${take}
+      onImport=${() => runImport(typed)}
+      onSay=${(text) => setMsg({ text })}
+    />
     <p class=${look} role="status" tabindex="-1" ref=${status}>${said?.text ?? ''}</p>
     ${
       isReady
-        ? html`${unresolved.length > 0 && html`<div class="ob-unresolved"><${Unresolved} list=${unresolved} onDone=${(u) => changePlan({ unresolved: unresolved.filter((x) => x !== u) })} /></div>`}
+        ? html`<${Unplaced} list=${unresolved} onDone=${(u) => changePlan({ unresolved: unresolved.filter((x) => x !== u) })} />
     <${Week} classes=${classes} />`
-        : html`<p class="hint ob-how">${t('In NUSMods: Timetable, then Share/Sync, then Copy link.')}</p>
-    <div class="ob-open"><a class="btn small ghost" href="https://nusmods.com/timetable" target="_blank" rel="noopener">${t('Open NUSMods')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg></a></div>`
+        : html`<${HowToCopy} />`
     }
     <${Actions} nav=${nav} next=${isReady ? t('Continue') : t("I'll do this later")} isLater=${!isReady} />
   `;

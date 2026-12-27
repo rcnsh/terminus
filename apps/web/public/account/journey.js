@@ -211,6 +211,10 @@ const SkPoint = ({ dot, line, what, below }) => html`
   </li>
 `;
 
+export const StepSkeleton = () => html`
+  <div class="step-bus" aria-hidden="true"><span class="btn small sk">‹</span><span class="btn small sk">›</span></div>
+`;
+
 export function JourneySkeleton({ j, sky = false, print = false, steps = false }) {
   const trip = j ?? ANY_TRIP;
   const points = pointsOf(trip);
@@ -220,7 +224,7 @@ export function JourneySkeleton({ j, sky = false, print = false, steps = false }
       <ol class="line">${points.map((p) => html`<${SkPoint} ...${p} />`)}</ol>
       ${trip.backupText && html`<p class="backup-line"><${Bar} w="64%" /></p>`}
       ${print && html`<div class="small-print"><${Bar} w="88%" /></div>`}
-      ${steps && html`<div class="step-bus"><span class="btn small sk">‹</span><span class="btn small sk">›</span></div>`}
+      ${steps && html`<div class="step-row"><${StepSkeleton} /></div>`}
     </div>
   `;
 }

@@ -72,7 +72,7 @@ test('chosen is a rounded fill of the accent and nothing else, and only the trai
 
 test("Elsewhere sits at the trailing end of the chips' row, and the report's foot is placed beside, never moved", () => {
   const css = read('app/app.css');
-  assert.match(css, /\.app-chips \.chip-search \{[^}]*margin-left: auto;/);
+  assert.match(css, /\.app-chips \.chip-search \{[^}]*margin: 4px 2px 4px auto;/);
   assert.match(wideRule(css, '.app-main.split .app-card > .card-foot'), /position: absolute;/);
   const app = read('app/app.js');
   assert.equal(app.match(/<\$\{CardFoot\} \/>/g).length, 1);

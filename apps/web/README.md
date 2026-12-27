@@ -58,7 +58,10 @@ Stops, Map and Settings load on demand. Accept tab presses while
 profile. On a 401 stop the tabs before clearing the account. An iPhone
 Home Screen install has its own cookies. Enter the sign-in code there
 because an emailed link opens Safari. A shared NUSMods link opens
-Settings with the input filled and waits for confirmation.
+Settings with the input filled and waits for confirmation. So does a link
+pasted over a timetable, because an import replaces it. Setup and an empty
+timetable import at once. All use `LinkField` in
+[settings-pages.js](public/account/settings-pages.js).
 
 ### Setup and sheet motion
 
@@ -109,6 +112,7 @@ export function Saved({ label }) {
 ```
 
 Use [ui.js](public/assets/ui.js) for Preact, hooks and shared state.
+Give a view one main button, `btn accent`. Every other one is `btn ghost`.
 Replace a `store()` value with a new object and subscribe with `useStore()`.
 Keep one [profile](public/account/profile.js) across components. Use
 [site.css](public/assets/site.css) for shared colours and type. On wide

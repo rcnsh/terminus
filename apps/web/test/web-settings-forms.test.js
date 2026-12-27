@@ -1,0 +1,156 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { page, settle } from './_dom.mjs';
+import { useLang, web } from './_web.mjs';
+
+page({ url: 'https://terminus.run/account/', html: '<div id="root"></div>' });
+useLang('en');
+Element.prototype.scrollIntoView = () => {};
+
+const { html, render } = await web('assets/ui.js');
+const { Devices, LinkField, Timetable } = await web('account/settings-pages.js');
+const { campus, forgetProfile, importTimetable, profile, startProfile } = await web('account/profile.js');
+
+const LINK = 'https://nusmods.com/timetable/sem-2/share?CS2030=LEC:1';
+const LESSON = { day: 1, arriveByMin: 600, endMin: 720, label: 'CS2030 @ COM3', to: 'COM3', venue: 'COM3' };
+const UNPLACED = { day: 3, arriveByMin: 540, endMin: 660, module: 'CS2030', venue: 'DUKENUS-01', offCampus: true };
+const PROFILE = { version: 1, places: [], trips: [], manual: [], share: '', clock: '24' };
+const root = document.getElementById('root');
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => [...document.querySelectorAll(sel)];
+const click = async (el) => {
+  el.click();
+  await settle(10);
+};
+const reply = (body, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', etag: '"1"' } });
+
+let sent = [];
+function answers(routes) {
+  sent = [];
+  globalThis.fetch = async (path, init = {}) => {
+    const method = init.method ?? 'GET';
+    sent.push(`${method} ${path}`);
+    return routes[`${method} ${path}`]?.(init) ?? reply({});
+  };
+}
+const imports = () => sent.filter((x) => x === 'POST /api/me/import').length;
+const clipboard = (readText) => Object.defineProperty(navigator, 'clipboard', { value: readText && { readText }, configurable: true });
+
+async function draw(node) {
+  render(null, root);
+  render(node, root);
+  await settle(10);
+}
+async function timetable(doc, unresolved = []) {
+  campus.set({ stops: [{ code: 'COM3', name: 'COM 3' }], destinations: [], residences: [] });
+  render(null, root);
+  forgetProfile();
+  answers({
+    'PUT /api/me/profile': ({ body }) => reply(JSON.parse(body)),
+    'POST /api/me/import': () => reply({ profile: { ...PROFILE, ...doc, trips: [LESSON], share: LINK }, term: 'Sem 2', unresolved }),
+  });
+  startProfile({ ...PROFILE, ...doc }, '"1"');
+  await draw(html`<${Timetable} me=${{ term: 'Sem 1' }} />`);
+}
+const button = () => $('.link-field button');
+const status = () => $('.from-nusmods [role="status"]').textContent;
+
+test('Paste imports at once when there are no classes to lose', async () => {
+  clipboard(async () => `see ${LINK} ok`);
+  await timetable({});
+  assert.equal(button().textContent, 'Paste');
+  await click(button());
+  assert.equal(imports(), 1);
+  assert.equal(status(), 'Imported 1 class for Sem 2.');
+  assert.equal(button().textContent, 'Paste');
+});
+
+test('Paste over a timetable waits for Import', async () => {
+  clipboard(async () => LINK);
+  await timetable({ trips: [LESSON], share: LINK });
+  await click(button());
+  assert.equal(imports(), 0);
+  assert.equal(status(), 'Press Import to replace your timetable with this one.');
+  assert.equal(button().textContent, 'Import');
+  await click(button());
+  assert.equal(imports(), 1, 'the same link again too');
+});
+
+test('where the browser cannot paste, the field has no button until something is typed', async () => {
+  clipboard(undefined);
+  await draw(html`<${LinkField} id="x" value="" box=${{ current: null }} canImport=${false} />`);
+  assert.equal(button(), null);
+});
+
+test('a class placed by hand is not asked about again by the next import', async () => {
+  const placed = { ...LESSON, day: 3, arriveByMin: 540, endMin: 660, label: 'CS2030 @ DUKENUS', venue: 'DUKENUS-01' };
+  const other = { ...UNPLACED, day: 4 };
+  await timetable({ manual: [placed] }, [UNPLACED, other]);
+  assert.deepEqual((await importTimetable(LINK)).unresolved, [other]);
+});
+
+test('a class with no stop has a card of its own until it has one', async () => {
+  clipboard(async () => LINK);
+  await timetable({}, [UNPLACED]);
+  await click(button());
+  assert.equal($('.unplaced h3').textContent, '1 class needs a stop');
+  assert.equal($('.unplaced .what').textContent, 'CS2030 @ DUKENUS-01Wed 09:00 (off campus)');
+  const stop = $('.unplaced select');
+  stop.value = 'COM3';
+  stop.dispatchEvent(new Event('change', { bubbles: true }));
+  await settle(10);
+  assert.equal($('.unplaced'), null);
+  assert.equal(profile.get().manual[0].to, 'COM3');
+});
+
+test('a class added by hand has the day that was tapped', async () => {
+  await timetable({});
+  await click($('.add-row'));
+  const type = async (name, value) => {
+    const el = $(`.add-grid [name="${name}"]`);
+    el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(3);
+  };
+  assert.equal($('.days input:checked').value, '1');
+  const friday = $('.days input[value="5"]');
+  assert.equal(friday.getAttribute('aria-label'), 'Friday');
+  friday.checked = true;
+  friday.dispatchEvent(new Event('change', { bubbles: true }));
+  await type('start', '18:00');
+  await type('label', 'Gym');
+  await type('where', 'COM3');
+  $('.add-grid').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await settle(10);
+  const [{ day, arriveByMin, label, to }] = profile.get().manual;
+  assert.deepEqual({ day, arriveByMin, label, to }, { day: 5, arriveByMin: 1080, label: 'Gym', to: 'COM3' });
+});
+
+test('the code card takes the place of “Add a device”, and an expired one offers a new code', async () => {
+  let made = 0;
+  let expires = Date.now() + 600_000;
+  answers({
+    'GET /api/me/devices': () => reply({ devices: [] }),
+    'POST /api/me/pair-code': () => reply({ code: `ABC12${++made}`, expires }),
+  });
+  window.qrcode = () => ({ addData() {}, make() {}, createSvgTag: () => '<svg></svg>' });
+  await draw(html`<${Devices} me=${{ email: 'you@u.nus.edu' }} />`);
+  expires = 0;
+  await click($('.add-device'));
+  assert.equal($('.add-device'), null);
+  assert.equal($('.pair-end').textContent, 'Expired');
+  assert.equal($('.qr'), null);
+  expires = Date.now() + 600_000;
+  await click($$('.pairing button').find((x) => x.textContent === 'New code'));
+  assert.equal(
+    $$('.pairing .flap')
+      .map((x) => x.textContent)
+      .join(''),
+    'ABC122',
+  );
+  await click($('.pair-head button'));
+  assert.equal($('.pairing'), null);
+  assert.ok($('.add-device'));
+  render(null, root);
+});

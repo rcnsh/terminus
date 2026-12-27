@@ -212,6 +212,6 @@ test('Rich is only ever given t() of a constant, never a value', () => {
       if (!/^<\$\{Rich\}[^>]*?\btext=\$\{t\('(?:\\.|[^'\\{])*'\)\}/.test(at)) bad.push(`${f}: ${at.slice(0, 120)}`);
     }
   }
-  assert.ok(uses >= 4, `found ${uses} uses of Rich`);
+  assert.ok(uses >= 3, `found ${uses} uses of Rich`);
   assert.deepEqual(bad, []);
 });
