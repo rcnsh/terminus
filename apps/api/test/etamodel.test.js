@@ -601,7 +601,7 @@ test("the correction: the feed's median error, unless adding it would have more 
   assert.equal(biasOf(sparse)['D2|1'][1], 260, 'the ceiling between search steps: no more early than with none');
 });
 
-test('the weights: the least error among the blends that leave no more buses early than the corrected feed', () => {
+test('the weights: the least error among the blends that leave no more buses early than the feed', () => {
   const cases = Array.from({ length: 20 }, (_, i) => ({ svc: 'D2', feedS: 200, actualS: 260, hist: { gated: i % 4 ? 260 : 380 } }));
   const grid = weightGrid({ bias: {} }, cases);
   assert.deepEqual(grid.n, [0, 20, 0, 0]);

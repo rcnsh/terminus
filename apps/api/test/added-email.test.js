@@ -103,7 +103,7 @@ for (const by of ['code', 'link', 'app'])
     assert.equal(h.w.row('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?', h.id).n, 1);
   });
 
-test('a wrong code, or an email that has an account of its own, takes nothing from the account it was typed on', async () => {
+test('a wrong code takes nothing from the account it was typed on', async () => {
   const h = await heldBefore('code');
   await h.w.login(NEW, { cookie: h.cookie });
   const code = await h.pairCode();
