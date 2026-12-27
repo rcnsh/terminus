@@ -42,7 +42,7 @@ ONE ANSWER, ON YOUR HOME SCREEN
 • The whole trip at a glance, drawn like a bus's route map: the walk, the bus in its colour, and when you'll get there.
 • A heads-up five minutes before you need to set off.
 • If you're late, it says so and offers the quickest way there.
-• If the bus you'd catch is often busy at that stop and time, it aims for one bus earlier.
+• If the bus you'd catch is often packed at that stop and time, it aims for one bus earlier.
 • If a bus passes close to where you're going, it drops you there to walk the rest. If a further stop's bus gets you there sooner, it sends you to that stop.
 
 IT FOLLOWS YOUR TRIP
@@ -117,8 +117,8 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 • 搜索任何建筑、车站或教室。你最近查过的五个地点会保留自己的标签；最新的一个会出现在小组件的按钮上。
 • 收藏：选一个车站、建筑或教室就能保存。你上课用到的车站排在最前面。
 • 附近：你周围各个车站的所有巴士，实时显示，马路两边的车站都有。
-• 车站：任何车站即将到站的车，有对面车站的可以切换过去看，以及一条路线的巴士现在开到哪里。
-• 地图：校园街道地图上，每条路线用自己的颜色显示。选一条路线就能看它的巴士实时移动；点车站看即将到站的车。看过一次后离线也能用。
+• 车站：任何车站即将到站的车，有对面车站的可以切换过去看，以及一条线路的巴士现在开到哪里。
+• 地图：校园街道地图上，每条路线用自己的颜色显示。选一条线路就能看它的巴士实时移动；点车站看即将到站的车。看过一次后离线也能用。
 
 它会学习，但先问你
 • 总是赶不上去某节课的车？它会提议那节课早一班出发。
@@ -143,7 +143,7 @@ terminus 是独立开发的应用，并非由新加坡国立大学（NUS）制�
 
 Upload in this order. English in `screenshots/`, Chinese in `screenshots/zh/`, all 1080×1920 (Play allows up to 2:1 for the whole image). The captures are the Pixel 10 Pro emulator's own 1280×2856 screen, never resized (`wm size` and `wm density` left alone), so the phone in each slide has a real phone's shape.
 
-Each is framed: the capture from `captures/en` or `captures/zh` in a phone under a two-line headline. The five are one picture cut in five, so they read as a set side by side: the app's sky going from dawn to night along it, its hills, city and road running through, a shuttle crossing two of the joins, the second with the setting sun behind Marina Bay Sands. The home screen's capture is rebuilt around its own pixels (the two widgets and the app icons as captured) on a wallpaper of the app's dusk, without the search bar; everything else is unchanged. The words are in `frame.mjs` (`SLIDES`), English and Chinese. After retaking a capture, or changing the words, run `node apps/android/store/frame.mjs` (or `node apps/android/store/frame.mjs 3-map` for one) on a Mac: it draws with headless Chromium (Playwright's download, or Google Chrome, or `CHROME`) and the system's PingFang SC for the Chinese.
+Each is framed: the capture from `captures/en` or `captures/zh` in a phone under a two-line headline. The five are one picture cut in five, so they read as a set side by side: the app's sky going from dawn to night along it, its hills, city and road running through, a shuttle crossing two of the joins, the second with the setting sun behind Marina Bay Sands. The home screen's capture is rebuilt from the two widgets and the bottom row of icons (moved down) on a wallpaper of the app's dusk, with the status bar and gesture bar redrawn; the date, the other row of apps and the search bar are left out. The other four captures are used as they are. The words are in `frame.mjs` (`SLIDES`), English and Chinese. After retaking a capture, or changing the words, run `node apps/android/store/frame.mjs` (or `node apps/android/store/frame.mjs 3-map` for one) on a Mac: it draws with headless Chromium (Playwright's download, or Google Chrome, or `CHROME`) and the system's PingFang SC for the Chinese.
 
 1. `1-leave-by.png` "Know when to leave for class": when to leave for the next class, counting down under the morning sky, and the trip below: the walk, then the bus in its colour.
 2. `2-widget.png` "Your buses, on the home screen": two widgets on the home screen: the next bus with its buttons, and Buses near you below it (4×2) with the two nearest stops side by side.
