@@ -1,3 +1,5 @@
+.btn { padding: 12px 20px; border-radius: 999px; }
+.btn.small { padding: 8px 16px; border-radius: 999px; }
 body:has(.signin) { overflow-x: clip; }
 .signin .livery { height: 110px; margin: 0 calc(50% - 50vw); border-radius: 0; }
 .signin-step { max-width: 528px; margin: 0 auto; padding-top: 28px; }
