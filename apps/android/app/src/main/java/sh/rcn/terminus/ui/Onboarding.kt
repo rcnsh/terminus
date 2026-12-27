@@ -608,7 +608,7 @@ private fun TimetableStep(state: AccountState, account: AccountViewModel, next: 
     LaunchedEffect(state.importing, state.imported, waiting) {
         if (waiting && !state.importing) {
             waiting = false
-            if (state.imported != null) next()
+            if (state.importedWhole) next()
         }
     }
     val pending = link.isNotBlank() && link.trim() != state.profile?.share

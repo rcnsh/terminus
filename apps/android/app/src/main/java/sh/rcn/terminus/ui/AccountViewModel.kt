@@ -108,6 +108,9 @@ data class AccountState(
                     p.homeStops.isNotEmpty() || listOf("trips", "manual", "places").any { (p.json.optJSONArray(it)?.length() ?: 0) > 0 }
                 } ?: storedAnswers
 
+    val importedWhole: Boolean
+        get() = imported != null && imported.missing.isEmpty() && unplaced.isEmpty()
+
     val resumesSetup: Boolean
         get() = setupPaused && (setupAnswers || setupStep > 0)
 
