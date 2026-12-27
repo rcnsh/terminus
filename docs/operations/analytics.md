@@ -29,8 +29,11 @@ doesn't fail the rider's request.
 ## Answers and their buses (`answer`, `arrival`)
 
 A rider's `/api/next`, `/api/trip` or card request (`/api/me/next`,
-`/api/me/signal`, `/api/me/step`, `/api/me/once`) logs one
-answer and up to eight timed arrivals. Trip wakes and Today's leave-bys
+`/api/me/signal`, `/api/me/step`, `/api/me/once`) that has to work out
+a way there, or the buses nearby, logs one answer and up to eight timed
+arrivals. One that doesn't logs neither: already there, at home, resting,
+nothing planned, no starting point, or on a bus the rider said they
+boarded. Trip wakes and Today's leave-bys
 don't count as new requests for an answer. `index1` is the stop.
 
 | Columns | Meaning |
@@ -116,7 +119,7 @@ ORDER BY n DESC
 buses. At peak, what matters is whether you get on.
 
 ```sql
-SELECT toHour(timestamp) AS hr, blob3 AS svc,
+SELECT formatDateTime(timestamp, '%H', 'Asia/Singapore') AS hr, blob3 AS svc,
        countIf(blob7 = 'high') / count() AS pct_packed
 FROM terminus WHERE blob1 = 'arrival' AND blob7 != ''
 GROUP BY hr, svc ORDER BY hr
@@ -132,7 +135,8 @@ FROM terminus WHERE blob1 = 'answer' GROUP BY quality ORDER BY n DESC
 ```
 
 A lot of `unknown` means upstream is flaky or auth is failing. A lot of
-`stale` means the 15-second cache is doing its job during outages.
+`stale` means the feed is failing or slow and the edge cache's older copy
+is answering instead.
 
 ## What the timelapse recorder costs NUS (`timelapse`)
 
@@ -160,19 +164,24 @@ services keep shorter hours.
 
 ## Errors (`error`)
 
-One row per error, counted on the dashboard's Answers page: `blob2` is the
-route of a request that failed unhandled (no query, `/api/me/devices/abc`
+Errors are counted on the dashboard's Answers page: `blob2` is the
+route of a request that failed unhandled or was answered 503 because the
+accounts database was down (no query, `/api/me/devices/abc`
 as `/api/me/devices`), `cron <step>` for a cron step that failed, `feed
 arrivals` / `feed buses` for a call to NUS that failed, or the name of a side
-task that failed (`edge cache write`). All but the requests' rows say why in
-`blob3`, credentials blanked. The dashboard's error
+task that failed (`edge cache write`). On the beta `cron feed down` is no
+failed step: it marks a cron run that found the NUS feed down. Feed, cron
+step and side task rows say why in `blob3`, cut to 160 characters.
+Credentials are blanked in the feed's and the cron's reasons, not in a side
+task's. The dashboard's error
 rate counts only the requests' errors (a route starting with `/`) against
 answers: the feed's and the cron's are left out whoever caused them, and
 the Overview warns of a cron step that failed 10 times in a week instead.
 A feed failure is written at most once in 10 minutes per feed, stop or
 service and reason, remembered in memory by each Worker isolate (so each
 isolate writes its own), and past 500 the least recently seen is
-forgotten.
+forgotten. A side task's failure is held to once in 10 minutes per name in
+the same way. Requests and cron steps write a row every time.
 
 ```sql
 SELECT blob2 AS route, blob3 AS reason, SUM(_sample_interval) AS n
@@ -296,9 +305,9 @@ website's files.
   and the place it ran only in the answer's `cf-placement` header, which the
   Worker never sees.
 
-The row is full: Analytics Engine keeps [20 doubles and 20
-blobs](https://developers.cloudflare.com/analytics/analytics-engine/limits/).
-Another number needs another kind of row.
+All 20 doubles are used and one blob, `blob20`, is left: Analytics Engine
+keeps [20 of each](https://developers.cloudflare.com/analytics/analytics-engine/limits/).
+Another timing needs another kind of row.
 
 What each covers, and which overlap (`authMs` with `d1Ms`, `gateMs` with
 `cache`, `gatedo` and `feed`), is under "Where a request's time goes" in
@@ -452,8 +461,9 @@ GROUP BY fingerprint, type, version ORDER BY n DESC
 
 ### Old address and paths (`legacy`)
 
-Each request that still uses something on its way out writes one row
-(`src/ops/legacy.ts`): `blob2` what (`address`: the old address,
+A request writes one row for each thing it uses that is on its way out
+(`src/ops/legacy.ts`), so two when it uses the old address and also an old
+path or an outdated app: `blob2` what (`address`: the old address,
 terminus.rcn.sh or the beta's; `path`: the API's paths from before 3.0;
 `outdated`: an app below `config:minClient`, answered 426), `blob3` who
 sent it (the app and version from `x-terminus-client`, `browser`, or
@@ -559,10 +569,13 @@ No row holds an account id, email, IP address or coordinates. `apikey` rows
 are indexed by the key's id, and a key belongs to one account, which the
 operator's dashboard shows while the key exists; no other row is indexed by
 anything about a person. An `answer` or `arrival` row's stop is where to
-board, usually near the caller when the app sent a location, `double6` is
-the walk to it, and `blob4` is the destination (a class's venue, a place):
-together with the time, that is a rough idea of where someone was and where
-they were going. The privacy policy says so; don't add anything finer.
+board, usually near the caller when the app sent a location, and
+`blob4` is the destination (a class's venue, a place). On an `answer` row
+`double6` is the walk to the stop and `double10` the walk the whole way to
+the destination, both measured from the caller when the app sent a
+location; `arrival` rows carry neither (-1). Together with the time, that
+is a rough idea of where someone was and where they were going. The
+privacy policy says so; don't add anything finer.
 
 A `next` row is a time and nothing else, and a `request` row is a route's
 name, its method and status class, times and counts, and the data centres
@@ -578,5 +591,7 @@ An `apperror` row holds no account, session, device or install id, and the
 address it came from is used only for the rate limit; its message and stack
 are scrubbed of URL queries, email addresses, home folder names, coordinates,
 long numbers and token-like strings (`scrub()`). Each app has a switch to
-stop sending them. The ETA files hold no stop and no plate, only service,
-lead time, error and hour.
+stop sending them. No ETA file holds a plate or anything about a rider.
+`eta/<date>.json` holds only service, lead time, error and hour, and
+`eta/model/` only totals and scores. `eta/segments/` holds how long buses
+took between pairs of stops, by service and time slot.
