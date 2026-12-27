@@ -7,7 +7,7 @@ struct BusWidgetView: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let s = Scene(entry: entry, dark: scheme == .dark)
+        let s = Scene(entry: entry, dark: scheme == .dark, hasButton: !family.isAccessory)
         Group {
             switch family {
             case .accessoryRectangular: RectangularView(s: s)
@@ -83,6 +83,7 @@ struct Scene {
     let entry: BusEntry
     let look: WidgetLook
     let slot: String?
+    let hasButton: Bool
     var chips: [WidgetMode] = []
     var mode: WidgetMode = .timetable
     var answer: NextAnswer?
@@ -91,8 +92,9 @@ struct Scene {
     var stood = false
     private var standInStops: [NearbyStop]?
 
-    init(entry: BusEntry, dark: Bool) {
+    init(entry: BusEntry, dark: Bool, hasButton: Bool) {
         self.entry = entry
+        self.hasButton = hasButton
         look = WidgetLook(date: entry.date, dark: dark)
         slot = entry.slotID
         answer = entry.plan
@@ -114,12 +116,14 @@ struct Scene {
             entry.slot?.chosen ?? .timetable, at: entry.slot?.at, plan: entry.plan, rowShown: !chips.isEmpty, now: now)
         let onTimetable = mode == .timetable
         if case .to = mode { answer = entry.slot?.answer } else { answer = onTimetable ? entry.plan : nil }
+        answer = answer?.unlessEarlierDay(at: now)
         let error = onTimetable ? entry.error : entry.slot?.error
         var offline: OfflineDay.Pick?
         if onTimetable, entry.paired, let e = error, e != WidgetFace.updating, answer.map({ WidgetFace.isOld($0, now: now) }) ?? true {
             offline = OfflineDay.next(entry.day, now: now)
         }
-        face = WidgetFace.of(paired: entry.paired, mode: mode, answer: answer, error: error, offline: offline, now: now)
+        face = WidgetFace.of(
+            paired: entry.paired, mode: mode, answer: answer, error: error, offline: offline, now: now, hasButton: hasButton)
         if mode == .nearby {
             waiting = entry.paired && !entry.sample && (entry.nearby?.isEmpty ?? true) && entry.slot?.error == WidgetFace.updating
         } else {

@@ -183,6 +183,8 @@ enum WidgetStore {
             return refused(token)
         } catch let e as ApiError {
             problem = e.message
+        } catch is DecodingError {
+            problem = L("Unexpected response from terminus")
         } catch {
             problem = L("Offline")
         }

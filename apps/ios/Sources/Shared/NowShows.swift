@@ -14,6 +14,7 @@ enum NowShows {
         nearby: Bool, answer a: NextAnswer?, old: Bool, onPlan: Bool, paired: Bool, error: String?, loading: Bool, day: DayPlan?, now: Date
     ) -> NowShows {
         if nearby { return .nearby }
+        let a = a?.unlessEarlierDay(at: now)
         if onPlan, paired, error != nil, !loading, a == nil || old, let pick = OfflineDay.next(day, now: now) {
             return .offline(OfflineDay.lines(pick))
         }

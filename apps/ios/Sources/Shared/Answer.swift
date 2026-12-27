@@ -299,9 +299,10 @@ struct Ride: Decodable, Sendable {
     let stops: [Stop]
     let board: String
     let arrive: String
+    let estimated: Bool
     let change: Change?
 
-    enum CodingKeys: String, CodingKey { case svc, color, stops, board, arrive, change }
+    enum CodingKeys: String, CodingKey { case svc, color, stops, board, arrive, estimated, change }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -310,6 +311,7 @@ struct Ride: Decodable, Sendable {
         stops = c.lenientList(Stop.self, forKey: .stops) ?? []
         board = try c.decode(String.self, forKey: .board)
         arrive = try c.decode(String.self, forKey: .arrive)
+        estimated = c.bool(.estimated) ?? false
         change = try? c.decodeIfPresent(Change.self, forKey: .change)
         guard stops.count >= 2, let b = parseISODate(board), let a = parseISODate(arrive), a > b else {
             throw DecodingError.dataCorruptedError(forKey: .stops, in: c, debugDescription: "a ride needs two stops and its times")

@@ -24,7 +24,9 @@ struct Glance: Equatable {
 
     static func of(paired: Bool, answer: NextAnswer?, error: String?, now: Date, skew: TimeInterval = ServerClock.skew) -> Glance {
         guard paired else { return Glance(headline: "terminus", under: L("Open terminus on your iPhone")) }
-        let face = WidgetFace.of(paired: true, mode: .timetable, answer: answer, error: error, offline: nil, now: now)
+        let answer = answer?.unlessEarlierDay(at: now)
+        let face = WidgetFace.of(
+            paired: true, mode: .timetable, answer: answer, error: error, offline: nil, now: now, hasButton: false)
         guard let a = answer else { return Glance(headline: face.headline, under: face.sub) }
         let old = WidgetFace.isOld(a, now: now)
         let done = a.arrived || a.mode == "rest" || a.isFree
@@ -61,7 +63,8 @@ struct Glance: Equatable {
         var out = WidgetTiming.redraws(a, now: now, until: until)
         if let j = a.card?.journey, a.phase != "waiting", j.leave != nil, let leave = a.leaveAt {
             let holds = a.staleAt ?? until
-            var count = (2...60).map { leave.addingTimeInterval(-(Double($0) * 60 + 29.5)) }
+            let most = max(2, Int(leave.timeIntervalSince(now) / 60) + 1)
+            var count = (2...most).map { leave.addingTimeInterval(-(Double($0) * 60 + 29.5)) }
             count += [leave.addingTimeInterval(-119.5), leave]
             out += count.filter { $0 < holds }
         }

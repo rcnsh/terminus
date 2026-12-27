@@ -29,6 +29,10 @@ extension NextAnswer {
     var wentOldAt: Date? { [staleAt, saidAt.flatMap(OfflineDay.midnight(after:))].compactMap { $0 }.min() }
 
     func isPast(at now: Date) -> Bool { card == nil || wentOldAt.map { now >= $0 } ?? false }
+
+    func fromEarlierDay(at now: Date) -> Bool { saidAt.map { OfflineDay.sgtDate($0) < OfflineDay.sgtDate(now) } ?? false }
+
+    func unlessEarlierDay(at now: Date) -> NextAnswer? { fromEarlierDay(at: now) ? nil : self }
 }
 
 extension WidgetFace {

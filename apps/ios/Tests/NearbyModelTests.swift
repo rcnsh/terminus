@@ -35,6 +35,17 @@ private func model(
     #expect(model(stops, at: at(700), error: "Offline").problem == "Offline")
 }
 
+@Test func aWidgetWithNoButtonSaysToOpenTheApp() {
+    func problem(_ hasButton: Bool) -> String? {
+        NearbyModel(
+            paired: true, all: nil, swap: nil, fetchedAt: nil, error: nil, now: fetched, skew: 0, slot: nil, refresh: true,
+            hasButton: hasButton
+        ).problem
+    }
+    #expect(problem(true) == L("Tap ↻ to see the buses near you"))
+    #expect(problem(false) == L("Open terminus to see the buses near you"))
+}
+
 @Test func aFreshBoardWithNothingDueSaysSo() throws {
     let fresh = model([try stop("A")], at: at(60))
     #expect(!fresh.old)

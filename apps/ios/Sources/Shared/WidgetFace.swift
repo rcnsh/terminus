@@ -159,18 +159,20 @@ struct WidgetFace {
 
     static let updating = "Updating…"
 
-    static func of(paired: Bool, mode: WidgetMode, answer: NextAnswer?, error: String?, offline: OfflineDay.Pick?, now: Date) -> WidgetFace
-    {
+    static func of(
+        paired: Bool, mode: WidgetMode, answer: NextAnswer?, error: String?, offline: OfflineDay.Pick?, now: Date, hasButton: Bool = true
+    ) -> WidgetFace {
         if !paired { return WidgetFace(headline: "terminus", sub: error ?? L("Open terminus to sign in")) }
         let problem = error.map { $0 == updating ? L("Updating…") : $0 }
         if let offline {
             let lines = OfflineDay.lines(offline)
             return WidgetFace(heading: L("Offline") + " · " + lines.head, headline: lines.big, sub: lines.how)
         }
-        guard let answer else {
+        guard let answer = answer?.unlessEarlierDay(at: now) else {
             return WidgetFace(heading: mode == .timetable ? nil : mode.label, headline: problem ?? L("Loading…"), sub: L("Tap to refresh"))
         }
         let old = isOld(answer, now: now)
+        let oldWords = hasButton ? L("Times may be out of date · tap ↻ to refresh") : L("Times may be out of date")
         let card = answer.card
         let riding = card?.phase == "riding"
         let ride = riding && !old ? card?.ride : nil
@@ -185,7 +187,8 @@ struct WidgetFace {
             )
         }
         if let ride {
-            let arrive = campusTime(ride.arriveAt)
+            let clock = campusTime(ride.arriveAt)
+            let arrive = ride.estimated ? L("~%@", clock) : clock
             let heading = [card?.phaseText, answer.dest?.label].compactMap { $0 }.joined(separator: " · ")
             return WidgetFace(
                 heading: heading.isEmpty ? nil : heading,
@@ -207,7 +210,7 @@ struct WidgetFace {
                 headline: answer.leaveHeadline(now: now) ?? answer.title,
                 late: answer.leaveLate && !old,
                 dim: old,
-                sub: problem ?? (old ? L("Times may be out of date · tap ↻ to refresh") : card?.catchLine)
+                sub: problem ?? (old ? oldWords : card?.catchLine)
             )
         }
         let heading = [
@@ -219,7 +222,7 @@ struct WidgetFace {
             heading: heading.isEmpty ? nil : heading,
             headline: answer.title,
             dim: old,
-            sub: problem ?? (old ? L("Times may be out of date · tap ↻ to refresh") : answer.detail),
+            sub: problem ?? (old ? oldWords : answer.detail),
             leg: old ? nil : answer.leaveText(now: now).map { WidgetLeg(text: $0) }
         )
     }
@@ -251,10 +254,7 @@ struct WidgetFace {
         )
     }
 
-    static func isOld(_ a: NextAnswer, now: Date) -> Bool {
-        guard a.card != nil else { return true }
-        return a.staleAt.map { now >= $0 } ?? false
-    }
+    static func isOld(_ a: NextAnswer, now: Date) -> Bool { a.isPast(at: now) }
 }
 
 enum WidgetTiming {

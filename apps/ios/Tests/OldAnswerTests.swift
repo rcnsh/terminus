@@ -85,3 +85,44 @@ private let noDeparture = ["heat-walk", "after-last-bus", "feed-down", "zh/heat-
     #expect(WidgetMode.nearby.refreshSlot("next.large") == "next.large")
     #expect(WidgetMode.to(id: "place:home", label: "Home").refreshSlot("places.medium") == "places.medium")
 }
+
+@Test func yesterdaysCardLeavesTheWidget() throws {
+    for name in ["class-bus", "rest", "free", "riding"] {
+        let (a, now) = try golden(name)
+        let tomorrow = now.addingTimeInterval(24 * 3_600)
+        let f = WidgetFace.of(paired: true, mode: .timetable, answer: a, error: nil, offline: nil, now: tomorrow)
+        #expect(f.headline == L("Loading…"), "\(name)")
+        #expect(f.tile == nil, "\(name)")
+        let failed = WidgetFace.of(paired: true, mode: .timetable, answer: a, error: L("Offline"), offline: nil, now: tomorrow)
+        #expect(failed.headline == L("Offline"), "\(name)")
+    }
+}
+
+@Test func anOldCardNamesTheRefreshButtonOnlyWhereThereIsOne() throws {
+    for name in ["class-bus", "place"] {
+        let (a, _) = try golden(name)
+        let stale = try #require(a.staleAt)
+        func sub(_ hasButton: Bool) -> String? {
+            WidgetFace.of(paired: true, mode: .timetable, answer: a, error: nil, offline: nil, now: stale, hasButton: hasButton).sub
+        }
+        #expect(sub(true) == L("Times may be out of date · tap ↻ to refresh"))
+        #expect(sub(false) == L("Times may be out of date"))
+    }
+}
+
+@Test(arguments: [true, false, nil]) func anEstimatedArrivalIsMarkedOnTheRide(estimated: Bool?) throws {
+    let data = try Data(contentsOf: fixtures.appendingPathComponent("answers/riding.json"))
+    var raw = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    var card = try #require(raw["card"] as? [String: Any])
+    var ride = try #require(card["ride"] as? [String: Any])
+    ride["estimated"] = estimated
+    card["ride"] = ride
+    raw["card"] = card
+    let a = try NextAnswer.decode(JSONSerialization.data(withJSONObject: raw))
+    let now = try #require(a.asOf.flatMap(parseISODate))
+    let clock = campusTime(try #require(a.card?.ride).arriveAt)
+    let shown = estimated == true ? L("~%@", clock) : clock
+    let f = WidgetFace.of(paired: true, mode: .timetable, answer: a, error: nil, offline: nil, now: now)
+    #expect(f.headline == L("Off at %@ %@", "UTown", shown))
+    #expect(f.big == shown)
+}

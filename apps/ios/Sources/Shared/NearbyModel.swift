@@ -96,7 +96,9 @@ struct NearbyModel {
         let shown = shown
         if !paired { return error ?? L("Open terminus to sign in") }
         if error == WidgetFace.updating && (first == nil || shown.isEmpty) { return L("Checking…") }
-        guard let stops else { return error ?? L("Tap ↻ to see the buses near you") }
+        guard let stops else {
+            return error ?? (hasButton ? L("Tap ↻ to see the buses near you") : L("Open terminus to see the buses near you"))
+        }
         guard let first = stops.first else { return error ?? L("No stops near you") }
         guard shown.isEmpty else { return nil }
         return (old ? error : nil) ?? empty(first)

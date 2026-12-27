@@ -185,6 +185,35 @@ func nextGoldens() -> [String] {
         #expect(mid.headline == later.headline)
     }
 
+    @Test func theMinutesMoveWhenLeavingIsOverAnHourAway() throws {
+        let (a, _) = try holding("class-bus")
+        let leave = try #require(a.leaveAt)
+        let now = leave.addingTimeInterval(-75 * 60)
+        let marks = Glance.redraws(a, now: now, until: now.addingTimeInterval(15 * 60))
+        #expect(marks.count >= 14)
+        for m in marks {
+            let before = Glance.of(paired: true, answer: a, error: nil, now: m.addingTimeInterval(-1))
+            let after = Glance.of(paired: true, answer: a, error: nil, now: m.addingTimeInterval(1))
+            #expect(before.big != after.big, "at \(m)")
+        }
+    }
+
+    @Test func anOldCardNamesNoButtonTheWatchLacks() throws {
+        for name in ["class-bus", "place"] {
+            let (a, _) = try golden(name)
+            let g = Glance.of(paired: true, answer: a, error: nil, now: try #require(a.staleAt))
+            #expect(g.under == "Times may be out of date")
+        }
+    }
+
+    @Test func yesterdaysCardIsNotShown() throws {
+        for name in ["class-bus", "rest", "free"] {
+            let (a, now) = try golden(name)
+            let g = Glance.of(paired: true, answer: a, error: nil, now: now.addingTimeInterval(24 * 3_600))
+            #expect(g == Glance.of(paired: true, answer: nil, error: nil, now: now))
+        }
+    }
+
     @Test func theSmartStackWantsItNearLeaving() throws {
         let (a, now) = try golden("class-bus")
         #expect(Glance.relevance(paired: true, answer: a, now: now) == 0.8)
