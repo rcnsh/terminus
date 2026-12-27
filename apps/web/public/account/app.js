@@ -2,13 +2,16 @@ import { Fill, MARK, Rich, html, render, store, useEffect, useInterval, useRef, 
 import {
   SAY_KEY,
   api,
+  apiTagged,
   arriveSoon,
   carryTiming,
   dropTiming,
   endTiming,
   forgetAccountHere,
   hour12,
+  isSameAccount,
   leaveAccount,
+  nameKeptAccount,
   onOtherAccount,
   onSessionEnded,
   setClockPref,
@@ -57,9 +60,13 @@ const ADD = params.get('add') === '1';
 
 const page = store({ view: 'loading', me: null, adding: false, error: null });
 let shownMe = null;
-page.subscribe(({ me }) => {
-  if (me && me !== shownMe) showAccountOf((shownMe = me));
-});
+let isMeKept = false;
+function showMe(me) {
+  shownMe = me;
+  if (isMeKept) nameKeptAccount(me);
+  else showAccountOf(me);
+}
+page.subscribe(({ me }) => me && me !== shownMe && showMe(me));
 const account = store({ status: 'ready' });
 let hasHeldAccount = false;
 let hasEnded = false;
@@ -97,6 +104,28 @@ function accountMoved(shown) {
   location.reload();
 }
 
+let isAskingAgain = false;
+
+async function askAgain() {
+  if (!isMeKept || isAskingAgain || hasEnded) return;
+  isAskingAgain = true;
+  const was = shownMe;
+  try {
+    const { data: me, isKept } = await apiTagged('/api/me');
+    if (isKept || !isMeKept) return;
+    if (!isSameAccount(was, me)) return accountMoved('');
+    isMeKept = false;
+    if (page.get().me) set({ me });
+    else showMe(me);
+  } catch (err) {
+    if (err.status === 401) await sessionEnded();
+  } finally {
+    isAskingAgain = false;
+  }
+}
+window.addEventListener('online', askAgain);
+document.addEventListener('visibilitychange', () => document.hidden || askAgain());
+
 const startAdding = () => {
   set({ adding: true });
   window.scrollTo(0, 0);
@@ -113,6 +142,7 @@ async function createAccount() {
     const made = await api('/api/auth/anon/web', { method: 'POST', body: {} });
     endTiming('start_account_ready');
     hasHeldAccount = true;
+    isMeKept = false;
     set({ me: made.me });
     rememberSetup(page.get().view === 'signin' ? 'paused' : 'active');
     account.set({ status: 'ready' });
@@ -500,7 +530,7 @@ async function start() {
     );
   let me;
   try {
-    me = await api('/api/me');
+    ({ data: me, isKept: isMeKept } = await apiTagged('/api/me'));
   } catch (err) {
     if (err.status === 401) {
       forgetAccountHere();
@@ -515,9 +545,10 @@ async function start() {
     throw err;
   }
   hasHeldAccount = true;
-  showAccountOf(me);
-  await Promise.all([loadProfile(), loadCampus(), loadParts()]);
+  showMe(me);
+  await Promise.all([loadProfile(), loadCampus(), loadParts()]).finally(() => void askAgain());
   if (hasEnded) return;
+  me = shownMe;
   set({ me });
   const saved = perTab.json(SETUP_KEY);
   const previous = me.sessionTag && saved?.tag === me.sessionTag && !profile.get().seen?.includes('onboarding') && saved.state;

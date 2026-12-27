@@ -18,7 +18,8 @@ function memoryCache() {
   return {
     kept,
     async match(req, opts = {}) {
-      const res = kept.get(keyOf(req));
+      const at = keyOf(req);
+      const res = kept.get(opts.ignoreSearch ? [...kept.keys()].find((x) => x.split('?')[0] === at.split('?')[0]) : at);
       if (
         res &&
         !opts.ignoreVary &&
@@ -613,6 +614,158 @@ for (const isFull of [false, true])
     assert.equal(await isKept(w, '/api/me/day'), false);
     assert.equal(await isKept(w, '/api/me'), !isFull);
   });
+
+const TAGGED = (accountTag, email = null) => ({ '/api/me': { email, accountTag } });
+const as = (accountTag) => ({ headers: { 'x-terminus-account': accountTag } });
+const REFUSED = json({ otherAccount: true }, { status: 412 });
+const ownedBy = async (tag, { email = null, told = [] } = {}) => {
+  const replies = TAGGED(tag, email);
+  const w = worker({
+    fetch: async (req) => {
+      const reply = replies[new URL(req.url).pathname] ?? { of: tag };
+      return reply instanceof Response ? reply.clone() : json(reply);
+    },
+    windows: [{ id: 'a', url: `${ORIGIN}/app/`, postMessage: (x) => told.push(structuredClone(x)) }],
+  });
+  for (const path of LISTS) await w.dispatch(path, path === '/api/me' ? {} : as(tag)).responded;
+  told.length = 0;
+  return { w, replies, told };
+};
+
+for (const [name, email] of [
+  ['without an email', null],
+  ['with the same email', 'a@u.nus.edu'],
+])
+  test(`/api/me names another account ${name}: nothing of the earlier one is kept`, async () => {
+    const { w, replies, told } = await ownedBy('A', { email });
+    Object.assign(replies, TAGGED('B', email));
+    await w.dispatch('/api/me').responded;
+    assert.deepEqual(told, [{ kind: 'account', isHeard: false }]);
+    assert.equal(await isKept(w, '/api/me/day'), false);
+    assert.equal((await (await w.dispatch('/api/me').responded).json()).accountTag, 'B');
+  });
+
+test('a network’s sign-in page in place of /api/me is passed on, and everything stays kept', async () => {
+  const { w, replies, told } = await ownedBy('A');
+  replies['/api/me'] = new Response('<html></html>');
+  assert.equal(await (await w.dispatch('/api/me').responded).text(), '<html></html>');
+  assert.deepEqual(told, []);
+  for (const path of ['/api/me/day', '/api/me/next']) assert.equal(await isKept(w, path), true, path);
+  assert.equal((await (await w.dispatch('/api/me').responded).json()).accountTag, 'A');
+});
+
+test('two tabs find another account at once: the pages are told once, and what is kept is the other account’s', async () => {
+  const { w, replies, told } = await ownedBy('A');
+  Object.assign(replies, TAGGED('B'));
+  await Promise.all([w.dispatch('/api/me').responded, w.dispatch('/api/me').responded]);
+  assert.equal(told.length, 1);
+  assert.equal(await isKept(w, '/api/me'), true);
+  assert.equal(await isKept(w, '/api/me/day'), false);
+});
+
+test('/api/me names the same account with an email added: everything stays kept', async () => {
+  const { w, replies, told } = await ownedBy('A');
+  const before = await mark(w);
+  Object.assign(replies, TAGGED('A', 'a@u.nus.edu'));
+  await w.dispatch('/api/me').responded;
+  assert.deepEqual([told, await mark(w)], [[], before]);
+  assert.equal(await isKept(w, '/api/me/day'), true);
+});
+
+for (const [what, path, init] of [
+  ['a read', '/api/me/next', {}],
+  ['a press', '/api/me/signal', { method: 'POST', body: '{"kind":"skipped","trip":"x"}' }],
+])
+  test(`${what} refused for the kept account forgets it and tells the pages; one for an account left before does not`, async () => {
+    const { w, replies, told } = await ownedBy('A');
+    replies[path] = REFUSED;
+    assert.equal((await w.dispatch(path, { ...init, ...as('left before') }).responded).status, 412);
+    assert.deepEqual(told, []);
+    assert.equal((await w.dispatch(path, { ...init, ...as('A') }).responded).status, 412);
+    assert.deepEqual(told, [{ kind: 'account', isHeard: false }]);
+    for (const list of LISTS) assert.equal(await isKept(w, list), false, list);
+  });
+
+test('a kept answer is given to its own account and to a page that names nobody, never to another', async () => {
+  const { w } = await ownedBy('A');
+  w.ctx.fetch = () => Promise.reject(new TypeError('offline'));
+  const copy = await w.dispatch('/api/me/day', as('A')).responded;
+  assert.equal(copy.headers.get('x-terminus-account'), 'A');
+  assert.equal((await w.dispatch('/api/me/day').responded).status, 200);
+  await assert.rejects(w.dispatch('/api/me/day', as('B')).responded);
+});
+
+const of = (tag, body = { of: tag }) => json(body, { headers: { 'x-terminus-account': tag } });
+const asks = (w, path, asked, headers = {}) => w.dispatch(path, { headers: { 'x-terminus-asked': String(asked), ...headers } }).responded;
+const keptOf = async (w) =>
+  Object.fromEntries(
+    [...(w.stores.get(w.get('DATA'))?.kept ?? [])].map(([url, res]) => [new URL(url).pathname, res.headers.get('x-terminus-account')]),
+  );
+
+test('a list that says whose it is, asked for by a page that names nobody, is kept as theirs however long before /api/me', async () => {
+  const w = worker({ fetch: async (req) => (req.url.endsWith('/day') ? of('A') : json({ email: null, accountTag: 'A' })) });
+  await asks(w, '/api/me/day', 1_000);
+  await asks(w, '/api/me', 900_000);
+  assert.deepEqual(await keptOf(w), { '/api/me/day': 'A', '/api/me': 'A' });
+});
+
+test('a list that does not say whose it is goes once /api/me names an account, even one asked for in the same moment', async () => {
+  const w = worker({ fetch: async (req) => json(req.url.endsWith('/day') ? { list: 1 } : { email: null, accountTag: 'A' }) });
+  await asks(w, '/api/me/day', 1_000);
+  await asks(w, '/api/me', 1_001);
+  assert.deepEqual(await keptOf(w), { '/api/me': 'A' });
+  await asks(w, '/api/me/day', 1_002);
+  assert.deepEqual(await keptOf(w), { '/api/me': 'A' }, 'nor is it kept beside what is known');
+});
+
+for (const [name, order] of [
+  ['before', ['/api/me/day', '/api/me']],
+  ['after', ['/api/me', '/api/me/day']],
+])
+  test(`an early list of A that lands ${name} /api/me names B: only what is B’s stays`, async () => {
+    const late = { '/api/me/day': held(), '/api/me': held() };
+    const told = [];
+    const w = worker({
+      fetch: (req) => late[new URL(req.url).pathname].promise,
+      windows: [{ id: 'a', url: `${ORIGIN}/app/`, postMessage: (x) => told.push(x) }],
+    });
+    const answers = { '/api/me/day': asks(w, '/api/me/day', 1_000), '/api/me': asks(w, '/api/me', 1_001) };
+    for (const path of order) {
+      late[path].release(path === '/api/me' ? json({ email: null, accountTag: 'B' }) : of('A'));
+      await answers[path];
+    }
+    assert.deepEqual(await keptOf(w), { '/api/me': 'B' });
+    assert.equal(told.length, name === 'before' ? 1 : 0);
+  });
+
+test('a list of B asked for by a page that names nobody replaces everything kept of A', async () => {
+  const { w, replies, told } = await ownedBy('A');
+  replies['/api/me/day'] = of('B');
+  await w.dispatch('/api/me/day').responded;
+  assert.deepEqual(await keptOf(w), { '/api/me/day': 'B' });
+  assert.deepEqual(told, [{ kind: 'account', isHeard: false }]);
+});
+
+test('a 401 asked for before the account was confirmed leaves what is kept of it', async () => {
+  const late = held();
+  const w = worker({ fetch: async (req) => (req.url.endsWith('/day') ? late.promise : json({ email: null, accountTag: 'B' })) });
+  const day = asks(w, '/api/me/day', 1_000);
+  await asks(w, '/api/me', 1_001);
+  late.release(json({}, { status: 401 }));
+  assert.equal((await day).status, 401);
+  assert.deepEqual(await keptOf(w), { '/api/me': 'B' });
+});
+
+test('a read looks at a fixed number of files, however many cards are kept', async () => {
+  const { w } = await ownedBy('A');
+  for (let i = 0; i < 20; i++) await w.dispatch(`/api/me/next?place=p${i}`, as('A')).responded;
+  const data = w.stores.get(w.get('DATA'));
+  let reads = 0;
+  const { match } = data;
+  data.match = (...args) => (reads++, match(...args));
+  await asks(w, '/api/me/day', Date.now() + 60_000, as('A').headers);
+  assert.ok(reads <= 2, `${reads} files read`);
+});
 
 test('storage is full and there is no mark: every request is sent and answered, and nothing is kept', async () => {
   const w = worker({ fetch: async () => json({ live: 1 }) });

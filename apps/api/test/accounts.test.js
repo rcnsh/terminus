@@ -717,6 +717,28 @@ test('a read may go unnamed, is refused when it names another account, and askin
   assert.equal((await who.json()).accountTag, w.now);
 });
 
+test('signed in by the cookie, the card and the day say whose they are, whether or not the request named the account', async () => {
+  const w = await movedBrowser();
+  for (const path of ['/api/me/next', '/api/me/day']) {
+    for (const tab of [null, w.now]) {
+      const res = await call(w.env, path, { cookie: w.cookie, tab });
+      assert.deepEqual([res.status, res.headers.get('x-terminus-account')], [200, w.now], `${path} naming ${tab}`);
+    }
+    const refused = await call(w.env, path, { cookie: w.cookie, tab: w.left });
+    assert.deepEqual([refused.status, refused.headers.get('x-terminus-account')], [412, null], path);
+  }
+});
+
+test('a bearer token is not told whose the card and the day are, even beside a cookie', async () => {
+  const w = await movedBrowser();
+  const { token } = await (await call(w.env, '/api/auth/anon', { method: 'POST', body: {} })).json();
+  for (const path of ['/api/me/next', '/api/me/day'])
+    for (const cookie of [undefined, w.cookie]) {
+      const res = await call(w.env, path, { token, cookie });
+      assert.deepEqual([res.status, res.headers.get('x-terminus-account')], [200, null], path);
+    }
+});
+
 test('a link to the export names its account in the address', async () => {
   const w = await movedBrowser();
   const link = (account) => call(w.env, `/api/me/export?account=${account}`, { cookie: w.cookie, tab: null });

@@ -5,6 +5,8 @@ const STATE = 'state-v1';
 const OPEN_PAGES = '/open-pages';
 const MARK = '/whose';
 const WHOSE = 'x-terminus-whose';
+const OWNER = '/whose-account';
+const ACCOUNT_HEADER = 'x-terminus-account';
 const SIGNED_OUT = 'signed-out';
 const DATA = 'data-v3';
 const MAP = 'map-v1';
@@ -58,6 +60,7 @@ const SHELL_FILES = [
 ];
 const ZH = '/assets/zh.js';
 const HASH = new Map([...SHELL_FILES, ZH].map((path, i) => [path, hashes[i]]));
+const ME = '/api/me';
 const DATA_PATHS = new Set(['/api/me', '/api/me/next', '/api/me/day']);
 const PRESS_PATHS = new Set(['/api/me/signal', '/api/me/step', '/api/me/once']);
 const SIGN_IN = ['/api/auth/code', '/api/auth/anon/web'];
@@ -263,6 +266,7 @@ function recheckCampus(req, cache, kept) {
   const lang = req.headers.get('accept-language') ?? '';
   if (campusChecking.has(lang)) return campusChecking.get(lang);
   const check = (async () => {
+    const opening = openData();
     const etag = kept.headers.get('etag');
     const headers = new Headers(req.headers);
     if (etag) headers.set('if-none-match', etag);
@@ -272,6 +276,8 @@ function recheckCampus(req, cache, kept) {
       return keepCampus(cache, req, kept);
     }
     if (res.status === 401) {
+      const { mark } = await opening;
+      if (mark !== null && !(await isCurrent(mark))) return undefined;
       await forgetData();
       return tellPages({ kind: 'campus', status: 401 });
     }
@@ -391,20 +397,47 @@ async function forgetData() {
   return newMark();
 }
 
+const jsonIn = (res) => res.json().catch(() => null);
+const isEmpty = async (cache) => (await cache.keys()).length === 0;
+
+async function ownerOf(mark) {
+  const res = await keptIn(STATE, OWNER);
+  return res?.headers.get(WHOSE) === mark ? res.text() : null;
+}
+const keepOwner = async (mark, owner) => (await caches.open(STATE)).put(OWNER, new Response(owner, { headers: { [WHOSE]: mark } }));
+
+async function whoKept(cache, mark) {
+  const res = await cache.match(ME, { ignoreSearch: true });
+  return res?.headers.get(WHOSE) === mark ? jsonIn(res) : null;
+}
+
+async function accountOf(cache, mark) {
+  const owner = await ownerOf(mark);
+  if (owner) return owner;
+  const who = await whoKept(cache, mark);
+  return (who?.email && who.accountTag) || null;
+}
+
 async function keptAccount() {
   const { cache, mark } = await openData();
-  if (mark === null) return null;
-  for (const req of await cache.keys()) {
-    const copy = new URL(req.url).pathname === '/api/me' ? await cache.match(req) : null;
-    if (copy?.headers.get(WHOSE) === mark) return (await copy.json()).accountTag ?? null;
-  }
-  return null;
+  return mark === null ? null : accountOf(cache, mark);
 }
 
 async function isFromPageLeft(req) {
   const named = req.headers.get(ACCOUNT_HEADER);
   const kept = named ? await keptAccount().catch(() => null) : null;
   return kept !== null && kept !== named;
+}
+
+async function noteRefused(req, res, mark) {
+  if (res.status !== 412) return;
+  await inTurn(WHOSE, async () => {
+    if (!(await isCurrent(mark))) return;
+    const kept = await keptAccount().catch(() => null);
+    if (kept !== null && kept !== req.headers.get(ACCOUNT_HEADER)) return;
+    await forgetData();
+    await tellPages({ kind: 'account', isHeard: false });
+  });
 }
 
 let undecided = 0;
@@ -435,17 +468,19 @@ async function changedAccount(req, path) {
 const OUT_OF_ORDER_MS = 30_000;
 const keeping = new Map();
 
-function keepAnswer(cache, key, res) {
-  const askedAt = Number(res.headers.get('x-terminus-asked'));
-  const kept = (keeping.get(key) ?? Promise.resolve())
-    .then(async () => {
-      const newerBy = Number((await cache.match(key))?.headers.get('x-terminus-asked') ?? 0) - askedAt;
-      const isOutOfOrder = newerBy > 0 && newerBy <= OUT_OF_ORDER_MS;
-      if (!isOutOfOrder && (await isCurrent(res.headers.get(WHOSE)))) await cache.put(key, res);
-    })
-    .catch(() => {});
+function inTurn(key, work) {
+  const kept = (keeping.get(key) ?? Promise.resolve()).then(work).catch(() => {});
   keeping.set(key, kept);
   return kept;
+}
+
+function keepAnswer(cache, key, res) {
+  const askedAt = Number(res.headers.get('x-terminus-asked'));
+  return inTurn(key, async () => {
+    const newerBy = Number((await cache.match(key))?.headers.get('x-terminus-asked') ?? 0) - askedAt;
+    const isOutOfOrder = newerBy > 0 && newerBy <= OUT_OF_ORDER_MS;
+    if (!isOutOfOrder && (await isCurrent(res.headers.get(WHOSE)))) await cache.put(key, res);
+  });
 }
 
 function keyOf(req, pathname, params) {
@@ -457,11 +492,12 @@ function keyOf(req, pathname, params) {
   return `${new URL(req.url).origin}${pathname}${query ? `?${query}` : ''}`;
 }
 
-function copyOf(res, body, askedAt, mark) {
+function copyOf(res, body, { asked, mark, owner }) {
   const headers = new Headers(res.headers);
   headers.set('x-terminus-cached', String(Date.now()));
-  headers.set('x-terminus-asked', String(askedAt));
+  headers.set('x-terminus-asked', String(asked));
   headers.set(WHOSE, mark);
+  if (owner) headers.set(ACCOUNT_HEADER, owner);
   headers.delete('x-terminus-timings');
   return new Response(body, { status: 200, headers });
 }
@@ -479,7 +515,7 @@ async function preparePress(req) {
   const params = new URL(req.url).searchParams;
   const [, kind, to] = /^(place|to):(.+)$/.exec(body.trip ?? '') ?? [];
   if (kind) params.set(kind, to);
-  return { cache, mark, key: keyOf(req, '/api/me/next', params) };
+  return { cache, mark, key: keyOf(req, '/api/me/next', params), owner: req.headers.get(ACCOUNT_HEADER) };
 }
 
 async function pressAnswer(req) {
@@ -488,15 +524,18 @@ async function pressAnswer(req) {
   preparing = preparing.then(() => preparePress(own)).catch(() => null);
   const ready = await preparing;
   const res = await fetch(req);
+  if (ready) await noteRefused(own, res, ready.mark);
   if (!res.ok || !ready || n < (lastPressKept.get(ready.key) ?? 0)) return res;
   lastPressKept.set(ready.key, n);
   await keepPressAnswer(ready, res.clone()).catch(() => {});
   return res;
 }
 
-async function keepPressAnswer({ cache, mark, key }, res) {
+async function keepPressAnswer({ cache, mark, key, owner }, res) {
+  const isTheirs = await inTurn(WHOSE, () => belongs({ accountTag: owner }, false, { cache, mark }));
+  if (isTheirs !== 'yes') return;
   const body = await res.arrayBuffer();
-  await keepAnswer(cache, key, copyOf(res, body, await nextAsked(cache), mark));
+  await keepAnswer(cache, key, copyOf(res, body, { asked: await nextAsked(cache), mark, owner }));
   for (const { url } of await cache.keys()) if (url !== key && isSameCard(url, key)) await cache.delete(url);
 }
 
@@ -511,6 +550,53 @@ async function unkept(req) {
   return res;
 }
 
+const yesIf = (is, otherwise) => (is ? 'yes' : otherwise);
+
+function isSamePerson(was, who) {
+  if (was.accountTag && who.accountTag && was.accountTag !== who.accountTag) return false;
+  return (was.email ?? null) === (who.email ?? null) && Boolean(who.email || !(was.accountTag || who.accountTag));
+}
+
+async function belongs(who, isMe, { cache, mark }) {
+  const tag = who.accountTag;
+  const owner = await ownerOf(mark);
+  if (owner && tag) return yesIf(owner === tag, 'no');
+  const was = await whoKept(cache, mark);
+  if (!isMe && !tag) return yesIf(!owner && !was?.accountTag, 'unsure');
+  const isTheirs = was && isMe ? isSamePerson(was, who) : !owner && (!tag || (await isEmpty(cache)));
+  if (isTheirs && tag) await keepOwner(mark, tag);
+  return yesIf(isTheirs, isMe ? 'no' : 'unsure');
+}
+
+let confirmed = { mark: null, asked: 0 };
+const isOutdated = ({ mark, asked }) => confirmed.mark === mark && asked < confirmed.asked;
+const confirm = (mark, asked) => void (isOutdated({ mark, asked }) || (confirmed = { mark, asked }));
+
+async function keepLive(res, body, { cache, key, named, isLate, asked, mark }) {
+  if (!(await isCurrent(mark))) return;
+  const isMe = new URL(key).pathname === ME;
+  const who = isMe ? await jsonIn(new Response(body)) : { accountTag: res.headers.get(ACCOUNT_HEADER) ?? named };
+  if (!who) return;
+  const owner = who.accountTag;
+  const isTheirs = await belongs(who, isMe, { cache, mark });
+  if (isTheirs === 'no') {
+    if (isOutdated({ mark, asked })) return;
+    const now = await forgetData();
+    if (now !== null) await startFor(who, now, key, copyOf(res, body, { asked, mark: now, owner })).catch(() => {});
+    if (owner) confirm(now, asked);
+    await tellPages({ kind: 'account', isHeard: false }).catch(() => {});
+  } else if (isTheirs === 'yes') {
+    if (owner) confirm(mark, asked);
+    if (!isLate()) await keepAnswer(cache, key, copyOf(res, body, { asked, mark, owner }));
+  }
+  await endSignedOut();
+}
+
+async function startFor({ accountTag }, mark, key, copy) {
+  if (accountTag) await keepOwner(mark, accountTag);
+  await keepAnswer(await caches.open(DATA), key, copy);
+}
+
 async function networkFirst(req, event) {
   const { cache, mark } = await openData();
   if (mark === null) return unkept(req);
@@ -519,41 +605,24 @@ async function networkFirst(req, event) {
   const url = new URL(req.url);
   const key = keyOf(req, url.pathname, url.searchParams);
   const pressBefore = lastPressKept.get(key);
+  const named = req.headers.get(ACCOUNT_HEADER);
   const copyHere = async () => {
     const copy = await cache.match(key);
-    const isOurs = copy?.headers.get(WHOSE) === mark && (await isCurrent(mark));
+    const isOurs = copy?.headers.get(WHOSE) === mark && (!named || (await accountOf(cache, mark)) === named) && (await isCurrent(mark));
     return isOurs && !undecided ? copy : null;
   };
   const network = (async () => {
     const res = await fetch(req);
     if (res.status >= 500) return (await copyHere()) ?? res;
-    if (res.status === 401 && (await isCurrent(mark))) await forgetData();
+    if (res.status === 401 && !isOutdated({ mark, asked: askedAt }) && (await isCurrent(mark))) await forgetData();
+    await noteRefused(req, res, mark);
     if (!res.ok) return res;
     const body = await res.clone().arrayBuffer();
-    if (url.pathname === '/api/me' && (await isCurrent(mark)) && (await isSomeoneElse(cache, new Response(body), mark))) {
-      const now = await forgetData();
-      const keepNew = (data) => keepAnswer(data, key, copyOf(res, body, askedAt, now));
-      if (now !== null) await caches.open(DATA).then(keepNew, () => {});
-      await endSignedOut();
-      await tellPages({ kind: 'account', isHeard: false }).catch(() => {});
-    } else if (await isCurrent(mark)) {
-      if (lastPressKept.get(key) === pressBefore) await keepAnswer(cache, key, copyOf(res, body, askedAt, mark));
-      await endSignedOut();
-    }
+    const isLate = () => lastPressKept.get(key) !== pressBefore;
+    await inTurn(WHOSE, () => keepLive(res, body, { cache, key, named, isLate, asked: askedAt, mark }));
     return res;
   })();
   return soonest(network, copyHere, event);
-}
-
-const emailIn = async (res) => (await res.json()).email ?? null;
-
-async function isSomeoneElse(cache, res, mark) {
-  try {
-    const email = await emailIn(res);
-    const copies = (await cache.keys()).filter(({ url }) => new URL(url).pathname === '/api/me').map((req) => cache.match(req));
-    for (const copy of await Promise.all(copies)) if (copy?.headers.get(WHOSE) === mark && (await emailIn(copy)) !== email) return true;
-  } catch {}
-  return false;
 }
 
 const orNetwork = (req, answer) => Promise.resolve(answer).catch(() => fetch(req));
@@ -602,7 +671,6 @@ function notifyTerm(n) {
   });
 }
 
-const ACCOUNT_HEADER = 'x-terminus-account';
 const accountIn = ({ account }) => (typeof account === 'string' && account ? account : null);
 const naming = (account) => (account ? { [ACCOUNT_HEADER]: account } : {});
 

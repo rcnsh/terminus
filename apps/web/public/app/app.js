@@ -21,6 +21,7 @@ import {
 import {
   ADDED_PLACES_KEY,
   SAY_KEY,
+  accountNamed,
   api,
   clock,
   dropTiming,
@@ -28,7 +29,9 @@ import {
   hour12,
   isArriving,
   isAsking,
+  isCopy,
   isLeaving,
+  isSameAccount,
   noteKeptDate,
   nameKeptAccount,
   onOtherAccount,
@@ -135,14 +138,15 @@ const target = store(PLAN);
 const places = store([]);
 profile.subscribe((p) => p && places.set(p.places.map(({ key, label }) => ({ key, label }))));
 const me = store(null);
-me.subscribe(showAccountOf);
+let isLive = false;
+me.subscribe((m) => (m && !isLive ? nameKeptAccount : showAccountOf)(m));
 const keepPins = () => {
   const p = profile.get();
   const account = pinAccount.get();
   if (p && account) keepPinCount(account, (p.pinnedStops ?? []).length);
 };
 me.subscribe((m) => {
-  pinAccount.set(m?.email ?? null);
+  pinAccount.set(m?.accountTag ?? m?.email ?? null);
   keepPins();
 });
 profile.subscribe(keepPins);
@@ -233,15 +237,36 @@ const headersAt = (at) => ({
   ...(navigator.serviceWorker?.controller ? { 'x-terminus-asked': String(at) } : {}),
 });
 
-async function get(path, early = undefined) {
+const stillAsking = () => {
+  const [account, check] = [accounts, checks];
+  return () => account === accounts && check === checks;
+};
+const movedOn = () => new Error('the account changed');
+
+async function read(path, early = undefined) {
   const at = stamp();
+  const named = early ? null : accountNamed();
+  const isStill = stillAsking();
   const res = await send(path, { asked: early, credentials: 'same-origin', headers: headersAt(at) });
+  if (res.status === 401 && named === null && isLive && accountNamed()) return read(path);
+  if (res.status === 401 && !isStill()) throw movedOn();
   if (res.status === 401) stopTabs();
   if (res.status === 401) await signedOut();
   if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
   const cached = res.headers.get('x-terminus-cached');
   const asked = cached ? Number(res.headers.get('x-terminus-asked')) : at;
-  return { data: await res.json(), cached: cached ? Number(cached) : null, asked };
+  const owner = res.headers.get('x-terminus-account') ?? named;
+  return { data: await res.json(), cached: cached ? Number(cached) : null, asked, owner, isNamed: named !== null };
+}
+
+async function get(path, early = undefined) {
+  const account = accounts;
+  const { isNamed, ...answer } = await read(path, early);
+  if (account !== accounts) throw movedOn();
+  nameKeptAccount({ accountTag: answer.owner });
+  if (answer.owner === accountNamed()) return answer;
+  if (isNamed || accountNamed() === null) throw movedOn();
+  return get(path);
 }
 
 const onServerClock = (localMs) => localMs + serverNow() - Date.now();
@@ -356,7 +381,7 @@ function stopFollowing() {
 
 async function refresh({ timed = false, back = false, launch = false } = {}) {
   if (timed && pending && !back) return;
-  if (!launch && !me.get()) askWho().catch(() => {});
+  if (!launch && !isLive) askWho().catch(() => {});
   if (!launch) for (const metric of CARD_WAITS) dropTiming(metric);
   pending++;
   try {
@@ -389,9 +414,10 @@ const updatedAt = (ms) => t('Updated {0}', clock(new Date(ms).toISOString()));
 const isWide = () => window.matchMedia('(min-width: 800px)').matches;
 const isToday = (plan) => plan?.date === sgtDate(serverNow());
 
-function showAnswer(to, { data, cached, asked }) {
+function showAnswer(to, { data, cached, asked, owner }) {
+  noteDrawn(owner);
   card.set({ a: data, failed: cached !== null });
-  seen.set(seenKey(to), { data, asked });
+  seen.set(seenKey(to), { data, asked, owner });
   stale(cached);
   if (cached === null) {
     endTiming('launch_fresh_card');
@@ -498,7 +524,8 @@ function holdDay(send) {
 
 const shownOf = (plan) => plan && asShown({ ...plan.data, asked: plan.asked });
 
-function showDay({ data, cached, asked }, listAt) {
+function showDay({ data, cached, asked, owner }, listAt) {
+  noteDrawn(owner);
   const plan = { ...data, asked };
   if (cached === null) believe(plan);
   dayAt.set(listAt);
@@ -607,25 +634,32 @@ function sayRemoved({ label }, plan) {
 const seen = new Map();
 const seenKey = (to) => JSON.stringify(to);
 
-async function kept(path, place = null, hasClock = true) {
-  if (!('caches' in window)) return null;
+function keptQuery(place = null) {
   const q = new URLSearchParams(place ? { place } : {});
-  if (hasClock && hour12()) q.set('h12', '1');
+  if (hour12()) q.set('h12', '1');
   q.set('lang', window.i18n?.header ?? 'en');
+  return `?${q}`;
+}
+
+async function kept(path, query = '', options = undefined) {
+  if (!('caches' in window)) return null;
   try {
-    const res = await caches.match(`${location.origin}${path}?${q}`);
+    const res = await caches.match(`${location.origin}${path}${query}`, options);
     if (!isOurs(res?.headers.get('x-terminus-whose'))) return null;
     noteKeptDate(res);
     return {
       data: await res.json(),
       cached: Number(res.headers.get('x-terminus-cached')) || null,
       asked: Number(res.headers.get('x-terminus-asked')),
+      owner: res.headers.get('x-terminus-account'),
     };
   } catch {
     return null;
   }
 }
-const keptCard = async (to) => (to.kind === 'stop' ? null : kept('/api/me/next', to.kind === 'place' ? to.key : null));
+const keptCard = async (to) => (to.kind === 'stop' ? null : kept('/api/me/next', keptQuery(to.kind === 'place' ? to.key : null)));
+const isTheirs = (copy) =>
+  copy?.owner ? copy.owner === (accountNamed() ?? copy.owner) : Boolean(copy) && (accountNamed() === null || Boolean(me.get()?.email));
 const usableCard = (to, copy) => (copy && !isRemoved(to, copy) ? copy.data : null);
 
 function drawKeptDay(copy) {
@@ -637,22 +671,33 @@ function drawKeptDay(copy) {
 
 async function drawKept() {
   const to = target.get();
+  const account = accounts;
   await beginPressed(() => accountChanged({ isHeard: false }));
-  const copies = Promise.all([keptCard(to), kept('/api/me/day')]);
-  const [[known, copy], who] = await Promise.all([copies, kept('/api/me', null, false), readPressed(copies)]);
-  if (!me.get()) nameKeptAccount(who?.data);
-  drawKnown(to, usableCard(to, known));
-  drawKeptDay(copy);
+  const [who, ...copies] = await Promise.all([kept('/api/me', '', { ignoreSearch: true }), keptCard(to), kept('/api/me/day', keptQuery())]);
+  if (account !== accounts || unsureFrom !== null || isLive) return;
+  const isUnclear = isWho(who?.data) && who.data.accountTag && !who.data.email && !who.owner;
+  if (isWho(who?.data)) nowGuessed(who.data);
+  else nameKeptAccount({ accountTag: copies.find((copy) => copy?.owner)?.owner });
+  const [known, list] = copies.map((copy) => (isTheirs(copy) ? copy : null));
+  if (!isUnclear) await readPressed([known, list]);
+  if (account !== accounts) return;
+  drawKnown(to, usableCard(to, known), known);
+  drawKeptDay(list);
 }
 
 async function drawSeen() {
   const to = target.get();
-  drawKnown(to, usableCard(to, seen.get(seenKey(to))) ?? usableCard(to, await keptCard(to)));
+  const account = accounts;
+  const shown = seen.get(seenKey(to));
+  if (usableCard(to, shown)) return drawKnown(to, shown.data, shown);
+  const copy = await keptCard(to);
+  if (account === accounts) drawKnown(to, isTheirs(copy) ? usableCard(to, copy) : null, copy);
 }
 
-function drawKnown(to, known) {
+function drawKnown(to, known, copy) {
   if (to !== target.get()) return;
   if (known?.card && !fromEarlierDay(known)) {
+    noteDrawn(copy.owner);
     card.set({ a: known });
     updated.set(isStale(known) ? updatedAt(Date.parse(known.asOf)) : t('Updating…'));
   } else {
@@ -704,14 +749,15 @@ async function placeForNearby({ timed, opening, state, mine }) {
   return { sent: soon, fresh: soon ? null : fresh };
 }
 
-const askNearby = (fix, sentAt = Date.now()) =>
-  api(`/api/me/nearby${query(fix ? fixQuery(fix, sentAt) : {})}`).catch((err) => {
-    if (err.status === 401) {
-      stopTabs();
-      return signedOut();
-    }
-    throw err;
+function askNearby(fix, sentAt = Date.now()) {
+  const isStill = stillAsking();
+  return api(`/api/me/nearby${query(fix ? fixQuery(fix, sentAt) : {})}`).catch((err) => {
+    if (err.status !== 401) throw err;
+    if (!isStill()) throw movedOn();
+    stopTabs();
+    return signedOut();
   });
+}
 
 async function refreshNearby({ timed = false, opening = false } = {}) {
   if (timed && nearbyPending) return;
@@ -821,16 +867,20 @@ async function whoNow() {
     () => null,
   );
   const who = res?.ok ? await res.json().catch(() => null) : null;
-  return { isSignedOut: res?.status === 401, found: isWho(who) ? { who, mark } : null };
+  return { isSignedOut: res?.status === 401, found: isWho(who) && !isCopy(res) ? { who, mark } : null };
 }
 
 const isWho = (who) => who?.email !== undefined;
-const isSameAccount = (was, who, isOnlyChange) =>
-  was?.accountTag && who?.accountTag
-    ? was.accountTag === who.accountTag
-    : Boolean(was && who?.email) && (was.email ? was.email === who.email : isOnlyChange);
+const isSameOrGrown = (was, who, isOnlyChange) =>
+  Boolean(was && who) && (was.accountTag && who.accountTag ? was.accountTag === who.accountTag : isGrown(was, who, isOnlyChange));
+const isGrown = (was, who, isOnlyChange) => Boolean(who.email) && (was.email ? was.email === who.email : isOnlyChange);
 
-const emails = new Map();
+const people = new Map();
+let isUnvouched = false;
+const noteDrawn = (owner) => void (isUnvouched ||= !owner && !isLive && !me.get()?.email);
+const shownWho = () => me.get() ?? (accountNamed() && { accountTag: accountNamed() });
+const isDrawnForAnother = (who) => (shownWho() ? !isSameAccount(shownWho(), who) : isUnvouched && Boolean(who.accountTag));
+
 let unsureFrom = null;
 let lateWords = null;
 
@@ -840,22 +890,36 @@ function sayLate(account, say) {
   lateWords = { account, said: toastText.get() };
 }
 
-function nowKnown({ who, mark }) {
-  emails.set(accounts, who.email);
-  if (lateWords && !isSamePerson(lateWords.account) && toastText.get() === lateWords.said) toastText.set(null);
-  lateWords = null;
+function nowGuessed(who) {
+  people.set(accounts, who);
   me.set(who);
-  keepPressed(mark);
 }
 
-const isSamePerson = (account) => [...emails].every(([at, email]) => at <= account || (email && email === emails.get(account)));
+function nowKnown({ who, mark }) {
+  people.set(accounts, who);
+  if (lateWords && !isSamePerson(lateWords.account) && toastText.get() === lateWords.said) toastText.set(null);
+  lateWords = null;
+  const wasLive = isLive;
+  isLive = true;
+  me.set(who);
+  keepPressed(mark);
+  if (!wasLive && !push.get().on) setupPush();
+}
+
+const isSamePerson = (account) => [...people].every(([at, who]) => at <= account || isSameOrGrown(people.get(account), who, false));
 const isStranger = (account) => account !== accounts && !isSamePerson(account);
 
 async function askWho() {
-  if (me.get() || unsureFrom !== null) return;
+  if (isLive || unsureFrom !== null) return;
   const mine = checks;
   const found = await askMe();
-  if (mine === checks && !me.get()) nowKnown(found);
+  if (mine !== checks || isLive) return;
+  if (found.isKept) return me.get() || isDrawnForAnother(found.who) ? undefined : nowGuessed(found.who);
+  if (!isDrawnForAnother(found.who)) return nowKnown(found);
+  const hadProfile = profile.get() !== null;
+  forgetAccount();
+  nowKnown(found);
+  showAgain(hadProfile);
 }
 
 async function accountChanged({ isHeard = true } = {}) {
@@ -868,7 +932,7 @@ async function accountChanged({ isHeard = true } = {}) {
   const { isSignedOut, found } = await whoNow();
   if (mine !== checks) return;
   checked = mine;
-  const isSame = isSameAccount(me.get(), found?.who, isOnlyChange);
+  const isSame = isSameOrGrown(shownWho(), found?.who, isOnlyChange);
   if (isSame && !isOnlyChange) dropPressedSince(unsureFrom);
   unsureFrom = null;
   freeProfile();
@@ -876,15 +940,20 @@ async function accountChanged({ isHeard = true } = {}) {
   if (!isSame) forgetAccount();
   if (isSignedOut) return isLeaving() ? undefined : signedOut().catch(() => {});
   if (found) nowKnown(found);
+  await showAgain(hadProfile);
+}
+
+function showAgain(hadProfile) {
   if (settings.get().status !== 'loading' && tab.get() === 'settings') openSettings();
   else if (hadProfile) reloadProfile().catch(() => {});
   if (nearbyShown()) refreshNearby();
-  await refresh();
+  return refresh();
 }
 
-const shownAccountLeft = () => {
-  if (unsureFrom !== null) return;
-  if (me.get()) accountChanged({ isHeard: false });
+const shownAccountLeft = (_, isNews = false) => {
+  const isChecking = unsureFrom !== null;
+  if (isChecking && !isNews) return;
+  if (isChecking || me.get() || meAsked) accountChanged({ isHeard: false });
   else askWho().catch(() => {});
 };
 
@@ -899,7 +968,14 @@ function forgetAccount() {
   dropUntrue();
   lastPlan = null;
   target.set(PLAN);
+  isLive = isUnvouched = false;
+  meAsked = null;
   me.set(null);
+  nearbyAsked++;
+  nearbyAt = 0;
+  nearby.set({ loading: true });
+  nearbyUpdated.set('');
+  nearbyFinding.set(false);
   if (settings.get().status !== 'loading') settings.set({ status: 'idle', mod: null });
   forgetProfile((say) => sayLate(left, say));
   places.set([]);
@@ -915,7 +991,7 @@ function forgetAccount() {
 function takeAnswer(to, a, from) {
   const key = seenKey(to);
   if (from < (pressAnswers.get(key)?.from ?? 0)) return;
-  pressAnswers.set(key, { from, data: a, cached: Date.now(), asked: stamp() });
+  pressAnswers.set(key, { from, data: a, cached: Date.now(), asked: stamp(), owner: accountNamed() });
   seen.set(key, pressAnswers.get(key));
   if (key === seenKey(target.get())) card.set({ a });
 }
@@ -1023,8 +1099,12 @@ function markTab(next) {
 let meAsked = null;
 const askMe = () =>
   (meAsked ??= markNow()
-    .then(async (mark) => ({ mark, who: (await get('/api/me')).data }))
-    .then((found) => (isWho(found.who) ? found : Promise.reject(new Error('no account in the answer'))))
+    .then(async (mark) => ({ mark, ...(await read('/api/me')) }))
+    .then(({ mark, data: who, cached }) => {
+      if (!isWho(who)) throw new Error('no account in the answer');
+      if (cached !== null) meAsked = null;
+      return { mark, who, isKept: cached !== null };
+    })
     .catch((err) => {
       meAsked = null;
       throw err;
@@ -1089,7 +1169,7 @@ async function showTab(event) {
 
 let areStopped = false;
 function stopTabs() {
-  if (me.get() || areStopped) return;
+  if (isLive || areStopped) return;
   areStopped = true;
   window.removeEventListener('hashchange', showTab);
   switches++;
@@ -1160,35 +1240,59 @@ function sharedLink() {
 const pushable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const reminder = t('5 min before you leave');
 const push = store({ on: false, text: reminder, button: true });
+let pushAccount = accounts;
+me.subscribe((who) => {
+  if (isStranger(pushAccount)) push.set({ on: false, text: reminder, button: true });
+  if (who) pushAccount = accounts;
+});
+
+async function whileOn(account, asked) {
+  const answer = await asked;
+  if (account !== accounts) throw new Error('the account changed');
+  return answer;
+}
 
 function b64urlBytes(s) {
   const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4));
   return Uint8Array.from(b, (c) => c.charCodeAt(0));
 }
 
-async function subscribe() {
+const PUSH_ACCOUNT_KEY = 'terminus.push-account';
+const claimPush = () => local.set(PUSH_ACCOUNT_KEY, me.get()?.accountTag ?? '');
+const isPushOurs = () => Boolean(me.get()?.accountTag) && local.get(PUSH_ACCOUNT_KEY) === me.get().accountTag;
+
+async function subscribe(account) {
   const reg = await navigator.serviceWorker.ready;
   const { key } = await api('/api/me/push/key');
-  let sub = await reg.pushManager.getSubscription();
+  let sub = await whileOn(account, reg.pushManager.getSubscription());
   const was = sub?.options?.applicationServerKey;
   if (was && String(new Uint8Array(was)) !== String(b64urlBytes(key))) {
-    await sub.unsubscribe();
+    await whileOn(account, sub.unsubscribe());
     sub = null;
   }
   const isNew = !sub;
-  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlBytes(key) });
-  await api('/api/me/push', { method: 'POST', body: { subscription: sub.toJSON() } });
+  if (isNew) claimPush();
+  sub ??= await whileOn(account, reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlBytes(key) }));
+  await whileOn(account, api('/api/me/push', { method: 'POST', body: { subscription: sub.toJSON() } }));
+  claimPush();
   if (isNew) refresh();
 }
 
-async function unsubscribe() {
+async function unsubscribe(account) {
   const reg = await navigator.serviceWorker.ready;
-  await (await reg.pushManager.getSubscription())?.unsubscribe();
-  await api('/api/me/push', { method: 'DELETE' }).catch(() => {});
+  const sub = await whileOn(account, reg.pushManager.getSubscription());
+  await whileOn(account, sub?.unsubscribe());
+  await whileOn(
+    account,
+    api('/api/me/push', { method: 'DELETE' }).catch(() => {}),
+  );
 }
+
+let pushTurn = 0;
 
 async function setupPush() {
   if (!pushable || (iPhone && !standalone)) return;
+  const turn = ++pushTurn;
   const perm = Notification.permission;
   if (perm === 'denied')
     return push.set({
@@ -1198,24 +1302,28 @@ async function setupPush() {
     });
   let on = false;
   if (perm === 'granted') {
+    const account = accounts;
     try {
       const reg = await navigator.serviceWorker.ready;
-      if (await reg.pushManager.getSubscription()) {
-        await subscribe();
+      if ((await whileOn(account, reg.pushManager.getSubscription())) && isPushOurs()) {
+        await subscribe(account);
         on = true;
       }
     } catch {}
+    if (account !== accounts || turn !== pushTurn) return;
   }
   push.set({ on, text: reminder, button: true });
 }
 
 async function togglePush() {
+  const account = accounts;
+  pushTurn++;
   try {
     if (push.get().on) {
-      await unsubscribe();
+      await unsubscribe(account);
       push.set({ on: false, text: reminder, button: true });
-    } else if ((await Notification.requestPermission()) === 'granted') {
-      await subscribe();
+    } else if ((await whileOn(account, Notification.requestPermission())) === 'granted') {
+      await subscribe(account);
       push.set({ on: true, text: reminder, button: true });
     } else {
       push.set({
@@ -1225,6 +1333,7 @@ async function togglePush() {
       });
     }
   } catch (err) {
+    if (account !== accounts) return;
     push.set({
       on: false,
       text:
@@ -1545,7 +1654,7 @@ function CardFoot() {
   return html`
     <div class="card-foot">
       <div class="updated hint">${looking && when === t('Updating…') ? '' : when}${looking && html`<${Finding} after=${when !== '' && when !== t('Updating…')} />`}</div>
-      <${Report} key=${JSON.stringify(to)} answer=${c.a ?? null} anonymous=${who?.anonymous === true} email=${who?.email ?? null} />
+      <${Report} key=${`${accounts} ${JSON.stringify(to)}`} answer=${c.a ?? null} anonymous=${who?.anonymous === true} email=${who?.email ?? null} />
     </div>
   `;
 }
@@ -1572,7 +1681,7 @@ function GoLater() {
   const [at, setAt] = useState(0);
   const [msg, setMsg] = useState('');
   const [tries, setTries] = useState(0);
-  const [sending, setSending] = useState(false);
+  const [sendingFor, setSendingFor] = useState(null);
   useEffect(() => {
     setOpen(false);
     setMsg('');
@@ -1614,14 +1723,12 @@ function GoLater() {
     e.preventDefault();
     const { date } = days[day];
     const where = to.kind === 'place' ? { place: to.key } : { to: to.to, label: to.label };
-    setSending(true);
+    const account = accounts;
+    setSendingFor(account);
     try {
-      const account = accounts;
       const from = stamp();
-      const place = query(placeQuery(await placeNow()));
-      if (account !== accounts) return;
-      const a = await api(`/api/me/once${place}`, { method: 'POST', body: { ...where, atMin: at, date } });
-      if (account !== accounts) return;
+      const place = query(placeQuery(await whileOn(account, placeNow())));
+      const a = await whileOn(account, api(`/api/me/once${place}`, { method: 'POST', body: { ...where, atMin: at, date } }));
       target.set(PLAN);
       takeAnswer(PLAN, a, from);
       refresh();
@@ -1630,10 +1737,11 @@ function GoLater() {
       if (day === 1) toast(t('Planned for tomorrow at {0}', time));
       else if (day > 1) toast(t('Planned for {0} at {1}', WEEKDAYS_LONG()[days[day].weekday], time));
     } catch (err) {
+      if (account !== accounts) return;
       setMsg((err.status && err.message) || t("Couldn't add it. Check your connection."));
       setTries((n) => n + 1);
     } finally {
-      setSending(false);
+      setSendingFor((one) => (one === account ? null : one));
     }
   };
   return html`
@@ -1678,7 +1786,7 @@ function GoLater() {
             focusSoon(() => document.getElementById('go-later'));
           }}
         >${t('Cancel')}</button>
-        <button type="submit" class="btn small accent" disabled=${sending}>${t('Plan it')}</button>
+        <button type="submit" class="btn small accent" disabled=${sendingFor === accounts}>${t('Plan it')}</button>
       </div>
     </form>
   `;
@@ -2077,7 +2185,7 @@ async function start() {
   } catch (err) {
     if (err.message === 'signed out') return;
   }
-  setupPush();
+  if (!isLive) setupPush();
   if (tab.get() === null) showTab();
   await first;
   document.addEventListener('visibilitychange', () => mapAheadSoon());
@@ -2086,6 +2194,7 @@ async function start() {
   setInterval(() => nearbyShown() && refreshNearby({ timed: true }), REFRESH_MS);
   document.addEventListener('visibilitychange', () => nearbyShown() && refreshNearby());
   window.addEventListener('online', () => {
+    askWho().catch(() => {});
     if (nowShown()) refresh();
     if (nearbyShown()) refreshNearby();
     if (tab.get() === 'map' && mapModule.get()?.failed) loadTab(mapModule, '/app/map.js');

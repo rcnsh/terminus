@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import SETUP from '../../../fixtures/setup/profile.json' with { type: 'json' };
 import { CAMPUS } from './_campus.mjs';
 import { NINE, drawn, setNow } from './_app.mjs';
+import { pass } from './_clock.mjs';
 import { settle } from './_dom.mjs';
 import { KEYS, ORIGIN, cardOf, listOf, nowText, off, opened, refreshed, remove, reopen, rows, said, sgt, world } from './_world.mjs';
 
@@ -412,3 +413,334 @@ test('a press on the kept card before the page has heard who is signed in goes a
     [`of ${A}`],
   );
 });
+
+const isAs = (W, accountTag, email = null) =>
+  (W.me = () => ({ email, anonymous: email === null, onboarding: null, ...(accountTag && { accountTag }) }));
+const openedAs = async (tag, email) => {
+  setNow(NINE);
+  const W = world();
+  isAs(W, tag, email);
+  await W.open();
+  await W.lands(none);
+  return W;
+};
+const whoLands = async (W) => {
+  for (let i = 0; i < 4; i++) for (const x of W.waiting('/api/me')) await x.reply(W.me());
+};
+const announced = () => localStorage.getItem('terminus.account');
+const refusesReads = async (W) => {
+  for (const x of W.net.filter((y) => !y.done && y.method === 'GET' && y.account)) await x.reply(REFUSED.clone());
+};
+const rewritesCopies = async (W, change) => {
+  await W.stores.get('state-v1').delete('/whose-account');
+  const { kept } = W.stores.get('data-v3');
+  for (const [url, res] of kept) {
+    const headers = new Headers(res.headers);
+    const body = change({ path: new URL(url).pathname, headers, body: await res.clone().json() });
+    if (body) kept.set(url, Response.json(body, { headers }));
+    else kept.delete(url);
+  }
+};
+const withoutOwner = ({ headers, body }) => {
+  headers.delete('x-terminus-account');
+  return body;
+};
+
+for (const [name, email] of [
+  ['two accounts without an email', null],
+  ['two accounts that had the same email', A],
+])
+  test(`${name}, changed while the page was away and no word of it: nothing of the first is shown or sent as the second`, async () => {
+    const W = await openedAs('A', email);
+    W.close();
+    isAs(W, 'B', email);
+    await W.open();
+    await refusesReads(W);
+    assert.deepEqual(rows(), []);
+    assert.doesNotMatch(nowText(), A_CLASS);
+    await W.lands(off([GEA, 'skipped']));
+    assert.deepEqual(rows(), [GAP, CS, HOME]);
+    await remove(CS);
+    assert.deepEqual(
+      W.signals().map((x) => x.account),
+      ['B'],
+    );
+    assert.equal(announced(), email ? 'B+' : 'B');
+  });
+
+test('the kept account is refused before the server has said who is signed in: a press meanwhile is the kept account’s, and its rows go once it has', async () => {
+  const W = await openedAs('A');
+  W.close();
+  isAs(W, 'B');
+  W.holdsMe = true;
+  await W.open();
+  assert.deepEqual(rows(), KEYS);
+  await refusesReads(W);
+  await remove(GEA);
+  assert.equal(W.signals()[0].account, 'A');
+  await whoLands(W);
+  assert.deepEqual(rows(), []);
+  assert.doesNotMatch(nowText(), A_CLASS);
+  await W.lands(none);
+  await remove(CS);
+  assert.equal(W.signals().at(-1).account, 'B');
+});
+
+test('opened offline on a kept account: its rows are shown at once, and what a live page said is left as it was', async () => {
+  const W = await openedAs('A');
+  W.close();
+  W.storage['terminus.account'] = 'liveB+';
+  W.offline = true;
+  await W.open();
+  assert.deepEqual(rows(), KEYS);
+  assert.equal(announced(), 'liveB+');
+  await refreshed();
+  assert.equal(announced(), 'liveB+');
+  W.offline = false;
+  await refreshed();
+  assert.equal(announced(), 'A', 'said once the server has');
+  await W.lands(none);
+  assert.deepEqual(rows(), KEYS);
+});
+
+test('a kept answer about who is signed in, given because the network is slow, is not said as live until the server answers', async () => {
+  const W = await openedAs('A');
+  W.close();
+  W.storage['terminus.account'] = 'liveB+';
+  W.holdsMe = true;
+  await W.open();
+  await pass(4_000);
+  await drawn();
+  assert.equal(announced(), 'liveB+');
+  assert.deepEqual(rows(), KEYS);
+  W.holdsMe = false;
+  isAs(W, 'liveB', B);
+  await refreshed();
+  assert.equal(announced(), 'liveB+');
+  assert.deepEqual(rows(), []);
+  await W.lands(none);
+  await remove(CS);
+  assert.equal(W.signals().at(-1).account, 'liveB');
+});
+
+for (const [name, change] of [
+  ['that say whose they are', (x) => (x.path === '/api/me' ? null : x.body)],
+  ['that do not', (x) => (x.path === '/api/me' ? null : withoutOwner(x))],
+])
+  test(`kept rows ${name}, with no kept account beside them: they go when someone else is signed in`, async () => {
+    const W = await openedAs('A');
+    await rewritesCopies(W, change);
+    W.close();
+    isAs(W, 'B');
+    W.holdsMe = true;
+    await W.open();
+    assert.deepEqual(rows(), KEYS, 'shown while nobody is known');
+    await remove(HOME);
+    await whoLands(W);
+    assert.ok(!W.signals().some((x) => x.account === 'B'), 'a press on them is never the other account’s');
+    assert.deepEqual(rows(), []);
+    await W.lands(none);
+    await remove(CS);
+    assert.equal(W.signals().at(-1).account, 'B');
+  });
+
+test('copies an earlier version kept: with an email they are shown, and without one, when they could be another’s, they are not', async () => {
+  for (const [email, shown] of [
+    [A, KEYS],
+    [null, []],
+  ]) {
+    const W = await openedAs('A', email);
+    await rewritesCopies(W, withoutOwner);
+    W.close();
+    W.offline = true;
+    await W.open();
+    assert.deepEqual(rows(), shown);
+  }
+});
+
+test('an answer without a name, landing after the account is known, is kept as that account’s', async () => {
+  const W = await openedAs('A');
+  const owners = [...W.stores.get('data-v3').kept].map(([url, res]) => [new URL(url).pathname, res.headers.get('x-terminus-account')]);
+  assert.deepEqual(owners.sort(), [
+    ['/api/me', 'A'],
+    ['/api/me/day', 'A'],
+    ['/api/me/next', 'A'],
+  ]);
+});
+
+for (const [waits, isFull] of [
+  [0, false],
+  [20_000, false],
+  [0, true],
+])
+  test(`rows that do not say whose they are, ${waits} ms before the account is known${isFull ? ', with storage full' : ''}, are asked for again in its name`, async () => {
+    setNow(NINE);
+    const W = world();
+    W.isOldServer = true;
+    if (isFull) W.fillsStorage();
+    isAs(W, 'B');
+    W.holdsMe = true;
+    await W.open();
+    await W.lands(none);
+    assert.deepEqual(rows(), KEYS);
+    setNow(Date.now() + waits);
+    await whoLands(W);
+    assert.deepEqual(rows(), []);
+    assert.equal(W.waiting('/api/me/day').at(-1).account, 'B');
+    await W.lands(off([CS, 'skipped']));
+    assert.deepEqual(rows(), [GEA, GAP, HOME]);
+  });
+
+test('rows that say whose they are, long before the account is known: a press is theirs at once, other tabs hear nothing, and nothing is asked twice', async () => {
+  setNow(NINE);
+  const W = world();
+  isAs(W, 'A');
+  W.holdsMe = true;
+  await W.open();
+  await W.lands(none);
+  assert.equal(announced(), null);
+  await remove(CS);
+  assert.equal(W.signals()[0].account, 'A');
+  setNow(Date.now() + 20_000);
+  const asks = () => W.net.filter((x) => x.path === '/api/me/day').length;
+  const before = asks();
+  await whoLands(W);
+  assert.equal(announced(), 'A');
+  assert.deepEqual(rows(), [GEA, GAP, HOME]);
+  assert.equal(asks(), before);
+});
+
+const opensUnnamed = async () => {
+  setNow(NINE);
+  const W = world();
+  isAs(W, 'A');
+  W.holdsMe = true;
+  await W.open();
+  const early = ['/api/me/next', '/api/me/day'].map((path) => W.waiting(path)[0]);
+  assert.deepEqual(
+    early.map((x) => x.account),
+    [null, null],
+  );
+  isAs(W, 'B');
+  return { W, card: early[0], list: early[1] };
+};
+
+for (const isFirst of [true, false])
+  test(`an early card and list of A that land ${isFirst ? 'before' : 'after'} the server names B: none of it stays, and B’s are asked for`, async () => {
+    const { W, card, list } = await opensUnnamed();
+    if (!isFirst) await whoLands(W);
+    await list.reply(listOf(none, sgt(W.serverNow())));
+    await card.reply(cardOf(none));
+    if (isFirst) await whoLands(W);
+    assert.deepEqual(rows(), []);
+    assert.doesNotMatch(nowText(), A_CLASS);
+    await W.lands(off([GEA, 'skipped']));
+    assert.deepEqual(rows(), [GAP, CS, HOME]);
+    await remove(CS);
+    assert.equal(W.signals().at(-1).account, 'B');
+  });
+
+test('an early card of A and a list of B are never shown together', async () => {
+  const { W, card, list } = await opensUnnamed();
+  await card.reply(cardOf(none));
+  await list.reply(new Response(JSON.stringify(listOf(none, sgt(W.serverNow()))), { headers: { 'x-terminus-account': 'B' } }));
+  assert.deepEqual(rows(), []);
+  await whoLands(W);
+  await W.lands(none);
+  assert.deepEqual(rows(), KEYS);
+  await remove(CS);
+  assert.equal(W.signals().at(-1).account, 'B');
+});
+
+const saysSignIn = () => new Response('{}', { status: 401 });
+test('a 401 to a card or list of the account the page has left does not sign the next one out', async () => {
+  const W = await openedAs('A');
+  await refreshed();
+  const late = ['/api/me/next', '/api/me/day'].map((path) => W.waiting(path).at(-1));
+  isAs(W, 'B');
+  W.holdsMe = true;
+  dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: 'B' }));
+  await drawn();
+  await late[0].reply(saysSignIn());
+  await whoLands(W);
+  await late[1].reply(saysSignIn());
+  await W.lands(none);
+  assert.deepEqual([W.left, rows(), announced()], [[], KEYS, 'B']);
+});
+
+test('an early 401 that lands once an account is known is asked again in its name, and only that answer signs out', async () => {
+  const { W, card } = await opensUnnamed();
+  await whoLands(W);
+  await card.reply(saysSignIn());
+  assert.deepEqual(W.left, []);
+  const again = W.waiting('/api/me/next').at(-1);
+  assert.equal(again.account, 'B');
+  await again.reply(saysSignIn());
+  assert.deepEqual(W.left, ['/account/?next=/app/']);
+});
+
+test('a 401 from a server that names no account is asked once and signs the page out', async () => {
+  const W = await opened();
+  await refreshed();
+  await W.waiting('/api/me/next').at(-1).reply(saysSignIn());
+  assert.deepEqual(W.left, ['/account/?next=/app/']);
+  assert.equal(W.waiting('/api/me/next').length, 0);
+});
+
+test('a 401 to the buses near the account the page has left does not sign the next one out', async () => {
+  const W = await openedAs('A');
+  const place = { coords: { latitude: 1.3, longitude: 103.77, accuracy: 10 }, timestamp: Date.now() };
+  Object.defineProperty(navigator, 'permissions', { value: { query: async () => ({ state: 'granted' }) }, configurable: true });
+  Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition: (ok) => ok(place) }, configurable: true });
+  location.hash = '#nearby';
+  dispatchEvent(new Event('hashchange'));
+  await pass(90);
+  await drawn();
+  const late = W.waiting('/api/me/nearby').at(-1);
+  assert.equal(late.account, 'A');
+  isAs(W, 'B');
+  dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: 'B' }));
+  await drawn();
+  await late.reply(saysSignIn());
+  assert.deepEqual(W.left, []);
+  await W.waiting('/api/me/nearby').at(-1).reply(saysSignIn());
+  assert.deepEqual(W.left, ['/account/?next=/app/'], 'its own does');
+});
+
+test('a late card of the account the page has left changes nothing, its walking speed included', async () => {
+  const W = await openedAs('A');
+  const { walkSpeed } = await W.page.load('account/profile.js');
+  await refreshed();
+  const late = W.waiting('/api/me/next').at(-1);
+  isAs(W, 'B');
+  dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: 'B' }));
+  await drawn();
+  await W.lands(none);
+  const speed = walkSpeed.get();
+  await late.reply({ ...cardOf(none), walkSpeedMs: 9 });
+  assert.equal(walkSpeed.get(), speed);
+});
+
+for (const hasCard of [true, false])
+  test(`another tab names B while a launch${hasCard ? ' that has drawn A' : ''} waits to hear who is signed in: the answer for A is dropped`, async () => {
+    setNow(NINE);
+    const W = world();
+    W.holdsMe = true;
+    isAs(W, 'A');
+    await W.open();
+    if (hasCard) await W.lands(none);
+    const [early] = W.waiting('/api/me');
+    const saysA = W.me();
+    isAs(W, 'B');
+    localStorage.setItem('terminus.account', 'B');
+    dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: 'B' }));
+    await drawn();
+    await early.reply(saysA);
+    assert.equal(localStorage.getItem('terminus.account'), 'B');
+    for (let i = 0; i < 3; i++) for (const x of W.waiting('/api/me')) await x.reply(W.me());
+    assert.equal(W.waiting('/api/me').length, 0, 'it settles');
+    await answerAll(W);
+    assert.equal(localStorage.getItem('terminus.account'), 'B');
+    await remove(CS);
+    assert.equal(W.signals().at(-1).account, 'B');
+  });
