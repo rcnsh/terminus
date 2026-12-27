@@ -54,7 +54,8 @@ object OfflineDay {
             day.items
                 .filter { it.status != "done" && it.status != "skipped" }
                 .flatMap { item ->
-                    if (item.kind == "class") listOfNotNull(item.leaveAtMs, item.onBus?.let { it.arriveMs ?: item.startsAtMs }, item.startsAtMs + CLASS_GRACE_MS)
+                    if (item.kind == "class")
+                        listOfNotNull(item.leaveAtMs, item.onBus?.let { it.arriveMs ?: item.startsAtMs }, item.startsAtMs + CLASS_GRACE_MS)
                     else listOf(item.endsAtMs ?: (item.startsAtMs + HOME_FOR_MS))
                 }
         return marks.filter { it > now }.minOrNull()
