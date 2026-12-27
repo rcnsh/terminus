@@ -1919,9 +1919,20 @@ export function paths(): Record<string, unknown> {
       delete: {
         tags: ['Account'],
         summary: 'Sign out everywhere',
-        description: 'Ends every browser session and removes every device, this browser included. From the account page only.',
+        description:
+          'Ends every browser session and removes every device, this browser included. From the account page only. ' +
+          'Optional: send the `sessionTag` from GET /api/me, in double quotes, as `If-Match`, and nothing is signed out if the browser has signed in again since (412).',
         operationId: 'endSessions',
         security: [{ cookie: [] }],
+        parameters: [
+          {
+            name: 'If-Match',
+            in: 'header',
+            required: false,
+            schema: { type: 'string', example: '"b3f7c51be7d1a41301234567"' },
+            description: 'The `sessionTag` of the session whose account to sign out, in double quotes.',
+          },
+        ],
         responses: {
           '200': ok({
             type: 'object',
@@ -1932,6 +1943,7 @@ export function paths(): Record<string, unknown> {
           }),
           '401': errorResponse('No valid session.'),
           '403': errorResponse('Not from the account page.'),
+          '412': errorResponse('Sent with If-Match, and this is another session.'),
         },
       },
     },

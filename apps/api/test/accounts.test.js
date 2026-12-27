@@ -664,13 +664,30 @@ test('delete account refuses when the browser has signed in to another account s
 
   const refused = await call(env, '/api/me', { method: 'DELETE', cookie, ifMatch: `"${old}"` });
   assert.equal(refused.status, 412);
-  assert.match((await refused.json()).error, /^nothing was deleted/);
+  assert.match((await refused.json()).error, /^nothing was changed/);
   assert.equal(refused.headers.get('set-cookie'), null);
   assert.equal(users(), before);
 
   const { sessionTag } = await (await call(env, '/api/me', { cookie })).json();
   assert.equal((await call(env, '/api/me', { method: 'DELETE', cookie, ifMatch: `"${sessionTag}"` })).status, 200);
   assert.equal(users(), before - 1);
+});
+
+test('sign out everywhere refuses when the browser has signed in to another account since the page was opened', async () => {
+  const { env, email } = setup();
+  const made = await call(env, '/api/auth/anon/web', { method: 'POST', body: {} });
+  const old = (await made.json()).me.sessionTag;
+  const cookie = await signIn(env, email);
+
+  const refused = await call(env, '/api/me/sessions', { method: 'DELETE', cookie, ifMatch: `"${old}"` });
+  assert.equal(refused.status, 412);
+  assert.equal(refused.headers.get('set-cookie'), null);
+  const me = await call(env, '/api/me', { cookie });
+  assert.equal(me.status, 200);
+
+  const { sessionTag } = await me.json();
+  assert.equal((await call(env, '/api/me/sessions', { method: 'DELETE', cookie, ifMatch: `"${sessionTag}"` })).status, 200);
+  assert.equal((await call(env, '/api/me', { cookie })).status, 401);
 });
 
 test('export returns the profile and sessions, never token hashes', async () => {

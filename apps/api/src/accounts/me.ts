@@ -280,7 +280,7 @@ async function refreshPushLang(db: D1Database, userId: string, tokenHash: string
 
 const PROFILE_TRIES = 3;
 const SIGNED_IN_AGAIN =
-  'nothing was deleted, because this browser has signed in again since you opened this page. Reload it, then try again';
+  'nothing was changed, because this browser has signed in again since you opened this page. Reload it, then try again';
 const PROFILE_CHANGED = 'your settings were changed on another device; try again';
 
 function refuseTooBig(err: unknown): Response {
@@ -336,6 +336,12 @@ interface MeRoute {
 }
 
 const sessionTag = (token: string) => shortDigest(`setup:${token}`);
+
+async function refuseOtherSession(req: Request): Promise<Response | null> {
+  const expected = req.headers.get('if-match');
+  if (expected === null || expected === `"${await sessionTag(tokenFrom(req) ?? '')}"`) return null;
+  return json({ error: SIGNED_IN_AGAIN }, 412);
+}
 
 async function meReply(
   { email, kind, saved }: { email: string | null; kind: SessionInfo['kind']; saved: boolean },
@@ -417,8 +423,8 @@ export const ME_ROUTES: MeRoute[] = [
     run: async ({ req, env, db, session, nowMs }) => {
       if (session.kind !== 'web' && session.user.email !== null) return json({ error: 'delete the account from the account page' }, 403);
       if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
-      const expected = req.headers.get('if-match');
-      if (expected !== null && expected !== `"${await sessionTag(tokenFrom(req) ?? '')}"`) return json({ error: SIGNED_IN_AGAIN }, 412);
+      const refused = await refuseOtherSession(req);
+      if (refused) return refused;
       const { id, email } = session.user;
       const deleting = deleteAccount(db, session.user, nowMs).then(() =>
         Promise.all([clearTrip(env, id), email === null ? null : forgetHold(env, email)]),
@@ -440,7 +446,9 @@ export const ME_ROUTES: MeRoute[] = [
     method: 'DELETE',
     path: '/api/me/sessions',
     access: 'web',
-    run: async ({ db, session }) => {
+    run: async ({ req, db, session }) => {
+      const refused = await refuseOtherSession(req);
+      if (refused) return refused;
       const ended = await endAllSessions(db, session.user);
       return json({ ok: true, ended }, 200, { 'set-cookie': sessionCookie('', 0) });
     },

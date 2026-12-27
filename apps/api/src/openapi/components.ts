@@ -1172,7 +1172,7 @@ export function components(): Record<string, unknown> {
           sessionTag: {
             type: 'string',
             description:
-              'Opaque browser session identifier, for resuming setup and as `If-Match` on DELETE /api/me. Cannot authenticate requests.',
+              'Opaque browser session identifier, for resuming setup and as `If-Match` on DELETE /api/me and /api/me/sessions. Cannot authenticate requests.',
           },
           onboarding: { type: ['string', 'null'] },
         },

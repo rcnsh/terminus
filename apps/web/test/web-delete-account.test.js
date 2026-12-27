@@ -61,3 +61,13 @@ test('Delete names the session the question was asked for, even if the page has 
   assert.equal(tags.at(-1), '"first"');
   render(null, root);
 });
+
+test('Sign out everywhere names the session the page shows', async () => {
+  globalThis.confirm = () => true;
+  render(html`<${Account} me=${{ email: 'you@u.nus.edu', anonymous: false, sessionTag: 'shown' }} />`, root);
+  await settle();
+  await press('Sign out everywhere');
+  assert.match(deletes.at(-1), /\/api\/me\/sessions$/);
+  assert.equal(tags.at(-1), '"shown"');
+  render(null, root);
+});

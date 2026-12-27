@@ -1217,6 +1217,8 @@ function ConfirmDialog({ title, text, action, onConfirm, onClose }) {
   `;
 }
 
+const onlyFor = ({ sessionTag }) => sessionTag && `"${sessionTag}"`;
+
 export function Account({ me, inApp, onAddEmail, onSignOut }) {
   const [msg, setMsg] = useState('');
   const [asking, setAsking] = useState(null);
@@ -1224,18 +1226,18 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
   const everywhere = async () => {
     if (!confirm(t('Sign out of every browser and device, including this one?'))) return;
     try {
-      await api('/api/me/sessions', { method: 'DELETE' });
+      await api('/api/me/sessions', { method: 'DELETE', ifMatch: onlyFor(me) });
     } catch (err) {
       return toast(err.message, { error: true });
     }
     await leaveAccount();
   };
-  const remove = async ({ sessionTag }) => {
+  const remove = async (asked) => {
     if (deleting.current) return;
     deleting.current = true;
     setMsg(t('Deleting…'));
     try {
-      await api('/api/me', { method: 'DELETE', ifMatch: sessionTag && `"${sessionTag}"` });
+      await api('/api/me', { method: 'DELETE', ifMatch: onlyFor(asked) });
       await forgetAccountHere();
       location.href = '/';
     } catch (err) {
