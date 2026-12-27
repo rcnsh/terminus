@@ -130,7 +130,7 @@ _Avoid_: unknown, offline
 No bus to catch: the services have stopped for the day, or none goes there from here.
 
 **Crowding**:
-How full a bus is: Seats, Busy or Packed.
+How full a bus is. The card says Crowding: low, medium or high; boards and the map say Seats, Busy or Packed.
 _Avoid_: load, capacity, crowd level, full
 
 ## Answers
