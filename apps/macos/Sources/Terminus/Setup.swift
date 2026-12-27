@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage.CIFilterBuiltins
+import CoreLocation
 import Observation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -91,6 +92,8 @@ final class SetupModel {
     private(set) var unplaced: [Unplaced] = []
     private(set) var me: Me?
     private(set) var choices: Choices?
+    @ObservationIgnored private var choicesAsked = 0
+    @ObservationIgnored private var choicesShown = 0
 
     private let token: @MainActor () -> String?
     private let session: @MainActor () -> Int
@@ -141,12 +144,14 @@ final class SetupModel {
     #endif
 
     func reset() {
+        dropLookup()
         owner = nil
         saveTask?.cancel()
         saveTask = nil
         sends += 1
         sending = nil
         pending = []
+        adding = []
         confirmed = nil
         lost = nil
         version = nil
@@ -182,6 +187,8 @@ final class SetupModel {
             return
         }
         let api = Api(token: token)
+        let asked = revision
+        let choicesAsk = askForChoices()
         do {
             async let p = api.taggedProfile()
             let changes = campusChanges
@@ -199,14 +206,14 @@ final class SetupModel {
             let chosen = await ch
             guard current(s) else { return }
             owner = s
-            if !saving {
+            if !saving, asked == revision {
                 profile = loaded
                 version = tag
             }
             Clock.pref = clock
             if campusChanges == changes { campus = cam }
             me = who
-            choices = chosen
+            show(chosen, asked: choicesAsk)
         } catch {
             guard current(s) else { return }
             message = failureMessage(error)
@@ -251,6 +258,7 @@ final class SetupModel {
         var homeStops = 3
         var places = 12
         var placeLabel = 24
+        var label = 60
         var homeWalkMin = 0...30
 
         init(_ o: [String: Any]? = nil) {
@@ -258,6 +266,7 @@ final class SetupModel {
             if let n = o["homeStops"] as? Int, n > 0 { homeStops = n }
             if let n = o["places"] as? Int, n > 0 { places = n }
             if let n = o["placeLabel"] as? Int, n > 0 { placeLabel = n }
+            if let n = o["label"] as? Int, n > 0 { label = n }
             if let w = o["homeWalkMin"] as? [String: Any], let lo = w["min"] as? Int, let hi = w["max"] as? Int, lo <= hi {
                 homeWalkMin = lo...hi
             }
@@ -266,24 +275,46 @@ final class SetupModel {
 
     var limits: Limits { Limits(profile?["limits"] as? [String: Any]) }
 
+    private(set) var nearestNote: String?
+    @ObservationIgnored private var lookups = 0
+
+    private func dropLookup() {
+        lookups += 1
+        nearestNote = nil
+    }
+
     func setHomeStops(_ stops: [String]) {
+        dropLookup()
         let home = Array(stops.prefix(limits.homeStops))
         edit { $0["home"] = home.isEmpty ? NSNull() : ["stops": home, "residence": NSNull()] as [String: Any] }
     }
 
     func setFirstHomeStop(_ code: String) {
-        setHomeStops((code.isEmpty ? [] : [code]) + homeStops.dropFirst().filter { $0 != code })
+        let kept = homeNamesAResidence ? [] : homeStops.dropFirst().filter { $0 != code }
+        setHomeStops((code.isEmpty ? [] : [code]) + kept)
     }
 
-    func pickNearestStop(app: AppModel, campus: Campus) async -> String {
-        guard let loc = await app.whereAmI(), let near = campus.nearest(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude) else {
-            return L("Couldn't get this Mac's location. Choose your stop instead.")
+    private var homeNamesAResidence: Bool {
+        guard let named = (profile?["home"] as? [String: Any])?["residence"] else { return residence != nil }
+        return !(named is NSNull)
+    }
+
+    func pickNearestStop(_ campus: Campus, here: () async -> CLLocation?) async {
+        dropLookup()
+        let mine = lookups
+        nearestNote = L("Finding the nearest stop…")
+        let loc = await here()
+        guard mine == lookups else { return }
+        guard let loc, let near = campus.nearest(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude) else {
+            nearestNote = L("Couldn't get this Mac's location. Choose your stop instead.")
+            return
         }
-        setHomeStops([near.code] + homeStops.filter { $0 != near.code })
-        return L("Picked %@. Change it if you use a different stop.", near.name)
+        setFirstHomeStop(near.code)
+        nearestNote = L("Picked %@. Change it if you use a different stop.", near.name)
     }
 
     func setResidence(_ r: Campus.Residence) {
+        dropLookup()
         let walk = Self.homeWalk(r, within: limits.homeWalkMin)
         let (stops, code) = (r.stops, r.code)
         edit {
@@ -308,19 +339,32 @@ final class SetupModel {
     @discardableResult
     func addPlace(_ d: Destination) -> String? {
         let to = d.goesTo
-        if let same = places.first(where: { $0.to == to }) { return same.label }
-        let label = String((d.kind == "building" || d.kind == "room" ? d.code : d.label).prefix(limits.placeLabel))
+        if let same = places.first(where: { $0.to == to }) { return L("Already a favourite: %@", same.label) }
+        guard places.count < maxPlaces else { return Self.placesFull }
+        let label = clippedUTF16(d.kind == "building" || d.kind == "room" ? d.code : d.label, limits.placeLabel)
         let slug = label.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression).trimmingCharacters(
             in: CharacterSet(charactersIn: "-"))
         var key = String(slug.prefix(24)).isEmpty ? "place" : String(slug.prefix(24))
         while places.contains(where: { $0.key == key }) { key = "\(key.prefix(21))-\(Int.random(in: 10...99))" }
         let place = ["key": key, "label": label, "to": to]
-        edit {
+        edit(adding: key) {
             var list = $0["places"] as? [[String: Any]] ?? []
+            guard Self.hasRoom(list, in: $0) else { return }
             list.append(place)
             $0["places"] = list
         }
         return nil
+    }
+
+    private static var placesFull: String { L("Favourites are full. Remove one first.") }
+
+    nonisolated private static func hasRoom(_ places: [[String: Any]], in profile: [String: Any]) -> Bool {
+        places.count < Limits(profile["limits"] as? [String: Any]).places
+    }
+
+    private func turnedAway(_ keys: Set<String>) -> Bool {
+        let held = confirmed?["places"] as? [[String: Any]] ?? []
+        return !Self.hasRoom(held, in: confirmed ?? [:]) && !keys.isSubset(of: held.compactMap { $0["key"] as? String })
     }
 
     struct RemovedPlace {
@@ -335,6 +379,7 @@ final class SetupModel {
         let list = profile?["places"] as? [[String: Any]] ?? []
         guard let index = list.firstIndex(where: { $0["key"] as? String == key }) else { return nil }
         let usual = (profile?["usual"] as? [[String: Any]] ?? []).filter { $0["place"] as? String == key }
+        adding.remove(key)
         edit {
             $0["places"] = ($0["places"] as? [[String: Any]] ?? []).filter { $0["key"] as? String != key }
             $0["usual"] = ($0["usual"] as? [[String: Any]] ?? []).filter { $0["place"] as? String != key }
@@ -349,8 +394,9 @@ final class SetupModel {
         nonisolated(unsafe) let place = r.place
         nonisolated(unsafe) let usual = r.usual
         let index = r.index
-        edit {
+        edit(adding: r.place["key"] as? String) {
             var list = $0["places"] as? [[String: Any]] ?? []
+            guard Self.hasRoom(list, in: $0) else { return }
             list.insert(place, at: min(index, list.count))
             $0["places"] = list
             if !usual.isEmpty { $0["usual"] = ($0["usual"] as? [[String: Any]] ?? []) + usual }
@@ -400,6 +446,13 @@ final class SetupModel {
         static let holdMs = 400
     }
 
+    private struct Change: Sendable {
+        let misses: @Sendable ([String: Any]) -> Bool
+        let make: @Sendable (inout [String: Any]) -> Void
+
+        func callAsFunction(_ profile: inout [String: Any]) { make(&profile) }
+    }
+
     private(set) var saveState: SaveState?
     @ObservationIgnored private var stateTask: Task<Void, Never>?
     @ObservationIgnored private var slow: Task<Void, Never>?
@@ -407,20 +460,27 @@ final class SetupModel {
     private var sending: Task<Void, Never>?
     private var sends = 0
     private var editedAt = Marks.now
-    private var pending: [@Sendable (inout [String: Any]) -> Void] = []
+    private var pending: [Change] = []
+    @ObservationIgnored private var adding: Set<String> = []
     private var confirmed: [String: Any]?
     private var lost: Lost?
     private var version: String?
+    @ObservationIgnored private var revision = 0
     var saving: Bool { saveTask != nil || sending != nil || !pending.isEmpty }
 
-    func edit(_ pace: Pace = .tap, _ change: @escaping @Sendable (inout [String: Any]) -> Void) {
+    func edit(
+        _ pace: Pace = .tap, adding key: String? = nil, misses: @escaping @Sendable ([String: Any]) -> Bool = { _ in false },
+        _ change: @escaping @Sendable (inout [String: Any]) -> Void
+    ) {
         guard let current = profile, !importing, owner == session() else { return }
         if !saving { confirmed = current }
         var next = current
         change(&next)
         profile = next
         editedAt = Marks.now
-        pending.append(change)
+        revision += 1
+        pending.append(Change(misses: misses, make: change))
+        if let key { adding.insert(key) }
         saveTask?.cancel()
         saveTask = nil
         guard pace == .run else { return send() }
@@ -436,28 +496,33 @@ final class SetupModel {
         guard sending == nil, !pending.isEmpty else { return }
         guard owner != nil, let (api, mine) = mine() else {
             pending = []
+            adding = []
             return
         }
-        let changes = pending
-        pending = []
+        let (changes, added) = (pending, adding)
+        (pending, adding) = ([], [])
         let server = server?() ?? .account(api)
         sends += 1
         let id = sends
         saySaving()
         sending = Task {
             do {
-                try await save(changes, to: server, for: mine)
+                let missed = try await save(changes, to: server, for: mine)
                 if sends == id { sending = nil }
                 guard current(mine) else { return }
+                revision += 1
                 lost = lost.flatMap { $0.after(changes, server: confirmed ?? [:]) }
                 showPending()
                 message = nil
                 importError = nil
                 onSaved()
                 if pending.isEmpty { saved() }
+                if missed { say(.failed(L("A class was changed on another device. Check it and try again.")), for: failureShows) }
+                if turnedAway(added) { say(.failed(Self.placesFull), for: failureShows) }
             } catch {
                 if sends == id { sending = nil }
                 guard current(mine) else { return }
+                revision += 1
                 let before = saveState?.failed == true ? lost : nil
                 lost = (before ?? Lost(wanted: confirmed ?? [:])).failed(changes, server: confirmed ?? [:])
                 showPending()
@@ -468,35 +533,39 @@ final class SetupModel {
         }
     }
 
-    private func save(_ changes: [@Sendable (inout [String: Any]) -> Void], to server: Server, for mine: Int) async throws {
+    private func save(_ changes: [Change], to server: Server, for mine: Int) async throws -> Bool {
         var tries = 0
         while true {
             tries += 1
             if version == nil {
                 let (data, tag) = try await server.read()
-                guard current(mine) else { return }
+                guard current(mine) else { return false }
                 confirmed = try object(data)
                 version = tag
             }
             var next = confirmed ?? [:]
-            for change in changes { change(&next) }
+            var missed = false
+            for change in changes {
+                missed = missed || change.misses(next)
+                change(&next)
+            }
             do {
                 let (data, tag) = try await server.save(JSONSerialization.data(withJSONObject: next), version)
-                guard current(mine) else { return }
+                guard current(mine) else { return false }
                 guard let held = try? object(data) else { throw URLError(.networkConnectionLost) }
                 (confirmed, version) = (held, tag)
-                return
+                return missed
             } catch let e as ApiError where e.status == 412 && tries < 3 {
-                guard current(mine) else { return }
+                guard current(mine) else { return false }
                 version = nil
             } catch  where Self.mayHaveLanded(error) {
-                guard current(mine) else { return }
+                guard current(mine) else { return false }
                 version = nil
                 guard let (data, tag) = try? await server.read(), let held = try? object(data) else { throw error }
-                guard current(mine) else { return }
+                guard current(mine) else { return false }
                 (confirmed, version) = (held, tag)
                 guard ProfileLists.landed(next, held) else { throw error }
-                return
+                return missed
             }
         }
     }
@@ -510,14 +579,14 @@ final class SetupModel {
         var wanted: [String: Any]
         var keys: Set<String> = []
 
-        func failed(_ changes: [@Sendable (inout [String: Any]) -> Void], server: [String: Any]) -> Lost? {
+        func failed(_ changes: [Change], server: [String: Any]) -> Lost? {
             var next = server
             for change in changes { change(&next) }
             let missing = next.keys.filter { !ProfileLists.same($0, next[$0], server[$0]) }
             return Lost(wanted: wanted, keys: keys.union(missing)).after(changes, server: server)
         }
 
-        func after(_ changes: [@Sendable (inout [String: Any]) -> Void], server: [String: Any]) -> Lost? {
+        func after(_ changes: [Change], server: [String: Any]) -> Lost? {
             var wanted = wanted
             for change in changes { change(&wanted) }
             let missing = keys.filter { !ProfileLists.same($0, wanted[$0], server[$0]) }
@@ -601,26 +670,39 @@ final class SetupModel {
     }
 
     nonisolated static func find(_ c: Class, in list: [[String: Any]]) -> Int? {
+        findMoved(c, in: list.map { $0["to"] as? String == c.to ? $0 : [:] })
+    }
+
+    nonisolated static func findMoved(_ c: Class, in list: [[String: Any]]) -> Int? {
         func same(_ o: [String: Any]) -> Bool {
-            o["day"] as? Int == c.day && o["arriveByMin"] as? Int == c.arriveByMin && o["to"] as? String == c.to
-                && (o["label"] as? String ?? "") == c.label
+            o["day"] as? Int == c.day && o["arriveByMin"] as? Int == c.arriveByMin && o["endMin"] as? Int == c.endMin
+                && (o["label"] as? String ?? "") == c.label && o["weeks"] as? [Int] == c.weeks
         }
         if list.indices.contains(c.index), same(list[c.index]) { return c.index }
         return list.firstIndex(where: same)
     }
 
+    nonisolated private static func classes(_ c: Class, in profile: [String: Any]) -> [[String: Any]] {
+        profile[c.list] as? [[String: Any]] ?? []
+    }
+
     func setClassStop(_ c: Class, to: String) {
-        edit {
-            var list = $0[c.list] as? [[String: Any]] ?? []
-            guard let i = Self.find(c, in: list) else { return }
+        let place: @Sendable ([[String: Any]]) -> Int? = { Self.find(c, in: $0) ?? Self.findMoved(c, in: $0) }
+        edit(misses: { place(Self.classes(c, in: $0)) == nil }) {
+            var list = Self.classes(c, in: $0)
+            guard let i = place(list) else { return }
             list[i]["to"] = to
             $0[c.list] = list
         }
     }
 
     func removeClass(_ c: Class) {
-        edit {
-            var list = $0[c.list] as? [[String: Any]] ?? []
+        let moved: @Sendable ([String: Any]) -> Bool = {
+            let list = Self.classes(c, in: $0)
+            return Self.find(c, in: list) == nil && Self.findMoved(c, in: list) != nil
+        }
+        edit(misses: moved) {
+            var list = Self.classes(c, in: $0)
             guard let i = Self.find(c, in: list) else { return }
             list.remove(at: i)
             $0[c.list] = list
@@ -665,8 +747,20 @@ final class SetupModel {
 
     func loadChoices() async {
         guard let (api, s) = mine() else { return }
+        let ask = askForChoices()
         let c = try? await api.choices()
         guard current(s) else { return }
+        show(c, asked: ask)
+    }
+
+    private func askForChoices() -> Int {
+        choicesAsked += 1
+        return choicesAsked
+    }
+
+    private func show(_ c: Choices?, asked: Int) {
+        guard asked > choicesShown else { return }
+        choicesShown = asked
         choices = c
     }
 
@@ -675,6 +769,7 @@ final class SetupModel {
         do {
             try await api.undoChoice(trip: c.trip, pref: c.pref)
             guard current(s) else { return }
+            choicesShown = choicesAsked
             await loadChoices()
         } catch {
             guard current(s) else { return }
@@ -687,6 +782,7 @@ final class SetupModel {
         do {
             try await api.clearHistory()
             guard current(s) else { return }
+            choicesShown = choicesAsked
             await loadChoices()
         } catch {
             guard current(s) else { return }
@@ -738,6 +834,7 @@ final class SetupModel {
             let (data, tag) = try await api.importTimetable(share)
             let r = ImportResult(try object(data))
             guard current(s) else { return }
+            revision += 1
             version = tag
             imported = r
             profile = r.profile
@@ -785,7 +882,7 @@ final class SetupModel {
             devices = d
             return d
         } catch {
-            guard current(s) else { return nil }
+            guard current(s), !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return nil }
             message = failureMessage(error)
             return nil
         }
@@ -831,16 +928,17 @@ final class SetupModel {
 
     var added: String?
 
-    func waitForNewDevice(every poll: Duration = .seconds(3)) async {
+    func waitForNewDevice(every poll: Duration = .seconds(3), for lasts: TimeInterval = pairCodeS) async {
         var known = onAccountBeforeCode
         let code = pairCode
         let s = session()
-        let until = pairCodeAt.addingTimeInterval(Self.pairCodeS)
+        let until = pairCodeAt.addingTimeInterval(lasts)
         while !Task.isCancelled, pairCode == code {
             guard Date() < until else {
-                pairCode = nil
-                message = L("That code expired. Choose Add a device for a new one.")
                 await loadDevices()
+                guard current(s), pairCode == code else { return }
+                message = L("That code expired. Choose Add a device for a new one.")
+                pairCode = nil
                 return
             }
             try? await Task.sleep(for: poll)
@@ -1027,12 +1125,11 @@ struct HomeStep: View {
     let setup: SetupModel
     let app: AppModel
     @State private var offCampus = false
-    @State private var locating: String?
 
     var body: some View {
         StepTitle(
             title: L("Where do you live?"),
-            sub: L("Only your bus stops are saved."))
+            sub: L("Your residence and stops are saved."))
         if let campus = setup.campus {
             ResidenceItems.picker(of: setup, offCampus: $offCampus, offCampusRow: L("Off campus, or I'll pick a stop"))
             if let r = setup.residence, !offCampus {
@@ -1052,18 +1149,17 @@ struct HomeStep: View {
                     ForEach(campus.stops, id: \.code) { Text($0.name).tag($0.code) }
                 }
                 Button(L("Pick the stop nearest me")) {
-                    locating = L("Finding the nearest stop…")
-                    Task { locating = await setup.pickNearestStop(app: app, campus: campus) }
+                    Task { await setup.pickNearestStop(campus) { await app.whereAmI() } }
                 }
                 .buttonStyle(.link)
-                if let locating { Hint(locating) }
+                if let note = setup.nearestNote { Hint(note) }
             }
             Stepper(
                 L("Walk from home to your stop: %@ min", "\(setup.homeWalkMin)"),
                 value: Binding(get: { setup.homeWalkMin }, set: { setup.setHomeWalk($0) }), in: setup.limits.homeWalkMin
             )
             .padding(.top, 6)
-            Hint(L("Included in your departure time when your location isn't available."))
+            Hint(L("Used when your location isn't available, and as the shortest walk to your stop when you're in your residence."))
         } else {
             SkeletonRows(count: 3)
         }
@@ -1096,6 +1192,18 @@ struct SkeletonRows: View {
             }
         }
         if spoken { rows.shimmering().skeletonSpoken() } else { rows }
+    }
+}
+
+struct ProfileWait: View {
+    let setup: SetupModel
+
+    var body: some View {
+        if setup.message == nil {
+            SkeletonRows(count: 3)
+        } else {
+            Button(L("Try again")) { Task { await setup.load() } }
+        }
     }
 }
 
@@ -1266,13 +1374,16 @@ func devicePlatformName(_ d: Device) -> String? {
     return switch d.platform {
     case "android": "Android"
     case "mac": "Mac"
-    case "ios": "iPhone"
+    case "ios": isIPad(d) ? "iPad" : "iPhone"
     default: nil
     }
 }
 
+private func isIPad(_ d: Device) -> Bool { d.platform == "ios" && d.name?.hasPrefix("iPad") == true }
+
 func deviceSymbol(_ d: Device) -> String {
     if d.watch == true { return "applewatch" }
+    if isIPad(d) { return "ipad" }
     return d.platform == "mac" ? "laptopcomputer" : "iphone"
 }
 

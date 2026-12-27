@@ -521,7 +521,17 @@
             rep.size = size
             host.cacheDisplay(in: host.bounds, to: rep)
             guard let png = rep.representation(using: .png, properties: [:]) else { return }
-            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+            save(png, to: dir, as: name)
+        }
+
+        private static func save(_ png: Data, to dir: String, as name: String) {
+            let folder = URL(fileURLWithPath: dir)
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try png.write(to: folder.appendingPathComponent("\(name).png"))
+            } catch {
+                print("\(name).png was not saved: \(error.localizedDescription)")
+            }
         }
 
         private static func write(_ view: some View, scale: CGFloat, to dir: String, as name: String) {
@@ -530,7 +540,7 @@
             guard let img = r.nsImage, let tiff = img.tiffRepresentation,
                 let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
             else { return }
-            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+            save(png, to: dir, as: name)
         }
     }
 #endif

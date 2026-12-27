@@ -307,6 +307,108 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         #expect(setup.places.map(\.label) == [oneLine(String(name.prefix(24)))])
     }
 
+    private func place(_ code: String) throws -> Destination {
+        try JSONDecoder().decode(
+            Destination.self, from: JSONEncoder().encode(["code": code, "label": code, "stopCode": code, "kind": "stop"]))
+    }
+
+    private func favourites(_ n: Int) -> [[String: any Sendable]] {
+        (0..<n).map { ["key": "p\($0)", "label": "P\($0)", "to": "STOP\($0)"] }
+    }
+
+    @Test func aFavouriteAddedToAListThatFilledUpElsewhereIsTurnedAway() async throws {
+        let account = Account()
+        let setup = try settings(account, version: "\"0\"")
+        await account.start("places", favourites(12))
+        #expect(setup.addPlace(try place("UTOWN")) == nil)
+        await setup.flush()
+        #expect(setup.places.map(\.key) == (0..<12).map { "p\($0)" })
+        #expect(setup.saveState == .failed("Favourites are full. Remove one first."))
+        #expect(setup.addPlace(try place("COM3")) == "Favourites are full. Remove one first.")
+        #expect(setup.places.count == 12 && !setup.saving)
+        #expect(setup.addPlace(try place("STOP3")) == "Already a favourite: P3")
+    }
+
+    @Test func aFavouritePutBackIntoAFullListIsTurnedAway() async throws {
+        let account = Account()
+        await account.start("places", favourites(1))
+        let setup = try settings(account, version: nil)
+        setup.setPace("fast")
+        await setup.flush()
+        let removed = try #require(setup.removePlace("p0"))
+        await setup.flush()
+        await account.start("places", Array(favourites(13).dropFirst()))
+        await account.changedElsewhere()
+        setup.restorePlace(removed)
+        await setup.flush()
+        #expect(setup.places.count == 12 && !setup.places.contains { $0.key == "p0" })
+        #expect(setup.saveState?.failed == true)
+    }
+
+    private func lab(_ to: String) -> [String: any Sendable] {
+        ["day": 2, "arriveByMin": 600, "to": to, "label": "Lab", "venue": ""]
+    }
+
+    private static let classChanged = SetupModel.SaveState.failed("A class was changed on another device. Check it and try again.")
+
+    private func withALab(_ account: Account) async throws -> (SetupModel, SetupModel.Class) {
+        await account.start("manual", [lab("UTOWN")])
+        let setup = try settings(account, version: nil)
+        setup.setPace("fast")
+        await setup.flush()
+        return (setup, try #require(setup.classes.first))
+    }
+
+    @Test func aStopChosenForAClassMovedElsewhereIsSaved() async throws {
+        let account = Account()
+        let (setup, seen) = try await withALab(account)
+        await account.start("manual", [lab("COM3")])
+        await account.changedElsewhere()
+        setup.setClassStop(seen, to: "PGP")
+        await setup.flush()
+        #expect(setup.classes.map(\.to) == ["PGP"] && setup.saveState == nil)
+        #expect(await account.value("manual").contains("PGP"))
+    }
+
+    @Test func aStopChosenForAClassRemovedElsewhereIsSaidToBeLost() async throws {
+        let account = Account()
+        let (setup, seen) = try await withALab(account)
+        await account.start("manual", [])
+        await account.changedElsewhere()
+        setup.setClassStop(seen, to: "PGP")
+        await setup.flush()
+        #expect(setup.classes.isEmpty && setup.saveState == Self.classChanged)
+    }
+
+    @Test func removingAClassMovedElsewhereKeepsItAndSaysSo() async throws {
+        let account = Account()
+        let (setup, seen) = try await withALab(account)
+        await account.start("manual", [lab("COM3")])
+        await account.changedElsewhere()
+        setup.removeClass(seen)
+        await setup.flush()
+        #expect(setup.classes.map(\.to) == ["COM3"] && setup.saveState == Self.classChanged)
+    }
+
+    @Test func removingAClassAlreadyRemovedElsewhereSaysNothing() async throws {
+        let account = Account()
+        let (setup, seen) = try await withALab(account)
+        await account.start("manual", [])
+        await account.changedElsewhere()
+        setup.removeClass(seen)
+        await setup.flush()
+        #expect(setup.classes.isEmpty && setup.saveState == nil)
+    }
+
+    @Test func aFavouriteThatFillsTheListIsSaved() async throws {
+        let account = Account()
+        await account.start("places", favourites(11))
+        let setup = try settings(account, version: nil)
+        #expect(setup.addPlace(try place("UTOWN")) == nil)
+        await setup.flush()
+        #expect(setup.places.count == 12 && setup.places.last?.to == "UTOWN" && setup.saveState == nil)
+    }
+
     @Test func namesAreComparedAsTheServerTidiesThem() {
         let landed = { (key: String, sent: [[String: Any]], held: [[String: Any]]) in ProfileLists.landed([key: sent], [key: held]) }
         let place = { (key: String, label: String) in ["key": key, "label": label, "to": "COM3"] as [String: Any] }

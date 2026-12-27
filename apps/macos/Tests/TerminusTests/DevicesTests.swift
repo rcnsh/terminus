@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Terminus
@@ -12,6 +14,14 @@ private func device(_ json: String) -> Device {
     #expect(devicePlatformName(device(#"{"id":"b","platform":"ios","watch":false}"#)) == "iPhone")
     #expect(devicePlatformName(device(#"{"id":"c","platform":"ios"}"#)) == "iPhone")
     #expect(devicePlatformName(device(#"{"id":"d","platform":"mac"}"#)) == "Mac")
+    #expect(devicePlatformName(device(#"{"id":"e","name":"iPhone 17","platform":"ios"}"#)) == "iPhone")
+}
+
+@Test func anIPadIsNamedAndDrawnAsAnIPad() {
+    let iPad = device(#"{"id":"a","name":"iPad","platform":"ios"}"#)
+    #expect(devicePlatformName(iPad) == "iPad" && deviceSymbol(iPad) == "ipad")
+    let watch = device(#"{"id":"b","name":"iPad","platform":"ios","watch":true}"#)
+    #expect(devicePlatformName(watch) == "Apple Watch" && deviceSymbol(watch) == "applewatch")
 }
 
 @Test func aWatchIsDrawnAsAWatch() {
@@ -94,6 +104,30 @@ extension TokenStoreTests {
         #expect(setup.added == "Tab S9")
     }
 
+    @MainActor @Test func aCodeThatRanOutSaysSoThoughHidingItsCardStopsTheWait() async throws {
+        let setup = try devicesScreen(showing: "K7QX4M")
+        defer { leave() }
+        FakeServer.hold("/api/me/devices")
+        let waiting = Task { await setup.waitForNewDevice(for: 0) }
+        await until { FakeServer.waiting("/api/me/devices") == 1 }
+        if setup.pairCode == nil { waiting.cancel() }
+        FakeServer.release("/api/me/devices")
+        await waiting.value
+        #expect(setup.pairCode == nil && setup.devices?.map(\.id) == ["mac"])
+        #expect(setup.message == "That code expired. Choose Add a device for a new one.")
+    }
+
+    @MainActor @Test func leavingWhileTheListLoadsIsNotAnError() async throws {
+        let setup = try devicesScreen()
+        defer { leave() }
+        FakeServer.hold("/api/me/devices")
+        let loading = Task { await setup.loadDevices() }
+        await until { FakeServer.waiting("/api/me/devices") == 1 }
+        loading.cancel()
+        #expect(await loading.value == nil)
+        #expect(setup.message == nil && setup.devices == nil)
+    }
+
     @MainActor @Test func noCodeIsGivenWhileTheListCannotBeRead() async throws {
         let setup = try devicesScreen()
         defer { leave() }
@@ -123,5 +157,38 @@ extension TokenStoreTests {
         #expect(setup.message == nil)
         setup.reset()
         #expect(setup.importError == nil)
+    }
+}
+
+extension TokenStoreTests {
+    @MainActor private func devicesAskedFor(anonymous: Bool) async throws -> Int {
+        let setup = try devicesScreen()
+        let app = AppModel(snapshot: true)
+        app.paired = true
+        app.anonymous = anonymous
+        defer { quit(app) }
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 700, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SettingsPaneView(pane: .devices, app: app, setup: setup))
+        window.orderFront(nil)
+        defer { window.close() }
+        if anonymous { try await Task.sleep(for: .milliseconds(500)) } else { await until { listsAsked() > 0 } }
+        return listsAsked()
+    }
+
+    @MainActor @Test func anAccountWithNoEmailIsNotOfferedAnotherDevice() async throws {
+        #expect(try await devicesAskedFor(anonymous: false) == 1)
+        #expect(try await devicesAskedFor(anonymous: true) == 0)
+    }
+
+    @MainActor @Test func anAccountWithNoEmailCannotSignOutFromTheMenu() {
+        let app = AppModel(snapshot: true)
+        defer { quit(app) }
+        app.paired = true
+        app.anonymous = true
+        #expect(!app.canSignOut && app.hasNoEmail(nil))
+        app.anonymous = false
+        #expect(app.canSignOut && !app.hasNoEmail(nil))
     }
 }

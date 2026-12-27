@@ -26,6 +26,7 @@
 "Allow terminus in System Settings → General → Login Items" = "请在“系统设置”→“通用”→“登录项”中允许 terminus";
 "Allow terminus in System Settings → Notifications" = "请在“系统设置”→“通知”中允许 terminus";
 "Already a favourite: %@" = "已经收藏了：%@";
+"Favourites are full. Remove one first." = "收藏已满。请先移除一个。";
 "%@ removed from favourites" = "已取消收藏 %@";
 "Appearance" = "外观";
 "Back" = "返回";
@@ -54,7 +55,7 @@
 "Couldn't save the sign-in on this Mac, because an old file is in the way. In Finder, delete %@, then try again." = "无法在这台 Mac 上保存登录信息，因为有个旧文件无法替换。请在访达中删除 %@，然后重试。";
 "Dark" = "深色";
 "Favourites" = "收藏";
-"Included in your departure time when your location isn't available." = "无法获取你的位置时，会计入出发时间。";
+"Used when your location isn't available, and as the shortest walk to your stop when you're in your residence." = "无法获取你的位置时使用；你在宿舍时，步行到车站的时间也不会少于这个值。";
 "Departures near you" = "你附近的发车";
 "Device" = "设备";
 "Devices" = "设备";
@@ -101,6 +102,7 @@
 "No live data" = "没有实时数据";
 "None yet" = "暂无";
 "Normal" = "正常";
+"A class was changed on another device. Check it and try again." = "有一节课在另一台设备上改过了。请检查后再试一次。";
 "Not saved. %@" = "没有保存。%@";
 "Saving…" = "正在保存…";
 "Nothing due" = "暂时没有巴士";
@@ -200,7 +202,7 @@
 "24-hour (%@)" = "24 小时制（%@）";
 "6:36 PM" = "下午 6:36";
 "Where you live" = "你的住处";
-"Only your stops are saved." = "只保存车站。";
+"Your residence and stops are saved." = "会保存你的宿舍和车站。";
 "Off campus" = "校外";
 "Most common" = "最常见";
 "Other residences" = "其他宿舍";
@@ -209,7 +211,7 @@
 "Walk to your stop" = "步行到车站";
 "%@ min" = "%@ 分钟";
 "Your day" = "你的一天";
-"Outside these hours, you see your next class instead of a bus." = "在这段时间以外，显示的是你的下一节课，而不是巴士。";
+"Outside these hours, you see your next class, or the way home if you're still on campus." = "在这段时间以外，显示的是你的下一节课；如果你还在校园里，则显示回家的路线。";
 "Show buses between" = "在这段时间显示巴士";
 "and" = "到";
 "Go home in gaps longer than" = "空档超过这个时长就回家";
@@ -249,6 +251,7 @@
 "1 class" = "1 节课";
 "%@ classes" = "%@ 节课";
 "No classes yet. Import from NUSMods or add them by hand." = "还没有课。从 NUSMods 导入，或手动添加。";
+"week %@" = "第 %@ 周";
 "weeks %@" = "第 %@ 周";
 "Day" = "星期";
 "Starts" = "开始";
@@ -271,7 +274,7 @@
 "Kept for 35 days." = "保留 35 天。";
 "Clear your trip history? Your settings won't change." = "清除行程记录？你的设置不会改变。";
 "terminus tells you which NUS shuttle bus to catch, from which stop, and when to leave, from your NUSMods timetable." = "terminus 根据你的 NUSMods 课表，告诉你该搭哪一班 NUS 校园巴士、在哪个车站搭，以及什么时候出发。";
-"terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed. Walking routes and the map use data from OpenStreetMap contributors." = "terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据。步行路线和地图使用 OpenStreetMap 贡献者的数据。";
+"terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA's for public buses. Walking routes and the map use data from OpenStreetMap contributors." = "terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 LTA。步行路线和地图使用 OpenStreetMap 贡献者的数据。";
 "Use terminus in line with the NUS Acceptable Use Policy for IT Resources." = "使用 terminus 时，请遵守 NUS 的 IT 资源可接受使用政策。";
 "NUS Acceptable Use Policy" = "NUS 可接受使用政策";
 "Version %@" = "版本 %@";
@@ -289,7 +292,7 @@
 "Add an email to back up your settings and use other devices." = "添加邮箱，即可备份设置，并在其他设备上使用。";
 "Couldn't add it. Check your connection." = "无法添加。请检查网络连接。";
 "Use terminus without an email" = "不用邮箱使用 terminus";
-"Your setup stays on this Mac. Add an email any time in Settings to use it on your other devices, or to keep it if this Mac is lost." = "你的设置保存在这台 Mac 上。随时可以在设置里添加邮箱，以便在其他设备上使用，或在这台 Mac 丢失时保留设置。";
+"Only this Mac can open your setup. Add an email any time in Settings to use it on your other devices, or to keep it if this Mac is lost." = "只有这台 Mac 能打开你的设置。随时可以在设置里添加邮箱，以便在其他设备上使用，或在这台 Mac 丢失时保留设置。";
 "Go later today at…" = "今天晚些时候出发…";
 "Plan it" = "安排";
 "Couldn't save your data. %@" = "无法保存你的数据。%@";
@@ -352,6 +355,7 @@
 "%@ of %@ characters" = "%@ / %@ 个字符";
 "Add an email…" = "添加邮箱…";
 "Add an email to report a wrong answer, so we can reply to you." = "添加邮箱后才能报告错误的答案，方便我们回复你。";
+"Add an email to use other devices" = "添加邮箱后可在其他设备上使用";
 "Add an email to send feedback" = "添加邮箱后才能发送反馈";
 "So we can reply." = "方便我们回复你。";
 "Last checked %@. Times may have changed." = "上次检查：%@。时间可能已有变化。";
@@ -419,7 +423,6 @@
 "Send crash and performance reports" = "发送崩溃和性能报告";
 "Excludes your identity and location." = "不含你的身份信息和位置。";
 "Manage account" = "管理账户";
-"Only your bus stops are saved." = "只保存你的车站。";
 "Replaces your account's on all your devices" = "会替换账户的，你的所有设备都会更改";
 "You're signing in as %@." = "你正在登录 %@。";
 "What happened?" = "发生了什么？";

@@ -98,9 +98,8 @@ keeps the device token in the owner-only file
 
 Local builds use the certificate in your keychain when available.
 Override with `SIGN_IDENTITY` and `SIGN_KEYCHAIN`. Otherwise an ad hoc
-signature gives every build a new identity, so macOS can prompt for token
-access. Without a Team ID these builds need an exception to library
-validation to load their own frameworks. Only publishing builds
+signature gives every build a new identity. Without a Team ID these builds
+need an exception to library validation to load their own frameworks. Only publishing builds
 (`PUBLISH=true`) request Apple's timestamp for notarisation, keeping
 local builds usable offline.
 

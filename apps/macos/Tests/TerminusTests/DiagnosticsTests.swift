@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UserNotifications
 
 @testable import Terminus
 
@@ -14,6 +15,14 @@ private let now = Date(timeIntervalSince1970: 1_792_300_000)
         #expect(e.path == "/api/me/next")
         #expect(e.host == "terminus.run")
         #expect(!Diagnostics.entry(e).contains("lat"))
+    }
+
+    @Test func theLogLeavesOutTheIdOfADevice() {
+        RequestLog.clear()
+        RequestLog.record(
+            "DELETE", "/api/me/devices/0123456789abcdef?h12=1", base: "https://terminus.run", status: 500, tookMs: 9, failure: nil, at: now)
+        #expect(RequestLog.entries[0].path == "/api/me/devices/:id")
+        #expect(RequestLog.pathOnly("/api/me/devices") == "/api/me/devices")
     }
 
     @Test func theLogKeepsTheNewestFifty() {
@@ -56,6 +65,19 @@ private final class MapAnswers: URLProtocol {
     #expect(Diagnostics.outcome(failed) == "no answer")
     failed.failure = RequestLog.describe(URLError(.cannotFindHost))
     #expect(Diagnostics.outcome(failed) == "URLError -1003")
+}
+
+@Test func theNextReminderIsTheFirstToFireHoweverLongItHasWaited() {
+    func pending(_ id: String, at: TimeInterval?) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        if let at { content.userInfo = ["at": at] }
+        return UNNotificationRequest(
+            identifier: id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 600, repeats: false))
+    }
+    let first = now.timeIntervalSince1970 + 60
+    let next = Diagnostics.nextReminder([pending("now", at: first + 300), pending("soon", at: first), pending("other", at: nil)])
+    #expect(next == now.addingTimeInterval(60))
+    #expect(Diagnostics.nextReminder([]) == nil)
 }
 
 @Test func timesAreSaidPlainly() {
