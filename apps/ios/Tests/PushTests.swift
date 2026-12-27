@@ -72,6 +72,20 @@ import XCTest
         XCTAssertEqual(sent(), [])
     }
 
+    func testAChangeOfLanguageTellsTheServerAgain() async {
+        let was = Lang.pref
+        defer { Lang.pref = was }
+        Lang.pref = "en"
+        await Push.send()
+        FakeServer.forget()
+        Lang.pref = "zh"
+        await Push.send()
+        XCTAssertEqual(sent(), ["apns:aa"])
+        FakeServer.forget()
+        await Push.send()
+        XCTAssertEqual(sent(), [])
+    }
+
     func testATripThatStartsSendsItsTokenAndThatItRuns() async {
         await Push.send()
         FakeServer.forget()

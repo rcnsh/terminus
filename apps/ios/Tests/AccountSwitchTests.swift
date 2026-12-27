@@ -362,6 +362,15 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(FakeServer.asked(signal).count, 0)
     }
 
+    func testAnAlertFromAnotherDaySkipsNothing() async throws {
+        await signInAsFirst()
+        let shown = Date()
+        await TripSync.skip(trip: "trip-of-a", shownAt: shown, now: ServerClock.now.addingTimeInterval(86_400))
+        XCTAssertEqual(FakeServer.asked(signal).count, 0)
+        await TripSync.skip(trip: "trip-of-a", shownAt: shown)
+        XCTAssertEqual(FakeServer.asked(signal).count, 1)
+    }
+
     func testAWidgetTakingTheNewTokenFirstLeavesNothingInTheApp() async throws {
         await signInAsFirst()
         app.select(.code("COM3", label: "COM3"))

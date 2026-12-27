@@ -78,13 +78,17 @@ import UserNotifications
         var live: Bool?
         var activity: Bool?
         var h12: Bool?
+        var lang: String?
 
-        var key: String { ([token] + [alerts, live, activity, h12].map { $0.map(String.init) ?? "" }).joined(separator: "|") }
+        var key: String {
+            ([token] + [alerts, live, activity, h12].map { $0.map(String.init) ?? "" }).joined(separator: "|")
+                + (lang.map { "|\($0)" } ?? "")
+        }
     }
 
     static func registrations(apns: String, liveToken: String?, startToken: String?, alerts: Bool, live: Bool, h12: Bool) -> [Registration]
     {
-        [Registration(token: apns, alerts: alerts, live: live, activity: liveToken != nil, h12: h12)]
+        [Registration(token: apns, alerts: alerts, live: live, activity: liveToken != nil, h12: h12, lang: Lang.header)]
             + [liveToken, live ? startToken : nil].compactMap { $0.map { Registration(token: $0) } }
     }
 
