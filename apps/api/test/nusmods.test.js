@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseShareUrl, resolveTrips, venueAt } from '../src/timetable/nusmods.ts';
+import roomsJson from '../data/rooms.json' with { type: 'json' };
+import venuesJson from '../data/venues.json' with { type: 'json' };
+import { parseShareUrl, resolveTrips, venueAt, venueBuilding, venueStops, venueToStop } from '../src/timetable/nusmods.ts';
 import { termsForImport } from '../src/timetable/calendar.ts';
 
 const SHARE = 'https://nusmods.com/timetable/sem-1/share?EC1101E=TUT:W11,LEC:2&MA1100=LEC:1&hidden=PC1101';
@@ -142,4 +144,17 @@ test('venueAt: the room itself from the room map, else its building, else nothin
   assert.deepEqual(venueAt('COM3-01-19'), venueAt('COM3'));
   assert.ok(venueAt('COM3'));
   assert.equal(venueAt('NOT-A-PLACE'), null);
+});
+
+test('every code in the venue and room tables finds its own entry, however it is typed', () => {
+  for (const [code, v] of Object.entries(venuesJson.venues))
+    for (const typed of [code, code.toUpperCase(), ` ${code.toLowerCase()} `]) {
+      assert.deepEqual(venueToStop(typed), { stop: v.stop, m: v.m }, typed);
+      assert.deepEqual(venueStops(typed).walkM, v.stops ?? { [v.stop]: v.m }, typed);
+      if (!code.includes('-')) assert.equal(venueBuilding(typed), code, typed);
+    }
+  for (const [code, r] of Object.entries(roomsJson.rooms))
+    if (r.lat !== undefined) assert.deepEqual(venueAt(code), { lat: r.lat, lon: r.lon }, code);
+  assert.equal(venueToStop('WT-Lab').stop, 'IT');
+  assert.equal(roomsJson.rooms['WT-Lab'].stop, 'IT', 'the destination search agrees');
 });

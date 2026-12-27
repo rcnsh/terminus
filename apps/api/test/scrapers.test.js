@@ -281,3 +281,65 @@ test('check_scraped.py fails a semester moved, or many holidays to come gone', {
     /4 holidays to come are gone/,
   );
 });
+
+const walks = (overrides) =>
+  py(`
+import contextlib, io, pathlib, tempfile, walk_routes as w
+root = pathlib.Path(tempfile.mkdtemp())
+(root / "data/src").mkdir(parents=True)
+stop = lambda code, lon: {"code": code, "lat": 1.3, "lon": lon}
+put = lambda name, value: (root / name).write_text(json.dumps(value))
+put("data/stops.json", {"stops": [stop("NEAR", 103.77), stop("FAR", 103.78)]})
+put("data/src/venues-base.json", {"venues": {
+    "HALL": {"stop": "NEAR", "m": 50}, "DOUBLED": {"stop": "NEAR", "m": 50}, "UNPLACED": {"stop": "NEAR", "m": 50},
+    "GYM": {"stop": "NEAR", "m": 300}, "GYM-Lab": {"stop": "FAR", "m": 60}, "ThCom": {"stop": "NEAR", "m": 500}}})
+line = [103.77 + i * 0.0005 for i in range(21)]
+put("osm.json", {"elements": [{"type": "node", "id": i, "lat": 1.3, "lon": lon} for i, lon in enumerate(line)]
+    + [{"type": "way", "id": 99, "nodes": list(range(21))}]})
+room = lambda lon: {"roomName": "Room", "location": {"x": lon, "y": 1.3}}
+put("rooms.json", {"HALL-01": room(103.7705), "DOUBLED-01": room(103.773), "UNPLACED-01": {"roomName": "Room"},
+    "GYM-01": room(103.7725), "GYM-Lab": room(103.7795), "THCOM-01": room(103.774)})
+put("residences.json", {"elements": []})
+w.ROOT, w.OSM_FILE, w.ROOMS_FILE, w.RES_FILE = root, root / "osm.json", root / "rooms.json", root / "residences.json"
+w.LANDMARKS, w.RESIDENCES, w.OPPOSITES, w.VENUE_STOPS = {}, {}, [], json.loads(${JSON.stringify(JSON.stringify(overrides))})
+error = None
+try:
+    with contextlib.redirect_stdout(io.StringIO()): w.main()
+except SystemExit as e:
+    error = str(e)
+read = lambda name, key: json.loads((root / "data" / name).read_text())[key] if error is None else None
+print(json.dumps({"error": error, "venues": read("venues.json", "venues"), "rooms": read("rooms.json", "rooms")}))
+`);
+
+test('walk_routes.py applies a building listed by hand whatever the map says of it, or stops and names it', { skip }, () => {
+  const far = { stops: ['FAR'], why: 'x' };
+  const { venues } = walks({});
+  assert.deepEqual(venues.DOUBLED, { stop: 'NEAR', m: 50 }, 'a walk doubled by the map is not believed');
+  assert.deepEqual(venues.UNPLACED, { stop: 'NEAR', m: 50 });
+
+  const listed = walks({ HALL: far, DOUBLED: far, UNPLACED: { ...far, at: [1.3, 103.779] }, ThCom: far });
+  assert.equal(listed.error, null);
+  for (const [code, least, most] of [
+    ['HALL', 1000, 1100],
+    ['DOUBLED', 750, 800],
+    ['UNPLACED', 100, 125],
+    ['ThCom', 650, 680],
+  ]) {
+    const v = listed.venues[code];
+    assert.equal(v.stop, 'FAR', code);
+    assert.deepEqual(v.out, { FAR: v.m }, code);
+    assert.ok(v.m >= least && v.m <= most, `${code}: ${v.m} m`);
+  }
+
+  assert.match(walks({ UNPLACED: far }).error, /no position for UNPLACED.*add "at"/);
+  assert.match(walks({ NOWHERE: far }).error, /NOWHERE is not a building/);
+  assert.match(walks({ 'GYM-Lab': far }).error, /GYM-Lab is a room; list its building, GYM/);
+});
+
+test('walk_routes.py finds a venue spelt in mixed case by its code, and never adds it again in capitals', { skip }, () => {
+  const { venues, rooms } = walks({});
+  assert.equal(rooms['GYM-Lab'].stop, 'FAR', 'its own stop, not its building’s');
+  assert.equal(rooms['THCOM-01'].stop, 'NEAR');
+  assert.ok(venues.ThCom.lat, 'ThCom takes the position of its rooms');
+  assert.equal(venues.THCOM, undefined);
+});

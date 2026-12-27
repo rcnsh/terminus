@@ -9,6 +9,10 @@ type VenueEntry = { stop: string; m: number; lat?: number; lon?: number; stops?:
 const VENUES = venuesJson as { venues: Record<string, VenueEntry> };
 const ROOMS = roomsJson as { rooms: Record<string, VenueEntry & { name: string }> };
 
+const codesByUpper = (table: Record<string, unknown>) => new Map(Object.keys(table).map((code) => [code.toUpperCase(), code]));
+const VENUE_CODES = codesByUpper(VENUES.venues);
+const ROOM_CODES = codesByUpper(ROOMS.rooms);
+
 const LESSON_TYPES: Record<string, string> = {
   LEC: 'Lecture',
   TUT: 'Tutorial',
@@ -87,23 +91,19 @@ export function venueStops(venue: string): { to: string; also: string[]; walkM: 
 }
 
 function venueEntry(venue: string): VenueEntry | null {
-  const v = venue.trim().toUpperCase();
-  if (VENUES.venues[v]) return VENUES.venues[v];
-  const code = venueBuilding(v);
+  const code = VENUE_CODES.get(venue.trim().toUpperCase()) ?? venueBuilding(venue);
   return code ? VENUES.venues[code] : null;
 }
 
 export function venueBuilding(venue: string): string | null {
   const building = venue.trim().toUpperCase().split('-')[0];
-  if (VENUES.venues[building]) return building;
-  const stripped = building.replace(/\d+$/, '');
-  if (stripped && VENUES.venues[stripped]) return stripped;
-  return null;
+  return VENUE_CODES.get(building) ?? VENUE_CODES.get(building.replace(/\d+$/, '')) ?? null;
 }
 
 export function venueAt(venue: string): { lat: number; lon: number } | null {
-  const v = venue.trim().toUpperCase();
-  for (const e of [ROOMS.rooms[v], venueEntry(v)]) if (e?.lat !== undefined && e.lon !== undefined) return { lat: e.lat, lon: e.lon };
+  const room = ROOM_CODES.get(venue.trim().toUpperCase());
+  for (const e of [room ? ROOMS.rooms[room] : null, venueEntry(venue)])
+    if (e?.lat !== undefined && e.lon !== undefined) return { lat: e.lat, lon: e.lon };
   return null;
 }
 
