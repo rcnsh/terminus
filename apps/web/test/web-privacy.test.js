@@ -154,3 +154,15 @@ test('signing in to an existing account says what goes with the one without an e
   assert.match(zh, /行程记录、今天的行程、提醒选择和 API 密钥会被删除，报告会转到你登录的账户/);
   assert.match(zh, /两份设置只保留一份/);
 });
+
+test('the store listings say packed, and the account deletion link opens the section it names', () => {
+  const listing = (app) => fs.readFileSync(new URL(`../../${app}/store/listing.md`, import.meta.url), 'utf8');
+  for (const app of ['ios', 'android']) {
+    assert.match(listing(app), /often packed at that stop and time/);
+    assert.doesNotMatch(listing(app), /often busy/);
+  }
+  const [, id, section] = listing('android').match(
+    /Account deletion URL:\*\* https:\/\/terminus\.run\/privacy\/policy\/#(\w+) \(section "([^"]+)"\)/,
+  );
+  assert.ok(POLICY.en.includes(`<h2 id="${id}">${section}</h2>`));
+});

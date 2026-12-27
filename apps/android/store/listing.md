@@ -42,7 +42,7 @@ ONE ANSWER, ON YOUR HOME SCREEN
 • The whole trip at a glance, drawn like a bus's route map: the walk, the bus in its colour, and when you'll get there.
 • A heads-up five minutes before you need to set off.
 • If you're late, it says so and offers the quickest way there.
-• If the bus you'd catch is often busy at that stop and time, it aims for one bus earlier.
+• If the bus you'd catch is often packed at that stop and time, it aims for one bus earlier.
 • If a bus passes close to where you're going, it drops you there to walk the rest. If a further stop's bus gets you there sooner, it sends you to that stop.
 
 IT FOLLOWS YOUR TRIP
@@ -188,7 +188,7 @@ The captures (12 November 2026, a debug build of `main` after 3.12.0-beta.1) wer
 - **Target audience:** 18 and over (university students). Not designed for children.
 - **Exact alarms:** `SCHEDULE_EXACT_ALARM` needs no declaration. The user allows it under "Alarms & reminders".
 - **Location:** `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` only, never `ACCESS_BACKGROUND_LOCATION`. Every use starts from something the user does (the app open, a tap on the widget or the live notification), so it's while-in-use access, and the location foreground service runs only after such a tap. No background location declaration is needed. The foreground service one below is, and so is Location permissions, which asks why precise location is needed: Search nearby and Navigation, since stops are 50 to 200 m apart.
-- **Account deletion URL:** https://terminus.run/privacy (section "Your controls"): an account with an email is deleted from https://terminus.run/account; one without is deleted in the app (Settings → Delete account), and is deleted anyway 60 days after it was last used.
+- **Account deletion URL:** https://terminus.run/privacy/policy/#s6 (section "Your controls"): an account with an email is deleted from https://terminus.run/account; one without is deleted in the app (Settings → Delete account), and is deleted anyway 60 days after it was last used.
 - **Data safety:** as given in Play Console:
   - Location: precise, collected, ephemeral, optional, App functionality.
   - Email: optional; Account management and App functionality.

@@ -40,7 +40,7 @@ ONE ANSWER, ON YOUR HOME SCREEN
 • The whole trip at a glance, drawn like a bus's route map: the walk, the bus in its colour, and when you'll get there.
 • A heads-up five minutes before you need to set off.
 • If you're late, it says so and offers the quickest way there.
-• If the bus you'd catch is often busy at that stop and time, it aims for one bus earlier.
+• If the bus you'd catch is often packed at that stop and time, it aims for one bus earlier.
 • If a bus passes close to where you're going, it drops you there to walk the rest. If a further stop's bus gets you there sooner, it sends you to that stop.
 
 IT FOLLOWS YOUR TRIP
