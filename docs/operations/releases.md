@@ -38,6 +38,10 @@ Keep version strings and build numbers in step across
   name the matching version for [the notes script](../../scripts/release/release-notes.py)
   to include them. Once the tag, APK and DMG exist, preview with `scripts/release/github-release.sh <version> --notes`
   (`CHANNEL=beta` for a beta).
+- Copy `apps/android/app/google-services.json` into the clean checkout from
+  the owner's own. It isn't in git. Both scripts stop without an entry for the
+  package they build, because its APKs would have no
+  [push](../../apps/android/README.md#packaging-and-push).
 - Check the [signing material](#signing-material) and unlock the Mac.
   The scripts remove `node_modules` and `apps/macos/.build`, then reinstall
   from lockfiles. Remove any Gradle `apiBase` override.
@@ -82,9 +86,9 @@ before anything links to them.
 
 | Output | Check |
 | --- | --- |
-| Android | Sign with the certificate in `assetlinks.json`. The unsuffixed APK is arm64. Other builds are armv7 and x86_64. Build the Play Console bundle separately with splits off. |
-| Mac | Keep the Developer ID team stable for permissions. Verify hardened runtime, system or bundled libraries, notarisation status and stapled tickets for app and DMG. Sign the DMG **after** stapling. |
-| Sparkle | Verify against `SUPublicEDKey`. Never edit a signed appcast. When upgrading Sparkle check the archive against its package checksum, then update `SPARKLE_VERSION` and `SIGN_UPDATE_SHA256` in [release-lib.sh](../../scripts/release/release-lib.sh). |
+| Android | Sign with the certificate in `assetlinks.json`. Every APK and the Play bundle must carry the Firebase app ID, or push is off. The unsuffixed APK is arm64. Other builds are armv7 and x86_64. Build the Play Console bundle separately with splits off. |
+| Mac | Keep the Developer ID team stable for permissions. Verify hardened runtime, system or bundled libraries, notarisation status and stapled tickets for app and DMG. Codesign the DMG **before** notarising it. |
+| Sparkle | Sign the DMG **after** stapling, which changes the file. Verify against `SUPublicEDKey`. Never edit a signed appcast. When upgrading Sparkle check the archive against its package checksum, then update `SPARKLE_VERSION` and `SIGN_UPDATE_SHA256` in [release-lib.sh](../../scripts/release/release-lib.sh). |
 
 ## iPhone and Watch
 

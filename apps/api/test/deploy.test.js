@@ -198,6 +198,56 @@ test('a release takes APKs signed with the release key, as apksigner 36 and 37 p
   assert.ok(!unsigned.ok && unsigned.said.includes('has no signer'), unsigned.said);
 });
 
+test('a release stops without push set up for its package, or with an APK or bundle that does not carry it', () => {
+  const lib = fileURLToPath(new URL('../../../scripts/release/release-lib.sh', import.meta.url));
+  const script = (name) => readFileSync(new URL(`../../../scripts/release/${name}`, import.meta.url), 'utf8');
+  const app = (packageName, id, key = 'test-key') => ({
+    client_info: { mobilesdk_app_id: id, android_client_info: { package_name: packageName } },
+    api_key: [{ current_key: key }],
+  });
+  const config = (...client) => ({ project_info: { project_id: 'test', project_number: '1' }, client });
+  const both = config(app('sh.rcn.terminus', '1:1:android:aa'), app('sh.rcn.terminus.beta', '1:1:android:bb'));
+  const root = mkdtempSync(join(tmpdir(), 'push-'));
+  try {
+    mkdirSync(join(root, 'apps/android/app'), { recursive: true });
+    const run = (code) => {
+      const { status, stdout, stderr } = spawnSync('bash', ['-c', `set -euo pipefail; source '${lib}'; ${code}`], {
+        cwd: root,
+        encoding: 'utf8',
+      });
+      return { ok: status === 0, said: stdout + stderr };
+    };
+    const stable = 'has_push_config sh.rcn.terminus';
+    const missing = run(stable);
+    assert.ok(!missing.ok && missing.said.includes('no apps/android/app/google-services.json'), missing.said);
+    const configured = (json, code) => {
+      writeFileSync(join(root, 'apps/android/app/google-services.json'), JSON.stringify(json));
+      return run(code);
+    };
+    assert.equal(configured(both, `${stable}; echo "$FIREBASE_APP_ID"`).said, '1:1:android:aa\n');
+    assert.equal(configured(both, 'has_push_config sh.rcn.terminus.beta; echo "$FIREBASE_APP_ID"').said, '1:1:android:bb\n');
+    for (const json of [config(app('sh.rcn.terminus.beta', '1:1:android:bb')), config(app('sh.rcn.terminus', '1:1:android:aa', '')), {}]) {
+      const { ok, said } = configured(json, stable);
+      assert.ok(!ok && said.includes('no complete entry for sh.rcn.terminus,'), said);
+    }
+    const built = (dex) => {
+      const zip = `import sys, zipfile; z = zipfile.ZipFile('app.apk', 'w', zipfile.ZIP_DEFLATED); z.writestr('base/dex/classes2.dex', sys.argv[1]); z.writestr('notes.txt', '1:1:android:aa')`;
+      assert.equal(spawnSync('python3', ['-c', zip, dex], { cwd: root }).status, 0);
+      return configured(both, `${stable}; has_push app.apk`);
+    };
+    assert.ok(built('dex 1:1:android:aa dex').ok);
+    const without = built('dex');
+    assert.ok(!without.ok && without.said.includes("app.apk doesn't carry the Firebase app ID"), without.said);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  assert.match(script('release-lib.sh'), /^has_release_keys\(\) \{\n {2}has_push_config "\$1"$/m);
+  assert.match(script('release.sh'), /^has_release_keys sh\.rcn\.terminus$/m);
+  assert.match(script('release.sh'), /^has_push "\$APK" .*-armv7\.apk" .*-x86_64\.apk" .*\.aab"$/m);
+  assert.match(script('release-beta.sh'), /^has_release_keys sh\.rcn\.terminus\.beta$/m);
+  assert.match(script('release-beta.sh'), /^has_push "\$APK" .*-armv7\.apk" .*-x86_64\.apk"$/m);
+});
+
 test('a release and a beta write the same latest.json: each APK and the DMG by name, hash and size', () => {
   const root = fileURLToPath(new URL('../../../', import.meta.url));
   for (const version of ['2.1.0', '2.1.1-beta.2']) {
