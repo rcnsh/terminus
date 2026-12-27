@@ -161,7 +161,7 @@ test('with TRIP_ROWS off, time to go is pushed before the wake asks D1 to keep i
 });
 
 test('the Trip object wakes when the phase changes and nudges the phone, once per change', async () => {
-  const { call, phone, next, fcm, TRIPS, alarm, wakeUntil } = await setup();
+  const { call, phone, next, fcm, TRIPS, alarm, clock, wakeUntil } = await setup();
   await call('/api/me/push', { method: 'POST', token: phone, body: { token: 'fcm-phone' } });
   const first = await next(phone);
   assert.equal(first.card.phase, 'idle');
@@ -182,7 +182,13 @@ test('the Trip object wakes when the phase changes and nudges the phone, once pe
   const before = fcm.sent.length;
   const [wake] = [...TRIPS.alarms.values()];
   assert.ok(wake > Date.now(), 'it keeps waking');
-  assert.equal(fcm.sent.length, before, 'still due at the next wake: nothing to say');
+  const stillDue = Date.parse(first.leave.at) - 60_000;
+  clock(stillDue);
+  stored(TRIPS).set('wakeAt', stillDue);
+  await TRIPS.fireAlarms();
+  assert.equal(stored(TRIPS).get('lastWake').at, stillDue, 'it woke again');
+  assert.equal(stored(TRIPS).get('pushed').phase, 'due');
+  assert.equal(fcm.sent.length, before, 'still due: nothing new to say');
   assert.equal(fcm.oauth, 1, 'the access token is reused');
 });
 

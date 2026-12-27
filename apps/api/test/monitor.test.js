@@ -474,6 +474,8 @@ test('cron: the large tables are swept once a Singapore day, the short-lived row
   assert.deepEqual(await run(day), all);
   assert.deepEqual(await run(day + 15 * 60_000), often);
   assert.deepEqual(await run(day + 86_400_000), all);
+  assert.deepEqual(await run(Date.UTC(2026, 9, 8, 15, 50)), often, '23:50 in Singapore is still the same day');
+  assert.deepEqual(await run(Date.UTC(2026, 9, 8, 16, 5)), all, '00:05 in Singapore is the next day');
 });
 
 test('the hot and housekeeping lookups use an index, not a table scan', () => {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { serviceAccount } from './_keys.mjs';
 import { FROZEN_NOW } from './_stubs.mjs';
 import { LATER, PROFILE, TRIP, quiet, tripWorld } from './_tripworld.mjs';
 import { endOfDayMs, loadDay, sgtDate, updateTrip } from '../src/answer/trip.ts';
@@ -54,7 +55,9 @@ for (const [path, body] of TAPS) {
 }
 
 test('a tap is answered, and other devices told, only once its row is written, however slow the write', async () => {
-  const { env, start, phone } = await on();
+  const fcm = { sent: [] };
+  const { env, start, phone } = await on({ fcm, extra: { FCM_SERVICE_ACCOUNT: await serviceAccount() } });
+  env.DB._db.exec("UPDATE sessions SET push_token = 'fcm-mac' WHERE name = 'Mac'");
   const prepare = env.DB.prepare;
   let written = false;
   env.DB.prepare = (sql) => {
@@ -79,8 +82,13 @@ test('a tap is answered, and other devices told, only once its row is written, h
   const tap = await start('POST', '/api/me/signal', phone, { kind: 'skipped', trip: TRIP });
   assert.equal(tap.res.status, 200);
   assert.equal(written, true);
-  assert.ok(told.every(Boolean));
   await tap.settle();
+  await env.TRIPS.settle();
+  assert.deepEqual(
+    fcm.sent.map((m) => m.token),
+    ['fcm-mac'],
+  );
+  assert.ok(told.length > 0 && told.every(Boolean));
 });
 
 test('two devices tapping at once: the next card has both', async () => {

@@ -80,10 +80,19 @@ test('after a renewal, none for twelve hours, however short the new token', asyn
   const env = makeEnv();
   scopeCache(env);
   await keep(env.KV, 10 * 60_000);
+  const markedForS = [];
+  const put = env.KV.put.bind(env.KV);
+  env.KV.put = (key, value, options) => {
+    if (key === 'auth:renewed') markedForS.push(options?.expirationTtl);
+    return put(key, value, options);
+  };
   assert.equal(await renewToken(env, FROZEN_NOW), true);
-  await keep(env.KV, 10 * 60_000);
+  assert.deepEqual(markedForS, [12 * 3_600]);
+  await keep(env.KV, 25 * 60_000);
   assert.equal(await renewToken(env, FROZEN_NOW + 15 * 60_000), false);
   assert.equal(fetchImpl.counts.auth, 1);
+  await env.KV.delete('auth:renewed');
+  assert.equal(await renewToken(env, FROZEN_NOW + 15 * 60_000), true, 'only the mark held it back');
 });
 
 test('a token that could not be saved is not counted as a renewal', async () => {

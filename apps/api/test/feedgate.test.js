@@ -45,10 +45,8 @@ test("a service's buses and a stop's public buses are gated too", async () => {
   assert.equal(f.counts.shuttle, 1);
   const stop = Object.values(GRAPH_PUBLIC.stops).find((s) => s.publicCode);
   for (let dc = 0; dc < 3; dc++)
-    await elsewhere(env, f, FROZEN_NOW, (ctx) =>
-      getPublicArrivals(env, ctx, GRAPH_PUBLIC, stop.code, stop.publicCode, FROZEN_NOW).catch(() => null),
-    );
-  assert.ok(f.counts.public <= 1, `public calls: ${f.counts.public}`);
+    await elsewhere(env, f, FROZEN_NOW, (ctx) => getPublicArrivals(env, ctx, GRAPH_PUBLIC, stop.code, stop.publicCode, FROZEN_NOW));
+  assert.equal(f.counts.public, 1);
 });
 
 test("a caller arriving while another's call runs waits for its answer", async () => {
