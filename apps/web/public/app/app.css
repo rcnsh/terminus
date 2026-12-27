@@ -573,7 +573,7 @@ body.sky .page-band .night-sky .moon { top: calc(50% - 12px); right: 5px; }
 body.sky-night .celestial .night-sky { display: block; }
 .sky-head .night-sky .moon { top: 6px; right: 30px; width: var(--moon); height: var(--moon);
   -webkit-mask: radial-gradient(44.6% 44.6% at 76% 28%, transparent 97%, #000 100%); mask: radial-gradient(44.6% 44.6% at 76% 28%, transparent 97%, #000 100%); }
-.day-done.open .done-panel { --room: 72px; --moon: 44px; overflow: visible; padding: var(--room) 0 0; border-radius: 0; background: none; }
+.day-done.open .done-panel { --room: 72px; --moon: 44px; overflow: visible; padding: calc(var(--room) + var(--stretch, 0px)) 0 0; border-radius: 0; background: none; }
 .day-done.open .done-label { font-size: 2.9rem; letter-spacing: -0.03em; }
 .horizon { width: calc(2 * var(--half)); height: 115px; margin: 10px calc(50% - var(--half)) 0; }
 body.sky-dawn .horizon .sun.dawn, body.sky-golden .horizon .sun.golden, body.sky-dusk .horizon .sun.dusk { display: inline; }

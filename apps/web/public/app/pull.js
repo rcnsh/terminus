@@ -266,8 +266,8 @@ export function PullToRefresh({ enabled, refresh }) {
     function draw() {
       const p = st.pull;
       const { el: horizon, low, vw, own, signed, drive } = hz;
-      page.style.setProperty('--stretch', `${Math.round(p)}px`);
-      page.style.setProperty('--lead', `${Math.round(p * PULL.lead)}px`);
+      page.style.setProperty('--stretch', `${p.toFixed(2)}px`);
+      page.style.setProperty('--lead', `${(p * PULL.lead).toFixed(2)}px`);
       page.classList.toggle('pulled', p > 0.5 || st.page === 'closing');
       const r = horizon?.getBoundingClientRect();
       if (r) Object.assign(scene.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
@@ -299,7 +299,7 @@ export function PullToRefresh({ enabled, refresh }) {
       if (head) {
         const hr = head.getBoundingClientRect();
         const room = parseFloat(getComputedStyle(head).paddingTop) || 0;
-        hint.style.top = `${Math.round(hr.top + room / 2 - 14)}px`;
+        hint.style.top = `${(hr.top + room / 2 - 14).toFixed(2)}px`;
       }
       hint.style.opacity = (st.page === 'hold' ? 1 : clamp((p - 30) / 30)).toFixed(3);
     }
