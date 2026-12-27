@@ -164,6 +164,7 @@ export async function openApp({
   files = new Map(),
   onFirstFrame = () => {},
   tab = {},
+  stored = {},
 } = {}) {
   const { load } = visit(`https://terminus.run/app/${search}${hash}`, '<div id="rail"></div><div id="root"></div>');
   for (const [key, value] of Object.entries(tab)) sessionStorage.setItem(key, value);
@@ -208,6 +209,7 @@ export async function openApp({
   place?.install();
   useLang(lang);
   localStorage.setItem('terminus.clock', clock);
+  for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value);
   Object.defineProperty(navigator, 'connection', { value: connection, configurable: true });
   const told = [];
   const hears = [];

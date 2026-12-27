@@ -1113,8 +1113,9 @@ test('a late failure of Go later neither blocks nor speaks in the form of the ne
   await sendLater(W);
   assert.deepEqual(W.writes, ['POST /api/me/once A']);
   assert.equal(laterForm().querySelector('[type="submit"]').disabled, true);
+  const owner = { tag: 'B', isAnonymous: false };
+  localStorage.setItem('added-places', JSON.stringify({ owner, list: [{ to: 'UTOWN', label: 'UTown stop' }] }));
   await W.becomes('B');
-  localStorage.setItem('added-places', JSON.stringify([{ to: 'UTOWN', label: 'UTown stop' }]));
   await planLater(W);
   assert.equal(laterForm().querySelector('[type="submit"]').disabled, false);
   const before = laterForm().textContent;

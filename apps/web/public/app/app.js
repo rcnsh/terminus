@@ -208,14 +208,30 @@ function timeTab(next, from, at) {
 }
 
 const ADDED_MAX = 5;
-const added = store(readAdded());
+const added = store([]);
+function addedOwner() {
+  const who = shownWho();
+  return who?.accountTag ? { tag: who.accountTag, isAnonymous: who.email === null } : null;
+}
+function isAddedByShown(owner) {
+  const who = shownWho();
+  return Boolean(who?.accountTag) && (owner?.tag === who.accountTag || (owner?.isAnonymous === true && Boolean(who.email)));
+}
 function readAdded() {
-  const list = local.json(ADDED_PLACES_KEY);
+  const kept = local.json(ADDED_PLACES_KEY);
+  const list = Array.isArray(kept) ? kept : isAddedByShown(kept?.owner) ? kept.list : null;
   return Array.isArray(list) ? list.filter((x) => typeof x?.to === 'string' && typeof x?.label === 'string').slice(0, ADDED_MAX) : [];
 }
 function keepAdded(list) {
   added.set(list);
-  local.set(ADDED_PLACES_KEY, JSON.stringify(list));
+  const owner = addedOwner();
+  local.set(ADDED_PLACES_KEY, JSON.stringify(owner ? { owner, list } : list));
+}
+function claimAdded() {
+  const owner = addedOwner();
+  const was = local.json(ADDED_PLACES_KEY)?.owner;
+  const list = readAdded();
+  if (owner && list.length && (was?.tag !== owner.tag || was.isAnonymous !== owner.isAnonymous)) keepAdded(list);
 }
 const favouriteNamed = (label) => places.get().find((p) => p.label.toLowerCase() === label.toLowerCase());
 function addPlace(to, label) {
@@ -680,7 +696,10 @@ async function drawKept() {
   if (account !== accounts || unsureFrom !== null || isLive) return;
   const isUnclear = isWho(who?.data) && who.data.accountTag && !who.data.email && !who.owner;
   if (isWho(who?.data)) nowGuessed(who.data);
-  else nameKeptAccount({ accountTag: copies.find((copy) => copy?.owner)?.owner });
+  else {
+    nameKeptAccount({ accountTag: copies.find((copy) => copy?.owner)?.owner });
+    added.set(readAdded());
+  }
   const [known, list] = copies.map((copy) => (isTheirs(copy) ? copy : null));
   if (!isUnclear) await readPressed([known, list]);
   if (account !== accounts) return;
@@ -899,6 +918,7 @@ function sayLate(account, say) {
 function nowGuessed(who) {
   people.set(accounts, who);
   me.set(who);
+  added.set(readAdded());
 }
 
 function nowKnown({ who, mark }) {
@@ -908,6 +928,8 @@ function nowKnown({ who, mark }) {
   const wasLive = isLive;
   isLive = true;
   me.set(who);
+  added.set(readAdded());
+  claimAdded();
   keepPressed(mark);
   if (!wasLive && !push.get().on) setupPush();
 }
@@ -939,6 +961,7 @@ async function askWhoAgain() {
     if (!isSameAccount(me.get(), who)) return void accountChanged({ isHeard: false });
     people.set(accounts, who);
     me.set(who);
+    claimAdded();
   } catch {}
 }
 
@@ -1000,7 +1023,7 @@ function forgetAccount() {
   if (settings.get().status !== 'loading') settings.set({ status: 'idle', mod: null });
   forgetProfile((say) => sayLate(left, say));
   places.set([]);
-  added.set(readAdded());
+  added.set([]);
   day.set(null);
   dayAt.set(null);
   side.set('awaited');
