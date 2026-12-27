@@ -26,25 +26,6 @@ test('the dashboard asks Analytics Engine with the token, and says so when it fa
   assert.deepEqual(down.analytics, { error: 'Analytics Engine answered 403' });
 });
 
-test('the new installs funnel counts an email only on an account the app opened this month', async () => {
-  const now = Date.parse('2026-12-28T04:00:00Z');
-  const daysAgo = (n) => now - n * 86_400_000;
-  const DB = makeD1();
-  const add = DB._db.prepare('INSERT INTO users (id, email, created, last_seen, via, email_added) VALUES (?, ?, ?, ?, ?, ?)');
-  for (const [id, via, created, emailAdded] of [
-    ['new-app-with-email', 'app', 5, 2],
-    ['new-app-without', 'app', 5, null],
-    ['old-app', 'app', 90, 2],
-    ['old-web', 'web', 90, 2],
-    ['new-web', 'web', 5, 2],
-  ])
-    add.run(id, emailAdded === null ? null : `${id}@example.test`, daysAgo(created), now, via, emailAdded && daysAgo(emailAdded));
-  const { apps } = await adminStats({ KV: makeKV(), DB }, now);
-  assert.equal(apps.installs30d, 2);
-  assert.equal(apps.addedEmail30d, 1);
-  assert.equal(apps.addedEmail, 4, 'the all-time count takes every account');
-});
-
 test('operator check: needs the configured token, exactly', async () => {
   const req = (t) => new Request('https://x.test/api/admin/stats', { headers: t ? { 'x-health-token': t } : {} });
   assert.equal(await isOperator({ HEALTH_TOKEN: 'abc' }, req('abc')), true);
@@ -129,6 +110,22 @@ test('a day of D1 failing: the dashboard still hears of every cron step that fai
     counts.toSorted((a, b) => b - a),
     'the most first',
   );
+});
+
+test('the installs funnel counts an email only when a new install added it', async () => {
+  const now = Date.parse('2026-10-23T02:00:00Z');
+  const DAY = 86_400_000;
+  const DB = makeD1();
+  const add = DB._db.prepare('INSERT INTO users (id, email, created, last_seen, via, email_added) VALUES (?, ?, ?, ?, ?, ?)');
+  const user = (id, via, age, added) =>
+    add.run(id, added === null ? null : `${id}@u.nus.edu`, now - age * DAY, now, via, added === null ? null : now - added * DAY);
+  user('new-app', 'app', 5, null);
+  user('new-app-email', 'app', 5, 4);
+  user('old-app-email', 'app', 90, 4);
+  user('old-web-email', 'web', 90, 4);
+  user('new-web-email', 'web', 5, 4);
+  const { apps } = await adminStats({ KV: makeKV(), DB }, now);
+  assert.deepEqual(apps, { installs30d: 2, onboarded30d: 0, addedEmail: 4, addedEmail30d: 1 });
 });
 
 const analyticsOf = async (rowsFor, kv = {}) => {
