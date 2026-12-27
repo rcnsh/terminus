@@ -17,11 +17,11 @@ fi
 scripts/fetch-maplibre.sh
 xcodegen generate -q
 mkdir -p build
-rm -f build/unit/Build/Products/*.xctestrun
+rm -f build/dd/Build/Products/*.xctestrun
 xcodebuild build-for-testing -project terminus.xcodeproj -scheme "Terminus Unit" \
-  -destination 'generic/platform=iOS Simulator' -derivedDataPath build/unit \
-  ARCHS="$(uname -m)" COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= -quiet
-RUN=$(find build/unit/Build/Products -maxdepth 1 -name '*.xctestrun')
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd \
+  -xcconfig Support/Local.xcconfig -jobs "${JOBS:-8}" ARCHS="$(uname -m)" -quiet
+RUN=$(find build/dd/Build/Products -maxdepth 1 -name '*.xctestrun')
 
 run() {
   local part=$1 sim=$2
