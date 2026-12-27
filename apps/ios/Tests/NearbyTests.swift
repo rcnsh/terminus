@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Terminus
@@ -355,4 +356,16 @@ private let noon = row(
     #expect(RoadLine.words(stop: "COM3", left: 300, live: true) == L("reaches %@ in %@ min", "COM3", "5"))
     #expect(RoadLine.words(stop: "COM3", left: 300, live: false) == L("reaches %@ in about %@ min", "COM3", "5"))
     #expect(RoadLine.words(stop: "COM3", left: 0, live: false) == L("from %@", "COM3"))
+}
+
+@MainActor @Test func bothStoppedRowsOfOneServiceAreDrawn() throws {
+    func image(_ destinations: [String]) throws -> Data {
+        let rows = destinations.map { #"{"svc":"151","etaS":null,"quality":"ended","running":false,"dest":"\#($0)","towards":["\#($0)"]}"# }
+        let sign = StopSign(
+            stop: stop("16009", board: "[\(rows.joined(separator: ","))]"), cells: [],
+            cols: NearbyColumns(badge: 40, layout: .init(between: 8, zoom: 1, widths: [40, 40, 40], stacked: false)), note: "None",
+            listsStopped: true, onStop: {}, onRow: { _ in })
+        return try #require(ImageRenderer(content: sign.frame(width: 360)).uiImage?.pngData())
+    }
+    #expect(try image(["Hougang", "Bukit Merah"]) != image(["Hougang", "Hougang"]))
 }

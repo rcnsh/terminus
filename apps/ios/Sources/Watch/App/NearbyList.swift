@@ -22,7 +22,7 @@ struct NearbyList: View {
                         if cells[i].isEmpty {
                             Text(s.available ? L("Nothing yet") : L("Offline")).font(.footnote).foregroundStyle(Color.muted)
                         }
-                        ForEach(cells[i], id: \.0.svc) { row, c in Row(row: row, cells: c) }
+                        ForEach(Array(cells[i].enumerated()), id: \.offset) { _, line in Row(row: line.0, cells: line.1) }
                     }
                     .accessibilityIdentifier("nearby.stop.\(s.stop.code)")
                 }
