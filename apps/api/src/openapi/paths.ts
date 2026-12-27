@@ -922,7 +922,8 @@ export function paths(): Record<string, unknown> {
         summary: 'Keep one setup after signing in',
         description:
           "After a `choose` outcome, with the new token as the session: `keep: 'device'` replaces the account's setup with the one " +
-          "from the old anonymous account (`anon`, its token); `keep: 'account'` keeps the account's. The anonymous account is deleted either way. " +
+          "from the old anonymous account (`anon`, its token); `keep: 'account'` keeps the account's. " +
+          "Pinned stops of both are kept either way, up to the limit, the kept setup's first. The anonymous account is deleted either way. " +
           'The first answer counts: sent again with the same tokens it gets the same 200, and the other one then changes nothing and gets the 400.',
         operationId: 'appMerge',
         security: [{ bearer: [] }],
