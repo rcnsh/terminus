@@ -10,7 +10,7 @@ import sh.rcn.terminus.Store
 import sh.rcn.terminus.ui.AccountViewModel
 
 class ImportErrorTest {
-    private fun imports(reply: Reply): AccountViewModel {
+    private fun imports(reply: Reply, before: (AccountViewModel) -> Unit = {}): AccountViewModel {
         val app = App()
         Net.install()
         Net.conns.forEach { it.disconnect() }
@@ -21,11 +21,43 @@ class ImportErrorTest {
         Store(app).startWith("A")
         Pump.thread = Thread.currentThread()
         val vm = AccountViewModel(app)
+        before(vm)
         vm.import("https://example.com")
         Net.settle()
         Net.open().single { it.path == "/api/me/import" }.reply.complete(reply)
         Net.settle()
         return vm
+    }
+
+    private fun reimporting(field: String) =
+        imports(Reply(200, """{"profile":{},"term":"Semester 1","missing":[],"unresolved":[]$field}""")) { vm ->
+            vm.refresh()
+            Net.settle()
+            meSays(true)
+            Net.open().filter { it.path != "/api/me" }.forEach { it.reply.complete(Reply(404, "{}")) }
+            Net.settle()
+            assertTrue(vm.state.value.needsReimport)
+        }
+
+    private fun meSays(needsReimport: Boolean) {
+        val me = """{"email":null,"anonymous":true,"needsReimport":$needsReimport,"term":"Semester 1"}"""
+        Net.open().single { it.path == "/api/me" }.reply.complete(Reply(200, me))
+        Net.settle()
+    }
+
+    @Test
+    fun anImportOfAnEndedSemesterStillAsksForAReimport() {
+        assertTrue(reimporting(""","needsReimport":true,"reimportReason":"ended"""").state.value.needsReimport)
+        assertFalse(reimporting(""","needsReimport":false,"reimportReason":null""").state.value.needsReimport)
+    }
+
+    @Test
+    fun anImportFromAnOlderServerReadsTheAccountAgain() {
+        for (due in listOf(true, false)) {
+            val vm = reimporting("")
+            meSays(due)
+            assertEquals(due, vm.state.value.needsReimport)
+        }
     }
 
     private fun refused() = imports(Reply(400, """{"error":"That is not a share link."}"""))

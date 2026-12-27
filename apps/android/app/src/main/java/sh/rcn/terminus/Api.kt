@@ -1313,6 +1313,7 @@ data class ImportResult(
     val missing: List<String>,
     val term: String,
     val unplaced: List<Unplaced> = emptyList(),
+    val needsReimport: Boolean? = null,
 ) {
     companion object {
         fun parse(o: JSONObject): ImportResult = parsing {
@@ -1336,6 +1337,7 @@ data class ImportResult(
                             )
                         }
                     },
+                needsReimport = if (o.has("needsReimport")) o.optBoolean("needsReimport") else null,
             )
         }
     }

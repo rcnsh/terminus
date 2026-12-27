@@ -477,12 +477,13 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                         imported = r.result,
                         profile = shown,
                         sharedLink = null,
-                        needsReimport = false,
+                        needsReimport = r.result.needsReimport ?: it.needsReimport,
                         term = r.result.term,
                         unplaced = r.result.unplaced,
                     )
                 }
                 importDone()
+                if (r.result.needsReimport == null) readReimport(token)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -490,6 +491,17 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 val message = failure(e, token) ?: return@launch
                 importDone()
                 _state.update { it.copy(importError = message, importErrorSeen = false) }
+            }
+        }
+    }
+
+    private fun readReimport(token: String) {
+        viewModelScope.launch(account) {
+            try {
+                val me = Api(token).me()
+                if (store.token == token) _state.update { it.copy(needsReimport = me.needsReimport, term = me.term) }
+            } catch (e: Exception) {
+                failure(e, token)
             }
         }
     }
@@ -781,12 +793,21 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private enum class Kept {
+        Choices,
+        History,
+    }
+
+    private val order = AnswerOrder<Kept>()
+
     fun loadChoices() {
         val sent = store.token
+        val ask = order.asked()
         viewModelScope.launch(account) {
             try {
                 val (c, history) = Api(sent).choices()
-                _state.update { it.copy(choices = c, history = history) }
+                if (order.askTakes(Kept.Choices, ask)) _state.update { it.copy(choices = c) }
+                if (order.askTakes(Kept.History, ask)) _state.update { it.copy(history = history) }
             } catch (e: Exception) {
                 failure(e, sent)
             }
@@ -794,15 +815,18 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun undoChoice(c: sh.rcn.terminus.TripChoice) {
+        val press = order.asked()
         attempt {
             val list = api().choice("undo", trip = c.trip, pref = c.pref)
-            _state.update { it.copy(choices = list) }
+            if (order.pressTakes(Kept.Choices, press)) _state.update { it.copy(choices = list) }
         }
     }
 
     fun clearHistory() {
+        val press = order.asked()
         attempt {
             api().clearHistory()
+            order.pressTakes(Kept.History, press)
             _state.update { it.copy(history = 0, message = L.s(R.string.history_cleared)) }
         }
     }

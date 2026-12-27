@@ -324,7 +324,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun leftTab() = dropSecondAsks()
 
     private val answeredAt = mutableMapOf<Target, Long>()
-    private val order = AnswerOrder()
+    private val order = AnswerOrder<Target>()
 
     private var nearbyAnsweredAt: Long? = null
 
