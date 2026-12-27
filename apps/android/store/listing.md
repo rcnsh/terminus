@@ -32,13 +32,13 @@ When to leave for class, and which NUS shuttle bus to catch. Unofficial.
 ## Full description (4000 characters max)
 
 ```
-terminus tells you when to leave for your next class at NUS, and which NUS shuttle bus to catch to get there on time. It works only with the NUS campus shuttles.
+terminus tells you when to leave for your next class at NUS, and which NUS shuttle bus to catch to get there on time. It's built for the NUS campus shuttles. You can also turn on public buses that stop on campus (fares apply).
 
 Import your NUSMods timetable once. From then on, terminus plans the whole trip: the walk to the stop, the bus's live arrival, the ride, and the walk to your classroom. You get one answer: "Leave by 9:01 · catch the 9:06 R2 at PGP · arrive 9:16, 14 min early".
 
 ONE ANSWER, ON YOUR HOME SCREEN
 • The widget shows when to leave for your next class. Its buttons switch it to the buses near you, or the quickest way to your favourite places, without opening the app.
-• A second widget, Buses near you, shows the next buses at your nearest stop, at any size, with where each goes next.
+• A second widget, Buses near you, shows the next buses at your nearest stop. When there's room, the stop across the road or the next nearest is beside it.
 • The whole trip at a glance, drawn like a bus's route map: the walk, the bus in its colour, and when you'll get there.
 • A heads-up five minutes before you need to set off.
 • If you're late, it says so and offers the quickest way there.
@@ -46,15 +46,15 @@ ONE ANSWER, ON YOUR HOME SCREEN
 • If a bus passes close to where you're going, it drops you there to walk the rest. If a further stop's bus gets you there sooner, it sends you to that stop.
 
 IT FOLLOWS YOUR TRIP
-• Once your bus leaves, terminus takes it you're on it and shows the next stop and when you'll get there.
+• After your bus leaves, if your location shows you're on it, terminus shows the next stop and when you'll get there.
 • If you miss it, it shows the next way there straight away.
 • If you're not going, swipe it off today's list, on every device.
 
 ANYWHERE ON CAMPUS
 • Search any building, stop or room. The last five places you look up keep a tab of their own, and the newest one gets a button on the widget.
 • Favourites: pick a stop, building or room and it's saved. The stops your classes use come first.
-• Nearby: every bus at the stops around you, live. Wrong side of the road? One tap, in the app or on the widget, shows the stop across it.
-• Stops: what's coming at any stop, and where a service's buses are along its line.
+• Nearby: every bus at the stops around you, live, on both sides of the road.
+• Stops: what's coming at any stop, with a switch to the one across the road if there is one, and where a service's buses are along its line.
 • The map: every route in its colour on a street map of campus. Pick a service to see its buses moving live; tap a stop for what's coming. Works offline after the first look.
 
 IT LEARNS, AND ASKS FIRST
@@ -68,12 +68,12 @@ ALSO
 • Works with the terminus menu bar app for Mac and the website, on iPhone too. Add an email and they all show the same trip.
 
 YOUR PRIVACY
-• No sign-up: the app makes an account of its own. Adding an email is optional, and only needed to use terminus on another device.
+• No sign-up: the app makes an account of its own. Adding an email is optional, and only needed to use terminus on another device, send feedback or report a wrong answer.
 • Your location is used to find the stops near you and show where you are on the map, only while you use the app or tap a widget button. terminus doesn't keep your coordinates.
 • No ads, no tracking, no analytics SDK.
 • Download everything terminus keeps about you from Settings. Delete your account and everything with it from Settings (with an email added, from the account page), or clear just your trip history.
 
-terminus is an independent app. It is not made by, endorsed by or affiliated with the National University of Singapore. Bus times come from NUS's public shuttle feed.
+terminus is an independent app. It is not made by, endorsed by or affiliated with the National University of Singapore. Shuttle times come from NUS's public shuttle feed, and public bus times from LTA DataMall.
 ```
 
 ## Simplified Chinese listing (zh-CN)
@@ -95,13 +95,13 @@ Short description:
 Full description:
 
 ```
-terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭哪一班 NUS 校园巴士才能准时到。只适用于 NUS 校园巴士。
+terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭哪一班 NUS 校园巴士才能准时到。terminus 专为 NUS 校园巴士设计，你也可以开启停靠校园的公共巴士（需另付车费）。
 
 只要导入一次 NUSMods 课表，terminus 就会规划整段行程：走到车站、巴士的实时到站时间、乘车，以及走到教室。你会得到一个答案：“9:01 前出发 · 在 PGP 搭 9:06 的 R2 · 9:16 到，早 14 分钟”。
 
 一个答案，就在主屏幕上
 • 小组件显示下一节课什么时候出发。点它上面的按钮，不用打开应用就能看附近的巴士，或去收藏地点最快的方式。
-• 另一个小组件“附近的巴士”显示离你最近的车站的下一班巴士，任何尺寸都可以，还会显示每班车的下一站。
+• 另一个小组件“附近的巴士”显示离你最近的车站的下一班巴士。空间足够时，旁边还会显示马路对面或下一个最近的车站。
 • 整段行程一眼看完，画得像巴士的路线图：走路、用颜色标出的巴士，还有几点到达。
 • 会在你需要出发前 5 分钟提醒你。
 • 要迟到时，它会告诉你，并给出最快的走法。
@@ -109,15 +109,15 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 • 如果有巴士经过你要去的地方附近，它会让你在那里下车，步行过去。如果更远的车站能让你更早到，它会带你去那个车站。
 
 它会跟着你的行程
-• 巴士开走后，terminus 会当作你已经上车，并显示下一站和你什么时候到。
+• 巴士开走后，如果你的位置显示你在车上，terminus 会显示下一站和你什么时候到。
 • 错过了车，它会立刻告诉你接下来怎么去。
 • 不去的话，把它从今天的列表里滑掉，所有设备同步。
 
 校园里哪里都能去
 • 搜索任何建筑、车站或教室。你最近查过的五个地点会保留自己的标签；最新的一个会出现在小组件的按钮上。
 • 收藏：选一个车站、建筑或教室就能保存。你上课用到的车站排在最前面。
-• 附近：你周围各个车站的所有巴士，实时显示。站错边了？在应用或小组件上点一下，就能看对面的车站。
-• 车站：任何车站即将到站的车，以及一条路线的巴士现在开到哪里。
+• 附近：你周围各个车站的所有巴士，实时显示，马路两边的车站都有。
+• 车站：任何车站即将到站的车，有对面车站的可以切换过去看，以及一条路线的巴士现在开到哪里。
 • 地图：校园街道地图上，每条路线用自己的颜色显示。选一条路线就能看它的巴士实时移动；点车站看即将到站的车。看过一次后离线也能用。
 
 它会学习，但先问你
@@ -131,30 +131,30 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 • 可以配合 terminus 的 Mac 菜单栏应用和网站使用，iPhone 也可以。添加邮箱后，它们都显示同一段行程。
 
 你的隐私
-• 不用注册：应用会自己创建一个账户。添加邮箱是可选的，只有想在其他设备上使用 terminus 时才需要。
+• 不用注册：应用会自己创建一个账户。添加邮箱是可选的，只有想在其他设备上使用 terminus、发送反馈或报告答案不对时才需要。
 • 只有在你使用应用或点小组件按钮时，才会用位置找附近的车站、在地图上显示你的位置。terminus 不保存你的坐标。
 • 没有广告、没有追踪、没有分析 SDK。
 • 可以在设置里下载 terminus 保存的你的所有数据。可以在设置里删除你的账户和所有数据（添加邮箱后在账户页面删除），或只清除行程记录。
 
-terminus 是独立开发的应用，并非由新加坡国立大学（NUS）制作、认可，也与其没有关联。巴士时间来自 NUS 公开的校园巴士数据。
+terminus 是独立开发的应用，并非由新加坡国立大学（NUS）制作、认可，也与其没有关联。校园巴士时间来自 NUS 公开的校园巴士数据，公共巴士时间来自 LTA DataMall。
 ```
 
 ## Screenshots
 
 Upload in this order. English in `screenshots/`, Chinese in `screenshots/zh/`, all 1080×1920 (Play allows up to 2:1 for the whole image). The captures are the Pixel 10 Pro emulator's own 1280×2856 screen, never resized (`wm size` and `wm density` left alone), so the phone in each slide has a real phone's shape.
 
-Each is framed: the capture from `captures/en` or `captures/zh` in a phone under a two-line headline. The five are one picture cut in five, so they read as a set side by side: the app's sky going from dawn to night along it, its hills, city and road running through, a shuttle crossing two of the joins, and the setting sun behind Marina Bay Sands across another. The home screen's capture is rebuilt around its own pixels (the two widgets and the app icons as captured) on a wallpaper of the app's dusk, without the search bar; everything else is unchanged. The words are in `frame.mjs` (`SLIDES`), English and Chinese. After retaking a capture, or changing the words, run `node apps/android/store/frame.mjs` (or `node apps/android/store/frame.mjs 3-map` for one) on a Mac: it draws with headless Chromium (Playwright's download, or Google Chrome, or `CHROME`) and the system's PingFang SC for the Chinese.
+Each is framed: the capture from `captures/en` or `captures/zh` in a phone under a two-line headline. The five are one picture cut in five, so they read as a set side by side: the app's sky going from dawn to night along it, its hills, city and road running through, a shuttle crossing two of the joins, the second with the setting sun behind Marina Bay Sands. The home screen's capture is rebuilt around its own pixels (the two widgets and the app icons as captured) on a wallpaper of the app's dusk, without the search bar; everything else is unchanged. The words are in `frame.mjs` (`SLIDES`), English and Chinese. After retaking a capture, or changing the words, run `node apps/android/store/frame.mjs` (or `node apps/android/store/frame.mjs 3-map` for one) on a Mac: it draws with headless Chromium (Playwright's download, or Google Chrome, or `CHROME`) and the system's PingFang SC for the Chinese.
 
 1. `1-leave-by.png` "Know when to leave for class": when to leave for the next class, counting down under the morning sky, and the trip below: the walk, then the bus in its colour.
-2. `2-widget.png` "Your buses, on the home screen": two widgets on the home screen: the next bus with its buttons, and Buses near you below it (4×3) with both sides of the road.
+2. `2-widget.png` "Your buses, on the home screen": two widgets on the home screen: the next bus with its buttons, and Buses near you below it (4×2) with the two nearest stops side by side.
 3. `3-map.png` "Every bus, live on the map": the campus map with A1 picked: its line, its three buses and its stops, with the street map and "National University of Singapore" underneath.
 4. `4-buses.png` "What's coming at your stop": the Stops tab with two pinned stops, COM 3 showing: each service's next three buses, live (a timetable guess marked "~"), and every line below.
 5. `5-on-the-bus.png` "With you all the way": on the bus, with how far along the ride you are, the next stop and the arrival.
 
-How the captures were taken (8 November 2026, from 3.10.0): the dev stub started with the clock at 9:26 and a class at 10:00 (`STUB_NOW=2026-10-09T01:26:00Z CLASS_IN_MIN=34`), then held still with `/__stub/freeze` and moved with `/__stub/at`. Use an emulator no other session is driving (an AVD of your own from the same Pixel 10 Pro image). The emulator's clock set to the stub's time (`adb shell cmd alarm set-time`) before signing in and again just before each capture, since it runs on while the stub's is frozen; the app keeps the server's clock offset from its last answer, so after moving the phone's clock, launch it twice before trusting the countdown; the status bar cleaned with SystemUI demo mode and its clock set to the stub's. Demo mode doesn't hide notification icons on Android 17: snooze each one instead (`adb shell cmd notification list`, then `adb shell "cmd notification snooze --for 86400000 '<key>'"`, quoted for the device's shell; the shield is the "no screen lock" safety notification). The phone was placed a short walk north of PGP (1.2927, 103.7803, as in the iPhone set) with test location providers (`adb shell appops set com.android.shell android:mock_location allow`, then `cmd location providers add-test-provider`, `set-test-provider-enabled` and `set-test-provider-location` for each of `gps`, `network` and `fused`; with `gps` alone the app keeps an older fix), since `adb emu geo fix` stops working once the clock has been moved. From 1.29375, 103.7811 the trip is the P from KR MRT, not the R2 from PGP. The app is a debug build with `-PapiBase=http://localhost:8787` and `adb reverse tcp:8787 tcp:8787`, signed in as the stub's test account (I already have an account, then the code the stub prints); the Chinese set uses `adb shell cmd locale set-app-locales sh.rcn.terminus --locales zh-CN`, which also switches the app's answers to Chinese. Gboard types pinyin while the app is in Chinese, so sign in before switching.
+How the captures were taken (8 November 2026, from 3.10.0): the dev stub started with the clock at 9:26 and a class at 10:00 (`STUB_NOW=2026-10-09T01:26:00Z CLASS_IN_MIN=34`), then held still with `/__stub/freeze` and moved with `/__stub/at`. Use an emulator no other session is driving (an AVD of your own from the same Pixel 10 Pro image). The emulator's clock set to the stub's time (`adb shell cmd alarm set-time`) before signing in and again just before each capture, since it runs on while the stub's is frozen; the app keeps the server's clock offset from its last answer, so after moving the phone's clock, launch it twice before trusting the countdown; the status bar cleaned with SystemUI demo mode and its clock set to the stub's. Demo mode doesn't hide notification icons on Android 17: snooze each one instead (`adb shell cmd notification list`, then `adb shell "cmd notification snooze --for 86400000 '<key>'"`, quoted for the device's shell; the shield is the "no screen lock" safety notification). The phone was placed a short walk north of PGP (1.2927, 103.7803, as in the iPhone set) with test location providers (`adb shell appops set com.android.shell android:mock_location allow`, then `cmd location providers add-test-provider`, `set-test-provider-enabled` and `set-test-provider-location` for each of `gps`, `network` and `fused`; with `gps` alone the app keeps an older fix), since `adb emu geo fix` stops working once the clock has been moved. From 1.29375, 103.7811 the trip is the P from KR MRT, not the R2 from PGP. The app is a debug build with `-PapiBase=http://localhost:8787` and `adb reverse tcp:8787 tcp:8787`, signed in as the stub's test account (Sign in, `you@u.nus.edu`, then the code the stub prints); the Chinese set uses `adb shell cmd locale set-app-locales sh.rcn.terminus --locales zh-CN`, which also switches the app's answers to Chinese. Gboard types pinyin while the app is in Chinese, so sign in before switching.
 
 - **The map** needs the street map, fonts and icons in `dev/map/`: `scripts/map-tiles.sh --dry-run`, then copy `build/map` there (the fonts include the Chinese ones). The campus's name hides under a bus that stops on it: move the clock a minute or two (`/__stub/at`) until the middle of campus is clear.
-- **The widgets:** open Nearby once (`terminus://nearby`), then add Next bus + favourites and Buses near you (both 4×2) from the launcher's widget picker. `frame.mjs` cuts the widgets and the bottom row of icons out of the capture at fixed places (`HOME`), so measure them again if the layout moves. Set the clock to 9:26 and tap both refresh buttons just before the capture: the widgets draw "Now" from the phone's clock. `frame.mjs` redraws the status bar with 9:26.
+- **The widgets:** open the Nearby tab once, then add Next bus + favourites and Buses near you (both 4×2) from the launcher's widget picker. `frame.mjs` cuts the widgets and the bottom row of icons out of the capture at fixed places (`HOME`), so measure them again if the layout moves. Set the clock to 9:26 and tap both refresh buttons just before the capture: the widgets draw "Now" from the phone's clock. `frame.mjs` redraws the status bar with 9:26.
 - **On the bus** is only assumed where the phone is: step the clock through the bus's departure a few minutes at a time, with the phone at the stop until it leaves, then along its route (PGP, then Opp HSSML and Opp NUSS for the R2). A bigger jump, or a phone left at home, gives "If you missed it" instead.
 - The stub remembers the day's trip, so restart it (and sign in again) before going back to an earlier time.
 
@@ -183,12 +183,12 @@ The captures (12 November 2026, a debug build of `main` after 3.12.0-beta.1) wer
 
 - **Ads:** no.
 - **App access:** everything works without special access. Reviewer note:
-  "No sign-in needed: a fresh install makes its own account. Setup asks where you live and for a NUSMods timetable link; any public NUSMods share link works, or tap "I'll do this later" (or "Skip setup"). Bus times are live for NUS campus shuttles in Singapore time. Location is optional. 'Add an email' is optional and unlocks nothing extra on the phone."
+  "No sign-in needed: a fresh install makes its own account. Setup asks where you live and for a NUSMods timetable link; any public NUSMods share link works, or tap "I'll do this later" (or "Skip setup"). Bus times are live for NUS campus shuttles in Singapore time. Location is optional. 'Add your email' is optional. On the phone it only unlocks sending feedback and reporting a wrong answer, so that we can reply."
 - **Advertising ID:** no. The app doesn't declare `AD_ID`.
 - **Target audience:** 18 and over (university students). Not designed for children.
 - **Exact alarms:** `SCHEDULE_EXACT_ALARM` needs no declaration. The user allows it under "Alarms & reminders".
 - **Location:** `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` only, never `ACCESS_BACKGROUND_LOCATION`. Every use starts from something the user does (the app open, a tap on the widget or the live notification), so it's while-in-use access, and the location foreground service runs only after such a tap. No background location declaration is needed. The foreground service one below is, and so is Location permissions, which asks why precise location is needed: Search nearby and Navigation, since stops are 50 to 200 m apart.
-- **Account deletion URL:** https://terminus.run/privacy (section "Your controls"): an account with an email is deleted from https://terminus.run/account; one without is deleted in the app (Settings → Delete account), and is deleted anyway 60 days after it was last used.
+- **Account deletion URL:** https://terminus.run/privacy/policy/#s6 (section "Your controls"): an account with an email is deleted from https://terminus.run/account; one without is deleted in the app (Settings → Delete account), and is deleted anyway 60 days after it was last used.
 - **Data safety:** as given in Play Console:
   - Location: precise, collected, ephemeral, optional, App functionality.
   - Email: optional; Account management and App functionality.

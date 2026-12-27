@@ -29,13 +29,13 @@ shuttle,ISB,internal,campus,NUSMods,timetable,Kent Ridge,UTown,PGP,arrival,commu
 No other platform is named here, Android least of all: App Review rejects a description that mentions one (guideline 2.3.10). The Mac and the website are fine.
 
 ```
-terminus tells you when to leave for your next class at NUS, and which NUS shuttle bus to catch to get there on time. It works only with the NUS campus shuttles.
+terminus tells you when to leave for your next class at NUS, and which NUS shuttle bus to catch to get there on time. It's built for the NUS campus shuttles. You can also turn on public buses that stop on campus (fares apply).
 
 Import your NUSMods timetable once. From then on, terminus plans the whole trip: the walk to the stop, the bus's live arrival, the ride, and the walk to your classroom. You get one answer: "Leave by 9:01 · catch the 9:06 R2 at PGP · arrive 9:16, 14 min early".
 
 ONE ANSWER, ON YOUR HOME SCREEN
 • The Next bus widget shows when to leave for your next class, on the Home Screen and the Lock Screen. A larger one adds buttons for your favourite places and the buses near you.
-• A second widget, Buses near you, shows the next buses at your nearest stop and the one across the road.
+• A second widget, Buses near you, shows the next buses at your nearest stop. On the larger sizes, the stop across the road or the next nearest is beside it.
 • A Live Activity counts down to your bus on the Lock Screen and in the Dynamic Island, until you arrive.
 • The whole trip at a glance, drawn like a bus's route map: the walk, the bus in its colour, and when you'll get there.
 • A heads-up five minutes before you need to set off.
@@ -44,15 +44,15 @@ ONE ANSWER, ON YOUR HOME SCREEN
 • If a bus passes close to where you're going, it drops you there to walk the rest. If a further stop's bus gets you there sooner, it sends you to that stop.
 
 IT FOLLOWS YOUR TRIP
-• Once your bus leaves, terminus takes it you're on it and shows the next stop and when you'll get there.
+• After your bus leaves, if your location shows you're on it, terminus shows the next stop and when you'll get there.
 • If you miss it, it shows the next way there straight away.
 • If you're not going, mark it Not going, on every device.
 
 ANYWHERE ON CAMPUS
 • Search any building, stop or room.
 • Favourites: pick a stop, building or room and it's saved. The stops your classes use come first.
-• Nearby: every bus at the stops around you, live. Wrong side of the road? One tap shows the stop across it.
-• Stops: what's coming at any stop, and where a service's buses are along its line.
+• Nearby: every bus at the stops around you, live, on both sides of the road.
+• Stops: what's coming at any stop, with a switch to the one across the road if there is one, and where a service's buses are along its line.
 • The map: every route in its colour on a street map of campus. Pick a service to see its buses moving live; tap a stop for what's coming.
 
 IT LEARNS, AND ASKS FIRST
@@ -67,12 +67,12 @@ ALSO
 • Works with the terminus menu bar app for Mac and the website. Add an email and they all show the same trip.
 
 YOUR PRIVACY
-• No sign-up: the app makes an account of its own. Adding an email is optional, and only needed to use terminus on another device.
+• No sign-up: the app makes an account of its own. Adding an email is optional, and only needed to use terminus on another device, send feedback or report a wrong answer.
 • Your location is used to find the stops near you and show where you are on the map, and read only while you use the app. terminus doesn't keep your coordinates.
 • No ads, no tracking, no analytics SDK.
 • Download everything terminus keeps about you from Settings. Delete your account and everything with it from Settings, or clear just your trip history.
 
-terminus is an independent app. It is not made by, endorsed by or affiliated with the National University of Singapore. Bus times come from NUS's public shuttle feed.
+terminus is an independent app. It is not made by, endorsed by or affiliated with the National University of Singapore. Shuttle times come from NUS's public shuttle feed, and public bus times from LTA DataMall.
 ```
 
 ## Simplified Chinese (zh-Hans)
@@ -100,13 +100,13 @@ Keywords:
 Description:
 
 ```
-terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭哪一班 NUS 校园巴士才能准时到。只适用于 NUS 校园巴士。
+terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭哪一班 NUS 校园巴士才能准时到。terminus 专为 NUS 校园巴士设计，你也可以开启停靠校园的公共巴士（需另付车费）。
 
 只要导入一次 NUSMods 课表，terminus 就会规划整段行程：走到车站、巴士的实时到站时间、乘车，以及走到教室。你会得到一个答案：“9:01 前出发 · 在 PGP 搭 9:06 的 R2 · 9:16 到，早 14 分钟”。
 
 一个答案，就在主屏幕上
 • “下一班巴士”小组件显示下一节课什么时候出发，主屏幕和锁定屏幕上都能放。大尺寸的还有按钮，可以看去收藏地点最快的方式和附近的巴士。
-• 另一个小组件“附近的巴士”显示离你最近的车站和马路对面车站的下一班巴士。
+• 另一个小组件“附近的巴士”显示离你最近的车站的下一班巴士。较大的尺寸旁边还会显示马路对面或下一个最近的车站。
 • 实时活动在锁定屏幕和灵动岛上为你的巴士倒数，直到你到达。
 • 整段行程一眼看完，画得像巴士的路线图：走路、用颜色标出的巴士，还有几点到达。
 • 会在你需要出发前 5 分钟提醒你。
@@ -115,15 +115,15 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 • 如果有巴士经过你要去的地方附近，它会让你在那里下车，步行过去。如果更远的车站能让你更早到，它会带你去那个车站。
 
 它会跟着你的行程
-• 巴士开走后，terminus 会当作你已经上车，并显示下一站和你什么时候到。
+• 巴士开走后，如果你的位置显示你在车上，terminus 会显示下一站和你什么时候到。
 • 错过了车，它会立刻告诉你接下来怎么去。
 • 不去的话，标记为“不去了”，所有设备同步。
 
 校园里哪里都能去
 • 搜索任何建筑、车站或教室。
 • 收藏：选一个车站、建筑或教室就能保存。你上课用到的车站排在最前面。
-• 附近：你周围各个车站的所有巴士，实时显示。站错边了？点一下就能看对面的车站。
-• 车站：任何车站即将到站的车，以及一条路线的巴士现在开到哪里。
+• 附近：你周围各个车站的所有巴士，实时显示，马路两边的车站都有。
+• 车站：任何车站即将到站的车，有对面车站的可以切换过去看，以及一条路线的巴士现在开到哪里。
 • 地图：校园街道地图上，每条路线用自己的颜色显示。选一条路线就能看它的巴士实时移动；点车站看即将到站的车。
 
 它会学习，但先问你
@@ -138,12 +138,12 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 • 可以配合 terminus 的 Mac 菜单栏应用和网站使用。添加邮箱后，它们都显示同一段行程。
 
 你的隐私
-• 不用注册：应用会自己创建一个账户。添加邮箱是可选的，只有想在其他设备上使用 terminus 时才需要。
+• 不用注册：应用会自己创建一个账户。添加邮箱是可选的，只有想在其他设备上使用 terminus、发送反馈或报告答案不对时才需要。
 • 只有在你使用应用时才会读取位置，用来找附近的车站、在地图上显示你的位置。terminus 不保存你的坐标。
 • 没有广告、没有追踪、没有分析 SDK。
 • 可以在设置里下载 terminus 保存的你的所有数据。可以在设置里删除你的账户和所有数据，或只清除行程记录。
 
-terminus 是独立开发的应用，并非由新加坡国立大学（NUS）制作、认可，也与其没有关联。巴士时间来自 NUS 公开的校园巴士数据。
+terminus 是独立开发的应用，并非由新加坡国立大学（NUS）制作、认可，也与其没有关联。校园巴士时间来自 NUS 公开的校园巴士数据，公共巴士时间来自 LTA DataMall。
 ```
 
 ## App information
@@ -168,9 +168,9 @@ No sign-in needed: a fresh install makes its own account. Setup asks where you l
 
 terminus shows live arrival times for the NUS campus shuttle buses in Singapore, in Singapore time. Outside Singapore, location finds no nearby stops: use Search to pick any stop or building (for example "COM3" or "UTown") to see its buses. The shuttles run about 7:00 to 23:00 Singapore time (UTC+8); outside those hours the app says no buses are running.
 
-Location is optional and only read while the app is open. "Add an email" is optional and unlocks nothing extra on the phone.
+Location is optional and only read while the app is open. "Add your email" is optional. On the phone it only unlocks sending feedback and reporting a wrong answer, so that we can reply.
 
-terminus is an independent student project, not affiliated with the National University of Singapore. Bus times come from NUS's public shuttle feed.
+terminus is an independent student project, not affiliated with the National University of Singapore. Shuttle times come from NUS's public shuttle feed. Public buses are off until turned on in Settings, and their times come from LTA DataMall.
 ```
 
 ## App Privacy
@@ -189,7 +189,7 @@ iPhone and iPad (`TARGETED_DEVICE_FAMILY` is 1,2); the iPad's set is in `screens
 They're the Play set's five, with its words and its look: each capture from `captures/en` or `captures/zh` in an iPhone under a two-line headline, and the five one picture cut in five (the app's sky from dawn to night, its hills, city and road running through, a shuttle crossing two of the joins). The home screen's capture is rebuilt around its own pixels (the two widgets and the app's icon as captured) on a wallpaper of the app's dusk, without the test runner's icon, the search pill and the dock; its status bar is redrawn with the capture's time. The words are in `frame.mjs` (`SLIDES`). After retaking a capture, or changing the words, run `node apps/ios/store/frame.mjs` (or `node apps/ios/store/frame.mjs 3-map` for one) on a Mac.
 
 1. `1-leave-by.png` "Know when to leave for class": when to leave for the next class, counting down under the morning sky, and the trip below: the walk, then the R2 in its colour.
-2. `2-widget.png` "Your buses, on the home screen": Next bus + favourites over Buses near you (both medium), with both sides of the road.
+2. `2-widget.png` "Your buses, on the home screen": Next bus + favourites over Buses near you (both medium), with the two nearest stops side by side.
 3. `3-map.png` "Every bus, live on the map": the campus map with A1 picked: its line, its three buses and its stops on the street map.
 4. `4-buses.png` "What's coming at your stop": the Stops tab with two pinned stops, COM 3 showing: each service's next three buses, live (a timetable guess marked "~"), and every line below.
 5. `5-on-the-bus.png` "With you all the way": on the R2, with how far along the ride you are, the next stop and the arrival.
