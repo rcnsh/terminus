@@ -300,6 +300,9 @@ test('/api/me/day: the kept list is the newer of two, whichever came last; a clo
   answers.push(Promise.resolve(json({ list: 'after the clock moved' })));
   await w.dispatch('/api/me/day').responded;
   assert.equal(await keptList(), 'after the clock moved');
+  answers.push(Promise.resolve(json({ list: 'asked long before' })));
+  await asks(w, '/api/me/day', 1_000);
+  assert.equal(await keptList(), 'asked long before');
 });
 
 const mark = async (w) => (await w.caches.match(`${ORIGIN}/whose`))?.text();
@@ -494,6 +497,24 @@ test('a nudge for an account the browser has left shows no card of the one it is
     [['Your trip has changed. Open terminus to see it.', undefined]],
   );
 });
+
+for (const [name, language, cookieStore, zh] of [
+  ['the language chosen, not the browser’s', 'en-SG', { get: async () => ({ value: 'zh' }) }, true],
+  ['English when chosen in a Chinese browser', 'zh-CN', { get: async () => ({ value: 'en' }) }, false],
+  ['the browser’s with none chosen', 'zh-CN', { get: async () => null }, true],
+  ['the browser’s where cookies cannot be read', 'zh-CN', undefined, true],
+])
+  test(`the semester reminder and the plain nudge are in ${name}`, async () => {
+    const w = worker({ language });
+    w.ctx.self.cookieStore = cookieStore;
+    const words = { title: 'New semester', body: 'Import it', zhTitle: '新学期', zhBody: '请导入' };
+    await w.run('push', { data: { json: () => ({ kind: 'term', ...words }) } });
+    await w.run('push', { data: { json: () => ({ kind: 'card' }) } });
+    assert.deepEqual(
+      w.shown.map(({ body }) => body),
+      zh ? ['请导入', '你的行程有变化。打开 terminus 查看。'] : ['Import it', 'Your trip has changed. Open terminus to see it.'],
+    );
+  });
 
 test('a copy kept under another account’s mark is never an answer, even one written after the change', async () => {
   let isDown = false;

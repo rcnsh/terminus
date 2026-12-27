@@ -663,8 +663,16 @@ self.addEventListener('push', (event) => {
   event.waitUntil(nudge.kind === 'term' ? notifyTerm(nudge) : notifyFromCard(Boolean(nudge.urgent), accountIn(nudge)));
 });
 
-function notifyTerm(n) {
-  const zh = /^zh/i.test(self.navigator.language ?? '');
+async function isChinese() {
+  let chosen = null;
+  try {
+    chosen = (await self.cookieStore?.get('terminus-lang'))?.value ?? null;
+  } catch {}
+  return chosen === 'zh' || (chosen !== 'en' && /^zh/i.test(self.navigator.language ?? ''));
+}
+
+async function notifyTerm(n) {
+  const zh = await isChinese();
   return self.registration.showNotification((zh ? n.zhTitle : n.title) ?? 'terminus', {
     body: (zh ? n.zhBody : n.body) ?? '',
     tag: 'term',
@@ -688,12 +696,7 @@ async function notifyFromCard(urgent, account) {
     a = res.ok ? await res.json() : null;
   } catch {}
   if (!a?.card) {
-    let chosen = null;
-    try {
-      chosen = (await self.cookieStore?.get('terminus-lang'))?.value ?? null;
-    } catch {}
-    const zh = chosen === 'zh' || (chosen !== 'en' && /^zh/i.test(self.navigator.language ?? ''));
-    const body = zh ? '你的行程有变化。打开 terminus 查看。' : 'Your trip has changed. Open terminus to see it.';
+    const body = (await isChinese()) ? '你的行程有变化。打开 terminus 查看。' : 'Your trip has changed. Open terminus to see it.';
     return self.registration.showNotification('terminus', { body, tag: 'trip', icon: '/assets/icons/icon-192.png' });
   }
   const c = a.card;
