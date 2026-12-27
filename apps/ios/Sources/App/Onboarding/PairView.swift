@@ -5,6 +5,7 @@ struct PairView: View {
     let model: WelcomeModel
     @State private var code = ""
     @State private var scanning = false
+    @State private var scanned = false
     @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var still
 
@@ -73,11 +74,17 @@ struct PairView: View {
             model.openPairing()
             focused = true
         }
-        .sheet(isPresented: $scanning) {
+        .sheet(
+            isPresented: $scanning,
+            onDismiss: {
+                guard scanned else { return }
+                scanned = false
+                model.pair(code)
+            }
+        ) {
             ScanSheet { found in
+                (code, scanned) = (found, true)
                 scanning = false
-                code = found
-                model.pair(found)
             }
         }
     }
