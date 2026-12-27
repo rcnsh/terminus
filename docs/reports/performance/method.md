@@ -291,7 +291,8 @@ time the stub and the page started at.
 ## The paths
 
 An app runner uses the same id for the same wait, and writes its own start
-and end condition in its section below.
+and end condition in its section below. The exception is the Mac's `P3b`,
+which ends at today's list: its fresh card is `P3.fresh`, or `P3` in 3.12.2.
 
 ### Web
 
