@@ -306,7 +306,7 @@ export async function tripAnswer(
     ? null
     : onFoot
       ? timingFor(onFoot, dest.trip, 0, nowMs, h12)
-      : timingFor(answer.arriveAt, dest.trip, offWalkS ?? venueWalkS, nowMs, h12, answer.leave?.estimated === true);
+      : timingFor(answer.arriveAt, dest.trip, offWalkS ?? venueWalkS, nowMs, h12, answer.bus?.estimated === true);
   const endWalkSOff = offWalkS ?? endWalkS;
   const endWalk = endWalkSOff > 0 ? { endWalk: { s: endWalkSOff, inLeave: input.arriveBy != null } } : {};
   return { ...answer, mode: 'trip', dest: destOf(dest), timing, places, ...endWalk };
@@ -316,19 +316,18 @@ function onCampus(lat: number, lon: number): boolean {
   return GRAPH.stops.some((s) => haversineM(lat, lon, s.lat, s.lon) <= ON_CAMPUS_M);
 }
 
-function lastBusWarning(a: MeAnswer, nowMs: number): string | null {
+export function lastBusWarning(a: MeAnswer, nowMs: number): string | null {
   const l = a.leave ?? a.bus;
   if (!l?.svc || !l.stop) return null;
   const buses = [
     { svc: l.svc, route: l.route ?? l.svc, stop: l.stop, graph: busGraph(l) },
     ...(l.change ? [{ svc: l.change.svc, route: l.change.svc, stop: l.change.stop, graph: GRAPH }] : []),
   ];
-  for (const b of buses) {
-    const ends = serviceEndsAt(b.graph, b.route, nowMs);
-    if (ends === null || ends <= nowMs || ends - nowMs > LAST_BUS_WARN_MS) continue;
-    return m().lastBus(b.svc, b.stop, Math.max(1, Math.round((ends - nowMs) / 60_000)));
-  }
-  return null;
+  const [first] = buses
+    .map((b) => ({ ...b, ends: serviceEndsAt(b.graph, b.route, nowMs) ?? Infinity }))
+    .filter(({ ends }) => ends > nowMs && ends - nowMs <= LAST_BUS_WARN_MS)
+    .sort((x, y) => x.ends - y.ends);
+  return first ? m().lastBus(first.svc, first.stop, Math.max(1, Math.round((first.ends - nowMs) / 60_000))) : null;
 }
 
 function undoOf(day: DayRecord | null, nowMs: number): TripView['undo'] {
@@ -385,11 +384,7 @@ function classTiming(
   if (!dest.trip || !end) return { timing: null, words: null };
   const walks = endWalks(dest, paceSpeed(profile.walkPace));
   const timing = timingFor(end, dest.trip, offWalk(walks, offCode) ?? walks.venueWalkS, nowMs, h12, !live);
-  const words = timing
-    ? timing.status === 'late'
-      ? timing.text
-      : slackText((Date.parse(timing.classAt) - Date.parse(timing.reachAt!)) / 1000)
-    : null;
+  const words = timing ? slackText((Date.parse(timing.classAt) - Date.parse(timing.reachAt!)) / 1000) : null;
   return { timing, words };
 }
 
@@ -497,6 +492,7 @@ function thereAnswer(
     ...blankAnswer(nowMs, label, detail || m().youreThere),
     quality: 'live',
     arrived: true,
+    ...(early && !place ? { beforeClass: true as const } : {}),
     leave: null,
     mode: 'trip',
     dest: destOf(dest),
@@ -542,7 +538,7 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
   if (wakeAt !== null && pushEnabled(env) && needsWatch(day, wakeAt, nowMs) && classesOn(profile, nowMs).length) {
     update.watch = { userId, at: wakeAt };
   }
-  const { endWalk: _endWalk, upcoming: _upcoming, ...shown } = full;
+  const { endWalk: _endWalk, upcoming: _upcoming, beforeClass: _beforeClass, ...shown } = full;
   return { body: { ...shown, walkSpeedMs: paceSpeed(profile.walkPace), card }, trip, update, wakeAt };
 }
 

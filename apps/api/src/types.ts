@@ -146,6 +146,7 @@ export interface MeAnswer extends Answer {
   refreshAt?: string;
   warning?: string | null;
   endWalk?: { s: number; inLeave: boolean };
+  beforeClass?: true;
   walkSpeedMs?: number;
   upcoming?: import('./answer/card.ts').Upcoming | null;
   card?: import('./answer/card.ts').Card;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextFor } from '../src/answer/next.ts';
+import { lastBusWarning, nextFor } from '../src/answer/next.ts';
 import { DEFAULT_PROFILE } from '../src/timetable/profile.ts';
 import { NO_PREFS } from '../src/accounts/outcomes.ts';
 import { answerFor } from '../src/answer/answer.ts';
@@ -123,4 +123,61 @@ test('waiting for a second bus with no live time, a bus due any second is "~1 mi
   const a = await next(r, { at: NOWHERE }, at('09:30'));
   assert.equal(a.card.phase, 'waiting');
   assert.equal(a.label, 'P · ~1 min');
+});
+
+test('early for a class the heading still calls it the next class, and once it starts it does not', async () => {
+  const boarded = {
+    svc: 'D2',
+    stop: 'PGP',
+    stopCode: 'PGP',
+    board: '2026-08-27T01:15:00Z',
+    arrive: '2026-08-27T01:25:00Z',
+    alightCode: 'UTOWN',
+  };
+  const day = { date: '2026-08-27', trips: { '4:600:UTOWN': { kind: 'boarded', at: at('09:15'), boarded } } };
+  const r = { ...rider({ manual: [classAt(600)] }), day };
+  const early = await next(r, { at: NOWHERE }, at('09:40'));
+  assert.equal(early.label, "You're there");
+  assert.equal(early.card.heading, 'Next class · GEA1000 @ UTown');
+  assert.equal('beforeClass' in early, false);
+  const started = await next(r, { at: NOWHERE }, at('10:05'));
+  assert.equal(started.label, 'In GEA1000 @ UTown');
+  assert.equal(started.card.heading, 'GEA1000 @ UTown');
+});
+
+test('the last-bus warning on two buses names the one that stops first', () => {
+  const leg = (svc, stop) => ({ svc, stop, stopCode: 'x', rideS: 300, estimated: false });
+  const warned = (first, second, hhmm) => {
+    const bus = { ...leg(first, 'Kent Vale'), change: { ...leg(second, 'UHC'), from: 'UHC', fromCode: 'x' } };
+    return lastBusWarning({ leave: null, bus }, at(hhmm));
+  };
+  assert.equal(warned('K', 'D2', '22:40'), 'Last D2 from UHC in 20 min', 'the K runs until 23:04');
+  assert.equal(warned('D2', 'K', '22:40'), 'Last D2 from Kent Vale in 20 min');
+  assert.equal(warned('K', 'P', '17:00'), 'Last P from UHC in 25 min', 'the K is hours from its last');
+  assert.equal(warned('K', 'D2', '21:00'), null);
+});
+
+test('the arrival in the timing is marked by its own bus, not by the one to leave for', async () => {
+  const collectLive = async (_env, _ctx, codes, ms) =>
+    new Map(
+      codes.map((code) => [
+        code,
+        {
+          code,
+          arrivals: [{ svc: 'D2', etaS: 600, crowd: null, plate: null, berth: null }],
+          fetchedAt: ms,
+          stale: false,
+          available: true,
+        },
+      ]),
+    );
+  const live = {
+    collectArrivals: collectLive,
+    answerFor: (e, c, i, l, n) => answerFor(e, c, { ...i, log: false }, l, n, collectLive),
+  };
+  const r = rider({ home: { stops: ['PGP'] }, manual: [classAt(660)] });
+  const a = await next(r, { at: NOWHERE }, at('09:00'), live);
+  assert.equal(a.leave.estimated, true);
+  assert.equal(a.bus.estimated, false);
+  assert.match(a.timing.text, /^Arrive \d\d:\d\d · /);
 });

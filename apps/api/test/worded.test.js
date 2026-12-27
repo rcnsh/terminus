@@ -6,7 +6,8 @@ import { dayLine } from '../src/timetable/day.ts';
 import { etaText } from '../src/answer/format.ts';
 import { thenText, towardsText } from '../src/answer/resolve.ts';
 import { DUE_MS } from '../src/answer/phase.ts';
-import { withLang } from '../src/i18n.ts';
+import { m, withLang } from '../src/i18n.ts';
+import { clockMin } from '../src/clock.ts';
 
 const load = async (name) => {
   const { default: fixture } = await import(`../../../fixtures/answers/${name}.json`, { with: { type: 'json' } });
@@ -109,6 +110,9 @@ test('the heading above the card says why you are going', async () => {
     zh(() => headingOf({ ...gap, dest: { ...gap.dest, label: '家' } })),
     '空档较长 · 回家',
   );
+  assert.equal(headingOf(await load('riding-there')), 'GEA1000 @ UTown', 'in the class, it is not the next one');
+  assert.equal(headingOf(await load('arrived')), 'COM 3');
+  assert.equal(headingOf(await load('home')), 'Home');
   assert.equal(headingOf(await load('free')), null);
   assert.equal(headingOf(await load('nearby-list')), null);
 });
@@ -196,6 +200,10 @@ test("a Today row's second line: the leave-by and how, the bus you're on, or not
   assert.equal(
     dayLine({ ...base, onBus: { svc: 'D2', off: 'UTown', arrive: '2026-08-27T01:52:00Z' } }, false),
     'On the D2 · off at UTown · arrive 09:52',
+  );
+  assert.equal(
+    dayLine({ ...base, onBus: { svc: 'D2', off: 'UTown', arrive: '2026-08-27T01:52:00Z', estimated: true } }, false),
+    'On the D2 · off at UTown · arrive ~09:52',
   );
   assert.equal(dayLine({ ...base, status: 'done', leave }, false), null, 'done: nothing under it');
   assert.equal(dayLine(base, false), null, 'nothing to say yet');
@@ -363,4 +371,15 @@ test('the ride says whether its arrival is an estimate', async () => {
   assert.equal(ride('live').estimated, false);
   assert.equal(ride('scheduled').estimated, true);
   assert.equal(ride('stale').estimated, true);
+});
+
+test('resting on a 12-hour clock, the glance has room for the whole time', async () => {
+  const rest = { ...(await load('free')), mode: 'rest' };
+  const glance = (startMin) => cardFor({ ...rest, label: m().dayStarts(clockMin(startMin, true)) }, true).glance;
+  assert.equal(glance(630), 'From 10:30a');
+  assert.equal(glance(570), 'From 9:30a');
+  assert.equal(
+    zh(() => glance(630)),
+    '上午10:30 起',
+  );
 });

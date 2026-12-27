@@ -106,8 +106,8 @@
     "leaveBy": "Leave by ~09:00",
     "leaveVia": "catch the ~09:06 D2 at PGP",
     "catch": "Catch the ~09:06 D2 at PGP",
-    "arrive": "Arrive ~09:15 · just in time",
-    "catchLine": "Catch the ~09:06 D2 at PGP · arrive ~09:15, just in time",
+    "arrive": "Arrive ~09:15 · ~1 min late",
+    "catchLine": "Catch the ~09:06 D2 at PGP · arrive ~09:15, ~1 min late",
     "late": true,
     "goNow": null,
     "note": null,
@@ -115,7 +115,7 @@
     "phase": "heading",
     "phaseText": "On your way",
     "glance": "D2 ~09:06",
-    "line": "D2 ~09:06 at PGP · arrive ~09:15 · just in time",
+    "line": "D2 ~09:06 at PGP · arrive ~09:15 · ~1 min late",
     "actions": [
       {
         "id": "skipped",
@@ -153,7 +153,7 @@
       "arrive": "~09:15",
       "walkEnd": null,
       "arriveStop": "~09:15",
-      "slack": "just in time",
+      "slack": "~1 min late",
       "live": false,
       "backup": null,
       "why": null,
@@ -164,7 +164,7 @@
       "walkText": "5 min walk",
       "rideText": "10 min ride",
       "walkEndText": null,
-      "arriveText": "Arrive ~09:15 · just in time",
+      "arriveText": "Arrive ~09:15 · ~1 min late",
       "arriveWhere": "at UTown",
       "backupText": null,
       "summary": "arrive ~09:15 · D2 ~09:06 at PGP"

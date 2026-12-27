@@ -143,8 +143,8 @@
     "leaveBy": "Leave by 09:00",
     "leaveVia": "catch the 09:06 R2 at PGP",
     "catch": "Catch the 09:06 R2 at PGP",
-    "arrive": "Arrive 09:15 · ~25 min late",
-    "catchLine": "Catch the 09:06 R2 at PGP · arrive 09:15, ~25 min late",
+    "arrive": "Arrive 09:15 · ~26 min late",
+    "catchLine": "Catch the 09:06 R2 at PGP · arrive 09:15, ~26 min late",
     "late": true,
     "goNow": null,
     "note": null,
@@ -152,7 +152,7 @@
     "phase": "heading",
     "phaseText": "On your way",
     "glance": "R2 09:06",
-    "line": "R2 09:06 at PGP · arrive 09:15 · ~25 min late",
+    "line": "R2 09:06 at PGP · arrive 09:15 · ~26 min late",
     "actions": [
       {
         "id": "skipped",
@@ -190,7 +190,7 @@
       "arrive": "09:15",
       "walkEnd": null,
       "arriveStop": "09:15",
-      "slack": "~25 min late",
+      "slack": "~26 min late",
       "live": true,
       "backup": null,
       "why": null,
@@ -201,7 +201,7 @@
       "walkText": "5 min walk",
       "rideText": "10 min ride",
       "walkEndText": null,
-      "arriveText": "Arrive 09:15 · ~25 min late",
+      "arriveText": "Arrive 09:15 · ~26 min late",
       "arriveWhere": "at UTown",
       "backupText": null,
       "summary": "arrive 09:15 · R2 09:06 at PGP"

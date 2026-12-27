@@ -262,6 +262,7 @@ const timedAt = (a: MeAnswer): boolean => Boolean(a.departsAt) && a.quality !== 
 export function headingOf(a: MeAnswer): string | null {
   const d = a.dest;
   if (!d) return null;
+  if (a.arrived && !a.beforeClass) return d.label;
   if (d.why === 'class') return d.place ? m().headPlace(d.label) : m().headClass(d.label);
   if (d.why === 'gap-home') return m().headGap(d.label);
   if (d.why === 'home') return m().headHome;
@@ -618,7 +619,7 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
     : (a.quality === 'ended' && a.foot ? m().walkLabel(mins(a.foot.s)) : a.label).replace(' · ', ' ');
   if (card.kind === 'rest') {
     const from = slotOf(a.label, m().dayStarts);
-    glance = from ? m().fromGlance(from) : m().doneToday;
+    glance = from ? m().fromGlance(compact(from)) : m().doneToday;
   }
   if (card.kind === 'free') glance = a.label === m().noTimetableYet ? m().setUp : m().noClasses;
   if (card.kind === 'setup') glance = m().setUp;

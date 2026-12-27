@@ -106,8 +106,8 @@
     "leaveBy": "约 09:00 前出发",
     "leaveVia": "在 PGP 搭约 09:06 的 D2",
     "catch": "在 PGP 搭约 09:06 的 D2",
-    "arrive": "约 09:15 到达 · 刚好赶上",
-    "catchLine": "在 PGP 搭约 09:06 的 D2 · 约 09:15 到达，刚好赶上",
+    "arrive": "约 09:15 到达 · 约迟到 1 分钟",
+    "catchLine": "在 PGP 搭约 09:06 的 D2 · 约 09:15 到达，约迟到 1 分钟",
     "late": true,
     "goNow": null,
     "note": null,
@@ -115,7 +115,7 @@
     "phase": "heading",
     "phaseText": "在路上",
     "glance": "D2 约 09:06",
-    "line": "在 PGP 搭约 09:06 的 D2 · 约 09:15 到达 · 刚好赶上",
+    "line": "在 PGP 搭约 09:06 的 D2 · 约 09:15 到达 · 约迟到 1 分钟",
     "actions": [
       {
         "id": "skipped",
@@ -153,7 +153,7 @@
       "arrive": "约 09:15",
       "walkEnd": null,
       "arriveStop": "约 09:15",
-      "slack": "刚好赶上",
+      "slack": "约迟到 1 分钟",
       "live": false,
       "backup": null,
       "why": null,
@@ -164,7 +164,7 @@
       "walkText": "步行 5 分钟",
       "rideText": "乘车 10 分钟",
       "walkEndText": null,
-      "arriveText": "约 09:15 到达 · 刚好赶上",
+      "arriveText": "约 09:15 到达 · 约迟到 1 分钟",
       "arriveWhere": "在 UTown",
       "backupText": null,
       "summary": "约 09:15 到达 · 在 PGP 搭约 09:06 的 D2"

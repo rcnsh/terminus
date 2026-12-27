@@ -122,7 +122,7 @@ class AnswerTest {
     fun lateClassIsLate() {
         val a = golden("class-late")
         assertTrue(a.leaveLate)
-        assertEquals("Arrive 09:15 · ~10 min late", a.catchArrive)
+        assertEquals("Arrive 09:15 · ~11 min late", a.catchArrive)
     }
 
     @Test

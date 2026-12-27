@@ -215,7 +215,7 @@ export function components(): Record<string, unknown> {
           },
           note: {
             type: ['string', 'null'],
-            description: 'Why the time is earlier than it could be, e.g. the bus is often busy then. Display verbatim.',
+            description: 'Why the time is earlier than it could be, e.g. the bus is often packed then. Display verbatim.',
           },
           off: {
             type: 'string',
@@ -285,7 +285,12 @@ export function components(): Record<string, unknown> {
           status: { type: 'string', enum: ['on-time', 'tight', 'late'] },
           text: { type: 'string', example: 'Arrive 09:52 · 8 min early' },
           classAt: { type: 'string', format: 'date-time' },
-          reachAt: { type: 'string', format: 'date-time', description: 'When you reach the class on the headline bus, or on foot.' },
+          reachAt: {
+            type: 'string',
+            format: 'date-time',
+            description:
+              'When you reach the class on the headline bus, or on foot. On a `later` row of /me/day, when you reach it by leaving at `leave.at`.',
+          },
         },
       },
       JourneyBus: {
@@ -1029,7 +1034,7 @@ export function components(): Record<string, unknown> {
           fullBusMargin: {
             type: 'boolean',
             default: true,
-            description: 'Aim one bus earlier when the bus to wait for is often busy at that stop and time.',
+            description: 'Aim one bus earlier when the bus to wait for is often packed at that stop and time.',
           },
           publicBuses: {
             type: 'boolean',
@@ -1228,7 +1233,7 @@ export function components(): Record<string, unknown> {
                     type: ['string', 'null'],
                     example: 'Next class · CS2030 @ COM1',
                     description:
-                      'The small line above the card, from `dest.why`: "Next class · X", "Long gap · Home", "Heading home" or "Going to X" (Chinese "下一节课 · X", "空档较长 · 回家", "回家", "去 X"). Null with no destination (`rest`, `free`).',
+                      'The small line above the card, from `dest.why`: "Next class · X", "Long gap · Home", "Heading home" or "Going to X" (Chinese "下一节课 · X", "空档较长 · 回家", "回家", "去 X"). Once you are there, the destination’s name ("X"), except early for a class, still your next one. Null with no destination (`rest`, `free`).',
                   },
                   remindAt: {
                     type: ['string', 'null'],

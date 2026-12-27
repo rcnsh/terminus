@@ -630,7 +630,7 @@ export function timingFor(
   const status: Timing['status'] = slackS >= ON_TIME_SLACK_S ? 'on-time' : slackS >= 0 ? 'tight' : 'late';
   const text =
     status === 'late'
-      ? m().lateBy(Math.max(1, Math.round(-slackS / 60)))
+      ? slackText(slackS)
       : m().arrive(estimated ? m().approx(clockAt(reachMs, h12)) : clockAt(reachMs, h12), slackText(slackS));
   return { status, text, classAt: isoSeconds(classAt), reachAt: isoSeconds(reachMs) };
 }
