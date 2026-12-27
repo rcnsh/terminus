@@ -136,21 +136,13 @@ Back on the first step pauses anonymous setup on the phones and website.
 Resuming reuses the account and answers, even if account creation was
 still in progress when the rider went back.
 
-Closing a phone app during anonymous setup pauses it too, and resuming
-returns to the step the rider left. Android stays in setup when it
-restores an app the system closed or when a NUSMods share arrives, so
-fetching a timetable link keeps the rider's place. On iPhone, state
-restoration does not reliably tell a swipe-away from a system close, so
-every cold launch shows the welcome screen. An email account reopens in
-setup because it has no welcome screen to return to.
-
 Keep setup progress separate from the server’s onboarding decision.
 Even saving a clock preference makes `/api/me` stop suggesting setup.
 
 | Client | Restoring anonymous setup |
 | --- | --- |
-| [Android](../../apps/android/app/src/test/java/sh/rcn/terminus/phone/SignInTest.kt) | Restore the saved pause and whether the rider has answers. |
-| [iPhone](../../apps/ios/Tests/SetupTests.swift) | Restore a pause only if it belongs to the current anonymous account. |
+| [Android](../../apps/android/app/src/test/java/sh/rcn/terminus/phone/SignInTest.kt) | Pause on a fresh launch unless a NUSMods share opened the app. Keep the step when the system restores the app. Resume on the saved step. |
+| [iPhone](../../apps/ios/Tests/SetupTests.swift) | Pause on every cold launch. Resume on the saved step, which is cleared for another account. |
 | [Web](../../apps/web/test/web-start.test.js) | Reload restores active or paused status only for the same session. Another tab can change the cookie. |
 
 **Signing in** waits for creation, imports and saves before
