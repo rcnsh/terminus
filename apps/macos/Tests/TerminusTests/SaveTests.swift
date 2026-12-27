@@ -345,6 +345,61 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         #expect(setup.saveState?.failed == true)
     }
 
+    private func lab(_ to: String) -> [String: any Sendable] {
+        ["day": 2, "arriveByMin": 600, "to": to, "label": "Lab", "venue": ""]
+    }
+
+    private static let classChanged = SetupModel.SaveState.failed("A class was changed on another device. Check it and try again.")
+
+    private func withALab(_ account: Account) async throws -> (SetupModel, SetupModel.Class) {
+        await account.start("manual", [lab("UTOWN")])
+        let setup = try settings(account, version: nil)
+        setup.setPace("fast")
+        await setup.flush()
+        return (setup, try #require(setup.classes.first))
+    }
+
+    @Test func aStopChosenForAClassMovedElsewhereIsSaved() async throws {
+        let account = Account()
+        let (setup, seen) = try await withALab(account)
+        await account.start("manual", [lab("COM3")])
+        await account.changedElsewhere()
+        setup.setClassStop(seen, to: "PGP")
+        await setup.flush()
+        #expect(setup.classes.map(\.to) == ["PGP"] && setup.saveState == nil)
+        #expect(await account.value("manual").contains("PGP"))
+    }
+
+    @Test func aStopChosenForAClassRemovedElsewhereIsSaidToBeLost() async throws {
+        let account = Account()
+        let (setup, seen) = try await withALab(account)
+        await account.start("manual", [])
+        await account.changedElsewhere()
+        setup.setClassStop(seen, to: "PGP")
+        await setup.flush()
+        #expect(setup.classes.isEmpty && setup.saveState == Self.classChanged)
+    }
+
+    @Test func removingAClassMovedElsewhereKeepsItAndSaysSo() async throws {
+        let account = Account()
+        let (setup, seen) = try await withALab(account)
+        await account.start("manual", [lab("COM3")])
+        await account.changedElsewhere()
+        setup.removeClass(seen)
+        await setup.flush()
+        #expect(setup.classes.map(\.to) == ["COM3"] && setup.saveState == Self.classChanged)
+    }
+
+    @Test func removingAClassAlreadyRemovedElsewhereSaysNothing() async throws {
+        let account = Account()
+        let (setup, seen) = try await withALab(account)
+        await account.start("manual", [])
+        await account.changedElsewhere()
+        setup.removeClass(seen)
+        await setup.flush()
+        #expect(setup.classes.isEmpty && setup.saveState == nil)
+    }
+
     @Test func aFavouriteThatFillsTheListIsSaved() async throws {
         let account = Account()
         await account.start("places", favourites(11))

@@ -92,6 +92,8 @@ final class SetupModel {
     private(set) var unplaced: [Unplaced] = []
     private(set) var me: Me?
     private(set) var choices: Choices?
+    @ObservationIgnored private var choicesAsked = 0
+    @ObservationIgnored private var choicesShown = 0
 
     private let token: @MainActor () -> String?
     private let session: @MainActor () -> Int
@@ -185,6 +187,8 @@ final class SetupModel {
             return
         }
         let api = Api(token: token)
+        let asked = revision
+        let choicesAsk = askForChoices()
         do {
             async let p = api.taggedProfile()
             let changes = campusChanges
@@ -202,14 +206,14 @@ final class SetupModel {
             let chosen = await ch
             guard current(s) else { return }
             owner = s
-            if !saving {
+            if !saving, asked == revision {
                 profile = loaded
                 version = tag
             }
             Clock.pref = clock
             if campusChanges == changes { campus = cam }
             me = who
-            choices = chosen
+            show(chosen, asked: choicesAsk)
         } catch {
             guard current(s) else { return }
             message = failureMessage(error)
@@ -442,6 +446,13 @@ final class SetupModel {
         static let holdMs = 400
     }
 
+    private struct Change: Sendable {
+        let misses: @Sendable ([String: Any]) -> Bool
+        let make: @Sendable (inout [String: Any]) -> Void
+
+        func callAsFunction(_ profile: inout [String: Any]) { make(&profile) }
+    }
+
     private(set) var saveState: SaveState?
     @ObservationIgnored private var stateTask: Task<Void, Never>?
     @ObservationIgnored private var slow: Task<Void, Never>?
@@ -449,21 +460,26 @@ final class SetupModel {
     private var sending: Task<Void, Never>?
     private var sends = 0
     private var editedAt = Marks.now
-    private var pending: [@Sendable (inout [String: Any]) -> Void] = []
+    private var pending: [Change] = []
     @ObservationIgnored private var adding: Set<String> = []
     private var confirmed: [String: Any]?
     private var lost: Lost?
     private var version: String?
+    @ObservationIgnored private var revision = 0
     var saving: Bool { saveTask != nil || sending != nil || !pending.isEmpty }
 
-    func edit(_ pace: Pace = .tap, adding key: String? = nil, _ change: @escaping @Sendable (inout [String: Any]) -> Void) {
+    func edit(
+        _ pace: Pace = .tap, adding key: String? = nil, misses: @escaping @Sendable ([String: Any]) -> Bool = { _ in false },
+        _ change: @escaping @Sendable (inout [String: Any]) -> Void
+    ) {
         guard let current = profile, !importing, owner == session() else { return }
         if !saving { confirmed = current }
         var next = current
         change(&next)
         profile = next
         editedAt = Marks.now
-        pending.append(change)
+        revision += 1
+        pending.append(Change(misses: misses, make: change))
         if let key { adding.insert(key) }
         saveTask?.cancel()
         saveTask = nil
@@ -491,19 +507,22 @@ final class SetupModel {
         saySaving()
         sending = Task {
             do {
-                try await save(changes, to: server, for: mine)
+                let missed = try await save(changes, to: server, for: mine)
                 if sends == id { sending = nil }
                 guard current(mine) else { return }
+                revision += 1
                 lost = lost.flatMap { $0.after(changes, server: confirmed ?? [:]) }
                 showPending()
                 message = nil
                 importError = nil
                 onSaved()
                 if pending.isEmpty { saved() }
+                if missed { say(.failed(L("A class was changed on another device. Check it and try again.")), for: failureShows) }
                 if turnedAway(added) { say(.failed(Self.placesFull), for: failureShows) }
             } catch {
                 if sends == id { sending = nil }
                 guard current(mine) else { return }
+                revision += 1
                 let before = saveState?.failed == true ? lost : nil
                 lost = (before ?? Lost(wanted: confirmed ?? [:])).failed(changes, server: confirmed ?? [:])
                 showPending()
@@ -514,35 +533,39 @@ final class SetupModel {
         }
     }
 
-    private func save(_ changes: [@Sendable (inout [String: Any]) -> Void], to server: Server, for mine: Int) async throws {
+    private func save(_ changes: [Change], to server: Server, for mine: Int) async throws -> Bool {
         var tries = 0
         while true {
             tries += 1
             if version == nil {
                 let (data, tag) = try await server.read()
-                guard current(mine) else { return }
+                guard current(mine) else { return false }
                 confirmed = try object(data)
                 version = tag
             }
             var next = confirmed ?? [:]
-            for change in changes { change(&next) }
+            var missed = false
+            for change in changes {
+                missed = missed || change.misses(next)
+                change(&next)
+            }
             do {
                 let (data, tag) = try await server.save(JSONSerialization.data(withJSONObject: next), version)
-                guard current(mine) else { return }
+                guard current(mine) else { return false }
                 guard let held = try? object(data) else { throw URLError(.networkConnectionLost) }
                 (confirmed, version) = (held, tag)
-                return
+                return missed
             } catch let e as ApiError where e.status == 412 && tries < 3 {
-                guard current(mine) else { return }
+                guard current(mine) else { return false }
                 version = nil
             } catch  where Self.mayHaveLanded(error) {
-                guard current(mine) else { return }
+                guard current(mine) else { return false }
                 version = nil
                 guard let (data, tag) = try? await server.read(), let held = try? object(data) else { throw error }
-                guard current(mine) else { return }
+                guard current(mine) else { return false }
                 (confirmed, version) = (held, tag)
                 guard ProfileLists.landed(next, held) else { throw error }
-                return
+                return missed
             }
         }
     }
@@ -556,14 +579,14 @@ final class SetupModel {
         var wanted: [String: Any]
         var keys: Set<String> = []
 
-        func failed(_ changes: [@Sendable (inout [String: Any]) -> Void], server: [String: Any]) -> Lost? {
+        func failed(_ changes: [Change], server: [String: Any]) -> Lost? {
             var next = server
             for change in changes { change(&next) }
             let missing = next.keys.filter { !ProfileLists.same($0, next[$0], server[$0]) }
             return Lost(wanted: wanted, keys: keys.union(missing)).after(changes, server: server)
         }
 
-        func after(_ changes: [@Sendable (inout [String: Any]) -> Void], server: [String: Any]) -> Lost? {
+        func after(_ changes: [Change], server: [String: Any]) -> Lost? {
             var wanted = wanted
             for change in changes { change(&wanted) }
             let missing = keys.filter { !ProfileLists.same($0, wanted[$0], server[$0]) }
@@ -647,26 +670,39 @@ final class SetupModel {
     }
 
     nonisolated static func find(_ c: Class, in list: [[String: Any]]) -> Int? {
+        findMoved(c, in: list.map { $0["to"] as? String == c.to ? $0 : [:] })
+    }
+
+    nonisolated static func findMoved(_ c: Class, in list: [[String: Any]]) -> Int? {
         func same(_ o: [String: Any]) -> Bool {
-            o["day"] as? Int == c.day && o["arriveByMin"] as? Int == c.arriveByMin && o["to"] as? String == c.to
-                && (o["label"] as? String ?? "") == c.label
+            o["day"] as? Int == c.day && o["arriveByMin"] as? Int == c.arriveByMin && o["endMin"] as? Int == c.endMin
+                && (o["label"] as? String ?? "") == c.label && o["weeks"] as? [Int] == c.weeks
         }
         if list.indices.contains(c.index), same(list[c.index]) { return c.index }
         return list.firstIndex(where: same)
     }
 
+    nonisolated private static func classes(_ c: Class, in profile: [String: Any]) -> [[String: Any]] {
+        profile[c.list] as? [[String: Any]] ?? []
+    }
+
     func setClassStop(_ c: Class, to: String) {
-        edit {
-            var list = $0[c.list] as? [[String: Any]] ?? []
-            guard let i = Self.find(c, in: list) else { return }
+        let place: @Sendable ([[String: Any]]) -> Int? = { Self.find(c, in: $0) ?? Self.findMoved(c, in: $0) }
+        edit(misses: { place(Self.classes(c, in: $0)) == nil }) {
+            var list = Self.classes(c, in: $0)
+            guard let i = place(list) else { return }
             list[i]["to"] = to
             $0[c.list] = list
         }
     }
 
     func removeClass(_ c: Class) {
-        edit {
-            var list = $0[c.list] as? [[String: Any]] ?? []
+        let moved: @Sendable ([String: Any]) -> Bool = {
+            let list = Self.classes(c, in: $0)
+            return Self.find(c, in: list) == nil && Self.findMoved(c, in: list) != nil
+        }
+        edit(misses: moved) {
+            var list = Self.classes(c, in: $0)
             guard let i = Self.find(c, in: list) else { return }
             list.remove(at: i)
             $0[c.list] = list
@@ -711,8 +747,20 @@ final class SetupModel {
 
     func loadChoices() async {
         guard let (api, s) = mine() else { return }
+        let ask = askForChoices()
         let c = try? await api.choices()
         guard current(s) else { return }
+        show(c, asked: ask)
+    }
+
+    private func askForChoices() -> Int {
+        choicesAsked += 1
+        return choicesAsked
+    }
+
+    private func show(_ c: Choices?, asked: Int) {
+        guard asked > choicesShown else { return }
+        choicesShown = asked
         choices = c
     }
 
@@ -721,6 +769,7 @@ final class SetupModel {
         do {
             try await api.undoChoice(trip: c.trip, pref: c.pref)
             guard current(s) else { return }
+            choicesShown = choicesAsked
             await loadChoices()
         } catch {
             guard current(s) else { return }
@@ -733,6 +782,7 @@ final class SetupModel {
         do {
             try await api.clearHistory()
             guard current(s) else { return }
+            choicesShown = choicesAsked
             await loadChoices()
         } catch {
             guard current(s) else { return }
@@ -784,6 +834,7 @@ final class SetupModel {
             let (data, tag) = try await api.importTimetable(share)
             let r = ImportResult(try object(data))
             guard current(s) else { return }
+            revision += 1
             version = tag
             imported = r
             profile = r.profile

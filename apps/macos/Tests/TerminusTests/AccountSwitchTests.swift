@@ -347,6 +347,85 @@ extension TokenStoreTests {
         return (app, settings)
     }
 
+    @MainActor @Test(arguments: [true, false]) func aProfileAskedForBeforeASaveEndedIsNotShownAfterIt(_ askedFirst: Bool) async throws {
+        let path = "/api/me/profile"
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        app.popoverOpen = false
+        FakeServer.answer("/api/campus", to: tokenA, with: try campusReply())
+        FakeServer.answer("/api/me/choices", to: tokenA, with: #"{"choices":[],"history":0}"#)
+        let settings = SetupModel(app: app)
+        await settings.load()
+        FakeServer.hold(path)
+        let old = #"{"lang":"auto","home":{"stops":["A"]},"walkPace":"normal"}"#
+        let load = { Task { await settings.load() } }
+        var asked: Task<Void, Never>?
+        if askedFirst {
+            asked = load()
+            await until(within: 5) { FakeServer.waiting(path) == 1 }
+        }
+        settings.setPace("fast")
+        let ours = askedFirst ? 1 : 0
+        await until(within: 5) { FakeServer.waiting(path) == ours + 1 }
+        FakeServer.releaseNth(ours, path, saying: old)
+        await until(within: 5) { FakeServer.senders("PUT \(path)").count == 1 && FakeServer.waiting(path) == ours + 1 }
+        if !askedFirst {
+            asked = load()
+            await until(within: 5) { FakeServer.waiting(path) == 2 }
+        }
+        FakeServer.releaseNth(ours, path, saying: old.replacingOccurrences(of: "normal", with: "fast"))
+        await settings.flush()
+        #expect(settings.walkPace == "fast" && !settings.saving)
+        FakeServer.releaseNth(0, path, saying: old)
+        await asked?.value
+        #expect(settings.walkPace == "fast")
+    }
+
+    @MainActor @Test func aProfileAskedForBeforeAnImportDoesNotTakeItsClassesAway() async throws {
+        let path = "/api/me/profile"
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        app.popoverOpen = false
+        FakeServer.answer("/api/campus", to: tokenA, with: try campusReply())
+        FakeServer.answer(
+            "/api/me/import", to: tokenA,
+            with: #"{"profile":{"lang":"auto","trips":[{"day":1,"arriveByMin":600,"to":"COM3","label":"CS2030"}]},"term":"Sem 1"}"#)
+        let settings = SetupModel(app: app)
+        await settings.load()
+        FakeServer.hold(path)
+        let load = Task { await settings.load() }
+        await until(within: 5) { FakeServer.waiting(path) == 1 }
+        await settings.importTimetable("https://nusmods.com/timetable/sem-1/share?CS2030=LEC:1")
+        #expect(settings.importedClasses == 1)
+        FakeServer.release(path)
+        await load.value
+        #expect(settings.importedClasses == 1)
+    }
+
+    @MainActor @Test(arguments: ["undo", "clear"]) func olderTripChoicesDoNotBringBackWhatWasUndone(_ button: String) async throws {
+        let path = "/api/me/choices"
+        let app = await signedInWithoutAnEmail()
+        defer { quit(app) }
+        app.popoverOpen = false
+        FakeServer.answer("/api/campus", to: tokenA, with: try campusReply())
+        let old = #"{"choices":[{"trip":"a-trip","pref":"p","label":"D2"}],"history":7}"#
+        FakeServer.answer(path, to: tokenA, with: old)
+        let settings = SetupModel(app: app)
+        await settings.load()
+        let choice = try #require(settings.choices?.choices.first)
+        FakeServer.hold(path)
+        let loads = [Task { await settings.load() }, Task { await settings.loadChoices() }]
+        await until(within: 5) { FakeServer.waiting(path) == 2 }
+        let press = Task { if button == "undo" { await settings.undoChoice(choice) } else { await settings.clearHistory() } }
+        await until(within: 5) { FakeServer.waiting(path) == 3 }
+        FakeServer.releaseNth(2, path, saying: #"{"choices":[],"history":0}"#)
+        await press.value
+        #expect(settings.choices?.choices == [] && settings.choices?.history == 0)
+        for _ in loads { FakeServer.releaseNth(0, path, saying: old) }
+        for load in loads { await load.value }
+        #expect(settings.choices?.choices == [] && settings.choices?.history == 0)
+    }
+
     @MainActor @Test func aClassTypedUnderOneAccountIsNeverSavedToAnother() async throws {
         let (app, settings) = try await settingsOfA()
         defer { quit(app) }
