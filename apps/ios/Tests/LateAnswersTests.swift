@@ -83,6 +83,29 @@ private let (first, second) = ("first-token", "second-token")
         await failsForTheNextAccount(history) { settings.clearHistory() }
     }
 
+    func testAnOlderListOfChoicesDoesNotBringBackAnUndoneOne() async throws {
+        let old = FakeServer.Reply(body: #"{"choices":[{"trip":"1:600:COM3","pref":"skip"}],"history":4}"#)
+        for press in ["undo", "clear"] {
+            FakeServer.reply(FakeServer.choices, old)
+            await settings.loadChoices()
+            let made = try XCTUnwrap(settings.choices.first)
+            XCTAssertEqual(settings.history, 4)
+            FakeServer.hold(FakeServer.choices)
+            defer { FakeServer.release(FakeServer.choices) }
+            let older = Task { await settings.loadChoices() }
+            await FakeServer.until("asked") { FakeServer.waiting(FakeServer.choices) == 1 }
+            if press == "undo" { settings.undoChoice(made) } else { settings.clearHistory() }
+            await FakeServer.until("asked again") { FakeServer.waiting(FakeServer.choices) == 2 }
+            FakeServer.release(FakeServer.choices, nth: 0)
+            await older.value
+            XCTAssertEqual(settings.choices.count, press == "undo" ? 0 : 1, press)
+            XCTAssertEqual(settings.history, press == "undo" ? 4 : 0, press)
+            FakeServer.reply(FakeServer.choices, .init(body: #"{"choices":[],"history":0}"#))
+            FakeServer.release(FakeServer.choices)
+            await FakeServer.until("the newest") { settings.choices.isEmpty && settings.history == 0 }
+        }
+    }
+
     func testARemovedDevicesFailureIsNotShownToTheNextAccount() async throws {
         let d = try JSONDecoder().decode(Device.self, from: Data(#"{"id":"d1","name":"Mac","current":false}"#.utf8))
         await failsForTheNextAccount(device) { settings.removeDevice(d) }

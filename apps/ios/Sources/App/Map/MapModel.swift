@@ -64,7 +64,6 @@ final class MapModel {
     @ObservationIgnored private var noticeID = 0
 
     var profile: ProfileDoc? { saver.doc }
-    @ObservationIgnored private var changes = 0
     @ObservationIgnored private lazy var saver: ProfileSaver = {
         let s = ProfileSaver(wire: .readingFirst)
         s.say = { [weak self] in self?.say($0) }
@@ -325,10 +324,10 @@ final class MapModel {
 
     func loadProfile() async {
         guard let token = app.token else { return }
-        let (session, changesBefore) = (app.session, changes)
+        let (session, revision) = (app.session, saver.revision)
         guard let (data, tag) = try? await Api(token: token).profileData(), let doc = ProfileDoc(data: data) else { return }
-        guard app.session == session, changes == changesBefore else { return }
-        saver.loaded(doc, tag: tag)
+        guard app.session == session else { return }
+        saver.loaded(doc, tag: tag, askedAt: revision)
     }
 
     func reset() {
@@ -344,7 +343,6 @@ final class MapModel {
     var favouritesFull: Bool { profile.map { $0.places.count >= $0.limits.places } ?? false }
 
     private func change(_ edit: @escaping (inout ProfileDoc) -> Void) {
-        changes += 1
         saver.edit(by: .app, as: .whole, edit)
     }
 

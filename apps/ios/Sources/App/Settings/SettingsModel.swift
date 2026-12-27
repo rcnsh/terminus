@@ -48,6 +48,8 @@ final class SettingsModel {
     private(set) var devices: [Device]?
     private(set) var choices: [TripChoice] = []
     private(set) var history = 0
+    @ObservationIgnored private var choicesAsked = 0
+    @ObservationIgnored private var choicesShown = 0
     private(set) var message: String?
     private(set) var messageID = 0
     private(set) var messageS: Double? = 4
@@ -130,11 +132,12 @@ final class SettingsModel {
     private func loadProfile(quietly: Bool = false) async {
         guard let token = app.token else { return }
         profileAskedAt = Date()
+        let revision = saver.revision
         do {
             let (data, tag) = try await Api(token: token).profileData()
             guard token == app.token else { return }
             guard let p = ProfileDoc(data: data) else { return Timings.drop(.tab(.settings)) }
-            if saver.loaded(p, tag: tag) { followAccount(p) }
+            if saver.loaded(p, tag: tag, askedAt: revision) { followAccount(p) }
         } catch {
             if token == app.token { profileAskedAt = nil }
             if rejected(error, token) { return }
@@ -162,9 +165,12 @@ final class SettingsModel {
     func loadChoices() async {
         guard let token = app.token else { return }
         let session = app.session
+        choicesAsked += 1
+        let mine = choicesAsked
         do {
             let c = try await Api(token: token).choices()
-            guard app.session == session else { return }
+            guard app.session == session, mine > choicesShown else { return }
+            choicesShown = mine
             choices = c.choices
             history = c.history ?? 0
         } catch {
@@ -333,6 +339,7 @@ final class SettingsModel {
             do {
                 try await Api(token: token).undoChoice(trip: c.trip, pref: c.pref)
                 guard app.session == session else { return }
+                choicesShown = choicesAsked
                 choices.removeAll { $0 == c }
                 await loadChoices()
             } catch {
@@ -348,8 +355,10 @@ final class SettingsModel {
             do {
                 try await Api(token: token).clearHistory()
                 guard app.session == session else { return }
+                choicesShown = choicesAsked
                 history = 0
                 say(L("Trip history cleared"))
+                await loadChoices()
             } catch {
                 failed(error, token)
             }

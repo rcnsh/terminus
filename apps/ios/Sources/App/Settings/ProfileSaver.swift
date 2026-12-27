@@ -13,6 +13,7 @@ struct ProfileWire: Sendable {
 @MainActor @Observable
 final class ProfileSaver {
     private(set) var doc: ProfileDoc?
+    @ObservationIgnored private(set) var revision = 0
 
     @ObservationIgnored var token: () -> String? = { AppModel.shared.token }
     @ObservationIgnored var keepsFailedEdits: () -> Bool = { false }
@@ -87,8 +88,8 @@ final class ProfileSaver {
     var saving: Bool { saveTask != nil || sending != nil || !pending.isEmpty }
 
     @discardableResult
-    func loaded(_ p: ProfileDoc, tag: String?) -> Bool {
-        guard !saving else { return false }
+    func loaded(_ p: ProfileDoc, tag: String?, askedAt: Int? = nil) -> Bool {
+        guard !saving, askedAt == nil || askedAt == revision else { return false }
         doc = p
         version = tag
         return true
@@ -96,6 +97,7 @@ final class ProfileSaver {
 
     func adopt(_ saved: ProfileDoc, tag: String?) {
         awaitsAccount = false
+        revision += 1
         confirmed = saved
         if let tag { version = tag }
         var shown = saved
@@ -124,6 +126,7 @@ final class ProfileSaver {
                 }
             }
         }
+        revision += 1
         pending.append(change)
         doc = next
         Timings.reached(.profileShown)
@@ -243,6 +246,7 @@ final class ProfileSaver {
                 guard let saved = ProfileDoc(data: data) else { throw URLError(.cannotParseResponse) }
                 version = tag
                 let before = confirmed
+                revision += 1
                 confirmed = saved
                 lost = lost?.after(changes, held: saved)
                 var shown = saved

@@ -174,12 +174,12 @@ final class OnboardingModel {
     func load() async {
         message = nil
         guard stillIn, let token = account else { return }
-        let session = AppModel.shared.session
+        let (session, revision) = (AppModel.shared.session, saver.revision)
         do {
             let (data, tag) = try await Api(token: token).profileData()
             guard AppModel.shared.session == session else { return }
             guard let loaded = ProfileDoc(data: data) else { throw URLError(.cannotParseResponse) }
-            saver.loaded(loaded, tag: tag)
+            saver.loaded(loaded, tag: tag, askedAt: revision)
             if link.isEmpty { link = share ?? "" }
             syncLang()
         } catch let e as ApiError where e.status == 401 {
@@ -332,7 +332,7 @@ final class OnboardingModel {
     }
 
     func edit(by editor: ProfileSaver.Editor = .user, _ change: @escaping (inout ProfileDoc) -> Void) {
-        guard !importing, editor == .app || !finishing else { return }
+        guard editor == .app || (!importing && !finishing) else { return }
         saver.edit(by: editor, change)
     }
 

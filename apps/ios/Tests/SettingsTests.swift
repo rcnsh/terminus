@@ -219,6 +219,25 @@ final class SettingsStopHintTests: XCTestCase {
         XCTAssertEqual(server.kept.last?["homeWalkMin"] as? Int, 9)
     }
 
+    func testAProfileAskedForBeforeAnEditDoesNotUndoIt() async {
+        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
+        let s = saver(server)
+        let old = ProfileDoc(["walkPace": "normal", "homeWalkMin": 5])
+        let beforeTheEdit = s.revision
+        s.edit(as: .whole) { $0.walkPace = "fast" }
+        let beforeTheReply = s.revision
+        await s.flush()
+        XCTAssertFalse(s.saving)
+        XCTAssertFalse(s.loaded(old, tag: "1", askedAt: beforeTheEdit))
+        XCTAssertFalse(s.loaded(old, tag: "1", askedAt: beforeTheReply))
+        XCTAssertEqual(s.doc?.walkPace, "fast")
+        let beforeTheImport = s.revision
+        s.adopt(ProfileDoc(["walkPace": "slow"]), tag: "9")
+        XCTAssertFalse(s.loaded(old, tag: "1", askedAt: beforeTheImport))
+        XCTAssertEqual(s.doc?.walkPace, "slow")
+        XCTAssertTrue(s.loaded(old, tag: "10", askedAt: s.revision))
+    }
+
     private let full = L("That's the most favourites you can have. Remove one to add another.")
 
     private func favourites(_ n: Int) -> [[String: Any]] { (0..<n).map { ["key": "p\($0)", "label": "P\($0)", "to": "S\($0)"] } }
@@ -485,6 +504,20 @@ private actor SaveGate {
         await FakeServer.until("sent") { FakeServer.asked.contains("PUT /api/me/profile") }
         await FakeServer.quiet()
         XCTAssertNil(model.message)
+    }
+
+    func testAProfileAskedForBeforeAChangeDoesNotUndoIt() async {
+        let save = "PUT /api/me/profile"
+        FakeServer.reply(save, .init(body: #"{"walkPace":"fast"}"#, headers: ["etag": "\"p2\""]))
+        FakeServer.hold(FakeServer.profile)
+        let refresh = Task { await model.refresh() }
+        await FakeServer.until("asked") { FakeServer.waiting(FakeServer.profile) == 1 }
+        model.edit { $0.walkPace = "fast" }
+        await FakeServer.until("sent") { FakeServer.asked.contains(save) }
+        await FakeServer.quiet()
+        FakeServer.release(FakeServer.profile)
+        await refresh.value
+        XCTAssertEqual(model.profile?.walkPace, "fast")
     }
 
     func testSavingGoesOnceSaved() async {

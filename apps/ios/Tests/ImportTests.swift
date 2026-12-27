@@ -50,6 +50,41 @@ import XCTest
         XCTAssertEqual(model.me?.needsReimport, true, "an older server is asked")
     }
 
+    func testSkippingSetupDuringAnImportIsRememberedWhetherOrNotItWorks() async throws {
+        let (line, save) = ("POST /api/me/import", "PUT /api/me/profile")
+        let was = Lang.pref
+        defer { Lang.pref = was }
+        Lang.pref = "en"
+        FakeServer.reply(FakeServer.profile, .init(body: #"{"lang":"auto"}"#, headers: ["etag": "\"p1\""]))
+        for works in [false, true] {
+            FakeServer.reply(
+                line,
+                works
+                    ? .init(body: #"{"profile":{"trips":[]}}"#, headers: ["etag": "\"p2\""])
+                    : .init(status: 400, body: #"{"error":"that is not a share link"}"#))
+            FakeServer.reply(save, .init(body: #"{"trips":[]}"#, headers: ["etag": "\"p3\""]))
+            FakeServer.hold(line)
+            defer { FakeServer.release(line) }
+            FakeServer.forget()
+            let setup = OnboardingModel()
+            await setup.load()
+            setup.link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"
+            let done = Task { await setup.importTimetable() }
+            await FakeServer.until("importing") { FakeServer.waiting(line) == 1 }
+            setup.edit { $0.walkPace = "fast" }
+            setup.finish(by: .skip)
+            await FakeServer.whileHeld()
+            FakeServer.release(line)
+            let worked = await done.value
+            XCTAssertEqual(worked, works)
+            await FakeServer.until("saved") { !FakeServer.asked(save).isEmpty }
+            await FakeServer.quiet()
+            let sent = FakeServer.asked(save).compactMap { $0.body.flatMap { ProfileDoc(data: Data($0.utf8)) } }
+            XCTAssertTrue(sent.contains { $0.json["seen"] as? [String] == ["onboarding"] }, "works: \(works), \(sent.map(\.json))")
+            XCTAssertTrue(sent.allSatisfy { $0.json["walkPace"] == nil }, "no answers are taken during an import")
+        }
+    }
+
     private func stepAfterContinue(_ reply: String) async -> OnboardingModel {
         let link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"
         FakeServer.reply(
