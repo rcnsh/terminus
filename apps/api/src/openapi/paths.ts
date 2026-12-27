@@ -45,7 +45,16 @@ const newAccount = (first: Record<string, unknown>, kind: 'web' | 'device', exam
     },
     {
       ...example,
-      me: { email: null, anonymous: true, kind, needsReimport: false, reimportReason: null, term: null, onboarding: 'full' },
+      me: {
+        email: null,
+        anonymous: true,
+        kind,
+        ...(kind === 'web' && { sessionTag: 'b3f7c51be7d1a41301234567' }),
+        needsReimport: false,
+        reimportReason: null,
+        term: null,
+        onboarding: 'full',
+      },
       profile: profileReply(DEFAULT_PROFILE),
       profileVersion: '"0"',
     },
@@ -1738,7 +1747,7 @@ export function paths(): Record<string, unknown> {
         summary: 'Who you are signed in as',
         description:
           'The first thing every page and app asks. `kind` is how this request signed in: a browser (`web`) or an app (`device`). `needsReimport` (with `reimportReason`) says the timetable is from an old term or semester. ' +
-          '`onboarding` is the first-time setup step to show, or null. In a browser it also keeps the session going.',
+          '`onboarding` is the first-time setup step to show, or null. In a browser this keeps the session going and returns `sessionTag` so a tab can recognise the same session after a reload.',
         operationId: 'me',
         security: [{ bearer: [] }, { cookie: [] }],
         responses: {

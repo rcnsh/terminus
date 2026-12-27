@@ -73,6 +73,23 @@ test('an older sign-in page still works: it is told there is no check to load, a
   assert.deepEqual(asked, []);
 });
 
+test('web setup recognises its session across reloads and changes tags on sign-in', async () => {
+  const { env, email } = setup();
+  const tag = async (res) => {
+    const { me } = await res.json();
+    const cookie = res.headers.get('set-cookie').split(';')[0];
+    assert.match(me.sessionTag, /^[a-f0-9]{24}$/);
+    assert.equal((await (await call(env, '/api/me', { cookie })).json()).sessionTag, me.sessionTag);
+    return me.sessionTag;
+  };
+  const made = await call(env, '/api/auth/anon/web', { method: 'POST', body: {} });
+  const cookie = made.headers.get('set-cookie').split(';')[0];
+  const first = await tag(made);
+  await call(env, '/api/auth/login', { method: 'POST', cookie, body: { email: INVITED } });
+  const signed = await call(env, '/api/auth/code', { method: 'POST', cookie, body: { email: INVITED, code: email.lastCode() } });
+  assert.notEqual(await tag(signed), first);
+});
+
 test('opening the link does not spend it; the POST does, once', async () => {
   const { env, email } = setup();
   await call(env, '/api/auth/login', { method: 'POST', body: { email: INVITED } });

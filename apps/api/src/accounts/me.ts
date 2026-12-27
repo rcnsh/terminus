@@ -333,10 +333,11 @@ interface MeRoute {
   run: (c: MeContext) => Promise<Response>;
 }
 
-function meReply(
+async function meReply(
   { email, kind, saved }: { email: string | null; kind: SessionInfo['kind']; saved: boolean },
   profile: Profile,
   nowMs: number,
+  webToken?: string | null,
 ) {
   const reason = reimportReason(profile, nowMs);
   return {
@@ -346,25 +347,26 @@ function meReply(
     needsReimport: reason !== null,
     reimportReason: reason,
     term: profile.term ? termName(profile.term) : null,
+    ...(webToken && { sessionTag: await shortDigest(`setup:${webToken}`) }),
     onboarding: onboardingFor(saved, profile.seen),
   };
 }
 
-function newAccountSetup(kind: SessionInfo['kind'], nowMs: number) {
+async function newAccountSetup(kind: SessionInfo['kind'], nowMs: number, webToken?: string) {
   const profile = readProfile(null, GRAPH);
   return {
-    me: meReply({ email: null, kind, saved: false }, profile, nowMs),
+    me: await meReply({ email: null, kind, saved: false }, profile, nowMs, webToken),
     profile: profileReply(profile),
     profileVersion: versionTag(null),
   };
 }
 
-async function signedInSetup(env: Env, db: D1Database, { id, email, json: saved, updated }: Redeemed['account'], nowMs: number) {
+async function signedInSetup(env: Env, db: D1Database, { account: { id, email, json: saved, updated }, token }: Redeemed, nowMs: number) {
   try {
     await loadCalendar(env, nowMs);
     const profile = await getProfile(db, id, GRAPH, saved && fromStored(saved));
     return {
-      me: meReply({ email, kind: 'web', saved: saved !== null }, profile, nowMs),
+      me: await meReply({ email, kind: 'web', saved: saved !== null }, profile, nowMs, token),
       profile: profileReply(profile),
       profileVersion: versionTag(updated),
     };
@@ -446,7 +448,12 @@ export const ME_ROUTES: MeRoute[] = [
       const token = renewed ? tokenFrom(req) : null;
       const profile = await ownProfile(db, session);
       return json(
-        meReply({ email: session.user.email, kind: session.kind, saved: Boolean(session.profile) }, profile, nowMs),
+        await meReply(
+          { email: session.user.email, kind: session.kind, saved: Boolean(session.profile) },
+          profile,
+          nowMs,
+          session.kind === 'web' ? tokenFrom(req) : null,
+        ),
         200,
         token ? { 'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000) } : {},
       );
@@ -972,7 +979,7 @@ export async function handleMe(
     if (!email || !code) return json({ error: 'enter the 6-character code from the email' }, 400);
     const done = await redeemCode(db, email, code, nowMs, await foldingFor(env, db, req, nowMs));
     if (!done) return json({ error: CODE_FAILED }, 400);
-    return json({ ok: true, ...(await signedInSetup(env, db, done.account, nowMs)) }, 200, {
+    return json({ ok: true, ...(await signedInSetup(env, db, done, nowMs)) }, 200, {
       'set-cookie': sessionCookie(done.token, ACCOUNT_TTL.webSessionMs / 1000),
       'cache-control': 'no-store',
     });
@@ -1014,7 +1021,7 @@ export async function handleMe(
     if (await refuses(env.RL_ANON, 'anon:global')) return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
     const { sent: body, nowMs } = await onArrival(readJson(req));
     const token = await createAnonymous(db, deviceName(body), clientWith(req, body), nowMs);
-    return json({ token, ...newAccountSetup('device', nowMs) }, 201);
+    return json({ token, ...(await newAccountSetup('device', nowMs)) }, 201);
   }
 
   if (path === '/api/auth/anon/web' && req.method === 'POST') {
@@ -1023,7 +1030,7 @@ export async function handleMe(
     if (!body) return json({ error: 'that request came from another site' }, 403);
     if (await refuses(env.RL_ANON, 'anon:global')) return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
     const token = await createAnonymousWeb(db, nowMs);
-    return json({ ok: true, ...newAccountSetup('web', nowMs) }, 201, {
+    return json({ ok: true, ...(await newAccountSetup('web', nowMs, token)) }, 201, {
       'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000),
       'cache-control': 'no-store',
     });

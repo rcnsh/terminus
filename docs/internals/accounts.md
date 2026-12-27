@@ -136,11 +136,10 @@ Back on the first step pauses anonymous setup on the phones and website.
 Resuming reuses the account and answers, even if account creation was
 still in progress when the rider went back.
 
-Each client remembers that setup is paused against the token it holds,
-so a restart shows the welcome screen for that session only. The server
-cannot say this: a saved home stop already makes `/api/me` report
-setup as finished. For the same reason an `added-email` or `moved-setup`
-sign-in from a paused setup keeps setup open on the device.
+Keep setup progress separate from the server’s onboarding decision.
+Even saving a clock preference makes `/api/me` stop suggesting setup.
+On the web, only restore a tab’s progress for the same session. Another
+tab can change the sign-in cookie without clearing this tab’s storage.
 
 Email sign-in waits for account creation, timetable imports and profile
 saves before [merging setups](#which-setup-survives). If creation fails,

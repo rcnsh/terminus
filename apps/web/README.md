@@ -74,8 +74,8 @@ it and the copy goes on `body`. For the map's sheet, `sink` makes its own
 as Preact takes the sheet out.
 
 **Back in setup.** Give each step a history entry so Back returns to
-the previous step. Forward cannot advance setup because only Continue
-saves the answers. Clear old steps when starting or leaving setup so
+the previous step. Forward must not bypass a step’s validation.
+Clear old steps when starting or leaving setup so
 Back from the app cannot reopen them after a reload.
 
 **From setup to Now.** This crosses to another page. Account leaves

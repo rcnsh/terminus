@@ -1169,6 +1169,10 @@ export function components(): Record<string, unknown> {
           needsReimport: { type: 'boolean' },
           reimportReason: { type: ['string', 'null'] },
           term: { type: ['string', 'null'], example: 'Sem 1 2026/27' },
+          sessionTag: {
+            type: 'string',
+            description: 'Opaque browser session identifier for resuming setup. Cannot authenticate requests.',
+          },
           onboarding: { type: ['string', 'null'] },
         },
       },

@@ -61,8 +61,13 @@ const set = (patch) => page.set((s) => ({ ...s, ...patch }));
 const ENDED_KEY = 'terminus.ended';
 const SETUP_KEY = 'terminus.setup';
 
+function rememberSetup(state, me = page.get().me) {
+  if (me?.sessionTag) perTab.set(SETUP_KEY, JSON.stringify({ tag: me.sessionTag, state }));
+  else perTab.remove(SETUP_KEY);
+}
+
 function pauseSetup() {
-  perTab.set(SETUP_KEY, 'paused');
+  rememberSetup('paused');
   set({ view: 'signin' });
   window.scrollTo(0, 0);
 }
@@ -92,6 +97,7 @@ async function createAccount() {
     endTiming('start_account_ready');
     hasHeldAccount = true;
     set({ me: made.me });
+    rememberSetup(page.get().view === 'signin' ? 'paused' : 'active');
     account.set({ status: 'ready' });
     startProfile(made.profile, made.profileVersion);
     loadCampus().catch(() => {});
@@ -186,7 +192,7 @@ function SignIn({ adding }) {
     try {
       const signedIn = await api('/api/auth/code', { method: 'POST', body: { email: email.trim(), code: value } });
       const resumes = draft && signedIn.profile && !signedIn.profile.seen?.includes('onboarding');
-      if (resumes) perTab.set(SETUP_KEY, 'active');
+      if (resumes) rememberSetup('active', signedIn.me);
       else perTab.remove(SETUP_KEY);
       if (resumes || !NEXT || !signedIn.me || signedIn.me.onboarding === 'full') return location.reload();
       setClockPref(signedIn.profile.clock);
@@ -217,7 +223,7 @@ function SignIn({ adding }) {
       startDraft();
       account.set({ status: 'making' });
     }
-    perTab.set(SETUP_KEY, 'active');
+    rememberSetup('active');
     parts.get().signInLeaves();
     cameFromSignIn = true;
     set({ view: 'onboarding' });
@@ -495,14 +501,15 @@ async function start() {
   await Promise.all([loadProfile(), loadCampus(), loadParts()]);
   if (hasEnded) return;
   set({ me });
-  const previous = !profile.get().seen?.includes('onboarding') && perTab.get(SETUP_KEY);
+  const saved = perTab.json(SETUP_KEY);
+  const previous = me.sessionTag && saved?.tag === me.sessionTag && !profile.get().seen?.includes('onboarding') && saved.state;
   if (me.onboarding === 'full' || previous) {
     if (NEXT) navigator.serviceWorker?.register('/sw.js').catch(() => {});
     if (me.anonymous) {
       draft = {};
       if (previous === 'paused') return pauseSetup();
-      perTab.set(SETUP_KEY, 'active');
     }
+    rememberSetup('active');
     return set({ view: 'onboarding' });
   }
   perTab.remove(SETUP_KEY);

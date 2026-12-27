@@ -10,7 +10,7 @@ import { settle } from './_dom.mjs';
 
 const MADE = {
   ok: true,
-  me: { email: null, anonymous: true, onboarding: 'full' },
+  me: { email: null, anonymous: true, onboarding: 'full', sessionTag: 'anon' },
   profile: { version: 1, ...NEW_PROFILE },
   profileVersion: '"0"',
 };
@@ -1089,6 +1089,49 @@ test('a sign-in link from a backed-out setup waits for an import tapped before t
   assert.equal(s.$('#login-error').textContent, '');
 });
 
+const setupTab = () => ({ 'terminus.setup': sessionStorage.getItem('terminus.setup') });
+
+test('Skip saves a chosen hall with completion before leaving setup', async () => {
+  for (const search of ['?next=/app/', '']) {
+    const s = await openAccount({ search });
+    await s.tapStart();
+    await landed(s);
+    await s.campus()[0].answer(CAMPUS);
+    await s.next();
+    await s.pickHome();
+    await s.click(s.skipLink());
+    const [put] = s.puts();
+    assert.equal(put.body.home?.residence, 'PGP');
+    assert.deepEqual(put.body.seen, ['onboarding']);
+    assert.equal(s.left(), null);
+    await saved(put);
+    await pass(600);
+    if (search) assert.equal(s.left(), '/app/');
+    else assert.equal(s.heading(), null);
+    if (s.puts()[1]) await saved(s.puts()[1], 2);
+  }
+});
+
+test('a different web session ignores both active and paused setup in the same tab', async () => {
+  const s = await openAccount();
+  await s.tapStart();
+  await landed(s);
+  const active = setupTab();
+  await atHistory(() => history.back());
+  const paused = setupTab();
+  for (const tab of [active, paused]) {
+    for (const account of [EMAIL, MADE.me]) {
+      const me = { ...account, onboarding: null, sessionTag: 'another' };
+      const again = await openAccount({ me, tab });
+      await again.reads()[0].answer(A_HOME, 200, { etag: '"4"' });
+      await again.campus()[0].answer(CAMPUS);
+      await drawn();
+      assert.equal(again.left(), '/app/');
+      assert.equal(sessionStorage.getItem('terminus.setup'), null);
+    }
+  }
+});
+
 test('a new email added to a backed-out setup carries on with setup, with no Back to the form', async () => {
   for (const search of ['?next=/app/', '']) {
     const s = await openAccount({ search });
@@ -1101,10 +1144,10 @@ test('a new email added to a backed-out setup carries on with setup, with no Bac
     for (let i = 0; i < s.puts().length; i++) await saved(s.puts()[i], i + 1);
     for (let i = 0; i < 3; i++) await atHistory(() => history.back());
     const home = s.puts().at(-1).body;
-    const me = { email: 'a@u.nus.edu', anonymous: false, onboarding: null };
+    const me = { ...EMAIL, sessionTag: 'signed' };
     await codeTyped(s, { ok: true, me, profile: home, profileVersion: '"3"' });
-    assert.deepEqual([s.left(), s.reloads(), sessionStorage.getItem('terminus.setup')], [null, 1, 'active']);
-    const again = await openAccount({ search, me, tab: { 'terminus.setup': 'active' } });
+    assert.deepEqual([s.left(), s.reloads()], [null, 1]);
+    const again = await openAccount({ search, me, tab: setupTab() });
     await again.reads()[0].answer(home, 200, { etag: '"3"' });
     await again.campus()[0].answer(CAMPUS);
     await drawn();
@@ -1143,13 +1186,33 @@ test('a clock choice alone is not setup to resume, before a reload or after', as
   await saved(s.puts()[0]);
   for (let i = 0; i < 2; i++) await atHistory(() => history.back());
   assert.equal(s.$('.signin-alt .link-btn').textContent, 'Use terminus in this browser only');
+
+  const again = await openAccount({ me: { ...MADE.me, onboarding: null }, tab: setupTab() });
+  await again.reads()[0].answer(s.puts()[0].body, 200, { etag: '"1"' });
+  await again.campus()[0].answer(CAMPUS);
+  await drawn();
+  assert.equal(again.$('.signin-alt .link-btn').textContent, 'Use terminus in this browser only');
+  await again.tapStart();
+  assert.equal(clock24().checked, true);
+  assert.equal(again.accounts().length, 0);
 });
 
-test('an email account doing first setup has no Back to anonymous sign-in', async () => {
-  const s = await openAccount({ me: { ...EMAIL, onboarding: 'full' } });
+test('first email setup has no Back to sign-in and survives a reload after saving home', async () => {
+  const me = { ...EMAIL, sessionTag: 'signed' };
+  const s = await openAccount({ me: { ...me, onboarding: 'full' } });
   await s.reads()[0].answer(MADE.profile, 200, { etag: '"0"' });
   await s.campus()[0].answer(CAMPUS);
   await drawn();
   assert.equal(s.heading(), 'Welcome to terminus');
   assert.equal(s.$('.ob-back'), null);
+  await s.next();
+  await s.pickHome();
+  await s.next();
+  await saved(s.puts()[0]);
+  const again = await openAccount({ me, tab: setupTab() });
+  await again.reads()[0].answer(s.puts()[0].body, 200, { etag: '"1"' });
+  await again.campus()[0].answer(CAMPUS);
+  await drawn();
+  assert.equal(again.heading(), 'Welcome to terminus');
+  assert.equal(again.$('.ob-back'), null);
 });

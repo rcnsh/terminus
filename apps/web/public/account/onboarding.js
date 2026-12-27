@@ -154,6 +154,7 @@ export function Onboarding({ onDone, draft, onBack, account = { status: 'ready' 
   const [needing, setNeeding] = useState(0);
   const [isLong, setLong] = useState(false);
   const ending = useRef(false);
+  const pendingHome = useRef(null);
   const page = useRef(null);
   const section = useRef(null);
   const stepped = useRef(null);
@@ -193,7 +194,11 @@ export function Onboarding({ onDone, draft, onBack, account = { status: 'ready' 
       showStepInHistory();
       throw err;
     }
-    const save = saveNow((x) => (x.seen = [...new Set([...(x.seen ?? []), 'onboarding'])])).then(
+    const home = pendingHome.current;
+    const save = saveNow((x) => {
+      home?.(x);
+      x.seen = [...new Set([...(x.seen ?? []), 'onboarding'])];
+    }).then(
       () => null,
       (err) => {
         dropTiming('onboarding_first_card');
@@ -216,7 +221,12 @@ export function Onboarding({ onDone, draft, onBack, account = { status: 'ready' 
     onDone(failed && (failed.status ? t('Not saved. {0}', failed.message) : t('Not saved. Check your connection.')));
   };
 
+  const saveHomeOnBack = () => {
+    if (draft && pendingHome.current) saveSoon(pendingHome.current);
+  };
+
   const go = (to, d) => {
+    if (d < 0) saveHomeOnBack();
     stepped.current = { d, buttons: buttonsOf(page.current), hadBack: Boolean(onBack) || shownStep.current > 0 };
     stepLeaves(page.current, d, !onBack && to === 0);
     justStepped.current = true;
@@ -228,7 +238,10 @@ export function Onboarding({ onDone, draft, onBack, account = { status: 'ready' 
   const showStepInHistory = () => {
     const to = stepInHistory();
     if (ending.current) return;
-    if (onBack && !history.state?.setupFirst) return onBack();
+    if (onBack && !history.state?.setupFirst) {
+      saveHomeOnBack();
+      return onBack();
+    }
     if (to === shownStep.current) return;
     if (to > shownStep.current) history.go(shownStep.current - to);
     else go(to, -1);
@@ -245,6 +258,7 @@ export function Onboarding({ onDone, draft, onBack, account = { status: 'ready' 
   };
 
   const nav = {
+    pendingHome,
     next: async (work) => {
       if (work) await work();
       if (ending.current || shownStep.current !== n) return;
@@ -550,11 +564,6 @@ function Home({ nav }) {
   useLayoutEffect(() => {
     if (nav.draft) nav.draft.home = { stop, walk, picked, pickedHere, mode };
   }, [stop, walk, picked, pickedHere, mode]);
-  const choice = useRef(null);
-  useEffect(() => {
-    if (nav.draft && !previous) nav.draft.homeSaved ??= choice.current.key;
-    return () => nav.draft && nav.draft.homeSaved !== choice.current.key && choice.current.save();
-  }, []);
   const picker = useRef(null);
   const firstMode = useRef(mode);
   useEffect(() => {
@@ -588,18 +597,19 @@ function Home({ nav }) {
   const pickedStops = asSaved ? current : picked?.stops;
   const yours = picked ? pickedStops : stop ? [stop] : [];
   const key = [picked?.code ?? '', picked ? '' : stop, walk].join();
-  choice.current = {
-    key,
-    save() {
-      if (nav.draft) nav.draft.homeSaved = key;
-      saveSoon((x) => {
-        const v = walk.trim() === '' ? NaN : Number(walk);
-        if (picked) x.home = { stops: [...pickedStops], residence: picked.code };
-        else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax), residence: null };
-        if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
-      });
-    },
+  const initial = useRef(key);
+  const applyHome = (x) => {
+    const v = walk.trim() === '' ? NaN : Number(walk);
+    if (picked) x.home = { stops: [...pickedStops], residence: picked.code };
+    else if (stop) x.home = { stops: [stop, ...current.filter((code) => code !== stop)].slice(0, stopsMax), residence: null };
+    if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
   };
+  useLayoutEffect(() => {
+    nav.pendingHome.current = initial.current === key ? null : applyHome;
+    return () => {
+      nav.pendingHome.current = null;
+    };
+  });
   return html`
     <${Heading} text=${t('Where your day starts')} sub=${t('Only your bus stops are saved.')} />
     ${
@@ -645,7 +655,7 @@ function Home({ nav }) {
       <span id="ob-walk-unit">${t('minutes')}</span>
     </div>
     <p class="hint">${t('Used when the app does not have your location.')}</p>
-    <${Actions} nav=${nav} onNext=${choice.current.save} />
+    <${Actions} nav=${nav} onNext=${() => saveSoon(applyHome)} />
   `;
 }
 
