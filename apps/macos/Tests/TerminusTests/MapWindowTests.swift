@@ -232,3 +232,120 @@ extension KeepOnMapTests {
         for name in ["stop-mark", "bus-on", "heading", "bus"] { #expect(style.image(forName: name) != nil) }
     }
 }
+
+extension KeepOnMapTests {
+    @Test func aNewerCampusRedrawsTheRoutesAndStops() async throws {
+        let (w, view, c) = try await picking()
+        defer { close(w, view, c) }
+        let source = { (id: String) in try #require(view.style?.source(withIdentifier: id) as? MLNShapeSource) }
+        let (routes, stops) = (try source("routes"), try source("stops"))
+        let drawn = { (of: MLNShapeSource, key: String) in
+            Set(of.features(matching: nil).compactMap { $0.attribute(forKey: key) as? String })
+        }
+        await until(within: 5) { drawn(routes, "svc") == ["A1", "D2"] && drawn(stops, "name") == ["E", "W"] }
+        let newer = """
+            {"stops":[{"code":"W","name":"West","lat":1.295,"lon":103.775}],
+             "routes":{"D2":{"color":"#00CC33","line":[[103.775,1.295],[103.785,1.305]]}}}
+            """
+        c.campus = try #require(CampusMap.parse(Data(newer.utf8)))
+        c.apply()
+        await until(within: 5) {
+            drawn(routes, "svc") == ["D2"] && drawn(routes, "color") == ["#00cc33"] && drawn(stops, "name") == ["West"]
+        }
+        let shape = routes.shape
+        c.campus = try #require(CampusMap.parse(Data(newer.utf8)))
+        c.apply()
+        #expect(shape != nil && routes.shape === shape, "the same campus is not drawn again")
+    }
+
+    @Test func aMapThatFailedToLoadIsTriedAgain() async throws {
+        URLProtocol.registerClass(MapServer.self)
+        let clear = {
+            for f in (try? FileManager.default.contentsOfDirectory(at: MapFiles.dir, includingPropertiesForKeys: nil)) ?? [] {
+                try? FileManager.default.removeItem(at: f)
+            }
+        }
+        clear()
+        defer {
+            URLProtocol.unregisterClass(MapServer.self)
+            clear()
+        }
+        let app = AppModel(snapshot: true)
+        let map = MapModel()
+        map.campus = try #require(CampusMap.parse(Data(Self.campus.utf8)))
+        await map.retry(app: app)
+        #expect(MapServer.asked == [], "the window's own first load has not begun")
+
+        MapServer.up = []
+        await map.open(dark: true, zh: false, app: app)
+        #expect(map.failed && map.style == nil)
+
+        MapServer.up = ["/map/style.json"]
+        await map.retry(app: app)
+        #expect(!map.failed && map.downloadFailed && !map.downloading)
+        let plain = try #require(map.style)
+        #expect(plain.lastPathComponent.contains("dark"))
+        await map.retry(app: app)
+        #expect(map.style == plain && map.downloadFailed, "a drawn map is not reloaded for nothing")
+
+        MapServer.up = ["/map/style.json", "/map/campus.pmtiles"]
+        MapServer.hold = true
+        let first = Task { await map.retry(app: app) }
+        await until(within: 5) { map.downloading }
+        MapServer.clearAsked()
+        await map.retry(app: app)
+        #expect(MapServer.asked.filter { $0 == "/map/style.json" } == [])
+        #expect(map.downloading, "one load at a time")
+        MapServer.hold = false
+        await first.value
+        #expect(!map.downloadFailed && !map.downloading && map.style.map(MapFiles.readsTiles) == true)
+
+        MapServer.clearAsked()
+        await map.retry(app: app)
+        #expect(MapServer.asked == [])
+
+        try Data("broken".utf8).write(to: try #require(MapFiles.current))
+        await map.tilesFailed(try #require(map.style))
+        #expect(map.downloadFailed && map.style.map(MapFiles.readsTiles) == false)
+        await map.retry(app: app)
+        #expect(!map.downloadFailed && map.style.map(MapFiles.readsTiles) == true)
+    }
+}
+
+private final class MapServer: URLProtocol, @unchecked Sendable {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var state = (up: Set<String>(), hold: false, asked: [String]())
+    static var up: Set<String> {
+        get { lock.withLock { state.up } }
+        set { lock.withLock { state.up = newValue } }
+    }
+    static var hold: Bool {
+        get { lock.withLock { state.hold } }
+        set { lock.withLock { state.hold = newValue } }
+    }
+    static var asked: [String] { lock.withLock { state.asked } }
+    static func clearAsked() { lock.withLock { state.asked = [] } }
+
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.path.hasPrefix("/map/") == true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let path = request.url?.path ?? ""
+        Self.lock.withLock { Self.state.asked.append(path) }
+        answer(path)
+    }
+    private func answer(_ path: String) {
+        if Self.hold {
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.02) { self.answer(path) }
+            return
+        }
+        let up = Self.up.contains(path)
+        let style =
+            #"{"version":8,"sources":{"protomaps":{"type":"vector","url":"pmtiles://https://example.com/campus.pmtiles"}},"layers":[{"id":"background","type":"background"}]}"#
+        let tiles = Data("PMTiles".utf8) + Data([3]) + Data(count: MapFiles.minTilesBytes)
+        let http = HTTPURLResponse(url: request.url!, statusCode: up ? 200 : 500, httpVersion: "HTTP/1.1", headerFields: [:])!
+        client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: path.hasSuffix(".pmtiles") ? tiles : Data(style.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
