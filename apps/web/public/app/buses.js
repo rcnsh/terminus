@@ -434,7 +434,7 @@ export function withBoard(s, got, board) {
       .filter((x) => x.quality === 'scheduled' && x.etaS != null)
       .map(on)
       .filter((x) => x.etaS > 0);
-  const left = board.board.filter((b) => !b.paid);
+  const left = [...board.board];
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const matched = s.board.map(() => null);
   const take = (test) =>
@@ -534,10 +534,12 @@ function PinnedStops({ pinned }) {
   const moved = useRef(false);
   const gone = pick != null && pick !== ADD && !pinned.includes(pick);
   const openPin = split && r.kind === 'stop' && pinned.includes(r.code) ? r.code : null;
+  const followed = useRef(null);
   useEffect(() => {
+    followed.current = openPin;
     if (openPin && chosen.get() !== openPin) chosen.set(openPin);
   }, [openPin]);
-  const index = pageOf(pinned, openPin ?? pick);
+  const index = pageOf(pinned, openPin && followed.current !== openPin ? openPin : pick);
   const at = useRef(index);
   at.current = index;
   const settle = useRef(0);
