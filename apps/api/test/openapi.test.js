@@ -41,6 +41,23 @@ test('every example in the spec fits its schema', () => {
   assert.deepEqual(bad, []);
 });
 
+test('every stop in an example has the opposite stop the campus data gives it', () => {
+  const campus = JSON.parse(fs.readFileSync(new URL('../../../fixtures/setup/campus-en.json', import.meta.url), 'utf8'));
+  const opposites = new Map(campus.stops.map((s) => [s.code, s.opposite]));
+  const said = [];
+  const walk = (node, isExample) => {
+    if (!node || typeof node !== 'object') return;
+    if (isExample && typeof node.code === 'string' && 'opposite' in node) said.push([node.code, node.opposite]);
+    for (const [k, v] of Object.entries(node)) walk(v, isExample || k === 'example' || k === 'examples');
+  };
+  walk(spec, false);
+  assert.ok(said.length > 0, 'the examples name an opposite stop');
+  assert.deepEqual(
+    said,
+    said.map(([code]) => [code, opposites.get(code)]),
+  );
+});
+
 const bodySchema = (key, status = '200') => opOf(key).op.responses[status].content['application/json'].schema;
 
 test('every golden answer fits the schema of the route it came from, with nothing the schema leaves out', () => {
@@ -406,6 +423,7 @@ const CASES = [
   ['POST /auth/verify', 303, { before: emailed, form: (w) => ({ t: w.t }) }],
   ['POST /auth/verify', 400, { form: { t: 'nope' } }],
   ['POST /auth/verify', 403, { headers: cross, form: { t: 'nope' } }],
+  ['POST /auth/verify', 429, { block: ['RL_PUBLIC'], form: { t: 'nope' } }],
   ['POST /api/auth/anon', 201, { body: { name: 'Pixel 8', platform: 'android' } }],
   ['POST /api/auth/anon', 429, { block: ['RL_ANON_IP'], body: {} }],
   ['POST /api/auth/anon', 429, { block: ['RL_ANON'], body: {}, why: 'too many for everyone' }],
