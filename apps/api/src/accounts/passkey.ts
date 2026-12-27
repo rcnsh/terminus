@@ -156,8 +156,13 @@ export async function signatureOk(
 }
 
 export async function readPasskeys(env: Env): Promise<Passkey[]> {
-  const list = await env.KV.get<Passkey[]>(PASSKEYS_KEY, 'json').catch(() => null);
-  return Array.isArray(list) ? list : [];
+  return keptPasskeys(env).catch(() => []);
+}
+
+async function keptPasskeys(env: Env): Promise<Passkey[]> {
+  const list = (await env.KV.get<Passkey[]>(PASSKEYS_KEY, 'json')) ?? [];
+  if (!Array.isArray(list)) throw new Error(`${PASSKEYS_KEY} is not a list`);
+  return list;
 }
 
 export async function handlePasskey(req: Request, url: URL, env: Env, nowMs: number, holdsToken: boolean): Promise<Response> {
@@ -190,7 +195,12 @@ export async function handlePasskey(req: Request, url: URL, env: Env, nowMs: num
       return json({ error: 'passkey not accepted' }, 403);
     if (!(await importPasskey(key, alg))) return json({ error: 'unsupported passkey type' }, 400);
     const name = typeof b?.name === 'string' ? b.name.trim().slice(0, 60) : '';
-    const list = (await readPasskeys(env)).filter((p) => p.id !== id);
+    const kept = await keptPasskeys(env).catch((err) => {
+      console.error('passkeys not read:', err instanceof Error ? err.message : String(err));
+      return null;
+    });
+    if (!kept) return json({ error: 'the passkeys already added could not be read, so nothing was changed; try again in a minute' }, 503);
+    const list = kept.filter((p) => p.id !== id);
     if (list.length >= MAX_PASSKEYS) return json({ error: 'too many passkeys; remove one first' }, 409);
     list.push({ id, rpId, alg, key, name, created: new Date(nowMs).toISOString() });
     await env.KV.put(PASSKEYS_KEY, JSON.stringify(list));

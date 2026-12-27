@@ -103,6 +103,37 @@ for (const { given: ways, reply, wrote, row } of START) {
   });
 }
 
+const ADDING = [
+  {
+    way: 'held',
+    status: 403,
+    en: 'a sign-in to that address was turned down recently, so the app cannot ask again for a few hours; your settings are kept, so add the email later',
+    zh: '最近有人拒绝了用这个邮箱登录的请求，所以应用几小时内不能再请求；你的设置会保留，请稍后再添加邮箱',
+  },
+  {
+    way: 'daySpent',
+    status: 429,
+    en: 'emails for new sign-ins are used up until 08:00; your settings are kept, so add the email after that',
+    zh: '新登录的邮件已用完，08:00 恢复；你的设置会保留，请在那之后再添加邮箱',
+  },
+];
+
+for (const { way, status, en, zh } of ADDING) {
+  test(`POST /api/auth/app/start, adding an email to an account without one, ${way}: says when to try again, not to pair`, async () => {
+    const { post, given } = await signInWorld();
+    const { body } = await post('/api/auth/anon', { name: 'Phone' });
+    await given[way]();
+    for (const [language, error] of [
+      ['en', en],
+      ['zh-CN', zh],
+    ]) {
+      const headers = { authorization: `Bearer ${body.token}`, 'accept-language': language };
+      const got = await post('/api/auth/app/start', { email: ADDRESS, name: 'Phone' }, headers);
+      assert.deepEqual([got.status, got.body], [status, { error }]);
+    }
+  });
+}
+
 const WRONG = [400, { error: 'that code did not work: check it, or use the link in the email' }];
 const GUESSED = ['INSERT wrong_codes', 'UPDATE magic_links'];
 

@@ -1692,6 +1692,35 @@ test('feedback: an account without an email is asked to sign in, and nothing is 
   assert.equal(email.sent.filter((m) => m.to === 'ops@example.test').length, 0);
 });
 
+for (const [way, spend] of [
+  ['code', (email, address) => ['/api/auth/code', { body: { email: address, code: email.lastCode() } }]],
+  ['link', (email) => ['/auth/verify', { form: { t: email.lastToken() } }]],
+])
+  test(`signing in by ${way} over another account ends the browser’s old session and its notifications, and only then`, async () => {
+    const { env, email, db } = setup();
+    const signInAs = async (address, cookie) => {
+      await call(env, '/api/auth/login', { method: 'POST', body: { email: address } });
+      const [path, sent] = spend(email, address);
+      return (await call(env, path, { method: 'POST', cookie, ...sent })).headers.get('set-cookie').split(';')[0];
+    };
+    const first = await signInAs('first@u.nus.edu');
+    const elsewhere = await signInAs('elsewhere@u.nus.edu');
+    db.exec("UPDATE sessions SET push_token = 'webpush:' || token_hash");
+    const live = async (cookie) => (await call(env, '/api/me', { cookie })).status === 200;
+    const pushes = () => db._db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE push_token IS NOT NULL').get().n;
+
+    assert.equal((await call(env, '/auth/verify', { method: 'POST', cookie: first, form: { t: 'spent' } })).status, 400);
+    assert.deepEqual([await live(first), pushes()], [true, 2], 'a link that does not work ends nothing');
+
+    db.exec('DELETE FROM inbox_mail');
+    const again = await signInAs('first@u.nus.edu', first);
+    assert.deepEqual([await live(first), await live(again), pushes()], [true, true, 2], 'the same account keeps its reminders');
+
+    const second = await signInAs('second@u.nus.edu', first);
+    assert.deepEqual([await live(first), await live(second), await live(again), await live(elsewhere)], [false, true, true, true]);
+    assert.equal(pushes(), 1);
+  });
+
 test('feedback: validated, and capped at ten a day per account', async () => {
   const { env, email } = setup();
   const cookie = await signIn(env, email);

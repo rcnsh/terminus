@@ -833,7 +833,7 @@ export function paths(): Record<string, unknown> {
           }),
           '400': errorResponse('Not an email address.'),
           '403': errorResponse(
-            'The address turned an app sign-in down in the last 6 hours (“This wasn’t me”). Pair the device from the website instead.',
+            'The address turned an app sign-in down in the last 6 hours (“This wasn’t me”). Pair the device from the website instead, or, when the request came from an account without an email, add the email later.',
           ),
           '409': errorResponse('This device is already signed in.'),
           '429': {
@@ -904,7 +904,7 @@ export function paths(): Record<string, unknown> {
             },
           }),
           '400': errorResponse(
-            'No `request` or `poll`, a wrong code (`status: pending`), too many wrong codes (`denied`), or an old request (`expired`). ' +
+            'No `request` or `poll`, a wrong code (`status: pending`), too many wrong codes or a request cancelled from the email (`denied`), or an old request (`expired`). ' +
               'After 20 wrong codes for the address in a day (UTC), every code is refused as a wrong one is (`status: pending`) until the next day; the email’s link still works.',
           ),
           '429': {
@@ -2581,6 +2581,7 @@ export function paths(): Record<string, unknown> {
           '403': errorResponse('The challenge ran out, or the passkey was not made for this site, or without verifying the user.'),
           '404': errorResponse('No operator token, or the wrong one.'),
           '409': errorResponse('Twenty passkeys are kept already.'),
+          '503': errorResponse('The passkeys kept already could not be read. Nothing was changed: try again.'),
         },
       },
     },

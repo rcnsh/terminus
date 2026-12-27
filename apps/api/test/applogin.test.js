@@ -16,7 +16,7 @@ import {
   versionBelow,
   withPins,
 } from '../src/accounts/accounts.ts';
-import { mailDevice } from '../src/accounts/applogin.ts';
+import { decide, enterCode, mailDevice } from '../src/accounts/applogin.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
 import { Trip } from '../src/push/tripdo.ts';
 import { GRAPH } from '../src/answer/graph.ts';
@@ -230,6 +230,8 @@ test("only the watch app takes an anonymous account's code: a link someone sent 
   const check = await call(env, '/api/pair/check', { method: 'POST', body: { code }, headers: phone });
   assert.equal(check.status, 400);
   assert.deepEqual(await check.json(), { error: 'that code is wrong or has expired' });
+  const inChinese = await call(env, '/api/pair/check', { method: 'POST', body: { code }, headers: { 'accept-language': 'zh-CN' } });
+  assert.deepEqual(await inChinese.json(), { error: '配对代码不对或已失效' });
   for (const headers of [phone, { 'x-terminus-client': 'android/3.11.0' }, {}]) {
     const paired = await call(env, '/api/pair', { method: 'POST', body: { code, name: 'iPhone', platform: 'ios' }, headers });
     assert.equal(paired.status, 400);
@@ -368,6 +370,35 @@ test('app sign-in: "this wasn\'t me" cancels it and stops app sign-ins to the ad
   }
   assert.equal(email.sent.length, sent, 'nothing more is emailed');
   assert.equal((await call(env, '/api/auth/app/start', { method: 'POST', body: { email: 'other@u.nus.edu', name: 'Pixel' } })).status, 201);
+});
+
+test('app sign-in: a code typed after the email cancelled the request says so, not that codes were wrong', async () => {
+  const { env, email } = setup();
+  const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
+  await call(env, '/auth/approve', { method: 'POST', form: { r: lastLink(email), n: 'none' } });
+  const enter = async (headers) => {
+    const res = await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: email.lastCode() }, headers });
+    return [res.status, await res.json()];
+  };
+  assert.deepEqual(await enter({}), [400, { status: 'denied', error: 'that request was cancelled; start again' }]);
+  assert.deepEqual(await enter({ 'accept-language': 'zh-CN' }), [400, { status: 'denied', error: '这个请求已取消，请重新开始' }]);
+});
+
+test('app sign-in: a code typed as the email decides the request gets that decision', async () => {
+  for (const [approves, expected] of [
+    [true, 'approved'],
+    [false, 'cancelled'],
+  ]) {
+    const { env, db, email } = setup();
+    const s = await (await call(env, '/api/auth/app/start', { method: 'POST', body: { email: ME, name: 'Pixel' } })).json();
+    const { batch } = db;
+    db.batch = async (list) => {
+      db.batch = batch;
+      await decide(db, lastLink(email), approves ? s.match : null, Date.now());
+      return db.batch(list);
+    };
+    assert.equal(await enterCode(db, s.request, s.poll, email.lastCode(), Date.now()), expected);
+  }
 });
 
 test('app sign-in: a wrong number does not hold the address', async () => {
@@ -605,8 +636,11 @@ test('app sign-in: five wrong codes kill the request; the code needs the poll se
     const r = await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: wrong } });
     assert.equal((await r.json()).status, 'pending');
   }
-  assert.equal((await (await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: wrong } })).json()).status, 'denied');
-  assert.equal((await (await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code } })).json()).status, 'denied');
+  for (const last of [wrong, code])
+    assert.deepEqual(await (await call(env, '/api/auth/app/code', { method: 'POST', body: { ...s, code: last } })).json(), {
+      status: 'denied',
+      error: 'too many wrong codes; start again',
+    });
   assert.equal((await (await call(env, '/api/auth/app/poll', { method: 'POST', body: s })).json()).status, 'denied');
 });
 

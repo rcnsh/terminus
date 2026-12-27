@@ -272,15 +272,16 @@ export interface Redeemed {
 
 export interface Folding {
   anonId: string | null;
+  webSession: string | null;
   removed: (userId: string) => Promise<void>;
 }
-const NOTHING_TO_FOLD: Folding = { anonId: null, removed: async () => {} };
+const NOTHING_TO_FOLD: Folding = { anonId: null, webSession: null, removed: async () => {} };
 
 export async function redeemLink(db: D1Database, token: string, nowMs: number, folding = NOTHING_TO_FOLD): Promise<Redeemed | null> {
   return spendLink(db, await hashToken(token), nowMs, folding);
 }
 
-async function spendLink(db: D1Database, hash: string, nowMs: number, { anonId, removed }: Folding): Promise<Redeemed | null> {
+async function spendLink(db: D1Database, hash: string, nowMs: number, { anonId, webSession, removed }: Folding): Promise<Redeemed | null> {
   const row = await db
     .prepare('SELECT email FROM magic_links WHERE token_hash = ? AND expires >= ?')
     .bind(hash, nowMs)
@@ -293,6 +294,7 @@ async function spendLink(db: D1Database, hash: string, nowMs: number, { anonId, 
   const spending = db.batch([
     ...claim.statements,
     sessionFor(db, tokenHash, row.email, 'web', null, nowMs, NO_CLIENT, live),
+    ...(webSession ? [endReplacedSession(db, webSession, tokenHash)] : []),
     db
       .prepare('DELETE FROM magic_links WHERE token_hash = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?) RETURNING email')
       .bind(hash, tokenHash),
@@ -310,6 +312,14 @@ async function spendLink(db: D1Database, hash: string, nowMs: number, { anonId, 
     }),
   );
   return account && { token, account };
+}
+
+function endReplacedSession(db: D1Database, old: string, made: string): D1PreparedStatement {
+  return db
+    .prepare(
+      "DELETE FROM sessions WHERE token_hash = ? AND kind = 'web' AND user_id <> (SELECT user_id FROM sessions WHERE token_hash = ?)",
+    )
+    .bind(old, made);
 }
 
 export interface Live {

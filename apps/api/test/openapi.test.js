@@ -364,6 +364,18 @@ const CASES = [
       body: (w) => w.made,
     },
   ],
+  [
+    'POST /api/admin/passkey/register',
+    503,
+    {
+      auth: 'operator',
+      before: async (w) => {
+        await passkey(w);
+        await w.env.KV.put('operator:passkeys', '{"not":"a list"}');
+      },
+      body: (w) => w.made,
+    },
+  ],
   ['POST /api/admin/passkey/register', 429, { auth: 'operator', block: ['RL_PUBLIC'], body: {} }],
   ['POST /api/admin/passkey/signin', 200, { before: signedIn, body: (w) => w.assertion }],
   ['POST /api/admin/passkey/signin', 400, { body: {} }],

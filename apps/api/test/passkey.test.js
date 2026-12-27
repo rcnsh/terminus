@@ -81,6 +81,28 @@ test('without the token, nothing is added', async () => {
   assert.equal(await env.KV.get(PASSKEYS_KEY), null);
 });
 
+test('while the kept passkeys cannot be read, adding one changes nothing and says to try again', async () => {
+  const { env, call, challenge } = setup();
+  const register = async (a) =>
+    call('/api/admin/passkey/register', { method: 'POST', token: TOKEN, body: await a.create(await challenge()) });
+  const first = await makeAuthenticator();
+  assert.equal((await register(first)).status, 201);
+  const { get } = env.KV;
+  env.KV.get = async (key, type) => {
+    if (key === PASSKEYS_KEY) throw new Error('KV is down');
+    return get.call(env.KV, key, type);
+  };
+  const second = await makeAuthenticator();
+  const res = await register(second);
+  assert.equal(res.status, 503);
+  assert.match((await res.json()).error, /nothing was changed/);
+  env.KV.get = get;
+  const kept = async () => JSON.parse(await env.KV.get(PASSKEYS_KEY)).map((p) => p.id);
+  assert.deepEqual(await kept(), [first.id]);
+  assert.equal((await register(second)).status, 201);
+  assert.deepEqual(await kept(), [first.id, second.id]);
+});
+
 test('a challenge to add a passkey checks the token first, and lists the ones kept here', async () => {
   const { call, challenge } = setup();
   const reg = (token, origin) => call('/api/admin/passkey/challenge?register=1', { token, origin });

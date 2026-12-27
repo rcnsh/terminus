@@ -250,6 +250,13 @@ export async function readCapped(req: Request, max: number): Promise<string | nu
 const DAY_SPENT =
   'emails for new sign-ins are used up until 08:00; pair this device with a code from one that is signed in, or start without an email and add it later';
 
+const DAY_SPENT_ADDING = 'emails for new sign-ins are used up until 08:00; your settings are kept, so add the email after that';
+
+const HELD =
+  'a sign-in to that address was turned down recently, so the app cannot ask again for a few hours; pair this device from the website instead';
+const HELD_ADDING =
+  'a sign-in to that address was turned down recently, so the app cannot ask again for a few hours; your settings are kept, so add the email later';
+
 const CODE_FAILED = 'that code did not work: check it, or use the link in the email';
 
 const retryAfter = (seconds = 60): Record<string, string> => ({ 'retry-after': String(seconds) });
@@ -937,13 +944,14 @@ export const ME_ROUTES: MeRoute[] = [
   },
 ];
 
-async function browserAnon(db: D1Database, req: Request, nowMs: number): Promise<string | null> {
-  const s = await authenticate(db, req, nowMs);
-  return s?.kind === 'web' && s.user.email === null ? s.user.id : null;
-}
-
 async function foldingFor(env: Env, db: D1Database, req: Request, nowMs: number): Promise<Folding> {
-  return { anonId: await browserAnon(db, req, nowMs), removed: (userId) => clearTrip(env, userId) };
+  const s = await authenticate(db, req, nowMs);
+  const web = s?.kind === 'web' ? s : null;
+  return {
+    anonId: web?.user.email === null ? web.user.id : null,
+    webSession: web?.tokenHash ?? null,
+    removed: (userId) => clearTrip(env, userId),
+  };
 }
 
 export async function handleMe(
@@ -1100,15 +1108,8 @@ export async function handleMe(
     if (started === 'cooldown')
       return json({ error: 'an email was sent to that address a moment ago; wait a minute and try again' }, 429, retryAfter());
     if (started === 'busy') return json({ error: 'sign-in is busy, try again in a minute' }, 429, retryAfter());
-    if (started === 'spent') return json({ error: DAY_SPENT }, 429, retryAfter(1));
-    if (started === 'held')
-      return json(
-        {
-          error:
-            'a sign-in to that address was turned down recently, so the app cannot ask again for a few hours; pair this device from the website instead',
-        },
-        403,
-      );
+    if (started === 'spent') return json({ error: anonUserId ? DAY_SPENT_ADDING : DAY_SPENT }, 429, retryAfter(1));
+    if (started === 'held') return json({ error: anonUserId ? HELD_ADDING : HELD }, 403);
     if ('fullForMs' in started)
       return json(
         { error: 'too many emails to that address in the last hour; try again later' },
@@ -1128,6 +1129,7 @@ export async function handleMe(
       const code = normalizePairCode(body.code);
       const entered = code ? await enterCode(db, body.request, body.poll, code, nowMs) : 'wrong';
       if (entered === 'wrong') return json({ status: 'pending', error: CODE_FAILED }, 400);
+      if (entered === 'cancelled') return json({ status: 'denied', error: 'that request was cancelled; start again' }, 400);
       if (entered !== 'approved')
         return json(
           { status: entered, error: entered === 'denied' ? 'too many wrong codes; start again' : 'that request expired; start again' },

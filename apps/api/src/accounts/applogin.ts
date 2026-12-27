@@ -169,21 +169,15 @@ ${why}`,
 
 const WAITING_REQUEST = "SELECT code_hash, code_tries FROM login_requests WHERE id = ? AND status IN ('pending', 'blocked')";
 
-export async function enterCode(
-  db: D1Database,
-  id: string,
-  poll: string,
-  code: string,
-  nowMs: number,
-): Promise<'approved' | 'wrong' | 'denied' | 'expired'> {
+export type EnteredCode = 'approved' | 'wrong' | 'denied' | 'cancelled' | 'expired';
+
+export async function enterCode(db: D1Database, id: string, poll: string, code: string, nowMs: number): Promise<EnteredCode> {
   const row = await db
-    .prepare('SELECT email, poll_hash, status, expires FROM login_requests WHERE id = ?')
+    .prepare('SELECT email, poll_hash, status, expires, code_tries FROM login_requests WHERE id = ?')
     .bind(id)
-    .first<{ email: string; poll_hash: string; status: string; expires: number }>();
+    .first<{ email: string; poll_hash: string; status: string; expires: number; code_tries: number }>();
   if (!row || row.poll_hash !== (await hashToken(poll)) || row.expires < nowMs) return 'expired';
-  if (row.status === 'approved') return 'approved';
-  if (row.status === 'denied') return 'denied';
-  if (row.status !== 'pending' && row.status !== 'blocked') return 'expired';
+  if (row.status !== 'pending' && row.status !== 'blocked') return decidedAs(row);
   const [codeHash, address] = await Promise.all([hashToken(code), hashToken(row.email)]);
   const [, tried] = await db.batch<{ status: string }>([
     countGuess(db, address, nowMs, WAITING_REQUEST, [codeHash, id, LOGIN_TTL.codeTries]),
@@ -196,8 +190,17 @@ export async function enterCode(
       )
       .bind(codeHash, ...codesLeft(address, nowMs), LOGIN_TTL.codeTries, id, LOGIN_TTL.codeTries),
   ]);
-  const status = tried.results[0]?.status ?? 'denied';
-  return status === 'approved' || status === 'denied' ? status : 'wrong';
+  const status = tried.results[0]?.status;
+  if (status) return status === 'approved' || status === 'denied' ? status : 'wrong';
+  return decidedAs(
+    await db.prepare('SELECT status, code_tries FROM login_requests WHERE id = ?').bind(id).first<{ status: string; code_tries: number }>(),
+  );
+}
+
+function decidedAs(row: { status: string; code_tries: number } | null): EnteredCode {
+  if (row?.status === 'approved') return 'approved';
+  if (row?.status !== 'denied') return 'expired';
+  return row.code_tries >= LOGIN_TTL.codeTries ? 'denied' : 'cancelled';
 }
 
 export interface Approvable {
