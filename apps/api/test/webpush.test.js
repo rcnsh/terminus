@@ -116,6 +116,18 @@ test('an app token is taken up to 2,048 characters', async () => {
   assert.equal(await pushToken(), 'x'.repeat(2048));
 });
 
+test('a subscription from a Chrome beta or a Chromium build is taken, on its own push host only', async () => {
+  const { call, cookie, pushToken } = await setup();
+  const real = (await browser()).subscription;
+  const send = async (host) => {
+    const subscription = { ...real, endpoint: `https://${host}/fcm/send/x` };
+    return (await call('/api/me/push', { method: 'POST', cookie, body: { subscription } })).status;
+  };
+  assert.equal(await send('jmt17.google.com'), 200);
+  assert.match(await pushToken(), /jmt17\.google\.com/);
+  for (const host of ['x.jmt17.google.com', 'google.com', 'permanently-removed.invalid']) assert.equal(await send(host), 400);
+});
+
 test('a bad subscription is refused, and without a VAPID key web push says it is off', async () => {
   const { env, call, cookie } = await setup();
   const bad = [{ endpoint: 'http://push.example.test/x', keys: { p256dh: 'AA', auth: 'AA' } }, { endpoint: ENDPOINT }, 'nope'];

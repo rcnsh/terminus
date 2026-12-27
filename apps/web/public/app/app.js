@@ -1212,9 +1212,12 @@ async function togglePush() {
   } catch (err) {
     push.set({
       on: false,
-      text: err.status
-        ? t("Couldn't turn on notifications. {0}", err.message)
-        : t("Couldn't turn on notifications. Try again in a minute."),
+      text:
+        err.status === 400
+          ? t("This browser can't get reminders. Try another browser.")
+          : err.status
+            ? t("Couldn't turn on notifications. {0}", err.message)
+            : t("Couldn't turn on notifications. Try again in a minute."),
       button: true,
     });
   }

@@ -293,6 +293,7 @@ window.TERMINUS_ZH = {
     '根据你的 NUSMods 课表，告诉你该搭哪一班 NUS 校园巴士、在哪个车站搭，以及什么时候出发。实时巴士时间、校园地图、Android 小组件、Mac 菜单栏应用和网页版。免费，与 NUS 无关联。',
   'The right side of the road': '在对的那一边',
   'The trip home': '回家的行程',
+  "This browser can't get reminders. Try another browser.": '这个浏览器无法接收提醒，请换一个浏览器。',
   'This browser cannot share its location.': '这个浏览器无法分享位置。',
   'This code works once, for 10 minutes.': '这个代码只能用一次，有效 10 分钟。',
   'This deletes your account, timetable, favourites and paired devices immediately. Type DELETE to confirm.':

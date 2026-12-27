@@ -7,7 +7,7 @@ import { dropTimers, pass } from './_clock.mjs';
 import { page, settle } from './_dom.mjs';
 import { memoryStorage, read, useLang } from './_web.mjs';
 
-const PROFILE = { version: 1, places: [], trips: [], pinnedStops: [], seen: [], clock: 'auto' };
+const PROFILE = { version: 1, places: [], trips: [], manual: [], pinnedStops: [], seen: [], clock: 'auto' };
 const LIVE = { ...classBus, asOf: new Date().toISOString(), card: { ...classBus.card, staleAt: null } };
 
 let frames = [];
@@ -606,7 +606,7 @@ test('setup goes on when its last save fails, saying so, and comes back while on
   slow.close();
 });
 
-async function openWithPush({ key = 'AAAA', madeWith = null } = {}) {
+async function openWithPush({ key = 'AAAA', madeWith = null, answer = null } = {}) {
   const posted = [];
   const remade = [];
   let ended = 0;
@@ -618,17 +618,18 @@ async function openWithPush({ key = 'AAAA', madeWith = null } = {}) {
   const worker = { register: async () => {}, addEventListener() {}, ready: Promise.resolve({ pushManager }) };
   Object.defineProperty(navigator, 'serviceWorker', { value: worker, configurable: true });
   globalThis.PushManager = window.PushManager = class {};
-  globalThis.Notification = window.Notification = { permission: 'granted' };
+  globalThis.Notification = window.Notification = { permission: 'granted', requestPermission: async () => 'granted' };
   globalThis.caches = window.caches = { match: async () => undefined };
   const asked = [];
   globalThis.fetch = async (path, init) => {
     if (init?.method === 'POST') posted.push(path);
     else asked.push(String(path).split('?')[0]);
     if (path === '/api/me/push/key') return Response.json({ key });
+    if (path === '/api/me/push' && answer) return answer();
     if (String(path).startsWith('/api/me/next')) return Response.json(LIVE);
     if (path === '/api/me/profile') return Response.json(PROFILE);
     if (path === '/api/campus') return Response.json(CAMPUS);
-    return Response.json({ items: [], email: 'a@u.nus.edu' });
+    return Response.json({ items: [], choices: [], keys: [], devices: [], email: 'a@u.nus.edu' });
   };
   await load('app/app.js');
   await settle(30);
@@ -644,6 +645,25 @@ test('a launch with notifications on sends its subscription again, and asks for 
   const { asked, posted, close } = await openWithPush();
   assert.deepEqual(posted, ['/api/me/push']);
   assert.deepEqual(asked.sort(), ['/api/me', '/api/me/day', '/api/me/next', '/api/me/push/key']);
+  close();
+});
+
+test('a browser whose subscription is refused is told to try another, not what the server wanted', async () => {
+  const answer = () => Response.json({ error: 'send subscription: an https endpoint' }, { status: 400 });
+  const { close } = await openWithPush({ answer });
+  location.hash = '#settings/notifications';
+  window.dispatchEvent(new window.Event('hashchange'));
+  await pass(300);
+  await settle(50);
+  await drawn();
+  document.querySelector('#notify-on').click();
+  await settle(30);
+  await drawn();
+  assert.equal(
+    document.querySelector('label[for="notify-on"] .field-sub').textContent,
+    "This browser can't get reminders. Try another browser.",
+  );
+  assert.equal(document.querySelector('#notify-on').checked, false);
   close();
 });
 

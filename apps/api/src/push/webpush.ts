@@ -63,6 +63,7 @@ export const vapidPublicKey = (env: Env) => vapid(env)?.publicKey ?? null;
 const PUSH_HOSTS = [
   /^fcm\.googleapis\.com$/,
   /^android\.googleapis\.com$/,
+  /^jmt17\.google\.com$/,
   /^updates\.push\.services\.mozilla\.com$/,
   /^([a-z0-9-]+\.)*push\.apple\.com$/,
   /^([a-z0-9-]+\.)*notify\.windows\.com$/,
