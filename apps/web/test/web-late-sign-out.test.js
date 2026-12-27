@@ -278,24 +278,26 @@ for (const [isStale, isFull] of [
     if (!isFull) assert.equal(Boolean(await W.kept('/api/me')), isStale);
   });
 
-test('a launch that finds nobody signed in starts again when another tab signs in before it has left', async () => {
-  setNow(NINE);
-  const W = world();
-  W.isTagged = true;
-  W.holdsMe = true;
-  await W.open();
-  const lookup = gate();
-  let reloads = 0;
-  Object.defineProperty(location, 'reload', { value: () => reloads++, configurable: true });
-  navigator.serviceWorker.getRegistration = async () => void (await lookup.opened);
-  for (const x of W.waiting('/api/me')) await x.reply(new Response('{}', { status: 401 }));
-  await drawn();
-  W.holdsMe = false;
-  W.who = B;
-  localStorage.setItem('terminus.account', `of ${B}+`);
-  dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `of ${B}+` }));
-  await drawn();
-  lookup.open();
-  await pass(2_000);
-  assert.deepEqual([W.left, reloads > 0], [[], true]);
-});
+for (const answer of ['told', 'refused', 'offline'])
+  test(`a launch that finds nobody signed in starts again when another tab signs in before it has left: ${answer} who it is`, async () => {
+    setNow(NINE);
+    const W = world();
+    W.isTagged = true;
+    W.holdsMe = true;
+    await W.open();
+    const lookup = gate();
+    let reloads = 0;
+    Object.defineProperty(location, 'reload', { value: () => reloads++, configurable: true });
+    navigator.serviceWorker.getRegistration = async () => void (await lookup.opened);
+    for (const x of W.waiting('/api/me')) await x.reply(new Response('{}', { status: 401 }));
+    await drawn();
+    W.holdsMe = answer !== 'told';
+    W.who = B;
+    localStorage.setItem('terminus.account', `of ${B}+`);
+    dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `of ${B}+` }));
+    await drawn();
+    for (const x of W.waiting('/api/me')) await (answer === 'refused' ? x.reply(new Response('{}', { status: 503 })) : x.fails());
+    lookup.open();
+    await pass(2_000);
+    assert.deepEqual([W.left, reloads > 0], [[], true]);
+  });

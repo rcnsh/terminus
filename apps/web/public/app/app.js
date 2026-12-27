@@ -39,7 +39,7 @@ import {
   serverNow,
   sgtDate,
   showAccountOf,
-  signedOut,
+  signedOut as leaveForSignIn,
   startTiming,
   t,
 } from '/account/dom.js';
@@ -896,7 +896,6 @@ function nowGuessed(who) {
 }
 
 function nowKnown({ who, mark }) {
-  if (areStopped) return location.reload();
   people.set(accounts, who);
   if (lateWords && !isSamePerson(lateWords.account) && toastText.get() === lateWords.said) toastText.set(null);
   lateWords = null;
@@ -1169,6 +1168,7 @@ async function showTab(event) {
 }
 
 let areStopped = false;
+const signedOut = () => leaveForSignIn().finally(() => areStopped && !isLeaving() && location.reload());
 function stopTabs() {
   if (isLive || areStopped) return;
   areStopped = true;
