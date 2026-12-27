@@ -60,7 +60,12 @@ final class AppModel {
         didSet { AppData.settings.set(try? JSONEncoder().encode(added), forKey: "addedPlaces") }
     }
 
-    private(set) var plan: NextAnswer? { didSet { restartClock() } }
+    private(set) var plan: NextAnswer? {
+        didSet {
+            if let h12 = plan?.card?.h12, h12 != oldValue?.card?.h12 { Clock.answered = h12 }
+            restartClock()
+        }
+    }
     private(set) var planKept = false
     private var otherAnswers: [Target: NextAnswer] = [:] { didSet { restartClock() } }
     var target: Target = .plan { didSet { restartClock() } }
@@ -740,7 +745,7 @@ final class AppModel {
                 Marks.ended(.startAccountReady)
                 forgetAccount()
                 newAccount = made
-                if let profile = made.profile { followLang(profile, Api(token: made.token)) }
+                if let profile = made.profile { follow(profile, Api(token: made.token)) }
                 anonymous = true
                 needsSetup = true
                 paired = true
@@ -1304,7 +1309,7 @@ final class AppModel {
         deleteError = nil
         rerun = nil
         dropSecond()
-        langSynced = false
+        profileSynced = false
         newAccount = nil
         Clock.pref = "auto"
         answers = [:]
@@ -1456,17 +1461,18 @@ final class AppModel {
         }
     }
 
-    private var langSynced = false
-    private func syncLang(_ api: Api) async {
-        let gen = session
-        guard !langSynced, let data = try? await api.profile(), gen == session,
+    private var profileSynced = false
+    private func syncProfile(_ api: Api) async {
+        let (gen, clock) = (session, Clock.pref)
+        guard !profileSynced, let data = try? await api.profile(), gen == session,
             let p = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         else { return }
-        followLang(p, api)
+        follow(p, api, takingClock: Clock.pref == clock)
     }
 
-    private func followLang(_ profile: [String: Any], _ api: Api) {
-        langSynced = true
+    private func follow(_ profile: [String: Any], _ api: Api, takingClock: Bool = true) {
+        profileSynced = true
+        if takingClock { Clock.pref = profile["clock"] as? String ?? "auto" }
         guard let mine = Lang.followAccount(profile["lang"] as? String ?? "auto") else { return }
         let gen = session
         Task {
@@ -1638,7 +1644,7 @@ final class AppModel {
         defer { land() }
         log.debug("refreshing against \(Api.base, privacy: .public)")
         let api = Api(token: token)
-        if !langSynced { Task { await syncLang(api) } }
+        if !profileSynced { Task { await syncProfile(api) } }
         let located = waiting || wantsFix(at: ServerClock.now)
         let gen = session
         let here = await whereToAskFrom(waiting: waiting, located: located, nearby: mine.nearby)

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 struct Place: Decodable, Hashable {
     let key: String
@@ -69,13 +70,14 @@ struct NextAnswer: Decodable {
         let ride: Ride?
         let gone: Bool
         let step: Step?
+        let h12: Bool?
 
         static let kinds: Set = ["class", "trip", "nearby", "rest", "arrived", "setup", "free"]
 
         enum CodingKeys: String, CodingKey {
             case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, late, goNow, note, estimate, phase, phaseText, glance,
                 line, actions, warning, nextChangeAt, remind, suggestion, notice, upcoming
-            case title, heading, remindAt, journey, ride, gone, step, fromNus, reasons
+            case title, heading, remindAt, journey, ride, gone, step, fromNus, reasons, h12
         }
 
         init(from d: Decoder) throws {
@@ -113,6 +115,7 @@ struct NextAnswer: Decodable {
             ride = try? c.decodeIfPresent(Ride.self, forKey: .ride)
             gone = (try? c.decodeIfPresent(Bool.self, forKey: .gone)) == true
             step = try? c.decodeIfPresent(Step.self, forKey: .step)
+            h12 = try? c.decodeIfPresent(Bool.self, forKey: .h12)
         }
     }
 
@@ -363,7 +366,7 @@ func campusTime(_ d: Date) -> String {
     let f = DateFormatter()
     f.locale = Lang.locale
     f.timeZone = .campus
-    f.setLocalizedDateFormatFromTemplate(usesHour12 ? "hmm" : "HHmm")
+    f.setLocalizedDateFormatFromTemplate(Clock.answered ?? usesHour12 ? "hmm" : "HHmm")
     return f.string(from: d).replacingOccurrences(of: #"([上下]午)(\d)"#, with: "$1 $2", options: .regularExpression)
 }
 
@@ -383,7 +386,16 @@ enum Clock {
     private static let key = "clock"
     static var pref: String {
         get { AppData.settings.string(forKey: key) ?? "auto" }
-        set { AppData.settings.set(["12", "24"].contains(newValue) ? newValue : "auto", forKey: key) }
+        set {
+            AppData.settings.set(["12", "24"].contains(newValue) ? newValue : "auto", forKey: key)
+            answered = nil
+        }
+    }
+
+    private static let ofAnswer = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+    static var answered: Bool? {
+        get { ofAnswer.withLock { $0 } }
+        set { ofAnswer.withLock { $0 = newValue } }
     }
 }
 
