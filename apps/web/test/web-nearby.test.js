@@ -130,6 +130,33 @@ for (const state of ['prompt', null]) {
   });
 }
 
+test('allowed once, and still reported as not decided: polls and coming back ask with the last fix, and no question comes up', async () => {
+  const { place, app } = await open({ state: 'prompt' });
+  await startPolls(app);
+  await place.arrives(fixAt(HERE));
+  await app.nearby()[0].answer(stopNamed('PGP'));
+  const asked = place.asked.length;
+  for (let i = 1; i <= 5; i++) {
+    await everyHalfMinute();
+    await app.nearby()[i].answer(stopNamed('PGP'));
+    await pass(30_000);
+  }
+  document.dispatchEvent(new Event('visibilitychange'));
+  await drawn();
+  await app.nearby()[6].answer(stopNamed('PGP'));
+  assert.deepEqual(new Set(lats(app)), new Set([HERE]));
+  assert.ok(Number(app.nearby()[6].query.acc) > 100, 'as uncertain as it is old');
+  assert.match(signs().join(), /PGP/);
+  assert.doesNotMatch(text(), /Allow location/);
+  assert.equal(place.asked.length, asked);
+
+  await app.go('now');
+  await app.go('nearby');
+  await place.fails(1);
+  assert.equal($('#tab-nearby .nb-none').textContent, ASK);
+  assert.equal(app.nearby().length, 7);
+});
+
 test('refused: only the words that ask, and nothing is sent, on opening, on a refresh or on coming back', async () => {
   const { place, app } = await open({ state: 'denied' });
   await startPolls(app);

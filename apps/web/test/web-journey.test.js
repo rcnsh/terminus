@@ -119,6 +119,8 @@ test('the road line: an estimate is about 1 min in its last minute, never "arriv
   useLang('en');
   assert.equal(J.roadWords({ live: false }, 30, 'COM3'), 'reaches COM3 in about 1 min');
   assert.equal(J.roadWords({ live: true }, 30, 'COM3'), 'arriving at COM3');
+  assert.equal(J.roadWords({ live: true }, 44, 'COM3'), 'arriving at COM3');
+  assert.equal(J.roadWords({ live: true }, 45, 'COM3'), 'reaches COM3 in 1 min', 'from the same second as the board and the apps');
   assert.equal(J.roadWords({ live: false }, 240, 'COM3'), 'reaches COM3 in about 4 min');
   assert.equal(J.roadWords({ live: true }, 240, 'COM3'), 'reaches COM3 in 4 min');
   assert.equal(J.roadWords({ live: true }, 0, 'COM3'), 'from COM3');

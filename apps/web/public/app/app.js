@@ -57,7 +57,7 @@ import {
   todayTurnsAt,
   useRedrawAt,
 } from '/account/preview.js';
-import { JourneySkeleton } from '/account/journey.js';
+import { JourneySkeleton, named } from '/account/journey.js';
 import { Band, Celestial, Horizon, useNowSky, useSkyPhase } from '/account/sky.js';
 import {
   Toast,
@@ -740,7 +740,10 @@ const NEARBY_KEEP_MS = 120_000;
 
 async function placeForNearby({ timed, opening, state, mine }) {
   if (!navigator.geolocation) return { sent: null, fresh: null };
-  if (state !== 'granted') return { sent: opening && state !== 'denied' ? await newFix() : null, fresh: null };
+  if (state !== 'granted') {
+    const found = opening && state !== 'denied' ? await newFix() : null;
+    return { sent: found ?? (state === 'prompt' && unreported === 'granted' ? lastFix : null), fresh: null };
+  }
   if (timed) return { sent: await placeSoon(), fresh: null };
   const { sent, fresh } = await placeNow();
   if (sent || !fresh || mine !== nearbyAsked) return { sent, fresh };
@@ -1499,7 +1502,7 @@ function OfflineCard({ item, step, label }) {
     const text = OFF_TODAY[step](label);
     return html`<div class="widget offline-plan"><h2 class="big">${text}</h2><${Say} text=${text} /></div>`;
   }
-  if (step === 'home') {
+  if (step === 'home' || step === 'class') {
     return html`
       <div class="widget offline-plan">
         <div class="where">${clock(item.startsAt)}</div>
@@ -1509,8 +1512,8 @@ function OfflineCard({ item, step, label }) {
     `;
   }
   const l = item.leave;
-  const how = l ? (l.svc ? t('{0} from {1}', l.svc, l.stop ?? item.fromName) : t('walk')) : null;
-  const line = step === 'leaveBy' && item.line ? item.line : null;
+  const how = l ? (l.svc ? t('{0} from {1}', named(l), l.stop ?? item.fromName) : t('walk')) : null;
+  const line = step !== 'leaveNow' && item.line ? item.line : null;
   const where = `${item.title} · ${t('starts {0}', clock(item.startsAt))}`;
   const big = line ?? (step === 'leaveBy' ? t('Leave by {0}', t('~{0}', clock(l.at))) : t('Leave now'));
   return html`
