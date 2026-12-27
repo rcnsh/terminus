@@ -319,15 +319,21 @@ enum WidgetSwap {
         return stops.first { $0.stop.code == code }
     }
 
+    private static func inForce(_ swap: Swap, now: Date) -> Bool { (0...keep).contains(now.timeIntervalSince(swap.at)) }
+
     static func active(_ stops: [NearbyStop], _ swap: Swap?, now: Date) -> Bool {
         guard let swap else { return false }
-        let age = now.timeIntervalSince(swap.at)
-        return age >= 0 && age <= keep && stops.first?.stop.code == swap.from && twin(stops)?.stop.code == swap.to
+        return inForce(swap, now: now) && stops.first?.stop.code == swap.from && twin(stops)?.stop.code == swap.to
     }
 
     static func order(_ stops: [NearbyStop], _ swap: Swap?, now: Date) -> [NearbyStop] {
         guard active(stops, swap, now: now), let twin = twin(stops), let first = stops.first else { return stops }
         return [twin, first] + stops.dropFirst().filter { $0.stop.code != twin.stop.code }
+    }
+
+    static func pressed(_ kept: Swap?, from: String, to: String, now: Date) -> Swap? {
+        let undoes = kept.map { $0.from == from && $0.to == to && inForce($0, now: now) } ?? false
+        return from == to || undoes ? nil : Swap(from: from, to: to, at: now)
     }
 
     static func offer(_ stops: [NearbyStop], _ swap: Swap?, now: Date, onScreen: Set<String>) -> NearbyStop? {

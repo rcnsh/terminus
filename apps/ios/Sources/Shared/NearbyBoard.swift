@@ -76,12 +76,12 @@ enum NearbyBoard {
     }
 
     static func redraws(
-        _ stops: [NearbyStop], fetchedAt: Date, now: Date, until: Date, minutesUntil: Date?, skew: TimeInterval = 0, max: Int = 60
+        _ stops: (Date) -> [NearbyStop], fetchedAt: Date, now: Date, until: Date, minutesUntil: Date?, skew: TimeInterval = 0, max: Int = 60
     ) -> [Date] {
         var out: [Date] = []
         var t = now
         while out.count < max {
-            let shown = stops.flatMap { buses($0, fetchedAt: fetchedAt, now: t, skew: skew) }
+            let shown = stops(t).flatMap { buses($0, fetchedAt: fetchedAt, now: t, skew: skew) }
             guard let next = redrawAt(shown, now: t, minutesUntil: minutesUntil), next < until else { break }
             out.append(next)
             t = next

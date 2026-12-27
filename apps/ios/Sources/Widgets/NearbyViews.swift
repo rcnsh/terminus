@@ -57,7 +57,7 @@ struct NearbyLayout: View {
         let sides = beside.flatMap { _ in NearbyFit.sides(width: w, height: h, sky: NearbyFit.sidesSky, newcomer: newcomer) }
         let sky = sides != nil ? NearbyFit.sidesSky : skyH
         let fit = sides ?? NearbyFit.of(width: w, height: h, sky: sky)
-        NearbySky(v: v, look: look, w: w, h: h, skyH: sky, fit: fit, beside: sides != nil ? beside : nil, newcomer: newcomer)
+        NearbySky(v: v.with(beside: sides != nil ? beside : nil), look: look, w: w, h: h, skyH: sky, fit: fit, newcomer: newcomer)
     }
 }
 
@@ -67,18 +67,18 @@ private struct NearbySky: View {
     let w: CGFloat, h: CGFloat
     let skyH: CGFloat
     let fit: NearbyFit
-    let beside: NearbyStop?
     let newcomer: Bool
 
     var body: some View {
         let sky = look.sky
         let ground = look.ground
         let buses = v.buses
+        let beside = v.beside
         let besideBuses = beside.map { v.busesAt($0) } ?? []
         let moon = w >= 300 && beside == nil ? CGPoint(x: 110, y: 20) : CGPoint(x: -100, y: -100)
         let other = beside == nil ? v.first.flatMap { WidgetSwap.offer(v.all ?? [], v.swap, now: v.now, onScreen: [$0.stop.code]) } : nil
         let area = h - skyH
-        let message = v.problem(buses + besideBuses)
+        let message = v.problem
         let narrow = w < 220
         ZStack(alignment: .topLeading) {
             SkyBackdrop(look: look, height: skyH, scale: 15 / 92, road: Road(stop: true, shuttle: false), moon: moon)
@@ -89,13 +89,13 @@ private struct NearbySky: View {
                             Text(verbatim: v.title).font(.system(size: 17, weight: .bold)).foregroundStyle(sky.ink).lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .standInHidden()
-                            HeadWords(v: v, buses: buses + besideBuses, inks: sky, walk: false).standInHidden()
+                            HeadWords(v: v, inks: sky, walk: false).standInHidden()
                             if v.refresh { RefreshButton(slot: v.slot, inks: sky, side: 24) }
                         }
                         .frame(height: 30)
                     } else {
                         HStack(spacing: 6) {
-                            HeadWords(v: v, buses: buses, inks: sky, walk: !narrow).frame(maxWidth: .infinity, alignment: .leading)
+                            HeadWords(v: v, inks: sky, walk: !narrow).frame(maxWidth: .infinity, alignment: .leading)
                                 .standInHidden()
                             if let other, let slot = v.slot, let nearest = v.all?.first, !v.standIn {
                                 NearbySwapButton(slot: slot, from: nearest.stop.code, other: other, inks: sky, side: 24)
@@ -137,16 +137,15 @@ private struct NearbySky: View {
 
 private struct HeadWords: View {
     let v: NearbyModel
-    let buses: [StopBus]
     let inks: Inks
     let walk: Bool
 
     var body: some View {
         if v.error == WidgetFace.updating {
             small(L("Updating…"), inks.muted, 12)
-        } else if let e = v.error, !buses.isEmpty {
+        } else if let e = v.error, !v.shown.isEmpty {
             small(e, inks.late, 12)
-        } else if v.old, !buses.isEmpty, let at = v.fetchedAt {
+        } else if v.old, let at = v.fetchedAt {
             small(L("Times may be old · %@", v.clock(at)), inks.late, 12)
         } else if let first = v.first {
             HStack(spacing: 0) {
@@ -205,7 +204,7 @@ private struct NearbySides: View {
             .frame(height: 18)
             if newcomer { small(stop.viaText ?? "", inks.muted, 10).frame(height: 14) }
             if shown.isEmpty {
-                small(stop.available ? L("No buses due") : L("No live data"), inks.muted, 12).padding(.top, 6)
+                small(v.empty(stop), inks.muted, 12).padding(.top, 6)
             } else {
                 ForEach(Array(shown.enumerated()), id: \.offset) { i, b in
                     if i > 0 { Rectangle().fill(inks.line).frame(height: 1) }
@@ -437,7 +436,7 @@ struct TimeText: View {
 
     var body: some View {
         Text(verbatim: v.timeText(b)).font(.system(size: size, weight: .bold)).monospacedDigit()
-            .foregroundStyle(v.old ? inks.muted : inks.ink).lineLimit(1).fixedSize()
+            .foregroundStyle(v.old && !b.first ? inks.muted : inks.ink).lineLimit(1).fixedSize()
     }
 }
 
@@ -560,7 +559,7 @@ private struct NearbyRectangular: View {
         let buses = v.buses
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: v.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
-            if let problem = v.problem(buses) {
+            if let problem = v.problem {
                 Text(verbatim: problem).font(.system(size: 14, weight: .medium)).lineLimit(2)
             } else {
                 ForEach(Array(buses.prefix(2).enumerated()), id: \.offset) { _, b in

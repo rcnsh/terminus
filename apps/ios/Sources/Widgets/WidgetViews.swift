@@ -408,7 +408,7 @@ struct BoardLayout: View {
                     }
                     let other = first.flatMap { WidgetSwap.offer(all, v.swap, now: v.now, onScreen: [$0.stop.code]) }
                     HStack(spacing: 6) {
-                        if v.old, !buses.isEmpty, let at = v.fetchedAt {
+                        if v.old, let at = v.fetchedAt {
                             small(L("Nearby") + " · " + L("Times may be old · %@", v.clock(at)), sky.late, 12, bold: true)
                         } else {
                             small(
@@ -435,11 +435,11 @@ struct BoardLayout: View {
                 }
                 .padding(.top, 8)
                 .frame(height: skyH, alignment: .topLeading)
-                if let first {
+                if first != nil {
                     if v.error == WidgetFace.updating {
                         small(L("Updating…"), ground.muted).padding(.top, 8)
-                    } else if buses.isEmpty {
-                        small(first.available ? L("No buses due") : L("No live data"), ground.muted).padding(.top, 8)
+                    } else if let problem = v.problem {
+                        small(problem, ground.muted).padding(.top, 8)
                     } else {
                         let shown = Array(buses.prefix(rows))
                         VStack(spacing: 0) {

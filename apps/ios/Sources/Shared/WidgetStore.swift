@@ -203,7 +203,7 @@ enum WidgetStore {
 
     static func swap(from: String, to: String, slot id: String) {
         var s = slot(id)
-        if s.swap?.from == from && s.swap?.to == to { s.swap = nil } else { s.swap = WidgetSwap.Swap(from: from, to: to, at: Date()) }
+        s.swap = WidgetSwap.pressed(s.swap, from: from, to: to, now: Date())
         save(s, id)
     }
 

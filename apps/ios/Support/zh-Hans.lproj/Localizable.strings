@@ -62,6 +62,7 @@
 "Offline" = "离线";
 "On the %@" = "在 %@ 上";
 "On the %@, to %@" = "在 %@ 上，去 %@";
+"Open terminus to refresh" = "打开 terminus 刷新";
 "Open terminus to sign in" = "打开 terminus 登录";
 "Pull to refresh" = "下拉刷新";
 "Sent. Open terminus on your watch." = "已发送。请在手表上打开 terminus。";
@@ -70,6 +71,7 @@
 "Starts at %@" = "%@ 开始";
 "Stopped for today" = "今天已停运";
 "Tap to refresh" = "点按以刷新";
+"Tap ↻ to refresh" = "点按 ↻ 刷新";
 "terminus is busy. Try again in a minute." = "terminus 正忙，请一分钟后再试。";
 "terminus sent something this version can't read." = "terminus 返回的内容这个版本无法读取。";
 "then %@ min" = "之后 %@ 分钟";

@@ -86,9 +86,9 @@ private let utown = stop(
 }
 
 @Test func nearbyTimelineWorksTheBusesOutAgainAtEachMoment() {
-    let moments = NearbyBoard.redraws([utown], fetchedAt: fetched, now: at(200), until: at(800), minutesUntil: nil)
+    let moments = NearbyBoard.redraws({ _ in [utown] }, fetchedAt: fetched, now: at(200), until: at(800), minutesUntil: nil)
     #expect(moments == [250, 430, 600, 720].map { at(TimeInterval($0)) })
-    #expect(NearbyBoard.redraws([utown], fetchedAt: fetched, now: fetched, until: at(3600), minutesUntil: nil, max: 2).count == 2)
+    #expect(NearbyBoard.redraws({ _ in [utown] }, fetchedAt: fetched, now: fetched, until: at(3600), minutesUntil: nil, max: 2).count == 2)
 }
 
 @Test func nearbyMinutesRoundDownAndStopFarOff() {
