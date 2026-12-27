@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { $, CARD, DAY, NINE, drawn, everyHalfMinute, fakePlace, fixAt, minutes, openApp, setNow } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { useLang, web } from './_web.mjs';
+import { MAX_FIX_ACC_M } from '../../api/src/config.ts';
 
 const { t } = await web('account/dom.js');
 test.beforeEach(() => setNow(NINE));
@@ -20,6 +21,20 @@ const open = async (options) => {
   const place = fakePlace(options);
   const app = await openApp({ place, hash: '#nearby' });
   return { place, app };
+};
+
+const NO_HOME = 'turn on location, or add a home stop in Settings';
+const answerAll = async (app, answered = 0) => {
+  const asked = app.nearby();
+  for (const x of asked.slice(answered)) {
+    if (Number(x.query.acc) > MAX_FIX_ACC_M) await x.answer({ error: NO_HOME }, { status: 400 });
+    else await x.answer(stopNamed('PGP'));
+  }
+  return asked.length;
+};
+const comeBack = async () => {
+  document.dispatchEvent(new Event('visibilitychange'));
+  await drawn();
 };
 
 const quietFor = async (app) => {
@@ -130,31 +145,55 @@ for (const state of ['prompt', null]) {
   });
 }
 
-test('allowed once, and still reported as not decided: polls and coming back ask with the last fix, and no question comes up', async () => {
+test('allowed once, and still reported as not decided: polls ask with the last fix until it is too old, then the boards stay', async () => {
   const { place, app } = await open({ state: 'prompt' });
   await startPolls(app);
   await place.arrives(fixAt(HERE));
-  await app.nearby()[0].answer(stopNamed('PGP'));
+  let answered = await answerAll(app);
   const asked = place.asked.length;
-  for (let i = 1; i <= 5; i++) {
+  for (let i = 0; i < 10; i++) {
     await everyHalfMinute();
-    await app.nearby()[i].answer(stopNamed('PGP'));
+    answered = await answerAll(app, answered);
     await pass(30_000);
+    assert.match(signs().join(), /PGP/);
   }
-  document.dispatchEvent(new Event('visibilitychange'));
-  await drawn();
-  await app.nearby()[6].answer(stopNamed('PGP'));
-  assert.deepEqual(new Set(lats(app)), new Set([HERE]));
-  assert.ok(Number(app.nearby()[6].query.acc) > 100, 'as uncertain as it is old');
+  await comeBack();
+  await answerAll(app, answered);
   assert.match(signs().join(), /PGP/);
-  assert.doesNotMatch(text(), /Allow location/);
+  assert.match(text(), /Updated 09:0/);
+  assert.doesNotMatch(text(), /Allow location|Turn on location/);
+  assert.deepEqual(new Set(lats(app)), new Set([HERE]));
+  const accs = app.nearby().map((x) => Number(x.query.acc));
+  assert.ok(accs.length > 3 && Math.max(...accs) > 100, 'as uncertain as it is old');
+  assert.ok(Math.max(...accs) <= MAX_FIX_ACC_M, `never past what the server takes: ${accs}`);
   assert.equal(place.asked.length, asked);
+
+  const sent = app.nearby().length;
+  await app.go('now');
+  await app.go('nearby');
+  await place.arrives(fixAt(FAR));
+  assert.equal(app.nearby().length, sent + 1);
+  assert.equal(lats(app).at(-1), FAR);
+  await app.nearby().at(-1).answer(stopNamed('COM3'));
+  assert.match(signs().join(), /COM3/);
 
   await app.go('now');
   await app.go('nearby');
   await place.fails(1);
   assert.equal($('#tab-nearby .nb-none').textContent, ASK);
-  assert.equal(app.nearby().length, 7);
+  assert.equal(app.nearby().length, sent + 1);
+});
+
+test('allowed once, with a fix too rough from the start: polls keep the home stop’s boards up to date', async () => {
+  const { place, app } = await open({ state: 'prompt' });
+  await startPolls(app);
+  const rough = fixAt(HERE);
+  await place.arrives({ ...rough, coords: { ...rough.coords, accuracy: 900 } });
+  await app.nearby()[0].answer(stopNamed('PGP'));
+  await everyHalfMinute();
+  assert.equal(app.nearby().length, 2);
+  await app.nearby()[1].answer(stopNamed('COM3'));
+  assert.match(signs().join(), /COM3/);
 });
 
 test('refused: only the words that ask, and nothing is sent, on opening, on a refresh or on coming back', async () => {

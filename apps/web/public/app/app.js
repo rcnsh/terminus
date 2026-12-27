@@ -116,6 +116,7 @@ import {
   isFresh,
   isKnown,
   isUsable,
+  isWornOut,
   markWaitMs,
   refreshAgain,
   slowRetryMs,
@@ -766,11 +767,14 @@ let nearbyPending = 0;
 let nearbyAt = 0;
 const NEARBY_KEEP_MS = 120_000;
 
+const wasAllowedOnce = (state) => state === 'prompt' && unreported === 'granted';
+
 async function placeForNearby({ timed, opening, state, mine }) {
   if (!navigator.geolocation) return { sent: null, fresh: null };
   if (state !== 'granted') {
     const found = opening && state !== 'denied' ? await newFix() : null;
-    return { sent: found ?? (state === 'prompt' && unreported === 'granted' ? lastFix : null), fresh: null };
+    const last = wasAllowedOnce(state) && !isWornOut(lastFix, Date.now()) ? lastFix : null;
+    return { sent: found ?? last, fresh: null };
   }
   if (timed) return { sent: await placeSoon(), fresh: null };
   const { sent, fresh } = await placeNow();
@@ -816,6 +820,7 @@ async function refreshNearby({ timed = false, opening = false } = {}) {
     nearbyFinding.set(false);
     const mayAsk = sent !== null || (await mayLocate());
     if (mine !== nearbyAsked) return;
+    if (!mayAsk && wasAllowedOnce(state) && nearby.get().stops) return;
     if (!mayAsk) return none(t('Allow location for this site to see the buses near you.'));
     const sentAt = Date.now();
     if (fresh) followNearby({ mine, sent, sentAt, fresh, show });
