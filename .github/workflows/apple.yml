@@ -95,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [one, two, rest]
+        part: [one, rest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: boot the simulator
@@ -112,13 +112,11 @@ jobs:
         id: unit
         env:
           PART: ${{ matrix.part }}
-          ONE: LateListTests EndedSignInsTests CardWaitTests MapStarTests
-          TWO: TwoSignInsTests PairInSetupTests OpeningTests AccountSwitchTests ReturnToTabsTests
+          ONE: LateListTests EndedSignInsTests CardWaitTests MapStarTests OpeningTests ReturnToTabsTests
         run: |
           case "$PART" in
             one) PICK=-only-testing NAMES=$ONE ;;
-            two) PICK=-only-testing NAMES=$TWO ;;
-            rest) PICK=-skip-testing NAMES="$ONE $TWO" ;;
+            rest) PICK=-skip-testing NAMES=$ONE ;;
             *) exit 1 ;;
           esac
           SUITES=()
