@@ -83,7 +83,7 @@ function fakeMap() {
   return map;
 }
 
-function dayFile() {
+function dayFile(lastedMs = 3_640_000) {
   const file = {
     v: 1,
     date: DATE,
@@ -105,23 +105,28 @@ function dayFile() {
     plates: ['PD1'],
     samples: [
       [0, 0, 0, 0, 0, 10],
-      [3_640_000, 0, 0, 500, 500, 600],
+      [lastedMs, 0, 0, 500, 500, 600],
     ],
     stops: [{ code: 'A', lat: 1.29, lon: 103.77, core: true }],
   };
   return new Response(new Blob([JSON.stringify(file)]).stream().pipeThrough(new CompressionStream('gzip')));
 }
 
-async function exporting(t, query) {
+function studio() {
   const w = page({ url: 'https://terminus.run/admin/#/timelapse', html: '<div id="root"></div>' });
   globalThis.Image = w.Image;
-  let hidden = false;
-  Object.defineProperty(document, 'hidden', { get: () => hidden, configurable: true });
   Object.defineProperty(document, 'fonts', { value: { load: async () => [] }, configurable: true });
   w.HTMLCanvasElement.prototype.getContext = () =>
     new Proxy({}, { get: (_, k) => () => (k === 'measureText' ? { width: 10 } : { addColorStop() {} }), set: () => true });
   globalThis.testMap = fakeMap();
   globalThis.testFrames = [];
+  return w;
+}
+
+async function exporting(t, query) {
+  studio();
+  let hidden = false;
+  Object.defineProperty(document, 'hidden', { get: () => hidden, configurable: true });
   globalThis.fetch = async (url) =>
     String(url) === '/api/timelapse/days'
       ? Response.json({ days: [{ date: DATE, closed: true, bytes: 1_000 }], recording: null })
@@ -189,4 +194,88 @@ test('an export stops with a reason when a visible map never finishes drawing', 
   await s.until(s.failed, 'the export stops');
   assert.equal(s.failed(), 'The export stopped: The map did not finish drawing a frame.');
   assert.equal(testFrames.length, kept);
+});
+
+async function reopening(t, query, days) {
+  studio();
+  const asked = [];
+  const server = { days, day: () => dayFile() };
+  globalThis.fetch = async (url) => {
+    if (String(url) === '/api/timelapse/days') return Response.json({ days: server.days, recording: null });
+    asked.push(String(url).split('/').at(-1));
+    return server.day();
+  };
+  const { Timelapse, connect } = await web(`admin/timelapse/timelapse.js?${query}`);
+  connect({ token: () => 'token', signedOut() {} });
+  const root = document.getElementById('root');
+  t.after(() => render(null, root));
+  const until = async (ok, what) => {
+    for (let i = 0; i < 400 && !ok(); i++) await settle();
+    assert.ok(ok(), `${what}: ${root.textContent.slice(-300)}`);
+  };
+  return {
+    asked,
+    server,
+    until,
+    root,
+    open: () => render(html`<${Timelapse} />`, root),
+    leave: () => render(null, root),
+    at: (grip) => root.querySelector(`[data-grip="${grip}"]`)?.getAttribute('aria-valuetext'),
+    ready: () => root.querySelector('.export button.accent')?.disabled === false,
+    said: () => root.querySelector('.timelapse > p.bad')?.textContent ?? null,
+  };
+}
+
+test('a day still recording is fetched again when the Timelapse is reopened, until it has closed', async (t) => {
+  const tl = await reopening(t, 'open-day', [{ date: DATE, closed: false, bytes: null }]);
+  tl.open();
+  await tl.until(tl.ready, 'the day is loaded');
+  await settle(10);
+  assert.equal(tl.at('to'), '09:00');
+  tl.root.querySelector('[data-grip="from"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  await settle(10);
+  assert.equal(tl.at('from'), '08:01');
+
+  tl.leave();
+  tl.server.day = () => dayFile(7_240_000);
+  tl.server.days = [{ date: DATE, closed: true, bytes: 1_000 }];
+  tl.open();
+  await tl.until(() => tl.at('to') === '10:00' && tl.ready(), 'the later buses are there');
+  await settle(10);
+  assert.equal(tl.at('from'), '08:01', 'the chosen start is kept');
+  assert.deepEqual(tl.asked, [DATE, DATE]);
+
+  tl.leave();
+  tl.open();
+  await settle(20);
+  assert.deepEqual(tl.asked, [DATE, DATE], 'a closed day does not change');
+});
+
+test('a day that failed to load is tried again when the Timelapse is reopened', async (t) => {
+  const tl = await reopening(t, 'failed-day', [{ date: DATE, closed: true, bytes: 1_000 }]);
+  tl.server.day = () => new Response('', { status: 503 });
+  tl.open();
+  await tl.until(tl.said, 'it says so');
+  assert.equal(tl.said(), `Couldn't load ${DATE}: The server answered 503.`);
+  tl.leave();
+  tl.server.day = () => dayFile();
+  tl.open();
+  await tl.until(tl.ready, 'the day is loaded');
+  assert.equal(tl.said(), null);
+  assert.deepEqual(tl.asked, [DATE, DATE]);
+});
+
+test('reopening the Timelapse during an export leaves the day being exported alone', async (t) => {
+  const tl = await reopening(t, 'export-day', [{ date: DATE, closed: false, bytes: null }]);
+  tl.open();
+  await tl.until(tl.ready, 'the day is loaded');
+  await settle(10);
+  tl.root.querySelector('.export button.accent').click();
+  await tl.until(() => testFrames.length >= 5, 'the export is under way');
+  tl.leave();
+  tl.open();
+  await settle(20);
+  assert.deepEqual(tl.asked, [DATE]);
+  [...tl.root.querySelectorAll('.job button')].find((b) => b.textContent === 'Cancel').click();
+  await tl.until(() => /Cancelled/.test(tl.root.textContent), 'it stops');
 });

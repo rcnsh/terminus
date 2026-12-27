@@ -16,7 +16,18 @@ const THEMES = {
   light: { paper: '#fafaf9', ink: '#1c1917', muted: '#6b6560', casing: '#ffffff' },
 };
 
-const EMPTY = { days: null, recording: null, date: '', day: null, loading: false, scrub: 0, playing: false, job: null, note: '' };
+const EMPTY = {
+  days: null,
+  recording: null,
+  date: '',
+  day: null,
+  stale: false,
+  loading: false,
+  scrub: 0,
+  playing: false,
+  job: null,
+  note: '',
+};
 
 const view = store({
   ...EMPTY,
@@ -66,15 +77,23 @@ async function loadDays() {
     if (!res) return;
     const { days, recording } = await res.json();
     view.set((v) => ({ ...v, days, recording, note: '' }));
-    if (days.length && !view.get().date) await pick(days[0].date);
+    const { date, stale, loading, job } = view.get();
+    if (days.length && !date) await pick(days[0].date);
+    else if (stale && !loading && !job?.running) await fetchDay(date);
   } catch (err) {
     view.set((v) => ({ ...v, note: err.message }));
   }
 }
 
 async function pick(date) {
+  view.set((v) => ({ ...v, date, day: null, scrub: 0, from: null, to: null }));
+  await fetchDay(date);
+}
+
+async function fetchDay(date) {
   const mine = ++picks;
-  view.set((v) => ({ ...v, date, day: null, loading: true, note: '', scrub: 0, from: null, to: null, playing: false }));
+  const open = !view.get().days?.find((d) => d.date === date)?.closed;
+  view.set((v) => ({ ...v, stale: true, loading: true, note: '', playing: false }));
   try {
     const res = await api(`/api/timelapse/days/${date}`);
     if (!res) return;
@@ -84,6 +103,7 @@ async function pick(date) {
     view.set((v) => ({ ...v, day, loading: false }));
     await setUp();
     await preview();
+    if (mine === picks) view.set((v) => ({ ...v, stale: open }));
   } catch (err) {
     if (mine === picks) view.set((v) => ({ ...v, loading: false, note: `Couldn't load ${date}: ${err.message}` }));
   }
@@ -793,7 +813,7 @@ function Studio() {
         <strong>${r ? `${v.seconds} s video of ${clockAt(r.a)} to ${clockAt(r.b)}` : v.day ? 'Nothing recorded to export' : 'Choose a day'}</strong>
         <span class="hint">${`${w} × ${h} · ${count(Math.round(v.seconds * FPS))} frames at ${FPS} a second${faster > 1 ? ` · ${count(faster)} times faster than real time` : ''}`}</span>
       </div>
-      ${busy ? null : html`<button class="btn accent" type="button" disabled=${v.preparing || !r || !v.day} onClick=${exportVideo}>Export the video</button>`}
+      ${busy ? null : html`<button class="btn accent" type="button" disabled=${v.loading || v.preparing || !r || !v.day} onClick=${exportVideo}>Export the video</button>`}
       <${Progress} job=${v.job} />
     </div>
   `;
