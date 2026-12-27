@@ -57,14 +57,14 @@ test('each page asks for every module it starts with at once (modulepreload), an
 });
 
 function lazyImportsOf(file) {
-  return [...read(file).matchAll(/\bimport\((['"])([^'"]+)\1\)/g)].map((m) =>
+  return [...read(file).matchAll(/\bimport(?:Again)?\((['"])([^'"]+)\1\)/g)].map((m) =>
     m[2].startsWith('/') ? m[2] : path.posix.join(path.posix.dirname(file), m[2]),
   );
 }
 
 test('Settings asks for all its modules at once, not one level at a time', () => {
   for (const [entry, parts] of [
-    ['/app/app.js', ['/account/settings.js']],
+    ['/app/app.js', ['/account/settings.js', '/account/settings-pages.js']],
     ['/account/app.js', ['/account/settings.js', '/account/onboarding.js']],
   ]) {
     const loaded = new Set([entry, ...startupModules(entry)]);
@@ -76,6 +76,12 @@ test('Settings asks for all its modules at once, not one level at a time', () =>
       entry,
     );
   }
+});
+
+test('neither half of Settings imports the other, so each can be asked for again at a new address', () => {
+  const [settings, pages] = ['/account/settings.js', '/account/settings-pages.js'];
+  assert.ok(!startupModules(settings).includes(pages));
+  assert.ok(!startupModules(pages).includes(settings));
 });
 
 test('only app/map-files.js names the versions of the map libraries', () => {

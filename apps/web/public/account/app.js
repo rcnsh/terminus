@@ -47,8 +47,8 @@ function loadParts() {
     import('./search-box.js'),
     import('./search.js'),
     import('../assets/motion.js'),
-  ]).then(([s, o]) => {
-    parts.set({ Settings: s.Settings, Onboarding: o.Onboarding, signInLeaves: o.signInLeaves });
+  ]).then(([s, o, pages]) => {
+    parts.set({ Settings: s.Settings, pages, Onboarding: o.Onboarding, signInLeaves: o.signInLeaves });
   });
   loading.catch(() => (loading = null));
   return loading;
@@ -104,23 +104,21 @@ function accountMoved(shown) {
   location.reload();
 }
 
-let isAskingAgain = false;
+let meAsks = 0;
 
 async function askAgain() {
-  if (!isMeKept || isAskingAgain || hasEnded) return;
-  isAskingAgain = true;
+  if (hasEnded || !(isMeKept || (page.get().view === 'settings' && shownMe.accountTag))) return;
+  const mine = ++meAsks;
   const was = shownMe;
   try {
     const { data: me, isKept } = await apiTagged('/api/me');
-    if (isKept || !isMeKept) return;
+    if (isKept || mine !== meAsks || was !== shownMe) return;
     if (!isSameAccount(was, me)) return accountMoved('');
     isMeKept = false;
     if (page.get().me) set({ me });
     else showMe(me);
   } catch (err) {
     if (err.status === 401) await sessionEnded();
-  } finally {
-    isAskingAgain = false;
   }
 }
 window.addEventListener('online', askAgain);
@@ -489,7 +487,7 @@ function AccountPage() {
   if (view === 'ended')
     return html`<p class="hint">${t('You’re signed out.')} <button type="button" class="link-btn" onClick=${() => location.reload()}>${t('Sign in again')}</button></p>`;
   if (view === 'error') return html`<p class="hint">${t('Something went wrong. {0}', error)}</p>`;
-  const { Onboarding, Settings } = p ?? {};
+  const { Onboarding, Settings, pages } = p ?? {};
   if (view === 'signin') return html`<${SignIn} adding=${false} /><${Toast} />`;
   if (!p) return null;
   if (view === 'onboarding')
@@ -497,7 +495,7 @@ function AccountPage() {
   return html`
     ${adding && html`<${SignIn} adding=${true} />`}
     <div id="app" hidden=${adding}>
-      <${Settings} me=${me} side=${html`<${Preview} me=${me} />`} Peek=${Peek} onAddEmail=${startAdding} onSignOut=${signOut} />
+      <${Settings} me=${me} pages=${pages} onImported=${askAgain} side=${html`<${Preview} me=${me} />`} Peek=${Peek} onAddEmail=${startAdding} onSignOut=${signOut} />
     </div>
     <${Toast} />
   `;

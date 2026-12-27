@@ -928,6 +928,20 @@ async function askWho() {
   showAgain(hadProfile);
 }
 
+let whoReads = 0;
+async function askWhoAgain() {
+  const mine = ++whoReads;
+  if (!isLive || !me.get()?.accountTag || unsureFrom !== null) return;
+  const isStill = stillAsking();
+  try {
+    const { data: who, cached } = await read('/api/me');
+    if (mine !== whoReads || !isStill() || cached !== null || !isWho(who)) return;
+    if (!isSameAccount(me.get(), who)) return void accountChanged({ isHeard: false });
+    people.set(accounts, who);
+    me.set(who);
+  } catch {}
+}
+
 async function accountChanged({ isHeard = true } = {}) {
   const mine = ++checks;
   const isOnlyChange = isHeard && checked === mine - 1;
@@ -1188,16 +1202,24 @@ function stopTabs() {
 const importFails = new Map();
 const importing = new Set();
 
+async function importAgain(path) {
+  const fails = importFails.get(path) ?? 0;
+  try {
+    return await import(fails ? `${path}?retry=${fails}` : path);
+  } catch (err) {
+    importFails.set(path, fails + 1);
+    throw err;
+  }
+}
+
 async function loadTab(mod, path) {
   if ((mod.get() && !mod.get().failed) || importing.has(path)) return;
-  const fails = importFails.get(path) ?? 0;
   importing.add(path);
   mod.set(null);
   try {
-    const found = await import(fails ? `${path}?retry=${fails}` : path);
+    const found = await importAgain(path);
     if (!areStopped) mod.set(found);
   } catch {
-    importFails.set(path, fails + 1);
     if (path === '/app/map.js') dropTiming('map_first_frame');
     else dropTiming('tab_switch', 'buses');
     mod.set({ failed: true });
@@ -1210,27 +1232,30 @@ async function openSettings() {
   const s = settings.get();
   if (s.status === 'ready') {
     reloadProfile().catch(() => {});
+    askWhoAgain();
     lists.set((n) => n + 1);
-    if (shared) s.mod.offerImport(shared);
+    if (shared) s.pages.importOffer.set(shared);
     shared = null;
     return;
   }
   if (s.status === 'loading') return;
   settings.set({ status: 'loading', mod: null });
   const account = accounts;
+  const wasLive = isLive;
   try {
     await askWho();
+    if (wasLive) askWhoAgain();
     const isHeld = profile.get() !== null;
     if (isHeld) reloadProfile().catch(() => {});
-    const [mod] = await Promise.all([
-      import('/account/settings.js'),
-      import('/account/settings-pages.js'),
+    const [mod, pages] = await Promise.all([
+      importAgain('/account/settings.js'),
+      importAgain('/account/settings-pages.js'),
       isHeld ? null : loadProfile(),
       loadCampus(),
     ]);
     if (account !== accounts || !me.get()) throw new Error('the account changed');
-    settings.set({ status: 'ready', mod });
-    if (shared) mod.offerImport(shared);
+    settings.set({ status: 'ready', mod, pages });
+    if (shared) pages.importOffer.set(shared);
     shared = null;
   } catch (err) {
     const isAnother = account !== accounts;
@@ -1967,7 +1992,7 @@ function SettingsArea() {
   if (s.status !== 'ready' || !p) return html`<${SettingsSkeleton} />`;
   const Settings = s.mod.Settings;
   const canNotify = pushable && !(iPhone && !standalone);
-  return html`<${Settings} me=${who} inApp sky Notify=${canNotify ? Notify : null} notifyOn=${notify.on} />`;
+  return html`<${Settings} me=${who} pages=${s.pages} onImported=${askWhoAgain} inApp sky Notify=${canNotify ? Notify : null} notifyOn=${notify.on} />`;
 }
 
 const TABBAR = [
@@ -2201,12 +2226,14 @@ async function start() {
   document.addEventListener('visibilitychange', () => nowShown() && refresh({ timed: true, back: true }));
   setInterval(() => nearbyShown() && refreshNearby({ timed: true }), REFRESH_MS);
   document.addEventListener('visibilitychange', () => nearbyShown() && refreshNearby());
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && tab.get() === 'settings' && askWhoAgain());
   window.addEventListener('online', () => {
     askWho().catch(() => {});
     if (nowShown()) refresh();
     if (nearbyShown()) refreshNearby();
     if (tab.get() === 'map' && mapModule.get()?.failed) loadTab(mapModule, '/app/map.js');
     if (tab.get() === 'buses' && busesModule.get()?.failed) loadTab(busesModule, '/app/buses.js');
+    if (tab.get() === 'settings' && settings.get().status === 'failed') openSettings();
   });
 }
 

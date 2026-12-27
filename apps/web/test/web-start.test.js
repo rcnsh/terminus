@@ -1295,8 +1295,8 @@ test('the account page reloads when another tab shows the browser on another acc
   await settle(20);
   assert.deepEqual(
     [s.of('/api/me').length, s.reloads()],
-    [1, 0],
-    'the same account in another tab, or coming back to this one, asks nothing',
+    [2, 0],
+    'coming back to this tab asks once, and the same account in another tab asks nothing',
   );
   await otherTabShows('second+');
   assert.equal(s.reloads(), 1);
