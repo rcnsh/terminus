@@ -276,7 +276,7 @@ export function Trips() {
 
   return html`
     <div class="trips">
-      <${Group} title=${t('Where you live')} hint=${t('Only your stops are saved.')}>
+      <${Group} title=${t('Where you live')}>
         <${Field} id="residence" label=${t('Residence')} sub=${picking ? '' : t('Your stops: {0}.', now.map(stopName).join(', '))}>
           <select
             id="residence"
@@ -325,7 +325,7 @@ export function Trips() {
         </div>
       <//>
 
-      <${Group} title=${t('Your day')} hint=${t('Outside these hours, you see your next class instead of a bus.')}>
+      <${Group} title=${t('Your day')} hint=${t("Outside these hours, you see your next class, or the way home if you're still on campus.")}>
         <${Field} id="day-start" label=${t('Show buses between')}>
           <span class="unit">
             <input id="day-start" type="time" value=${hhmm(p.dayStartMin ?? 360)} onChange=${dayTime('dayStartMin')} />

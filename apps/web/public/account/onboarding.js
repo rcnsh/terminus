@@ -592,7 +592,7 @@ function Home({ nav }) {
     };
   });
   return html`
-    <${Heading} text=${t('Where do you live?')} sub=${t('Only your bus stops are saved.')} />
+    <${Heading} text=${t('Where do you live?')} />
     <div>${
       c
         ? html`<div role="radiogroup" aria-label=${t('Where you live')} onKeyDown=${arrowKeys}>
