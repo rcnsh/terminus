@@ -56,7 +56,6 @@ const IPHONE_SLIDES = [
   {
     file: '5-on-the-bus',
     sky: 'night',
-    hide: { y: 2045, h: 70, colour: '#fafaf9' },
     en: { head: 'With you|{all the way}', sub: 'On the bus: the next stop, and when you’ll get there.' },
     zh: { head: '上车以后，|{一路}都在身边', sub: '在车上：下一站是哪里，什么时候到。' },
   },
@@ -252,11 +251,7 @@ function page(index, lang) {
   const phones = SLIDES.map((s, i) => {
     const shot = join(here, 'captures', DEV.dir, lang, `${s.file}.png`);
     const time = s.home ? readFileSync(join(here, 'captures', lang, `${s.file}.time`), 'utf8').trim() : '';
-    const cover =
-      s.hide && PHONE
-        ? `<div style="position:absolute;left:0;right:0;top:${s.hide.y * K}px;height:${s.hide.h * K}px;background:${s.hide.colour}"></div>`
-        : '';
-    const screen = s.home ? homeScreen(shot, time) : `<img src="${pathToFileURL(shot)}">${cover}`;
+    const screen = s.home ? homeScreen(shot, time) : `<img src="${pathToFileURL(shot)}">`;
     const left = i * W + W / 2 - SCREEN_W / 2 - BEZEL;
     const band = WATCH
       ? `<i class="strap up" style="left:${left + BEZEL + SCREEN_W * 0.11}px"></i><i class="strap down" style="left:${left + BEZEL + SCREEN_W * 0.11}px"></i>`
