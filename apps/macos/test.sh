@@ -9,11 +9,13 @@ if [ $# -gt 0 ]; then
   PARTS=$1
 else
   PARTS=$(($(sysctl -n hw.ncpu) / 2))
-  [ "$PARTS" -le 8 ] || PARTS=8
+  [ "$PARTS" -le 4 ] || PARTS=4
 fi
+JOBS=${JOBS:-$((($(sysctl -n hw.ncpu) + 1) / 2))}
+[ "$JOBS" -le 8 ] || JOBS=8
 [ "$PARTS" -ge 1 ] || PARTS=1
 
-swift build --build-tests
+swift build --build-tests --disable-index-store --jobs "$JOBS"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 swift test list --skip-build > "$OUT/all.txt"
