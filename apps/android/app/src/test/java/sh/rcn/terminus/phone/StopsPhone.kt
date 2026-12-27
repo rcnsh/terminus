@@ -1,8 +1,5 @@
-@file:Suppress("RestrictedApi")
-
 package sh.rcn.terminus.phone
 
-import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,9 +50,7 @@ internal class StopsPhone {
 
     fun close() {
         leaves()
-        val clear = ViewModel::class.java.declaredMethods.first { it.name.startsWith("clear") && it.parameterCount == 0 }
-        clear.isAccessible = true
-        clear.invoke(vm)
+        close(vm)
         Net.conns.forEach { it.disconnect() }
         Net.settle()
     }
