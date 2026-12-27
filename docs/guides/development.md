@@ -99,6 +99,12 @@ The stub serves [web files](../../apps/web/public/) directly. For a street
 background run `scripts/map-tiles.sh --dry-run` and copy the contents of
 `build/map/` into `dev/map/`. Without it only stops and routes draw.
 
+Protomaps deletes a build after about a week, and the dry run then stops
+because the locked one is gone. Run `scripts/map-tiles.sh --update` instead.
+It builds the newest map into `build/map/` and uploads nothing, but rewrites
+the lock. Undo that with `git checkout scripts/map-tiles.lock` unless you are
+[refreshing the street files](../internals/map.md#refreshing-the-street-files).
+
 ```sh
 pnpm exec playwright install chromium-headless-shell
 node apps/api/scripts/dev/shot.mjs http://localhost:8787/ /tmp/site.png --scheme dark --width 390
