@@ -164,19 +164,24 @@ services keep shorter hours.
 
 ## Errors (`error`)
 
-One row per error, counted on the dashboard's Answers page: `blob2` is the
-route of a request that failed unhandled (no query, `/api/me/devices/abc`
+Errors are counted on the dashboard's Answers page: `blob2` is the
+route of a request that failed unhandled or was answered 503 because the
+accounts database was down (no query, `/api/me/devices/abc`
 as `/api/me/devices`), `cron <step>` for a cron step that failed, `feed
 arrivals` / `feed buses` for a call to NUS that failed, or the name of a side
-task that failed (`edge cache write`). All but the requests' rows say why in
-`blob3`, credentials blanked. The dashboard's error
+task that failed (`edge cache write`). On the beta `cron feed down` is no
+failed step: it marks a cron run that found the NUS feed down. Feed, cron
+step and side task rows say why in `blob3`, cut to 160 characters.
+Credentials are blanked in the feed's and the cron's reasons, not in a side
+task's. The dashboard's error
 rate counts only the requests' errors (a route starting with `/`) against
 answers: the feed's and the cron's are left out whoever caused them, and
 the Overview warns of a cron step that failed 10 times in a week instead.
 A feed failure is written at most once in 10 minutes per feed, stop or
 service and reason, remembered in memory by each Worker isolate (so each
 isolate writes its own), and past 500 the least recently seen is
-forgotten.
+forgotten. A side task's failure is held to once in 10 minutes per name in
+the same way. Requests and cron steps write a row every time.
 
 ```sql
 SELECT blob2 AS route, blob3 AS reason, SUM(_sample_interval) AS n
@@ -300,9 +305,9 @@ website's files.
   and the place it ran only in the answer's `cf-placement` header, which the
   Worker never sees.
 
-The row is full: Analytics Engine keeps [20 doubles and 20
-blobs](https://developers.cloudflare.com/analytics/analytics-engine/limits/).
-Another number needs another kind of row.
+All 20 doubles are used and one blob, `blob20`, is left: Analytics Engine
+keeps [20 of each](https://developers.cloudflare.com/analytics/analytics-engine/limits/).
+Another timing needs another kind of row.
 
 What each covers, and which overlap (`authMs` with `d1Ms`, `gateMs` with
 `cache`, `gatedo` and `feed`), is under "Where a request's time goes" in
@@ -456,8 +461,9 @@ GROUP BY fingerprint, type, version ORDER BY n DESC
 
 ### Old address and paths (`legacy`)
 
-Each request that still uses something on its way out writes one row
-(`src/ops/legacy.ts`): `blob2` what (`address`: the old address,
+A request writes one row for each thing it uses that is on its way out
+(`src/ops/legacy.ts`), so two when it uses the old address and also an old
+path or an outdated app: `blob2` what (`address`: the old address,
 terminus.rcn.sh or the beta's; `path`: the API's paths from before 3.0;
 `outdated`: an app below `config:minClient`, answered 426), `blob3` who
 sent it (the app and version from `x-terminus-client`, `browser`, or
