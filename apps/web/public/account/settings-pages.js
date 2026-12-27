@@ -1445,7 +1445,7 @@ export function About() {
       <div class="about-text">
         <div class="about-head"><img src="/assets/mark.svg" alt="" /><strong>terminus</strong></div>
         <p>${t('terminus tells you which NUS shuttle bus to catch, from which stop, and when to leave, from your NUSMods timetable.')}</p>
-        <p class="hint">${t("terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed. Walking routes and the map use data from OpenStreetMap contributors.")}</p>
+        <p class="hint">${t("terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA's for public buses. Walking routes and the map use data from OpenStreetMap contributors.")}</p>
       </div>
       <section class="trips-group">
         <h3 class="eyebrow" id="about-links">${t('More')}</h3>

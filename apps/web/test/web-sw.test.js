@@ -42,6 +42,7 @@ test('each page asks for every module it starts with at once (modulepreload), an
     '/app/index.html',
     '/account/index.html',
     '/index.html',
+    '/pair/index.html',
     '/status/index.html',
     '/privacy/index.html',
     '/privacy/zh/index.html',

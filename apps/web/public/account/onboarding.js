@@ -646,7 +646,7 @@ function Home({ nav }) {
       <input id="ob-walk" ref=${walkBox} type="number" min=${range.min} max=${range.max} step="1" aria-describedby="ob-walk-unit" value=${walk} onInput=${(e) => setWalk(e.currentTarget.value)} />
       <span id="ob-walk-unit">${t('minutes')}</span>
     </div>
-    <p class="hint">${t('Used when the app does not have your location.')}</p>
+    <p class="hint">${t("Used when your location isn't available, and as the shortest walk to your stop when you're in your residence.")}</p>
     <${Actions} nav=${nav} onNext=${saveHome} />
   `;
 }

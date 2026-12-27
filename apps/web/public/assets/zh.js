@@ -116,8 +116,8 @@ window.TERMINUS_ZH = {
   'How to install': '如何安装',
   "I'll do this later": '稍后设置',
   'Import': '导入',
-  'Import from NUSMods once. It knows teaching weeks, recess, exams and public holidays, and sends you home in long gaps.':
-    '从 NUSMods 导入一次就行。它知道教学周、休息周、考试和公共假期，空档长的时候会叫你回家。',
+  'Import from NUSMods once a semester. It knows teaching weeks, recess, exams and public holidays, and sends you home in long gaps.':
+    '每学期从 NUSMods 导入一次。它知道教学周、休息周、考试和公共假期，空档长的时候会叫你回家。',
   'Imported 1 class for {0}.': '已导入 {0} 的 1 节课。',
   'Imported {0} classes for {1}.': '已导入 {1} 的 {0} 节课。',
   'Importing…': '正在导入…',
@@ -218,8 +218,8 @@ window.TERMINUS_ZH = {
   'On your home screen': '在你的主屏幕上',
   'One bus earlier': '提早一班',
   'Ongoing': '进行中',
-  "Only use a code you made on your own account page. Someone else's would sign this device in to their account.":
-    '只使用你在自己的账户页面上生成的代码。别人的代码会让这台设备登录到对方的账户。',
+  "Only use a code you made yourself, on your own device or account page. Someone else's would sign this device in to their account.":
+    '只使用你在自己的设备或账户页面上生成的代码。别人的代码会让这台设备登录到对方的账户。',
   'Open terminus from your Home Screen and sign in there once.': '从主屏幕打开 terminus，并在那里登录一次。',
   'Open the app': '打开应用',
   'Pair a device · terminus': '配对设备 · terminus',
@@ -312,7 +312,8 @@ window.TERMINUS_ZH = {
   'Updated {0}': '{0} 更新',
   'Use a different email': '换一个邮箱',
   'Use terminus in this browser only': '只在这个浏览器里使用 terminus',
-  'Used when the app does not have your location.': '应用没有你的位置时使用。',
+  "Used when your location isn't available, and as the shortest walk to your stop when you're in your residence.":
+    '无法获取你的位置时使用；你在宿舍时，步行到车站的时间也不会少于这个值。',
   'Version {0}.': '版本 {0}。',
   'Walk from home to that stop': '从家步行到那个车站',
   'Walking pace': '步速',
@@ -352,10 +353,10 @@ window.TERMINUS_ZH = {
   "terminus checks NUS's shuttle feed every 15 minutes. When the feed is down, bus times may be missing, and leave-by times for classes are estimates, labelled as such. Outages are on NUS's side.":
     'terminus 每 15 分钟检查一次 NUS 的校园巴士数据。数据中断时，可能没有巴士时间，上课的出发时间是估计，并会标明。中断源于 NUS 一方。',
   'terminus is an independent student project, not affiliated with NUS.': 'terminus 是一个独立的学生项目，与 NUS 没有关联。',
-  "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed.":
-    'terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据。',
-  'terminus is an independent student project by <a href="https://rcn.sh">rcnsh</a>, not affiliated with NUS. Bus times come from NUS\'s shuttle feed. Walking routes use map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.':
-    'terminus 是 <a href="https://rcn.sh">rcnsh</a> 的独立学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据。步行路线使用的地图数据 &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 贡献者。',
+  "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA's for public buses.":
+    'terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 LTA。',
+  'terminus is an independent student project by <a href="https://rcn.sh">rcnsh</a>, not affiliated with NUS. Bus times come from NUS\'s shuttle feed, and LTA\'s for public buses. Walking routes and the map use data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.':
+    'terminus 是 <a href="https://rcn.sh">rcnsh</a> 的独立学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 LTA。步行路线和地图使用的数据 &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 贡献者。',
   '1 trip recorded.': '已记录 1 次行程。',
   '{0} trips recorded.': '已记录 {0} 次行程。',
   "Whether NUS's live bus feed is answering, and recent outages.": 'NUS 的实时巴士数据是否正常，以及最近的中断。',
@@ -540,8 +541,8 @@ window.TERMINUS_ZH = {
   'Map data': '地图数据',
   'NUS Acceptable Use Policy': 'NUS 可接受使用政策',
   'More': '更多',
-  "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed. Walking routes and the map use data from OpenStreetMap contributors.":
-    'terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据。步行路线和地图使用 OpenStreetMap 贡献者的数据。',
+  "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA's for public buses. Walking routes and the map use data from OpenStreetMap contributors.":
+    'terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 LTA。步行路线和地图使用 OpenStreetMap 贡献者的数据。',
   'Use terminus in line with the NUS Acceptable Use Policy for IT Resources.': '使用 terminus 时，请遵守 NUS 的 IT 资源可接受使用政策。',
   'To UTown · starts 10:00': '去 UTown · 10:00 开始',
   'Leave in <span class="accent-small">6 min</span>': '<span class="accent-small">6 分钟</span>后出发',
@@ -594,7 +595,7 @@ window.TERMINUS_ZH = {
   'Install the app': '安装应用',
   'Android 12 or later.': '需要 Android 12 或更高版本。',
   'Open it and tap “Pair with a code instead”': '打开它，点“改用代码配对”',
-  'Or scan the QR code on the account page again.': '或者再次扫描账户页面上的二维码。',
+  'Or scan the QR code again.': '或者再次扫描二维码。',
   'Type the code above': '输入上面的代码',
   'Type the code from your other device': '输入另一台设备上的代码',
   'This link has no code': '这个链接里没有代码',
@@ -692,8 +693,8 @@ window.TERMINUS_ZH = {
   'Thanks, it’s sent': '谢谢，已发送',
   'We’ll reply to {0} if needed.': '如有需要，我们会回复到 {0}。',
   'Done': '完成',
-  'Every bus on the map': '地图上的每一辆巴士',
-  "Each shuttle that's out, on its route across campus.": '每一辆正在运行的校园巴士，都显示在它穿过校园的路线上。',
+  'Buses on the map': '地图上的巴士',
+  'Pick a service to see its buses moving along its route.': '选一条线路，就能看到它的巴士沿路线行驶。',
   "The campus map: the D2's route across NUS, with three D2 buses on it and a button for each service.":
     '校园地图：D2 穿过 NUS 的路线，路线上有三辆 D2，每条线路各有一个按钮。',
 };
