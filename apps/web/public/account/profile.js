@@ -317,8 +317,23 @@ export async function saveNow(mine) {
   }
 }
 
-const isPlacedAs = (c, u) =>
+const isInPlaceOf = (c, u) =>
   c.day === u.day && c.arriveByMin === u.arriveByMin && venueKept(c.venue) === venueKept(u.venue) && c.label.startsWith(`${u.module} @ `);
+
+const endsAs = (c, u) => (c.endMin ?? null) === (u.endMin ?? null);
+
+function carryPlaced(doc, unresolved) {
+  const placed = doc.manual ?? [];
+  const isKept = (c) => unresolved.some((u) => isInPlaceOf(c, u) && endsAs(c, u));
+  return unresolved.filter((u) => {
+    if (placed.some((c) => isInPlaceOf(c, u) && endsAs(c, u))) return false;
+    const moved = placed.find((c) => isInPlaceOf(c, u) && !isKept(c));
+    if (!moved) return true;
+    if (u.endMin) moved.endMin = u.endMin;
+    else delete moved.endMin;
+    return false;
+  });
+}
 
 export async function importTimetable(share) {
   clearTimeout(saveTimer);
@@ -333,7 +348,11 @@ export async function importTimetable(share) {
       confirmed = { doc: data.profile, etag };
       const doc = withChanges(data.profile, pending);
       profile.set(doc);
-      return { ...data, unresolved: (data.unresolved ?? []).filter((u) => !doc.manual?.some((c) => isPlacedAs(c, u))) };
+      const listed = data.unresolved ?? [];
+      const carried = structuredClone(doc);
+      const unresolved = carryPlaced(carried, listed);
+      if (spelled(carried.manual) !== spelled(doc.manual)) edit((x) => void carryPlaced(x, listed));
+      return { ...data, unresolved };
     } finally {
       if (account === accounts) importing = null;
       if (!saveTimer) sendSave().catch(() => {});

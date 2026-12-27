@@ -126,7 +126,13 @@ function Switch({ id, label, sub, checked, onChange }) {
   `;
 }
 
-export const nusmodsLink = (text) => /https?:\/\/(?:www\.)?nusmods\.com\/\S+/i.exec(text)?.[0] ?? null;
+const hasSpareBracket = (link) => link.endsWith(')') && link.split(')').length > link.split('(').length;
+
+export function nusmodsLink(text) {
+  let link = /https?:\/\/(?:www\.)?nusmods\.com\/[^\s<>"'`\]]+/i.exec(text)?.[0] ?? null;
+  while (link && (/[.,;:!?*_]$/.test(link) || hasSpareBracket(link))) link = link.slice(0, -1);
+  return link;
+}
 
 const canPaste = () => Boolean(navigator.clipboard?.readText);
 
@@ -156,7 +162,7 @@ export function LinkField({ id, value, box, canImport, isImporting, onText, onLi
         value=${value}
         readonly=${isImporting}
         onInput=${(e) => onText(e.currentTarget.value)}
-        onKeyDown=${(e) => e.key === 'Enter' && onImport()}
+        onKeyDown=${(e) => e.key === 'Enter' && !e.isComposing && canImport && !isImporting && onImport()}
         onPaste=${(e) => {
           const link = nusmodsLink(e.clipboardData?.getData('text') ?? '');
           if (!link || isImporting) return;
@@ -446,6 +452,8 @@ export function Timetable({ me }) {
   const [isNew, setIsNew] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const importing = useRef(false);
+  const shown = useRef(share);
+  shown.current = share;
   const [unresolved, setUnresolved] = useState([]);
   const shareBox = useRef(null);
   const status = useRef(null);
@@ -487,7 +495,7 @@ export function Timetable({ me }) {
       if (r.online) notes.push(r.online === 1 ? t('1 online lesson skipped.') : t('{0} online lessons skipped.', r.online));
       const hadFocus = shareBox.current?.parentNode.contains(document.activeElement);
       setMsg({ text: notes.join(' '), isDone: n > 0 });
-      setIsNew(false);
+      if (shown.current.trim() === link) setIsNew(false);
       if (hadFocus) status.current?.focus();
       setReimport(false);
       setUnresolved(r.unresolved ?? []);

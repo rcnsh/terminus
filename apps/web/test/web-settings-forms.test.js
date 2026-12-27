@@ -8,7 +8,7 @@ useLang('en');
 Element.prototype.scrollIntoView = () => {};
 
 const { html, render } = await web('assets/ui.js');
-const { Devices, LinkField, Timetable } = await web('account/settings-pages.js');
+const { Devices, LinkField, Timetable, nusmodsLink } = await web('account/settings-pages.js');
 const { campus, forgetProfile, importTimetable, profile, startProfile } = await web('account/profile.js');
 
 const LINK = 'https://nusmods.com/timetable/sem-2/share?CS2030=LEC:1';
@@ -126,6 +126,48 @@ test('a class placed by hand is not asked about again by the next import', async
   const other = { ...UNPLACED, day: 4 };
   await timetable({ manual: [placed] }, [UNPLACED, other]);
   assert.deepEqual((await importTimetable(LINK)).unresolved, [other]);
+});
+
+test('a class placed by hand keeps its stop when the next import ends it at another time', async () => {
+  const placed = { ...LESSON, day: 3, arriveByMin: 540, endMin: 600, label: 'CS2030 @ DUKENUS', venue: 'DUKENUS-01' };
+  await timetable({ manual: [placed] }, [UNPLACED]);
+  assert.deepEqual((await importTimetable(LINK)).unresolved, []);
+  await settle(10);
+  assert.deepEqual(profile.get().manual, [{ ...placed, endMin: 660 }]);
+  assert.equal(sent.filter((x) => x === 'PUT /api/me/profile').length, 1, 'and it is saved');
+});
+
+test('two classes in one slot with different ends are two: a stop for one is not taken from the other', async () => {
+  const placed = { ...LESSON, day: 3, arriveByMin: 540, endMin: 660, label: 'CS2030 @ DUKENUS', venue: 'DUKENUS-01' };
+  const longer = { ...UNPLACED, endMin: 720 };
+  await timetable({ manual: [placed] }, [longer, UNPLACED]);
+  assert.deepEqual((await importTimetable(LINK)).unresolved, [longer]);
+  assert.deepEqual(profile.get().manual, [placed]);
+});
+
+test('Enter on the saved link imports nothing until it is changed', async () => {
+  clipboard(async () => LINK);
+  await timetable({ trips: [LESSON], share: LINK });
+  const enter = async () => {
+    $('#share').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await settle(10);
+  };
+  await enter();
+  assert.equal(imports(), 0);
+  $('#share').value = `${LINK}&MA1521=LEC:1`;
+  $('#share').dispatchEvent(new Event('input', { bubbles: true }));
+  await settle(3);
+  await enter();
+  assert.equal(imports(), 1);
+});
+
+test('a link is taken out of the words and marks around it', () => {
+  for (const text of [LINK, `(${LINK})`, `[mine](${LINK}).`, `[${LINK}](${LINK})`, `<${LINK}>`, `“see” ${LINK}, ok`, `**${LINK}**`])
+    assert.equal(nusmodsLink(text), LINK, text);
+  const teaching = `${LINK}&ta=CS2100(TUT:2)`;
+  assert.equal(nusmodsLink(teaching), teaching);
+  assert.equal(nusmodsLink(`(${teaching})`), teaching);
+  assert.equal(nusmodsLink('hello'), null);
 });
 
 test('a class with no stop has a card of its own until it has one', async () => {
