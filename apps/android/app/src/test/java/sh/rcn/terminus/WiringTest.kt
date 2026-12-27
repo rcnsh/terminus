@@ -127,8 +127,9 @@ class WiringTest {
             assertTrue("$screen names $asStops as stops", asStops.isEmpty())
         }
         val classes = source("ui/Settings").substringAfter("\nprivate fun Classes(").substringBefore("\n}\n")
-        assertTrue("a class", "L.s(R.string.stop_suffix, it.placeName(t.to))" in classes)
-        assertTrue("a weekly place", "stringResource(R.string.stop_suffix, campus.placeName(place.to))" in classes)
+        assertTrue("a class", "campus?.stopLine(t.to)" in classes)
+        assertTrue("a weekly place", "Hint(campus.stopLine(place.to))" in classes)
+        assertTrue("a favourite", "Hint(campus.stopLine(p.to))" in source("ui/Settings").substringAfter("\nprivate fun Favourites("))
         assertTrue("a class in setup", "StopChip(campus?.placeName(t.to) ?: t.to)" in source("ui/Onboarding"))
     }
 }

@@ -28,7 +28,7 @@ class LanguageChangeTest {
         p.vm.unpair()
         p.vm.pair("ABC234")
         Net.settle()
-        Net.open().single { it.path == "/api/pair" }.reply.complete(Reply(400, """{"error":"验证码不对或已失效"}"""))
+        Net.open().single { it.path == "/api/pair" }.reply.complete(Reply(400, """{"error":"配对代码不对或已失效"}"""))
         Net.settle()
         assertNotNull(p.vm.state.value.pairError)
         p.vm.languageChanged()

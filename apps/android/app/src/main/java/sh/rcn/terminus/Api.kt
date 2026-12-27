@@ -1214,7 +1214,7 @@ data class Device(
                 when (platform) {
                     "android" -> "Android"
                     "mac" -> "Mac"
-                    "ios" -> "iPhone"
+                    "ios" -> if (name.startsWith("iPad")) "iPad" else "iPhone"
                     else -> null
                 }
 }
@@ -1243,6 +1243,13 @@ data class Campus(
 
     fun placeName(code: String) =
         stops.firstOrNull { it.code == code }?.name ?: destinations.firstOrNull { it.code == code && it.kind == "landmark" }?.label ?: code
+
+    fun stopLine(code: String): String {
+        val landmark = destinations.firstOrNull { it.code == code && it.kind == "landmark" }?.takeIf { stop(code) == null }
+        if (landmark != null && landmark.stops.isEmpty()) return landmark.label
+        val codes = landmark?.stops ?: listOf(code)
+        return L.s(R.string.stop_suffix, codes.joinToString(L.s(R.string.or_list), transform = ::stopName))
+    }
 
     fun stop(code: String) = stops.firstOrNull { it.code == code }
 
