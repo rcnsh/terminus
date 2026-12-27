@@ -31,7 +31,7 @@ import {
   whileLive,
   withPins,
 } from './accounts.ts';
-import { type Asked, appAddress, behindTheReply, inboxFullUntil, noteRefused, takeEmail } from './mailshare.ts';
+import { type Asked, appAddress, behindTheReply, inboxHourFull, noteRefused, takeEmail } from './mailshare.ts';
 import { m } from '../i18n.ts';
 
 export const LOGIN_TTL = {
@@ -78,15 +78,12 @@ function randomMatch(): number {
   return 10 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90);
 }
 
-const noRoom = (fullUntil: number, atMs: number): 'cooldown' | { fullForMs: number } =>
-  fullUntil > atMs ? { fullForMs: fullUntil - atMs } : 'cooldown';
-
 export async function startAppLogin(
   env: Env,
   db: D1Database,
   input: StartInput,
   origin: string,
-): Promise<Started | { fullForMs: number } | 'cooldown' | 'busy' | 'spent' | 'held'> {
+): Promise<Started | 'hour-full' | 'cooldown' | 'busy' | 'spent' | 'held'> {
   const nowMs = Date.now();
   const { email } = input;
   const inbox = inboxKey(email);
@@ -96,8 +93,8 @@ export async function startAppLogin(
     appAddress(env, db, email, inbox, hashes, nowMs),
   ]);
   if (valueOf(held)) return 'held';
-  const { blocked, room, known, day_left, full_until } = valueOf(address)!;
-  if (!room) return noRoom(full_until, nowMs);
+  const { blocked, room, known, day_left, hour_full } = valueOf(address)!;
+  if (!room) return hour_full ? 'hour-full' : 'cooldown';
   const share = known ? 'app-known' : 'app';
   if (!known && !day_left) {
     noteRefused(env, db, share, nowMs);
@@ -131,7 +128,7 @@ export async function startAppLogin(
     sends: !blocked,
   };
   const { got, at } = await takeEmail(env, db, share, asked);
-  if (got === 'cooldown') return noRoom(await inboxFullUntil(db, hashes, at), at);
+  if (got === 'cooldown') return (await inboxHourFull(db, hashes, at)) ? 'hour-full' : 'cooldown';
   if (got !== 'taken') return got === 'failed' ? 'busy' : got;
   if (!blocked) {
     const send = () => sendApproval(env, email, input.name, code, `${origin}/auth/approve?r=${link}`, origin);

@@ -838,7 +838,7 @@ export function paths(): Record<string, unknown> {
           '409': errorResponse('This device is already signed in.'),
           '429': {
             ...errorResponse(
-              'An email went to this address in the last minute, ten were asked for in the last hour (`Retry-After` then says when the next may go), too many attempts, or too many app sign-in emails this minute. Or the day’s emails for addresses with no account are used up, until 00:00 UTC: then `Retry-After` is 1, since pairing and starting without an email need no wait. Addresses with an account are still emailed.',
+              'An email went to this address in the last minute, too many attempts, or too many app sign-in emails this minute. Or, with a `Retry-After` of 1 since pairing and starting without an email need no wait: ten emails were asked for to this address in the last hour, or the day’s emails for addresses with no account are used up until 00:00 UTC (addresses with an account are still emailed).',
             ),
             headers: RETRY_AFTER,
           },

@@ -1110,12 +1110,8 @@ export async function handleMe(
     if (started === 'busy') return json({ error: 'sign-in is busy, try again in a minute' }, 429, retryAfter());
     if (started === 'spent') return json({ error: anonUserId ? DAY_SPENT_ADDING : DAY_SPENT }, 429, retryAfter(1));
     if (started === 'held') return json({ error: anonUserId ? HELD_ADDING : HELD }, 403);
-    if ('fullForMs' in started)
-      return json(
-        { error: 'too many emails to that address in the last hour; try again later' },
-        429,
-        retryAfter(Math.ceil(started.fullForMs / 1000)),
-      );
+    if (started === 'hour-full')
+      return json({ error: 'too many emails to that address in the last hour; try again later' }, 429, retryAfter(1));
     return json({ ...started, expires: new Date(started.expires).toISOString() }, 201);
   }
 

@@ -43,7 +43,7 @@ test('one inbox is sent ten emails in any hour, by the form and the apps togethe
     assert.equal(w.to().length, Math.min(i + 1, 10), `email ${i + 1}`);
   }
   const refused = await byApp(w, tagged(11));
-  assert.deepEqual([(await refused.json()).error, refused.headers.get('retry-after')], [HOUR_FULL, String(40 * 60)]);
+  assert.deepEqual([(await refused.json()).error, refused.headers.get('retry-after')], [HOUR_FULL, '1']);
   w.later(40 * MIN + HOUR - 1000);
   await byForm(w, tagged(12));
   assert.equal(w.to().length, 10, 'inside the hour');
@@ -278,7 +278,7 @@ test('an address tried ten times in an hour is told so, though none was sent, an
   w.email.send = send;
   w.later(10 * MIN);
   const full = await byApp(w, NEWCOMER);
-  assert.deepEqual([full.status, (await full.json()).error, full.headers.get('retry-after')], [429, HOUR_FULL, String(50 * 60)]);
+  assert.deepEqual([full.status, (await full.json()).error, full.headers.get('retry-after')], [429, HOUR_FULL, '1']);
   await byApp(w, KNOWN);
   const soon = await byApp(w, KNOWN);
   assert.deepEqual([(await soon.json()).error, soon.headers.get('retry-after')], [MOMENT_AGO, '60']);
