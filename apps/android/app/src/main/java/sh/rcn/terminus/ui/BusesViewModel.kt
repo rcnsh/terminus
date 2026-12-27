@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -69,7 +70,10 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     private val asked = mutableMapOf<String, Long>()
 
+    private fun left(token: String) = store.token != token
+
     private suspend fun refused(e: Exception, token: String): Boolean {
+        if (left(token)) return true
         if (e !is ApiError || e.status != 401) return false
         Session.rejected(getApplication(), token)
         return true
@@ -150,12 +154,26 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
     private var campusZh: Boolean? = null
 
     init {
+        viewModelScope.launch { Store.accountChanges.drop(1).collect { forgetAccount() } }
         viewModelScope.launch {
             MapFiles.onCampusChange({ _state.value.campus != null }, { CampusMap.parse(it).first }) { c ->
                 campusZh = L.zh
                 _state.update { it.copy(campus = c) }
             }
         }
+    }
+
+    private fun forgetAccount() {
+        asked.clear()
+        answeredAt.clear()
+        pinsTimedAt = null
+        pageTimedAt = null
+        openStop = null
+        pinShown = null
+        pinsBefore = emptyList()
+        linesAskedAt = null
+        closesOnceHidden = false
+        _state.update { BusesUi(campus = it.campus) }
     }
 
     fun loadCampus() {
@@ -184,6 +202,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         fetching(code) {
             try {
                 val board = Api(token).board(code, publicBuses)
+                if (left(token)) return@fetching
                 val got = board.copy(code = board.code.ifEmpty { code }, gotMs = ServerClock.now())
                 answered(code)
                 _state.update { s ->
@@ -232,6 +251,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         try {
             val loc = location()
             val (stops, _) = Api(token).stops(ask, loc?.latitude, loc?.longitude)
+            if (left(token)) return
             val got = ServerClock.now()
             keys.forEach(::answered)
             val byCode =
@@ -278,6 +298,7 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
         linesAskedAt = System.currentTimeMillis()
         try {
             val (lines, asOfMs) = Api(token).lines()
+            if (left(token)) return
             if (lines.values.none { it != null }) noList()
             _state.update { it.copy(outs = it.outs.listed(lines, asOfMs ?: ServerClock.now())) }
         } catch (e: CancellationException) {
@@ -299,24 +320,26 @@ class BusesViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun line(token: String, svc: String, from: String?, key: String) {
         try {
-            got(key, svc, Api(token).line(svc, from).copy(gotMs = ServerClock.now()))
+            got(token, key, svc, Api(token).line(svc, from).copy(gotMs = ServerClock.now()))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (refused(e, token)) return
             if (from != null && e is ApiError && e.status == 400) {
                 try {
-                    got(key, svc, Api(token).line(svc).copy(gotMs = ServerClock.now()))
+                    got(token, key, svc, Api(token).line(svc).copy(gotMs = ServerClock.now()))
                     return
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {}
+                if (left(token)) return
             }
             _state.update { it.copy(lineFailed = it.lineFailed + key) }
         }
     }
 
-    private fun got(key: String, svc: String, line: Line) {
+    private fun got(token: String, key: String, svc: String, line: Line) {
+        if (left(token)) return
         answered("line:$key")
         _state.update {
             it.copy(

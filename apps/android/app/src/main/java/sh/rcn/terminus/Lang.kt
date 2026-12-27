@@ -18,6 +18,7 @@ object Lang {
 
     internal const val KEY = "lang"
     private const val KEY_APPLIED = "lang_applied"
+    internal const val KEY_FOLLOWED = "lang_followed"
 
     fun pref(ctx: Context): String {
         if (Build.VERSION.SDK_INT >= 33) {
@@ -31,8 +32,13 @@ object Lang {
         return terminusPrefs(ctx).getString(KEY, AUTO) ?: AUTO
     }
 
-    fun set(ctx: Context, pref: String) {
-        terminusPrefs(ctx).edit { putString(KEY, pref) }
+    fun set(ctx: Context, pref: String) = use(ctx, pref, followed = false)
+
+    private fun use(ctx: Context, pref: String, followed: Boolean) {
+        terminusPrefs(ctx).edit {
+            putString(KEY, pref)
+            if (followed) putString(KEY_FOLLOWED, pref) else remove(KEY_FOLLOWED)
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             ctx.getSystemService(LocaleManager::class.java)?.applicationLocales =
                 if (pref == AUTO) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag(pref))
@@ -46,13 +52,19 @@ object Lang {
         if (p.getString(KEY_APPLIED, null) == lang) return false
         p.edit { putString(KEY_APPLIED, lang) }
         if (pref(ctx) == lang) return false
-        set(ctx, lang)
+        use(ctx, lang, followed = true)
         return true
     }
 
     fun applied(ctx: Context): String? = terminusPrefs(ctx).getString(KEY_APPLIED, null)
 
-    fun noteAccount(ctx: Context, lang: String) = terminusPrefs(ctx).edit { putString(KEY_APPLIED, lang) }
+    fun followed(ctx: Context): Boolean = terminusPrefs(ctx).getString(KEY_FOLLOWED, null) == pref(ctx)
+
+    fun noteAccount(ctx: Context, lang: String) =
+        terminusPrefs(ctx).edit {
+            putString(KEY_APPLIED, lang)
+            remove(KEY_FOLLOWED)
+        }
 
     private fun tag(pref: String) = if (pref == ZH) "zh-Hans" else "en"
 

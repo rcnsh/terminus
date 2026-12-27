@@ -2,6 +2,7 @@ package sh.rcn.terminus.phone
 
 import java.io.File
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -10,13 +11,17 @@ import org.junit.Test
 import sh.rcn.terminus.Campus
 import sh.rcn.terminus.CampusMap
 import sh.rcn.terminus.DeviceKind
+import sh.rcn.terminus.Lang
 import sh.rcn.terminus.R
+import sh.rcn.terminus.SaveNote
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.ui.AccountViewModel
 import sh.rcn.terminus.ui.MapViewModel
 
 class LanguageChangeTest {
+    @After fun inEnglishAgain() = TestStrings.install()
+
     @Test
     fun aFailedPairingIsForgottenWhenTheLanguageChanges() {
         val p = RealPhone()
@@ -157,5 +162,72 @@ class LanguageChangeTest {
             assertEquals(picked, p.prefs.values["lang_applied"])
             close(p.vm)
         }
+    }
+
+    private fun nextAccount(p: RealPhone): AccountViewModel {
+        Store(p.app).clear()
+        Store(p.app).startWith("B")
+        return account(p)
+    }
+
+    @Test
+    fun aLanguageFollowedFromOneAccountIsNotGivenToTheNext() {
+        val p = RealPhone()
+        account(p).reads("zh")
+        assertEquals("zh", p.prefs.values["lang"])
+        nextAccount(p).reads("auto")
+        assertEquals(emptyList<String>(), saved())
+        assertEquals("auto", p.prefs.values["lang"])
+        close(p.vm)
+    }
+
+    @Test
+    fun aLanguageChosenOnThisDeviceIsGivenToTheNextAccount() {
+        val onScreen = { p: RealPhone -> Lang.set(p.app, "en") }
+        val inTheSystem = { p: RealPhone -> p.prefs.values["lang"] = "en" }
+        for (choose in listOf(onScreen, inTheSystem)) {
+            val p = RealPhone()
+            account(p).reads("zh")
+            choose(p)
+            nextAccount(p).reads("auto")
+            assertEquals(listOf("en"), saved())
+            close(p.vm)
+        }
+    }
+
+    @Test
+    fun theLanguageAccountsShareIsAChoiceOnceItIsPickedHere() {
+        val p = RealPhone()
+        val account = account(p)
+        account.reads("zh")
+        account.setLang("zh")
+        Net.settle()
+        Net.conns.forEach { it.disconnect() }
+        Net.settle()
+        nextAccount(p).reads("auto")
+        assertEquals(listOf("zh"), saved())
+        close(p.vm)
+    }
+
+    @Test
+    fun aFavouriteWithNoRoomLeftIsSaidOnceSaved() {
+        val p = RealPhone()
+        val account = account(p)
+        account.reads("auto")
+        fun places(n: Int) = (1..n).joinToString(",", "[", "]") { """{"key":"p$it","label":"P$it","to":"S$it"}""" }
+        account.edit(tell = false) { it.addPlace("Gym", "UTOWN") }
+        Net.settle()
+        fun answer(method: String, status: Int, json: String) {
+            val c = Net.open().single { it.path == "/api/me/profile" && it.requestMethod == method }
+            c.reply.complete(Reply(status, json, headers = mapOf("etag" to "\"2\"")))
+            Net.settle()
+        }
+        answer("PUT", 412, """{"error":"changed"}""")
+        val full = """{"lang":"auto","places":${places(12)}}"""
+        answer("GET", 200, full)
+        answer("PUT", 200, full)
+        assertEquals(SaveNote.NotSaved("Not saved. Favourites are full"), account.state.value.saveNote)
+        assertEquals(12, account.state.value.profile?.places?.size)
+        close(p.vm)
     }
 }

@@ -519,7 +519,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val local = Lang.pref(app)
         val applied = Lang.applied(app)
-        if (p.lang == Lang.AUTO && local != Lang.AUTO && applied == null) {
+        if (p.lang == Lang.AUTO && local != Lang.AUTO && applied == null && !Lang.followed(app)) {
             Lang.noteAccount(app, local)
             edit(tell = false) { it.lang = local }
         } else if (p.lang == applied) {

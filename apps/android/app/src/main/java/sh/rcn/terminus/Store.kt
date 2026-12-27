@@ -12,6 +12,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlin.math.abs
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -238,9 +240,11 @@ class Store(context: Context) {
                     if (value == null) remove(KEY_TOKEN) else putString(KEY_TOKEN, encrypt(value))
                     if (value != cached) (ANSWER_KEYS + KEY_PUSH + KEY_PAUSED + KEY_ANSWERS + KEY_STEP).forEach { remove(it) }
                 }
-                if (value != cached) dayAt = null
+                val changed = value != cached
+                if (changed) dayAt = null
                 cached = value
                 loaded = true
+                if (changed) tokenChanges.value++
             }
 
     val paired: Boolean
@@ -311,6 +315,7 @@ class Store(context: Context) {
         dayAt = null
         cached = value
         loaded = true
+        tokenChanges.value++
     }
 
     fun saveAnswer(json: JSONObject, fetchedAtMs: Long, sentWith: String, askedAtMs: Long = fetchedAtMs): NextAnswer? {
@@ -509,6 +514,7 @@ class Store(context: Context) {
             prefs.forgetSession()
             cached = null
             loaded = true
+            tokenChanges.value++
             runCatching { Shortcuts.update(app, emptyList()) }
         }
 
@@ -517,6 +523,7 @@ class Store(context: Context) {
             if (!prefs.sessionFor(server, BuildConfig.SITE)) return@synchronized false
             cached = null
             loaded = false
+            tokenChanges.value++
             runCatching { Shortcuts.update(app, emptyList()) }
             true
         }
@@ -560,6 +567,10 @@ class Store(context: Context) {
         @Volatile
         internal var dayAt: Fix? = null
             private set
+
+        private val tokenChanges = MutableStateFlow(0)
+
+        val accountChanges: StateFlow<Int> = tokenChanges
 
         const val EVERY_TRIP = "*"
         const val SIGNED_OUT_REMOVED = "removed"
@@ -615,6 +626,7 @@ class Store(context: Context) {
         internal val OUTLASTS_SESSION =
             listOf(
                 Lang.KEY,
+                Lang.KEY_FOLLOWED,
                 Theme.KEY,
                 NewToNus.KEY,
                 KEY_INTENT,
