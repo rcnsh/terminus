@@ -23,6 +23,7 @@ import {
   ResidenceOptions,
   residenceFor,
   limit,
+  placeMax,
   residencesByName,
   saveNow,
   stopName,
@@ -440,7 +441,8 @@ export function Choices() {
   `;
 }
 
-const same = (a, b) => a.day === b.day && a.arriveByMin === b.arriveByMin && a.label === b.label && a.to === b.to;
+const isSlot = (a, b) => a.day === b.day && a.arriveByMin === b.arriveByMin && a.label === b.label;
+const same = (a, b) => isSlot(a, b) && a.to === b.to;
 
 export function Timetable({ me }) {
   const p = useStore(profile);
@@ -589,6 +591,36 @@ export function weeksText(weeks) {
   return t('wk {0}', runs.map(([a, b]) => (a === b ? String(a) : `${a}–${b}`)).join(zh ? '，' : ', '));
 }
 
+const sayClassChanged = () => toast(t('A class was changed on another device. Check it and try again.'), { error: true });
+
+function editClass({ c, list, nth }, change) {
+  const inSlot = (doc) => (doc[list] ?? []).filter((y) => isSlot(y, c));
+  const before = inSlot(profile.get());
+  const place = before.indexOf(before.filter((y) => same(y, c))[nth]);
+  let isMissed = false;
+  edit(
+    (x) => {
+      const now = inSlot(x);
+      const moved = now.length >= before.length ? now[place] : undefined;
+      isMissed = change(x, now.filter((y) => same(y, c))[nth], moved);
+    },
+    { saved: () => isMissed && sayClassChanged() },
+  );
+}
+
+const setStop = (row, to) =>
+  editClass(row, (_, at, moved) => {
+    const found = at ?? moved;
+    if (found) found.to = to;
+    return !found;
+  });
+
+const removeClass = (row) =>
+  editClass(row, (x, at, moved) => {
+    if (at) x[row.list] = x[row.list].filter((y) => y !== at);
+    return !at && Boolean(moved);
+  });
+
 function ClassRow({ c, list, nth }) {
   const time = c.endMin ? clockSpan(c.arriveByMin, c.endMin) : clockMin(c.arriveByMin);
   const weeks = weeksText(c.weeks) && ` · ${weeksText(c.weeks)}`;
@@ -604,11 +636,7 @@ function ClassRow({ c, list, nth }) {
         <${StopSelect}
           value=${c.to}
           aria-label=${t('Stop for {0}', c.label)}
-          onChange=${(v) =>
-            edit((x) => {
-              const at = x[list].filter((y) => same(y, c))[nth];
-              if (at) at.to = v;
-            })}
+          onChange=${(v) => setStop({ c, list, nth }, v)}
         />
         <button
           type="button"
@@ -616,10 +644,7 @@ function ClassRow({ c, list, nth }) {
           aria-label=${t('Remove {0}', c.label)}
           onClick=${(e) => {
             noteRow(e.currentTarget)(e.currentTarget.closest('.trips-group')?.querySelector('h3'));
-            edit((x) => {
-              const at = x[list].filter((y) => same(y, c))[nth];
-              x[list] = x[list].filter((y) => y !== at);
-            });
+            removeClass({ c, list, nth });
           }}
         >${t('Remove')}</button>
       </div>
@@ -786,13 +811,15 @@ function timetableStops() {
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
+const sayFavouritesFull = () => toast(t('You can have up to {0} favourites.', placeMax()), { error: true });
+
 function addFavourite(to, label) {
-  let already = null;
+  const { places } = profile.get();
+  const already = places.find((x) => x.to === to);
+  if (already) return toast(t('Already a favourite: {0}', already.label));
+  if (places.length >= placeMax()) return sayFavouritesFull();
   const keep = {};
-  edit((x) => {
-    already = withPlace(x, to, label, keep);
-  });
-  if (already) toast(t('Already a favourite: {0}', already.label));
+  edit((x) => void withPlace(x, to, label, keep), { saved: () => keep.isFull && sayFavouritesFull() });
 }
 
 export function Favourites() {

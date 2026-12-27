@@ -262,3 +262,24 @@ test('a bus’s sheet turns into its stop’s in place, with nothing sliding', a
   close();
   delete ANSWERS['/api/buses'];
 });
+
+test('a star on a stop past the limit of favourites says they are full and sends nothing', async (t) => {
+  const places = Array.from({ length: 12 }, (_, i) => ({ key: `p${i}`, label: `P${i}`, to: `S${i}` }));
+  t.mock.property(ANSWERS, '/api/me/profile', { ...PROFILE, places });
+  const { map, close } = await openMap();
+  const puts = [];
+  const plain = globalThis.fetch;
+  globalThis.fetch = (path, init) => {
+    if (init?.method === 'PUT') puts.push(path);
+    return plain(path, init);
+  };
+  map.under = [STOP_UNDER_TAP];
+  map.fire('click', { point: { x: 0, y: 0 } });
+  await drawn();
+  await drawn();
+  document.querySelector('[aria-label="Add to favourites"]').click();
+  await drawn();
+  assert.equal(document.querySelector('[role="alert"]').textContent, "You can't add more favourites. Remove one in Settings first.");
+  assert.deepEqual(puts, []);
+  close();
+});

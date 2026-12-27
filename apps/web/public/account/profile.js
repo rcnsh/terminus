@@ -66,6 +66,7 @@ let noAccount = false;
 const keeping = new WeakSet();
 const awaited = new WeakSet();
 const own = new WeakSet();
+const onSaved = new WeakMap();
 let savingTimer = null;
 let savingToast = null;
 let edits = 0;
@@ -176,9 +177,10 @@ export async function reloadProfile() {
   if (!busy() && mine === edits) profile.set(loaded(r));
 }
 
-export function edit(change, { run = false, quiet = false } = {}) {
+export function edit(change, { run = false, quiet = false, saved = null } = {}) {
   startTiming('profile_save');
   if (quiet) own.add(change);
+  if (saved) onSaved.set(change, saved);
   record(change);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(sendWaiting, RUN_MS);
@@ -270,6 +272,7 @@ function sendSave() {
         endTiming('profile_save');
       }
       saves.set((n) => n + 1);
+      for (const change of changes) onSaved.get(change)?.();
       return saved;
     } catch (err) {
       if (account !== accounts) {
@@ -430,6 +433,8 @@ export const limit = (key, fallback) => profile.get()?.limits?.[key] ?? fallback
 
 export const pinMax = () => limit('pinnedStops', 8);
 
+export const placeMax = () => limit('places', 12);
+
 export async function togglePin(code) {
   if (!profile.get()) await reloadProfile().catch(() => {});
   if (!profile.get()) return toast(t("Couldn't pin that. Check your connection."), { error: true });
@@ -455,7 +460,9 @@ export async function togglePin(code) {
 
 export function withPlace(p, to, label, keep = {}) {
   const same = p.places.find((x) => x.to === to);
+  keep.isFull = !same && p.places.length >= (p.limits?.places ?? 12);
   if (same) return same;
+  if (keep.isFull) return null;
   label = wholeText(label.slice(0, 24));
   let key =
     label

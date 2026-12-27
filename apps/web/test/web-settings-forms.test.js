@@ -8,8 +8,8 @@ useLang('en');
 Element.prototype.scrollIntoView = () => {};
 
 const { html, render } = await web('assets/ui.js');
-const { Devices, LinkField, Timetable, nusmodsLink } = await web('account/settings-pages.js');
-const { campus, forgetProfile, importTimetable, profile, startProfile } = await web('account/profile.js');
+const { Devices, Favourites, LinkField, Timetable, nusmodsLink } = await web('account/settings-pages.js');
+const { campus, forgetProfile, importTimetable, profile, startProfile, toastText } = await web('account/profile.js');
 
 const LINK = 'https://nusmods.com/timetable/sem-2/share?CS2030=LEC:1';
 const LESSON = { day: 1, arriveByMin: 600, endMin: 720, label: 'CS2030 @ COM3', to: 'COM3', venue: 'COM3' };
@@ -205,6 +205,93 @@ test('a class added by hand has the day that was tapped', async () => {
   await settle(10);
   const [{ day, arriveByMin, label, to }] = profile.get().manual;
   assert.deepEqual({ day, arriveByMin, label, to }, { day: 5, arriveByMin: 1080, label: 'Gym', to: 'COM3' });
+});
+
+async function changedElsewhere(here, there, node) {
+  render(null, root);
+  forgetProfile();
+  toastText.set(null);
+  campus.set({ stops: ['COM3', 'KR-MRT', 'UTOWN'].map((code) => ({ code, name: code })), destinations: [], residences: [] });
+  let doc = { ...PROFILE, ...there };
+  answers({
+    'GET /api/me/profile': () => new Response(JSON.stringify(doc), { headers: { 'content-type': 'application/json', etag: '"2"' } }),
+    'PUT /api/me/profile': ({ body, headers }) => {
+      if (headers['if-match'] === '"1"') return reply({ error: 'changed' }, 412);
+      doc = JSON.parse(body);
+      return reply(doc);
+    },
+  });
+  startProfile({ ...PROFILE, ...here }, '"1"');
+  await draw(node);
+  return () => doc;
+}
+const CHANGED = 'A class was changed on another device. Check it and try again.';
+const GYM = { day: 2, arriveByMin: 1080, label: 'Gym', to: 'COM3', venue: '' };
+const at = (to) => ({ ...GYM, to });
+const classes = (here, there) => changedElsewhere({ manual: here }, { manual: there }, html`<${Timetable} me=${{ term: 'Sem 1' }} />`);
+const said = () => toastText.get()?.text ?? null;
+const stopsOf = (saved) => saved().manual.map((c) => c.to);
+const moveTo = async (n, code) => {
+  const select = $$('.cls-edit select')[n];
+  select.value = code;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await settle(20);
+};
+
+for (const [name, here, there, n, kept, words] of [
+  ['moved', ['COM3'], ['KR-MRT'], 0, ['UTOWN'], null],
+  ['taken off', ['COM3'], [], 0, [], CHANGED],
+  ['one of two in the slot, moved', ['COM3', 'KR-MRT'], ['COM3', 'COM3'], 1, ['COM3', 'UTOWN'], null],
+  ['one of two in the slot, taken off', ['COM3', 'KR-MRT'], ['KR-MRT'], 0, ['KR-MRT'], CHANGED],
+])
+  test(`a new stop for a class changed on another device (${name})`, async () => {
+    const saved = await classes(here.map(at), there.map(at));
+    await moveTo(n, 'UTOWN');
+    assert.deepEqual([stopsOf(saved), said()], [kept, words]);
+  });
+
+for (const [name, here, there, kept, words] of [
+  ['moved', ['COM3'], ['KR-MRT'], ['KR-MRT'], CHANGED],
+  ['already taken off', ['COM3'], [], [], null],
+  ['unchanged', ['COM3'], ['COM3'], [], null],
+  ['one of two in the slot, already taken off', ['COM3', 'KR-MRT'], ['KR-MRT'], ['KR-MRT'], null],
+])
+  test(`removing a class changed on another device (${name})`, async () => {
+    const saved = await classes(here.map(at), there.map(at));
+    await click($('.cls .remove'));
+    await settle(10);
+    assert.deepEqual([stopsOf(saved), said()], [kept, words]);
+  });
+
+test('a full list of favourites takes no more, here or once the save meets a list filled on another device', async () => {
+  const places = Array.from({ length: 12 }, (_, i) => ({ key: `p${i}`, label: `P${i}`, to: `S${i}` }));
+  const FULL = 'You can have up to 12 favourites.';
+  const add = async () => {
+    const box = $('#place-form input');
+    box.value = 'COM3';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(3);
+    $('#place-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(20);
+  };
+  await changedElsewhere({ places }, { places }, html`<${Favourites} />`);
+  await add();
+  assert.deepEqual([said(), sent, profile.get().places.length], [FULL, [], 12]);
+
+  const saved = await changedElsewhere({ places: places.slice(1) }, { places }, html`<${Favourites} />`);
+  await add();
+  assert.deepEqual([said(), saved().places.length, profile.get().places.length], [FULL, 12, 12]);
+
+  const room = await changedElsewhere({ places: places.slice(2) }, { places: places.slice(1) }, html`<${Favourites} />`);
+  await add();
+  assert.deepEqual([said(), room().places.at(-1).to], [null, 'COM3']);
+});
+
+test('the words for a change made elsewhere are in Chinese', async () => {
+  const { t } = await web('account/dom.js');
+  useLang('zh');
+  for (const en of [CHANGED, 'You can have up to {0} favourites.']) assert.notEqual(t(en), en);
+  useLang('en');
 });
 
 test('the code card takes the place of “Add a device”, and an expired one offers a new code', async () => {

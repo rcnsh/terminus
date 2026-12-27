@@ -17,6 +17,7 @@ import {
   campus as campusStore,
   haversineM,
   loadCampus,
+  placeMax,
   profile,
   reloadProfile,
   restorePlace,
@@ -1297,6 +1298,7 @@ function StopSheet({ code, box, onGoTo, onSaved, active }) {
   const same = p?.places.find((x) => x.to === stop.code);
   const save = async () => {
     setSaving(true);
+    setSaveMsg(null);
     try {
       if (!profile.get()) await reloadProfile();
       if (same) {
@@ -1314,19 +1316,14 @@ function StopSheet({ code, box, onGoTo, onSaved, active }) {
           toast(t('{0} removed from favourites', same.label), { action: { label: t('Undo'), run: undo } });
         }
       } else {
-        const keep = {};
-        await saveNow((x) => withPlace(x, stop.code, stop.name, keep));
-        onSaved?.();
+        const keep = { isFull: profile.get().places.length >= placeMax() };
+        if (!keep.isFull) await saveNow((x) => withPlace(x, stop.code, stop.name, keep));
+        if (keep.isFull) setSaveMsg(t("You can't add more favourites. Remove one in Settings first."));
+        else onSaved?.();
       }
     } catch (err) {
       if (err.isMoved) return;
-      setSaveMsg(
-        err.status === 400
-          ? t("You can't add more favourites. Remove one in Settings first.")
-          : err.status
-            ? t('Not saved. {0}', err.message)
-            : t('Not saved. Check your connection.'),
-      );
+      setSaveMsg(err.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'));
     } finally {
       setSaving(false);
     }
