@@ -1099,9 +1099,9 @@ function Pairing({ count, reload, onAgain }) {
   `;
 }
 
-export const CLOCKS = () => [
-  { value: '12', label: t('12-hour'), eg: t('6:36 PM') },
-  { value: '24', label: t('24-hour'), eg: '18:36' },
+const CLOCKS = () => [
+  { value: '12', label: t('12-hour') },
+  { value: '24', label: t('24-hour') },
 ];
 
 export function Language() {

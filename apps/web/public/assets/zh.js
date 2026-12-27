@@ -104,7 +104,6 @@ window.TERMINUS_ZH = {
   'Reads your NUSMods timetable and tells you when to leave for class: which shuttle, from which stop, or whether to walk.':
     '读取你的 NUSMods 课表，告诉你什么时候出发去上课：搭哪班校园巴士、在哪个车站上车，还是走路过去。',
   'Web': '网页版',
-  'Get started': '开始',
   'Resume setup': '继续设置',
   'Glance': '看一眼',
   'Go home in gaps longer than': '空档超过这个时长就回家',
@@ -127,7 +126,6 @@ window.TERMINUS_ZH = {
   'Is this wrong?': '答案不对？',
   'It picks the stop going your way, even when the one across the road is closer. Or check anywhere with one tap.':
     '它会选往你要去方向的车站，即使对面的车站更近。也可以一点就查任何地方。',
-  'It tells you when to leave for class, and which bus to catch.': '它告诉你什么时候出门上课、搭哪班巴士。',
   'Stop for {0}': '{0} 的车站',
   "This link is for {0}, which has ended. Copy this semester's link from NUSMods and import it below.":
     '此链接属于已结束的 {0}。请从 NUSMods 复制本学期的链接并在下方导入。',
@@ -139,8 +137,6 @@ window.TERMINUS_ZH = {
   'Time format': '时间格式',
   '12-hour': '12 小时制',
   '24-hour': '24 小时制',
-  '{0} ({1})': '{0}（{1}）',
-  '6:36 PM': '下午 6:36',
   'Bus {0}': '{0} 巴士',
   'Public bus {0}, fare applies': '公共巴士 {0}，需付车费',
   '1 minute': '1 分钟',
@@ -149,7 +145,6 @@ window.TERMINUS_ZH = {
   'about {0}': '约 {0}',
   '{0}, live': '{0}，实时',
   'then {0}': '之后 {0}',
-  'Show times as': '时间显示为',
   'Last checked {0}.': '上次检查：{0}。',
   'Leave 9:41': '9:41 出发',
   'Leave at the right time': '在对的时间出发',
@@ -253,7 +248,6 @@ window.TERMINUS_ZH = {
   'Set up in two minutes': '两分钟设置好',
   'Add your timetable': '添加你的课表',
   'Settings': '设置',
-  'Setup progress': '设置进度',
   'Show buses between': '在这段时间显示巴士',
   'Sign in': '登录',
   'Open the app and paste your NUSMods share link. To use one timetable on several devices, sign in with the same email on each, or pair them from <a href="/account/">your account</a>.':
@@ -323,7 +317,6 @@ window.TERMINUS_ZH = {
   "If this email already has saved settings, they'll replace the ones here.": '如果这个邮箱已有保存的设置，它们会替换这里的设置。',
   'Wed': '周三',
   'Wednesday': '星期三',
-  'Welcome to terminus': '欢迎使用 terminus',
   "What it's for, e.g. My script": '用途，例如：我的脚本',
   'When to leave, in the menu bar. Click for the whole trip, your favourites, or anywhere else on campus.':
     '在菜单栏里看什么时候出发。点一下，查看完整行程、你的收藏，或去校园里的任何地方。',
@@ -331,7 +324,6 @@ window.TERMINUS_ZH = {
   'Where do you live?': '你住在哪里？',
   'Where to': '去哪里',
   'Where you live': '你住在哪里',
-  'Where your day starts': '你的一天从哪里开始',
   'On your phone, your Mac and the web': '手机、Mac 和网页上都有',
   'What it does': '它能做什么',
   'You’re signed out.': '你已退出登录。',

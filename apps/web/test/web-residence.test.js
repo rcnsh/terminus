@@ -63,8 +63,7 @@ const byHand = (s) => Boolean(s.$('#home-1'));
 async function setup(home, options) {
   const s = await open(home, { ...options, part: 'Onboarding' });
   const next = () => s.click(s.$('.ob-actions .ob-next'));
-  await next();
-  assert.equal(s.$('.onboard h1').textContent, 'Where your day starts');
+  assert.equal(s.$('.onboard h1').textContent, 'Where do you live?');
   const tile = (text) => [...document.querySelectorAll('.ob-tile')].find((el) => el.textContent.startsWith(text));
   const chosen = () => [...document.querySelectorAll('.ob-tile[aria-checked="true"]')].map((el) => el.querySelector('strong').textContent);
   const fromAll = async (code) => {

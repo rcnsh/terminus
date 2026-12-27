@@ -46,7 +46,6 @@ export function installProbe() {
 
   const conditions = {
     signIn: () => shown('.signin-alt .link-btn:not([disabled])'),
-    welcome: () => shown('.ob-line.unstarted') && shown('.ob-actions .ob-next'),
     step1: step(1),
     step2: step(2),
     step3: step(3),
