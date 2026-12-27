@@ -7,7 +7,7 @@ import { PROFILES } from './profiles.mjs';
 import { TEMPS, makeResult, median, p90, writeResults } from './results.mjs';
 import { takeRuns, wholePaths } from './runs.mjs';
 import { OUT, PORTS, ask, askJson, commitNow, inTurns, startLink, startStub } from './stack.mjs';
-import { installProbe, shiftClock } from './web-page.mjs';
+import { installProbe, sayWifi, shiftClock } from './web-page.mjs';
 import {
   NO_FIX,
   Steps,
@@ -18,6 +18,7 @@ import {
   refused,
   resultsName,
   serviceFor,
+  sumOfWaits,
   teachingWednesday,
 } from './web-runs.mjs';
 
@@ -218,16 +219,7 @@ async function firstRun(v) {
     waits.home = await v.tap(CONTINUE, ['step2']);
     waits.timetable = await v.tap(CONTINUE, ['step3']);
     waits.finish = await v.tap(CONTINUE, ['card'], 'onboarding_first_card');
-    const sum = (field) => Object.values(waits).reduce((total, wait) => total + wait[field], 0);
-    return {
-      ms: sum('ms'),
-      requests: sum('requests'),
-      bytes: sum('bytes'),
-      blocked: sum('blocked'),
-      cls: sum('cls'),
-      waits,
-      spans: Object.values(waits),
-    };
+    return sumOfWaits(waits);
   });
 }
 
@@ -297,7 +289,7 @@ async function map(v) {
 }
 
 async function mapAhead(v) {
-  await v.context.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { type: 'wifi', saveData: false } }));
+  await v.context.addInitScript(sayWifi);
   await v.freshPage();
   await v.load('/app/', 'freshCard');
   await v.page.evaluate(() => navigator.serviceWorker.ready);

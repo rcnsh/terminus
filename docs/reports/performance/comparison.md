@@ -75,8 +75,8 @@ ms, and no run was retaken for a stall.
 
 - `P5b` on Wi-Fi has two modes, about 100 ms and about 260 ms, in both versions, and ten runs can land mostly in
   either. Thirty runs a side gave 114 → 116 cold and 98 → 98 warm: level.
-- `P5.ahead` and `P5c.ahead` were taken cold only. The warm job stops with "Cannot redefine property:
-  connection", because the runner adds its script to one browser context twice.
+- `P5.ahead` and `P5c.ahead` were taken cold only. The warm job stopped with "Cannot redefine property:
+  connection", because the runner added its script to one browser context twice.
 
 ### Android
 
