@@ -198,7 +198,7 @@
     <string name="home_from">Home, from %1$s</string>
     <string name="home_stop">Home stop</string>
     <string name="home_walk">Walk from home to your stop</string>
-    <string name="home_walk_hint">Included in your departure time when your location isn\'t available.</string>
+    <string name="home_walk_hint">Used when your location isn\'t available, and as the shortest walk to your stop when you\'re in your residence.</string>
     <string name="import_action">Import</string>
     <string name="import_timetable_text">This replaces your previously imported classes. Classes you added manually are kept.</string>
     <string name="import_timetable_title">Import this timetable?</string>
@@ -283,7 +283,7 @@
     <string name="old_times">Times may be out of date · tap ↻ to refresh</string>
     <string name="unconfirmed_checked">Not confirmed · last checked %1$s</string>
     <string name="on_">On</string>
-    <string name="on_mac_enter">On your Mac, open terminus and enter:</string>
+    <string name="on_new_device_enter">On the new device, open terminus and enter:</string>
     <string name="on_the">On the %1$s</string>
     <string name="on_the_map">%1$s on the map</string>
     <string name="one_bus_earlier">One bus earlier</string>
@@ -333,7 +333,7 @@
     <string name="remove">Remove</string>
     <string name="remove_device_title">Remove %1$s?</string>
     <string name="remove_from_today">Remove %1$s from today</string>
-    <string name="remove_other">It will be signed out, and you\'ll receive an email confirming this.</string>
+    <string name="remove_other">It will be signed out.</string>
     <string name="remove_tab">Remove %1$s</string>
     <string name="remove_this_phone">This phone will be signed out.</string>
     <string name="report_failed">Couldn\'t send it. Check your connection and try again.</string>
@@ -360,7 +360,6 @@
     <string name="send_pair_code">Send the pairing code</string>
     <string name="sending">Sending…</string>
     <string name="settings">Settings</string>
-    <string name="short_leave_alerts">Leave alerts</string>
     <string name="short_live">Live notification</string>
     <string name="shortcut_bus_to">Bus to %1$s</string>
     <string name="shortcut_nearby">Buses nearby</string>
@@ -437,13 +436,13 @@
     <string name="your_timetable_sub">Paste your NUSMods share link.</string>
     <string name="busy_try_again">terminus is busy. Try again in a minute.</string>
     <string name="server_not_answering">terminus isn\'t answering right now. Try again soon.</string>
-    <string name="only_stops_saved">Only your bus stops are saved.</string>
+    <string name="home_saved">Your residence and stops are saved.</string>
     <string name="residence">Residence</string>
     <string name="off_campus_short">Off campus</string>
     <string name="your_stop">Your stop</string>
     <string name="your_stops">Your stops: %1$s.</string>
     <string name="walk_to_stop">Walk to your stop</string>
-    <string name="day_hint_short">Outside these hours, you see your next class instead of a bus.</string>
+    <string name="day_hint_short">Outside these hours, you see your next class, or the way home if you\'re still on campus.</string>
     <string name="heading_walking">Walking</string>
     <string name="walking_pace">Walking pace</string>
     <string name="busy_hint_short">Aim one bus earlier when yours is often packed.</string>
@@ -453,7 +452,7 @@
     <string name="about">About</string>
     <string name="send_feedback">Send feedback</string>
     <string name="about_what">terminus tells you which NUS shuttle bus to catch, from which stop, and when to leave, from your NUSMods timetable.</string>
-    <string name="about_independent">terminus is an independent student project, not affiliated with NUS. Live bus times come from NUS. Walking routes and the map use data from OpenStreetMap contributors.</string>
+    <string name="about_independent">terminus is an independent student project, not affiliated with NUS. Bus times come from NUS\'s shuttle feed, and LTA\'s for public buses. Walking routes and the map use data from OpenStreetMap contributors.</string>
     <string name="about_aup">Use terminus in line with the NUS Acceptable Use Policy for IT Resources.</string>
     <string name="about_version">Version %1$s</string>
     <string name="developer">Developer</string>
@@ -513,7 +512,7 @@
     <string name="export_not_saved">Your data couldn\'t be saved there.</string>
     <string name="unplaced_one">1 class had a venue we couldn\'t place. Pick the nearest stop, or skip it:</string>
     <string name="unplaced_n">%1$d classes had a venue we couldn\'t place. Pick the nearest stop, or skip it:</string>
-    <string name="off_campus_paren"> (off campus)</string>
+    <string name="off_campus_paren">" (off campus)"</string>
     <string name="skip">Skip</string>
     <string name="reimport_title">Re-import your timetable.</string>
     <string name="reimport_text">This link is for %1$s, which has ended. Copy this semester\'s link from NUSMods and import it below.</string>
@@ -655,6 +654,7 @@
     <string name="signed_out_removed_tablet">This tablet was signed out of your account. Sign in again with your email.</string>
     <string name="signed_out_unused_tablet">This tablet\'s setup was removed after a long time unused. Start again or sign in.</string>
     <string name="tap_to_pair_tablet">Tap to pair this tablet</string>
+    <string name="diag_clock_tablet">Tablet\'s clock</string>
     <string name="diag_push_unavailable_tablet">Not on this tablet</string>
     <string name="no_space_left_tablet">This tablet has no space left. Free some space, then try again.</string>
     <string name="no_browser_tablet">No app on this tablet opens web links.</string>

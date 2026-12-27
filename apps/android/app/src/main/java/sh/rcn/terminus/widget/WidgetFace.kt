@@ -166,7 +166,7 @@ internal data class Face(
 
 private fun localHeading(answer: NextAnswer): String? =
     listOfNotNull(
-            answer.destLabel ?: if (answer.mode == "nearby") L.s(R.string.chip_nearby) else null,
+            answer.destLabel,
             if (answer.why == "gap-home") L.s(R.string.long_gap_short) else null,
         )
         .joinToString(" · ")

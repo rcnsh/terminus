@@ -83,6 +83,8 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
     private var styleKey: Pair<Boolean, Boolean>? = null
     private var styleJob: Job? = null
     private var campusJob: Job? = null
+    private var campusJobLang: String? = null
+    private var campusLang: String? = null
     private var tilesJob: Job? = null
     private var styleFailed = false
     private var campusFailed = false
@@ -140,6 +142,7 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun showCampus(read: Triple<CampusMap, Set<String>, Pair<String, String>>) {
         val (campus, core, lines) = read
+        campusLang = MapFiles.campusLang()
         _state.update { s ->
             s.copy(campus = campus, core = core, routesJson = lines.first, stopsJson = lines.second).let { it.copy(failed = failed(it)) }
         }
@@ -165,7 +168,10 @@ class MapViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { s -> s.copy(style = style ?: s.style).let { it.copy(failed = failed(it)) } }
             }
         }
-        if (_state.value.campus == null && campusJob?.isActive != true) {
+        val lang = MapFiles.campusLang()
+        if ((_state.value.campus == null || campusLang != lang) && (campusJob?.isActive != true || campusJobLang != lang)) {
+            campusJob?.cancel()
+            campusJobLang = lang
             campusJob = viewModelScope.launch {
                 val token = store.token
                 try {

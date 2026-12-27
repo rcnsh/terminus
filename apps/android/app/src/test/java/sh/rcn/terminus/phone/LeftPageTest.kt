@@ -14,6 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import sh.rcn.terminus.Store
 import sh.rcn.terminus.ui.BusRoute
+import sh.rcn.terminus.ui.BusesUi
 import sh.rcn.terminus.ui.BusesViewModel
 import sh.rcn.terminus.ui.Tab
 import sh.rcn.terminus.ui.TabTrail
@@ -180,6 +181,56 @@ class LeftPageTest {
             vm.open(BusRoute.Stop("KTR"))
             vm.closePageLeft()
             assertEquals("a page opened since stays", listOf(BusRoute.Stop("KTR")), state.stack)
+        }
+    }
+
+    private val pins = """{"stops": [{"stop": {"code": "COM3", "name": "COM 3"}, "walkS": 240, "board": []}]}"""
+
+    private var accounts = 0
+
+    private fun Phone.changesAccount() {
+        Store(app).clear()
+        Store(app).startWith("B${accounts++}")
+        Net.settle()
+    }
+
+    @Test
+    fun anotherAccountStartsWithItsOwnStopsTab() = phone {
+        opens { refreshPage("COM3") }
+        answer(asked("/api/arrivals").single(), 200, board)
+        opens { refreshPinned(listOf("COM3")) }
+        answer(asked("/api/me/stops").single(), 200, pins)
+        opens { refreshLines() }
+        answer(asked("/api/lines").single(), 200, """{"lines": []}""")
+        vm.setAcross("COM3", true)
+        vm.openFrom(Tab.Nearby, stop)
+        vm.pinPage(listOf("COM3", "KTR"))
+        vm.pinShown = "KTR"
+        assertEquals(setOf("COM3"), state.pinned.keys)
+        assertEquals(setOf("COM3"), state.boards.keys)
+        changesAccount()
+        assertEquals(BusesUi(campus = state.campus), state)
+        assertNull(vm.pinShown)
+        opens { refreshPage("COM3") }
+        assertEquals("its own board is asked for", 1, asked("/api/arrivals").size)
+        opens { refreshPinned(listOf("COM3")) }
+        assertEquals("and its own walks", 1, asked("/api/me/stops").size)
+    }
+
+    @Test
+    fun aReplyForTheAccountBeforeIsDropped() = phone {
+        val asks =
+            listOf<Triple<String, String, suspend BusesViewModel.() -> Unit>>(
+                Triple("/api/arrivals", board) { refreshPage("COM3") },
+                Triple("/api/me/stops", pins) { refreshPinned(listOf("COM3")) },
+                Triple("/api/line", line) { refreshLine("D2", "COM3") },
+            )
+        for (status in listOf(200, 500)) for ((path, json, refresh) in asks) {
+            opens(refresh)
+            val late = asked(path).single()
+            changesAccount()
+            answer(late, status, json)
+            assertEquals("$path $status", BusesUi(campus = state.campus), state)
         }
     }
 }

@@ -346,13 +346,7 @@ internal fun MainScreen(
                         }
                         CompositionLocalProvider(LocalCardFade provides follows) {
                             if (state.target != Target.Plan && state.paired) {
-                                TimeButton(
-                                    stringResource(R.string.go_later),
-                                    null,
-                                    vm::goLater,
-                                    Modifier.nowPart(AFTER_CARD).padding(top = 8.dp),
-                                    initial = ::soonOnCampus,
-                                )
+                                GoLater(vm::goLater, Modifier.nowPart(AFTER_CARD).padding(top = 8.dp))
                             }
                             if (notices == Notices.UnderCard) noticeCards(Modifier.nowPart(AFTER_CARD).padding(top = 12.dp))
                         }
@@ -894,3 +888,9 @@ private fun Modifier.fadeEnd(scroll: ScrollState, width: Dp = 32.dp): Modifier =
             )
         }
     }
+
+@Composable
+private fun GoLater(onPick: (Int) -> Unit, modifier: Modifier) {
+    val soon = soonOnCampus(ticking(System::currentTimeMillis)) ?: return
+    TimeButton(stringResource(R.string.go_later), null, onPick, modifier, initial = { soon })
+}

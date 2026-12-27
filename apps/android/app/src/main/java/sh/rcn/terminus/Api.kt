@@ -657,7 +657,7 @@ sealed interface Target {
     data class Code(val code: String, val label: String) : Target
 }
 
-open class ApiError(val status: Int, message: String) : IOException(sentence(message))
+open class ApiError(val status: Int, message: String, val state: String? = null) : IOException(sentence(message))
 
 class UpdateRequired(message: String) : ApiError(426, message)
 
@@ -1046,7 +1046,8 @@ class Api(internal val token: String?, private val fast: Boolean = false, privat
             Outdated.refused()
             throw UpdateRequired(L.s(R.string.update_required))
         }
-        if (status !in 200..299) throw ApiError(status, json?.optStringOrNull("error") ?: L.s(R.string.server_not_answering))
+        if (status !in 200..299)
+            throw ApiError(status, json?.optStringOrNull("error") ?: L.s(R.string.server_not_answering), json?.optStringOrNull("status"))
         if (token != null && Outdated.gated(method, path)) Outdated.served()
         return json ?: throw ParseError("not JSON")
     }
@@ -1225,7 +1226,7 @@ data class Device(
                 when (platform) {
                     "android" -> "Android"
                     "mac" -> "Mac"
-                    "ios" -> "iPhone"
+                    "ios" -> if (name.startsWith("iPad")) "iPad" else "iPhone"
                     else -> null
                 }
 }
@@ -1254,6 +1255,13 @@ data class Campus(
 
     fun placeName(code: String) =
         stops.firstOrNull { it.code == code }?.name ?: destinations.firstOrNull { it.code == code && it.kind == "landmark" }?.label ?: code
+
+    fun stopLine(code: String): String {
+        val landmark = destinations.firstOrNull { it.code == code && it.kind == "landmark" }?.takeIf { stop(code) == null }
+        if (landmark != null && landmark.stops.isEmpty()) return landmark.label
+        val codes = landmark?.stops ?: listOf(code)
+        return L.s(R.string.stop_suffix, codes.joinToString(L.s(R.string.or_list), transform = ::stopName))
+    }
 
     fun stop(code: String) = stops.firstOrNull { it.code == code }
 
@@ -1317,6 +1325,7 @@ data class ImportResult(
     val missing: List<String>,
     val term: String,
     val unplaced: List<Unplaced> = emptyList(),
+    val needsReimport: Boolean? = null,
 ) {
     companion object {
         fun parse(o: JSONObject): ImportResult = parsing {
@@ -1340,6 +1349,7 @@ data class ImportResult(
                             )
                         }
                     },
+                needsReimport = if (o.has("needsReimport")) o.optBoolean("needsReimport") else null,
             )
         }
     }

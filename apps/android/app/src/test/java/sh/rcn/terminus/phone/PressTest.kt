@@ -192,6 +192,18 @@ class OrderTest {
     }
 
     @Test
+    fun notGoingInAnotherDaysNotificationIsNotSent() {
+        val p = RealPhone()
+        for (date in listOf(OfflineDay.sgtDate(p.srv.now - 24 * 60 * 60_000L), null)) {
+            p.notification(x, date = date)
+            assertEquals("$date", 0, p.signals().size)
+        }
+        p.notification(x)
+        assertEquals("today's is sent", 1, p.signals().size)
+        close(p.vm)
+    }
+
+    @Test
     fun undoneWhileTheNotificationsNotGoingIsStillOnItsWay() {
         val p = RealPhone()
         p.notification(x)

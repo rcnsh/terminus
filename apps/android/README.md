@@ -100,7 +100,9 @@ Android, Google and AndroidX groups. Google's mirror of Maven Central
 supplies the rest, including Kotlin plugin markers and the ktfmt jar.
 Central itself comes last, for a file the mirror doesn't have. The root
 [build file](build.gradle.kts) uses `apply false` to pin AGP's built-in
-Kotlin version and overrides vulnerable plugin and lint dependencies.
+Kotlin version and overrides vulnerable plugin dependencies. The
+`androidLintTool` constraints in [app/build.gradle.kts](app/build.gradle.kts)
+override lint's.
 
 Keep `kotlin-stdlib-common` excluded. It is empty from Kotlin 1.9.20
 and only stays in the graph while the lock pins `kotlin-stdlib`.
@@ -126,7 +128,8 @@ Check against a 429 response after a Gradle upgrade because
 
 - Without `TERMINUS_*` signing properties a release stays unsigned.
   Releases ignore `-PapiBase`. [release-beta.sh](../../scripts/release/release-beta.sh)
-  sets `-PbetaVersion` from the next stable version and commit count.
+  sets `-PbetaVersion` to the version you give it and `-PbetaCode` to the
+  commit count.
 - Keep both languages in the Play bundle (`bundle.language.enableSplit = false`)
   so people can choose Chinese on an English phone.
 - Build APKs separately from the bundle. Splitting by CPU and compressing

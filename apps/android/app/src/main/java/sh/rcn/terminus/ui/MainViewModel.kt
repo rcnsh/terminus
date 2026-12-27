@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.rcn.terminus.Api
@@ -236,9 +237,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            MapFiles.onCampusChange({ _state.value.destinations.isNotEmpty() }, { Campus.parse(it).destinations }) { d ->
-                _state.update { it.copy(destinations = d) }
-            }
+            MapFiles.onCampusChange({ _state.value.destinations.isNotEmpty() }, { Campus.parse(it).destinations }, ::showDestinations)
         }
     }
 
@@ -325,6 +324,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun leftTab() = dropSecondAsks()
 
     private val answeredAt = mutableMapOf<Target, Long>()
+    private val order = AnswerOrder<Target>()
 
     private var nearbyAnsweredAt: Long? = null
 
@@ -593,6 +593,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         if (_state.value.signalling) return
         dropSecondAsks()
+        val press = order.asked()
         _state.update { it.copy(signalling = true, error = null) }
         viewModelScope.launch(account) {
             val ctx = getApplication<Application>()
@@ -600,6 +601,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val json = onceTaken(taken) { call(Api(token, hour12 = hour12(ctx)), ctx) }
                 val now = System.currentTimeMillis()
                 val plan = target == Target.Plan
+                if (!order.pressTakes(target, press)) {
+                    _state.update { it.copy(signalling = false) }
+                    return@launch newList()
+                }
                 val answer =
                     (if (plan) store.saveAnswer(json, now, sentWith = token) else NextAnswer.parse(json))
                         ?: run {
@@ -644,7 +649,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 Api(token).choice(if (accept) "accept" else "dismiss", id = s.id)
                 _state.update { it.copy(signalling = false) }
-                load()
+                load(restart = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
@@ -662,6 +667,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val token = store.token ?: return
         val gone = _state.value.toRemove(item) { store.press(it, item.key, off = true, token) } ?: return
         dropSecondAsks()
+        val press = order.asked()
         doubted.clear()
         _state.update { it.removing(gone) }
         viewModelScope.launch(account) {
@@ -675,7 +681,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 _state.update { it.taken(gone) }
                 store.taken(gone.place, token)
-                json?.let { applyPlan(ctx, it, token) }
+                json?.let { if (order.pressTakes(Target.Plan, press)) applyPlan(ctx, it, token) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ParseError) {} catch (e: Exception) {
@@ -696,6 +702,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val token = store.token ?: return
         val undo = _state.value.toUndo(note) { store.press(it, key, off = false, token, countsAtOnce = true) } ?: return
         dropSecondAsks()
+        val press = order.asked()
         _state.update { it.undoing(undo) }
         showKept(token)
         redrawLater(getApplication())
@@ -711,7 +718,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.taken(undo) }
                 store.taken(undo.place, token)
                 showKept(token)
-                if (json == null || !applyPlan(ctx, json, token)) redrawLater(ctx)
+                if (json == null || !order.pressTakes(Target.Plan, press) || !applyPlan(ctx, json, token)) redrawLater(ctx)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ParseError) {} catch (e: Exception) {
@@ -728,16 +735,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissRemoved(key: String) = _state.update { if (it.removed?.item?.key == key) it.copy(removed = null) else it }
 
-    private fun applyPlan(ctx: Application, json: org.json.JSONObject, token: String): Boolean {
+    private fun applyPlan(ctx: Application, json: org.json.JSONObject, token: String, askedAtMs: Long? = null): Boolean {
         val now = System.currentTimeMillis()
-        val answer = store.saveAnswer(json, now, sentWith = token) ?: return false
-        Refresher.scheduleNext(ctx, answer, now)
+        val answer = store.saveAnswer(json, now, sentWith = token, askedAtMs = askedAtMs ?: now) ?: return false
+        val (raw, at) = store.answerKept() ?: (json.toString() to now)
+        Refresher.scheduleNext(ctx, answer, at)
         redrawLater(ctx)
+        answeredAt[Target.Plan] = now
         _state.update {
             it.copy(
                 answers = it.answers + (Target.Plan to answer),
-                rawAnswers = it.rawAnswers + (Target.Plan to json.toString()),
-                fetchedAt = now,
+                rawAnswers = it.rawAnswers + (Target.Plan to raw),
+                fetchedAt = at,
             )
         }
         return true
@@ -752,6 +761,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         forgetFailedPair()
         load(restart = true, waiting = false)
         if (_state.value.target != Target.Plan) loadDay()
+        if (_state.value.destinations.isNotEmpty() || destinationsJob?.isActive == true) loadDestinations()
     }
 
     private fun dayDue() =
@@ -806,8 +816,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(account) {
             val ctx = getApplication<Application>()
             val at = fixes.known()
+            val ask = order.asked()
+            val askedAtMs = System.currentTimeMillis()
             try {
-                applyPlan(ctx, Api(token, hour12 = hour12(ctx)).nextJson(Target.Plan, at?.lat, at?.lon, at?.accM), token)
+                val json = Api(token, hour12 = hour12(ctx)).nextJson(Target.Plan, at?.lat, at?.lon, at?.accM)
+                if (order.askTakes(Target.Plan, ask)) applyPlan(ctx, json, token, askedAtMs)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -904,41 +917,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         val api = Api(token, hour12 = hour12(ctx))
         val s = _state.value
+        val ask = order.asked()
+        val askedAtMs = System.currentTimeMillis()
         try {
             val askedAt = SystemClock.uptimeMillis()
             if (s.target == Target.Plan) day.cardAsked(place, again, due = dayDue(), waiting = waiting)
             val json = api.nextJson(s.target, place?.lat, place?.lon, place?.accM)
             val now = System.currentTimeMillis()
+            if (!order.askTakes(s.target, ask)) return overtaken()
+            val plan = s.target == Target.Plan
             val answer =
-                (if (s.target == Target.Plan) store.saveAnswer(json, now, sentWith = token) else NextAnswer.parse(json))
-                    ?: run {
-                        noCard()
-                        _state.update { it.copy(loading = false) }
-                        return false
-                    }
+                (if (plan) store.saveAnswer(json, now, sentWith = token, askedAtMs = askedAtMs) else NextAnswer.parse(json))
+                    ?: return overtaken()
+            val (raw, fetchedAt) = (if (plan) store.answerKept() else null) ?: (json.toString() to now)
             Waits.answered(askedAt, *freshCardWaits)
             if (!cards.settling) Waits.drop(Seen(Wait.CardSettled))
-            if (s.target == Target.Plan) {
+            if (plan) {
                 val before = _state.value.answers[Target.Plan]
                 val changed = before != null && (before.destLabel != answer.destLabel || before.card?.phase != answer.card?.phase)
                 day.cardAnswered(place, due = changed || dayDue())
-                Refresher.scheduleNext(ctx, answer, now)
+                Refresher.scheduleNext(ctx, answer, fetchedAt)
                 store.lastError = null
             }
             answeredAt[s.target] = now
             _state.update {
                 it.copy(
                     answers = it.answers + (s.target to answer),
-                    rawAnswers = it.rawAnswers + (s.target to json.toString()),
+                    rawAnswers = it.rawAnswers + (s.target to raw),
                     places = answer.places,
                     loading = false,
                     error = null,
-                    fetchedAt = now,
+                    fetchedAt = fetchedAt,
                     askedAt = askedAt,
                     updateRequired = false,
                 )
             }
-            if (s.target == Target.Plan) redrawLater(ctx)
+            if (plan) redrawLater(ctx)
             return true
         } catch (e: CancellationException) {
             throw e
@@ -947,21 +961,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(loading = false, error = null, updateRequired = true) }
         } catch (e: ApiError) {
             noCard()
-            if (rejected(e, token) || e.status == 401) _state.update { it.copy(loading = false) }
-            else _state.update { it.copy(loading = false, error = e.message) }
+            val signedOut = rejected(e, token) || e.status == 401
+            _state.update { it.copy(loading = false, error = if (signedOut || order.isOld(s.target, ask)) it.error else e.message) }
         } catch (e: ParseError) {
             noCard()
             _state.update {
                 it.copy(
                     loading = false,
-                    error = if (it.update != null) L.s(R.string.update_to_continue) else L.s(R.string.unexpected_answer),
+                    error =
+                        if (order.isOld(s.target, ask)) it.error
+                        else if (it.update != null) L.s(R.string.update_to_continue) else L.s(R.string.unexpected_answer),
                 )
             }
         } catch (e: Exception) {
             noCard()
-            _state.update { it.copy(loading = false, error = L.s(R.string.offline)) }
+            _state.update { it.copy(loading = false, error = if (order.isOld(s.target, ask)) it.error else L.s(R.string.offline)) }
         }
         if (dayJob?.isActive != true) noDay()
+        return false
+    }
+
+    private fun overtaken(): Boolean {
+        noCard()
+        _state.update { it.copy(loading = false) }
         return false
     }
 
@@ -1028,13 +1050,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var destinationsJob: Job? = null
+    private var destinationsJobLang: String? = null
+    private var destinationsLang: String? = null
+
+    private fun showDestinations(list: List<Destination>) {
+        destinationsLang = MapFiles.campusLang()
+        _state.update { it.copy(destinations = list) }
+    }
 
     fun loadDestinations() {
-        if (_state.value.destinations.isNotEmpty() || destinationsJob?.isActive == true) return
+        val lang = MapFiles.campusLang()
+        if (_state.value.destinations.isNotEmpty() && destinationsLang == lang) return
+        if (destinationsJob?.isActive == true && destinationsJobLang == lang) return
+        destinationsJob?.cancel()
+        destinationsJobLang = lang
         destinationsJob =
             viewModelScope.launch(account) {
                 runCatching { MapFiles.campus(getApplication(), Api(store.token))?.let { MapFiles.destinations(it) } }
-                    .onSuccess { d -> if (d != null) _state.update { it.copy(destinations = d) } }
+                    .onSuccess { d -> if (d != null && isActive) showDestinations(d) }
             }
     }
 }

@@ -4,7 +4,10 @@ package sh.rcn.terminus.phone
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.SharedPreferences
+import android.content.res.Configuration
+import android.content.res.Resources
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -196,6 +199,13 @@ internal class App : Application() {
     override fun getApplicationContext(): Context = this
 
     override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = files.getOrPut(name) { FakePrefs() }
+
+    override fun getResources(): Resources? = if ((prefs.values["lang"] ?: Lang.AUTO) == Lang.AUTO) null else Resources(null, null, null)
+
+    override fun createConfigurationContext(config: Configuration): Context =
+        object : ContextWrapper(null) {
+            override fun getResources(): Resources? = null
+        }
 
     override fun getPackageName() = "sh.rcn.terminus"
 

@@ -175,7 +175,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
         if (profile == null) {
             if (state.message == null && step == 0) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
-                    Title(stringResource(R.string.where_live), stringResource(R.string.only_stops_saved))
+                    Title(stringResource(R.string.where_live), stringResource(R.string.home_saved))
                     HomePickerSkeleton()
                 }
                 if (canPause) TextButton(onClick = back) { Text(stringResource(R.string.back)) }
@@ -439,7 +439,7 @@ private fun HomeStep(
 ) {
     show(StepBar(NextLabel.of(0, STEPS, chosen = profile.homeStops.isNotEmpty()), next, back))
     StepPage(state, account) {
-        Title(stringResource(R.string.where_live), stringResource(R.string.only_stops_saved))
+        Title(stringResource(R.string.where_live), stringResource(R.string.home_saved))
         val campus = state.campus
         if (campus == null) HomePickerSkeleton()
         else {
@@ -561,7 +561,7 @@ internal fun HomePicker(profile: ProfileDoc, campus: Campus, account: AccountVie
                 options = campus.stops.map { it.code to it.name },
                 selected = stops.firstOrNull(),
                 blank = stringResource(R.string.choose_stop),
-                onSelect = { code -> account.edit { it.setHomeStops(listOfNotNull(code) + stops.drop(1).filter { s -> s != code }) } },
+                onSelect = { code -> pick.stop(campus, code) },
             )
             if (Locator.hasForeground(ctx)) {
                 TextButton(onClick = { pick.nearest(campus) }) { Text(stringResource(R.string.pick_nearest)) }
@@ -608,7 +608,7 @@ private fun TimetableStep(state: AccountState, account: AccountViewModel, next: 
     LaunchedEffect(state.importing, state.imported, waiting) {
         if (waiting && !state.importing) {
             waiting = false
-            if (state.imported != null) next()
+            if (state.importedWhole) next()
         }
     }
     val pending = link.isNotBlank() && link.trim() != state.profile?.share

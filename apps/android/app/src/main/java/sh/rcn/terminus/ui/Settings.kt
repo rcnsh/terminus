@@ -405,7 +405,7 @@ private fun summary(page: SettingsPage, state: AccountState, ui: UiState): Strin
             }
         SettingsPage.Notifications ->
             listOfNotNull(
-                    if (ui.leaveAlerts) stringResource(R.string.short_leave_alerts) else null,
+                    if (ui.leaveAlerts) stringResource(R.string.notify_leave) else null,
                     if (ui.liveUpdates) stringResource(R.string.short_live) else null,
                 )
                 .joinToString(stringResource(R.string.list_sep))
@@ -956,7 +956,7 @@ private fun PairCodeDialog(code: String, onClose: () -> Unit) {
         title = { Text(stringResource(R.string.add_device)) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.on_mac_enter))
+                Text(stringResource(R.string.on_new_device_enter))
                 Text(
                     "${code.take(3)} ${code.drop(3)}",
                     style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = 4.sp),
@@ -1052,7 +1052,7 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
                                 Text("${dayShort(t.day)} ${time(t.arriveByMin)} · ${t.label}", style = MaterialTheme.typography.bodyLarge)
                                 val about =
                                     listOfNotNull(
-                                        campus?.let { L.s(R.string.stop_suffix, it.placeName(t.to)) },
+                                        campus?.stopLine(t.to),
                                         if (imported) null else stringResource(R.string.added_by_hand),
                                     )
                                 if (about.isNotEmpty()) Hint(about.joinToString(" · "))
@@ -1109,7 +1109,7 @@ private fun Classes(profile: ProfileDoc, campus: Campus?, account: AccountViewMo
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("${dayShort(u.day)} ${time(u.atMin)} · ${place.label}", style = MaterialTheme.typography.bodyLarge)
-                        if (campus != null) Hint(stringResource(R.string.stop_suffix, campus.placeName(place.to)))
+                        if (campus != null) Hint(campus.stopLine(place.to))
                     }
                     RemoveButton({ account.edit { it.removeUsual(u) } })
                 }
@@ -1203,8 +1203,7 @@ private fun Favourites(profile: ProfileDoc, campus: Campus?, account: AccountVie
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(p.label, style = MaterialTheme.typography.bodyLarge)
-                                if (campus != null && p.label != placeName(p.to))
-                                    Hint(stringResource(R.string.stop_suffix, placeName(p.to)))
+                                if (campus != null && p.label != placeName(p.to)) Hint(campus.stopLine(p.to))
                             }
                             RemoveButton({
                                 if (p.key in leaving) return@RemoveButton

@@ -17,6 +17,14 @@ class DevicesTest {
     }
 
     @Test
+    fun anIPadIsNamedAnIPad() {
+        assertEquals("iPad", Device("a", "iPad", "ios", 0, false).platformName)
+        assertEquals("iPad", Device("a", "iPad Pro", "ios", 0, false).platformName)
+        assertEquals("iPhone", Device("a", "iPhone", "ios", 0, false).platformName)
+        assertEquals("Mac", Device("a", "iPad", "mac", 0, false).platformName)
+    }
+
+    @Test
     fun aWatchIsDrawnAsAWatch() {
         assertEquals(R.drawable.ic_device_watch, deviceIcon(device("ios", watch = true)))
         assertEquals(R.drawable.ic_device_phone, deviceIcon(device("ios")))

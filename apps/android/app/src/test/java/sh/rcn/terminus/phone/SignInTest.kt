@@ -17,6 +17,7 @@ import sh.rcn.terminus.LogoutWorker
 import sh.rcn.terminus.Session
 import sh.rcn.terminus.SetupList
 import sh.rcn.terminus.Store
+import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.ui.AccountViewModel
 import sh.rcn.terminus.ui.Screen
 import sh.rcn.terminus.ui.Showing
@@ -427,6 +428,38 @@ class SignInTest {
             assertEquals("That code is not right.", state.message)
             vm.cancelSignIn()
             assertNull(state.message)
+        }
+
+    @Test
+    fun tooManyWrongCodesEndTheRequestAndSaySo() =
+        phone(account = null) {
+            vm.pollEveryMs = 20
+            val code = entersCode()
+            answer(code, 400, """{"status":"denied","error":"Too many wrong codes; start again."}""")
+            Net.open().filter { it.path == "/api/auth/app/poll" }.forEach { answer(it, 200, """{"status":"denied"}""") }
+            rests(100)
+            assertEquals(SignIn.Email, state.signIn)
+            assertEquals("Too many wrong codes; start again.", state.message)
+            assertFalse(state.busy)
+            assertTrue("asked no more", Net.open().none { it.path == "/api/auth/app/poll" })
+        }
+
+    @Test
+    fun aCodeForAnExpiredRequestGoesBackToTheEmail() =
+        phone(account = null) {
+            answer(entersCode(), 400, """{"status":"expired","error":"That request expired; start again."}""")
+            assertEquals(SignIn.Email, state.signIn)
+            assertEquals(TestStrings.read("values").getValue("request_expired"), state.message)
+            assertFalse(state.busy)
+        }
+
+    @Test
+    fun aWrongCodeCanBeTriedAgain() =
+        phone(account = null) {
+            answer(entersCode(), 400, """{"status":"pending","error":"That code is not right."}""")
+            assertEquals(SignIn.Waiting(EMAIL, 42), state.signIn)
+            assertEquals("That code is not right.", state.message)
+            assertFalse(state.busy)
         }
 
     @Test
