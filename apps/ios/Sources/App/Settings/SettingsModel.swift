@@ -289,8 +289,11 @@ final class SettingsModel {
                 saver.adopt(ProfileDoc(r.profile), tag: tag)
                 sharedLink = nil
                 if let m = me {
-                    me = Me(email: m.email, anonymous: m.anonymous, onboarding: m.onboarding, needsReimport: false, term: r.term)
+                    me = Me(
+                        email: m.email, anonymous: m.anonymous, onboarding: m.onboarding, needsReimport: r.needsReimport ?? m.needsReimport,
+                        term: r.term)
                 }
+                if r.needsReimport == nil { Task { await loadMe() } }
                 announce(r.summary)
             } catch {
                 guard app.session == session else { return }

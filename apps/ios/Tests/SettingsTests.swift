@@ -165,6 +165,33 @@ final class SettingsDevicesTests: XCTestCase {
         XCTAssertEqual(settingsPlatformName(device(#"{"id":"c","platform":"ios"}"#)), "iPhone")
         XCTAssertEqual(settingsPlatformName(device(#"{"id":"d","platform":"android","watch":false}"#)), "Android")
     }
+
+    func testAnIPadIsNamedAnIPad() {
+        XCTAssertEqual(settingsPlatformName(device(#"{"id":"a","name":"iPad","platform":"ios"}"#)), "iPad")
+        XCTAssertEqual(settingsPlatformName(device(#"{"id":"b","name":"iPhone 17 Pro","platform":"ios"}"#)), "iPhone")
+        XCTAssertEqual(settingsPlatformName(device(#"{"id":"c","name":"iPad","platform":"ios","watch":true}"#)), "Apple Watch")
+    }
+}
+
+final class SettingsStopHintTests: XCTestCase {
+    func testAPlaceNamesTheStopsThatServeIt() throws {
+        let was = Lang.pref
+        defer { Lang.pref = was }
+        Lang.pref = "en"
+        let json = """
+            {"stops":[{"code":"LT13","name":"LT 13","services":[]},{"code":"VENTUS","name":"Ventus","services":[]}],
+             "residences":[],"routes":{},"destinations":[
+              {"code":"DECK","label":"The Deck","stopCode":"LT13","kind":"landmark","stops":["LT13","VENTUS"]},
+              {"code":"POOL","label":"The Pool","stopCode":"LT13","kind":"landmark"}]}
+            """
+        let campus = try JSONDecoder().decode(Campus.self, from: Data(json.utf8))
+        XCTAssertEqual(settingsStopHint(campus, "LT13"), "LT 13 stop")
+        XCTAssertEqual(settingsStopHint(campus, "DECK"), "LT 13 or Ventus stop")
+        XCTAssertEqual(settingsStopHint(campus, "POOL"), "The Pool")
+        XCTAssertEqual(settingsStopHint(campus, "GONE"), "GONE stop")
+        Lang.pref = "zh"
+        XCTAssertFalse(settingsStopHint(campus, "DECK").contains("Deck"))
+    }
 }
 
 @MainActor final class ProfileSaverTests: XCTestCase {
@@ -190,6 +217,42 @@ final class SettingsDevicesTests: XCTestCase {
         XCTAssertEqual(server.kept.count, 2)
         XCTAssertEqual(server.kept.last?["walkPace"] as? String, "fast")
         XCTAssertEqual(server.kept.last?["homeWalkMin"] as? Int, 9)
+    }
+
+    private let full = L("That's the most favourites you can have. Remove one to add another.")
+
+    private func favourites(_ n: Int) -> [[String: Any]] { (0..<n).map { ["key": "p\($0)", "label": "P\($0)", "to": "S\($0)"] } }
+
+    func testAFavouriteTooManyIsRefusedBeforeItIsSent() async {
+        let server = DoubtfulServer(["places": favourites(12)])
+        let s = saver(server)
+        s.loaded(ProfileDoc(["places": favourites(12)]), tag: "1")
+        var said: [String] = []
+        s.say = { said.append($0) }
+        s.edit(as: .whole) { $0.addPlace(label: "Gym", to: "COM3") }
+        await s.flush()
+        XCTAssertEqual(said, [full])
+        XCTAssertEqual(server.puts.count, 0)
+        XCTAssertEqual(s.doc?.places.count, 12)
+        s.edit(as: .whole) { _ = $0.removePlace(key: "p0") }
+        s.edit(as: .whole) { $0.addPlace(label: "Gym", to: "COM3") }
+        await s.flush()
+        XCTAssertEqual(said, [full], "there is room again")
+        XCTAssertEqual(server.kept.last.map { ProfileDoc($0).places.last?.to }, "COM3")
+    }
+
+    func testAFavouriteTooManyForWhatAnotherDeviceSavedIsRefused() async {
+        let server = DoubtfulServer(["places": favourites(11)])
+        let s = saver(server)
+        s.loaded(ProfileDoc(["places": favourites(11)]), tag: "1")
+        var said: [String] = []
+        s.say = { said.append($0) }
+        server.changeElsewhere("places", favourites(12))
+        s.edit(as: .whole) { $0.addPlace(label: "Gym", to: "COM3") }
+        await s.flush()
+        XCTAssertEqual(said, [full])
+        XCTAssertEqual(server.kept.compactMap { ($0["places"] as? [Any])?.count }.max(), 12)
+        XCTAssertEqual(s.doc?.places.map(\.to), (0..<12).map { "S\($0)" })
     }
 
     func testTwoChangesElsewhereInARowStillSave() async {

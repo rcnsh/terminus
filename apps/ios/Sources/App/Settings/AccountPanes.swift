@@ -134,7 +134,7 @@ struct SettingsDevicesPane: View {
         return switch d.platform {
         case "mac": "laptopcomputer"
         case "web": "globe"
-        default: "iphone"
+        default: isIPad(d) ? "ipad" : "iphone"
         }
     }
 }
@@ -178,12 +178,14 @@ struct SettingsWatchGroup: View {
     }
 }
 
+private func isIPad(_ d: Device) -> Bool { d.platform == "ios" && d.name?.hasPrefix("iPad") == true }
+
 func settingsPlatformName(_ d: Device) -> String? {
     if d.watch == true { return "Apple Watch" }
     return switch d.platform {
     case "android": "Android"
     case "mac": "Mac"
-    case "ios": "iPhone"
+    case "ios": isIPad(d) ? "iPad" : "iPhone"
     default: nil
     }
 }
@@ -199,7 +201,7 @@ struct SettingsPairCodeSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    Text(L("On your Mac, open terminus and enter:")).foregroundStyle(Color.ink).multilineTextAlignment(.center)
+                    Text(L("On the new device, open terminus and enter:")).foregroundStyle(Color.ink).multilineTextAlignment(.center)
                     Text(verbatim: spaced)
                         .font(.system(size: 38, weight: .bold, design: .monospaced))
                         .tracking(4)

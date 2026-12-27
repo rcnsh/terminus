@@ -174,7 +174,13 @@ struct ProfileDoc: @unchecked Sendable {
 
     func place(at code: String) -> SavedPlace? { places.first { $0.to == code } }
 
+    var foundFull = false
+
     mutating func addPlace(label: String, to: String) {
+        guard list("places").count < limits.places else {
+            foundFull = true
+            return
+        }
         let name = clippedUTF16(label.trimmingCharacters(in: .whitespaces), limits.placeLabel)
         let p: [String: Any] = ["key": placeKey(name, taken: places.map(\.key)), "label": name, "to": to]
         json["places"] = list("places") + [p]

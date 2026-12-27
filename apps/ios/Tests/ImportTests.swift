@@ -22,6 +22,34 @@ import XCTest
         XCTAssertEqual(FakeServer.asked(save).map(\.ifMatch), ["\"p2\""])
     }
 
+    func testImportingAnEndedSemesterStillAsksForTheNewOne() async {
+        let model = SettingsModel.shared
+        let line = "POST /api/me/import"
+        let link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"
+        func me(_ due: Bool, _ term: String) -> FakeServer.Reply {
+            .init(body: #"{"email":"you@u.nus.edu","anonymous":false,"needsReimport":\#(due),"term":"\#(term)"}"#)
+        }
+        func importing(_ extra: String) async {
+            FakeServer.reply(line, .init(body: #"{"profile":{"trips":[]},"term":"Semester 1"\#(extra)}"#, headers: ["etag": "\"p2\""]))
+            FakeServer.forget()
+            model.importTimetable(link)
+            await FakeServer.until("imported") { model.imported != nil }
+            await FakeServer.quiet()
+        }
+        FakeServer.reply(FakeServer.me, me(true, "Special term"))
+        await model.refresh()
+        XCTAssertEqual(model.me?.needsReimport, true)
+        await importing(#","needsReimport":true,"reimportReason":"ended""#)
+        XCTAssertEqual(model.me?.needsReimport, true)
+        XCTAssertEqual(model.me?.term, "Semester 1")
+        XCTAssertEqual(FakeServer.asked(FakeServer.me).count, 0)
+        await importing(#","needsReimport":false,"reimportReason":null"#)
+        XCTAssertEqual(model.me?.needsReimport, false)
+        FakeServer.reply(FakeServer.me, me(true, "Semester 1"))
+        await importing("")
+        XCTAssertEqual(model.me?.needsReimport, true, "an older server is asked")
+    }
+
     private func stepAfterContinue(_ reply: String) async -> OnboardingModel {
         let link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"
         FakeServer.reply(
