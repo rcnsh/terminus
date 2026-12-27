@@ -104,6 +104,31 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
     #expect(TripReminders.step(a, soonTrip: nil, soonAt: nil, now: leaveAt.addingTimeInterval(1)) == .clear)
 }
 
+@Test func goingLaterStartsAtAMinuteStillToCome() throws {
+    func at(_ h: Int, _ m: Int) throws -> Date {
+        try #require(parseISODate(String(format: "2026-08-20T%02d:%02d:30+08:00", h, m)))
+    }
+    func offered(_ h: Int, _ m: Int) throws -> Int { SettingsTime.minutes(soonOnCampus(try at(h, m)), in: .campus) }
+    #expect(try offered(9, 2) == 9 * 60 + 35)
+    #expect(try offered(23, 40) == 23 * 60 + 55)
+    #expect(try offered(23, 54) == 23 * 60 + 55)
+    #expect(try offered(23, 55) == 23 * 60 + 56)
+    #expect(try offered(23, 57) == 23 * 60 + 58)
+    #expect(try offered(23, 58) == 23 * 60 + 59)
+    #expect(canGoLater(try at(23, 58)))
+    #expect(!canGoLater(try at(23, 59)))
+    #expect(canGoLater(try at(0, 0)))
+}
+
+@Test func aKindOfCardNoServerSendsIsATrip() throws {
+    for kind in ["nearby", "from-the-future"] {
+        let a = try NextAnswer.decode(
+            Data(#"{"label":"Stops","mode":"\#(kind)","places":[],"card":{"kind":"\#(kind)","phase":"idle"}}"#.utf8))
+        #expect(a.card?.kind == "trip", "\(kind)")
+        #expect(a.plainHeading == nil, "\(kind)")
+    }
+}
+
 @Test func onTheWayOrOnTheBusTheRemindersGo() throws {
     let (riding, now) = try answer("riding")
     #expect(TripReminders.step(riding, soonTrip: nil, soonAt: nil, now: now) == .over)
