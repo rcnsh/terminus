@@ -126,7 +126,8 @@ Check against a 429 response after a Gradle upgrade because
 
 - Without `TERMINUS_*` signing properties a release stays unsigned.
   Releases ignore `-PapiBase`. [release-beta.sh](../../scripts/release/release-beta.sh)
-  sets `-PbetaVersion` from the next stable version and commit count.
+  sets `-PbetaVersion` to the version you give it and `-PbetaCode` to the
+  commit count.
 - Keep both languages in the Play bundle (`bundle.language.enableSplit = false`)
   so people can choose Chinese on an English phone.
 - Build APKs separately from the bundle. Splitting by CPU and compressing
