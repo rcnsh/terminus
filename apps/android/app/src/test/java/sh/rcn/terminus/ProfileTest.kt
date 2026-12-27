@@ -2,6 +2,7 @@ package sh.rcn.terminus
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,6 +79,17 @@ class ProfileTest {
         assertEquals(600, p.manual.single().endMin)
         p.removeClass(imported = false, 0, p.classAt(imported = false, 0)!!)
         assertTrue(p.manual.isEmpty())
+    }
+
+    @Test
+    fun `a class has to end after it starts`() {
+        assertTrue(TimetableClass.endsTooSoon(600, 540))
+        assertTrue(TimetableClass.endsTooSoon(600, 600))
+        assertFalse(TimetableClass.endsTooSoon(600, 601))
+        assertFalse("no end given", TimetableClass.endsTooSoon(600, null))
+        assertFalse(TimetableClass.endsTooSoon(null, 540))
+        val form = java.io.File("src/main/java/sh/rcn/terminus/ui/Settings.kt").readText().substringAfter("private fun AddClass(")
+        assertTrue("Add waits for it", "enabled = start != null && !tooSoon &&" in form.substringBefore("@Composable"))
     }
 
     @Test
