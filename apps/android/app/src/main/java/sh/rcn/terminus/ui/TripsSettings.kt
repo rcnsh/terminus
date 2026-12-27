@@ -106,7 +106,7 @@ private fun HomeGroup(profile: ProfileDoc, campus: Campus, account: AccountViewM
                 options = campus.stops.map { it.code to it.name },
                 selected = stops.firstOrNull(),
                 blank = stringResource(R.string.choose_stop),
-                onSelect = { code -> account.edit { it.setHomeStops(listOfNotNull(code) + stops.drop(1).filter { s -> s != code }) } },
+                onSelect = { code -> pick.stop(campus, code) },
             )
             Column(Modifier.padding(horizontal = 4.dp)) {
                 if (Locator.hasForeground(ctx)) {

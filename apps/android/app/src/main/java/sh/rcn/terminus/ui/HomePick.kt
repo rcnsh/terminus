@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import sh.rcn.terminus.Campus
 import sh.rcn.terminus.L
 import sh.rcn.terminus.Locator
+import sh.rcn.terminus.ProfileDoc
 import sh.rcn.terminus.R
 import sh.rcn.terminus.Residence
 import sh.rcn.terminus.RoutePath
@@ -29,9 +30,18 @@ internal class HomePick(
     private var lookup: Job? = null
 
     fun residence(r: Residence) {
+        forgetLookup()
+        account.edit { it.setResidence(r) }
+    }
+
+    fun stop(campus: Campus, code: String?) {
+        forgetLookup()
+        account.edit { it.setFirstHomeStop(campus, code) }
+    }
+
+    private fun forgetLookup() {
         lookup?.cancel()
         locating = null
-        account.edit { it.setResidence(r) }
     }
 
     fun nearest(campus: Campus) {
@@ -42,11 +52,16 @@ internal class HomePick(
             locating =
                 if (near == null) L.s(R.string.no_location)
                 else {
-                    account.edit { it.setHomeStops(listOf(near.code) + it.homeStops.drop(1).filter { s -> s != near.code }) }
+                    account.edit { it.setFirstHomeStop(campus, near.code) }
                     L.s(R.string.picked_stop, near.name)
                 }
         }
     }
+}
+
+internal fun ProfileDoc.setFirstHomeStop(campus: Campus, code: String?) {
+    val others = if (campus.residenceOf(this) == null) homeStops.drop(1) else emptyList()
+    setHomeStops(listOfNotNull(code) + others)
 }
 
 @Composable
