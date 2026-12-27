@@ -107,8 +107,10 @@ and [row-enabled tests](../../apps/api/test/push-rows-on.test.js).
 | Browser | Encrypted Web Push with kind, phase, urgency and the account's tag | Skip idle and reminders-off cards |
 | iPhone | APNs alert with card wording, or an activity update | Background push when idle, reminders or alerts are off, or an activity already covers a non-urgent change |
 
-Card messages expire after ten minutes and use the card collapse key
-or topic. A planned bus that has left without evidence of boarding
+Card messages expire after ten minutes. FCM, Web Push and APNs alerts
+use the card collapse key or topic. APNs background pushes and Live
+Activity messages have no collapse ID, and an activity update or end
+expires after 15 minutes. A planned bus that has left without evidence of boarding
 must never generate another urgent "Leave now". The session token
 identifies the destination. Removing access to a session also removes
 its registration. Treat push credentials and subscription URLs as
