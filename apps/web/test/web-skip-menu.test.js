@@ -11,6 +11,7 @@ useLang('en');
 
 const { html, render } = await web('assets/ui.js');
 const { Card } = await web('account/preview.js');
+const { toastText } = await web('account/profile.js');
 const root = document.getElementById('root');
 const $$ = (sel) => [...root.querySelectorAll(sel)];
 const texts = (sel) => $$(sel).map((x) => x.textContent);
@@ -30,7 +31,7 @@ async function draw(a, { hasPopovers }) {
   };
   Date.now = () => Date.parse(a.asOf);
   render(null, root);
-  render(html`<${Card} a=${a} onAnswer=${() => {}} />`, root);
+  render(html`<${Card} a=${a} onSend=${async (asked) => void (await asked)} />`, root);
   await settle();
   return { sent, hidden };
 }
@@ -73,4 +74,33 @@ test('with no other bus to step to, the menu is under the card', async () => {
   await draw(NO_BUS, { hasPopovers: true });
   assert.equal($$('.step-row').length, 0);
   assert.deepEqual(texts('.actions > button'), ['Not going']);
+});
+
+test('a choice from the menu that fails says so', async () => {
+  await draw(BOTH, { hasPopovers: true });
+  globalThis.fetch = async () => Response.json({ error: 'It did not work' }, { status: 500 });
+  toastText.set(null);
+  $$('.skip-menu button')[0].click();
+  await settle();
+  assert.deepEqual(toastText.get(), { text: 'It did not work.', error: true });
+  assert.ok(!$$('.skip')[0].disabled);
+});
+
+test('a step whose failure the page keeps to itself is still said, and one that was taken is not', async () => {
+  toastText.set(null);
+  for (const [body, said] of [
+    [() => Response.json({ error: 'It did not work' }, { status: 500 }), 'It did not work.'],
+    [() => new Response('{"card":', { headers: { 'content-type': 'application/json' } }), undefined],
+  ]) {
+    await draw(BOTH, { hasPopovers: true });
+    globalThis.fetch = async () => body();
+    render(html`<${Card} a=${BOTH} onSend=${(asked) => asked.catch(() => {})} />`, root);
+    await settle();
+    $$('.step-bus button')
+      .find((x) => !x.disabled)
+      .click();
+    await settle(10);
+    assert.equal(toastText.get()?.text, said);
+    toastText.set(null);
+  }
 });
