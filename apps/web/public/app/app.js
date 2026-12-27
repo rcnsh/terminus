@@ -606,10 +606,10 @@ function sayRemoved({ label }, plan) {
 const seen = new Map();
 const seenKey = (to) => JSON.stringify(to);
 
-async function kept(path, place = null) {
+async function kept(path, place = null, hasClock = true) {
   if (!('caches' in window)) return null;
   const q = new URLSearchParams(place ? { place } : {});
-  if (hour12()) q.set('h12', '1');
+  if (hasClock && hour12()) q.set('h12', '1');
   q.set('lang', window.i18n?.header ?? 'en');
   try {
     const res = await caches.match(`${location.origin}${path}?${q}`);
@@ -638,7 +638,8 @@ async function drawKept() {
   const to = target.get();
   await beginPressed(() => accountChanged({ isHeard: false }));
   const copies = Promise.all([keptCard(to), kept('/api/me/day')]);
-  const [[known, copy]] = await Promise.all([copies, readPressed(copies)]);
+  const [[known, copy], who] = await Promise.all([copies, kept('/api/me', null, false), readPressed(copies)]);
+  if (!me.get() && isWho(who?.data)) showAccountOf(who.data);
   drawKnown(to, usableCard(to, known));
   drawKeptDay(copy);
 }
@@ -880,7 +881,11 @@ async function accountChanged({ isHeard = true } = {}) {
   await refresh();
 }
 
-const shownAccountLeft = () => unsureFrom === null && accountChanged({ isHeard: false });
+const shownAccountLeft = () => {
+  if (unsureFrom !== null) return;
+  if (me.get()) accountChanged({ isHeard: false });
+  else askWho().catch(() => {});
+};
 
 function forgetAccount() {
   const left = accounts++;

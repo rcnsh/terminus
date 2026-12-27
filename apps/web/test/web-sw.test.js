@@ -85,7 +85,7 @@ test('only app/map-files.js names the versions of the map libraries', () => {
 test('the Now tab looks for the kept card and day where sw.js keeps them', () => {
   const kept = [...read('app/app.js').matchAll(/\bkept\('([^']+)'/g)].map((m) => m[1]);
   const data = /const DATA_PATHS = new Set\(\[([^\]]*)\]\)/.exec(read('sw.js'))[1];
-  assert.deepEqual(kept.sort(), ['/api/me/day', '/api/me/next'], 'kept() is no longer called the way this test expects');
+  assert.deepEqual(kept.sort(), ['/api/me', '/api/me/day', '/api/me/next'], 'kept() is no longer called the way this test expects');
   const keeps = [...data.matchAll(/'([^']+)'/g)].map((m) => m[1]);
   for (const path of kept) assert.ok(keeps.includes(path), `app.js looks for ${path}, which sw.js never keeps`);
 });

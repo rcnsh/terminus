@@ -12,7 +12,6 @@ import {
   onOtherAccount,
   setClockPref,
   showAccountOf,
-  showNobody,
   signOut,
   startTiming,
   t,
@@ -500,7 +499,6 @@ async function start() {
     me = await api('/api/me');
   } catch (err) {
     if (err.status === 401) {
-      showNobody();
       forgetAccountHere();
       perTab.remove(ENDED_KEY);
       perTab.remove(SETUP_KEY);

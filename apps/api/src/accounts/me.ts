@@ -975,9 +975,6 @@ export async function handleMe(
     return json({ turnstileSiteKey: null });
   }
 
-  const replacesSession = path === '/api/auth/code' || path === '/api/auth/anon/web';
-  if (replacesSession && req.method === 'POST' && (await refusesBrowserAccount(db, req, nowMs))) return json(NOT_THIS_ACCOUNT, 412);
-
   if (path === '/api/auth/login' && req.method === 'POST') {
     if (await limited(env, req, 'login')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
     const body = await readJson(req);
@@ -996,6 +993,7 @@ export async function handleMe(
   if (path === '/api/auth/code' && req.method === 'POST') {
     if (await limited(env, req, 'code')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
     const { sent: body, nowMs } = await onArrival(readJson(req));
+    if (await refusesBrowserAccount(db, req, nowMs)) return json(NOT_THIS_ACCOUNT, 412);
     const email = normalizeEmail(body?.email);
     const code = normalizePairCode(body?.code);
     if (!email || !code) return json({ error: 'enter the 6-character code from the email' }, 400);
@@ -1049,6 +1047,7 @@ export async function handleMe(
   if (path === '/api/auth/anon/web' && req.method === 'POST') {
     if (await startsLimited(env, req)) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
     const { sent: body, nowMs } = await onArrival(readJson(req));
+    if (await refusesBrowserAccount(db, req, nowMs)) return json(NOT_THIS_ACCOUNT, 412);
     if (!body) return json({ error: 'that request came from another site' }, 403);
     if (await refuses(env.RL_ANON, 'anon:global')) return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
     const made = await createAnonymousWeb(db, nowMs);

@@ -400,3 +400,15 @@ test('another tab shows the browser on another account: the page asks who is sig
   assert.equal(W.signals().at(-1).account, `of ${B}`);
   assert.equal(localStorage.getItem('terminus.account'), `of ${B}+`);
 });
+
+test('a press on the kept card before the page has heard who is signed in goes at once, in the name of the account the card was kept for', async () => {
+  const W = await openedTagged();
+  W.holdsMe = true;
+  await reopen(W);
+  assert.deepEqual(rows(), KEYS);
+  await remove(CS);
+  assert.deepEqual(
+    W.signals().map((x) => x.account),
+    [`of ${A}`],
+  );
+});

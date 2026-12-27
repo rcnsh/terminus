@@ -153,7 +153,7 @@ export async function send(path, options) {
 
 const ACCOUNT_KEY = 'terminus.account';
 const ACCOUNT_HEADER = 'x-terminus-account';
-const WHO_WAIT_MS = 4_000;
+const WHO_WAIT_MS = 10_000;
 let shown;
 let said;
 let asking = null;
@@ -247,6 +247,7 @@ export const isLeaving = () => leaving;
 
 export async function forgetAccountHere() {
   leaving = true;
+  showNobody();
   for (const k of [ADDED_PLACES_KEY, PIN_COUNT_KEY, LANG_APPLIED_KEY]) local.remove(k);
   const unsubscribe = (async () => {
     const reg = await navigator.serviceWorker?.getRegistration('/app/');

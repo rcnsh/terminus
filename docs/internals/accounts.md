@@ -231,13 +231,14 @@ Session secrets are stored as hashes. A browser receives `__Host-tm_s`.
 rejects conflicting duplicates. Only spaces and tabs before a name are
 ignored. Broader Unicode trimming can confuse a different cookie with the
 host-only one. Changes that use cookies check `Sec-Fetch-Site` when present.
-A cookie is shared by every tab, so a request signed in by it that changes
-anything must also name its account in `x-terminus-account`, and gets a 412
-when that is not the cookie's account.
 A sibling site such as beta is a different origin. Older browsers without
 that header rely on JSON content types for sign-in and an origin check for
 logout. The emailed confirmation forms have weaker protection there because
 their no-referrer pages can post with a null origin.
+
+A cookie is shared by every tab, so a request signed in by it that changes
+anything must also name its account in `x-terminus-account`, and gets a 412
+when that is not the cookie's account.
 
 A browser session lasts 30 days. An account check renews it below
 23 days remaining. For a user with email, sign in again after 180
