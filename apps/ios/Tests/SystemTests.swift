@@ -169,6 +169,12 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
     let (a, asOf) = try answer("riding")
     let fetched = asOf.addingTimeInterval(86_400)
     #expect(Background.refreshAt((a, fetched), now: fetched, skew: -600) == fetched.addingTimeInterval(15 * 60))
+    let change = try #require(a.nextChange)
+    let behind = asOf.addingTimeInterval(300)
+    #expect(Background.refreshAt((a, behind), now: behind, skew: -600) == change.addingTimeInterval(600))
+    let planChanges = try #require(a.planChanges)
+    let ahead = change.addingTimeInterval(-100)
+    #expect(Background.refreshAt((a, ahead), now: ahead, skew: 200) == planChanges.addingTimeInterval(-200))
 }
 
 @Test func aLockedKeychainIsNotSignedOut() {

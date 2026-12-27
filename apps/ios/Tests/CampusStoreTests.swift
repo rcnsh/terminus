@@ -165,14 +165,17 @@ private final class Reader {}
 
 @MainActor @Test func onlyACampusIsKept() async throws {
     let dir = try scratch()
-    try keep(Data("<!DOCTYPE html><title>Sign in</title>".utf8), in: dir, age: 10)
+    let before = Data("<!DOCTYPE html><title>Sign in</title>".utf8)
+    try keep(before, in: dir, age: 10)
     let server = Server()
     let s = store(dir) { _, etag in
         await server.ask(etag)
-        return (Data("<!DOCTYPE html><title>Sign in</title>".utf8), nil)
+        return (Data("<!DOCTYPE html><title>Try later</title>".utf8), "\"v2\"")
     }
     await #expect(throws: DecodingError.self) { try await s.load(Reader(), token: "t") { _ in } }
     #expect(await server.asked == [nil])
+    #expect(MapFiles.readCampus(zh: false, in: dir)?.data == before)
+    #expect(MapFiles.readCampus(zh: false, in: dir)?.etag == "\"v1\"")
 }
 
 @MainActor @Test func aRefusalFoundInTheBackgroundIsActedOn() async throws {

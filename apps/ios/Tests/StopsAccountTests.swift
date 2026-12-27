@@ -95,7 +95,17 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertNil(stops.pinned["COM3"])
     }
 
-    func testStopsPinsDroppedAfterSigningOutAndAfterTheTokenVanished() async {
+    func testStopsPinsDroppedAfterSigningOut() async {
+        await holdPins()
+        app.signOut()
+        FakeServer.release(FakeServer.stops)
+        await FakeServer.quiet()
+        XCTAssertFalse(app.paired)
+        XCTAssertNil(stops.pinned["COM3"])
+        XCTAssertEqual(stops.pins, [])
+    }
+
+    func testStopsPinsDroppedAfterTheTokenVanished() async {
         await holdPins()
         TokenStore.clear()
         FakeServer.release(FakeServer.stops)
