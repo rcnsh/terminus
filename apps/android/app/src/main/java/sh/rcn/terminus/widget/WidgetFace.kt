@@ -89,7 +89,7 @@ internal data class Face(
                 }
                 ride != null -> {
                     val arrive = clock(ride.arriveMs)
-                    val color = journey?.bus?.takeIf { it.svc == ride.svc }?.color ?: SHUTTLE_COLOR
+                    val color = ride.color ?: SHUTTLE_COLOR
                     Face(
                         heading = listOfNotNull(answer.phaseText, answer.destLabel).joinToString(" · ").ifEmpty { null },
                         headline = L.s(R.string.off_at_time, ride.stops.last(), arrive),
