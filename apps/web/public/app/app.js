@@ -1618,7 +1618,9 @@ function GoLater() {
     try {
       const account = accounts;
       const from = stamp();
-      const a = await api(`/api/me/once${query(placeQuery(await placeNow()))}`, { method: 'POST', body: { ...where, atMin: at, date } });
+      const place = query(placeQuery(await placeNow()));
+      if (account !== accounts) return;
+      const a = await api(`/api/me/once${place}`, { method: 'POST', body: { ...where, atMin: at, date } });
       if (account !== accounts) return;
       target.set(PLAN);
       takeAnswer(PLAN, a, from);

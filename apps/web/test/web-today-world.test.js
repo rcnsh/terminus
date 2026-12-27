@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NINE, drawn, setNow } from './_app.mjs';
+import { NINE, drawn, fakePlace, setNow } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { useLang } from './_web.mjs';
 import {
@@ -536,6 +536,25 @@ test('a trip planned for later stays on the card when the requests after it fail
   assert.match(nowText(), /Planned for later/, 'reopened offline');
 });
 
+test('a trip planned for later while the place is still being found is not sent for the account the page has moved to since', async () => {
+  const W = await opened();
+  const chip = [...document.querySelectorAll('.app-chips button')].find((x) => x.textContent === cardOf(none).places[0].label);
+  chip.click();
+  await drawn();
+  await W.waiting('/api/me/next').at(-1).reply(cardOf(none));
+  const place = fakePlace();
+  place.install();
+  document.getElementById('go-later').click();
+  await drawn();
+  document.querySelector('.go-later-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await drawn();
+  assert.deepEqual([place.asked.length, W.waiting('/api/me/once').length], [1, 0], 'the place is being found');
+  await W.changesAccount('B@u.nus.edu');
+  await pass(200);
+  await drawn();
+  assert.deepEqual(W.waiting('/api/me/once'), []);
+});
+
 async function putBackThenDayOffAndBack() {
   const W = await opened();
   await remove(CS);
@@ -756,6 +775,31 @@ const FORGETS = [
   ['signing out everywhere', 'DELETE', '/api/me/sessions', () => new Response('{}')],
   ['deleting the account', 'DELETE', '/api/me', () => new Response('{}')],
 ];
+const REFUSED = () => new Response('{"otherAccount":true}', { status: 412 });
+for (const [what, named, answer, isKept] of [
+  ['refused from a page the browser has left', 'of someone else', REFUSED, true],
+  ['taken from a page that names another account than the one kept here', 'of someone else', () => new Response('{}'), false],
+  ['refused from a page of the account kept here', 'of A@u.nus.edu', REFUSED, false],
+])
+  test(`signing out, ${what}: what is kept ${isKept ? 'stays' : 'goes'}`, async () => {
+    setNow(NINE);
+    const W = world();
+    W.isTagged = true;
+    await W.open();
+    await W.lands(off());
+    await remove(CS);
+    await W.signals()[0].reply(cardOf(csOff));
+    await W.lands(csOff);
+    W.holdsMe = true;
+    const res = W.fetch('/api/auth/logout', { method: 'POST', body: '{}', headers: { 'x-terminus-account': named } });
+    await drawn();
+    await W.waiting('/api/auth/logout')[0].reply(answer());
+    await res;
+    await drawn();
+    assert.equal((await W.pressedFiles()).length, isKept ? 1 : 0);
+    assert.equal(Boolean(await W.kept('/api/me/day')), isKept);
+  });
+
 for (const [what, method, path, answer] of FORGETS)
   test(`${what}: no answer or press stays kept, nor does a late reply keep one`, async () => {
     const W = await opened();

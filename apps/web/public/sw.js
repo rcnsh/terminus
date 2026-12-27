@@ -391,9 +391,31 @@ async function forgetData() {
   return newMark();
 }
 
+async function keptAccount() {
+  const { cache, mark } = await openData();
+  if (mark === null) return null;
+  for (const req of await cache.keys()) {
+    const copy = new URL(req.url).pathname === '/api/me' ? await cache.match(req) : null;
+    if (copy?.headers.get(WHOSE) === mark) return (await copy.json()).accountTag ?? null;
+  }
+  return null;
+}
+
+async function isFromPageLeft(req) {
+  const named = req.headers.get(ACCOUNT_HEADER);
+  const kept = named ? await keptAccount().catch(() => null) : null;
+  return kept !== null && kept !== named;
+}
+
 async function changeAccount(req, path) {
-  const forgotten = forgetData();
-  const res = await fetch(req).finally(() => forgotten.then(forgetData));
+  const isLeft = await isFromPageLeft(req);
+  const forgotten = isLeft ? Promise.resolve() : forgetData();
+  const forget = () => forgotten.then(forgetData);
+  const res = await fetch(req).catch(async (err) => {
+    await forget();
+    throw err;
+  });
+  if (!isLeft || res.status !== 412) await forget();
   if (res.ok && SIGN_IN.includes(path)) await endSignedOut();
   if (res.ok || res.type === 'opaqueredirect') await tellPages({ kind: 'account' }).catch(() => {});
   return res;
