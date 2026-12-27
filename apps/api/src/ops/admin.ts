@@ -215,6 +215,7 @@ const SG_DAY = `formatDateTime(timestamp, '%Y-%m-%d', 'Asia/Singapore')`;
 const CRASHES_SHOWN = 25;
 const CRASH_ROWS = 100;
 const CRASH_TOTAL_ROWS = 10_000;
+const LEGACY_SHOWN = 100;
 
 async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch): Promise<Record<string, unknown> | null> {
   if (!env.ANALYTICS_TOKEN || !env.CF_ACCOUNT_ID) return null;
@@ -235,6 +236,7 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
         appErrorVersions,
         appErrorTotals,
         legacy,
+        legacyTotals,
         settings,
         nextMs,
         keyUse,
@@ -271,7 +273,9 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
            GROUP BY fingerprint, platform ORDER BY n DESC LIMIT ${CRASH_TOTAL_ROWS}`),
         sql(`SELECT ${old.what} AS what, ${old.client} AS client, ${old.route} AS route, SUM(_sample_interval) AS n, max(timestamp) AS last FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '30' DAY AND ${old.kind} = 'legacy'
-           GROUP BY what, client, route ORDER BY n DESC LIMIT 100`),
+           GROUP BY what, client, route ORDER BY n DESC LIMIT ${LEGACY_SHOWN + 1}`),
+        sql(`SELECT ${old.what} AS what, SUM(_sample_interval) AS n, max(timestamp) AS last FROM ${dataset}
+           WHERE timestamp > NOW() - INTERVAL '30' DAY AND ${old.kind} = 'legacy' GROUP BY what`),
         sql(`SELECT ${set.day} AS day, ${set.setting} AS setting, ${set.value} AS value, max(${set.n}) AS n, max(${set.of}) AS of FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '31' DAY AND ${set.kind} = 'settings' GROUP BY day, setting, value ORDER BY day`),
         sql(`SELECT quantileExactWeighted(0.5)(${next.tookMs}, _sample_interval) AS p50,
@@ -289,6 +293,7 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
       ]),
     ]);
     const crashes = undismissed(groupErrors(appErrors, appErrorVersions), dismissed).slice(0, CRASHES_SHOWN);
+    const oldWays = legacy.slice(0, LEGACY_SHOWN);
     return {
       daily,
       quality,
@@ -297,7 +302,8 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
       active,
       appErrors: crashes,
       appErrorsUnlisted: unlistedCrashes(undismissed(groupErrors(appErrorTotals, []), dismissed), crashes),
-      legacy,
+      legacy: oldWays,
+      legacyUnlisted: legacy.length > LEGACY_SHOWN ? unlistedLegacy(legacyTotals, oldWays) : [],
       settings,
       next: nextTook(nextMs),
       keys: keyUse,
@@ -377,6 +383,19 @@ function unlistedCrashes(
     out.set(platform, rest);
   }
   return [...out.values()];
+}
+
+function unlistedLegacy(
+  totals: Record<string, unknown>[],
+  listed: Record<string, unknown>[],
+): { what: string; n: number; last: string | null }[] {
+  return totals
+    .map((t) => {
+      const shown = listed.filter((r) => r.what === t.what);
+      const n = Number(t.n) - shown.reduce((sum, r) => sum + Number(r.n), 0);
+      return { what: String(t.what), n, last: shown.length ? null : String(t.last) };
+    })
+    .filter((r) => r.n > 0);
 }
 
 const DISMISSED_KEY = 'config:crashes:dismissed';

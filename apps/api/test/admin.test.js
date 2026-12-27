@@ -164,3 +164,29 @@ test('the week’s crashes past the 25 listed are added up by platform, without 
     { platform: 'ios', errors: 9, n: counted(120, 129), fatal: 18 },
   ]);
 });
+
+test('the old ways in past the 100 rows listed are added up by kind, so none disappears', async () => {
+  const last = '2026-10-20 10:00:00';
+  const rowsOf = (count) => [
+    ...Array.from({ length: count }, (_, i) => ({ what: 'path', client: `android/${i}`, route: '/next', n: '10', last })),
+    { what: 'address', client: 'browser', route: '/', n: '2', last },
+  ];
+  const ask = (rows) => (body) => {
+    if (!body.includes(`${COL.legacy.what} AS what`)) return [];
+    if (body.includes('AS client')) return rows;
+    return ['path', 'address'].map((what) => ({
+      what,
+      n: String(rows.filter((r) => r.what === what).reduce((t, r) => t + Number(r.n), 0)),
+      last,
+    }));
+  };
+  const cut = await analyticsOf(ask(rowsOf(103)));
+  assert.equal(cut.legacy.length, 100);
+  assert.deepEqual(cut.legacyUnlisted, [
+    { what: 'path', n: 30, last: null },
+    { what: 'address', n: 2, last },
+  ]);
+  const whole = await analyticsOf(ask(rowsOf(99)));
+  assert.equal(whole.legacy.length, 100);
+  assert.deepEqual(whole.legacyUnlisted, []);
+});
