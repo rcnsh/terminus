@@ -675,11 +675,14 @@ final class SetupModel {
 
     nonisolated static func findMoved(_ c: Class, in list: [[String: Any]]) -> Int? {
         func same(_ o: [String: Any]) -> Bool {
-            o["day"] as? Int == c.day && o["arriveByMin"] as? Int == c.arriveByMin && o["endMin"] as? Int == c.endMin
-                && (o["label"] as? String ?? "") == c.label && o["weeks"] as? [Int] == c.weeks
+            sameSlot(c, o) && o["endMin"] as? Int == c.endMin && o["weeks"] as? [Int] == c.weeks
         }
         if list.indices.contains(c.index), same(list[c.index]) { return c.index }
         return list.firstIndex(where: same)
+    }
+
+    nonisolated private static func sameSlot(_ c: Class, _ o: [String: Any]) -> Bool {
+        o["day"] as? Int == c.day && o["arriveByMin"] as? Int == c.arriveByMin && (o["label"] as? String ?? "") == c.label
     }
 
     nonisolated private static func classes(_ c: Class, in profile: [String: Any]) -> [[String: Any]] {
@@ -697,11 +700,11 @@ final class SetupModel {
     }
 
     func removeClass(_ c: Class) {
-        let moved: @Sendable ([String: Any]) -> Bool = {
+        let changed: @Sendable ([String: Any]) -> Bool = {
             let list = Self.classes(c, in: $0)
-            return Self.find(c, in: list) == nil && Self.findMoved(c, in: list) != nil
+            return Self.find(c, in: list) == nil && list.contains { Self.sameSlot(c, $0) }
         }
-        edit(misses: moved) {
+        edit(misses: changed) {
             var list = Self.classes(c, in: $0)
             guard let i = Self.find(c, in: list) else { return }
             list.remove(at: i)

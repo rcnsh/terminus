@@ -390,6 +390,17 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         #expect(setup.classes.map(\.to) == ["COM3"] && setup.saveState == Self.classChanged)
     }
 
+    @Test(arguments: [["endMin": 720], ["weeks": [1, 3, 5]]] as [[String: any Sendable]])
+    func removingAClassWhoseEndOrWeeksChangedElsewhereKeepsItAndSaysSo(_ change: [String: any Sendable]) async throws {
+        let account = Account()
+        let (setup, seen) = try await withALab(account)
+        await account.start("manual", [lab("UTOWN").merging(change) { $1 }])
+        await account.changedElsewhere()
+        setup.removeClass(seen)
+        await setup.flush()
+        #expect(setup.classes.map(\.to) == ["UTOWN"] && setup.saveState == Self.classChanged)
+    }
+
     @Test func removingAClassAlreadyRemovedElsewhereSaysNothing() async throws {
         let account = Account()
         let (setup, seen) = try await withALab(account)
