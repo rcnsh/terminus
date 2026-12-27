@@ -4,6 +4,7 @@ import { approvable, decide, enterCode, forgetHold, holdAppLogins, mergeAnonymou
 import type { Env, Graph, GraphIndex, Stop, StopArrivals } from '../types.ts';
 import {
   ACCOUNT_TTL,
+  MAX_WATCHES,
   type Folding,
   type Redeemed,
   type SessionInfo,
@@ -1089,6 +1090,12 @@ export async function handleMe(
         },
         403,
       );
+    if ('fullForMs' in started)
+      return json(
+        { error: 'too many emails to that address in the last hour; try again later' },
+        429,
+        retryAfter(Math.ceil(started.fullForMs / 1000)),
+      );
     return json({ ...started, expires: new Date(started.expires).toISOString() }, 201);
   }
 
@@ -1176,9 +1183,14 @@ export async function handleMe(
     const name = deviceName(body);
     if (!code) return json({ error: 'enter the 6-character code from the account page' }, 400);
     const pairing = redeemPairCode(db, code, name, nowMs, clientWith(req, body));
-    outliveRequest(pairing.then((made) => made && inBackground(() => mailDeviceAdded(env, made.email, name, nowMs)).catch(mailFailed)));
+    outliveRequest(
+      pairing.then((made) =>
+        made && made !== 'full' ? inBackground(() => mailDeviceAdded(env, made.email, name, nowMs)).catch(mailFailed) : null,
+      ),
+    );
     const paired = await pairing;
     if (!paired) return json({ error: 'that code is wrong or has expired' }, 400);
+    if (paired === 'full') return json({ error: m().tooManyWatches(MAX_WATCHES) }, 409);
     return json({ token: paired.token });
   }
 

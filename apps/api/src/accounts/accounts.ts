@@ -15,6 +15,7 @@ import { within } from '../within.ts';
 import { evenIfAbandoned, outliveRequest } from '../afterwards.ts';
 import { COPIES_COLUMN, carryCopies, copied, copiesOn } from '../kvcopies.ts';
 import { holdsCalendar } from '../timetable/calendarsync.ts';
+import { sgtDate } from '../timetable/calendar.ts';
 import { PROFILE_LIMITS } from '../timetable/profile.ts';
 import { fromStored, wellFormed } from '../text.ts';
 import { compareNums } from '../feeds/appversion.ts';
@@ -393,6 +394,38 @@ export function profileFor(db: D1Database, userId: string, profile: unknown, now
   );
 }
 
+function pinsOf(json: unknown): string[] {
+  const pins = (json as { pinnedStops?: unknown } | null)?.pinnedStops;
+  return Array.isArray(pins) ? pins.filter((code) => typeof code === 'string') : [];
+}
+
+export function withPins(profile: unknown, other: unknown): unknown {
+  const own = pinsOf(profile);
+  const pinnedStops = [...new Set([...own, ...pinsOf(other)])].slice(0, PROFILE_LIMITS.pinnedStops);
+  const joined = { ...(profile as object), pinnedStops };
+  return pinnedStops.length > own.length && profileFits(joined) ? joined : profile;
+}
+
+const PINS_JOINED = `json_set(profiles.json, '$.pinnedStops', json((SELECT json_group_array(value) FROM (
+  SELECT value FROM (SELECT value, key AS place FROM json_each(profiles.json, '$.pinnedStops')
+                     UNION ALL SELECT value, 1000 + key FROM json_each(excluded.json, '$.pinnedStops'))
+   GROUP BY value ORDER BY MIN(place) LIMIT ${PROFILE_LIMITS.pinnedStops}))))`;
+
+export function keepPins(db: D1Database, userId: string, from: unknown, nowMs: number, live: Live): D1PreparedStatement[] {
+  const pinnedStops = pinsOf(from);
+  if (!pinnedStops.length) return [];
+  return [
+    whileLive(
+      db,
+      `INSERT INTO profiles (user_id, json, updated) SELECT ?, ?, ? WHERE {live}
+       ON CONFLICT(user_id) DO UPDATE SET json = ${PINS_JOINED}, updated = MAX(excluded.updated, profiles.updated + 1)
+        WHERE CASE WHEN json_valid(profiles.json) THEN LENGTH(CAST(${PINS_JOINED} AS BLOB)) <= ${PROFILE_LIMITS.bytes} ELSE 0 END`,
+      [userId, JSON.stringify({ pinnedStops }), nowMs],
+      live,
+    ),
+  ];
+}
+
 export async function claimEmail(
   db: D1Database,
   email: string,
@@ -406,18 +439,29 @@ export async function claimEmail(
   if (!existing) return { statements: addEmailTo(db, anon.id, email, nowMs, live) };
   const statements: D1PreparedStatement[] = [];
   const mine = await loadProfileJson(db, anon.id);
-  if (hasSetup(mine) && !hasSetup(await loadProfileJson(db, existing.id))) {
+  const theirs = hasSetup(mine, nowMs) ? await loadProfileJson(db, existing.id) : null;
+  if (hasSetup(mine, nowMs) && !hasSetup(theirs, nowMs)) {
     if (!profileFits(mine)) return { statements };
-    statements.push(profileFor(db, existing.id, mine, nowMs, live));
+    statements.push(profileFor(db, existing.id, withPins(mine, theirs), nowMs, live));
+  } else {
+    statements.push(...keepPins(db, existing.id, mine, nowMs, live));
   }
   statements.push(...anonymousGone(db, anon.id, existing.id, live));
   return { statements, removed: anon.id };
 }
 
-export function hasSetup(json: unknown): boolean {
-  const p = json as { home?: { stops?: unknown[] } | null; trips?: unknown[]; manual?: unknown[]; places?: unknown[] } | null;
+export function hasSetup(json: unknown, nowMs: number): boolean {
+  const p = json as {
+    home?: { stops?: unknown[] } | null;
+    trips?: unknown[];
+    manual?: unknown[];
+    places?: unknown[];
+    once?: unknown;
+  } | null;
   if (!p) return false;
-  return Boolean(p.home?.stops?.length || p.trips?.length || p.manual?.length || p.places?.length);
+  const today = sgtDate(nowMs);
+  const ahead = Array.isArray(p.once) && p.once.some((o) => o?.date >= today);
+  return Boolean(p.home?.stops?.length || p.trips?.length || p.manual?.length || p.places?.length || ahead);
 }
 
 export function anonymousGone(db: D1Database, anonId: string, intoUserId: string, live: Live): D1PreparedStatement[] {
@@ -747,13 +791,24 @@ export function maskEmail(email: string): string {
 
 export const MAX_WATCHES = 5;
 
+async function watchesFull(db: D1Database, code: string, nowMs: number): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `SELECT 1 FROM pair_codes p JOIN users u ON u.id = p.user_id WHERE p.code = ? AND p.expires >= ? AND u.email IS NULL
+        AND (SELECT COUNT(*) FROM sessions s WHERE s.user_id = p.user_id AND s.paired = 1) >= ?`,
+    )
+    .bind(code, nowMs, MAX_WATCHES)
+    .first();
+  return row !== null;
+}
+
 export async function redeemPairCode(
   db: D1Database,
   code: string,
   name: string,
   nowMs: number,
   client: Client = NO_CLIENT,
-): Promise<{ token: string; email: string | null } | null> {
+): Promise<{ token: string; email: string | null } | 'full' | null> {
   const token = newToken();
   const tokenHash = await hashToken(token);
   const [made] = await db.batch([
@@ -768,7 +823,7 @@ export async function redeemPairCode(
     db.prepare('DELETE FROM pair_codes WHERE code = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)').bind(code, tokenHash),
   ]);
   const userId = (made?.results?.[0] as { user_id: string } | undefined)?.user_id;
-  if (!userId) return null;
+  if (!userId) return isWatch(client) && (await watchesFull(db, code, nowMs)) ? 'full' : null;
   const user = await db.prepare('SELECT email FROM users WHERE id = ?').bind(userId).first<{ email: string | null }>();
   return { token, email: user?.email ?? null };
 }

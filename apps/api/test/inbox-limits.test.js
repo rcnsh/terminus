@@ -10,6 +10,7 @@ import { MAIL_TIMEOUT_MS } from '../src/accounts/accounts.ts';
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const MOMENT_AGO = 'an email was sent to that address a moment ago; wait a minute and try again';
+const HOUR_FULL = 'too many emails to that address in the last hour; try again later';
 const BUSY = 'sign-in is busy, try again in a minute';
 const UNSENT = 'could not send the email, try again later';
 const NEWCOMER = 'newcomer@u.nus.edu';
@@ -41,7 +42,8 @@ test('one inbox is sent ten emails in any hour, by the form and the apps togethe
     await (i % 2 ? byApp : byForm)(w, tagged(i));
     assert.equal(w.to().length, Math.min(i + 1, 10), `email ${i + 1}`);
   }
-  assert.equal((await (await byApp(w, tagged(11))).json()).error, MOMENT_AGO);
+  const refused = await byApp(w, tagged(11));
+  assert.deepEqual([(await refused.json()).error, refused.headers.get('retry-after')], [HOUR_FULL, String(40 * 60)]);
   w.later(40 * MIN + HOUR - 1000);
   await byForm(w, tagged(12));
   assert.equal(w.to().length, 10, 'inside the hour');
@@ -261,4 +263,23 @@ test('the rows keep no address, and go after the hour', async () => {
   assert.ok(w.row('SELECT 1 FROM inbox_mail'));
   await clearAll(w.db, FROZEN_NOW + HOUR);
   assert.equal(w.row('SELECT 1 FROM inbox_mail'), undefined);
+});
+
+test('an address tried ten times in an hour is told so, though none was sent, and one asked twice in a minute only to wait it out', async () => {
+  const w = world();
+  const { send } = w.email;
+  w.email.send = async () => {
+    throw DOWN;
+  };
+  for (let i = 0; i < 10; i++) {
+    w.later(i * MIN);
+    await byApp(w, NEWCOMER);
+  }
+  w.email.send = send;
+  w.later(10 * MIN);
+  const full = await byApp(w, NEWCOMER);
+  assert.deepEqual([full.status, (await full.json()).error, full.headers.get('retry-after')], [429, HOUR_FULL, String(50 * 60)]);
+  await byApp(w, KNOWN);
+  const soon = await byApp(w, KNOWN);
+  assert.deepEqual([(await soon.json()).error, soon.headers.get('retry-after')], [MOMENT_AGO, '60']);
 });

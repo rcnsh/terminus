@@ -11,6 +11,7 @@ import {
   anonymousGone,
   hasSetup,
   hashToken,
+  keepPins,
   inboxKey,
   loadProfileJson,
   mailHashes,
@@ -28,8 +29,9 @@ import {
   userFor,
   valueOf,
   whileLive,
+  withPins,
 } from './accounts.ts';
-import { type Asked, appAddress, behindTheReply, noteRefused, takeEmail } from './mailshare.ts';
+import { type Asked, appAddress, behindTheReply, inboxFullUntil, noteRefused, takeEmail } from './mailshare.ts';
 import { m } from '../i18n.ts';
 
 export const LOGIN_TTL = {
@@ -76,12 +78,15 @@ function randomMatch(): number {
   return 10 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90);
 }
 
+const noRoom = (fullUntil: number, atMs: number): 'cooldown' | { fullForMs: number } =>
+  fullUntil > atMs ? { fullForMs: fullUntil - atMs } : 'cooldown';
+
 export async function startAppLogin(
   env: Env,
   db: D1Database,
   input: StartInput,
   origin: string,
-): Promise<Started | 'cooldown' | 'busy' | 'spent' | 'held'> {
+): Promise<Started | { fullForMs: number } | 'cooldown' | 'busy' | 'spent' | 'held'> {
   const nowMs = Date.now();
   const { email } = input;
   const inbox = inboxKey(email);
@@ -91,8 +96,8 @@ export async function startAppLogin(
     appAddress(env, db, email, inbox, hashes, nowMs),
   ]);
   if (valueOf(held)) return 'held';
-  const { blocked, room, known, day_left } = valueOf(address)!;
-  if (!room) return 'cooldown';
+  const { blocked, room, known, day_left, full_until } = valueOf(address)!;
+  if (!room) return noRoom(full_until, nowMs);
   const share = known ? 'app-known' : 'app';
   if (!known && !day_left) {
     noteRefused(env, db, share, nowMs);
@@ -126,6 +131,7 @@ export async function startAppLogin(
     sends: !blocked,
   };
   const { got, at } = await takeEmail(env, db, share, asked);
+  if (got === 'cooldown') return noRoom(await inboxFullUntil(db, hashes, at), at);
   if (got !== 'taken') return got === 'failed' ? 'busy' : got;
   if (!blocked) {
     const send = () => sendApproval(env, email, input.name, code, `${origin}/auth/approve?r=${link}`, origin);
@@ -277,10 +283,12 @@ export async function pollAppLogin(
     outcome = 'signed-in';
     if (anon) {
       const mine = await loadProfileJson(db, anon.id);
-      if (!hasSetup(mine)) {
-        work.push(...anonymousGone(db, anon.id, existing.id, live));
-      } else if (profileFits(mine) && !hasSetup(await loadProfileJson(db, existing.id))) {
-        work.push(profileFor(db, existing.id, mine, nowMs, live), ...anonymousGone(db, anon.id, existing.id, live));
+      const moves = hasSetup(mine, nowMs);
+      const theirs = moves && profileFits(mine) ? await loadProfileJson(db, existing.id) : null;
+      if (!moves) {
+        work.push(...keepPins(db, existing.id, mine, nowMs, live), ...anonymousGone(db, anon.id, existing.id, live));
+      } else if (profileFits(mine) && !hasSetup(theirs, nowMs)) {
+        work.push(profileFor(db, existing.id, withPins(mine, theirs), nowMs, live), ...anonymousGone(db, anon.id, existing.id, live));
         outcome = 'moved-setup';
       } else {
         outcome = 'choose';
@@ -332,14 +340,19 @@ export async function mergeAnonymous(
   const answer = `${keep}:${oldHash}`;
   const anon = await db.prepare(STARTED_BY).bind(oldHash).first<{ id: string }>();
   if (anon && anon.id !== userId) {
-    const mine = keep === 'device' ? await loadProfileJson(db, anon.id) : null;
+    const mine = await loadProfileJson(db, anon.id);
+    const theirs = keep === 'device' ? await loadProfileJson(db, userId) : null;
     const live: Live = {
       sql: `EXISTS (${STARTED_BY}) AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)`,
       params: [oldHash, into.tokenHash],
     };
     const [won] = await db.batch([
       whileLive(db, 'UPDATE sessions SET joined = ? WHERE token_hash = ? AND {live} RETURNING joined', [answer, into.tokenHash], live),
-      ...(mine ? [profileFor(db, userId, mine, nowMs, live)] : []),
+      ...(keep === 'account'
+        ? keepPins(db, userId, mine, nowMs, live)
+        : mine
+          ? [profileFor(db, userId, withPins(mine, theirs), nowMs, live)]
+          : []),
       ...anonymousGone(db, anon.id, userId, live),
     ]);
     if (won.results.length) return { removed: anon.id };

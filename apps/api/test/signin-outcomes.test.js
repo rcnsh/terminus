@@ -7,6 +7,7 @@ import { FROZEN_NOW } from './_stubs.mjs';
 const CHECK_EMAIL = [200, { ok: true, message: 'Check your email for a sign-in code.', busy: false }];
 const BUSY = [429, { error: 'sign-in is busy, try again in a minute' }];
 const COOLDOWN = [429, { error: 'an email was sent to that address a moment ago; wait a minute and try again' }];
+const HOUR_FULL = [429, { error: 'too many emails to that address in the last hour; try again later' }];
 const UNSENT = [502, { error: 'could not send the email, try again later' }];
 const HELD = [
   403,
@@ -62,9 +63,9 @@ const START = [
   { given: ['held'], reply: HELD, wrote: [] },
   { given: ['held', 'cooling', 'noBudget', 'blocked', 'busy'], reply: HELD, wrote: [] },
   { given: ['cooling'], reply: COOLDOWN, wrote: [] },
-  { given: ['noBudget'], reply: COOLDOWN, wrote: [] },
+  { given: ['noBudget'], reply: HOUR_FULL, wrote: [] },
   { given: ['blocked'], reply: STARTED, wrote: [...APP_ROW, 'take mail:app'], row: 'blocked' },
-  { given: ['blocked', 'noBudget'], reply: COOLDOWN, wrote: [] },
+  { given: ['blocked', 'noBudget'], reply: HOUR_FULL, wrote: [] },
   { given: ['blocked', 'cooling'], reply: COOLDOWN, wrote: [] },
   { given: ['busy'], reply: BUSY, wrote: [...APP_ROW, 'take mail:app', ...APP_UNDONE, 'take mail:refused'] },
   { given: ['busy', 'blocked'], reply: BUSY, wrote: [...APP_ROW, 'take mail:app', ...APP_UNDONE, 'take mail:refused'] },

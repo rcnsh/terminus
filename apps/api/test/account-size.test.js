@@ -186,12 +186,23 @@ test('trips said "not going" to in a day are kept only for the trips the day kee
 test('an account with no email pairs only so many watches', async () => {
   const w = await world();
   const watch = { 'x-terminus-client': 'ios-watch/3.12.2-beta.12345678' };
-  const pair = async () => {
-    const { code } = await w.must('POST', '/api/me/pair-code', {});
-    return (await w.send('POST', '/api/pair', { code, name: 'Apple Watch' }, watch)).status;
+  const redeem = async (code, headers = watch) => {
+    const res = await w.send('POST', '/api/pair', { code, name: 'Apple Watch' }, headers);
+    return [res.status, (await res.json()).error];
   };
-  for (let i = 0; i < MAX_WATCHES; i++) assert.equal(await pair(), 200, `watch ${i + 1}`);
-  assert.notEqual(await pair(), 200, 'one too many');
+  const code = async () => (await w.must('POST', '/api/me/pair-code', {})).code;
+  for (let i = 0; i < MAX_WATCHES; i++) assert.equal((await redeem(await code()))[0], 200, `watch ${i + 1}`);
+  const live = await code();
+  const wrong = [400, 'that code is wrong or has expired'];
+  assert.deepEqual(await redeem(live), [409, 'this account already has 5 watches; add an email to it to pair another']);
+  assert.deepEqual(await redeem(live, { ...watch, 'accept-language': 'zh-CN' }), [
+    409,
+    '这个账户已经有 5 块手表；给账户添加邮箱后才能再配对',
+  ]);
+  assert.deepEqual(await redeem(live, { 'x-terminus-client': 'ios/3.13.0' }), wrong, 'anything but a watch learns nothing');
+  assert.deepEqual(await redeem(live === '222222' ? '333333' : '222222'), wrong);
+  w.db.exec('UPDATE pair_codes SET expires = 0');
+  assert.deepEqual(await redeem(live), wrong, 'an expired code');
   assert.equal(w.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE paired = 1').get().n, MAX_WATCHES);
 });
 

@@ -6,10 +6,21 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { installGlobals, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
 import { BASE, send as call } from './_caller.mjs';
-import { WRONG_CODES_PER_DAY, clientFrom, hasSetup, hashToken, inboxKey, versionBelow } from '../src/accounts/accounts.ts';
+import {
+  WRONG_CODES_PER_DAY,
+  clientFrom,
+  hasSetup,
+  hashToken,
+  inboxKey,
+  keepPins,
+  versionBelow,
+  withPins,
+} from '../src/accounts/accounts.ts';
 import { mailDevice } from '../src/accounts/applogin.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
 import { Trip } from '../src/push/tripdo.ts';
+import { GRAPH } from '../src/answer/graph.ts';
+import { PROFILE_LIMITS } from '../src/timetable/profile.ts';
 
 const ME = 'student@u.nus.edu';
 const HOME = { home: { stops: ['PGP'], residence: 'KEVII' } };
@@ -528,10 +539,15 @@ test('the bus answers refuse an old app too, in Chinese for zh', async () => {
 });
 
 test('a setup worth keeping has somewhere to go or somewhere to start', () => {
-  assert.equal(hasSetup(null), false);
-  assert.equal(hasSetup({ home: null, trips: [], manual: [], places: [], seen: ['onboarding'] }), false);
-  assert.equal(hasSetup({ home: { stops: ['PGP'] } }), true);
-  assert.equal(hasSetup({ places: [{ key: 'a' }] }), true);
+  const now = Date.parse('2026-08-26T17:00:00Z');
+  const saved = (json) => hasSetup(json, now);
+  assert.equal(saved(null), false);
+  assert.equal(saved({ home: null, trips: [], manual: [], places: [], seen: ['onboarding'] }), false);
+  assert.equal(saved({ home: { stops: ['PGP'] } }), true);
+  assert.equal(saved({ places: [{ key: 'a' }] }), true);
+  assert.equal(saved({ pinnedStops: ['PGP'] }), false, 'pinned stops never decide');
+  assert.equal(saved({ once: [{ date: '2026-08-26' }] }), false, 'a one-off trip that is past, in Singapore');
+  assert.equal(saved({ once: [{ date: '2026-08-26' }, { date: '2026-08-27' }] }), true, 'one for today');
 });
 
 test('migration 0006 keeps every row when it rebuilds users (D1 cascades on DROP TABLE)', () => {
@@ -720,4 +736,84 @@ test('a web sign-in or pairing that fails part way can be tried again with the s
   } finally {
     console.error = log;
   }
+});
+
+const PINS = {
+  device: ['UTOWN', 'PGP'],
+  account: ['KR-MRT', 'PGP', 'CLB'],
+  deviceFirst: ['UTOWN', 'PGP', 'KR-MRT', 'CLB'],
+  accountFirst: ['KR-MRT', 'PGP', 'CLB', 'UTOWN'],
+};
+const ACCOUNT_HOME = { home: { stops: ['UTOWN'], residence: null } };
+
+for (const [mine, theirs, outcome, keep, stop, pins] of [
+  [{}, ACCOUNT_HOME, 'signed-in', null, 'UTOWN', PINS.accountFirst],
+  [{}, {}, 'signed-in', null, undefined, PINS.accountFirst],
+  [HOME, {}, 'moved-setup', null, 'PGP', PINS.deviceFirst],
+  [HOME, ACCOUNT_HOME, 'choose', 'account', 'UTOWN', PINS.accountFirst],
+  [HOME, ACCOUNT_HOME, 'choose', 'device', 'PGP', PINS.deviceFirst],
+])
+  test(`joining accounts keeps the pinned stops of both: ${outcome}${keep ? `, keep: ${keep}` : `, home ${stop ?? 'unset'}`}`, async () => {
+    const { env, email, db } = setup();
+    const cookie = await signInWeb(env, email);
+    const save = (who, body) => call(env, '/api/me/profile', { method: 'PUT', ...who, body });
+    assert.equal((await save({ cookie }, { ...theirs, pinnedStops: PINS.account })).status, 200);
+    db.exec('DELETE FROM inbox_mail');
+    const old = await anon(env);
+    assert.equal((await save({ token: old }, { ...mine, pinnedStops: PINS.device })).status, 200);
+    const r = await signInApp(env, email, { token: old });
+    assert.equal(r.outcome, outcome);
+    if (keep)
+      assert.equal((await call(env, '/api/auth/app/merge', { method: 'POST', token: r.token, body: { anon: old, keep } })).status, 200);
+    const profile = await (await call(env, '/api/me/profile', { token: r.token })).json();
+    assert.deepEqual([profile.home?.stops[0], profile.pinnedStops], [stop, pins]);
+    assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
+  });
+
+for (const [mine, theirs, stop, pins] of [
+  [{}, ACCOUNT_HOME, 'UTOWN', PINS.accountFirst],
+  [HOME, ACCOUNT_HOME, 'UTOWN', PINS.accountFirst],
+  [HOME, {}, 'PGP', PINS.deviceFirst],
+])
+  test(`a browser that signs in keeps the pinned stops of both, whichever setup wins (${Object.keys(mine)}/${Object.keys(theirs)})`, async () => {
+    const { env, email, db } = setup();
+    const save = (cookie, body) => call(env, '/api/me/profile', { method: 'PUT', cookie, body });
+    await save(await signInWeb(env, email), { ...theirs, pinnedStops: PINS.account });
+    db.exec('DELETE FROM inbox_mail');
+    const started = await call(env, '/api/auth/anon/web', { method: 'POST', body: {} });
+    const browser = started.headers.get('set-cookie').split(';')[0];
+    assert.equal((await save(browser, { ...mine, pinnedStops: PINS.device })).status, 200);
+    await call(env, '/api/auth/login', { method: 'POST', cookie: browser, body: { email: ME } });
+    const res = await call(env, '/auth/verify', { method: 'POST', cookie: browser, form: { t: email.lastToken() } });
+    const cookie = res.headers.get('set-cookie').split(';')[0];
+    const profile = await (await call(env, '/api/me/profile', { cookie })).json();
+    assert.deepEqual([profile.home?.stops[0], profile.pinnedStops], [stop, pins]);
+    assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
+  });
+
+test('pinned stops joined stop at the limit, and never at a profile the account could not save or read', async () => {
+  const eight = GRAPH.stops.slice(0, 8).map((s) => s.code);
+  const others = GRAPH.stops.slice(8, 16).map((s) => s.code);
+  const live = { sql: '1 = ?', params: [1] };
+  const { env, db } = setup();
+  db.exec("INSERT INTO users (id, email, created, last_seen) VALUES ('u', 'u@u.nus.edu', 0, 0)");
+  const stored = () => db._db.prepare("SELECT json, updated FROM profiles WHERE user_id = 'u'").get();
+  const join = async (json, pins) => {
+    db._db.prepare("INSERT OR REPLACE INTO profiles VALUES ('u', ?, 5)").run(json);
+    await env.DB.batch(keepPins(env.DB, 'u', { pinnedStops: pins }, 1, live));
+    return stored();
+  };
+  const full = await join(JSON.stringify({ gapHours: 3, pinnedStops: eight.slice(0, 6) }), others);
+  assert.deepEqual(JSON.parse(full.json), { gapHours: 3, pinnedStops: [...eight.slice(0, 6), ...others.slice(0, 2)] });
+  assert.equal(full.updated, 6, 'a new version, so another device sees it');
+  const shared = await join(JSON.stringify({ pinnedStops: [eight[1], eight[0]] }), [eight[0], eight[2]]);
+  assert.deepEqual(JSON.parse(shared.json).pinnedStops, [eight[1], eight[0], eight[2]], 'the surviving order is kept');
+  const big = JSON.stringify({ share: '课'.repeat(5_450), pinnedStops: [] });
+  assert.ok(Buffer.byteLength(big) <= PROFILE_LIMITS.bytes && Buffer.byteLength(big) > PROFILE_LIMITS.bytes - 20);
+  assert.equal((await join(big, eight)).json, big);
+  assert.equal((await join('{', eight)).json, '{');
+  assert.deepEqual(withPins({ pinnedStops: eight.slice(0, 6) }, { pinnedStops: others }).pinnedStops, [
+    ...eight.slice(0, 6),
+    ...others.slice(0, 2),
+  ]);
 });

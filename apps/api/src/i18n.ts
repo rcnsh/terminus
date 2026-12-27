@@ -278,6 +278,7 @@ const en = {
   noteTooLong: ((n: number) => `keep the note under ${n} characters`) as Fn<[number]>,
   tooManyOnce: ((n: number) => `up to ${n} one-off trips at a time`) as Fn<[number]>,
   tooManyKeys: ((n: number) => `you can have ${n} keys; revoke one first`) as Fn<[number]>,
+  tooManyWatches: ((n: number) => `this account already has ${n} watches; add an email to it to pair another`) as Fn<[number]>,
   needsKey: ((site: string) => `this needs an API key: create one at ${site}/account and send it as x-api-key`) as Fn<[string]>,
   signalKinds: ((kinds: string) => `kind is one of ${kinds}`) as Fn<[string]>,
 
@@ -599,6 +600,7 @@ const zh: Msgs = {
   noteTooLong: (n) => `说明请少于 ${n} 个字符`,
   tooManyOnce: (n) => `一次最多 ${n} 个单次行程`,
   tooManyKeys: (n) => `最多只能有 ${n} 个密钥，请先停用一个`,
+  tooManyWatches: (n) => `这个账户已经有 ${n} 块手表；给账户添加邮箱后才能再配对`,
   needsKey: (site) => `这需要 API 密钥：在 ${site}/account 创建，并以 x-api-key 发送`,
   signalKinds: (kinds) => `kind 必须是以下之一：${kinds}`,
 
@@ -729,6 +731,7 @@ export const ERRORS_ZH: Record<string, string> = {
   'terminus is busy, try again in a minute': 'terminus 正忙，请一分钟后再试',
   'this device is already signed in': '这台设备已经登录了',
   'an email was sent to that address a moment ago; wait a minute and try again': '刚刚已经向这个邮箱发了邮件，请等一分钟再试',
+  'too many emails to that address in the last hour; try again later': '过去一小时向这个邮箱发送的邮件太多了，请稍后再试',
   'send request and poll': '请发送 request 和 poll',
   'enter the 6-character code from the account page': '请输入账户页面上的 6 位配对代码',
   "send anon (the device's old token) and keep: 'account' or 'device'": "请发送 anon（设备的旧令牌）和 keep：'account' 或 'device'",

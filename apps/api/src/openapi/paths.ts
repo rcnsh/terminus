@@ -721,7 +721,7 @@ export function paths(): Record<string, unknown> {
         description:
           'Emails a 6-digit sign-in code and a sign-in link to the address. The reply is the same whether or not the address is blocked, has an account or was emailed at all. ' +
           'Addresses with no account share a number of emails a minute and a day; past it they are sent none. Addresses with an account have a share of their own. ' +
-          'One email per address per minute, an app sign-in’s included. Either the code (`/api/auth/code`) or the link signs in, once, within 15 minutes.',
+          'One email per address per minute and ten an hour, an app sign-in’s included. Either the code (`/api/auth/code`) or the link signs in, once, within 15 minutes.',
         operationId: 'login',
         security: [],
         requestBody: jsonBody(
@@ -806,7 +806,7 @@ export function paths(): Record<string, unknown> {
         description:
           'Emails a code to type into the app, and a link to approve it from another device by typing the number the app shows (returned here). ' +
           'Send the anonymous token (if the app has one) as `Authorization: Bearer` to keep its setup. Then poll `/api/auth/app/poll`. ' +
-          'One email per address per minute, a website sign-in’s included; a request lasts 15 minutes. After “This wasn’t me” on the approval page, the address takes no app sign-ins for 6 hours (403).',
+          'One email per address per minute and ten an hour, a website sign-in’s included; a request lasts 15 minutes. After “This wasn’t me” on the approval page, the address takes no app sign-ins for 6 hours (403).',
         operationId: 'appStart',
         security: [{}, { bearer: [] }],
         requestBody: jsonBody(
@@ -838,7 +838,7 @@ export function paths(): Record<string, unknown> {
           '409': errorResponse('This device is already signed in.'),
           '429': {
             ...errorResponse(
-              'An email went to this address in the last minute, too many attempts, or too many app sign-in emails this minute. Or the day’s emails for addresses with no account are used up, until 00:00 UTC: then `Retry-After` is 1, since pairing and starting without an email need no wait. Addresses with an account are still emailed.',
+              'An email went to this address in the last minute, ten were asked for in the last hour (`Retry-After` then says when the next may go), too many attempts, or too many app sign-in emails this minute. Or the day’s emails for addresses with no account are used up, until 00:00 UTC: then `Retry-After` is 1, since pairing and starting without an email need no wait. Addresses with an account are still emailed.',
             ),
             headers: RETRY_AFTER,
           },
@@ -993,6 +993,9 @@ export function paths(): Record<string, unknown> {
         responses: {
           '200': ok({ type: 'object', required: ['token'], properties: { token: { type: 'string' } } }),
           '400': errorResponse('Wrong or expired code.'),
+          '409': errorResponse('An account without an email already has 5 watches. Adding an email to it lifts the limit.', {
+            error: 'this account already has 5 watches; add an email to it to pair another',
+          }),
           '429': {
             ...errorResponse('Too many attempts from this IP, or too many pairing attempts for everyone this minute.'),
             headers: RETRY_AFTER,
