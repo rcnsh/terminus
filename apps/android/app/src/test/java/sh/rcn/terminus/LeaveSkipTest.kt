@@ -115,6 +115,7 @@ class LeaveSkipTest {
         inOrder(
             body("internal suspend fun skip("),
             "if (skip.session != null && skip.session != Push.tag(token)) return cancel(ctx)",
+            "if (!isToday(skip)) return cancel(ctx)",
             "press(store, token, skip) { Api(",
             ".signal(\"skipped\", skip.trip)",
             "store.saveAnswer(",
