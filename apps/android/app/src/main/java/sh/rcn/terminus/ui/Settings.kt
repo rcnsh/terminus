@@ -63,8 +63,10 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -1123,6 +1125,7 @@ private fun AddClass(destinations: List<Destination>, account: AccountViewModel,
     var end by rememberSaveable { mutableStateOf<Int?>(null) }
     var label by rememberSaveable { mutableStateOf("") }
     var where by remember { mutableStateOf<Destination?>(null) }
+    val tooSoon = TimetableClass.endsTooSoon(start, end)
     val reveal = remember { BringIntoViewRequester() }
     LaunchedEffect(settled) {
         if (!settled) return@LaunchedEffect
@@ -1135,6 +1138,13 @@ private fun AddClass(destinations: List<Destination>, account: AccountViewModel,
             TimeButton(stringResource(R.string.starts), start, { start = it }, Modifier.weight(1f))
             TimeButton(stringResource(R.string.ends), end, { end = it }, Modifier.weight(1f))
         }
+        if (tooSoon)
+            Text(
+                stringResource(R.string.ends_too_soon),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         OutlinedTextField(
             label,
             { if (it.length <= maxLabel) label = it },
@@ -1157,7 +1167,7 @@ private fun AddClass(destinations: List<Destination>, account: AccountViewModel,
                                 TimetableClass(
                                     day,
                                     s,
-                                    end?.takeIf { e -> e > s },
+                                    end,
                                     if (w.kind == "landmark") w.code else w.stopCode,
                                     label.trim(),
                                     "",
@@ -1167,7 +1177,7 @@ private fun AddClass(destinations: List<Destination>, account: AccountViewModel,
                         onDone()
                     }
                 },
-                enabled = start != null && where != null && label.isNotBlank(),
+                enabled = start != null && !tooSoon && where != null && label.isNotBlank(),
             )
         }
     }

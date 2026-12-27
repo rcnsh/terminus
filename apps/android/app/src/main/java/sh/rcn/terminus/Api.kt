@@ -241,6 +241,7 @@ data class Ride(
     val boardMs: Long,
     val arriveMs: Long,
     val change: RideChange? = null,
+    val color: Long? = null,
 ) {
     fun progress(now: Long): Float = ((now - boardMs).toFloat() / (arriveMs - boardMs)).coerceIn(0f, 1f)
 
@@ -258,7 +259,8 @@ data class Ride(
             val board = o.optStringOrNull("board")?.let(::parseInstant) ?: return null
             val arrive = o.optStringOrNull("arrive")?.let(::parseInstant) ?: return null
             val change = o.optJSONObject("change")?.let { lenient { RideChange.parse(it) } }
-            return Ride(svc, names, board, arrive, change).takeIf { names.size >= 2 && arrive > board }
+            val color = o.optStringOrNull("color")?.let(::parseColor)
+            return Ride(svc, names, board, arrive, change, color).takeIf { names.size >= 2 && arrive > board }
         }
     }
 
