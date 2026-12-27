@@ -2,7 +2,7 @@ import SwiftUI
 
 struct OnboardingFlow: View {
     var arriving = false
-    @State private var model = AppModel.shared.starting ?? OnboardingModel()
+    @State private var model = AppModel.shared.starting ?? OnboardingModel(at: AppModel.shared.savedStep)
     @State private var welcome = WelcomeModel.shared
 
     var body: some View {
@@ -101,7 +101,7 @@ struct OnboardingFlow: View {
                     SkeletonLine(font: .body, fraction: 0.9).padding(.top, 6)
                     SkeletonLine(font: .body, fraction: 0.6).padding(.bottom, 20)
                 }
-                SetupTilesSkeleton()
+                if model.step == 0 { SetupTilesSkeleton() }
             }
             .shimmering()
             .skeletonSpoken()

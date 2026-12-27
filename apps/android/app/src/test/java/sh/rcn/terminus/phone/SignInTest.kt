@@ -235,6 +235,104 @@ class SignInTest {
         }
 
     @Test
+    fun aFreshLaunchDuringSetupOpensOnWelcomeAndResumesUnlessATimetableWasShared() =
+        phone(null) {
+            answer(startSetup(), 200, """{"token":"A","profile":{},"profileVersion":"v1"}""")
+            vm.edit { it.setHomeStops(listOf("UTOWN")) }
+            Net.settle()
+            val put = asked("/api/me/profile")
+            answer(put, 200, put.body.toString())
+            fun shows(model: AccountViewModel) = Showing.of(true, true, false, Screen.Main, model.state.value.setupPaused)
+
+            val sharing = AccountViewModel(app)
+            sharing.shared("https://nusmods.com/timetable/sem-1/share?CS2030=LAB:1")
+            sharing.openedAfresh()
+            assertEquals(Showing.Setup, shows(sharing))
+            close(sharing)
+
+            val reopened = AccountViewModel(app)
+            assertEquals("the system restored the app", Showing.Setup, shows(reopened))
+            reopened.openedAfresh()
+            assertEquals(Showing.Welcome, shows(reopened))
+            assertTrue(reopened.state.value.setupAnswers)
+            reopened.start({}, { error("made twice") }) { error("reloaded") }
+            assertEquals(Showing.Setup, shows(reopened))
+            assertEquals("A", token)
+            reopened.openedAfresh()
+            assertEquals(Showing.Welcome, shows(reopened))
+            Net.settle()
+            assertTrue(Store(app).setupPaused)
+            reopened.shared("https://nusmods.com/timetable/sem-1/share?CS2030=LAB:1")
+            assertEquals("a share delivered to the open app", Showing.Setup, shows(reopened))
+            Net.settle()
+            assertFalse(Store(app).setupPaused)
+            reopened.openedAfresh()
+            assertEquals(Showing.Setup, shows(reopened))
+            reopened.dismissShared()
+            reopened.openedAfresh()
+            Net.settle()
+            assertTrue(Store(app).setupPaused)
+            close(reopened)
+
+            val sharedLater = AccountViewModel(app)
+            assertEquals(Showing.Welcome, shows(sharedLater))
+            sharedLater.shared("https://nusmods.com/timetable/sem-1/share?CS2030=LAB:1")
+            sharedLater.openedAfresh()
+            assertEquals("a share after an unresumed reopen", Showing.Setup, shows(sharedLater))
+            Net.settle()
+            assertFalse(Store(app).setupPaused)
+            sharedLater.beginSignIn()
+            sharedLater.pauseSetup()
+            sharedLater.shared("https://nusmods.com/timetable/sem-1/share?CS2030=LAB:1")
+            assertTrue("a share during sign-in leaves the welcome screen behind it", sharedLater.state.value.setupPaused)
+            close(sharedLater)
+        }
+
+    @Test
+    fun resumingAfterAFreshLaunchReturnsToTheStepLeft() =
+        phone(null) {
+            val making = startSetup()
+            vm.stepShown(1)
+            assertEquals("no account to keep it against yet", 0, Store(app).setupStep)
+            answer(making, 200, """{"token":"A","profile":{},"profileVersion":"v1"}""")
+            assertEquals(1, Store(app).setupStep)
+
+            val reopened = AccountViewModel(app)
+            reopened.openedAfresh()
+            assertFalse(reopened.state.value.setupAnswers)
+            assertTrue("past the first step with nothing chosen", reopened.state.value.resumesSetup)
+            assertEquals(1, reopened.state.value.setupStep)
+            reopened.stepShown(0)
+            assertFalse(reopened.state.value.resumesSetup)
+            close(reopened)
+            assertFalse(AccountViewModel(app).also { it.openedAfresh() }.also { close(it) }.state.value.resumesSetup)
+
+            vm.stepShown(2)
+            Store(app).needsSetup = false
+            assertEquals("setup is over", 0, Store(app).setupStep)
+            Store(app).needsSetup = true
+            Store(app).pairWith("B")
+            Store(app).token = null
+            assertTrue(Store(app).startWith("C"))
+            assertEquals("another account starts at the first step", 0, Store(app).setupStep)
+        }
+
+    @Test
+    fun aFreshLaunchWithAnEmailAccountStaysInSetup() =
+        phone("A") {
+            Store(app).anonymous = false
+            vm.openedAfresh()
+            assertFalse(state.setupPaused)
+        }
+
+    @Test
+    fun setupLeftByAnOlderVersionCountsAsHavingAnswers() =
+        phone("A") {
+            app.prefs.values.remove("setup-answers")
+            assertTrue(Store(app).setupAnswers)
+        }
+
+    @Test
     fun aPausedSessionSurvivesRestartAndKeepsSetupOnlyWhenItsAnswersMove() {
         for (outcome in listOf("added-email", "moved-setup", "signed-in")) phone("A") {
             vm.pauseSetup()

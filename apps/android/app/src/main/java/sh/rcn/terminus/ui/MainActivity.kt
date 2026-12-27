@@ -126,7 +126,10 @@ class MainActivity : ComponentActivity() {
         keepUpright(resources.configuration)
         enableEdgeToEdge()
         shown = Configuration(resources.configuration)
-        if (savedInstanceState == null) handle(intent)
+        if (savedInstanceState == null) {
+            handle(intent)
+            account.openedAfresh()
+        }
         vm.checkForUpdate(BuildConfig.VERSION_NAME)
         vm.launch.launched(onCard = savedInstanceState?.getBoolean(ON_CARD) ?: ((linkTab ?: Tab.Now) == Tab.Now))
         setContent {
@@ -435,7 +438,7 @@ private fun App(
                                 )
                             Showing.Welcome ->
                                 WelcomeScreen(
-                                    resume = lastWhile(!leaves, acct.setupPaused && acct.setupAnswers),
+                                    resume = lastWhile(!leaves, acct.resumesSetup),
                                     busy = lastWhile(!leaves, acct.busy || state.pairing),
                                     message = lastWhile(!leaves, acct.message ?: state.pairMessage()),
                                     onShown = account::welcomeShown,

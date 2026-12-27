@@ -236,7 +236,7 @@ class Store(context: Context) {
             synchronized(Store) {
                 prefs.edit(commit = true) {
                     if (value == null) remove(KEY_TOKEN) else putString(KEY_TOKEN, encrypt(value))
-                    if (value != cached) (ANSWER_KEYS + KEY_PUSH + KEY_PAUSED + KEY_ANSWERS).forEach { remove(it) }
+                    if (value != cached) (ANSWER_KEYS + KEY_PUSH + KEY_PAUSED + KEY_ANSWERS + KEY_STEP).forEach { remove(it) }
                 }
                 if (value != cached) dayAt = null
                 cached = value
@@ -255,7 +255,7 @@ class Store(context: Context) {
         get() = anonymousSetup && prefs.getBoolean(KEY_PAUSED, false)
 
     val setupAnswers: Boolean
-        get() = anonymousSetup && prefs.getBoolean(KEY_ANSWERS, false)
+        get() = anonymousSetup && prefs.getBoolean(KEY_ANSWERS, true)
 
     fun rememberSetup(paused: Boolean, answers: Boolean) =
         synchronized(Store) {
@@ -264,6 +264,14 @@ class Store(context: Context) {
                     putBoolean(KEY_PAUSED, paused)
                     putBoolean(KEY_ANSWERS, answers)
                 }
+        }
+
+    val setupStep: Int
+        get() = if (anonymousSetup) prefs.getInt(KEY_STEP, 0) else 0
+
+    fun rememberStep(step: Int) =
+        synchronized(Store) {
+            if (anonymousSetup) prefs.edit { putInt(KEY_STEP, step) }
         }
 
     fun startWith(made: String, setup: () -> Pair<Boolean, Boolean> = { false to false }): Boolean =
@@ -286,9 +294,10 @@ class Store(context: Context) {
         for (key in listOf(KEY_ANON, KEY_NEEDS_SETUP, KEY_SETUP_UNKNOWN, KEY_PAUSED, KEY_ANSWERS)) {
             if (prefs.contains(key)) undo.putBoolean(key, prefs.getBoolean(key, false)) else undo.remove(key)
         }
+        if (prefs.contains(KEY_STEP)) undo.putInt(KEY_STEP, prefs.getInt(KEY_STEP, 0)) else undo.remove(KEY_STEP)
         val edit =
             prefs.edit().putString(KEY_TOKEN, encrypt(value)).apply {
-                (ANSWER_KEYS + KEY_PUSH + KEY_EMAIL).forEach { remove(it) }
+                (ANSWER_KEYS + KEY_PUSH + KEY_EMAIL + KEY_STEP).forEach { remove(it) }
                 putBoolean(KEY_ANON, anonymous)
                 putBoolean(KEY_NEEDS_SETUP, anonymous)
                 putBoolean(KEY_SETUP_UNKNOWN, false)
@@ -585,6 +594,7 @@ class Store(context: Context) {
         private const val KEY_LEAVE_NOTIFIED = "leave-notified"
         private const val KEY_PAUSED = "setup-paused"
         private const val KEY_ANSWERS = "setup-answers"
+        private const val KEY_STEP = "setup-step"
         private const val KEY_NEEDS_SETUP = "needs-setup"
         private const val KEY_SETUP_UNKNOWN = "setup-unknown"
         private const val KEY_EMAIL = "email"

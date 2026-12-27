@@ -13,6 +13,13 @@ final class OnboardingModel {
     var canGoBack: Bool { step > 0 || AppModel.shared.anonymousSetup }
 
     var step = 0
+
+    convenience init(at step: Int) {
+        self.init()
+        self.step = min(max(step, 0), Self.steps - 1)
+    }
+
+    init() {}
     private(set) var forward = true
     private(set) var moved = false
     @ObservationIgnored private(set) var taps = StepTaps()

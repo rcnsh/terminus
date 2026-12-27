@@ -93,6 +93,7 @@ data class AccountState(
     val unplaced: List<sh.rcn.terminus.Unplaced> = emptyList(),
     val setupPaused: Boolean = false,
     val storedAnswers: Boolean = false,
+    val setupStep: Int = 0,
     val setupDue: Boolean = false,
     val newAccount: NewAccount? = null,
     val accountLate: Boolean = false,
@@ -107,13 +108,23 @@ data class AccountState(
                     p.homeStops.isNotEmpty() || listOf("trips", "manual", "places").any { (p.json.optJSONArray(it)?.length() ?: 0) > 0 }
                 } ?: storedAnswers
 
+    val resumesSetup: Boolean
+        get() = setupPaused && (setupAnswers || setupStep > 0)
+
     fun paired() = AccountState(campus = campus, sharedLink = sharedLink, setupDone = true)
 }
 
 class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
     private val _state =
-        MutableStateFlow(AccountState(email = store.email, setupPaused = store.setupPaused, storedAnswers = store.setupAnswers))
+        MutableStateFlow(
+            AccountState(
+                email = store.email,
+                setupPaused = store.setupPaused,
+                storedAnswers = store.setupAnswers,
+                setupStep = store.setupStep,
+            )
+        )
     val state: StateFlow<AccountState> = _state
 
     private val account = SupervisorJob(viewModelScope.coroutineContext[Job])
@@ -210,6 +221,15 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         store.rememberSetup(true, state.value.setupAnswers)
     }
 
+    fun stepShown(step: Int) {
+        _state.update { it.copy(setupStep = step) }
+        store.rememberStep(step)
+    }
+
+    fun openedAfresh() {
+        if (state.value.sharedLink == null) pauseSetup()
+    }
+
     fun start(onStarted: () -> Unit, onMade: () -> Unit, load: suspend () -> SetupList = { setupListNow().await() }) {
         val current = state.value
         if (current.busy) return
@@ -245,6 +265,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
         if (!withContext(Dispatchers.IO) { store.startWith(made.token) { state.value.let { it.setupPaused to it.setupAnswers } } })
             return false
         if (store.token != made.token) return false
+        store.rememberStep(state.value.setupStep)
         Waits.drawn(listOfNotNull(Waits.begun(Wait.AccountReady)))
         onAccount?.invoke()
         onAccount = null
@@ -476,7 +497,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
 
     fun skip(u: sh.rcn.terminus.Unplaced) = _state.update { it.copy(unplaced = it.unplaced - u) }
 
-    fun shared(link: String) = _state.update { it.copy(sharedLink = link) }
+    fun shared(link: String) = _state.update { it.copy(sharedLink = link, setupPaused = it.setupPaused && it.signIn != null) }
 
     fun dismissShared() = _state.update { it.copy(sharedLink = null) }
 
@@ -518,7 +539,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                 if (p != null && "onboarding" !in p.seen) saver.edit(p) { it.markSeen("onboarding") }
                 saver.flush()
                 onDone(if (choicesFirst) saver::settled else null)
-                _state.update { it.copy(setupDone = true) }
+                _state.update { it.copy(setupDone = true, setupStep = 0) }
             },
             stayed = { Waits.drop(Seen(Wait.OnboardingCard)) },
         )
@@ -707,7 +728,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                     }
             store.needsSetup = unfinished || me?.needsSetup == true
             store.setupUnknown = !unfinished && me == null
-            _state.update { it.copy(signIn = null, busy = false, email = email) }
+            _state.update { it.copy(signIn = null, busy = false, email = email, setupStep = 0) }
             refresh()
             onSignedIn()
         }

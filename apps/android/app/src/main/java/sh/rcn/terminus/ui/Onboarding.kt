@@ -113,7 +113,8 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
     val moves = LocalMoves.current
     val still = LocalStill.current
     val leaves = LocalLeaves.current
-    var step by rememberSaveable { mutableIntStateOf(0) }
+    var step by rememberSaveable { mutableIntStateOf(state.setupStep.coerceIn(0, STEPS - 1)) }
+    LaunchedEffect(step) { account.stepShown(step) }
     val taps = remember { StepTaps() }
     val go = { to: Int ->
         if (to != step) {

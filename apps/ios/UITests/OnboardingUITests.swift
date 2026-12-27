@@ -55,6 +55,27 @@ final class OnboardingUITests: XCTestCase {
         }
     }
 
+    func testClosingDuringSetupReopensOnWelcome() {
+        let app = XCUIApplication.terminus(lang: "en", theme: "dark")
+        app.launch()
+        start(app)
+        XCTAssertTrue(app.buttons["home.PGP"].waitForExistence(timeout: 10))
+        app.buttons["home.PGP"].tap()
+        XCTAssertTrue(app.buttons["setup.next"].waitForExistence(timeout: 5))
+        app.buttons["setup.next"].tap()
+        XCTAssertTrue(app.textFields["classes.link"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launchEnvironment["TERMINUS_RESET"] = nil
+        app.launch()
+        XCTAssertTrue(app.buttons["Resume setup"].waitForExistence(timeout: 10))
+        shot("welcome-reopened", app)
+        start(app)
+        XCTAssertTrue(app.textFields["classes.link"].waitForExistence(timeout: 10))
+        shot("setup-reopened-classes", app)
+        app.buttons["setup.back"].tap()
+        XCTAssertTrue(app.steppers["home.walk"].waitForExistence(timeout: 5))
+    }
+
     func testGetStartedThroughSetup() {
         let app = XCUIApplication.terminus(lang: "en", theme: "light")
         app.launch()

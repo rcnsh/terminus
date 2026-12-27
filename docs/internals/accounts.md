@@ -136,6 +136,14 @@ Back on the first step pauses anonymous setup on the phones and website.
 Resuming reuses the account and answers, even if account creation was
 still in progress when the rider went back.
 
+Closing a phone app during anonymous setup pauses it too, and resuming
+returns to the step the rider left. Android stays in setup when it
+restores an app the system closed or when a NUSMods share arrives, so
+fetching a timetable link keeps the rider's place. On iPhone, state
+restoration does not reliably tell a swipe-away from a system close, so
+every cold launch shows the welcome screen. An email account reopens in
+setup because it has no welcome screen to return to.
+
 Keep setup progress separate from the server’s onboarding decision.
 Even saving a clock preference makes `/api/me` stop suggesting setup.
 
