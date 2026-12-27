@@ -7,10 +7,10 @@ import { shellPaths } from '../../api/scripts/deploy/shell.mjs';
 
 const MOST = {
   '/app/': { files: 36, js: 248, css: 122 },
-  '/': { files: 18, js: 66, css: 28 },
-  '/account/': { files: 20, js: 132, css: 66 },
+  '/': { files: 18, js: 67, css: 28 },
+  '/account/': { files: 20, js: 133, css: 66 },
 };
-const MOST_KEPT = { files: 43, js: 410, css: 122 };
+const MOST_KEPT = { files: 43, js: 412, css: 122 };
 
 const FONTS = {
   '/assets/fonts/inter-latin.woff2': 48_432,

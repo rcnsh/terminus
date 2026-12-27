@@ -88,6 +88,7 @@
 
   function setLang(p) {
     write(KEY, p === 'auto' ? null : p);
+    write(`${KEY}-followed`, null);
     cookie(p);
     location.reload();
   }
@@ -141,7 +142,7 @@
     header: lang === 'zh' ? 'zh-Hans' : 'en',
     followAccount(accountLang) {
       const applied = read(`${KEY}-applied`);
-      if (accountLang === 'auto' && pref() !== 'auto' && applied == null) {
+      if (accountLang === 'auto' && pref() !== 'auto' && applied == null && read(`${KEY}-followed`) == null) {
         write(`${KEY}-applied`, pref());
         return pref();
       }

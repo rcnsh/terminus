@@ -57,3 +57,23 @@ test('a Chinese page: zh.js loaded first, its language on <html>, the API asked 
   assert.equal(en.i18n.header, 'en');
   assert.equal(en.i18n.locale, undefined);
 });
+
+test("an account with no language of its own takes this browser's choice, never the last account's", () => {
+  const visit = (entries) => {
+    const page = loadI18n({ stored: 'zh' });
+    for (const [k, v] of Object.entries(entries)) page.storage.setItem(k, v);
+    return page;
+  };
+  const chosen = visit({});
+  assert.equal(chosen.i18n.followAccount('auto'), 'zh');
+  assert.equal(chosen.storage.getItem('terminus-lang'), 'zh');
+
+  const followed = visit({ 'terminus-lang-followed': 'zh' });
+  assert.equal(followed.i18n.followAccount('auto'), null);
+  assert.equal(followed.storage.getItem('terminus-lang'), null, 'back to the browser’s own language');
+  assert.equal(followed.storage.getItem('terminus-lang-applied'), 'auto');
+
+  const again = visit({ 'terminus-lang-followed': 'zh' });
+  again.i18n.setLang('en');
+  assert.equal(again.i18n.followAccount('auto'), 'en', 'chosen here since');
+});

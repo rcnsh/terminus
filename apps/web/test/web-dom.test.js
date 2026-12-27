@@ -106,6 +106,27 @@ test("signed out elsewhere: the account's things go, the browser's look stays, a
   }
 });
 
+test('on the way out, a language that came from the account is noted as its own, and one chosen here is not', async () => {
+  const { memoryStorage } = await import('./_web.mjs');
+  const { forgetAccountHere } = await import('../public/account/dom.js');
+  const realStorage = globalThis.localStorage;
+  const left = async (entries) => {
+    const store = memoryStorage(entries);
+    Object.defineProperty(globalThis, 'localStorage', { value: store, configurable: true, writable: true });
+    await forgetAccountHere();
+    await forgetAccountHere();
+    return store.getItem('terminus-lang-followed');
+  };
+  try {
+    assert.equal(await left({ 'terminus-lang': 'zh', 'terminus-lang-applied': 'zh' }), 'zh');
+    assert.equal(await left({ 'terminus-lang': 'zh', 'terminus-lang-applied': 'auto' }), null);
+    assert.equal(await left({ 'terminus-lang': 'zh' }), null);
+    assert.equal(await left({ 'terminus-lang-applied': 'auto' }), null);
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', { value: realStorage, configurable: true, writable: true });
+  }
+});
+
 test('every 401 in the web app goes through signedOut, so none skips forgetting the account', async () => {
   const fs = await import('node:fs');
   for (const f of ['app/app.js', 'app/buses.js', 'app/map.js']) {
