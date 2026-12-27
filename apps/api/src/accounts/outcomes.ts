@@ -137,6 +137,8 @@ export const prefsQueries = (db: D1Database, userId: string, nowMs: number): D1P
   db.prepare('SELECT trip_key, pref, set_at FROM trip_prefs WHERE user_id = ?').bind(userId),
 ];
 
+const dayNumber = (day: string) => Date.parse(day) / DAY_MS;
+
 export function prefsFrom([rows, prefs]: D1Result[], nowMs: number, labelOf: (key: string) => string | null): TripPrefs {
   const outcomes = (rows.results ?? []) as OutcomeRow[];
   const chosen = (prefs.results ?? []) as Array<{ trip_key: string; pref: string; set_at: number }>;
@@ -145,6 +147,7 @@ export function prefsFrom([rows, prefs]: D1Result[], nowMs: number, labelOf: (ke
     chosen.some((c) => c.trip_key === key && c.pref === pref && nowMs - c.set_at < withinMs);
   const earlier = new Set(chosen.filter((c) => c.pref === 'earlier').map((c) => c.trip_key));
   const quiet = new Set(chosen.filter((c) => c.pref === 'quiet').map((c) => c.trip_key));
+  const today = dayNumber(sgtDate(nowMs));
 
   return { earlier, quiet, suggestion: suggest() };
 
@@ -159,7 +162,8 @@ export function prefsFrom([rows, prefs]: D1Result[], nowMs: number, labelOf: (ke
         !quiet.has(key) &&
         !has(key, 'no-quiet', DISMISS_DAYS * DAY_MS) &&
         last.length === SKIPS &&
-        last.every((o) => o.outcome === 'skipped')
+        last.every((o, i) => o.outcome === 'skipped' && dayNumber(o.day) === dayNumber(last[0].day) - i * 7) &&
+        today - dayNumber(last[0].day) <= 7
       ) {
         return { id: `quiet:${key}`, text: m().suggestQuiet(label, SKIPS), accept: m().stopReminders, dismiss: m().keepThem };
       }

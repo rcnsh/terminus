@@ -85,6 +85,14 @@ test('"Not going" is offered only when the last three were all skipped', async (
   );
 });
 
+test('"weeks running" counts weeks, not taps: a week attended without a tap breaks the run', async () => {
+  const skippedOn = (...days) => suggestion(setup(days.map((d) => [d, 'skipped'])));
+  assert.equal((await skippedOn(0, 7, 14)).id, `quiet:${KEY}`, 'today counts');
+  assert.equal(await skippedOn(0, 14, 28), null, 'every other week');
+  assert.equal(await skippedOn(7, 14, 28), null, 'a week between the second and the third');
+  assert.equal(await skippedOn(14, 21, 28), null, 'back at it last week');
+});
+
 test('a turned-down "stop reminders" is not suggested again for 30 days', async () => {
   const dismissed = (db, at) =>
     db._db.prepare("INSERT INTO trip_prefs (user_id, trip_key, pref, label, set_at) VALUES (?, ?, 'no-quiet', NULL, ?)").run(USER, KEY, at);

@@ -249,7 +249,7 @@ The export reads the object. See [row writes](../../apps/api/test/trip-rows.test
 records for 35 days. They carry the start of the day instead of the
 instant of the action. A `left` signal counts as boarded. Merely
 recognising a ride gives no outcome. Three misses of a class in
-30 days can suggest an earlier bus. Three skips in a row can suggest
-turning off reminders. A declined suggestion waits 30 days.
+30 days can suggest an earlier bus. Skipping it three weeks running
+can suggest turning off reminders. A declined suggestion waits 30 days.
 [Outcome tests](../../apps/api/test/outcomes.test.js) cover the
 distinction between a day's actions and persistent preferences.
