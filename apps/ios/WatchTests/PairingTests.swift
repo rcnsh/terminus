@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import TerminusWatch
@@ -203,6 +204,58 @@ private enum PairServer {
             PairServer.lose(next)
             await plan.value
             #expect(model.error == L("Offline"))
+        }
+    }
+
+    private func show(_ name: String, on model: WatchModel, edit: (inout [String: Any]) -> Void = { _ in }) throws {
+        let data = try Data(contentsOf: fixtures.appendingPathComponent("answers/\(name).json"))
+        var raw = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var card = try #require(raw["card"] as? [String: Any])
+        edit(&card)
+        raw["card"] = card
+        WidgetStore.keep(try NextAnswer.decode(JSONSerialization.data(withJSONObject: raw)), at: Date(timeIntervalSinceNow: -3_600))
+        model.reopened()
+    }
+
+    private func headHeight(_ model: WatchModel) throws -> CGFloat {
+        let head = CardHead(shows: model.shows, now: ServerClock.now).frame(width: 180).environment(model)
+        return try #require(ImageRenderer(content: head).uiImage).size.height
+    }
+
+    @Test(arguments: ["rest", "free"]) func anOldFinishedDayIsMarkedOld(name: String) async throws {
+        try await signedInWatch { model in
+            defer { Kept.forget() }
+            try show(name, on: model)
+            guard case .plain(_, old: true) = model.shows else {
+                Issue.record("not marked old")
+                return
+            }
+        }
+    }
+
+    @Test func anOldRideDrawsNoPhaseProgressOrWarning() async throws {
+        try await signedInWatch { model in
+            defer { Kept.forget() }
+            try show("riding", on: model) { $0["warning"] = "Late" }
+            let ride = try headHeight(model)
+            try show("riding", on: model) { card in
+                for key in ["ride", "phaseText", "warning", "notice"] { card[key] = nil }
+            }
+            #expect(try ride == headHeight(model))
+        }
+    }
+
+    @Test func anOldCardSaysItIsOldOnceTheLoadFails() async throws {
+        try await signedInWatch { model in
+            defer { Kept.forget() }
+            try show("riding", on: model)
+            #expect(model.oldWords == L("Updating times…"))
+            PairServer.hold(next)
+            let plan = Task { await model.load() }
+            #expect(await until { PairServer.waiting == 1 })
+            PairServer.lose(next)
+            await plan.value
+            #expect(model.oldWords == L("These times are old"))
         }
     }
 

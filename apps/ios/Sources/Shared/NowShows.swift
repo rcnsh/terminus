@@ -18,7 +18,7 @@ enum NowShows {
             return .offline(OfflineDay.lines(pick))
         }
         guard let a else { return loading || error == nil ? .checking : .waiting(L("No answer yet")) }
-        if a.mode == "rest" || a.isFree || a.arrived { return .dayDone(a) }
+        if a.mode == "rest" || a.isFree || a.arrived { return old ? .plain(a, old: true) : .dayDone(a) }
         if let j = a.card?.journey, !old { return .journey(a, j) }
         if a.isClassPlan && !old { return .classPlan(a) }
         return .plain(a, old: old)

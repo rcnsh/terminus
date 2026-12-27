@@ -62,9 +62,11 @@ final class WatchModel {
     var shows: NowShows {
         let now = ServerClock.now
         return NowShows.of(
-            nearby: view == .nearby, answer: answer, old: answer?.isOld(at: now) ?? false, onPlan: view == .plan, paired: paired,
+            nearby: view == .nearby, answer: answer, old: answer?.isPast(at: now) ?? false, onPlan: view == .plan, paired: paired,
             error: error, loading: loading, day: nil, now: now)
     }
+
+    var oldWords: String { error == nil ? L("Updating times…") : L("These times are old") }
 
     func choose(_ v: View) {
         guard v != view else { return }
