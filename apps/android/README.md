@@ -100,7 +100,9 @@ Android, Google and AndroidX groups. Google's mirror of Maven Central
 supplies the rest, including Kotlin plugin markers and the ktfmt jar.
 Central itself comes last, for a file the mirror doesn't have. The root
 [build file](build.gradle.kts) uses `apply false` to pin AGP's built-in
-Kotlin version and overrides vulnerable plugin and lint dependencies.
+Kotlin version and overrides vulnerable plugin dependencies. The
+`androidLintTool` constraints in [app/build.gradle.kts](app/build.gradle.kts)
+override lint's.
 
 Keep `kotlin-stdlib-common` excluded. It is empty from Kotlin 1.9.20
 and only stays in the graph while the lock pins `kotlin-stdlib`.
