@@ -79,3 +79,15 @@ test("in a short window the bands on Stops and Settings drop their hills, and No
   assert.match(css, /\n {2}body\.sky #tab-now::before \{ height: calc\(var\(--end\) - 2px\); \}/);
   assert.doesNotMatch(css, /font-size|max-height|overflow: hidden|100dvh|100vh/);
 });
+
+test('phone windows lift every header clear of the browser edge, and wide or short ones do not', () => {
+  const css = read('app/app.css');
+  assert.match(css, /:root \{ --header-h: 60px; --sky-lift: 0px; \}/);
+  assert.match(
+    css,
+    /@media \(max-width: 799\.98px\) and \(min-height: 500px\) \{\n {2}:root \{ --sky-lift: max\(32px, env\(safe-area-inset-top\)\); \}/,
+  );
+  assert.match(css, /\nbody\.sky > \.nav \{[^}]*height: calc\(var\(--header-h\) \+ var\(--sky-lift\)\); padding-top: var\(--sky-lift\);/);
+  assert.match(css, /\n\.page-band \{[^}]*padding: var\(--sky-lift\) /);
+  assert.match(css, /\.buses-tab > \.bt-sky \{ padding-top: max\(var\(--sky-lift\), env\(safe-area-inset-top\)\); \}/);
+});

@@ -76,6 +76,10 @@ the title at night. Stops search sits below the hills on the page colour.
 Stop and service pages keep their taller sky. In a split view, extend the
 list band to meet the detail horizon. Only the detail draws moon and stars.
 
+A browser tab can't draw behind the status bar as the apps do. Below 800
+wide and from 500 tall, the web adds 32 of sky above every header
+(`--sky-lift`) so titles don't sit against the browser's top edge.
+
 **Under 500 tall**, compact the header independently of width. A 900 × 412
 window still has two panes. Keep normal scrolling and type sizes.
 
