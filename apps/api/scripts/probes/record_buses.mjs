@@ -9,12 +9,12 @@ const USAGE = `usage: node scripts/probes/record_buses.mjs [--site https://termi
 Reads /api/buses on a live site every 5 s per service for --minutes (at most 60),
 with a throwaway anonymous account, and checks each bus's \`along\` between readings.
 Prints a Markdown report; exits 1 on a flagged move, or when it saw no buses.`;
-const { args, usage, opt } = cli('record_buses', USAGE);
+const { usage, opt, services } = cli('record_buses', USAGE);
 const SITE = opt('site', 'https://terminus.run').replace(/\/+$/, '');
 const MINUTES = Number(opt('minutes', '10'));
 if (!(MINUTES > 0 && MINUTES <= 60)) usage('--minutes is a number of minutes, more than 0 and at most 60');
 const OUT = opt('out', null);
-const SERVICES = args.length ? args : ['A1', 'A2', 'D1', 'D2'];
+const SERVICES = services(['A1', 'A2', 'D1', 'D2']);
 const EVERY_MS = 5_000;
 const BACK_M = 60;
 const AHEAD_M = 100;
@@ -129,7 +129,7 @@ function check({ routes, rows }) {
 const trace = await record();
 if (OUT) writeFileSync(OUT, JSON.stringify(trace));
 const { table, bad } = check(trace);
-const withSpeed = trace.rows.filter((r) => r.speed != null).length;
+const moving = trace.rows.filter((r) => r.moving).length;
 console.log(`## Live buses on ${SITE}: ${MINUTES} min, every ${EVERY_MS / 1000} s\n`);
 console.log(
   `A *move* is a reading whose \`along\` differs from the bus's previous one on its line. A move is flagged when it goes back more than ${BACK_M} m, or forward more than ${AHEAD_M} m + ${AHEAD_MPS} m/s since the previous one: a switch to the other side of the road, or a jump.\n`,
@@ -139,7 +139,7 @@ console.log('|---|---|---|---|---|---|---|');
 for (const line of table) console.log(line);
 const colos = [...new Set(trace.rows.map((r) => r.colo))];
 console.log(
-  `\n${trace.rows.length} readings, ${withSpeed} with \`speed\`; ${trace.failed} requests failed. Answered from ${colos.join(', ')}.`,
+  `\n${trace.rows.length} readings, ${moving} of a moving bus; ${trace.failed} requests failed. Answered from ${colos.join(', ')}.`,
 );
 if (!trace.rows.length) {
   console.log('\n**No buses seen**, so nothing was checked: none running (try inside their hours), or the feed is down.');

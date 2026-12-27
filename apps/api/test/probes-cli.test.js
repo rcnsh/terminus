@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PROBES = fileURLToPath(new URL('../scripts/probes/', import.meta.url));
@@ -32,6 +36,70 @@ for (const script of ['record_eta', 'record_buses']) {
     }
   });
 }
+
+for (const [script, flag] of [
+  ['record_eta', 'every'],
+  ['record_buses', 'minutes'],
+]) {
+  test(`${script} refuses a mistyped flag, and one given twice, before any request`, () => {
+    const usage = usageOf(script);
+    for (const [args, stray] of [
+      [['--mintues', '30', 'A1'], '--mintues'],
+      [[`--${flag}`, '20', `--${flag}`, '30'], `--${flag}`],
+    ]) {
+      const res = run(script, ...args, ...NOWHERE);
+      assert.equal(res.status, 2);
+      assert.equal(res.stdout, '');
+      assert.equal(res.stderr, `${script}: unknown or repeated: ${stray}\n\n${usage}`);
+    }
+  });
+}
+
+async function onSite(t, script, args, buses, onOutput = () => {}) {
+  const asked = [];
+  const server = createServer((req, res) => {
+    asked.push(`${req.method} ${req.url}`);
+    const [status, body] = req.url.startsWith('/api/buses') ? buses : [200, req.url === '/api/auth/anon' ? { token: 'k' } : { routes: {} }];
+    res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  t.after(() => server.close());
+  const child = spawn(process.execPath, [`${PROBES}${script}.mjs`, '--site', `http://127.0.0.1:${server.address().port}`, ...args], {
+    timeout: 20_000,
+    killSignal: 'SIGKILL',
+  });
+  let stdout = '';
+  child.stdout.setEncoding('utf8').on('data', (text) => onOutput((stdout += text), child));
+  const [code, signal] = await new Promise((ok) => child.on('close', (...how) => ok(how)));
+  return { code, signal, stdout, asked };
+}
+
+for (const [state, buses, said] of [
+  ['idle', [200, { buses: [] }], 'idle check A1: 0 buses'],
+  ['backing off', [500, {}], 'waiting 20 s'],
+]) {
+  test(`record_eta stops at once on Ctrl-C while ${state}, and deletes its account`, async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'record-eta-'));
+    t.after(() => rmSync(dir, { recursive: true }));
+    let pressed = 0;
+    const res = await onSite(t, 'record_eta', ['--out', join(dir, 'x.jsonl'), 'A1'], buses, (stdout, child) => {
+      if (!pressed && stdout.includes(said)) pressed = (child.kill('SIGINT'), Date.now());
+    });
+    assert.ok(pressed, res.stdout);
+    assert.deepEqual([res.code, res.signal], [0, null], res.stdout);
+    assert.ok(Date.now() - pressed < 10_000);
+    assert.equal(res.asked.at(-1), 'DELETE /api/me');
+  });
+}
+
+test('record_buses counts the readings of a moving bus', async (t) => {
+  const buses = [
+    { id: 'a', along: 1, moving: true },
+    { id: 'b', along: 2, moving: false },
+  ];
+  const { stdout } = await onSite(t, 'record_buses', ['--minutes', '0.0001', 'A1'], [200, { buses }]);
+  assert.match(stdout, /\n2 readings, 1 of a moving bus; 0 requests failed\./);
+});
 
 test('each recorder reads the value after its flag, and refuses one out of range', () => {
   const eta = run('record_eta', 'A1', '--every', '5', 'K', ...NOWHERE);

@@ -2,6 +2,7 @@
 
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { cli } from './cli.mjs';
 
@@ -12,7 +13,7 @@ Records what eta_backtest.mjs needs from a live site's own API, as JSON lines:
 each service's buses (/api/buses) every --every seconds (20 at least) and one
 stop's board (/api/arrivals) every --board-every seconds, the stops in turn.
 --until is a Singapore clock time today, or tomorrow once it's past.`;
-const { args, usage, opt } = cli('record_eta', USAGE);
+const { usage, opt, services } = cli('record_eta', USAGE);
 
 const SGT_MS = 8 * 3_600_000;
 const sgtDate = (ms) => new Date(ms + SGT_MS).toISOString().slice(0, 10);
@@ -26,7 +27,7 @@ const m = /^(\d\d):(\d\d)$/.exec(UNTIL);
 if (!m) usage('--until is HH:MM, Singapore time');
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(opt('out', resolve(here, `../../../../dev/eta/${sgtDate(Date.now())}.jsonl`)));
-const SERVICES = args.length ? args : ['A1', 'A2', 'D1', 'D2', 'K'];
+const SERVICES = services(['A1', 'A2', 'D1', 'D2', 'K']);
 
 function untilMs(now) {
   const midnight = Date.parse(`${sgtDate(now)}T00:00:00Z`) - SGT_MS;
@@ -38,14 +39,14 @@ const IDLE_MS = 5 * 60_000;
 const MAX_BACKOFF_MS = 5 * 60_000;
 const TIMEOUT_MS = 15_000;
 const within = () => AbortSignal.timeout(TIMEOUT_MS);
-const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const stopping = new AbortController();
+const sleep = (ms) => wait(ms, undefined, { signal: stopping.signal }).catch(() => {});
 
 mkdirSync(dirname(OUT), { recursive: true });
 const write = (row) => appendFileSync(OUT, `${JSON.stringify(row)}\n`);
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
-let stopping = false;
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => (stopping = true));
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => stopping.abort());
 
 async function main() {
   const res = await fetch(`${SITE}/api/auth/anon`, {
@@ -85,7 +86,7 @@ async function main() {
     let nextBoard = Date.now();
     let anyOut = false;
     let lastOut = 0;
-    while (!stopping && Date.now() < END) {
+    while (!stopping.signal.aborted && Date.now() < END) {
       try {
         if (!anyOut) {
           const svc = SERVICES[idleSvc++ % SERVICES.length];
