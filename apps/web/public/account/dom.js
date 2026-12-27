@@ -151,16 +151,73 @@ export async function send(path, options) {
   }
 }
 
+const ACCOUNT_KEY = 'terminus.account';
+const ACCOUNT_HEADER = 'x-terminus-account';
+const WHO_WAIT_MS = 4_000;
+let shown;
+let said;
+let asking = null;
+export const onOtherAccount = { run: () => {} };
+
+function heardWho() {
+  clearTimeout(asking?.timer);
+  asking?.heard();
+  asking = null;
+}
+
+function askingWho() {
+  if (shown !== undefined || asking) return;
+  let heard;
+  const answer = new Promise((done) => (heard = done));
+  asking = { answer, heard, timer: setTimeout(heardWho, WHO_WAIT_MS) };
+}
+
+function show(account, words) {
+  shown = account;
+  heardWho();
+  if (words === said) return;
+  said = words;
+  if ((local.get(ACCOUNT_KEY) ?? '') !== words) local.set(ACCOUNT_KEY, words);
+}
+
+export const showNobody = () => show(null, '');
+export function showAccountOf(me) {
+  if (me?.accountTag) return show(me.accountTag, `${me.accountTag}${me.email ? '+' : ''}`);
+  shown = said = undefined;
+  heardWho();
+}
+
+globalThis.window?.addEventListener?.('storage', (e) => {
+  if (e.key === ACCOUNT_KEY && said !== undefined && (e.newValue ?? '') !== said) onOtherAccount.run(said);
+});
+
+const isWhoAsk = (path, method) => method === 'GET' && path === '/api/me';
+const namesAccount = (path, method) => !isWhoAsk(path, method) && /^\/api\/(me|auth)(\/|\?|$)/.test(path);
+
+async function noteRefused(res, account) {
+  const refused = await res.json().catch(() => null);
+  if (refused?.otherAccount === true && account === (shown ?? null)) onOtherAccount.run(said ?? '');
+}
+
 async function sendNow(path, { timeoutMs = SEND_TIMEOUT_MS, asked = null, evenIfQuiet = false, ...init } = {}) {
   const scope = scopeOf(String(path));
   if (!evenIfQuiet && Date.now() < quietUntil[scope])
     throw Object.assign(new Error(t('terminus is busy. Try again in a minute.')), { status: 429 });
+  const method = init.method ?? 'GET';
+  const isNamed = namesAccount(String(path), method);
+  if (isNamed && method !== 'GET' && shown === undefined && asking) await asking.answer;
+  const account = isNamed ? (shown ?? null) : undefined;
+  if (account) init.headers = { ...init.headers, [ACCOUNT_HEADER]: account };
+  if (isWhoAsk(String(path), method)) askingWho();
   const signal = init.signal && AbortSignal.any ? AbortSignal.any([init.signal, timeout(timeoutMs)]) : (init.signal ?? timeout(timeoutMs));
   const start = coldOrWarm('request_total');
   const sentAt = asked?.from ?? performance.now();
   const res = await (asked?.reply ?? fetch(path, { ...init, signal })).catch((err) => {
+    if (isWhoAsk(String(path), method)) heardWho();
     throw ['TimeoutError', 'AbortError', 'TypeError'].includes(err?.name) ? unreachable() : err;
   });
+  if (isWhoAsk(String(path), method) && !res.ok) heardWho();
+  if (res.status === 412 && account !== undefined) noteRefused(res.clone(), account);
   noteServerDate(res);
   readTimingSwitch(String(path), res);
   timeRequest(String(path), res, start, sentAt);
@@ -204,8 +261,11 @@ export async function leaveAccount() {
 }
 
 export async function signOut() {
-  await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
-  await leaveAccount();
+  const isRefused = await api('/api/auth/logout', { method: 'POST' }).then(
+    () => false,
+    (err) => err.isOtherAccount === true,
+  );
+  if (!isRefused) await leaveAccount();
 }
 
 export async function signedOut() {
@@ -231,33 +291,10 @@ async function tellWorker() {
   reg?.active?.postMessage({ kind: 'account' });
 }
 
-let shownAccount = null;
-let refusedAccount = null;
-let refusedAt = 0;
-const REFUSED_AGAIN_MS = 10_000;
-export const showAccountOf = (me) => void (shownAccount = me?.accountTag ?? null);
-export const onOtherAccount = { run: () => {} };
-
-function noteOtherAccount(account) {
-  if (account !== shownAccount) return;
-  if (account === refusedAccount && Date.now() - refusedAt < REFUSED_AGAIN_MS) return;
-  refusedAccount = account;
-  refusedAt = Date.now();
-  onOtherAccount.run();
-}
-
 export async function apiTagged(
   path,
-  {
-    method = 'GET',
-    body,
-    ifMatch,
-    account = shownAccount,
-    evenIfQuiet = false,
-    timeoutMs = method === 'GET' ? SEND_TIMEOUT_MS : WRITE_TIMEOUT_MS,
-  } = {},
+  { method = 'GET', body, ifMatch, evenIfQuiet = false, timeoutMs = method === 'GET' ? SEND_TIMEOUT_MS : WRITE_TIMEOUT_MS } = {},
 ) {
-  const isForAccount = path.startsWith('/api/me/') || (path === '/api/me' && method !== 'GET');
   const res = await send(path, {
     method,
     timeoutMs,
@@ -266,7 +303,6 @@ export async function apiTagged(
       'accept-language': window.i18n?.header ?? 'en',
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       ...(ifMatch ? { 'if-match': ifMatch } : {}),
-      ...(account && isForAccount ? { 'x-terminus-account': account } : {}),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     credentials: 'same-origin',
@@ -280,12 +316,10 @@ export async function apiTagged(
   try {
     data = text ? JSON.parse(text) : {};
   } catch {}
-  const isOtherAccount = data?.otherAccount === true;
-  if (isOtherAccount) noteOtherAccount(account);
   if (!res.ok)
     throw Object.assign(new Error(sentence(data?.error) || t("Couldn't reach terminus. Try again in a moment.")), {
       status: res.status,
-      isOtherAccount,
+      isOtherAccount: data?.otherAccount === true,
     });
   if (data === null || typeof data !== 'object') throw unreadable();
   return { data, etag: res.headers?.get('etag') ?? null };

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1 } from './_d1.mjs';
 import { until } from './_waits.mjs';
+import { naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { SESSION_COOKIE, openSession } from '../src/accounts/accounts.ts';
 import { Trip } from '../src/push/tripdo.ts';
@@ -28,8 +29,8 @@ async function world() {
     const ctx = makeCtx();
     const init =
       body === undefined
-        ? { method, headers }
-        : { method, headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) };
+        ? { method, headers: await naming(env, headers) }
+        : { method, headers: await naming(env, { ...headers, 'content-type': 'application/json' }), body: JSON.stringify(body) };
     const res = await worker.fetch(new Request(`https://bus.example.test${path}`, init), env, ctx);
     const { d1Trips, statements } = timingOf(res);
     await ctx.settle();

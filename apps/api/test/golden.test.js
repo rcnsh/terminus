@@ -4,6 +4,7 @@ import fs from 'node:fs';
 
 import { FROZEN_NOW, installGlobals, makeCtx, makeDurableObjects, makeEnv, makeFetch, makeKV } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
+import { naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { Trip } from '../src/push/tripdo.ts';
 import { ASSUME_MS, CHANGE_GRACE_MS, RIDE_GRACE_MS } from '../src/answer/phase.ts';
@@ -61,7 +62,8 @@ async function account(profile, { at = FROZEN_NOW, feed = FEED, upstream = {}, k
   if (trips) env.TRIPS = makeDurableObjects(Trip, () => env);
   const call = async (path, init = {}) => {
     const ctx = makeCtx();
-    const res = await worker.fetch(new Request(BASE + path, init), env, ctx);
+    const named = { ...init, headers: await naming(env, init.headers) };
+    const res = await worker.fetch(new Request(BASE + path, named), env, ctx);
     await ctx.settle();
     await env.TRIPS?.settle();
     return res;

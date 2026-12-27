@@ -6,6 +6,7 @@ import { FROZEN_NOW, installGlobals, makeBucket, makeCtx, makeDurableObjects, ma
 import { makeD1, makeEmail } from './_d1.mjs';
 import { validate } from './_schema.mjs';
 import { makeAuthenticator } from './_passkey.mjs';
+import { naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { Trip } from '../src/push/tripdo.ts';
 import { API_VERSION, openApiSpec } from '../src/openapi.ts';
@@ -151,7 +152,7 @@ async function send(w, path, { method = 'GET', body, form, auth, headers = {} } 
   }
   const ctx = makeCtx();
   const res = await worker.fetch(
-    new Request(BASE + path, { method, headers: h, ...(payload === undefined ? {} : { body: payload }) }),
+    new Request(BASE + path, { method, headers: await naming(w.env, h), ...(payload === undefined ? {} : { body: payload }) }),
     w.env,
     ctx,
   );
@@ -739,6 +740,20 @@ test('an operation refuses a caller without credentials (401) exactly when its s
     const expected = operatorHiddenAs404 ? 404 : needs ? 401 : null;
     if (expected ? res.status !== expected : res.status === 401) wrong.push(`${op.key}: ${res.status}, expected ${expected ?? 'not 401'}`);
     if (res.status === 401 && op.op.responses['401'] === undefined) wrong.push(`${op.key}: 401 not documented`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test('signed in by the cookie, every operation that is not a read refuses a request that names no account', async () => {
+  const wrong = [];
+  for (const op of OPS) {
+    const byCookie = (op.op.security ?? spec.security).some((r) => 'cookie' in r);
+    if (!byCookie || op.method === 'GET') continue;
+    const w = await world();
+    const path = op.path.replace(/\{(\w+)\}/g, (_, k) => SAMPLE[k]);
+    const res = await send(w, path, { method: op.method, auth: 'cookie', body: {}, headers: { 'x-terminus-account': null } });
+    if (res.status !== 412) wrong.push(`${op.key}: ${res.status}`);
+    else await conforms(op, res);
   }
   assert.deepEqual(wrong, []);
 });

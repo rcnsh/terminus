@@ -1,5 +1,6 @@
 import { FROZEN_NOW, installGlobals, makeCtx, makeEnv, makeFetch } from './_stubs.mjs';
 import { makeD1, makeEmail } from './_d1.mjs';
+import { naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { utcDay } from '../src/accounts/mailshare.ts';
 
@@ -35,12 +36,12 @@ export function world() {
     const res = await worker.fetch(
       new Request(BASE + path, {
         method: 'POST',
-        headers: {
+        headers: await naming(env, {
           'content-type': form ? 'application/x-www-form-urlencoded' : 'application/json',
           'cf-connecting-ip': ip,
           ...(cookie ? { cookie } : {}),
           ...headers,
-        },
+        }),
         body: form ? new URLSearchParams(form).toString() : JSON.stringify(body),
       }),
       env,

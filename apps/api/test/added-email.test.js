@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { makeCtx } from './_stubs.mjs';
 import { BASE, KNOWN, cookieOf, world } from './_form.mjs';
+import { naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { KEYED, hashToken } from '../src/accounts/accounts.ts';
 import { ME_ROUTES } from '../src/accounts/me.ts';
@@ -165,7 +166,7 @@ test('an API key made on an account opens nothing of it, before or after an emai
     return worker.fetch(
       new Request(BASE + path, {
         method,
-        headers: { 'content-type': 'application/json', ...headers },
+        headers: await naming(w.env, { 'content-type': 'application/json', ...headers }),
         body: method === 'GET' ? undefined : JSON.stringify(body),
       }),
       w.env,

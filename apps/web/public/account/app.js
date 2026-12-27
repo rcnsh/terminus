@@ -8,11 +8,11 @@ import {
   endTiming,
   forgetAccountHere,
   hour12,
-  isLeaving,
   leaveAccount,
   onOtherAccount,
   setClockPref,
   showAccountOf,
+  showNobody,
   signOut,
   startTiming,
   t,
@@ -56,7 +56,7 @@ const NEXT = params.get('next') === '/app/' ? '/app/' : null;
 const ADD = params.get('add') === '1';
 
 const page = store({ view: 'loading', me: null, adding: false, error: null });
-page.subscribe(({ me }) => showAccountOf(me));
+page.subscribe(({ me }) => me && showAccountOf(me));
 const account = store({ status: 'ready' });
 let hasHeldAccount = false;
 let hasEnded = false;
@@ -84,26 +84,14 @@ async function sessionEnded() {
   await forgetAccountHere();
 }
 
-const showsSettingsOf = (me) => {
-  const now = page.get();
-  return now.view === 'settings' && !now.adding && now.me === me && !isLeaving();
-};
+const MOVED_KEY = 'terminus.moved';
+const MOVED_AGAIN_MS = 10_000;
 
-let checking = false;
-async function checkAccount() {
-  const { me } = page.get();
-  if (checking || document.hidden || !showsSettingsOf(me)) return;
-  checking = true;
-  try {
-    const now = await api('/api/me');
-    if (!showsSettingsOf(me)) return;
-    if (now.accountTag !== me.accountTag) location.reload();
-    else if (now.email !== me.email) set({ me: now });
-  } catch (err) {
-    if (err.status === 401 && showsSettingsOf(me)) await sessionEnded();
-  } finally {
-    checking = false;
-  }
+function accountMoved(shown) {
+  const [from, at] = perTab.json(MOVED_KEY) ?? [];
+  if (from === shown && Date.now() - at < MOVED_AGAIN_MS) return;
+  perTab.set(MOVED_KEY, JSON.stringify([shown, Date.now()]));
+  location.reload();
 }
 
 const startAdding = () => {
@@ -306,7 +294,6 @@ function SignIn({ adding }) {
             onClick=${() => {
               if (NEXT) return location.assign(NEXT);
               set({ adding: false });
-              checkAccount();
             }}
           >${t('Cancel')}</button>`
           }
@@ -513,6 +500,7 @@ async function start() {
     me = await api('/api/me');
   } catch (err) {
     if (err.status === 401) {
+      showNobody();
       forgetAccountHere();
       perTab.remove(ENDED_KEY);
       perTab.remove(SETUP_KEY);
@@ -547,8 +535,6 @@ async function start() {
 render(html`<${AccountPage} />`, document.getElementById('root'));
 render(html`<${Who} />`, document.getElementById('who'));
 campusRefused.subscribe((refused) => refused && sessionEnded());
-document.addEventListener('visibilitychange', checkAccount);
-window.addEventListener('focus', checkAccount);
-onOtherAccount.run = checkAccount;
+onOtherAccount.run = accountMoved;
 
 start().catch((err) => hasEnded || set({ view: 'error', error: err.message }));

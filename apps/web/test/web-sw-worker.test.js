@@ -469,6 +469,31 @@ for (const [when, between, isSent] of [
     assert.equal(kept.length, isSent ? 1 : 0);
   });
 
+test('a nudge says whose it is: its card is asked for, and “Not going” sent, in that account’s name', async () => {
+  const named = [];
+  const w = worker({
+    fetch: async (req, init) => {
+      named.push([init.method ?? 'GET', init.headers['x-terminus-account']]);
+      return json(CARD_OF_A);
+    },
+  });
+  await w.run('push', { data: { json: () => ({ kind: 'card', urgent: true, account: 'whose' }) } });
+  await w.run('notificationclick', { action: 'skipped', notification: { close() {}, data: w.shown[0].data } });
+  assert.deepEqual(named, [
+    ['GET', 'whose'],
+    ['POST', 'whose'],
+  ]);
+});
+
+test('a nudge for an account the browser has left shows no card of the one it is on now', async () => {
+  const w = worker({ fetch: async () => new Response('{"otherAccount":true}', { status: 412 }) });
+  await w.run('push', { data: { json: () => ({ kind: 'card', urgent: true, account: 'left' }) } });
+  assert.deepEqual(
+    w.shown.map(({ body, actions }) => [body, actions]),
+    [['Your trip has changed. Open terminus to see it.', undefined]],
+  );
+});
+
 test('a copy kept under another account’s mark is never an answer, even one written after the change', async () => {
   let isDown = false;
   const w = worker({ fetch: () => (isDown ? Promise.reject(new TypeError('offline')) : Promise.resolve(json({ list: 1 }))) });

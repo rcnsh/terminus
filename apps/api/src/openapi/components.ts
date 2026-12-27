@@ -1175,7 +1175,8 @@ export function components(): Record<string, unknown> {
           },
           accountTag: {
             type: 'string',
-            description: 'Opaque account identifier, in a browser only, to send as `x-terminus-account`. Cannot authenticate requests.',
+            description:
+              'Opaque account identifier, in a browser only, to send as `x-terminus-account`. The same for every session of the account. Cannot authenticate requests.',
           },
           onboarding: { type: ['string', 'null'] },
         },
@@ -1764,7 +1765,7 @@ export function components(): Record<string, unknown> {
           update: { type: 'boolean', description: 'True with a 426: the app must be updated before it is served again.' },
           otherAccount: {
             type: 'boolean',
-            description: 'True with a 412 about `x-terminus-account`: the browser has moved to another account.',
+            description: 'True with a 412 about `x-terminus-account`: the request is not for the account this session is signed in to.',
           },
         },
         additionalProperties: true,

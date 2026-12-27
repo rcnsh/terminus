@@ -11,7 +11,7 @@ import { WALK } from '../src/config.ts';
 import { GRAPH } from '../src/answer/graph.ts';
 import venuesJson from '../data/venues.json' with { type: 'json' };
 import residencesJson from '../data/residences.json' with { type: 'json' };
-import { BASE, send } from './_caller.mjs';
+import { BASE, naming, send } from './_caller.mjs';
 
 const INVITED = 'friend@u.nus.edu';
 const BLOCKED = 'spammer@example.com';
@@ -28,7 +28,7 @@ function setup() {
 function call(env, path, { key, accept, ifMatch, tab, ...options } = {}) {
   const headers = {
     ...(ifMatch ? { 'if-match': ifMatch } : {}),
-    ...(tab ? { 'x-terminus-account': tab } : {}),
+    ...(tab === undefined ? {} : { 'x-terminus-account': tab }),
     ...(key ? { 'x-api-key': key } : {}),
     ...(accept ? { accept } : {}),
   };
@@ -164,7 +164,7 @@ test('a page on a sibling subdomain cannot change the account with the session c
   const cookie = await signIn(env, email);
   const raw = async (path, headers, body) => {
     const ctx = makeCtx();
-    const res = await worker.fetch(new Request(BASE + path, { method: 'POST', headers, body }), env, ctx);
+    const res = await worker.fetch(new Request(BASE + path, { method: 'POST', headers: await naming(env, headers), body }), env, ctx);
     await ctx.settle();
     return res;
   };
@@ -659,79 +659,99 @@ test('delete account removes every row for the user', async () => {
   assert.equal((await call(env, '/api/me', { token })).status, 401);
 });
 
-test('delete account refuses when the browser is on another account than the page', async () => {
-  const { env, email, db } = setup();
-  const made = await call(env, '/api/auth/anon/web', { method: 'POST', body: {} });
-  const old = (await made.json()).me.accountTag;
-  const cookie = await signIn(env, email);
-  const users = () => db._db.prepare('SELECT count(*) AS n FROM users').get().n;
-  const before = users();
+async function movedBrowser() {
+  const w = setup();
+  const made = await call(w.env, '/api/auth/anon/web', { method: 'POST', body: {} });
+  const left = (await made.json()).me.accountTag;
+  const cookie = await signIn(w.env, w.email);
+  const { accountTag: now } = await (await call(w.env, '/api/me', { cookie })).json();
+  const kept = () =>
+    JSON.stringify(['users', 'sessions', 'profiles', 'pair_codes', 'api_keys'].map((t) => w.db._db.prepare(`SELECT * FROM ${t}`).all()));
+  return { ...w, cookie, left, now, kept };
+}
 
-  const refused = await call(env, '/api/me', { method: 'DELETE', cookie, tab: old });
-  assert.equal(refused.status, 412);
-  assert.match((await refused.json()).error, /^nothing was changed/);
-  assert.equal(refused.headers.get('set-cookie'), null);
-  assert.equal(users(), before);
+const CHANGES = [
+  ['DELETE', '/api/me'],
+  ['DELETE', '/api/me/sessions'],
+  ['POST', '/api/me/pair-code'],
+  ['POST', '/api/me/keys', { name: 'My script' }],
+  ['PUT', '/api/me/profile', { gapHours: 3 }],
+  ['POST', '/api/me/import', { share: 'https://nusmods.com/timetable/sem-1/share?MA1100=LEC:1' }],
+  ['POST', '/api/auth/logout'],
+  ['POST', '/api/auth/anon/web', {}],
+  ['GET', '/api/me/export'],
+];
 
-  const { accountTag } = await (await call(env, '/api/me', { cookie })).json();
-  assert.equal((await call(env, '/api/me', { method: 'DELETE', cookie, tab: accountTag })).status, 200);
-  assert.equal(users(), before - 1);
-});
+for (const [who, tab] of [
+  ['the account the browser has left', (w) => w.left],
+  ['no account', () => null],
+])
+  test(`signed in by the cookie, a request that changes something and names ${who} is refused and changes nothing`, async () => {
+    const w = await movedBrowser();
+    const before = w.kept();
+    for (const [method, path, body] of CHANGES) {
+      const res = await call(w.env, path, { method, cookie: w.cookie, body, tab: tab(w) });
+      assert.equal(res.status, 412, `${method} ${path}`);
+      assert.deepEqual(await res.json(), {
+        error:
+          'nothing was changed, because this page is not for the account this browser is signed in to. Reload the page, then try again',
+        otherAccount: true,
+      });
+      assert.equal(res.headers.get('set-cookie'), null, `${method} ${path}`);
+    }
+    assert.equal(w.kept(), before);
+    assert.equal(
+      (await call(w.env, '/api/me/profile', { method: 'PUT', cookie: w.cookie, body: { gapHours: 3 }, tab: w.now })).status,
+      200,
+    );
+    assert.equal((await call(w.env, '/api/me', { method: 'DELETE', cookie: w.cookie, tab: w.now })).status, 200);
+  });
 
-test('sign out everywhere refuses when the browser is on another account than the page', async () => {
-  const { env, email } = setup();
-  const made = await call(env, '/api/auth/anon/web', { method: 'POST', body: {} });
-  const old = (await made.json()).me.accountTag;
-  const cookie = await signIn(env, email);
-
-  const refused = await call(env, '/api/me/sessions', { method: 'DELETE', cookie, tab: old });
-  assert.equal(refused.status, 412);
-  assert.equal(refused.headers.get('set-cookie'), null);
-  const me = await call(env, '/api/me', { cookie });
-  assert.equal(me.status, 200);
-
-  const { accountTag } = await me.json();
-  assert.equal((await call(env, '/api/me/sessions', { method: 'DELETE', cookie, tab: accountTag })).status, 200);
-  assert.equal((await call(env, '/api/me', { cookie })).status, 401);
-});
-
-test('a pairing code or an API key asked for on another account’s page is not made', async () => {
-  const { env, email, db } = setup();
-  const made = await call(env, '/api/auth/anon/web', { method: 'POST', body: {} });
-  const old = (await made.json()).me.accountTag;
-  const cookie = await signIn(env, email);
-  const { accountTag } = await (await call(env, '/api/me', { cookie })).json();
-  const rows = (table) => db._db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n;
-  for (const [path, table, body] of [
-    ['/api/me/pair-code', 'pair_codes', undefined],
-    ['/api/me/keys', 'api_keys', { name: 'My script' }],
-  ]) {
-    const ask = (tag) => call(env, path, { method: 'POST', cookie, body, tab: tag });
-    assert.equal((await ask(old)).status, 412, path);
-    assert.equal(rows(table), 0, path);
-    assert.ok((await ask(accountTag)).ok, path);
-    assert.equal(rows(table), 1, path);
+test('a read may go unnamed, is refused when it names another account, and asking who is signed in always answers', async () => {
+  const w = await movedBrowser();
+  for (const path of ['/api/me/profile', '/api/me/devices', '/api/me/next']) {
+    assert.equal((await call(w.env, path, { cookie: w.cookie, tab: null })).status, 200, path);
+    assert.equal((await call(w.env, path, { cookie: w.cookie, tab: w.left })).status, 412, path);
   }
+  const who = await call(w.env, '/api/me', { cookie: w.cookie, tab: w.left });
+  assert.equal((await who.json()).accountTag, w.now);
 });
 
-test('settings, imports and the device list of another account’s page are refused', async () => {
-  const { env, email } = setup();
-  const made = await call(env, '/api/auth/anon/web', { method: 'POST', body: {} });
-  const old = (await made.json()).me.accountTag;
-  const cookie = await signIn(env, email);
-  const profile = async () => (await call(env, '/api/me/profile', { cookie })).json();
-  const before = await profile();
-  for (const [method, path, body] of [
-    ['PUT', '/api/me/profile', { gapHours: 3 }],
-    ['POST', '/api/me/import', { share: 'https://nusmods.com/timetable/sem-1/share?MA1100=LEC:1' }],
-    ['GET', '/api/me/profile', undefined],
-    ['GET', '/api/me/devices', undefined],
-  ])
-    assert.equal((await call(env, path, { method, cookie, body, tab: old })).status, 412, `${method} ${path}`);
-  assert.deepEqual(await profile(), before);
-  const { accountTag } = await (await call(env, '/api/me', { cookie })).json();
-  assert.equal((await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { gapHours: 3 }, tab: accountTag })).status, 200);
-  assert.equal((await profile()).gapHours, 3);
+test('a link to the export names its account in the address', async () => {
+  const w = await movedBrowser();
+  const link = (account) => call(w.env, `/api/me/export?account=${account}`, { cookie: w.cookie, tab: null });
+  assert.equal((await link(w.left)).status, 412);
+  assert.equal((await (await link(w.now)).json()).email, INVITED);
+  assert.equal(
+    (await call(w.env, `/api/me/profile?account=${w.left}`, { cookie: w.cookie, tab: null })).status,
+    200,
+    'only the export reads it',
+  );
+});
+
+test('a code typed on a page that shows another account does not sign the browser in over this one', async () => {
+  const w = await movedBrowser();
+  installGlobals(makeFetch(), Date.UTC(2026, 7, 27, 12));
+  await call(w.env, '/api/auth/login', { method: 'POST', body: { email: 'other@u.nus.edu' } });
+  const code = () => ({ email: 'other@u.nus.edu', code: w.email.lastCode() });
+  for (const tab of [w.left, null]) {
+    const res = await call(w.env, '/api/auth/code', { method: 'POST', cookie: w.cookie, body: code(), tab });
+    assert.equal(res.status, 412);
+    assert.equal(res.headers.get('set-cookie'), null);
+  }
+  assert.equal(
+    (await call(w.env, '/api/auth/code', { method: 'POST', cookie: w.cookie, body: code(), tab: w.now })).status,
+    200,
+    'the code was not spent',
+  );
+});
+
+test('a bearer token is one account’s, and need not name it', async () => {
+  const w = await movedBrowser();
+  const { code } = await (await call(w.env, '/api/me/pair-code', { method: 'POST', cookie: w.cookie })).json();
+  const { token } = await (await call(w.env, '/api/pair', { method: 'POST', body: { code } })).json();
+  assert.equal((await call(w.env, '/api/me/profile', { method: 'PUT', token, body: { gapHours: 3 } })).status, 200);
+  assert.equal((await call(w.env, '/api/me/profile', { method: 'PUT', token, body: { gapHours: 3 }, tab: w.left })).status, 412);
 });
 
 test('signing in again to the same account keeps an open page working; a new account under the email does not', async () => {
@@ -2105,7 +2125,8 @@ test('a form on another site cannot start an account, from a browser that sends 
 test('a form on another site cannot sign a visitor out, from a browser that sends no Sec-Fetch-Site', async () => {
   const { env, email } = setup();
   const cookie = await signIn(env, email);
-  const out = (headers) => worker.fetch(new Request(`${BASE}/api/auth/logout`, { method: 'POST', headers }), env, makeCtx());
+  const out = async (headers) =>
+    worker.fetch(new Request(`${BASE}/api/auth/logout`, { method: 'POST', headers: await naming(env, headers) }), env, makeCtx());
   for (const origin of ['https://evil.example', 'null']) {
     const res = await out({ origin, 'content-type': 'application/x-www-form-urlencoded' });
     assert.equal(res.status, 403);

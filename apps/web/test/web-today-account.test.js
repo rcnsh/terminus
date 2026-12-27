@@ -359,3 +359,44 @@ test('a language chosen by the earlier account that fails to save once another i
   await profileFails(W);
   assert.doesNotMatch(said(), /Not saved/);
 });
+
+const REFUSED = new Response(JSON.stringify({ error: 'nothing was changed', otherAccount: true }), { status: 412 });
+const openedTagged = async () => {
+  setNow(NINE);
+  const W = world();
+  W.isTagged = true;
+  await W.open();
+  await W.lands(off());
+  return W;
+};
+
+test('a press on a page the browser has left without it hearing: refused, and the page becomes the account the browser is on', async () => {
+  const W = await openedTagged();
+  W.who = B;
+  await remove(CS);
+  const [press] = W.signals();
+  assert.equal(press.account, `of ${A}`);
+  await press.reply(REFUSED.clone());
+  await answerAll(W);
+  assert.deepEqual(rows(), KEYS, 'the list of the account it is on now');
+  assert.deepEqual(await W.pressedFiles(), []);
+  await remove(GEA);
+  assert.equal(W.signals().at(-1).account, `of ${B}`);
+});
+
+test('another tab shows the browser on another account: the page asks who is signed in and becomes that account', async () => {
+  const W = await openedTagged();
+  assert.equal(localStorage.getItem('terminus.account'), `of ${A}+`);
+  const asks = () => W.net.filter((x) => x.path === '/api/me/next').length;
+  const before = asks();
+  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `of ${A}+` }));
+  await drawn();
+  assert.equal(asks(), before, 'the same account asks nothing');
+  W.who = B;
+  window.dispatchEvent(Object.assign(new Event('storage'), { key: 'terminus.account', newValue: `of ${B}+` }));
+  await drawn();
+  await answerAll(W);
+  await remove(GEA);
+  assert.equal(W.signals().at(-1).account, `of ${B}`);
+  assert.equal(localStorage.getItem('terminus.account'), `of ${B}+`);
+});

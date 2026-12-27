@@ -876,16 +876,11 @@ async function accountChanged({ isHeard = true } = {}) {
   if (found) nowKnown(found);
   if (settings.get().status !== 'loading' && tab.get() === 'settings') openSettings();
   else if (hadProfile) reloadProfile().catch(() => {});
-  if (isNearbyDue && nearbyShown()) refreshNearby();
-  isNearbyDue = false;
+  if (nearbyShown()) refreshNearby();
   await refresh();
 }
 
-let isNearbyDue = false;
-async function refusedHere() {
-  isNearbyDue = nearbyShown();
-  if (unsureFrom === null) await accountChanged({ isHeard: false });
-}
+const shownAccountLeft = () => unsureFrom === null && accountChanged({ isHeard: false });
 
 function forgetAccount() {
   const left = accounts++;
@@ -2043,7 +2038,7 @@ async function start() {
     if (e.data?.kind === 'account') accountChanged(e.data);
   });
   campusRefused.subscribe((refused) => refused && signedOut().catch(() => {}));
-  onOtherAccount.run = refusedHere;
+  onOtherAccount.run = shownAccountLeft;
   shared = sharedLink();
   if (shared) history.replaceState(null, '', '/app/#settings');
   const opening = tabInAddress();

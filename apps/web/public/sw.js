@@ -555,7 +555,7 @@ self.addEventListener('push', (event) => {
   try {
     nudge = event.data?.json() ?? {};
   } catch {}
-  event.waitUntil(nudge.kind === 'term' ? notifyTerm(nudge) : notifyFromCard(Boolean(nudge.urgent)));
+  event.waitUntil(nudge.kind === 'term' ? notifyTerm(nudge) : notifyFromCard(Boolean(nudge.urgent), accountIn(nudge)));
 });
 
 function notifyTerm(n) {
@@ -568,12 +568,17 @@ function notifyTerm(n) {
   });
 }
 
-async function notifyFromCard(urgent) {
+const ACCOUNT_HEADER = 'x-terminus-account';
+const accountIn = ({ account }) => (typeof account === 'string' && account ? account : null);
+const naming = (account) => (account ? { [ACCOUNT_HEADER]: account } : {});
+
+async function notifyFromCard(urgent, account) {
   const whose = await markNow();
   let a = null;
   try {
     const res = await fetch(`/api/me/next${HOUR12 ? '?h12=1' : ''}`, {
       credentials: 'same-origin',
+      headers: naming(account),
       signal: AbortSignal.timeout?.(PUSH_CARD_MS),
     });
     a = res.ok ? await res.json() : null;
@@ -607,14 +612,14 @@ async function notifyFromCard(urgent) {
     silent: !urgent,
     icon: '/assets/icons/icon-192.png',
     actions: skip ? [{ action: 'skipped', title: skip.label }] : [],
-    data: { url: '/app/', trip: skip?.trip ?? null, whose },
+    data: { url: '/app/', trip: skip?.trip ?? null, whose, account },
   });
 }
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const { trip, whose } = event.notification.data ?? {};
-  if (event.action === 'skipped' && trip) event.waitUntil(skipTrip(trip, whose));
+  const { trip, whose, account } = event.notification.data ?? {};
+  if (event.action === 'skipped' && trip) event.waitUntil(skipTrip(trip, whose, account));
   else event.waitUntil(openApp(event.notification.data?.url));
 });
 
@@ -633,14 +638,14 @@ async function keepSkipped(trip, { cache, mark }) {
   if (await isCurrent(mark)) await cache.put(`/app/pressed/${n}`, new Response(JSON.stringify(one)));
 }
 
-async function skipTrip(trip, whose) {
+async function skipTrip(trip, whose, account) {
   const from = await openData();
   if (from.mark === null || from.mark !== whose) return openApp();
   try {
     const res = await fetch(`/api/me/signal${HOUR12 ? '?h12=1' : ''}`, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...naming(account) },
       body: JSON.stringify({ kind: 'skipped', trip }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
