@@ -361,3 +361,17 @@ test('setup: Continue leaves a saved home as it was when the campus list arrived
   await s.click(s.$('.ob-actions .ob-next'));
   assert.deepEqual(s.puts.at(-1).body.home, homeOf('SHEARES'));
 });
+
+test('the favourites form goes at the limit and comes back once one is removed', async () => {
+  const s = await open(null, { part: 'Favourites' });
+  const places = CAMPUS.stops.slice(0, 12).map(({ code, name }, i) => ({ key: `p${i}`, label: name.slice(0, 24), to: code }));
+  const hint = "That's the most favourites you can have. Remove one to add another.";
+  const look = async (n) => {
+    s.P.profile.set({ ...s.P.profile.get(), places: places.slice(0, n) });
+    await drawn();
+    return [Boolean(s.$('#place-form')), document.body.textContent.includes(hint)];
+  };
+  assert.deepEqual(await look(11), [true, false]);
+  assert.deepEqual(await look(12), [false, true]);
+  assert.deepEqual(await look(11), [true, false]);
+});

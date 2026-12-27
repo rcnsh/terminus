@@ -812,11 +812,14 @@ export function Favourites() {
   useEffect(() => {
     drawn.current = new Set(p.places.map((x) => x.key));
   });
+  const isFull = p.places.length >= limit('places', 12);
   return html`
     <div class="trips">
-      <${Group} title=${t('Your favourites')}>
+      <${Group} title=${t('Your favourites')} hint=${isFull && t("That's the most favourites you can have. Remove one to add another.")}>
         ${p.places.length > 0 && html`<ul class="list group-body">${p.places.map((place) => html`<${Place} key=${place.key} place=${place} arriving=${drawn.current !== null && !drawn.current.has(place.key)} />`)}</ul>`}
-        <form
+        ${
+          !isFull &&
+          html`<form
           id="place-form"
           class="field"
           onSubmit=${(e) => {
@@ -842,7 +845,8 @@ export function Favourites() {
               search.current.clear();
             }}
           />
-        </form>
+        </form>`
+        }
       <//>
     </div>
   `;

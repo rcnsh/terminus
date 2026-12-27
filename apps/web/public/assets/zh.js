@@ -332,6 +332,7 @@ window.TERMINUS_ZH = {
   'Your classes': '你的课',
   'Your day': '你的一天',
   'Your favourites': '你的收藏',
+  "That's the most favourites you can have. Remove one to add another.": '收藏已达上限。移除一个才能再添加。',
   'Add an email to back up your settings and use other devices.': '添加邮箱，即可备份设置，并在其他设备上使用。',
   'Your timetable': '你的课表',
   'Your widget right now': '你的小组件现在显示',
