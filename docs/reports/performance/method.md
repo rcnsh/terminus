@@ -340,7 +340,7 @@ connection.
 
 | Id | From | Until |
 | --- | --- | --- |
-| P1 | the sum of the waits of a first visit: opening `/app/`, P2, and the taps on Get started, Continue ×2 and Go to my account, with nothing typed or chosen | each next step's button drawn; the last until `.app-card` shows a card that isn't the skeleton |
+| P1 | the sum of the waits of a first visit: opening `/app/`, P2, and the taps on Get started, Continue ×2 and Start using terminus, with nothing typed or chosen | each next step's button drawn; the last until `.app-card` shows a card that isn't the skeleton |
 | P2 | tapping "Use terminus in this browser only" | `Welcome` and its button drawn |
 | P3 | opening `/app/`, signed in | a card, kept or fresh, not the skeleton nor one marked old |
 | P3.old | opening `/app/`, signed in, the kept card made 20 minutes older | a card, the old one or a fresh one |

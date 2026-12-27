@@ -108,7 +108,7 @@ window.TERMINUS_ZH = {
   'Get started': '开始',
   'Glance': '看一眼',
   'Go home in gaps longer than': '空档超过这个时长就回家',
-  'Go to my account': '前往我的账户',
+  'Start using terminus': '开始使用 terminus',
   'Home': '首页',
   'Home stop': '家附近的车站',
   'Choose your stop': '选择你的车站',

@@ -594,6 +594,6 @@ function Apps({ nav }) {
   return html`
     <${Heading} text=${t('Get the app')} />
     <div class="ob-apps">${app('/download/android', 'Android', t('App and home-screen widgets'))}${app('/download/mac', 'Mac', t('Menu bar app, Apple silicon'))}</div>
-    <${Actions} nav=${nav} next=${t('Go to my account')} />
+    <${Actions} nav=${nav} next=${t('Start using terminus')} />
   `;
 }
