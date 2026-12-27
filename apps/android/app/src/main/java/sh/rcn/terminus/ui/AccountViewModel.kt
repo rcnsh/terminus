@@ -428,6 +428,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                                 message = if (save.missed) L.s(R.string.class_changed_elsewhere) else it.message,
                             )
                         }
+                        if (save.placesFull) notes.refused(L.s(R.string.not_saved, L.s(R.string.map_places_full)))
                     }
 
                     override suspend fun refused(e: Exception, by: ProfileServer) {

@@ -117,6 +117,24 @@ class ProfileSaveTest {
     }
 
     @Test
+    fun `a favourite with no room left on the newer profile is left out and said`() {
+        fun places(n: Int) = org.json.JSONArray((1..n).map { JSONObject().put("key", "p$it").put("label", "P$it").put("to", "S$it") })
+        val server = Server("{}")
+        server.elsewhere { it.put("places", places(11)) }
+        val base = ProfileDoc(server.load().json)
+        val add = listOf<ProfileChange>({ it.addPlace("Gym", "UTOWN") })
+        server.elsewhere { it.put("places", places(12)) }
+        val r = save(server, base, "\"2\"", add)
+        assertEquals(12, r.doc.places.size)
+        assertFalse(r.doc.places.any { it.to == "UTOWN" })
+        assertTrue(r.placesFull)
+        server.elsewhere { it.put("places", places(3)) }
+        val room = save(server, r.doc, r.version, add)
+        assertEquals(4, room.doc.places.size)
+        assertFalse(room.placesFull)
+    }
+
+    @Test
     fun `a pin and a favourite made again on a newer profile aren't undone or doubled`() {
         val server = Server("""{"pinnedStops":["PGP"],"places":[]}""")
         val base = ProfileDoc(server.load().json)
