@@ -37,6 +37,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Terminus">
 
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+
         <!-- A theme or language chosen in Settings redraws the app in place
              (MainActivity.onConfigurationChanged) rather than starting it
              again, which blanked the screen for a moment. So does a new

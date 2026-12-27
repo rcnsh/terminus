@@ -3,6 +3,7 @@ package sh.rcn.terminus
 import java.io.File
 import java.util.Properties
 import javax.xml.parsers.DocumentBuilderFactory
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,17 +41,25 @@ class WiringTest {
         assertTrue("fun destinations()" !in source("Api"))
     }
 
-    @Test
-    fun workManagerDoesNotStartItself() {
+    private fun metaData(): List<Element> {
         val config =
             Properties().apply { WiringTest::class.java.getResourceAsStream("/com/android/tools/test_config.properties").use(::load) }
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(config.getProperty("android_merged_manifest")))
         val all = doc.getElementsByTagName("meta-data")
-        val started =
-            (0 until all.length)
-                .map { all.item(it) as Element }
-                .filter { it.getAttribute("android:value") == "androidx.startup" }
-                .map { it.getAttribute("android:name") }
+        return (0 until all.length).map { all.item(it) as Element }
+    }
+
+    @Test
+    fun firebaseGivesNoTokenUntilOneIsAskedFor() {
+        val autoInit = metaData().filter { it.getAttribute("android:name") == "firebase_messaging_auto_init_enabled" }
+        assertEquals(listOf("false"), autoInit.map { it.getAttribute("android:value") })
+        val sync = source("Push").substringAfter("fun sync(ctx: Context) {").substringBefore("\n    }\n")
+        assertTrue(sync, sync.indexOf("if (!Store(app).paired") in 0 until sync.indexOf("FirebaseMessaging.getInstance().token"))
+    }
+
+    @Test
+    fun workManagerDoesNotStartItself() {
+        val started = metaData().filter { it.getAttribute("android:value") == "androidx.startup" }.map { it.getAttribute("android:name") }
         assertFalse("androidx.work.WorkManagerInitializer" in started)
         assertTrue("the others still start: $started", "androidx.lifecycle.ProcessLifecycleInitializer" in started)
     }
