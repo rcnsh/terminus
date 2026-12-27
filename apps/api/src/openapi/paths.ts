@@ -1138,7 +1138,7 @@ export function paths(): Record<string, unknown> {
         summary: "Today's timeline",
         description:
           "Each of today's classes with where you set off from and its leave-by (an estimate hours ahead), the trips home in long gaps and after the " +
-          'last class, and where each stands: `done`, `next` (the first not done) or `later`, and for a trip home whose time has come, `now`. A class you are on the bus to has `onBus` (`svc`, `off`, `arrive`) ' +
+          'last class, and where each stands: `done`, `next` (the first not done) or `later`, and for a trip home whose time has come, `now`. A class you are on the bus to has `onBus` (`svc`, `off`, `arrive`, `estimated`) ' +
           'in place of a leave-by. Anything not done yet is `removable`: POST /api/me/signal `{kind: "skipped", trip: key}` takes it off today (a class, ' +
           'a usual time, a one-off, or a trip home, which then means staying), `reset` puts it back; entries taken off are not listed. ' +
           'With `lat` and `lon`, the next class is planned from there, as GET /api/me/next plans it, so the two give the same leave-by; later ' +
@@ -1180,8 +1180,7 @@ export function paths(): Record<string, unknown> {
                       title: {
                         type: 'string',
                         example: 'Home, from UTown',
-                        description:
-                          'The row’s first line: the class, "Home, from X" (Chinese "回家，从 X 出发"), or "Home after your last class" when that class has no place.',
+                        description: 'The row’s first line: the class, or "Home, from X" (Chinese "回家，从 X 出发").',
                       },
                       line: {
                         type: ['string', 'null'],
@@ -1212,11 +1211,15 @@ export function paths(): Record<string, unknown> {
                           svc: { type: 'string' },
                           off: { type: ['string', 'null'] },
                           arrive: { type: ['string', 'null'], format: 'date-time' },
+                          estimated: {
+                            type: 'boolean',
+                            description: '`arrive` is not from the bus’s live time. Show it with a `~`.',
+                          },
                         },
                       },
                       timing: {
                         oneOf: [{ $ref: '#/components/schemas/Timing' }, { type: 'null' }],
-                        description: 'As `timing` on GET /api/me/next.',
+                        description: 'As `timing` on GET /api/me/next; for a `later` class, by leaving at `leave.at`.',
                       },
                       removable: { type: 'boolean' },
                     },

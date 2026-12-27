@@ -55,7 +55,7 @@ async function setup(profile = PROFILE, { trips = true, feed = FEED } = {}) {
   const mac = await pair('MacBook');
   const next = async (token, q = '') => (await call(`/api/me/next${q}`, { token })).json();
   const signal = async (token, body) => call('/api/me/signal', { method: 'POST', token, body });
-  return { env, call, cookie, phone, mac, next, signal, TRIPS, clock };
+  return { env, call, cookie, phone, mac, next, signal, TRIPS, clock, fetchImpl };
 }
 
 test('a class trip starts idle, with only "Not going" and "Not on campus today" to offer', async () => {
@@ -263,6 +263,60 @@ test('/api/me/day: the next class planned from where the device is, as the card 
     unlocated.items.at(-2).leave,
     'only the next class: a later one is from wherever you will be',
   );
+});
+
+test('/api/me/day: with no home stop, the next class is planned from where the device is', async () => {
+  const { phone, call, next } = await setup({ manual: PROFILE.manual });
+  const unlocated = await (await call('/api/me/day', { token: phone })).json();
+  assert.equal(unlocated.items[0].leave, undefined, 'nowhere to start from');
+  const nearKrMrt = '?lat=1.2950&lon=103.7846';
+  const day = await (await call(`/api/me/day${nearKrMrt}`, { token: phone })).json();
+  const card = await next(phone, nearKrMrt);
+  assert.ok(card.leave.at);
+  assert.equal(day.items[0].leave?.at, card.leave.at);
+  assert.match(day.items[0].line, /^Leave by /);
+});
+
+test('/api/me/day: a later class’s timing is by its own leave-by, the next one’s by leaving now', async () => {
+  const { phone, call, next } = await setup();
+  const day = await (await call('/api/me/day', { token: phone })).json();
+  const later = day.items.find((i) => i.key === SECOND);
+  assert.equal(later.status, 'later');
+  assert.equal(later.timing.reachAt, later.leave.arrive);
+  assert.notEqual(later.timing.status, 'late');
+  assert.deepEqual(day.items[0].timing, (await next(phone)).timing);
+});
+
+test('/api/me/day: on the bus, the arrival is the card’s, marked when it is not live', async () => {
+  const TAP = {
+    PGP: [{ name: 'D2', arrivalTime: '1', arrivalTime_veh_plate: 'SBS1234A' }],
+    UTOWN: [{ name: 'D2', arrivalTime: '12', arrivalTime_veh_plate: 'SBS1234A' }],
+  };
+  const riding = async (feed) => {
+    const t = await setup({ ...PROFILE, manual: [cls(555, 'UTOWN', 'GEA1000 @ UTown')] }, { feed });
+    const card = await (await t.signal(t.phone, { kind: 'boarded' })).json();
+    const today = async () => {
+      const from = t.fetchImpl.requests.length;
+      const day = await (await t.call('/api/me/day', { token: t.phone })).json();
+      return { row: day.items[0], asked: t.fetchImpl.requests.slice(from).map((r) => r.body?.busstopname) };
+    };
+    const now = await today();
+    t.clock(FROZEN_NOW + 2 * 60_000);
+    return { ride: card.card.ride, ...now, alone: (await today()).asked };
+  };
+  const live = await riding(TAP);
+  assert.equal(live.ride.estimated, false);
+  assert.deepEqual([live.row.onBus.arrive, live.row.onBus.estimated], [live.ride.arrive, false]);
+  assert.match(live.row.line, / · arrive \d\d:\d\d$/);
+  assert.deepEqual(live.asked, [], 'the board the card has just read');
+  assert.deepEqual(live.alone, ['UTOWN'], 'minutes after the card, the one stop you get off at');
+  const lost = await riding({ ...TAP, UTOWN: [] });
+  assert.equal(lost.ride.estimated, true);
+  assert.equal(lost.row.onBus.estimated, true, 'the feed no longer lists its plate');
+  assert.match(lost.row.line, / · arrive ~\d\d:\d\d$/);
+  const plain = await riding(FEED);
+  assert.equal(plain.row.onBus.estimated, true, 'no plate to follow');
+  assert.deepEqual(plain.alone, [], 'nor a board to read for it');
 });
 
 test('/api/me/day: anything not done yet can be taken off today, the trip home too, and put back', async () => {

@@ -11,13 +11,14 @@ import {
   homeAfter,
   restDetail,
   restSide,
+  timingFor,
 } from './profile.ts';
 import type { TimetableClass } from './nusmods.ts';
 import { TTL, sgt } from '../config.ts';
 import { isoSeconds, named } from '../answer/format.ts';
 import { clockAt } from '../clock.ts';
 import { indexGraph } from '../answer/resolve.ts';
-import { tripAnswer } from '../answer/next.ts';
+import { liveArrival, tripAnswer } from '../answer/next.ts';
 import { unlogged, withKeptArrivals } from '../answer/answer.ts';
 import { GRAPH } from '../answer/graph.ts';
 import { type DayRecord, dayState, leaveOf, offStop, sgtDate } from '../answer/trip.ts';
@@ -39,7 +40,7 @@ export interface DayItem {
   endsAt: string | null;
   venue?: string;
   leave?: Leave | null;
-  onBus?: { svc: string; off: string | null; arrive: string | null } | null;
+  onBus?: { svc: string; off: string | null; arrive: string | null; estimated: boolean } | null;
   timing?: Timing | null;
   title: string;
   line: string | null;
@@ -125,11 +126,20 @@ export async function dayPlan(
     const unsaid = !rec;
     const assumed =
       plan?.board && plan.seen && unsaid && nowMs >= Date.parse(plan.board) + ASSUME_MS && plan.arrive && Date.parse(plan.arrive) > nowMs;
-    if (boarded) item.onBus = { svc: boarded.svc, off: offStop(boarded), arrive: boarded.arrive };
-    else if (assumed) item.onBus = { svc: plan.svc, off: offStop(plan), arrive: plan.arrive };
-    else if (plan?.board && (Date.parse(plan.board) > nowMs || (unsaid && nowMs < Date.parse(plan.board) + ASSUME_MS)))
+    const ride = boarded ?? (assumed ? plan : undefined);
+    if (ride) {
+      const onBus = { svc: ride.svc, off: offStop(ride), arrive: ride.arrive, estimated: true };
+      item.onBus = onBus;
+      pending.push(
+        liveArrival(env, ctx, deps, ride, nowMs)
+          .then((live) => {
+            if (live !== null && Date.parse(live) > nowMs) Object.assign(onBus, { arrive: live, estimated: false });
+          })
+          .catch((e: unknown) => console.error('day ride arrival failed', e instanceof Error ? e.name : typeof e)),
+      );
+    } else if (plan?.board && (Date.parse(plan.board) > nowMs || (unsaid && nowMs < Date.parse(plan.board) + ASSUME_MS)))
       item.leave = leaveOf(plan);
-    else if ((status === 'next' || status === 'later') && from) {
+    else if ((status === 'next' || status === 'later') && (from || (status === 'next' && here.lat !== null))) {
       const [setOff, ask] = status === 'next' ? [here, quiet] : [{ lat: null, lon: null }, quietLater];
       pending.push(
         tripAnswer(
@@ -147,7 +157,9 @@ export async function dayPlan(
         )
           .then((a) => {
             item.leave = a.leave ?? null;
-            item.timing = a.timing ?? null;
+            const l = item.leave;
+            item.timing =
+              status === 'later' && a.timing ? timingFor(l?.arrive, c, 0, nowMs, h12, l?.estimated || l?.stale) : (a.timing ?? null);
           })
           .catch((e: unknown) => console.error('day leave-by failed', e instanceof Error ? e.name : typeof e)),
       );
@@ -182,7 +194,7 @@ export async function dayPlan(
       kind: 'home',
       key,
       label: m().home,
-      title: name(after.to) ? m().homeFrom(name(after.to)!) : m().homeAfterClass,
+      title: m().homeFrom(name(after.to) ?? after.to),
       line: null,
       status,
       from: after.to,
@@ -201,7 +213,13 @@ export function dayLine(it: DayItem, h12: boolean): string | null {
   const at = (iso: string) => clockAt(Date.parse(iso), h12);
   if (it.onBus) {
     const b = it.onBus;
-    return [m().onThe(b.svc), b.off ? m().offAt(b.off) : null, b.arrive ? m().arriveAt(at(b.arrive)) : null].filter(Boolean).join(' · ');
+    return [
+      m().onThe(b.svc),
+      b.off ? m().offAt(b.off) : null,
+      b.arrive ? m().arriveAt(b.estimated ? m().approx(at(b.arrive)) : at(b.arrive)) : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
   const l = it.leave;
   if (!l?.at) return null;

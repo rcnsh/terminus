@@ -208,7 +208,6 @@ const en = {
   atStop: ((stop: string) => `at ${stop}`) as Fn<[string]>,
   busTime: ((svc: string, t: string) => `${svc} ${t}`) as Fn<[string, string]>,
   homeFrom: ((from: string) => `Home, from ${from}`) as Fn<[string]>,
-  homeAfterClass: 'Home after your last class',
 
   dayStarts: ((t: string) => `Day starts ${t}`) as Fn<[string]>,
   doneForToday: 'Done for today',
@@ -536,7 +535,6 @@ const zh: Msgs = {
   atStop: (stop) => zs`在${stop}`,
   busTime: (svc, t) => zs`${t}的${svc}`,
   homeFrom: (from) => zs`回家，从${from}出发`,
-  homeAfterClass: '最后一节课后回家',
 
   dayStarts: (t) => zs`一天从${t}开始`,
   doneForToday: '今天结束了',
