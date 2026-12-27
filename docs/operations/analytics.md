@@ -29,8 +29,11 @@ doesn't fail the rider's request.
 ## Answers and their buses (`answer`, `arrival`)
 
 A rider's `/api/next`, `/api/trip` or card request (`/api/me/next`,
-`/api/me/signal`, `/api/me/step`, `/api/me/once`) logs one
-answer and up to eight timed arrivals. Trip wakes and Today's leave-bys
+`/api/me/signal`, `/api/me/step`, `/api/me/once`) that has to work out
+a way there, or the buses nearby, logs one answer and up to eight timed
+arrivals. One that doesn't logs neither: already there, at home, resting,
+nothing planned, no starting point, or on a bus the rider said they
+boarded. Trip wakes and Today's leave-bys
 don't count as new requests for an answer. `index1` is the stop.
 
 | Columns | Meaning |
@@ -132,7 +135,8 @@ FROM terminus WHERE blob1 = 'answer' GROUP BY quality ORDER BY n DESC
 ```
 
 A lot of `unknown` means upstream is flaky or auth is failing. A lot of
-`stale` means the 15-second cache is doing its job during outages.
+`stale` means the feed is failing or slow and the edge cache's older copy
+is answering instead.
 
 ## What the timelapse recorder costs NUS (`timelapse`)
 
@@ -581,5 +585,7 @@ An `apperror` row holds no account, session, device or install id, and the
 address it came from is used only for the rate limit; its message and stack
 are scrubbed of URL queries, email addresses, home folder names, coordinates,
 long numbers and token-like strings (`scrub()`). Each app has a switch to
-stop sending them. The ETA files hold no stop and no plate, only service,
-lead time, error and hour.
+stop sending them. No ETA file holds a plate or anything about a rider.
+`eta/<date>.json` holds only service, lead time, error and hour, and
+`eta/model/` only totals and scores. `eta/segments/` holds how long buses
+took between pairs of stops, by service and time slot.
