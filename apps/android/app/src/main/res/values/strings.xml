@@ -331,7 +331,7 @@
     <string name="remove">Remove</string>
     <string name="remove_device_title">Remove %1$s?</string>
     <string name="remove_from_today">Remove %1$s from today</string>
-    <string name="remove_other">It will be signed out, and you\'ll receive an email confirming this.</string>
+    <string name="remove_other">It will be signed out.</string>
     <string name="remove_tab">Remove %1$s</string>
     <string name="remove_this_phone">This phone will be signed out.</string>
     <string name="report_failed">Couldn\'t send it. Check your connection and try again.</string>
@@ -435,13 +435,13 @@
     <string name="your_timetable_sub">Paste your NUSMods share link.</string>
     <string name="busy_try_again">terminus is busy. Try again in a minute.</string>
     <string name="server_not_answering">terminus isn\'t answering right now. Try again soon.</string>
-    <string name="only_stops_saved">Only your bus stops are saved.</string>
+    <string name="home_saved">Your residence and stops are saved.</string>
     <string name="residence">Residence</string>
     <string name="off_campus_short">Off campus</string>
     <string name="your_stop">Your stop</string>
     <string name="your_stops">Your stops: %1$s.</string>
     <string name="walk_to_stop">Walk to your stop</string>
-    <string name="day_hint_short">Outside these hours, you see your next class instead of a bus.</string>
+    <string name="day_hint_short">Outside these hours, you see your next class, or the way home if you\'re still on campus.</string>
     <string name="heading_walking">Walking</string>
     <string name="walking_pace">Walking pace</string>
     <string name="busy_hint_short">Aim one bus earlier when yours is often packed.</string>

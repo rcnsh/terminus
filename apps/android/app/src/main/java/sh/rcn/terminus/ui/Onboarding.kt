@@ -175,7 +175,7 @@ internal fun OnboardingScreen(state: AccountState, account: AccountViewModel, ma
         if (profile == null) {
             if (state.message == null && step == 0) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
-                    Title(stringResource(R.string.where_live), stringResource(R.string.only_stops_saved))
+                    Title(stringResource(R.string.where_live), stringResource(R.string.home_saved))
                     HomePickerSkeleton()
                 }
                 if (canPause) TextButton(onClick = back) { Text(stringResource(R.string.back)) }
@@ -439,7 +439,7 @@ private fun HomeStep(
 ) {
     show(StepBar(NextLabel.of(0, STEPS, chosen = profile.homeStops.isNotEmpty()), next, back))
     StepPage(state, account) {
-        Title(stringResource(R.string.where_live), stringResource(R.string.only_stops_saved))
+        Title(stringResource(R.string.where_live), stringResource(R.string.home_saved))
         val campus = state.campus
         if (campus == null) HomePickerSkeleton()
         else {

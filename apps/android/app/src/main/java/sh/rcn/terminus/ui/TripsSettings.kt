@@ -75,7 +75,7 @@ private fun HomeGroup(profile: ProfileDoc, campus: Campus, account: AccountViewM
     var offCampus by rememberSaveable(stops) { mutableStateOf(false) }
     val picking = offCampus || residence == null
 
-    Group(stringResource(R.string.where_live), stringResource(R.string.only_stops_saved)) {
+    Group(stringResource(R.string.where_live), stringResource(R.string.home_saved)) {
         ValueRow(
             label = stringResource(R.string.residence),
             options = campus.residences.map { it.code to it.name },
