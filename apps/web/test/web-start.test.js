@@ -1265,3 +1265,44 @@ test('first email setup has no Back to sign-in and survives a reload after savin
   assert.equal(again.heading(), 'Where do you live?');
   assert.equal(again.$('.ob-back'), null);
 });
+
+test('the account page reloads when the browser has moved to another account, and only then', async () => {
+  const me = { ...EMAIL, onboarding: null, sessionTag: 'first' };
+  const s = await openAccount({ search: '', me });
+  await s.reads()[0].answer({ ...MADE.profile, seen: ['onboarding'] }, 200, { etag: '"1"' });
+  await s.campus()[0].answer(CAMPUS);
+  await drawn();
+  const back = async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+    await settle(20);
+  };
+  await back();
+  assert.equal(s.of('/api/me').length, 2, 'asked once on coming back');
+  assert.equal(s.reloads(), 0);
+  me.sessionTag = 'again';
+  await back();
+  assert.equal(s.reloads(), 0, 'signing in again to the same account keeps the page');
+  Object.assign(me, { onboarding: 'full', sessionTag: 'remade' });
+  await back();
+  assert.equal(s.reloads(), 1, 'a new account under the same email is another account');
+  Object.assign(me, { email: null, anonymous: true, onboarding: null, sessionTag: 'none' });
+  await back();
+  assert.equal(s.reloads(), 2);
+});
+
+test('a check still on its way does not reload an Add an email form opened since', async () => {
+  const me = { ...EMAIL, email: null, anonymous: true, onboarding: null, sessionTag: 'first' };
+  const s = await openAccount({ search: '', me });
+  await s.reads()[0].answer({ ...MADE.profile, seen: ['onboarding'] }, 200, { etag: '"1"' });
+  await s.campus()[0].answer(CAMPUS);
+  await drawn();
+  me.sessionTag = 'second';
+  window.dispatchEvent(new Event('focus'));
+  s.$('#add-email').click();
+  await settle(20);
+  assert.ok(s.$('#login-email'));
+  assert.equal(s.reloads(), 0);
+  await s.click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel'));
+  assert.equal(s.reloads(), 1, 'Cancel looks again');
+});

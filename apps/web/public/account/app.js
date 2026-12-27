@@ -8,6 +8,7 @@ import {
   endTiming,
   forgetAccountHere,
   hour12,
+  isLeaving,
   leaveAccount,
   setClockPref,
   signOut,
@@ -78,6 +79,29 @@ async function sessionEnded() {
   if (!perTab.get(ENDED_KEY) && perTab.set(ENDED_KEY, '1')) return leaveAccount();
   set({ view: 'ended' });
   await forgetAccountHere();
+}
+
+const showsSettingsOf = (me) => {
+  const now = page.get();
+  return now.view === 'settings' && !now.adding && now.me === me && !isLeaving();
+};
+
+let checking = false;
+async function checkAccount() {
+  const { me } = page.get();
+  if (checking || document.hidden || !showsSettingsOf(me)) return;
+  checking = true;
+  try {
+    const now = await api('/api/me');
+    if (now.sessionTag === me.sessionTag || !showsSettingsOf(me)) return;
+    const isSameAccount = now.email !== null && now.email === me.email && now.onboarding !== 'full';
+    if (isSameAccount) set({ me: now });
+    else location.reload();
+  } catch (err) {
+    if (err.status === 401 && showsSettingsOf(me)) await sessionEnded();
+  } finally {
+    checking = false;
+  }
 }
 
 const startAdding = () => {
@@ -280,6 +304,7 @@ function SignIn({ adding }) {
             onClick=${() => {
               if (NEXT) return location.assign(NEXT);
               set({ adding: false });
+              checkAccount();
             }}
           >${t('Cancel')}</button>`
           }
@@ -519,5 +544,7 @@ async function start() {
 render(html`<${AccountPage} />`, document.getElementById('root'));
 render(html`<${Who} />`, document.getElementById('who'));
 campusRefused.subscribe((refused) => refused && sessionEnded());
+document.addEventListener('visibilitychange', checkAccount);
+window.addEventListener('focus', checkAccount);
 
 start().catch((err) => hasEnded || set({ view: 'error', error: err.message }));

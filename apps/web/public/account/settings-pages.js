@@ -929,6 +929,8 @@ const APPS = [
 const DOWNLOAD = '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>';
 export const deviceIcon = (d) => DEVICE_ICONS[d.watch ? 'watch' : d.platform] ?? DEVICE_ICONS.phone;
 
+const onlyFor = ({ sessionTag }) => sessionTag && `"${sessionTag}"`;
+
 export function Devices({ me }) {
   const version = useStore(lists);
   const [devices, setDevices] = useState(null);
@@ -969,7 +971,7 @@ export function Devices({ me }) {
             }}
           >${t('Done')}</button>
         </div>
-        <div class="card"><${Pairing} key=${pairing} count=${devices?.length ?? 0} reload=${load} onAgain=${newCode} /></div>
+        <div class="card"><${Pairing} key=${pairing} me=${me} count=${devices?.length ?? 0} reload=${load} onAgain=${newCode} /></div>
       </section>`
       }
       ${
@@ -1014,7 +1016,7 @@ export function Devices({ me }) {
   `;
 }
 
-function Pairing({ count, reload, onAgain }) {
+function Pairing({ me, count, reload, onAgain }) {
   const [state, setState] = useState({ text: '', hint: '' });
   const [hasQr, setHasQr] = useState(true);
   const qr = useRef(null);
@@ -1025,7 +1027,7 @@ function Pairing({ count, reload, onAgain }) {
     (async () => {
       let made;
       try {
-        made = await api('/api/me/pair-code', { method: 'POST' });
+        made = await api('/api/me/pair-code', { method: 'POST', ifMatch: onlyFor(me) });
       } catch (err) {
         if (!gone) setState({ text: '', hint: err.message, isOver: true });
         return;
@@ -1217,8 +1219,6 @@ function ConfirmDialog({ title, text, action, onConfirm, onClose }) {
   `;
 }
 
-const onlyFor = ({ sessionTag }) => sessionTag && `"${sessionTag}"`;
-
 export function Account({ me, inApp, onAddEmail, onSignOut }) {
   const [msg, setMsg] = useState('');
   const [asking, setAsking] = useState(null);
@@ -1271,7 +1271,7 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
         <button type="button" class="settings-row" onClick=${everywhere}><span class="row-text"><span class="row-title">${t('Sign out everywhere')}</span></span>${chev}</button>
         <${ErrorReports} />
       <//>
-      <${Keys} />
+      <${Keys} me=${me} />
       <section class="trips-group">
         <div class="card settings-list">
           <button type="button" class="settings-row danger-row" aria-haspopup="dialog" onClick=${() => setAsking(me)}><span class="row-text"><span class="row-title">${t('Delete account')}</span></span>${chev}</button>
@@ -1292,7 +1292,7 @@ export function Account({ me, inApp, onAddEmail, onSignOut }) {
   `;
 }
 
-function Keys() {
+function Keys({ me }) {
   const [keys, setKeys] = useState([]);
   const [made, setMade] = useState(null);
   const [name, setName] = useState('');
@@ -1342,7 +1342,7 @@ function Keys() {
             e.preventDefault();
             setMsg('');
             try {
-              const r = await api('/api/me/keys', { method: 'POST', body: { name: name.trim() } });
+              const r = await api('/api/me/keys', { method: 'POST', body: { name: name.trim() }, ifMatch: onlyFor(me) });
               setName('');
               setMade(r.key);
               load();

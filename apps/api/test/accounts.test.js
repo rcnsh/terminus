@@ -690,6 +690,25 @@ test('sign out everywhere refuses when the browser has signed in to another acco
   assert.equal((await call(env, '/api/me', { cookie })).status, 401);
 });
 
+test('a pairing code or an API key asked for on another account’s page is not made', async () => {
+  const { env, email, db } = setup();
+  const made = await call(env, '/api/auth/anon/web', { method: 'POST', body: {} });
+  const old = (await made.json()).me.sessionTag;
+  const cookie = await signIn(env, email);
+  const { sessionTag } = await (await call(env, '/api/me', { cookie })).json();
+  const rows = (table) => db._db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n;
+  for (const [path, table, body] of [
+    ['/api/me/pair-code', 'pair_codes', undefined],
+    ['/api/me/keys', 'api_keys', { name: 'My script' }],
+  ]) {
+    const ask = (tag) => call(env, path, { method: 'POST', cookie, body, ifMatch: `"${tag}"` });
+    assert.equal((await ask(old)).status, 412, path);
+    assert.equal(rows(table), 0, path);
+    assert.ok((await ask(sessionTag)).ok, path);
+    assert.equal(rows(table), 1, path);
+  }
+});
+
 test('export returns the profile and sessions, never token hashes', async () => {
   const { env, email } = setup();
   const cookie = await signIn(env, email);

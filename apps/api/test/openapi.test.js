@@ -552,6 +552,7 @@ const CASES = [
   ['POST /api/me/keys', 201, { auth: 'cookie', body: { name: 'Another' } }],
   ['POST /api/me/keys', 400, { auth: 'cookie', body: {} }],
   ['POST /api/me/keys', 403, { auth: 'device', body: { name: 'From a phone' } }],
+  ['POST /api/me/keys', 412, { auth: 'cookie', headers: { 'if-match': '"another"' }, body: { name: 'Another' } }],
   [
     'POST /api/me/keys',
     409,
@@ -603,6 +604,7 @@ const CASES = [
   ['DELETE /api/me/sessions', 412, { auth: 'cookie', headers: { 'if-match': '"another"' } }],
   ['POST /api/me/pair-code', 200, { auth: 'cookie' }],
   ['POST /api/me/pair-code', 200, { auth: 'anon' }],
+  ['POST /api/me/pair-code', 412, { auth: 'cookie', headers: { 'if-match': '"another"' } }],
   ['GET /api/me/devices', 200, { auth: 'device' }],
   [
     'DELETE /api/me/devices/{id}',

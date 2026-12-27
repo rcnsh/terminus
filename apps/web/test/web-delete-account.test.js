@@ -7,14 +7,16 @@ useLang('en');
 page({ html: '<div id="root"></div>' });
 const deletes = [];
 const tags = [];
+const asks = [];
 globalThis.fetch = async (path, init) => {
-  if (init?.method !== 'DELETE') return Response.json({ keys: [] });
+  if (init?.method === 'POST') asks.push([String(path), init.headers['if-match']]);
+  if (init?.method !== 'DELETE') return Response.json({ keys: [], devices: [] });
   deletes.push(String(path));
   tags.push(init.headers['if-match']);
   return Response.json({ error: 'Try again later' }, { status: 503 });
 };
 const { html, render } = await web('assets/ui.js');
-const { Account } = await web('account/settings-pages.js');
+const { Account, Devices } = await web('account/settings-pages.js');
 const root = document.getElementById('root');
 const press = async (text) => {
   [...root.querySelectorAll('button')].find((b) => b.textContent === text).click();
@@ -69,5 +71,22 @@ test('Sign out everywhere names the session the page shows', async () => {
   await press('Sign out everywhere');
   assert.match(deletes.at(-1), /\/api\/me\/sessions$/);
   assert.equal(tags.at(-1), '"shown"');
+  render(null, root);
+});
+
+test('a pairing code and an API key are asked for on the account the page shows', async () => {
+  const me = { email: 'you@u.nus.edu', anonymous: false, sessionTag: 'shown' };
+  render(html`<${Devices} me=${me} />`, root);
+  await settle();
+  await press('Add a device');
+  await settle(20);
+  render(html`<${Account} me=${me} />`, root);
+  await settle();
+  root.querySelector('.keys-name').form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await settle();
+  assert.deepEqual(asks, [
+    ['/api/me/pair-code', '"shown"'],
+    ['/api/me/keys', '"shown"'],
+  ]);
   render(null, root);
 });

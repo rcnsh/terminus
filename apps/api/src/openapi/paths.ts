@@ -1565,9 +1565,19 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Make an API key',
         description:
-          'From the account page only (a signed-in browser). Up to five per account. The response is the only time the key is shown.',
+          'From the account page only (a signed-in browser). Up to five per account. The response is the only time the key is shown. ' +
+          'Optional: send the `sessionTag` from GET /api/me, in double quotes, as `If-Match`, and none is made if the browser has signed in again since (412).',
         operationId: 'createKey',
         security: [{ cookie: [] }],
+        parameters: [
+          {
+            name: 'If-Match',
+            in: 'header',
+            required: false,
+            schema: { type: 'string', example: '"b3f7c51be7d1a41301234567"' },
+            description: 'The `sessionTag` of the session to make the key for, in double quotes.',
+          },
+        ],
         requestBody: jsonBody(
           { type: 'object', required: ['name'], properties: { name: { type: 'string', maxLength: 40 } } },
           { name: 'My script' },
@@ -1587,6 +1597,7 @@ export function paths(): Record<string, unknown> {
           '400': errorResponse('No name.'),
           '403': errorResponse('Not from the account page.'),
           '409': errorResponse('Five keys already.'),
+          '412': errorResponse('Sent with If-Match, and this is another session.'),
         },
       },
     },
@@ -1952,9 +1963,19 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Make a pairing code',
         description:
-          'A 6-character code for `/api/pair`, shown on the account page with its QR code, or handed by a signed-in app to another device (the iPhone to its watch). Any signed-in account can make one, an anonymous one too. It works once, for 10 minutes, and a new code replaces the one before. A device added with it emails the account, when the account has an email. On an anonymous account only the device that started it makes codes, and only the watch app can redeem them.',
+          'A 6-character code for `/api/pair`, shown on the account page with its QR code, or handed by a signed-in app to another device (the iPhone to its watch). Any signed-in account can make one, an anonymous one too. It works once, for 10 minutes, and a new code replaces the one before. A device added with it emails the account, when the account has an email. On an anonymous account only the device that started it makes codes, and only the watch app can redeem them. ' +
+          'Optional: send the `sessionTag` from GET /api/me, in double quotes, as `If-Match`, and none is made if the browser has signed in again since (412).',
         operationId: 'pairCode',
         security: [{ bearer: [] }, { cookie: [] }],
+        parameters: [
+          {
+            name: 'If-Match',
+            in: 'header',
+            required: false,
+            schema: { type: 'string', example: '"b3f7c51be7d1a41301234567"' },
+            description: 'The `sessionTag` of the session to make the code for, in double quotes.',
+          },
+        ],
         responses: {
           '200': ok({
             type: 'object',
@@ -1965,6 +1986,7 @@ export function paths(): Record<string, unknown> {
           }),
           '401': errorResponse('No valid session.'),
           '403': errorResponse('A device paired to an account without an email: only the device that started the account makes codes.'),
+          '412': errorResponse('Sent with If-Match, and this is another session.'),
         },
       },
     },

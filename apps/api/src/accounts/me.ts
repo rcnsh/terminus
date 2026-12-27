@@ -330,6 +330,7 @@ interface MeRoute {
   method: string;
   path: string;
   access?: 'web';
+  matchesSession?: true;
   readsProfile?: true;
   readsDay?: true;
   run: (c: MeContext) => Promise<Response>;
@@ -337,10 +338,9 @@ interface MeRoute {
 
 const sessionTag = (token: string) => shortDigest(`setup:${token}`);
 
-async function refuseOtherSession(req: Request): Promise<Response | null> {
+async function isOtherSession(req: Request): Promise<boolean> {
   const expected = req.headers.get('if-match');
-  if (expected === null || expected === `"${await sessionTag(tokenFrom(req) ?? '')}"`) return null;
-  return json({ error: SIGNED_IN_AGAIN }, 412);
+  return expected !== null && expected !== `"${await sessionTag(tokenFrom(req) ?? '')}"`;
 }
 
 async function meReply(
@@ -420,11 +420,10 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'DELETE',
     path: '/api/me',
-    run: async ({ req, env, db, session, nowMs }) => {
+    matchesSession: true,
+    run: async ({ env, db, session, nowMs }) => {
       if (session.kind !== 'web' && session.user.email !== null) return json({ error: 'delete the account from the account page' }, 403);
       if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
-      const refused = await refuseOtherSession(req);
-      if (refused) return refused;
       const { id, email } = session.user;
       const deleting = deleteAccount(db, session.user, nowMs).then(() =>
         Promise.all([clearTrip(env, id), email === null ? null : forgetHold(env, email)]),
@@ -446,9 +445,8 @@ export const ME_ROUTES: MeRoute[] = [
     method: 'DELETE',
     path: '/api/me/sessions',
     access: 'web',
-    run: async ({ req, db, session }) => {
-      const refused = await refuseOtherSession(req);
-      if (refused) return refused;
+    matchesSession: true,
+    run: async ({ db, session }) => {
       const ended = await endAllSessions(db, session.user);
       return json({ ok: true, ended }, 200, { 'set-cookie': sessionCookie('', 0) });
     },
@@ -598,6 +596,7 @@ export const ME_ROUTES: MeRoute[] = [
   {
     method: 'POST',
     path: '/api/me/pair-code',
+    matchesSession: true,
     run: async ({ nowMs, db, session }) => {
       if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
       const made = await createPairCode(db, session, nowMs);
@@ -615,6 +614,7 @@ export const ME_ROUTES: MeRoute[] = [
     method: 'POST',
     path: '/api/me/keys',
     access: 'web',
+    matchesSession: true,
     run: async ({ req, nowMs, db, session }) => {
       const body = await readJson(req);
       const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 40) : '';
@@ -1215,6 +1215,7 @@ export async function handleMe(
   if (await refuses(env.RL_ME, `me:${session.user.id}`)) return json({ error: 'too many requests, slow down' }, 429, retryAfter());
   if (!route) return json({ error: 'not found' }, 404);
   if (route.access === 'web' && session.kind !== 'web') return json({ error: 'do this from the account page' }, 403);
+  if (route.matchesSession && (await isOtherSession(req))) return json({ error: SIGNED_IN_AGAIN }, 412);
   const rest = route.path.endsWith('/') ? path.slice(route.path.length) : '';
   return route.run({ req, url, env, ctx, nowMs, deps, db, session, rest }).catch(refuseTooBig);
 }
