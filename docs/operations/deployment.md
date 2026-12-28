@@ -33,7 +33,7 @@ leave the old Worker serving the new schema.
 
 [Smoke checks](../../apps/api/scripts/deploy/smoke.mjs) verify pages, health
 and every file hash in the web app shell. A mismatch blocks installation.
-Allow a minute for propagation. A feed outage is a warning. The beta also
+Allow a minute for propagation. A feed outage alone is a warning. The beta also
 checks a trip and a later bus with a temporary account when services run.
 
 Check the newest deployment message for the commit, substituting

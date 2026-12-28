@@ -17,8 +17,9 @@
     "a bus at 03:00. Filling these in is what turns 'No bus - walk 21 min'",
     "from dead code into a real answer.",
     "",
-    "You only need the services you actually use. Leaving one unfilled costs",
-    "nothing except that it never reports 'ended'."
+    "Every service in stops.json needs a window or null for each day. The tests",
+    "refuse an unfilled one, and the timelapse recorder would go on asking the",
+    "feed for that service all day."
   ],
   "_routes": {
     "A1": "KRT > BIZ2 > PGP > KR MRT > UHall > CLB > KRT",

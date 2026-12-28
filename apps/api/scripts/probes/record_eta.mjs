@@ -2,6 +2,7 @@
 
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { cli } from './cli.mjs';
 
@@ -12,7 +13,7 @@ Records what eta_backtest.mjs needs from a live site's own API, as JSON lines:
 each service's buses (/api/buses) every --every seconds (20 at least) and one
 stop's board (/api/arrivals) every --board-every seconds, the stops in turn.
 --until is a Singapore clock time today, or tomorrow once it's past.`;
-const { args, usage, opt } = cli('record_eta', USAGE);
+const { usage, opt, services } = cli('record_eta', USAGE);
 
 const SGT_MS = 8 * 3_600_000;
 const sgtDate = (ms) => new Date(ms + SGT_MS).toISOString().slice(0, 10);
@@ -26,7 +27,7 @@ const m = /^(\d\d):(\d\d)$/.exec(UNTIL);
 if (!m) usage('--until is HH:MM, Singapore time');
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(opt('out', resolve(here, `../../../../dev/eta/${sgtDate(Date.now())}.jsonl`)));
-const SERVICES = args.length ? args : ['A1', 'A2', 'D1', 'D2', 'K'];
+const SERVICES = services(['A1', 'A2', 'D1', 'D2', 'K']);
 
 function untilMs(now) {
   const midnight = Date.parse(`${sgtDate(now)}T00:00:00Z`) - SGT_MS;
@@ -38,14 +39,15 @@ const IDLE_MS = 5 * 60_000;
 const MAX_BACKOFF_MS = 5 * 60_000;
 const TIMEOUT_MS = 15_000;
 const within = () => AbortSignal.timeout(TIMEOUT_MS);
-const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const stopping = new AbortController();
+const untilStopped = () => AbortSignal.any([stopping.signal, within()]);
+const sleep = (ms) => wait(ms, undefined, { signal: stopping.signal }).catch(() => {});
 
 mkdirSync(dirname(OUT), { recursive: true });
 const write = (row) => appendFileSync(OUT, `${JSON.stringify(row)}\n`);
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
-let stopping = false;
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => (stopping = true));
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => stopping.abort());
 
 async function main() {
   const res = await fetch(`${SITE}/api/auth/anon`, {
@@ -59,13 +61,16 @@ async function main() {
   const headers = { authorization: `Bearer ${token}`, 'x-terminus-client': 'probe/1' };
   const get = async (path) => {
     const t0 = Date.now();
-    const r = await fetch(`${SITE}${path}`, { headers, signal: within() });
+    const r = await fetch(`${SITE}${path}`, { headers, signal: untilStopped() });
     const t = Date.now();
     if (!r.ok) {
       write({ k: 'fail', t, path, status: r.status });
       throw new Error(`${path}: HTTP ${r.status}`);
     }
     return { t: Math.round((t0 + t) / 2), body: await r.json() };
+  };
+  const checkFeed = (body) => {
+    if (body.available === false || body.stale) throw new Error('the feed is down');
   };
   try {
     const { body: campus } = await get('/api/campus');
@@ -85,7 +90,7 @@ async function main() {
     let nextBoard = Date.now();
     let anyOut = false;
     let lastOut = 0;
-    while (!stopping && Date.now() < END) {
+    while (!stopping.signal.aborted && Date.now() < END) {
       try {
         if (!anyOut) {
           const svc = SERVICES[idleSvc++ % SERVICES.length];
@@ -121,6 +126,7 @@ async function main() {
             });
           }
           if (body.buses?.length) lastOut = t;
+          checkFeed(body);
         } else if (nextBoard <= now) {
           nextBoard = now + BOARD_EVERY_S * 1000;
           const stop = stops[boardIdx++ % stops.length];
@@ -129,6 +135,7 @@ async function main() {
             .filter((r) => SERVICES.includes(r.svc))
             .map((r) => ({ svc: r.svc, etaS: r.etaS, quality: r.quality, later: (r.later ?? []).map((l) => l.etaS) }));
           write({ k: 'board', t, stop, asOf: body.asOf, available: body.available, rows });
+          checkFeed(body);
         } else {
           await sleep(Math.max(50, Math.min(nextBoard, ...nextBuses.values()) - Date.now()));
           continue;
@@ -139,11 +146,14 @@ async function main() {
         }
         backoff = 0;
       } catch (err) {
+        if (stopping.signal.aborted) break;
         backoff = Math.min(MAX_BACKOFF_MS, backoff ? backoff * 2 : 20_000);
         log(`failed (${err instanceof Error ? err.message : String(err)}), waiting ${backoff / 1000} s`);
         await sleep(backoff);
       }
     }
+  } catch (err) {
+    if (!stopping.signal.aborted) throw err;
   } finally {
     await fetch(`${SITE}/api/me`, { method: 'DELETE', headers, signal: within() }).catch(() => {});
     log('stopped; anonymous account deleted');

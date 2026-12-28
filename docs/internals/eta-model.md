@@ -102,7 +102,8 @@ An answer over 5 minutes off (`MISS_S`) is a **miss**. The feed's misses
 are about 1 question in 20 and nearly half its error, so each method's
 share of misses (`ErrorStats.miss`) is scored beside its MAE, and each of
 the feed's misses is put down to the first cause that fits (`causeOf`, on
-what `casesOf` keeps about the bus in `Case.why`):
+what `casesOf` keeps about the bus in `Case.why`; for a question with no
+plate, that is the bus history answered from):
 
 1. **Went by** (`wentBy`): two of the bus's passings in a row span the
    stop, with at most 3 stops and 10 minutes between, the bus passing it
@@ -118,7 +119,8 @@ what `casesOf` keeps about the bus in `Case.why`):
    (within a minute) for 3 minutes or more, in reads no more than 5
    minutes apart (`steadyS`).
 4. **Unseen**: the bus wasn't seen reaching a stop in the last 20
-   minutes. History can't answer these, so they're only in the backtest's
+   minutes or, for a question with no plate, no bus was that could reach
+   this one. History can't answer these, so they're only in the backtest's
    unscored count, and the dashboard has no row for them.
 5. **First stop**: the way to the stop leaves a route's first stop, where
    buses wait for their departure time, or the stop is one, where buses

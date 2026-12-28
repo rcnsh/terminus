@@ -15,7 +15,8 @@ git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "no tag $TAG" >&
 
 EXCLUDE='*-*'
 case "$VERSION" in *-*) EXCLUDE='' ;; esac
-EARLIER=$(git tag -l 'v*' --merged "$TAG^")
+EARLIER=""
+if git rev-parse -q --verify "$TAG^" >/dev/null; then EARLIER=$(git tag -l 'v*' --merged "$TAG^"); fi
 if [ -n "$EXCLUDE" ]; then EARLIER=$(printf '%s\n' "$EARLIER" | grep -v -- - || true); fi
 PREV=""
 if [ -n "$EARLIER" ]; then

@@ -183,7 +183,7 @@ const MECHANICAL_LABELS: Array<[RegExp, (m: RegExpExecArray) => string]> = [
   [/^AS(\d)$/, (m) => `Faculty of Arts & Social Sciences (AS${m[1]})`],
   [/^SDE(\d)$/, (m) => `School of Design & Environment (SDE${m[1]})`],
   [/^E(\d+A?)$/, (m) => `Faculty of Engineering (E${m[1]})`],
-  [/^S(\d+[A-Z]?)$/, (m) => `Faculty of Science (S${m[1]})`],
+  [/^S(\d+A?)$/, (m) => `Faculty of Science (S${m[1]})`],
 ];
 
 export function friendlyLabel(code: string): string | null {
@@ -222,7 +222,7 @@ const FACULTY_ALIASES: Array<[RegExp, string[]]> = [
   [/^AS\d$/, ['fass', 'arts']],
   [/^SDE\d$/, ['cde', 'sde', 'design']],
   [/^E\d+A?$/, ['engineering', 'cde']],
-  [/^S\d+[A-Z]?$/, ['science', 'fos']],
+  [/^S\d+A?$/, ['science', 'fos']],
 ];
 
 function aliasesFor(code: string): string[] | undefined {
@@ -252,19 +252,21 @@ export function buildDestinations(graph: Graph): Destination[] {
       aliases: lm.aliases,
     });
   }
-  const listed = new Set(out.map((d) => `${d.code}|${d.label}`));
+  const entry = (code: string, label: string) => `${code}|${label}`.toUpperCase();
+  const listed = new Set(out.map((d) => entry(d.code, d.label)));
   const named = new Set<string>();
   for (const [code, v] of Object.entries(VENUES.venues).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0))) {
     const label = friendlyLabel(code);
-    if (!label || !stops.has(v.stop) || named.has(`${label}|${v.stop}`) || listed.has(`${code}|${label}`)) continue;
+    if (!label || !stops.has(v.stop) || named.has(`${label}|${v.stop}`) || listed.has(entry(code, label))) continue;
     named.add(`${label}|${v.stop}`);
-    listed.add(`${code}|${label}`);
+    listed.add(entry(code, label));
     const aliases = aliasesFor(code);
     out.push({ code, label, stopCode: v.stop, kind: 'building', walkM: v.m, ...(aliases ? { aliases } : {}) });
   }
   for (const [code, r] of Object.entries(ROOMS.rooms)) {
     const label = r.name || code;
-    if (!stops.has(r.stop) || listed.has(`${code}|${label}`)) continue;
+    if (!stops.has(r.stop) || listed.has(entry(code, label))) continue;
+    listed.add(entry(code, label));
     out.push({ code, label, stopCode: r.stop, kind: 'room', walkM: r.m });
   }
   return out;

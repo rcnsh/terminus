@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -196,6 +196,129 @@ test('a release takes APKs signed with the release key, as apksigner 36 and 37 p
   }
   const unsigned = check('DOES NOT VERIFY\n');
   assert.ok(!unsigned.ok && unsigned.said.includes('has no signer'), unsigned.said);
+});
+
+test('a release stops without push set up for its package, or with an APK or bundle that does not carry it', () => {
+  const lib = fileURLToPath(new URL('../../../scripts/release/release-lib.sh', import.meta.url));
+  const script = (name) => readFileSync(new URL(`../../../scripts/release/${name}`, import.meta.url), 'utf8');
+  const app = (packageName, id, key = 'test-key') => ({
+    client_info: { mobilesdk_app_id: id, android_client_info: { package_name: packageName } },
+    api_key: [{ current_key: key }],
+  });
+  const config = (...client) => ({ project_info: { project_id: 'test', project_number: '1' }, client });
+  const both = config(app('sh.rcn.terminus', '1:1:android:aa'), app('sh.rcn.terminus.beta', '1:1:android:bb'));
+  const root = mkdtempSync(join(tmpdir(), 'push-'));
+  try {
+    mkdirSync(join(root, 'apps/android/app'), { recursive: true });
+    const run = (code) => {
+      const { status, stdout, stderr } = spawnSync('bash', ['-c', `set -euo pipefail; source '${lib}'; ${code}`], {
+        cwd: root,
+        encoding: 'utf8',
+      });
+      return { ok: status === 0, said: stdout + stderr };
+    };
+    const stable = 'has_push_config sh.rcn.terminus';
+    const missing = run(stable);
+    assert.ok(!missing.ok && missing.said.includes('no apps/android/app/google-services.json'), missing.said);
+    const configured = (json, code) => {
+      writeFileSync(join(root, 'apps/android/app/google-services.json'), JSON.stringify(json));
+      return run(code);
+    };
+    assert.equal(configured(both, `${stable}; echo "$FIREBASE_APP_ID"`).said, '1:1:android:aa\n');
+    assert.equal(configured(both, 'has_push_config sh.rcn.terminus.beta; echo "$FIREBASE_APP_ID"').said, '1:1:android:bb\n');
+    for (const json of [config(app('sh.rcn.terminus.beta', '1:1:android:bb')), config(app('sh.rcn.terminus', '1:1:android:aa', '')), {}]) {
+      const { ok, said } = configured(json, stable);
+      assert.ok(!ok && said.includes('no complete entry for sh.rcn.terminus,'), said);
+    }
+    const built = (dex) => {
+      const zip = `import sys, zipfile; z = zipfile.ZipFile('app.apk', 'w', zipfile.ZIP_DEFLATED); z.writestr('base/dex/classes2.dex', sys.argv[1]); z.writestr('notes.txt', '1:1:android:aa')`;
+      assert.equal(spawnSync('python3', ['-c', zip, dex], { cwd: root }).status, 0);
+      return configured(both, `${stable}; has_push app.apk`);
+    };
+    assert.ok(built('dex 1:1:android:aa dex').ok);
+    const without = built('dex');
+    assert.ok(!without.ok && without.said.includes("app.apk doesn't carry the Firebase app ID"), without.said);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  assert.match(script('release-lib.sh'), /^has_release_keys\(\) \{\n {2}has_push_config "\$1"$/m);
+  assert.match(script('release.sh'), /^has_release_keys sh\.rcn\.terminus$/m);
+  assert.match(script('release.sh'), /^has_push "\$APK" .*-armv7\.apk" .*-x86_64\.apk" .*\.aab"$/m);
+  assert.match(script('release-beta.sh'), /^has_release_keys sh\.rcn\.terminus\.beta$/m);
+  assert.match(script('release-beta.sh'), /^has_push "\$APK" .*-armv7\.apk" .*-x86_64\.apk"$/m);
+});
+
+test('a release goes ahead with a Gradle apiBase set, which release builds ignore', () => {
+  const lib = fileURLToPath(new URL('../../../scripts/release/release-lib.sh', import.meta.url));
+  const home = mkdtempSync(join(tmpdir(), 'keys-'));
+  try {
+    mkdirSync(join(home, '.terminus'));
+    writeFileSync(join(home, '.terminus/sparkle-ed25519.key'), 'test');
+    writeFileSync(join(home, 'gradle.properties'), 'TERMINUS_KEYSTORE=test.jks\napiBase=http://localhost:8787\n');
+    const checked = 'has_push_config() { :; }; has_sign_identity() { :; }; has_notary_profile() { :; }';
+    const { status, stderr } = spawnSync(
+      'bash',
+      ['-c', `set -euo pipefail; source '${lib}'; ${checked}; has_release_keys sh.rcn.terminus`],
+      {
+        cwd: home,
+        env: { ...process.env, HOME: home, GRADLE_USER_HOME: home, ORG_GRADLE_PROJECT_apiBase: 'http://localhost:8787' },
+        encoding: 'utf8',
+      },
+    );
+    assert.equal(status, 0, stderr);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+  const gradle = readFileSync(new URL('../../android/app/build.gradle.kts', import.meta.url), 'utf8');
+  assert.match(gradle, /onVariants\(selector\(\)\.withBuildType\("debug"\)\) \{ variant ->\n\s+if \(apiBase != null\)/);
+});
+
+test('release notes list the commits since the tag before, and every commit when there is none', () => {
+  const root = mkdtempSync(join(tmpdir(), 'notes-'));
+  const who = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.test' };
+  const env = { ...process.env, ...who, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', CHANNEL: '' };
+  const run = (command, ...args) => spawnSync(command, args, { cwd: root, env, encoding: 'utf8' });
+  const git = (...args) => {
+    const { status, stderr } = run('git', ...args);
+    assert.equal(status, 0, stderr);
+  };
+  const notes = (version) => {
+    const dir = join(root, 'build/release', version);
+    mkdirSync(dir, { recursive: true });
+    for (const ext of ['apk', 'dmg']) writeFileSync(join(dir, `terminus-${version}.${ext}`), ext);
+    return run('bash', 'scripts/release/github-release.sh', version, '--notes');
+  };
+  try {
+    mkdirSync(join(root, 'scripts/release'), { recursive: true });
+    for (const name of ['github-release.sh', 'release-notes.py'])
+      copyFileSync(new URL(`../../../scripts/release/${name}`, import.meta.url), join(root, 'scripts/release', name));
+    git('init', '-q');
+    for (const [subject, tag] of [
+      ['feat: start', null],
+      ['feat: try it early', 'v1.0.0-beta.1'],
+      ['feat: open to everyone', 'v1.0.0'],
+      ['fix(map): draw <every> stop', 'v1.1.0-beta.1'],
+      ['fix: say when', 'v1.1.0'],
+    ]) {
+      git('commit', '-q', '--allow-empty', '-m', subject);
+      if (tag) git('tag', tag);
+    }
+    for (const [version, changes] of [
+      ['1.0.0-beta.1', '- Start\n- Try it early'],
+      ['1.0.0', '- Start\n- Try it early\n- Open to everyone'],
+      ['0.1.0', '- Start'],
+    ]) {
+      if (version === '0.1.0') git('tag', 'v0.1.0', 'v1.0.0-beta.1^');
+      const { status, stdout, stderr } = notes(version);
+      assert.equal(status, 0, stderr);
+      assert.ok(stdout.includes(`## What changed\n\n${changes}\n\n## Install`), stdout);
+    }
+    const { status, stdout, stderr } = notes('1.1.0');
+    assert.equal(status, 0, stderr);
+    assert.match(stdout, /## What changed\n\n- Draw &lt;every&gt; stop\n- Say when\n\n## Install/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('a release and a beta write the same latest.json: each APK and the DMG by name, hash and size', () => {

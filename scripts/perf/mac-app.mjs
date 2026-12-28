@@ -24,12 +24,16 @@ export function buildBench(scratch) {
   return execFileSync('swift', [...args, '--show-bin-path'], { cwd: MAC, encoding: 'utf8' }).trim();
 }
 
+export function benchIn({ dir, name, base }) {
+  const app = resolve(dir, `terminus bench ${name}.app`);
+  const folder = resolve(dir, `state-${name}`);
+  return { id: `${BENCH_ID}.${name}`, app, binary: join(app, 'Contents/MacOS/Terminus'), folder, base };
+}
+
 export async function bundleBench({ bin, dir, name, base }) {
-  const id = `${BENCH_ID}.${name}`;
-  const app = join(dir, `terminus bench ${name}.app`);
+  const bench = benchIn({ dir, name, base });
+  const { id, app, folder } = bench;
   const contents = join(app, 'Contents');
-  const folder = join(dir, `state-${name}`);
-  const bench = { id, app, binary: join(contents, 'MacOS/Terminus'), folder, base };
   bundled.add(bench);
   rmSync(app, { recursive: true, force: true });
   mkdirSync(join(contents, 'MacOS'), { recursive: true });

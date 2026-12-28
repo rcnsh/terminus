@@ -32,11 +32,11 @@ async function call(path, { method = 'GET', token, body } = {}) {
 }
 
 const health = await call('/api/health');
-if (health.status !== 200 || !health.json?.ok) fail(`/api/health is ${health.status}`);
-else {
-  ok('/api/health');
-  if (health.json.upstream && !health.json.upstream.up) console.log('! the NUS feed is down: answers will be guesses');
-}
+const { upstream, calendar } = health.json ?? {};
+const onlyTheFeedIsDown = health.status === 503 && upstream?.up === false && upstream.cronStale !== true && calendar?.daysLeft > 0;
+if (health.status === 200 && health.json?.ok) ok('/api/health');
+else if (onlyTheFeedIsDown) console.log('! the NUS feed is down: answers will be guesses');
+else fail(`/api/health is ${health.status}`);
 for (const page of ['/', '/app/', '/docs']) {
   const { status } = await call(page);
   if (status === 200) ok(page);

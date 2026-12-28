@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { termDay } from '../src/timetable/calendar.ts';
 import { takeRuns, wholePaths } from '../../../scripts/perf/runs.mjs';
@@ -10,10 +12,12 @@ import {
   USUAL_GROUPS,
   answered,
   jobsFor,
+  neverTimed,
   painted,
   refused,
   resultsName,
   serviceFor,
+  sumOfWaits,
   teachingWednesday,
 } from '../../../scripts/perf/web-runs.mjs';
 
@@ -234,15 +238,19 @@ test('with no teaching Wednesday left, the calendar is said to need fetching: sp
   assert.throws(() => teachingWednesday(Date.parse('2027-04-20T00:00:00Z')), /no teaching Wednesday after 2027-04-20.*fetch_calendar\.py/);
 });
 
-test('every profile and temperature taps the same services as often, the map alone and last', () => {
-  const groups = ['landing', 'firstRun', 'app', 'map', 'firstRun.nofix', 'app.nofix'];
+test('every profile and temperature taps the same services as often, the map alone and last, and its first visit only cold', () => {
+  const groups = ['map.ahead', 'landing', 'firstRun', 'app', 'map', 'firstRun.nofix', 'app.nofix'];
+  const maps = ['map', 'map.ahead'];
   const tapped = [];
   for (const profile of ['wifi', 'slow4g']) {
     const { together, alone } = jobsFor({ profile, temps: ['cold', 'warm'], groups, runs: 10 });
-    assert.ok(alone.every((job) => job.group === 'map'));
-    assert.ok(together.every((job) => job.group !== 'map'));
+    assert.deepEqual(
+      alone.map((job) => `${job.group} ${job.temp}`),
+      ['map cold', 'map warm', 'map.ahead cold'],
+    );
+    assert.ok(together.every((job) => !maps.includes(job.group)));
     for (const temp of ['cold', 'warm']) {
-      for (const group of groups) {
+      for (const group of groups.filter((name) => temp === 'cold' || name !== 'map.ahead')) {
         const numbers = [...together, ...alone]
           .filter((job) => job.group === group && job.temp === temp)
           .flatMap((job) => Array.from({ length: job.runs }, (_, i) => job.firstRun + i));
@@ -257,6 +265,18 @@ test('every profile and temperature taps the same services as often, the map alo
   }
   assert.equal(new Set(tapped).size, 1);
   assert.deepEqual(new Set(tapped[0].split(',')), new Set(SERVICES));
+});
+
+test('a group timed only cold is refused when no cold run is asked for, before anything starts', () => {
+  assert.deepEqual(neverTimed({ groups: ['map', 'map.ahead'], temps: ['warm'] }), ['map.ahead']);
+  assert.deepEqual(neverTimed({ groups: ['map.ahead'], temps: ['cold', 'warm'] }), []);
+  assert.deepEqual(neverTimed({ groups: USUAL_GROUPS, temps: ['warm'] }), []);
+  const web = fileURLToPath(new URL('../../../scripts/perf/web.mjs', import.meta.url));
+  const { status, stdout, stderr } = spawnSync(process.execPath, [web, '--group', 'map.ahead', '--temp', 'warm'], {
+    encoding: 'utf8',
+    timeout: 60_000,
+  });
+  assert.deepEqual([status, stdout, stderr], [2, '', 'map.ahead is timed only cold: add --temp cold\n']);
 });
 
 test('a run of the usual groups at both temperatures is the profile’s own file, and a part of it or more than it says what it holds', () => {
@@ -274,6 +294,12 @@ test('a run of the usual groups at both temperatures is the profile’s own file
     resultsName({ profile: 'wifi', groups: ['map.ahead', ...USUAL_GROUPS.slice(1)], temps }),
     `web-wifi-map.ahead-${USUAL_GROUPS.slice(1).join('-')}-cold-warm`,
   );
+});
+
+test('a sum of waits on one page takes its layout shift from the last, which has counted them all', () => {
+  const wait = (cls) => ({ ms: 10, requests: 2, bytes: 100, blocked: 1, cls });
+  const waits = { open: wait(0.1), start: wait(0.1), finish: wait(0.15) };
+  assert.deepEqual(sumOfWaits(waits), { ms: 30, requests: 6, bytes: 300, blocked: 3, cls: 0.15, waits, spans: Object.values(waits) });
 });
 
 function pageWith({ opacity, parentOpacity = '1', wanted = 'card', updated = '', banner = null }) {

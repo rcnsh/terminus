@@ -504,6 +504,20 @@ test("the feed's misses by cause: how many, and every method's error on them", (
   assert.equal(scored.overall.feed.miss, 0.5);
 });
 
+test('a miss on a question with no plate is put down to the bus history took, and is unseen only with none', () => {
+  const model = { v: 1, table: TABLE, bias: {}, weights: [0, 0, 0, 0] };
+  const query = { t: T0 + 10 * S, svc: 'L', stop: 'C', etaS: 60 };
+  const causes = (passings, q = query) => {
+    const [c] = casesOf(model, ROUTES, { passings, queries: [q], lagMs: 0 });
+    return [c.hist.alone, c.why.seenS, causeOf(c.why)];
+  };
+  const late = at('C', 500);
+  assert.deepEqual(causes([at('B', 0), late]), [80, 10, 'other']);
+  assert.deepEqual(causes([at('A', 0), at('D', 5, 'PA2'), late]), [140, 10, 'firstStop'], 'PA1 from A, not PA2 a lap later');
+  assert.deepEqual(causes([at('B', -300), late]), [10, 310, 'held']);
+  assert.deepEqual(causes([late]), [null, null, 'unseen']);
+});
+
 const asked = (day, actualS, feedS, blendS) => ({
   day,
   svc: 'L',
