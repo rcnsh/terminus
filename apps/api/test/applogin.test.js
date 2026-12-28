@@ -12,9 +12,9 @@ import {
   hasSetup,
   hashToken,
   inboxKey,
-  keepPins,
+  carryInto,
   versionBelow,
-  withPins,
+  withCarried,
 } from '../src/accounts/accounts.ts';
 import { decide, enterCode, mailDevice } from '../src/accounts/applogin.ts';
 import { endOfDayMs, sgtDate } from '../src/answer/trip.ts';
@@ -570,15 +570,13 @@ test('the bus answers refuse an old app too, in Chinese for zh', async () => {
 });
 
 test('a setup worth keeping has somewhere to go or somewhere to start', () => {
-  const now = Date.parse('2026-08-26T17:00:00Z');
-  const saved = (json) => hasSetup(json, now);
+  const saved = (json) => hasSetup(json);
   assert.equal(saved(null), false);
   assert.equal(saved({ home: null, trips: [], manual: [], places: [], seen: ['onboarding'] }), false);
   assert.equal(saved({ home: { stops: ['PGP'] } }), true);
   assert.equal(saved({ places: [{ key: 'a' }] }), true);
   assert.equal(saved({ pinnedStops: ['PGP'] }), false, 'pinned stops never decide');
-  assert.equal(saved({ once: [{ date: '2026-08-26' }] }), false, 'a one-off trip that is past, in Singapore');
-  assert.equal(saved({ once: [{ date: '2026-08-26' }, { date: '2026-08-27' }] }), true, 'one for today');
+  assert.equal(saved({ once: [{ date: '2999-01-01' }] }), false, 'nor do one-off trips');
 });
 
 test('migration 0006 keeps every row when it rebuilds users (D1 cascades on DROP TABLE)', () => {
@@ -826,11 +824,11 @@ for (const [mine, theirs, stop, pins] of [
   });
 
 for (const by of ['app', 'browser'])
-  test(`an account that never set up is still offered setup after taking in pinned stops, until it saves something (${by})`, async () => {
+  test(`an account that never set up is still offered setup after taking in pinned stops and one-off trips, until it saves something (${by})`, async () => {
     const { env, email, db } = setup();
     await signInWeb(env, email);
     db.exec('DELETE FROM inbox_mail');
-    const pins = { pinnedStops: PINS.device };
+    const pins = { pinnedStops: PINS.device, once: [trip('KV')] };
     let who;
     if (by === 'app') {
       const old = await anon(env);
@@ -851,6 +849,77 @@ for (const by of ['app', 'browser'])
     assert.equal(await onboarding(), null);
   });
 
+const DAY = 86_400_000;
+const trip = (to, days = 1, arriveByMin = 600) => ({ date: sgtDate(Date.now() + days * DAY), arriveByMin, to, label: to });
+const webAnon = async (env) =>
+  (await call(env, '/api/auth/anon/web', { method: 'POST', body: {} })).headers.get('set-cookie').split(';')[0];
+
+for (const by of ['app', 'browser'])
+  for (const [name, mine, theirs, stop, outcome] of [
+    ['only the device has a setup', HOME, {}, 'PGP', 'moved-setup'],
+    ['only the account has a setup', {}, ACCOUNT_HOME, 'UTOWN', 'signed-in'],
+    ['neither has a setup', {}, {}, undefined, 'signed-in'],
+  ])
+    test(`joining accounts keeps the one-off trips of both and never lets them decide: ${name} (${by})`, async () => {
+      const { env, email, db } = setup();
+      const save = async (who, body) => assert.equal((await call(env, '/api/me/profile', { method: 'PUT', ...who, body })).status, 200);
+      await save({ cookie: await signInWeb(env, email) }, { ...theirs, once: [trip('COM3'), trip('CLB', -2)] });
+      db.exec('DELETE FROM inbox_mail');
+      let who;
+      if (by === 'app') {
+        const old = await anon(env);
+        await save({ token: old }, { ...mine, once: [trip('KV'), trip('COM3')] });
+        const r = await signInApp(env, email, { token: old });
+        assert.equal(r.outcome, outcome);
+        who = { token: r.token };
+      } else {
+        const cookie = await webAnon(env);
+        await save({ cookie }, { ...mine, once: [trip('KV'), trip('COM3')] });
+        await call(env, '/api/auth/login', { method: 'POST', cookie, body: { email: ME } });
+        const res = await call(env, '/auth/verify', { method: 'POST', cookie, form: { t: email.lastToken() } });
+        who = { cookie: res.headers.get('set-cookie').split(';')[0] };
+      }
+      const profile = await (await call(env, '/api/me/profile', who)).json();
+      assert.deepEqual([profile.home?.stops[0], profile.once.map((o) => o.to).sort()], [stop, ['COM3', 'KV']]);
+      assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
+    });
+
+for (const keep of ['account', 'device'])
+  test(`choosing one of two setups keeps the one-off trips of both, keep: ${keep}`, async () => {
+    const { env, email, db } = setup();
+    const save = (who, body) => call(env, '/api/me/profile', { method: 'PUT', ...who, body });
+    await save({ cookie: await signInWeb(env, email) }, { ...ACCOUNT_HOME, once: [trip('COM3')] });
+    db.exec('DELETE FROM inbox_mail');
+    const old = await anon(env);
+    await save({ token: old }, { ...HOME, once: [trip('KV')] });
+    const r = await signInApp(env, email, { token: old });
+    assert.equal(r.outcome, 'choose');
+    assert.equal((await call(env, '/api/auth/app/merge', { method: 'POST', token: r.token, body: { anon: old, keep } })).status, 200);
+    const profile = await (await call(env, '/api/me/profile', { token: r.token })).json();
+    assert.deepEqual([profile.home.stops[0], profile.once.map((o) => o.to).sort()], [keep === 'device' ? 'PGP' : 'UTOWN', ['COM3', 'KV']]);
+  });
+
+test('one-off trips joined stop at the limit, the surviving ones first, past ones making room, whatever is stored', async () => {
+  const { env, db } = setup();
+  const now = Date.now();
+  const live = { sql: '1 = ?', params: [1] };
+  db.exec("INSERT INTO users (id, email, created, last_seen) VALUES ('u', 'u@u.nus.edu', 0, 0)");
+  const own = Array.from({ length: 9 }, (_, i) => trip('COM3', 1, 600 + i));
+  const others = [trip('KV', -1), trip('KV', 1), trip('KV', 2)];
+  const want = [...own, others[1]];
+  const join = async (once) => {
+    db._db.prepare("INSERT OR REPLACE INTO profiles VALUES ('u', ?, 5)").run(JSON.stringify({ once }));
+    await env.DB.batch(carryInto(env.DB, 'u', { once: others }, now, live));
+    return JSON.parse(db._db.prepare("SELECT json FROM profiles WHERE user_id = 'u'").get().json).once;
+  };
+  assert.deepEqual(await join([trip('CLB', -1), ...own]), want);
+  assert.deepEqual(withCarried({ once: [trip('CLB', -1), ...own] }, { once: others }, now).once, want);
+  assert.deepEqual(await join(['nonsense', null, 3]), others.slice(1));
+  assert.deepEqual(await join('nonsense'), others.slice(1));
+  assert.deepEqual(await join([{ ...others[1], label: 'mine' }]), [{ ...others[1], label: 'mine' }, others[2]]);
+  assert.deepEqual(await join([trip('KV', 0)]), [trip('KV', 0), ...others.slice(1)], 'one for today stays');
+});
+
 test('pinned stops joined stop at the limit, and never at a profile the account could not save or read', async () => {
   const eight = GRAPH.stops.slice(0, 8).map((s) => s.code);
   const others = GRAPH.stops.slice(8, 16).map((s) => s.code);
@@ -860,7 +929,7 @@ test('pinned stops joined stop at the limit, and never at a profile the account 
   const stored = () => db._db.prepare("SELECT json, updated FROM profiles WHERE user_id = 'u'").get();
   const join = async (json, pins) => {
     db._db.prepare("INSERT OR REPLACE INTO profiles VALUES ('u', ?, 5)").run(json);
-    await env.DB.batch(keepPins(env.DB, 'u', { pinnedStops: pins }, 1, live));
+    await env.DB.batch(carryInto(env.DB, 'u', { pinnedStops: pins }, 1, live));
     return stored();
   };
   const full = await join(JSON.stringify({ gapHours: 3, pinnedStops: eight.slice(0, 6) }), others);
@@ -872,7 +941,7 @@ test('pinned stops joined stop at the limit, and never at a profile the account 
   assert.ok(Buffer.byteLength(big) <= PROFILE_LIMITS.bytes && Buffer.byteLength(big) > PROFILE_LIMITS.bytes - 20);
   assert.equal((await join(big, eight)).json, big);
   assert.equal((await join('{', eight)).json, '{');
-  assert.deepEqual(withPins({ pinnedStops: eight.slice(0, 6) }, { pinnedStops: others }).pinnedStops, [
+  assert.deepEqual(withCarried({ pinnedStops: eight.slice(0, 6) }, { pinnedStops: others }, 1).pinnedStops, [
     ...eight.slice(0, 6),
     ...others.slice(0, 2),
   ]);

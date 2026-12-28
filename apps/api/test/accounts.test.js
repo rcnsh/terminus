@@ -1696,7 +1696,7 @@ for (const [way, spend] of [
   ['code', (email, address) => ['/api/auth/code', { body: { email: address, code: email.lastCode() } }]],
   ['link', (email) => ['/auth/verify', { form: { t: email.lastToken() } }]],
 ])
-  test(`signing in by ${way} over another account ends the browser’s old session and its notifications, and only then`, async () => {
+  test(`signing in by ${way} over another account ends the notifications of the browser’s old session, and only then`, async () => {
     const { env, email, db } = setup();
     const signInAs = async (address, cookie) => {
       await call(env, '/api/auth/login', { method: 'POST', body: { email: address } });
@@ -1711,14 +1711,21 @@ for (const [way, spend] of [
 
     assert.equal((await call(env, '/auth/verify', { method: 'POST', cookie: first, form: { t: 'spent' } })).status, 400);
     assert.deepEqual([await live(first), pushes()], [true, 2], 'a link that does not work ends nothing');
+    db.exec("UPDATE sessions SET push_lang = 'en', push_alerts = 1, push_h12 = 1, live_token = 'live', start_token = 'start'");
+    const pushed = () =>
+      db._db
+        .prepare('SELECT * FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = ?) ORDER BY rowid LIMIT 1')
+        .get('first@u.nus.edu');
 
     db.exec('DELETE FROM inbox_mail');
     const again = await signInAs('first@u.nus.edu', first);
     assert.deepEqual([await live(first), await live(again), pushes()], [true, true, 2], 'the same account keeps its reminders');
 
     const second = await signInAs('second@u.nus.edu', first);
-    assert.deepEqual([await live(first), await live(second), await live(again), await live(elsewhere)], [false, true, true, true]);
+    assert.deepEqual([await live(first), await live(second), await live(again), await live(elsewhere)], [true, true, true, true]);
     assert.equal(pushes(), 1);
+    const { push_token, push_lang, push_alerts, push_h12, live_token, start_token } = pushed();
+    assert.deepEqual([push_token, push_lang, push_alerts, push_h12, live_token, start_token], Array(6).fill(null));
   });
 
 test('feedback: validated, and capped at ten a day per account', async () => {

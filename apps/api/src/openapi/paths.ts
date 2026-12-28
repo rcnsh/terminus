@@ -923,7 +923,7 @@ export function paths(): Record<string, unknown> {
         description:
           "After a `choose` outcome, with the new token as the session: `keep: 'device'` replaces the account's setup with the one " +
           "from the old anonymous account (`anon`, its token); `keep: 'account'` keeps the account's. " +
-          "Pinned stops of both are kept either way, up to the limit, the kept setup's first. The anonymous account is deleted either way. " +
+          "Pinned stops and coming one-off trips of both are kept either way, up to their limits, the kept setup's first. The anonymous account is deleted either way. " +
           'The first answer counts: sent again with the same tokens it gets the same 200, and the other one then changes nothing and gets the 400.',
         operationId: 'appMerge',
         security: [{ bearer: [] }],
@@ -994,9 +994,12 @@ export function paths(): Record<string, unknown> {
         responses: {
           '200': ok({ type: 'object', required: ['token'], properties: { token: { type: 'string' } } }),
           '400': errorResponse('Wrong or expired code.'),
-          '409': errorResponse('An account without an email already has 5 watches. Adding an email to it lifts the limit.', {
-            error: 'this account already has 5 watches; add an email to it to pair another',
-          }),
+          '409': errorResponse(
+            'An account without an email already has 5 watches. Signing one out makes room. Adding an email lifts the limit but signs out every watch.',
+            {
+              error: 'this account already has 5 watches; sign out on one you no longer use, or add an email and pair them all again',
+            },
+          ),
           '429': {
             ...errorResponse('Too many attempts from this IP, or too many pairing attempts for everyone this minute.'),
             headers: RETRY_AFTER,

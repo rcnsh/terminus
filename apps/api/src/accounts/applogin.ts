@@ -11,7 +11,7 @@ import {
   anonymousGone,
   hasSetup,
   hashToken,
-  keepPins,
+  carryInto,
   inboxKey,
   loadProfileJson,
   mailHashes,
@@ -29,7 +29,7 @@ import {
   userFor,
   valueOf,
   whileLive,
-  withPins,
+  withCarried,
 } from './accounts.ts';
 import { type Asked, appAddress, behindTheReply, inboxHourFull, noteRefused, takeEmail } from './mailshare.ts';
 import { m } from '../i18n.ts';
@@ -283,12 +283,15 @@ export async function pollAppLogin(
     outcome = 'signed-in';
     if (anon) {
       const mine = await loadProfileJson(db, anon.id);
-      const moves = hasSetup(mine, nowMs);
+      const moves = hasSetup(mine);
       const theirs = moves && profileFits(mine) ? await loadProfileJson(db, existing.id) : null;
       if (!moves) {
-        work.push(...keepPins(db, existing.id, mine, nowMs, live), ...anonymousGone(db, anon.id, existing.id, live));
-      } else if (profileFits(mine) && !hasSetup(theirs, nowMs)) {
-        work.push(profileFor(db, existing.id, withPins(mine, theirs), nowMs, live), ...anonymousGone(db, anon.id, existing.id, live));
+        work.push(...carryInto(db, existing.id, mine, nowMs, live), ...anonymousGone(db, anon.id, existing.id, live));
+      } else if (profileFits(mine) && !hasSetup(theirs)) {
+        work.push(
+          profileFor(db, existing.id, withCarried(mine, theirs, nowMs), nowMs, live),
+          ...anonymousGone(db, anon.id, existing.id, live),
+        );
         outcome = 'moved-setup';
       } else {
         outcome = 'choose';
@@ -349,9 +352,9 @@ export async function mergeAnonymous(
     const [won] = await db.batch([
       whileLive(db, 'UPDATE sessions SET joined = ? WHERE token_hash = ? AND {live} RETURNING joined', [answer, into.tokenHash], live),
       ...(keep === 'account'
-        ? keepPins(db, userId, mine, nowMs, live)
+        ? carryInto(db, userId, mine, nowMs, live)
         : mine
-          ? [profileFor(db, userId, withPins(mine, theirs), nowMs, live)]
+          ? [profileFor(db, userId, withCarried(mine, theirs, nowMs), nowMs, live)]
           : []),
       ...anonymousGone(db, anon.id, userId, live),
     ]);

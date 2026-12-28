@@ -294,7 +294,7 @@ async function spendLink(db: D1Database, hash: string, nowMs: number, { anonId, 
   const spending = db.batch([
     ...claim.statements,
     sessionFor(db, tokenHash, row.email, 'web', null, nowMs, NO_CLIENT, live),
-    ...(webSession ? [endReplacedSession(db, webSession, tokenHash)] : []),
+    ...(webSession ? [quietReplacedSession(db, webSession, tokenHash)] : []),
     db
       .prepare('DELETE FROM magic_links WHERE token_hash = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?) RETURNING email')
       .bind(hash, tokenHash),
@@ -314,10 +314,10 @@ async function spendLink(db: D1Database, hash: string, nowMs: number, { anonId, 
   return account && { token, account };
 }
 
-function endReplacedSession(db: D1Database, old: string, made: string): D1PreparedStatement {
+function quietReplacedSession(db: D1Database, old: string, made: string): D1PreparedStatement {
   return db
     .prepare(
-      "DELETE FROM sessions WHERE token_hash = ? AND kind = 'web' AND user_id <> (SELECT user_id FROM sessions WHERE token_hash = ?)",
+      "UPDATE sessions SET push_token = NULL, push_lang = NULL, push_alerts = NULL, push_h12 = NULL, live_token = NULL, start_token = NULL WHERE token_hash = ? AND kind = 'web' AND user_id <> (SELECT user_id FROM sessions WHERE token_hash = ?)",
     )
     .bind(old, made);
 }
@@ -404,41 +404,70 @@ export function profileFor(db: D1Database, userId: string, profile: unknown, now
   );
 }
 
-function pinsOf(json: unknown): string[] {
-  const pins = (json as { pinnedStops?: unknown } | null)?.pinnedStops;
-  return Array.isArray(pins) ? pins.filter((code) => typeof code === 'string') : [];
+interface Carried {
+  pinnedStops: string[];
+  once: { date: string; arriveByMin: number; to: string }[];
 }
 
-export function withPins(profile: unknown, other: unknown): unknown {
-  const own = pinsOf(profile);
-  const pinnedStops = [...new Set([...own, ...pinsOf(other)])].slice(0, PROFILE_LIMITS.pinnedStops);
-  const joined = { ...(profile as object), pinnedStops };
-  return pinnedStops.length > own.length && profileFits(joined) ? joined : profile;
+function carriedOf(json: unknown, nowMs: number): Carried {
+  const { pinnedStops, once } = (json ?? {}) as { pinnedStops?: unknown; once?: unknown };
+  const today = sgtDate(nowMs);
+  return {
+    pinnedStops: Array.isArray(pinnedStops) ? pinnedStops.filter((code) => typeof code === 'string') : [],
+    once: Array.isArray(once) ? once.filter((o) => o?.date >= today) : [],
+  };
 }
 
-const PINS_JOINED = `json_set(profiles.json, '$.pinnedStops', json((SELECT json_group_array(value) FROM (
+const sameTrip = (a: Carried['once'][number], b: Carried['once'][number]) =>
+  a.date === b.date && a.arriveByMin === b.arriveByMin && a.to === b.to;
+
+export function withCarried(profile: unknown, other: unknown, nowMs: number): unknown {
+  const own = carriedOf(profile, nowMs);
+  const more = carriedOf(other, nowMs);
+  const pinnedStops = [...new Set([...own.pinnedStops, ...more.pinnedStops])].slice(0, PROFILE_LIMITS.pinnedStops);
+  const once = [...own.once, ...more.once.filter((o) => !own.once.some((mine) => sameTrip(mine, o)))].slice(0, PROFILE_LIMITS.once);
+  const joined = {
+    ...(profile as object),
+    ...(pinnedStops.length > own.pinnedStops.length && { pinnedStops }),
+    ...(once.length > own.once.length && { once }),
+  };
+  return profileFits(joined) ? joined : profile;
+}
+
+const PINS_JOINED = `json((SELECT json_group_array(value) FROM (
   SELECT value FROM (SELECT value, key AS place FROM json_each(profiles.json, '$.pinnedStops')
                      UNION ALL SELECT value, 1000 + key FROM json_each(excluded.json, '$.pinnedStops'))
-   GROUP BY value ORDER BY MIN(place) LIMIT ${PROFILE_LIMITS.pinnedStops}))))`;
+   GROUP BY value ORDER BY MIN(place) LIMIT ${PROFILE_LIMITS.pinnedStops})))`;
 
-export function keepPins(db: D1Database, userId: string, from: unknown, nowMs: number, live: Live): D1PreparedStatement[] {
-  const pinnedStops = pinsOf(from);
-  if (!pinnedStops.length) return [];
+const TRIPS_OF = (json: string, after: number) =>
+  `SELECT CASE type WHEN 'object' THEN value END AS trip, ${after} + key AS place FROM json_each(${json}, '$.once') WHERE type = 'object'`;
+
+const TRIPS_JOINED = `json((SELECT json_group_array(json(trip)) FROM (
+  SELECT trip, MIN(place) FROM (${TRIPS_OF('profiles.json', 0)} UNION ALL ${TRIPS_OF('excluded.json', 1000)})
+   WHERE trip ->> 'date' >= date(excluded.updated / 1000 + 28800, 'unixepoch')
+   GROUP BY trip ->> 'date', trip ->> 'arriveByMin', trip ->> 'to' ORDER BY MIN(place) LIMIT ${PROFILE_LIMITS.once})))`;
+
+export function carryInto(db: D1Database, userId: string, from: unknown, nowMs: number, live: Live): D1PreparedStatement[] {
+  const { pinnedStops, once } = carriedOf(from, nowMs);
+  if (!pinnedStops.length && !once.length) return [];
+  const carried = { ...(pinnedStops.length && { pinnedStops }), ...(once.length && { once }) };
+  const parts = [pinnedStops.length && `'$.pinnedStops', ${PINS_JOINED}`, once.length && `'$.once', ${TRIPS_JOINED}`].filter(Boolean);
+  const joined = `json_set(profiles.json, ${parts.join(', ')})`;
   return [
     whileLive(
       db,
       `INSERT INTO profiles (user_id, json, updated) SELECT ?, ?, ? WHERE {live}
-       ON CONFLICT(user_id) DO UPDATE SET json = ${PINS_JOINED}, updated = MAX(excluded.updated, profiles.updated + 1)
-        WHERE CASE WHEN json_valid(profiles.json) THEN LENGTH(CAST(${PINS_JOINED} AS BLOB)) <= ${PROFILE_LIMITS.bytes} ELSE 0 END`,
-      [userId, JSON.stringify({ pinnedStops }), nowMs],
+       ON CONFLICT(user_id) DO UPDATE SET json = ${joined}, updated = MAX(excluded.updated, profiles.updated + 1)
+        WHERE CASE WHEN json_valid(profiles.json) THEN LENGTH(CAST(${joined} AS BLOB)) <= ${PROFILE_LIMITS.bytes} ELSE 0 END`,
+      [userId, JSON.stringify(carried), nowMs],
       live,
     ),
   ];
 }
 
-export function holdsOnlyPins(json: unknown): boolean {
+export function holdsOnlyCarried(json: unknown): boolean {
   const keys = json && typeof json === 'object' ? Object.keys(json) : [];
-  return keys.length === 1 && keys[0] === 'pinnedStops';
+  return keys.length > 0 && keys.every((key) => key === 'pinnedStops' || key === 'once');
 }
 
 export async function claimEmail(
@@ -454,29 +483,21 @@ export async function claimEmail(
   if (!existing) return { statements: addEmailTo(db, anon.id, email, nowMs, live) };
   const statements: D1PreparedStatement[] = [];
   const mine = await loadProfileJson(db, anon.id);
-  const theirs = hasSetup(mine, nowMs) ? await loadProfileJson(db, existing.id) : null;
-  if (hasSetup(mine, nowMs) && !hasSetup(theirs, nowMs)) {
+  const theirs = hasSetup(mine) ? await loadProfileJson(db, existing.id) : null;
+  if (hasSetup(mine) && !hasSetup(theirs)) {
     if (!profileFits(mine)) return { statements };
-    statements.push(profileFor(db, existing.id, withPins(mine, theirs), nowMs, live));
+    statements.push(profileFor(db, existing.id, withCarried(mine, theirs, nowMs), nowMs, live));
   } else {
-    statements.push(...keepPins(db, existing.id, mine, nowMs, live));
+    statements.push(...carryInto(db, existing.id, mine, nowMs, live));
   }
   statements.push(...anonymousGone(db, anon.id, existing.id, live));
   return { statements, removed: anon.id };
 }
 
-export function hasSetup(json: unknown, nowMs: number): boolean {
-  const p = json as {
-    home?: { stops?: unknown[] } | null;
-    trips?: unknown[];
-    manual?: unknown[];
-    places?: unknown[];
-    once?: unknown;
-  } | null;
+export function hasSetup(json: unknown): boolean {
+  const p = json as { home?: { stops?: unknown[] } | null; trips?: unknown[]; manual?: unknown[]; places?: unknown[] } | null;
   if (!p) return false;
-  const today = sgtDate(nowMs);
-  const ahead = Array.isArray(p.once) && p.once.some((o) => o?.date >= today);
-  return Boolean(p.home?.stops?.length || p.trips?.length || p.manual?.length || p.places?.length || ahead);
+  return Boolean(p.home?.stops?.length || p.trips?.length || p.manual?.length || p.places?.length);
 }
 
 export function anonymousGone(db: D1Database, anonId: string, intoUserId: string, live: Live): D1PreparedStatement[] {

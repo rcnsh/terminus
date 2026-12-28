@@ -98,11 +98,12 @@ finish even after another sign-in. See
 
 ## Which setup survives?
 
-`hasSetup` checks for home stops, imported or manual classes,
-favourites, or one-off trips from today on. A language preference or
-pinned stops alone don't count. Joining keeps the pinned stops of both
-sides, up to the profile's limit, the surviving setup's first. When an
-app signs in from the original anonymous session, follow this table.
+`hasSetup` checks for home stops, imported or manual classes, or
+favourites. A language preference, pinned stops or one-off trips alone
+don't count. Joining keeps the pinned stops and coming one-off trips of
+both sides, up to the profile's limits, the surviving setup's first.
+When an app signs in from the original anonymous session, follow this
+table.
 
 | Situation | App outcome | Result |
 | --- | --- | --- |
@@ -172,7 +173,8 @@ email. Pairing is the way in that did not require reading the inbox.
 For an anonymous account, only a watch client (`ios-watch/<version>`)
 can check or redeem the code. It reports iOS as its platform and carries
 a separate watch flag. The account can have up to five paired watches.
-A sixth gets 409, which asks for an email to be added.
+A sixth gets 409, which suggests signing out a watch no longer used, or
+adding an email, which signs out every watch.
 
 Without an inbox, the starting session controls the account. A paired
 session can sign itself out. It cannot remove other devices, issue
