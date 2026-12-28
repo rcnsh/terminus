@@ -727,6 +727,16 @@ export const ME_ROUTES: MeRoute[] = [
                 .map(([key]) => ({ key, rec: null }));
         const changed = items.length ? updateTrip(env, session.user.id, { items }, nowMs) : null;
         const readable = changed ? onceReadable(env, session.user.id, changed, nowMs) : undefined;
+        if (changed) {
+          const said = changed.then((next) =>
+            db.batch(
+              items
+                .filter(({ key, rec }) => rec === null || next?.trips[key])
+                .map(({ key, rec }) => outcomeWrite(db, session.user.id, key, rec ? 'skipped' : 'clear', nowMs)),
+            ),
+          );
+          ctx.waitUntil(said.catch((e: unknown) => console.error('day away not saved', e instanceof Error ? e.name : typeof e)));
+        }
         const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed ?? day });
         logSignal(env, kind);
         return json(await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable));
