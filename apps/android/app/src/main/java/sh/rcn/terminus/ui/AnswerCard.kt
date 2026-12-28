@@ -149,7 +149,6 @@ internal fun AnswerCard(
                 answer.card?.heading?.let {
                     Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() })
                 }
-                val ctx = LocalContext.current
                 val muted = MaterialTheme.colorScheme.onSurfaceVariant
                 val said = if (old) null else spokenCard(answer, withLead = false)
                 Column(

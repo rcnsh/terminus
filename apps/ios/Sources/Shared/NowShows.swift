@@ -46,10 +46,6 @@ enum NowShows {
 }
 
 extension NextAnswer {
-    var plainHeading: String? {
-        card?.heading ?? (dest?.why == "gap-home" ? L("%@ · long gap", dest?.label ?? "") : dest?.label)
-    }
-
     var doneSub: String? {
         let upcoming = card?.upcoming
         return upcoming?.off ?? (upcoming == nil && !detail.isEmpty ? detail : nil)

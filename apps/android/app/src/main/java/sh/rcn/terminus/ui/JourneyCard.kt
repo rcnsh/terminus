@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -54,7 +53,6 @@ import sh.rcn.terminus.L
 import sh.rcn.terminus.NextAnswer
 import sh.rcn.terminus.R
 import sh.rcn.terminus.ServerClock
-import sh.rcn.terminus.widget.clock
 
 @Composable
 internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable () -> Unit = {}) {
@@ -293,12 +291,6 @@ private fun RoadLine(journey: Journey, now: Long, live: Boolean) {
             }
         )
     }
-}
-
-@Composable
-private fun clockOf(): (Long) -> String {
-    val ctx = LocalContext.current
-    return { clock(ctx, it) }
 }
 
 @Composable

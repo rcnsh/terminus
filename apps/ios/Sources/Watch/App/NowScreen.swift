@@ -119,7 +119,7 @@ struct CardHead: View {
                 if let sub = a.doneSub { Text(sub).font(.footnote).foregroundStyle(inks.muted) }
             case .journey(let a, let j):
                 Lead(answer: a, now: now)
-                Text(JourneyText.to(j)).font(.footnote).foregroundStyle(inks.muted)
+                Text(j.title).font(.footnote).foregroundStyle(inks.muted)
                 LeaveHead(answer: a, journey: j, now: now)
                 let under = [JourneyText.by(a, j, now: now), j.slack].compactMap { $0 }.joined(separator: " · ")
                 if !under.isEmpty { Text(under).font(.footnote).foregroundStyle(a.leaveLate ? inks.late : inks.muted) }
@@ -148,7 +148,7 @@ struct CardHead: View {
                 }
             case .plain(let a, let old):
                 if !old { Lead(answer: a, now: now) }
-                if let head = a.plainHeading { Text(head).font(.footnote).foregroundStyle(inks.muted) }
+                if let head = a.card?.heading { Text(head).font(.footnote).foregroundStyle(inks.muted) }
                 Text(a.title).font(.title3.weight(.bold)).foregroundStyle(old ? inks.muted : inks.ink)
                 if old {
                     Text(model.oldWords).font(.footnote).foregroundStyle(inks.muted)

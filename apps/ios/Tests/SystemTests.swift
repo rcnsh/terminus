@@ -132,7 +132,7 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
         let a = try NextAnswer.decode(
             Data(#"{"label":"Stops","mode":"\#(kind)","places":[],"card":{"kind":"\#(kind)","phase":"idle"}}"#.utf8))
         #expect(a.card?.kind == "trip", "\(kind)")
-        #expect(a.plainHeading == nil, "\(kind)")
+        #expect(a.card?.heading == nil, "\(kind)")
     }
 }
 

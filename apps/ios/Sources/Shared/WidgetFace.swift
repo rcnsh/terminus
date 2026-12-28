@@ -248,7 +248,7 @@ struct WidgetFace {
             }
         }
         return WidgetFace(
-            heading: JourneyText.to(j),
+            heading: j.title,
             headline: headline,
             accent: j.leave.flatMap { headline.contains($0) ? $0 : nil },
             late: a.leaveLate,

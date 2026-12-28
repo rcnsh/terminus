@@ -148,7 +148,7 @@ struct PlainCard: View {
     var body: some View {
         let a = answer
         if !old { CardLead(answer: a, now: now).arrives(3) }
-        if let head = a.plainHeading { Text(head).foregroundStyle(inks.muted).accessibilityAddTraits(.isHeader).arrives(3) }
+        if let head = a.card?.heading { Text(head).foregroundStyle(inks.muted).accessibilityAddTraits(.isHeader).arrives(3) }
         VStack(alignment: .leading, spacing: 4) {
             Text(a.title)
                 .font(.system(size: 30 * scale, weight: .bold))

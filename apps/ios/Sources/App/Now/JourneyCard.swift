@@ -9,7 +9,7 @@ struct JourneyTop: View {
     var body: some View {
         let a = answer
         let j = journey
-        Text(JourneyText.to(j)).foregroundStyle(inks.muted).lineLimit(2).arrives(3)
+        Text(j.title).foregroundStyle(inks.muted).lineLimit(2).arrives(3)
         LeaveHead(answer: a, journey: j, now: now).arrives(4)
         HStack(spacing: 8) {
             let under = [JourneyText.by(a, j, now: now), j.slack].compactMap { $0 }.joined(separator: " · ")
