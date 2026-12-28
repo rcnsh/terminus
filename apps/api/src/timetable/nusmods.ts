@@ -105,7 +105,7 @@ const ROOM_LABEL_MAX = LABEL_MAX - 'At '.length;
 
 export function venueLabel(venue: string): string {
   const code = venue.trim().toUpperCase();
-  if (venueBuilding(code)) return code.split('-')[0];
+  if (venueBuilding(code)) return venue.trim().split('-')[0];
   const room = ROOM_CODES.get(code);
   const name = (room && ROOMS.rooms[room].name) || VENUE_CODES.get(code) || code;
   return name.length <= ROOM_LABEL_MAX ? name : `${cutText(name, ROOM_LABEL_MAX - 1).trimEnd()}…`;
@@ -227,7 +227,7 @@ export async function resolveTrips(
           ...end,
           ...(r.weeks ? { weeks: r.weeks } : {}),
           to: resolved.stop,
-          label: cutText(`${module} @ ${venue.split('-')[0]}`, 60),
+          label: cutText(`${module} @ ${venueLabel(venue)}`, 60),
           venue,
         });
       }

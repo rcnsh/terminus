@@ -82,6 +82,18 @@ test('resolveTrips turns selections into destination trips, ignoring unselected 
   assert.match(tue.label, /EC1101E/);
 });
 
+test('an imported class is called by its building, or by its room when the code starts with none', async () => {
+  const rows = ['COM3-01-20', 'i4-01-02', 'WT-Lab', 'Y-PerfHall', 'UT-AUD1'];
+  const day = (venue, i) => ({ lessonType: 'Lecture', classNo: '1', day: 'Monday', startTime: `1${i}00`, endTime: `1${i}30`, venue });
+  const mods = { GEA1000: { semesterData: [{ semester: 1, timetable: rows.map(day) }] } };
+  const share = parseShareUrl('https://nusmods.com/timetable/sem-1/share?GEA1000=LEC:1');
+  const { trips } = await resolveTrips(share, Date.UTC(2026, 7, 28), stubFetch(mods));
+  assert.deepEqual(
+    trips.map((t) => t.label),
+    ['COM3', 'i4', 'WT', 'West Core - Performance Hall', 'UTown Auditorium 1'].map((place) => `GEA1000 @ ${place}`),
+  );
+});
+
 test('a stale share link (class no longer offered) is skipped, not fatal', async () => {
   const share = parseShareUrl('https://nusmods.com/timetable/sem-1/share?MA1100=TUT:GONE');
   const { trips } = await resolveTrips(share, Date.UTC(2026, 7, 28), stubFetch(MODULES));
@@ -163,7 +175,7 @@ test('every code in the venue and room tables finds its own entry, however it is
 test('a destination is called by its building, or by the room’s own name when its code starts with none', () => {
   for (const [code, label] of [
     ['COM1-0212', 'COM1'],
-    ['com3', 'COM3'],
+    ['COM3', 'COM3'],
     ['Y-PERFHALL', 'West Core - Performance Hall'],
     ['UT-AUD1', 'UTown Auditorium 1'],
     ['TP-SR2', 'TP-SR2'],
