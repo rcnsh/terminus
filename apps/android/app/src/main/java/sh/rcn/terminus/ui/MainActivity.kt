@@ -378,7 +378,7 @@ private fun App(
         last.signedIn = false
     }
     Plays(moves)
-    LaunchedEffect(state.pendingPair) { if (state.pendingPair != null) moves.endOpening() }
+    LaunchedEffect(state.pairing, state.pendingPair) { if (state.pairing || state.pendingPair != null) moves.endOpening() }
     val signedIn = {
         last.signedIn = true
         setup = store.needsSetup

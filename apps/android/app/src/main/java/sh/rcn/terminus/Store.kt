@@ -181,11 +181,13 @@ internal fun SharedPreferences.forgetSession(then: SharedPreferences.Editor.() -
     val keep = texts.associateWith { getString(it, null) }
     val menu = getBoolean(Servers.KEY_MENU, false)
     val crashReports = getBoolean(CrashReports.KEY_ENABLED, true)
+    val opened = getBoolean(FirstLaunch.KEY, false)
     edit(commit = true) {
         clear()
         for ((k, v) in keep) if (v != null) putString(k, v)
         if (menu) putBoolean(Servers.KEY_MENU, true)
         if (!crashReports) putBoolean(CrashReports.KEY_ENABLED, false)
+        if (opened) putBoolean(FirstLaunch.KEY, true)
         then()
     }
 }
