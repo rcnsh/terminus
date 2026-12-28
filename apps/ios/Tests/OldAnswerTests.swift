@@ -103,7 +103,7 @@ func rideAcrossMidnight() throws -> NextAnswer {
     var raw = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
     var card = try #require(raw["card"] as? [String: Any])
     var ride = try #require(card["ride"] as? [String: Any])
-    (ride["board"], ride["arrive"]) = ("2026-08-27T15:45:00Z", "2026-08-27T16:05:00Z")
+    (ride["board"], ride["arrive"], ride["estimated"]) = ("2026-08-27T15:45:00Z", "2026-08-27T16:05:00Z", nil)
     (card["ride"], card["staleAt"], card["nextChangeAt"]) = (ride, "2026-08-27T16:10:00Z", nil)
     (raw["card"], raw["asOf"], raw["refreshAt"]) = (card, "2026-08-27T15:50:00Z", nil)
     return try NextAnswer.decode(JSONSerialization.data(withJSONObject: raw))
@@ -162,6 +162,14 @@ func rideAcrossMidnight() throws -> NextAnswer {
         #expect(sub(true) == L("Times may be out of date · tap ↻ to refresh"))
         #expect(sub(false) == L("Times may be out of date"))
     }
+}
+
+@Test func aMissingCardNamesATapOnlyWhereThereIsAButton() {
+    func sub(_ hasButton: Bool) -> String? {
+        WidgetFace.of(paired: true, mode: .timetable, answer: nil, error: nil, offline: nil, now: Date(), hasButton: hasButton).sub
+    }
+    #expect(sub(true) == L("Tap to refresh"))
+    #expect(sub(false) == L("Open terminus to refresh"))
 }
 
 @Test(arguments: [true, false, nil]) func anEstimatedArrivalIsMarkedOnTheRide(estimated: Bool?) throws {
