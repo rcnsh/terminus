@@ -5,9 +5,10 @@ import { duration, month } from '/status/outages.js';
 
 const TZ = { timeZone: 'Asia/Singapore' };
 const LOCALE = window.i18n?.lang === 'zh' ? 'zh-CN' : 'en-SG';
+const capitals = (s) => s.replace(/\b[ap]m\b/, (m) => m.toUpperCase());
 const dateTime = (iso) =>
-  new Date(iso).toLocaleString(LOCALE, { ...TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-const time = (iso) => new Date(iso).toLocaleTimeString(LOCALE, { ...TZ, hour: 'numeric', minute: '2-digit' });
+  capitals(new Date(iso).toLocaleString(LOCALE, { ...TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }));
+const time = (iso) => capitals(new Date(iso).toLocaleTimeString(LOCALE, { ...TZ, hour: 'numeric', minute: '2-digit' }));
 
 const RED = '#d32f2f';
 

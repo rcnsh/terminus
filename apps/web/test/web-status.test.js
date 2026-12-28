@@ -110,3 +110,12 @@ test('maintenance gives the night hours no shuttle runs in, not hours the shuttl
   assert.match(text, /overnight \(11:30pm to 7am\), when no shuttle runs\. Not counted as an outage\./);
   assert.doesNotMatch(text, /hours shuttles run/);
 });
+
+test('times on the status page have capital AM and PM, as in the app', async () => {
+  for (const feed of Object.keys(FEEDS)) {
+    await openStatus(feed);
+    const text = document.querySelector('#state').textContent;
+    assert.match(text, /\d:\d\d\s[AP]M/, feed);
+    assert.doesNotMatch(text, /\d:\d\d\s[ap]m/, feed);
+  }
+});

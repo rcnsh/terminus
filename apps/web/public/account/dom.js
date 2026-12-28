@@ -403,7 +403,7 @@ const browserHour12 = () => new Intl.DateTimeFormat(locale() ?? [], { hour: 'num
 export const hour12 = () => (clockPref === '12' ? true : clockPref === '24' ? false : browserHour12());
 
 const clockOpts = () =>
-  hour12() ? { hour: 'numeric', minute: '2-digit', hour12: true } : { hour: '2-digit', minute: '2-digit', hour12: false };
+  hour12() ? { hour: 'numeric', minute: '2-digit', hour12: true } : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
 
 const spaced = (s) => s.replace(/([上下]午)(\d)/, '$1 $2');
 
