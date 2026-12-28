@@ -216,6 +216,18 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(app.day?.items.map(\.title), ["There"])
     }
 
+    func testNotGoingOnAnAlertKeepsTheErrorOfAnotherCard() async {
+        defer { app.select(.plan) }
+        FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+        app.select(.place(key: "home"))
+        await FakeServer.until("it failed") { app.error != nil }
+        FakeServer.reply("POST /api/me/signal", .init(body: #"{"label":"After","mode":"trip","places":[]}"#))
+        await TripSync.skip(trip: "b", shownAt: Date())
+        XCTAssertEqual(app.plan?.label, "After")
+        XCTAssertNotNil(app.error)
+        FakeServer.fail(FakeServer.next, nil)
+    }
+
     func testStopsPinsDroppedAfterSignInAsAnother() async {
         await holdPins()
         beB(needsSetup: true)

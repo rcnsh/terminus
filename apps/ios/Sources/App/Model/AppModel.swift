@@ -1109,7 +1109,7 @@ final class AppModel {
 
     func showPlan(_ a: NextAnswer) {
         replaced(.plan)
-        error = nil
+        if target == .plan { error = nil }
         (cardFrom, dayWaiting) = (nil, nil)
         answers[.plan] = a
         places = a.places
