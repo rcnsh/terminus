@@ -15,9 +15,10 @@ enum TokenStore {
 
     nonisolated(unsafe) private static var keychainDone = false
 
-    private static var folderName: String {
-        let site = Servers.choices.filter { !Servers.isLocal($0) }
-        return !site.contains(Api.base) ? "terminus-dev" : Api.isBeta ? "terminus-beta" : "terminus"
+    private static var folderName: String { folderName(for: Api.base) }
+
+    static func folderName(for base: String, own: String? = Servers.own, beta: Bool = Api.isBeta) -> String {
+        base != own ? "terminus-dev" : beta ? "terminus-beta" : "terminus"
     }
 
     static var fileURL: URL {

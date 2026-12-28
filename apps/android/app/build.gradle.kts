@@ -121,8 +121,8 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         if (apiBase != null) {
-            for (field in if (benchmark) listOf("API_BASE", "SERVERS") else listOf("API_BASE")) variant.buildConfigFields?.put(
-                field,
+            variant.buildConfigFields?.put(
+                "API_BASE",
                 com.android.build.api.variant.BuildConfigField("String", "\"$apiBase\"", "-PapiBase"),
             )
             variant.buildConfigFields?.put(
@@ -176,8 +176,6 @@ androidComponents {
 fun com.android.build.api.dsl.ApplicationProductFlavor.site(site: String, packageName: String, name: String) {
     buildConfigField("String", "SITE", "\"$site\"")
     buildConfigField("String", "API_BASE", "\"$site\"")
-    buildConfigField("String", "LINK_BASE", "\"$site\"")
-    buildConfigField("String", "SERVERS", "\"$site\"")
     manifestPlaceholders["siteHost"] = site.removePrefix("https://")
     resValue("string", "app_name", name)
     for ((field, value) in firebaseConfig(project.file("google-services.json"), packageName)) buildConfigField(
