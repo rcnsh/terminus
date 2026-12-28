@@ -324,7 +324,7 @@ def main():
         if code not in VENUE_STOPS and old is not None and old > 40 and m > 2 * old:
             suspect.append(f"{code} {old}->{round(m)}")
             continue
-        if straight > 40:
+        if straight > 40 and code not in VENUE_STOPS:
             ratios.setdefault(stop, []).append(m / straight)
         at = {"lat": round(pt[0], 5), "lon": round(pt[1], 5)}
         if code in venues:

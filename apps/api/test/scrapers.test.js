@@ -308,8 +308,15 @@ try:
 except SystemExit as e:
     error = str(e)
 read = lambda name, key: json.loads((root / "data" / name).read_text())[key] if error is None else None
-print(json.dumps({"error": error, "said": said.getvalue(), "venues": read("venues.json", "venues"), "rooms": read("rooms.json", "rooms")}))
+print(json.dumps({"error": error, "said": said.getvalue(), "venues": read("venues.json", "venues"), "detour": read("walks.json", "detour"), "rooms": read("rooms.json", "rooms")}))
 `);
+
+test('walk_routes.py leaves buildings listed by hand out of the detour of the stop they had', { skip }, () => {
+  const beside = { stops: ['FAR'], why: 'x', at: [1.3006, 103.771] };
+  const { detour, error } = walks({ HALL: beside, DOUBLED: beside, UNPLACED: beside, ThCom: beside, GYM: beside });
+  assert.equal(error, null);
+  assert.deepEqual(detour, walks({}).detour);
+});
 
 test('walk_routes.py applies a building listed by hand whatever the map says of it, or stops and names it', { skip }, () => {
   const far = { stops: ['FAR'], why: 'x' };
