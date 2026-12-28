@@ -131,6 +131,29 @@ private let (first, second) = ("first-token", "second-token")
         XCTAssertEqual(stops.pins, ["UTOWN"])
     }
 
+    func testASecondPinThatFailsBeforeThePinsCameAsksForThemAgain() async {
+        let save = "PUT /api/me/profile"
+        beB(needsSetup: true)
+        await FakeServer.quiet()
+        FakeServer.reply(FakeServer.profile, profile(pins: ["UTOWN"], "b1"))
+        stops.sync()
+        FakeServer.hold(save)
+        defer { FakeServer.release(save) }
+        stops.togglePin("COM3")
+        stops.togglePin("PGP")
+        await FakeServer.until("both are sent") { FakeServer.waiting(save) == 2 }
+        FakeServer.reply(save, profile(pins: ["UTOWN", "COM3"], "b2"))
+        FakeServer.release(save, nth: 0)
+        await FakeServer.quiet()
+        XCTAssertEqual(stops.pinsState, .loading, "the pins shown are only the ones tapped")
+        FakeServer.reply(FakeServer.profile, profile(pins: ["UTOWN", "COM3"], "b2"))
+        FakeServer.reply(save, .init(status: 500))
+        FakeServer.release(save)
+        await FakeServer.until("the pins") { stops.pins.contains("UTOWN") }
+        XCTAssertEqual(stops.pins, ["UTOWN", "COM3"])
+        XCTAssertEqual(stops.pinsState, .ready)
+    }
+
     func testTheReplyToOnePinDoesNotUndoTheNext() async {
         let save = "PUT /api/me/profile"
         await stops.loadProfile()

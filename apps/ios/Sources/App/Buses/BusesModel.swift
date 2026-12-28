@@ -182,8 +182,10 @@ final class BusesModel {
     }
 
     private func apply(_ p: [String: Any], pins: Bool = true) {
-        if pins { setPins((p["pinnedStops"] as? [String]) ?? []) }
-        pinsState = .ready
+        if pins {
+            setPins((p["pinnedStops"] as? [String]) ?? [])
+            pinsState = .ready
+        }
         if let limits = p["limits"] as? [String: Any], let n = limits["pinnedStops"] as? Int { pinLimit = n }
         let pub = (p["publicBuses"] as? Bool) ?? false
         if pub != publicBuses { asked = [:] }
