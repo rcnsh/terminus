@@ -593,7 +593,8 @@ function Home({ nav }) {
     if (Number.isInteger(v) && v >= range.min && v <= range.max) x.homeWalkMin = v;
   };
   const saveHome = () => {
-    if (!walkBox.current.validity.valid) throw new Error(t('Enter the walk as a whole number from {0} to {1}.', range.min, range.max));
+    if (walk.trim() === '' || !walkBox.current.validity.valid)
+      throw new Error(t('Enter the walk as a whole number from {0} to {1}.', range.min, range.max));
     return saveSoon(applyHome);
   };
   useLayoutEffect(() => {

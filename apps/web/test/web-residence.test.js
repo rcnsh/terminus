@@ -389,8 +389,8 @@ test('the favourites form goes at the limit and comes back once one is removed',
   assert.deepEqual(await look(11), [true, false]);
 });
 
-test('Setup: a walk that is not a whole number in range is refused with a message, and an empty box keeps the old one', async () => {
-  for (const bad of ['45', '7.5', '-1']) {
+test('Setup: a walk that is not a whole number in range is refused with a message, and so is an empty box', async () => {
+  for (const bad of ['45', '7.5', '-1', '']) {
     const s = await setup(homeOf('TEMBUSU'));
     const box = s.$('#ob-walk');
     const type = async (value) => {
@@ -408,12 +408,4 @@ test('Setup: a walk that is not a whole number in range is refused with a messag
     assert.notEqual(s.$('.onboard h1').textContent, 'Where do you live?');
     assert.equal(s.P.profile.get().homeWalkMin, 12);
   }
-  const s = await setup(homeOf('TEMBUSU'));
-  const was = s.P.profile.get().homeWalkMin;
-  s.$('#ob-walk').value = '';
-  s.$('#ob-walk').dispatchEvent(new Event('input', { bubbles: true }));
-  await drawn();
-  await s.next();
-  assert.notEqual(s.$('.onboard h1').textContent, 'Where do you live?');
-  assert.equal(s.P.profile.get().homeWalkMin, was);
 });
