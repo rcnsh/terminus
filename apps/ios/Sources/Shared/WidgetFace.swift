@@ -280,7 +280,7 @@ enum WidgetTiming {
     }
 
     static func goneAt(_ a: NextAnswer) -> Date? {
-        a.saidAt.flatMap(OfflineDay.midnight(after:))?.addingTimeInterval(1)
+        a.goneAt?.addingTimeInterval(1)
     }
 
     static func due(_ a: NextAnswer?, fetchedAt: Date?, now: Date) -> Bool {

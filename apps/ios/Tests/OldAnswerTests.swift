@@ -98,6 +98,39 @@ private let noDeparture = ["heat-walk", "after-last-bus", "feed-down", "zh/heat-
     }
 }
 
+func rideAcrossMidnight() throws -> NextAnswer {
+    let data = try Data(contentsOf: fixtures.appendingPathComponent("answers/riding.json"))
+    var raw = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    var card = try #require(raw["card"] as? [String: Any])
+    var ride = try #require(card["ride"] as? [String: Any])
+    (ride["board"], ride["arrive"]) = ("2026-08-27T15:45:00Z", "2026-08-27T16:05:00Z")
+    (card["ride"], card["staleAt"], card["nextChangeAt"]) = (ride, "2026-08-27T16:10:00Z", nil)
+    (raw["card"], raw["asOf"], raw["refreshAt"]) = (card, "2026-08-27T15:50:00Z", nil)
+    return try NextAnswer.decode(JSONSerialization.data(withJSONObject: raw))
+}
+
+@Test func aRideAcrossMidnightStaysUntilItHasArrived() throws {
+    let a = try rideAcrossMidnight()
+    let on = try #require(parseISODate("2026-08-27T16:03:00Z"))
+    let over = try #require(parseISODate("2026-08-27T16:20:00Z"))
+    func face(_ t: Date) -> WidgetFace { .of(paired: true, mode: .timetable, answer: a, error: nil, offline: nil, now: t) }
+    #expect(face(on).headline == L("Off at %@ %@", "UTown", campusTime(try #require(a.card?.ride).arriveAt)))
+    #expect(!Spoken.summary(a, now: on).contains(L("These times are old")))
+    #expect(CardShown.of(a, now: on) == .asked(a.asked))
+    guard
+        case .plain(_, old: false) = NowShows.of(
+            nearby: false, answer: a, old: a.isPast(at: on), onPlan: true, paired: true, error: nil, loading: false, day: nil, now: on)
+    else {
+        Issue.record("the ride left Now at midnight")
+        return
+    }
+    #expect(face(over.addingTimeInterval(-1)).headline != L("Loading…"))
+    #expect(face(over).headline == L("Loading…"))
+    #expect(CardShown.of(a, now: over) == CardShown.none)
+    let said = try #require(a.saidAt)
+    #expect(WidgetTiming.redraws(a, now: said, until: said.addingTimeInterval(6 * 3_600)).contains(over.addingTimeInterval(1)))
+}
+
 @Test func anEveningsCardIsRedrawnAndAskedForAgainJustAfterMidnight() throws {
     let data = try Data(contentsOf: fixtures.appendingPathComponent("answers/sgt-midnight.json"))
     var raw = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])

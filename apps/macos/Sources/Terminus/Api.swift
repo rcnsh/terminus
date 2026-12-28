@@ -270,14 +270,18 @@ struct NextAnswer: Decodable {
     }
     var staleAt: Date? { card?.staleAt.flatMap(parseISODate) }
 
-    func fromEarlierDay(at now: Date) -> Bool {
-        asOf.flatMap(parseISODate).map { OfflineDay.sgtDate($0) < OfflineDay.sgtDate(now) } ?? false
+    var goneAt: Date? {
+        guard let midnight = asOf.flatMap(parseISODate).flatMap(OfflineDay.midnight) else { return nil }
+        let off = card?.phase == "riding" ? card?.ride.flatMap { parseISODate($0.arrive) } : nil
+        return max(midnight, off?.addingTimeInterval(OfflineDay.classGrace) ?? midnight)
     }
+
+    func fromEarlierDay(at now: Date) -> Bool { goneAt.map { now >= $0 } ?? false }
 
     func isOld(at now: Date) -> Bool { card == nil || staleAt.map { now >= $0 } ?? false || fromEarlierDay(at: now) }
 
     var wentOldAt: Date? {
-        [staleAt, asOf.flatMap(parseISODate).flatMap(OfflineDay.midnight)].compactMap { $0 }.min()
+        [staleAt, goneAt].compactMap { $0 }.min()
     }
 
     var isClassPlan: Bool { card?.kind == "class" }

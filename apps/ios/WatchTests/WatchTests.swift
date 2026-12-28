@@ -228,6 +228,22 @@ func nextGoldens() -> [String] {
         #expect(Glance.of(paired: true, answer: a, error: nil, now: first) == empty)
     }
 
+    @Test func aRideAcrossMidnightStaysUntilItHasArrived() throws {
+        let data = try Data(contentsOf: fixtures.appendingPathComponent("answers/riding.json"))
+        var raw = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var card = try #require(raw["card"] as? [String: Any])
+        var ride = try #require(card["ride"] as? [String: Any])
+        (ride["board"], ride["arrive"]) = ("2026-08-27T15:45:00Z", "2026-08-27T16:05:00Z")
+        (card["ride"], card["staleAt"], card["nextChangeAt"]) = (ride, "2026-08-27T16:10:00Z", nil)
+        (raw["card"], raw["asOf"], raw["refreshAt"]) = (card, "2026-08-27T15:50:00Z", nil)
+        let a = try NextAnswer.decode(JSONSerialization.data(withJSONObject: raw))
+        let empty = Glance.of(paired: true, answer: nil, error: nil, now: .now)
+        let on = try #require(parseISODate("2026-08-27T16:03:00Z"))
+        #expect(Glance.of(paired: true, answer: a, error: nil, now: on).svc == a.card?.ride?.svc)
+        #expect(Glance.relevance(paired: true, answer: a, now: on) == 1)
+        #expect(Glance.of(paired: true, answer: a, error: nil, now: on.addingTimeInterval(17 * 60)) == empty)
+    }
+
     @Test func theSmartStackWantsItNearLeaving() throws {
         let (a, now) = try golden("class-bus")
         #expect(Glance.relevance(paired: true, answer: a, now: now) == 0.8)

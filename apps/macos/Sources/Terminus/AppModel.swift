@@ -274,8 +274,11 @@ final class AppModel {
     }
 
     func untilOld(at now: Date) -> TimeInterval {
-        [plan?.staleAt, shown?.staleAt, day?.answeredAt?.addingTimeInterval(Self.listOldS), OfflineDay.midnight(after: now)]
-            .compactMap { $0?.timeIntervalSince(now) }.filter { $0 > 0 }.map { $0 + 0.1 }.reduce(30, min)
+        [
+            plan?.wentOldAt, shown?.wentOldAt, plan?.goneAt, shown?.goneAt, day?.answeredAt?.addingTimeInterval(Self.listOldS),
+            OfflineDay.midnight(after: now),
+        ]
+        .compactMap { $0?.timeIntervalSince(now) }.filter { $0 > 0 }.map { $0 + 0.1 }.reduce(30, min)
     }
 
     nonisolated static let listOldS: TimeInterval = 15 * 60

@@ -273,6 +273,25 @@ extension TokenStoreTests {
     #expect(AnswerDetail.alerts(a, old: true) == (nil, nil))
 }
 
+@MainActor @Test func aRideAcrossMidnightStaysUntilItHasArrived() throws {
+    let data = try golden("riding")
+    var raw = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    var card = try #require(raw["card"] as? [String: Any])
+    var ride = try #require(card["ride"] as? [String: Any])
+    (ride["board"], ride["arrive"]) = ("2026-08-27T15:45:00Z", "2026-08-27T16:05:00Z")
+    (card["ride"], card["staleAt"], card["nextChangeAt"]) = (ride, "2026-08-27T16:10:00Z", nil)
+    (raw["card"], raw["asOf"], raw["refreshAt"]) = (card, "2026-08-27T15:50:00Z", nil)
+    let app = AppModel(snapshot: true)
+    app.answers = [.plan: try JSONDecoder().decode(NextAnswer.self, from: JSONSerialization.data(withJSONObject: raw))]
+    let on = try #require(parseISODate("2026-08-27T16:03:00Z"))
+    app.forgetEarlierDays(now: on)
+    #expect(app.plan?.isOld(at: on) == false)
+    let over = try #require(parseISODate("2026-08-27T16:20:00Z"))
+    #expect(app.untilOld(at: over.addingTimeInterval(-5)) < 6)
+    app.forgetEarlierDays(now: over)
+    #expect(app.plan == nil)
+}
+
 @MainActor @Test func anEarlierDaysFavouriteIsNotShownThoughThePlanIsTodays() throws {
     let app = AppModel(snapshot: true)
     let tomorrows = String(decoding: try golden("class-bus"), as: UTF8.self).replacingOccurrences(of: "2026-08-27", with: "2026-08-28")
