@@ -150,7 +150,7 @@ test('the cron refreshes the calendar, and warns only when even the fetched one 
   };
   globalThis.fetch = sources({ cal: nusmods });
   await runCron(env, july);
-  assert.equal(sent.length, 1, 'mid-July 2027, the bundled calendar running out on 23 August and NUSMods without 2027/2028: warned');
+  assert.equal(sent.length, 1, 'mid-July 2027, the bundled calendar running out on 8 August and NUSMods without 2027/2028: warned');
   assert.match(sent[0].text, /fetches the calendar itself every week/);
 
   useCalendar(null);

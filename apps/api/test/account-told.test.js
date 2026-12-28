@@ -5,7 +5,7 @@ import { KNOWN, LIMITS, world } from './_form.mjs';
 import { MAILS_PER_DAY } from '../src/accounts/mailshare.ts';
 
 const NEW = 'newcomer@u.nus.edu';
-const SECTION = 'ADR 0038, “When who has an account can be told”';
+const SECTION = 'ADR 0038, “Accepted limitations”';
 const MOMENT_AGO = 'an email was sent to that address a moment ago; wait a minute and try again';
 
 const BUSY = 'sign-in is busy, try again in a minute';
