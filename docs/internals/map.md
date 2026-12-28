@@ -258,7 +258,8 @@ would sometimes jump to the far side. It saves the stops and lines
 with the day. If a deploy changes a line's fingerprint, later samples
 of that service keep GPS but lose `along` so replay cannot place them
 on the wrong road. These records also supply the
-[headway measurements](answers.md) and [arrival model](eta-model.md).
+[headway measurements](answers.md#where-the-gaps-come-from) and
+[arrival scores](../operations/analytics.md#arrival-time-accuracy-eta).
 
 At close, write a non-empty recording to R2 as
 `timelapse/YYYY-MM-DD.json.gz`, then clear the alarm and storage.

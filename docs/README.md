@@ -40,5 +40,4 @@ the Worker](architecture.md). You can do both without a feed key.
 ## Check the evidence
 
 - [Observed feed behaviour](reports/feed-observations.md) documents what the upstream services actually return.
-- [Arrival-time model](internals/eta-model.md) explains the shadow predictions. [Backtest results](reports/eta-backtest.md) show how they compare with NUS.
 - [Performance measurements](reports/performance/README.md) include the original baseline, the corrected comparison and the measured paths.

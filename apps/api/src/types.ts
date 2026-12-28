@@ -52,7 +52,6 @@ export interface Env {
   TIMELAPSE?: DurableObjectNamespace;
   FEED_GATE?: DurableObjectNamespace;
   TIMELAPSE_ENABLED?: string;
-  ETA_MODEL?: string;
 }
 
 export type Quality = 'live' | 'scheduled' | 'ended' | 'stale' | 'unknown';

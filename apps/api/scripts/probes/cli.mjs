@@ -19,5 +19,5 @@ export function cli(script, USAGE, args = process.argv.slice(2)) {
     if (stray.length) usage(`unknown or repeated: ${stray.join(' ')}`);
     return args.length ? args : fallback;
   };
-  return { args, usage, opt, services };
+  return { usage, opt, services };
 }
