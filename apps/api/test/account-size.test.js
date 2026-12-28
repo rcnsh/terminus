@@ -194,10 +194,13 @@ test('an account with no email pairs only so many watches', async () => {
   for (let i = 0; i < MAX_WATCHES; i++) assert.equal((await redeem(await code()))[0], 200, `watch ${i + 1}`);
   const live = await code();
   const wrong = [400, 'that code is wrong or has expired'];
-  assert.deepEqual(await redeem(live), [409, 'this account already has 5 watches; add an email to it to pair another']);
+  assert.deepEqual(await redeem(live), [
+    409,
+    'this account already has 5 watches; sign out on one you no longer use, or add an email and pair them all again',
+  ]);
   assert.deepEqual(await redeem(live, { ...watch, 'accept-language': 'zh-CN' }), [
     409,
-    '这个账户已经有 5 块手表；给账户添加邮箱后才能再配对',
+    '这个账户已经有 5 块手表；请在不再使用的手表上退出登录，或添加邮箱后重新配对所有手表',
   ]);
   assert.deepEqual(await redeem(live, { 'x-terminus-client': 'ios/3.13.0' }), wrong, 'anything but a watch learns nothing');
   assert.deepEqual(await redeem(live === '222222' ? '333333' : '222222'), wrong);

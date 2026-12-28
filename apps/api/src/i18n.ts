@@ -279,7 +279,8 @@ const en = {
   noteTooLong: ((n: number) => `keep the note under ${n} characters`) as Fn<[number]>,
   tooManyOnce: ((n: number) => `up to ${n} one-off trips at a time`) as Fn<[number]>,
   tooManyKeys: ((n: number) => `you can have ${n} keys; revoke one first`) as Fn<[number]>,
-  tooManyWatches: ((n: number) => `this account already has ${n} watches; add an email to it to pair another`) as Fn<[number]>,
+  tooManyWatches: ((n: number) =>
+    `this account already has ${n} watches; sign out on one you no longer use, or add an email and pair them all again`) as Fn<[number]>,
   needsKey: ((site: string) => `this needs an API key: create one at ${site}/account and send it as x-api-key`) as Fn<[string]>,
   signalKinds: ((kinds: string) => `kind is one of ${kinds}`) as Fn<[string]>,
 
@@ -602,7 +603,7 @@ const zh: Msgs = {
   noteTooLong: (n) => `说明请少于 ${n} 个字符`,
   tooManyOnce: (n) => `一次最多 ${n} 个单次行程`,
   tooManyKeys: (n) => `最多只能有 ${n} 个密钥，请先停用一个`,
-  tooManyWatches: (n) => `这个账户已经有 ${n} 块手表；给账户添加邮箱后才能再配对`,
+  tooManyWatches: (n) => `这个账户已经有 ${n} 块手表；请在不再使用的手表上退出登录，或添加邮箱后重新配对所有手表`,
   needsKey: (site) => `这需要 API 密钥：在 ${site}/account 创建，并以 x-api-key 发送`,
   signalKinds: (kinds) => `kind 必须是以下之一：${kinds}`,
 
