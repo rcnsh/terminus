@@ -32,7 +32,6 @@ import {
   isAsking,
   isCopy,
   isLeaving,
-  isSameAccount,
   noteKeptDate,
   nameKeptAccount,
   onOtherAccount,
@@ -44,6 +43,26 @@ import {
   startTiming,
   t,
 } from '/account/dom.js';
+import {
+  accountNow,
+  confirmAccount,
+  dropAccount,
+  endCheck,
+  isAccountNow,
+  isConfirmed,
+  isDrawnForAnother,
+  isStranger,
+  isUnsure,
+  me,
+  movedOn,
+  noteAccount,
+  noteDrawn,
+  onAccountDropped,
+  shownWho,
+  startCheck,
+  stillAsking,
+  whileOn,
+} from '/account/active-account.js';
 import { Card, InSky, Message, Report, Say, signal, todayOld, todayTurnsAt, useRedrawAt } from '/account/preview.js';
 import { fromEarlierDay, isStale, midnightAfter } from '/account/freshness.js';
 import { JourneySkeleton, named } from '/account/journey.js';
@@ -54,12 +73,10 @@ import {
   campusRefused,
   lists,
   loadCampus,
-  forgetProfile,
-  freeProfile,
-  holdProfile,
   loadProfile,
   profile,
   reloadProfile,
+  sayLate,
   toast,
   toastText,
   walkSpeed,
@@ -127,9 +144,7 @@ const PLAN = { kind: 'plan' };
 const target = store(PLAN);
 const places = store([]);
 profile.subscribe((p) => p && places.set(p.places.map(({ key, label }) => ({ key, label }))));
-const me = store(null);
-let isLive = false;
-me.subscribe((m) => (m && !isLive ? nameKeptAccount : showAccountOf)(m));
+me.subscribe((m) => (m && !isConfirmed() ? nameKeptAccount : showAccountOf)(m));
 const keepPins = () => {
   const p = profile.get();
   const account = pinAccount.get();
@@ -263,18 +278,12 @@ const headersAt = (at) => ({
   ...(navigator.serviceWorker?.controller ? { 'x-terminus-asked': String(at) } : {}),
 });
 
-const stillAsking = () => {
-  const [account, check] = [accounts, checks];
-  return () => account === accounts && check === checks;
-};
-const movedOn = () => new Error('the account changed');
-
 async function read(path, early = undefined) {
   const at = stamp();
   const named = early ? null : accountNamed();
   const isStill = stillAsking();
   const res = await send(path, { asked: early, credentials: 'same-origin', headers: headersAt(at) });
-  if (res.status === 401 && named === null && isLive && accountNamed()) return read(path);
+  if (res.status === 401 && named === null && isConfirmed() && accountNamed()) return read(path);
   if (res.status === 401 && !isStill()) throw movedOn();
   if (res.status === 401) stopTabs();
   if (res.status === 401) await signedOut();
@@ -286,9 +295,9 @@ async function read(path, early = undefined) {
 }
 
 async function get(path, early = undefined) {
-  const account = accounts;
+  const account = accountNow();
   const { isNamed, ...answer } = await read(path, early);
-  if (account !== accounts) throw movedOn();
+  if (!isAccountNow(account)) throw movedOn();
   const wasNamed = accountNamed() !== null;
   nameKeptAccount({ accountTag: answer.owner });
   if (!wasNamed && accountNamed()) drawAdded();
@@ -410,7 +419,7 @@ function stopFollowing() {
 
 async function refresh({ timed = false, back = false, launch = false } = {}) {
   if (timed && pending && !back) return;
-  if (!launch && !isLive) askWho().catch(() => {});
+  if (!launch && !isConfirmed()) askWho().catch(() => {});
   if (!launch) for (const metric of CARD_WAITS) dropTiming(metric);
   pending++;
   try {
@@ -711,10 +720,10 @@ function drawKeptDay(copy) {
 
 async function drawKept() {
   const to = target.get();
-  const account = accounts;
+  const account = accountNow();
   await beginPressed(() => accountChanged({ isHeard: false }));
   const [who, ...copies] = await Promise.all([kept('/api/me', '', { ignoreSearch: true }), keptCard(to), kept('/api/me/day', keptQuery())]);
-  if (account !== accounts || unsureFrom !== null || isLive) return;
+  if (!isAccountNow(account) || isUnsure() || isConfirmed()) return;
   const isUnclear = isWho(who?.data) && who.data.accountTag && !who.data.email && !who.owner;
   if (isWho(who?.data)) nowGuessed(who.data);
   else {
@@ -723,18 +732,18 @@ async function drawKept() {
   }
   const [known, list] = copies.map((copy) => (isTheirs(copy) ? copy : null));
   if (!isUnclear) await readPressed([known, list]);
-  if (account !== accounts) return;
+  if (!isAccountNow(account)) return;
   drawKnown(to, usableCard(to, known), known);
   drawKeptDay(list);
 }
 
 async function drawSeen() {
   const to = target.get();
-  const account = accounts;
+  const account = accountNow();
   const shown = seen.get(seenKey(to));
   if (usableCard(to, shown)) return drawKnown(to, shown.data, shown);
   const copy = await keptCard(to);
-  if (account === accounts) drawKnown(to, isTheirs(copy) ? usableCard(to, copy) : null, copy);
+  if (isAccountNow(account)) drawKnown(to, isTheirs(copy) ? usableCard(to, copy) : null, copy);
 }
 
 function drawKnown(to, known, copy) {
@@ -888,7 +897,6 @@ function pullTab() {
 }
 const pullable = () => tab.get() === 'now' || tab.get() === 'nearby' || (tab.get() === 'buses' && Boolean(busesModule.get()?.pullRefresh));
 
-let accounts = 0;
 const pressAnswers = new Map();
 
 const planToday = () => (day.get()?.date === today() ? day.get() : null);
@@ -911,8 +919,6 @@ function dropUntrue() {
 }
 
 const ACCOUNT_WAIT_MS = 4_000;
-let checks = 0;
-let checked = 0;
 
 async function whoNow() {
   const mark = await markNow();
@@ -924,56 +930,30 @@ async function whoNow() {
 }
 
 const isWho = (who) => who?.email !== undefined;
-const isSameOrGrown = (was, who, isOnlyChange) =>
-  Boolean(was && who) && (was.accountTag && who.accountTag ? was.accountTag === who.accountTag : isGrown(was, who, isOnlyChange));
-const isGrown = (was, who, isOnlyChange) => Boolean(who.email) && (was.email ? was.email === who.email : isOnlyChange);
-
-const people = new Map();
-let isUnvouched = false;
-const noteDrawn = (owner) => void (isUnvouched ||= !owner && !isLive && !me.get()?.email);
-const shownWho = () => me.get() ?? (accountNamed() && { accountTag: accountNamed() });
-const isDrawnForAnother = (who) => (shownWho() ? !isSameAccount(shownWho(), who) : isUnvouched && Boolean(who.accountTag));
-
-let unsureFrom = null;
-let lateWords = null;
-
-function sayLate(account, say) {
-  if (isStranger(account)) return;
-  say();
-  lateWords = { account, said: toastText.get() };
-}
 
 function nowGuessed(who) {
-  people.set(accounts, who);
-  me.set(who);
+  noteAccount(who);
   drawAdded();
 }
 
 function nowKnown({ who, mark }) {
-  people.set(accounts, who);
-  if (lateWords && !isSamePerson(lateWords.account) && toastText.get() === lateWords.said) toastText.set(null);
-  lateWords = null;
-  const wasLive = isLive;
-  isLive = true;
-  me.set(who);
+  const wasConfirmed = isConfirmed();
+  confirmAccount(who);
   drawAdded();
   claimAdded();
   keepPressed(mark);
-  if (!wasLive && !push.get().on) setupPush();
+  if (!wasConfirmed && !push.get().on) setupPush();
 }
 
-const isSamePerson = (account) => [...people].every(([at, who]) => at <= account || isSameOrGrown(people.get(account), who, false));
-const isStranger = (account) => account !== accounts && !isSamePerson(account);
-
 async function askWho() {
-  if (isLive || unsureFrom !== null) return;
-  const mine = checks;
+  if (isConfirmed() || isUnsure()) return;
+  const isStill = stillAsking();
   const found = await askMe();
-  if (mine !== checks || isLive) return;
+  if (!isStill() || isConfirmed()) return;
   if (found.isKept) return me.get() || isDrawnForAnother(found.who) ? undefined : nowGuessed(found.who);
   if (!isDrawnForAnother(found.who)) return nowKnown(found);
   const hadProfile = profile.get() !== null;
-  forgetAccount();
+  dropAccount();
   nowKnown(found);
   showAgain(hadProfile);
 }
@@ -981,34 +961,26 @@ async function askWho() {
 let whoReads = 0;
 async function askWhoAgain() {
   const mine = ++whoReads;
-  if (!isLive || !me.get()?.accountTag || unsureFrom !== null) return;
+  if (!isConfirmed() || !me.get()?.accountTag || isUnsure()) return;
   const isStill = stillAsking();
   try {
     const { data: who, cached } = await read('/api/me');
     if (mine !== whoReads || !isStill() || cached !== null || !isWho(who)) return;
-    if (!isSameAccount(me.get(), who)) return void accountChanged({ isHeard: false });
-    people.set(accounts, who);
-    me.set(who);
+    if (isDrawnForAnother(who)) return void accountChanged({ isHeard: false });
+    noteAccount(who);
     claimAdded();
   } catch {}
 }
 
 async function accountChanged({ isHeard = true } = {}) {
-  const mine = ++checks;
-  const isOnlyChange = isHeard && checked === mine - 1;
-  unsureFrom ??= stamp();
+  const check = startCheck({ isHeard, stamp });
   holdPressed();
-  holdProfile();
   meAsked = null;
   const { isSignedOut, found } = await whoNow();
-  if (mine !== checks) return;
-  checked = mine;
-  const isSame = isSameOrGrown(shownWho(), found?.who, isOnlyChange);
-  if (isSame && !isOnlyChange) dropPressedSince(unsureFrom);
-  unsureFrom = null;
-  freeProfile();
   const hadProfile = profile.get() !== null;
-  if (!isSame) forgetAccount();
+  const ended = endCheck(check, found?.who);
+  if (!ended) return;
+  if (ended.unseenSince !== null) dropPressedSince(ended.unseenSince);
   if (isSignedOut) return isLeaving() ? undefined : signedOut().catch(() => {});
   if (found) nowKnown(found);
   await showAgain(hadProfile);
@@ -1022,14 +994,13 @@ function showAgain(hadProfile) {
 }
 
 const shownAccountLeft = (_, isNews = false) => {
-  const isChecking = unsureFrom !== null;
+  const isChecking = isUnsure();
   if (isChecking && !isNews) return;
   if (isChecking || me.get() || meAsked) accountChanged({ isHeard: false });
   else askWho().catch(() => {});
 };
 
-function forgetAccount() {
-  const left = accounts++;
+onAccountDropped(() => {
   generation++;
   fetchedFor = null;
   stopFollowing();
@@ -1040,16 +1011,13 @@ function forgetAccount() {
   dropUntrue();
   lastPlan = null;
   target.set(PLAN);
-  isLive = isUnvouched = false;
   meAsked = null;
-  me.set(null);
   nearbyAsked++;
   nearbyAt = 0;
   nearby.set({ loading: true });
   nearbyUpdated.set('');
   nearbyFinding.set(false);
   if (settings.get().status !== 'loading') settings.set({ status: 'idle', mod: null });
-  forgetProfile((say) => sayLate(left, say));
   places.set([]);
   unsavedAdded = null;
   added.set([]);
@@ -1059,7 +1027,7 @@ function forgetAccount() {
   card.set({ text: t('Checking…'), loading: true });
   updated.set('');
   banner.set(null);
-}
+});
 
 function takeAnswer(to, a, from) {
   const key = seenKey(to);
@@ -1072,14 +1040,14 @@ function takeAnswer(to, a, from) {
 async function outcomeOf(asked, one = null) {
   const from = one?.n ?? stamp();
   const to = one ? PLAN : target.get();
-  const account = accounts;
+  const account = accountNow();
   const { a, err } = await asked.then(
     (answer) => ({ a: answer }),
     (failure) => ({ err: failure }),
   );
   const isTaken = !err || err.replied === true;
   const isOver = one !== null && one.date !== today();
-  if (account !== accounts) {
+  if (!isAccountNow(account)) {
     if (!one || isStranger(account)) return 'stranger';
     if (isTaken || isOver || !isStillLost(one, planToday())) return 'gone';
     sayLate(account, () => sayLost(one));
@@ -1244,7 +1212,7 @@ async function showTab(event) {
 let areStopped = false;
 const signedOut = () => leaveForSignIn().finally(() => areStopped && !isLeaving() && location.reload());
 function stopTabs() {
-  if (isLive || areStopped) return;
+  if (isConfirmed() || areStopped) return;
   areStopped = true;
   window.removeEventListener('hashchange', showTab);
   switches++;
@@ -1282,11 +1250,11 @@ async function openSettings() {
   }
   if (s.status === 'loading') return;
   settings.set({ status: 'loading', mod: null });
-  const account = accounts;
-  const wasLive = isLive;
+  const account = accountNow();
+  const wasConfirmed = isConfirmed();
   try {
     await askWho();
-    if (wasLive) askWhoAgain();
+    if (wasConfirmed) askWhoAgain();
     const isHeld = profile.get() !== null;
     if (isHeld) reloadProfile().catch(() => {});
     const [mod, pages] = await Promise.all([
@@ -1295,12 +1263,12 @@ async function openSettings() {
       isHeld ? null : loadProfile(),
       loadCampus(),
     ]);
-    if (account !== accounts || !me.get()) throw new Error('the account changed');
+    if (!isAccountNow(account) || !me.get()) throw movedOn();
     settings.set({ status: 'ready', mod, pages });
     if (shared) pages.importOffer.set(shared);
     shared = null;
   } catch (err) {
-    const isAnother = account !== accounts;
+    const isAnother = !isAccountNow(account);
     settings.set({ status: isAnother || err.message === 'signed out' ? 'idle' : 'failed', mod: null });
     if (isAnother && tab.get() === 'settings') openSettings();
   }
@@ -1315,17 +1283,11 @@ function sharedLink() {
 const pushable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const reminder = t('5 min before you leave');
 const push = store({ on: false, text: reminder, button: true });
-let pushAccount = accounts;
+let pushAccount = accountNow();
 me.subscribe((who) => {
   if (isStranger(pushAccount)) push.set({ on: false, text: reminder, button: true });
-  if (who) pushAccount = accounts;
+  if (who) pushAccount = accountNow();
 });
-
-async function whileOn(account, asked) {
-  const answer = await asked;
-  if (account !== accounts) throw new Error('the account changed');
-  return answer;
-}
 
 function b64urlBytes(s) {
   const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4));
@@ -1377,7 +1339,7 @@ async function setupPush() {
     });
   let on = false;
   if (perm === 'granted') {
-    const account = accounts;
+    const account = accountNow();
     try {
       const reg = await navigator.serviceWorker.ready;
       if ((await whileOn(account, reg.pushManager.getSubscription())) && isPushOurs()) {
@@ -1385,13 +1347,13 @@ async function setupPush() {
         on = true;
       }
     } catch {}
-    if (account !== accounts || turn !== pushTurn) return;
+    if (!isAccountNow(account) || turn !== pushTurn) return;
   }
   push.set({ on, text: reminder, button: true });
 }
 
 async function togglePush() {
-  const account = accounts;
+  const account = accountNow();
   pushTurn++;
   try {
     if (push.get().on) {
@@ -1408,7 +1370,7 @@ async function togglePush() {
       });
     }
   } catch (err) {
-    if (account !== accounts) return;
+    if (!isAccountNow(account)) return;
     push.set({
       on: false,
       text:
@@ -1738,7 +1700,7 @@ function CardFoot() {
   return html`
     <div class="card-foot">
       <div class="updated hint">${looking && when === t('Updating…') ? '' : when}${looking && html`<${Finding} after=${when !== '' && when !== t('Updating…')} />`}</div>
-      <${Report} key=${`${accounts} ${JSON.stringify(to)}`} answer=${c.a ?? null} anonymous=${who?.anonymous === true} email=${who?.email ?? null} />
+      <${Report} key=${`${accountNow()} ${JSON.stringify(to)}`} answer=${c.a ?? null} anonymous=${who?.anonymous === true} email=${who?.email ?? null} />
     </div>
   `;
 }
@@ -1807,7 +1769,7 @@ function GoLater() {
     e.preventDefault();
     const { date } = days[day];
     const where = to.kind === 'place' ? { place: to.key } : { to: to.to, label: to.label };
-    const account = accounts;
+    const account = accountNow();
     setSendingFor(account);
     try {
       const from = stamp();
@@ -1821,7 +1783,7 @@ function GoLater() {
       if (day === 1) toast(t('Planned for tomorrow at {0}', time));
       else if (day > 1) toast(t('Planned for {0} at {1}', WEEKDAYS_LONG()[days[day].weekday], time));
     } catch (err) {
-      if (account !== accounts) return;
+      if (!isAccountNow(account)) return;
       setMsg((err.status && err.message) || t("Couldn't add it. Check your connection."));
       setTries((n) => n + 1);
     } finally {
@@ -1870,7 +1832,7 @@ function GoLater() {
             focusSoon(() => document.getElementById('go-later'));
           }}
         >${t('Cancel')}</button>
-        <button type="submit" class="btn small accent" disabled=${sendingFor === accounts}>${t('Plan it')}</button>
+        <button type="submit" class="btn small accent" disabled=${sendingFor === accountNow()}>${t('Plan it')}</button>
       </div>
     </form>
   `;
@@ -2269,7 +2231,7 @@ async function start() {
   } catch (err) {
     if (err.message === 'signed out') return;
   }
-  if (!isLive) setupPush();
+  if (!isConfirmed()) setupPush();
   if (tab.get() === null) showTab();
   await first;
   document.addEventListener('visibilitychange', () => mapAheadSoon());

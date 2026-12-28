@@ -6,6 +6,7 @@ import { useLang, web } from './_web.mjs';
 import { CAMPUS } from './_campus.mjs';
 
 const P = await web('account/profile.js');
+const A = await web('account/active-account.js');
 useLang('en');
 
 const realNow = Date.now;
@@ -377,7 +378,7 @@ test('the account changes while a save is on its way: its late answer is not the
     s.answers.push(() => new Promise((ok) => (land = ok)));
     P.edit(longer);
     await until(() => s.puts.length === 1);
-    P.forgetProfile();
+    A.dropAccount();
     assert.equal(P.profile.get(), null);
     land(json(profileReply(s.doc), 200, { etag: '"9"' }));
     await settled();
@@ -392,7 +393,7 @@ test('the account changes while a save is on its way: its late answer is not the
 test('the account changes with an edit not yet sent: it is never sent as the new account’s, and that is said', () =>
   withServer(async (s) => {
     P.edit(longer, { run: true });
-    P.forgetProfile();
+    A.dropAccount();
     assert.equal(P.toastText.get()?.text, 'Not saved. Check your connection.');
     await P.loadProfile();
     tick(5_000);
@@ -422,7 +423,7 @@ for (const [name, answer, words] of [
       );
       P.edit(longer);
       await until(() => s.puts.length === 1);
-      P.forgetProfile();
+      A.dropAccount();
       assert.equal(P.toastText.get(), null);
       land();
       await settled();
@@ -432,21 +433,24 @@ for (const [name, answer, words] of [
 
 test('a change made while the page asks who is signed in waits: sent for the same person, never for another', () =>
   withServer(async (s) => {
-    P.holdProfile();
+    const [first, second] = ['first', 'second'].map((accountTag) => ({ accountTag, email: null }));
+    A.confirmAccount(first);
+    const check = () => A.startCheck({ isHeard: true, stamp: () => 1 });
+    const same = check();
     P.edit(longer);
     await settled();
     assert.deepEqual(s.asked, []);
-    P.freeProfile();
+    A.endCheck(same, first);
     await until(s.saved);
     assert.equal(s.puts.length, 1);
-    P.holdProfile();
+    const other = check();
     P.edit(longer);
     const waiting = P.saveNow((p) => (p.homeWalkMin += 1));
     await settled();
-    const said = [];
-    P.forgetProfile((say) => said.push(say));
-    P.freeProfile();
+    A.endCheck(other, second);
+    assert.equal(P.toastText.get()?.error, true);
+    A.confirmAccount(second);
     await assert.rejects(waiting, { isMoved: true });
     await settled();
-    assert.deepEqual([s.puts.length, said.length > 0, P.toastText.get()?.error ?? false], [1, true, false]);
+    assert.deepEqual([s.puts.length, P.toastText.get()], [1, null]);
   }));

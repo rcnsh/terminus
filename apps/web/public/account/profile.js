@@ -1,5 +1,6 @@
 import { html, store, useStore } from '../assets/ui.js';
 import { api, apiTagged, dropTiming, endTiming, serverNow, setClockPref, sgtDate, startTiming, t, unreadable } from './dom.js';
+import { accountNow, applyLate, isAccountNow, isUnsure, movedOn, onAccountDropped, untilSure } from './active-account.js';
 
 export const profile = store(null);
 profile.subscribe((p) => p && setClockPref(p.clock));
@@ -71,23 +72,14 @@ const onSaved = new WeakMap();
 let savingTimer = null;
 let savingToast = null;
 let edits = 0;
-let accounts = 0;
-let held = null;
-let letGo = null;
 
-export const holdProfile = () => void (held ??= new Promise((done) => (letGo = done)));
-export function freeProfile() {
-  letGo?.();
-  held = letGo = null;
-}
-
-const moved = (isSaved) => Object.assign(new Error('the account changed'), { isMoved: true, isSaved });
+const moved = (isSaved) => movedOn({ isMoved: true, isSaved });
 
 async function askFor(account, opts, path = '/api/me/profile') {
-  if (held) await held;
-  if (account !== accounts) throw moved(false);
+  if (isUnsure()) await untilSure();
+  if (!isAccountNow(account)) throw moved(false);
   const reply = await apiTagged(path, opts);
-  if (account !== accounts) throw moved(opts?.method === 'PUT');
+  if (!isAccountNow(account)) throw moved(opts?.method === 'PUT');
   return reply;
 }
 
@@ -151,10 +143,15 @@ export function startProfile(doc, etag) {
 
 const sayNotSaved = (err) => sayLost(err?.status ? t('Not saved. {0}', err.message) : t('Not saved. Check your connection.'));
 
-export function forgetProfile(sayLate = (say) => say()) {
+export const sayLate = (account, say) =>
+  applyLate(account, () => {
+    say();
+    const said = toastText.get();
+    return () => toastText.get() === said && toastText.set(null);
+  });
+
+onAccountDropped((left) => {
   const isLost = Boolean(saveTimer || pending.length);
-  if (sending) sending.sayLate = sayLate;
-  accounts++;
   edits++;
   clearTimeout(saveTimer);
   saveTimer = confirmed = sending = importing = null;
@@ -162,11 +159,11 @@ export function forgetProfile(sayLate = (say) => say()) {
   saidEnough();
   profile.set(null);
   lastImport.set(null);
-  if (isLost) sayLate(sayNotSaved);
-}
+  if (isLost) sayLate(left, sayNotSaved);
+});
 
 export async function loadProfile() {
-  profile.set(loaded(await askFor(accounts)));
+  profile.set(loaded(await askFor(accountNow())));
   return profile.get();
 }
 
@@ -175,7 +172,7 @@ const busy = () => Boolean(saveTimer || sending || pending.length || importing);
 export async function reloadProfile() {
   if (busy()) return;
   const mine = edits;
-  const r = await askFor(accounts);
+  const r = await askFor(accountNow());
   if (!busy() && mine === edits) profile.set(loaded(r));
 }
 
@@ -238,7 +235,7 @@ async function savedAfterAll(account, sent) {
 
 async function isLateLost({ sent, wasOnline }, err) {
   if (err.isMoved) return !err.isSaved;
-  return !(sent && mayHaveSaved(err, wasOnline) && (await savedAfterAll(accounts, sent)));
+  return !(sent && mayHaveSaved(err, wasOnline) && (await savedAfterAll(accountNow(), sent)));
 }
 
 function sendSave() {
@@ -247,7 +244,7 @@ function sendSave() {
   pending = [];
   let waiting = false;
   const batch = { changes };
-  const account = accounts;
+  const account = accountNow();
   sayIfSlow(changes);
   batch.done = (async () => {
     try {
@@ -260,7 +257,7 @@ function sendSave() {
         try {
           saved = await putProfile(account, sent, confirmed.etag);
         } catch (err) {
-          if (account !== accounts) throw err;
+          if (!isAccountNow(account)) throw err;
           const isOutdated = err.status === 412 && !err.isOtherAccount && tries < SAVE_TRIES;
           if (isOutdated) confirmed = null;
           else if (mayHaveSaved(err, wasOnline)) saved = await savedAfterAll(account, sent);
@@ -277,8 +274,8 @@ function sendSave() {
       for (const change of changes) onSaved.get(change)?.();
       return saved;
     } catch (err) {
-      if (account !== accounts) {
-        if (await isLateLost(batch, err)) batch.sayLate(() => sayNotSaved(err));
+      if (!isAccountNow(account)) {
+        if (await isLateLost(batch, err)) sayLate(account, () => sayNotSaved(err));
         throw moved();
       }
       dropTiming('profile_save');
@@ -290,7 +287,7 @@ function sendSave() {
       if (!waiting && changes.some((c) => !awaited.has(c) || keeping.has(c))) sayNotSaved(err);
       throw err;
     } finally {
-      if (account === accounts) sending = null;
+      if (isAccountNow(account)) sending = null;
       if (!saveTimer && !waiting) sendSave().catch(() => {});
     }
   })();
@@ -315,11 +312,11 @@ const mayWork = (err) => !err.status || err.status === 429 || err.status >= 500;
 export async function saveNow(mine) {
   clearTimeout(saveTimer);
   saveTimer = null;
-  const account = accounts;
+  const account = accountNow();
   awaited.add(mine);
   record(mine);
   for (;;) {
-    if (account !== accounts) throw moved();
+    if (!isAccountNow(account)) throw moved();
     if (sending?.changes.includes(mine)) return sending.done;
     if (sending) await sending.done.catch(() => {});
     else if (importing) await importing.catch(() => {});
@@ -330,7 +327,7 @@ export async function saveNow(mine) {
 export async function importTimetable(share) {
   clearTimeout(saveTimer);
   saveTimer = null;
-  const account = accounts;
+  const account = accountNow();
   while (importing) await importing.catch(() => {});
   sendSave().catch(() => {});
   while (sending) await sending.done.catch(() => {});
@@ -344,7 +341,7 @@ export async function importTimetable(share) {
       const listed = data.unresolved ?? [];
       return { ...data, unresolved: listed };
     } finally {
-      if (account === accounts) importing = null;
+      if (isAccountNow(account)) importing = null;
       if (!saveTimer) sendSave().catch(() => {});
     }
   })();
