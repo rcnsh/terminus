@@ -56,7 +56,7 @@ import sh.rcn.terminus.ServerClock
 import sh.rcn.terminus.widget.clock
 
 @Composable
-internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable () -> Unit = {}) {
+internal fun JourneyCard(answer: NextAnswer, journey: Journey, failed: Boolean, lead: @Composable () -> Unit = {}) {
     val now by
         produceState(ServerClock.now(), answer.leaveAtMs, journey.boardAtMs) {
             while (true) {
@@ -65,7 +65,7 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable
                 delay(if (soonest != null && soonest - value < 150_000) 1_000 else 15_000)
             }
         }
-    Steps(answer, journey, now, lead)
+    Steps(answer, journey, now, JourneyText.saysLive(journey, failed), lead)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     listOfNotNull(answer.leaveNote, answer.card?.estimate)
         .takeIf { it.isNotEmpty() }
@@ -84,7 +84,7 @@ internal fun JourneyCard(answer: NextAnswer, journey: Journey, lead: @Composable
 }
 
 @Composable
-private fun Steps(answer: NextAnswer, journey: Journey, now: Long, lead: @Composable () -> Unit) {
+private fun Steps(answer: NextAnswer, journey: Journey, now: Long, live: Boolean, lead: @Composable () -> Unit) {
     val late = answer.leaveLate
     SkyHead {
         lead()
@@ -98,7 +98,7 @@ private fun Steps(answer: NextAnswer, journey: Journey, now: Long, lead: @Compos
                 ?.let {
                     Text(it, color = if (late) MaterialTheme.colorScheme.error else muted, modifier = Modifier.weight(1f, fill = false))
                 }
-            if (journey.live) Pill(stringResource(R.string.journey_live), goodColor())
+            if (live) Pill(stringResource(R.string.journey_live), goodColor())
             if (!answer.isClassPlan) answer.card?.crowd?.let { Pill(it, muted) }
         }
     }

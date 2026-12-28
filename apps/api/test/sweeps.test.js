@@ -83,7 +83,7 @@ const ROWS = {
   'old trip outcomes': {
     table: 'trip_outcomes',
     add: (i, old) =>
-      `(user_id, trip_key, day, outcome, at) ${upTo(i)} SELECT 'u' || i, '${old}', 'd', 'skipped', ${NOW - 35 * DAY} ${old ? '- 1' : ''} FROM k`,
+      `(user_id, trip_key, day, outcome, at) ${upTo(i)} SELECT 'u' || i, '${old}', 'd', 'skipped', ${Date.parse(`${sgtDate(NOW - 35 * DAY)}T00:00:00+08:00`)} ${old ? '- 1' : ''} FROM k`,
   },
   'old reports': {
     table: 'feedback',

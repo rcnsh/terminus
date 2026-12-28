@@ -347,6 +347,17 @@ private let farM = 200.0
         XCTAssertTrue(NearbyShared.placed)
     }
 
+    func testTheOpenBoardsAreAskedForAgainWhenTheLanguageChanges() async {
+        gps.held = fix()
+        await nearby.load()
+        nearby.languageChanged()
+        await FakeServer.until("asked again") { sent(Self.nearbyLine).count == 2 }
+        nearby.onScreen = false
+        nearby.languageChanged()
+        await FakeServer.quiet(for: 0.15)
+        assertSent([0, 0], on: Self.nearbyLine, "only while they are open")
+    }
+
     func testLeavingTheTabDropsTheSecond() async {
         await nearby.load()
         nearby.onScreen = false

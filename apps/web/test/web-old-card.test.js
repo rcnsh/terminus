@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { $, CARD, DAY, NINE, cardText, drawn, foot, minutes, openApp, setNow } from './_app.mjs';
+import { $, CARD, DAY, NINE, cardText, drawn, everyHalfMinute, foot, minutes, openApp, setNow } from './_app.mjs';
 import { pass } from './_clock.mjs';
 import { useLang, web } from './_web.mjs';
 
@@ -132,6 +132,23 @@ for (const name of ['riding-there', 'home', 'arrived'])
     }
     setNow(NINE);
   });
+
+test('a card says Live only until a refresh fails', async () => {
+  setNow(NINE);
+  const app = await openApp();
+  await app.day()[0].answer(DAY);
+  await app.next()[0].answer(fixture('class-late'));
+  const saysLive = () => Boolean($('#tab-now .tag.live'));
+  assert.equal(saysLive(), true);
+  await everyHalfMinute();
+  await app
+    .next()
+    .at(-1)
+    .answer(fixture('class-late'), { headers: { 'x-terminus-cached': String(NINE) } });
+  assert.equal(isOldCard(), false);
+  assert.match(cardText(), /09:06/);
+  assert.equal(saysLive(), false);
+});
 
 test('the held place goes when the answer fails', async () => {
   setNow(NINE + minutes(20));

@@ -48,7 +48,7 @@ struct Glance: Equatable {
                 g.paid = bus.paid
                 g.under = L("from %@", bus.stop) + " " + bus.board
                 let failed = error != nil && error != WidgetFace.updating
-                g.sure = !j.live ? "~" : failed ? nil : L("Live")
+                g.sure = !j.live ? "~" : JourneyText.saysLive(j, failed: failed) ? L("Live") : nil
             } else {
                 g.under = j.arriveText
             }

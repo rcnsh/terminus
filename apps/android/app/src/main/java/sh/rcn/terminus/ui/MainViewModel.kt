@@ -325,6 +325,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun leftTab() = dropSecondAsks()
 
+    private var nearbyOpen = false
+
+    fun nearbyShown(on: Boolean) {
+        nearbyOpen = on
+    }
+
     private val answeredAt = mutableMapOf<Target, Long>()
     private val order = AnswerOrder<Target>()
 
@@ -771,6 +777,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         forgetFailedPair()
         if (dayJobLang != L.header()) dayJob?.cancel()
         load(restart = true, waiting = false)
+        if (nearbyOpen) loadNearby(restart = true, waiting = false)
         if (_state.value.target != Target.Plan) loadDay()
         if (_state.value.destinations.isNotEmpty() || destinationsLoad.loading) loadDestinations()
     }

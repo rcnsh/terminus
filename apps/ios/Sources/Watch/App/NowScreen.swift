@@ -123,9 +123,10 @@ struct CardHead: View {
                 LeaveHead(answer: a, journey: j, now: now)
                 let under = [JourneyText.by(a, j, now: now), j.slack].compactMap { $0 }.joined(separator: " · ")
                 if !under.isEmpty { Text(under).font(.footnote).foregroundStyle(a.leaveLate ? inks.late : inks.muted) }
-                if j.live || (!a.isClassPlan && a.card?.crowd != nil) {
+                let live = JourneyText.saysLive(j, failed: model.error != nil && model.error != WidgetFace.updating)
+                if live || (!a.isClassPlan && a.card?.crowd != nil) {
                     HStack(spacing: 6) {
-                        if j.live {
+                        if live {
                             HStack(spacing: 3) {
                                 Circle().fill(inks.good).frame(width: 5, height: 5)
                                 SkyPill(text: L("Live"), color: inks.good)

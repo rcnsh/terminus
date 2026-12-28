@@ -14,6 +14,7 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
@@ -32,6 +33,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -263,7 +265,14 @@ private fun Long.color() = Color(this.toInt())
 
 private fun box(b: DoubleArray) = BoundingBox(west = b[0], south = b[1], east = b[2], north = b[3])
 
+internal fun creditLift(height: Int, top: Int, inset: Int, sheet: Int, room: Int): Int =
+    (sheet - inset).coerceIn(0, (height - top - inset - room).coerceAtLeast(0))
+
+private val CREDIT_ROOM = 56.dp
+private val CREDIT_BESIDE_LOGO = 280.dp
+
 private class MapCover(framing: MutableState<String?>) {
+    var height by mutableIntStateOf(0)
     var top by mutableIntStateOf(0)
     var sheet by mutableIntStateOf(0)
     var left by mutableIntStateOf(0)
@@ -439,7 +448,6 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
     val cover = remember { MapCover(framing) }
     val floats = Widths.floatingSheet(LocalWindowDp.current)
     val density = LocalDensity.current
-    var height by remember { mutableIntStateOf(0) }
     val sheets = remember { OpenSheets() }
     val open = sheets.follow(ui)
     val sliding = updateTransition(open, label = "sheet")
@@ -451,7 +459,7 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
             cover.floatTop = 0
         }
     }
-    Box(Modifier.fillMaxSize().onSizeChanged { height = it.height }) {
+    Box(Modifier.fillMaxSize().onSizeChanged { cover.height = it.height }) {
         when {
             campus != null && style != null ->
                 CampusMapView(ui, campus, style, dark, actions, recentre, cover) {
@@ -503,7 +511,7 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
                                 }
                         else Modifier.outOfReach(!open).fillMaxWidth().onSizeChanged { if (sheets.open) cover.sheet = it.height }
                     ) {
-                        val room = with(density) { (height - cover.top).toDp() } - FLOAT_GAP * 2 - bottomInset
+                        val room = with(density) { (cover.height - cover.top).toDp() } - FLOAT_GAP * 2 - bottomInset
                         CompositionLocalProvider(
                             LocalSheetRoom provides if (floats) room.coerceAtLeast(120.dp) else null,
                             LocalSheetInset provides if (floats) 0.dp else bottomInset,
@@ -811,17 +819,31 @@ private fun CampusMapView(
             },
         overlay = {
             val covered = with(density) { PaddingValues(start = cover.left.toDp(), bottom = cover.inset.toDp()) }
-            Box(
+            BoxWithConstraints(
                 Modifier.fillMaxSize()
                     .padding(covered)
                     .consumeWindowInsets(covered)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .padding(MapOverlay.Spacing)
             ) {
-                MaplibreLogo(Modifier.align(Alignment.BottomStart))
-                Column(Modifier.align(Alignment.BottomEnd), horizontalAlignment = Alignment.End) {
-                    aboveCredit()
-                    ExpandingAttributionButton()
+                val stacked = maxWidth < CREDIT_BESIDE_LOGO
+                val room = with(density) { CREDIT_ROOM.roundToPx() }
+                val lift by
+                    animateIntAsState(
+                        creditLift(cover.height, cover.top, cover.inset, cover.sheet, room),
+                        tween(SHEET_IN_MS, easing = SHEET_EASING),
+                        label = "credit",
+                    )
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().offset { IntOffset(0, -lift) },
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    if (!stacked) MaplibreLogo()
+                    Column(Modifier.weight(1f).padding(start = 8.dp), horizontalAlignment = Alignment.End) {
+                        aboveCredit()
+                        if (stacked) MaplibreLogo(Modifier.padding(bottom = 8.dp))
+                        ExpandingAttributionButton()
+                    }
                 }
             }
         },

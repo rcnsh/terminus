@@ -33,7 +33,10 @@ final class NearbyTabModel {
         answeredAt = nil
     }
 
-    func languageChanged() { answeredAt = nil }
+    func languageChanged() {
+        answeredAt = nil
+        if onScreen { Task { await load(restart: true, waiting: false) } }
+    }
 
     func locationChanged() { answeredAt = nil }
 

@@ -72,8 +72,10 @@ object OfflineDay {
                 null,
             )
         val starts = L.s(R.string.starts_at, clock(item.startsAtMs))
-        if (p.step == Step.OnBus || p.step == Step.NoLeave)
-            return Lines(starts, item.title ?: item.label, item.line?.takeIf { p.step == Step.OnBus })
+        val title = item.title ?: item.label
+        if (p.step == Step.NoLeave) return Lines(starts, title, null)
+        val head = "$title · $starts"
+        if (p.step == Step.OnBus) return Lines(head, item.line ?: title, null)
         val at = item.leaveAtMs
         val big =
             if (p.step == Step.LeaveBy && at != null) L.s(R.string.leave_by, L.s(R.string.approx, clock(at))) else L.s(R.string.leave_now)
@@ -81,7 +83,7 @@ object OfflineDay {
             item.svc?.let { L.s(R.string.svc_from, JourneyText.service(it, item.paid), item.leaveStop ?: item.fromName.orEmpty()) }
                 ?: at?.let { L.s(R.string.walk) }
         return Lines(
-            "${item.title ?: item.label} · $starts",
+            head,
             big,
             how?.replaceFirstChar { it.titlecase() },
         )

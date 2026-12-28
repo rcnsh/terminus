@@ -17,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,10 @@ internal fun NearbyScreen(state: UiState, vm: MainViewModel, insets: PaddingValu
     val location = rememberLocationAsk {
         asking = false
         vm.loadNearby(restart = true)
+    }
+    DisposableEffect(vm) {
+        vm.nearbyShown(true)
+        onDispose { vm.nearbyShown(false) }
     }
     LaunchedEffect(Unit) {
         if (asking) {

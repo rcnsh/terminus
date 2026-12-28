@@ -164,7 +164,7 @@ internal data class Face(
                     when {
                         bus == null -> null
                         !journey.live -> Pill(L.s(R.string.buses_scheduled), false)
-                        failed -> null
+                        !JourneyText.saysLive(journey, failed) -> null
                         else -> Pill(L.s(R.string.journey_live), true)
                     },
                 leg = leg,

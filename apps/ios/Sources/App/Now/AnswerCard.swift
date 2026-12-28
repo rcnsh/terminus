@@ -37,7 +37,7 @@ struct NowHead: View {
             case .journey(let a, let j):
                 VStack(alignment: .leading, spacing: 4) {
                     CardLead(answer: a, now: now).arrives(3)
-                    JourneyTop(answer: a, journey: j, now: now)
+                    JourneyTop(answer: a, journey: j, now: now, live: JourneyText.saysLive(j, failed: AppModel.shared.lastLoadFailed))
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spokenCard(a, now: now, withLead: true))
