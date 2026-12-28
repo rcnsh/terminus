@@ -199,7 +199,11 @@ test('each kind names a field once, within what Analytics Engine keeps', () => {
 
 test('the queries reading the rows are the same, byte for byte', async () => {
   const asked = [];
-  const fetchImpl = async (_url, init) => (asked.push(init.body), new Response(JSON.stringify({ data: [] })));
+  const fetchImpl = async (_url, { body }) => {
+    asked.push(body);
+    const data = body.includes('AS fatal') ? ['0a1b2c3d4e5f', 'a0b1c2d3e4f5'].map((fingerprint) => ({ fingerprint })) : [];
+    return Response.json({ data });
+  };
   const now = Date.parse('2026-10-20T04:00:00Z');
   await adminStats({ KV: makeKV(), ANALYTICS_TOKEN: 't', CF_ACCOUNT_ID: 'a' }, now, fetchImpl);
   await predictionsFor({ ANALYTICS_TOKEN: 't', CF_ACCOUNT_ID: 'a' }, '2026-10-19', now, fetchImpl);

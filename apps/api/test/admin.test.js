@@ -180,15 +180,41 @@ test('each listed crash has the message and stack of its newest report, and its 
   );
   const { message, stack } = COL.apperror;
   const newest = `argMax(${message}, timestamp) AS message, argMax(${stack}, timestamp) AS stack`;
-  const { appErrors } = await analyticsOf((body) => {
+  const asked = [];
+  const answer = (textsOf) => (body) => {
     if (!body.includes(`${COL.apperror.fingerprint} AS fingerprint`)) return [];
     if (body.includes('AS version')) return versions;
-    return body.includes(newest) ? all : all.map(({ message: _m, stack: _s, ...r }) => r);
-  });
+    if (!body.includes('AS stack')) return all.map(({ message: _m, stack: _s, ...r }) => r);
+    assert.ok(body.includes(newest));
+    asked.push(/ IN \((.*)\)/.exec(body)[1]);
+    return textsOf(body);
+  };
+  const { appErrors } = await analyticsOf(answer((body) => all.filter((e) => body.includes(`'${e.fingerprint}'`))));
+  const listed = all.slice(0, 25);
   assert.deepEqual(
     appErrors.map((e) => [e.message, e.stack, e.n, e.versions.length]),
-    all.slice(0, 25).map((e) => [e.message, e.stack, Number(e.n), 30]),
+    listed.map((e) => [e.message, e.stack, Number(e.n), 30]),
   );
+  assert.deepEqual(asked, [listed.map((e) => `'${e.fingerprint}'`).join(', ')]);
+
+  const failing = answer(() => {
+    throw new Error('Analytics Engine is busy');
+  });
+  const without = await analyticsOf(failing);
+  assert.deepEqual(
+    without.appErrors.map((e) => [e.message, e.stack, e.n, e.versions.length]),
+    listed.map((e) => ['', '', Number(e.n), 30]),
+  );
+
+  asked.length = 0;
+  all[0].fingerprint = "x') OR ('1' = '1";
+  assert.equal((await analyticsOf(answer(() => []))).appErrors.length, 25);
+  assert.deepEqual(asked, [
+    listed
+      .slice(1)
+      .map((e) => `'${e.fingerprint}'`)
+      .join(', '),
+  ]);
 });
 
 test('the old ways in past the 100 rows listed are added up by kind, so none disappears', async () => {
@@ -203,7 +229,11 @@ test('the old ways in past the 100 rows listed are added up by kind, so none dis
     return ['path', 'address'].map((what) => ({
       what,
       n: String(rows.filter((r) => r.what === what).reduce((t, r) => t + Number(r.n), 0)),
-      last,
+      last: rows
+        .filter((r) => r.what === what)
+        .map((r) => r.last)
+        .sort()
+        .at(-1),
     }));
   };
   const cut = await analyticsOf(ask(rowsOf(103)));
@@ -212,6 +242,9 @@ test('the old ways in past the 100 rows listed are added up by kind, so none dis
     { what: 'path', n: 30, last: null },
     { what: 'address', n: 2, last },
   ]);
+  const later = rowsOf(103);
+  later[101].last = '2026-10-20 11:00:00';
+  assert.equal((await analyticsOf(ask(later))).legacyUnlisted[0].last, '2026-10-20 11:00:00', 'newer than every listed row');
   const whole = await analyticsOf(ask(rowsOf(99)));
   assert.equal(whole.legacy.length, 100);
   assert.deepEqual(whole.legacyUnlisted, []);

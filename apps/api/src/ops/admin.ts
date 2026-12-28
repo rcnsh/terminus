@@ -213,8 +213,8 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
 const SG_DAY = `formatDateTime(timestamp, '%Y-%m-%d', 'Asia/Singapore')`;
 
 const CRASHES_SHOWN = 25;
-const CRASH_ROWS = 2_000;
-const CRASH_VERSION_ROWS = 10_000;
+const CRASH_ROWS = 10_000;
+const FINGERPRINT = /^[0-9a-f]{1,32}$/;
 const LEGACY_SHOWN = 100;
 
 async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch): Promise<Record<string, unknown> | null> {
@@ -261,9 +261,8 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
            WHERE timestamp > NOW() - INTERVAL '31' DAY AND ${act.kind} = 'active' GROUP BY day, scope, name ORDER BY day`),
         sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.version} AS version, ${crash.os} AS os, SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror'
-           GROUP BY fingerprint, version, os ORDER BY n DESC LIMIT ${CRASH_VERSION_ROWS}`),
+           GROUP BY fingerprint, version, os ORDER BY n DESC LIMIT ${CRASH_ROWS}`),
         sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.platform} AS platform, ${crash.type} AS type,
-                  argMax(${crash.message}, timestamp) AS message, argMax(${crash.stack}, timestamp) AS stack,
                   SUM(_sample_interval) AS n, SUM(_sample_interval * ${crash.fatal}) AS fatal, max(timestamp) AS last FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror'
            GROUP BY fingerprint, platform, type ORDER BY n DESC LIMIT ${CRASH_ROWS}`),
@@ -289,6 +288,13 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
       ]),
     ]);
     const crashes = undismissed(appErrorTotals, dismissed);
+    const listed = crashes.slice(0, CRASHES_SHOWN);
+    const prints = listed.map((e) => String(e.fingerprint)).filter((f) => FINGERPRINT.test(f));
+    const texts = prints.length
+      ? await sql(`SELECT ${crash.fingerprint} AS fingerprint, argMax(${crash.message}, timestamp) AS message, argMax(${crash.stack}, timestamp) AS stack FROM ${dataset}
+           WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror' AND ${crash.fingerprint} IN ('${prints.join("', '")}')
+           GROUP BY fingerprint`).catch(() => [])
+      : [];
     const oldWays = legacy.slice(0, LEGACY_SHOWN);
     return {
       daily,
@@ -296,7 +302,7 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
       errors: [...cronErrors, ...routeErrors].sort((a, b) => Number(b.n) - Number(a.n)),
       timelapse,
       active,
-      appErrors: crashes.slice(0, CRASHES_SHOWN).map((e) => crashDetails(e, appErrorVersions)),
+      appErrors: listed.map((e) => crashDetails(e, texts, appErrorVersions)),
       appErrorsUnlisted: crashesByPlatform(crashes.slice(CRASHES_SHOWN)),
       legacy: oldWays,
       legacyUnlisted: legacy.length > LEGACY_SHOWN ? unlistedLegacy(legacyTotals, oldWays) : [],
@@ -318,13 +324,18 @@ export function nextTook(rows: Record<string, unknown>[]): { p50: number; p95: n
   return { p50: Math.round(p50), p95: Math.round(p95), n };
 }
 
-function crashDetails(total: Record<string, unknown>, versions: Record<string, unknown>[]): Record<string, unknown> {
+function crashDetails(
+  total: Record<string, unknown>,
+  texts: Record<string, unknown>[],
+  versions: Record<string, unknown>[],
+): Record<string, unknown> {
+  const text = texts.find((t) => t.fingerprint === total.fingerprint);
   return {
     fingerprint: String(total.fingerprint),
     platform: String(total.platform),
     type: String(total.type),
-    message: String(total.message ?? ''),
-    stack: String(total.stack ?? ''),
+    message: String(text?.message ?? ''),
+    stack: String(text?.stack ?? ''),
     n: Number(total.n),
     fatal: Number(total.fatal),
     last: String(total.last),
@@ -355,7 +366,8 @@ function unlistedLegacy(
     .map((t) => {
       const shown = listed.filter((r) => r.what === t.what);
       const n = Number(t.n) - shown.reduce((sum, r) => sum + Number(r.n), 0);
-      return { what: String(t.what), n, last: shown.length ? null : String(t.last) };
+      const newer = shown.every((r) => aeTime(r.last) < aeTime(t.last));
+      return { what: String(t.what), n, last: newer ? String(t.last) : null };
     })
     .filter((r) => r.n > 0);
 }
@@ -390,7 +402,7 @@ export async function handleDismissCrash(req: Request, env: Env, nowMs: number):
   if (!(await isOperator(env, req, nowMs))) return json({ error: 'not found' }, 404);
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405, { allow: 'POST' });
   const b = (await req.json().catch(() => null)) as { fingerprint?: unknown } | null;
-  const fingerprint = typeof b?.fingerprint === 'string' && /^[0-9a-f]{1,32}$/.test(b.fingerprint) ? b.fingerprint : null;
+  const fingerprint = typeof b?.fingerprint === 'string' && FINGERPRINT.test(b.fingerprint) ? b.fingerprint : null;
   if (!fingerprint) return json({ error: 'fingerprint must be a crash report fingerprint' }, 400);
   const kept = Object.entries(await dismissedCrashes(env)).filter(([, at]) => nowMs - at < DISMISSED_KEEP_MS);
   await env.KV.put(DISMISSED_KEY, JSON.stringify(Object.fromEntries([...kept, [fingerprint, nowMs]])));
