@@ -401,6 +401,24 @@ private func broken(_ status: Int) -> ApiError { ApiError(status: status, messag
         #expect(setup.classes.map(\.to) == ["UTOWN"] && setup.saveState == Self.classChanged)
     }
 
+    @Test(arguments: [["endMin": 720], ["weeks": [1, 3, 5]], ["to": "COM3"]] as [[String: any Sendable]])
+    func removingAClassAlreadyRemovedElsewhereIsNotConfusedWithItsTwin(_ apart: [String: any Sendable]) async throws {
+        for removed in [true, false] {
+            let account = Account()
+            let twin = lab("UTOWN").merging(apart) { $1 }
+            await account.start("manual", [lab("UTOWN"), twin])
+            let setup = try settings(account, version: nil)
+            setup.setPace("fast")
+            await setup.flush()
+            let seen = try #require(setup.classes.first)
+            await account.start("manual", removed ? [twin] : [lab("UTOWN").merging(["endMin": 730]) { $1 }, twin])
+            await account.changedElsewhere()
+            setup.removeClass(seen)
+            await setup.flush()
+            #expect(setup.classes.count == (removed ? 1 : 2) && setup.saveState == (removed ? nil : Self.classChanged))
+        }
+    }
+
     @Test func removingAClassAlreadyRemovedElsewhereSaysNothing() async throws {
         let account = Account()
         let (setup, seen) = try await withALab(account)

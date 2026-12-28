@@ -709,9 +709,14 @@ final class SetupModel {
     }
 
     func removeClass(_ c: Class) {
+        let others = classes.filter { $0.list == c.list && $0.index != c.index }
         let changed: @Sendable ([String: Any]) -> Bool = {
-            let list = Self.classes(c, in: $0)
-            return Self.find(c, in: list) == nil && list.contains { Self.sameSlot(c, $0) }
+            var list = Self.classes(c, in: $0)
+            guard Self.find(c, in: list) == nil else { return false }
+            for other in others {
+                if let i = Self.find(other, in: list) ?? Self.findMoved(other, in: list) { list.remove(at: i) }
+            }
+            return list.contains { Self.sameSlot(c, $0) }
         }
         edit(misses: changed) {
             var list = Self.classes(c, in: $0)
