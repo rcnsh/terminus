@@ -69,7 +69,7 @@ export function Page({ id, title, children, nodes, onBack, shown, leaving, sky =
   `;
   return html`
     <section
-      class=${leaving ? 'settings-page leaving' : 'settings-page'}
+      class=${leaving ? `settings-page leaving${leaving.forward ? '' : ' back'}` : 'settings-page'}
       style=${leaving ? { top: `${leaving.shift}px` } : undefined}
       data-page=${id}
       aria-labelledby=${`page-${id}`}
@@ -1477,15 +1477,22 @@ const ABOUT_LINKS = () => [
   { title: t('Get the apps'), href: '/' },
   { title: t('Status'), href: '/status' },
   { title: t('Privacy'), href: '/privacy' },
-  { title: t('API docs'), href: '/docs' },
   { title: t('Source code'), href: 'https://github.com/rcnsh/terminus' },
-  { title: t('Map data'), href: 'https://www.openstreetmap.org/copyright', where: 'openstreetmap.org' },
-  {
-    title: t('NUS Acceptable Use Policy'),
-    href: 'https://nus.edu.sg/registrar/docs/info/registration-guides/aup-form.pdf',
-    where: 'nus.edu.sg',
-  },
 ];
+
+const SOURCES = () => [
+  { title: t('NUS shuttle feed'), what: t('Shuttle bus times') },
+  {
+    title: 'LTA DataMall',
+    what: t('Public bus times · Singapore Open Data Licence'),
+    href: 'https://datamall.lta.gov.sg/content/datamall/en/SingaporeOpenDataLicence.html',
+  },
+  { title: 'OpenStreetMap', what: t('Map and walking routes · Open Database License'), href: 'https://www.openstreetmap.org/copyright' },
+  { title: 'NUSMods', what: t('Your timetable'), href: 'https://nusmods.com' },
+];
+
+const AWAY = 'M7 17 17 7M8 7h9v9';
+const DEEPER = 'm9 6 6 6-6 6';
 
 function ErrorReports() {
   const reports = globalThis.terminusErrorReports;
@@ -1500,29 +1507,53 @@ function ErrorReports() {
   `;
 }
 
-export function About() {
+export function About({ sourcesHref, onSources }) {
+  const open = (e) => {
+    e.preventDefault();
+    onSources();
+  };
   return html`
     <div class="trips">
       <div class="about-text">
         <div class="about-head"><img src="/assets/mark.svg" alt="" /><strong>terminus</strong></div>
         <p>${t('terminus tells you which NUS shuttle bus to catch, from which stop, and when to leave, from your NUSMods timetable.')}</p>
-        <p class="hint">${t("terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA's for public buses. Walking routes and the map use data from OpenStreetMap contributors.")}</p>
+        <p class="hint">${t("terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA DataMall's for public buses. Walking routes and the map use data from OpenStreetMap contributors.")}</p>
       </div>
       <section class="trips-group">
         <h3 class="eyebrow" id="about-links">${t('More')}</h3>
         <nav class="settings-list card about-links" aria-labelledby="about-links">
-          ${ABOUT_LINKS().map(({ title, href, where }) => {
+          ${ABOUT_LINKS().map(({ title, href }) => {
             const away = href.startsWith('https:');
-            const shown = where ?? (away ? href.replace('https://', '') : location.host + href.replace(/\/$/, ''));
             return html`<a class="settings-row" href=${href} key=${href} rel=${away ? 'noopener' : undefined}>
-              <span class="row-text"><span class="row-title">${title}</span><span class="row-sum">${shown}</span></span>
-              <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d=${away ? 'M7 17 17 7M8 7h9v9' : 'm9 6 6 6-6 6'} /></svg>
+              <span class="row-text"><span class="row-title">${title}</span></span>
+              <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d=${away ? AWAY : DEEPER} /></svg>
             </a>`;
           })}
+          <a class="settings-row" href=${sourcesHref} onClick=${open}>
+            <span class="row-text"><span class="row-title">${t('Data sources')}</span></span>
+            <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d=${DEEPER} /></svg>
+          </a>
         </nav>
-        <p class="hint group-hint">${t('Use terminus in line with the NUS Acceptable Use Policy for IT Resources.')}</p>
       </section>
     </div>
+  `;
+}
+
+export function Sources() {
+  return html`
+    <section class="trips-group">
+      <div class="settings-list card about-links">
+        ${SOURCES().map(({ title, what, href }) => {
+          const text = html`<span class="row-text"><span class="row-title">${title}</span><span class="row-sum">${what}</span></span>`;
+          return href
+            ? html`<a class="settings-row" href=${href} key=${title} rel="noopener">
+                ${text}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d=${AWAY} /></svg>
+              </a>`
+            : html`<div class="settings-row plain" key=${title}>${text}</div>`;
+        })}
+      </div>
+      <${Rich} as="p" class="hint group-hint" text=${t('Use terminus in line with the <a href="https://nus.edu.sg/registrar/docs/info/registration-guides/aup-form.pdf">NUS Acceptable Use Policy for IT Resources</a>.')} />
+    </section>
   `;
 }
 

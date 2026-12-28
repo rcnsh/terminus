@@ -1,0 +1,20 @@
+[
+  {
+    "name": "MapLibre Native",
+    "licence": "BSD 2-Clause License",
+    "file": "maplibre-native.txt",
+    "url": "https://github.com/maplibre/maplibre-native"
+  },
+  {
+    "name": "Protomaps Basemaps",
+    "licence": "BSD 3-Clause License",
+    "file": "protomaps.txt",
+    "url": "https://github.com/protomaps/basemaps"
+  },
+  {
+    "name": "Noto Sans",
+    "licence": "SIL Open Font License 1.1",
+    "file": "noto-sans.txt",
+    "url": "https://github.com/notofonts/noto-cjk"
+  }
+]

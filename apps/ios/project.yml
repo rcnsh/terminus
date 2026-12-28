@@ -52,6 +52,9 @@ targets:
       - path: ../../fixtures/setup
         type: folder
         buildPhase: resources
+      - path: ../../licences/shared
+        type: folder
+        buildPhase: resources
       - path: Support
         includes: ["*.lproj/**"]
     dependencies:

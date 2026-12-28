@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: key
         run: |
-          echo "key=android-passed-${{ hashFiles('apps/android/**', '!apps/android/store/**', 'fixtures/**', '!**/*.md', 'apps/api/data/stops.json', 'apps/api/data/shapes.json', 'apps/api/src/timings-contract.ts', '.github/workflows/android.yml', '.github/actions/passed/action.yml') }}" >> "$GITHUB_OUTPUT"
+          echo "key=android-passed-${{ hashFiles('apps/android/**', '!apps/android/store/**', 'fixtures/**', 'licences/**', '!**/*.md', 'apps/api/data/stops.json', 'apps/api/data/shapes.json', 'apps/api/src/timings-contract.ts', '.github/workflows/android.yml', '.github/actions/passed/action.yml') }}" >> "$GITHUB_OUTPUT"
       - id: passed
         uses: ./.github/actions/passed
         with:

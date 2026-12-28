@@ -81,7 +81,9 @@ android {
             signingConfig = signingConfigs.findByName("release")
         }
     }
-    sourceSets.getByName("main").assets.directories.add(rootDir.resolve("../../fixtures/setup").path)
+    for (dir in listOf("fixtures/setup", "licences/shared", "licences/android")) {
+        sourceSets.getByName("main").assets.directories.add(rootDir.resolve("../../$dir").path)
+    }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -211,6 +213,7 @@ dependencyLocking {
 
 tasks.withType<Test>().configureEach {
     inputs.dir(rootDir.resolve("../../fixtures")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("sharedFixtures")
+    inputs.dir(rootDir.resolve("../../licences")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("licences")
     inputs
         .file(rootDir.resolve("../api/src/timings-contract.ts"))
         .withPathSensitivity(PathSensitivity.RELATIVE)

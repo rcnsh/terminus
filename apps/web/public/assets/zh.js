@@ -356,10 +356,10 @@ window.TERMINUS_ZH = {
   "terminus checks NUS's shuttle feed every 15 minutes. When the feed is down, bus times may be missing, and leave-by times for classes are estimates, labelled as such. Outages are on NUS's side.":
     'terminus 每 15 分钟检查一次 NUS 的校园巴士数据。数据中断时，可能没有巴士时间，上课的出发时间是估计，并会标明。中断源于 NUS 一方。',
   'terminus is an independent student project, not affiliated with NUS.': 'terminus 是一个独立的学生项目，与 NUS 没有关联。',
-  "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA's for public buses.":
-    'terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 LTA。',
-  'terminus is an independent student project by <a href="https://rcn.sh">rcnsh</a>, not affiliated with NUS. Bus times come from NUS\'s shuttle feed, and LTA\'s for public buses. Walking routes and the map use data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.':
-    'terminus 是 <a href="https://rcn.sh">rcnsh</a> 的独立学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 LTA。步行路线和地图使用的数据 &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 贡献者。',
+  "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA DataMall's for public buses.":
+    'terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 LTA DataMall。',
+  'terminus is an independent student project by <a href="https://rcn.sh">rcnsh</a>, not affiliated with NUS. Bus times come from NUS\'s shuttle feed, and <a href="https://datamall.lta.gov.sg/content/datamall/en/SingaporeOpenDataLicence.html">LTA DataMall</a> for public buses. Walking routes and the map use data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.':
+    'terminus 是 <a href="https://rcn.sh">rcnsh</a> 的独立学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 <a href="https://datamall.lta.gov.sg/content/datamall/en/SingaporeOpenDataLicence.html">LTA DataMall</a>。步行路线和地图使用的数据 &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 贡献者。',
   '1 trip recorded.': '已记录 1 次行程。',
   '{0} trips recorded.': '已记录 {0} 次行程。',
   "Whether NUS's live bus feed is answering, and recent outages.": 'NUS 的实时巴士数据是否正常，以及最近的中断。',
@@ -450,7 +450,6 @@ window.TERMINUS_ZH = {
   'terminus tells you which NUS shuttle bus to catch, from which stop, and when to leave, from your NUSMods timetable.':
     'terminus 根据你的 NUSMods 课表，告诉你该搭哪一班 NUS 校园巴士、在哪个车站搭，以及什么时候出发。',
   'Get the apps': '下载应用',
-  'API docs': 'API 文档',
   'Source code': '源代码',
   'Enter a name': '请输入名称',
   'Enter the walk as a whole number from {0} to {1}.': '请输入 {0} 到 {1} 之间的整数分钟。',
@@ -542,12 +541,16 @@ window.TERMINUS_ZH = {
     '点“改用代码配对”。配对代码来自已登录的设备：进入“设置”，然后选“添加设备”。',
   'Signed in': '已登录',
   'Your data': '你的数据',
-  'Map data': '地图数据',
-  'NUS Acceptable Use Policy': 'NUS 可接受使用政策',
+  'Data sources': '数据来源',
+  'NUS shuttle feed': 'NUS 校园巴士数据',
+  'Shuttle bus times': '校园巴士时间',
+  'Public bus times · Singapore Open Data Licence': '公共巴士时间 · 新加坡开放数据许可证',
+  'Map and walking routes · Open Database License': '地图和步行路线 · 开放数据库许可证',
   'More': '更多',
-  "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA's for public buses. Walking routes and the map use data from OpenStreetMap contributors.":
-    'terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 LTA。步行路线和地图使用 OpenStreetMap 贡献者的数据。',
-  'Use terminus in line with the NUS Acceptable Use Policy for IT Resources.': '使用 terminus 时，请遵守 NUS 的 IT 资源可接受使用政策。',
+  "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA DataMall's for public buses. Walking routes and the map use data from OpenStreetMap contributors.":
+    'terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 LTA DataMall。步行路线和地图使用 OpenStreetMap 贡献者的数据。',
+  'Use terminus in line with the <a href="https://nus.edu.sg/registrar/docs/info/registration-guides/aup-form.pdf">NUS Acceptable Use Policy for IT Resources</a>.':
+    '使用 terminus 时，请遵守 <a href="https://nus.edu.sg/registrar/docs/info/registration-guides/aup-form.pdf">NUS 的 IT 资源可接受使用政策</a>。',
   'To UTown · starts 10:00': '去 UTown · 10:00 开始',
   'Leave in <span class="accent-small">6 min</span>': '<span class="accent-small">6 分钟</span>后出发',
   'Leave in <em>6 min</em>': '<em>6 分钟</em>后出发',

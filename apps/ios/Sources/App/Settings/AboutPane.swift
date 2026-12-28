@@ -25,14 +25,18 @@ struct SettingsAboutPane: View {
                 .fixedSize(horizontal: false, vertical: true)
             SettingsHint(
                 L(
-                    "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA's for public buses. Walking routes and the map use data from OpenStreetMap contributors."
+                    "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA DataMall's for public buses. Walking routes and the map use data from OpenStreetMap contributors."
                 ))
         }
         .padding(.horizontal, 4)
-        SettingsGroup(title: L("More"), hint: L("Use terminus in line with the NUS Acceptable Use Policy for IT Resources.")) {
+        SettingsGroup(title: L("More")) {
             ForEach(Array(links.enumerated()), id: \.offset) { i, link in
                 if i > 0 { GroupDivider() }
-                SettingLink(title: link.0, sub: link.2, away: true) { openInSafari(link.1) }
+                SettingLink(title: link.0, away: true) { openInSafari(link.1) }
+            }
+            GroupDivider()
+            SettingLink(title: L("Data sources"), id: "settings.sources") {
+                model.path.append(.sources)
             }
             GroupDivider()
             SettingLink(title: L("Licences"), id: "settings.licences") {
@@ -46,17 +50,13 @@ struct SettingsAboutPane: View {
         }
     }
 
-    private var links: [(String, String, String)] {
-        let host = Api.siteHost
+    private var links: [(String, String)] {
         let base = Api.linkBase
         return [
-            (L("Get the apps"), base, host),
-            (L("Status"), "\(base)/status", "\(host)/status"),
-            (L("Privacy"), "\(base)/privacy", "\(host)/privacy"),
-            (L("API docs"), "\(base)/docs", "\(host)/docs"),
-            (L("Source code"), "https://github.com/rcnsh/terminus", "github.com/rcnsh/terminus"),
-            (L("Map data"), "https://www.openstreetmap.org/copyright", "openstreetmap.org"),
-            (L("NUS Acceptable Use Policy"), "https://nus.edu.sg/registrar/docs/info/registration-guides/aup-form.pdf", "nus.edu.sg"),
+            (L("Get the apps"), base),
+            (L("Status"), "\(base)/status"),
+            (L("Privacy"), "\(base)/privacy"),
+            (L("Source code"), "https://github.com/rcnsh/terminus"),
         ]
     }
 
@@ -240,69 +240,57 @@ private func ago(_ at: Date, now: Date) -> String {
     return L("%@ d ago", String(s / 86_400))
 }
 
-struct SettingsLicencesPane: View {
+struct SettingsSourcesPane: View {
     var body: some View {
-        ForEach(Self.entries, id: \.name) { e in
-            SettingsGroup(title: e.name) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(verbatim: e.licence).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-                    Text(verbatim: e.notice).font(.footnote).foregroundStyle(Color.muted).textSelection(.enabled).fixedSize(
-                        horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 8) {
+            SettingsGroup {
+                ForEach(Array(DataSource.all.enumerated()), id: \.element.name) { i, source in
+                    if i > 0 { GroupDivider() }
+                    if let url = source.url {
+                        SettingLink(title: source.name, sub: source.what, away: true) { openInSafari(url) }
+                    } else {
+                        SettingRow(label: source.name, sub: source.what) { EmptyView() }
+                    }
                 }
-                .padding(16)
-                GroupDivider()
-                SettingLink(title: L("Licence in full"), sub: e.url.replacingOccurrences(of: "https://", with: ""), away: true) {
-                    openInSafari(e.url)
-                }
+            }
+            Text(DataSource.usePolicy).font(.footnote).foregroundStyle(Color.muted).tint(Color.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+        }
+    }
+}
+
+struct SettingsLicencesPane: View {
+    let model: SettingsModel
+    @State private var licences = Licence.all()
+
+    var body: some View {
+        SettingsGroup {
+            ForEach(Array(licences.enumerated()), id: \.element) { i, entry in
+                if i > 0 { GroupDivider() }
+                SettingLink(title: entry.name, sub: entry.licence) { model.path.append(.licence(entry)) }
             }
         }
     }
+}
 
-    struct Entry {
-        let name: String
-        let licence: String
-        let notice: String
-        let url: String
+struct SettingsLicencePane: View {
+    let entry: Licence
+    @State private var paragraphs: [String] = []
+
+    var body: some View {
+        SettingsGroup {
+            SettingLink(title: L("Website"), sub: entry.url.replacingOccurrences(of: "https://", with: ""), away: true) {
+                openInSafari(entry.url)
+            }
+        }
+        LazyVStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                Text(verbatim: paragraph).font(.footnote).foregroundStyle(Color.muted).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 4)
+        .onAppear { paragraphs = entry.paragraphs() }
     }
-
-    private static let bsdTerms = """
-        Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
-
-        * Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
-        * Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
-        """
-
-    private static let bsdDisclaimer = """
-        THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-        """
-
-    static let entries: [Entry] = [
-        Entry(
-            name: "MapLibre Native",
-            licence: "BSD 2-Clause License",
-            notice:
-                "Copyright (c) 2021 MapLibre contributors\nCopyright (c) 2018-2021 MapTiler.com\nCopyright (c) 2014-2020 Mapbox\n\n\(bsdTerms)\n\n\(bsdDisclaimer)",
-            url: "https://github.com/maplibre/maplibre-native/blob/main/LICENSE.md"
-        ),
-        Entry(
-            name: "Protomaps Basemaps",
-            licence: "BSD 3-Clause License",
-            notice:
-                "Copyright 2019-2023 Protomaps LLC, Kelso Cartography\n\n\(bsdTerms)\n* Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\n\(bsdDisclaimer)",
-            url: "https://github.com/protomaps/basemaps/blob/main/LICENSE.md"
-        ),
-        Entry(
-            name: "OpenStreetMap",
-            licence: "Open Data Commons Open Database License (ODbL)",
-            notice: "Map data, walking paths and route lines © OpenStreetMap contributors.",
-            url: "https://www.openstreetmap.org/copyright"
-        ),
-        Entry(
-            name: "Noto Sans",
-            licence: "SIL Open Font License 1.1",
-            notice:
-                "The map's lettering, Chinese included. Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. Copyright 2022 The Noto Project Authors.",
-            url: "https://openfontlicense.org"
-        ),
-    ]
 }

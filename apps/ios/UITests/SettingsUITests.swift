@@ -69,9 +69,14 @@ final class SettingsUITests: XCTestCase {
         shot("settings-\(tag)-10-about", app)
         app.swipeUp()
         shot("settings-\(tag)-10-about-more", app)
+        app.buttons["settings.sources"].tap()
+        sleep(1)
+        shot("settings-\(tag)-11-sources", app)
+        app.buttons["settings.back"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["settings.licences"].waitForExistence(timeout: 5))
         app.buttons["settings.licences"].tap()
         sleep(1)
-        shot("settings-\(tag)-11-licences", app)
+        shot("settings-\(tag)-12-licences", app)
     }
 
     func testEveryPageEnglishLight() { walk(lang: "en", theme: "light") }

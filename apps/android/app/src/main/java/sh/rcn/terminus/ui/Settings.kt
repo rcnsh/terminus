@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
@@ -128,6 +129,9 @@ internal enum class SettingsPage(val title: Int) {
     Account(R.string.heading_account),
     About(R.string.about),
     Feedback(R.string.send_feedback),
+    DataSources(R.string.data_sources),
+    Licences(R.string.licences),
+    Licence(R.string.licences),
 }
 
 @Composable
@@ -152,8 +156,15 @@ internal fun SettingsScreen(
     LaunchedEffect(Unit) { account.loadCampus() }
 
     var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
-    LaunchedEffect(state.sharedLink) { if (state.sharedLink != null) open = SettingsPage.Timetable }
-    LaunchedEffect(Unit) { toList.collect { open = null } }
+    var over by rememberSaveable { mutableStateOf(emptyList<SettingsPage>()) }
+    var licence by rememberSaveable { mutableStateOf("") }
+    val licenceList = rememberLazyListState()
+    val go: (SettingsPage?) -> Unit = {
+        open = it
+        over = emptyList()
+    }
+    LaunchedEffect(state.sharedLink) { if (state.sharedLink != null) go(SettingsPage.Timetable) }
+    LaunchedEffect(Unit) { toList.collect { go(null) } }
     DisposableEffect(open) { onDispose(account::saveNow) }
     val wide = windowWidth() == Width.Wide
 
@@ -170,34 +181,63 @@ internal fun SettingsScreen(
         notices?.showSnackbar(Notice(said, duration = SnackbarDuration.Long))
         account.clearMessage()
     }
-    val page: @Composable (SettingsPage, Boolean) -> Unit = { page, back ->
-        SettingsPagePane(page, top, bottom, back = if (back) ({ open = null }) else null) {
-            SettingsPageContent(page, state, account, main, onAddEmail, onSignedOut)
+    val back = { if (over.isEmpty()) go(null) else over = over.dropLast(1) }
+    val page: @Composable (SettingsPage, Boolean) -> Unit = { page, hasBack ->
+        if (page == SettingsPage.Licence) {
+            val entry = rememberLicences().find { it.name == licence }
+            if (entry != null) LicencePane(entry, licenceList, top, bottom, back) else LaunchedEffect(Unit) { back() }
+        } else {
+            SettingsPagePane(page, top, bottom, back = if (hasBack) back else null) {
+                when (page) {
+                    SettingsPage.About ->
+                        Groups {
+                            AboutPage(
+                                onSources = { over = listOf(SettingsPage.DataSources) },
+                                onLicences = { over = listOf(SettingsPage.Licences) },
+                            )
+                        }
+                    SettingsPage.DataSources -> Groups { DataSourcesPage() }
+                    SettingsPage.Licences ->
+                        Groups {
+                            LicencesPage {
+                                licence = it.name
+                                licenceList.requestScrollToItem(0)
+                                over = listOf(SettingsPage.Licences, SettingsPage.Licence)
+                            }
+                        }
+                    else -> SettingsPageContent(page, state, account, main, onAddEmail, onSignedOut)
+                }
+            }
         }
     }
     val scrolls = rememberPaneScrolls()
-    scrolls.keep(setOfNotNull(LIST, (if (wide) open ?: SettingsPage.Trips else open)?.name))
+    scrolls.keep(setOfNotNull(LIST, (if (wide) open ?: SettingsPage.Trips else open)?.name) + over.map { it.name })
     if (wide) {
         val shown = open ?: SettingsPage.Trips
         val skies = remember { PaneSkies() }
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.width(Widths.PANE.dp).fillMaxHeight()) {
                 CompositionLocalProvider(LocalSkyPane provides remember(skies) { SkyPane(skies, leading = true) }) {
-                    Keeps(scrolls, LIST) { SettingsList(state, main, top, bottom, chosen = shown) { open = it } }
+                    Keeps(scrolls, LIST) { SettingsList(state, main, top, bottom, chosen = shown, onOpen = go) }
                 }
             }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 CompositionLocalProvider(LocalSkyPane provides remember(skies) { SkyPane(skies, leading = false) }) {
-                    key(shown) { Keeps(scrolls, shown.name) { page(shown, false) } }
+                    key(shown) {
+                        PageStack(over, onBack = back, Modifier.fillMaxSize()) { top ->
+                            val at = top ?: shown
+                            Keeps(scrolls, at.name) { page(at, top != null) }
+                        }
+                    }
                 }
             }
         }
         return
     }
     if (open != null) NotShown(Seen(Wait.TabSwitch, Tab.Settings.name))
-    PageStack(listOfNotNull(open), onBack = { open = null }, Modifier.fillMaxSize()) { shown ->
-        if (shown == null) Keeps(scrolls, LIST) { SettingsList(state, main, top, bottom) { open = it } }
+    PageStack(listOfNotNull(open) + over, onBack = back, Modifier.fillMaxSize()) { shown ->
+        if (shown == null) Keeps(scrolls, LIST) { SettingsList(state, main, top, bottom, onOpen = go) }
         else Keeps(scrolls, shown.name) { page(shown, true) }
     }
 }
@@ -546,26 +586,25 @@ private fun SettingsPageContent(
                 NearbyWidgetSettings()
             }
         SettingsPage.Account -> Groups { AccountSection(state, account, main, onAddEmail, onSignedOut) }
-        SettingsPage.About -> Groups { AboutPage() }
         SettingsPage.Feedback -> Groups { FeedbackPage(state, account, onAddEmail) }
+        SettingsPage.About,
+        SettingsPage.DataSources,
+        SettingsPage.Licences,
+        SettingsPage.Licence -> Unit
     }
 }
 
 @Composable
-private fun AboutPage() {
+private fun AboutPage(onSources: () -> Unit, onLicences: () -> Unit) {
     val ctx = LocalContext.current
     var developer by remember { mutableStateOf(Servers.menuUnlocked(ctx)) }
     var taps by remember { mutableIntStateOf(0) }
-    val host = BuildConfig.SITE.removePrefix("https://").removePrefix("http://")
     val links =
         listOf(
-            Triple(R.string.get_apps, BuildConfig.LINK_BASE, host),
-            Triple(R.string.status, "${BuildConfig.LINK_BASE}/status", "$host/status"),
-            Triple(R.string.privacy, "${BuildConfig.LINK_BASE}/privacy", "$host/privacy"),
-            Triple(R.string.api_docs, "${BuildConfig.LINK_BASE}/docs", "$host/docs"),
-            Triple(R.string.source_code, "https://github.com/rcnsh/terminus", "github.com/rcnsh/terminus"),
-            Triple(R.string.map_data, "https://www.openstreetmap.org/copyright", "openstreetmap.org"),
-            Triple(R.string.aup, "https://nus.edu.sg/registrar/docs/info/registration-guides/aup-form.pdf", "nus.edu.sg"),
+            R.string.get_apps to BuildConfig.LINK_BASE,
+            R.string.status to "${BuildConfig.LINK_BASE}/status",
+            R.string.privacy to "${BuildConfig.LINK_BASE}/privacy",
+            R.string.source_code to "https://github.com/rcnsh/terminus",
         )
     Column(Modifier.padding(horizontal = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -589,11 +628,15 @@ private fun AboutPage() {
         Text(stringResource(R.string.about_what), modifier = Modifier.padding(top = 14.dp))
         Hint(stringResource(R.string.about_independent), Modifier.padding(top = 10.dp))
     }
-    Group(stringResource(R.string.heading_more), stringResource(R.string.about_aup)) {
-        links.forEachIndexed { i, (title, url, where) ->
+    Group(stringResource(R.string.heading_more)) {
+        links.forEachIndexed { i, (title, url) ->
             if (i > 0) RowDivider()
-            LinkRow(stringResource(title), { ctx.openWeb(url) }, sub = where, away = true)
+            LinkRow(stringResource(title), { ctx.openWeb(url) }, away = true)
         }
+        RowDivider()
+        LinkRow(stringResource(R.string.data_sources), onSources)
+        RowDivider()
+        LinkRow(stringResource(R.string.licences), onLicences)
     }
     if (developer) DeveloperGroups()
 }

@@ -1,0 +1,66 @@
+[
+  {
+    "name": "MapLibre Compose",
+    "licence": "BSD 3-Clause License",
+    "file": "maplibre-android.txt",
+    "url": "https://github.com/maplibre/maplibre-compose",
+    "covers": ["org.maplibre.compose", "org.maplibre.nativeffi", "org.maplibre.spatialk"],
+    "from": ["org.maplibre.nativeffi:maplibre-native-ffi-runtime-opengl-android"]
+  },
+  {
+    "name": "AndroidX, Kotlin, Firebase, ZXing",
+    "licence": "Apache License 2.0",
+    "file": "apache-2.0.txt",
+    "url": "https://www.apache.org/licenses/LICENSE-2.0",
+    "covers": [
+      "androidx",
+      "be.digitalia.compose.htmlconverter",
+      "com.google.android.datatransport",
+      "com.google.errorprone",
+      "com.google.firebase",
+      "com.google.guava",
+      "com.google.zxing",
+      "com.squareup.okio",
+      "javax.inject",
+      "org.jetbrains",
+      "org.jspecify",
+      "org.kobjects.ktxml"
+    ]
+  },
+  {
+    "name": "Google Play services",
+    "licence": "Android Software Development Kit License",
+    "file": "google-libraries.txt",
+    "url": "https://developer.android.com/studio/terms",
+    "covers": ["com.google.android.gms", "com.google.firebase:firebase-iid-interop", "com.google.firebase:firebase-measurement-connector"],
+    "from": [
+      "com.google.android.gms:play-services-base",
+      "com.google.android.gms:play-services-basement",
+      "com.google.android.gms:play-services-cloud-messaging",
+      "com.google.android.gms:play-services-stats",
+      "com.google.android.gms:play-services-tasks",
+      "com.google.firebase:firebase-measurement-connector",
+      "com.google.firebase:firebase-iid-interop",
+      "com.google.android.datatransport:transport-runtime"
+    ]
+  },
+  {
+    "name": "Protocol Buffers",
+    "licence": "BSD 3-Clause License",
+    "file": "protobuf.txt",
+    "url": "https://github.com/protocolbuffers/protobuf",
+    "covers": ["androidx.datastore:datastore-preferences-external-protobuf", "androidx.glance:glance-appwidget-external-protobuf"]
+  },
+  {
+    "name": "Rust",
+    "licence": "MIT License, Apache License 2.0",
+    "file": "rust.txt",
+    "url": "https://www.rust-lang.org/policies/licenses"
+  },
+  {
+    "name": "Android NDK",
+    "licence": "Apache License 2.0",
+    "file": "android-ndk.txt",
+    "url": "https://developer.android.com/ndk"
+  }
+]

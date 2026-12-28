@@ -45,6 +45,9 @@ Keep version strings and build numbers in step across
 - Check the [signing material](#signing-material) and unlock the Mac.
   The scripts remove `node_modules` and `apps/macos/.build`, then reinstall
   from lockfiles.
+- After updating an app's libraries, build the Android app and run
+  `node scripts/vendor/vendor-licences.mjs` to refresh the bundled
+  [licences](../../licences/). Commit the output with the change.
 - Keep [bundled setup data](../../fixtures/README.md) current. Run
   `node apps/api/scripts/data/setup_files.mjs` after changing campus data,
   names, profile limits or defaults. Commit the output with the change.
