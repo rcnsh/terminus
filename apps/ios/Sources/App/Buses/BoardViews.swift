@@ -157,7 +157,7 @@ struct BusBoardRowView: View {
                 Text(verbatim: next).font(.subheadline).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
             }
             BusFlow(spacing: 8) { tags }
-            if let t = BusWords.then(row) {
+            if let t = row.thenText {
                 Text(verbatim: t).font(.subheadline).foregroundStyle(Color.muted).accessibilityLabel(spokenTimes(t))
             }
         }
@@ -186,7 +186,7 @@ struct BusBoardRowView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 4) {
                 time
-                if let t = BusWords.then(row) {
+                if let t = row.thenText {
                     Text(verbatim: t).font(.subheadline).foregroundStyle(Color.muted).multilineTextAlignment(.trailing)
                         .accessibilityLabel(spokenTimes(t))
                 }

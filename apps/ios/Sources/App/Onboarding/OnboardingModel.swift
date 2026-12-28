@@ -27,13 +27,15 @@ final class OnboardingModel {
     var profile: ProfileDoc? { saver.doc }
     private var doc: ProfileDoc { profile ?? ProfileDoc([:]) }
     private(set) var campus: Campus?
+    @ObservationIgnored private var campusZh: Bool?
     var message: String?
     private(set) var importing = false
     private(set) var importError: String?
     private(set) var imported: ImportResult?
     private(set) var unplaced: [Unplaced] = []
     var link = ""
-    private(set) var locating: String?
+    @ObservationIgnored private let nearestStop = NearestStop()
+    var locating: String? { nearestStop.text }
     private(set) var alertsOn = Shared.defaults.bool(forKey: OnboardingModel.alertsKey)
     private(set) var notificationsRefused = false
 
@@ -61,7 +63,7 @@ final class OnboardingModel {
     static func start() -> OnboardingModel {
         let model = OnboardingModel()
         if let profile = SetupFiles.profile { model.saver.open(on: profile) }
-        model.campus = CampusStore.shared.inMemory?.campus
+        if let c = CampusStore.shared.inMemory?.campus { model.show(c) }
         model.syncLang()
         model.beginAccount()
         if model.campus == nil { Task { await model.loadCampus() } }
@@ -90,6 +92,7 @@ final class OnboardingModel {
         moved = false
         syncLang()
         saver.resume()
+        Task { await loadCampus() }
     }
 
     func prepareSignIn() async -> Bool {
@@ -173,12 +176,12 @@ final class OnboardingModel {
     func load() async {
         message = nil
         guard stillIn, let token = account else { return }
-        let session = AppModel.shared.session
+        let (session, revision) = (AppModel.shared.session, saver.revision)
         do {
             let (data, tag) = try await Api(token: token).profileData()
             guard AppModel.shared.session == session else { return }
             guard let loaded = ProfileDoc(data: data) else { throw URLError(.cannotParseResponse) }
-            saver.loaded(loaded, tag: tag)
+            saver.loaded(loaded, tag: tag, askedAt: revision)
             if link.isEmpty { link = share ?? "" }
             syncLang()
         } catch let e as ApiError where e.status == 401 {
@@ -194,22 +197,25 @@ final class OnboardingModel {
     }
 
     func loadCampus() async {
-        if campus == nil { await checkCampus() }
+        if campus == nil || campusZh != Lang.zh { await checkCampus() }
     }
 
     private func checkCampus() async {
         do {
             let copy = try await CampusStore.shared.load(self, token: AppModel.shared.token) { [weak self] in
-                if let c = $0.campus { self?.campus = c }
+                if let c = $0.campus { self?.show(c) }
             }
             guard let c = copy.campus else { throw CampusCopy.unreadable }
-            campus = c
+            show(c)
+        } catch is CancellationError {
         } catch {
             guard campus == nil else { return }
             Timings.drop(.getStarted)
             message = failureMessage(error)
         }
     }
+
+    private func show(_ c: Campus) { (campus, campusZh) = (c, Lang.zh) }
 
     private func syncLang() {
         let pref = Lang.pref
@@ -297,25 +303,26 @@ final class OnboardingModel {
 
     var residence: Campus.Residence? { campus.flatMap { doc.residence(in: $0) } }
 
-    func setResidence(_ r: Campus.Residence) { edit { $0.setResidence(r) } }
+    func setResidence(_ r: Campus.Residence) {
+        nearestStop.cancel()
+        edit { $0.setResidence(r) }
+    }
 
-    func setHomeStops(_ stops: [String]) { edit { $0.setHomeStops(stops) } }
+    func setHomeStops(_ stops: [String]) {
+        nearestStop.cancel()
+        edit { $0.setHomeStops(stops) }
+    }
 
     func setFirstHomeStop(_ code: String) {
-        setHomeStops([code] + homeStops.dropFirst().filter { $0 != code })
+        nearestStop.cancel()
+        edit { [campus] in $0.setFirstHomeStop(code, in: campus) }
     }
 
     func setHomeWalk(_ min: Int) { edit { $0.homeWalkMin = min } }
 
     func pickNearest() async {
         guard let campus else { return }
-        locating = L("Finding the nearest stop…")
-        guard let loc = await Locator.shared.fix(maxAge: 120), let near = Self.nearest(campus.stops, to: loc.coordinate) else {
-            locating = L("Couldn't get your location. Choose your stop instead.")
-            return
-        }
-        setHomeStops([near.code] + homeStops.filter { $0 != near.code })
-        locating = L("Picked %@. Change it if you use a different stop.", near.name)
+        await nearestStop.find(in: campus) { near in edit { $0.setFirstHomeStop(near.code, in: campus) } }
     }
 
     nonisolated static func nearest(_ stops: [Campus.Stop], to c: CLLocationCoordinate2D) -> Campus.Stop? {
@@ -329,9 +336,11 @@ final class OnboardingModel {
         }
     }
 
-    func edit(by editor: ProfileSaver.Editor = .user, _ change: @escaping (inout ProfileDoc) -> Void) {
-        guard !importing, editor == .app || !finishing else { return }
+    @discardableResult
+    func edit(by editor: ProfileSaver.Editor = .user, _ change: @escaping (inout ProfileDoc) -> Void) -> Bool {
+        guard editor == .app || (!importing && !finishing) else { return false }
         saver.edit(by: editor, change)
+        return true
     }
 
     var classes: [ClassEntry] { doc.classes }
@@ -366,6 +375,11 @@ final class OnboardingModel {
             importError = failureMessage(error)
             return false
         }
+    }
+
+    func importAndContinue() async {
+        guard await importTimetable(), unplaced.isEmpty, imported?.missing.isEmpty == true else { return }
+        next()
     }
 
     func place(_ u: Unplaced, to: String) {

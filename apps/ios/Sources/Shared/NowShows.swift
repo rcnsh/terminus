@@ -14,11 +14,12 @@ enum NowShows {
         nearby: Bool, answer a: NextAnswer?, old: Bool, onPlan: Bool, paired: Bool, error: String?, loading: Bool, day: DayPlan?, now: Date
     ) -> NowShows {
         if nearby { return .nearby }
+        let a = a?.unlessEarlierDay(at: now)
         if onPlan, paired, error != nil, !loading, a == nil || old, let pick = OfflineDay.next(day, now: now) {
             return .offline(OfflineDay.lines(pick))
         }
         guard let a else { return loading || error == nil ? .checking : .waiting(L("No answer yet")) }
-        if a.mode == "rest" || a.isFree || a.arrived { return .dayDone(a) }
+        if a.mode == "rest" || a.isFree || a.arrived { return old ? .plain(a, old: true) : .dayDone(a) }
         if let j = a.card?.journey, !old { return .journey(a, j) }
         if a.isClassPlan && !old { return .classPlan(a) }
         return .plain(a, old: old)
@@ -45,7 +46,7 @@ enum NowShows {
 
 extension NextAnswer {
     var plainHeading: String? {
-        card?.heading ?? (mode == "nearby" ? L("Nearby") : dest?.why == "gap-home" ? L("%@ · long gap", dest?.label ?? "") : dest?.label)
+        card?.heading ?? (dest?.why == "gap-home" ? L("%@ · long gap", dest?.label ?? "") : dest?.label)
     }
 
     var doneSub: String? {

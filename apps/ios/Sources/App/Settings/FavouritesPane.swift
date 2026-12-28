@@ -13,7 +13,7 @@ struct SettingsFavouritesPane: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(place.label).foregroundStyle(Color.ink)
                             if let campus = model.campus, place.label != settingsStopName(campus, place.to) {
-                                SettingsHint(L("%@ stop", settingsStopName(campus, place.to)))
+                                SettingsHint(settingsStopHint(campus, place.to))
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)

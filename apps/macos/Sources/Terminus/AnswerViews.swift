@@ -20,7 +20,7 @@ struct AnswerDetail: View {
                 if let w = warning {
                     Row(icon: "exclamationmark.triangle.fill", text: w).fontWeight(.semibold).foregroundStyle(Color.warn)
                 }
-                if !old, let ride = a.card?.ride { RideLine(ride: ride, color: a.card?.journey?.bus?.color) }
+                if !old, let ride = a.card?.ride { RideLine(ride: ride) }
                 if old {
                     Row(icon: "clock.arrow.circlepath", text: failed == nil ? L("Updating times…") : L("These times are old"))
                         .foregroundStyle(.secondary)
@@ -220,28 +220,45 @@ struct AnswerDetail: View {
     struct JourneyRows: View {
         let journey: NextAnswer.Journey
 
-        var body: some View {
-            let j = journey
-            Text(j.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-            if let walk = j.walkText { Row(icon: "figure.walk", text: [walk, j.byText].compactMap { $0 }.joined(separator: " · ")) }
+        struct Step: Equatable {
+            let icon: String
+            let text: String
+            var bold = false
+            var quiet = false
+        }
+
+        nonisolated static func steps(_ j: NextAnswer.Journey) -> [Step] {
+            let join = { (parts: [String?]) in parts.compactMap { $0 }.joined(separator: " · ") }
+            let named = { (bus: NextAnswer.Journey.Bus) in
+                let name = busName(bus.svc, paid: bus.paid)
+                return bus.stop.map { L("%@ from %@", name, $0) } ?? name
+            }
+            var out: [Step] = []
+            if let walk = j.walkText { out.append(Step(icon: "figure.walk", text: join([walk, j.byText]))) }
             if let c = j.change {
-                Row(icon: "bus.fill", text: [j.bus?.svc, c.firstRideText].compactMap { $0 }.joined(separator: " · ")).fontWeight(.semibold)
-                Row(icon: "arrow.triangle.swap", text: c.changeText)
-                Row(icon: "bus.fill", text: [c.bus.svc, c.rideText].joined(separator: " · ")).fontWeight(.semibold)
+                out.append(Step(icon: "bus.fill", text: join([j.bus.map(named), c.firstRideText]), bold: true))
+                out.append(Step(icon: "arrow.triangle.swap", text: c.changeText))
+                out.append(Step(icon: "bus.fill", text: join([named(c.bus), c.rideText]), bold: true))
             } else if let ride = j.rideText {
-                Row(icon: "bus.fill", text: [j.bus?.svc, ride].compactMap { $0 }.joined(separator: " · ")).fontWeight(.semibold)
+                out.append(Step(icon: "bus.fill", text: join([j.bus.map(named), ride]), bold: true))
             }
-            if let end = j.walkEndText { Row(icon: "figure.walk", text: end) }
-            if let arrive = j.arriveText {
-                Row(icon: "flag.checkered", text: [arrive, j.arriveWhere].compactMap { $0 }.joined(separator: " · "))
+            if let end = j.walkEndText { out.append(Step(icon: "figure.walk", text: end)) }
+            if let arrive = j.arriveText { out.append(Step(icon: "flag.checkered", text: join([arrive, j.arriveWhere]))) }
+            if let backup = j.backupText { out.append(Step(icon: "bus", text: backup, quiet: true)) }
+            return out
+        }
+
+        var body: some View {
+            Text(journey.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+            ForEach(Array(Self.steps(journey).enumerated()), id: \.offset) { _, s in
+                Row(icon: s.icon, text: s.text).fontWeight(s.bold ? .semibold : nil).foregroundStyle(s.quiet ? .secondary : .primary)
             }
-            if let backup = j.backupText { Row(icon: "bus", text: backup).foregroundStyle(.secondary) }
         }
     }
 
     struct RideLine: View {
         let ride: NextAnswer.Ride
-        var color: String?
+        var color: String? { ride.color }
         @Environment(\.colorScheme) private var scheme
 
         var body: some View {

@@ -60,7 +60,12 @@ final class AppModel {
         didSet { AppData.settings.set(try? JSONEncoder().encode(added), forKey: "addedPlaces") }
     }
 
-    private(set) var plan: NextAnswer? { didSet { restartClock() } }
+    private(set) var plan: NextAnswer? {
+        didSet {
+            if let h12 = plan?.card?.h12, h12 != oldValue?.card?.h12 { Clock.answered = h12 }
+            restartClock()
+        }
+    }
     private(set) var planKept = false
     private var otherAnswers: [Target: NextAnswer] = [:] { didSet { restartClock() } }
     var target: Target = .plan { didSet { restartClock() } }
@@ -269,8 +274,11 @@ final class AppModel {
     }
 
     func untilOld(at now: Date) -> TimeInterval {
-        [plan?.staleAt, shown?.staleAt, day?.answeredAt?.addingTimeInterval(Self.listOldS), OfflineDay.midnight(after: now)]
-            .compactMap { $0?.timeIntervalSince(now) }.filter { $0 > 0 }.map { $0 + 0.1 }.reduce(30, min)
+        [
+            plan?.wentOldAt, shown?.wentOldAt, plan?.goneAt, shown?.goneAt, day?.answeredAt?.addingTimeInterval(Self.listOldS),
+            OfflineDay.midnight(after: now),
+        ]
+        .compactMap { $0?.timeIntervalSince(now) }.filter { $0 > 0 }.map { $0 + 0.1 }.reduce(30, min)
     }
 
     nonisolated static let listOldS: TimeInterval = 15 * 60
@@ -740,7 +748,7 @@ final class AppModel {
                 Marks.ended(.startAccountReady)
                 forgetAccount()
                 newAccount = made
-                if let profile = made.profile { followLang(profile, Api(token: made.token)) }
+                if let profile = made.profile { follow(profile, Api(token: made.token)) }
                 anonymous = true
                 needsSetup = true
                 paired = true
@@ -879,6 +887,11 @@ final class AppModel {
             guard gen == session else { return nil }
             return failureMessage(error, otherwise: L("Couldn't add it. Check your connection."))
         }
+    }
+
+    func askForCode(email: String) {
+        guard !signingIn, looksLikeEmail(email) else { return }
+        signIn(email: email.trimmingCharacters(in: .whitespaces))
     }
 
     func signIn(email: String) {
@@ -1225,6 +1238,10 @@ final class AppModel {
         if signInRequest == r { requestExpired() }
     }
 
+    var canSignOut: Bool { paired && !anonymous }
+
+    func hasNoEmail(_ me: Me?) -> Bool { anonymous || me?.anonymous == true }
+
     func unpair(askedIn asked: Int? = nil) {
         let before = asked ?? session
         let last = lastToken
@@ -1295,9 +1312,10 @@ final class AppModel {
         deleteError = nil
         rerun = nil
         dropSecond()
-        langSynced = false
+        profileSynced = false
         newAccount = nil
         Clock.pref = "auto"
+        Lang.forgetAccount()
         answers = [:]
         planFrom = nil
         places = []
@@ -1391,7 +1409,7 @@ final class AppModel {
 
     func sendReport() {
         let note = reportNote.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard reportReason != nil || !note.isEmpty, let token = sameToken() else { return }
+        guard !reportSending, reportReason != nil || !note.isEmpty, let token = sameToken() else { return }
         let reason = reportReason
         reportSending = true
         let gen = session
@@ -1447,19 +1465,25 @@ final class AppModel {
         }
     }
 
-    private var langSynced = false
-    private func syncLang(_ api: Api) async {
-        let gen = session
-        guard !langSynced, let data = try? await api.profile(), gen == session,
+    private var profileSynced = false
+    private func syncProfile(_ api: Api) async {
+        let (gen, clock) = (session, Clock.pref)
+        guard !profileSynced, let data = try? await api.profile(), gen == session,
             let p = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         else { return }
-        followLang(p, api)
+        follow(p, api, takingClock: Clock.pref == clock)
     }
 
-    private func followLang(_ profile: [String: Any], _ api: Api) {
-        langSynced = true
+    private func follow(_ profile: [String: Any], _ api: Api, takingClock: Bool = true) {
+        profileSynced = true
+        if takingClock { Clock.pref = profile["clock"] as? String ?? "auto" }
         guard let mine = Lang.followAccount(profile["lang"] as? String ?? "auto") else { return }
-        Task { _ = try? await api.changeProfile { $0["lang"] = mine } }
+        let gen = session
+        Task {
+            guard (try? await api.changeProfile { $0["lang"] = mine }) != nil, gen == session else { return }
+            Lang.noteAccount(mine)
+            await refresh(waiting: false)
+        }
     }
 
     func setupDone() async {
@@ -1469,10 +1493,15 @@ final class AppModel {
 
     func setLang(_ pref: String, then restart: @escaping @MainActor () -> Void = Lang.relaunch) {
         Lang.set(pref)
-        Lang.noteAccount(pref)
         let token = sameToken()
+        let gen = session
         Task {
-            if let token { _ = try? await Api(token: token).changeProfile { $0["lang"] = pref } }
+            if let token {
+                let saved = try? await Api(token: token).changeProfile { $0["lang"] = pref }
+                if saved != nil, gen == session { Lang.noteAccount(pref) }
+            } else {
+                Lang.noteAccount(pref)
+            }
             await settleQuestion()
             restart()
         }
@@ -1620,7 +1649,7 @@ final class AppModel {
         defer { land() }
         log.debug("refreshing against \(Api.base, privacy: .public)")
         let api = Api(token: token)
-        if !langSynced { Task { await syncLang(api) } }
+        if !profileSynced { Task { await syncProfile(api) } }
         let located = waiting || wantsFix(at: ServerClock.now)
         let gen = session
         let here = await whereToAskFrom(waiting: waiting, located: located, nearby: mine.nearby)

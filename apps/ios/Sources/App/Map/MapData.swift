@@ -36,7 +36,7 @@ struct MapStop: Hashable {
     var longName: String? = nil
 }
 
-struct MapRoute {
+struct MapRoute: Equatable {
     let svc: String
     let color: String
     let line: [[Double]]
@@ -56,7 +56,7 @@ struct MapRoute {
     }
 }
 
-struct RoutePath {
+struct RoutePath: Equatable {
     private let line: [[Double]]
     private let cum: [Double]
     let total: Double
@@ -123,7 +123,7 @@ struct RoutePath {
     }
 }
 
-struct CampusMap {
+struct CampusMap: Equatable {
     let stops: [MapStop]
     let routes: [String: MapRoute]
     let core: Set<String>

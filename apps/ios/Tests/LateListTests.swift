@@ -1012,13 +1012,14 @@ private let whole = [morning, gapHome, afternoon, home]
             }
             await release(signal, 0, say: card("AFTER"))
             await alert?.value
-            for n in [cards + 1, cards] { await release(FakeServer.next, n, say: card("BEFORE")) }
+            for n in (0..<cards + 2).reversed() { await release(FakeServer.next, n, say: card("BEFORE")) }
             let drawn = await widget.value
             FakeServer.release(FakeServer.day)
             let refreshed = await refresh.value
             XCTAssertTrue(refreshed)
             XCTAssertEqual(drawn?.label, "AFTER", how)
             await assertWidget("AFTER", how)
+            XCTAssertEqual(app.plan?.label, "AFTER", "on Now: \(how)")
         }
     }
 

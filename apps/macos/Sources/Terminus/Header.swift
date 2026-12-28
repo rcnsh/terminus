@@ -75,11 +75,11 @@ struct Header: View {
 
     func lines(_ a: NextAnswer?, resting: Bool, offline: OfflineDay.Pick?, now: Date) -> Lines {
         let old = !model.showNearby && model.isOld(a, at: model.clock)
-        let head = offline.map { OfflineDay.lines($0).head } ?? heading(a, old: old)
         if let p = offline.flatMap({ _ in model.offlinePick(at: now) }) {
-            let text = L("Offline")
-            return Lines(head: head, big: OfflineDay.lines(p).big, status: (.gray, text, text))
+            let (text, lines) = (L("Offline"), OfflineDay.lines(p))
+            return Lines(head: lines.head, big: lines.big, status: (.gray, text, text))
         }
+        let head = offline.map { OfflineDay.lines($0).head } ?? heading(a, old: old)
         var out = Lines(
             head: head,
             big: model.showNearby ? L("Departures near you") : big(a, old: old, now: now),
@@ -146,7 +146,6 @@ struct Header: View {
         if a.isFree { return L("Today") }
         if !old, let p = a.card?.phaseText, let d = a.dest { return "\(p) · \(d.label)" }
         if let h = a.card?.heading { return h }
-        if a.mode == "nearby" { return L("Nearby") }
         return L("Next bus")
     }
 

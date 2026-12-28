@@ -127,7 +127,7 @@ struct SettingsTimetablePane: View {
                             Text("\(SettingsTime.dayShort(c.trip.day)) \(SettingsTime.clock(c.trip.arriveByMin)) · \(c.trip.label)")
                                 .foregroundStyle(Color.ink)
                             let about = [
-                                model.campus.map { L("%@ stop", settingsStopName($0, c.trip.to)) }, c.imported ? nil : L("added by hand"),
+                                model.campus.map { settingsStopHint($0, c.trip.to) }, c.imported ? nil : L("added by hand"),
                             ].compactMap { $0 }
                             if !about.isEmpty { SettingsHint(about.joined(separator: " · ")) }
                         }
@@ -168,7 +168,7 @@ struct SettingsTimetablePane: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(SettingsTime.dayShort(u.day)) \(SettingsTime.clock(u.atMin)) · \(place.label)").foregroundStyle(
                                 Color.ink)
-                            if let campus = model.campus { SettingsHint(L("%@ stop", settingsStopName(campus, place.to))) }
+                            if let campus = model.campus { SettingsHint(settingsStopHint(campus, place.to)) }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         QuietRemove(says: L("Remove %@", place.label)) { model.edit { $0.removeUsual(u) } }
@@ -189,6 +189,14 @@ private struct UnplacedPick: Identifiable {
 
 func settingsStopName(_ campus: Campus, _ code: String) -> String {
     campus.stops.first { $0.code == code }?.name ?? campus.destinations.first { $0.code == code && $0.kind == "landmark" }?.label ?? code
+}
+
+func settingsStopHint(_ campus: Campus, _ code: String) -> String {
+    let isStop = campus.stops.contains { $0.code == code }
+    let landmark = isStop ? nil : campus.destinations.first { $0.code == code && $0.kind == "landmark" }
+    guard let landmark else { return L("%@ stop", settingsStopName(campus, code)) }
+    if landmark.stops.isEmpty { return landmark.label }
+    return L("%@ stop", landmark.stops.map { settingsStopName(campus, $0) }.joined(separator: L(" or ")))
 }
 
 func settingsNusmodsLink(in text: String) -> String? {

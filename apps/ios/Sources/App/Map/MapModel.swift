@@ -34,6 +34,7 @@ final class MapModel {
     }
 
     var campus: CampusMap?
+    @ObservationIgnored private var campusZh: Bool?
     var style: URL?
     var failed = false
     var selected: String?
@@ -64,7 +65,6 @@ final class MapModel {
     @ObservationIgnored private var noticeID = 0
 
     var profile: ProfileDoc? { saver.doc }
-    @ObservationIgnored private var changes = 0
     @ObservationIgnored private lazy var saver: ProfileSaver = {
         let s = ProfileSaver(wire: .readingFirst)
         s.say = { [weak self] in self?.say($0) }
@@ -91,7 +91,7 @@ final class MapModel {
         wanted = (dark, zh)
         guard !opening else { return }
         let changed = look.map { $0 != (dark, zh) } ?? true
-        guard changed || campus == nil || style == nil || downloadFailed else { return }
+        guard changed || campus == nil || campusZh != zh || style == nil || downloadFailed else { return }
         opening = true
         Task {
             await load(dark: dark, zh: zh, changed: changed)
@@ -102,10 +102,10 @@ final class MapModel {
 
     private func load(dark: Bool, zh: Bool, changed: Bool) async {
         look = (dark, zh)
-        if campus == nil {
+        if campus == nil || campusZh != zh {
             let token = app.token
             do {
-                campus = try await CampusStore.shared.load(self, token: token) { [weak self] in self?.campus = $0.map }.map
+                show(try await CampusStore.shared.load(self, token: token) { [weak self] in self?.show($0) })
                 campusArrived()
             } catch let e as ApiError where e.status == 401 {
                 if let token { app.rejected(token, reason: signedOutHere) }
@@ -127,6 +127,8 @@ final class MapModel {
         }
         downloading = false
     }
+
+    private func show(_ copy: CampusCopy) { (campus, campusZh) = (copy.map, Lang.zh) }
 
     func tilesFailed(_ shown: URL) async {
         guard MapFiles.readsTiles(shown), let file = MapFiles.current, !MapFiles.looksLikeTiles(file), let look else { return }
@@ -325,10 +327,10 @@ final class MapModel {
 
     func loadProfile() async {
         guard let token = app.token else { return }
-        let (session, changesBefore) = (app.session, changes)
+        let (session, revision) = (app.session, saver.revision)
         guard let (data, tag) = try? await Api(token: token).profileData(), let doc = ProfileDoc(data: data) else { return }
-        guard app.session == session, changes == changesBefore else { return }
-        saver.loaded(doc, tag: tag)
+        guard app.session == session else { return }
+        saver.loaded(doc, tag: tag, askedAt: revision)
     }
 
     func reset() {
@@ -344,7 +346,6 @@ final class MapModel {
     var favouritesFull: Bool { profile.map { $0.places.count >= $0.limits.places } ?? false }
 
     private func change(_ edit: @escaping (inout ProfileDoc) -> Void) {
-        changes += 1
         saver.edit(by: .app, as: .whole, edit)
     }
 

@@ -130,9 +130,10 @@ struct BusProvider: TimelineProvider {
             first.slot?.chosen == .nearby || family == .systemLarge
         {
             moments.append(f.addingTimeInterval(WidgetMode.nearbyOld + 1))
-            moments += NearbyBoard.redraws(
-                Array(stops.prefix(3)), fetchedAt: f, now: now, until: horizon, minutesUntil: f.addingTimeInterval(WidgetMode.nearbyOld),
-                skew: skew)
+            moments += NearbyModel(
+                paired: true, all: stops, swap: first.slot?.swap, fetchedAt: f, error: nil, now: now, skew: skew, slot: nil, refresh: false
+            )
+            .redraws(both: false, until: horizon)
         }
         if let s = first.slot, s.chosen != .timetable, let at = s.at {
             moments.append(at.addingTimeInterval(WidgetMode.keep + 1))

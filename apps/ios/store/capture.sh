@@ -49,11 +49,7 @@ scene() {
   [ -n "$ONLY" ] && [ "$ONLY" != "$test" ] && return 0
   for lang in en zh; do
     clock=
-    if [ "$time" = clock ]; then
-      date -v+1M +%H:%M > "$CAP/$lang/2-widget.time"
-    else
-      clock="--time $time"
-    fi
+    [ "$time" = clock ] || clock="--time $time"
     # shellcheck disable=SC2086 # $clock is empty or two words
     xcrun simctl status_bar "$SIM" override $clock --dataNetwork wifi --wifiMode active --wifiBars 3 \
       --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
@@ -74,7 +70,8 @@ scene test4Buses 09:26
 scene test5OnTheBus 09:47
 if [ -n "${DEVICE:-}" ]; then scene test2Nearby 09:26; else scene test2Widget clock; fi
 
-for f in build/store-shots/*.png; do
+for f in build/store-shots/*.png build/store-shots/*.time; do
+  [ -e "$f" ] || continue
   name=$(basename "$f")
   cp "$f" "$CAP/${name%%-*}/${name#*-}"
 done

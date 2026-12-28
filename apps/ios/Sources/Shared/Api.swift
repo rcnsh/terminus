@@ -28,11 +28,13 @@ struct Api: Sendable {
 
     let token: String?
     var fast = false
+    var lang: String?
     private let server: String
 
-    init(token: String?, fast: Bool = false) {
+    init(token: String?, fast: Bool = false, lang: String? = nil) {
         self.token = token
         self.fast = fast
+        self.lang = lang
         server = token.flatMap(TokenStore.home) ?? Api.base
     }
 
@@ -137,12 +139,13 @@ struct Api: Sendable {
             try await send("POST", "/api/me/signal", query: Self.h12, json: try JSONSerialization.data(withJSONObject: body)), asked: asked)
     }
 
-    func step(trip: String, to: StepTarget?, dir: String?, lat: Double?, lon: Double?) async throws -> NextAnswer {
+    func step(trip: String, to: StepTarget?, dir: String?, lat: Double?, lon: Double?, acc: Double? = nil) async throws -> NextAnswer {
         var body: [String: Any] = ["trip": trip, "to": to?.fields ?? NSNull()]
         if let dir { body["dir"] = dir }
         if let lat, let lon {
             body["lat"] = lat
             body["lon"] = lon
+            if let acc, acc.isFinite { body["acc"] = Int(acc.rounded()) }
         }
         let asked = Date()
         return try NextAnswer.decode(
@@ -282,10 +285,14 @@ struct Api: Sendable {
         struct N: Decodable {
             let title: String?
             let body: String?
+            let zhTitle: String?
+            let zhBody: String?
         }
         struct R: Decodable { let notice: N? }
         let r = try JSONDecoder().decode(R.self, from: await send("GET", "/api/me/notice"))
-        guard let t = r.notice?.title, let b = r.notice?.body else { return nil }
+        guard let n = r.notice else { return nil }
+        if Lang.zh, let t = n.zhTitle, let b = n.zhBody { return (t, b) }
+        guard let t = n.title, let b = n.body else { return nil }
         return (t, b)
     }
 
@@ -306,6 +313,7 @@ struct Api: Sendable {
     }
 
     static let maxAccM: Double = 200
+    static let accPerS = 1.3
 
     static func takesPlace(acc: Double?) -> Bool { acc.map { !$0.isFinite || $0.rounded() <= maxAccM } ?? true }
 
@@ -347,7 +355,7 @@ struct Api: Sendable {
             req.httpMethod = method
             req.setValue("application/json", forHTTPHeaderField: "accept")
             req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
-            req.setValue(Lang.header, forHTTPHeaderField: "accept-language")
+            req.setValue(lang ?? Lang.header(signedIn: token != nil), forHTTPHeaderField: "accept-language")
             if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization") }
             if let ifNoneMatch { req.setValue(ifNoneMatch, forHTTPHeaderField: "if-none-match") }
             if let ifMatch { req.setValue(ifMatch, forHTTPHeaderField: "if-match") }

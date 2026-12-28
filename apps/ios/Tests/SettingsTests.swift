@@ -65,6 +65,19 @@ final class SettingsProfileTests: XCTestCase {
         XCTAssertEqual(p.places.map(\.label), ["MRT"])
     }
 
+    func testUndoSaysSoWhenTheFavouritesFilledUpMeanwhile() {
+        var p = doc(#"{"limits":{"places":1},"places":[{"key":"mrt","label":"KR MRT","to":"KR-MRT"}]}"#)
+        let r = p.removePlace(key: "mrt")!
+        var again = p
+        again.addPlace(label: "MRT", to: "KR-MRT")
+        again.restorePlace(r)
+        XCTAssertFalse(again.foundFull, "the stop is a favourite again")
+        p.addPlace(label: "Gym", to: "UHALL")
+        p.restorePlace(r)
+        XCTAssertEqual(p.places.map(\.label), ["Gym"])
+        XCTAssertTrue(p.foundFull)
+    }
+
     func testLabelsAreCutAsTheServerCountsThem() {
         var p = doc(#"{"limits":{"placeLabel":24}}"#)
         p.addPlace(label: String(repeating: "b", count: 23) + "🚌", to: "KR-MRT")
@@ -165,6 +178,33 @@ final class SettingsDevicesTests: XCTestCase {
         XCTAssertEqual(settingsPlatformName(device(#"{"id":"c","platform":"ios"}"#)), "iPhone")
         XCTAssertEqual(settingsPlatformName(device(#"{"id":"d","platform":"android","watch":false}"#)), "Android")
     }
+
+    func testAnIPadIsNamedAnIPad() {
+        XCTAssertEqual(settingsPlatformName(device(#"{"id":"a","name":"iPad","platform":"ios"}"#)), "iPad")
+        XCTAssertEqual(settingsPlatformName(device(#"{"id":"b","name":"iPhone 17 Pro","platform":"ios"}"#)), "iPhone")
+        XCTAssertEqual(settingsPlatformName(device(#"{"id":"c","name":"iPad","platform":"ios","watch":true}"#)), "Apple Watch")
+    }
+}
+
+final class SettingsStopHintTests: XCTestCase {
+    func testAPlaceNamesTheStopsThatServeIt() throws {
+        let was = Lang.pref
+        defer { Lang.pref = was }
+        Lang.pref = "en"
+        let json = """
+            {"stops":[{"code":"LT13","name":"LT 13","services":[]},{"code":"VENTUS","name":"Ventus","services":[]}],
+             "residences":[],"routes":{},"destinations":[
+              {"code":"DECK","label":"The Deck","stopCode":"LT13","kind":"landmark","stops":["LT13","VENTUS"]},
+              {"code":"POOL","label":"The Pool","stopCode":"LT13","kind":"landmark"}]}
+            """
+        let campus = try JSONDecoder().decode(Campus.self, from: Data(json.utf8))
+        XCTAssertEqual(settingsStopHint(campus, "LT13"), "LT 13 stop")
+        XCTAssertEqual(settingsStopHint(campus, "DECK"), "LT 13 or Ventus stop")
+        XCTAssertEqual(settingsStopHint(campus, "POOL"), "The Pool")
+        XCTAssertEqual(settingsStopHint(campus, "GONE"), "GONE stop")
+        Lang.pref = "zh"
+        XCTAssertFalse(settingsStopHint(campus, "DECK").contains("Deck"))
+    }
 }
 
 @MainActor final class ProfileSaverTests: XCTestCase {
@@ -190,6 +230,61 @@ final class SettingsDevicesTests: XCTestCase {
         XCTAssertEqual(server.kept.count, 2)
         XCTAssertEqual(server.kept.last?["walkPace"] as? String, "fast")
         XCTAssertEqual(server.kept.last?["homeWalkMin"] as? Int, 9)
+    }
+
+    func testAProfileAskedForBeforeAnEditDoesNotUndoIt() async {
+        let server = DoubtfulServer(["walkPace": "normal", "homeWalkMin": 5])
+        let s = saver(server)
+        let old = ProfileDoc(["walkPace": "normal", "homeWalkMin": 5])
+        let beforeTheEdit = s.revision
+        s.edit(as: .whole) { $0.walkPace = "fast" }
+        let beforeTheReply = s.revision
+        await s.flush()
+        XCTAssertFalse(s.saving)
+        XCTAssertFalse(s.loaded(old, tag: "1", askedAt: beforeTheEdit))
+        XCTAssertFalse(s.loaded(old, tag: "1", askedAt: beforeTheReply))
+        XCTAssertEqual(s.doc?.walkPace, "fast")
+        let beforeTheImport = s.revision
+        s.adopt(ProfileDoc(["walkPace": "slow"]), tag: "9")
+        XCTAssertFalse(s.loaded(old, tag: "1", askedAt: beforeTheImport))
+        XCTAssertEqual(s.doc?.walkPace, "slow")
+        XCTAssertTrue(s.loaded(old, tag: "10", askedAt: s.revision))
+    }
+
+    private let full = L("That's the most favourites you can have. Remove one to add another.")
+
+    private func favourites(_ n: Int) -> [[String: Any]] { (0..<n).map { ["key": "p\($0)", "label": "P\($0)", "to": "S\($0)"] } }
+
+    func testAFavouriteTooManyIsRefusedBeforeItIsSent() async {
+        let server = DoubtfulServer(["places": favourites(12)])
+        let s = saver(server)
+        s.loaded(ProfileDoc(["places": favourites(12)]), tag: "1")
+        var said: [String] = []
+        s.say = { said.append($0) }
+        s.edit(as: .whole) { $0.addPlace(label: "Gym", to: "COM3") }
+        await s.flush()
+        XCTAssertEqual(said, [full])
+        XCTAssertEqual(server.puts.count, 0)
+        XCTAssertEqual(s.doc?.places.count, 12)
+        s.edit(as: .whole) { _ = $0.removePlace(key: "p0") }
+        s.edit(as: .whole) { $0.addPlace(label: "Gym", to: "COM3") }
+        await s.flush()
+        XCTAssertEqual(said, [full], "there is room again")
+        XCTAssertEqual(server.kept.last.map { ProfileDoc($0).places.last?.to }, "COM3")
+    }
+
+    func testAFavouriteTooManyForWhatAnotherDeviceSavedIsRefused() async {
+        let server = DoubtfulServer(["places": favourites(11)])
+        let s = saver(server)
+        s.loaded(ProfileDoc(["places": favourites(11)]), tag: "1")
+        var said: [String] = []
+        s.say = { said.append($0) }
+        server.changeElsewhere("places", favourites(12))
+        s.edit(as: .whole) { $0.addPlace(label: "Gym", to: "COM3") }
+        await s.flush()
+        XCTAssertEqual(said, [full])
+        XCTAssertEqual(server.kept.compactMap { ($0["places"] as? [Any])?.count }.max(), 12)
+        XCTAssertEqual(s.doc?.places.map(\.to), (0..<12).map { "S\($0)" })
     }
 
     func testTwoChangesElsewhereInARowStillSave() async {
@@ -424,6 +519,20 @@ private actor SaveGate {
         XCTAssertNil(model.message)
     }
 
+    func testAProfileAskedForBeforeAChangeDoesNotUndoIt() async {
+        let save = "PUT /api/me/profile"
+        FakeServer.reply(save, .init(body: #"{"walkPace":"fast"}"#, headers: ["etag": "\"p2\""]))
+        FakeServer.hold(FakeServer.profile)
+        let refresh = Task { await model.refresh() }
+        await FakeServer.until("asked") { FakeServer.waiting(FakeServer.profile) == 1 }
+        model.edit { $0.walkPace = "fast" }
+        await FakeServer.until("sent") { FakeServer.asked.contains(save) }
+        await FakeServer.quiet()
+        FakeServer.release(FakeServer.profile)
+        await refresh.value
+        XCTAssertEqual(model.profile?.walkPace, "fast")
+    }
+
     func testSavingGoesOnceSaved() async {
         let save = "PUT /api/me/profile"
         FakeServer.hold(save)
@@ -444,6 +553,95 @@ private actor SaveGate {
         await FakeServer.quiet()
         XCTAssertEqual(model.message, "Gym removed")
         XCTAssertNotNil(model.undo)
+    }
+
+    func testALanguageThatCouldNotBeSavedIsKeptAndSentAgain() async throws {
+        let save = "PUT /api/me/profile"
+        let was = Prefs.shared.lang
+        defer { Prefs.shared.lang = was }
+        let new = was == "zh" ? "en" : "zh"
+        FakeServer.fail(save, .notConnectedToInternet)
+        model.setLang(new)
+        await FakeServer.until("said") { model.message != nil }
+        await FakeServer.quiet()
+        XCTAssertEqual(model.profile?.lang, was)
+        FakeServer.fail(save, nil)
+        FakeServer.reply(save, .init(body: #"{"lang":"\#(new)","clock":"\#(Prefs.shared.clock)"}"#, headers: ["etag": "\"p2\""]))
+        FakeServer.forget()
+        await model.refresh()
+        XCTAssertEqual(Prefs.shared.lang, new)
+        await FakeServer.until("it is sent again") { !FakeServer.asked(save).isEmpty }
+        await FakeServer.quiet()
+        let sent = try XCTUnwrap(FakeServer.asked(save).first?.body)
+        XCTAssertEqual(ProfileDoc(data: Data(sent.utf8))?.lang, new)
+        XCTAssertEqual(model.profile?.lang, new)
+        await model.refresh()
+        XCTAssertEqual(Prefs.shared.lang, was, "a language chosen on another device since then is followed")
+    }
+
+    func testTheLastOfTwoLanguagesIsKeptWhenOnlyTheFirstWasSaved() async {
+        let save = "PUT /api/me/profile"
+        let was = Prefs.shared.lang
+        defer { Prefs.shared.lang = was }
+        let new = ["auto", "en", "zh"].filter { $0 != was }
+        let saved = FakeServer.Reply(
+            body: #"{"lang":"\#(new[0])","clock":"\#(Prefs.shared.clock)"}"#, headers: ["etag": "\"p2\""])
+        FakeServer.reply(save, saved)
+        FakeServer.hold(save)
+        model.setLang(new[0])
+        model.setLang(new[1])
+        await FakeServer.until("the first is sent") { FakeServer.waiting(save) == 1 }
+        FakeServer.release(save, nth: 0)
+        await FakeServer.until("the second is sent") { FakeServer.asked(save).count == 2 && FakeServer.waiting(save) == 1 }
+        FakeServer.reply(FakeServer.profile, saved)
+        FakeServer.fail(save, .notConnectedToInternet)
+        FakeServer.release(save)
+        await FakeServer.until("said") { model.message != nil }
+        await model.refresh()
+        XCTAssertEqual(Prefs.shared.lang, new[1])
+    }
+
+    private func account(in lang: String) -> FakeServer.Reply {
+        .init(body: #"{"lang":"\#(lang)","clock":"\#(Prefs.shared.clock)"}"#, headers: ["etag": "\"p3\""])
+    }
+
+    func testALanguageChosenOnAnotherDeviceIsTakenFromTheReplyToASave() async {
+        let save = "PUT /api/me/profile"
+        let was = Prefs.shared.lang
+        defer { Prefs.shared.lang = was }
+        let new = was == "zh" ? "en" : "zh"
+        FakeServer.reply(save, account(in: new))
+        model.setLang(new)
+        await FakeServer.quiet()
+        FakeServer.reply(FakeServer.profile, account(in: was))
+        await model.refresh()
+        XCTAssertEqual(Prefs.shared.lang, was)
+        FakeServer.forget()
+        model.edit { $0.walkPace = "fast" }
+        await FakeServer.until("sent") { !FakeServer.asked(save).isEmpty }
+        await FakeServer.quiet()
+        XCTAssertEqual(Prefs.shared.lang, new)
+        FakeServer.reply(FakeServer.profile, account(in: new))
+        await model.refresh()
+        await FakeServer.quiet()
+        XCTAssertEqual(FakeServer.asked(save).count, 1, "nothing is sent back")
+    }
+
+    func testAnUnsavedLanguageIsNotSentToTheNextAccount() async {
+        let save = "PUT /api/me/profile"
+        let was = Prefs.shared.lang
+        defer { Prefs.shared.lang = was }
+        FakeServer.fail(save, .notConnectedToInternet)
+        model.setLang(was == "zh" ? "en" : "zh")
+        await FakeServer.until("said") { model.message != nil }
+        FakeServer.fail(save, nil)
+        FakeServer.reply(FakeServer.profile, account(in: was))
+        FakeServer.forget()
+        AppModel.shared.signedIn(token: "next-token", anonymous: false, email: "b@u.nus.edu")
+        await model.refresh()
+        await FakeServer.quiet()
+        XCTAssertEqual(Prefs.shared.lang, was)
+        XCTAssertEqual(FakeServer.asked(save), [])
     }
 
     private func failThePace(meanwhile: () -> Void = {}) async {

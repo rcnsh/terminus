@@ -1,9 +1,5 @@
 import Foundation
 
-extension NextAnswer {
-    func fromEarlierDay(at now: Date) -> Bool { saidAt.map { OfflineDay.sgtDate($0) < OfflineDay.sgtDate(now) } ?? false }
-}
-
 extension DayPlan {
     func isFor(_ now: Date) -> Bool { date == OfflineDay.sgtDate(now) }
 }

@@ -5,11 +5,9 @@ extension NowShows {
         if app.leavingSkeleton, !settled { return .checking }
         let card = app.answer ?? app.fadingCard
         let old = card?.isPast(at: now) ?? false
-        let shows = of(
+        return of(
             nearby: false, answer: card, old: old, onPlan: app.target == .plan, paired: app.paired, error: app.error,
             loading: app.loading, day: app.day, now: now)
-        if old, case .dayDone(let a) = shows { return .plain(a, old: true) }
-        return shows
     }
 }
 

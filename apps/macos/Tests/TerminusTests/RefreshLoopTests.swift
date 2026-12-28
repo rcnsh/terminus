@@ -67,4 +67,8 @@ private func answer(departsIn: TimeInterval? = nil, changesIn: TimeInterval? = n
     #expect(GoLater.soon(now: at(23, 20)) == at(23, 50))
     #expect(GoLater.soon(now: at(23, 27)) == at(23, 55))
     #expect(GoLater.soon(now: at(23, 40)) == at(23, 55))
+    #expect(GoLater.soon(now: at(23, 54)) == at(23, 55))
+    #expect(GoLater.soon(now: at(23, 55)) == at(23, 56))
+    #expect(GoLater.soon(now: at(23, 57).addingTimeInterval(40)) == at(23, 58))
+    #expect(GoLater.soon(now: at(23, 59)) == nil)
 }

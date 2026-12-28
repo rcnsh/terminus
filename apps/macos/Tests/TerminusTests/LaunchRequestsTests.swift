@@ -165,6 +165,45 @@ extension TokenStoreTests {
         #expect(FakeServer.asked.sorted() == ["/api/me/day", "/api/me/next", "/api/me/profile"])
     }
 
+    @MainActor @Test(arguments: ["12", "24"]) func timesFollowTheAccountsClockWithoutOpeningSettings(_ clock: String) async {
+        #expect(TokenStore.write(FakeServer.token))
+        FakeServer.start()
+        FakeServer.answer("/api/me/profile", to: FakeServer.token, with: #"{"lang":"auto","clock":"\#(clock)"}"#)
+        Clock.pref = clock == "12" ? "24" : "12"
+        let app = AppModel(snapshot: true)
+        app.paired = true
+        defer { quit(app) }
+        await app.refresh()
+        await until { Clock.pref == clock }
+        let afternoon = parseISODate("2026-08-27T10:36:00Z")!
+        #expect(campusTime(afternoon).contains(clock == "12" ? "6:36" : "18:36"))
+
+        let other = clock == "12" ? "false" : "true"
+        FakeServer.answer(
+            "/api/me/next", to: FakeServer.token, with: #"{"label":"D2","mode":"trip","places":[],"card":{"kind":"trip","h12":\#(other)}}"#)
+        app.planFetched = nil
+        await app.refresh()
+        #expect(campusTime(afternoon).contains(clock == "12" ? "18:36" : "6:36"), "the clock was changed on another device")
+        #expect(Clock.pref == clock, "what a card uses is not taken for the setting")
+        app.forgetAccount()
+        #expect(Clock.pref == "auto" && Clock.answered == nil)
+    }
+
+    @MainActor @Test func aClockPickedWhileTheProfileLoadsIsKept() async {
+        #expect(TokenStore.write(FakeServer.token))
+        FakeServer.start(holding: ["/api/me/profile"])
+        let app = AppModel(snapshot: true)
+        app.paired = true
+        defer { quit(app) }
+        Clock.pref = "12"
+        await app.refresh()
+        await until { FakeServer.waiting("/api/me/profile") == 1 }
+        Clock.pref = "24"
+        FakeServer.release("/api/me/profile")
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(Clock.pref == "24")
+    }
+
     @MainActor @Test func theDayComesWithTheCardNotAfterIt() async {
         let app = await launched(holding: ["/api/me/next"])
         defer { quit(app) }

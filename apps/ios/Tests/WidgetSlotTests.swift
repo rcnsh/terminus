@@ -24,6 +24,12 @@ import XCTest
         XCTAssertEqual(WidgetStore.slot(slot).error, L("Offline"))
     }
 
+    func testAPlaceWhoseReplyCannotBeReadIsNotOffline() async {
+        FakeServer.reply(FakeServer.next, .init(body: "<html>Sign in to Wi-Fi</html>"))
+        await WidgetStore.choose(home, slot: slot)
+        XCTAssertEqual(WidgetStore.slot(slot).error, L("Unexpected response from terminus"))
+    }
+
     func testAPlaceThatFailsLateLeavesTheNextPlacesCardAlone() async {
         FakeServer.hold(FakeServer.next)
         let first = Task { await WidgetStore.choose(home, slot: slot) }

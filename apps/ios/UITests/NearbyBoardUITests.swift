@@ -66,8 +66,7 @@ final class NearbyBoardUITests: XCTestCase {
             shot("nearby-8-plates-pinned-and-not-\(theme)", app)
             let foot = app.descendants(matching: .any)["nearbyFoot"]
             reveal(foot, in: app)
-            XCTAssertFalse(foot.label.contains("Crossed out"), foot.label)
-            XCTAssertTrue(foot.label.contains("guess"), foot.label)
+            XCTAssertTrue(foot.label.contains("estimate"), foot.label)
             shot("nearby-7-foot-\(theme)", app)
             app.terminate()
         }

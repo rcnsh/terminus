@@ -54,6 +54,8 @@ enum WidgetMode: Hashable, Sendable {
         }
     }
 
+    func refreshSlot(_ slot: String?) -> String? { self == .timetable ? nil : slot }
+
     static let keep: TimeInterval = 30 * 60
     static let nearbyOld: TimeInterval = 180
     static let refetch: TimeInterval = 60
@@ -132,6 +134,11 @@ struct WidgetFace {
     var tile: WidgetTile?
     var journey: Journey?
 
+    var busShown: String? {
+        if let bus = journey?.bus { return busMark(bus.svc, paid: bus.paid) }
+        return leg.flatMap { leg in leg.svc.map { busMark($0, paid: leg.paid) } }
+    }
+
     var big: String? { accent.flatMap { !$0.isEmpty && headline.contains($0) ? $0 : nil } }
 
     var bigLabel: String? {
@@ -146,22 +153,31 @@ struct WidgetFace {
         return h.hasPrefix(big)
     }
 
+    func inline(_ answer: NextAnswer?, now: Date) -> String {
+        answer.flatMap { Self.isOld($0, now: now) ? nil : $0.card?.glance } ?? headline
+    }
+
     static let updating = "Updating…"
 
-    static func of(paired: Bool, mode: WidgetMode, answer: NextAnswer?, error: String?, offline: OfflineDay.Pick?, now: Date) -> WidgetFace
-    {
+    static func of(
+        paired: Bool, mode: WidgetMode, answer: NextAnswer?, error: String?, offline: OfflineDay.Pick?, now: Date, hasButton: Bool = true
+    ) -> WidgetFace {
         if !paired { return WidgetFace(headline: "terminus", sub: error ?? L("Open terminus to sign in")) }
         let problem = error.map { $0 == updating ? L("Updating…") : $0 }
         if let offline {
             let lines = OfflineDay.lines(offline)
             return WidgetFace(heading: L("Offline") + " · " + lines.head, headline: lines.big, sub: lines.how)
         }
-        guard let answer else {
-            return WidgetFace(heading: mode == .timetable ? nil : mode.label, headline: problem ?? L("Loading…"), sub: L("Tap to refresh"))
+        guard let answer = answer?.unlessEarlierDay(at: now) else {
+            return WidgetFace(
+                heading: mode == .timetable ? nil : mode.label, headline: problem ?? L("Loading…"),
+                sub: hasButton ? L("Tap to refresh") : L("Open terminus to refresh"))
         }
         let old = isOld(answer, now: now)
+        let oldWords = hasButton ? L("Times may be out of date · tap ↻ to refresh") : L("Times may be out of date")
         let card = answer.card
-        let ride = card?.phase == "riding" ? card?.ride : nil
+        let riding = card?.phase == "riding"
+        let ride = riding && !old ? card?.ride : nil
         let journey = card?.journey
         if answer.arrived || answer.mode == "rest" || answer.isFree {
             let next = card?.upcoming
@@ -173,17 +189,17 @@ struct WidgetFace {
             )
         }
         if let ride {
-            let arrive = campusTime(ride.arriveAt)
-            let color = journey?.bus.flatMap { $0.svc == ride.svc ? $0.color : nil }
+            let clock = campusTime(ride.arriveAt)
+            let arrive = ride.estimated ? L("~%@", clock) : clock
             let heading = [card?.phaseText, answer.dest?.label].compactMap { $0 }.joined(separator: " · ")
             return WidgetFace(
                 heading: heading.isEmpty ? nil : heading,
                 headline: L("Off at %@ %@", ride.stops.last!.name, arrive),
                 accent: arrive,
                 sub: problem ?? answer.timing?.text,
-                leg: WidgetLeg(svc: ride.svc, color: color ?? "#24211e", text: ride.nextText(at: now)),
+                leg: WidgetLeg(svc: ride.svc, color: ride.color ?? "#24211e", text: ride.nextText(at: now)),
                 road: Road(
-                    stop: true, bus: RoadBus(color: color.flatMap(hexRGB) ?? 0x24211E, far: 1 - ride.progress(at: now), live: true),
+                    stop: true, bus: RoadBus(color: ride.color.flatMap(hexRGB) ?? 0x24211E, far: 1 - ride.progress(at: now), live: true),
                     shuttle: false)
             )
         }
@@ -196,17 +212,16 @@ struct WidgetFace {
                 headline: answer.leaveHeadline(now: now) ?? answer.title,
                 late: answer.leaveLate && !old,
                 dim: old,
-                sub: problem ?? (old ? L("Times may be out of date · tap ↻ to refresh") : card?.catchLine)
+                sub: problem ?? (old ? oldWords : card?.catchLine)
             )
         }
-        let heading = [card?.phaseText, card?.heading ?? answer.dest?.label ?? (answer.mode == "nearby" ? L("Nearby") : nil)].compactMap {
-            $0
-        }.joined(separator: " · ")
+        let heading = [riding && old ? nil : card?.phaseText, card?.heading ?? answer.dest?.label].compactMap { $0 }
+            .joined(separator: " · ")
         return WidgetFace(
             heading: heading.isEmpty ? nil : heading,
             headline: answer.title,
             dim: old,
-            sub: problem ?? (old ? L("Times may be out of date · tap ↻ to refresh") : answer.detail),
+            sub: problem ?? (old ? oldWords : answer.detail),
             leg: old ? nil : answer.leaveText(now: now).map { WidgetLeg(text: $0) }
         )
     }
@@ -238,10 +253,7 @@ struct WidgetFace {
         )
     }
 
-    static func isOld(_ a: NextAnswer, now: Date) -> Bool {
-        guard a.card != nil else { return true }
-        return a.staleAt.map { now >= $0 } ?? false
-    }
+    static func isOld(_ a: NextAnswer, now: Date) -> Bool { a.isPast(at: now) }
 }
 
 enum WidgetTiming {
@@ -264,7 +276,13 @@ enum WidgetTiming {
     }
 
     static func nextRefreshAt(_ a: NextAnswer, fetchedAt: Date, now: Date) -> Date {
-        serverRefreshAt(a, now: now) ?? max(fetchedAt.addingTimeInterval(fallback), now.addingTimeInterval(minLocalGap))
+        let next = serverRefreshAt(a, now: now) ?? max(fetchedAt.addingTimeInterval(fallback), now.addingTimeInterval(minLocalGap))
+        guard let gone = goneAt(a), gone > now else { return next }
+        return min(next, max(gone, now.addingTimeInterval(minGap)))
+    }
+
+    static func goneAt(_ a: NextAnswer) -> Date? {
+        a.goneAt?.addingTimeInterval(1)
     }
 
     static func due(_ a: NextAnswer?, fetchedAt: Date?, now: Date) -> Bool {
@@ -287,7 +305,8 @@ enum WidgetTiming {
     }
 
     static func redraws(_ a: NextAnswer, now: Date, until: Date) -> [Date] {
-        var out = [a.nextChange, a.staleAt, a.mode == "rest" ? nil : a.leaveAt, a.departure, a.card?.journey?.boardDate].compactMap { $0 }
+        var out = [a.nextChange, a.staleAt, a.mode == "rest" ? nil : a.leaveAt, a.departure, a.card?.journey?.boardDate, goneAt(a)]
+            .compactMap { $0 }
         if a.phase == "riding", let ride = a.card?.ride {
             let n = ride.stops.count - 1
             let span = ride.arriveAt.timeIntervalSince(ride.boardAt)
@@ -311,15 +330,21 @@ enum WidgetSwap {
         return stops.first { $0.stop.code == code }
     }
 
+    private static func inForce(_ swap: Swap, now: Date) -> Bool { (0...keep).contains(now.timeIntervalSince(swap.at)) }
+
     static func active(_ stops: [NearbyStop], _ swap: Swap?, now: Date) -> Bool {
         guard let swap else { return false }
-        let age = now.timeIntervalSince(swap.at)
-        return age >= 0 && age <= keep && stops.first?.stop.code == swap.from && twin(stops)?.stop.code == swap.to
+        return inForce(swap, now: now) && stops.first?.stop.code == swap.from && twin(stops)?.stop.code == swap.to
     }
 
     static func order(_ stops: [NearbyStop], _ swap: Swap?, now: Date) -> [NearbyStop] {
         guard active(stops, swap, now: now), let twin = twin(stops), let first = stops.first else { return stops }
         return [twin, first] + stops.dropFirst().filter { $0.stop.code != twin.stop.code }
+    }
+
+    static func pressed(_ kept: Swap?, from: String, to: String, now: Date) -> Swap? {
+        let undoes = kept.map { $0.from == from && $0.to == to && inForce($0, now: now) } ?? false
+        return from == to || undoes ? nil : Swap(from: from, to: to, at: now)
     }
 
     static func offer(_ stops: [NearbyStop], _ swap: Swap?, now: Date, onScreen: Set<String>) -> NearbyStop? {

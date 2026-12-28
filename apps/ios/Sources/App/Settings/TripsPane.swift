@@ -1,4 +1,3 @@
-import CoreLocation
 import SwiftUI
 
 struct SettingsTripsPane: View {
@@ -22,13 +21,12 @@ private struct HomeGroup: View {
     let profile: ProfileDoc
     let campus: Campus
     @State private var offCampus = false
-    @State private var locating: String?
 
     var body: some View {
         let stops = profile.homeStops
         let residence = model.residence
         let picking = offCampus || residence == nil
-        SettingsGroup(title: L("Where you live"), hint: L("Only your stops are saved.")) {
+        SettingsGroup(title: L("Where you live"), hint: L("Your residence and bus stops are saved.")) {
             SettingRow(
                 label: L("Residence"),
                 sub: picking
@@ -41,10 +39,10 @@ private struct HomeGroup: View {
                 SettingRow(label: L("Your stop")) { stopMenu(stops) }
                 if Locator.shared.allowed {
                     VStack(alignment: .leading, spacing: 4) {
-                        Button(L("Pick the stop nearest me")) { Task { await pickNearest(stops) } }
+                        Button(L("Pick the stop nearest me")) { Task { await model.pickNearest() } }
                             .font(.subheadline.weight(.medium))
                             .accessibilityIdentifier("settings.nearest")
-                        if let locating { SettingsHint(locating) }
+                        if let text = model.nearestStop.text { SettingsHint(text) }
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 12)
@@ -63,6 +61,7 @@ private struct HomeGroup: View {
             }
         }
         .onChange(of: stops) { _, _ in offCampus = false }
+        .onDisappear { model.nearestStop.leftPage() }
     }
 
     private func residenceMenu(residence: Campus.Residence?) -> some View {
@@ -92,23 +91,13 @@ private struct HomeGroup: View {
     private func stopMenu(_ stops: [String]) -> some View {
         Menu {
             ForEach(campus.stops, id: \.code) { s in
-                Button(s.name) { model.edit { $0.setHomeStops([s.code] + stops.dropFirst().filter { $0 != s.code }) } }
+                Button(s.name) { model.setFirstHomeStop(s.code) }
             }
         } label: {
             SettingsMenuValue(text: stops.first.map(campus.stopName) ?? L("Choose a stop"))
         }
         .accessibilityLabel(L("Your stop"))
         .accessibilityIdentifier("settings.homeStop")
-    }
-
-    private func pickNearest(_ stops: [String]) async {
-        locating = L("Finding the nearest stop…")
-        guard let loc = await Locator.shared.fix(maxAge: 120), let near = OnboardingModel.nearest(campus.stops, to: loc.coordinate) else {
-            locating = L("Couldn't get your location. Choose your stop instead.")
-            return
-        }
-        model.edit { $0.setHomeStops([near.code] + stops.filter { $0 != near.code }) }
-        locating = L("Picked %@. Change it if you use a different stop.", near.name)
     }
 }
 
@@ -173,7 +162,9 @@ private struct DayGroup: View {
     let profile: ProfileDoc
 
     var body: some View {
-        SettingsGroup(title: L("Your day"), hint: L("Outside these hours, you see your next class instead of a bus.")) {
+        SettingsGroup(
+            title: L("Your day"), hint: L("Outside these hours, you see your next class, or the way home if you're still on campus.")
+        ) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(L("Show buses between")).foregroundStyle(Color.ink)
                 HStack(spacing: 8) {

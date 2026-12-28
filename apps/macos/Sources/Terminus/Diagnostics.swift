@@ -31,7 +31,9 @@ enum RequestLog {
     static func clear() { lock.withLock { list = [] } }
 
     static func pathOnly(_ path: String) -> String {
-        String(path.prefix { $0 != "?" && $0 != "#" })
+        let only = String(path.prefix { $0 != "?" && $0 != "#" })
+        let devices = "/api/me/devices/"
+        return only.hasPrefix(devices) ? devices + ":id" : only
     }
 
     static func describe(_ error: Error) -> String {
@@ -67,12 +69,13 @@ enum Diagnostics {
             let center = UNUserNotificationCenter.current()
             let status = await center.notificationSettings().authorizationStatus
             notifications = status == .notDetermined ? nil : [.authorized, .provisional].contains(status)
-            next = await center.pendingNotificationRequests().compactMap {
-                ($0.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()
-                    ?? ($0.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()
-            }.min()
+            next = nextReminder(await center.pendingNotificationRequests())
         }
         return facts(app, notifications: notifications, nextReminder: next)
+    }
+
+    static func nextReminder(_ pending: [UNNotificationRequest]) -> Date? {
+        pending.compactMap { LeaveNotifier.firesAt($0.content) }.min()
     }
 
     @MainActor static func facts(_ app: AppModel, notifications: Bool?, nextReminder next: Date?) -> Facts {

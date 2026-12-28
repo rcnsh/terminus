@@ -44,10 +44,15 @@ final class SettingsModel {
 
     var profile: ProfileDoc? { saver.doc }
     private(set) var me: Me?
+    @ObservationIgnored private var meAsked = 0
+    @ObservationIgnored private var meShown = 0
     private(set) var campus: Campus?
+    @ObservationIgnored private var campusZh: Bool?
     private(set) var devices: [Device]?
     private(set) var choices: [TripChoice] = []
     private(set) var history = 0
+    @ObservationIgnored private var choicesAsked = 0
+    @ObservationIgnored private var choicesShown = 0
     private(set) var message: String?
     private(set) var messageID = 0
     private(set) var messageS: Double? = 4
@@ -63,6 +68,8 @@ final class SettingsModel {
 
     var pairCode: String?
 
+    let nearestStop = NearestStop()
+
     private var app: AppModel { AppModel.shared }
 
     @ObservationIgnored private lazy var saver: ProfileSaver = {
@@ -76,7 +83,14 @@ final class SettingsModel {
             self.app.rejected(token, reason: signedOutHere)
         }
         s.onSaved = { [weak self] saved, before in
-            guard let self, saved.lang != before?.lang else { return }
+            guard let self else { return }
+            let local = Prefs.shared.lang
+            if [saved.lang, self.profile?.lang].contains(local) {
+                Shared.defaults.set(saved.lang, forKey: Self.langNoted)
+            } else if saved.lang != Shared.defaults.string(forKey: Self.langNoted) {
+                return self.adoptLang(saved.lang)
+            }
+            guard saved.lang != before?.lang else { return }
             Task { await self.app.reload() }
         }
         return s
@@ -104,22 +118,22 @@ final class SettingsModel {
 
     func refresh() async {
         guard app.token != nil else { return }
-        let withEmail = app.email != nil
         async let me: Void = loadMe()
         async let profile: Void = loadProfile()
         async let campus: Void = loadCampus()
         async let choices: Void = loadChoices()
-        if withEmail { await loadDevices() }
-        _ = await (me, profile, campus, choices)
-        if !withEmail, app.email != nil { await loadDevices() }
+        async let devices: Void = loadDevices()
+        _ = await (me, profile, campus, choices, devices)
     }
 
     private func loadMe() async {
         guard let token = app.token else { return }
+        meAsked += 1
+        let mine = meAsked
         do {
             let m = try await Api(token: token).me()
             guard token == app.token else { return }
-            me = m
+            if mine > meShown { (me, meShown) = (m, mine) }
             app.email = m.email
             app.anonymous = m.anonymous == true || m.email == nil
         } catch {
@@ -130,11 +144,12 @@ final class SettingsModel {
     private func loadProfile(quietly: Bool = false) async {
         guard let token = app.token else { return }
         profileAskedAt = Date()
+        let revision = saver.revision
         do {
             let (data, tag) = try await Api(token: token).profileData()
             guard token == app.token else { return }
             guard let p = ProfileDoc(data: data) else { return Timings.drop(.tab(.settings)) }
-            if saver.loaded(p, tag: tag) { followAccount(p) }
+            if saver.loaded(p, tag: tag, askedAt: revision) { followAccount(p) }
         } catch {
             if token == app.token { profileAskedAt = nil }
             if rejected(error, token) { return }
@@ -146,25 +161,30 @@ final class SettingsModel {
     }
 
     func loadCampus() async {
-        guard campus == nil else { return }
+        guard campus == nil || campusZh != Lang.zh else { return }
         do {
             let copy = try await CampusStore.shared.load(self, token: app.token) { [weak self] in
-                if let c = $0.campus { self?.campus = c }
+                if let c = $0.campus { self?.show(c) }
             }
             guard let c = copy.campus else { throw CampusCopy.unreadable }
-            campus = c
+            show(c)
         } catch is DecodingError {
             say(L("terminus sent something this version can't read."))
         } catch {
         }
     }
 
+    private func show(_ c: Campus) { (campus, campusZh) = (c, Lang.zh) }
+
     func loadChoices() async {
         guard let token = app.token else { return }
         let session = app.session
+        choicesAsked += 1
+        let mine = choicesAsked
         do {
             let c = try await Api(token: token).choices()
-            guard app.session == session else { return }
+            guard app.session == session, mine > choicesShown else { return }
+            choicesShown = mine
             choices = c.choices
             history = c.history ?? 0
         } catch {
@@ -186,6 +206,7 @@ final class SettingsModel {
 
     func reset() {
         saver.reset()
+        if Shared.defaults.string(forKey: Self.langNoted) != nil { Shared.defaults.set("", forKey: Self.langNoted) }
         profileAskedAt = nil
         path = []
         me = nil
@@ -197,6 +218,7 @@ final class SettingsModel {
         sharedLink = nil
         unplaced = []
         pairCode = nil
+        nearestStop.cancel()
         message = nil
         undo = nil
         busy = false
@@ -206,7 +228,23 @@ final class SettingsModel {
 
     var residence: Campus.Residence? { campus.flatMap { profile?.residence(in: $0) } }
 
-    func setResidence(_ r: Campus.Residence) { edit { $0.setResidence(r) } }
+    func setResidence(_ r: Campus.Residence) {
+        nearestStop.cancel()
+        edit { $0.setResidence(r) }
+    }
+
+    func setFirstHomeStop(_ code: String) {
+        nearestStop.cancel()
+        edit { [campus] in $0.setFirstHomeStop(code, in: campus) }
+    }
+
+    func pickNearest() async {
+        guard let campus else { return }
+        await nearestStop.find(in: campus) { near in
+            edit { $0.setFirstHomeStop(near.code, in: campus) }
+            return true
+        }
+    }
 
     func leftPage() { saver.sendNow() }
 
@@ -223,9 +261,13 @@ final class SettingsModel {
 
     func setLang(_ pref: String) {
         guard pref != Prefs.shared.lang else { return }
-        Shared.defaults.set(pref, forKey: Self.langNoted)
         edit { $0.lang = pref }
         Prefs.shared.lang = pref
+    }
+
+    private func adoptLang(_ lang: String) {
+        Shared.defaults.set(lang, forKey: Self.langNoted)
+        if lang != Prefs.shared.lang { Prefs.shared.lang = lang }
     }
 
     func setClock(_ pref: String) {
@@ -243,17 +285,14 @@ final class SettingsModel {
         let local = Prefs.shared.lang
         #if DEBUG
             if DevLaunch.langPinned, p.lang != local {
-                Shared.defaults.set(local, forKey: Self.langNoted)
                 saver.edit(by: .app) { $0.lang = local }
                 return
             }
         #endif
-        if p.lang == "auto", local != "auto", noted == nil {
-            Shared.defaults.set(local, forKey: Self.langNoted)
+        if p.lang == noted ?? "auto", p.lang != local {
             saver.edit(by: .app) { $0.lang = local }
         } else if p.lang != noted {
-            Shared.defaults.set(p.lang, forKey: Self.langNoted)
-            if p.lang != local { Prefs.shared.lang = p.lang }
+            adoptLang(p.lang)
         }
     }
 
@@ -274,9 +313,14 @@ final class SettingsModel {
                 unplaced = r.unplaced
                 saver.adopt(ProfileDoc(r.profile), tag: tag)
                 sharedLink = nil
+                meShown = meAsked
+                let known = me != nil
                 if let m = me {
-                    me = Me(email: m.email, anonymous: m.anonymous, onboarding: m.onboarding, needsReimport: false, term: r.term)
+                    me = Me(
+                        email: m.email, anonymous: m.anonymous, onboarding: m.onboarding, needsReimport: r.needsReimport ?? m.needsReimport,
+                        term: r.term)
                 }
+                if r.needsReimport == nil || !known { Task { await loadMe() } }
                 announce(r.summary)
             } catch {
                 guard app.session == session else { return }
@@ -316,6 +360,7 @@ final class SettingsModel {
             do {
                 try await Api(token: token).undoChoice(trip: c.trip, pref: c.pref)
                 guard app.session == session else { return }
+                choicesShown = choicesAsked
                 choices.removeAll { $0 == c }
                 await loadChoices()
             } catch {
@@ -331,8 +376,10 @@ final class SettingsModel {
             do {
                 try await Api(token: token).clearHistory()
                 guard app.session == session else { return }
+                choicesShown = choicesAsked
                 history = 0
                 say(L("Trip history cleared"))
+                await loadChoices()
             } catch {
                 failed(error, token)
             }

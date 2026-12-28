@@ -10,7 +10,7 @@ import XCTest
         return [r, g, b, a].map { (Double($0) * 255).rounded() }
     }
 
-    private func check(dark: Bool) async throws {
+    private func withStyle(_ body: @MainActor (MLNMapView) async throws -> Void) async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("map-layers-\(UUID().uuidString).json")
         try Data(#"{"version":8,"sources":{},"layers":[{"id":"bg","type":"background","paint":{"background-color":"white"}}]}"#.utf8)
             .write(to: file)
@@ -22,6 +22,12 @@ import XCTest
         window.isHidden = false
         defer { window.isHidden = true }
         for _ in 0..<500 where view.style == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await body(view)
+    }
+
+    private func check(dark: Bool) async throws { try await withStyle { try check($0, dark: dark) } }
+
+    private func check(_ view: MLNMapView, dark: Bool) throws {
         let style = try XCTUnwrap(view.style)
         let c = CampusMapView.Coordinator(map: MapModel(), campus: CampusMap(stops: [], routes: [:], core: []))
         c.view = view
@@ -52,5 +58,34 @@ import XCTest
     func testTheMapsLayersAreInOrderAndInTheIPhonesLook() async throws {
         try await check(dark: false)
         try await check(dark: true)
+    }
+
+    func testANewerCampusIsDrawnOnTheOpenMap() async throws {
+        func campus(_ stop: String, _ svc: String) -> CampusMap {
+            CampusMap(
+                stops: [MapStop(code: stop, name: stop, lat: 1.29, lon: 103.77, services: [svc])],
+                routes: [svc: MapRoute(svc: svc, color: "#e53935", line: [[103.77, 1.29], [103.78, 1.30]])], core: [stop])
+        }
+        try await withStyle { view in
+            view.setCenter(CLLocationCoordinate2D(latitude: 1.29, longitude: 103.77), zoomLevel: 15, animated: false)
+            @MainActor func drawn(_ id: String, _ key: String) -> Set<String> {
+                let features = (view.style?.source(withIdentifier: id) as? MLNShapeSource)?.features(matching: nil) ?? []
+                return Set(features.compactMap { $0.attribute(forKey: key) as? String })
+            }
+            @MainActor func draws(_ stop: String, _ svc: String) async {
+                @MainActor func all() -> [Set<String>] { [drawn("routes", "svc"), drawn("stops", "code"), drawn("stop-labels", "code")] }
+                for _ in 0..<500 where all() != [[svc], [stop], [stop]] { try? await Task.sleep(for: .milliseconds(10)) }
+                XCTAssertEqual(all(), [[svc], [stop], [stop]])
+            }
+            let c = CampusMapView.Coordinator(map: MapModel(), campus: campus("COM3", "D1"))
+            c.view = view
+            c.mapView(view, didFinishLoading: try XCTUnwrap(view.style))
+            let style = try XCTUnwrap(view.style)
+            style.removeLayer(try XCTUnwrap(style.layer(withIdentifier: "stop-names")))
+            await draws("COM3", "D1")
+            c.campus = campus("PGP", "D2")
+            c.apply()
+            await draws("PGP", "D2")
+        }
     }
 }
