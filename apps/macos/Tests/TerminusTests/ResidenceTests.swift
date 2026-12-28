@@ -1,3 +1,4 @@
+import AppKit
 import CoreLocation
 import Foundation
 import SwiftUI
@@ -318,6 +319,40 @@ func aHomePickedWhileThisMacIsBeingFoundIsKept(_ how: String) async throws {
     }
     #expect(setup.homeStops == (how == "stop" ? ["COM3"] : how == "residence" ? pgp.stops : []))
     #expect(setup.nearestNote == nil)
+}
+
+@MainActor @Test(arguments: ["settings", "setup"]) func theNearestStopsNoteGoesWithItsPageButALookupFinishes(_ place: String) async throws {
+    let campus = try serversList()
+    let app = AppModel(snapshot: true)
+    let setup = try await settings(campus, reading: Account(campus))
+    let here = try at("KR-MRT", campus)
+    let page =
+        place == "setup"
+        ? AnyView(SetupView(app: app, setup: setup)) : AnyView(SettingsPaneView(pane: .trips, app: app, setup: setup))
+    let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 700, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: page)
+    window.contentView = host
+    window.orderFront(nil)
+    defer { window.close() }
+    try await Task.sleep(for: .milliseconds(300))
+
+    await setup.pickNearestStop(campus) { here }
+    #expect(setup.nearestNote?.hasPrefix("Picked ") == true)
+    host.rootView = AnyView(EmptyView())
+    await until(within: 5) { setup.nearestNote == nil }
+    #expect(setup.homeStops == ["KR-MRT"])
+
+    host.rootView = page
+    try await Task.sleep(for: .milliseconds(300))
+    setup.setFirstHomeStop("")
+    await setup.pickNearestStop(campus) {
+        host.rootView = AnyView(EmptyView())
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(setup.nearestNote == "Finding the nearest stop…")
+        return here
+    }
+    #expect(setup.homeStops == ["KR-MRT"] && setup.nearestNote?.hasPrefix("Picked ") == true)
 }
 
 @MainActor @Test func onlyTheLastLookupPicksTheStop() async throws {

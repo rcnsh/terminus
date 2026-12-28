@@ -464,6 +464,7 @@ struct TripsPane: View {
             TripsGroup(title: L("Walking")) { walking }
         }
         .onChange(of: setup.homeStops) { offCampus = false }
+        .onDisappear { setup.leftHome() }
     }
 
     @ViewBuilder private var home: some View {

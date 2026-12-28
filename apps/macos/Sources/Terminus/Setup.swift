@@ -277,10 +277,16 @@ final class SetupModel {
 
     private(set) var nearestNote: String?
     @ObservationIgnored private var lookups = 0
+    @ObservationIgnored private var lookingForStop = false
 
     private func dropLookup() {
         lookups += 1
+        lookingForStop = false
         nearestNote = nil
+    }
+
+    func leftHome() {
+        if !lookingForStop { nearestNote = nil }
     }
 
     func setHomeStops(_ stops: [String]) {
@@ -302,9 +308,11 @@ final class SetupModel {
     func pickNearestStop(_ campus: Campus, here: () async -> CLLocation?) async {
         dropLookup()
         let mine = lookups
+        lookingForStop = true
         nearestNote = L("Finding the nearest stop…")
         let loc = await here()
         guard mine == lookups else { return }
+        lookingForStop = false
         guard let loc, let near = campus.nearest(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude) else {
             nearestNote = L("Couldn't get this Mac's location. Choose your stop instead.")
             return
@@ -1016,7 +1024,9 @@ struct SetupView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
                             switch step {
-                            case 0: HomeStep(setup: setup, app: app)
+                            case 0:
+                                VStack(alignment: .leading, spacing: 12) { HomeStep(setup: setup, app: app) }
+                                    .onDisappear { setup.leftHome() }
                             case 1: TimetableStep(setup: setup)
                             default: PermissionsStep(app: app)
                             }
