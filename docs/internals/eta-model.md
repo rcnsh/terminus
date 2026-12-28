@@ -227,12 +227,10 @@ with a date to test each day against its preceding 28 days.
 
 For a developer's machine, when there's no recorder day to hand: it signs
 in as a throwaway anonymous account (deleted at the end) and reads
-`/api/buses` per service every 20 s and one `/api/arrivals` board every 15 s,
-taking the stops in turn, all through the Worker's caches and feed gate;
-while no bus is out it asks one service every 5 minutes. Run it by hand
-only: it is an [approved exception](../operations/feed-limits.md#the-probes-by-hand-only)
-to the feed limits. It appends JSON
-lines under `dev/eta/` (gitignored). This data is weaker than production's:
+`/api/buses` and `/api/arrivals`. Run it by hand only: it is an approved
+exception to the feed limits, which give
+[how often it asks](../operations/feed-limits.md#the-probes-by-hand-only).
+It appends JSON lines under `dev/eta/` (gitignored). This data is weaker than production's:
 positions are the map's drawn spot, so an arrival is known to about half
 the poll, and the boards carry no plate.
 
