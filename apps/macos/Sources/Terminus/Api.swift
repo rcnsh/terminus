@@ -679,9 +679,29 @@ struct DayPlan: Decodable {
         let startsAt: String
         let endsAt: String?
         let leave: Leave?
-        var onBus: OnBus? = nil
+        let onBus: OnBus?
         let removable: Bool?
         var id: String { key }
+
+        enum CodingKeys: String, CodingKey {
+            case kind, key, label, title, line, status, fromName, startsAt, endsAt, leave, onBus, removable
+        }
+
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            kind = try c.decode(String.self, forKey: .kind)
+            key = try c.decode(String.self, forKey: .key)
+            label = try c.decode(String.self, forKey: .label)
+            title = try c.decode(String.self, forKey: .title)
+            line = c.string(.line)
+            status = try c.decode(String.self, forKey: .status)
+            fromName = c.string(.fromName)
+            startsAt = try c.decode(String.self, forKey: .startsAt)
+            endsAt = c.string(.endsAt)
+            leave = try? c.decodeIfPresent(Leave.self, forKey: .leave)
+            onBus = try? c.decodeIfPresent(OnBus.self, forKey: .onBus)
+            removable = c.bool(.removable)
+        }
     }
 
     var items: [Item]
