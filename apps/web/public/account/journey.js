@@ -1,6 +1,6 @@
 import { Bar, Fill, MARK, html, useEffect, useState } from '../assets/ui.js';
 import { clock, inkOn, sentences, serverNow, t } from './dom.js';
-import { asTrusted } from './freshness.js';
+import { journeyForDisplay } from './freshness.js';
 import { Celestial, Horizon } from './sky.js';
 
 export function secondsToLeave(a, j, now) {
@@ -35,8 +35,7 @@ function LeaveHead({ a, j, now, late }) {
   return html`<h2 class="lead">${text.slice(0, at)}<span class="go">${time}</span>${text.slice(at + time.length)}</h2>`;
 }
 
-export function spokenJourney(answer, now) {
-  const a = asTrusted(answer);
+export function spokenJourney(a, now) {
   const j = a.card.journey;
   const left = secondsToLeave(a, j, now);
   const head =
@@ -111,9 +110,8 @@ function RoadLine({ j, now }) {
   return html`<div class="road-line"><${Badge} bus=${j.bus} /><span><${Fill} text=${text} parts=${[html`<strong>${j.bus.stop}</strong>`]} /></span></div>`;
 }
 
-export function Journey({ a: answer, sky = false, lead = null, steps = null }) {
-  const a = asTrusted(answer);
-  const j = a.card.journey;
+export function Journey({ a, sky = false, lead = null, steps = null }) {
+  const j = journeyForDisplay(a);
   const now = useNow(a, j);
   const late = a.card.late ? ' late' : '';
   const small = [a.card.estimate, a.leave?.note].filter(Boolean).join(' · ');
