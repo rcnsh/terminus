@@ -227,8 +227,11 @@ final class SettingsModel {
     }
 
     func pickNearest() async {
-        guard let campus, let near = await nearestStop.find(in: campus) else { return }
-        edit { $0.setFirstHomeStop(near.code, in: campus) }
+        guard let campus else { return }
+        await nearestStop.find(in: campus) { near in
+            edit { $0.setFirstHomeStop(near.code, in: campus) }
+            return true
+        }
     }
 
     func leftPage() { saver.sendNow() }

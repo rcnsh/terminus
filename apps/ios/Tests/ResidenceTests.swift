@@ -146,6 +146,26 @@ final class ResidenceInProfileTests: XCTestCase {
         await FakeServer.quiet()
     }
 
+    func testANearestStopFoundDuringAnImportIsNotSaidToBePicked() async {
+        let line = "POST /api/me/import"
+        let setup = start()
+        _ = await setup.prepareSignIn()
+        let before = setup.homeStops
+        FakeServer.hold(line)
+        setup.link = "https://nusmods.com/timetable/sem-1/share?CS2030S=LEC:1"
+        let asked = gps.asked
+        let looking = Task { await setup.pickNearest() }
+        await FakeServer.until("the location is asked for") { gps.asked == asked + 1 }
+        let importing = Task { await setup.importTimetable() }
+        await FakeServer.until("importing") { FakeServer.waiting(line) == 1 }
+        gps.arrive(fix())
+        await looking.value
+        XCTAssertEqual(setup.homeStops, before)
+        XCTAssertNil(setup.locating)
+        FakeServer.release(line)
+        _ = await importing.value
+    }
+
     private func start() -> OnboardingModel {
         WelcomeModel.shared.start()
         return app.starting!

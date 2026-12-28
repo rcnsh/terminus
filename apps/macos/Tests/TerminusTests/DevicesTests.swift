@@ -1,4 +1,5 @@
 import AppKit
+import CoreLocation
 import Foundation
 import SwiftUI
 import Testing
@@ -146,6 +147,23 @@ extension TokenStoreTests {
         await setup.newPairCode()
         #expect(setup.pairCode == "K7QX4M")
         #expect(setup.devices?.map(\.id) == ["mac", "pixel"])
+    }
+
+    @MainActor @Test func aNearestStopFoundDuringAnImportIsNotSaidToBePicked() async throws {
+        let setup = try devicesScreen()
+        defer { leave() }
+        let campus = try JSONDecoder().decode(
+            Campus.self, from: Data(#"{"stops":[{"code":"COM3","name":"COM 3","lat":1.2948,"lon":103.7748}],"residences":[]}"#.utf8))
+        FakeServer.hold("/api/me/import")
+        var importing: Task<Void, Never>?
+        await setup.pickNearestStop(campus) {
+            importing = Task { await setup.importTimetable("https://example.com") }
+            await until(within: 5) { FakeServer.waiting("/api/me/import") == 1 }
+            return CLLocation(latitude: 1.2948, longitude: 103.7748)
+        }
+        #expect(setup.homeStops == [] && setup.nearestNote == nil)
+        FakeServer.release("/api/me/import")
+        await importing?.value
     }
 
     @MainActor @Test func aFailedImportIsKeptApartFromWhatEveryStepSays() async throws {

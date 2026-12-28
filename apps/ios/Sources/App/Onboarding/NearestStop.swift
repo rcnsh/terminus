@@ -6,20 +6,19 @@ final class NearestStop {
     private(set) var looking = false
     @ObservationIgnored private var asked = 0
 
-    func find(in campus: Campus) async -> Campus.Stop? {
+    func find(in campus: Campus, take: (Campus.Stop) -> Bool) async {
         asked += 1
         let mine = asked
         looking = true
         text = L("Finding the nearest stop…")
         let here = await Locator.shared.fix(maxAge: 120)
-        guard mine == asked else { return nil }
+        guard mine == asked else { return }
         looking = false
         guard let here, let near = OnboardingModel.nearest(campus.stops, to: here.coordinate) else {
             text = L("Couldn't get your location. Choose your stop instead.")
-            return nil
+            return
         }
-        text = L("Picked %@. Change it if you use a different stop.", near.name)
-        return near
+        text = take(near) ? L("Picked %@. Change it if you use a different stop.", near.name) : nil
     }
 
     func cancel() {

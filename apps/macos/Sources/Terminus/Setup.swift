@@ -318,6 +318,7 @@ final class SetupModel {
             return
         }
         setFirstHomeStop(near.code)
+        guard homeStops.first == near.code else { return }
         nearestNote = L("Picked %@. Change it if you use a different stop.", near.name)
     }
 

@@ -316,8 +316,8 @@ final class OnboardingModel {
     func setHomeWalk(_ min: Int) { edit { $0.homeWalkMin = min } }
 
     func pickNearest() async {
-        guard let campus, let near = await nearestStop.find(in: campus) else { return }
-        edit { $0.setFirstHomeStop(near.code, in: campus) }
+        guard let campus else { return }
+        await nearestStop.find(in: campus) { near in edit { $0.setFirstHomeStop(near.code, in: campus) } }
     }
 
     nonisolated static func nearest(_ stops: [Campus.Stop], to c: CLLocationCoordinate2D) -> Campus.Stop? {
@@ -331,9 +331,11 @@ final class OnboardingModel {
         }
     }
 
-    func edit(by editor: ProfileSaver.Editor = .user, _ change: @escaping (inout ProfileDoc) -> Void) {
-        guard editor == .app || (!importing && !finishing) else { return }
+    @discardableResult
+    func edit(by editor: ProfileSaver.Editor = .user, _ change: @escaping (inout ProfileDoc) -> Void) -> Bool {
+        guard editor == .app || (!importing && !finishing) else { return false }
         saver.edit(by: editor, change)
+        return true
     }
 
     var classes: [ClassEntry] { doc.classes }
