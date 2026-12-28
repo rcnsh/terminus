@@ -2227,6 +2227,17 @@ test('import: a class placed by hand is not asked about again, and takes its new
   assert.deepEqual([moved.unresolved.map((u) => u.venue), moved.profile.manual], [['NOWHERE-02'], longer.profile.manual]);
 });
 
+test('import: two classes in one slot with different ends are two, and a stop for one is not taken from the other', async () => {
+  const { env, email } = setup();
+  const cookie = await signIn(env, email);
+  const placed = { day: 1, arriveByMin: 600, endMin: 660, to: 'COM3', label: 'CS2030 @ NOWHERE', venue: 'NOWHERE-01' };
+  const [shorter, longer] = ['1100', '1200'].map((end) => lessonAt('NOWHERE-01', end).semesterData[0].timetable[0]);
+  await call(env, '/api/me/profile', { method: 'PUT', cookie, body: { manual: [placed] } });
+  withNusmods({ CS2030: { semesterData: [{ semester: 1, timetable: [longer, shorter] }] } });
+  const r = await importing(env, cookie);
+  assert.deepEqual([r.unresolved.map((u) => u.endMin), r.profile.manual], [[720], [placed]]);
+});
+
 test('import: a timetable that is all online says so, in both languages, and changes nothing', async () => {
   const { env, email } = setup();
   const cookie = await signIn(env, email);
