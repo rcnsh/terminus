@@ -297,6 +297,18 @@ for (const [name, here, there, kept, words] of [
     assert.deepEqual([stopsOf(saved), said()], [kept, words]);
   });
 
+for (const there of [
+  ['KR-MRT', 'COM3'],
+  ['COM3', 'KR-MRT'],
+])
+  for (const n of [0, 1])
+    test(`two classes alike, one moved on another device (${there}): removing row ${n + 1} takes off the one left as it was`, async () => {
+      const saved = await classes([at('COM3'), at('COM3')], there.map(at));
+      await click($$('.cls .remove')[n]);
+      await settle(10);
+      assert.deepEqual([stopsOf(saved), said()], [['KR-MRT'], null]);
+    });
+
 test('a full list of favourites takes no more, here or once the save meets a list filled on another device', async () => {
   const places = Array.from({ length: 12 }, (_, i) => ({ key: `p${i}`, label: `P${i}`, to: `S${i}` }));
   const FULL = 'You can have up to 12 favourites.';

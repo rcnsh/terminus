@@ -618,7 +618,8 @@ function editClass({ c, list, nth }, change) {
     (x) => {
       const now = inSlot(x);
       const moved = now.length >= before.length ? now[place] : undefined;
-      isMissed = change(x, now.filter((y) => same(y, c))[nth], moved);
+      const alike = now.filter((y) => same(y, c));
+      isMissed = change(x, alike[nth] ?? (moved && alike.at(-1)), moved);
     },
     { saved: () => isMissed && sayClassChanged() },
   );
