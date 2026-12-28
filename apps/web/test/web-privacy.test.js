@@ -93,17 +93,45 @@ test('the crowd count is of packed buses', () => {
   assert.match(entry(POLICY.zh, '巴士有多挤'), /很挤/);
 });
 
-test('the browser list names the offline copy and leaves the clock to the saved settings', () => {
+test('the browser list names everything the website stores, and what signing out leaves', () => {
   const en = entry(POLICY.en, 'What the website keeps in your browser');
-  assert.match(en, /your theme and the places you searched for/);
-  assert.match(en, /works offline: your account's email, your settings and timetable, and today's classes and trip/);
-  assert.doesNotMatch(en, /clock/);
   const zh = entry(POLICY.zh, '网站保存在你浏览器里的内容');
-  assert.match(zh, /你的主题和你在网页应用中搜索过的地点/);
-  assert.match(zh, /离线时也能使用：你的账户邮箱、设置和课表，以及今天的课和行程/);
-  assert.doesNotMatch(zh, /时钟/);
-  assert.doesNotMatch(POLICY.en, /theme and clock/);
-  assert.doesNotMatch(POLICY.zh, /主题和时钟格式/);
+  const kept = {
+    'terminus-theme': [/your theme, language and clock format/, /你的主题、语言和时钟格式/],
+    'terminus-lang': [/your theme, language and clock format/, /你的主题、语言和时钟格式/],
+    'terminus.clock': [/your theme, language and clock format/, /你的主题、语言和时钟格式/],
+    'terminus.errorReports': [/whether you turned off crash and performance reports/, /是否关闭了崩溃和性能报告/],
+    'install-dismissed': [/closed the tip about adding terminus to your Home Screen/, /关掉了把 terminus 添加到主屏幕的提示/],
+    'added-places': [/the places you searched for/, /搜索过的地点/],
+    'pinned-count': [/how many stops you pinned/, /固定了多少个车站/],
+    'terminus.last-asked': [/when the web app last updated today's trips/, /上次更新今天行程的时间/],
+    'terminus.timingsSent': [/last sent loading times/, /上次发送加载时间的时间/],
+    'terminus.account': [/codes that stand for the account last used there/, /代表上次在这里使用的账户/],
+    'terminus.push-account': [/the one that turned on notifications/, /开启通知的账户的代码/],
+    'terminus.setup': [/how far you got in setup/, /设置进行到哪一步/],
+    'terminus.say': [/what to show on the next page/, /下一页要显示什么/],
+  };
+  const notes = [
+    'terminus-lang-applied',
+    'terminus-lang-followed',
+    ...['ended', 'moved', 'carried', 'arriving'].map((k) => `terminus.${k}`),
+  ];
+  const names = /'(terminus[.-][A-Za-z-]+|install-dismissed|added-places|pinned-count)'/g;
+  const root = new URL('../public/', import.meta.url);
+  const scripts = fs.readdirSync(root, { recursive: true }).filter((path) => /\.(js|html)$/.test(path) && !/^(admin|vendor)\//.test(path));
+  const stored = new Set(
+    scripts.flatMap((path) => [...fs.readFileSync(new URL(path, root), 'utf8').matchAll(names)].map(([, name]) => name)),
+  );
+  for (const name of Object.keys(kept)) assert.ok(stored.has(name), `${name} is no longer stored`);
+  for (const name of stored) assert.ok(name in kept || notes.includes(name), `${name} is stored but not in the policy's list`);
+  for (const [inEnglish, inChinese] of Object.values(kept)) {
+    assert.match(en, inEnglish);
+    assert.match(zh, inChinese);
+  }
+  assert.match(en, /your account's email, your timetable's semester, your favourites, and today's classes and trips/);
+  assert.match(zh, /你的账户邮箱、课表所属的学期、收藏，以及今天的课和行程/);
+  assert.match(en, /removes the places, the number of pinned stops and the copy of the answers\. The rest stays until you clear/);
+  assert.match(zh, /清除这些地点、固定车站的数量和答案的副本。其余内容会一直保留，直到你在浏览器里清除/);
 });
 
 test('request records, trip checks and button counts are described and kept three months', () => {
