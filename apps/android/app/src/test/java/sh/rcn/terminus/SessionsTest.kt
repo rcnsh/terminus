@@ -24,18 +24,18 @@ class SessionsTest {
     @Test
     fun aBuildMadeForAnAddressUsesItWhateverWasSaved() {
         for (test in addresses) for (saved in addresses + null) {
-            val all = Servers.all(test, listOf(site), debug = true, fixed = true)
+            val all = Servers.all(test, debug = true, fixed = true)
             assertEquals("saved $saved", test, Servers.pick(saved, all))
             assertEquals(listOf(test), all)
         }
-        assertEquals(stub, Servers.pick(stub, Servers.all(site, listOf(site), debug = true, fixed = false)))
+        assertEquals(stub, Servers.pick(stub, Servers.all(site, debug = true)))
     }
 
     @Test
     fun aReleasedAppsSessionIsWhereItWas() {
         val installed =
             mapOf("token" to "SEALED", "email" to "a@example.com", "answer" to "{}", "live-updates" to true, "day-fetched" to 5L)
-        for (more in listOf(emptyMap(), mapOf("server" to site), mapOf("server" to "https://backup.terminus.run"))) {
+        for (more in listOf(emptyMap(), mapOf("server" to site), mapOf("server" to "https://old.example"))) {
             val prefs = FakePrefs().apply { values.putAll(installed + more) }
             repeat(2) { assertFalse(prefs.on(site)) }
             assertEquals(installed + more, prefs.values.filterKeys { it != "token-of" })
@@ -95,34 +95,18 @@ class SessionsTest {
         assertEquals("AGAIN", prefs.token)
     }
 
-    private fun sentTo(session: String, now: String, choices: List<String>, own: List<String> = listOf(site), detour: String? = null) =
-        Servers.triesFor(session, if (now in own) site else now, Servers.order(now, own, detour), choices, own)
-
     @Test
-    fun aQueuedSignOutGoesToTheServerItsTokenIsOf() {
-        for (built in addresses - site) for (session in addresses) {
-            val fixed = Servers.all(built, listOf(site), debug = true, fixed = true)
-            assertEquals("$session's, in a build for $built", listOf(session).filter { it == built }, sentTo(session, built, fixed))
+    fun aQueuedSignOutGoesToTheServerItsTokenIsOfOrNowhere() {
+        val builds = addresses.map { Servers.all(it, debug = true, fixed = true) } + listOf(Servers.all(site, debug = true))
+        for (choices in builds) for (session in addresses) {
+            assertEquals("$session's, in $choices", session.takeIf { it in choices }, Servers.ofSession(session, choices))
         }
-        val menu = Servers.all(site, listOf(site), debug = true)
-        for (now in menu) for (session in addresses) assertEquals(
-            "$session's, with $now chosen",
-            listOf(session).filter { it in menu },
-            sentTo(session, now, menu),
-        )
     }
 
     @Test
-    fun aReleasesQueuedSignOutGoesWhereItsRequestsGo() {
-        val old = "https://backup.terminus.run"
-        for (own in listOf(listOf(site), listOf(site, old))) for (detour in own + null) for (now in own) assertEquals(
-            Servers.order(now, own, detour),
-            sentTo(site, now, Servers.all(site, own, debug = false), own, detour),
-        )
-        assertEquals("nothing chosen", BuildConfig.SITE, Servers.session)
-        assertEquals("queued by 3.12.2, which named no server", Servers.tries(), Servers.triesFor(null))
-        assertEquals(listOf(BuildConfig.SITE), Servers.triesFor(null))
-        assertEquals(listOf(BuildConfig.SITE), Servers.triesFor(BuildConfig.SITE))
+    fun aSignOutQueuedBy3122WhichNamedNoServerGoesToTheSite() {
+        assertEquals(site, Servers.ofSession(null, listOf(site)))
+        assertNull("not to a test build's stub", Servers.ofSession(null, listOf(stub)))
     }
 
     @Test
@@ -130,14 +114,5 @@ class SessionsTest {
         val data = LogoutWorker.input("T", stub)
         assertEquals(mapOf("token" to "T", "server" to stub), data.keyValueMap)
         assertEquals("the class a phone's queue names", "sh.rcn.terminus.LogoutWorker", LogoutWorker::class.java.name)
-        val source = java.io.File("src/main/java/sh/rcn/terminus/Session.kt").readText()
-        val out = source.substringAfter("fun signOut(").substringBefore("\n    }\n")
-        val steps = listOf("val server = Servers.session", "clearLocal(ctx)", "LogoutWorker.input(token, server)")
-        assertTrue(out, steps.all { it in out } && steps.map(out::indexOf).let { it == it.sorted() })
-        val work = source.substringAfter("override suspend fun doWork()")
-        val sends = listOf("Servers.triesFor(inputData.getString(SERVER))", "if (servers.isEmpty()) return", "Api(token).logout(servers)")
-        assertTrue(work, sends.all { it in work } && sends.map(work::indexOf).let { it == it.sorted() })
-        val request = java.io.File("src/main/java/sh/rcn/terminus/Api.kt").readText().substringAfter("private suspend fun request(")
-        assertTrue("val tries = servers ?: Servers.tries()" in request.substringBefore("private suspend fun requestAt("))
     }
 }

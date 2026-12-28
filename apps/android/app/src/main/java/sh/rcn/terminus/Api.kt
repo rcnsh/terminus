@@ -698,7 +698,7 @@ class Api(
 
     suspend fun warmUp() {
         withContext(Dispatchers.IO) {
-            val conn = Http.open(URL(Servers.tries().first() + "/favicon.svg"))
+            val conn = Http.open(URL(Servers.base + "/favicon.svg"))
             try {
                 conn.requestMethod = "HEAD"
                 conn.connectTimeout = 8_000
@@ -904,8 +904,8 @@ class Api(
 
     suspend fun export(): JSONObject = request("GET", "/api/me/export")
 
-    suspend fun logout(servers: List<String>) {
-        request("POST", "/api/auth/logout", JSONObject(), servers = servers)
+    suspend fun logout(server: String) {
+        request("POST", "/api/auth/logout", JSONObject(), server = server)
     }
 
     private suspend fun request(
@@ -914,7 +914,7 @@ class Api(
         body: JSONObject? = null,
         ifNoneMatch: String? = null,
         ifMatch: String? = null,
-        servers: List<String>? = null,
+        server: String = Servers.base,
         seen: ((HttpURLConnection) -> Unit)? = null,
     ): JSONObject =
         withContext(Dispatchers.IO) {
@@ -922,17 +922,7 @@ class Api(
             if (Quiet.blocked(path)) throw ApiError(429, L.s(R.string.busy_try_again))
             try {
                 withTimeout(if (fast) FAST_DEADLINE_MS else DEADLINE_MS) {
-                    val tries = servers ?: Servers.tries()
-                    for ((i, base) in tries.withIndex()) {
-                        try {
-                            return@withTimeout Asking.during {
-                                Http.steady(method) { requestAt(base, method, path, body, ifNoneMatch, ifMatch, seen) }
-                            }
-                        } catch (e: IOException) {
-                            if (i == tries.lastIndex || !Servers.unreached(e, method)) throw e
-                        }
-                    }
-                    error("no server to try")
+                    Asking.during { Http.steady(method) { requestAt(server, method, path, body, ifNoneMatch, ifMatch, seen) } }
                 }
             } catch (e: TimeoutCancellationException) {
                 throw java.net.SocketTimeoutException("no answer within the deadline")
@@ -955,10 +945,7 @@ class Api(
         try {
             return Timings.request {
                 blocking(conn) {
-                    exchange(conn, method, path, body, ifNoneMatch, ifMatch, seen) {
-                        status = it
-                        Servers.answered(base)
-                    }
+                    exchange(conn, method, path, body, ifNoneMatch, ifMatch, seen) { status = it }
                 }
             }
         } catch (e: IOException) {

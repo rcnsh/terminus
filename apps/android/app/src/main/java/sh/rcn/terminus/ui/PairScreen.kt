@@ -129,7 +129,7 @@ internal fun PairScreen(state: UiState, onPair: (String) -> Unit, onBack: () -> 
                     stringResource(R.string.pair_on_web_how, SITE_HOST),
                     Modifier.weight(1f).fillMaxHeight(),
                 ) {
-                    ctx.openWeb("${BuildConfig.LINK_BASE}/account")
+                    ctx.openWeb("${BuildConfig.SITE}/account")
                 }
             }
             Hint(stringResource(DeviceKind.word(R.string.pair_scan)), Modifier.padding(top = 14.dp))
