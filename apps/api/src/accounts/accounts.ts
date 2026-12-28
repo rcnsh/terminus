@@ -436,6 +436,11 @@ export function keepPins(db: D1Database, userId: string, from: unknown, nowMs: n
   ];
 }
 
+export function holdsOnlyPins(json: unknown): boolean {
+  const keys = json && typeof json === 'object' ? Object.keys(json) : [];
+  return keys.length === 1 && keys[0] === 'pinnedStops';
+}
+
 export async function claimEmail(
   db: D1Database,
   email: string,

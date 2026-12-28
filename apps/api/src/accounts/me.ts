@@ -20,6 +20,7 @@ import {
   exportAccount,
   endSession,
   listDevices,
+  holdsOnlyPins,
   loadProfileJson,
   loadProfileRow,
   normalizeEmail,
@@ -405,9 +406,10 @@ async function newAccountSetup(kind: SessionInfo['kind'], nowMs: number, web?: {
 async function signedInSetup(env: Env, db: D1Database, { account: { id, email, json: saved, updated }, token }: Redeemed, nowMs: number) {
   try {
     await loadCalendar(env, nowMs);
-    const profile = await getProfile(db, id, GRAPH, saved && fromStored(saved));
+    const stored = saved && fromStored(saved);
+    const profile = await getProfile(db, id, GRAPH, stored);
     return {
-      me: await meReply({ email, kind: 'web', saved: saved !== null }, profile, nowMs, { token, userId: id }),
+      me: await meReply({ email, kind: 'web', saved: saved !== null && !holdsOnlyPins(stored) }, profile, nowMs, { token, userId: id }),
       profile: profileReply(profile),
       profileVersion: versionTag(updated),
     };
@@ -491,7 +493,7 @@ export const ME_ROUTES: MeRoute[] = [
       const profile = await ownProfile(db, session);
       return json(
         await meReply(
-          { email: session.user.email, kind: session.kind, saved: Boolean(session.profile) },
+          { email: session.user.email, kind: session.kind, saved: Boolean(session.profile) && !holdsOnlyPins(session.profile?.json) },
           profile,
           nowMs,
           session.kind === 'web' ? { token: tokenFrom(req) ?? '', userId: session.user.id } : null,

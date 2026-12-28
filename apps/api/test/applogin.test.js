@@ -825,6 +825,32 @@ for (const [mine, theirs, stop, pins] of [
     assert.equal(db._db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
   });
 
+for (const by of ['app', 'browser'])
+  test(`an account that never set up is still offered setup after taking in pinned stops, until it saves something (${by})`, async () => {
+    const { env, email, db } = setup();
+    await signInWeb(env, email);
+    db.exec('DELETE FROM inbox_mail');
+    const pins = { pinnedStops: PINS.device };
+    let who;
+    if (by === 'app') {
+      const old = await anon(env);
+      await call(env, '/api/me/profile', { method: 'PUT', token: old, body: pins });
+      who = { token: (await signInApp(env, email, { token: old })).token };
+    } else {
+      const started = await call(env, '/api/auth/anon/web', { method: 'POST', body: {} });
+      const browser = started.headers.get('set-cookie').split(';')[0];
+      await call(env, '/api/me/profile', { method: 'PUT', cookie: browser, body: pins });
+      await call(env, '/api/auth/login', { method: 'POST', cookie: browser, body: { email: ME } });
+      const res = await call(env, '/auth/verify', { method: 'POST', cookie: browser, form: { t: email.lastToken() } });
+      who = { cookie: res.headers.get('set-cookie').split(';')[0] };
+    }
+    const onboarding = async () => (await (await call(env, '/api/me', who)).json()).onboarding;
+    const profile = await (await call(env, '/api/me/profile', who)).json();
+    assert.deepEqual([profile.pinnedStops, await onboarding()], [PINS.device, 'full']);
+    await call(env, '/api/me/profile', { method: 'PUT', ...who, body: { ...pins, clock: '24' } });
+    assert.equal(await onboarding(), null);
+  });
+
 test('pinned stops joined stop at the limit, and never at a profile the account could not save or read', async () => {
   const eight = GRAPH.stops.slice(0, 8).map((s) => s.code);
   const others = GRAPH.stops.slice(8, 16).map((s) => s.code);
