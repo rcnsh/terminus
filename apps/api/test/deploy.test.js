@@ -273,7 +273,7 @@ test('a release goes ahead with a Gradle apiBase set, which release builds ignor
   assert.match(gradle, /onVariants\(selector\(\)\.withBuildType\("debug"\)\) \{ variant ->\n\s+if \(apiBase != null\)/);
 });
 
-test('release notes list the commits since the tag before, and stop when there is none', () => {
+test('release notes list the commits since the tag before, and every commit when there is none', () => {
   const root = mkdtempSync(join(tmpdir(), 'notes-'));
   const who = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.test' };
   const env = { ...process.env, ...who, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', CHANNEL: '' };
@@ -303,10 +303,15 @@ test('release notes list the commits since the tag before, and stop when there i
       git('commit', '-q', '--allow-empty', '-m', subject);
       if (tag) git('tag', tag);
     }
-    for (const version of ['1.0.0-beta.1', '1.0.0']) {
-      const first = notes(version);
-      assert.equal(first.status, 1, first.stdout);
-      assert.match(first.stderr, new RegExp(`couldn't find the tag before v${version}`));
+    for (const [version, changes] of [
+      ['1.0.0-beta.1', '- Start\n- Try it early'],
+      ['1.0.0', '- Start\n- Try it early\n- Open to everyone'],
+      ['0.1.0', '- Start'],
+    ]) {
+      if (version === '0.1.0') git('tag', 'v0.1.0', 'v1.0.0-beta.1^');
+      const { status, stdout, stderr } = notes(version);
+      assert.equal(status, 0, stderr);
+      assert.ok(stdout.includes(`## What changed\n\n${changes}\n\n## Install`), stdout);
     }
     const { status, stdout, stderr } = notes('1.1.0');
     assert.equal(status, 0, stderr);

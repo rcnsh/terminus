@@ -2,8 +2,8 @@
 Release notes for scripts/release/github-release.sh, as GitHub-flavoured Markdown:
 a callout for terminus beta, the hand-written highlights in
 docs/RELEASE_NOTES.md (when its first line is `<!-- <version> -->`), every commit
-since the previous tag (folded away when there are highlights), the downloads
-and the checksums. docs/RELEASE_NOTES.md holds only the latest release's
+since the previous tag, or every commit when it is empty (folded away when there
+are highlights), the downloads and the checksums. docs/RELEASE_NOTES.md holds only the latest release's
 highlights: write over it for the next one.
 
     python3 scripts/release/release-notes.py <version> <tag> <previous tag> <apk> <dmg> [beta]
@@ -72,7 +72,7 @@ def notes(version: str, tag: str, prev: str, apk: str, mac: str, channel: str = 
         out.append(rest.strip() + '\n')
 
     changes = []
-    for s in git('log', '--no-merges', '--reverse', '--format=%s', f'{prev}..{tag}').splitlines():
+    for s in git('log', '--no-merges', '--reverse', '--format=%s', f'{prev}..{tag}' if prev else tag).splitlines():
         s = re.sub(r'^[a-z]+(\([^)]*\))?!?: ', '', s)
         if re.fullmatch(r'(terminus|nusbus) \d+\.\d+\.\d+(-[a-z]+(\.\d+)?)?', s, re.I):
             continue
@@ -80,10 +80,11 @@ def notes(version: str, tag: str, prev: str, apk: str, mac: str, channel: str = 
             continue
         s = re.split(r'(?<=[a-z0-9)`"])(?<!\be\.g)(?<!\bi\.e)\. (?=[A-Z`])', s, maxsplit=1)[0].rstrip('.')
         changes.append('- ' + escape_text(s[:1].upper() + s[1:]))
+    since = f' since {escape_text(prev)}' if prev else ''
     if changes:
         body = '\n'.join(changes)
         if has_highlights:
-            out.append(f'<details>\n<summary><b>Every change since {escape_text(prev)}</b></summary>\n\n{body}\n\n</details>\n')
+            out.append(f'<details>\n<summary><b>Every change{since}</b></summary>\n\n{body}\n\n</details>\n')
         else:
             out.append(f'## What changed\n\n{body}\n')
 

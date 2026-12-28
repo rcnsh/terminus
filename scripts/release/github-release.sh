@@ -15,8 +15,14 @@ git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "no tag $TAG" >&
 
 EXCLUDE='*-*'
 case "$VERSION" in *-*) EXCLUDE='' ;; esac
-PREV=$(git describe --tags --abbrev=0 --match 'v*' ${EXCLUDE:+--exclude "$EXCLUDE"} "$TAG^") ||
-  { echo "couldn't find the tag before $TAG" >&2; exit 1; }
+EARLIER=""
+if git rev-parse -q --verify "$TAG^" >/dev/null; then EARLIER=$(git tag -l 'v*' --merged "$TAG^"); fi
+if [ -n "$EXCLUDE" ]; then EARLIER=$(printf '%s\n' "$EARLIER" | grep -v -- - || true); fi
+PREV=""
+if [ -n "$EARLIER" ]; then
+  PREV=$(git describe --tags --abbrev=0 --match 'v*' ${EXCLUDE:+--exclude "$EXCLUDE"} "$TAG^") ||
+    { echo "couldn't find the tag before $TAG" >&2; exit 1; }
+fi
 NOTES="$DIR/notes.md"
 python3 scripts/release/release-notes.py "$VERSION" "$TAG" "$PREV" "$APK" "$MAC" "$CHANNEL" > "$NOTES"
 
