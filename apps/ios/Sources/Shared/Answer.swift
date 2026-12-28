@@ -10,7 +10,6 @@ struct NextAnswer: Decodable, Sendable {
 
     struct Dest: Decodable, Sendable {
         let label: String
-        let why: String?
         let place: Bool?
     }
     struct Timing: Decodable, Sendable {
