@@ -18,7 +18,7 @@ enum WidgetStore {
         set { d.set(newValue, forKey: "widget.failedAt") }
     }
 
-    private static var refreshFailed: Bool { failedAt != nil || WidgetFace.isFailure(error) }
+    static var refreshFailed: Bool { failedAt != nil || WidgetFace.isFailure(error) }
 
     struct Check {
         fileprivate let token: String
@@ -32,10 +32,13 @@ enum WidgetStore {
 
     static func checking(_ token: String) -> Check { Check(token: token, presses: pressCards, answerAt: answerAt) }
 
-    static func failed(_ check: Check, saying problem: String? = nil) {
-        guard check.isNewest else { return }
+    @discardableResult
+    static func failed(_ check: Check, saying problem: String? = nil) -> Bool {
+        guard check.isNewest else { return false }
+        let isFirst = !refreshFailed
         failedAt = Date()
         if let problem { error = problem }
+        return isFirst
     }
 
     static func confirmed(at: Date = Date()) {
@@ -266,6 +269,7 @@ enum WidgetStore {
         answerAt = nil
         error = nil
         failedAt = nil
+        WidgetReload.forgetRedraw()
         forgetLocation()
     }
 

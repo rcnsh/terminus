@@ -710,7 +710,7 @@ final class AppModel {
             default: self.error = L("Offline")
             }
             answers[t]?.refreshFailed = true
-            if t == .plan { WidgetStore.failed(check) }
+            if t == .plan, WidgetStore.failed(check) { WidgetReload.redrawPlans() }
             Timings.drop(TimedPath.on(.now))
         }
     }

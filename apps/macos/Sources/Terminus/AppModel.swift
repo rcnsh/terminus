@@ -351,6 +351,7 @@ final class AppModel {
         guard !next.body.fromEarlierDay(at: now) else { return }
         plan = next.body
         plan?.raw = Kept.rawBody(.next)
+        plan?.refreshFailed = next.refreshFailed ?? false
         planKept = true
         places = next.body.places ?? []
         updated = next.at
@@ -1748,6 +1749,7 @@ final class AppModel {
     private func couldNotCheck(_ t: Target) {
         guard answers[t]?.refreshFailed == false else { return }
         answers[t]?.refreshFailed = true
+        if t == .plan, let plan, let token = lastToken { Kept.couldNotCheck(plan, for: token) }
     }
 
     private func ask(_ api: Api, _ mine: Flight, _ here: Here, located: Bool, second: Bool = false) async -> Fetch {

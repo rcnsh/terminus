@@ -105,6 +105,58 @@ extension TokenStoreTests {
         #expect(app.plan?.refreshFailed == false)
     }
 
+    @MainActor @Test func aFailedRefreshIsRememberedOnTheKeptCardUntilTheNextAnswer() async throws {
+        func reopened() -> AppModel {
+            let app = AppModel(snapshot: true)
+            app.paired = true
+            app.showKept()
+            return app
+        }
+        defer { ServerClock.start(skew: 0) }
+        #expect(TokenStore.write(FakeServer.token))
+        FakeServer.start()
+        FakeServer.answer("/api/me/next", to: FakeServer.token, with: try live())
+        let checked = ServerClock.now.addingTimeInterval(-60)
+        Kept.save(.next, Data(try live().utf8), for: FakeServer.token, skew: 3, now: checked)
+        let before = try #require(Kept.read(.next, as: NextAnswer.self, for: FakeServer.token))
+        let bytes = try Data(contentsOf: Kept.Kind.next.file)
+        let app = reopened()
+        defer { quit(app) }
+        #expect(before.refreshFailed == nil && app.plan?.saysLive(at: ServerClock.now) == true)
+        FakeServer.answer("/api/me/next", status: 503)
+        #expect(await app.refresh(waiting: false) == .failed)
+        let marked = try Data(contentsOf: Kept.Kind.next.file)
+        #expect(marked.suffix(bytes.count - 1) == bytes.dropFirst(), "only the failure is added")
+        #expect(await app.refresh(waiting: false) == .failed)
+        #expect(try Data(contentsOf: Kept.Kind.next.file) == marked)
+        let after = try #require(Kept.read(.next, as: NextAnswer.self, for: FakeServer.token))
+        #expect(after.refreshFailed == true && after.at == before.at && after.skew == 3)
+        #expect(after.lang == before.lang && after.owner == before.owner)
+        let again = reopened()
+        defer { quit(again) }
+        #expect(again.plan?.freshness(at: ServerClock.now) == Freshness(age: .current, refreshFailed: true))
+        #expect(again.updated == before.at)
+        #expect(again.plan?.raw.map { String(decoding: $0, as: UTF8.self).contains("refreshFailed") } == false)
+        FakeServer.answer("/api/me/next", status: 200)
+        #expect(await again.refresh(waiting: false) == .done)
+        #expect(Kept.read(.next, as: NextAnswer.self, for: FakeServer.token)?.refreshFailed == nil)
+        #expect(reopened().plan?.saysLive(at: ServerClock.now) == true)
+    }
+
+    @MainActor @Test func aFailureMarksOnlyTheCardItWasFor() throws {
+        defer { quit(AppModel(snapshot: true)) }
+        #expect(TokenStore.write(FakeServer.token))
+        Kept.save(.next, Data(try live().utf8), for: FakeServer.token)
+        let bytes = try Data(contentsOf: Kept.Kind.next.file)
+        let other = try JSONDecoder().decode(NextAnswer.self, from: golden("class-late"))
+        Kept.couldNotCheck(other, for: FakeServer.token)
+        let own = try #require(Kept.read(.next, as: NextAnswer.self, for: FakeServer.token)).body
+        Kept.couldNotCheck(own, for: "someone-else")
+        #expect(try Data(contentsOf: Kept.Kind.next.file) == bytes)
+        Kept.couldNotCheck(own, for: FakeServer.token)
+        #expect(Kept.read(.next, as: NextAnswer.self, for: FakeServer.token)?.refreshFailed == true)
+    }
+
     @MainActor @Test func aPlaceThatFailsLeavesThePlansCardAlone() async throws {
         let app = AppModel(snapshot: true)
         #expect(TokenStore.write(FakeServer.token))

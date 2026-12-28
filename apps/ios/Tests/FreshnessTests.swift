@@ -193,6 +193,117 @@ private struct Kept: KeptAnswer {
         XCTAssertEqual(AppModel().plan?.saysLive(at: ServerClock.now), true)
     }
 
+    private func countingRedraws() -> () -> [String] {
+        let kinds = Mutex<[String]>([])
+        let real = WidgetReload.reload
+        WidgetReload.reload = { kind in kinds.withLock { $0.append(kind) } }
+        addTeardownBlock { WidgetReload.reload = real }
+        return { kinds.withLock { $0 } }
+    }
+
+    private func fetches(_ widget: String, slot: String?, at now: Date = Date()) async -> [String] {
+        FakeServer.forget()
+        await WidgetReload.refreshIfDue(widget: widget, slot: slot, now: now)
+        return FakeServer.asked
+    }
+
+    func testTheWidgetsRedrawOnTheFirstFailureAndOnAnUnchangedRecovery() async throws {
+        let redraws = countingRedraws()
+        let both = ["next", "places"]
+        FakeServer.reply(FakeServer.next, try live())
+        let app = AppModel.shared
+        for _ in 1...2 { await app.load(restart: true) }
+        XCTAssertEqual(redraws(), [], "nothing failed")
+        FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+        await app.load(restart: true)
+        XCTAssertEqual(redraws(), both)
+        await app.load(restart: true)
+        XCTAssertEqual(redraws(), both, "still failed")
+        FakeServer.fail(FakeServer.next, nil)
+        await app.load(restart: true)
+        XCTAssertEqual(WidgetStore.plan()?.0.refreshFailed, false)
+        XCTAssertEqual(redraws(), both + both)
+        await app.load(restart: true)
+        XCTAssertEqual(redraws(), both + both)
+        WidgetStore.failed(WidgetStore.checking(try XCTUnwrap(TokenStore.read())), saying: L("Offline"))
+        _ = await TripSync.refresh(force: true)
+        XCTAssertEqual(redraws(), both + both + both, "a background check recovers too")
+    }
+
+    func testALateFailureDoesNotRedrawTheWidgets() async throws {
+        let redraws = countingRedraws()
+        FakeServer.hold(FakeServer.next)
+        let asked = Task { await AppModel.shared.load(restart: true) }
+        await FakeServer.until("asked") { FakeServer.waiting(FakeServer.next) == 1 }
+        WidgetStore.keep(try NextAnswer.decode(Data(try live().body.utf8)))
+        FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+        FakeServer.release(FakeServer.next)
+        await asked.value
+        XCTAssertEqual(redraws(), [])
+    }
+
+    func testARedrawAsksForNothingOncePerWidget() async throws {
+        let redraws = countingRedraws()
+        let nearby = "GET /api/me/nearby"
+        FakeServer.reply(nearby, .init(body: #"{"stops":[]}"#))
+        WidgetStore.saveLocation(lat: 1.2927, lon: 103.7803, acc: 10, at: Date())
+        func allDue() throws {
+            WidgetStore.keep(try golden("class-late").0, at: Date(timeIntervalSinceNow: -3_600))
+            NearbyShared.forget()
+            for (id, mode) in [("places.medium", home), ("places.large", .nearby)] {
+                var s = WidgetStore.Slot()
+                (s.mode, s.label, s.at) = (mode.id, mode.label, Date())
+                WidgetStore.save(s, id)
+            }
+        }
+        let widgets: [(String, String?, [String])] = [
+            ("next.small", nil, [FakeServer.next]),
+            ("next.large", "next.large", [FakeServer.next, nearby]),
+            ("places.medium", "places.medium", [FakeServer.next, FakeServer.next]),
+            ("places.large", "places.large", [FakeServer.next, nearby]),
+        ]
+        try allDue()
+        WidgetReload.redrawPlans()
+        XCTAssertEqual(redraws(), ["next", "places"])
+        let now = Date()
+        for (widget, slot, _) in widgets {
+            for _ in 1...2 {
+                let asked = await fetches(widget, slot: slot, at: now)
+                XCTAssertEqual(asked, [], "\(widget), and another of its size")
+            }
+        }
+        for (widget, slot, due) in widgets {
+            try allDue()
+            let asked = await fetches(widget, slot: slot, at: now.addingTimeInterval(WidgetStore.recent))
+            XCTAssertEqual(asked, due, "\(widget) checks as usual the next time")
+        }
+    }
+
+    func testARedrawThatNeverCameHoldsNothingBackForLong() {
+        _ = countingRedraws()
+        WidgetReload.redrawPlans()
+        let now = Date()
+        XCTAssertFalse(WidgetReload.isRedraw(of: "late", now: now.addingTimeInterval(WidgetTiming.minReload)))
+        XCTAssertTrue(WidgetReload.isRedraw(of: "in time", now: now.addingTimeInterval(WidgetTiming.minReload - 1)))
+        WidgetReload.redrawPlans()
+        WidgetStore.forget()
+        XCTAssertFalse(WidgetReload.isRedraw(of: "next account"))
+    }
+
+    func testAChangedCardAfterAFailureReloadsTheWidgetsAsUsual() async throws {
+        let redraws = countingRedraws()
+        FakeServer.reply(FakeServer.next, try live())
+        await AppModel.shared.load(restart: true)
+        FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+        await AppModel.shared.load(restart: true)
+        XCTAssertEqual(redraws(), ["next", "places"])
+        FakeServer.fail(FakeServer.next, nil)
+        FakeServer.reply(FakeServer.next, .init(body: #"{"label":"R1","mode":"trip","places":[]}"#))
+        await AppModel.shared.load(restart: true)
+        XCTAssertEqual(redraws(), ["next", "places"])
+        XCTAssertFalse(WidgetReload.isRedraw(of: "changed"))
+    }
+
     func testReusingARecentAnswerNeitherClearsItsFailureNorMakesItNewer() async throws {
         let at = Date(timeIntervalSinceNow: -5)
         WidgetStore.keep(try NextAnswer.decode(Data(try live().body.utf8)), at: at)
