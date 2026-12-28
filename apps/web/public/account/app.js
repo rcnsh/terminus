@@ -54,6 +54,19 @@ function loadParts() {
   return loading;
 }
 
+const RELOADED_KEY = 'terminus.reloaded-for-parts';
+async function needParts() {
+  try {
+    await loadParts();
+    perTab.remove(RELOADED_KEY);
+  } catch (err) {
+    const isFromAnotherVersion = err?.name === 'SyntaxError';
+    if (!isFromAnotherVersion || perTab.get(RELOADED_KEY) || !perTab.set(RELOADED_KEY, '1')) throw err;
+    location.reload();
+    await new Promise(() => {});
+  }
+}
+
 const params = new URLSearchParams(location.search);
 const NEXT = params.get('next') === '/app/' ? '/app/' : null;
 const ADD = params.get('add') === '1';
@@ -257,7 +270,7 @@ function SignIn({ adding }) {
     setError('');
     setBusy(true);
     try {
-      await loadParts();
+      await needParts();
     } catch {
       dropTiming('start_tap_next_screen');
       if (shown.current === step) setError(t("Couldn't reach terminus. Check your connection."));
@@ -556,7 +569,7 @@ async function start() {
   }
   hasHeldAccount = true;
   showMe(me);
-  await Promise.all([loadProfile(), loadCampus(), loadParts()]).finally(() => void askAgain());
+  await Promise.all([loadProfile(), loadCampus(), needParts()]).finally(() => void askAgain());
   if (hasEnded) return;
   me = shownMe;
   set({ me });
