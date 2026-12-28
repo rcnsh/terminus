@@ -51,7 +51,7 @@ struct NearbyView: View {
 
     @ViewBuilder private var notice: some View {
         if locator.denied {
-            SkyNotice(text: L("Without your location, these are the stops by your last class or your home.")) {
+            SkyNotice(text: L("Without your location, these are the stops by your home stop.")) {
                 Button(L("Open settings to allow location")) { openAppSettings() }
             }
             .padding(.bottom, 12)

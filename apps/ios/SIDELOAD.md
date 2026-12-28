@@ -10,8 +10,10 @@ push notifications, so:
 - The Live Activity starts only when you open terminus, not by itself
   when it's time to go, and only updates while the app is open or
   refreshing in the background, not the moment your bus changes.
-- Leave reminders still come (the app sets them itself), but one won't
-  move if your bus changes while the app is closed.
+- Leave reminders still come (the app sets them itself), but if your bus
+  changes while the app is closed, one moves only when iOS next lets
+  terminus refresh in the background, or when you open it. If you swipe
+  the app away, only opening it moves them.
 - Reminders can't break through a Focus, as Time Sensitive ones would.
 - Pairing links (`/pair`) don't open the app. Type the pairing code, or
   scan its QR code from the app.

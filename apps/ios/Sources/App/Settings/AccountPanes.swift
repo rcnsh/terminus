@@ -31,39 +31,24 @@ struct SettingsDevicesPane: View {
             .onChange(of: WatchLink.shared.watch) { _, _ in Task { await model.loadDevices() } }
     }
 
+    static func canRemove(_ d: Device, email: String?) -> Bool { email != nil || d.current != true }
+
     @ViewBuilder private var devices: some View {
-        if app.email == nil {
-            SettingsAddEmailGroup()
-        } else {
-            if let devices = model.devices {
-                if !devices.isEmpty {
-                    SettingsGroup(title: L("Your devices")) {
-                        ForEach(Array(devices.enumerated()), id: \.element.id) { i, d in
-                            if i > 0 { GroupDivider() }
-                            row(d)
-                        }
-                    }
-                }
-            } else {
-                SettingsGroup(title: L("Your devices")) {
-                    ForEach(0..<2, id: \.self) { i in
-                        if i > 0 { GroupDivider() }
-                        HStack(spacing: 12) {
-                            SkeletonBar(width: 24, height: 20).frame(width: 28)
-                            VStack(alignment: .leading, spacing: 2) {
-                                SkeletonLine(font: .body.weight(.medium), fraction: SkeletonWidths.name(i) * 0.7)
-                                SkeletonLine(font: .footnote, fraction: SkeletonWidths.sub(i))
-                            }
-                        }
-                        .padding(.leading, 16)
-                        .padding(.trailing, 8)
-                        .padding(.vertical, 8)
-                        .frame(minHeight: 52)
-                    }
-                }
-                .shimmering()
-                .skeletonSpoken()
+        if app.email == nil { SettingsAddEmailGroup() }
+        list
+            .alert(
+                removing.map { L("Remove %@?", $0.name ?? settingsPlatformName($0) ?? L("this device")) } ?? "",
+                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing
+            ) { d in
+                Button(L("Remove"), role: .destructive) { model.removeDevice(d) }
+                Button(L("Cancel"), role: .cancel) {}
+            } message: { d in
+                Text(
+                    d.current == true
+                        ? (onIPad ? L("This iPad will be signed out.") : L("This phone will be signed out."))
+                        : L("It will be signed out."))
             }
+        if app.email != nil {
             Button(L("Add a device")) { model.newPairCode() }
                 .buttonStyle(SettingsInkButtonStyle(full: true))
                 .disabled(model.busy)
@@ -71,18 +56,38 @@ struct SettingsDevicesPane: View {
                 .sheet(isPresented: Binding(get: { model.pairCode != nil }, set: { if !$0 { model.closePairCode() } })) {
                     if let code = model.pairCode { SettingsPairCodeSheet(code: code) { model.closePairCode() }.centredSheet() }
                 }
-                .alert(
-                    removing.map { L("Remove %@?", $0.name ?? settingsPlatformName($0) ?? L("this device")) } ?? "",
-                    isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing
-                ) { d in
-                    Button(L("Remove"), role: .destructive) { model.removeDevice(d) }
-                    Button(L("Cancel"), role: .cancel) {}
-                } message: { d in
-                    Text(
-                        d.current == true
-                            ? (onIPad ? L("This iPad will be signed out.") : L("This phone will be signed out."))
-                            : L("It will be signed out, and you'll receive an email confirming this."))
+        }
+    }
+
+    @ViewBuilder private var list: some View {
+        if let devices = model.devices {
+            if !devices.isEmpty {
+                SettingsGroup(title: L("Your devices")) {
+                    ForEach(Array(devices.enumerated()), id: \.element.id) { i, d in
+                        if i > 0 { GroupDivider() }
+                        row(d)
+                    }
                 }
+            }
+        } else {
+            SettingsGroup(title: L("Your devices")) {
+                ForEach(0..<2, id: \.self) { i in
+                    if i > 0 { GroupDivider() }
+                    HStack(spacing: 12) {
+                        SkeletonBar(width: 24, height: 20).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            SkeletonLine(font: .body.weight(.medium), fraction: SkeletonWidths.name(i) * 0.7)
+                            SkeletonLine(font: .footnote, fraction: SkeletonWidths.sub(i))
+                        }
+                    }
+                    .padding(.leading, 16)
+                    .padding(.trailing, 8)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 52)
+                }
+            }
+            .shimmering()
+            .skeletonSpoken()
         }
     }
 
@@ -109,7 +114,7 @@ struct SettingsDevicesPane: View {
                 SettingsHint([settingsPlatformName(d), used(d)].compactMap { $0 }.joined(separator: " · "))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            QuietRemove(says: L("Remove %@", name)) { removing = d }
+            if Self.canRemove(d, email: app.email) { QuietRemove(says: L("Remove %@", name)) { removing = d } }
         }
         .padding(.leading, 16)
         .padding(.trailing, 8)
@@ -129,7 +134,7 @@ struct SettingsDevicesPane: View {
         return switch d.platform {
         case "mac": "laptopcomputer"
         case "web": "globe"
-        default: "iphone"
+        default: isIPad(d) ? "ipad" : "iphone"
         }
     }
 }
@@ -173,12 +178,14 @@ struct SettingsWatchGroup: View {
     }
 }
 
+private func isIPad(_ d: Device) -> Bool { d.platform == "ios" && d.name?.hasPrefix("iPad") == true }
+
 func settingsPlatformName(_ d: Device) -> String? {
     if d.watch == true { return "Apple Watch" }
     return switch d.platform {
     case "android": "Android"
     case "mac": "Mac"
-    case "ios": "iPhone"
+    case "ios": isIPad(d) ? "iPad" : "iPhone"
     default: nil
     }
 }
@@ -194,7 +201,7 @@ struct SettingsPairCodeSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    Text(L("On your Mac, open terminus and enter:")).foregroundStyle(Color.ink).multilineTextAlignment(.center)
+                    Text(L("On the new device, open terminus and enter:")).foregroundStyle(Color.ink).multilineTextAlignment(.center)
                     Text(verbatim: spaced)
                         .font(.system(size: 38, weight: .bold, design: .monospaced))
                         .tracking(4)

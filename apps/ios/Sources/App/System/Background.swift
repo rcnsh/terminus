@@ -9,7 +9,7 @@ import Foundation
         BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: .main) { task in
             guard let task = task as? BGAppRefreshTask else { return }
             let work = Task { @MainActor in
-                let ok = await TripSync.refresh(force: false)
+                let ok = await refresh()
                 schedule()
                 task.setTaskCompleted(success: ok)
             }
@@ -17,9 +17,18 @@ import Foundation
         }
     }
 
+    static func refresh() async -> Bool {
+        async let signOuts: Void = SignOuts.resume()
+        let ok = TokenStore.read() == nil ? true : await TripSync.refresh(force: false)
+        await signOuts
+        return ok
+    }
+
+    static var wanted: Bool { (TokenStore.read() != nil && TripSync.followed) || SignOuts.waiting }
+
     static func schedule(now: Date = Date()) {
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: id)
-        guard TokenStore.read() != nil, TripSync.followed else { return }
+        guard wanted else { return }
         let req = BGAppRefreshTaskRequest(identifier: id)
         req.earliestBeginDate = refreshAt(WidgetStore.plan(), now: now, skew: ServerClock.skew)
         try? BGTaskScheduler.shared.submit(req)

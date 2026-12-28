@@ -49,6 +49,9 @@ final class MapModel {
     var refused: Refusal?
     private var refusedToken: String?
     private var look = (dark: false, zh: false)
+    @ObservationIgnored private var opens = 0
+    @ObservationIgnored private var draws = 0
+    @ObservationIgnored private var opening = false
 
     func mayAsk() -> Bool {
         switch refused {
@@ -75,6 +78,19 @@ final class MapModel {
 
     func open(dark: Bool, zh: Bool, app: AppModel) async {
         look = (dark, zh)
+        await load(app, restyled: true)
+    }
+
+    func retry(app: AppModel) async {
+        guard opens > 0, !opening, campus == nil || style == nil || downloadFailed else { return }
+        await load(app, restyled: false)
+    }
+
+    private func load(_ app: AppModel, restyled: Bool) async {
+        opens += 1
+        opening = true
+        let mine = opens
+        defer { if mine == opens { (opening, downloading) = (false, false) } }
         if mayAsk(), campus == nil {
             let token = app.currentToken()
             do {
@@ -85,23 +101,42 @@ final class MapModel {
                 if let e = Self.refusal(error) { refuse(e, token: token, app: app) }
             }
         }
-        style = await MapFiles.style(dark: dark, zh: zh)
+        guard mine == opens else { return }
+        if restyled || style == nil {
+            await redraw()
+            guard mine == opens else { return }
+        }
         failed = campus == nil || style == nil
         guard !failed else { return }
         downloading = !MapFiles.hasTiles
         do {
-            if try await MapFiles.keepTiles() { style = await MapFiles.style(dark: dark, zh: zh) }
+            let fresh = try await MapFiles.keepTiles()
+            guard mine == opens else { return }
+            if fresh || (MapFiles.hasTiles && style.map(MapFiles.readsTiles) == false) {
+                await redraw()
+                guard mine == opens else { return }
+            }
             downloadFailed = false
         } catch {
+            guard mine == opens else { return }
             downloadFailed = !MapFiles.hasTiles
         }
-        downloading = false
+    }
+
+    private func redraw() async {
+        draws += 1
+        let mine = draws
+        let drawn = await MapFiles.style(dark: look.dark, zh: look.zh)
+        guard mine == draws else { return }
+        style = drawn
+        if let drawn { MapFiles.dropStyles(except: drawn) }
     }
 
     func tilesFailed(_ shown: URL) async {
         guard MapFiles.readsTiles(shown), let file = MapFiles.current, !MapFiles.looksLikeTiles(file) else { return }
         MapFiles.dropTiles()
-        style = await MapFiles.style(dark: look.dark, zh: look.zh)
+        downloadFailed = true
+        await redraw()
     }
 
     func choose(_ svc: String?) {
@@ -300,7 +335,10 @@ struct MapWindow: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { n in
             guard let w = n.object as? NSWindow, w === window else { return }
-            if visible { shown += 1 }
+            if visible {
+                shown += 1
+                Task { await map.retry(app: app) }
+            }
             if visible, closed {
                 closed = false
                 reopened += 1
@@ -312,6 +350,7 @@ struct MapWindow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { n in
             if let w = n.object as? NSWindow, w === window { closed = true }
         }
+        .onChange(of: app.online) { if app.online, visible { Task { await map.retry(app: app) } } }
         .task(id: "\(scheme)|\(app.paired)") { await map.open(dark: scheme == .dark, zh: Lang.zh, app: app) }
         .task(id: "\(map.selected ?? "")|\(shown)") {
             guard map.selected != nil else { return }
@@ -1052,6 +1091,7 @@ struct CampusMapView: NSViewRepresentable {
         private var slidesFor: String?
         private var lastAnswer = 0
         private var link: CADisplayLink?
+        private var drawnCampus: CampusMap?
         private var drawnStretch: Data?
         private var drawnMe: Data?
         private var applied: (selected: String?, dark: Bool, stretch: Bool, bus: String?, stale: Bool)?
@@ -1193,10 +1233,19 @@ struct CampusMapView: NSViewRepresentable {
             let look = MapLayers.Look(
                 paper: paper, ink: ink, edge: paper, edgeAlpha: 1, ring: Self.ringImage(ink), heading: Self.headingImage())
             MapLayers.build(style, campus: campus, look: look, labelsOwnSource: false)
+            drawnCampus = campus
+        }
+
+        private func drawCampus(_ style: MLNStyle) {
+            guard drawnCampus != nil, drawnCampus != campus else { return }
+            drawnCampus = campus
+            applied = nil
+            MapLayers.redraw(style, campus: campus)
         }
 
         func apply() {
             guard loaded, let style = view?.style else { return }
+            drawCampus(style)
             let selected = map.selected
             let open = map.openBus
             let stretchData = MapGeoJson.stretch(color: color, path: path, open?.stretch)

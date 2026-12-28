@@ -71,4 +71,9 @@ private final class Server {
     #expect(SetupModel.find(c, in: [gym, cs]) == 1)
     #expect(SetupModel.find(c, in: [cs]) == 0)
     #expect(SetupModel.find(c, in: [gym, gym]) == nil)
+    let moved = cs.merging(["to": "UTOWN"]) { $1 }
+    let odd = moved.merging(["weeks": [1, 3]]) { $1 }
+    #expect(SetupModel.find(c, in: [gym, moved]) == nil)
+    #expect(SetupModel.findMoved(c, in: [moved, gym]) == 0 && SetupModel.findMoved(c, in: [moved, moved]) == 1)
+    #expect(SetupModel.findMoved(c, in: [odd, gym]) == nil, "a class in other weeks is another class")
 }

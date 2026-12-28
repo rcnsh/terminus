@@ -100,11 +100,15 @@ enum MapFiles {
         guard var json else { return nil }
         json = currentTiles(in: dir).map { localTiles(json, path: $0.path) } ?? withoutBaseMap(json)
         let out = dir.appendingPathComponent("shown-\(theme)-\(lang)-\(UUID().uuidString).json")
-        for old in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where old.hasPrefix("shown-") {
-            try? FileManager.default.removeItem(at: dir.appendingPathComponent(old))
-        }
         guard let bytes = try? JSONSerialization.data(withJSONObject: json), (try? bytes.write(to: out)) != nil else { return nil }
         return out
+    }
+
+    static func dropStyles(except shown: URL, in dir: URL = MapFiles.dir) {
+        for old in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        where old.hasPrefix("shown-") && old != shown.lastPathComponent {
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent(old))
+        }
     }
 
     private static func styleJSON(_ data: Data) -> [String: Any]? {

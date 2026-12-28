@@ -72,7 +72,16 @@ struct UnplacedList: View {
 }
 
 struct TimetablePane: View {
-    @Bindable var app: AppModel
+    let app: AppModel
+    let setup: SetupModel
+
+    var body: some View {
+        if setup.profile == nil { ProfileWait(setup: setup) } else { LoadedTimetable(app: app, setup: setup) }
+    }
+}
+
+private struct LoadedTimetable: View {
+    let app: AppModel
     let setup: SetupModel
     @State private var link = ""
     @State private var importOpen = false
@@ -210,10 +219,11 @@ func weeksLabel(_ weeks: [Int]?) -> String? {
         start = n
         last = n
     }
+    if w.count == 1 { return L("week %@", "\(w[0])") }
     return L("weeks %@", runs.joined(separator: L(", ")))
 }
 
-private struct AddClassForm: View {
+struct AddClassForm: View {
     @Bindable var app: AppModel
     let setup: SetupModel
     let onDone: () -> Void
@@ -243,6 +253,7 @@ private struct AddClassForm: View {
             }
             TextField(L("Name"), text: $name, prompt: Text(L("e.g. Gym")))
                 .textFieldStyle(.roundedBorder)
+                .onChange(of: name) { _, typed in name = clippedUTF16(typed, setup.limits.label) }
             WhereField(app: app, setup: setup, query: $query, picked: $picked)
             HStack {
                 Spacer()
@@ -375,7 +386,7 @@ struct AboutPane: View {
                 .fixedSize(horizontal: false, vertical: true)
             Hint(
                 L(
-                    "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed. Walking routes and the map use data from OpenStreetMap contributors."
+                    "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA's for public buses. Walking routes and the map use data from OpenStreetMap contributors."
                 ))
             Hint(L("Use terminus in line with the NUS Acceptable Use Policy for IT Resources."))
             Hint(L("Version %@", version))
@@ -540,6 +551,16 @@ private func ago(_ at: Date, now: Date) -> String {
     return L("%@ d ago", String(s / 86_400))
 }
 
+func clippedUTF16(_ s: String, _ limit: Int) -> String {
+    guard s.utf16.count > limit else { return s }
+    var used = 0
+    return String(
+        s.prefix {
+            used += $0.utf16.count
+            return used <= limit
+        })
+}
+
 struct FeedbackPane: View {
     let app: AppModel
     let setup: SetupModel
@@ -550,19 +571,12 @@ struct FeedbackPane: View {
 
     private static let limit = 1000
     static func length(_ s: String) -> Int { s.utf16.count }
-    static func clipped(_ s: String) -> String {
-        var out = ""
-        for c in s {
-            if out.utf16.count + c.utf16.count > limit { break }
-            out.append(c)
-        }
-        return out
-    }
+    static func clipped(_ s: String) -> String { clippedUTF16(s, limit) }
 
     private var canSend: Bool { !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending }
 
     var body: some View {
-        if app.anonymous || setup.me?.anonymous == true { needsEmail } else { compose }
+        if app.hasNoEmail(setup.me) { needsEmail } else { compose }
     }
 
     private var needsEmail: some View {
@@ -697,7 +711,7 @@ struct AddEmail: View {
                     TextField(L("Email"), text: $email, prompt: Text(verbatim: "you@u.nus.edu")).textFieldStyle(.roundedBorder).frame(
                         maxWidth: 260)
                     Button(app.signingIn ? L("Sending…") : L("Email me a code")) {
-                        app.signIn(email: email.trimmingCharacters(in: .whitespaces))
+                        app.askForCode(email: email)
                     }
                     .disabled(!emailOK || app.signingIn || app.deleting)
                 }

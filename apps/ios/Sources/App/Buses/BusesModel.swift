@@ -3,6 +3,19 @@ import Observation
 
 enum BusPinsState { case loading, ready, failed }
 
+enum LineFailure {
+    case unknown, unreached
+
+    init(_ error: Error) { self = (error as? ApiError)?.status == 400 ? .unknown : .unreached }
+
+    var words: String {
+        switch self {
+        case .unknown: L("This service's line isn't available.")
+        case .unreached: L("Couldn't reach terminus. Check your connection and try again.")
+        }
+    }
+}
+
 @MainActor @Observable
 final class BusesModel {
     static let shared = BusesModel()
@@ -13,7 +26,7 @@ final class BusesModel {
     private(set) var failed: Set<String> = []
     private(set) var across: Set<String> = []
     private(set) var lines: [String: Line] = [:]
-    private(set) var lineFailed: Set<String> = []
+    private(set) var lineFailed: [String: LineFailure] = [:]
 
     private(set) var pinned: [String: NearbyStop] = [:]
     private(set) var pinnedFailed: Set<String> = []
@@ -32,6 +45,8 @@ final class BusesModel {
     private(set) var pins: [String] = []
     private(set) var pinsState = BusPinsState.loading
     private(set) var pinLimit = BusPins.defaultMax
+    @ObservationIgnored private var pinEdits = 0
+    @ObservationIgnored private var pinSaves: Set<Int> = []
     private(set) var publicBuses = false
 
     var path: [BusRoute] = []
@@ -84,7 +99,7 @@ final class BusesModel {
         failed = []
         across = []
         lines = [:]
-        lineFailed = []
+        lineFailed = [:]
         pinned = [:]
         pinnedFailed = []
         pinnedMissing = []
@@ -96,6 +111,7 @@ final class BusesModel {
         linesAskedAt = nil
         pins = []
         pinsState = .loading
+        pinSaves = []
         publicBuses = false
         path = []
         asked = [:]
@@ -125,7 +141,6 @@ final class BusesModel {
 
     func loadCampus() async {
         guard campus == nil || campusZh != Lang.zh, let token else { return }
-        let zh = Lang.zh
         do {
             let copy = try await CampusStore.shared.load(self, token: token) { [weak self] copy in
                 guard let self, let c = copy.buses else { return }
@@ -134,7 +149,7 @@ final class BusesModel {
             }
             guard let c = copy.buses else { return }
             campus = c
-            campusZh = zh
+            campusZh = Lang.zh
         } catch {
             if campus == nil { gaveUp(error) }
             _ = refused(error, token)
@@ -149,11 +164,13 @@ final class BusesModel {
     func loadProfile() async {
         openOnKeptPins()
         guard let token else { return }
-        let s = AppModel.shared.session
+        let (s, before) = (AppModel.shared.session, pinEdits)
         do {
             let p = try await Api(token: token).profile()
             guard current(s) else { return }
-            apply(p)
+            let pinsMoved = before != pinEdits || !pinSaves.isEmpty
+            if pinsMoved, pinsState != .ready { return }
+            apply(p, pins: !pinsMoved)
         } catch {
             guard current(s) else { return }
             if pinsState != .ready {
@@ -163,9 +180,11 @@ final class BusesModel {
         }
     }
 
-    private func apply(_ p: [String: Any]) {
-        setPins((p["pinnedStops"] as? [String]) ?? [])
-        pinsState = .ready
+    private func apply(_ p: [String: Any], pins: Bool = true) {
+        if pins {
+            setPins((p["pinnedStops"] as? [String]) ?? [])
+            pinsState = .ready
+        }
         if let limits = p["limits"] as? [String: Any], let n = limits["pinnedStops"] as? Int { pinLimit = n }
         let pub = (p["publicBuses"] as? Bool) ?? false
         if pub != publicBuses { asked = [:] }
@@ -174,30 +193,42 @@ final class BusesModel {
 
     func togglePin(_ code: String) {
         guard let token else { return }
-        if !pins.contains(code), pins.count >= pinLimit {
+        let on = !pins.contains(code)
+        if on, pins.count >= pinLimit {
             say(L("You can pin up to %@ stops", "\(pinLimit)"))
             return
         }
         let before = pins
-        setPins(BusPins.toggle(pins, code, max: pinLimit))
+        setPins(BusPins.set(pins, code, on: on, max: pinLimit))
         let s = AppModel.shared.session
+        pinEdits += 1
+        let mine = pinEdits
+        pinSaves.insert(mine)
         Task {
             do {
                 let fallback = pinLimit
                 let saved = try await Api(token: token).changeProfile { p in
                     let saved = (p["pinnedStops"] as? [String]) ?? []
                     let limit = ((p["limits"] as? [String: Any])?["pinnedStops"] as? Int) ?? fallback
-                    p["pinnedStops"] = BusPins.toggle(saved, code, max: limit)
+                    p["pinnedStops"] = BusPins.set(saved, code, on: on, max: limit)
                 }
                 guard current(s) else { return }
-                apply(saved)
+                pinSaved(mine)
+                apply(saved, pins: pinSaves.isEmpty)
             } catch {
                 guard current(s) else { return }
+                pinSaved(mine)
                 if refused(error, token) { return }
                 setPins(BusPins.untoggled(pins, code, before: before))
                 say(L("Couldn't save. Try again."))
+                if pinsState != .ready { await loadProfile() }
             }
         }
+    }
+
+    private func pinSaved(_ edit: Int) {
+        pinSaves.remove(edit)
+        pinEdits += 1
     }
 
     private func setPins(_ new: [String]) {
@@ -359,10 +390,8 @@ final class BusesModel {
             let answer = await Task { () -> Result<Line, Error> in
                 let api = Api(token: token)
                 do { return .success(try await api.line(svc: svc, stop: from)) } catch {
-                    if from != nil, let e = error as? ApiError, e.status == 400, let l = try? await api.line(svc: svc) {
-                        return .success(l)
-                    }
-                    return .failure(error)
+                    guard from != nil, (error as? ApiError)?.status == 400 else { return .failure(error) }
+                    do { return .success(try await api.line(svc: svc)) } catch { return .failure(error) }
                 }
             }.value
             guard current(s) else { return }
@@ -375,7 +404,7 @@ final class BusesModel {
                     asked["line:" + key] = nil
                     return
                 }
-                lineFailed.insert(key)
+                lineFailed[key] = LineFailure(error)
             }
         }
     }
@@ -383,7 +412,7 @@ final class BusesModel {
     private func got(_ key: String, _ l: Line) {
         lines[key] = l
         answeredAt["line:" + key] = Date()
-        lineFailed.remove(key)
+        lineFailed[key] = nil
         outs = outs.paged(l.svc, l.out, at: l.got ?? ServerClock.now)
     }
 

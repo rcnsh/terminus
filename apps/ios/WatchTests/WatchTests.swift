@@ -104,6 +104,22 @@ func nextGoldens() -> [String] {
         #expect(g.inline == a.card?.glance)
     }
 
+    @Test func anOldRideIsDimmedAndNamesNoStopToGetOffAt() throws {
+        let (a, _) = try golden("riding")
+        let g = Glance.of(paired: true, answer: a, error: nil, now: try #require(a.staleAt))
+        #expect(g.headline == a.title)
+        #expect(g.dim)
+        #expect(g.svc == nil)
+        #expect(g.inline == a.title)
+    }
+
+    @Test func aPaidBusIsMarkedOnTheInlineGlance() throws {
+        let (a, now) = try golden("public-wins")
+        let g = Glance.of(paired: true, answer: a, error: nil, now: now)
+        #expect(g.paid)
+        #expect(!g.isCountdown || g.inline.hasSuffix("· 95 $"))
+    }
+
     @Test func aDayThatsDoneSaysSo() throws {
         for name in ["rest", "free"] {
             let (a, now) = try golden(name)
@@ -167,6 +183,65 @@ func nextGoldens() -> [String] {
         let mid = Glance.of(paired: true, answer: a, error: nil, now: now.addingTimeInterval(5))
         let later = Glance.of(paired: true, answer: a, error: nil, now: now.addingTimeInterval(9))
         #expect(mid.headline == later.headline)
+    }
+
+    @Test func theMinutesMoveWhenLeavingIsOverAnHourAway() throws {
+        let (a, _) = try holding("class-bus")
+        let leave = try #require(a.leaveAt)
+        let now = leave.addingTimeInterval(-75 * 60)
+        let marks = Glance.redraws(a, now: now, until: now.addingTimeInterval(15 * 60))
+        #expect(marks.count >= 14)
+        for m in marks {
+            let before = Glance.of(paired: true, answer: a, error: nil, now: m.addingTimeInterval(-1))
+            let after = Glance.of(paired: true, answer: a, error: nil, now: m.addingTimeInterval(1))
+            #expect(before.big != after.big, "at \(m)")
+        }
+    }
+
+    @Test func anOldCardNamesNoButtonTheWatchLacks() throws {
+        for name in ["class-bus", "place"] {
+            let (a, _) = try golden(name)
+            let g = Glance.of(paired: true, answer: a, error: nil, now: try #require(a.staleAt))
+            #expect(g.under == "Times may be out of date")
+        }
+    }
+
+    @Test func yesterdaysCardIsNotShown() throws {
+        for name in ["class-bus", "rest", "free"] {
+            let (a, now) = try golden(name)
+            let g = Glance.of(paired: true, answer: a, error: nil, now: now.addingTimeInterval(24 * 3_600))
+            #expect(g == Glance.of(paired: true, answer: nil, error: nil, now: now))
+        }
+    }
+
+    @Test func anEveningsCardIsRedrawnJustAfterMidnight() throws {
+        let data = try Data(contentsOf: fixtures.appendingPathComponent("answers/sgt-midnight.json"))
+        var raw = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        raw["asOf"] = "2026-08-27T15:30:00Z"
+        let a = try NextAnswer.decode(JSONSerialization.data(withJSONObject: raw))
+        let now = try #require(a.saidAt)
+        let midnight = try #require(parseISODate("2026-08-27T16:00:00Z"))
+        let first = try #require(Glance.redraws(a, now: now, until: now.addingTimeInterval(6 * 3_600)).first)
+        #expect(first > midnight && first <= midnight.addingTimeInterval(2))
+        let empty = Glance.of(paired: true, answer: nil, error: nil, now: now)
+        #expect(Glance.of(paired: true, answer: a, error: nil, now: now) != empty)
+        #expect(Glance.of(paired: true, answer: a, error: nil, now: first) == empty)
+    }
+
+    @Test func aRideAcrossMidnightStaysUntilItHasArrived() throws {
+        let data = try Data(contentsOf: fixtures.appendingPathComponent("answers/riding.json"))
+        var raw = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var card = try #require(raw["card"] as? [String: Any])
+        var ride = try #require(card["ride"] as? [String: Any])
+        (ride["board"], ride["arrive"]) = ("2026-08-27T15:45:00Z", "2026-08-27T16:05:00Z")
+        (card["ride"], card["staleAt"], card["nextChangeAt"]) = (ride, "2026-08-27T16:10:00Z", nil)
+        (raw["card"], raw["asOf"], raw["refreshAt"]) = (card, "2026-08-27T15:50:00Z", nil)
+        let a = try NextAnswer.decode(JSONSerialization.data(withJSONObject: raw))
+        let empty = Glance.of(paired: true, answer: nil, error: nil, now: .now)
+        let on = try #require(parseISODate("2026-08-27T16:03:00Z"))
+        #expect(Glance.of(paired: true, answer: a, error: nil, now: on).svc == a.card?.ride?.svc)
+        #expect(Glance.relevance(paired: true, answer: a, now: on) == 1)
+        #expect(Glance.of(paired: true, answer: a, error: nil, now: on.addingTimeInterval(17 * 60)) == empty)
     }
 
     @Test func theSmartStackWantsItNearLeaving() throws {

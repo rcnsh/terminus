@@ -6,7 +6,7 @@ struct SetupHomeStep: View {
     var body: some View {
         SetupPage(
             title: L("Where do you live?"),
-            sub: L("Only your bus stops are saved."), model: model
+            sub: L("Your residence and bus stops are saved."), model: model
         ) {
             if let campus = model.campus {
                 SetupHomePicker(model: model, campus: campus)
@@ -184,7 +184,8 @@ private struct SetupHomePicker: View {
                 .accessibilityValue(L("%@ min", "\(model.homeWalkMin)"))
                 .accessibilityIdentifier("home.walk")
             }
-            SettingsHint(L("Included in your departure time when your location isn't available."))
+            SettingsHint(
+                L("Used when your location isn't available, and as the shortest walk to your stop when you're in your residence."))
         }
     }
 }

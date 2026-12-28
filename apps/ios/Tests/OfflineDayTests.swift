@@ -54,3 +54,35 @@ private func pick(_ day: DayPlan, at iso: String) throws -> OfflineDay.Pick {
     #expect(OfflineDay.lines(home).big == "Home, from COM 3")
     #expect(OfflineDay.lines(home).how == nil)
 }
+
+private func classDay(_ more: String) throws -> DayPlan {
+    let item = #"{"kind":"class","key":"k","title":"GEA1000 @ UTown","status":"next","startsAt":"2026-08-27T02:00:00Z"\#(more)}"#
+    return try JSONDecoder().decode(DayPlan.self, from: Data(#"{"date":"2026-08-27","items":[\#(item)]}"#.utf8))
+}
+
+@MainActor @Test(arguments: ["", #","leave":null"#, #","onBus":null,"leave":null"#])
+func aClassWithNoLeaveByIsShownWithoutTellingAnyoneToLeave(more: String) throws {
+    Lang.pref = "en"
+    for at in ["2026-08-27T01:00:00Z", "2026-08-27T02:10:00Z"] {
+        let p = try pick(classDay(more), at: at)
+        #expect(p.step == .noLeave)
+        let starts = campusTime(try #require(p.item.starts))
+        #expect(OfflineDay.lines(p) == .init(head: "starts \(starts)", big: "GEA1000 @ UTown", how: nil))
+    }
+}
+
+@MainActor @Test func aboardTheBusTheOfflinePlanSaysSoUntilYouGetOff() throws {
+    let line = "On the R2 · off at UTown"
+    let day = try classDay(#","line":"\#(line)","onBus":{"svc":"R2","off":"UTown","arrive":"2026-08-27T01:51:30Z"}"#)
+    let riding = try pick(day, at: "2026-08-27T01:45:00Z")
+    #expect(riding.step == .onBus)
+    #expect(OfflineDay.lines(riding).big == "GEA1000 @ UTown")
+    #expect(OfflineDay.lines(riding).how == line)
+    #expect(OfflineDay.nextChange(day, now: try #require(parseISODate("2026-08-27T01:45:00Z"))) == parseISODate("2026-08-27T01:51:30Z"))
+    let off = try pick(day, at: "2026-08-27T01:52:00Z")
+    #expect(off.step == .noLeave)
+    #expect(OfflineDay.lines(off).how == nil)
+    let open = try classDay(#","line":"\#(line)","onBus":{"svc":"R2","off":null,"arrive":null}"#)
+    #expect(try pick(open, at: "2026-08-27T01:59:00Z").step == .onBus)
+    #expect(try pick(open, at: "2026-08-27T02:01:00Z").step == .noLeave)
+}

@@ -16,6 +16,7 @@ struct TripAttributes: Sendable {
         var to: String?
         var svc: String?
         var color: String?
+        var paid: Bool?
         var stop: String?
         var off: String?
         var leaveAt: Int?
@@ -100,6 +101,7 @@ extension TripAttributes.ContentState {
             to: j?.place ?? a.dest?.label,
             svc: svc,
             color: svc == nil ? nil : bus?.svc == svc ? bus?.color : ride?.color,
+            paid: (bus.map { $0.svc == svc && $0.paid } ?? (ride == nil && leave?.paid == true)) ? true : nil,
             stop: ride.map { $0.stops.first?.name } ?? bus?.stop ?? leave?.stop,
             off: off,
             leaveAt: onBoard ? nil : epoch(leave?.at),

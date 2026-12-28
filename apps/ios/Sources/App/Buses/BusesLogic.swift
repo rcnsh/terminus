@@ -8,9 +8,9 @@ enum BusRoute: Hashable {
 enum BusPins {
     static let defaultMax = 8
 
-    static func toggle(_ pins: [String], _ code: String, max: Int = defaultMax) -> [String] {
-        if pins.contains(code) { return pins.filter { $0 != code } }
-        return pins.count >= max ? pins : pins + [code]
+    static func set(_ pins: [String], _ code: String, on: Bool, max: Int = defaultMax) -> [String] {
+        guard on else { return pins.filter { $0 != code } }
+        return pins.contains(code) || pins.count >= max ? pins : pins + [code]
     }
 
     static func untoggled(_ pins: [String], _ code: String, before: [String]) -> [String] {
@@ -62,7 +62,7 @@ enum BusPinned {
     }
 
     static func filled(_ card: [BoardRow], from rows: [BoardRow], since: Int) -> [BoardRow] {
-        var left = rows.filter { !$0.paid }
+        var left = rows
         var match = [BoardRow?](repeating: nil, count: card.count)
         for (k, row) in card.enumerated() {
             if let i = left.firstIndex(where: { $0.svc == row.svc && $0.towards == row.towards }) { match[k] = left.remove(at: i) }
@@ -246,8 +246,6 @@ enum BusWords {
         rows.filter(\.running) + rows.filter { !$0.running }
     }
 
-    static let thenMax = 2
-
     static func destination(_ r: BoardRow) -> String? {
         r.towards.last ?? r.toText
     }
@@ -257,18 +255,6 @@ enum BusWords {
     }
 
     static func isLive(_ r: BoardRow) -> Bool { r.etaS != nil && r.quality == "live" }
-
-    static func laterScheduled(_ r: BoardRow) -> Bool {
-        r.quality != "scheduled" && r.later.prefix(thenMax).contains { $0.quality == "scheduled" }
-    }
-
-    static func then(_ r: BoardRow) -> String? {
-        if let t = r.laterText { return t }
-        let mins = r.later.sorted { $0.etaS < $1.etaS }.prefix(thenMax).map { "\(BusTimes.minutes($0.etaS))" }
-        guard !mins.isEmpty else { return nil }
-        let list = mins.joined(separator: L(", "))
-        return laterScheduled(r) ? L("then %@ min, estimated", list) : L("then %@ min", list)
-    }
 
     static func endingSoon(_ rows: [BoardRow], now: Date, within: TimeInterval = 2 * 3600) -> [(svc: String, at: Date)] {
         var seen = Set<String>()

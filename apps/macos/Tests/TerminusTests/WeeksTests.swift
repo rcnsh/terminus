@@ -6,7 +6,7 @@ import Testing
     #expect(weeksLabel([1, 2, 3, 4, 5, 6]) == "weeks 1–6")
     #expect(weeksLabel([1, 3, 5, 7, 9, 11]) == "weeks 1, 3, 5, 7, 9, 11")
     #expect(weeksLabel([1, 2, 3, 8, 9, 10, 11, 12, 13]) == "weeks 1–3, 8–13")
-    #expect(weeksLabel([7]) == "weeks 7")
+    #expect(weeksLabel([7]) == "week 7")
     #expect(weeksLabel([5, 3, 4, 4]) == "weeks 3–5")
     #expect(weeksLabel(Array(1...13)) == nil)
     #expect(weeksLabel([]) == nil)

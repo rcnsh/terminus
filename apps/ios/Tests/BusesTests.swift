@@ -9,10 +9,12 @@ final class BusesTests: XCTestCase {
     }
 
     func testPinsToggle() {
-        XCTAssertEqual(BusPins.toggle([], "COM3"), ["COM3"])
-        XCTAssertEqual(BusPins.toggle(["COM3", "UTOWN"], "COM3"), ["UTOWN"])
-        XCTAssertEqual(BusPins.toggle(["A", "B"], "C", max: 2), ["A", "B"])
-        XCTAssertEqual(BusPins.toggle(["A", "B"], "A", max: 2), ["B"])
+        XCTAssertEqual(BusPins.set([], "COM3", on: true), ["COM3"])
+        XCTAssertEqual(BusPins.set(["COM3", "UTOWN"], "COM3", on: false), ["UTOWN"])
+        XCTAssertEqual(BusPins.set(["A", "B"], "C", on: true, max: 2), ["A", "B"])
+        XCTAssertEqual(BusPins.set(["A", "B"], "A", on: false, max: 2), ["B"])
+        XCTAssertEqual(BusPins.set(["A", "B"], "A", on: true, max: 2), ["A", "B"], "pinned already")
+        XCTAssertEqual(BusPins.set(["B"], "A", on: false), ["B"], "unpinned already")
     }
 
     func testAFailedPinIsUndoneAmongThePinsShownNow() {
@@ -139,6 +141,20 @@ final class BusesTests: XCTestCase {
                 try row(#"{"svc":"D1","etaS":40,"quality":"live","later":[]}"#),
             ], since: 60)
         XCTAssertEqual(s.map(\.svc), ["D1"])
+    }
+
+    func testAPublicBusOnTheCardTakesItsOwnTimes() throws {
+        let card = [
+            try row(#"{"svc":"95","paid":true,"towards":["A"],"etaS":100,"quality":"live","later":[]}"#),
+            try row(#"{"svc":"D1","etaS":100,"quality":"live","later":[]}"#),
+        ]
+        let s = BusPinned.filled(
+            card,
+            from: [
+                try row(#"{"svc":"D1","etaS":40,"quality":"live","later":[]}"#),
+                try row(#"{"svc":"95","paid":true,"towards":["A"],"etaS":30,"quality":"live","later":[]}"#),
+            ], since: 60)
+        XCTAssertEqual(s.map { "\($0.svc) \($0.etaS ?? -1) \($0.quality)" }, ["95 30 live", "D1 40 live"])
     }
 
     func testACancelledAskIsNotAFailure() {
@@ -281,12 +297,10 @@ final class BusesTests: XCTestCase {
         XCTAssertEqual(stops[1].walkS, 240)
     }
 
-    func testAServiceSaysWhereItGoes() throws {
-        Lang.pref = "en"
+    func testTheCampusListsItsServicesAndTheirColours() throws {
         let json = #"""
-            {"stops":[{"code":"COM3","name":"COM 3","services":["D1"]},{"code":"PGP","name":"PGP","longName":"Prince George's Park"},
-              {"code":"PGPR","name":"PGP Foyer"}],
-             "routes":{"D1":{"seq":["COM3","PGP"],"loop":true,"color":"#c1a6ff"},"K":{"seq":["PGP","COM3","PGPR"],"loop":false},"X":{}}}
+            {"stops":[{"code":"COM3","name":"COM 3"},{"code":"PGP","name":"PGP"}],
+             "routes":{"D1":{"seq":["COM3","PGP"],"loop":true,"color":"#c1a6ff"},"K":{"seq":["PGP","COM3"],"loop":false},"X":{}}}
             """#
         let campus = try JSONDecoder().decode(BusCampus.self, from: Data(json.utf8))
         XCTAssertEqual(campus.services, ["D1", "K", "X"])
@@ -342,17 +356,23 @@ final class BusesTests: XCTestCase {
 
     func testThenIsTheServersElseWorkedOut() throws {
         Lang.pref = "en"
-        XCTAssertEqual(BusWords.then(try row(#"{"svc":"A1","etaS":60,"laterText":"then 9 min","later":[{"etaS":600}]}"#)), "then 9 min")
+        defer { Lang.pref = "en" }
+        XCTAssertEqual(try row(#"{"svc":"A1","etaS":60,"laterText":"then 9 min","later":[{"etaS":600}]}"#).thenText, "then 9 min")
         XCTAssertEqual(
-            BusWords.then(
-                try row(#"{"svc":"A1","etaS":60,"quality":"live","later":[{"etaS":1200,"quality":"live"},{"etaS":600,"quality":"live"}]}"#)),
-            "then 10, 20 min")
+            try row(#"{"svc":"A1","etaS":60,"quality":"live","later":[{"etaS":1200,"quality":"live"},{"etaS":600,"quality":"live"}]}"#)
+                .thenText, "then 10, 20 min")
+        XCTAssertNil(try row(#"{"svc":"A1","etaS":60}"#).thenText)
         XCTAssertEqual(
-            BusWords.then(try row(#"{"svc":"A1","etaS":60,"quality":"live","later":[{"etaS":600,"quality":"scheduled"}]}"#)),
-            "then 10 min, estimated")
-        XCTAssertNil(BusWords.then(try row(#"{"svc":"A1","etaS":60}"#)))
+            try row(#"{"svc":"A1","etaS":60,"later":[{"etaS":600},{"etaS":1200},{"etaS":1800}]}"#).thenText, "then 10, 20 min")
+        let rough = try row(
+            #"{"svc":"A1","etaS":60,"quality":"scheduled","later":[{"etaS":600,"quality":"stale"},{"etaS":1200,"quality":"scheduled"}]}"#)
+        XCTAssertEqual(rough.thenText, "then ~10, ~20 min")
+        XCTAssertEqual(rough.thenText.map(spokenTimes), "then about 10, about 20 min")
         XCTAssertEqual(
-            BusWords.then(try row(#"{"svc":"A1","etaS":60,"later":[{"etaS":600},{"etaS":1200},{"etaS":1800}]}"#)), "then 10, 20 min")
+            try row(#"{"svc":"A1","etaS":60,"quality":"live","later":[{"etaS":600,"quality":"live"},{"etaS":1200,"quality":"scheduled"}]}"#)
+                .thenText, "then 10, ~20 min")
+        Lang.pref = "zh"
+        XCTAssertEqual(rough.thenText, "之后 约 10、约 20 分钟")
     }
 
     func testDestinationIsTheEndOfTheLineWithTheNextStopUnder() throws {
@@ -411,14 +431,17 @@ final class BusesTests: XCTestCase {
     }
 
     func testAgedTimesAreCountedDownAndNotLive() throws {
-        let r = try row(#"{"svc":"A1","etaS":300,"quality":"live","eta":"5 min","later":[{"etaS":900,"quality":"live"}]}"#)
+        let r = try row(
+            #"{"svc":"A1","etaS":300,"quality":"live","eta":"5 min","later":[{"etaS":900,"quality":"live"},{"etaS":1800,"quality":"scheduled"}]}"#
+        )
         let got = Date()
         XCTAssertEqual(BusTimes.aged(r, got: got, now: got.addingTimeInterval(20)).etaS, 300)
         let old = BusTimes.aged(r, got: got, now: got.addingTimeInterval(60))
         XCTAssertEqual(old.etaS, 240)
         XCTAssertEqual(old.quality, "stale")
         XCTAssertNil(old.eta)
-        XCTAssertEqual(old.later.map(\.etaS), [840])
+        XCTAssertEqual(old.later.map(\.etaS), [840, 1740])
+        XCTAssertEqual(old.later.map(\.quality), ["stale", "scheduled"])
     }
 
     @MainActor func testTheMapsChipIsTheStopsTabsOneSizeDown() {

@@ -95,6 +95,7 @@ struct CardHead: View {
     let shows: NowShows
     let now: Date
     @Environment(\.inks) private var inks
+    @Environment(WatchModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -145,11 +146,11 @@ struct CardHead: View {
                         .foregroundStyle(inks.smallAccent).monospacedDigit()
                 }
             case .plain(let a, let old):
-                Lead(answer: a, now: now)
+                if !old { Lead(answer: a, now: now) }
                 if let head = a.plainHeading { Text(head).font(.footnote).foregroundStyle(inks.muted) }
                 Text(a.title).font(.title3.weight(.bold)).foregroundStyle(old ? inks.muted : inks.ink)
                 if old {
-                    Text(L("Updating times…")).font(.footnote).foregroundStyle(inks.muted)
+                    Text(model.oldWords).font(.footnote).foregroundStyle(inks.muted)
                 } else if let at = a.departure {
                     let left = Int(at.timeIntervalSince(now))
                     Text(JourneyText.leaves(left: left)).font(.footnote.weight(.semibold))

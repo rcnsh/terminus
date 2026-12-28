@@ -350,10 +350,10 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     #expect(card.glance == "No classes")
 }
 
-@Test func aMissingOrUnknownKindIsATrip() throws {
+@Test(arguments: ["teleport", "nearby"]) func aMissingOrUnknownKindIsATrip(_ other: String) throws {
     let missing = try goldenEdited("place") { o in editCard(&o) { $0.removeValue(forKey: "kind") } }
     #expect(missing.card?.kind == "trip")
-    let unknown = try goldenEdited("class-bus") { o in editCard(&o) { $0["kind"] = "teleport" } }
+    let unknown = try goldenEdited("class-bus") { o in editCard(&o) { $0["kind"] = other } }
     #expect(unknown.card?.kind == "trip")
     #expect(unknown.card?.leaveBy == "Leave by ~09:36")
     let number = try goldenEdited("place") { o in editCard(&o) { $0["kind"] = 3 } }
@@ -500,6 +500,41 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
     #expect(r.change?.text == "Then P at 09:42 from Kent Vale")
 }
 
+private func busRows(_ a: NextAnswer) throws -> [String] {
+    AnswerDetail.JourneyRows.steps(try #require(a.card?.journey)).filter { $0.icon == "bus.fill" }.map(\.text)
+}
+
+@Test func theJourneySaysWhereToBoard() throws {
+    #expect(try busRows(golden("place")) == ["A1 from PGP · 2 min ride"])
+    #expect(try busRows(golden("cross-road")) == ["D2 from Opp KR MRT · 5 min ride"])
+    #expect(
+        try busRows(golden("change-class")) == ["K from PGP · 14 min ride · off at Kent Vale", "P from Kent Vale · 14 min ride"])
+    let bare = try goldenEdited("place") { o in
+        editCard(&o) { c in
+            var j = c["journey"] as? [String: Any] ?? [:]
+            j["bus"] = ["svc": "A1", "stop": 7, "paid": "yes"] as [String: Any]
+            c["journey"] = j
+        }
+    }
+    #expect(try busRows(bare) == ["A1 · 2 min ride"])
+}
+
+@Test func aBusWithAFareIsMarkedInTheJourney() throws {
+    #expect(try busRows(golden("public-wins")) == ["95 ($) from IT · 5 min ride"])
+    let change = try goldenEdited("change-class") { o in
+        editCard(&o) { c in
+            var j = c["journey"] as? [String: Any] ?? [:]
+            var second = j["change"] as? [String: Any] ?? [:]
+            var bus = second["bus"] as? [String: Any] ?? [:]
+            bus["paid"] = true
+            second["bus"] = bus
+            j["change"] = second
+            c["journey"] = j
+        }
+    }
+    #expect(try busRows(change).last == "P ($) from Kent Vale · 14 min ride")
+}
+
 @Test func theRideGoesFromBoardingToGettingOff() throws {
     let r = try #require(try golden("riding").card?.ride)
     #expect(r.svc == "R2")
@@ -519,6 +554,22 @@ private func editCard(_ o: inout [String: Any], _ edit: (inout [String: Any]) ->
         }
     }
     #expect(short.card != nil && short.card?.ride == nil, "one stop is no ride")
+}
+
+@MainActor @Test(arguments: ["riding", "riding-live", "assumed-riding", "change-riding", "change-riding-second"])
+func theRideIsDrawnInItsServicesColour(_ name: String) throws {
+    var color: String?
+    let ride = try goldenEdited(name) { o in editCard(&o) { c in color = (c["ride"] as? [String: Any])?["color"] as? String } }.card?.ride
+    let line = AnswerDetail.RideLine(ride: try #require(ride))
+    #expect(color != nil && line.color == color)
+    let older = try goldenEdited(name) { o in
+        editCard(&o) { c in
+            var ride = c["ride"] as? [String: Any] ?? [:]
+            ride["color"] = nil
+            c["ride"] = ride
+        }
+    }
+    #expect(older.card?.ride != nil && older.card?.ride?.color == nil)
 }
 
 extension TokenStoreTests {
