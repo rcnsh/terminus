@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="../../apps/web/public/assets/site.css">
+<style>
+  html, body { margin: 0; width: 1280px; height: 640px; overflow: hidden; background: var(--bg); }
+  .social { position: relative; width: 1280px; height: 640px; overflow: hidden; }
+  .social::before {
+    content: ''; position: absolute; left: 520px; top: 60px; width: 900px; height: 800px;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--accent-bright) 26%, transparent), transparent);
+  }
+
+  .copy { position: absolute; left: 88px; top: 106px; width: 700px; }
+  .brand { display: flex; align-items: center; gap: 17px; }
+  .brand img { width: 56px; height: 56px; border-radius: 14px; }
+  .brand .wordmark { font-size: 36px; }
+  h1 { margin: 36px 0 0; font-size: 88px; font-weight: 700; letter-spacing: -0.03em; line-height: 0.98; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .lede { margin: 32px 0 0; font-size: 25px; line-height: 1.4; color: #57534e; }
+  .on { display: flex; gap: 10px; margin: 32px 0 0; padding: 0; list-style: none; }
+  .on li { padding: 10px 16px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: 600 18px/1 var(--font); }
+
+  .phone {
+    position: absolute; box-sizing: border-box; width: 300px; padding: 11px; border-radius: 54px; background: #1c1917;
+    box-shadow: 0 24px 60px -16px rgb(28 25 23 / 0.35);
+  }
+  .phone img { display: block; width: 100%; border-radius: 43px; }
+  .phone::after { content: ''; position: absolute; left: 110px; top: 18px; width: 80px; height: 23px; border-radius: 999px; background: #000; }
+  .map { left: 838px; top: 108px; transform: rotate(-7deg); }
+  .now { left: 935px; top: 82px; }
+</style>
+</head>
+<body>
+<div class="social">
+  <div class="copy">
+    <div class="brand"><img src="../../apps/web/public/assets/mark.svg" alt=""><span class="wordmark">termi<b>nus</b></span></div>
+    <h1>Know when<br>to <em>run</em>.</h1>
+    <p class="lede">Which NUS shuttle to catch, from which stop, and<br>when to leave. Or when walking is faster.</p>
+    <ul class="on"><li>iPhone</li><li>Apple Watch</li><li>Android</li><li>Mac</li><li>Web</li></ul>
+  </div>
+  <div class="phone map"><img src="../../apps/ios/store/captures/en/3-map.png" alt=""></div>
+  <div class="phone now"><img src="../../apps/ios/store/captures/en/1-leave-by.png" alt=""></div>
+</div>
+</body>
+</html>

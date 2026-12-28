@@ -122,7 +122,7 @@ over plain HTTP uses the stub's `tm_dev` cookie. Check the
 Use Playwright and `cwebp`. In the [artwork sources](../readme/) the client
 and feature panels, architecture graphic and code breakdown use `#dark` for
 dark mode. The banner, `hero.html`, follows the system colour scheme, and
-the link preview, `banner.html`, has one look. Regenerate in order from
+the link previews, `banner.html` and `social.html`, have one look. Regenerate in order from
 the root.
 
 1. `node docs/readme/shots.mjs` captures Now, Stops and the map under the
@@ -131,4 +131,6 @@ the root.
 2. `node docs/readme/hero.mjs` and `sh docs/readme/features.sh` compose
    the banner, client and feature panels and architecture graphic.
 3. `sh docs/readme/loc.sh` draws the language and app breakdown from
-   `pnpm loc --json`. `sh docs/readme/render.sh` creates the site's link preview.
+   `pnpm loc --json`. `sh docs/readme/render.sh` creates the site's link preview
+   and `social.png`, GitHub's social preview, from the iPhone store captures.
+   Upload `social.png` by hand under the repository's Settings, Social preview.
