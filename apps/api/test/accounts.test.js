@@ -2275,4 +2275,11 @@ test('import: a link for a semester that has ended still needs a re-import', asy
   assert.deepEqual([ended.status, ended.needsReimport, ended.reimportReason], [200, true, 'ended']);
   const me = await (await call(env, '/api/me', { cookie: late })).json();
   assert.deepEqual([me.needsReimport, me.reimportReason], [true, 'ended']);
+
+  withNusmods({ CS2030: lessonAt('NOWHERE-01') });
+  const unplaced = await importing(env, late);
+  assert.deepEqual([unplaced.profile.trips, unplaced.unresolved.length], [[], 1]);
+  assert.deepEqual([unplaced.needsReimport, unplaced.reimportReason], [true, 'ended'], 'with every class still to place');
+  const after = await (await call(env, '/api/me', { cookie: late })).json();
+  assert.deepEqual([after.needsReimport, after.reimportReason], [true, 'ended']);
 });

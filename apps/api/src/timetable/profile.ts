@@ -393,7 +393,7 @@ export function classesOn(profile: Profile, atMs: number): TimetableClass[] {
 export type ReimportReason = 'ended';
 
 export function reimportReason(profile: Profile, nowMs: number): ReimportReason | null {
-  if (!profile.trips.length || !profile.term) return null;
+  if (!profile.term || !(profile.trips.length || profile.share)) return null;
   return termEnded(profile.term, nowMs) ? 'ended' : null;
 }
 
