@@ -60,12 +60,12 @@ object Session {
 
     fun signOut(ctx: Context) {
         val token = Store(ctx).token
-        val server = Servers.session
+        val server = Servers.base
         clearLocal(ctx)
         if (token != null) end(ctx, LogoutWorker.input(token, server))
     }
 
-    fun giveBack(ctx: Context, token: String) = end(ctx, LogoutWorker.input(token, Servers.session))
+    fun giveBack(ctx: Context, token: String) = end(ctx, LogoutWorker.input(token, Servers.base))
 
     private fun end(ctx: Context, session: Data) {
         val work =
@@ -93,10 +93,9 @@ object Session {
 class LogoutWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val token = inputData.getString(TOKEN) ?: return Result.success()
-        val servers = Servers.triesFor(inputData.getString(SERVER))
-        if (servers.isEmpty()) return Result.success()
+        val server = Servers.ofSession(inputData.getString(SERVER)) ?: return Result.success()
         return try {
-            Api(token).logout(servers)
+            Api(token).logout(server)
             Result.success()
         } catch (e: CancellationException) {
             throw e

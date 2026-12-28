@@ -210,7 +210,7 @@ internal object Timings {
     }
 
     private fun post(body: String) {
-        val conn = Http.open(URL(Servers.tries().first() + PATH))
+        val conn = Http.open(URL(Servers.base + PATH))
         try {
             conn.requestMethod = "POST"
             conn.connectTimeout = 8_000

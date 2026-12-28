@@ -243,13 +243,11 @@ enum MapFiles {
         let kept = readMeta(in: dir)
         let file = currentTiles(in: dir)
         let etag = kept?["etag"] as? String ?? ""
-        let (tmp, resp) = try await Servers.reach(method: "GET") { base in
-            var req = URLRequest(url: URL(string: "\(base)/map/\(tiles)")!, timeoutInterval: 30)
-            req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
-            if unmetered || file != nil { Self.unmetered(&req) }
-            if file != nil, !etag.isEmpty { req.setValue(etag, forHTTPHeaderField: "if-none-match") }
-            return try await fetch(req)
-        }
+        var req = URLRequest(url: URL(string: "\(Api.base)/map/\(tiles)")!, timeoutInterval: 30)
+        req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
+        if unmetered || file != nil { Self.unmetered(&req) }
+        if file != nil, !etag.isEmpty { req.setValue(etag, forHTTPHeaderField: "if-none-match") }
+        let (tmp, resp) = try await fetch(req)
         defer { try? fm.removeItem(at: tmp) }
         let http = resp as? HTTPURLResponse
         var name = file?.lastPathComponent ?? tiles
@@ -280,12 +278,10 @@ enum MapFiles {
     }
 
     private static func get(_ path: String, unmetered: Bool = false) async throws -> Data {
-        let (data, resp) = try await Servers.reach(method: "GET") { base in
-            var req = URLRequest(url: URL(string: base + path)!, timeoutInterval: 10)
-            req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
-            if unmetered { Self.unmetered(&req) }
-            return try await Api.session.data(for: req)
-        }
+        var req = URLRequest(url: URL(string: Api.base + path)!, timeoutInterval: 10)
+        req.setValue(Api.client, forHTTPHeaderField: "x-terminus-client")
+        if unmetered { Self.unmetered(&req) }
+        let (data, resp) = try await Api.session.data(for: req)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw ApiError(status: status, message: "HTTP \(status)") }
         return data
