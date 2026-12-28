@@ -265,8 +265,14 @@ test('tracks are shared through the edge cache: every instance draws a bus the s
     first,
     'the same update: the same answer, placed once',
   );
-  const later = await trackedBuses(graph, 'D2', { buses: raw(0, a[1], a[0]), fetchedAt: 16_000 }, ctx);
-  assert.ok(later[0].along >= first[0].along, 'the next update is placed from the kept track, not back');
+  const strayed = raw(20, a[1] + 0.01, a[0]);
+  assert.deepEqual((await placeBuses(graph, 'D2', strayed, 16_000)).buses, [], 'with no kept track, a fix off the route shows no bus');
+  const later = await trackedBuses(graph, 'D2', { buses: strayed, fetchedAt: 16_000 }, ctx);
+  assert.deepEqual(
+    later.map((b) => b.along),
+    first.map((b) => b.along),
+    'the next update is placed from the kept track',
+  );
 });
 
 test('replaying 15 minutes of the real feed: no bus changes side, and none is shown going back', async () => {

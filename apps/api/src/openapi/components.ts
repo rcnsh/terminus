@@ -57,7 +57,9 @@ export function components(): Record<string, unknown> {
                 start: {
                   type: 'string',
                   enum: [...TIMING_STARTS],
-                  description: '`cold` when the app’s process (or the page) started for this, `warm` when it was already running.',
+                  description:
+                    '`cold` the first time this was timed (for a tab, that tab) since the app’s process or the page started, `warm` after that. ' +
+                    'For opening the app, `cold` only when its process or the page started for it.',
                 },
                 connection: { type: 'string', enum: [...TIMING_CONNECTIONS], description: '`unknown` when left out.' },
                 protocol: {
@@ -117,7 +119,8 @@ export function components(): Record<string, unknown> {
             type: ['string', 'null'],
             format: 'date-time',
             description:
-              'When the bus leaves the boarding stop. Count down from this rather than re-showing `label` later. Null with no live time.',
+              'When the bus leaves the boarding stop. Count down from this rather than re-showing `label` later. With `quality` `scheduled` it is an estimate, and with `stale` an old reading. ' +
+              'Null or absent with no bus to count down to: no time known, nothing running, quicker on foot, already on the bus, already there, or `mode` is `rest` or `free`.',
           },
           arriveAt: {
             type: ['string', 'null'],
@@ -435,7 +438,7 @@ export function components(): Record<string, unknown> {
                 at: {
                   type: 'string',
                   format: 'date-time',
-                  description: 'Only on `/api/me/nearby`: when it arrives, rounded to the minute, as the row’s `at`.',
+                  description: 'Only on `/api/me/nearby` and `/api/me/stops`: when it arrives, rounded to the minute, as the row’s `at`.',
                 },
               },
             },
@@ -466,7 +469,7 @@ export function components(): Record<string, unknown> {
           endsAt: {
             type: ['string', 'null'],
             format: 'date-time',
-            description: 'When the service stops running today. Null when its hours are not known.',
+            description: 'When the service stops running today. Null when it is outside its hours now, or its hours are not known.',
           },
           running: {
             type: 'boolean',
@@ -488,7 +491,7 @@ export function components(): Record<string, unknown> {
       },
       NearbyRow: {
         description:
-          'A `BoardRow` on Nearby, with each bus’s clock time. Every bus is shown as it comes, without weighing the walk to the stop. `later` has two buses where it can: when the feed gives fewer for a shuttle, the rest are guessed a headway apart after the last, `scheduled` (never past the service’s last bus; never for a public bus).',
+          'A `BoardRow` on `/api/me/nearby` and `/api/me/stops`, with each bus’s clock time. Every bus is shown as it comes, without weighing the walk to the stop. `later` has two buses where it can: when the feed gives fewer for a shuttle, the rest are guessed a headway apart after the last, `scheduled` (never past the service’s last bus; never for a public bus).',
         allOf: [
           { $ref: '#/components/schemas/BoardRow' },
           {
@@ -616,7 +619,7 @@ export function components(): Record<string, unknown> {
           endsAt: {
             type: ['string', 'null'],
             format: 'date-time',
-            description: 'When the service stops running today. Null when its hours are not known.',
+            description: 'When the service stops running today. Null when it is outside its hours now, or its hours are not known.',
           },
           running: {
             type: 'boolean',
@@ -1006,14 +1009,16 @@ export function components(): Record<string, unknown> {
             minimum: 0,
             maximum: 1439,
             default: 360,
-            description: 'Start of your day, minutes past midnight SGT; before `dayEndMin`. Earlier, `/api/me/next` rests.',
+            description:
+              'Start of your day, minutes past midnight SGT; before `dayEndMin`. Earlier, `/api/me/next` rests, unless a class starts early, or you have a home stop set and are on campus away from home (then it gives the trip home).',
           },
           dayEndMin: {
             type: 'integer',
             minimum: 0,
             maximum: 1439,
             default: 1080,
-            description: 'End of your day; after `dayStartMin`. Later, `/api/me/next` rests, unless a class runs late.',
+            description:
+              'End of your day; after `dayStartMin`. Later, `/api/me/next` rests, unless a class runs late, or you have a home stop set and are on campus away from home (then it gives the trip home).',
           },
           walkPace: {
             type: 'string',
@@ -1051,7 +1056,7 @@ export function components(): Record<string, unknown> {
             default: [],
             items: { type: 'string' },
             description:
-              'Stops pinned to the Buses tab, in the order to show them: shuttle stop codes, or LTA’s five-digit code for a public stop of its own. Repeats are dropped.',
+              'Stops pinned to the Stops tab, in the order to show them: shuttle stop codes, or LTA’s five-digit code for a public stop of its own. Repeats are dropped.',
           },
           homeWalkMin: {
             type: 'integer',
@@ -1192,7 +1197,7 @@ export function components(): Record<string, unknown> {
                 type: 'string',
                 enum: ['trip', 'rest', 'free'],
                 description:
-                  '`rest` outside your day hours: no bus, and `detail` names your next class. Show a rest state, not a bus. ' +
+                  '`rest` outside your day hours: no bus, and `detail` names your next class. Show a rest state, not a bus. With a home stop set and a location on campus away from home, it is `trip` instead: the way home. ' +
                   '`free` on a day with no classes, or none left to plan (and for a new account with no timetable yet): nothing to catch, so no bus in the headline; `card.upcoming` has the next class.',
               },
               warning: {
@@ -1606,7 +1611,7 @@ export function components(): Record<string, unknown> {
                   upcoming: {
                     type: ['object', 'null'],
                     description:
-                      'Outside your day, on a day with no classes, and at home: the next class, for a card of its own. From the timetable alone, with no bus, since later buses are not known yet. ' +
+                      'On a `rest` or `free` card, and at home: the next class, for a card of its own. From the timetable alone, with no bus, since later buses are not known yet. ' +
                       'Null with no class coming, and on every other kind of card. Show the strings as they are.',
                     required: ['when', 'title', 'where', 'off'],
                     properties: {
