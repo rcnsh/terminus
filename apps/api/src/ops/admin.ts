@@ -213,8 +213,8 @@ export async function adminStats(env: Env, nowMs: number, fetchImpl: typeof fetc
 const SG_DAY = `formatDateTime(timestamp, '%Y-%m-%d', 'Asia/Singapore')`;
 
 const CRASHES_SHOWN = 25;
-const CRASH_ROWS = 100;
-const CRASH_TOTAL_ROWS = 10_000;
+const CRASH_ROWS = 2_000;
+const CRASH_VERSION_ROWS = 10_000;
 const LEGACY_SHOWN = 100;
 
 async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch): Promise<Record<string, unknown> | null> {
@@ -232,7 +232,6 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
         routeErrors,
         timelapse,
         active,
-        appErrorTexts,
         appErrorVersions,
         appErrorTotals,
         legacy,
@@ -260,16 +259,14 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
            WHERE timestamp > NOW() - INTERVAL '14' DAY AND ${poll.kind} = 'timelapse' GROUP BY day, outcome ORDER BY day`),
         sql(`SELECT ${act.day} AS day, ${act.scope} AS scope, ${act.name} AS name, max(${act.d1}) AS d1, max(${act.d7}) AS d7, max(${act.d30}) AS d30 FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '31' DAY AND ${act.kind} = 'active' GROUP BY day, scope, name ORDER BY day`),
-        sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.message} AS message, ${crash.stack} AS stack, SUM(_sample_interval) AS n FROM ${dataset}
-           WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror'
-           GROUP BY fingerprint, message, stack ORDER BY n DESC LIMIT ${CRASH_ROWS}`),
         sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.version} AS version, ${crash.os} AS os, SUM(_sample_interval) AS n FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror'
-           GROUP BY fingerprint, version, os ORDER BY n DESC LIMIT ${CRASH_ROWS * 5}`),
+           GROUP BY fingerprint, version, os ORDER BY n DESC LIMIT ${CRASH_VERSION_ROWS}`),
         sql(`SELECT ${crash.fingerprint} AS fingerprint, ${crash.platform} AS platform, ${crash.type} AS type,
+                  argMax(${crash.message}, timestamp) AS message, argMax(${crash.stack}, timestamp) AS stack,
                   SUM(_sample_interval) AS n, SUM(_sample_interval * ${crash.fatal}) AS fatal, max(timestamp) AS last FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror'
-           GROUP BY fingerprint, platform, type ORDER BY n DESC LIMIT ${CRASH_TOTAL_ROWS}`),
+           GROUP BY fingerprint, platform, type ORDER BY n DESC LIMIT ${CRASH_ROWS}`),
         sql(`SELECT ${old.what} AS what, ${old.client} AS client, ${old.route} AS route, SUM(_sample_interval) AS n, max(timestamp) AS last FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '30' DAY AND ${old.kind} = 'legacy'
            GROUP BY what, client, route ORDER BY n DESC LIMIT ${LEGACY_SHOWN + 1}`),
@@ -299,7 +296,7 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
       errors: [...cronErrors, ...routeErrors].sort((a, b) => Number(b.n) - Number(a.n)),
       timelapse,
       active,
-      appErrors: crashes.slice(0, CRASHES_SHOWN).map((e) => crashDetails(e, appErrorTexts, appErrorVersions)),
+      appErrors: crashes.slice(0, CRASHES_SHOWN).map((e) => crashDetails(e, appErrorVersions)),
       appErrorsUnlisted: crashesByPlatform(crashes.slice(CRASHES_SHOWN)),
       legacy: oldWays,
       legacyUnlisted: legacy.length > LEGACY_SHOWN ? unlistedLegacy(legacyTotals, oldWays) : [],
@@ -321,18 +318,13 @@ export function nextTook(rows: Record<string, unknown>[]): { p50: number; p95: n
   return { p50: Math.round(p50), p95: Math.round(p95), n };
 }
 
-function crashDetails(
-  total: Record<string, unknown>,
-  texts: Record<string, unknown>[],
-  versions: Record<string, unknown>[],
-): Record<string, unknown> {
-  const text = texts.find((t) => t.fingerprint === total.fingerprint);
+function crashDetails(total: Record<string, unknown>, versions: Record<string, unknown>[]): Record<string, unknown> {
   return {
     fingerprint: String(total.fingerprint),
     platform: String(total.platform),
     type: String(total.type),
-    message: String(text?.message ?? ''),
-    stack: String(text?.stack ?? ''),
+    message: String(total.message ?? ''),
+    stack: String(total.stack ?? ''),
     n: Number(total.n),
     fatal: Number(total.fatal),
     last: String(total.last),
