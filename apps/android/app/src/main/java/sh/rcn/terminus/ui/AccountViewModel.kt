@@ -600,6 +600,7 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     private var anonToken: String? = null
     private var approvedToken: String? = null
     private var merging = false
+    private var pollOut: Job? = null
     internal var pollEveryMs = 3_000L
 
     fun beginSignIn() = _state.update { it.copy(signIn = SignIn.Email, message = null) }
@@ -617,13 +618,20 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
                     throw e
                 } catch (e: Exception) {
                     if (request != r) return@attempt
-                    if (!codeEnded((e as? ApiError)?.state, e.message)) throw e
+                    val status = (e as? ApiError)?.state
+                    if (collectedByPoll(r, status)) return@attempt
+                    if (!codeEnded(status, e.message)) throw e
                     return@attempt
                 }
             if (request != r) return@attempt cameLate(p, held, onSignedIn)
             if (p.status == "approved" && p.token != null && p.email != null) approved(p.token, p.email, p.outcome, onSignedIn)
-            else if (!codeEnded(p.status, null)) _state.update { it.copy(busy = false) }
+            else if (!collectedByPoll(r, p.status) && !codeEnded(p.status, null)) _state.update { it.copy(busy = false) }
         }
+    }
+
+    private suspend fun collectedByPoll(r: SignInRequest, status: String?): Boolean {
+        if (status == "expired") pollOut?.join()
+        return request != r
     }
 
     private fun codeEnded(status: String?, said: String?): Boolean {
@@ -703,32 +711,38 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
             while (System.currentTimeMillis() < until) {
                 delay(pollEveryMs)
                 if (request != r) return@launch
-                val p =
-                    try {
-                        store.tokenRoom.before { Api(null).signInPoll(r) }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: TokenNotKept) {
-                        if (request != r) return@launch
-                        full = fail(e)
-                        _state.update { it.copy(message = full) }
-                        continue
-                    } catch (e: Exception) {
-                        continue
+                val out = Job()
+                pollOut = out
+                try {
+                    val p =
+                        try {
+                            store.tokenRoom.before { Api(null).signInPoll(r) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: TokenNotKept) {
+                            if (request != r) return@launch
+                            full = fail(e)
+                            _state.update { it.copy(message = full) }
+                            continue
+                        } catch (e: Exception) {
+                            continue
+                        }
+                    if (request != r) return@launch cameLate(p, held, onSignedIn)
+                    if (full != null) _state.update { if (it.message == full) it.copy(message = null) else it }
+                    full = null
+                    when (p.status) {
+                        "pending" -> continue
+                        "approved" -> {
+                            val token = p.token
+                            val email = p.email
+                            if (token != null && email != null) return@launch approved(token, email, p.outcome, onSignedIn)
+                            break
+                        }
+                        "denied" -> return@launch _state.update { it.copy(signIn = SignIn.Email, message = L.s(R.string.signin_cancelled)) }
+                        else -> break
                     }
-                if (request != r) return@launch cameLate(p, held, onSignedIn)
-                if (full != null) _state.update { if (it.message == full) it.copy(message = null) else it }
-                full = null
-                when (p.status) {
-                    "pending" -> continue
-                    "approved" -> {
-                        val token = p.token
-                        val email = p.email
-                        if (token != null && email != null) return@launch approved(token, email, p.outcome, onSignedIn)
-                        break
-                    }
-                    "denied" -> return@launch _state.update { it.copy(signIn = SignIn.Email, message = L.s(R.string.signin_cancelled)) }
-                    else -> break
+                } finally {
+                    out.complete()
                 }
             }
             if (request == r) _state.update { it.copy(signIn = SignIn.Email, message = L.s(R.string.request_expired)) }
