@@ -22,9 +22,9 @@ const STUBS = {
     export class Output {
       constructor({ target }) { this.target = target; }
       addVideoTrack() {}
-      async start() { await held('start'); }
-      async finalize() { this.state = 'finalizing'; await held('finalize'); this.state = 'finalized'; }
-      async cancel() { if (this.state !== 'finalizing') this.state = 'canceled'; }
+      async start() { await (this.busy = held('start')); }
+      async finalize() { this.state = 'finalizing'; await (this.busy = held('finalize')); this.state = 'finalized'; }
+      async cancel() { await this.busy; if (this.state !== 'finalized') this.state = 'canceled'; }
     }`),
 };
 registerHooks({

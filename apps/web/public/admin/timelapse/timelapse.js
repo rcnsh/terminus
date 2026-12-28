@@ -591,8 +591,8 @@ async function exportVideo() {
     const name = `terminus-${date}-${preset}${view.get().overlay ? '' : '-clean'}.${avc ? 'mp4' : 'webm'}`;
     update({ running: false, url: URL.createObjectURL(blob), size: blob.size, name, took: time.spent() });
   } catch (err) {
-    if (output && output.state !== 'canceled' && output.state !== 'finalized') await output.cancel().catch(() => {});
     update({ running: false, ...(cancel.aborted ? { done: 0 } : { error: err.message ?? String(err) }) });
+    if (output && output.state !== 'canceled' && output.state !== 'finalized') output.cancel().catch(() => {});
   } finally {
     time.stop();
     if (view.get().stale) loadDays();
