@@ -52,6 +52,15 @@ private func model(
     #expect(fresh.problem == L("No buses due"))
 }
 
+@Test func busesAreMarkedLiveOnlyWhileTheBoardIsCurrent() throws {
+    let stops = [try stop("A", board: running)]
+    #expect(model(stops, at: at(60)).buses.map(\.liveNow) == [true])
+    #expect(model(stops, at: at(60), error: WidgetFace.updating).buses.map(\.liveNow) == [true])
+    #expect(model(stops, at: at(60), error: "Offline").buses.map(\.liveNow) == [false])
+    #expect(model(stops, at: at(60), error: "Offline").buses.map(\.live) == [true])
+    #expect(model(stops, at: at(200)).buses.map(\.liveNow) == [false])
+}
+
 @Test func aFirstBusStaysCurrentUntilItHasGone() throws {
     let resumes = ISO8601DateFormatter().string(from: at(3_600))
     let night = [try stop("A", board: #"[{"svc":"K","etaS":null,"quality":"","running":false,"resumesAt":"\#(resumes)"}]"#)]

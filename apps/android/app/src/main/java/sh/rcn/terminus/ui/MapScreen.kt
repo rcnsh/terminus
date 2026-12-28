@@ -39,19 +39,23 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -210,9 +214,9 @@ import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.RenderStats
 import org.maplibre.compose.map.StyleLoadState
 import org.maplibre.compose.map.rememberMapState
-import org.maplibre.compose.overlay.LocalViewportInsets
+import org.maplibre.compose.overlay.ExpandingAttributionButton
 import org.maplibre.compose.overlay.MapOverlay
-import org.maplibre.compose.overlay.include
+import org.maplibre.compose.overlay.MaplibreLogo
 import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.style.BaseStyle
@@ -251,7 +255,7 @@ private val MARGIN = 24.dp
 
 private val LINE_MARGIN = 40.dp
 
-private val CORNER = 88.dp
+private val CORNER = 100.dp
 
 private const val CAMPUS = "*"
 
@@ -449,7 +453,10 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
     }
     Box(Modifier.fillMaxSize().onSizeChanged { height = it.height }) {
         when {
-            campus != null && style != null -> CampusMapView(ui, campus, style, dark, actions, recentre, cover)
+            campus != null && style != null ->
+                CampusMapView(ui, campus, style, dark, actions, recentre, cover) {
+                    if (floats || !(sliding.currentState && sliding.targetState)) RecentreButton { recentre++ }
+                }
             ui.failed ->
                 Text(
                     stringResource(R.string.map_needs_connection),
@@ -472,16 +479,6 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
                 when {
                     ui.downloading -> StatusChip(stringResource(R.string.map_downloading), busy = true)
                     ui.downloadFailed -> StatusChip(stringResource(R.string.map_download_failed))
-                }
-            }
-            if (floats || !(sliding.currentState && sliding.targetState)) {
-                SmallFloatingActionButton(
-                    onClick = { recentre++ },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 40.dp + bottomInset),
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    Icon(painterResource(R.drawable.ic_recentre), contentDescription = stringResource(R.string.map_recentre))
                 }
             }
             sliding.AnimatedVisibility(
@@ -531,7 +528,28 @@ internal fun MapLayout(ui: MapUi, dark: Boolean, actions: MapActions, home: Flow
 }
 
 @Composable
-private fun CampusMapView(ui: MapUi, campus: CampusMap, style: String, dark: Boolean, actions: MapActions, recentre: Int, cover: MapCover) {
+private fun RecentreButton(onClick: () -> Unit) {
+    SmallFloatingActionButton(
+        onClick = onClick,
+        modifier = Modifier.padding(end = 4.dp, bottom = 4.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Icon(painterResource(R.drawable.ic_recentre), contentDescription = stringResource(R.string.map_recentre))
+    }
+}
+
+@Composable
+private fun CampusMapView(
+    ui: MapUi,
+    campus: CampusMap,
+    style: String,
+    dark: Boolean,
+    actions: MapActions,
+    recentre: Int,
+    cover: MapCover,
+    aboveCredit: @Composable () -> Unit,
+) {
     val ctx = LocalContext.current
     val density = LocalDensity.current
     val ink = if (dark) Color(0xFFF2EFEB) else Color(0xFF1C1917)
@@ -792,19 +810,19 @@ private fun CampusMapView(ui: MapUi, campus: CampusMap, style: String, dark: Boo
                 }
             },
         overlay = {
-            val insets = LocalViewportInsets.current
-            val dir = LocalLayoutDirection.current
-            val left = with(LocalDensity.current) { cover.left.toDp() }
-            CompositionLocalProvider(
-                LocalViewportInsets provides
-                    PaddingValues(
-                        start = insets.calculateStartPadding(dir) + left,
-                        top = insets.calculateTopPadding(),
-                        end = insets.calculateEndPadding(dir),
-                        bottom = insets.calculateBottomPadding() + with(LocalDensity.current) { cover.inset.toDp() },
-                    )
+            val covered = with(density) { PaddingValues(start = cover.left.toDp(), bottom = cover.inset.toDp()) }
+            Box(
+                Modifier.fillMaxSize()
+                    .padding(covered)
+                    .consumeWindowInsets(covered)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .padding(MapOverlay.Spacing)
             ) {
-                include(MapOverlay.AttributionOnly)
+                MaplibreLogo(Modifier.align(Alignment.BottomStart))
+                Column(Modifier.align(Alignment.BottomEnd), horizontalAlignment = Alignment.End) {
+                    aboveCredit()
+                    ExpandingAttributionButton()
+                }
             }
         },
     )

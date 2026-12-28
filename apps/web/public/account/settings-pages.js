@@ -13,7 +13,7 @@ import {
   useState,
   useStore,
 } from '../assets/ui.js';
-import { api, clockOpts, forgetAccountHere, holdAccount, leaveAccount, locale, locationError, serverNow, spaced, t } from './dom.js';
+import { api, clockIn, forgetAccountHere, holdAccount, leaveAccount, locale, locationError, serverNow, t } from './dom.js';
 import {
   campus,
   edit,
@@ -48,8 +48,7 @@ export const deviceCount = store(null);
 export const importOffer = store(null);
 
 export const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
-export const clockMin = (min) =>
-  spaced(new Date(Date.UTC(2000, 0, 1, Math.floor(min / 60), min % 60)).toLocaleTimeString(locale(), { ...clockOpts(), timeZone: 'UTC' }));
+export const clockMin = (min) => clockIn(new Date(Date.UTC(2000, 0, 1, Math.floor(min / 60), min % 60)), 'UTC');
 export function clockSpan(from, to) {
   const a = clockMin(from);
   const b = clockMin(to);

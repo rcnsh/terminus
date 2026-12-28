@@ -171,6 +171,20 @@ private func answer(_ name: String) throws -> (NextAnswer, Date) {
     #expect(f.sub == a.card?.journey?.arriveText)
 }
 
+@Test func aTripThatCouldNotBeCheckedIsNotMarkedLive() throws {
+    func pill(_ name: String, _ error: String?) throws -> WidgetPill? {
+        let (a, now) = try answer(name)
+        return WidgetFace.of(paired: true, mode: .timetable, answer: a, error: error, offline: nil, now: now).pill
+    }
+    let live = WidgetPill(text: L("Live"), good: true)
+    #expect(try pill("class-late", nil) == live)
+    #expect(try pill("class-late", WidgetFace.updating) == live)
+    #expect(try pill("class-late", L("Offline")) == nil)
+    let estimate = WidgetPill(text: L("Estimate"), good: false)
+    #expect(try pill("class-bus", nil) == estimate)
+    #expect(try pill("class-bus", L("Offline")) == estimate)
+}
+
 @Test func onTheBusTheWidgetSaysWhereToGetOff() throws {
     let (a, now) = try answer("riding")
     let f = WidgetFace.of(paired: true, mode: .timetable, answer: a, error: nil, offline: nil, now: now)
