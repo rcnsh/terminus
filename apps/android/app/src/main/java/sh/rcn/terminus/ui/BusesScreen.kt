@@ -457,7 +457,7 @@ private fun PinnedCard(
                             )
                             EstimateFoot(signs.cells[i].flatten())
                         }
-                    else -> PinnedWaiting(state, code, failed = code in state.pinFailed, act)
+                    else -> PinnedWaiting(state, code, act)
                 }
             }
         }
@@ -465,7 +465,13 @@ private fun PinnedCard(
 }
 
 @Composable
-private fun PinnedWaiting(state: BusesUi, code: String, failed: Boolean, act: NearbyActions) {
+private fun PinnedWaiting(state: BusesUi, code: String, act: NearbyActions) {
+    val problem =
+        when (code) {
+            in state.pinMissing -> R.string.no_live_data
+            in state.pinFailed -> R.string.cant_reach
+            else -> null
+        }
     val name = pinName(state, code)
     StopSign(
         name,
@@ -475,9 +481,9 @@ private fun PinnedWaiting(state: BusesUi, code: String, failed: Boolean, act: Ne
             PinStar(code, act.pins, act.pinLimit, act.onPin, name = state.campus?.stop(code)?.fullName ?: name)
         },
     ) {
-        if (failed)
+        if (problem != null)
             Text(
-                stringResource(R.string.cant_reach),
+                stringResource(problem),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(14.dp),
             )
@@ -1180,13 +1186,13 @@ private fun BoardRowView(row: BoardRow, color: Long, onClick: (() -> Unit)?, cli
                 if (row.etaS != null && row.quality == "live") LiveDot()
                 BigTime(row.etaS, row.quality, arriving, row.eta, size = if (compact) 24.sp else 28.sp)
             }
-            thenText(row)?.let {
+            BusTimes.thenText(row)?.let { then ->
                 Text(
-                    it,
+                    then,
                     style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                     color = c.onSurfaceVariant,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = 4.dp).semantics { contentDescription = Spoken.spell(then) },
                 )
             }
         }
@@ -1352,16 +1358,6 @@ private fun BigTime(etaS: Int?, quality: String, arriving: Boolean, words: Strin
     }
 }
 
-private fun thenText(row: BoardRow): String? {
-    row.laterText?.let {
-        return it
-    }
-    val later = BusTimes.later(row)
-    if (later.isEmpty()) return null
-    val list = later.joinToString(L.s(R.string.list_sep))
-    return L.s(if (BusTimes.laterScheduled(row)) R.string.buses_then_scheduled else R.string.buses_then, list)
-}
-
 @Composable
 private fun Foot(board: Board) {
     val ctx = LocalContext.current
@@ -1384,9 +1380,8 @@ private fun Foot(board: Board) {
             }
         }
         board.asOfMs?.let {
-            val live = board.available && board.rows.any { r -> r.running && r.etaS != null && r.quality == "live" }
             Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (live) {
+                if (board.live(now)) {
                     LiveDot(said = false)
                     Text(
                         stringResource(R.string.buses_live_updated, updated(it, now)),
@@ -1446,6 +1441,7 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
     Refreshing(key, next = { vm.pageTimedAt = it }) { vm.refreshLine(route.svc, route.from) }
     val now = ticking()
     val line = state.lines[key]?.aged(now)
+    val failure = state.lineFailed[key]
     val c = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val h12 = remember { hour12(ctx) }
@@ -1453,19 +1449,18 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
     val scroll = rememberPaneScroll()
     var hereY by remember { mutableStateOf<Int?>(null) }
     var band by remember { mutableStateOf(0) }
-    var scrolled by rememberSaveable(key) { mutableStateOf(false) }
+    val lineScroll = rememberSaveable(key, saver = LineScroll.Saver) { LineScroll() }
     val gap = with(LocalDensity.current) { 160.dp.roundToPx() }
-    val running = line?.running != false
+    val aim = LineAim.of(line?.running, failure)
     var arrived by rememberSaveable(key) { mutableStateOf(false) }
     LaunchedEffect(line != null) {
         if (line == null || arrived) return@LaunchedEffect
         arrived = true
         if (!line.running) scroll.animateScrollTo(0)
     }
-    LaunchedEffect(running) {
-        if (scrolled || !running) return@LaunchedEffect
-        reachOnce(snapshotFlow { hereY?.let { (band + it - gap).coerceAtLeast(0) } }.filterNotNull()) { scroll.animateScrollTo(it) }
-        scrolled = true
+    LaunchedEffect(aim) {
+        val yourStop = snapshotFlow { hereY?.let { (band + it - gap).coerceAtLeast(0) } }.filterNotNull()
+        lineScroll.follow(aim, { scroll.value }, yourStop) { scroll.animateScrollTo(it) }
     }
     val phase = skyPhase()
     BusPull(
@@ -1509,7 +1504,7 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
                             ) {
                                 SvcChip(route.svc, color, big = true)
                                 Column {
-                                    if (line == null && key !in state.lineFailed)
+                                    if (line == null && failure == null)
                                         Skeleton(stringResource(R.string.checking)) {
                                             TextBar(MaterialTheme.typography.titleMedium, width = 150.dp, sky = true)
                                         }
@@ -1558,36 +1553,23 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
                         remember(state.campus, route.svc, route.from) { state.campus?.let { Line.fromCampus(it, route.svc, route.from) } }
                     HorizontalDivider(Modifier.padding(top = 16.dp), color = c.outlineVariant)
                     when {
-                        line == null && key in state.lineFailed ->
-                            Text(
-                                stringResource(R.string.buses_unknown_line),
-                                color = c.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 16.dp),
-                            )
                         line == null -> {
-                            if (known == null) LineSkeleton(Color(color))
-                            else
-                                Skeleton(stringResource(R.string.checking), real = true) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Label(
-                                            stringResource(R.string.buses_n_stops, known.stops.distinctBy { it.code }.size),
-                                            Modifier.weight(1f),
-                                        )
-                                        TextBar(MaterialTheme.typography.bodySmall, width = 96.dp)
-                                    }
-                                    LineList(
-                                        known,
-                                        Color(color),
-                                        colors = routeColors,
-                                        onHere = { hereY = it },
-                                        waiting = true,
-                                    ) { code ->
-                                        vm.open(BusRoute.Stop(code))
-                                    }
+                            if (failure != null)
+                                Text(
+                                    stringResource(failure.words),
+                                    color = c.onSurfaceVariant,
+                                    modifier = Modifier.padding(vertical = 16.dp),
+                                )
+                            val stops: @Composable (Line) -> Unit = {
+                                KnownLine(it, Color(color), routeColors, onHere = { y -> hereY = y }, waiting = failure == null) { code ->
+                                    vm.open(BusRoute.Stop(code))
                                 }
+                            }
+                            when {
+                                failure != null -> if (failure.keepsStops && known != null) stops(known)
+                                known == null -> LineSkeleton(Color(color))
+                                else -> Skeleton(stringResource(R.string.checking), real = true) { stops(known) }
+                            }
                         }
                         else -> {
                             Row(
@@ -1621,6 +1603,22 @@ private fun LineRoute(state: BusesUi, vm: BusesViewModel, route: BusRoute.Line, 
             StatusStrip(phase, top, scroll)
         }
     }
+}
+
+@Composable
+private fun KnownLine(
+    line: Line,
+    color: Color,
+    colors: Map<String, Long>,
+    onHere: (Int) -> Unit,
+    waiting: Boolean,
+    onStop: (String) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label(stringResource(R.string.buses_n_stops, line.stops.distinctBy { it.code }.size), Modifier.weight(1f))
+        if (waiting) TextBar(MaterialTheme.typography.bodySmall, width = 96.dp)
+    }
+    LineList(line, color, colors, onHere, waiting, onStop)
 }
 
 @Composable
@@ -1757,7 +1755,14 @@ private fun HereTime(row: BoardRow) {
     Column(horizontalAlignment = Alignment.End) {
         BigTime(row.etaS, row.quality, BusTimes.arriving(row.etaS, row.quality), row.eta)
         QualityTag(row)
-        thenText(row)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        BusTimes.thenText(row)?.let { then ->
+            Text(
+                then,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { contentDescription = Spoken.spell(then) },
+            )
+        }
     }
 }
 

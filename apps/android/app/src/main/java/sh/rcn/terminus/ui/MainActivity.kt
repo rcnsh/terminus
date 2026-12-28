@@ -159,7 +159,8 @@ class MainActivity : ComponentActivity() {
         if (before.uiMode and night != newConfig.uiMode and night) enableEdgeToEdge()
         if (before.locales != newConfig.locales) {
             vm.languageChanged()
-            account.clearMessage()
+            account.languageChanged()
+            buses.languageChanged()
         }
     }
 

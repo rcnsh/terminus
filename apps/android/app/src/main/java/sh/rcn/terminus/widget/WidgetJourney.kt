@@ -27,7 +27,6 @@ import sh.rcn.terminus.JourneyBus
 import sh.rcn.terminus.JourneyText
 import sh.rcn.terminus.L
 import sh.rcn.terminus.R
-import sh.rcn.terminus.ServerClock
 
 internal fun journeyHeight(journey: Journey): Dp = STEP * stepRows(journey) - (if (lastUnder(journey) == null) 12.dp else 0.dp)
 
@@ -45,7 +44,6 @@ private val STEP = 38.dp
 @Composable
 internal fun WidgetJourney(journey: Journey, inks: Inks, page: ColorProvider) {
     val bus = journey.bus
-    val now = ServerClock.now()
     Column(GlanceModifier.fillMaxWidth()) {
         journey.walk?.let {
             Step(
@@ -66,13 +64,13 @@ internal fun WidgetJourney(journey: Journey, inks: Inks, page: ColorProvider) {
                 Rail.Ride(bus.color),
                 bus.stop,
                 journey.change?.firstRideText ?: JourneyText.ride(journey),
-                bus to JourneyText.busIn(journey, now),
+                bus,
                 inks,
                 page,
             )
         }
         journey.change?.let { c ->
-            Step(c.bus.board, Dot.STOP, Rail.Ride(c.bus.color), c.stop, c.changeText, c.bus to null, inks, page)
+            Step(c.bus.board, Dot.STOP, Rail.Ride(c.bus.color), c.stop, c.changeText, c.bus, inks, page)
         }
         val there = if (bus != null) journey.toStop.ifEmpty { journey.place } else journey.place
         Step(journey.arriveStop ?: journey.arrive.orEmpty(), Dot.THERE, null, there, lastUnder(journey), null, inks, page, last = true)
@@ -98,7 +96,7 @@ private fun Step(
     rail: Rail?,
     name: String,
     under: String?,
-    bus: Pair<JourneyBus, String?>?,
+    bus: JourneyBus?,
     inks: Inks,
     page: ColorProvider,
     last: Boolean = false,
@@ -144,13 +142,9 @@ private fun Step(
         Column(GlanceModifier.defaultWeight()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(name, style = TextStyle(color = inks.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-                bus?.let { (b, inAt) ->
+                bus?.let {
                     Spacer(GlanceModifier.width(6.dp))
-                    Badge(b.svc, b.color, b.paid)
-                    inAt?.let {
-                        Spacer(GlanceModifier.width(6.dp))
-                        Small(it, inks.muted, 11.sp)
-                    }
+                    Badge(it.svc, it.color, it.paid)
                 }
             }
             under?.let { Small(it, inks.muted, 11.5.sp) }

@@ -217,6 +217,9 @@ class ProfileDoc(json: JSONObject) {
     var missed = false
         private set
 
+    var placesFull = false
+        private set
+
     private fun alike(list: JSONArray, seen: JSONObject): List<Int> =
         (0 until list.length()).filter { i -> list.optJSONObject(i)?.let { sameJson(it, seen, except = "to") } == true }
 
@@ -240,6 +243,7 @@ class ProfileDoc(json: JSONObject) {
 
     fun addPlace(label: String, to: String) {
         if (places.any { it.to == to }) return
+        if (places.size >= limits.places) return run { placesFull = true }
         val list = json.optJSONArray("places") ?: JSONArray()
         list.put(
             JSONObject().put("key", placeKey(label, places.map { it.key })).put("label", label.trim().cut(limits.placeLabel)).put("to", to)
@@ -267,7 +271,8 @@ class ProfileDoc(json: JSONObject) {
 
     fun restorePlace(r: RemovedPlace) {
         val now = places
-        if (now.size >= limits.places || now.any { it.to == r.place.optString("to") }) return
+        if (now.any { it.to == r.place.optString("to") }) return
+        if (now.size >= limits.places) return run { placesFull = true }
         val was = r.place.optString("key")
         val key = if (now.any { it.key == was }) placeKey(r.label, now.map { it.key }) else was
         val a = json.optJSONArray("places") ?: JSONArray()
@@ -380,7 +385,7 @@ class Tagged(val json: JSONObject, val version: String?)
 
 typealias ProfileChange = (ProfileDoc) -> Unit
 
-class SavedProfile(val doc: ProfileDoc, val version: String?, val missed: Boolean)
+class SavedProfile(val doc: ProfileDoc, val version: String?, val missed: Boolean, val placesFull: Boolean = false)
 
 private suspend fun loadOrNull(load: suspend () -> Tagged): Tagged? =
     try {
@@ -418,7 +423,7 @@ suspend fun saveChanges(
         val failed =
             try {
                 val saved = save(doc.json, from)
-                return SavedProfile(ProfileDoc(saved.json), saved.version, missed)
+                return SavedProfile(ProfileDoc(saved.json), saved.version, missed, doc.placesFull)
             } catch (e: IOException) {
                 e
             } catch (e: ParseError) {
@@ -428,7 +433,7 @@ suspend fun saveChanges(
         if (!unsure && ((failed as? ApiError)?.status != 412 || attempt >= tries)) throw failed
         attempt++
         val fresh = if (unsure) loadOrNull(load) ?: throw failed else load()
-        if (isSaved(doc.json, fresh.json, today)) return SavedProfile(ProfileDoc(fresh.json), fresh.version, missed)
+        if (isSaved(doc.json, fresh.json, today)) return SavedProfile(ProfileDoc(fresh.json), fresh.version, missed, doc.placesFull)
         if (unsure) {
             notThere(fresh)
             throw failed
@@ -455,6 +460,8 @@ data class TimetableClass(val day: Int, val arriveByMin: Int, val endMin: Int?, 
         }
 
     companion object {
+        fun endsTooSoon(startMin: Int?, endMin: Int?): Boolean = startMin != null && endMin != null && endMin <= startMin
+
         fun parse(o: JSONObject) =
             TimetableClass(
                 day = o.optInt("day"),
@@ -503,10 +510,13 @@ fun dayName(day: Int) = DAY_NAMES.firstOrNull { it.first == day }?.second?.let {
 
 fun dayShort(day: Int) = DAY_SHORT[day]?.let { L.s(it) } ?: "?"
 
-fun soonOnCampus(nowMs: Long = System.currentTimeMillis()): Int {
+private const val LAST_MINUTE = 23 * 60 + 59
+
+fun soonOnCampus(nowMs: Long = System.currentTimeMillis()): Int? {
     val now = java.time.Instant.ofEpochMilli(nowMs).atZone(java.time.ZoneId.of("Asia/Singapore"))
-    val m = now.hour * 60 + now.minute + 30
-    return minOf(23 * 60 + 55, (m + 4) / 5 * 5)
+    val minute = now.hour * 60 + now.minute
+    if (minute == LAST_MINUTE) return null
+    return maxOf(minute + 1, minOf(23 * 60 + 55, (minute + 34) / 5 * 5))
 }
 
 fun hhmm(min: Int) = "%02d:%02d".format(java.util.Locale.ROOT, min / 60, min % 60)

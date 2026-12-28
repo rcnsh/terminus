@@ -13,6 +13,8 @@ object OfflineDay {
     enum class Step {
         LeaveBy,
         LeaveNow,
+        OnBus,
+        NoLeave,
         Home,
     }
 
@@ -26,8 +28,7 @@ object OfflineDay {
             if (item.status == "done" || item.status == "skipped") continue
             if (item.kind == "class") {
                 if (now >= item.startsAtMs + CLASS_GRACE_MS) continue
-                val leave = item.leaveAtMs
-                return Pick(item, if (leave != null && now < leave) Step.LeaveBy else Step.LeaveNow)
+                return Pick(item, classStep(item, now))
             }
             val end = item.endsAtMs ?: (item.startsAtMs + HOME_FOR_MS)
             if (now >= end) continue
@@ -36,13 +37,25 @@ object OfflineDay {
         return null
     }
 
+    private fun classStep(item: DayItem, now: Long): Step {
+        val leave = item.leaveAtMs
+        val bus = item.onBus
+        return when {
+            bus != null -> if (item.line != null && now < (bus.arriveMs ?: item.startsAtMs)) Step.OnBus else Step.NoLeave
+            leave == null -> Step.NoLeave
+            now < leave -> Step.LeaveBy
+            else -> Step.LeaveNow
+        }
+    }
+
     fun nextChangeAt(day: DayPlan?, now: Long): Long? {
         if (day == null || day.date != sgtDate(now)) return null
         val marks =
             day.items
                 .filter { it.status != "done" && it.status != "skipped" }
                 .flatMap { item ->
-                    if (item.kind == "class") listOfNotNull(item.leaveAtMs, item.startsAtMs + CLASS_GRACE_MS)
+                    if (item.kind == "class")
+                        listOfNotNull(item.leaveAtMs, item.onBus?.let { it.arriveMs ?: item.startsAtMs }, item.startsAtMs + CLASS_GRACE_MS)
                     else listOf(item.endsAtMs ?: (item.startsAtMs + HOME_FOR_MS))
                 }
         return marks.filter { it > now }.minOrNull()
@@ -58,12 +71,17 @@ object OfflineDay {
                 item.title ?: L.s(R.string.home_from, item.fromName ?: L.s(R.string.your_last_class)),
                 null,
             )
+        val starts = L.s(R.string.starts_at, clock(item.startsAtMs))
+        if (p.step == Step.OnBus || p.step == Step.NoLeave)
+            return Lines(starts, item.title ?: item.label, item.line?.takeIf { p.step == Step.OnBus })
         val at = item.leaveAtMs
         val big =
             if (p.step == Step.LeaveBy && at != null) L.s(R.string.leave_by, L.s(R.string.approx, clock(at))) else L.s(R.string.leave_now)
-        val how = item.svc?.let { L.s(R.string.svc_from, it, item.leaveStop ?: item.fromName.orEmpty()) } ?: at?.let { L.s(R.string.walk) }
+        val how =
+            item.svc?.let { L.s(R.string.svc_from, JourneyText.service(it, item.paid), item.leaveStop ?: item.fromName.orEmpty()) }
+                ?: at?.let { L.s(R.string.walk) }
         return Lines(
-            "${item.title ?: item.label} · ${L.s(R.string.starts_at, clock(item.startsAtMs))}",
+            "${item.title ?: item.label} · $starts",
             big,
             how?.replaceFirstChar { it.titlecase() },
         )

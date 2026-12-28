@@ -51,6 +51,7 @@
     <string name="nearby_min_approx">约 %1$d 分钟</string>
     <string name="nearby_then">之后 %1$s</string>
     <string name="nearby_old">时间可能已过时 · %1$s</string>
+    <string name="nearby_tap">点按查看附近的巴士</string>
     <string name="nearby_tap_refresh">点按 ↻ 查看附近的巴士</string>
     <string name="nearby_next_buses">%1$s · 下一班巴士</string>
     <string name="nearby_first">首班车</string>
@@ -65,6 +66,7 @@
     <string name="a11y_loading">terminus。%1$s。</string>
     <string name="a11y_loading_word">正在加载</string>
     <string name="a11y_nearby">附近的巴士。%1$s：%2$s。</string>
+    <string name="a11y_nearby_old">附近的巴士。%1$s 的时间已过时。</string>
     <string name="nearby_swap">改看 %1$s</string>
     <string name="a11y_nearby_none">terminus，附近的巴士。%1$s。</string>
     <string name="a11y_no_buses">暂时没有巴士</string>
@@ -165,6 +167,7 @@
     <string name="done">完成</string>
     <string name="email_me_code">给我发验证码</string>
     <string name="ends">结束</string>
+    <string name="ends_too_soon">结束时间必须晚于开始时间。</string>
     <string name="exact_off">“闹钟和提醒”关闭时，通知可能会迟到。</string>
     <string name="finding_stop">正在找最近的车站…</string>
     <string name="follow_device">跟随手机设置</string>
@@ -193,7 +196,7 @@
     <string name="home_from">回家，从 %1$s 出发</string>
     <string name="home_stop">家附近的车站</string>
     <string name="home_walk">从家步行到车站</string>
-    <string name="home_walk_hint">无法获取你的位置时，会计入出发时间。</string>
+    <string name="home_walk_hint">无法获取你的位置时使用；你在宿舍时，步行到车站的时间也不会少于这个值。</string>
     <string name="import_action">导入</string>
     <string name="import_timetable_text">这会替换之前导入的课。你手动添加的课会保留。</string>
     <string name="import_timetable_title">导入这个课表？</string>
@@ -278,7 +281,7 @@
     <string name="old_times">时间可能已过时 · 点按 ↻ 刷新</string>
     <string name="unconfirmed_checked">未确认 · 上次查询于 %1$s</string>
     <string name="on_">已开启</string>
-    <string name="on_mac_enter">在你的 Mac 上打开 terminus，输入：</string>
+    <string name="on_new_device_enter">在新设备上打开 terminus，输入：</string>
     <string name="on_the">在 %1$s 上</string>
     <string name="on_the_map">在地图上查看 %1$s</string>
     <string name="one_bus_earlier">提早一班</string>
@@ -319,16 +322,16 @@
     <string name="picked_stop">已选择 %1$s。如果你用别的车站，可以修改。</string>
     <string name="place">地点</string>
     <string name="preview_arrive">09:52 到达 · 早到 8 分钟</string>
-    <string name="preview_detail">PGP · 步行 3 分钟 · 约 9 分钟到 COM3</string>
+    <string name="preview_detail">PGP Foyer · 步行 3 分钟 · 约 9 分钟到 COM3</string>
     <string name="preview_heading">下一节课 · CS2030 @ COM1</string>
-    <string name="preview_leave">9:39 前出发</string>
+    <string name="preview_leave">09:39 前出发</string>
     <string name="qr_desc">配对代码 %1$s 的二维码</string>
     <string name="refresh">刷新</string>
     <string name="refreshing">正在刷新</string>
     <string name="remove">移除</string>
     <string name="remove_device_title">移除 %1$s？</string>
     <string name="remove_from_today">从今天移除 %1$s</string>
-    <string name="remove_other">该设备将退出登录，你会收到一封确认邮件。</string>
+    <string name="remove_other">该设备将退出登录。</string>
     <string name="remove_tab">移除 %1$s</string>
     <string name="remove_this_phone">这部手机会退出登录。</string>
     <string name="report_failed">发送失败。请检查网络后再试。</string>
@@ -355,7 +358,6 @@
     <string name="send_pair_code">发送配对代码</string>
     <string name="sending">正在发送…</string>
     <string name="settings">设置</string>
-    <string name="short_leave_alerts">出发提醒</string>
     <string name="short_live">实时通知</string>
     <string name="shortcut_bus_to">去 %1$s 的巴士</string>
     <string name="shortcut_nearby">附近的巴士</string>
@@ -432,13 +434,13 @@
     <string name="your_timetable_sub">粘贴你的 NUSMods 分享链接。</string>
     <string name="busy_try_again">terminus 正忙，请一分钟后再试。</string>
     <string name="server_not_answering">terminus 暂时没有回应，请稍后再试。</string>
-    <string name="only_stops_saved">只保存你的车站。</string>
+    <string name="home_saved">会保存你的宿舍和车站。</string>
     <string name="residence">宿舍</string>
     <string name="off_campus_short">校外</string>
     <string name="your_stop">你的车站</string>
     <string name="your_stops">你的车站：%1$s。</string>
     <string name="walk_to_stop">步行到车站</string>
-    <string name="day_hint_short">在这段时间以外，显示的是你的下一节课，而不是巴士。</string>
+    <string name="day_hint_short">在这段时间以外，显示的是你的下一节课；如果你还在校园里，则显示回家的行程。</string>
     <string name="heading_walking">步行</string>
     <string name="walking_pace">步速</string>
     <string name="busy_hint_short">你要搭的巴士经常很挤时，提早一班。</string>
@@ -448,7 +450,7 @@
     <string name="about">关于</string>
     <string name="send_feedback">发送反馈</string>
     <string name="about_what">terminus 根据你的 NUSMods 课表，告诉你该搭哪一班 NUS 校园巴士、在哪个车站搭，以及什么时候出发。</string>
-    <string name="about_independent">terminus 是一个独立的学生项目，与 NUS 没有关联。实时巴士时间来自 NUS。步行路线和地图使用 OpenStreetMap 贡献者的数据。</string>
+    <string name="about_independent">terminus 是一个独立的学生项目，与 NUS 没有关联。巴士时间来自 NUS 的校园巴士数据，公共巴士的时间来自 LTA。步行路线和地图使用 OpenStreetMap 贡献者的数据。</string>
     <string name="about_aup">使用 terminus 时，请遵守 NUS 的 IT 资源可接受使用政策。</string>
     <string name="about_version">版本 %1$s</string>
     <string name="developer">开发者</string>
@@ -592,7 +594,7 @@
     <string name="buses_busy">有点挤</string>
     <string name="buses_packed">很挤</string>
     <string name="buses_then">之后 %1$s 分钟</string>
-    <string name="buses_then_scheduled">之后 %1$s 分钟（估计）</string>
+    <string name="buses_then_approx">之后%1$s 分钟</string>
     <string name="buses_no_time_yet">暂无时间</string>
     <string name="buses_no_live_times">暂无实时时间</string>
     <string name="buses_none_here">现在没有巴士在这里运行</string>
@@ -648,6 +650,7 @@
     <string name="signed_out_removed_tablet">这台平板已从你的账户退出登录。请用你的邮箱重新登录。</string>
     <string name="signed_out_unused_tablet">这台平板的设置因长时间未使用已被删除。请重新开始或登录。</string>
     <string name="tap_to_pair_tablet">点按以配对这台平板</string>
+    <string name="diag_clock_tablet">平板时钟</string>
     <string name="diag_push_unavailable_tablet">这台平板不支持</string>
     <string name="no_space_left_tablet">这台平板没有存储空间了。请清理一些空间后再试。</string>
     <string name="no_browser_tablet">这台平板上没有能打开网页链接的应用。</string>

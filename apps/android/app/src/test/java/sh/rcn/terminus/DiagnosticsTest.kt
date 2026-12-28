@@ -19,6 +19,21 @@ class DiagnosticsTest {
     }
 
     @Test
+    fun theLogLeavesOutWhichDeviceAndWhatWasAsked() {
+        RequestLog.clear()
+        for (path in listOf("/api/me/devices/0123456789abcdef", "/api/me/devices", "/api/me/next?lat=1.29")) RequestLog.record(
+            "DELETE",
+            path,
+            "https://terminus.run",
+            403,
+            1,
+            null,
+            now,
+        )
+        assertEquals(listOf("/api/me/next", "/api/me/devices", "/api/me/devices/:id"), RequestLog.entries().map { it.path })
+    }
+
+    @Test
     fun aRequestWithNoAnswerSaysWhy() {
         val failed = RequestLog.Entry(now, "GET", "/api/me/next", "terminus.run", null, 2_000, "UnknownHostException")
         assertEquals("UnknownHostException", Diagnostics.outcome(failed))

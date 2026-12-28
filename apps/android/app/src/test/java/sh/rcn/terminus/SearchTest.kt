@@ -98,6 +98,17 @@ class SearchTest {
     }
 
     @Test
+    fun aLandmarkIsDescribedByTheStopsThatServeIt() {
+        val campus = Campus.parse(JSONObject(File("../../../fixtures/setup/campus-en.json").readText()))
+        val deck = campus.destinations.first { it.code == "THE-DECK" }
+        assertEquals(listOf("AS5", "NUSS-OPP"), deck.stops)
+        assertEquals("${campus.stopName("AS5")} or ${campus.stopName("NUSS-OPP")} stop", campus.stopLine("THE-DECK"))
+        assertEquals("${campus.stopName("COM3")} stop", campus.stopLine("COM3"))
+        val bare = campus.copy(destinations = listOf(deck.copy(stops = emptyList())))
+        assertEquals("The Deck", bare.stopLine("THE-DECK"))
+    }
+
+    @Test
     fun aStopAndABuildingWithOneCodeAreTwoResultsInTheWherePicker() {
         val stop = Destination("COM3", "COM3", "COM3", "stop")
         val building = Destination("COM3", "COM3", "COM3", "building")

@@ -3,6 +3,7 @@ package sh.rcn.terminus
 import java.io.File
 import java.util.Properties
 import javax.xml.parsers.DocumentBuilderFactory
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,17 +41,64 @@ class WiringTest {
         assertTrue("fun destinations()" !in source("Api"))
     }
 
-    @Test
-    fun workManagerDoesNotStartItself() {
+    private fun metaData(): List<Element> {
         val config =
             Properties().apply { WiringTest::class.java.getResourceAsStream("/com/android/tools/test_config.properties").use(::load) }
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(config.getProperty("android_merged_manifest")))
         val all = doc.getElementsByTagName("meta-data")
-        val started =
-            (0 until all.length)
-                .map { all.item(it) as Element }
-                .filter { it.getAttribute("android:value") == "androidx.startup" }
-                .map { it.getAttribute("android:name") }
+        return (0 until all.length).map { all.item(it) as Element }
+    }
+
+    @Test
+    fun firebaseGivesNoTokenUntilOneIsAskedFor() {
+        val autoInit = metaData().filter { it.getAttribute("android:name") == "firebase_messaging_auto_init_enabled" }
+        assertEquals(listOf("false"), autoInit.map { it.getAttribute("android:value") })
+        val sync = source("Push").substringAfter("fun sync(ctx: Context) {").substringBefore("\n    }\n")
+        assertTrue(sync, sync.indexOf("if (!Store(app).paired") in 0 until sync.indexOf("FirebaseMessaging.getInstance().token"))
+    }
+
+    @Test
+    fun eachTodayRowIsOneChildOfTheWidgetsColumnWhichKeepsTen() {
+        val today = source("widget/WidgetLayouts").substringAfter("private fun Today(").substringBefore("\n}\n")
+        val rows = today.substringAfter("items.forEach { item ->\n").substringBefore("\n        }\n")
+        val children = rows.lines().filter { Regex("^ {12}\\S").containsMatchIn(it) }
+        assertEquals(listOf("            Column(GlanceModifier.fillMaxWidth()) {", "            }"), children)
+    }
+
+    @Test
+    fun theWidgetsDrawOnlyTheAnswerTheirFrameKeeps() {
+        val content = source("widget/NextBusWidget").substringAfter("private fun Content(").substringBefore("sealed interface Tap")
+        assertTrue("val answer = frame.answer\n" in content)
+        assertEquals("kept is only for the frame", 2, Regex("\\bkept\\b").findAll(content).count())
+    }
+
+    @Test
+    fun noWidgetCountsDownToABusAsNothingRedrawsItEachMinute() {
+        val widgets = File("src/main/java/sh/rcn/terminus/widget").listFiles()!!
+        assertTrue(widgets.any { it.name == "WidgetJourney.kt" })
+        assertEquals(emptyList<String>(), widgets.filter { "busIn(" in it.readText() }.map { it.name })
+    }
+
+    @Test
+    fun theLiveNotificationShowsAndRestartsOnlyForATripThatIsNotOver() {
+        val live = source("LiveService")
+        assertTrue("val cached = showable(store.lastAnswer()?.first, ServerClock.now())" in live)
+        assertTrue("val answer = showable(kept, ServerClock.now())" in live.substringAfter("private suspend fun run()"))
+        val run = live.substringAfter("private suspend fun run()").substringBefore("private suspend fun pause")
+        assertTrue("store.liveWakeOwed = false" in run.substringBefore("while (scope.isActive)"))
+        assertTrue("store.liveWakeOwed = answer == null\n                break" in run)
+        assertTrue("LiveService.showable(store.lastAnswer()?.first" in source("widget/Refresher").substringAfter("class RefreshReceiver"))
+    }
+
+    @Test
+    fun everyScreenHearsOfANewLanguage() {
+        val changed = source("ui/MainActivity").substringAfter("before.locales != newConfig.locales").substringBefore("}")
+        for (model in listOf("vm", "account", "buses")) assertTrue(model, "$model.languageChanged()" in changed)
+    }
+
+    @Test
+    fun workManagerDoesNotStartItself() {
+        val started = metaData().filter { it.getAttribute("android:value") == "androidx.startup" }.map { it.getAttribute("android:name") }
         assertFalse("androidx.work.WorkManagerInitializer" in started)
         assertTrue("the others still start: $started", "androidx.lifecycle.ProcessLifecycleInitializer" in started)
     }
@@ -96,6 +144,30 @@ class WiringTest {
     }
 
     @Test
+    fun bothHomeStopMenusLeaveTheOtherStopsToHomePick() {
+        for (screen in listOf("ui/Onboarding", "ui/TripsSettings")) {
+            val code = source(screen)
+            assertTrue(screen, "onSelect = { code -> pick.stop(campus, code) }" in code)
+            assertFalse("$screen sets the stops itself", "setHomeStops(" in code)
+        }
+    }
+
+    @Test
+    fun setupMovesOnOnlyFromATimetableReadWhole() {
+        val step = source("ui/Onboarding").substringAfter("\nprivate fun TimetableStep(").substringBefore("\n}\n")
+        val read = step.substringAfter("if (waiting && !state.importing) {").substringBefore("\n        }\n")
+        assertEquals(listOf("waiting = false", "if (state.importedWhole) next()"), read.trim().lines().map { it.trim() })
+    }
+
+    @Test
+    fun aLinePageScrollsToItsMessageOrYourStop() {
+        val page = source("ui/BusesScreen").substringAfter("\nprivate fun LineRoute(").substringBefore("\n}\n")
+        assertTrue("val aim = LineAim.of(line?.running, failure)\n" in page)
+        assertTrue("LaunchedEffect(aim) {" in page)
+        assertTrue("lineScroll.follow(aim, { scroll.value }, yourStop) { scroll.animateScrollTo(it) }" in page)
+    }
+
+    @Test
     fun nearbyTakesBlockedFromWhatTheLocationDialogDid() {
         val ask = source("ui/LocationAsk").substringAfter("\ninternal fun rememberLocationAsk(").substringBefore("\n}\n")
         assertTrue(ask, "dialog = dialog.asked(rationale())\n            launcher.launch(" in ask)
@@ -127,8 +199,9 @@ class WiringTest {
             assertTrue("$screen names $asStops as stops", asStops.isEmpty())
         }
         val classes = source("ui/Settings").substringAfter("\nprivate fun Classes(").substringBefore("\n}\n")
-        assertTrue("a class", "L.s(R.string.stop_suffix, it.placeName(t.to))" in classes)
-        assertTrue("a weekly place", "stringResource(R.string.stop_suffix, campus.placeName(place.to))" in classes)
+        assertTrue("a class", "campus?.stopLine(t.to)" in classes)
+        assertTrue("a weekly place", "Hint(campus.stopLine(place.to))" in classes)
+        assertTrue("a favourite", "Hint(campus.stopLine(p.to))" in source("ui/Settings").substringAfter("\nprivate fun Favourites("))
         assertTrue("a class in setup", "StopChip(campus?.placeName(t.to) ?: t.to)" in source("ui/Onboarding"))
     }
 }

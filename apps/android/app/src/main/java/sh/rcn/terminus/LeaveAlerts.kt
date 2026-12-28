@@ -132,7 +132,8 @@ object LeaveAlerts {
         val classAt = answer.classAtMs
         val card = answer.card
         val remindAt = card?.remindAtMs
-        val ids = listOfNotNull(card?.actions?.firstOrNull()?.trip?.hashCode()?.toLong(), classAt, remindAt)
+        val date = OfflineDay.sgtDate(classAt ?: leaveAt ?: now)
+        val ids = listOfNotNull(card?.actions?.firstOrNull()?.trip?.let { "$it@$date".hashCode().toLong() }, classAt, remindAt)
         val trip = ids.firstOrNull()
         val noted = trip != null && state.notifiedFor != 0L && state.notifiedFor in ids
         val following = noted && showing
@@ -240,8 +241,10 @@ object LeaveAlerts {
         return android.app.Notification.Action.Builder(null, skip.label, pi).build()
     }
 
+    internal fun isToday(skip: Skip) = skip.date == OfflineDay.sgtDate(ServerClock.now())
+
     internal suspend fun press(store: Store, token: String, skip: Skip, send: suspend () -> JSONObject): JSONObject {
-        val counts = skip.date == OfflineDay.sgtDate(ServerClock.now()) && skip.session == Push.tag(token)
+        val counts = isToday(skip) && skip.session == Push.tag(token)
         val place = if (counts) store.press(skip.date, skip.trip, off = true, token) else null
         return try {
             onceTaken({ if (place != null) store.taken(place, token) }, send)
@@ -257,6 +260,7 @@ object LeaveAlerts {
         val store = Store(ctx)
         val token = store.token ?: return
         if (skip.session != null && skip.session != Push.tag(token)) return cancel(ctx)
+        if (!isToday(skip)) return cancel(ctx)
         try {
             val json = press(store, token, skip) { Api(token, fast = true, hour12 = hour12(ctx)).signal("skipped", skip.trip) }
             val now = System.currentTimeMillis()

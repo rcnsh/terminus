@@ -223,6 +223,67 @@ class ResidencePickTest {
         }
     }
 
+    private fun sentStops(p: Phone) = p.saving().getJSONObject("home").getJSONArray("stops").toString()
+
+    @Test
+    fun aStopPickedByHandWhileTheNearestIsLookedUpStaysTheHome() {
+        for (fixFirst in listOf(false, true)) phone {
+            reads(home(listOf("COM3"), null))
+            looking { pick, fix ->
+                if (fixFirst) fix.complete(at("KR-MRT"))
+                pick.stop(campus, "PGP")
+                fix.complete(at("KR-MRT"))
+                Net.settle()
+                assertEquals(listOf("PGP"), vm.state.value.profile?.homeStops)
+                assertNull(pick.locating)
+            }
+        }
+    }
+
+    @Test
+    fun leavingAResidenceLeavesNoneOfItsStops() {
+        val sheares = residence("SHEARES")
+        assertEquals("a residence with two stops", 2, sheares.stops.size)
+        val named = home(sheares.stops, "SHEARES")
+        val fromBeforeTheField = JSONObject().put("stops", JSONArray(sheares.stops)).toString()
+        for (before in listOf(named, fromBeforeTheField)) {
+            phone {
+                reads(before)
+                HomePick(CoroutineScope(Dispatchers.Main), vm) { null }.stop(campus, "KR-MRT")
+                assertEquals("by hand", """["KR-MRT"]""", sentStops(this))
+            }
+            phone {
+                reads(before)
+                looking { _, fix ->
+                    fix.complete(at("KR-MRT"))
+                    assertEquals("nearest", """["KR-MRT"]""", sentStops(this))
+                }
+            }
+            phone {
+                reads(before)
+                HomePick(CoroutineScope(Dispatchers.Main), vm) { null }.stop(campus, null)
+                assertTrue("no stop chosen", saving().isNull("home"))
+            }
+        }
+    }
+
+    @Test
+    fun aSecondStopSetByHandIsKept() {
+        val before = home(listOf("COM3", "PGP"), null)
+        phone {
+            reads(before)
+            HomePick(CoroutineScope(Dispatchers.Main), vm) { null }.stop(campus, "KR-MRT")
+            assertEquals("""["KR-MRT","PGP"]""", sentStops(this))
+        }
+        phone {
+            reads(before)
+            looking { _, fix ->
+                fix.complete(at("PGP"))
+                assertEquals("no stop twice", """["PGP"]""", sentStops(this))
+            }
+        }
+    }
+
     @Test
     fun withNoFixTheHomeStaysAndThePickerSaysSo() = phone {
         reads(home(listOf("UTOWN"), "TEMBUSU"))

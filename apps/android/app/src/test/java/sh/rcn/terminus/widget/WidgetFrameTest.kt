@@ -10,6 +10,7 @@ import org.junit.Test
 import sh.rcn.terminus.DayPlan
 import sh.rcn.terminus.Destinations
 import sh.rcn.terminus.NextAnswer
+import sh.rcn.terminus.Spoken
 import sh.rcn.terminus.TestStrings
 import sh.rcn.terminus.widget.BaseWidget.Tap
 
@@ -65,6 +66,64 @@ class WidgetFrameTest {
         assertEquals(true, frame(live = false).refreshButton)
         assertEquals(true, frame(live = true, mode = Mode.Nearby).refreshButton)
         assertEquals(false, frame(paired = false).refreshButton)
+    }
+
+    @Test
+    fun askingForARefreshShowsTheButtonForIt() {
+        assertEquals(false, frame(live = true, error = null, now = staleAt - 1).refreshButton)
+        assertEquals(true, frame(live = true, error = null).refreshButton)
+        assertEquals(false, frame(live = true, error = UPDATING).refreshButton)
+        assertEquals(false, frame(live = true, error = null, answer = null).refreshButton)
+    }
+
+    @Test
+    fun aCardFromAnEarlierDayIsNotDrawn() {
+        val midnight = Instant.parse("2026-08-27T16:00:00Z").toEpochMilli()
+        val rest = NextAnswer.parse(JSONObject(File(dir, "rest.json").readText()))
+        for (kept in listOf(plan, rest)) {
+            assertEquals(kept, frame(answer = kept, now = midnight - 1).answer)
+            for (error in listOf(null, "No connection")) assertNull(frame(answer = kept, error = error, now = midnight).answer)
+            assertNull(frame(answer = kept, mode = Mode.To(Destinations.Dest("place:mrt", "KR MRT")), now = midnight).answer)
+        }
+        val tomorrow = day.copy(date = "2026-08-28", items = day.items.map { it.copy(startsAtMs = it.startsAtMs + 86_400_000) })
+        assertNotNull(BaseWidget.frame(true, Mode.Timetable, rest, "No connection", false, midnight) { tomorrow }.offline)
+        assertEquals(true, frame(live = true, error = null, now = midnight).refreshButton)
+    }
+
+    @Test
+    fun aRideAcrossMidnightIsDrawnAndSpokenUntilItIsOver() {
+        TestStrings.install()
+        val midnight = Instant.parse("2026-08-27T16:00:00Z").toEpochMilli()
+        val riding = NextAnswer.parse(JSONObject(File(dir, "riding.json").readText()))
+        val ride = riding.card!!.ride!!.copy(boardMs = midnight - 600_000, arriveMs = midnight + 600_000)
+        val late = riding.copy(asOf = "2026-08-27T15:55:00Z", classAtMs = null, card = riding.card.copy(ride = ride, staleAtMs = null))
+        val during = frame(answer = late, error = null, now = midnight + 60_000)
+        assertEquals(late, during.answer)
+        val said = Spoken.summary(true, during.answer, during.error, midnight + 60_000) { "00:10" }
+        assertEquals(said, true, said.contains("Off at UTown"))
+        assertNull(frame(answer = late, error = null, now = midnight + 3_600_000).answer)
+    }
+
+    @Test
+    fun aHiddenCardAsksForATapUnlessOneIsBeingFetched() {
+        val midnight = Instant.parse("2026-08-27T16:00:00Z").toEpochMilli()
+        val place = Mode.To(Destinations.Dest("place:mrt", "KR MRT"))
+        for (mode in listOf(Mode.Timetable, place)) {
+            fun face(answer: NextAnswer?, error: String?): Face {
+                val f = frame(answer = answer, error = error, mode = mode, now = midnight)
+                return Face.of(true, mode, f.answer, f.error, f.offline, midnight) { "" }
+            }
+            val hidden = face(plan, null)
+            assertEquals("Tap to refresh", hidden.headline)
+            assertNull("said once", hidden.sub)
+            assertEquals(false, hidden.placeholder)
+            assertEquals("Loading…", face(plan, UPDATING).headline)
+            assertEquals("Loading…", face(null, null).headline)
+        }
+        val said = Spoken.summary(true, null, frame(error = null, now = midnight).error, midnight) { "" }
+        assertEquals("terminus. Tap to refresh.", said)
+        assertNull("a card shown needs no tap", frame(error = null, now = staleAt - 1).error)
+        assertNull("an unpaired phone asks to pair", frame(error = null, now = midnight, paired = false).error)
     }
 
     @Test
