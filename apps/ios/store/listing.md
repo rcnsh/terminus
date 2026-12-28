@@ -55,11 +55,6 @@ ANYWHERE ON CAMPUS
 • Stops: what's coming at any stop, with a switch to the one across the road if there is one, and where a service's buses are along its line.
 • The map: every route in its colour on a street map of campus. Pick a service to see its buses moving live; tap a stop for what's coming. Works offline after the first look.
 
-IT LEARNS, AND ASKS FIRST
-• Keep missing the bus to one class? It offers to leave one bus earlier for it.
-• Skipping a class every week? It offers to stop reminders for it.
-Nothing changes unless you say yes, and every choice can be undone.
-
 ALSO
 • Today: your classes, when to leave for each, and the trip home.
 • On Apple Watch: when to leave for your next class, the buses near you, and complications for your watch face.
@@ -70,7 +65,7 @@ YOUR PRIVACY
 • No sign-up: the app makes an account of its own. Adding an email is optional, and only needed to use terminus on another device, send feedback or report a wrong answer.
 • Your location is used to find the stops near you and show where you are on the map, and read only while you use the app. terminus doesn't keep your coordinates.
 • No ads, no tracking, no analytics SDK.
-• Download what terminus keeps with your account from Settings. Delete your account and everything with it from Settings (with an email added, from the account page), or clear just your trip history.
+• Download what terminus keeps with your account from Settings. Delete your account and everything with it from Settings (with an email added, from the account page).
 
 terminus is an independent app. It is not made by, endorsed by or affiliated with the National University of Singapore. Shuttle times come from NUS's public shuttle feed, and public bus times from LTA DataMall.
 ```
@@ -126,11 +121,6 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 • 车站：任何车站即将到站的车，有对面车站的可以切换过去看，以及一条线路的巴士现在开到哪里。
 • 地图：校园街道地图上，每条路线用自己的颜色显示。选一条线路就能看它的巴士实时移动；点车站看即将到站的车。看过一次后离线也能用。
 
-它会学习，但先问你
-• 总是赶不上去某节课的车？它会提议那节课早一班出发。
-• 每周都跳过某节课？它会提议停止那节课的提醒。
-你不同意就什么都不会改变，每个选择都可以撤销。
-
 还有
 • 今天：你的课、每节课什么时候出发，以及回家的行程。
 • Apple Watch 上：下一节课什么时候出发、附近的巴士，以及表盘上的复杂功能。
@@ -141,7 +131,7 @@ terminus 告诉你什么时候该出发去上 NUS 的下一节课，以及该搭
 • 不用注册：应用会自己创建一个账户。添加邮箱是可选的，只有想在其他设备上使用 terminus、发送反馈或报告答案不对时才需要。
 • 只有在你使用应用时才会读取位置，用来找附近的车站、在地图上显示你的位置。terminus 不保存你的坐标。
 • 没有广告、没有追踪、没有分析 SDK。
-• 可以在设置里下载 terminus 随你的账户保存的数据。可以在设置里删除你的账户和所有数据（添加邮箱后在账户页面删除），或只清除行程记录。
+• 可以在设置里下载 terminus 随你的账户保存的数据。可以在设置里删除你的账户和所有数据（添加邮箱后在账户页面删除）。
 
 terminus 是独立开发的应用，并非由新加坡国立大学（NUS）制作、认可，也与其没有关联。校园巴士时间来自 NUS 公开的校园巴士数据，公共巴士时间来自 LTA DataMall。
 ```
@@ -178,7 +168,7 @@ terminus is an independent student project, not affiliated with the National Uni
 - Privacy policy: https://terminus.run/privacy/policy/
 - Privacy choices: https://terminus.run/account/
 - Collected, none for tracking, and for App Functionality unless said:
-  - Linked to the user: email address, customer support (reports), other user content (timetable, settings, favourites), user ID, device ID (the push token), product interaction (how each trip went; also Analytics, and Product Personalization for the one-bus-earlier offers).
+  - Linked to the user: email address, customer support (reports), other user content (timetable, settings, favourites), user ID, device ID (the push token), product interaction (what happened on today's trip, deleted at midnight; also Analytics).
   - Not linked: crash data; performance data and coarse location (both Analytics only).
 - Coarse location is declared because the answer statistics keep the boarding stop, usually one near the user. Coordinates are rounded, used for one answer and dropped. (Play's form, which asks differently, lists location as ephemeral.)
 

@@ -410,6 +410,7 @@ async function firstRun(phone, suffix) {
   await shell(`am force-stop ${APP}; pm clear ${APP}`);
   await allow();
   const [shown] = await phone.launchCold({ wait: 'launch_first_frame', temp: 'cold' });
+  await agent('wait', 'text', 'Get started');
   await onboard(phone, shown, suffix, 'cold');
   if (!suffix) {
     const [frame, streets] = await phone.tap('Map', { wait: 'map_first_frame' }, { wait: 'map_streets' });

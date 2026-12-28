@@ -3,6 +3,7 @@ import SwiftUI
 struct RootView: View {
     @State private var app = AppModel.shared
     @State private var prefs = Prefs.shared
+    @State private var firstLaunch = FirstLaunch(opening: .shared)
     @State private var trail = ScreenTrail()
     @State private var welcomeDeep = false
 
@@ -23,10 +24,14 @@ struct RootView: View {
             }
         }
         .animation(Motion.linear(Motion.rootHoldMs), value: screen)
-        .onAppear { Timings.opened(cardsToCome: app.paired && !app.needsSetup) }
+        .onAppear {
+            Timings.opened(cardsToCome: app.paired && !app.needsSetup)
+            FirstLaunch.markOver(in: Shared.defaults)
+        }
         .readsWindowWidth()
         .environment(app)
         .environment(prefs)
+        .environment(firstLaunch)
         .asksToPair()
         .tint(.brand)
         .preferredColorScheme(prefs.colorScheme)
@@ -35,6 +40,7 @@ struct RootView: View {
         .onChange(of: app.starting?.step) { app.rememberSetup() }
         .id(prefs.lang)
         .onOpenURL { url in
+            firstLaunch.skip()
             #if DEBUG
                 if DevLaunch.openedPairLink(url) { return }
             #endif
@@ -42,6 +48,7 @@ struct RootView: View {
         }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
             guard let url = activity.webpageURL, let code = SignInCode.pairCode(scanned: url.absoluteString) else { return }
+            firstLaunch.skip()
             WelcomeModel.shared.checkPairLink(code)
         }
     }

@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-const calls = { next: [], choices: [], pressed: [] };
+const calls = { next: [], pressed: [] };
 const deferred = () => {
   const d = {};
   d.promise = new Promise((resolve) => (d.answer = (body, status = 200) => resolve(Response.json(body, { status }))));
@@ -25,14 +25,12 @@ globalThis.fetch = async (input) => {
   if (path === '/api/me') return Response.json({ error: 'Sign in' }, { status: 401 });
   if (path === '/api/auth/config') return Response.json({});
   if (path.startsWith('/api/me/next')) return calls.next[calls.next.push(deferred()) - 1].promise;
-  if (path === '/api/me/choices') return calls.choices[calls.choices.push(deferred()) - 1].promise;
-  if (/^\/api\/me\/(signal|step|choice)\b/.test(path)) return calls.pressed[calls.pressed.push(deferred()) - 1].promise;
+  if (/^\/api\/me\/(signal|step)\b/.test(path)) return calls.pressed[calls.pressed.push(deferred()) - 1].promise;
   throw new Error(`unexpected fetch ${path}`);
 };
 
 const GOLDEN = JSON.parse(fs.readFileSync(new URL('../../../fixtures/answers/class-bus.json', import.meta.url), 'utf8'));
 const answer = (title) => ({ ...GOLDEN, card: { ...GOLDEN.card, title } });
-const choices = (label) => ({ choices: [{ trip: 1, pref: 'earlier', label }], history: 0 });
 
 page({ html: '<div id="root"></div><div id="who"></div>' });
 Object.defineProperty(document, 'readyState', { value: 'complete', configurable: true });
@@ -43,8 +41,7 @@ const app = await web('account/app.js');
 await settle(20);
 offline = false;
 const { html, render } = await web('assets/ui.js');
-const { lists, saves, toastText } = await web('account/profile.js');
-const { Choices } = await web('account/settings-pages.js');
+const { saves, toastText } = await web('account/profile.js');
 
 function draw(t, vnode) {
   const box = document.createElement('div');
@@ -96,21 +93,6 @@ test('a failure arriving late does not take a newer answer off the preview', asy
   assert.equal(box.textContent.includes('Preview unavailable'), false);
 });
 
-test('Your classes shows the newest list asked for, not the last to arrive', async (t) => {
-  const box = draw(t, html`<${Choices} />`);
-  await settle();
-  assert.equal(calls.choices.length, 1, 'asked once on opening');
-  lists.set((n) => n + 1);
-  await settle();
-  assert.equal(calls.choices.length, 2, 'asked again after the change');
-  calls.choices[1].answer(choices('After the undo'));
-  await settle();
-  assert.equal(box.querySelector('#trip-choices li span span')?.textContent, 'After the undo');
-  calls.choices[0].answer(choices('Before the undo'));
-  await settle();
-  assert.equal(box.querySelector('#trip-choices li span span')?.textContent, 'After the undo', 'the older list does not take its place');
-});
-
 const ME = { anonymous: false, email: 'a@u.nus.edu' };
 const big = (box) => box.querySelector('.big')?.textContent;
 const pressIn = (box, text) => [...box.querySelectorAll('button')].find((x) => x.textContent.includes(text)).click();
@@ -121,7 +103,6 @@ const WITH_ALL = {
     ...plain('Before the press').card,
     actions: [{ id: 'skipped', label: 'Not going', trip: 'a' }],
     step: { trip: 'a', earlier: null, later: 'b', earlierLabel: 'Earlier', laterLabel: 'Later', moved: false },
-    suggestion: { id: 'one', text: 'Always?', accept: 'Yes please', dismiss: 'No thanks' },
   },
 };
 
@@ -178,7 +159,7 @@ test('a reply to a press that something newer was asked after is asked for again
   assert.equal(big(box), 'After both');
 });
 
-for (const button of ['Not going', 'Later', 'Yes please'])
+for (const button of ['Not going', 'Later'])
   test(`${button} that fails says so and leaves the card as it was`, async (t) => {
     const box = await previewed(t);
     pressIn(box, button);

@@ -10,17 +10,14 @@
 "%@ s ago" = "%@ 秒前";
 "%@ s ahead" = "快 %@ 秒";
 "%@ s behind" = "慢 %@ 秒";
-"%@ trips recorded" = "已记录 %@ 次行程";
 "1 class" = "1 节课";
 "1 device" = "1 台设备";
 "1 hour" = "1 小时";
-"1 trip recorded" = "已记录 1 次行程";
 "12-hour" = "12 小时制";
 "24-hour" = "24 小时制";
 "400 m in about 4 min" = "400 米约 4 分钟";
 "400 m in about 5 min" = "400 米约 5 分钟";
 "400 m in about 6 min" = "400 米约 6 分钟";
-"A class no longer in your timetable" = "已不在你课表里的课";
 "A class was changed on another device. Check it and try again." = "有一节课在另一台设备上改过了。请检查后再试一次。";
 "A device" = "一台设备";
 "About" = "关于";
@@ -46,8 +43,6 @@
 "Buses near you widget" = "“附近的巴士”小组件";
 "Change the stop for %@" = "更改 %@ 的车站";
 "Choose your stop" = "选择你的车站";
-"Clear trip history" = "清除行程记录";
-"Clear trip history?" = "清除行程记录？";
 "Copy diagnostics" = "复制诊断信息";
 "Dark" = "深色";
 "Day" = "星期";
@@ -87,7 +82,6 @@
 "It has to end after it starts." = "结束时间必须晚于开始时间。";
 "It will be signed out." = "该设备将退出登录。";
 "just now" = "刚刚";
-"Kept for 35 days." = "保留 35 天。";
 "Language" = "语言";
 "Language and time" = "语言和时间";
 "Last answer" = "上次回答";
@@ -113,7 +107,6 @@
 "No answer" = "没有回应";
 "No classes yet" = "还没有课";
 "No push yet" = "还没有收到推送";
-"No reminders" = "不提醒";
 "None" = "无";
 "None since the app started." = "应用启动以来还没有请求。";
 "None yet" = "暂无";
@@ -125,7 +118,6 @@
 "Notifications are off for terminus." = "terminus 的通知已关闭。";
 "Off campus" = "校外";
 "On the new device, open terminus and enter:" = "在新设备上打开 terminus，输入：";
-"One bus earlier" = "提早一班";
 "One minute less" = "少一分钟";
 "One minute more" = "多一分钟";
 "Open settings" = "打开设置";
@@ -177,7 +169,6 @@
 "That's the most favourites you can have. Remove one to add another." = "收藏已达上限。移除一个才能再添加。";
 "The app and widget will stop showing your timetable. Your account and settings are kept; sign in again with %@." = "应用和小组件将不再显示你的课表。你的账户和设置会保留，可用 %@ 重新登录。";
 "Theme" = "主题";
-"This clears your trip history. Your class settings won't change." = "这会清除你的行程记录。你为各节课做的设置不会改变。";
 "this device" = "这台设备";
 "This iPad" = "这台 iPad";
 "This iPad will be signed out." = "这台 iPad 会退出登录。";
@@ -185,10 +176,7 @@
 "This phone" = "这部手机";
 "This phone will be signed out." = "这部手机会退出登录。";
 "Time format" = "时间格式";
-"Trip history" = "行程记录";
-"Trip history cleared" = "行程记录已清除";
 "Type a stop, building or room, like COM3 or UTown." = "输入车站、建筑或教室，例如 COM3 或 UTown。";
-"Undo for %@" = "撤销 %@ 的设置";
 "used %@" = "%@使用过";
 "Version %@" = "版本 %@";
 "Wait a few minutes more for a bus rather than walk." = "宁可多等几分钟巴士，也不想步行。";
@@ -200,7 +188,6 @@
 "Which server this app talks to. Only terminus's own are here. Switching to or from the dev stub keeps each one's sign-in apart." = "这个应用连接的服务器。这里只有 terminus 自己的。切换到开发用的模拟服务器或从它切回时，两边的登录各自保留。";
 "Working" = "正常";
 "Works once, for 10 minutes." = "只能用一次，有效 10 分钟。";
-"Your classes" = "你的课";
 "Your data" = "你的数据";
 "Your data was saved." = "你的数据已保存。";
 "Your day" = "你的一天";

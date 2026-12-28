@@ -130,7 +130,6 @@
     <string name="cant_put_back">Couldn\'t restore it. Check your connection.</string>
     <string name="cant_reach">Couldn\'t reach terminus. Check your connection and try again.</string>
     <string name="cant_remove">Couldn\'t remove it. Check your connection.</string>
-    <string name="cant_save">Couldn\'t save that</string>
     <string name="channel_leave">Time to leave</string>
     <string name="channel_leave_desc">When to set off for your next class</string>
     <string name="channel_live">Live bus times</string>
@@ -145,11 +144,6 @@
     <string name="chip_nearby">Nearby</string>
     <string name="chip_next">Next</string>
     <string name="choose_stop">Choose a stop</string>
-    <string name="class_gone">A class no longer in your timetable</string>
-    <string name="clear">Clear</string>
-    <string name="clear_history">Clear trip history</string>
-    <string name="clear_history_text">This clears your trip history. Your class settings won\'t change.</string>
-    <string name="clear_history_title">Clear trip history?</string>
     <string name="code_from_email">Code from the email</string>
     <string name="code_sent_hint">Sent to %1$s. Not there after a minute? Check your spam folder. The code works for 15 minutes.</string>
     <string name="different_email">Use a different email</string>
@@ -196,7 +190,6 @@
     <string name="heading_timetable">Timetable</string>
     <string name="heading_your_day">Your day</string>
     <string name="here">here</string>
-    <string name="history_cleared">Trip history cleared</string>
     <string name="home_from">Home, from %1$s</string>
     <string name="home_stop">Home stop</string>
     <string name="home_walk">Walk from home to your stop</string>
@@ -257,7 +250,6 @@
     <string name="import_from_nusmods">Import from NUSMods</string>
     <string name="no_live_data">No live data</string>
     <string name="no_location">Couldn\'t get your location. Choose your stop instead.</string>
-    <string name="no_reminders">No reminders</string>
     <string name="no_stops_near">No stops near you</string>
     <string name="none_yet">None yet</string>
     <string name="not_going_today">Not going</string>
@@ -288,7 +280,6 @@
     <string name="on_new_device_enter">On the new device, open terminus and enter:</string>
     <string name="on_the">On the %1$s</string>
     <string name="on_the_map">%1$s on the map</string>
-    <string name="one_bus_earlier">One bus earlier</string>
     <string name="one_class">1 class</string>
     <string name="one_device">1 device</string>
     <string name="one_hour">1 hour</string>
@@ -403,7 +394,6 @@
     <string name="time_pm">%1$s PM</string>
     <string name="timetable">Timetable</string>
     <string name="today_heading">Today</string>
-    <string name="trip_history">Trip history</string>
     <string name="trip_home">The trip home</string>
     <string name="try_again">Try again</string>
     <string name="tuesday">Tuesday</string>
@@ -432,7 +422,6 @@
     <string name="which_setup">Two setups</string>
     <string name="which_setup_text">Which timetable and settings do you want to keep?</string>
     <string name="works_once">Works once, for 10 minutes.</string>
-    <string name="your_classes">Your classes</string>
     <string name="your_last_class">your last class</string>
     <string name="your_timetable">Your timetable</string>
     <string name="your_timetable_sub">Paste your NUSMods share link.</string>
@@ -448,9 +437,6 @@
     <string name="heading_walking">Walking</string>
     <string name="walking_pace">Walking pace</string>
     <string name="busy_hint_short">Aim one bus earlier when yours is often packed.</string>
-    <string name="history_kept">Kept for 35 days.</string>
-    <string name="trips_recorded_one">1 trip recorded</string>
-    <string name="trips_recorded_n">%1$d trips recorded</string>
     <string name="about">About</string>
     <string name="send_feedback">Send feedback</string>
     <string name="about_what">terminus tells you which NUS shuttle bus to catch, from which stop, and when to leave, from your NUSMods timetable.</string>

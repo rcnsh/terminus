@@ -553,11 +553,7 @@ const CASES = [
   ['DELETE /api/me/push', 401, {}],
   ['GET /api/me/push/key', 200, { auth: 'cookie' }],
   ['GET /api/me/push/key', 503, { auth: 'cookie', before: (w) => delete w.env.VAPID_PRIVATE_KEY }],
-  ['POST /api/me/choice', 200, { auth: 'cookie', body: { trip: CLASS_KEY, pref: 'earlier', choice: 'undo' } }],
-  ['POST /api/me/choice', 400, { auth: 'cookie', body: {} }],
   ['GET /api/me/notice', 200, { auth: 'cookie' }],
-  ['GET /api/me/choices', 200, { auth: 'cookie' }],
-  ['DELETE /api/me/history', 200, { auth: 'cookie' }],
   [
     'POST /api/me/feedback',
     201,

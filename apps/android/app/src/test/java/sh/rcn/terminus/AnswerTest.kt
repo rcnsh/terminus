@@ -62,7 +62,6 @@ class AnswerTest {
                             "journey" to card.journey,
                             "ride" to card.ride,
                             "upcoming" to card.upcoming,
-                            "suggestion" to card.suggestion,
                             "walkTo" to card.walkTo,
                         )) {
                         if (sent.has(key) && !sent.isNull(key)) assertNotNull("$name: card.$key", got)
@@ -187,26 +186,6 @@ class AnswerTest {
     }
 
     @Test
-    fun aSuggestionParsesAndAnOldQuestionIsIgnored() {
-        val a =
-            NextAnswer.parse(
-                JSONObject(
-                    """{"label":"On the R2","detail":"Off at UTown · arrive ~9:52","mode":"trip","card":{"kind":"trip","phase":"riding",
-                "ask":{"trip":"4:600:UTOWN","question":"On the 9:41 R2?","actions":[{"id":"boarded","label":"On it","trip":"4:600:UTOWN"},
-                {"id":"missed","label":"Missed it","trip":"4:600:UTOWN"},{"id":"skipped","label":"Not going","trip":"4:600:UTOWN"}]},
-                "askMuted":false,"remind":false,
-                "suggestion":{"id":"earlier:4:600:UTOWN","text":"Leave one bus earlier?","accept":"Leave earlier","dismiss":"No thanks"}}}"""
-                )
-            )
-        val card = a.card!!
-        assertFalse(card.remind)
-        assertEquals("earlier:4:600:UTOWN", card.suggestion!!.id)
-        val golden = golden("class-bus").card!!
-        assertNull(golden.suggestion)
-        assertTrue(golden.remind)
-    }
-
-    @Test
     fun anOfflineRedrawKeepsTheAnswersOwnMoments() {
         val a = golden("class-bus")
         val fetched = ms(a.asOf)
@@ -284,7 +263,6 @@ class AnswerTest {
         card.getJSONArray("actions").getJSONObject(0).remove("label")
         card.getJSONArray("actions").put("not an action")
         card.getJSONObject("walkTo").put("lat", "north")
-        card.put("suggestion", JSONObject().put("id", "earlier:x"))
         card.put(
             "ride",
             JSONObject("""{"svc":"R2","stops":[{"name":"PGP"},7],"board":"2026-08-27T01:42:00Z","arrive":"2026-08-27T01:53:00Z"}"""),
@@ -296,7 +274,6 @@ class AnswerTest {
         val c = a.card!!
         assertEquals(listOf("away"), c.actions.map { it.id })
         assertNull(c.walkTo)
-        assertNull(c.suggestion)
         assertNull(c.ride)
         assertNull(c.upcoming)
         assertNull(c.journey)

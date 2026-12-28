@@ -493,23 +493,6 @@ final class AppModel {
 
     var signalling = false
 
-    func choose(_ s: Suggestion, accept: Bool) {
-        guard !signalling, let token = sameToken() else { return }
-        signalling = true
-        let gen = session
-        Task {
-            defer { signalling = false }
-            do {
-                try await Api(token: token).choice(id: s.id, accept: accept)
-                guard gen == session else { return }
-                _ = await refresh()
-            } catch {
-                guard gen == session else { return }
-                self.error = failureMessage(error, otherwise: L("Couldn't save that"))
-            }
-        }
-    }
-
     func removeFromToday(_ item: DayPlan.Item) {
         guard day?.items.contains(where: { $0.key == item.key }) == true, let token = sameToken(),
             let removal = todayState.remove(item)

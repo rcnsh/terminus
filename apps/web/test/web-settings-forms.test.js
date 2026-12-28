@@ -51,7 +51,6 @@ async function timetable(doc, unresolved = [], { me = { term: 'Sem 1' }, ...more
   dropAccount();
   answers({
     'PUT /api/me/profile': ({ body }) => reply(JSON.parse(body)),
-    'GET /api/me/choices': () => reply({ choices: [], history: 0 }),
     'GET /api/me/devices': () => reply({ devices: [] }),
     'GET /api/me/keys': () => reply({ keys: [] }),
     'POST /api/me/import': () =>

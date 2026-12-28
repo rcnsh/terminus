@@ -74,6 +74,8 @@ struct WelcomeView: View {
             page(livery: 130...360)
             ScrollView { page(livery: 160...160) }
         }
+        .coordinateSpace(.named(WelcomeMark.space))
+        .playsFirstLaunch(interrupted: message != nil || model.pendingPair != nil || Outdated.required)
         .background(Color.page.ignoresSafeArea())
         .announced(message)
         .onAppear {
@@ -87,14 +89,11 @@ struct WelcomeView: View {
             LanguageSwitch()
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.horizontal, 12)
+                .opens(FirstLaunch.Beats.language, by: 0)
                 .departs(ms: 140)
             ZStack(alignment: .bottom) {
                 WelcomeLivery()
-                TerminusMark()
-                    .frame(width: 92, height: 92)
-                    .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
-                    .padding(6)
-                    .background(Color.page, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                WelcomeMark()
                     .departs(to: CGSize(width: -40, height: 0), shrinking: 0.95, ms: 180)
             }
             .frame(minHeight: livery.lowerBound, maxHeight: livery.upperBound)
@@ -102,6 +101,7 @@ struct WelcomeView: View {
                 Wordmark(size: 46)
                     .tracking(-1)
                     .padding(.top, 16)
+                    .opens(FirstLaunch.Beats.wordmark)
                 Text(L("When to leave for class, and which bus to catch."))
                     .font(.title3)
                     .foregroundStyle(Color.muted)
@@ -109,10 +109,12 @@ struct WelcomeView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 40)
                     .padding(.top, 8)
+                    .opens(FirstLaunch.Beats.tagline)
                 HStack(spacing: 6) {
                     ForEach(WelcomeLivery.services, id: \.svc) { BusBadge(svc: $0.svc, color: $0.color, size: 13) }
                 }
                 .padding(.top, 14)
+                .opens(FirstLaunch.Beats.badges)
                 .accessibilityHidden(true)
                 Spacer(minLength: 24)
                 actions
@@ -147,11 +149,13 @@ struct WelcomeView: View {
                 .buttonStyle(.primary)
                 .disabled(model.pairing)
                 .accessibilityIdentifier("welcome.start")
+                .opens(FirstLaunch.Beats.start)
                 .padding(.bottom, 12)
             Button(L("Sign in")) { open(.signIn) }
                 .buttonStyle(.secondary)
                 .disabled(model.pairing)
                 .accessibilityIdentifier("welcome.signIn")
+                .opens(FirstLaunch.Beats.signIn)
             HStack(spacing: 4) {
                 Button(L("Pair with a code instead")) { open(.pair) }
                     .accessibilityIdentifier("welcome.pair")
@@ -166,6 +170,7 @@ struct WelcomeView: View {
             }
             .font(.subheadline.weight(.medium))
             .padding(.top, 6)
+            .opens(FirstLaunch.Beats.links)
         }
         .column(gutter: 24)
         .padding(.bottom, 12)
@@ -202,11 +207,12 @@ struct WelcomeLivery: View {
         ("K", "#2B9AD6"), ("R1", "#F57C1F"), ("R2", "#34A853"), ("P", "#8A939C"),
     ]
 
+    @Environment(FirstLaunch.self) private var launch
     @Environment(\.departing) private var departing
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        LiveryStripes(gone: departing && !still ? 1 : 0)
+        LiveryStripes(ms: launch.piecesMs, gone: departing && !still ? 1 : 0)
             .animation(Motion.linear(Motion.liveryMs), value: departing)
             .opacity(departing && still ? 0 : 1)
             .animation(Motion.calm, value: departing)
@@ -215,6 +221,7 @@ struct WelcomeLivery: View {
 }
 
 private struct LiveryStripes: View, Animatable {
+    let ms: Double
     var gone: CGFloat
 
     nonisolated var animatableData: CGFloat {
@@ -223,6 +230,8 @@ private struct LiveryStripes: View, Animatable {
     }
 
     var body: some View {
+        let open = FirstLaunch.Beats.livery.at(ms)
+        let climbed = FirstLaunch.Beats.climb.at(ms)
         Canvas { g, size in
             let rise = min(size.width * 0.25, 110)
             let unit = size.height / 300
@@ -230,12 +239,12 @@ private struct LiveryStripes: View, Animatable {
             func strip(_ order: Int, _ from: CGFloat, _ to: CGFloat, _ color: Color) {
                 let end = size.width * (1 - 1.05 * Motion.liveryLeft(order, of: gone))
                 guard end > 0 else { return }
-                let lift = rise * end / size.width
+                func y(_ x: CGFloat, _ up: CGFloat) -> CGFloat { left - rise * x / size.width - up }
                 var p = Path()
-                p.move(to: CGPoint(x: 0, y: left - from))
-                p.addLine(to: CGPoint(x: end, y: left - lift - from))
-                p.addLine(to: CGPoint(x: end, y: left - lift - to - 1))
-                p.addLine(to: CGPoint(x: 0, y: left - to - 1))
+                p.move(to: CGPoint(x: 0, y: y(0, from)))
+                p.addLine(to: CGPoint(x: end, y: y(end, from)))
+                p.addLine(to: CGPoint(x: end, y: y(end, to + 1)))
+                p.addLine(to: CGPoint(x: 0, y: y(0, to + 1)))
                 p.closeSubpath()
                 g.fill(p, with: .color(color))
             }
@@ -248,10 +257,23 @@ private struct LiveryStripes: View, Animatable {
                 at += stripe
             }
         }
+        .opacity(open > 0 ? 1 : 0)
+        .visualEffect { flag, place in
+            let mark = place.size.height - WelcomeMark.half
+            let middle = place.bounds(of: .named(WelcomeMark.space))?.midY ?? mark
+            return
+                flag
+                .scaleEffect(max(open, 0.001), anchor: UnitPoint(x: 0.5, y: mark / max(place.size.height, 1)))
+                .offset(y: (middle - mark) * (1 - climbed))
+        }
     }
 }
 
 struct TerminusMark: View {
+    var pole: CGFloat = 1
+    var flag: CGFloat = 1
+    var dot: CGFloat = 1
+
     var body: some View {
         Canvas { g, size in
             let u = min(size.width, size.height) / 64
@@ -259,10 +281,17 @@ struct TerminusMark: View {
             func rr(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat) -> Path {
                 Path(roundedRect: CGRect(x: x * u, y: y * u, width: w * u, height: h * u), cornerRadius: r * u, style: .continuous)
             }
+            func part(_ path: Path, _ color: Color, x: CGFloat, y: CGFloat, across: CGFloat = 1, up: CGFloat = 1) {
+                guard across > 0, up > 0 else { return }
+                let grown = CGAffineTransform(translationX: x * u, y: y * u).scaledBy(x: across, y: up).translatedBy(x: -x * u, y: -y * u)
+                g.fill(path.applying(grown), with: .color(color))
+            }
             g.fill(rr(0, 0, 64, 64, 15), with: .color(Color(rgb: 0x1C1917)))
-            g.fill(rr(14, 14, 36, 9, 4.5), with: .color(orange))
-            g.fill(rr(27.5, 14, 9, 36, 4.5), with: .color(orange))
-            g.fill(Path(ellipseIn: CGRect(x: 39.5 * u, y: 32.5 * u, width: 9 * u, height: 9 * u)), with: .color(Color(rgb: 0xFAFAF9)))
+            part(rr(14, 14, 36, 9, 4.5), orange, x: 32, y: 18.5, across: flag)
+            part(rr(27.5, 14, 9, 36, 4.5), orange, x: 32, y: 50, up: pole)
+            let spot = Path(ellipseIn: CGRect(x: 39.5 * u, y: 32.5 * u, width: 9 * u, height: 9 * u))
+            let size = 0.5 + 0.5 * dot
+            part(spot, Color(rgb: 0xFAFAF9).opacity(dot), x: 44, y: 37, across: size, up: size)
         }
         .accessibilityHidden(true)
     }

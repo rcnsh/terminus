@@ -217,7 +217,7 @@ test('an app too old to be served can still sign out, delete its account and sto
   assert.equal((await ask('DELETE /api/me/push', { headers: old })).status, 200);
   assert.equal((await ask('DELETE /api/me', { headers: { ...PAIRED, ...OLD } })).status, 403);
   assert.equal((await ask('POST /api/auth/app/merge', { headers: old })).status, 400);
-  for (const route of ['GET /api/me', 'POST /api/me/push', 'DELETE /api/me/history', 'GET /api/me/nothing', 'GET /api/campus'])
+  for (const route of ['GET /api/me', 'POST /api/me/push', 'DELETE /api/me/devices/x', 'GET /api/me/nothing', 'GET /api/campus'])
     assert.equal((await ask(route, { headers: old })).status, 426, route);
   assert.equal((await ask('GET /api/campus', { headers: { ...KEY, ...OLD } })).status, 200, 'an API key has no app');
 });

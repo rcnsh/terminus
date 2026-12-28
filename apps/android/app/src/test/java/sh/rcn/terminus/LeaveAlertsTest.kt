@@ -22,7 +22,6 @@ class LeaveAlertsTest {
     private fun plan(
         leaveAt: Long,
         remindAt: Long? = leaveAt - 5 * 60_000,
-        remind: Boolean = true,
         phase: String = "idle",
         nextChangeAt: Long? = null,
         leaveBy: String? = "Leave by 09:38",
@@ -33,7 +32,7 @@ class LeaveAlertsTest {
                 """{"label":"R2 · 9:42","detail":"","quality":"live","mode":"trip",
             "leave":{"at":"${iso(leaveAt)}","svc":"R2","stop":"PGP"},
             "timing":{"classAt":"${iso(classAt)}"},
-            "card":{"kind":"class","phase":"$phase","actions":$actions,"remind":$remind,
+            "card":{"kind":"class","phase":"$phase","actions":$actions,
               "leaveBy":${leaveBy?.let { "\"$it\"" } ?: "null"},
               "remindAt":${remindAt?.let { "\"${iso(it)}\"" } ?: "null"},
               "nextChangeAt":${nextChangeAt?.let { "\"${iso(it)}\"" } ?: "null"}}}"""
@@ -62,7 +61,7 @@ class LeaveAlertsTest {
             JSONObject(
                 """{"label":"R2 · ~9:42","detail":"","quality":"scheduled","mode":"trip",
             "leave":{"at":"${iso(leaveAt)}","svc":"R2","stop":"PGP","estimated":true},
-            "card":{"kind":"class","phase":"idle","remind":true,"leaveBy":"Leave by ~09:38",
+            "card":{"kind":"class","phase":"idle","leaveBy":"Leave by ~09:38",
               "actions":[{"id":"skipped","label":"Not going","trip":"4:600:UTOWN"}],
               "remindAt":${remindAt?.let { "\"${iso(it)}\"" } ?: "null"}}}"""
             )
@@ -103,9 +102,8 @@ class LeaveAlertsTest {
     }
 
     @Test
-    fun remindersOffForTheTripCancelEverything() {
-        assertEquals(Step.Cancel, run(plan(leaveAt = now + 4 * 60_000, remindAt = null, remind = false), fresh, now).first)
-        assertEquals(Step.Cancel, run(plan(leaveAt = now + 4 * 60_000, remind = false), State(true, classAt), now).first)
+    fun aPlanWithNoReminderStopsTheCheck() {
+        assertEquals(Step.StopChecking, run(plan(leaveAt = now + 4 * 60_000, remindAt = null), fresh, now).first)
     }
 
     @Test
@@ -184,6 +182,5 @@ class LeaveAlertsTest {
         assertFalse("not given yet", LeaveAlerts.isAbout(a, fresh, now))
         assertFalse("another trip's", LeaveAlerts.isAbout(a, given.copy(notifiedFor = classAt + 1), now))
         assertFalse("alerts off", LeaveAlerts.isAbout(a, given.copy(alertsOn = false), now))
-        assertFalse("no reminder wanted", LeaveAlerts.isAbout(plan(leaveAt = now + 4 * 60_000, remind = false), given, now))
     }
 }

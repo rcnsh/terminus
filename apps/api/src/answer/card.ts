@@ -2,7 +2,6 @@ import type { Arrival, Boarding, BusLeg, Crowd, Dest, MeAnswer, Quality } from '
 import { clockAt, slackText } from '../clock.ts';
 import { type Plan, type Phase, type Ride, type TripRecord, isHomeKey, offStop, rideOf } from './trip.ts';
 import { type Change, DUE_MS, LEAVE_GAP_MS } from './phase.ts';
-import type { Suggestion } from '../accounts/outcomes.ts';
 import type { StepTarget } from './step.ts';
 import { GRAPH } from './graph.ts';
 import { indexGraph } from './resolve.ts';
@@ -43,8 +42,6 @@ export interface TripView {
   planDropped?: boolean;
   changesAt?: Change | null;
   wakesAt?: Change | null;
-  remind?: boolean;
-  suggestion?: Suggestion | null;
   away?: boolean;
   reached?: string;
 }
@@ -136,8 +133,6 @@ export interface Card {
   actions: CardAction[];
   warning: string | null;
   nextChangeAt: string | null;
-  remind: boolean;
-  suggestion: Suggestion | null;
   ride: (Ride & { estimated: boolean }) | null;
   gone: boolean;
   walkTo: { name: string; lat: number; lon: number } | null;
@@ -179,19 +174,7 @@ function staleAtOf(a: MeAnswer, kind: CardKind): number | null {
   return marks.length ? Math.min(...marks) : null;
 }
 
-type PhaseKeys =
-  | 'phase'
-  | 'phaseText'
-  | 'glance'
-  | 'line'
-  | 'actions'
-  | 'warning'
-  | 'nextChangeAt'
-  | 'remind'
-  | 'suggestion'
-  | 'ride'
-  | 'gone'
-  | 'walkTo';
+type PhaseKeys = 'phase' | 'phaseText' | 'glance' | 'line' | 'actions' | 'warning' | 'nextChangeAt' | 'ride' | 'gone' | 'walkTo';
 type BaseCard = Omit<Card, PhaseKeys | 'notice' | 'h12' | 'journey' | 'reasons' | 'upcoming' | 'step' | 'title' | 'heading' | 'remindAt'>;
 
 export function cardFor(
@@ -271,7 +254,7 @@ export function headingOf(a: MeAnswer): string | null {
 
 export function remindAtOf(a: MeAnswer, kind: CardKind, trip: TripView, nowMs = Date.parse(a.asOf)): string | null {
   const l = a.leave ?? null;
-  if (!l || trip.remind === false || a.dest?.why !== 'class' || kind === 'arrived') return null;
+  if (!l || a.dest?.why !== 'class' || kind === 'arrived') return null;
   if (trip.phase !== 'idle' && trip.phase !== 'due') return null;
   if (a.timing && Date.parse(a.timing.classAt) <= nowMs) return null;
   return iso(Date.parse(l.at) - DUE_MS);
@@ -694,8 +677,6 @@ function phaseFields(a: MeAnswer, card: BaseCard, h12: boolean, trip: TripView, 
     actions,
     warning: a.warning ?? null,
     nextChangeAt: next === undefined ? null : iso(next),
-    remind: trip.remind !== false,
-    suggestion: trip.suggestion ?? null,
     ride: phase === 'riding' && onBus ? rideWithChange(onBus, h12, roughly(a)) : null,
     gone: goneAt !== null,
     walkTo: walkToOf(a, card.kind, phase),

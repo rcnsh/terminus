@@ -4,8 +4,6 @@ import XCTest
 
 private let signal = "POST /api/me/signal"
 private let step = "POST /api/me/step"
-private let choice = "POST /api/me/choice"
-private let history = "DELETE /api/me/history"
 private let device = "DELETE /api/me/devices/d1"
 private let export = "GET /api/me/export"
 private let pairCode = "POST /api/me/pair-code"
@@ -27,7 +25,7 @@ private let (first, second) = ("first-token", "second-token")
     }
 
     override func tearDown() async throws {
-        for line in [signal, step, choice, history, device, export, pairCode, deletion] { FakeServer.release(line) }
+        for line in [signal, step, device, export, pairCode, deletion] { FakeServer.release(line) }
         Locator.shared = real
         await FakeServer.signOut()
     }
@@ -72,38 +70,6 @@ private let (first, second) = ("first-token", "second-token")
         let s = try JSONDecoder().decode(
             Step.self, from: Data(#"{"trip":"a","moved":false,"earlierLabel":"","laterLabel":"","bestLabel":""}"#.utf8))
         await failsForTheNextAccount(step) { app.step(s, to: nil, dir: "later") }
-    }
-
-    func testAChoicesFailureIsNotShownToTheNextAccount() async throws {
-        let s = try JSONDecoder().decode(Suggestion.self, from: Data(#"{"id":"s","text":"","accept":"","dismiss":""}"#.utf8))
-        await failsForTheNextAccount(choice) { app.choose(s, accept: true) }
-    }
-
-    func testSettingsFailuresAreNotShownToTheNextAccount() async throws {
-        await failsForTheNextAccount(history) { settings.clearHistory() }
-    }
-
-    func testAnOlderListOfChoicesDoesNotBringBackAnUndoneOne() async throws {
-        let old = FakeServer.Reply(body: #"{"choices":[{"trip":"1:600:COM3","pref":"skip"}],"history":4}"#)
-        for press in ["undo", "clear"] {
-            FakeServer.reply(FakeServer.choices, old)
-            await settings.loadChoices()
-            let made = try XCTUnwrap(settings.choices.first)
-            XCTAssertEqual(settings.history, 4)
-            FakeServer.hold(FakeServer.choices)
-            defer { FakeServer.release(FakeServer.choices) }
-            let older = Task { await settings.loadChoices() }
-            await FakeServer.until("asked") { FakeServer.waiting(FakeServer.choices) == 1 }
-            if press == "undo" { settings.undoChoice(made) } else { settings.clearHistory() }
-            await FakeServer.until("asked again") { FakeServer.waiting(FakeServer.choices) == 2 }
-            FakeServer.release(FakeServer.choices, nth: 0)
-            await older.value
-            XCTAssertEqual(settings.choices.count, press == "undo" ? 0 : 1, press)
-            XCTAssertEqual(settings.history, press == "undo" ? 4 : 0, press)
-            FakeServer.reply(FakeServer.choices, .init(body: #"{"choices":[],"history":0}"#))
-            FakeServer.release(FakeServer.choices)
-            await FakeServer.until("the newest") { settings.choices.isEmpty && settings.history == 0 }
-        }
     }
 
     func testARemovedDevicesFailureIsNotShownToTheNextAccount() async throws {

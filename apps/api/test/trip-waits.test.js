@@ -15,7 +15,6 @@ const ROUTES = [
   { method: 'GET', path: '/api/me', waited: 0, withRows: 0 },
   { method: 'GET', path: '/api/me/nearby', waited: 0, withRows: 0 },
   { method: 'GET', path: '/api/me/stops?codes=PGP', waited: 0, withRows: 0 },
-  { method: 'GET', path: '/api/me/choices', waited: 0, withRows: 0 },
   { method: 'POST', path: '/api/me/signal', body: { kind: 'location', ...HERE }, waited: 1, withRows: 0 },
   { method: 'POST', path: '/api/me/signal', body: { kind: 'left' }, waited: 2, withRows: 3 },
   { method: 'POST', path: '/api/me/signal', body: { kind: 'skipped' }, waited: 2, withRows: 3 },

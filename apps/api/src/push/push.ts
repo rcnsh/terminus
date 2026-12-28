@@ -38,7 +38,6 @@ interface ServiceAccount {
 export interface Nudge {
   phase: string;
   urgent: boolean;
-  remind?: boolean;
   answer?: MeAnswer & { card: Card };
   lang?: Lang;
   answerIn?: AnswerIn;
@@ -121,7 +120,7 @@ export interface Delivered {
 }
 
 export async function nudgeUser(env: Env, userId: string, nudge: Nudge, nowMs: number, exceptTokenHash?: string): Promise<Delivered> {
-  const quiet = nudge.phase === 'idle' || nudge.remind === false;
+  const quiet = nudge.phase === 'idle';
   const data = { kind: 'card', phase: nudge.phase };
   const answer = nudge.answer;
   const expiresS = Math.floor(nowMs / 1000) + 600;
@@ -161,15 +160,7 @@ export async function nudgeUser(env: Env, userId: string, nudge: Nudge, nowMs: n
 function startFrom(worded: Wordings['worded'], nowMs: number): NonNullable<Delivery['start']> {
   return (w, alerts) => {
     const a = worded(w);
-    return a
-      ? liveStartPush(
-          liveActivityState(a),
-          liveActivityTrip(a),
-          cardWords(a.card),
-          alerts && a.card.remind !== false,
-          Math.floor(nowMs / 1000),
-        )
-      : null;
+    return a ? liveStartPush(liveActivityState(a), liveActivityTrip(a), cardWords(a.card), alerts, Math.floor(nowMs / 1000)) : null;
   };
 }
 

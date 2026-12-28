@@ -34,7 +34,6 @@ import { atHome } from './residences.ts';
 import { footM, paceSpeed } from './walk.ts';
 import { type Coords, coordsFrom } from '../http.ts';
 import { type TripView, cardFor, saysQuality } from './card.ts';
-import type { TripPrefs } from '../accounts/outcomes.ts';
 import {
   type Plan,
   type DayRecord,
@@ -93,7 +92,6 @@ export interface Rider {
   userId: string;
   profile: Profile;
   day: DayRecord | null;
-  prefs: TripPrefs;
 }
 
 export const ON_CAMPUS_M = 500;
@@ -255,7 +253,6 @@ export async function tripAnswer(
   at: { lat: number | null; lon: number | null },
   places: PlaceChip[],
   h12: boolean,
-  oneEarlier = false,
   step?: ResolveInput['step'],
 ): Promise<MeAnswer> {
   const { lat, lon } = at;
@@ -294,7 +291,6 @@ export async function tripAnswer(
             venueWalkS,
             ...(walks.walkByStopS ? { walkByStopS: walks.walkByStopS } : {}),
             fullBusMargin: profile.fullBusMargin,
-            ...(oneEarlier ? { oneEarlier } : {}),
           }
         : null,
     endWalkS,
@@ -512,13 +508,11 @@ function thereAnswer(
 }
 
 export async function planned(env: Env, ctx: ExecutionContext, deps: MeDeps, rider: Rider, ask: Ask, nowMs: number): Promise<Planned> {
-  const { profile, day, prefs } = rider;
+  const { profile, day } = rider;
   const p = await plannedTrip(env, ctx, deps, rider, ask, nowMs);
   const trip: TripView = {
     ...p.trip,
     ...reachedOf(ask, nowMs, profile, day, p),
-    remind: !(p.trip.key && prefs.quiet.has(p.trip.key)),
-    suggestion: p.trip.phase === 'idle' || p.trip.phase === 'arrived' ? prefs.suggestion : null,
   };
   return { answer: p.answer, trip };
 }
@@ -554,7 +548,7 @@ export async function nextFor(env: Env, ctx: ExecutionContext, deps: MeDeps, rid
 }
 
 async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider: Rider, ask: Ask, nowMs: number): Promise<Planned> {
-  const { profile, day, prefs } = rider;
+  const { profile, day } = rider;
   const at = ask.at;
   const { lat, lon } = at;
   const h12 = hour12(ask.h12, profile);
@@ -576,14 +570,14 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
       if (r) dest = { ...r, why: 'place', from: homeStop };
     }
     const stepKey = placeKey ? `place:${placeKey}` : `to:${dest?.to}`;
-    if (dest) return idle(await tripAnswer(env, ctx, nowMs, deps, profile, dest, at, places, h12, false, stepOf(stepKey)));
+    if (dest) return idle(await tripAnswer(env, ctx, nowMs, deps, profile, dest, at, places, h12, stepOf(stepKey)));
   }
 
   const homeHere = atHome(lat, lon, profile.home?.stops ?? []);
   if (isResting(profile, nowMs)) {
     if (homeStop && lat !== null && lon !== null && !homeHere && onCampus(lat, lon)) {
       const dest: Dest = { to: homeStop, label: m().home, why: 'home', from: null };
-      const answer = await tripAnswer(env, ctx, nowMs, deps, profile, dest, at, places, h12, false, stepOf('home:evening'));
+      const answer = await tripAnswer(env, ctx, nowMs, deps, profile, dest, at, places, h12, stepOf('home:evening'));
       const r = day?.trips['home:evening'];
       const shown = { ...answer, warning: lastBusWarning(answer, nowMs) };
       const { phase, changesAt, wakesAt } = await answerPhase(shown, r, at, nowMs);
@@ -625,7 +619,7 @@ async function plannedTrip(env: Env, ctx: ExecutionContext, deps: MeDeps, rider:
   const home = dest.why === 'home' || dest.why === 'gap-home';
   const located = lat !== null && lon !== null;
   const planning = async (): Promise<TripPlan & { save?: boolean; drop?: boolean }> => {
-    const fresh = await tripAnswer(env, ctx, nowMs, deps, profile, dest, at, places, h12, prefs.earlier.has(key), stepOf(key));
+    const fresh = await tripAnswer(env, ctx, nowMs, deps, profile, dest, at, places, h12, stepOf(key));
     const stored = day?.plans?.[key];
     const made = planOfLeave(busToCatch(fresh), located, dest.to);
     const itsStop = stored?.stopCode ? indexGraph(busGraph(stored)).byCode.get(stored.stopCode) : undefined;

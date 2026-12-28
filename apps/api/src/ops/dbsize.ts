@@ -1,7 +1,7 @@
 export const DB_MAX_BYTES = 10_000_000_000;
 export const DB_ALERT_BYTES = 2_000_000_000;
 
-const FULL_ACCOUNT_BYTES = 92_774;
+const FULL_ACCOUNT_BYTES = 77_030;
 export const ACCOUNTS_PER_MINUTE = 300;
 
 export function newAccountsFill(bytes: number): string {
