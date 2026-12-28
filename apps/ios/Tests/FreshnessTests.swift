@@ -147,12 +147,114 @@ private struct Kept: KeptAnswer {
         XCTAssertEqual(WidgetStore.plan()?.0.refreshFailed, false)
         WidgetStore.error = WidgetFace.updating
         XCTAssertEqual(WidgetStore.plan()?.0.refreshFailed, false)
-        WidgetStore.error = L("Offline")
+        WidgetStore.failed(WidgetStore.checking(try XCTUnwrap(TokenStore.read())), saying: L("Offline"))
         XCTAssertEqual(WidgetStore.plan()?.0.refreshFailed, true)
         WidgetStore.error = WidgetFace.updating
         XCTAssertEqual(WidgetStore.plan()?.0.refreshFailed, true)
         WidgetStore.keep(try golden("class-late").0)
         XCTAssertEqual(WidgetStore.plan()?.0.refreshFailed, false)
+    }
+
+    private func live() throws -> FakeServer.Reply {
+        let data = try Data(contentsOf: fixtures.appendingPathComponent("answers/class-late.json"))
+        var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var card = try XCTUnwrap(raw["card"] as? [String: Any])
+        let iso = ISO8601DateFormatter()
+        raw["asOf"] = iso.string(from: ServerClock.now)
+        card["staleAt"] = iso.string(from: ServerClock.now.addingTimeInterval(600))
+        raw["card"] = card
+        return .init(body: String(decoding: try JSONSerialization.data(withJSONObject: raw), as: UTF8.self))
+    }
+
+    private func keepsLive(_ why: String, line: UInt = #line) {
+        XCTAssertEqual(WidgetStore.plan()?.0.saysLive(at: ServerClock.now), true, why, line: line)
+        XCTAssertNil(WidgetStore.error, why, line: line)
+    }
+
+    func testAFailureInTheOpenAppIsKnownWhenItIsReopenedWithoutTheWidgetsAskingMore() async throws {
+        FakeServer.reply(FakeServer.next, try live())
+        let app = AppModel.shared
+        await app.load(restart: true)
+        await FakeServer.quiet()
+        XCTAssertEqual(AppModel().plan?.saysLive(at: ServerClock.now), true)
+        FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+        await app.load(restart: true)
+        await FakeServer.quiet()
+        let reopened = try XCTUnwrap(AppModel().plan)
+        XCTAssertFalse(reopened.isPast(at: ServerClock.now))
+        XCTAssertFalse(reopened.saysLive(at: ServerClock.now))
+        XCTAssertNil(WidgetStore.error)
+        FakeServer.forget()
+        _ = await WidgetStore.refreshPlan()
+        XCTAssertEqual(FakeServer.asked(FakeServer.next).count, 0, "a recent answer is still reused")
+        XCTAssertEqual(AppModel().plan?.refreshFailed, true)
+        FakeServer.fail(FakeServer.next, nil)
+        await app.load(restart: true)
+        XCTAssertEqual(AppModel().plan?.saysLive(at: ServerClock.now), true)
+    }
+
+    func testReusingARecentAnswerNeitherClearsItsFailureNorMakesItNewer() async throws {
+        let at = Date(timeIntervalSinceNow: -5)
+        WidgetStore.keep(try NextAnswer.decode(Data(try live().body.utf8)), at: at)
+        WidgetStore.failed(WidgetStore.checking(try XCTUnwrap(TokenStore.read())), saying: L("Offline"))
+        WidgetStore.error = WidgetFace.updating
+        FakeServer.forget()
+        _ = await TripSync.refresh(force: false)
+        let reused = await WidgetStore.refreshPlan()
+        XCTAssertEqual(reused?.refreshFailed, true)
+        XCTAssertEqual(FakeServer.asked(FakeServer.next).count, 0)
+        XCTAssertEqual(try XCTUnwrap(WidgetStore.answerAt).timeIntervalSince(at), 0, accuracy: 0.001)
+        XCTAssertEqual(WidgetStore.plan()?.0.refreshFailed, true)
+        XCTAssertNil(WidgetStore.error)
+    }
+
+    func testAnOlderRequestThatFailsLateLeavesANewerAnswerAlone() async throws {
+        WidgetStore.keep(try NextAnswer.decode(Data(try live().body.utf8)), at: Date(timeIntervalSinceNow: -60))
+        FakeServer.reply(FakeServer.next, try live())
+        FakeServer.hold(FakeServer.next)
+        let older = Task { await WidgetStore.refreshPlan(force: true) }
+        await FakeServer.until("asked") { FakeServer.waiting(FakeServer.next) == 1 }
+        let newer = Task { await WidgetStore.refreshPlan(force: true) }
+        await FakeServer.until("asked again") { FakeServer.waiting(FakeServer.next) == 2 }
+        FakeServer.release(FakeServer.next, nth: 1)
+        _ = await newer.value
+        FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+        FakeServer.release(FakeServer.next, nth: 0)
+        _ = await older.value
+        keepsLive("the widget's own newer answer")
+    }
+
+    func testTheAppsLateFailureLeavesAWidgetsNewerAnswerAlone() async throws {
+        let app = AppModel.shared
+        FakeServer.reply(FakeServer.next, try live())
+        await app.load(restart: true)
+        await FakeServer.quiet()
+        FakeServer.hold(FakeServer.next)
+        let asked = Task { await app.load(restart: true) }
+        await FakeServer.until("asked") { FakeServer.waiting(FakeServer.next) == 1 }
+        WidgetStore.keep(try NextAnswer.decode(Data(try live().body.utf8)))
+        FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+        FakeServer.release(FakeServer.next)
+        await asked.value
+        XCTAssertEqual(app.plan?.refreshFailed, true)
+        keepsLive("the widget's answer is newer than the app's request")
+    }
+
+    func testALateFailureLeavesAPressedCardAndTheNextAccountAlone() async throws {
+        for next in ["press", "account"] {
+            FakeServer.fail(FakeServer.next, nil)
+            FakeServer.hold(FakeServer.next)
+            let asked = Task { await WidgetStore.refreshPlan(force: true) }
+            await FakeServer.until("asked") { FakeServer.waiting(FakeServer.next) == 1 }
+            let kept = WidgetStore.answerAt
+            if next == "press" { WidgetStore.pressCards += 1 } else { TokenStore.save("next-token") }
+            Shared.lastAnswer = Data(try live().body.utf8)
+            WidgetStore.answerAt = kept
+            FakeServer.fail(FakeServer.next, .notConnectedToInternet)
+            FakeServer.release(FakeServer.next)
+            _ = await asked.value
+            keepsLive(next)
+        }
     }
 
     func testAPlacesWidgetRemembersAFailureThroughARetry() async {

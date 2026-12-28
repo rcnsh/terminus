@@ -10,13 +10,39 @@ enum WidgetStore {
 
     static var error: String? {
         get { d.string(forKey: "widget.error") }
-        set {
-            d.set(newValue, forKey: "widget.error")
-            if newValue != WidgetFace.updating { d.set(newValue != nil, forKey: "widget.refreshFailed") }
+        set { d.set(newValue, forKey: "widget.error") }
+    }
+
+    private(set) static var failedAt: Date? {
+        get { d.object(forKey: "widget.failedAt") as? Date }
+        set { d.set(newValue, forKey: "widget.failedAt") }
+    }
+
+    private static var refreshFailed: Bool { failedAt != nil || WidgetFace.isFailure(error) }
+
+    struct Check {
+        fileprivate let token: String
+        fileprivate let presses: Int
+        fileprivate let answerAt: Date?
+
+        fileprivate var isNewest: Bool {
+            TokenStore.read() == token && WidgetStore.pressCards == presses && WidgetStore.answerAt == answerAt
         }
     }
 
-    private static var refreshFailed: Bool { d.bool(forKey: "widget.refreshFailed") || WidgetFace.isFailure(error) }
+    static func checking(_ token: String) -> Check { Check(token: token, presses: pressCards, answerAt: answerAt) }
+
+    static func failed(_ check: Check, saying problem: String? = nil) {
+        guard check.isNewest else { return }
+        failedAt = Date()
+        if let problem { error = problem }
+    }
+
+    static func confirmed(at: Date = Date()) {
+        answerAt = at
+        error = nil
+        failedAt = nil
+    }
 
     static var pressCards: Int {
         get { d.integer(forKey: "widget.pressCards") }
@@ -38,8 +64,7 @@ enum WidgetStore {
 
     static func keep(_ a: NextAnswer, at: Date = Date()) {
         Shared.lastAnswer = a.raw
-        answerAt = at
-        error = nil
+        confirmed(at: at)
     }
 
     static let recent: TimeInterval = 15
@@ -54,19 +79,19 @@ enum WidgetStore {
             return a
         }
         let loc = location
-        let presses = pressCards
+        let check = checking(token)
         do {
             let a = try await Api(token: token, fast: true).next(.plan, lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)
             guard TokenStore.read() == token else { return nil }
-            guard presses == pressCards else { return plan()?.0 }
+            guard check.presses == pressCards else { return plan()?.0 }
             keep(a)
             return a
         } catch let e as ApiError {
-            if e.status == 401 { refused(token) } else { error = e.message }
+            if e.status == 401 { refused(token) } else { failed(check, saying: e.message) }
         } catch is DecodingError {
-            error = L("Unexpected response from terminus")
+            failed(check, saying: L("Unexpected response from terminus"))
         } catch {
-            self.error = L("Offline")
+            failed(check, saying: L("Offline"))
         }
         return nil
     }
@@ -240,6 +265,7 @@ enum WidgetStore {
         Owner.files.forget()
         answerAt = nil
         error = nil
+        failedAt = nil
         forgetLocation()
     }
 

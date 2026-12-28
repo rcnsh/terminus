@@ -85,14 +85,14 @@ final class WatchModel {
         switch v {
         case .plan:
             let before = Lang.pref
-            let came = WidgetStore.answerAt
+            let drawn = WatchPlan.Drawn()
             await WatchPlan.refresh()
             guard gen == session else { return }
             if TokenStore.read() != token { return syncSignedOut() }
             plan = WidgetStore.plan()?.0
             if view == v { error = WidgetStore.error }
             if Lang.pref != before { lang = Lang.pref }
-            if WidgetStore.answerAt != came || Lang.pref != before { WatchPlan.redraw() }
+            if WatchPlan.Drawn() != drawn { WatchPlan.redraw() }
         case .nearby:
             do {
                 let (stops, _) = try await Api(token: token).nearby(lat: loc?.lat, lon: loc?.lon, acc: loc?.acc)

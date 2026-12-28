@@ -670,6 +670,7 @@ final class AppModel {
         let gen = session
         asks += 1
         let mine = asks
+        let check = WidgetStore.checking(token)
         func isNews() -> Bool { gen == session && !Task.isCancelled && mine > newestShown[t] ?? 0 }
         do {
             let a = try await Api(token: token).next(
@@ -709,6 +710,7 @@ final class AppModel {
             default: self.error = L("Offline")
             }
             answers[t]?.refreshFailed = true
+            if t == .plan { WidgetStore.failed(check) }
             Timings.drop(TimedPath.on(.now))
         }
     }
