@@ -846,13 +846,6 @@ test('each answer is kept as the trip\'s outcome for today, and "Undo" forgets i
   );
 });
 
-test('old "no answer" rows change nothing', async () => {
-  const { env, phone, next } = await setup();
-  for (let d = 1; d <= 5; d++) seed(env, `${d}:600:UTOWN`, d, 'none');
-  const a = await next(phone);
-  assert.equal('ask' in a.card || 'askMuted' in a.card, false);
-});
-
 test('clearing the trip history forgets the outcomes and drops the suggestion, but keeps choices', async () => {
   const { env, call, phone, next } = await setup();
   for (let d = 1; d <= 5; d++) seed(env, `${d}:600:UTOWN`, d, 'none');

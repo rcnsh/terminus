@@ -298,7 +298,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Stops'],
         summary: 'Live buses on one service',
         description:
-          'Which stop each bus on a service is at, or which two stops it is between, how full it is and the stop it reaches next. Positions come from the live feed through a 5-second cache per service. The feed gives a new position only every 15 to 20 seconds, too far apart to draw a bus where it is, so each bus is shown at a stop or between two. Within 40 metres of one of its stops, measured along its route, it is at that stop (`at`), with `lat` and `lon` the stop’s own; a map draws it just beside the stop, and several there side by side by `slot`. Otherwise it is halfway between the stop it passed and its next one, on the route line, or spread evenly between them when there are several (a third and two thirds of the way for two); `stretch` gives that part of the route, so a map can show the bus is somewhere along it. On a road the route uses both ways, its side follows from where it has been: a bus only moves forward along its route, so it keeps its side and its next stop only moves on. A bus away from its route (such as one parked at the depot) is left out. `plate` is the bus’s number plate, as painted on it; `id` stays the same for a bus while it runs, so a map can move it from one place to the next.',
+          'Which stop each bus on a service is at, or which two stops it is between, how full it is and the stop it reaches next. Positions come from the live feed through a 5-second cache per service. The feed gives a new position only every 15 to 20 seconds, too far apart to draw a bus where it is, so each bus is shown at a stop or between two. Within 40 metres of one of its stops, measured along its route, it is at that stop (`at`), with `lat` and `lon` the stop’s own; a map draws it just beside the stop, and several there side by side by `slot`. Otherwise it is halfway between the stop it passed and its next one, on the route line, or spread evenly between them when there are several (a third and two thirds of the way for two), except that a bus is never moved back between the same two stops, so the spacing can be uneven after another joins or leaves; `stretch` gives that part of the route, so a map can show the bus is somewhere along it. On a road the route uses both ways, its side follows from where it has been: a bus only moves forward along its route, so it keeps its side and its next stop only moves on. A bus away from its route (such as one parked at the depot) is left out. `plate` is the bus’s number plate, as painted on it; `id` stays the same for a bus while it runs, so a map can move it from one place to the next.',
         operationId: 'getBuses',
         parameters: [
           {
@@ -487,7 +487,7 @@ export function paths(): Record<string, unknown> {
                       code: 'AS5',
                       name: 'AS 5',
                       longName: 'AS 5',
-                      opposite: null,
+                      opposite: 'NUSS-OPP',
                       x: 177.7,
                       y: 657.9,
                       lat: 1.293619,
@@ -655,7 +655,7 @@ export function paths(): Record<string, unknown> {
         summary: 'Health',
         security: [],
         description:
-          'Returns stop graph details, how long the academic calendar lasts, what the 15-minute check last saw of the NUS feed (`upstream`), and which settings are configured (whether each is set, never its value): `pushAndroid`, `pushWeb` and `pushIos` say whether push to the Android app (Firebase), to the web app (Web Push) and to the iPhone app (APNs) is set up. For the operator only (the operator token in the `x-health-token` header), `probe=1` also checks that the upstream auth token works, and `versions=1` reads which uNivUS version the app stores list; without the token both are ignored. Answers 503, with the same body, when the NUS feed is confirmed down, the monitor has stopped running, or the calendar data has run out.',
+          'Returns stop graph details, how long the academic calendar lasts, what the 15-minute check last saw of the NUS feed (`upstream`), and which settings are configured (whether each is set, never its value): `pushAndroid`, `pushWeb` and `pushIos` say whether push to the Android app (Firebase), to the web app (Web Push) and to the iPhone app (APNs) is set up. For the operator only (the operator token in the `x-health-token` header), `probe=1` also checks that the upstream auth token works, and `versions=1` reads which uNivUS version Google Play lists; without the token both are ignored. Answers 503, with the same body, when the NUS feed is confirmed down, the monitor has stopped running, or the calendar data has run out.',
         operationId: 'getHealth',
         parameters: [
           {
@@ -760,8 +760,8 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Start without an account',
         description:
-          "An app's first launch: creates an account with no email and returns a device token for it, so every `/api/me` route works " +
-          'straight away. `me` and `profile` are what `GET /api/me` and `GET /api/me/profile` say for it, so setup needs neither. ' +
+          "An app's first launch: creates an account with no email and returns a device token for it, so the app can use `/api/me` " +
+          'straight away. Feedback needs an email first, and making or revoking API keys and signing out everywhere are done from the account page (a device token gets 403). `me` and `profile` are what `GET /api/me` and `GET /api/me/profile` say for it, so setup needs neither. ' +
           'Add an email later with `/api/auth/app/start`. Deleted after 60 days unused.',
         operationId: 'anon',
         security: [],
@@ -1043,7 +1043,7 @@ export function paths(): Record<string, unknown> {
           '- between classes: the next one, unless the gap is longer than `gapHours`, in which case home until an hour before it\n' +
           '- after your last class: home\n' +
           '- no classes today, or none left to plan: `mode: free`, nothing to catch (departures near you are on `/api/me/nearby`)\n' +
-          '- outside your day hours (default 06:00-18:00, stretched for early or late classes): `mode: rest`, no bus\n\n' +
+          '- outside your day hours (default 06:00-18:00, stretched for early or late classes): `mode: rest`, no bus; but with a home stop set and a location on campus away from home, the trip home (`mode: trip`)\n\n' +
           'The response also carries your favourites (`places`), so a widget can show them as buttons. ' +
           '`card` has every line worded for display (the headline `title`, the `heading` above it, the trip as steps in `journey`), and `remindAt`, when to post the leave reminder: show the strings as they are, and count down only to the times given.',
         operationId: 'meNext',
@@ -1149,7 +1149,7 @@ export function paths(): Record<string, unknown> {
           'in place of a leave-by; between two buses of a change it has neither, only the `line`. Anything not done yet is `removable`: POST /api/me/signal `{kind: "skipped", trip: key}` takes it off today (a class, ' +
           'a usual time, a one-off, or a trip home, which then means staying), `reset` puts it back; entries taken off are not listed. ' +
           'With `lat` and `lon`, the next class is planned from there, as GET /api/me/next plans it, so the two give the same leave-by; later ' +
-          'classes are planned from the class or home before them. Clients cache it for the day. `note` says why a day has no classes.',
+          'classes are planned from the class or home before them. The apps fetch it again once it is two minutes old (the phone apps sooner if you move) while it is on screen, and keep the last copy for when they are offline. `note` says why a day has no classes.',
         operationId: 'meDay',
         security: [{ bearer: [] }, { cookie: [] }],
         parameters: [...coordParams, h12Param, langParam],
@@ -1327,7 +1327,7 @@ export function paths(): Record<string, unknown> {
           "The iPhone app sends `apns:` and its APNs device token in hex (`apns:<hex>`), and while a trip's Live Activity runs, that activity's push token as `apnsla:<hex>`, and from iOS 17.2 with its Live Activity setting on, the token that starts one as `apnsstart:<hex>`; a development build adds `:sandbox` to any of them (`apns:<hex>:sandbox`), so it is sent through Apple's sandbox. " +
           'A device keeps its latest of each; DELETE forgets them all. These are taken even while APNs is not set up on the server: the iPhone is pushed once it is. ' +
           "When the trip's phase changes, an app gets a data message `{kind: 'card', phase}` and should fetch `/api/me/next`. " +
-          'The web app gets the same as an encrypted payload `{kind, phase, urgent}`, only when there is something to show. ' +
+          'The web app gets the same as an encrypted payload `{kind, phase, urgent, account}`, only when there is something to show; `account` is the `accountTag` of the account it is for. ' +
           "An iPhone gets an alert with the card's words (`aps.alert` with `mutable-content: 1`, so its notification service extension may re-word it from /api/me/next, `interruption-level` time-sensitive when it's time to go, passive otherwise) and `kind` and `phase` beside `aps`; " +
           'when there is nothing to show (reminders off, no trip), its Live Activity already shows a quiet change, or it registered with `alerts: false`, a background push (`content-available: 1`) with the same `kind` and `phase`. ' +
           'Its Live Activity is sent `liveactivity` pushes, `event` `update` or `end` with the trip as `content-state`; with none running, one is started when the trip is due or missed (`event: start` to its `apnsstart:` token, once per trip and iPhone; see docs/internals/notifications.md). ' +
@@ -1517,7 +1517,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Report a wrong answer',
         description:
-          'Sends the answer you were looking at, with what was wrong (a reason from the list, a note, or both), for checking against what the buses did. With kind `stop`, suggests the stop students use for a building instead (`venue`, `stop`, and why in `note`, which may be empty); it is kept as feedback with the reason `better-stop`. Only for an account with an email (signed in), so the operator can reply. Kept with your account for a year (in the export, deleted with it); the note alone is emailed to the operator, without your address or the answer. Up to ten a day.',
+          'Sends the answer you were looking at, with what was wrong (a reason from the list, a note, or both), for checking against what the buses did. With kind `stop`, suggests the stop students use for a building instead (`venue`, `stop`, and why in `note`, which may be empty); it is kept as feedback with the reason `better-stop`. Only for an account with an email (signed in), so the operator can reply. Kept with your account for a year (in the export, deleted with it); the operator is emailed the reason, the note, the app and its version (for a stop suggestion, the building and its stops too), never your address or the answer. Up to ten a day.',
         operationId: 'sendFeedback',
         security: [{ bearer: [] }, { cookie: [] }],
         requestBody: jsonBody(
@@ -1550,7 +1550,7 @@ export function paths(): Record<string, unknown> {
                 description: 'The app sending it: the Android app, the Mac app, the iPhone app, or the website.',
               },
               appVersion: { type: 'string', maxLength: 20 },
-              context: { type: 'object', description: 'The answer as shown (a /me/next response), up to 16 KB.' },
+              context: { type: 'object', description: 'The answer as shown (a /me/next response), up to 16,000 bytes of JSON.' },
             },
           },
           { kind: 'wrong', reason: 'never-came', note: 'Waited 20 min at COM3', platform: 'web', context: { label: 'D2 · 4 min' } },
@@ -1680,8 +1680,8 @@ export function paths(): Record<string, unknown> {
         summary: 'Add a one-off trip',
         description:
           '"Science library at 14:00 today": `place` (a favourite\'s key) or `to` (a stop, place or room code), `atMin` (minutes past midnight, Singapore time), and optionally `label` ' +
-          "and `date` (today by default, up to a week ahead). Kept in the profile's `once` and planned like a class that day, with its leave-by, " +
-          'question and "Not going". Answers with the new /me/next, planned from `lat` and `lon` when given, as /me/next is. ' +
+          "and `date` (today by default, up to a week ahead). Kept in the profile's `once` and planned like a class that day, with its leave-by " +
+          'and "Not going". Answers with the new /me/next, planned from `lat` and `lon` when given, as /me/next is. ' +
           'A save from another device at the same moment is kept: the trip is added to it.',
         operationId: 'meOnce',
         security: [{ bearer: [] }, { cookie: [] }],
@@ -1817,7 +1817,8 @@ export function paths(): Record<string, unknown> {
         tags: ['Account'],
         summary: 'Download your data',
         description:
-          'Everything kept for the account, as a JSON file: the account and its dates, the profile, devices (with their app, version, push address, an iPhone’s Live Activity push address and the language its notifications are worded in), API keys (names only), feedback, trip outcomes and choices, sign-in requests, and today’s trip.',
+          'Everything kept for the account, as a JSON file: the account and its dates, the profile, devices (with their app, version, push address, an iPhone’s Live Activity push address and the language its notifications are worded in), API keys (name, last four characters and dates, never the key), feedback, trip outcomes and choices, sign-in requests, and today’s trip. ' +
+          'Signed in by the cookie, it must name the account, unlike other reads: in `x-terminus-account`, or as `?account=` for a link. Naming none, or another one, is refused with 412.',
         operationId: 'meExport',
         security: [{ bearer: [] }, { cookie: [] }],
         responses: {
@@ -2105,6 +2106,7 @@ export function paths(): Record<string, unknown> {
           '303': { description: 'Signed in: on to the account page.' },
           '400': { description: 'The link has expired or was used.', content: { 'text/html': {} } },
           '403': errorResponse('The form was posted from another site.'),
+          '429': slowDown('Too many requests from this IP. Wait for `Retry-After`.'),
         },
       },
     },
@@ -2302,7 +2304,7 @@ export function paths(): Record<string, unknown> {
               apiKeys: {
                 type: 'object',
                 description:
-                  'How many API keys there are (`total`), how many were used in the last 7 days (`used7d`), and every key, most lately used first, with whose it is (`email`, null for an account without one). Requests made with each key are in `analytics.keys`.',
+                  'How many API keys there are (`total`), how many were used in the last 7 days (`used7d`), and the 500 most lately used keys, most lately used first, with whose each is (`email`, null for an account without one). Requests made with each key are in `analytics.keys`.',
                 properties: {
                   total: { type: 'integer' },
                   used7d: { type: 'integer' },
@@ -2332,12 +2334,12 @@ export function paths(): Record<string, unknown> {
               eta: {
                 type: ['object', 'null'],
                 description:
-                  'How close the feed’s arrival times came to when the buses did come, over the last 14 scored days: overall, by how far ahead, by service and by hour. null without storage.',
+                  'How close the feed’s arrival times came to when the buses did come, over whichever of the last 14 days were scored: overall, by how far ahead, by service and by hour. null without storage.',
               },
               model: {
                 type: ['object', 'null'],
                 description:
-                  'The arrival-time model run in shadow (it answers no one): whether it runs (`on`), and each of the last 28 days it answered, every method’s error overall and by how far ahead (with the share over 5 minutes off, `miss`), the share of questions history could answer, and the feed’s misses by cause (`misses`). null without storage.',
+                  'The arrival-time model run in shadow (it answers no one): whether it runs (`on`), and each of the days it answered among the last 28, every method’s error overall and by how far ahead (with the share over 5 minutes off, `miss`), the share of questions history could answer, and the feed’s misses by cause (`misses`). null without storage.',
               },
             },
           }),
@@ -2487,7 +2489,7 @@ export function paths(): Record<string, unknown> {
               description: 'The error’s type, e.g. `java.lang.IllegalStateException` or `TypeError`.',
             },
             message: { type: 'string', description: 'The error’s message; the first 300 characters are kept.' },
-            stack: { type: 'string', description: 'The stack trace; the first 40 lines are kept.' },
+            stack: { type: 'string', description: 'The stack trace; the first 40 lines are kept, up to 3,000 characters.' },
             fatal: { type: 'boolean', description: 'true for a crash that ended the app.' },
           },
         }),
@@ -2681,7 +2683,7 @@ export function paths(): Record<string, unknown> {
         tags: ['Service'],
         summary: 'One recorded day of shuttles',
         description:
-          'The day’s readings as one gzipped JSON file: every service’s buses about every 30 s, as service, number plate, position (whole steps of 1/q degree from `origin`) and metres along the route line, with the route lines and stops they were measured on. Times are deltas from `t0`. A closed day never changes and is cached for a year; today’s is built from what the recorder holds so far and is not cached. The dashboard’s Timelapse (/admin/#/timelapse) reads it. Needs the operator token or the timelapse token.',
+          'The day’s readings as one gzipped JSON file: every service’s buses about every 30 s, as service, number plate, position (whole steps of 1/q degree from `origin`) and metres along the route line, with the route lines and stops they were measured on. Each sample starts with the milliseconds since the sample before it (the first since `t0`), which can be negative. A closed day never changes and is cached for a year; today’s is built from what the recorder holds so far and is not cached. The dashboard’s Timelapse (/admin/#/timelapse) reads it. Needs the operator token or the timelapse token.',
         operationId: 'timelapseDay',
         security: [{ operator: [] }],
         parameters: [

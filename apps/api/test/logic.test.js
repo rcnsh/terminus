@@ -977,9 +977,17 @@ test('an unfilled template entry means "unknown", never "ended all day"', () => 
       assert.ok(hhmmToMin(w[0]) !== null && hhmmToMin(w[1]) !== null, `${svc}.${day} is malformed`);
     }
   }
-  const graph = { ...realGraph, serviceHours: merged };
-  const anySunday = Date.UTC(2026, 7, 30, 4, 0, 0);
-  assert.equal(inService(graph, 'D2', anySunday), true, 'a service with no usable hours counts as running, not as never running');
+  const blank = ['', ''];
+  const serviceHours = mergeServiceHours(
+    {},
+    { D2: { weekday: blank, saturday: blank, sunday: blank }, K: { weekday: ['07:00', '23:00'], sunday: blank } },
+  );
+  const graph = { ...realGraph, serviceHours };
+  for (const hour of [4, 12]) {
+    const sunday = Date.UTC(2026, 7, 30, hour - 8);
+    assert.equal(inService(graph, 'D2', sunday), true, `no day filled in, ${hour}:00`);
+    assert.equal(inService(graph, 'K', sunday), true, `only Sunday left blank, ${hour}:00`);
+  }
 });
 
 test('mergeServiceHours only lets well-formed entries win', () => {
