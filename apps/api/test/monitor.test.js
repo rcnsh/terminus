@@ -473,8 +473,19 @@ test('cron: the large tables are swept once a Singapore day, the short-lived row
     return tables;
   };
   const day = Date.UTC(2026, 9, 7, 2);
-  const often = ['magic_links', 'login_requests', 'pair_codes', 'trip_days', 'signin_mail', 'wrong_codes', 'inbox_mail', 'form_asks'];
-  const all = [...often, 'sessions', 'sessions', 'trip_outcomes', 'feedback', 'crowd_seen'];
+  const often = [
+    'magic_links',
+    'login_requests',
+    'pair_codes',
+    'trip_days',
+    'signin_mail',
+    'wrong_codes',
+    'inbox_mail',
+    'form_asks',
+    'trip_outcomes',
+    'trip_prefs',
+  ];
+  const all = [...often, 'sessions', 'sessions', 'feedback', 'crowd_seen'];
   assert.deepEqual(await run(day), all);
   assert.deepEqual(await run(day + 15 * 60_000), often);
   assert.deepEqual(await run(day + 86_400_000), all);

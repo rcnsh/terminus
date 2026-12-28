@@ -78,7 +78,6 @@ func everyGoldenAnswerDecodes(name: String) throws {
     if present("journey") { #expect(card.journey != nil, "card.journey") }
     if present("ride") { #expect(card.ride != nil, "card.ride") }
     if present("upcoming") { #expect(card.upcoming != nil, "card.upcoming") }
-    if present("suggestion") { #expect(card.suggestion != nil, "card.suggestion") }
     if present("walkTo") { #expect(card.walkTo != nil, "card.walkTo") }
     if present("step") { #expect(card.step != nil, "card.step") } else { #expect(card.step == nil, "card.step") }
     if (sent["journey"] as? [String: Any])?["change"] is [String: Any] { #expect(card.journey?.change != nil, "journey.change") }

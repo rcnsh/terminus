@@ -1,8 +1,7 @@
 import type { Env, MeAnswer } from '../types.ts';
 import { getProfile } from '../accounts/profiles.ts';
 import { type ProfileRow, profileQuery } from '../accounts/accounts.ts';
-import { NO_PREFS, type TripOf, type TripPrefs, prefsFrom, prefsQueries, tripPrefs } from '../accounts/outcomes.ts';
-import { type Profile, classKey, classesOn, isResting } from '../timetable/profile.ts';
+import { type Profile, classesOn, isResting } from '../timetable/profile.ts';
 import { type Ask, DAY_ASK, type Rider, nextFor } from './next.ts';
 import { type DayRecord, type Plan, type TripUpdate, knownDay, updateTrip } from './trip.ts';
 import { type MeDeps, unlogged } from './answer.ts';
@@ -30,45 +29,6 @@ export async function tripDay(
   return knownDay(env, ctx, userId, row, nowMs);
 }
 
-const outcomeFailed = (e: unknown) => console.error('trip outcome not saved', e instanceof Error ? e.message : typeof e);
-
-const tripsOf = (profile: Profile) => [...profile.trips, ...profile.manual];
-const hasTrips = (profile: Profile) => tripsOf(profile).length > 0;
-const tripIn =
-  (profile: Profile): TripOf =>
-  (key) => {
-    const trip = tripsOf(profile).find((t) => classKey(t) === key);
-    return trip ? { label: trip.label, runsOn: (atMs) => classesOn(profile, atMs).some((t) => classKey(t) === key) } : null;
-  };
-
-export async function prefsFor(db: D1Database, userId: string, profile: Profile, nowMs: number): Promise<TripPrefs> {
-  if (!hasTrips(profile)) return NO_PREFS;
-  try {
-    return await tripPrefs(db, userId, nowMs, tripIn(profile));
-  } catch (err) {
-    outcomeFailed(err);
-    return NO_PREFS;
-  }
-}
-
-export async function prefsAfter(
-  db: D1Database,
-  userId: string,
-  profile: Profile,
-  nowMs: number,
-  write: D1PreparedStatement,
-): Promise<TripPrefs> {
-  if (hasTrips(profile)) {
-    try {
-      return await tripPrefs(db, userId, nowMs, tripIn(profile), [write]);
-    } catch (err) {
-      outcomeFailed(err);
-    }
-  }
-  await write.run();
-  return NO_PREFS;
-}
-
 export async function loadRider(
   env: Env,
   ctx: ExecutionContext,
@@ -77,11 +37,8 @@ export async function loadRider(
   given: { profile?: Profile; day?: DayRecord | null | Promise<DayRecord | null>; row?: DayRecord | null; asked?: Ask } = {},
 ): Promise<Rider> {
   const profile = given.profile ?? (await getProfile(env.DB!, userId, GRAPH));
-  const [day, prefs] = await Promise.all([
-    given.day !== undefined ? given.day : tripDay(env, ctx, userId, profile, given.row, nowMs, given.asked),
-    prefsFor(env.DB!, userId, profile, nowMs),
-  ]);
-  return { userId, profile, day, prefs };
+  const day = await (given.day !== undefined ? given.day : tripDay(env, ctx, userId, profile, given.row, nowMs, given.asked));
+  return { userId, profile, day };
 }
 
 interface Answered {
@@ -96,7 +53,6 @@ export type WakeNudge = Pick<Nudge, 'urgent' | 'lang' | 'phaseChanged' | 'startL
 export function nudgeOf(a: Answered, wake: WakeNudge = { urgent: false }): Nudge {
   return {
     phase: a.answer.card.phase,
-    remind: a.answer.card.remind !== false,
     answer: a.answer,
     answerIn: a.answerIn,
     clockChosen: a.clockChosen,
@@ -187,17 +143,12 @@ export interface WakeRows {
   userId: string;
   audience: Audience;
   profile: D1Result;
-  prefs: D1Result[];
 }
 
-export async function loadWake(env: Env, userId: string, nowMs: number): Promise<WakeRows> {
+export async function loadWake(env: Env, userId: string): Promise<WakeRows> {
   const db = env.DB!;
-  const [audience, profile, ...prefs] = await db.batch([
-    audienceQuery(db, userId),
-    profileQuery(db, userId),
-    ...prefsQueries(db, userId, nowMs),
-  ]);
-  return { userId, audience: audienceFrom(env, audience), profile, prefs };
+  const [audience, profile] = await db.batch([audienceQuery(db, userId), profileQuery(db, userId)]);
+  return { userId, audience: audienceFrom(env, audience), profile };
 }
 
 export async function answerWake(
@@ -212,8 +163,7 @@ export async function answerWake(
   const [saved] = rows.profile.results as ProfileRow[];
   const profile = await getProfile(env.DB!, rows.userId, GRAPH, saved ? fromStored(saved.json) : null);
   if (!classesOn(profile, nowMs).length) return null;
-  const prefs = hasTrips(profile) ? prefsFrom(rows.prefs, nowMs, tripIn(profile)) : NO_PREFS;
-  const rider: Rider = { userId: rows.userId, profile, day, prefs };
+  const rider: Rider = { userId: rows.userId, profile, day };
   const ask = { ...DAY_ASK, h12: opts.h12 ?? false };
   const { body, trip, update, wakeAt } = await nextFor(env, ctx, unlogged(deps), rider, ask, nowMs);
   for (const [key, plan] of Object.entries(update.plans ?? {})) if (plan) ctx.waitUntil(opts.savePlan(key, plan));

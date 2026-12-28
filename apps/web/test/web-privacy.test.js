@@ -200,14 +200,11 @@ test('the controls name what can be edited, cleared, downloaded and asked for', 
 test('signing in to an existing account says what goes with the one without an email', () => {
   const en = between(POLICY.en, 's2', 's3');
   assert.match(en, /If that email already has an account/);
-  assert.match(
-    en,
-    /trip history, today's trip, reminder choices and API keys are deleted, and its reports move to the account you signed in to/,
-  );
+  assert.match(en, /today's trip and its API keys are deleted, and its reports move to the account you signed in to/);
   assert.match(en, /joined from both accounts, such as pinned stops, up to the limit of 8\. Otherwise only one of the two setups is kept/);
   const zh = between(POLICY.zh, 's2', 's3');
   assert.match(zh, /如果那个邮箱已经有账户/);
-  assert.match(zh, /行程记录、今天的行程、提醒选择和 API 密钥会被删除，报告会转到你登录的账户/);
+  assert.match(zh, /它今天的行程和 API 密钥会被删除，报告会转到你登录的账户/);
   assert.match(zh, /由两个账户合并而成，例如固定的车站（最多 8 个）。除此之外，两份设置只保留一份/);
 });
 

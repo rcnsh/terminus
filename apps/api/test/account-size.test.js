@@ -8,19 +8,16 @@ import { naming } from './_caller.mjs';
 import worker from '../src/index.ts';
 import { MAX_DAY_TRIPS, Trip } from '../src/push/tripdo.ts';
 import { MAX_WATCHES } from '../src/accounts/accounts.ts';
-import { MAX_DAY_OUTCOMES } from '../src/accounts/outcomes.ts';
 
 const HELD = {
   profiles: 17_000,
-  trip_prefs: 17_000,
   trip_days: 42_000,
   sessions: 14_000,
   api_keys: 2_500,
   users: 200,
   pair_codes: 200,
 };
-const HELD_IN_ALL = 90_000;
-const A_TRIP_SAID = 300;
+const HELD_IN_ALL = 75_000;
 const A_WATCH_PAIRED = 14_000;
 
 const WIDE = '课'.repeat(60);
@@ -34,7 +31,6 @@ const FEED = {
   'KR-MRT': [{ name: 'P', arrivalTime: '15', nextArrivalTime: '35' }],
 };
 const cls = (i, to = 'JP-SCH-16151') => ({ day: TODAY, arriveByMin: i, endMin: 1440, to, label: WIDE, venue: '' });
-const keyOf = (c) => `${c.day}:${c.arriveByMin}:${c.to}`;
 
 async function subscription(spaces) {
   const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
@@ -95,14 +91,6 @@ async function fullestProfile(w) {
   }
 }
 
-async function answerEverySuggestion(w) {
-  for (let from = 0; from < 210; from += 30) {
-    const classes = Array.from({ length: 30 }, (_, i) => cls(from + i));
-    assert.equal(await save(w, classes), 200);
-    for (const c of classes) await w.must('POST', '/api/me/choice', { trip: keyOf(c), pref: 'earlier', choice: 'dismiss' });
-  }
-}
-
 async function boardEveryTrip(w) {
   for (let i = 0; i < 80; i++) {
     assert.equal(await save(w, [cls(560 + i, 'CG')], { home: { stops: ['PGP'] } }), 200);
@@ -132,7 +120,6 @@ async function widestPush(w) {
 
 test('the most an account with no email can hold in D1 is bounded, store by store', async () => {
   const w = await world();
-  await answerEverySuggestion(w);
   await boardEveryTrip(w);
   await resetAndStep(w);
   for (let i = 0; i < 7; i++) await w.call('POST', '/api/me/keys', { name: WIDE });
@@ -142,22 +129,10 @@ test('the most an account with no email can hold in D1 is bounded, store by stor
   const held = { ...w.held(), sessions: await widestPush(w) };
   delete held.sqlite_schema;
 
-  const { trip_outcomes: _said, ...standing } = held;
-  assert.deepEqual(Object.keys(standing).sort(), Object.keys(HELD).sort(), 'a new store needs its own bound here');
-  for (const [store, bytes] of Object.entries(standing)) assert.ok(bytes <= HELD[store], `${store}: ${bytes} bytes, over ${HELD[store]}`);
-  const all = Object.values(standing).reduce((a, b) => a + b, 0);
+  assert.deepEqual(Object.keys(held).sort(), Object.keys(HELD).sort(), 'a new store needs its own bound here');
+  for (const [store, bytes] of Object.entries(held)) assert.ok(bytes <= HELD[store], `${store}: ${bytes} bytes, over ${HELD[store]}`);
+  const all = Object.values(held).reduce((a, b) => a + b, 0);
   assert.ok(all <= HELD_IN_ALL, `${all} bytes in all`);
-});
-
-test('what is kept of a trip each day is one small row', async () => {
-  const w = await world();
-  const classes = Array.from({ length: 30 }, (_, i) => cls(i));
-  assert.equal(await save(w, classes), 200);
-  const before = w.held().trip_outcomes ?? 0;
-  for (const c of [...classes, ...classes]) await w.must('POST', '/api/me/signal', { kind: 'skipped', trip: keyOf(c) });
-  assert.equal(w.db.prepare('SELECT COUNT(*) AS n FROM trip_outcomes').get().n, classes.length);
-  const each = (w.held().trip_outcomes - before) / classes.length;
-  assert.ok(each <= A_TRIP_SAID, `${each} bytes a trip`);
 });
 
 test('a paired watch adds one session of bounded size', async () => {
@@ -171,16 +146,6 @@ test('a paired watch adds one session of bounded size', async () => {
   for (const kind of ['apnsla:', 'apnsstart:'])
     assert.equal((await w.send('POST', '/api/me/push', { token: `${kind}${'ab'.repeat(255)}:sandbox` }, as)).status, 200);
   assert.ok(w.held().sessions - before <= A_WATCH_PAIRED, `${w.held().sessions - before} bytes`);
-});
-
-test('trips said "not going" to in a day are kept only for the trips the day keeps', async () => {
-  const w = await world();
-  const classes = Array.from({ length: 60 }, (_, i) => cls(i));
-  assert.equal(await save(w, classes), 200);
-  for (const c of classes) await w.must('POST', '/api/me/signal', { kind: 'skipped', trip: keyOf(c) });
-  assert.equal(w.db.prepare('SELECT COUNT(*) AS n FROM trip_outcomes').get().n, MAX_DAY_TRIPS);
-  await w.must('POST', '/api/me/signal', { kind: 'reset', trip: keyOf(classes[3]) });
-  assert.equal(w.db.prepare('SELECT COUNT(*) AS n FROM trip_outcomes').get().n, MAX_DAY_TRIPS - 1);
 });
 
 test('an account with no email pairs only so many watches', async () => {
@@ -218,12 +183,9 @@ test('a room code longer than any real one is no room, and the longest allowed n
   await w.must('POST', '/api/me/once', { to: `CC${'9'.repeat(38)}`, atMin });
   const { once } = await w.must('GET', '/api/me/profile');
   assert.equal(once[0].label.length, 40);
-  await w.must('POST', '/api/me/choice', { trip: `${TODAY}:${atMin}:${once[0].to}`, pref: 'quiet', choice: 'accept' });
-  assert.ok(w.held().trip_prefs < 500, `${w.held().trip_prefs} bytes`);
 });
 
 test('the limits an account is held by are the numbers the docs give', () => {
   assert.equal(MAX_WATCHES, 5);
   assert.equal(MAX_DAY_TRIPS, 32);
-  assert.equal(MAX_DAY_OUTCOMES, MAX_DAY_TRIPS);
 });

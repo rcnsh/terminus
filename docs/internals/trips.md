@@ -130,8 +130,7 @@ when it predates what the rider can still catch. Check
 
 "Not going" skips one trip, with Undo available for ten minutes.
 "Not on campus" marks today's entries that have no record yet with
-an `away` flag on the skip, and keeps each class as skipped in the
-[outcomes](#what-survives-midnight). Coming back clears only those entries.
+an `away` flag on the skip. Coming back clears only those entries.
 For example, if the rider skipped a tutorial before marking the day
 away, restoring the day must leave that tutorial skipped. A reset
 removes the named record. The [signal handler](../../apps/api/src/accounts/me.ts)
@@ -203,8 +202,7 @@ revisions and the pending watch. It bounds these at 32 trip records,
 - A card request reads the day, computes an answer and saves derived
   changes together under `waitUntil`. A slow or unreachable object
   can cost the card its trip state after three seconds.
-- A tap changes the day **before** answering. Save its outcome ahead
-  of reading the preferences used for the new answer. Tell other
+- A tap changes the day **before** answering. Tell other
   devices after the change is readable. A failed write cannot be
   reported as a successful tap.
 - A wake can save plans through the object itself. A second wording
@@ -253,11 +251,7 @@ The export reads the object. See [row writes](../../apps/api/test/trip-rows.test
 
 ### What survives midnight?
 
-[Outcomes](../../apps/api/src/accounts/outcomes.ts) are separate D1
-records for 35 days. They carry the start of the day instead of the
-instant of the action. A `left` signal counts as boarded. Merely
-recognising a ride gives no outcome. Three misses of a class in
-30 days can suggest an earlier bus. Skipping the last three times it
-ran can suggest turning off reminders. A declined suggestion waits 30 days.
-[Outcome tests](../../apps/api/test/outcomes.test.js) cover the
-distinction between a day's actions and persistent preferences.
+Nothing said about a trip. terminus keeps no trip history on purpose:
+a record of classes caught, missed and skipped is close to an attendance
+record. Don't add suggestions that need one. The [clean-up](../../apps/api/src/ops/sweeps.ts) empties the unused
+`trip_outcomes` and `trip_prefs` tables.

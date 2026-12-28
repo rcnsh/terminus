@@ -42,9 +42,8 @@ function plates(answer = {}) {
 
 test('"On it" records the bus pulling in, its plate, with the times moved to when it is due', async () => {
   const { asked, lookup } = plates({ plate: 'PA1234A', at: iso(6) });
-  const { rec, outcome } = await applySignal('boarded', KEY, planned(), null, PROFILE, NOW, lookup);
+  const rec = await applySignal('boarded', KEY, planned(), null, PROFILE, NOW, lookup);
   assert.deepEqual(asked, [{ stopCode: 'PGP', svc: 'D2', graph: GRAPH }]);
-  assert.equal(outcome, 'boarded');
   assert.equal(rec.kind, 'boarded');
   assert.equal(rec.label, 'GEA1000 @ UTown');
   assert.deepEqual(rec.boarded, {
@@ -59,7 +58,7 @@ test('"On it" records the bus pulling in, its plate, with the times moved to whe
 });
 
 test('"On it" with no plate keeps the planned times', async () => {
-  const { rec } = await applySignal('boarded', KEY, planned(), null, PROFILE, NOW, plates().lookup);
+  const rec = await applySignal('boarded', KEY, planned(), null, PROFILE, NOW, plates().lookup);
   assert.equal(rec.boarded.board, iso(4));
   assert.equal(rec.boarded.arrive, iso(14));
   assert.equal(rec.boarded.plate, undefined);
@@ -68,7 +67,7 @@ test('"On it" with no plate keeps the planned times', async () => {
 test('a public bus is looked up on its own route and graph, and recorded as paid', async () => {
   const { asked, lookup } = plates();
   const paid = planned({ leave: { ...leave, svc: '95', paid: true, route: '95/1' } });
-  const { rec } = await applySignal('boarded', KEY, paid, null, PROFILE, NOW, lookup);
+  const rec = await applySignal('boarded', KEY, paid, null, PROFILE, NOW, lookup);
   assert.deepEqual(asked, [{ stopCode: 'PGP', svc: '95/1', graph: GRAPH_PUBLIC }]);
   assert.equal(rec.boarded.paid, true);
   assert.equal(rec.boarded.route, '95/1');
@@ -85,11 +84,11 @@ test('after the planned bus has left, "On it" and "Missed it" are about that bus
     alightCode: 'UTOWN',
   };
   const now = planned({}, { plan });
-  const { rec } = await applySignal('boarded', KEY, now, null, PROFILE, NOW, plates().lookup);
+  const rec = await applySignal('boarded', KEY, now, null, PROFILE, NOW, plates().lookup);
   assert.equal(rec.boarded.svc, 'R2');
   assert.equal(rec.boarded.board, iso(0.5));
   const missed = await applySignal('missed', KEY, now, null, PROFILE, NOW, plates().lookup);
-  assert.deepEqual(missed, { rec: { kind: 'missed', at: NOW, label: 'GEA1000 @ UTown', missed: iso(0.5) }, outcome: 'missed' });
+  assert.deepEqual(missed, { kind: 'missed', at: NOW, label: 'GEA1000 @ UTown', missed: iso(0.5) });
 });
 
 test('"On it" again while on the first bus of a change keeps that bus', async () => {
@@ -100,26 +99,23 @@ test('"On it" again while on the first bus of a change keeps that bus', async ()
   };
   const day = { date: '2026-08-27', trips: { [KEY]: was } };
   const now = planned({}, { phase: 'riding', rec: was });
-  const { rec } = await applySignal('boarded', KEY, now, day, PROFILE, NOW, plates().lookup);
+  const rec = await applySignal('boarded', KEY, now, day, PROFILE, NOW, plates().lookup);
   assert.equal(rec, was);
 });
 
 test('a signal about another of the day’s trips is named from the timetable and has no bus', async () => {
   const other = planned({}, { key: 'home:660' });
-  const { rec } = await applySignal('boarded', KEY, other, null, PROFILE, NOW, plates().lookup);
+  const rec = await applySignal('boarded', KEY, other, null, PROFILE, NOW, plates().lookup);
   assert.deepEqual(rec, { kind: 'left', at: NOW, label: 'GEA1000 @ UTown' });
 });
 
-test('undo forgets the record and the outcome; a trip home records none', async () => {
+test('undo forgets the record', async () => {
   const { asked, lookup } = plates();
-  assert.deepEqual(await applySignal('reset', KEY, planned(), null, PROFILE, NOW, lookup), { rec: null, outcome: 'clear' });
+  assert.equal(await applySignal('reset', KEY, planned(), null, PROFILE, NOW, lookup), null);
   const home = planned({}, { key: 'home:660' });
-  assert.deepEqual(await applySignal('reset', 'home:660', home, null, PROFILE, NOW, lookup), { rec: null, outcome: 'clear' });
+  assert.equal(await applySignal('reset', 'home:660', home, null, PROFILE, NOW, lookup), null);
   const skipped = await applySignal('skipped', 'home:660', home, null, PROFILE, NOW, lookup);
-  assert.equal(skipped.rec.kind, 'skipped');
-  assert.equal(skipped.outcome, null, 'nothing to learn from skipping a trip home');
-  assert.equal((await applySignal('skipped', KEY, planned(), null, PROFILE, NOW, lookup)).outcome, 'skipped');
-  assert.equal((await applySignal('arrived', KEY, planned(), null, PROFILE, NOW, lookup)).outcome, 'arrived');
+  assert.equal(skipped.kind, 'skipped');
   assert.deepEqual(asked, [], 'only "On it" reads the feed');
 });
 
@@ -130,9 +126,8 @@ test('"On it" on a trip that changes buses moves the second bus only as far as a
     leave: { ...leave, svc: 'K', arrive: iso(30), change: { ...TO_KV, reach: iso(12), board: iso(15) } },
   });
   const { asked, lookup } = plates({ plate: 'PA1234A', at: iso(10) });
-  const { rec, outcome } = await applySignal('boarded', KEY, two, null, PROFILE, NOW, lookup);
+  const rec = await applySignal('boarded', KEY, two, null, PROFILE, NOW, lookup);
   assert.deepEqual(asked, [{ stopCode: 'PGP', svc: 'K', graph: GRAPH }]);
-  assert.equal(outcome, 'boarded');
   assert.deepEqual(rec.boarded, {
     svc: 'K',
     stop: 'Prince George’s Park',
@@ -166,7 +161,7 @@ test('after the planned bus of a trip that changes buses has left, "On it" is ab
     change: { svc: 'P', stop: 'Kent Vale', board: iso(12), arrive: iso(25), stopCode: 'KV', rideS: 600, alightCode: 'UTOWN' },
   };
   const { asked, lookup } = plates({ plate: 'PA1234A', at: iso(4) });
-  const { rec } = await applySignal('boarded', KEY, planned({}, { plan }), null, PROFILE, NOW, lookup);
+  const rec = await applySignal('boarded', KEY, planned({}, { plan }), null, PROFILE, NOW, lookup);
   assert.deepEqual(asked, [{ stopCode: 'PGP', svc: 'K', graph: GRAPH }]);
   assert.deepEqual(rec.boarded, {
     svc: 'K',
@@ -201,7 +196,7 @@ const gonePlan = (over = {}) => ({
 });
 const boardedAfter = async (plan, fresh) => {
   const { asked, lookup } = plates();
-  const { rec } = await applySignal('boarded', KEY, planned({ leave: fresh }, { plan }), null, PROFILE, NOW, lookup);
+  const rec = await applySignal('boarded', KEY, planned({ leave: fresh }, { plan }), null, PROFILE, NOW, lookup);
   return { asked, boarded: rec.boarded };
 };
 

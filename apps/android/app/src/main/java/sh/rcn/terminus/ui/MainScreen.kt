@@ -336,7 +336,6 @@ internal fun MainScreen(
                                         failed = failed,
                                         vm::signal,
                                         state.signalling,
-                                        vm::choose,
                                         onPlace = { vm.select(Target.SavedPlace(it)) },
                                         onStep = vm::step,
                                         coming = shownCard.takeIf { leaving },

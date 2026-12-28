@@ -88,7 +88,7 @@ test('an answer about a person is never kept', async () => {
   const { get, post } = await world();
   const { token } = await (await post('/api/auth/anon', { name: 'Phone' })).json();
   const as = { authorization: `Bearer ${token}` };
-  for (const path of ['', '/profile', '/next', '/day', '/choices', '/notice', '/devices', '/export', '/nearby?lat=1.2915&lon=103.7828']) {
+  for (const path of ['', '/profile', '/next', '/day', '/notice', '/devices', '/export', '/nearby?lat=1.2915&lon=103.7828']) {
     const res = await get(`/api/me${path}`, as);
     assert.deepEqual([res.status, res.headers.get('cache-control')], [200, 'no-store'], path);
   }

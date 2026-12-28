@@ -660,29 +660,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun choose(s: sh.rcn.terminus.Suggestion, accept: Boolean) {
-        val token = store.token ?: return
-        if (_state.value.signalling) return
-        dropSecondAsks()
-        _state.update { it.copy(signalling = true, error = null) }
-        viewModelScope.launch(account) {
-            try {
-                Api(token).choice(if (accept) "accept" else "dismiss", id = s.id)
-                _state.update { it.copy(signalling = false) }
-                load(restart = true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ApiError) {
-                if (rejected(e, token)) return@launch
-                _state.update { it.copy(signalling = false, error = e.message ?: L.s(R.string.cant_save)) }
-            } catch (e: ParseError) {
-                _state.update { it.copy(signalling = false, error = L.s(R.string.unexpected_answer)) }
-            } catch (e: Exception) {
-                _state.update { it.copy(signalling = false, error = L.s(R.string.cant_save)) }
-            }
-        }
-    }
-
     fun removeFromToday(item: DayItem) {
         val token = store.token ?: return
         val gone = _state.value.toRemove(item) { store.press(it, item.key, off = true, token) } ?: return

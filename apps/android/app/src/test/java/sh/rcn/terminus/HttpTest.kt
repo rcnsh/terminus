@@ -276,7 +276,6 @@ class HttpTest {
             listOf(
                 "/api/me/signal?h12=1",
                 "/api/me/step?h12=1",
-                "/api/me/choice",
                 "/api/me/once?lat=1.2949",
                 "/api/me/push",
                 "/api/me/pair-code",

@@ -250,7 +250,7 @@ export class Trip {
     const env = this.env;
     const userId = await this.storage.get<string>('userId');
     if (!env?.DB || !userId || !pushEnabled(env)) return stop;
-    const rows = await loadWake(env, userId, nowMs);
+    const rows = await loadWake(env, userId);
     const { audience } = rows;
     if (audience.devices === 0) return stop;
     const stored = await this.storedDay();

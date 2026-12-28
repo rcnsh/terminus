@@ -335,8 +335,6 @@ test('a change leaves one first bus earlier when it is often packed or asked to,
   const careful = leaveFor({}, packed);
   assert.deepEqual([...boards(careful), careful.note], [840, 1680, 'One bus earlier because D1 is often packed at COM 3.']);
   assert.equal(Date.parse(careful.arrive), Date.parse(careful.change.board) + (careful.change.rideS + 120) * 1000);
-  const chosen = leaveFor({ oneEarlier: true });
-  assert.deepEqual([...boards(chosen), chosen.note], [840, 1680, 'One bus earlier, as you chose for this class.']);
   const warned = leaveFor({ fullBusMargin: false }, packed);
   assert.deepEqual([...boards(warned), warned.note], [1500, 2400, 'D1 may be full at COM 3.']);
 });

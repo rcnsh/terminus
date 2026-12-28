@@ -147,8 +147,6 @@ struct Card: Decodable, Sendable {
     let actions: [CardAction]
     let warning: String?
     let nextChangeAt: String?
-    let remind: Bool
-    let suggestion: Suggestion?
     let notice: String?
     let upcoming: Upcoming?
     let title: String?
@@ -166,7 +164,7 @@ struct Card: Decodable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case kind, staleAt, crowd, quality, leaveBy, leaveVia, `catch`, arrive, catchLine, late, goNow, estimate, phase, phaseText,
-            glance, line, actions, warning, nextChangeAt, remind, suggestion, notice, upcoming
+            glance, line, actions, warning, nextChangeAt, notice, upcoming
         case title, heading, remindAt, journey, ride, gone, walkTo, step, fromNus, reasons
     }
 
@@ -193,8 +191,6 @@ struct Card: Decodable, Sendable {
         actions = c.lenientList(CardAction.self, forKey: .actions) ?? []
         warning = c.string(.warning)
         nextChangeAt = c.string(.nextChangeAt)
-        remind = c.bool(.remind) ?? true
-        suggestion = try? c.decodeIfPresent(Suggestion.self, forKey: .suggestion)
         notice = c.string(.notice)
         upcoming = try? c.decodeIfPresent(Upcoming.self, forKey: .upcoming)
         title = c.string(.title)
@@ -263,13 +259,6 @@ struct CardAction: Decodable, Hashable, Sendable {
     let id: String
     let label: String
     let trip: String
-}
-
-struct Suggestion: Decodable, Hashable, Sendable {
-    let id: String
-    let text: String
-    let accept: String
-    let dismiss: String
 }
 
 struct Upcoming: Decodable, Sendable {

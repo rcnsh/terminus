@@ -84,8 +84,6 @@ data class AccountState(
     val importErrorSeen: Boolean = false,
     val imported: ImportResult? = null,
     val sharedLink: String? = null,
-    val choices: List<sh.rcn.terminus.TripChoice> = emptyList(),
-    val history: Int = 0,
     val langChanged: Boolean = false,
     val langSaved: Int = 0,
     val needsReimport: Boolean = false,
@@ -825,44 +823,10 @@ class AccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private enum class Kept {
-        Choices,
-        History,
-        Term,
+        Term
     }
 
     private val order = AnswerOrder<Kept>()
-
-    fun loadChoices() {
-        val sent = store.token
-        val ask = order.asked()
-        viewModelScope.launch(account) {
-            try {
-                val (c, history) = Api(sent).choices()
-                if (order.askTakes(Kept.Choices, ask)) _state.update { it.copy(choices = c) }
-                else if (order.askedDuringPress(Kept.Choices, ask)) loadChoices()
-                if (order.askTakes(Kept.History, ask)) _state.update { it.copy(history = history) }
-            } catch (e: Exception) {
-                failure(e, sent)
-            }
-        }
-    }
-
-    fun undoChoice(c: sh.rcn.terminus.TripChoice) {
-        val press = order.asked()
-        attempt {
-            val list = api().choice("undo", trip = c.trip, pref = c.pref)
-            if (order.pressTakes(Kept.Choices, press)) _state.update { it.copy(choices = list) } else loadChoices()
-        }
-    }
-
-    fun clearHistory() {
-        val press = order.asked()
-        attempt {
-            api().clearHistory()
-            order.pressTakes(Kept.History, press)
-            _state.update { it.copy(history = 0, message = L.s(R.string.history_cleared)) }
-        }
-    }
 
     fun sendFeedback(note: String, onSent: () -> Unit) {
         attempt({ it.copy(busy = false) }) {

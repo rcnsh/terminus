@@ -448,10 +448,10 @@ test("a nudge reaches an iPhone as Android's would: words when it's time to look
     { push: `apns:${HEX2}:sandbox`, live: `apnsla:${LIVE_HEX}:sandbox` },
   ]);
   assert.ok(pushEnabled(env));
-  assert.deepEqual(
-    await nudgeUser(env, 'u1', { phase: 'due', urgent: true, remind: true, answer: as('due', { phaseText: 'Time to get going' }) }, NOW),
-    { sent: 3, failed: 0 },
-  );
+  assert.deepEqual(await nudgeUser(env, 'u1', { phase: 'due', urgent: true, answer: as('due', { phaseText: 'Time to get going' }) }, NOW), {
+    sent: 3,
+    failed: 0,
+  });
   const [first, second, live] = sent;
   assert.equal(first.url, `https://api.push.apple.com/3/device/${HEX}`);
   assert.equal(first.headers['apns-push-type'], 'alert');
@@ -477,7 +477,7 @@ test("a nudge reaches an iPhone as Android's would: words when it's time to look
   assert.equal(new Set(sent.map((s) => s.headers.authorization)).size, 1, 'one provider token for the whole delivery');
 
   sent.length = 0;
-  await nudgeUser(env, 'u1', { phase: 'heading', urgent: false, remind: true, answer: as('heading') }, NOW);
+  await nudgeUser(env, 'u1', { phase: 'heading', urgent: false, answer: as('heading') }, NOW);
   assert.deepEqual(
     sent.map((s) => s.headers['apns-push-type']),
     ['alert', 'background', 'liveactivity'],
@@ -485,14 +485,6 @@ test("a nudge reaches an iPhone as Android's would: words when it's time to look
   );
   assert.equal(sent[0].body.aps['interruption-level'], 'passive');
   assert.deepEqual(sent[1].body, { aps: { 'content-available': 1 }, kind: 'card', phase: 'heading' });
-
-  sent.length = 0;
-  await nudgeUser(env, 'u1', { phase: 'due', urgent: true, remind: false }, NOW);
-  assert.deepEqual(
-    sent.map((s) => s.headers['apns-push-type']),
-    ['background', 'background'],
-    'reminders off: silent, as the web app gets nothing',
-  );
 
   sent.length = 0;
   await nudgeUser(env, 'u1', { phase: 'missed', urgent: true }, NOW);
@@ -525,7 +517,7 @@ test('a card worded in one language reaches each iPhone in its own: notification
     asked.push(l);
     return l === 'zh' ? as(zh) : null;
   };
-  await nudgeUser(env, 'u1', { phase: 'heading', urgent: true, remind: true, answer: as(en), lang: 'en', answerIn }, NOW);
+  await nudgeUser(env, 'u1', { phase: 'heading', urgent: true, answer: as(en), lang: 'en', answerIn }, NOW);
   assert.deepEqual(asked, ['zh'], 'a tap on an English device: worded again once, for the Chinese iPhone');
   const to = (hex) => sent.find((s) => s.url.endsWith(hex));
   assert.deepEqual(to(HEX).body.aps.alert, { title: zh.card.heading, body: zh.card.line });
@@ -534,12 +526,7 @@ test('a card worded in one language reaches each iPhone in its own: notification
   assert.deepEqual(to(HEX2).body.aps.alert, { title: en.card.heading, body: en.card.line });
   assert.deepEqual(LIVE_PRIORITY(sent), ['5'], 'a tap is no phase change the Trip object saw');
   sent.length = 0;
-  await nudgeUser(
-    env,
-    'u1',
-    { phase: 'heading', urgent: false, remind: true, answer: as(en), lang: 'en', answerIn, phaseChanged: true },
-    NOW,
-  );
+  await nudgeUser(env, 'u1', { phase: 'heading', urgent: false, answer: as(en), lang: 'en', answerIn, phaseChanged: true }, NOW);
   assert.deepEqual(LIVE_PRIORITY(sent), ['10'], 'a phase change');
 
   sent.length = 0;
@@ -547,7 +534,7 @@ test('a card worded in one language reaches each iPhone in its own: notification
     nudgeUser(
       env,
       'u1',
-      { phase: 'due', urgent: true, remind: true, answer: as(en), lang: 'en', answerIn: async () => Promise.reject(new Error('feed')) },
+      { phase: 'due', urgent: true, answer: as(en), lang: 'en', answerIn: async () => Promise.reject(new Error('feed')) },
       NOW,
     ),
   );
@@ -571,7 +558,7 @@ test('an iPhone with its leave alerts off is pushed the trip silently; one that 
   const to = (hex) => sent.find((s) => s.url.endsWith(hex));
   for (const phase of ['due', 'missed']) {
     sent.length = 0;
-    await nudgeUser(env, 'u1', { phase, urgent: true, remind: true, answer: as(phase) }, NOW);
+    await nudgeUser(env, 'u1', { phase, urgent: true, answer: as(phase) }, NOW);
     assert.equal(to(HEX).headers['apns-push-type'], 'background', phase);
     assert.deepEqual(to(HEX).body, { aps: { 'content-available': 1 }, kind: 'card', phase });
     assert.equal(to(HEX2).headers['apns-push-type'], 'alert', phase);
@@ -624,12 +611,7 @@ test('time to go starts the Live Activity on an iPhone that can and has none run
   ]);
   const to = (hex) => sent.filter((s) => s.url.endsWith(hex));
   const answerIn = async (l) => (l === 'zh' ? due(zh) : null);
-  const out = await nudgeUser(
-    env,
-    'u1',
-    { phase: 'due', urgent: true, remind: true, answer: due(en), lang: 'en', answerIn, startLive: true },
-    NOW,
-  );
+  const out = await nudgeUser(env, 'u1', { phase: 'due', urgent: true, answer: due(en), lang: 'en', answerIn, startLive: true }, NOW);
   assert.deepEqual(out, { sent: 5, failed: 0, started: ['h0'] }, 'which phone it started on');
   const [start] = to(START_HEX);
   assert.equal(start.headers['apns-push-type'], 'liveactivity');
@@ -647,7 +629,7 @@ test('time to go starts the Live Activity on an iPhone that can and has none run
   assert.equal(to(LIVE_HEX)[0].body.aps.event, 'update');
 
   sent.length = 0;
-  await nudgeUser(env, 'u1', { phase: 'due', urgent: true, remind: true, answer: due(en), lang: 'en', answerIn }, NOW);
+  await nudgeUser(env, 'u1', { phase: 'due', urgent: true, answer: due(en), lang: 'en', answerIn }, NOW);
   assert.deepEqual(to(START_HEX), [], 'not asked to start: nothing started');
   sent.length = 0;
   await nudgeUser(
@@ -812,12 +794,12 @@ test("setPushToken keeps an iPhone's clock; the Trip object's card takes 12-hour
   assert.deepEqual([clock('h0'), clock('h1')], [1, 0]);
   const seen = (h, at) => db._db.prepare('UPDATE sessions SET last_seen = ? WHERE token_hash = ?').run(at, h);
   seen('h0', 10);
-  assert.equal((await loadWake(env, 'u1', 0)).audience.iphoneH12, true);
+  assert.equal((await loadWake(env, 'u1')).audience.iphoneH12, true);
   seen('h1', 20);
-  assert.equal((await loadWake(env, 'u1', 0)).audience.iphoneH12, true, 'two phones taking turns must not change the card each time');
+  assert.equal((await loadWake(env, 'u1')).audience.iphoneH12, true, 'two phones taking turns must not change the card each time');
   await setPushToken(db, 'h0', `apns:${HEX}`, 'en');
   assert.equal(clock('h0'), null, 'not said: as before');
-  assert.equal((await loadWake(env, 'u1', 0)).audience.iphoneH12, false);
+  assert.equal((await loadWake(env, 'u1')).audience.iphoneH12, false);
   await setPushToken(db, 'h1', null);
   assert.equal(clock('h1'), null);
 });
@@ -860,23 +842,15 @@ test('a connection Apple refuses (no HTTP/2, a reset, a timeout) counts as faile
   assert.equal(sent.length, 2, 'asked again once the pause is over');
 });
 
-test('a Live Activity started by push is silent for a class whose reminders are off, first try and retry alike', async () => {
+test('a Live Activity started by push makes a sound, first try and retry alike', async () => {
   const en = answer('class-bus');
-  const due = (remind) => ({
-    ...en,
-    card: { ...en.card, phase: 'due', remind, actions: [{ id: 'skipped', label: 'x', trip: '4:600:UTOWN' }] },
-  });
+  const due = { ...en, card: { ...en.card, phase: 'due', actions: [{ id: 'skipped', label: 'x', trip: '4:600:UTOWN' }] } };
   const { env, sent } = await setup([{ push: `apns:${HEX}`, start: `apnsstart:${START_HEX}` }]);
   const started = () => sent.splice(0).find((s) => s.url.endsWith(START_HEX)).body.aps;
-  for (const [remind, sound] of [
-    [true, 'default'],
-    [false, undefined],
-  ]) {
-    await nudgeUser(env, 'u1', { phase: 'due', urgent: true, remind, answer: due(remind), lang: 'en', startLive: true }, NOW);
-    const first = started();
-    assert.deepEqual([first.event, first.sound], ['start', sound]);
-    assert.ok(first.alert.title, 'Apple still wants the words');
-    await retryLiveStart(env, 'u1', { answer: due(remind), lang: 'en', startedFor: new Set() }, NOW);
-    assert.equal(started().sound, sound, 'the retry');
-  }
+  await nudgeUser(env, 'u1', { phase: 'due', urgent: true, answer: due, lang: 'en', startLive: true }, NOW);
+  const first = started();
+  assert.deepEqual([first.event, first.sound], ['start', 'default']);
+  assert.ok(first.alert.title, 'Apple still wants the words');
+  await retryLiveStart(env, 'u1', { answer: due, lang: 'en', startedFor: new Set() }, NOW);
+  assert.equal(started().sound, 'default', 'the retry');
 });

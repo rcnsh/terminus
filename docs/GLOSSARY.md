@@ -294,14 +294,6 @@ _Avoid_: skip, cancel, not going today
 The user's choice to skip every trip left today; undone with "Back on campus".
 _Avoid_: away, skip day
 
-**Outcome**:
-How a trip went, kept a few weeks: caught, missed, not going or arrived.
-_Avoid_: result, history entry
-
-**Suggestion**:
-An offer the server makes from past outcomes, such as "Leave one bus earlier" or turning reminders off for a class.
-_Avoid_: tip, recommendation
-
 **Leave reminder**:
 The notification that it's time to set off.
 _Avoid_: leave alert, heads-up
@@ -326,7 +318,7 @@ _Avoid_: holiday (alone), PH
 ## Accounts
 
 **Account**:
-Everything terminus keeps for one person: their profile, devices and trip history.
+Everything terminus keeps for one person: their profile, devices and today's trip.
 _Avoid_: user (in copy), person
 
 **Anonymous account**:

@@ -1,6 +1,5 @@
 import type { DayRecord } from '../answer/trip.ts';
 import { dayFromRow } from '../answer/triprow.ts';
-import { exportOutcomes } from './outcomes.ts';
 import type { Env } from '../types.ts';
 import { DEVICE_IDLE_MS } from '../ops/sweeps.ts';
 import { mailName } from '../site/site.ts';
@@ -1064,7 +1063,6 @@ export async function exportAccount(db: D1Database, user: User, today: unknown =
       context: string | null;
       replyTo: string | null;
     }>();
-  const trips = await exportOutcomes(db, user.id);
   return {
     email: user.email,
     created: iso(row?.created),
@@ -1073,7 +1071,6 @@ export async function exportAccount(db: D1Database, user: User, today: unknown =
     emailAdded: iso(row?.emailAdded),
     askFrom: iso(row?.askFrom),
     profile,
-    ...trips,
     today: wellFormed(today),
     sessions: sessions.map((r) => ({
       kind: r.kind,

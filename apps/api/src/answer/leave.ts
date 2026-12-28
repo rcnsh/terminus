@@ -244,8 +244,8 @@ function firstBus(graph: Graph, svc: string, sa: ServiceBoard, fromMs: number, n
 function busToAimFor(leg: Leg, fits: Departure[], arriveBy: ArriveBy, risk?: CrowdRisk): { bus: Departure; note: string | null } {
   const last = fits[fits.length - 1];
   const crowd = crowdCheck(leg, last.latest, arriveBy, risk);
-  const earlier = (crowd.earlier || arriveBy.oneEarlier === true) && fits.length > 1;
-  const note = crowd.earlier && fits.length === 1 ? crowd.warnOnly : (crowd.note ?? (earlier ? m().oneEarlierNote : null));
+  const earlier = crowd.earlier && fits.length > 1;
+  const note = crowd.earlier && fits.length === 1 ? crowd.warnOnly : crowd.note;
   return { bus: earlier ? fits[fits.length - 2] : last, note };
 }
 

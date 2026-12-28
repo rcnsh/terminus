@@ -182,7 +182,6 @@ export interface ArriveBy {
   venueWalkS: number;
   walkByStopS?: Record<string, number>;
   fullBusMargin?: boolean;
-  oneEarlier?: boolean;
 }
 
 export interface Stop {

@@ -71,7 +71,7 @@ struct Main: View {
                     AnswerDetail(
                         answer: answer, busy: model.signalling, failed: model.answerError ?? model.error, undoShownFor: model.removed?.key,
                         old: model.isOld(answer, at: model.clock),
-                        onAction: model.signal, onChoice: model.choose, onStep: model.step
+                        onAction: model.signal, onStep: model.step
                     ).transition(.opacity.combined(with: .offset(y: 6)))
                 }
             }
