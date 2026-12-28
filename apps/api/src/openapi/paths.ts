@@ -2217,7 +2217,46 @@ export function paths(): Record<string, unknown> {
               analytics: {
                 type: ['object', 'null'],
                 description:
-                  'Answers and errors per day, the requests made with each API key per day and outcome (`keys`) and by route (`keyRoutes`), from Analytics Engine; null when it is not configured. `appErrorsUnlisted` adds up by platform the week’s crashes past the 25 in `appErrors`. `legacyUnlisted` adds up by kind the old-address requests past the 100 rows in `legacy`; its `last` is null when a listed row has that kind’s newest request.',
+                  'Answers and errors per day, the requests made with each API key per day and outcome (`keys`) and by route (`keyRoutes`), from Analytics Engine; null when it is not configured.',
+                properties: {
+                  error: { type: 'string', description: 'Why Analytics Engine could not be read; sent alone.' },
+                  crashTextsFailed: {
+                    type: 'boolean',
+                    description: 'True when the messages and stacks in `appErrors` could not be read, and are empty.',
+                  },
+                  appErrorsUnlisted: {
+                    type: 'array',
+                    description: 'The week’s crashes past the 25 in `appErrors`, added up by platform.',
+                    items: {
+                      type: 'object',
+                      required: ['platform', 'errors', 'n', 'fatal'],
+                      properties: {
+                        platform: { type: 'string' },
+                        errors: { type: 'integer', description: 'How many different crashes.' },
+                        n: { type: 'integer', description: 'How many reports.' },
+                        fatal: { type: 'integer', description: 'How many of the reports closed the app.' },
+                      },
+                    },
+                  },
+                  legacyUnlisted: {
+                    type: 'array',
+                    description: 'Requests to the old address and paths past the 100 rows in `legacy`, added up by kind.',
+                    items: {
+                      type: 'object',
+                      required: ['what', 'n', 'last'],
+                      properties: {
+                        what: { type: 'string', enum: ['address', 'path', 'outdated'] },
+                        n: { type: 'integer' },
+                        last: { type: 'string', description: 'When the newest of them came, in UTC.' },
+                      },
+                    },
+                  },
+                },
+                example: {
+                  crashTextsFailed: false,
+                  appErrorsUnlisted: [{ platform: 'android', errors: 3, n: 6, fatal: 2 }],
+                  legacyUnlisted: [{ what: 'path', n: 30, last: '2026-10-20 10:00:00' }],
+                },
               },
               database: {
                 type: 'object',

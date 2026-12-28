@@ -163,7 +163,7 @@ test('the week’s crashes past the 25 listed are added up by platform, without 
   ]);
 });
 
-test('each listed crash has the message and stack of its newest report, and its versions, however many crashes there are', async () => {
+test('each listed crash has the message and stack of its newest report, and its versions, however many crashes there are', async (t) => {
   const last = '2026-10-20 10:00:00';
   const all = Array.from({ length: 130 }, (_, i) => ({
     fingerprint: (1000 + i).toString(16),
@@ -189,8 +189,9 @@ test('each listed crash has the message and stack of its newest report, and its 
     asked.push(/ IN \((.*)\)/.exec(body)[1]);
     return textsOf(body);
   };
-  const { appErrors } = await analyticsOf(answer((body) => all.filter((e) => body.includes(`'${e.fingerprint}'`))));
+  const { appErrors, crashTextsFailed } = await analyticsOf(answer((body) => all.filter((e) => body.includes(`'${e.fingerprint}'`))));
   const listed = all.slice(0, 25);
+  assert.equal(crashTextsFailed, false);
   assert.deepEqual(
     appErrors.map((e) => [e.message, e.stack, e.n, e.versions.length]),
     listed.map((e) => [e.message, e.stack, Number(e.n), 30]),
@@ -200,7 +201,10 @@ test('each listed crash has the message and stack of its newest report, and its 
   const failing = answer(() => {
     throw new Error('Analytics Engine is busy');
   });
+  const said = [];
+  t.mock.method(console, 'error', (...a) => said.push(a));
   const without = await analyticsOf(failing);
+  assert.deepEqual([without.crashTextsFailed, said], [true, [['crash texts not read', 'Analytics Engine is busy']]]);
   assert.deepEqual(
     without.appErrors.map((e) => [e.message, e.stack, e.n, e.versions.length]),
     listed.map((e) => ['', '', Number(e.n), 30]),
@@ -217,34 +221,27 @@ test('each listed crash has the message and stack of its newest report, and its 
   ]);
 });
 
-test('the old ways in past the 100 rows listed are added up by kind, so none disappears', async () => {
+test('the old ways in past the 100 rows listed are added up by kind from the same read, so none disappears or is made up', async () => {
   const last = '2026-10-20 10:00:00';
   const rowsOf = (count) => [
     ...Array.from({ length: count }, (_, i) => ({ what: 'path', client: `android/${i}`, route: '/next', n: '10', last })),
     { what: 'address', client: 'browser', route: '/', n: '2', last },
   ];
+  const reads = [];
   const ask = (rows) => (body) => {
     if (!body.includes(`${COL.legacy.what} AS what`)) return [];
-    if (body.includes('AS client')) return rows;
-    return ['path', 'address'].map((what) => ({
-      what,
-      n: String(rows.filter((r) => r.what === what).reduce((t, r) => t + Number(r.n), 0)),
-      last: rows
-        .filter((r) => r.what === what)
-        .map((r) => r.last)
-        .sort()
-        .at(-1),
-    }));
+    reads.push(body);
+    return rows;
   };
-  const cut = await analyticsOf(ask(rowsOf(103)));
+  const rows = rowsOf(103);
+  rows[101].last = '2026-10-20 11:00:00';
+  const cut = await analyticsOf(ask(rows));
   assert.equal(cut.legacy.length, 100);
   assert.deepEqual(cut.legacyUnlisted, [
-    { what: 'path', n: 30, last: null },
+    { what: 'path', n: 30, last: '2026-10-20 11:00:00' },
     { what: 'address', n: 2, last },
   ]);
-  const later = rowsOf(103);
-  later[101].last = '2026-10-20 11:00:00';
-  assert.equal((await analyticsOf(ask(later))).legacyUnlisted[0].last, '2026-10-20 11:00:00', 'newer than every listed row');
+  assert.equal(reads.length, 1, 'a second read could count a request the first did not');
   const whole = await analyticsOf(ask(rowsOf(99)));
   assert.equal(whole.legacy.length, 100);
   assert.deepEqual(whole.legacyUnlisted, []);

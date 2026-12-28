@@ -216,6 +216,7 @@ const CRASHES_SHOWN = 25;
 const CRASH_ROWS = 10_000;
 const FINGERPRINT = /^[0-9a-f]{1,32}$/;
 const LEGACY_SHOWN = 100;
+const LEGACY_ROWS = 10_000;
 
 async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch): Promise<Record<string, unknown> | null> {
   if (!env.ANALYTICS_TOKEN || !env.CF_ACCOUNT_ID) return null;
@@ -235,7 +236,6 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
         appErrorVersions,
         appErrorTotals,
         legacy,
-        legacyTotals,
         settings,
         nextMs,
         keyUse,
@@ -268,9 +268,7 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
            GROUP BY fingerprint, platform, type ORDER BY n DESC LIMIT ${CRASH_ROWS}`),
         sql(`SELECT ${old.what} AS what, ${old.client} AS client, ${old.route} AS route, SUM(_sample_interval) AS n, max(timestamp) AS last FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '30' DAY AND ${old.kind} = 'legacy'
-           GROUP BY what, client, route ORDER BY n DESC LIMIT ${LEGACY_SHOWN + 1}`),
-        sql(`SELECT ${old.what} AS what, SUM(_sample_interval) AS n, max(timestamp) AS last FROM ${dataset}
-           WHERE timestamp > NOW() - INTERVAL '30' DAY AND ${old.kind} = 'legacy' GROUP BY what`),
+           GROUP BY what, client, route ORDER BY n DESC LIMIT ${LEGACY_ROWS}`),
         sql(`SELECT ${set.day} AS day, ${set.setting} AS setting, ${set.value} AS value, max(${set.n}) AS n, max(${set.of}) AS of FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '31' DAY AND ${set.kind} = 'settings' GROUP BY day, setting, value ORDER BY day`),
         sql(`SELECT quantileExactWeighted(0.5)(${next.tookMs}, _sample_interval) AS p50,
@@ -290,12 +288,16 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
     const crashes = undismissed(appErrorTotals, dismissed);
     const listed = crashes.slice(0, CRASHES_SHOWN);
     const prints = listed.map((e) => String(e.fingerprint)).filter((f) => FINGERPRINT.test(f));
+    let crashTextsFailed = false;
     const texts = prints.length
       ? await sql(`SELECT ${crash.fingerprint} AS fingerprint, argMax(${crash.message}, timestamp) AS message, argMax(${crash.stack}, timestamp) AS stack FROM ${dataset}
            WHERE timestamp > NOW() - INTERVAL '7' DAY AND ${crash.kind} = 'apperror' AND ${crash.fingerprint} IN ('${prints.join("', '")}')
-           GROUP BY fingerprint`).catch(() => [])
+           GROUP BY fingerprint`).catch((err) => {
+          crashTextsFailed = true;
+          console.error('crash texts not read', err instanceof Error ? err.message : String(err));
+          return [];
+        })
       : [];
-    const oldWays = legacy.slice(0, LEGACY_SHOWN);
     return {
       daily,
       quality,
@@ -303,9 +305,10 @@ async function analyticsStats(env: Env, nowMs: number, fetchImpl: typeof fetch):
       timelapse,
       active,
       appErrors: listed.map((e) => crashDetails(e, texts, appErrorVersions)),
+      crashTextsFailed,
       appErrorsUnlisted: crashesByPlatform(crashes.slice(CRASHES_SHOWN)),
-      legacy: oldWays,
-      legacyUnlisted: legacy.length > LEGACY_SHOWN ? unlistedLegacy(legacyTotals, oldWays) : [],
+      legacy: legacy.slice(0, LEGACY_SHOWN),
+      legacyUnlisted: unlistedLegacy(legacy.slice(LEGACY_SHOWN)),
       settings,
       next: nextTook(nextMs),
       keys: keyUse,
@@ -358,18 +361,17 @@ function crashesByPlatform(crashes: Record<string, unknown>[]): { platform: stri
   return [...out.values()];
 }
 
-function unlistedLegacy(
-  totals: Record<string, unknown>[],
-  listed: Record<string, unknown>[],
-): { what: string; n: number; last: string | null }[] {
-  return totals
-    .map((t) => {
-      const shown = listed.filter((r) => r.what === t.what);
-      const n = Number(t.n) - shown.reduce((sum, r) => sum + Number(r.n), 0);
-      const newer = shown.every((r) => aeTime(r.last) < aeTime(t.last));
-      return { what: String(t.what), n, last: newer ? String(t.last) : null };
-    })
-    .filter((r) => r.n > 0);
+function unlistedLegacy(rows: Record<string, unknown>[]): { what: string; n: number; last: string }[] {
+  const out = new Map<string, { what: string; n: number; last: string }>();
+  for (const r of rows) {
+    const what = String(r.what);
+    const last = String(r.last);
+    const rest = out.get(what) ?? { what, n: 0, last };
+    rest.n += Number(r.n);
+    if (aeTime(last) > aeTime(rest.last)) rest.last = last;
+    out.set(what, rest);
+  }
+  return [...out.values()];
 }
 
 const DISMISSED_KEY = 'config:crashes:dismissed';
