@@ -739,6 +739,9 @@ test('crash totals cover the errors past the 25 listed, and an older server’s 
 
   const allDismissed = drawn(Crashes, { analytics: { daily: [], appErrors: [], appErrorsUnlisted } });
   assert.match(allDismissed.root.textContent, /Refresh to list the rest\./);
+  const top = (appErrorsUnlisted) => drawn(Overview, { analytics: { daily: [], appErrors: [], appErrorsUnlisted } }).root.textContent;
+  assert.match(top(appErrorsUnlisted), /Top crashes this week.*Refresh to list the rest\./s);
+  assert.match(top([]), /Top crashes this week.*No reports this week\./s);
 });
 
 test('the Overview says the NUS feed was down, not that a cron step failed', () => {

@@ -280,7 +280,7 @@ export function Overview({ s, d }) {
                   </a></li>`,
                 )}
               </ul>`
-              : html`<${Empty}>No reports this week.<//>`
+              : html`<${Empty}>${d.crashReports ? 'Refresh to list the rest.' : 'No reports this week.'}<//>`
         }
       <//>
     </div>
