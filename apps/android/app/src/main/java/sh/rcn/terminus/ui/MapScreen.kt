@@ -269,6 +269,7 @@ internal fun creditLift(height: Int, top: Int, inset: Int, sheet: Int, room: Int
     (sheet - inset).coerceIn(0, (height - top - inset - room).coerceAtLeast(0))
 
 private val CREDIT_ROOM = 56.dp
+private val STACKED_ROOM = 88.dp
 private val CREDIT_BESIDE_LOGO = 280.dp
 
 private class MapCover(framing: MutableState<String?>) {
@@ -827,7 +828,7 @@ private fun CampusMapView(
                     .padding(MapOverlay.Spacing)
             ) {
                 val stacked = maxWidth < CREDIT_BESIDE_LOGO
-                val room = with(density) { CREDIT_ROOM.roundToPx() }
+                val room = with(density) { (if (stacked) STACKED_ROOM else CREDIT_ROOM).roundToPx() }
                 val lift by
                     animateIntAsState(
                         creditLift(cover.height, cover.top, cover.inset, cover.sheet, room),

@@ -777,6 +777,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         forgetFailedPair()
         if (dayJobLang != L.header()) dayJob?.cancel()
         load(restart = true, waiting = false)
+        nearbyAnsweredAt = null
         if (nearbyOpen) loadNearby(restart = true, waiting = false)
         if (_state.value.target != Target.Plan) loadDay()
         if (_state.value.destinations.isNotEmpty() || destinationsLoad.loading) loadDestinations()

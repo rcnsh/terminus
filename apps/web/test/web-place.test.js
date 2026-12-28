@@ -273,7 +273,7 @@ const offlineWith = async (more) => {
 
 test('offline, a class with no leave-by has its time and name, and nothing about leaving', async () => {
   const plan = await offlineWith({ leave: null, line: null });
-  assert.equal(plan.querySelector('.where').textContent, '10:00');
+  assert.equal(plan.querySelector('.where').textContent, 'starts 10:00');
   assert.equal(plan.querySelector('.big').textContent, 'GEA1000 @ UTown');
   assert.doesNotMatch(plan.textContent, /leave/i);
 });

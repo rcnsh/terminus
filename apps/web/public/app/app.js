@@ -1585,7 +1585,7 @@ function OfflineCard({ item, step, label }) {
   }
   if (step === 'home' || step === 'noLeave' || step === 'onBus') {
     const at = clock(item.startsAt);
-    const when = step === 'onBus' ? t('starts {0}', at) : at;
+    const when = step === 'home' ? at : t('starts {0}', at);
     const line = step === 'onBus' && item.line;
     return html`
       <div class="widget offline-plan">
