@@ -41,8 +41,8 @@ differs from `swift test list` fails the run. [CI](../../docs/guides/testing.md)
 uses plain SwiftPM tests and also builds arm64 Release.
 
 [AppData](Sources/Terminus/AppData.swift) recognises the real app by
-bundle ID or executable name. Tests get temporary files, settings and
-a separate keychain identity. Always use `AppData.settings`. Concurrent
+bundle ID or executable name. Tests get temporary files, settings in
+memory and a separate keychain identity. Always use `AppData.settings`. Concurrent
 tests can overwrite one another through `UserDefaults.standard`.
 [AppDataTests](Tests/TerminusTests/AppDataTests.swift) checks that rule
 and protects marker files in a test home. Unset `TERMINUS_API_BASE`
