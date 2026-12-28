@@ -60,6 +60,7 @@ func aReleasedAppKeepsItsTokenWhereItAlwaysWas(site: String, beta: Bool, folder:
 }
 
 @Test func choosingAnotherServerInTheMenuChangesWhoseTokenIsUsed() {
+    _ = Api.base
     let was = Servers.current
     defer { Servers.keep(was) }
     let folders = Servers.choices.map { base in
