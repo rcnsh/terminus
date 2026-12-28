@@ -756,9 +756,9 @@ export async function authenticate(
       db.batch([
         db
           .prepare(
-            'UPDATE sessions SET last_seen = ?, platform = CASE WHEN ? IS NOT NULL THEN ? ELSE COALESCE(platform, ?) END, client = COALESCE(?, client) WHERE token_hash = ?',
+            'UPDATE sessions SET last_seen = ?, platform = CASE WHEN ? IS NOT NULL THEN ? ELSE platform END, client = COALESCE(?, client) WHERE token_hash = ?',
           )
-          .bind(nowMs, client.client, client.platform, client.platform, client.client, hash),
+          .bind(nowMs, client.client, client.platform, client.client, hash),
         db.prepare('UPDATE users SET last_seen = ? WHERE id = ?').bind(nowMs, row.id),
       ]);
     const touch = ctx ? inBackground(touchBoth) : touchBoth();
