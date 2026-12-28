@@ -104,6 +104,16 @@ function save(name, text) {
   console.log(`licences/${name}: ${readFileSync(file).length} bytes`);
 }
 
+export function maplibreTags() {
+  const pin = (path, line) => line.exec(readFileSync(join(ROOT, path), 'utf8'))[1];
+  return {
+    iphone: `ios-v${pin('apps/ios/scripts/fetch-maplibre.sh', /^VERSION=(\S+)/m)}`,
+    mac: pin('scripts/vendor/vendor-maplibre-mac.sh', /^TAG=(\S+)/m),
+  };
+}
+
+export const distinct = (texts) => [...new Set(texts.map((text) => text.trim()))].join(RULE);
+
 async function main() {
   const read = (name) => JSON.parse(readFileSync(join(OUT, name), 'utf8'));
   const android = read('android/licences-app.json');
@@ -125,8 +135,9 @@ async function main() {
   const bundled = (name) => unzip(aar, `META-INF/licenses/maplibre-native-c/${name}`).toString();
   const github = (path) => web(`https://raw.githubusercontent.com/${path}`);
 
-  const maplibre = /^VERSION=(\S+)/m.exec(readFileSync(join(ROOT, 'apps/ios/scripts/fetch-maplibre.sh'), 'utf8'))[1];
-  const apple = (await github(`maplibre/maplibre-native/ios-v${maplibre}/platform/ios/LICENSE.md`)).split(/^={20,}$/m);
+  const tags = maplibreTags();
+  const cores = await Promise.all(Object.values(tags).map((tag) => github(`maplibre/maplibre-native/${tag}/LICENSES.core.md`)));
+  const apple = (await github(`maplibre/maplibre-native/${tags.iphone}/platform/ios/LICENSE.md`)).split(/^={20,}$/m);
   const portion = (name) => {
     const found = apple.find((section) => section.includes(`uses portions of ${name}.`));
     if (!found) throw new Error(`MapLibre's iOS notices no longer name ${name}`);
@@ -136,7 +147,7 @@ async function main() {
 
   save(
     'shared/maplibre-native.txt',
-    unmarked(bundled('maplibre-native.md')) +
+    unmarked(distinct([...cores, bundled('maplibre-native.md')])) +
       RULE +
       named([
         ['MapLibre Tile Spec', bundled('maplibre-tile-spec-mit.txt')],
@@ -147,7 +158,7 @@ async function main() {
           'SMCalloutView',
           portion('SMCalloutView') +
             '\n\n' +
-            (await github(`maplibre/maplibre-native/ios-v${maplibre}/platform/ios/vendor/SMCalloutView/LICENSE`)),
+            (await github(`maplibre/maplibre-native/${tags.iphone}/platform/ios/vendor/SMCalloutView/LICENSE`)),
         ],
       ]),
   );

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { htmlText, onceEach, reflow, requoted } from '../../../scripts/vendor/vendor-licences.mjs';
+import { distinct, htmlText, maplibreTags, onceEach, reflow, requoted } from '../../../scripts/vendor/vendor-licences.mjs';
 
 const ROOT = new URL('../../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, ROOT), 'utf8');
@@ -58,6 +58,14 @@ test('each licence but the bare Apache one names who holds the copyright', () =>
       if (file !== 'apache-2.0.txt') assert.match(read(`licences/${dir}/${file}`), /copyright (\(c\) )?\d{4}/i, file);
     }
   }
+});
+
+test('the MapLibre notices come from the release each Apple app ships', () => {
+  const { iphone, mac } = maplibreTags();
+  assert.match(iphone, /^ios-v\d+\.\d+\.\d+$/);
+  assert.match(mac, /^ios-v\d+\.\d+\.\d+$/);
+  assert.equal(distinct(['a', 'a\n']), 'a');
+  assert.match(distinct(['a', 'b']), /^a\n[^]*\nb$/);
 });
 
 test('every app shows the notices for the code inside each MapLibre build', () => {
