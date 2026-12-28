@@ -262,7 +262,9 @@ private struct SettingsPageView: View {
             case .account: SettingsAccountPane(model: model)
             case .feedback: SettingsFeedbackPane(model: model)
             case .about: SettingsAboutPane(model: model)
-            case .licences: SettingsLicencesPane()
+            case .sources: SettingsSourcesPane()
+            case .licences: SettingsLicencesPane(model: model)
+            case .licence(let entry): SettingsLicencePane(entry: entry)
             }
         }
         .onDisappear { model.leftPage() }

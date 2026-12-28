@@ -2,7 +2,8 @@ import SwiftUI
 import WidgetKit
 
 enum SettingsPage: Hashable {
-    case trips, timetable, favourites, notifications, language, appearance, devices, account, feedback, about, licences
+    case trips, timetable, favourites, notifications, language, appearance, devices, account, feedback, about, sources, licences
+    case licence(Licence)
 
     var title: String {
         switch self {
@@ -16,7 +17,9 @@ enum SettingsPage: Hashable {
         case .account: L("Account")
         case .feedback: L("Send feedback")
         case .about: L("About")
+        case .sources: L("Data sources")
         case .licences: L("Licences")
+        case .licence(let entry): entry.name
         }
     }
 }

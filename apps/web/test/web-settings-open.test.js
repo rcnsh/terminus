@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import SETUP from '../../../fixtures/setup/profile.json' with { type: 'json' };
 import { CAMPUS } from './_campus.mjs';
-import { $, fakePlace, openApp } from './_app.mjs';
+import { $, drawn, fakePlace, openApp } from './_app.mjs';
+import { pass } from './_clock.mjs';
 
 const HELD = { version: 1, ...SETUP, lang: 'en', places: [{ key: 'gym', label: 'Gym', to: 'UTOWN' }] };
 const ELSEWHERE = { ...HELD, version: 2, places: [{ key: 'lab', label: 'Lab', to: 'COM3' }] };
@@ -59,4 +60,70 @@ test('with none held, the first opening loads it, once, and waits', async () => 
   await asks(app, PROFILE_PATH)[0].answer(HELD);
   assert.match(favourites(), /Gym/);
   assert.equal(asks(app, PROFILE_PATH).length, 1);
+});
+
+test('Data sources opens over About, and Back returns to About, then to the list', async (t) => {
+  const app = await open('settings');
+  const moved = [];
+  t.mock.method(Element.prototype, 'animate', function () {
+    moved.push(this.className);
+    return { finished: Promise.resolve(), finish() {} };
+  });
+  await campusKnown(app);
+  await asks(app, PROFILE_PATH)[0].answer(HELD);
+  const shown = () =>
+    [...document.querySelectorAll('#tab-settings .settings-page:not(.leaving)')].find((n) => !n.hidden)?.dataset.page ?? null;
+  const press = async (node) => {
+    node.click();
+    dispatchEvent(new Event('hashchange'));
+    await pass(400);
+    await drawn();
+  };
+  await press($('#tab-settings .settings-foot a[href="#settings/about"]'));
+  assert.equal(shown(), 'about');
+  await press($('#tab-settings [data-page="about"] a[href="#settings/sources"]'));
+  assert.equal(shown(), 'sources');
+  history.replaceState(null, '');
+  moved.length = 0;
+  await press($('#tab-settings [data-page="sources"] .page-back'));
+  assert.equal(shown(), 'about');
+  assert.deepEqual(moved, ['settings-page leaving back', 'settings-page']);
+  history.replaceState(null, '');
+  await press($('#tab-settings [data-page="about"] .page-back'));
+  assert.equal(shown(), null);
+});
+
+test('leaving Data sources for the list puts the focus on About', async (t) => {
+  const app = await open('settings');
+  t.mock.method(Element.prototype, 'animate', () => ({ finished: Promise.resolve(), finish() {} }));
+  await campusKnown(app);
+  await asks(app, PROFILE_PATH)[0].answer(HELD);
+  for (const hash of ['#settings/sources', '#settings']) {
+    location.hash = hash;
+    dispatchEvent(new Event('hashchange'));
+    await pass(400);
+    await drawn();
+  }
+  assert.equal(document.activeElement?.getAttribute('href'), '#settings/about');
+});
+
+test('Back from a page opened beside others goes to the list, not through them', async (t) => {
+  const app = await open('settings');
+  t.mock.method(Element.prototype, 'animate', () => ({ finished: Promise.resolve(), finish() {} }));
+  await campusKnown(app);
+  await asks(app, PROFILE_PATH)[0].answer(HELD);
+  const settle = async () => {
+    dispatchEvent(new Event('hashchange'));
+    await pass(400);
+    await drawn();
+  };
+  for (const page of ['timetable', 'language']) {
+    $(`#tab-settings .settings-side button[data-page="${page}"]`).click();
+    await settle();
+  }
+  const back = t.mock.method(history, 'back', () => {});
+  $('#tab-settings [data-page="language"] .page-back').click();
+  await settle();
+  assert.equal(back.mock.callCount(), 0);
+  assert.equal(location.hash, '#settings');
 });

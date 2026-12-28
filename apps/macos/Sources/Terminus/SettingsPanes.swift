@@ -379,6 +379,8 @@ struct AboutPane: View {
     private let version = Api.version ?? "dev"
     @State private var developer = Servers.menuShown
     @State private var clicks = 0
+    @State private var showSources = false
+    @State private var showLicences = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -386,9 +388,8 @@ struct AboutPane: View {
                 .fixedSize(horizontal: false, vertical: true)
             Hint(
                 L(
-                    "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA's for public buses. Walking routes and the map use data from OpenStreetMap contributors."
+                    "terminus is an independent student project, not affiliated with NUS. Bus times come from NUS's shuttle feed, and LTA DataMall's for public buses. Walking routes and the map use data from OpenStreetMap contributors."
                 ))
-            Hint(L("Use terminus in line with the NUS Acceptable Use Policy for IT Resources."))
             Hint(L("Version %@", version))
                 .onTapGesture {
                     guard !developer else { return }
@@ -402,11 +403,12 @@ struct AboutPane: View {
                 link(L("Get the apps"), "\(Api.linkBase)/")
                 link(L("Status"), "\(Api.linkBase)/status")
                 link(L("Privacy"), "\(Api.linkBase)/privacy")
-                link(L("API docs"), "\(Api.linkBase)/docs")
                 link(L("Source code"), "https://github.com/rcnsh/terminus")
-                link(L("Map data"), "https://www.openstreetmap.org/copyright")
-                link(L("NUS Acceptable Use Policy"), "https://nus.edu.sg/registrar/docs/info/registration-guides/aup-form.pdf")
+                Button(L("Data sources")) { showSources = true }
+                Button(L("Licences")) { showLicences = true }
             }
+            .sheet(isPresented: $showSources) { DataSourcesSheet() }
+            .sheet(isPresented: $showLicences) { LicencesSheet() }
             if developer {
                 if Servers.choices.count > 1 { ServerSection() }
                 DiagnosticsSection(app: app)

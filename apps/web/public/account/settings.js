@@ -29,6 +29,7 @@ const ICONS = {
 };
 const CHEVRON = '<path d="m9 6 6 6-6 6" />';
 const FOOT = ['about'];
+const PARENT = { sources: 'about' };
 const TITLES = {
   trips: t('Your trips'),
   timetable: t('Timetable'),
@@ -39,6 +40,7 @@ const TITLES = {
   appearance: t('Appearance'),
   account: t('Account'),
   about: t('About'),
+  sources: t('Data sources'),
   feedback: t('Send feedback'),
 };
 
@@ -93,7 +95,7 @@ export function Settings({
   onAddEmail = addEmailFromApp,
   onSignOut = signOut,
 }) {
-  const { About, Account, Appearance, Devices, Feedback, Favourites, Language, Page, Timetable, Trips } = pages;
+  const { About, Account, Appearance, Devices, Feedback, Favourites, Language, Page, Sources, Timetable, Trips } = pages;
   const p = useStore(profile);
   const devices = useStore(pages.deviceCount);
   const { needsReimport } = pages.useTerm(me);
@@ -106,7 +108,7 @@ export function Settings({
   const listHash = inApp ? '#settings' : '';
   const pageHash = inApp ? '#settings/' : '#';
   const groups = GROUPS.map((g) => g.filter((x) => x !== 'notifications' || Notify));
-  const ids = ['account', ...groups.flat(), ...FOOT];
+  const ids = ['account', ...groups.flat(), ...FOOT, ...Object.keys(PARENT)];
 
   useEffect(() => {
     const mine = window.i18n?.followAccount(profile.get().lang ?? 'auto');
@@ -136,7 +138,7 @@ export function Settings({
   const rows = useRef({}).current;
   const [view, setView] = useState({ shown: want, leaving: null });
   const listScroll = useRef(0);
-  const pushed = useRef(false);
+  const aboveScroll = useRef(0);
   const sliding = useRef([]);
   const swipedTo = useRef(0);
 
@@ -151,10 +153,12 @@ export function Settings({
       if (want) focusSoon(() => document.getElementById(`page-${want}`));
       return;
     }
-    if (want) listScroll.current = from;
-    const to = want ? 0 : listScroll.current;
+    const up = Boolean(prev) && PARENT[prev] === want;
+    if (!prev) listScroll.current = from;
+    if (prev && PARENT[want] === prev) aboveScroll.current = from;
+    const to = up ? aboveScroll.current : want ? 0 : listScroll.current;
     const onScreen = !root.current?.closest('[hidden]') && document.visibilityState === 'visible';
-    const leaving = onScreen ? { node: want ? 'side' : prev, forward: Boolean(want), shift: to - from, to, prev } : null;
+    const leaving = onScreen ? { node: prev ?? 'side', forward: Boolean(want) && !up, shift: to - from, to, prev } : null;
     setView({ shown: want, leaving });
     if (!leaving) window.scrollTo(0, to);
   }, [want, elsewhere, wide]);
@@ -190,18 +194,19 @@ export function Settings({
     sliding.current = [a, b];
     a.finished.catch(() => {}).finally(() => setView((v) => (v.leaving === l ? { ...v, leaving: null } : v)));
     if (view.shown) document.getElementById(`page-${view.shown}`)?.focus({ preventScroll: true });
-    else rows[l.prev]?.focus({ preventScroll: true });
+    else rows[PARENT[l.prev] ?? l.prev]?.focus({ preventScroll: true });
   }, [view]);
 
   const openPage = (x) => {
-    pushed.current = true;
     location.hash = pageHash + x;
+    history.replaceState({ ...history.state, fromAbove: view.shown === (PARENT[x] ?? null) }, '');
   };
 
   const closePage = () => {
-    if (pushed.current) {
-      pushed.current = false;
+    if (history.state?.fromAbove) {
       history.back();
+    } else if (PARENT[view.shown]) {
+      location.hash = pageHash + PARENT[view.shown];
     } else if (listHash) {
       location.hash = listHash;
     } else {
@@ -328,7 +333,7 @@ export function Settings({
                 href=${pageHash + id}
                 key=${id}
                 ref=${(n) => (rows[id] = n)}
-                aria-current=${shown === id ? 'page' : undefined}
+                aria-current=${(PARENT[shown] ?? shown) === id ? 'page' : undefined}
                 onClick=${(e) => {
                   e.preventDefault();
                   if (shown !== id) openPage(id);
@@ -349,7 +354,8 @@ export function Settings({
         ${page('language', html`<${Language} />`)}
         ${page('appearance', html`<${Appearance} />`)}
         ${page('account', html`<${Account} me=${me} inApp=${inApp} onAddEmail=${onAddEmail} onSignOut=${onSignOut} />`)}
-        ${page('about', html`<${About} />`)}
+        ${page('about', html`<${About} sourcesHref=${`${pageHash}sources`} onSources=${() => openPage('sources')} />`)}
+        ${page('sources', html`<${Sources} />`)}
         ${page('feedback', html`<${Feedback} me=${me} onAddEmail=${onAddEmail} />`)}
       </div>
       ${rail && html`<aside class="settings-rail">${side}</aside>`}
