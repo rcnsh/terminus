@@ -168,9 +168,29 @@ private let (first, second) = ("first-token", "second-token")
         await FakeServer.quiet()
         XCTAssertEqual(stops.pins, ["COM3", "PGP", "UTOWN"])
         FakeServer.reply(save, profile(pins: ["COM3", "PGP", "UTOWN"], "a3"))
+        FakeServer.reply(FakeServer.profile, profile(pins: ["COM3", "PGP", "UTOWN"], "a3"))
         FakeServer.release(save)
         await FakeServer.quiet()
         XCTAssertEqual(stops.pins, ["COM3", "PGP", "UTOWN"])
+    }
+
+    func testTheReplyToAnEarlierPinArrivingLastDoesNotUndoTheNext() async {
+        let save = "PUT /api/me/profile"
+        await stops.loadProfile()
+        FakeServer.hold(save)
+        defer { FakeServer.release(save) }
+        stops.togglePin("PGP")
+        await FakeServer.until("the first is sent") { FakeServer.waiting(save) == 1 }
+        stops.togglePin("UTOWN")
+        await FakeServer.until("the second is sent") { FakeServer.waiting(save) == 2 }
+        FakeServer.reply(FakeServer.profile, profile(pins: ["COM3", "PGP", "UTOWN", "KR"], "a3"))
+        FakeServer.reply(save, profile(pins: ["COM3", "PGP", "UTOWN", "KR"], "a3"))
+        FakeServer.release(save, nth: 1)
+        await FakeServer.quiet()
+        FakeServer.reply(save, profile(pins: ["COM3", "PGP"], "a2"))
+        FakeServer.release(save)
+        await FakeServer.quiet()
+        XCTAssertEqual(stops.pins, ["COM3", "PGP", "UTOWN", "KR"], "with the pin another device added")
     }
 
     func testALineIsUnavailableOnlyWhenTheServerDoesNotKnowIt() async {

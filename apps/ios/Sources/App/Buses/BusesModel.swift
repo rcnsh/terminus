@@ -213,8 +213,10 @@ final class BusesModel {
                     p["pinnedStops"] = BusPins.set(saved, code, on: on, max: limit)
                 }
                 guard current(s) else { return }
+                let alone = pinEdits == mine && pinSaves == [mine]
                 pinSaved(mine)
-                apply(saved, pins: pinSaves.isEmpty)
+                apply(saved, pins: alone)
+                if !alone, pinSaves.isEmpty { await loadProfile() }
             } catch {
                 guard current(s) else { return }
                 pinSaved(mine)
