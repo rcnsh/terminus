@@ -93,6 +93,19 @@ test('Data sources opens over About, and Back returns to About, then to the list
   assert.equal(shown(), null);
 });
 
+test('About gives the address to write to', async () => {
+  const app = await open('settings');
+  await campusKnown(app);
+  await asks(app, PROFILE_PATH)[0].answer(HELD);
+  location.hash = '#settings/about';
+  dispatchEvent(new Event('hashchange'));
+  await pass(400);
+  await drawn();
+  const contact = $('#tab-settings [data-page="about"] a[href="mailto:support@terminus.run"]');
+  assert.equal(contact.querySelector('.row-title').textContent, 'Contact');
+  assert.equal(contact.querySelector('.row-sum').textContent, 'support@terminus.run');
+});
+
 test('leaving Data sources for the list puts the focus on About', async (t) => {
   const app = await open('settings');
   t.mock.method(Element.prototype, 'animate', () => ({ finished: Promise.resolve(), finish() {} }));

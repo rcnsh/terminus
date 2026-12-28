@@ -1400,6 +1400,7 @@ const ABOUT_LINKS = () => [
   { title: t('Status'), href: '/status' },
   { title: t('Privacy'), href: '/privacy' },
   { title: t('Source code'), href: 'https://github.com/rcnsh/terminus' },
+  { title: t('Contact'), what: 'support@terminus.run', href: 'mailto:support@terminus.run' },
 ];
 
 const SOURCES = () => [
@@ -1444,10 +1445,10 @@ export function About({ sourcesHref, onSources }) {
       <section class="trips-group">
         <h3 class="eyebrow" id="about-links">${t('More')}</h3>
         <nav class="settings-list card about-links" aria-labelledby="about-links">
-          ${ABOUT_LINKS().map(({ title, href }) => {
-            const away = href.startsWith('https:');
+          ${ABOUT_LINKS().map(({ title, what, href }) => {
+            const away = !href.startsWith('/');
             return html`<a class="settings-row" href=${href} key=${href} rel=${away ? 'noopener' : undefined}>
-              <span class="row-text"><span class="row-title">${title}</span></span>
+              <span class="row-text"><span class="row-title">${title}</span>${what && html`<span class="row-sum">${what}</span>`}</span>
               <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d=${away ? AWAY : DEEPER} /></svg>
             </a>`;
           })}

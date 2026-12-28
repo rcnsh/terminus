@@ -440,6 +440,7 @@ window.TERMINUS_ZH = {
     'terminus 根据你的 NUSMods 课表，告诉你该搭哪一班 NUS 校园巴士、在哪个车站搭，以及什么时候出发。',
   'Get the apps': '下载应用',
   'Source code': '源代码',
+  'Contact': '联系我们',
   'Enter a name': '请输入名称',
   'Enter the walk as a whole number from {0} to {1}.': '请输入 {0} 到 {1} 之间的整数分钟。',
   'What was wrong?': '哪里不对？',

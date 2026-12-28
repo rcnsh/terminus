@@ -5,6 +5,9 @@ struct Api: Sendable {
     static let site = Bundle.main.object(forInfoDictionaryKey: "TerminusSite") as? String ?? stableSite
     static var siteHost: String { site.replacingOccurrences(of: "https://", with: "") }
     static let linkBase = site
+    static let support = "support@terminus.run"
+    static let appStore = "https://apps.apple.com/app/id6825759345"
+    static func updateLink(bundle: String?) -> String { bundle == "sh.rcn.terminus" ? appStore : site }
     static var isBeta: Bool { site != stableSite }
     static var base: String {
         let dev = devOverride("TERMINUS_API_BASE")

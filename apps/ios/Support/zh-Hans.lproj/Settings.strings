@@ -156,6 +156,9 @@
 "Signs in terminus on your Apple Watch to this account. It works without your phone after that." = "让 Apple Watch 上的 terminus 登录这个账户。之后不带手机也能用。";
 "So we can reply." = "方便我们回复你。";
 "Source code" = "源代码";
+"Contact" = "联系我们";
+"Opens your email app" = "在邮件应用中打开";
+"Email address copied" = "邮箱地址已复制";
 "Starts" = "开始";
 "Status" = "状态";
 "Stop for %@" = "%@ 的车站";

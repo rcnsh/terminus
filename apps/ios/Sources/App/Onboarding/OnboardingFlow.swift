@@ -299,7 +299,11 @@ private struct SetupAccountFailed: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .announced(failure.text)
                 .accessibilityIdentifier("setup.accountFailed")
-            if !failure.outdated {
+            if failure.outdated {
+                Button(L("Update")) { openInSafari(Api.updateLink(bundle: Bundle.main.bundleIdentifier)) }
+                    .buttonStyle(ChipButtonStyle(filled: true))
+                    .accessibilityIdentifier("setup.update")
+            } else {
                 Button(L("Try again")) { Task { await model.haveAccount() } }
                     .buttonStyle(ChipButtonStyle(filled: true))
                     .accessibilityIdentifier("setup.tryAgain")

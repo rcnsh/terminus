@@ -311,6 +311,18 @@ internal fun Context.openWeb(url: String) {
     }
 }
 
+internal fun Context.openEmail(address: String) {
+    try {
+        startActivity(Intent(Intent.ACTION_SENDTO, "mailto:$address".toUri()))
+    } catch (_: android.content.ActivityNotFoundException) {
+        getSystemService(android.content.ClipboardManager::class.java)
+            ?.setPrimaryClip(android.content.ClipData.newPlainText("terminus", address))
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+            android.widget.Toast.makeText(this, sh.rcn.terminus.L.s(R.string.email_copied), android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
 internal fun Context.openUpdate() {
     if (installedFromPlay(this)) {
         val market = Intent(Intent.ACTION_VIEW, "market://details?id=$packageName".toUri())
