@@ -80,13 +80,15 @@ stamp is in Singapore time. A zoned one can look like
 `2026-10-22T09:58:41+08:00`. Asking more often than the 15-second cache
 allows would mostly buy the same reading.
 
+A time can also stand still while its bus is elsewhere. On 19 October 2026
+the feed held a D2 at about three minutes from PGP for many reads while the
+bus was half a lap away. It came 25 to 30 minutes later.
+
 ## Guest access and changes of version
 
 NUS retired NextBus on 29 May 2026. On 5 September uNivUS moved away
 from direct ConnectX calls. The old `fms.connectx.com.sg/apiy/NUSETA`
 path with `nextbus_token2` returned `{"result":false,"error":4}`.
-The [redacted widget fixture](../../apps/api/test/fixtures/buswidget-init.json)
-belongs to the retired flow.
 
 The following exchange was confirmed on 28 September 2026 with uNivUS
 2.59.2 (Android build 140). These are field names only. Never put

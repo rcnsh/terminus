@@ -15,9 +15,8 @@ const asServed = (body) => ({
   ...body,
   home: body.home && { stops: body.home.stops, residence: homeResidence(body.home.stops, body.home.residence) },
 });
-const asServedBefore = (body) => ({ ...body, home: body.home && { stops: body.home.stops } });
 
-async function open(home, { serves = asServed, part, campus = CAMPUS }) {
+async function open(home, { part, campus = CAMPUS }) {
   const { load } = visit('https://terminus.run/account/', '<main id="root"></main>');
   const puts = [];
   globalThis.fetch = (path, init = {}) =>
@@ -26,7 +25,7 @@ async function open(home, { serves = asServed, part, campus = CAMPUS }) {
       const put = { body: JSON.parse(init.body), done: false };
       put.answer = async () => {
         put.done = true;
-        ok(Response.json(serves(put.body), { headers: { etag: `"${puts.length + 1}"` } }));
+        ok(Response.json(asServed(put.body), { headers: { etag: `"${puts.length + 1}"` } }));
         await drawn();
       };
       puts.push(put);
@@ -210,24 +209,6 @@ test('Settings: a stop chosen by hand that is a residence’s own shows as that 
   assert.equal(shown(s), 'KENT-VALE');
 });
 
-test('Settings: a profile with no residence in it shows the first residence with its stops, as before', async () => {
-  for (const [stops, code] of [
-    [['UTOWN'], 'UTR'],
-    [['BIZ2', 'HSSML-OPP'], 'KRH'],
-    [['PGP', 'PGPR'], 'PGP'],
-    [['PGP'], 'KEVII'],
-    [['KR-MRT'], ''],
-    [['PGPR'], ''],
-  ]) {
-    assert.equal(shown(await settings({ stops }, { serves: asServedBefore })), code, stops.join());
-  }
-  const s = await settings({ stops: ['PGPR', 'PGP'] }, { serves: asServedBefore });
-  await s.choose(s.$('#residence'), 'TEMBUSU');
-  assert.equal(shown(s), 'TEMBUSU');
-  await s.answered();
-  assert.equal(shown(s), 'UTR', 'a server that keeps no residence still shows the first');
-});
-
 test('Settings: a residence the campus list no longer has shows as none', async () => {
   const s = await settings({ stops: ['UTOWN'], residence: 'GONE-HALL' });
   assert.deepEqual([shown(s), s.$('#home-1').value], ['', 'UTOWN']);
@@ -326,13 +307,6 @@ test('setup opens on the residence the profile names', async () => {
   assert.deepEqual((await setup(homeOf('SHEARES'))).chosen(), ['Sheares Hall']);
   assert.deepEqual((await setup(homeOf('UTR'))).chosen(), ['UTown Residence']);
   assert.deepEqual((await setup({ stops: ['KR-MRT'], residence: null })).chosen(), ['Off campus']);
-});
-
-test('setup: a profile with no residence in it opens as before, on the first residence with its first stop', async () => {
-  assert.deepEqual((await setup({ stops: ['UTOWN'] })).chosen(), ['UTown Residence']);
-  assert.deepEqual((await setup({ stops: ['HSSML-OPP', 'BIZ2'] })).chosen(), ['Kent Ridge Hall']);
-  assert.deepEqual((await setup({ stops: ['PGPR', 'PGP'] })).chosen(), ["Prince George's Park (PGP)"]);
-  assert.deepEqual((await setup({ stops: ['KR-MRT'] })).chosen(), ['Off campus']);
 });
 
 test('setup: leaving a residence takes all its stops, and a second stop set by hand stays', async () => {

@@ -2106,15 +2106,6 @@ function Rail() {
   return useMedia('(min-width: 800px)') ? html`<${TabBar} />` : null;
 }
 
-function railRoot() {
-  const found = document.getElementById('rail');
-  if (found) return found;
-  const made = document.createElement('div');
-  made.id = 'rail';
-  document.body.insertBefore(made, document.body.querySelector(':scope > header') ?? document.body.firstChild);
-  return made;
-}
-
 function App() {
   const first = useRef(tabInAddress()).current;
   const keep = (name) => (node) => node && (views[name] = node);
@@ -2215,7 +2206,7 @@ async function start() {
   const keptDrawn = drawKept();
   if (opening === 'now') await Promise.race([keptDrawn, new Promise((resolve) => setTimeout(resolve, KEPT_WAIT_MS))]);
   render(html`<${App} />`, document.getElementById('root'));
-  render(html`<${Rail} />`, railRoot());
+  render(html`<${Rail} />`, document.getElementById('rail'));
   endTiming('launch_first_frame');
   if (isArriving() && opening === 'now') arrive();
   window.addEventListener('hashchange', showTab);

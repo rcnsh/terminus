@@ -546,11 +546,7 @@ function Home({ nav }) {
   const previous = nav.draft?.home;
   const [stop, setStop] = useState(previous?.stop ?? current[0] ?? '');
   const [walk, setWalk] = useState(previous?.walk ?? String(profile.get().homeWalkMin ?? 5));
-  const [picked, setPicked] = useState(() =>
-    previous
-      ? previous.picked
-      : ((home && 'residence' in home ? residenceFor(home) : residences.find((r) => r.stops[0] === current[0])) ?? null),
-  );
+  const [picked, setPicked] = useState(() => (previous ? previous.picked : residenceFor(home)));
   const [mode, setMode] = useState(previous ? previous.mode : picked ? 'hall' : current.length ? 'off' : null);
   const [pickedHere, setPickedHere] = useState(previous?.pickedHere ?? false);
   useLayoutEffect(() => {

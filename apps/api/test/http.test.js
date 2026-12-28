@@ -97,7 +97,7 @@ test('the CSP: blob: workers only on the dashboard, whose Timelapse section’s 
       .split('; ')
       .find((d) => d.startsWith('worker-src '));
   };
-  for (const path of ['/', '/app/', '/account/', '/docs', '/status/', '/administrator', '/admin/timelapse/']) {
+  for (const path of ['/', '/app/', '/account/', '/docs', '/status/', '/administrator', '/admin/nothing']) {
     assert.equal(workers(path), "worker-src 'self'", path);
   }
   assert.equal(workers('/admin/'), "worker-src 'self' blob:");

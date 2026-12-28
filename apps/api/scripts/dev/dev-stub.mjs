@@ -260,7 +260,7 @@ env = {
   VAPID_PRIVATE_KEY: VAPID,
   WEB_ANALYTICS_TOKEN: process.env.WEB_ANALYTICS_TOKEN,
   ...(FCM ? { FCM_SERVICE_ACCOUNT: FCM } : {}),
-  ...(DEMO_ADMIN ? { ANALYTICS_TOKEN: 'dev', CF_ACCOUNT_ID: 'dev', ETA_MODEL: 'shadow' } : {}),
+  ...(DEMO_ADMIN ? { ANALYTICS_TOKEN: 'dev', CF_ACCOUNT_ID: 'dev' } : {}),
 };
 if (DEMO_ADMIN) await seedAdmin({ db, kv: env.KV, files: FILES, nowMs: stubNow() });
 console.log(FCM ? 'push: on (Firebase project from .private/)' : 'push: off (no .private/fcm-service-account.json)');

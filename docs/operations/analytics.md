@@ -407,9 +407,23 @@ It needs the recorder on, the R2 bucket, `ANALYTICS_TOKEN` and
 `CF_ACCOUNT_ID`; it
 calls nobody but Analytics Engine. A bus counts as arrived 25 m before its
 stop's mark on the line, interpolated between readings; the answer is good
-to about 15 s. With `ETA_MODEL=shadow`, the arrival-time model's answers to
-the same predictions are kept beside it (`eta/model/`, `src/ops/etashadow.ts`;
-[eta-model.md](../internals/eta-model.md)).
+to about 15 s.
+
+`passingsOf` drops a reading more than 500 m behind the last good one (GPS
+error and A1 and A2 reversing out of KRB stay inside that; further back is the
+far side of a road the line takes both ways) or faster than 20 m/s, until
+three such readings in a row agree. Two are enough when there is no good
+reading from the last 2 minutes. A loop's end leads to its start only within
+1,200 m of the two ends together, and readings over 2 minutes apart count for
+nothing.
+
+A prediction is matched with that plate's first arrival from the moment of
+asking (a minute before, when it said 2 minutes or less) to 30 minutes after
+the time said. A bus the recorder never saw at the stop is matched with its
+next lap, so a few very late scores are the recording's error.
+
+Each run scores one recorded day of the last 28, oldest first. Raise `ETA_V`
+when the scoring changes and it scores those days again.
 
 ### Shuttle boards (`board`)
 
@@ -591,6 +605,4 @@ address it came from is used only for the rate limit; its message and stack
 are scrubbed of URL queries, email addresses, IP addresses, home folder names,
 coordinates, long numbers and token-like strings (`scrub()`). Each app has a
 switch to stop sending them. No ETA file holds a plate or anything about a
-rider. `eta/<date>.json` holds only service, lead time, error and hour, and
-`eta/model/` only totals and scores. `eta/segments/` holds how long buses
-took between pairs of stops, by service and time slot.
+rider: `eta/<date>.json` holds only service, lead time, error and hour.

@@ -539,8 +539,6 @@ test('a reading on the far side of a road the line takes both ways is passed ove
     open + 30_000 + Math.round(((at('LT13') - 25 - 3676) / (3916 - 3676)) * 60_000),
     "LT13's mark, 25 m before it, between the readings at 30 s and 90 s",
   );
-  assert.equal(passed[0].seen, open + 90_000, 'known when the reading after the crossing arrives, not a poll later');
-  assert.ok(passed.every((p) => p.seen >= p.t));
   const moved = passingsOf(dayAlong('D1', [3580, 900, 930, 960, 990, 1020, 1300, 1400]));
   assert.deepEqual(
     moved.map((p) => p.stop),

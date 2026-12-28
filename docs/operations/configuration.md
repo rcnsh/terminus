@@ -19,8 +19,9 @@ website directory. Check the deployed commit before assuming a setting is live.
 | D1 | `terminus` | `terminus-beta-2` |
 | Analytics Engine | `terminus` | `terminus_beta` |
 | Domain | terminus.run | beta.terminus.run |
-| Recorder and shadow model | Enabled | Disabled |
-| Trip and KV copies in D1 | Off | On |
+| Recorder | Enabled | Disabled |
+| Trip copies in D1 | Off | On |
+| KV copies in D1 | On | On |
 
 Keep D1, KV, R2, rate-limit namespaces, datasets and domains separate.
 [Deploy tests](../../apps/api/test/deploy.test.js) verify isolation.
@@ -98,7 +99,6 @@ runtime bindings and `/api/health` reports missing setup.
 | Where | Setting |
 | --- | --- |
 | Worker config | `TRIP_ROWS` and `KV_COPIES` require [rollout steps](deployment.md#rollouts-and-rollback). |
-| Worker config | `ETA_MODEL=shadow` scores predictions without changing rider answers. [Model](../internals/eta-model.md) |
 | Worker config | `WEB_ANALYTICS_TOKEN` is a public site ID. Follow the [visit counter checklist](../adr/0037-visit-counter-in-our-own-pages.md). |
 | KV | `config:appVersion` overrides the uNivUS version. See [monitoring](monitoring.md). |
 | KV | `config:timelapse` overrides `TIMELAPSE_ENABLED`. Set to `off` to stop the recorder within a round. |

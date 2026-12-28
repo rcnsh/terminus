@@ -4,7 +4,7 @@
 
 With no bundler (ADR 0009), what reaches the browser is the files themselves, and two choices about how they load look odd without the reason. A third, asking the network before the kept copy, was superseded by ADR 0030.
 
-Vendored files carry their version in their folder's name; the `@` there is written `%40`, since Cloudflare's static assets redirect the `@` form and that cost a round trip per file. A newer `app.js` makes the rail's element itself when an older `/app/` has none (`railRoot`), rather than drawing into nothing.
+Vendored files carry their version in their folder's name; the `@` there is written `%40`, since Cloudflare's static assets redirect the `@` form and that cost a round trip per file.
 
 A browser keeps a module that failed to load as failed for the life of the page, so `import()` of the same address fails again without asking the network. The lazy tabs and the account page's setup and settings (`importAgain` in `account/dom.js`) and MapLibre with PMTiles (`app/map.js`) are retried at a new address, `?retry=N`; the service worker keeps them under the address without it. A retry renews only the file named, not what that file imports, so what the Stops and Map tabs both import (`app/board.js`) comes with the page instead, through `app/sign.js`, as `account/search-box.js` and `assets/motion.js` come with the account page, and `account/settings.js` and `account/onboarding.js` are handed `account/settings-pages.js` by the page that loads them rather than importing it. MapLibre's shared half, which it imports itself, keeps its address: if that file is what failed, only a reload fetches it again. Reloading the page on a failed tab was rejected: it loses what's on screen and needs the connection the import just lacked.
 

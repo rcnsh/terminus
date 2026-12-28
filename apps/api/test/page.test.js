@@ -63,7 +63,7 @@ test('with a Web Analytics token, each page carries the script once, as the last
 
 test('the dashboard, and pages whose address carries a sign-in or pairing code, never carry the script', async () => {
   const get = site({ WEB_ANALYTICS_TOKEN: TOKEN });
-  for (const path of ['/admin/', '/admin/timelapse/', '/pair/', '/pair/?code=ABC234', '/admin/nothing', '/auth/nothing'])
+  for (const path of ['/admin/', '/pair/', '/pair/?code=ABC234', '/admin/nothing', '/auth/nothing'])
     assert.equal(occurrences(await (await get(path)).text()), 0, path);
   for (const path of ['/auth/verify', '/auth/approve', '/pair']) assert.equal(visitCounter({ WEB_ANALYTICS_TOKEN: TOKEN }, path), '', path);
 });
@@ -84,7 +84,7 @@ test('another spelling of a page’s address is sent on to the right one, never 
     for (const [page, spellings] of [
       ['/pair/', ['//pair/', '/%70air/', '/%2Fpair/', '/pair//', '/pair%2F']],
       ['/admin/', ['//admin/', '/%61dmin/']],
-      ['/admin/timelapse/', ['/%61dmin/timelapse/', '/admin%2Ftimelapse/']],
+      ['/privacy/policy/', ['/%70rivacy/policy/', '/privacy%2Fpolicy/']],
       ['/account/', ['/account//']],
     ])
       for (const path of spellings) {
@@ -173,9 +173,9 @@ test('one file under other security headers is another page, with a token or non
   };
   for (const token of [TOKEN, '']) {
     const get = site({ WEB_ANALYTICS_TOKEN: token, ASSETS: one });
-    const etags = await Promise.all(['/admin/', '/pair/', '/admin/timelapse/'].map(async (p) => (await get(p)).headers.get('etag')));
+    const etags = await Promise.all(['/admin/', '/pair/', '/status/'].map(async (p) => (await get(p)).headers.get('etag')));
     assert.equal(new Set(etags).size, 3, 'the dashboard’s CSP, no referrer, and neither');
-    for (const etag of etags.slice(0, 2)) assert.equal((await get('/admin/timelapse/', { 'if-none-match': etag })).status, 200);
+    for (const etag of etags.slice(0, 2)) assert.equal((await get('/status/', { 'if-none-match': etag })).status, 200);
   }
 });
 

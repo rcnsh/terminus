@@ -198,8 +198,7 @@ test.
 The [tuning constants](../../apps/api/src/config.ts) are in seconds
 and metres. Shuttle rides allow 95 seconds per hop, with a speed limit
 of 7 m/s on long hops such as P's. This separates two stops from
-fourteen more reliably than four from five. The
-[experimental arrival model](eta-model.md) is a separate measurement.
+fourteen more reliably than four from five.
 
 `scoreOptions` orders measured times first, then the cost of reaching
 the destination. Add half a second for every second on foot, including

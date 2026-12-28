@@ -2048,11 +2048,6 @@ export function paths(): Record<string, unknown> {
                 description:
                   'How close the feed’s arrival times came to when the buses did come, over whichever of the last 14 days were scored: overall, by how far ahead, by service and by hour. null without storage.',
               },
-              model: {
-                type: ['object', 'null'],
-                description:
-                  'The arrival-time model run in shadow (it answers no one): whether it runs (`on`), and each of the days it answered among the last 28, every method’s error overall and by how far ahead (with the share over 5 minutes off, `miss`), the share of questions history could answer, and the feed’s misses by cause (`misses`). null without storage.',
-              },
             },
           }),
           '404': errorResponse('No operator token, or the wrong one.'),

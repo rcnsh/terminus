@@ -14,7 +14,6 @@ or subsystem guide for the part you change.
 | --- | --- |
 | Any NUS or LTA call, cron, alarm or Durable Object wake | [Feed limits in full](docs/operations/feed-limits.md) |
 | Answers, trips, graph, public buses, map or recorder | [Architecture](docs/architecture.md) and the relevant [journey guide](docs/README.md#understand-a-journey) |
-| Shadow arrival model | [Model](docs/internals/eta-model.md) and [backtests](docs/reports/eta-backtest.md) |
 | File ownership or sharing Apple code | [Repository map](docs/guides/repo-map.md) |
 | Domains, redirects, emailed links or server choice | [Addresses](docs/operations/addresses.md) |
 | Fake feeds or screenshots | [Development](docs/guides/development.md) |

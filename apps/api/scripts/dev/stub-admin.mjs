@@ -1,7 +1,4 @@
 import { COL } from '../../src/analytics-rows.ts';
-import { HORIZONS } from '../../src/ops/eta.ts';
-import { CAUSES, METHODS } from '../../src/ops/etamodel.ts';
-import { SHADOW_V } from '../../src/ops/etashadow.ts';
 
 const DAY = 86_400_000;
 
@@ -215,79 +212,8 @@ function etaDay(date) {
   };
 }
 
-function shadowDay(date, i) {
-  const learnt = Math.min(1, i / 10);
-  const stats = (h, m) => {
-    const base = [42, 55, 78, 130][h];
-    const by = {
-      feed: 1,
-      corrected: 0.97,
-      checked: 0.95 - learnt * 0.06,
-      history: [0.85, 1.15, 1.45, 1.9][h] - learnt * 0.1,
-      gated: 1.02 - learnt * 0.05,
-      recent: 1 - learnt * 0.08,
-      blend: 0.99 - learnt * 0.1,
-    }[m];
-    const mae = Math.round(base * by * (0.92 + rand(`${date}${h}${m}`) * 0.16) * 10) / 10;
-    const n = Math.round([60, 120, 110, 90][h] * (0.3 + learnt * 0.6));
-    return {
-      n,
-      mae,
-      p50: Math.round(mae * 0.7 * 10) / 10,
-      p90: Math.round(mae * 2.3 * 10) / 10,
-      bias: Math.round((rand(`b${date}${h}${m}`) - 0.3) * mae * 0.6 * 10) / 10,
-      miss: Math.round([0.04, 0.055, 0.007, 0.065][h] * by * (0.8 + rand(`m${date}${h}${m}`) * 0.4) * 1000) / 1000,
-    };
-  };
-  const horizons = HORIZONS.map(({ label }, h) => ({ label, stats: Object.fromEntries(METHODS.map((m) => [m, stats(h, m)])) }));
-  const overall = Object.fromEntries(
-    METHODS.map((m) => {
-      const hs = horizons.map((x) => x.stats[m]);
-      const n = hs.reduce((t, x) => t + x.n, 0);
-      const w = (k) => Math.round((hs.reduce((t, x) => t + x.n * x[k], 0) / n) * 10) / 10;
-      const miss = Math.round((hs.reduce((t, x) => t + x.n * x.miss, 0) / n) * 1000) / 1000;
-      return [m, { n, mae: w('mae'), p50: w('p50'), p90: w('p90'), bias: w('bias'), miss }];
-    }),
-  );
-  const share = { wentBy: 0.19, atStop: 0.05, stuck: 0.18, unseen: 0, firstStop: 0.4, held: 0.01, other: 0.17 };
-  const fix = { feed: 1, corrected: 0.97, checked: 0.85, history: 1.6, gated: 0.97, recent: 0.98, blend: 0.83 };
-  const missed = Math.round(overall.feed.n * overall.feed.miss);
-  const misses = Object.fromEntries(
-    CAUSES.map((c) => {
-      const n = Math.round(missed * share[c]);
-      const each = { wentBy: 1640, atStop: 1500, stuck: 880, unseen: 900, firstStop: 880, held: 340, other: 850 }[c];
-      return [
-        c,
-        {
-          n,
-          late: Math.round(n * 0.8),
-          err: Object.fromEntries(METHODS.map((m) => [m, Math.round(n * each * (c === 'wentBy' || c === 'atStop' ? 1.05 : fix[m]))])),
-        },
-      ];
-    }),
-  );
-  const predictions = 520 + Math.round(rand(`p${date}`) * 200);
-  const cases = Math.round(predictions * 0.86);
-  const none = { n: 0, mae: null, p50: null, p90: null, bias: null, miss: null };
-  const empty = Object.fromEntries(METHODS.map((m) => [m, none]));
-  return {
-    v: SHADOW_V,
-    date,
-    built: { days: i, pairs: Math.round(Math.min(105, i * 30)) },
-    predictions,
-    cases,
-    coverage: i ? Math.round(Math.min(0.88, 0.25 + learnt * 0.6) * 1000) / 1000 : 0,
-    weights: HORIZONS.map((_, h) => (i ? Math.round(learnt * [0.6, 0.4, 0.2, 0.1][h] * 10) / 10 : 0)),
-    overall: i ? overall : empty,
-    horizons: i ? horizons : horizons.map((x) => ({ label: x.label, stats: empty })),
-    ...(i ? { misses } : {}),
-    grid: { sums: [], n: [] },
-  };
-}
-
 export async function seedAdmin({ db, kv, files, nowMs }) {
   for (const date of days(nowMs - DAY, 14)) await files.put(`eta/${date}.json`, JSON.stringify(etaDay(date)));
-  for (const [i, date] of days(nowMs - DAY, 12).entries()) await files.put(`eta/model/${date}.json`, JSON.stringify(shadowDay(date, i)));
   await kv.put(
     'monitor:upstream',
     JSON.stringify({ up: true, since: nowMs - 2.3 * DAY, reason: null, checkedAt: nowMs - 6 * 60_000, failures: 0, oks: 40 }),

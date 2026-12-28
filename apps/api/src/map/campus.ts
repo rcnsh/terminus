@@ -5,9 +5,9 @@ import { allLandmarks } from '../answer/landmarks.ts';
 import { residenceList } from '../answer/residences.ts';
 import { indexGraph } from '../answer/resolve.ts';
 import { lineVia } from '../answer/via.ts';
-import { median } from '../ops/etamodel.ts';
 import { type Tagged, tagged } from '../http.ts';
 import { listOf, m } from '../i18n.ts';
+import { median } from '../median.ts';
 import type { Graph } from '../types.ts';
 
 const VENUES = venuesJson as { venues: Record<string, { stop: string; m: number }> };
