@@ -84,6 +84,7 @@ class LiveService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         val power = getSystemService(PowerManager::class.java)
         var failures = 0
+        store.liveWakeOwed = false
         while (scope.isActive) {
             handledStartId = lastStartId
             val pushed = force.getAndSet(false)
@@ -97,6 +98,7 @@ class LiveService : Service() {
             val answer = showable(kept, ServerClock.now())
             if (answer == null || answer.mode == "rest" || answer.card?.phase !in TRIP_PHASES) {
                 betweenTripsWakeAt(kept, ServerClock.now())?.let { wakeAt(this, ServerClock.toDevice(it)) }
+                store.liveWakeOwed = answer == null
                 break
             }
             nm?.notify(NOTIFICATION_ID, build(this, answer))
@@ -148,12 +150,26 @@ class LiveService : Service() {
         }
 
         fun stop(ctx: Context) {
+            Store(ctx).liveWakeOwed = false
             ctx.stopService(Intent(ctx, LiveService::class.java))
             ctx.getSystemService(AlarmManager::class.java)?.cancel(startIntent(ctx))
         }
 
         private fun wakeAt(ctx: Context, at: Long) {
             ctx.getSystemService(AlarmManager::class.java)?.setWhileIdle(at, startIntent(ctx))
+        }
+
+        internal fun armOwed(ctx: Context, answer: NextAnswer) {
+            val store = Store(ctx)
+            if (!store.liveWakeOwed) return
+            val at = owedWakeAt(answer, ServerClock.now()) ?: return
+            store.liveWakeOwed = false
+            wakeAt(ctx, ServerClock.toDevice(at))
+        }
+
+        internal fun owedWakeAt(answer: NextAnswer, now: Long): Long? {
+            val shown = showable(answer, now) ?: return null
+            return if (shown.card?.phase in TRIP_PHASES) now + MIN_WAKE_MS else betweenTripsWakeAt(shown, now)
         }
 
         private fun startIntent(ctx: Context): PendingIntent =

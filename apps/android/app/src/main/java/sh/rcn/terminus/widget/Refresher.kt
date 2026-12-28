@@ -300,6 +300,7 @@ object Refresher {
 
     fun scheduleNext(ctx: Context, answer: NextAnswer, fetchedAt: Long) {
         LeaveAlerts.arm(ctx, answer)
+        LiveService.armOwed(ctx, answer)
         if (!active(ctx)) return
         val widget = widgetCount(ctx) > 0
         val store = Store(ctx)

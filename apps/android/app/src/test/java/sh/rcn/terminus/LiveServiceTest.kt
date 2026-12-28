@@ -70,6 +70,17 @@ class LiveServiceTest {
     }
 
     @Test
+    fun aNotificationThatWentForWantOfAnAnswerWakesForTheNextTrip() {
+        val idle = golden("class-bus")
+        val now = parseInstant(idle.asOf)!!
+        assertEquals(LiveService.betweenTripsWakeAt(idle, now), LiveService.owedWakeAt(idle, now))
+        val riding = golden("riding")
+        val aboard = parseInstant(riding.asOf)!!
+        assertEquals("already on a trip", aboard + LiveService.MIN_WAKE_MS, LiveService.owedWakeAt(riding, aboard))
+        assertNull("an old card again", LiveService.owedWakeAt(riding, aboard + 24 * 60 * 60_000L))
+    }
+
+    @Test
     fun anUnconfirmedTripGoesOnceItIsOver() {
         val grace = OfflineDay.CLASS_GRACE_MS
         val cls = golden("class-bus")

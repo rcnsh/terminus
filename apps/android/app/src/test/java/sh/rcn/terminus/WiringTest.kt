@@ -84,6 +84,9 @@ class WiringTest {
         val live = source("LiveService")
         assertTrue("val cached = showable(store.lastAnswer()?.first, ServerClock.now())" in live)
         assertTrue("val answer = showable(kept, ServerClock.now())" in live.substringAfter("private suspend fun run()"))
+        val run = live.substringAfter("private suspend fun run()").substringBefore("private suspend fun pause")
+        assertTrue("store.liveWakeOwed = false" in run.substringBefore("while (scope.isActive)"))
+        assertTrue("store.liveWakeOwed = answer == null\n                break" in run)
         assertTrue("LiveService.showable(store.lastAnswer()?.first" in source("widget/Refresher").substringAfter("class RefreshReceiver"))
     }
 

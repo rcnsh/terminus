@@ -478,6 +478,10 @@ class Store(context: Context) {
         get() = prefs.getLong(KEY_REFRESH_ALARM, 0)
         set(value) = prefs.edit { putLong(KEY_REFRESH_ALARM, value) }
 
+    var liveWakeOwed: Boolean
+        get() = prefs.getBoolean(KEY_LIVE_WAKE_OWED, false)
+        set(value) = prefs.edit { putBoolean(KEY_LIVE_WAKE_OWED, value) }
+
     var refreshFailures: Int
         get() = prefs.getInt(KEY_REFRESH_FAILS, 0)
         set(value) = prefs.edit { putInt(KEY_REFRESH_FAILS, value) }
@@ -617,6 +621,7 @@ class Store(context: Context) {
         private const val KEY_PUSH_FOR = "push-for"
         private const val KEY_PUSH_HEARD = "push-heard-at"
         private const val KEY_REFRESH_FAILS = "refresh-failures"
+        private const val KEY_LIVE_WAKE_OWED = "live-wake-owed"
         private const val KEY_REFRESH_ALARM = "refresh-alarm-at"
         private const val KEY_ASKED = "answer-asked"
         private const val KEY_ALERTED = "leave-alerted"
