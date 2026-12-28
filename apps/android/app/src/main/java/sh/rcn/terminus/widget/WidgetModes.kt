@@ -46,6 +46,7 @@ import sh.rcn.terminus.L
 import sh.rcn.terminus.LiveService
 import sh.rcn.terminus.Locator
 import sh.rcn.terminus.NextAnswer
+import sh.rcn.terminus.ParseError
 import sh.rcn.terminus.Place
 import sh.rcn.terminus.R
 import sh.rcn.terminus.ServerClock
@@ -111,6 +112,7 @@ object WidgetModes {
     val MODE_ERROR = stringPreferencesKey("mode-error")
     val MODE_FAILED = booleanPreferencesKey("mode-failed")
     val MODE_TAP = longPreferencesKey("mode-tap")
+    val MODE_CHOSEN = longPreferencesKey("mode-chosen")
     val MODE_KEPT = longPreferencesKey("mode-kept")
     private val asked = AtomicLong()
 
@@ -125,6 +127,7 @@ object WidgetModes {
                 MODE_ERROR,
                 MODE_FAILED,
                 MODE_TAP,
+                MODE_CHOSEN,
                 MODE_KEPT,
                 NearbySwap.FROM,
                 NearbySwap.TO,
@@ -212,6 +215,7 @@ object WidgetModes {
             it[MODE_AT] = now
             it[MODE_ERROR] = UPDATING
             if (!same) {
+                it[MODE_CHOSEN] = tap
                 it.remove(MODE_JSON)
                 it.remove(MODE_FETCHED)
                 it.remove(MODE_FAILED)
@@ -231,7 +235,7 @@ object WidgetModes {
         try {
             var ask: Ask? = null
             request(ctx, mode, fresh) {
-                    updateAppWidgetState(ctx, id) { ask = if (it[MODE_TAP] == tap) Ask(tap, number(it)) else null }
+                    updateAppWidgetState(ctx, id) { ask = if (it[MODE_TAP] == tap) ask(it) else null }
                     ask != null
                 }
                 ?.let { (token, result) -> ask?.let { record(ctx, id, mode, token, it, result) } }
@@ -252,7 +256,9 @@ object WidgetModes {
         if (prefs[MODE_JSON] == null) prefs[MODE_ERROR] = L.s(R.string.couldnt_load) else prefs.remove(MODE_ERROR)
     }
 
-    private class Ask(val tap: Long?, val number: Long)
+    private class Ask(val chosen: Long?, val tap: Long?, val number: Long)
+
+    private fun ask(prefs: Preferences) = Ask(prefs[MODE_CHOSEN], prefs[MODE_TAP], number(prefs))
 
     private fun number(prefs: Preferences): Long = asked.updateAndGet { maxOf(it, prefs[MODE_TAP] ?: 0, prefs[MODE_KEPT] ?: 0) + 1 }
 
@@ -269,8 +275,8 @@ object WidgetModes {
         val api = Api(token, fast = true, hour12 = hour12(ctx))
         val result = runCatching {
             when (mode) {
-                Mode.Nearby -> api.nearbyJson(loc?.latitude, loc?.longitude, Locator.accOf(loc), stopped = true)
-                is Mode.To -> api.nextJson(mode.target, loc?.latitude, loc?.longitude, Locator.accOf(loc))
+                Mode.Nearby -> api.nearbyJson(loc?.latitude, loc?.longitude, Locator.accOf(loc), stopped = true).also(::parseNearby)
+                is Mode.To -> api.nextJson(mode.target, loc?.latitude, loc?.longitude, Locator.accOf(loc)).also(NextAnswer::parse)
                 Mode.Timetable -> JSONObject()
             }
         }
@@ -284,21 +290,24 @@ object WidgetModes {
     private suspend fun record(ctx: Context, id: GlanceId, mode: Mode, sentWith: String, ask: Ask, result: Result<JSONObject>) {
         updateAppWidgetState(ctx, id) {
             if (Store(ctx).token != sentWith) return@updateAppWidgetState
-            if (it[MODE_TAP] != ask.tap || ask.number <= (it[MODE_KEPT] ?: 0)) return@updateAppWidgetState
+            if (it[MODE_CHOSEN] != ask.chosen || ask.number <= (it[MODE_KEPT] ?: 0)) return@updateAppWidgetState
+            val newestTap = it[MODE_TAP] == ask.tap
             result
                 .onSuccess { json ->
                     it[MODE_KEPT] = ask.number
                     it[MODE_JSON] = json.toString()
                     it[MODE_FETCHED] = System.currentTimeMillis()
-                    it.remove(MODE_ERROR)
+                    if (newestTap || it[MODE_ERROR] != UPDATING) it.remove(MODE_ERROR)
                     it.remove(MODE_FAILED)
                 }
                 .onFailure { e ->
+                    if (!newestTap) return@onFailure
                     it[MODE_FAILED] = true
                     it[MODE_ERROR] =
                         when {
                             e is ApiError && e.status == 400 && mode == Mode.Nearby -> L.s(R.string.turn_on_location)
                             e is ApiError -> e.message ?: L.s(R.string.couldnt_load)
+                            e is ParseError -> L.s(R.string.unexpected_answer)
                             else -> L.s(R.string.offline)
                         }
                 }
@@ -353,7 +362,7 @@ object WidgetModes {
         val answered =
             request(ctx, mode, fresh = false) {
                 for (id in ids) updateAppWidgetState(ctx, id) {
-                    if (Mode.of(it[MODE], it[MODE_LABEL]).id == mode.id) asks[id] = Ask(it[MODE_TAP], number(it))
+                    if (Mode.of(it[MODE], it[MODE_LABEL]).id == mode.id) asks[id] = ask(it)
                 }
                 asks.isNotEmpty()
             }

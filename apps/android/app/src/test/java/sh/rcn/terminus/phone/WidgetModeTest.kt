@@ -286,4 +286,48 @@ class WidgetModeTest {
         assertTrue(Net.open().isEmpty())
         shows(answer, "left alone")
     }
+
+    @Test
+    fun aReplyThatCannotBeReadIsAFailureAndKeepsWhatWasShown() {
+        for ((mode, good, bad) in
+            listOf(Triple(com3, answer, listOf("{}", "{")), Triple(Mode.Nearby, nearby, listOf("{}", """{"stops":[{}]}""")))) {
+            widget {
+                sends { taps(mode) }.gets(200, good)
+                val number = kept[WidgetModes.MODE_KEPT]
+                for (json in bad) for (ask in listOf<(Mode) -> Unit>({ taps(it) }, { refreshes(it) })) {
+                    sends { ask(mode) }.gets(200, json)
+                    assertEquals(json, L.s(R.string.unexpected_answer), says)
+                    assertEquals(json, true, kept[WidgetModes.MODE_FAILED])
+                    assertEquals(json, JSONObject(good).toString(), kept[WidgetModes.MODE_JSON])
+                    assertEquals(json, number, kept[WidgetModes.MODE_KEPT])
+                    assertTrue("$json: not asked again", Net.open().isEmpty())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun anOlderAnswerForTheSamePlaceStillLandsAfterANewerOneThatCannotBeRead() = widget {
+        for (older in listOf<(Mode) -> Unit>({ taps(it) }, { refreshes(it) })) {
+            taps(Mode.Nearby)
+            Net.open().single().gets(200, nearby)
+            if (kept[WidgetModes.MODE] != com3.id) sends { taps(com3) }.gets(500, "{}")
+            val first = sends { older(com3) }
+            sends { taps(com3) }.gets(200, "{}")
+            assertEquals(L.s(R.string.unexpected_answer), says)
+            first.gets(200, answer)
+            shows(answer, "the only answer there is")
+        }
+    }
+
+    @Test
+    fun anOlderAnswerForTheSamePlaceLandsWhileTheNextTapIsStillAsking() = widget {
+        val first = sends { taps(com3) }
+        val second = sends { taps(com3) }
+        first.gets(200, answer)
+        assertEquals(JSONObject(answer).toString(), kept[WidgetModes.MODE_JSON])
+        assertEquals(UPDATING, says)
+        second.gets(200, later)
+        shows(later, "the newer answer")
+    }
 }

@@ -27,7 +27,9 @@ object KeptCard {
     }
 
     fun standing(answer: NextAnswer, now: Long, error: String? = null): Standing =
-        Standing(isOld(answer, now), fromEarlierDay(answer, now), answer.refreshFailed || isFailure(error))
+        Standing(isOld(answer, now), fromEarlierDay(answer, now), notRefreshed(answer, error))
+
+    fun notRefreshed(answer: NextAnswer?, error: String?): Boolean = isFailure(error) || answer?.refreshFailed == true
 
     fun isFailure(error: String?): Boolean = error != null && error != UPDATING
 

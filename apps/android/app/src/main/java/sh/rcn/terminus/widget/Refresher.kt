@@ -257,7 +257,8 @@ object Refresher {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         if (widgetCount(ctx) == 0) return
         val now = ServerClock.now()
-        val day = if (store.lastError != null) OfflineDay.nextChangeAt(store.lastDay()?.first, now) else null
+        val day =
+            if (store.lastError != null || answer?.refreshFailed == true) OfflineDay.nextChangeAt(store.lastDay()?.first, now) else null
         val sky = ServerClock.fromDevice(nextPhaseAt(System.currentTimeMillis()))
         val at =
             listOfNotNull(answer?.let { redrawAt(it, now) }, answer?.let(KeptCard::hiddenFrom)?.takeIf { it > now }, day, sky)

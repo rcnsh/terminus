@@ -242,7 +242,7 @@ abstract class BaseWidget(private val large: Boolean) : GlanceAppWidget() {
             val answer = KeptCard.toShow(kept, now)
             val onTimetable = mode == Mode.Timetable
             val offline =
-                if (onTimetable && paired && KeptCard.isFailure(error) && (answer == null || KeptCard.old(answer, now)))
+                if (onTimetable && paired && KeptCard.notRefreshed(kept, error) && (answer == null || KeptCard.old(answer, now)))
                     OfflineDay.next(day(), now)
                 else null
             val asksForRefresh = error == null && kept != null && KeptCard.old(kept, now)
