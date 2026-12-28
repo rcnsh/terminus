@@ -144,7 +144,12 @@ answers against `fixtures/answers/zh` word for word.
   commit rules and stays under 93 characters. Branch commits can be rough,
   and merging `main` into the branch is fine, but GitHub fills the squash
   body with the branch's commit messages. Give the body when merging, blank
-  unless one is needed: `gh pr merge <n> --squash --body ''`. Use
+  unless one is needed: `gh pr merge <n> --squash --body ''`. A PR that
+  GitHub lists as part of a stack refuses `gh pr merge`. Merge it with
+  `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge-async`, passing
+  `merge_method=squash`, `merge_action=direct_merge`, `sha`, `commit_title`
+  and a `commit_message` of a line or two giving the reason: an empty one
+  is ignored and GitHub fills the body with the branch's commit messages. Use
   rebase-and-merge only for a PR whose commits each build and stand alone.
   GitHub deletes the branch on merge; locally, `git branch -D <branch>` (a squashed
   branch never looks merged, so `-d` refuses) and `git fetch --prune`.
