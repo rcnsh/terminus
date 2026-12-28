@@ -4,6 +4,7 @@ internal class AnswerOrder<T> {
     private var last = 0
     private val shown = mutableMapOf<T, Int>()
     private val pressShown = mutableMapOf<T, Int>()
+    private val pressLanded = mutableMapOf<T, Int>()
 
     fun asked(): Int = ++last
 
@@ -18,7 +19,11 @@ internal class AnswerOrder<T> {
     fun pressTakes(target: T, press: Int): Boolean {
         if (press < (pressShown[target] ?: 0)) return false
         pressShown[target] = press
-        shown[target] = asked()
+        val landed = asked()
+        pressLanded[target] = landed
+        shown[target] = landed
         return true
     }
+
+    fun askedDuringPress(target: T, ask: Int) = ask > (pressShown[target] ?: ask) && shown[target] == pressLanded[target]
 }

@@ -923,7 +923,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (s.target == Target.Plan) day.cardAsked(place, again, due = dayDue(), waiting = waiting)
             val json = api.nextJson(s.target, place?.lat, place?.lon, place?.accM)
             val now = System.currentTimeMillis()
-            if (!order.askTakes(s.target, ask)) return overtaken()
+            if (!order.askTakes(s.target, ask))
+                return if (order.askedDuringPress(s.target, ask)) loadFrom(token, place, again = false, waiting) else overtaken()
             val plan = s.target == Target.Plan
             val answer =
                 (if (plan) store.saveAnswer(json, now, sentWith = token, askedAtMs = askedAtMs) else NextAnswer.parse(json))

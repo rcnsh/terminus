@@ -66,6 +66,23 @@ class LateCardTest {
     }
 
     @Test
+    fun aCardAskedForDuringAPressIsAskedForAgainOnceThePressIsAnswered() {
+        p.vm.signal(state.nextAnswer!!.card!!.actions.first { it.id == "away" })
+        Net.settle()
+        p.vm.languageChanged()
+        Net.settle()
+        val during = p.cards().single()
+        p.signals().single().says(card("pressed"))
+        during.says(card("may not know of the press"))
+        assertEquals("pressed", shown())
+        p.cards().single().says(card("in the new language"))
+        assertEquals(listOf("in the new language", "in the new language"), listOf(shown(), kept()))
+        assertFalse(state.loading)
+        assertTrue("asked once more only", p.cards().isEmpty())
+        close(p.vm)
+    }
+
+    @Test
     fun aFavouritesCardAskedForBeforeAStepDoesNotReplaceItsAnswer() {
         val gym = Target.SavedPlace("gym")
         p.vm.select(gym)
