@@ -3,6 +3,7 @@ import { paths } from './openapi/paths.ts';
 import { components } from './openapi/components.ts';
 import { type Tagged, tagged } from './http.ts';
 import { Lru } from './memo.ts';
+import { type Caller, isOwn, limitedPerIp, namesAccount, operationAt } from './routes.ts';
 
 export { docsPage, docsPageFor } from './openapi/docs.ts';
 
@@ -95,7 +96,6 @@ const ACCOUNT_IN_ADDRESS = {
   schema: { type: 'string', example: '5d0c3e1f9a2b47c801234567' },
   description: 'The `accountTag`, for a link that cannot send `x-terminus-account`. Signed in by the cookie, one of the two is required.',
 };
-const NAMES_ITS_ACCOUNT = new Set(['/api/auth/logout', '/api/auth/code', '/api/auth/anon/web']);
 const CROSS_SITE = 'The request came from another site with this browser’s session cookie.';
 
 const UPDATE_REQUIRED_426 = errorResponse(
@@ -104,40 +104,42 @@ const UPDATE_REQUIRED_426 = errorResponse(
   { error: 'Update terminus to keep using it.', update: true },
 );
 
-type Operation = { security?: Record<string, unknown>[]; parameters?: unknown[]; responses: Record<string, { description: string }> };
+type Security = Record<string, string[]>[];
+type Documented = { security?: Security; parameters?: unknown[]; responses: Record<string, { description: string }> };
+
+const SECURITY: Record<Caller, Security> = {
+  anyone: [],
+  anyoneOrApp: [{}, { bearer: [] }],
+  anyoneOrSession: [{}, { bearer: [] }, { cookie: [] }],
+  app: [{ bearer: [] }],
+  session: [{ bearer: [] }, { cookie: [] }],
+  web: [{ cookie: [] }],
+};
 
 function withCommonErrors(spec: Record<string, unknown>): Record<string, unknown> {
-  const paths = spec.paths as Record<string, Record<string, Operation>>;
+  const paths = spec.paths as Record<string, Record<string, Documented>>;
   for (const [path, ops] of Object.entries(paths)) {
-    const session = path === '/api/me' || path.startsWith('/api/me/') || path === '/api/auth/app/merge';
-    const signIn = path.startsWith('/api/auth/') || path.startsWith('/auth/') || path.startsWith('/api/pair');
-    const limitedByIp =
-      ['/api/health', '/api/status.json'].includes(path) ||
-      path.startsWith('/api/admin/') ||
-      path.startsWith('/download/') ||
-      path.startsWith('/api/timelapse/');
     for (const [method, op] of Object.entries(ops)) {
       const r = op.responses;
-      const needs = !Array.isArray(op.security) || op.security.length > 0;
-      if (needs || signIn) r['503'] ??= ACCOUNTS_DOWN_503;
-      const asksWho = path === '/api/me' && method === 'get';
-      if ((session && path !== '/api/auth/app/merge' && !asksWho) || NAMES_ITS_ACCOUNT.has(path)) {
-        const inAddress = path === '/api/me/export' ? [ACCOUNT_IN_ADDRESS] : [];
-        op.parameters = [...(op.parameters ?? []), ACCOUNT_PARAMETER, ...inAddress];
+      const policy = operationAt(method.toUpperCase(), path)?.operation;
+      const own = policy && isOwn(policy) ? policy : null;
+      if (policy) op.security = SECURITY[policy.caller];
+      if (policy || op.security?.length !== 0) r['503'] ??= ACCOUNTS_DOWN_503;
+      if (policy && namesAccount(policy)) {
+        op.parameters = [...(op.parameters ?? []), ACCOUNT_PARAMETER, ...(own?.followedAsLink ? [ACCOUNT_IN_ADDRESS] : [])];
         const outdated = r['412'];
         r['412'] = outdated
           ? { ...outdated, description: `${outdated.description} Or: ${OTHER_ACCOUNT_412}` }
           : errorResponse(OTHER_ACCOUNT_412, OTHER_ACCOUNT_EXAMPLE);
       }
-      if (session) {
+      if (own || policy?.caller === 'app') {
         r['401'] ??= NO_SESSION_401;
-        r['429'] ??= path === '/api/auth/app/merge' ? BAD_TOKEN_429 : ACCOUNT_429;
-        if (method !== 'get' && op.security?.some((s) => 'cookie' in s)) {
-          r['403'] = r['403'] ? { ...r['403'], description: `${r['403'].description} Or: ${CROSS_SITE}` } : errorResponse(CROSS_SITE);
-        }
+        r['429'] ??= own ? ACCOUNT_429 : BAD_TOKEN_429;
       }
-      if (limitedByIp) r['429'] ??= slowDown('Too many requests from this IP. Wait for `Retry-After`.');
-      const updatable = !signIn && !(method === 'delete' && (path === '/api/me' || path === '/api/me/push'));
+      if (own && method !== 'get')
+        r['403'] = r['403'] ? { ...r['403'], description: `${r['403'].description} Or: ${CROSS_SITE}` } : errorResponse(CROSS_SITE);
+      if (limitedPerIp(path)) r['429'] ??= slowDown('Too many requests from this IP. Wait for `Retry-After`.');
+      const updatable = !policy || (own !== null && !own.leaving);
       if (updatable && (op.security === undefined || op.security.some((s) => 'bearer' in s))) r['426'] ??= UPDATE_REQUIRED_426;
     }
   }

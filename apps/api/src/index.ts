@@ -21,7 +21,7 @@ import { docsPageFor, openApiTagged } from './openapi.ts';
 import { phaseAt, sgtMinute } from './site/pagesky.ts';
 import { CORS, type Tagged, clientKey, coordsFrom, json, jsonCached, numParam, sendTagged, withSecurityHeaders } from './http.ts';
 import { handleMe } from './accounts/me.ts';
-import { KEYED, UPDATE_REQUIRED, accountsConfigured, clientOutdated, hasSessionCookie } from './accounts/accounts.ts';
+import { UPDATE_REQUIRED, accountsConfigured, clientOutdated, hasSessionCookie } from './accounts/accounts.ts';
 import { answering, answeringSince, feedDownSince, feedStatus, readUpstream, runScheduled, statusRecords } from './ops/monitor.ts';
 import { ltaConfigured } from './feeds/lta.ts';
 import { calendarThrough } from './timetable/calendar.ts';
@@ -49,7 +49,8 @@ import { type MeDeps, answerFor, arrivedAnswer, collectArrivals, needsSetupAnswe
 import { lang, langOfRequest, m, withLang } from './i18n.ts';
 import { duringRequest, outliveRequest } from './afterwards.ts';
 import { RequestTiming, arrive, inBackground, keepTiming, timed, withTimedBindings, withTiming } from './timing.ts';
-import { exposureOf, routeLabel, serverTiming, siteLabel } from './routes.ts';
+import { exposureOf, isMePath, limitedPerIp, policyOf, routeLabel, serverTiming, siteLabel } from './routes.ts';
+import { overLimit, retryAfter } from './limits.ts';
 import type { Lang } from './i18n.ts';
 
 let stopPairsMemo: ReturnType<typeof stopPairs> | null = null;
@@ -365,7 +366,7 @@ export default {
     if (path.startsWith('/api/')) {
       out.headers.set('content-language', written === 'zh' ? 'zh-Hans' : 'en');
       if (req.method !== 'OPTIONS') {
-        if (path === '/api/me' || path.startsWith('/api/me/')) afterwards(() => sayWhetherTimed(req, env, ctx, out));
+        if (isMePath(path)) afterwards(() => sayWhetherTimed(req, env, ctx, out));
         noteTiming(env, req, path, out, timing);
       }
     } else noteSiteTiming(env, req, path, out, timing);
@@ -387,26 +388,13 @@ function noteSiteTiming(env: Env, req: Request, path: string, res: Response, tim
   keepTiming(res, timing);
 }
 
-const CARD_ROUTES = ['/api/me/next', '/api/me/signal', '/api/me/step'];
-const FEED_ROUTES = [
-  ...CARD_ROUTES,
-  '/api/me/day',
-  '/api/me/nearby',
-  '/api/me/stops',
-  '/api/next',
-  '/api/trip',
-  '/api/arrivals',
-  '/api/buses',
-  '/api/lines',
-  '/api/line',
-];
-
 function readEarly(req: Request, path: string, env: Env, nowMs: number): void {
   if (!env.KV || !path.startsWith('/api/')) return;
   outliveRequest(loadCalendar(env, nowMs));
-  if (KEYED.includes(path) || path === '/api/me' || path.startsWith('/api/me/')) outliveRequest(clientOutdated(env, req, nowMs));
-  if (CARD_ROUTES.includes(path)) outliveRequest(feedDownSince(env, nowMs));
-  if (FEED_ROUTES.includes(path)) readFeedAuthEarly(env, nowMs);
+  const { keyed, readsEarly } = policyOf(path) ?? {};
+  if (keyed || isMePath(path)) outliveRequest(clientOutdated(env, req, nowMs));
+  if (readsEarly === 'card') outliveRequest(feedDownSince(env, nowMs));
+  if (readsEarly) readFeedAuthEarly(env, nowMs);
 }
 
 async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -421,26 +409,9 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   try {
     const me = await handleMe(req, url, env, ctx, nowMs, ME_DEPS);
     if (me) return me;
-    const keyed = KEYED.includes(url.pathname);
-    if (
-      env.RL_PUBLIC &&
-      (url.pathname === '/api/health' ||
-        url.pathname === '/api/status.json' ||
-        url.pathname === '/api/admin/stats' ||
-        url.pathname === '/api/admin/appversion' ||
-        url.pathname === '/api/admin/collect' ||
-        url.pathname === '/api/admin/where' ||
-        url.pathname === '/api/admin/crashes/dismiss' ||
-        url.pathname === '/api/admin/reports/delete' ||
-        url.pathname === '/api/errors' ||
-        url.pathname.startsWith('/api/admin/passkey/') ||
-        url.pathname.startsWith('/download/') ||
-        url.pathname.startsWith('/api/timelapse/'))
-    ) {
-      const { success } = await env.RL_PUBLIC.limit({ key: `pub:${clientKey(req)}` });
-      if (!success) return json({ error: 'too many requests, slow down' }, 429, { 'retry-after': '60' });
-    }
-    if (keyed) {
+    const over = limitedPerIp(url.pathname) ? await overLimit(env, req, 'ip') : null;
+    if (over) return over;
+    if (policyOf(url.pathname)?.keyed) {
       const { caller, down } = await timed('auth', async () =>
         url.pathname === '/api/buses'
           ? { caller: await recentCallerFor(env, req, nowMs, ctx), down: false }
@@ -448,7 +419,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       );
       if (down) {
         logError(env, url.pathname);
-        return json({ error: ACCOUNTS_DOWN }, 503, { 'retry-after': '30' });
+        return json({ error: ACCOUNTS_DOWN }, 503, retryAfter(30));
       }
       const bucket =
         caller?.kind === 'key'
@@ -459,9 +430,11 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       const limited = Boolean(bucket.rl && !(await bucket.rl.limit({ key: bucket.key })).success);
       if (caller?.kind === 'key') noteKeyUse(env, ctx, caller.keyId, url.pathname, limited ? 'limited' : 'ok');
       if (limited) {
-        return json({ error: caller?.kind === 'key' ? 'too many requests for this key, slow down' : 'too many requests, slow down' }, 429, {
-          'retry-after': '60',
-        });
+        return json(
+          { error: caller?.kind === 'key' ? 'too many requests for this key, slow down' : 'too many requests, slow down' },
+          429,
+          retryAfter(),
+        );
       }
       if (!caller) {
         return json({ error: m().needsKey(linkOrigin(env)) }, 401, {
@@ -569,7 +542,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   } catch (err) {
     console.error('unhandled', req.method, url.pathname, err instanceof Error ? (err.stack ?? err.message) : String(err));
     logError(env, url.pathname);
-    if (d1Unavailable(err)) return json({ error: ACCOUNTS_DOWN }, 503, { 'retry-after': '30' });
+    if (d1Unavailable(err)) return json({ error: ACCOUNTS_DOWN }, 503, retryAfter(30));
     return json({ error: 'something went wrong on our side' }, 500);
   }
 }

@@ -97,9 +97,22 @@ import { GRAPH, GRAPH_PUBLIC, oppositeOrPartner, oppositeOf } from '../answer/gr
 import { residenceStops } from '../answer/residences.ts';
 import { MAX_KEYS, createKey, listKeys, revokeKey } from './access.ts';
 import { buildingStops, footM, paceSpeed } from '../answer/walk.ts';
-import { type Coords, clientKey, coords, coordsFrom, json, shortDigest } from '../http.ts';
+import { type Coords, coords, coordsFrom, json, shortDigest } from '../http.ts';
 import { parseTarget } from '../answer/step.ts';
 import { linkOrigin } from '../origin.ts';
+import { overLimit, refuses, retryAfter } from '../limits.ts';
+import {
+  type OpenCaller,
+  type OperationKey,
+  type OwnCaller,
+  isAccountPath,
+  isOpen,
+  isOwn,
+  limitedPerIp,
+  namesAccount,
+  operationAt,
+  policyOf,
+} from '../routes.ts';
 import { type Lang, type LangPref, lang, m } from '../i18n.ts';
 import { ROUTE_COLORS } from '../map/campus.ts';
 import { edgeCache, inBackground, timed } from '../timing.ts';
@@ -261,18 +274,6 @@ const HELD_ADDING =
 
 const CODE_FAILED = 'that code did not work: check it, or use the link in the email';
 
-const retryAfter = (seconds = 60): Record<string, string> => ({ 'retry-after': String(seconds) });
-
-async function refuses(limiter: RateLimit | undefined, key: string): Promise<boolean> {
-  return limiter ? !(await limiter.limit({ key })).success : false;
-}
-
-const limited = (env: Env, req: Request, scope: string) => refuses(env.RL_AUTH, `${scope}:${clientKey(req)}`);
-
-const startsLimited = (env: Env, req: Request) => refuses(env.RL_ANON_IP, `anon:${clientKey(req)}`);
-
-const pairBusy = (env: Env) => refuses(env.RL_PAIR, 'pair:global');
-
 async function pushLang(db: D1Database, userId: string): Promise<Lang> {
   const chosen = ((await loadProfileJson(db, userId).catch(() => null)) as { lang?: unknown } | null)?.lang;
   return chosen === 'en' || chosen === 'zh' ? chosen : lang();
@@ -338,28 +339,24 @@ export function ifMatchVersion(req: Request): number | null | undefined {
 
 const versionTag = (v: number | null | undefined) => `"${v ?? 0}"`;
 
-interface MeContext {
+interface OpenContext {
   req: Request;
   url: URL;
   env: Env;
-  ctx: ExecutionContext;
   nowMs: number;
-  deps: MeDeps;
   db: D1Database;
+}
+
+type OpenHandler = (c: OpenContext) => Promise<Response>;
+
+interface MeContext extends OpenContext {
+  ctx: ExecutionContext;
+  deps: MeDeps;
   session: SessionInfo;
   rest: string;
 }
 
-interface MeRoute {
-  method: string;
-  path: string;
-  access?: 'web';
-  followedAsLink?: true;
-  saysAccount?: true;
-  readsProfile?: true;
-  readsDay?: true;
-  run: (c: MeContext) => Promise<Response>;
-}
+type OwnHandler = (c: MeContext) => Promise<Response>;
 
 const NOT_THIS_ACCOUNT = { error: OTHER_ACCOUNT, otherAccount: true };
 
@@ -450,513 +447,380 @@ async function plateAt(
   }
 }
 
-export const ME_ROUTES: MeRoute[] = [
-  {
-    method: 'DELETE',
-    path: '/api/me',
-    run: async ({ env, db, session, nowMs }) => {
-      if (session.kind !== 'web' && session.user.email !== null) return json({ error: 'delete the account from the account page' }, 403);
-      if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
-      const { id, email } = session.user;
-      const deleting = deleteAccount(db, session.user, nowMs).then(() =>
-        Promise.all([clearTrip(env, id), email === null ? null : forgetHold(env, email)]),
-      );
-      await evenIfAbandoned(deleting);
-      return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
-    },
+const OWN_HANDLERS: Record<OperationKey<OwnCaller>, OwnHandler> = {
+  'DELETE /api/me': async ({ env, db, session, nowMs }) => {
+    if (session.kind !== 'web' && session.user.email !== null) return json({ error: 'delete the account from the account page' }, 403);
+    if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
+    const { id, email } = session.user;
+    const deleting = deleteAccount(db, session.user, nowMs).then(() =>
+      Promise.all([clearTrip(env, id), email === null ? null : forgetHold(env, email)]),
+    );
+    await evenIfAbandoned(deleting);
+    return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
   },
-  {
-    method: 'GET',
-    path: '/api/me/export',
-    followedAsLink: true,
-    run: async ({ env, db, session, nowMs }) => {
-      return json(await exportAccount(db, session.user, await loadDay(env, session.user.id, nowMs)), 200, {
-        'content-disposition': 'attachment; filename="terminus-export.json"',
-      });
-    },
+  'GET /api/me/export': async ({ env, db, session, nowMs }) => {
+    return json(await exportAccount(db, session.user, await loadDay(env, session.user.id, nowMs)), 200, {
+      'content-disposition': 'attachment; filename="terminus-export.json"',
+    });
   },
-  {
-    method: 'DELETE',
-    path: '/api/me/sessions',
-    access: 'web',
-    run: async ({ db, session }) => {
-      const ended = await endAllSessions(db, session.user);
-      return json({ ok: true, ended }, 200, { 'set-cookie': sessionCookie('', 0) });
-    },
+  'DELETE /api/me/sessions': async ({ db, session }) => {
+    const ended = await endAllSessions(db, session.user);
+    return json({ ok: true, ended }, 200, { 'set-cookie': sessionCookie('', 0) });
   },
-  {
-    method: 'GET',
-    path: '/api/me',
-    readsProfile: true,
-    run: async ({ req, nowMs, db, session }) => {
-      const renewed = await renewWebSession(db, session, nowMs);
-      const token = renewed ? tokenFrom(req) : null;
-      const profile = await ownProfile(db, session);
-      return json(
-        await meReply(
-          { email: session.user.email, kind: session.kind, saved: Boolean(session.profile) && !holdsOnlyCarried(session.profile?.json) },
-          profile,
-          nowMs,
-          session.kind === 'web' ? { token: tokenFrom(req) ?? '', userId: session.user.id } : null,
-        ),
-        200,
-        token ? { 'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000) } : {},
-      );
-    },
-  },
-  {
-    method: 'GET',
-    path: '/api/me/profile',
-    readsProfile: true,
-    run: async ({ db, session }) => {
-      const profile = await ownProfile(db, session);
-      return json(profileReply(profile), 200, { etag: versionTag(session.profile?.updated) });
-    },
-  },
-  {
-    method: 'PUT',
-    path: '/api/me/profile',
-    run: async ({ req, ctx, nowMs, db, session }) => {
-      const body = await readJson(req);
-      if (!body) return json({ error: 'send the profile as JSON' }, 400);
-      const idx = indexGraph(GRAPH);
-      const r = parseProfile(
-        body,
-        (c) => idx.byCode.has(c),
-        (c) => idx.byCode.has(c) || landmark(c) !== null,
-        pinnable(GRAPH),
-      );
-      if (!r.ok) return json({ error: r.error }, 400);
-      r.profile.once = r.profile.once.filter((o) => o.date >= sgtDate(nowMs));
-      const from = ifMatchVersion(req);
-      const version =
-        from === undefined
-          ? await saveProfileJson(db, session.user.id, r.profile, nowMs)
-          : await saveProfileIf(db, session.user.id, r.profile, nowMs, from);
-      if (version === null) return json({ error: PROFILE_CHANGED }, 412);
-      ctx.waitUntil(inBackground(() => refreshPushLang(db, session.user.id, session.tokenHash, r.profile.lang)));
-      return json(profileReply(r.profile), 200, { etag: versionTag(version) });
-    },
-  },
-  {
-    method: 'POST',
-    path: '/api/me/once',
-    readsDay: true,
-    run: async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
-      const body = await readJson(req);
-      const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => {
-        const saved = typeof body?.place === 'string' ? profile.places.find((p) => p.key === body.place) : undefined;
-        const dest = saved ? { to: saved.to, label: saved.label } : typeof body?.to === 'string' ? resolveTo(body.to) : null;
-        if (!dest) return json({ error: "send place (a favourite's key) or to (a stop, place or room code)" }, 400);
-        const atMin = body?.atMin;
-        if (typeof atMin !== 'number' || !Number.isInteger(atMin) || atMin < 0 || atMin > 1439)
-          return json({ error: 'atMin must be minutes past midnight, Singapore time' }, 400);
-        const today = sgtDate(nowMs);
-        const date = typeof body?.date === 'string' ? body.date : today;
-        if (!isDate(date) || date < today || date > sgtDate(nowMs + 7 * 86_400_000))
-          return json({ error: 'date must be today or within the next week (YYYY-MM-DD)' }, 400);
-        if (date === today && atMin <= sgt(nowMs).minutes) return json({ error: 'that time has passed today' }, 400);
-        const given = typeof body?.label === 'string' && body.label.trim() ? body.label : dest.label;
-        const label = nameOr(given, PROFILE_LIMITS.label, '');
-        if (!label) return json({ error: 'label must be 1-60 characters' }, 400);
-        const once = profile.once.filter((o) => o.date >= today && !(o.date === date && o.arriveByMin === atMin && o.to === dest.to));
-        if (once.length >= PROFILE_LIMITS.once) return json({ error: m().tooManyOnce(PROFILE_LIMITS.once) }, 400);
-        once.push({ date, arriveByMin: atMin, to: dest.to, label });
-        once.sort((a, b) => a.date.localeCompare(b.date) || a.arriveByMin - b.arriveByMin);
-        return { ...profile, once };
-      });
-      if (changed instanceof Response) return changed;
-      const asked = askOf(url);
-      const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile: changed.profile, row: session.day, asked });
-      return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs)));
-    },
-  },
-  {
-    method: 'POST',
-    path: '/api/me/import',
-    run: async ({ env, req, nowMs, db, session }) => {
-      if (env.RL_AUTH && !(await env.RL_AUTH.limit({ key: `import:${session.user.id}` })).success) {
-        return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-      }
-      const body = await readJson(req);
-      const share = typeof body?.share === 'string' ? body.share.trim() : '';
-      let parsed;
-      try {
-        parsed = parseShareUrl(share);
-      } catch {
-        return json({ error: 'not a valid NUSMods share link' }, 400);
-      }
-      if (share.length > PROFILE_LIMITS.share) return json({ error: 'not a valid NUSMods share link' }, 400);
-      if (!parsed.selections.length) return json({ error: 'no modules found in that link' }, 400);
-      let r;
-      try {
-        r = await resolveTrips(parsed, nowMs);
-      } catch (err) {
-        if (err instanceof ImportInputError) return json({ error: err.message }, 400);
-        throw err;
-      }
-      const term = termName(r.term);
-      if (r.failed.length) {
-        return json({ error: m().nusmodsNoAnswer(r.failed.join(', ')), failed: r.failed }, 502);
-      }
-      if (!r.trips.length && !r.unresolved.length) {
-        const why = r.missing.length
-          ? m().modsNoClasses(r.missing.join(', '), r.missing.length !== 1, term)
-          : r.online
-            ? m().linkAllOnline
-            : m().linkNoClasses(term);
-        return json({ error: m().nothingImported(why), missing: r.missing }, 422);
-      }
-      let unresolved = r.unresolved;
-      const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => {
-        const carried = carryPlaced(profile.manual, r.unresolved);
-        unresolved = carried.unresolved;
-        return { ...profile, trips: r.trips.slice(0, PROFILE_LIMITS.trips), manual: carried.manual, share, term: r.term };
-      });
-      if (changed instanceof Response) return changed;
-      const { profile } = changed;
-      const dropped = Math.max(0, r.trips.length - PROFILE_LIMITS.trips);
-      return json(
-        {
-          profile: profileReply(profile),
-          unresolved,
-          missing: r.missing,
-          online: r.online,
-          term,
-          ...reimportState(profile, nowMs),
-          ...(dropped ? { dropped } : {}),
-        },
-        200,
-        { etag: versionTag(changed.version) },
-      );
-    },
-  },
-  {
-    method: 'POST',
-    path: '/api/me/pair-code',
-    run: async ({ nowMs, db, session }) => {
-      if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
-      const made = await createPairCode(db, session, nowMs);
-      return made ? json(made) : json(SIGN_IN_FIRST, 401);
-    },
-  },
-  {
-    method: 'GET',
-    path: '/api/me/keys',
-    run: async ({ db, session }) => {
-      return json({ keys: await listKeys(db, session.user.id) });
-    },
-  },
-  {
-    method: 'POST',
-    path: '/api/me/keys',
-    access: 'web',
-    run: async ({ req, nowMs, db, session }) => {
-      const body = await readJson(req);
-      const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 40) : '';
-      if (!name) return json({ error: 'give the key a name, so you know what uses it' }, 400);
-      const made = await createKey(db, session.user.id, name, nowMs);
-      if (!made) return json({ error: m().tooManyKeys(MAX_KEYS) }, 409);
-      return json(made, 201);
-    },
-  },
-  {
-    method: 'DELETE',
-    path: '/api/me/keys/',
-    access: 'web',
-    run: async ({ db, session, rest }) => {
-      const ok = await revokeKey(db, session.user.id, rest);
-      return ok ? json({ ok: true }) : json({ error: 'no such key' }, 404);
-    },
-  },
-  {
-    method: 'GET',
-    path: '/api/me/devices',
-    run: async ({ db, session }) => {
-      return json({ devices: await listDevices(db, session.user.id, session.tokenHash) });
-    },
-  },
-  {
-    method: 'DELETE',
-    path: '/api/me/devices/',
-    run: async ({ db, session, rest }) => {
-      if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
-      const name = await revokeDevice(db, session.user.id, rest);
-      if (name === null) return json({ error: 'no such device' }, 404);
-      return json({ ok: true });
-    },
-  },
-  {
-    method: 'GET',
-    path: '/api/me/next',
-    saysAccount: true,
-    readsProfile: true,
-    readsDay: true,
-    run: async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
-      const profile = await ownProfile(db, session);
-      const asked = askOf(url);
-      const body = await answerRequest(
-        env,
-        ctx,
-        deps,
-        await loadRider(env, ctx, session.user.id, nowMs, { profile, row: session.day, asked }),
-        asked,
+  'GET /api/me': async ({ req, nowMs, db, session }) => {
+    const renewed = await renewWebSession(db, session, nowMs);
+    const token = renewed ? tokenFrom(req) : null;
+    const profile = await ownProfile(db, session);
+    return json(
+      await meReply(
+        { email: session.user.email, kind: session.kind, saved: Boolean(session.profile) && !holdsOnlyCarried(session.profile?.json) },
+        profile,
         nowMs,
-      );
-      logNextTook(env, Date.now() - nowMs);
-      return json(forOldApps(req, body));
-    },
+        session.kind === 'web' ? { token: tokenFrom(req) ?? '', userId: session.user.id } : null,
+      ),
+      200,
+      token ? { 'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000) } : {},
+    );
   },
-  {
-    method: 'GET',
-    path: '/api/me/day',
-    saysAccount: true,
-    readsProfile: true,
-    readsDay: true,
-    run: async ({ url, env, ctx, nowMs, deps, db, session }) => {
-      const profile = await ownProfile(db, session);
-      const [day, prefs] = await Promise.all([
-        tripDay(env, ctx, session.user.id, profile, session.day, nowMs),
-        prefsFor(db, session.user.id, profile, nowMs),
-      ]);
-      const { at: here, h12: clientH12 } = askOf(url);
-      const h12 = hour12(clientH12, profile);
-      const plan = () => dayPlan(env, ctx, nowMs, deps, profile, day, h12, prefs.earlier, here);
-      return json(await dayCached(ctx, nowMs, [session.user.id, profile, day, h12, [...prefs.earlier], here, lang()], plan));
-    },
+  'GET /api/me/profile': async ({ db, session }) => {
+    const profile = await ownProfile(db, session);
+    return json(profileReply(profile), 200, { etag: versionTag(session.profile?.updated) });
   },
-  {
-    method: 'POST',
-    path: '/api/me/signal',
-    readsProfile: true,
-    readsDay: true,
-    run: async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
-      if (!env.TRIPS) return json({ error: 'trip tracking is not available' }, 503);
-      const body = await readJson(req);
-      const kind = SIGNALS.find((k) => k === body?.kind);
-      if (!kind) return json({ error: m().signalKinds(SIGNALS.join(', ')) }, 400);
-      const profile = await ownProfile(db, session);
-      const asked = askOf(url);
-      const here = { ...asked, at: fixIn(body) ?? asked.at };
-      if (kind === 'location') {
-        const rider = await loadRider(env, ctx, session.user.id, nowMs, {
-          profile,
-          day: knownDay(env, ctx, session.user.id, session.day, nowMs),
-        });
-        return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, here, nowMs)));
+  'PUT /api/me/profile': async ({ req, ctx, nowMs, db, session }) => {
+    const body = await readJson(req);
+    if (!body) return json({ error: 'send the profile as JSON' }, 400);
+    const idx = indexGraph(GRAPH);
+    const r = parseProfile(
+      body,
+      (c) => idx.byCode.has(c),
+      (c) => idx.byCode.has(c) || landmark(c) !== null,
+      pinnable(GRAPH),
+    );
+    if (!r.ok) return json({ error: r.error }, 400);
+    r.profile.once = r.profile.once.filter((o) => o.date >= sgtDate(nowMs));
+    const from = ifMatchVersion(req);
+    const version =
+      from === undefined
+        ? await saveProfileJson(db, session.user.id, r.profile, nowMs)
+        : await saveProfileIf(db, session.user.id, r.profile, nowMs, from);
+    if (version === null) return json({ error: PROFILE_CHANGED }, 412);
+    ctx.waitUntil(inBackground(() => refreshPushLang(db, session.user.id, session.tokenHash, r.profile.lang)));
+    return json(profileReply(r.profile), 200, { etag: versionTag(version) });
+  },
+  'POST /api/me/once': async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
+    const body = await readJson(req);
+    const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => {
+      const saved = typeof body?.place === 'string' ? profile.places.find((p) => p.key === body.place) : undefined;
+      const dest = saved ? { to: saved.to, label: saved.label } : typeof body?.to === 'string' ? resolveTo(body.to) : null;
+      if (!dest) return json({ error: "send place (a favourite's key) or to (a stop, place or room code)" }, 400);
+      const atMin = body?.atMin;
+      if (typeof atMin !== 'number' || !Number.isInteger(atMin) || atMin < 0 || atMin > 1439)
+        return json({ error: 'atMin must be minutes past midnight, Singapore time' }, 400);
+      const today = sgtDate(nowMs);
+      const date = typeof body?.date === 'string' ? body.date : today;
+      if (!isDate(date) || date < today || date > sgtDate(nowMs + 7 * 86_400_000))
+        return json({ error: 'date must be today or within the next week (YYYY-MM-DD)' }, 400);
+      if (date === today && atMin <= sgt(nowMs).minutes) return json({ error: 'that time has passed today' }, 400);
+      const given = typeof body?.label === 'string' && body.label.trim() ? body.label : dest.label;
+      const label = nameOr(given, PROFILE_LIMITS.label, '');
+      if (!label) return json({ error: 'label must be 1-60 characters' }, 400);
+      const once = profile.once.filter((o) => o.date >= today && !(o.date === date && o.arriveByMin === atMin && o.to === dest.to));
+      if (once.length >= PROFILE_LIMITS.once) return json({ error: m().tooManyOnce(PROFILE_LIMITS.once) }, 400);
+      once.push({ date, arriveByMin: atMin, to: dest.to, label });
+      once.sort((a, b) => a.date.localeCompare(b.date) || a.arriveByMin - b.arriveByMin);
+      return { ...profile, once };
+    });
+    if (changed instanceof Response) return changed;
+    const asked = askOf(url);
+    const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile: changed.profile, row: session.day, asked });
+    return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs)));
+  },
+  'POST /api/me/import': async ({ env, req, nowMs, db, session }) => {
+    if (env.RL_AUTH && !(await env.RL_AUTH.limit({ key: `import:${session.user.id}` })).success) {
+      return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
+    }
+    const body = await readJson(req);
+    const share = typeof body?.share === 'string' ? body.share.trim() : '';
+    let parsed;
+    try {
+      parsed = parseShareUrl(share);
+    } catch {
+      return json({ error: 'not a valid NUSMods share link' }, 400);
+    }
+    if (share.length > PROFILE_LIMITS.share) return json({ error: 'not a valid NUSMods share link' }, 400);
+    if (!parsed.selections.length) return json({ error: 'no modules found in that link' }, 400);
+    let r;
+    try {
+      r = await resolveTrips(parsed, nowMs);
+    } catch (err) {
+      if (err instanceof ImportInputError) return json({ error: err.message }, 400);
+      throw err;
+    }
+    const term = termName(r.term);
+    if (r.failed.length) {
+      return json({ error: m().nusmodsNoAnswer(r.failed.join(', ')), failed: r.failed }, 502);
+    }
+    if (!r.trips.length && !r.unresolved.length) {
+      const why = r.missing.length
+        ? m().modsNoClasses(r.missing.join(', '), r.missing.length !== 1, term)
+        : r.online
+          ? m().linkAllOnline
+          : m().linkNoClasses(term);
+      return json({ error: m().nothingImported(why), missing: r.missing }, 422);
+    }
+    let unresolved = r.unresolved;
+    const changed = await changeProfile(db, session.user.id, GRAPH, nowMs, (profile) => {
+      const carried = carryPlaced(profile.manual, r.unresolved);
+      unresolved = carried.unresolved;
+      return { ...profile, trips: r.trips.slice(0, PROFILE_LIMITS.trips), manual: carried.manual, share, term: r.term };
+    });
+    if (changed instanceof Response) return changed;
+    const { profile } = changed;
+    const dropped = Math.max(0, r.trips.length - PROFILE_LIMITS.trips);
+    return json(
+      {
+        profile: profileReply(profile),
+        unresolved,
+        missing: r.missing,
+        online: r.online,
+        term,
+        ...reimportState(profile, nowMs),
+        ...(dropped ? { dropped } : {}),
+      },
+      200,
+      { etag: versionTag(changed.version) },
+    );
+  },
+  'POST /api/me/pair-code': async ({ nowMs, db, session }) => {
+    if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
+    const made = await createPairCode(db, session, nowMs);
+    return made ? json(made) : json(SIGN_IN_FIRST, 401);
+  },
+  'GET /api/me/keys': async ({ db, session }) => {
+    return json({ keys: await listKeys(db, session.user.id) });
+  },
+  'POST /api/me/keys': async ({ req, nowMs, db, session }) => {
+    const body = await readJson(req);
+    const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 40) : '';
+    if (!name) return json({ error: 'give the key a name, so you know what uses it' }, 400);
+    const made = await createKey(db, session.user.id, name, nowMs);
+    if (!made) return json({ error: m().tooManyKeys(MAX_KEYS) }, 409);
+    return json(made, 201);
+  },
+  'DELETE /api/me/keys/{id}': async ({ db, session, rest }) => {
+    const ok = await revokeKey(db, session.user.id, rest);
+    return ok ? json({ ok: true }) : json({ error: 'no such key' }, 404);
+  },
+  'GET /api/me/devices': async ({ db, session }) => {
+    return json({ devices: await listDevices(db, session.user.id, session.tokenHash) });
+  },
+  'DELETE /api/me/devices/{id}': async ({ db, session, rest }) => {
+    if (session.paired) return json({ error: 'only the device that started this account can do that' }, 403);
+    const name = await revokeDevice(db, session.user.id, rest);
+    if (name === null) return json({ error: 'no such device' }, 404);
+    return json({ ok: true });
+  },
+  'GET /api/me/next': async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
+    const profile = await ownProfile(db, session);
+    const asked = askOf(url);
+    const body = await answerRequest(
+      env,
+      ctx,
+      deps,
+      await loadRider(env, ctx, session.user.id, nowMs, { profile, row: session.day, asked }),
+      asked,
+      nowMs,
+    );
+    logNextTook(env, Date.now() - nowMs);
+    return json(forOldApps(req, body));
+  },
+  'GET /api/me/day': async ({ url, env, ctx, nowMs, deps, db, session }) => {
+    const profile = await ownProfile(db, session);
+    const [day, prefs] = await Promise.all([
+      tripDay(env, ctx, session.user.id, profile, session.day, nowMs),
+      prefsFor(db, session.user.id, profile, nowMs),
+    ]);
+    const { at: here, h12: clientH12 } = askOf(url);
+    const h12 = hour12(clientH12, profile);
+    const plan = () => dayPlan(env, ctx, nowMs, deps, profile, day, h12, prefs.earlier, here);
+    return json(await dayCached(ctx, nowMs, [session.user.id, profile, day, h12, [...prefs.earlier], here, lang()], plan));
+  },
+  'POST /api/me/signal': async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
+    if (!env.TRIPS) return json({ error: 'trip tracking is not available' }, 503);
+    const body = await readJson(req);
+    const kind = SIGNALS.find((k) => k === body?.kind);
+    if (!kind) return json({ error: m().signalKinds(SIGNALS.join(', ')) }, 400);
+    const profile = await ownProfile(db, session);
+    const asked = askOf(url);
+    const here = { ...asked, at: fixIn(body) ?? asked.at };
+    if (kind === 'location') {
+      const rider = await loadRider(env, ctx, session.user.id, nowMs, {
+        profile,
+        day: knownDay(env, ctx, session.user.id, session.day, nowMs),
+      });
+      return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, here, nowMs)));
+    }
+    const day = await loadDay(env, session.user.id, nowMs);
+    if (kind === 'away' || kind === 'back') {
+      const items: { key: string; rec: TripRecord | null }[] =
+        kind === 'away'
+          ? classesOn(profile, nowMs)
+              .filter((c) => !day?.trips[classKey(c)])
+              .map((c) => ({ key: classKey(c), rec: { kind: 'skipped', at: nowMs, label: c.label, away: true } }))
+          : Object.entries(day?.trips ?? {})
+              .filter(([, r]) => r.away)
+              .map(([key]) => ({ key, rec: null }));
+      const changed = items.length ? updateTrip(env, session.user.id, { items }, nowMs) : null;
+      const readable = changed ? onceReadable(env, session.user.id, changed, nowMs) : undefined;
+      if (changed) {
+        const said = changed.then((next) =>
+          db.batch(
+            items
+              .filter(({ key, rec }) => rec === null || next?.trips[key])
+              .map(({ key, rec }) => outcomeWrite(db, session.user.id, key, rec ? 'skipped' : 'clear', nowMs)),
+          ),
+        );
+        ctx.waitUntil(said.catch((e: unknown) => console.error('day away not saved', e instanceof Error ? e.name : typeof e)));
       }
-      const day = await loadDay(env, session.user.id, nowMs);
-      if (kind === 'away' || kind === 'back') {
-        const items: { key: string; rec: TripRecord | null }[] =
-          kind === 'away'
-            ? classesOn(profile, nowMs)
-                .filter((c) => !day?.trips[classKey(c)])
-                .map((c) => ({ key: classKey(c), rec: { kind: 'skipped', at: nowMs, label: c.label, away: true } }))
-            : Object.entries(day?.trips ?? {})
-                .filter(([, r]) => r.away)
-                .map(([key]) => ({ key, rec: null }));
-        const changed = items.length ? updateTrip(env, session.user.id, { items }, nowMs) : null;
-        const readable = changed ? onceReadable(env, session.user.id, changed, nowMs) : undefined;
-        if (changed) {
-          const said = changed.then((next) =>
-            db.batch(
-              items
-                .filter(({ key, rec }) => rec === null || next?.trips[key])
-                .map(({ key, rec }) => outcomeWrite(db, session.user.id, key, rec ? 'skipped' : 'clear', nowMs)),
-            ),
-          );
-          ctx.waitUntil(said.catch((e: unknown) => console.error('day away not saved', e instanceof Error ? e.name : typeof e)));
-        }
-        const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed ?? day });
-        logSignal(env, kind);
-        return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
-      }
-      const now = await planned(env, ctx, unlogged(deps), { userId: session.user.id, profile, day, prefs: NO_PREFS }, here, nowMs);
-      const key = typeof body?.trip === 'string' && body.trip ? body.trip.slice(0, 80) : now.trip.key;
-      if (!key) return json({ error: 'no trip in progress to say that about' }, 409);
-      const isUndo = kind === 'reset' && Object.hasOwn(day?.trips ?? {}, key);
-      if (key !== now.trip.key && !isUndo && !todaysTrip(profile, key, nowMs)) return json({ error: 'no such trip today' }, 400);
-      const plate: PlateLookup = (stopCode, svc, graph) => plateAt(env, ctx, deps, stopCode, svc, nowMs, graph);
-      const { rec, outcome } = await applySignal(kind, key, now, day, profile, nowMs, plate);
-      const changed = updateTrip(env, session.user.id, { items: [{ key, rec }] }, nowMs);
-      const readable = onceReadable(env, session.user.id, changed, nowMs);
-      const next = await changed;
+      const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed ?? day });
       logSignal(env, kind);
-      const prefs =
-        outcome && (rec === null || next?.trips[key])
-          ? await prefsAfter(db, session.user.id, profile, nowMs, outcomeWrite(db, session.user.id, key, outcome, nowMs))
-          : await prefsFor(db, session.user.id, profile, nowMs);
-      const rider = { userId: session.user.id, profile, day: next, prefs };
       return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
-    },
+    }
+    const now = await planned(env, ctx, unlogged(deps), { userId: session.user.id, profile, day, prefs: NO_PREFS }, here, nowMs);
+    const key = typeof body?.trip === 'string' && body.trip ? body.trip.slice(0, 80) : now.trip.key;
+    if (!key) return json({ error: 'no trip in progress to say that about' }, 409);
+    const isUndo = kind === 'reset' && Object.hasOwn(day?.trips ?? {}, key);
+    if (key !== now.trip.key && !isUndo && !todaysTrip(profile, key, nowMs)) return json({ error: 'no such trip today' }, 400);
+    const plate: PlateLookup = (stopCode, svc, graph) => plateAt(env, ctx, deps, stopCode, svc, nowMs, graph);
+    const { rec, outcome } = await applySignal(kind, key, now, day, profile, nowMs, plate);
+    const changed = updateTrip(env, session.user.id, { items: [{ key, rec }] }, nowMs);
+    const readable = onceReadable(env, session.user.id, changed, nowMs);
+    const next = await changed;
+    logSignal(env, kind);
+    const prefs =
+      outcome && (rec === null || next?.trips[key])
+        ? await prefsAfter(db, session.user.id, profile, nowMs, outcomeWrite(db, session.user.id, key, outcome, nowMs))
+        : await prefsFor(db, session.user.id, profile, nowMs);
+    const rider = { userId: session.user.id, profile, day: next, prefs };
+    return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
   },
-  {
-    method: 'POST',
-    path: '/api/me/step',
-    readsProfile: true,
-    run: async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
-      if (!env.TRIPS) return json({ error: 'trip tracking is not available' }, 503);
-      const body = await readJson(req);
-      const trip = typeof body?.trip === 'string' ? body.trip : '';
-      const to = parseTarget(body?.to);
-      if (!trip || trip.length > 80 || (body?.to !== null && !to))
-        return json(
-          { error: 'send trip (card.step.trip) and to: card.step.earlier or card.step.later as it is, or null for the best bus' },
-          400,
-        );
-      const profile = await ownProfile(db, session);
-      if (!stepTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
-      const query = askOf(url);
-      const at = fixIn(body) ?? query.at;
-      const asked = trip.startsWith('place:')
-        ? { ...query, at, place: trip.slice(6), to: null }
-        : trip.startsWith('to:')
-          ? { ...query, at, place: null, to: trip.slice(3) }
-          : { ...query, at };
-      const changed = updateTrip(env, session.user.id, { steps: { [trip]: to } }, nowMs);
-      const readable = onceReadable(env, session.user.id, changed, nowMs);
-      const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed });
-      logStep(env, body?.to === null ? 'best' : body?.dir === 'earlier' ? 'earlier' : 'later', trip);
-      return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
-    },
-  },
-  {
-    method: 'POST',
-    path: '/api/me/push',
-    run: async ({ req, env, db, session }) => {
-      const body = await readJson(req);
-      if (body?.subscription !== undefined) {
-        if (!webPushEnabled(env)) return json({ error: 'web push is not set up on this server' }, 503);
-        const sub = parseSubscription(body.subscription);
-        if (!sub) return json({ error: 'send subscription: an https endpoint with keys.p256dh and keys.auth' }, 400);
-        await setPushToken(db, session.tokenHash, WEB_PREFIX + JSON.stringify(sub));
-        return json({ ok: true });
-      }
-      const token = typeof body?.token === 'string' ? body.token.trim() : '';
-      if (looksApns(token)) {
-        const t = parseApnsToken(token);
-        if (!t)
-          return json(
-            {
-              error:
-                'send token as apns:<hex device token>, apnsla:<hex Live Activity token> or apnsstart:<hex Live Activity start token>, with :sandbox from a development build',
-            },
-            400,
-          );
-        const alerts = typeof body?.alerts === 'boolean' ? body.alerts : null;
-        const live = typeof body?.live === 'boolean' ? body.live : null;
-        const activity = typeof body?.activity === 'boolean' ? body.activity : null;
-        const h12 = typeof body?.h12 === 'boolean' ? body.h12 : null;
-        if (t.kind === 'live') await setLiveToken(db, session.tokenHash, formatApnsToken(t));
-        else if (t.kind === 'start') await setStartToken(db, session.tokenHash, formatApnsToken(t));
-        else
-          await setPushToken(db, session.tokenHash, formatApnsToken(t), await pushLang(db, session.user.id), alerts, live, activity, h12);
-        return json({ ok: true });
-      }
-      if (!token || token.length > MAX_PUSH_TOKEN || token.startsWith(WEB_PREFIX))
-        return json({ error: 'send token (the FCM registration token) or subscription' }, 400);
-      await setPushToken(db, session.tokenHash, token);
-      return json({ ok: true });
-    },
-  },
-  {
-    method: 'GET',
-    path: '/api/me/push/key',
-    run: async ({ env }) => {
-      const key = vapidPublicKey(env);
-      return key ? json({ key }) : json({ error: 'web push is not set up on this server' }, 503);
-    },
-  },
-  {
-    method: 'DELETE',
-    path: '/api/me/push',
-    run: async ({ db, session }) => {
-      await setPushToken(db, session.tokenHash, null);
-      return json({ ok: true });
-    },
-  },
-  {
-    method: 'POST',
-    path: '/api/me/choice',
-    readsProfile: true,
-    run: async ({ req, nowMs, db, session }) => {
-      const body = await readJson(req);
-      const choice = CHOICES.find((c) => c === body?.choice);
-      const [pref, trip] =
-        typeof body?.id === 'string' && body.id.includes(':')
-          ? [body.id.slice(0, body.id.indexOf(':')), body.id.slice(body.id.indexOf(':') + 1)]
-          : [body?.pref, body?.trip];
-      if (!choice || (pref !== 'earlier' && pref !== 'quiet') || typeof trip !== 'string' || !trip || trip.length > 80) {
-        return json(
-          { error: "send id (from card.suggestion) or trip and pref ('earlier' or 'quiet'), and choice: accept, dismiss or undo" },
-          400,
-        );
-      }
-      const profile = await ownProfile(db, session);
-      if (choice !== 'undo' && !knownTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
-      const label = [...profile.trips, ...profile.manual, ...classesOn(profile, nowMs)].find((t) => classKey(t) === trip)?.label ?? null;
-      await setPref(db, session.user.id, trip, pref as PrefKind, choice, label, nowMs);
-      return json({ ok: true, choices: await listPrefs(db, session.user.id) });
-    },
-  },
-  {
-    method: 'GET',
-    path: '/api/me/notice',
-    readsProfile: true,
-    run: async ({ session, nowMs }) => {
-      return json({ notice: termNoticeFor((session.profile?.json ?? null) as Parameters<typeof termNoticeFor>[0], nowMs) });
-    },
-  },
-  {
-    method: 'GET',
-    path: '/api/me/choices',
-    run: async ({ db, session }) => {
-      return json(await choicesAndHistory(db, session.user.id));
-    },
-  },
-  {
-    method: 'DELETE',
-    path: '/api/me/history',
-    run: async ({ db, session }) => {
-      const cleared = await clearHistory(db, session.user.id);
-      return json({ ok: true, cleared });
-    },
-  },
-  {
-    method: 'POST',
-    path: '/api/me/feedback',
-    run: async ({ req, env, ctx, nowMs, db, session }) => {
-      const email = session.user.email;
-      if (!email) return json({ error: 'sign in to send feedback' }, 403);
-      const parsed = parseFeedback(await readJson(req));
-      if (!parsed.ok) return json({ error: parsed.error }, 400);
-      const id = await saveFeedback(db, session.user.id, parsed.value, nowMs);
-      if (!id) return json({ error: "that's a lot of reports for one day; thanks, try again tomorrow" }, 409);
-      ctx.waitUntil(
-        inBackground(() => mailFeedback(env, id, parsed.value, nowMs)).catch((e) => console.error('feedback email failed', sendFailure(e))),
+  'POST /api/me/step': async ({ req, url, env, ctx, nowMs, deps, db, session }) => {
+    if (!env.TRIPS) return json({ error: 'trip tracking is not available' }, 503);
+    const body = await readJson(req);
+    const trip = typeof body?.trip === 'string' ? body.trip : '';
+    const to = parseTarget(body?.to);
+    if (!trip || trip.length > 80 || (body?.to !== null && !to))
+      return json(
+        { error: 'send trip (card.step.trip) and to: card.step.earlier or card.step.later as it is, or null for the best bus' },
+        400,
       );
-      return json({ ok: true, id }, 201);
-    },
+    const profile = await ownProfile(db, session);
+    if (!stepTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
+    const query = askOf(url);
+    const at = fixIn(body) ?? query.at;
+    const asked = trip.startsWith('place:')
+      ? { ...query, at, place: trip.slice(6), to: null }
+      : trip.startsWith('to:')
+        ? { ...query, at, place: null, to: trip.slice(3) }
+        : { ...query, at };
+    const changed = updateTrip(env, session.user.id, { steps: { [trip]: to } }, nowMs);
+    const readable = onceReadable(env, session.user.id, changed, nowMs);
+    const rider = await loadRider(env, ctx, session.user.id, nowMs, { profile, day: changed });
+    logStep(env, body?.to === null ? 'best' : body?.dir === 'earlier' ? 'earlier' : 'later', trip);
+    return json(forOldApps(req, await answerRequest(env, ctx, deps, rider, asked, nowMs, session.tokenHash, readable)));
   },
-  {
-    method: 'GET',
-    path: '/api/me/nearby',
-    readsProfile: true,
-    run: async ({ url, env, ctx, nowMs, deps, db, session }) => {
-      const profile = await ownProfile(db, session);
-      return nearbyFor(url, env, ctx, nowMs, deps, profile);
-    },
+  'POST /api/me/push': async ({ req, env, db, session }) => {
+    const body = await readJson(req);
+    if (body?.subscription !== undefined) {
+      if (!webPushEnabled(env)) return json({ error: 'web push is not set up on this server' }, 503);
+      const sub = parseSubscription(body.subscription);
+      if (!sub) return json({ error: 'send subscription: an https endpoint with keys.p256dh and keys.auth' }, 400);
+      await setPushToken(db, session.tokenHash, WEB_PREFIX + JSON.stringify(sub));
+      return json({ ok: true });
+    }
+    const token = typeof body?.token === 'string' ? body.token.trim() : '';
+    if (looksApns(token)) {
+      const t = parseApnsToken(token);
+      if (!t)
+        return json(
+          {
+            error:
+              'send token as apns:<hex device token>, apnsla:<hex Live Activity token> or apnsstart:<hex Live Activity start token>, with :sandbox from a development build',
+          },
+          400,
+        );
+      const alerts = typeof body?.alerts === 'boolean' ? body.alerts : null;
+      const live = typeof body?.live === 'boolean' ? body.live : null;
+      const activity = typeof body?.activity === 'boolean' ? body.activity : null;
+      const h12 = typeof body?.h12 === 'boolean' ? body.h12 : null;
+      if (t.kind === 'live') await setLiveToken(db, session.tokenHash, formatApnsToken(t));
+      else if (t.kind === 'start') await setStartToken(db, session.tokenHash, formatApnsToken(t));
+      else await setPushToken(db, session.tokenHash, formatApnsToken(t), await pushLang(db, session.user.id), alerts, live, activity, h12);
+      return json({ ok: true });
+    }
+    if (!token || token.length > MAX_PUSH_TOKEN || token.startsWith(WEB_PREFIX))
+      return json({ error: 'send token (the FCM registration token) or subscription' }, 400);
+    await setPushToken(db, session.tokenHash, token);
+    return json({ ok: true });
   },
-  {
-    method: 'GET',
-    path: '/api/me/stops',
-    readsProfile: true,
-    run: async ({ url, env, ctx, nowMs, deps, db, session }) => {
-      const profile = await ownProfile(db, session);
-      return stopsFor(url, env, ctx, nowMs, deps, profile);
-    },
+  'GET /api/me/push/key': async ({ env }) => {
+    const key = vapidPublicKey(env);
+    return key ? json({ key }) : json({ error: 'web push is not set up on this server' }, 503);
   },
-];
+  'DELETE /api/me/push': async ({ db, session }) => {
+    await setPushToken(db, session.tokenHash, null);
+    return json({ ok: true });
+  },
+  'POST /api/me/choice': async ({ req, nowMs, db, session }) => {
+    const body = await readJson(req);
+    const choice = CHOICES.find((c) => c === body?.choice);
+    const [pref, trip] =
+      typeof body?.id === 'string' && body.id.includes(':')
+        ? [body.id.slice(0, body.id.indexOf(':')), body.id.slice(body.id.indexOf(':') + 1)]
+        : [body?.pref, body?.trip];
+    if (!choice || (pref !== 'earlier' && pref !== 'quiet') || typeof trip !== 'string' || !trip || trip.length > 80) {
+      return json(
+        { error: "send id (from card.suggestion) or trip and pref ('earlier' or 'quiet'), and choice: accept, dismiss or undo" },
+        400,
+      );
+    }
+    const profile = await ownProfile(db, session);
+    if (choice !== 'undo' && !knownTrip(profile, trip, nowMs)) return json({ error: 'no such trip today' }, 400);
+    const label = [...profile.trips, ...profile.manual, ...classesOn(profile, nowMs)].find((t) => classKey(t) === trip)?.label ?? null;
+    await setPref(db, session.user.id, trip, pref as PrefKind, choice, label, nowMs);
+    return json({ ok: true, choices: await listPrefs(db, session.user.id) });
+  },
+  'GET /api/me/notice': async ({ session, nowMs }) => {
+    return json({ notice: termNoticeFor((session.profile?.json ?? null) as Parameters<typeof termNoticeFor>[0], nowMs) });
+  },
+  'GET /api/me/choices': async ({ db, session }) => {
+    return json(await choicesAndHistory(db, session.user.id));
+  },
+  'DELETE /api/me/history': async ({ db, session }) => {
+    const cleared = await clearHistory(db, session.user.id);
+    return json({ ok: true, cleared });
+  },
+  'POST /api/me/feedback': async ({ req, env, ctx, nowMs, db, session }) => {
+    const email = session.user.email;
+    if (!email) return json({ error: 'sign in to send feedback' }, 403);
+    const parsed = parseFeedback(await readJson(req));
+    if (!parsed.ok) return json({ error: parsed.error }, 400);
+    const id = await saveFeedback(db, session.user.id, parsed.value, nowMs);
+    if (!id) return json({ error: "that's a lot of reports for one day; thanks, try again tomorrow" }, 409);
+    ctx.waitUntil(
+      inBackground(() => mailFeedback(env, id, parsed.value, nowMs)).catch((e) => console.error('feedback email failed', sendFailure(e))),
+    );
+    return json({ ok: true, id }, 201);
+  },
+  'GET /api/me/nearby': async ({ url, env, ctx, nowMs, deps, db, session }) => {
+    const profile = await ownProfile(db, session);
+    return nearbyFor(url, env, ctx, nowMs, deps, profile);
+  },
+  'GET /api/me/stops': async ({ url, env, ctx, nowMs, deps, db, session }) => {
+    const profile = await ownProfile(db, session);
+    return stopsFor(url, env, ctx, nowMs, deps, profile);
+  },
+};
 
 async function foldingFor(env: Env, db: D1Database, req: Request, nowMs: number): Promise<Folding> {
   const s = await authenticate(db, req, nowMs);
@@ -968,60 +832,28 @@ async function foldingFor(env: Env, db: D1Database, req: Request, nowMs: number)
   };
 }
 
-export async function handleMe(
-  req: Request,
-  url: URL,
-  env: Env,
-  ctx: ExecutionContext,
-  nowMs: number,
-  deps: MeDeps,
-): Promise<Response | null> {
-  const path = url.pathname;
-  const emailed = path === '/auth/verify' || path === '/auth/approve';
-  if (!(
-    emailed ||
-    path.startsWith('/api/auth/') ||
-    path === '/api/pair' ||
-    path === '/api/pair/check' ||
-    path === '/api/me' ||
-    path.startsWith('/api/me/')
-  ))
-    return null;
-  const db = env.DB;
-  if (!db) return json({ error: 'accounts are not configured' }, 503);
-  const fetchSite = req.headers.get('sec-fetch-site');
-  if (
-    req.method !== 'GET' &&
-    req.method !== 'HEAD' &&
-    req.method !== 'OPTIONS' &&
-    fetchSite &&
-    fetchSite !== 'same-origin' &&
-    fetchSite !== 'none'
-  ) {
-    const setsSession =
-      path === '/auth/verify' ||
-      path === '/auth/approve' ||
-      path === '/api/auth/logout' ||
-      path === '/api/auth/login' ||
-      path === '/api/auth/code' ||
-      path === '/api/auth/anon/web';
-    const bearer = req.headers.get('authorization')?.startsWith('Bearer ') || req.headers.has('x-api-key');
-    if (setsSession || (!bearer && hasSessionCookie(req))) return json({ error: 'that request came from another site' }, 403);
+async function collectAppLogin({ req, env, db }: OpenContext, withCode: boolean): Promise<Response> {
+  const { sent: body, nowMs } = await onArrival(readJson(req));
+  if (typeof body?.request !== 'string' || typeof body?.poll !== 'string') return json({ error: 'send request and poll' }, 400);
+  if (withCode) {
+    const code = normalizePairCode(body.code);
+    const entered = code ? await enterCode(db, body.request, body.poll, code, nowMs) : 'wrong';
+    if (entered === 'wrong') return json({ status: 'pending', error: CODE_FAILED }, 400);
+    if (entered === 'cancelled') return json({ status: 'denied', error: 'that request was cancelled; start again' }, 400);
+    if (entered !== 'approved')
+      return json(
+        { status: entered, error: entered === 'denied' ? 'too many wrong codes; start again' : 'that request expired; start again' },
+        400,
+      );
   }
+  const r = await pollAppLogin(db, body.request, body.poll, clientWith(req, body), nowMs, (id) => clearTrip(env, id));
+  if (r.status !== 'approved') return json({ status: r.status });
+  return json({ status: 'approved', token: r.token, email: r.email, outcome: r.outcome });
+}
 
-  const origin = req.headers.get('origin');
-  if (path === '/api/auth/logout' && !fetchSite && origin && origin !== url.origin)
-    return json({ error: 'that request came from another site' }, 403);
-
-  if ((path === '/auth/verify' || path === '/api/auth/config') && (await refuses(env.RL_PUBLIC, `pub:${clientKey(req)}`)))
-    return json({ error: 'too many requests, slow down' }, 429, retryAfter());
-
-  if (path === '/api/auth/config' && req.method === 'GET') {
-    return json({ turnstileSiteKey: null });
-  }
-
-  if (path === '/api/auth/login' && req.method === 'POST') {
-    if (await limited(env, req, 'login')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
+const OPEN_HANDLERS: Record<OperationKey<OpenCaller>, OpenHandler> = {
+  'GET /api/auth/config': async () => json({ turnstileSiteKey: null }),
+  'POST /api/auth/login': async ({ req, url, env, db }) => {
     const body = await readJson(req);
     const email = normalizeEmail(body?.email);
     if (!email) return json({ error: 'enter a valid email address' }, 400);
@@ -1033,10 +865,8 @@ export async function handleMe(
       return json({ error: 'could not send the email, try again later' }, 502);
     }
     return json({ ok: true, message: m().checkEmail, busy });
-  }
-
-  if (path === '/api/auth/code' && req.method === 'POST') {
-    if (await limited(env, req, 'code')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
+  },
+  'POST /api/auth/code': async ({ req, env, db }) => {
     const { sent: body, nowMs } = await onArrival(readJson(req));
     if (await refusesBrowserAccount(db, req, nowMs)) return json(NOT_THIS_ACCOUNT, 412);
     const email = normalizeEmail(body?.email);
@@ -1048,62 +878,53 @@ export async function handleMe(
       'set-cookie': sessionCookie(done.token, ACCOUNT_TTL.webSessionMs / 1000),
       'cache-control': 'no-store',
     });
-  }
-
-  if (path === '/auth/verify') {
-    if (req.method === 'GET') {
-      const t = url.searchParams.get('t') ?? '';
-      const safe = t.replace(/[^A-Za-z0-9_-]/g, '');
-      const email = safe ? await linkEmail(db, safe, nowMs) : null;
-      if (!email) return html(notice(m().pageLinkExpired, 'expired', m().linkExpiredHtml), 400);
-      return html(
-        page(
-          m().pageSignIn,
-          `<h1>${m().signInTitle}</h1>
+  },
+  'GET /auth/verify': async ({ url, db, nowMs }) => {
+    const t = url.searchParams.get('t') ?? '';
+    const safe = t.replace(/[^A-Za-z0-9_-]/g, '');
+    const email = safe ? await linkEmail(db, safe, nowMs) : null;
+    if (!email) return html(notice(m().pageLinkExpired, 'expired', m().linkExpiredHtml), 400);
+    return html(
+      page(
+        m().pageSignIn,
+        `<h1>${m().signInTitle}</h1>
 <p class="hint">${m().continueAs(escapeHtml(email))}</p>`,
-          `<form method="post" action="/auth/verify"><input type="hidden" name="t" value="${safe}">${url.searchParams.get('next') === 'app' ? '<input type="hidden" name="next" value="app">' : ''}<button type="submit" class="btn accent wide">${m().signInButton}</button></form>`,
-        ),
-      );
+        `<form method="post" action="/auth/verify"><input type="hidden" name="t" value="${safe}">${url.searchParams.get('next') === 'app' ? '<input type="hidden" name="next" value="app">' : ''}<button type="submit" class="btn accent wide">${m().signInButton}</button></form>`,
+      ),
+    );
+  },
+  'POST /auth/verify': async ({ req, env, db }) => {
+    const { sent: form, nowMs } = await onArrival(readForm(req));
+    const t = form?.get('t');
+    const done = typeof t === 'string' ? await redeemLink(db, t, nowMs, await foldingFor(env, db, req, nowMs)) : null;
+    const token = done?.token;
+    if (!token) {
+      return html(notice(m().pageLinkExpired, 'expired', m().linkExpiredHtml), 400);
     }
-    if (req.method === 'POST') {
-      const { sent: form, nowMs } = await onArrival(readForm(req));
-      const t = form?.get('t');
-      const done = typeof t === 'string' ? await redeemLink(db, t, nowMs, await foldingFor(env, db, req, nowMs)) : null;
-      const token = done?.token;
-      if (!token) {
-        return html(notice(m().pageLinkExpired, 'expired', m().linkExpiredHtml), 400);
-      }
-      const location = form?.get('next') === 'app' ? '/account/?next=/app/' : '/account';
-      return new Response(null, {
-        status: 303,
-        headers: { location, 'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000), 'cache-control': 'no-store' },
-      });
-    }
-  }
-
-  if (path === '/api/auth/anon' && req.method === 'POST') {
-    if (await startsLimited(env, req)) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-    if (await refuses(env.RL_ANON, 'anon:global')) return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
+    const location = form?.get('next') === 'app' ? '/account/?next=/app/' : '/account';
+    return new Response(null, {
+      status: 303,
+      headers: { location, 'set-cookie': sessionCookie(token, ACCOUNT_TTL.webSessionMs / 1000), 'cache-control': 'no-store' },
+    });
+  },
+  'POST /api/auth/anon': async ({ req, db }) => {
     const { sent: body, nowMs } = await onArrival(readJson(req));
     const token = await createAnonymous(db, deviceName(body), clientWith(req, body), nowMs);
     return json({ token, ...(await newAccountSetup('device', nowMs)) }, 201);
-  }
-
-  if (path === '/api/auth/anon/web' && req.method === 'POST') {
-    if (await startsLimited(env, req)) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
+  },
+  'POST /api/auth/anon/web': async ({ req, env, db }) => {
     const { sent: body, nowMs } = await onArrival(readJson(req));
     if (await refusesBrowserAccount(db, req, nowMs)) return json(NOT_THIS_ACCOUNT, 412);
     if (!body) return json({ error: 'that request came from another site' }, 403);
-    if (await refuses(env.RL_ANON, 'anon:global')) return json({ error: 'terminus is busy, try again in a minute' }, 429, retryAfter());
+    const busy = await overLimit(env, req, 'everyAnon');
+    if (busy) return busy;
     const made = await createAnonymousWeb(db, nowMs);
     return json({ ok: true, ...(await newAccountSetup('web', nowMs, made)) }, 201, {
       'set-cookie': sessionCookie(made.token, ACCOUNT_TTL.webSessionMs / 1000),
       'cache-control': 'no-store',
     });
-  }
-
-  if (path === '/api/auth/app/start' && req.method === 'POST') {
-    if (await limited(env, req, 'appstart')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
+  },
+  'POST /api/auth/app/start': async ({ req, url, env, db }) => {
     const { sent: body, nowMs } = await onArrival(readJson(req));
     const email = normalizeEmail(body?.email);
     if (!email) return json({ error: 'enter a valid email address' }, 400);
@@ -1127,88 +948,56 @@ export async function handleMe(
     if (started === 'hour-full')
       return json({ error: 'too many emails to that address in the last hour; try again later' }, 429, retryAfter(1));
     return json({ ...started, expires: new Date(started.expires).toISOString() }, 201);
-  }
-
-  if ((path === '/api/auth/app/poll' || path === '/api/auth/app/code') && req.method === 'POST') {
-    if (await refuses(env.RL_PUBLIC, `poll:${clientKey(req)}`)) return json({ error: 'too many requests, slow down' }, 429, retryAfter(10));
-    if (path === '/api/auth/app/code' && (await limited(env, req, 'appcode')))
-      return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-    const { sent: body, nowMs } = await onArrival(readJson(req));
-    if (typeof body?.request !== 'string' || typeof body?.poll !== 'string') return json({ error: 'send request and poll' }, 400);
-    if (path === '/api/auth/app/code') {
-      const code = normalizePairCode(body.code);
-      const entered = code ? await enterCode(db, body.request, body.poll, code, nowMs) : 'wrong';
-      if (entered === 'wrong') return json({ status: 'pending', error: CODE_FAILED }, 400);
-      if (entered === 'cancelled') return json({ status: 'denied', error: 'that request was cancelled; start again' }, 400);
-      if (entered !== 'approved')
-        return json(
-          { status: entered, error: entered === 'denied' ? 'too many wrong codes; start again' : 'that request expired; start again' },
-          400,
-        );
-    }
-    const r = await pollAppLogin(db, body.request, body.poll, clientWith(req, body), nowMs, (id) => clearTrip(env, id));
-    if (r.status !== 'approved') return json({ status: r.status });
-    return json({ status: 'approved', token: r.token, email: r.email, outcome: r.outcome });
-  }
-
-  if (path === '/auth/approve') {
-    if (req.method === 'GET') {
-      if (env.RL_PUBLIC && !(await env.RL_PUBLIC.limit({ key: `pub:${clientKey(req)}` })).success)
-        return json({ error: 'too many requests, slow down' }, 429, retryAfter());
-      const link = (url.searchParams.get('r') ?? '').replace(/[^A-Za-z0-9_-]/g, '');
-      const a = link ? await approvable(db, link, nowMs) : null;
-      if (!a) return html(notice(m().pageRequestExpired, 'expired', m().approveExpiredHtml), 400);
-      const device = escapeHtml(a.device || m().aDevice);
-      return html(
-        page(
-          m().pageApprove,
-          `<h1>${m().approveTitle(device)}</h1>
+  },
+  'POST /api/auth/app/poll': (c) => collectAppLogin(c, false),
+  'POST /api/auth/app/code': (c) => collectAppLogin(c, true),
+  'GET /auth/approve': async ({ url, db, nowMs }) => {
+    const link = (url.searchParams.get('r') ?? '').replace(/[^A-Za-z0-9_-]/g, '');
+    const a = link ? await approvable(db, link, nowMs) : null;
+    if (!a) return html(notice(m().pageRequestExpired, 'expired', m().approveExpiredHtml), 400);
+    const device = escapeHtml(a.device || m().aDevice);
+    return html(
+      page(
+        m().pageApprove,
+        `<h1>${m().approveTitle(device)}</h1>
 <p class="hint">${m().approveWhen(escapeHtml(sgtTime(a.created)))}</p>`,
-          `<form method="post" action="/auth/approve"><input type="hidden" name="r" value="${link}">
+        `<form method="post" action="/auth/approve"><input type="hidden" name="r" value="${link}">
 <label for="n">${m().approveNumber(device)}</label>
 <input class="number" id="n" name="n" inputmode="numeric" pattern="[0-9]{2}" maxlength="2" autocomplete="off" required autofocus>
 <p class="hint small">${m().approveRule}</p>
 <button type="submit" class="btn accent wide">${m().approveButton}</button></form>
 <form class="signin-alt" method="post" action="/auth/approve"><input type="hidden" name="r" value="${link}">${m().notYou} <button type="submit" name="n" value="none" class="link-btn">${m().notMe}</button></form>
 <p class="hint small">${m().notMeHint}</p>`,
-        ),
-      );
+      ),
+    );
+  },
+  'POST /auth/approve': async ({ req, env, db }) => {
+    const { sent: form, nowMs } = await onArrival(readForm(req));
+    const r = form?.get('r');
+    const typed = (form?.get('n') ?? '').trim();
+    const n = /^[0-9]{1,3}$/.test(typed) ? Number(typed) : null;
+    const notMe = typed === 'none';
+    const deciding = async (link: string) => {
+      const decided = await decide(db, link, n, nowMs);
+      if (notMe && decided.status === 'denied' && decided.email) await holdAppLogins(env, decided.email);
+      return decided;
+    };
+    const out = typeof r === 'string' ? await evenIfAbandoned(deciding(r)) : { status: 'expired' as const };
+    if (out.status === 'approved') return html(notice(m().pageApproved, 'done', m().approvedHtml));
+    if (out.status === 'denied') {
+      return html(notice(m().pageCancelled, 'cancelled', m().cancelledHtml(!notMe)), notMe ? 200 : 400);
     }
-    if (req.method === 'POST') {
-      if (await limited(env, req, 'approve')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-      const { sent: form, nowMs } = await onArrival(readForm(req));
-      const r = form?.get('r');
-      const typed = (form?.get('n') ?? '').trim();
-      const n = /^[0-9]{1,3}$/.test(typed) ? Number(typed) : null;
-      const notMe = typed === 'none';
-      const deciding = async (link: string) => {
-        const decided = await decide(db, link, n, nowMs);
-        if (notMe && decided.status === 'denied' && decided.email) await holdAppLogins(env, decided.email);
-        return decided;
-      };
-      const out = typeof r === 'string' ? await evenIfAbandoned(deciding(r)) : { status: 'expired' as const };
-      if (out.status === 'approved') return html(notice(m().pageApproved, 'done', m().approvedHtml));
-      if (out.status === 'denied') {
-        return html(notice(m().pageCancelled, 'cancelled', m().cancelledHtml(!notMe)), notMe ? 200 : 400);
-      }
-      return html(notice(m().pageRequestExpired, 'expired', m().approveExpiredHtml), 400);
-    }
-  }
-
-  if (path === '/api/pair/check' && req.method === 'POST') {
-    if (await limited(env, req, 'pair')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-    if (await pairBusy(env)) return json({ error: 'pairing is busy, try again in a minute' }, 429, retryAfter());
+    return html(notice(m().pageRequestExpired, 'expired', m().approveExpiredHtml), 400);
+  },
+  'POST /api/pair/check': async ({ req, db }) => {
     const { sent: body, nowMs } = await onArrival(readJson(req));
     const code = normalizePairCode(body?.code);
     const owner = code ? await pairCodeOwner(db, code, nowMs, clientFrom(req)) : null;
     if (!owner) return json({ error: 'that code is wrong or has expired' }, 400);
     if (owner.email === null) return json({ account: m().accountWithoutEmail, anonymous: true });
     return json({ account: maskEmail(owner.email), anonymous: false });
-  }
-
-  if (path === '/api/pair' && req.method === 'POST') {
-    if (await limited(env, req, 'pair')) return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-    if (await pairBusy(env)) return json({ error: 'pairing is busy, try again in a minute' }, 429, retryAfter());
+  },
+  'POST /api/pair': async ({ req, env, db }) => {
     const { sent: body, nowMs } = await onArrival(readJson(req));
     const code = normalizePairCode(body?.code);
     const name = deviceName(body);
@@ -1223,64 +1012,107 @@ export async function handleMe(
     if (!paired) return json({ error: 'that code is wrong or has expired' }, 400);
     if (paired === 'full') return json({ error: m().tooManyWatches(MAX_WATCHES) }, 409);
     return json({ token: paired.token });
+  },
+};
+
+async function endThisSession({ req, env, db }: OpenContext, session: SessionInfo | null): Promise<Response> {
+  if (session && signsInByCookie(req) && (await isForAnotherAccount(req.headers.get(ACCOUNT_HEADER), true, session.user.id)))
+    return json(NOT_THIS_ACCOUNT, 412);
+  if (session) await endSession(db, session.tokenHash);
+  else {
+    const guessing = tokenFrom(req) && (await overLimit(env, req, 'badToken'));
+    if (guessing) return guessing;
+  }
+  return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
+}
+
+async function joinAccounts({ req, env, db, nowMs }: OpenContext, session: SessionInfo): Promise<Response> {
+  const body = await readJson(req);
+  const keep = body?.keep === 'device' ? 'device' : body?.keep === 'account' ? 'account' : null;
+  if (!keep || typeof body?.anon !== 'string')
+    return json({ error: "send anon (the device's old token) and keep: 'account' or 'device'" }, 400);
+  const joining = mergeAnonymous(db, session, body.anon, keep, nowMs).then(async (joined) => {
+    if (typeof joined === 'object') await clearTrip(env, joined.removed);
+    return joined;
+  });
+  const r = await evenIfAbandoned(joining).catch(refuseTooBig);
+  if (r instanceof Response) return r;
+  if (r === 'not-anonymous') return json({ error: 'that token is not an anonymous account' }, 400);
+  return json({ ok: true, profile: profileReply(await getProfile(db, session.user.id, GRAPH)) });
+}
+
+export async function handleMe(
+  req: Request,
+  url: URL,
+  env: Env,
+  ctx: ExecutionContext,
+  nowMs: number,
+  deps: MeDeps,
+): Promise<Response | null> {
+  const path = url.pathname;
+  if (!isAccountPath(path)) return null;
+  const db = env.DB;
+  if (!db) return json({ error: 'accounts are not configured' }, 503);
+  const fetchSite = req.headers.get('sec-fetch-site');
+  if (
+    req.method !== 'GET' &&
+    req.method !== 'HEAD' &&
+    req.method !== 'OPTIONS' &&
+    fetchSite &&
+    fetchSite !== 'same-origin' &&
+    fetchSite !== 'none'
+  ) {
+    const bearer = req.headers.get('authorization')?.startsWith('Bearer ') || req.headers.has('x-api-key');
+    if (policyOf(path)?.setsSession || (!bearer && hasSessionCookie(req)))
+      return json({ error: 'that request came from another site' }, 403);
   }
 
-  const merging = path === '/api/auth/app/merge' && req.method === 'POST';
-  if (merging && signsInByCookie(req)) return json(SIGN_IN_FIRST, 401);
+  const origin = req.headers.get('origin');
+  if (path === '/api/auth/logout' && !fetchSite && origin && origin !== url.origin)
+    return json({ error: 'that request came from another site' }, 403);
 
-  const route = ME_ROUTES.find((r) => r.method === req.method && (r.path.endsWith('/') ? path.startsWith(r.path) : path === r.path));
+  const over = limitedPerIp(path) ? await overLimit(env, req, 'ip') : null;
+  if (over) return over;
+
+  const asked = operationAt(req.method, path);
+  const operation = asked?.operation;
+  const open = { req, url, env, db, nowMs };
+  if (asked && operation && isOpen(operation)) {
+    for (const limit of operation.limits) {
+      const refused = await overLimit(env, req, limit);
+      if (refused) return refused;
+    }
+    return OPEN_HANDLERS[asked.key as OperationKey<OpenCaller>](open);
+  }
+
+  const byCookie = signsInByCookie(req);
+  if (operation?.caller === 'app' && byCookie) return json(SIGN_IN_FIRST, 401);
+
+  const own = operation && isOwn(operation) ? operation : null;
   const session = await timed('auth', () =>
     authenticate(db, req, nowMs, ctx, {
-      withProfile: route?.readsProfile,
-      dayOf: route?.readsDay && readsDayRows(env) ? sgtDate(nowMs) : null,
+      withProfile: own?.readsProfile,
+      dayOf: own?.readsDay && readsDayRows(env) ? sgtDate(nowMs) : null,
       copiesFor: env,
     }),
   );
   if (session) await loadCalendar(env, nowMs);
 
-  const byCookie = signsInByCookie(req);
-  if (path === '/api/auth/logout' && req.method === 'POST') {
-    if (session && byCookie && (await isForAnotherAccount(req.headers.get(ACCOUNT_HEADER), true, session.user.id)))
-      return json(NOT_THIS_ACCOUNT, 412);
-    if (session) await endSession(db, session.tokenHash);
-    else if (tokenFrom(req) && (await limited(env, req, 'badtoken')))
-      return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-    return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
-  }
+  if (operation?.caller === 'anyoneOrSession') return endThisSession(open, session);
+  if (operation?.caller === 'app' && session) return joinAccounts(open, session);
 
-  if (merging && session) {
-    const body = await readJson(req);
-    const keep = body?.keep === 'device' ? 'device' : body?.keep === 'account' ? 'account' : null;
-    if (!keep || typeof body?.anon !== 'string')
-      return json({ error: "send anon (the device's old token) and keep: 'account' or 'device'" }, 400);
-    const joining = mergeAnonymous(db, session, body.anon, keep, nowMs).then(async (joined) => {
-      if (typeof joined === 'object') await clearTrip(env, joined.removed);
-      return joined;
-    });
-    const r = await evenIfAbandoned(joining).catch(refuseTooBig);
-    if (r instanceof Response) return r;
-    if (r === 'not-anonymous') return json({ error: 'that token is not an anonymous account' }, 400);
-    return json({ ok: true, profile: profileReply(await getProfile(db, session.user.id, GRAPH)) });
-  }
-
-  if (!session) {
-    if (tokenFrom(req) && (await limited(env, req, 'badtoken')))
-      return json({ error: 'too many attempts, try again in a minute' }, 429, retryAfter());
-    return json(SIGN_IN_FIRST, 401);
-  }
-  const leaving = req.method === 'DELETE' && (path === '/api/me/push' || path === '/api/me');
-  if (!leaving && (await clientOutdated(env, req, nowMs))) return json(UPDATE_REQUIRED, 426);
+  if (!session) return (tokenFrom(req) && (await overLimit(env, req, 'badToken'))) || json(SIGN_IN_FIRST, 401);
+  if (!own?.leaving && (await clientOutdated(env, req, nowMs))) return json(UPDATE_REQUIRED, 426);
 
   if (await refuses(env.RL_ME, `me:${session.user.id}`)) return json({ error: 'too many requests, slow down' }, 429, retryAfter());
-  if (!route) return json({ error: 'not found' }, 404);
-  if (route.access === 'web' && session.kind !== 'web') return json({ error: 'do this from the account page' }, 403);
-  const asksWho = req.method === 'GET' && path === '/api/me';
-  const named = req.headers.get(ACCOUNT_HEADER) ?? (route.followedAsLink ? url.searchParams.get('account') : null);
-  const mustName = byCookie && (req.method !== 'GET' || route.followedAsLink === true);
-  if (!asksWho && (await isForAnotherAccount(named, mustName, session.user.id))) return json(NOT_THIS_ACCOUNT, 412);
-  const rest = route.path.endsWith('/') ? path.slice(route.path.length) : '';
-  const res = await route.run({ req, url, env, ctx, nowMs, deps, db, session, rest }).catch(refuseTooBig);
-  if (route.saysAccount && byCookie && res.ok) res.headers.set(ACCOUNT_HEADER, named ?? (await accountTag(session.user.id)));
+  if (!asked || !own) return json({ error: 'not found' }, 404);
+  if (own.caller === 'web' && session.kind !== 'web') return json({ error: 'do this from the account page' }, 403);
+  const named = req.headers.get(ACCOUNT_HEADER) ?? (own.followedAsLink ? url.searchParams.get('account') : null);
+  const mustName = byCookie && (req.method !== 'GET' || own.followedAsLink === true);
+  if (namesAccount(own) && (await isForAnotherAccount(named, mustName, session.user.id))) return json(NOT_THIS_ACCOUNT, 412);
+  const handler = OWN_HANDLERS[asked.key as OperationKey<OwnCaller>];
+  const res = await handler({ ...open, ctx, deps, session, rest: asked.rest }).catch(refuseTooBig);
+  if (own.saysAccount && byCookie && res.ok) res.headers.set(ACCOUNT_HEADER, named ?? (await accountTag(session.user.id)));
   return res;
 }
 
