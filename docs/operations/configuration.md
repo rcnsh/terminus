@@ -20,7 +20,8 @@ website directory. Check the deployed commit before assuming a setting is live.
 | Analytics Engine | `terminus` | `terminus_beta` |
 | Domain | terminus.run | beta.terminus.run |
 | Recorder | Enabled | Disabled |
-| Trip and KV copies in D1 | Off | On |
+| Trip copies in D1 | Off | On |
+| KV copies in D1 | On | On |
 
 Keep D1, KV, R2, rate-limit namespaces, datasets and domains separate.
 [Deploy tests](../../apps/api/test/deploy.test.js) verify isolation.
