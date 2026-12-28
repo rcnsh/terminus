@@ -123,12 +123,26 @@ test('where the browser cannot paste, the field has no button until something is
 
 test('a class placed by hand is not asked about again by the next import', async () => {
   const placed = { ...LESSON, day: 3, arriveByMin: 540, endMin: 660, label: 'CS2030 @ DUKENUS', venue: 'DUKENUS-01' };
-  const longer = { ...UNPLACED, endMin: 720 };
-  await timetable({ manual: [placed] }, [longer]);
-  assert.deepEqual((await importTimetable(LINK)).unresolved, [longer]);
+  const other = { ...UNPLACED, day: 4 };
+  await timetable({ manual: [placed] }, [UNPLACED, other]);
+  assert.deepEqual((await importTimetable(LINK)).unresolved, [other]);
+});
+
+test('a class placed by hand keeps its stop when the next import ends it at another time', async () => {
+  const placed = { ...LESSON, day: 3, arriveByMin: 540, endMin: 600, label: 'CS2030 @ DUKENUS', venue: 'DUKENUS-01' };
+  await timetable({ manual: [placed] }, [UNPLACED]);
+  assert.deepEqual((await importTimetable(LINK)).unresolved, []);
   await settle(10);
+  assert.deepEqual(profile.get().manual, [{ ...placed, endMin: 660 }]);
+  assert.equal(sent.filter((x) => x === 'PUT /api/me/profile').length, 1, 'and it is saved');
+});
+
+test('two classes in one slot with different ends are two: a stop for one is not taken from the other', async () => {
+  const placed = { ...LESSON, day: 3, arriveByMin: 540, endMin: 660, label: 'CS2030 @ DUKENUS', venue: 'DUKENUS-01' };
+  const longer = { ...UNPLACED, endMin: 720 };
+  await timetable({ manual: [placed] }, [longer, UNPLACED]);
+  assert.deepEqual((await importTimetable(LINK)).unresolved, [longer]);
   assert.deepEqual(profile.get().manual, [placed]);
-  assert.ok(!sent.includes('PUT /api/me/profile'), 'nothing is saved over it');
 });
 
 test('Enter on the saved link imports nothing until it is changed', async () => {
