@@ -219,15 +219,24 @@ export function Chart({
 }
 
 export function Spark({ values, color = 'var(--accent-bright)' }) {
-  const v = values.map((n) => Number(n ?? 0));
+  const counted = values.map((n) => n != null);
+  const v = values.slice(counted.indexOf(true), counted.lastIndexOf(true) + 1);
   if (v.length < 2) return null;
-  const max = Math.max(...v);
-  const min = Math.min(0, ...v);
+  const known = v.filter((n) => n != null);
+  const max = Math.max(...known);
+  const min = Math.min(0, ...known);
   const span = max - min || 1;
-  const pts = v.map((n, i) => `${((i / (v.length - 1)) * 100).toFixed(2)},${(30 - ((n - min) / span) * 28).toFixed(2)}`);
+  const runs = [[]];
+  v.forEach((n, i) => {
+    if (n == null) runs.push([]);
+    else runs.at(-1).push([((i / (v.length - 1)) * 100).toFixed(2), (30 - ((n - min) / span) * 28).toFixed(2)]);
+  });
+  const lines = runs
+    .filter((run) => run.length)
+    .map((run) => ({ from: run[0][0], to: run.at(-1)[0], pts: run.map((p) => p.join()).join('L') }));
   return html`<svg class="spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
-    <path class="wash" d=${`M0,32L${pts.join('L')}L100,32Z`} style=${{ fill: color }} />
-    <path class="stroke" d=${`M${pts.join('L')}`} style=${{ stroke: color }} />
+    <path class="wash" d=${lines.map((l) => `M${l.from},32L${l.pts}L${l.to},32Z`).join('')} style=${{ fill: color }} />
+    <path class="stroke" d=${lines.map((l) => `M${l.pts}${l.from === l.to ? 'h0' : ''}`).join('')} style=${{ stroke: color }} />
   </svg>`;
 }
 

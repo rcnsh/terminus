@@ -174,7 +174,7 @@ export function Overview({ s, d }) {
   return html`
     <${Tiles}>
       <${Tile} k="Accounts" n=${a.total} sub=${`+${fmt(a.new7d)} this week`} spark=${d.accountsRun} href="#/accounts" />
-      <${Tile} k="Active, last 24 h" n=${a.active1d} sub=${`${fmt(a.active7d)} this week`} spark=${d.an ? d.active.filter((n) => n != null) : null} href="#/accounts" />
+      <${Tile} k="Active, last 24 h" n=${a.active1d} sub=${`${fmt(a.active7d)} this week`} spark=${d.an ? d.active : null} href="#/accounts" />
       <${Tile}
         k="Answers, 7 days to yesterday"
         n=${d.an ? d.answers7 : null}
@@ -1164,8 +1164,15 @@ export function Crashes({ s, d, query, dismiss }) {
   const all = d.crashes;
   if (!d.crashReports)
     return html`<${Empty}>No reports this week. Crash reports come in when <a href="#/collection">collecting them</a> is on.<//>`;
-  const platforms = [...new Set(all.map((e) => e.platform))];
-  const week = [...all, ...(d.an.appErrorsUnlisted ?? [])];
+  const unlisted = d.an.appErrorsUnlisted ?? [];
+  const week = [...all, ...unlisted];
+  const platforms = [...new Set(week.map((e) => e.platform))];
+  const on = (p) => week.filter((e) => e.platform === p);
+  const none = all.some((e) => !plat || e.platform === plat)
+    ? 'Nothing matches.'
+    : all.length < 25
+      ? 'Refresh to list the rest.'
+      : `None of the 25 most reported errors is on ${platform(plat)}.`;
   const needle = q.trim().toLowerCase();
   const shown = all
     .filter(
@@ -1180,7 +1187,7 @@ export function Crashes({ s, d, query, dismiss }) {
       <${Tile} k="Reports this week" n=${d.crashReports} />
       <${Tile} k="Closed the app" n=${d.crashFatal} tone=${d.crashFatal ? 'bad' : ''} />
       <${Tile} k="Different errors" n=${d.crashErrors} sub="the 25 most reported are listed" />
-      ${[...new Set(week.map((e) => e.platform))].map((p) => html`<${Tile} k=${platform(p)} n=${sum(week.filter((e) => e.platform === p).map((e) => e.n))} sub="reports" />`)}
+      ${platforms.map((p) => html`<${Tile} k=${platform(p)} n=${sum(on(p).map((e) => e.n))} sub="reports" />`)}
     <//>
     <div class="toolbar">
       <${Search} value=${q} onChange=${setQ} placeholder="Search type, message, stack, version" />
@@ -1188,7 +1195,7 @@ export function Crashes({ s, d, query, dismiss }) {
         label="App"
         value=${plat}
         onChange=${setPlat}
-        options=${[['', 'All', all.length], ...platforms.map((p) => [p, platform(p), all.filter((e) => e.platform === p).length])]}
+        options=${[['', 'All', d.crashErrors], ...platforms.map((p) => [p, platform(p), sum(on(p).map((e) => e.errors ?? 1))])]}
       />
       <${Segmented}
         label="Order"
@@ -1201,6 +1208,7 @@ export function Crashes({ s, d, query, dismiss }) {
         ]}
       />
     </div>
+    ${d.an.crashTextsFailed && html`<p class="hint bad">The messages and stacks could not be read. Refresh to try again.</p>`}
     ${
       shown.length
         ? html`<ul class="items">
@@ -1241,7 +1249,7 @@ export function Crashes({ s, d, query, dismiss }) {
             <//>`;
           })}
         </ul>`
-        : html`<${Empty}>${all.length ? 'Nothing matches.' : 'Refresh to list the rest.'}<//>`
+        : html`<${Empty}>${none}<//>`
     }
     ${msg && html`<p class="hint bad" role="status">${msg}</p>`}
   `;

@@ -577,6 +577,11 @@ test('the Active accounts tile draws only the days counted, never a fall to zero
   const on = (day, d1) => ({ scope: 'all', name: 'all', day, d1, d7: d1, d30: d1 });
   assert.deepEqual(strokes([on('2026-10-21', 5), on('2026-10-22', 5), on('2026-10-23', 5)]), ['M0.00,2.00L50.00,2.00L100.00,2.00']);
   assert.deepEqual(strokes([on('2026-10-23', 5)]), [], 'one day counted is no line');
+  assert.deepEqual(
+    strokes([on('2026-10-18', 5), on('2026-10-19', 5), on('2026-10-21', 5), on('2026-10-23', 0)]),
+    ['M0.00,2.00L20.00,2.00M60.00,2.00h0M100.00,30.00h0'],
+    'a day not counted is a gap, in its place',
+  );
 });
 
 test('a series hidden in a legend does not hide the one shown after the view changes', async (t) => {
@@ -742,6 +747,39 @@ test('crash totals cover the errors past the 25 listed, and an older server’s 
   const top = (appErrorsUnlisted) => drawn(Overview, { analytics: { daily: [], appErrors: [], appErrorsUnlisted } }).root.textContent;
   assert.match(top(appErrorsUnlisted), /Top crashes this week.*Refresh to list the rest\./s);
   assert.match(top([]), /Top crashes this week.*No reports this week\./s);
+});
+
+test('each app with crashes this week has its chip, and an empty list says why', async () => {
+  const crash = (i) => ({
+    fingerprint: `f${i}`,
+    platform: 'android',
+    type: 'E',
+    message: '',
+    stack: '',
+    n: 9,
+    fatal: 0,
+    versions: [],
+    last: NOW,
+  });
+  const appErrorsUnlisted = [{ platform: 'ios', errors: 4, n: 5, fatal: 0 }];
+  const analytics = { daily: [], appErrors: Array.from({ length: 25 }, (_, i) => crash(i)), appErrorsUnlisted, crashTextsFailed: true };
+  const { root } = drawn(Crashes, { analytics });
+  const chips = () => [...root.querySelectorAll('[aria-label="App"] button')];
+  assert.deepEqual(
+    chips().map((c) =>
+      c.textContent
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/ ?(\d+)$/, ' $1'),
+    ),
+    ['All 29', 'Android 25', 'iPhone 4'],
+  );
+  assert.match(root.textContent, /The messages and stacks could not be read\./);
+  chips()[2].click();
+  await settle();
+  assert.match(root.textContent, /None of the 25 most reported errors is on iPhone\./);
+  const read = drawn(Crashes, { analytics: { ...analytics, crashTextsFailed: false } });
+  assert.doesNotMatch(read.root.textContent, /could not be read/);
 });
 
 test('the Overview says the NUS feed was down, not that a cron step failed', () => {
