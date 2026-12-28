@@ -1696,36 +1696,41 @@ for (const [way, spend] of [
   ['code', (email, address) => ['/api/auth/code', { body: { email: address, code: email.lastCode() } }]],
   ['link', (email) => ['/auth/verify', { form: { t: email.lastToken() } }]],
 ])
-  test(`signing in by ${way} over another account ends the notifications of the browser’s old session, and only then`, async () => {
+  test(`signing in by ${way} moves the browser’s notifications to its new session, or ends them when the account is another`, async () => {
     const { env, email, db } = setup();
     const signInAs = async (address, cookie) => {
+      db.exec('DELETE FROM inbox_mail');
       await call(env, '/api/auth/login', { method: 'POST', body: { email: address } });
       const [path, sent] = spend(email, address);
       return (await call(env, path, { method: 'POST', cookie, ...sent })).headers.get('set-cookie').split(';')[0];
     };
     const first = await signInAs('first@u.nus.edu');
+    const otherBrowser = await signInAs('first@u.nus.edu');
     const elsewhere = await signInAs('elsewhere@u.nus.edu');
-    db.exec("UPDATE sessions SET push_token = 'webpush:' || token_hash");
+    db.exec(`UPDATE sessions SET push_token = 'webpush:' || token_hash, push_lang = 'en', push_alerts = 1, push_h12 = 1,
+      live_token = 'live:' || token_hash, start_token = 'start:' || token_hash`);
     const live = async (cookie) => (await call(env, '/api/me', { cookie })).status === 200;
-    const pushes = () => db._db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE push_token IS NOT NULL').get().n;
+    const pushOf = async (cookie) =>
+      Object.values(
+        db._db
+          .prepare('SELECT push_token, push_lang, push_alerts, push_h12, live_token, start_token FROM sessions WHERE token_hash = ?')
+          .get(await hashToken(cookie.split('=')[1])),
+      );
+    const NONE = Array(6).fill(null);
+    const [mine, others, theirs] = [await pushOf(first), await pushOf(otherBrowser), await pushOf(elsewhere)];
+    const untouched = async () => assert.deepEqual([await pushOf(otherBrowser), await pushOf(elsewhere)], [others, theirs]);
 
     assert.equal((await call(env, '/auth/verify', { method: 'POST', cookie: first, form: { t: 'spent' } })).status, 400);
-    assert.deepEqual([await live(first), pushes()], [true, 2], 'a link that does not work ends nothing');
-    db.exec("UPDATE sessions SET push_lang = 'en', push_alerts = 1, push_h12 = 1, live_token = 'live', start_token = 'start'");
-    const pushed = () =>
-      db._db
-        .prepare('SELECT * FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = ?) ORDER BY rowid LIMIT 1')
-        .get('first@u.nus.edu');
+    assert.deepEqual([await live(first), await pushOf(first)], [true, mine], 'a link that does not work ends nothing');
 
-    db.exec('DELETE FROM inbox_mail');
     const again = await signInAs('first@u.nus.edu', first);
-    assert.deepEqual([await live(first), await live(again), pushes()], [true, true, 2], 'the same account keeps its reminders');
+    assert.deepEqual([await pushOf(first), await pushOf(again)], [NONE, mine], 'the same account keeps its reminders');
+    await untouched();
 
-    const second = await signInAs('second@u.nus.edu', first);
-    assert.deepEqual([await live(first), await live(second), await live(again), await live(elsewhere)], [true, true, true, true]);
-    assert.equal(pushes(), 1);
-    const { push_token, push_lang, push_alerts, push_h12, live_token, start_token } = pushed();
-    assert.deepEqual([push_token, push_lang, push_alerts, push_h12, live_token, start_token], Array(6).fill(null));
+    const second = await signInAs('second@u.nus.edu', again);
+    assert.deepEqual([await pushOf(first), await pushOf(again), await pushOf(second)], [NONE, NONE, NONE]);
+    await untouched();
+    for (const cookie of [first, again, second, otherBrowser, elsewhere]) assert.equal(await live(cookie), true);
   });
 
 test('feedback: validated, and capped at ten a day per account', async () => {

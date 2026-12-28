@@ -294,7 +294,7 @@ async function spendLink(db: D1Database, hash: string, nowMs: number, { anonId, 
   const spending = db.batch([
     ...claim.statements,
     sessionFor(db, tokenHash, row.email, 'web', null, nowMs, NO_CLIENT, live),
-    ...(webSession ? [quietReplacedSession(db, webSession, tokenHash)] : []),
+    ...(webSession ? movePushes(db, webSession, tokenHash) : []),
     db
       .prepare('DELETE FROM magic_links WHERE token_hash = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?) RETURNING email')
       .bind(hash, tokenHash),
@@ -314,12 +314,24 @@ async function spendLink(db: D1Database, hash: string, nowMs: number, { anonId, 
   return account && { token, account };
 }
 
-function quietReplacedSession(db: D1Database, old: string, made: string): D1PreparedStatement {
-  return db
-    .prepare(
-      "UPDATE sessions SET push_token = NULL, push_lang = NULL, push_alerts = NULL, push_h12 = NULL, live_token = NULL, start_token = NULL WHERE token_hash = ? AND kind = 'web' AND user_id <> (SELECT user_id FROM sessions WHERE token_hash = ?)",
-    )
-    .bind(old, made);
+const PUSH_FIELDS = ['push_token', 'push_lang', 'push_alerts', 'push_h12', 'live_token', 'start_token'];
+
+function movePushes(db: D1Database, old: string, made: string): D1PreparedStatement[] {
+  const fields = PUSH_FIELDS.join(', ');
+  return [
+    db
+      .prepare(
+        `UPDATE sessions SET (${fields}) = (SELECT ${fields} FROM sessions WHERE token_hash = ?)
+          WHERE token_hash = ? AND user_id = (SELECT user_id FROM sessions WHERE token_hash = ? AND kind = 'web')`,
+      )
+      .bind(old, made, old),
+    db
+      .prepare(
+        `UPDATE sessions SET ${PUSH_FIELDS.map((f) => `${f} = NULL`).join(', ')}
+          WHERE token_hash = ? AND kind = 'web' AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)`,
+      )
+      .bind(old, made),
+  ];
 }
 
 export interface Live {
